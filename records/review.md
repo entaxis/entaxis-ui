@@ -1,8 +1,8 @@
 # Entaxis UI review
 
-**Private experiment, 2026-12-12.** The first review question has a positive answer on Linux. A typed definition produces a functioning chapter link in the real tutorial pipeline and an independently checked semantic observation. Native conformance remains pending.
+**Private experiment.** The first review question has a positive answer on Linux. A typed definition produces a functioning chapter link in the real tutorial pipeline and an independently checked semantic observation. The [full page check](pages.md) now covers the overview and 14 chapters on web and Linux. SwiftUI conformance remains pending.
 
-The [proposal](../entaxis-ui.md) specifies more than any individual target accepts. This review covers the two authored views, the measured layout fixtures and the profiles below. It does not certify arbitrary applications or full accessibility conformance.
+The [proposal](../entaxis-ui.md) specifies more than any individual target accepts. This review covers the two original views, the measured layout fixtures and the page profile. It does not certify arbitrary applications or full accessibility conformance.
 
 ## Reproduce the evidence
 
@@ -28,9 +28,9 @@ Run `slot --here --timeout 30m task check` at this repository revision with the 
 - The [host model](../examples/library/entaxis-ui-library.spec) checks one loan and reachability for both members. The [client model](../targets/interactive/entaxis-ui-interactive.spec) checks a single flight. The bounded runs derived 15 host scenarios and 13 client scenarios, with zero targets unreached in each suite. The tests killed 20 host and 21 client mutants. Reproduce the individual reports under `build/library/` with `slot --here task library:models`.
 - The isolated issuer exists only for this test. Each run creates a fresh signing key. The public verification key is supplied at startup. No private predicate, bearer, signing key or note belongs in generated artifacts or logs. A process restart resets the single-copy fixture. Production receipt persistence, key distribution and session policy remain application responsibilities.
 
-### Native evidence
+### SwiftUI evidence
 
-The [SwiftUI emitter](../targets/swiftui/README.md) produces a package, chapter navigation, native lending session and XCTest sources. Linux checks source generation and byte stability. **Pending** covers compilation, test execution, actual navigation, live service integration, keyboard and VoiceOver, larger text, RTL, dismissal and focus on macOS. No native run while private. No Compose or terminal target is claimed.
+The [SwiftUI emitter](../targets/swiftui/README.md) produces a package, chapter navigation, native lending session and XCTest sources. Linux checks source generation and byte stability. **Pending** covers compilation, test execution, actual navigation, live service integration, keyboard and VoiceOver, larger text, RTL, dismissal and focus on macOS. Keep the macOS run deferred while private. No Compose or terminal target is claimed.
 
 ## Ownership and compatibility
 

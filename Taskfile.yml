@@ -4,6 +4,7 @@ includes:
   library: ./Library.yml
   layout: ./Layout.yml
   pilot: ./Tutorial.yml
+  pages: ./Pages.yml
 
 vars:
   RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
@@ -38,7 +39,7 @@ tasks:
       - '{{.UI}} check > build/check.log 2>&1 || { cat build/check.log; exit 1; }'
       - head -1 build/check.log
       - '{{.UI}} test --full'
-      - '{{.ES}} fmt --check spec/entaxis-ui.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-tools.spec targets/web targets/headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec fixtures/appearance.spec'
+      - '{{.ES}} fmt --check spec/entaxis-ui.spec spec/entaxis-ui/page.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-tools.spec targets/web targets/headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec fixtures/appearance.spec'
 
   source:
     internal: true
@@ -179,4 +180,5 @@ tasks:
       - task: layout:check
       - task: pilot:check
       - task: library:check
+      - task: pages:check
       - task: reviewed

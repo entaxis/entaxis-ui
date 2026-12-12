@@ -1,6 +1,6 @@
 # Integration decisions and migration
 
-This is the replacement path for UI authoring. Existing callers stay on their present implementations while each consumer is tested. The only migrated consumer is a private build of the tutorial.
+This is the replacement path for UI authoring. Existing callers stay on their present implementations while each consumer is tested. The tutorial [page change](https://github.com/entaxis/tutorial/pull/1) has its own public review. The [Linux target and page comparison](pages.md) remain private.
 
 ## Host investigation
 
@@ -25,6 +25,6 @@ The [catalog snapshot inspected](https://github.com/entaxis/systems/tree/e490cbc
 
 [The patch](../examples/tutorial/component.patch) applies only to a Git archive of [the pinned tutorial](https://github.com/entaxis/tutorial/tree/8228cd133f7d1648acb6614101492634c59996da). The tutorial still constructs chapter records, derives destinations from composed pages, owns `Doc(p, nav)`, the list and the production file map. The original anchor wrapped all four spans. The portable card wraps the four pieces in a column and puts the anchor on the visible title. A positioned hit area covers the card. This keeps the visible link text and accessible name aligned. The skip link uses the logical start edge to avoid overflow in RTL.
 
-Run `slot --here task pilot:compare` for both builds. [The observed differences](tutorial/README.md) include all paths, scripts, CSS size and keyboard behavior. Select `EDITION=baseline` for a fresh original archive with no generated styles. There is no production deployment or public tutorial change to undo.
+Run `slot --here task pilot:compare` for both builds. [The observed differences](tutorial/README.md) include all paths, scripts, CSS size and keyboard behavior. Select `EDITION=baseline` for a fresh original archive with no generated styles. This earlier private experiment does not deploy the site. The separate page revision retains the original card switch. Returning to the preceding commit restores the earlier page shell.
 
 For each later consumer, pin its source and dependencies, collect a baseline, substitute a single component at its typed boundary, and compare the semantic fixture and rendered output in both modes. Keep the old selection until the consumer owner reviews accessibility, rollback and any semantic differences. Only retire a provider once its remaining imports and generated references are accounted for. The provisional package name `entaxis-ui` avoids a collision with the catalog's `ui`.

@@ -2,7 +2,25 @@
 
 A private experiment in building portable views in Entaxis. The [same chapter definition](spec/entaxis-ui.spec) describes the link in the tutorial, its [headless observation](records/chapter/observation.json) and the input to a SwiftUI navigation link. The [lending example](examples/library/README.md) connects two browser sessions to one authoritative Entaxis system.
 
-[Design](entaxis-ui.md) · [Conformance and limits](records/review.md) · [Existing consumers and migration](records/migration.md)
+[Complete tutorial pages](records/pages.md) · [Linux reader](targets/linux/README.md) · [Design](entaxis-ui.md) · [Conformance and limits](records/review.md) · [Existing consumers and migration](records/migration.md)
+
+## Try a complete page
+
+The [page layout](https://github.com/entaxis/tutorial/blob/62f684aad1b2c7af6b49b6d3d103f7353752e14d/spec/tutorial/page.spec#L16-L52)
+controls the overview, chapter columns, card grids and compact navigation in the browser and
+Qt Widgets. Use a tutorial clone containing [62f684a](https://github.com/entaxis/tutorial/tree/62f684aad1b2c7af6b49b6d3d103f7353752e14d).
+The two repositories share the same [typed page vocabulary](spec/entaxis-ui/page.spec).
+The verification task compares those files before building.
+
+```sh
+slot --here task pages:build
+slot --here task pages:book
+build/pages/entaxis-pages build/pages/book/build/pages.json
+```
+
+The Linux build requires g++, pkg-config and Qt 6 Widgets. The full check uses those tools and
+the browser dependencies below. `task pages:check` also changes one grid definition in a scratch
+copy and measures the result in both targets.
 
 ## Try the chapter
 
