@@ -1,9 +1,9 @@
 {
   "format": "ui-evidence/1",
   "target": "web-interactive/1",
-  "timestamp": "2026-12-12T21:38:26.409Z",
+  "timestamp": "2026-12-12T21:58:46.312Z",
   "host": "entaxis-realize 0.6.2 (commit 534686b457cb4324e79225b126b8476e9939f64c clean, zigcore 69c78ee6c9d5f0239f060c2245d7b6ae8d44c612 clean, kernel sha256:10ab8514eef3c9d7bf920246a73eb36d2f05edd4c3dfe3947bb7e003d0c18f0c)",
-  "definition": "sha256:a9358f86fefe3fdd1fd7fbdef6fd0c836a061304cec48884ab4a14a6d2cdb266",
+  "definition": "sha256:c92a74bd59a3d0c857daffe5c3abd321d66b29d98071ad7db680e0e37334c698",
   "environment": {
     "browser": "158.0.8127.18",
     "driver": "1.65.0",
@@ -31,7 +31,7 @@
   "screenshots": [
     {
       "name": "guest",
-      "sha256": "4b4a3377c7077f42d872f9a8f55e25332c8d541e9b5270b934841eef595dcb59"
+      "sha256": "b83260834fd350f750979784817ed1c209cded8362d1dfaf02ad97d3c24e2aa2"
     },
     {
       "name": "ready-320-light",

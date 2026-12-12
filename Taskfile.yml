@@ -159,6 +159,10 @@ tasks:
         read_record() {
           {{.ES}} -w spec --closure entaxis-ui query "input | select $2" --in "$1" --lines --exit-status
         }
+        read_record records/library.json 'it.definition' > build/reviewed-definition
+        cmp build/reviewed-definition build/library/definition
+        read_record build/first/manifest.json 'it.definitions.BorrowControl' > build/expected-definition
+        cmp build/expected-definition build/library/definition
         read_record records/library.json 'join_with(map(entries(it.site), e => e.value + "  build/library/site/" + e.key),"\n")' > build/library.sha256
         read_record records/tutorial/matrix.json 'join_with(map(filter(entries(it.build), e => endswith(e.key,".sha256")), e => slice(e.value,7,len(e.value)) + "  build/pilot/" + e.key),"\n")' > build/tutorial.sha256
         read_record records/tutorial/matrix.json 'join_with(map(filter(entries(it.source), e => startswith(e.value,"sha256:")), e => slice(e.value,7,len(e.value)) + "  " + e.key),"\n")' > build/pilot-sources.sha256
