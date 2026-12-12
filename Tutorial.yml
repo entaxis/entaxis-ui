@@ -1,0 +1,136 @@
+version: "3"
+
+vars:
+  TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
+  PILOT_PIN: 8228cd133f7d1648acb6614101492634c59996da
+  LEGACY: '{{.LEGACY | default (print .HOME "/entaxis/entaxis/dist/entaxis-0.3.0-x86_64-unknown-linux-gnu")}}'
+  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
+  BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
+  CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
+  UX_TOOL: '{{.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")}}'
+  DRIVER: '"{{.BIN}}/entaxis-systems" -w "{{.CATALOG}}" -w vendors --closure tutorial-browser --run-home ../../build/pilot/run'
+  EDITION: '{{.EDITION | default "portable"}}'
+
+tasks:
+  build:
+    desc: Build the portable tutorial or select the original with EDITION=baseline
+    requires:
+      vars:
+        - name: EDITION
+          enum: ["baseline", "portable"]
+    cmds:
+      - |
+        set -eu
+        grep -Fq 'v0.3.0+core.f02aa549.systems.6928f15d' "{{.LEGACY}}/release.json"
+        "{{.LEGACY}}/bin/entaxis-systems" --version | grep -F '0.3.0 (commit f02aa549db809671950878e455ccab2b8e1bf60a clean'
+        mkdir -p build/pilot/entaxis/dist
+        ln -sfn "{{.LEGACY}}" build/pilot/entaxis/dist/entaxis-0.3.0-x86_64-unknown-linux-gnu
+        dir=build/pilot/{{.EDITION}}
+        git -C "{{.TUTORIAL}}" archive "{{.PILOT_PIN}}" > "$dir.tar"
+        rm -rf "$dir"
+        mkdir -p "$dir"
+        tar -xf "$dir.tar" -C "$dir"
+        rm "$dir.tar"
+        if [ '{{.EDITION}}' = portable ]; then
+          patch -p1 --fuzz=0 --batch --forward -d "$dir" < examples/tutorial/component.patch
+          cp spec/entaxis-ui.spec targets/web/entaxis-ui-web.spec "$dir/spec/"
+          (cd "$dir" && task --silent pilot-labels walk-script)
+        fi
+        start=$(date +%s%N)
+        (cd "$dir" && task --silent build)
+        echo "$(( ($(date +%s%N) - start) / 1000000 ))" > "$dir.ms"
+        if [ '{{.EDITION}}' = baseline ]; then
+          diff -qr "$dir/build/site.prev" "$dir/site"
+        else
+          grep -q 'data-eui="chapter"' "$dir/site/index.html"
+        fi
+
+  compare:
+    desc: Run both pinned productions and verify both file maps, links and scripts
+    cmds:
+      - task: build
+        vars: {EDITION: baseline}
+      - task: build
+        vars: {EDITION: portable}
+      - |
+        set -eu
+        for branch in baseline portable; do
+          (cd build/pilot/$branch && task --silent check) > "build/pilot/$branch.log" 2>&1 || { tail -n 40 "build/pilot/$branch.log"; exit 1; }
+          grep -E '^([0-9]+ scenario\(s\),|[0-9]+ of [0-9]+ realization)' "build/pilot/$branch.log"
+          (cd build/pilot/$branch/site && find . -type f | LC_ALL=C sort) > "build/pilot/$branch.files"
+          (cd build/pilot/$branch/site && xargs sha256sum < "../../$branch.files") > "build/pilot/$branch.sha256"
+          (cd build/pilot/$branch && task --silent build)
+          (cd build/pilot/$branch/site && sha256sum -c --quiet "../../$branch.sha256")
+          diff -qr "build/pilot/$branch/build/site.prev" "build/pilot/$branch/site"
+          (cd build/pilot/$branch/site && grep -oE '<a [^>]*href="[^"]+"|<script[^>]*>' *.html) > "build/pilot/$branch.links"
+          (cd build/pilot/$branch/site && node -e '
+            const fs = require("node:fs");
+            for (const file of fs.readdirSync(".").filter(f => f.endsWith(".html")).sort()) {
+              const page = fs.readFileSync(file, "utf8");
+              console.log(JSON.stringify([file, page.match(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi)]));
+            }
+          ') > "build/pilot/$branch.scripts"
+          bytes=$(find "build/pilot/$branch/site" -type f -printf '%s\n' | awk '{n+=$1} END{print n}')
+          echo "$branch $bytes bytes, first build $(cat "build/pilot/$branch.ms") ms"
+        done
+        cd build/pilot
+        diff -u baseline.files portable.files
+        diff -u baseline.links portable.links
+        cmp baseline.scripts portable.scripts
+        diff -qr --exclude=index.html --exclude=style.css --exclude=how-this-site-is-made.html baseline/site portable/site
+        sed -E 's#<div class="eui-card" data-eui="chapter">(<span class="card-no">[^<]*</span>)<a class="card" href="([^"]*)" aria-label="([^"]*)">(<span class="card-title">\3</span>)</a>(<span class="card-lead">[^<]*</span><span class="card-meta">[^<]*</span>)</div>#<a class="card" href="\2">\1\4\5</a>#g' portable/site/index.html > restored.html
+        cmp baseline/site/index.html restored.html
+        sha256sum baseline.sha256 portable.sha256
+        wc -c baseline/site/style.css portable/site/style.css
+
+  browser:
+    desc: Drive a local Chromium browser with the Entaxis CDP adapter against the portable build
+    dir: examples/tutorial
+    cmds:
+      - |
+        set -eu
+        export PATH="{{.BIN}}:$PATH"
+        dst=../../build/pilot
+        test -f "$dst/portable/site/index.html"
+        rm -rf "$dst/observed" "$dst/evidence"
+        mkdir -p "$dst/observed" "$dst/evidence"
+        cp -R "$dst/portable/site" "$dst/portable/build/"*-label "$dst/observed/"
+        "{{.BIN}}/entaxis-systems" fmt --check vendors/tutorial-browser.spec
+        {{.DRIVER}} check > "$dst/driver.log" 2>&1 || { head -n 20 "$dst/driver.log"; exit 1; }
+        {{.DRIVER}} test --system tutorial-browser/Browser --full
+        for i in $(seq 0 31); do
+          out=.entaxis-run/pilot/$i
+          {{.DRIVER}} run --execute --system tutorial-browser/Browser --scenario card -p live=true -p sample="$i" -p home="$out"
+          cp "$out/observed.json" "$dst/evidence/$i.json"
+          if [ -d "$out/shots" ]; then cp "$out"/shots/*.png "$dst/evidence/"; fi
+        done
+        (cd "$dst/evidence" && sha256sum *.png)
+
+  ux-deps:
+    desc: Reuse the pinned Playwright and axe installation between private builds
+    cmds:
+      - |
+        set -eu
+        dir="{{.UX_TOOL}}"
+        mkdir -p "$dir"
+        if ! cmp -s build/pilot/portable/ux/tool/package.json "$dir/package.json" || ! (cd "$dir" && npm ls --offline --depth=0 >/dev/null); then
+          cp build/pilot/portable/ux/tool/package.json "$dir/package.json"
+          (cd "$dir" && npm install --ignore-scripts --no-audit --no-fund)
+        fi
+        (cd "$dir" && PLAYWRIGHT_SKIP_BROWSER_GC=1 node_modules/.bin/playwright install chromium-headless-shell)
+        ln -sfn "$dir/node_modules" build/pilot/portable/ux/tool/node_modules
+
+  ux:
+    desc: Run the tutorial's original axe and screen-user suites on the portable build
+    deps: [ux-deps]
+    dir: build/pilot/portable
+    cmds:
+      - node ux/tool/round.mjs site ../ux-round --gates
+      - node ux/tool/screen-user.mjs site ux/scenarios ../screen-user.json
+
+  check:
+    desc: Compare both editions and run the live matrix and original tutorial checks
+    cmds:
+      - task: compare
+      - task: browser
+      - task: ux
