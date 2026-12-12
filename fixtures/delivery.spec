@@ -1,7 +1,7 @@
 /// Reproducible profile builds over one real chapter and the lending control.
 package entaxis-ui-delivery;
 use entaxis-ui, entaxis-ui-engine, entaxis-ui-tools, entaxis-ui-swiftui, entaxis-ui-web,
-    entaxis-ui-headless, portable-fixtures;
+    entaxis-ui-headless, portable-fixtures, appearance-fixtures;
 
 /// Logical source links, kept separate from content and semantic hashes.
 struct ArtifactOrigin {
@@ -83,6 +83,9 @@ fn fixture_manifest(chapter: List<String>) -> Manifest {
         |name| eui_profile(name),
     );
     let deps = {
+        theme: sha256(
+            to_json(map(["light", "dark"], |mode| eui_palette(fixture_styles(), mode, false))),
+        ),
         core: "69c78ee6c9d5f0239f060c2245d7b6ae8d44c612",
         realize: "534686b457cb4324e79225b126b8476e9939f64c",
         systems: "7a7f6539f726a5f821bcb0fb10e4d07b522a14db",
@@ -142,6 +145,35 @@ fn fixture_jsx() -> Bool {
 
 examples fixture_jsx {
     case() => true;
+}
+
+/// The general engine and the typed tutorial adapter must agree on every observable field.
+fn fixture_shared(target: String) -> Bool {
+    let c = fixture_read();
+    let source = {
+        revision: 0,
+        text: {
+            "c.id": "what-is-entaxis",
+            "c.title": c.content[1],
+            "c.number": c.content[0],
+            "c.lead": c.content[2],
+            "c.minutes": c.content[3],
+        },
+        routes: {"what-is-entaxis": "what-is-entaxis.html"},
+    };
+    let u = eui_project(eui_compile(eui_chapter_definition(), target), source, eui_empty());
+    let link = u.tree.nodes[0];
+    len(u.findings) == 0 && link.role == c.role && link.name == c.name
+        && link.enabled == c.available
+        && link.argument == c.destination.id
+        && link.destination == fixture_card().href
+        && pluck(filter(u.tree.nodes, |node| node.kind == "Text"), "text") == c.content
+}
+
+examples fixture_shared {
+    case("headless/1") => true;
+    case("web-static/1") => true;
+    case("swiftui/1") => true;
 }
 
 /// Check the model before writing any artifact.

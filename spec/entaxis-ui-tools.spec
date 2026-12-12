@@ -293,3 +293,18 @@ examples eui_edit_probe {
     case("lead", "c.minutes", true) => ["UI501", "0", "true", "false"];
     case("lead", "private.name", false) => ["UI004", "0", "true", "false"];
 }
+
+/// Versioned sources and reviewed evidence. Local run data stays outside these sets.
+file-set sources {
+    paths: [
+        "spec/",
+        "fixtures/",
+        "examples/",
+        "targets/",
+        "records/",
+        "*.md",
+        "*.yml",
+        "entaxis.world.yaml",
+        ".gitignore",
+    ];
+}

@@ -11,7 +11,7 @@ vars:
   CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
   PILOT_PIN: 8228cd133f7d1648acb6614101492634c59996da
-  WORLD: '-w spec -w targets/web -w targets/headless -w targets/swiftui -w fixtures/portable.spec -w fixtures/delivery.spec -w "{{.CATALOG}}" --closure entaxis-ui-delivery'
+  WORLD: '-w spec -w targets/web -w targets/headless -w targets/swiftui -w fixtures/portable.spec -w fixtures/delivery.spec -w fixtures/appearance.spec -w "{{.CATALOG}}" --closure entaxis-ui-delivery'
   ES: '"{{.BIN}}/entaxis-systems"'
   UI: '{{.ES}} {{.WORLD}}'
 
@@ -38,7 +38,7 @@ tasks:
       - '{{.UI}} check > build/check.log 2>&1 || { cat build/check.log; exit 1; }'
       - head -1 build/check.log
       - '{{.UI}} test --full'
-      - '{{.ES}} fmt --check spec/entaxis-ui.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-tools.spec targets/web targets/headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec'
+      - '{{.ES}} fmt --check spec/entaxis-ui.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-tools.spec targets/web targets/headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec fixtures/appearance.spec'
 
   source:
     internal: true
@@ -148,6 +148,26 @@ tasks:
         vars: {OUT: build/second}
       - diff -ru build/first build/second
 
+  reviewed:
+    desc: Compare current definitions, bindings and rendered assets with reviewed records
+    cmds:
+      - |
+        set -eu
+        for file in records/chapter/*.json; do
+          diff -u "$file" "build/first/${file##*/}"
+        done
+        read_record() {
+          {{.ES}} -w spec --closure entaxis-ui query "input | select $2" --in "$1" --lines --exit-status
+        }
+        read_record records/library.json 'join_with(map(entries(it.site), e => e.value + "  build/library/site/" + e.key),"\n")' > build/library.sha256
+        read_record records/tutorial/matrix.json 'join_with(map(filter(entries(it.build), e => endswith(e.key,".sha256")), e => slice(e.value,7,len(e.value)) + "  build/pilot/" + e.key),"\n")' > build/tutorial.sha256
+        read_record records/tutorial/matrix.json 'join_with(map(filter(entries(it.source), e => startswith(e.value,"sha256:")), e => slice(e.value,7,len(e.value)) + "  " + e.key),"\n")' > build/pilot-sources.sha256
+        sha256sum --check build/tutorial.sha256 build/library.sha256 build/pilot-sources.sha256
+        for file in index.html layout.css; do
+          digest=$(sha256sum "build/layout/site/$file" | cut -d " " -f 1)
+          grep -q "$digest" records/layout.jsonl
+        done
+
   check:
     desc: Run the conformance suite
     cmds:
@@ -155,3 +175,4 @@ tasks:
       - task: layout:check
       - task: pilot:check
       - task: library:check
+      - task: reviewed

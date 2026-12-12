@@ -90,6 +90,10 @@ fn eui_correction(code: String) -> String {
             UI012: "Choose a unique, stable string or integer key.",
             UI201: "Supply a localized accessible name.",
             UI202: "Register the destination in the application.",
+            UI203: "Use a registered mode and reference a token of the same kind.",
+            UI204: "Break the reference cycle by declaring a concrete token.",
+            UI205: "Supply rendered contrast evidence for the actual backdrop.",
+            UI206: "Increase the foreground and background contrast.",
             UI301: "Bind a declared operation with its typed argument.",
             UI401: "Select a profile that provides this capability.",
             UI501: "Reload the source, locate one binding and reapply the edit.",
@@ -178,8 +182,8 @@ fn eui_props(d: entaxis-ui::UiDefinition, n: entaxis-ui::UiNode) -> Bool {
             d.nodes,
             |parent| parent.kind == "Group" && contains(default(parent.children, []), n.id),
         ))
-        && (!contains(["Link", "Button"], k) || n.role == null || n.role == lower(k))
-        && (!contains(["button", "link"], n.role) || n.role == lower(k))
+        && (n.role == null || n.role == lower(k)
+            || k == "Text" && contains(["title", "label", "secondary", "body", "status"], n.role))
         && (!contains(["Repeat", "Choose", "Slot"], k)
             || n.layout == null && n.label == null && n.role == null)
 }

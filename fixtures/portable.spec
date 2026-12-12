@@ -15,6 +15,59 @@ fn fixture_card() -> entaxis-ui::ChapterView {
     )
 }
 
+/// Expand a reusable text component twice while preserving two identities and caller bindings.
+fn fixture_calls(site: String) -> List<String> {
+    let caption = {
+        schema: "entaxis:ui/1",
+        symbol: "Caption",
+        root: "caption",
+        nodes: [{id: "caption", kind: "Text", text: "value"}],
+    };
+    let a = eui_call(caption, "first", {value: "author"});
+    let b = eui_call(caption, site, {value: "title"});
+    let d = {
+        schema: caption.schema,
+        symbol: "Article",
+        root: "page",
+        nodes: [{id: "page", kind: "Row", children: [a.root, b.root]}] + a.nodes + b.nodes,
+    };
+    let u = eui_project(
+        eui_compile(d, "headless/1"),
+        {revision: 1, text: {author: "Ada", title: "Notes"}},
+        eui_empty(),
+    );
+    if len(u.findings) > 0 {
+        pluck(u.findings, "code")
+    } else {
+        map(filter(u.tree.nodes, |n| n.kind == "Text"), |n| n.id + "=" + n.text)
+    }
+}
+
+examples fixture_calls {
+    case("second") => ["first.caption=Ada", "second.caption=Notes"];
+    case("first") => ["UI002"];
+}
+
+/// The Arabic words are literal, names remain data, and each argument has a declared type.
+fn fixture_translation(kind: String) -> List<String> {
+    let m = eui_message(
+        [
+            {name: "title", kind: "text"},
+            {literal: "  — "},
+            {name: "duration", kind: kind},
+            {literal: " دقائق\r\n"},
+        ],
+        {title: "<a>{duration}"},
+        {duration: 4},
+    );
+    [m.code, m.text]
+}
+
+examples fixture_translation {
+    case("integer") => ["", "<a>{duration}  — 4 دقائق\n"];
+    case("text") => ["UI004", ""];
+}
+
 /// C01. The semantic route is not a URL.
 fn fixture_read() -> entaxis-ui-headless::ChapterObservation {
     eui_observe_chapter(fixture_card())
@@ -288,6 +341,7 @@ fn fixture_bad(nodes: List<entaxis-ui::UiNode>) -> List<String> {
 }
 
 examples fixture_bad {
+    case([{id: "x", kind: "Text", text: "title", role: "checkbox"}]) => ["UI001"];
     case([{id: "x", kind: "Text", text: "title", role: "button"}]) => ["UI001"];
     case([{id: "x", kind: "Row", role: "link"}]) => ["UI001"];
     case(
