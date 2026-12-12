@@ -1,0 +1,124 @@
+{
+  "format": "ui-evidence/1",
+  "target": "web-static/1",
+  "fixture": [
+    "C01",
+    "C02",
+    "L05",
+    "A01",
+    "A02"
+  ],
+  "result": "pass",
+  "timestamp": "2026-12-12T22:43:01+01:00",
+  "firstObservation": "2026-12-12T22:41:56+01:00",
+  "source": {
+    "entaxis/tutorial": "8228cd133f7d1648acb6614101492634c59996da",
+    "examples/tutorial/component.patch": "sha256:d1ad0d94e6af407bc477d7044294c023da6043d763899d75ce107cc870547255",
+    "spec/entaxis-ui.spec": "sha256:9e37b6543d6ad7229b3fb37cc63c5ae0f16fa77d0c6e0b2a52eb3e76be430baf",
+    "targets/web/entaxis-ui-web.spec": "sha256:b43777b9f309c4630de51f92c3e11c6e440fc98250c6ba7a953791fa75bbe6ed",
+    "examples/tutorial/vendors/tutorial-browser.spec": "sha256:d9b5c24d9fb266912749da8becd924b74473378df6337320faf62f3ca3c33690",
+    "Tutorial.yml": "sha256:b32328514cebe9e9ca7aa31ec3bed2d69fc96fe6e73059941b85aa877dc94d32"
+  },
+  "build": {
+    "toolchain": "v0.3.0+core.f02aa549.systems.6928f15d",
+    "baseline.sha256": "sha256:d1e14bd5886fffb606eba56dbc9ce8f7c43384aa0a1736b5739be3c35efeb363",
+    "portable.sha256": "sha256:96f024a14f0ac67680f4ed9123cd27d75493ba34169211ce838299da784ab0af",
+    "hostile-label/index.html": "sha256:345923cce8ec9a4b62c19c6d22333a52f0e00810cc732e2859d89b2988c43e27",
+    "hostile-label/style.css": "sha256:c27b31c994968b8939359260b347fc216626894afc38562db65835bcffd53fab",
+    "translated-label/index.html": "sha256:3de78d95b698075a6b860417d89c1766fbd4f759dda0f5611cf1961a79b94c0d",
+    "translated-label/style.css": "sha256:910b6014990d767ede1e265924de528b8d9dae54943856b5c3daafec98e5d57b",
+    "unbroken-label/index.html": "sha256:99f715f86f8a40be1997ac96c1bf7e95d4138fae63723e67f27322db8b5300ca",
+    "unbroken-label/style.css": "sha256:1320b87c52b7c6fc424da7a65020a0ac38f55de0768c3f45466b4d820457081d"
+  },
+  "environment": {
+    "platform": "Linux 6.18.55-1-MANJARO x86_64",
+    "browser": "Chrome/156.0.8078.80",
+    "driver": "tutorial-browser/Browser on v0.6.2+zigcore.69c78ee6.zigrealize.534686b4.systems.7a7f6539",
+    "locale": {
+      "ltr": "en",
+      "rtl": "ar"
+    },
+    "fontconfig": [
+      "Noto Sans",
+      "Noto Serif",
+      "Liberation Mono",
+      "DejaVu Sans"
+    ],
+    "height": 900,
+    "deviceScaleFactor": 1,
+    "reducedMotion": true
+  },
+  "expected": {
+    "links": {
+      "site": 14,
+      "miniature": 2
+    },
+    "firstLink": {
+      "site": "what-is-entaxis.html",
+      "miniature": "a.html"
+    },
+    "name": "Visible title, compared with pilot_sample in the driver",
+    "runs": [
+      "number",
+      "title",
+      "lead",
+      "minutes"
+    ],
+    "order": "DOM order and non-overlapping visual order",
+    "input": "Sample 0 follows all 14 links by Tab. Sample 1 clicks the first card inset by 12 px. Samples 16, 17, 24 and 25 press Enter on the first link and verify the destination heading.",
+    "outline": "2px solid on captured samples"
+  },
+  "policy": "CDP resolved contrast. Text boxes must have area and remain inside the first card and viewport width, with 1 CSS pixel of tolerance. No horizontal page scroll.",
+  "screenshots": [
+    {
+      "file": "1280-light.png",
+      "digest": "sha256:e5b522f6a5724c8e52646be6942789f87fb93ce1a77a7e11802a1e3d35314789"
+    },
+    {
+      "file": "1280-dark.png",
+      "digest": "sha256:b760815e667da6f9360fc58353a2dfd338b5fade29868191133f6ecf7a06fdac"
+    },
+    {
+      "file": "375-light.png",
+      "digest": "sha256:ea5be24a3bc7f44367a0fd5f2f02aa7c53a6140134fb1403237826da3a3a8fe1"
+    },
+    {
+      "file": "375-dark.png",
+      "digest": "sha256:a37ec81462ae137aced81e13867a91fc814a657390fc16c0e70c5013125fcd0d"
+    }
+  ],
+  "observed": [
+    {"sample":0,"book":"site","width":320,"textScale":1,"dir":"ltr","scheme":"light","page":320,"titlePx":20.48,"titleHeight":22,"minimumContrast":6.34,"result":"pass"},
+    {"sample":1,"book":"site","width":320,"textScale":1,"dir":"ltr","scheme":"dark","page":320,"titlePx":20.48,"titleHeight":22,"minimumContrast":7.67,"destination":"site/what-is-entaxis.html","result":"pass"},
+    {"sample":2,"book":"site","width":320,"textScale":1,"dir":"rtl","scheme":"light","page":320,"titlePx":20.48,"titleHeight":22,"minimumContrast":6.34,"result":"pass"},
+    {"sample":3,"book":"site","width":320,"textScale":1,"dir":"rtl","scheme":"dark","page":320,"titlePx":20.48,"titleHeight":22,"minimumContrast":7.67,"result":"pass"},
+    {"sample":4,"book":"site","width":320,"textScale":2,"dir":"ltr","scheme":"light","page":320,"titlePx":40.96,"titleHeight":148.375,"minimumContrast":6.34,"result":"pass"},
+    {"sample":5,"book":"site","width":320,"textScale":2,"dir":"ltr","scheme":"dark","page":320,"titlePx":40.96,"titleHeight":148.375,"minimumContrast":7.67,"result":"pass"},
+    {"sample":6,"book":"site","width":320,"textScale":2,"dir":"rtl","scheme":"light","page":320,"titlePx":40.96,"titleHeight":148.375,"minimumContrast":6.34,"result":"pass"},
+    {"sample":7,"book":"site","width":320,"textScale":2,"dir":"rtl","scheme":"dark","page":320,"titlePx":40.96,"titleHeight":148.375,"minimumContrast":7.67,"result":"pass"},
+    {"sample":8,"book":"site","width":768,"textScale":1,"dir":"ltr","scheme":"light","page":768,"titlePx":20.48,"titleHeight":22,"minimumContrast":6.34,"result":"pass"},
+    {"sample":9,"book":"site","width":768,"textScale":1,"dir":"ltr","scheme":"dark","page":768,"titlePx":20.48,"titleHeight":22,"minimumContrast":7.67,"result":"pass"},
+    {"sample":10,"book":"site","width":768,"textScale":1,"dir":"rtl","scheme":"light","page":768,"titlePx":20.48,"titleHeight":22,"minimumContrast":6.34,"result":"pass"},
+    {"sample":11,"book":"site","width":768,"textScale":1,"dir":"rtl","scheme":"dark","page":768,"titlePx":20.48,"titleHeight":22,"minimumContrast":7.67,"result":"pass"},
+    {"sample":12,"book":"site","width":768,"textScale":2,"dir":"ltr","scheme":"light","page":768,"titlePx":40.96,"titleHeight":46,"minimumContrast":6.34,"result":"pass"},
+    {"sample":13,"book":"site","width":768,"textScale":2,"dir":"ltr","scheme":"dark","page":768,"titlePx":40.96,"titleHeight":46,"minimumContrast":7.67,"result":"pass"},
+    {"sample":14,"book":"site","width":768,"textScale":2,"dir":"rtl","scheme":"light","page":768,"titlePx":40.96,"titleHeight":46,"minimumContrast":6.34,"result":"pass"},
+    {"sample":15,"book":"site","width":768,"textScale":2,"dir":"rtl","scheme":"dark","page":768,"titlePx":40.96,"titleHeight":46,"minimumContrast":7.67,"result":"pass"},
+    {"sample":16,"book":"site","width":1280,"textScale":1,"dir":"ltr","scheme":"light","page":1280,"titlePx":20.48,"titleHeight":22,"minimumContrast":6.34,"outline":"rgb(8, 108, 92)","destination":"site/what-is-entaxis.html","result":"pass"},
+    {"sample":17,"book":"site","width":1280,"textScale":1,"dir":"ltr","scheme":"dark","page":1280,"titlePx":20.48,"titleHeight":22,"minimumContrast":7.67,"outline":"rgb(56, 220, 200)","destination":"site/what-is-entaxis.html","result":"pass"},
+    {"sample":18,"book":"site","width":1280,"textScale":1,"dir":"rtl","scheme":"light","page":1280,"titlePx":20.48,"titleHeight":22,"minimumContrast":6.34,"result":"pass"},
+    {"sample":19,"book":"site","width":1280,"textScale":1,"dir":"rtl","scheme":"dark","page":1280,"titlePx":20.48,"titleHeight":22,"minimumContrast":7.67,"result":"pass"},
+    {"sample":20,"book":"site","width":1280,"textScale":2,"dir":"ltr","scheme":"light","page":1280,"titlePx":40.96,"titleHeight":46,"minimumContrast":6.34,"result":"pass"},
+    {"sample":21,"book":"site","width":1280,"textScale":2,"dir":"ltr","scheme":"dark","page":1280,"titlePx":40.96,"titleHeight":46,"minimumContrast":7.67,"result":"pass"},
+    {"sample":22,"book":"site","width":1280,"textScale":2,"dir":"rtl","scheme":"light","page":1280,"titlePx":40.96,"titleHeight":46,"minimumContrast":6.34,"result":"pass"},
+    {"sample":23,"book":"site","width":1280,"textScale":2,"dir":"rtl","scheme":"dark","page":1280,"titlePx":40.96,"titleHeight":46,"minimumContrast":7.67,"result":"pass"},
+    {"sample":24,"book":"site","width":375,"textScale":1,"dir":"ltr","scheme":"light","page":375,"titlePx":20.48,"titleHeight":22,"minimumContrast":6.34,"outline":"rgb(8, 108, 92)","destination":"site/what-is-entaxis.html","result":"pass"},
+    {"sample":25,"book":"site","width":375,"textScale":1,"dir":"ltr","scheme":"dark","page":375,"titlePx":20.48,"titleHeight":22,"minimumContrast":7.67,"outline":"rgb(56, 220, 200)","destination":"site/what-is-entaxis.html","result":"pass"},
+    {"sample":26,"book":"hostile-label","width":320,"textScale":1,"dir":"ltr","scheme":"light","page":320,"titlePx":20.48,"titleHeight":73.1875,"minimumContrast":6.34,"result":"pass"},
+    {"sample":27,"book":"hostile-label","width":320,"textScale":1,"dir":"ltr","scheme":"dark","page":320,"titlePx":20.48,"titleHeight":73.1875,"minimumContrast":7.67,"result":"pass"},
+    {"sample":28,"book":"translated-label","width":320,"textScale":2,"dir":"rtl","scheme":"light","page":320,"titlePx":40.96,"titleHeight":711.4375,"minimumContrast":6.34,"result":"pass"},
+    {"sample":29,"book":"translated-label","width":320,"textScale":2,"dir":"rtl","scheme":"dark","page":320,"titlePx":40.96,"titleHeight":711.4375,"minimumContrast":7.67,"result":"pass"},
+    {"sample":30,"book":"unbroken-label","width":320,"textScale":2,"dir":"ltr","scheme":"light","page":320,"titlePx":40.96,"titleHeight":609.0625,"minimumContrast":6.34,"result":"pass"},
+    {"sample":31,"book":"unbroken-label","width":320,"textScale":2,"dir":"ltr","scheme":"dark","page":320,"titlePx":40.96,"titleHeight":609.0625,"minimumContrast":7.67,"result":"pass"}
+  ]
+}

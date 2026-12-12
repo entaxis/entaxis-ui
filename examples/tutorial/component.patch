@@ -1,0 +1,199 @@
+diff --git a/Taskfile.yml b/Taskfile.yml
+index 4f1c723..3d61462 100644
+--- a/Taskfile.yml
++++ b/Taskfile.yml
+@@ -31,0 +32,5 @@ tasks:
++  pilot-labels:
++    cmds:
++      - for: [hostile-label, translated-label, unbroken-label]
++        cmd: '{{.ER}} {{.WORLD}} simulate --system tutorial/Production --scenario {{.ITEM}} --field files --as tree --out build/{{.ITEM}} --print stage,findings'
++
+diff --git a/spec/design.css b/spec/design.css
+index 3a8ef76..3e0b64e 100644
+--- a/spec/design.css
++++ b/spec/design.css
+@@ -33 +33 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
+-.skip { position: absolute; left: -999rem; top: .75rem; z-index: 30; }
++.skip { position: absolute; inset-inline-start: -999rem; top: .75rem; z-index: 30; }
+@@ -35 +35 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
+-  left: 1rem;
++  inset-inline-start: 1rem;
+diff --git a/spec/pages.spec b/spec/pages.spec
+index fff2939..3b2a5fa 100644
+--- a/spec/pages.spec
++++ b/spec/pages.spec
+@@ -14 +14 @@ use html, tutorial-markdown, tutorial-design, tutorial-outline, tutorial-runner,
+-    tutorial-releases;
++    tutorial-releases, entaxis-ui, entaxis-ui-web;
+@@ -20 +20 @@ use html, tutorial-markdown, tutorial-design, tutorial-outline, tutorial-runner,
+-//     HomeBody: Runs, Code, PartCards > Card, Blocks
++//     HomeBody: Runs, Code, PartCards > Card > PortableChapter, Blocks
+@@ -258,8 +258,2 @@ component Card(c: ChapterCard) {
+-    <li>
+-        <a class="card" href={c.href}>
+-            <span class="card-no">{c.number}</span>
+-            <span class="card-title">{c.title}</span>
+-            <span class="card-lead">{c.lead}</span>
+-            <span class="card-meta">{c.minutes}</span>
+-        </a>
+-    </li>
++    let view = eui_chapter(c.id, c.number, c.title, c.lead, c.minutes, c.href);
++    <li><PortableChapter tree={let.view}/></li>
+diff --git a/spec/tutorial.spec b/spec/tutorial.spec
+index 2d8d67d..8cb6489 100644
+--- a/spec/tutorial.spec
++++ b/spec/tutorial.spec
+@@ -14 +14 @@ use design-science, html, tutorial-markdown, tutorial-design, tutorial-pages, tu
+-    tutorial-runner, tutorial-charts, tutorial-releases;
++    tutorial-runner, tutorial-charts, tutorial-releases, entaxis-ui, entaxis-ui-web;
+@@ -130,0 +131,5 @@ system Production {
++        require all(
++                    flatten(pluck(state.nav.parts, "chapters")),
++                    |c| trim(c.title) != "",
++                ) else unnamed-card;
++        require card_route_problems(state.pages, state.nav) == [] else invalid-card-route;
+@@ -274,0 +280,84 @@ system Production {
++    /// UI201. A chapter without a usable accessible name cannot be published.
++    #[given_with({nav: fixture_nav("   ")})]
++    scenario unnamed-card {
++        given { stage: "composed" }
++        step render() refused(unnamed-card);
++        expect {
++            state.drafts == {} && state.files == {};
++        }
++    }
++
++    /// C03. No page exists for either card.
++    #[given_with({nav: fixture_nav("A")})]
++    scenario missing-card-route {
++        given { stage: "composed" }
++        step render() refused(invalid-card-route);
++        expect {
++            card_route_problems(state.pages, state.nav)
++                == ["unmapped-chapter", "unmapped-chapter"];
++            state.drafts == {} && state.files == {};
++        }
++    }
++
++    /// A valid but different page is not the destination either.
++    #[given_with({nav: fixture_nav("A"), pages: wrong_card_pages()})]
++    scenario conflicting-card-route {
++        given { stage: "composed" }
++        step render() refused(invalid-card-route);
++        expect {
++            card_route_problems(state.pages, state.nav) == ["chapter-path-mismatch"];
++            state.drafts == {} && state.files == {};
++        }
++    }
++
++    /// C02. A title remains data both as text and inside the link label.
++    #[given_with({book: card_book("\"><img src=x onerror=alert(1)> & 'chapter'")})]
++    scenario hostile-label {
++        step gather(book: state.book);
++        step parse();
++        step compose();
++        step render();
++        step inspect();
++        step publish();
++        expect {
++            contains(state.files["index.html"], "&lt;img src=x onerror=alert(1)&gt;");
++            !contains(state.files["index.html"], "<img src=x");
++        }
++    }
++
++    /// A01. Mixed-direction content retains the native order of its words.
++    #[given_with({
++        book: card_book(
++            "فهم مساحة الحالات في Entaxis وكيفية استكشاف كل \
++                انتقال ممكن والتحقق من نتائج العمليات \
++                المختلفة",
++        )
++    })]
++    scenario translated-label {
++        step gather(book: state.book);
++        step parse();
++        step compose();
++        step render();
++        step inspect();
++        step publish();
++        expect {
++            contains(state.files["index.html"], "فهم مساحة الحالات في Entaxis");
++        }
++    }
++
++    /// L05. A title with no word boundaries must still fit at double text scale.
++    #[given_with({
++        book: card_book("AnUnbrokenChapterNameWithNoSpacesOrHyphensToAllowAnyOrdinaryLineBreaksAtAll")
++    })]
++    scenario unbroken-label {
++        step gather(book: state.book);
++        step parse();
++        step compose();
++        step render();
++        step inspect();
++        step publish();
++        expect {
++            contains(state.files["index.html"], "AnUnbrokenChapterName");
++        }
++    }
++
+diff --git a/spec/tutorial/fixtures.spec b/spec/tutorial/fixtures.spec
+index aafbac9..e7565ad 100644
+--- a/spec/tutorial/fixtures.spec
++++ b/spec/tutorial/fixtures.spec
+@@ -17,0 +18,22 @@ struct BookOver {
++/// The two cards produced by the small book.
++fn fixture_nav(title: String) -> tutorial-pages::Nav {
++    let book = small_book({}, {});
++    navigation(book, map(book_chapters(book), |c| put(parse_page(c, book), "title", title)), 200)
++}
++
++/// A miniature edition with the supplied chapter title.
++fn card_book(title: String) -> tutorial-outline::Book {
++    small_book({"a.md": "# " + title + "\n\nRead the chapter.\n\n## One\n\nText.\n"}, {})
++}
++
++/// Two distinct chapters, one of which now resolves to another file.
++fn wrong_card_pages() -> List<tutorial-pages::Page> {
++    let book = small_book({}, {});
++    let chapters = map(book_chapters(book), |c| parse_page(c, book));
++    let home = parse_page(book.home, book);
++    [
++        put(chapter_page(book, home, chapters, 0, 200), "path", "renamed.html"),
++        chapter_page(book, home, chapters, 1, 200),
++    ]
++}
++
+diff --git a/spec/tutorial/render.spec b/spec/tutorial/render.spec
+index afa66c1..efde93c 100644
+--- a/spec/tutorial/render.spec
++++ b/spec/tutorial/render.spec
+@@ -2,0 +3,22 @@ part tutorial;
++/// A checked path must resolve to a complete, renderable chapter projection.
++fn card_problem(c: tutorial-pages::ChapterCard, routes: Map<String>) -> String {
++    let problem = eui_route_problem(c.id, c.href, routes);
++    let view = eui_chapter(c.id, c.number, c.title, c.lead, c.minutes, c.href);
++    if problem != "" {
++        problem
++    } else if !eui_valid_chapter(view) {
++        "invalid-chapter"
++    } else {
++        ""
++    }
++}
++
++/// Validate links against composed chapter pages before rendering any drafts.
++fn card_route_problems(pages: List<tutorial-pages::Page>,
++    nav: tutorial-pages::Nav) -> List<String> {
++    let routes = from_entries(
++        map(filter(pages, |p| p.kind == "chapter"), |p| {key: p.id, value: p.path}),
++    );
++    filter(map(flatten(pluck(nav.parts, "chapters")), |c| card_problem(c, routes)), |r| r != "")
++}
++
+@@ -15 +37,4 @@ fn site_files(pages: List<tutorial-pages::Page>, nav: tutorial-pages::Nav,
+-                    value: style_sheet(theme, [runner_css(), charts_css(), releases_css()]),
++                    value: style_sheet(
++                        theme,
++                        [runner_css(), charts_css(), releases_css(), eui_chapter_style()],
++                    ),
