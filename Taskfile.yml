@@ -2,6 +2,7 @@ version: "3"
 
 includes:
   library: ./Library.yml
+  layout: ./Layout.yml
 
 vars:
   RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
@@ -150,4 +151,5 @@ tasks:
     desc: Run the conformance suite
     cmds:
       - task: build
+      - task: layout:check
       - task: library:check
