@@ -8,6 +8,7 @@
 #include <QRegularExpression>
 #include <QResizeEvent>
 #include <QSet>
+#include <QStandardPaths>
 
 static void require(bool ok, const QString &reason) {
     if (!ok)
@@ -654,8 +655,9 @@ int main(int argc, char **argv) {
     app.setStyle("Fusion");
     try {
         bool verify = argc == 4 && QString(argv[2]) == "--verify";
-        require(argc == 2 || verify, "Usage: entaxis-pages PAGES.json [--verify DIR]");
-        QFile input(QString::fromLocal8Bit(argv[1]));
+        require(argc == 1 || argc == 2 || verify, "Usage: entaxis-pages [PAGES.json] [--verify DIR]");
+        const auto location = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+        QFile input(argc == 1 ? location + "/entaxis-pages/pages.json" : QString::fromLocal8Bit(argv[1]));
         require(input.open(QIODevice::ReadOnly), "Cannot open " + input.fileName());
         QJsonParseError error;
         auto book = QJsonDocument::fromJson(input.readAll(), &error);
