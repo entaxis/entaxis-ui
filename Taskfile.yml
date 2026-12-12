@@ -1,0 +1,58 @@
+version: "3"
+
+vars:
+  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
+  BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
+  CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
+  WORLD: '-w spec -w targets/web -w targets/headless -w fixtures/portable.spec -w "{{.CATALOG}}" --closure portable-fixtures'
+  ES: '"{{.BIN}}/entaxis-systems"'
+  UI: '{{.ES}} {{.WORLD}}'
+
+env:
+  ENTAXIS_RUN_HOME: '{{.TASKFILE_DIR}}/build/run'
+
+tasks:
+  default:
+    cmds:
+      - task: check
+
+  pins:
+    desc: Check the release and catalog before reading any inputs
+    cmds:
+      - '{{.ES}} --version | grep -F "0.6.2 (commit 69c78ee6c9d5f0239f060c2245d7b6ae8d44c612 clean, zigrealize 534686b457cb4324e79225b126b8476e9939f64c clean"'
+      - 'grep -Fq "7a7f6539f726a5f821bcb0fb10e4d07b522a14db" "{{.CATALOG}}/../../release.json"'
+
+  portable:
+    desc: Check the model alone, then the targets and independent fixtures
+    deps: [pins]
+    cmds:
+      - mkdir -p build
+      - '{{.ES}} -w spec --closure entaxis-ui-engine check'
+      - '{{.UI}} check > build/check.log 2>&1 || { cat build/check.log; exit 1; }'
+      - head -1 build/check.log
+      - '{{.UI}} test --full'
+      - '{{.ES}} fmt --check spec/entaxis-ui.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine targets/web targets/headless fixtures/portable.spec'
+
+  render:
+    internal: true
+    cmds:
+      - mkdir -p "{{.OUT}}"
+      - '{{.UI}} query "package portable-fixtures | select eui_chapter_definition()" --lines > "{{.OUT}}/chapter.json"'
+      - '{{.UI}} query "package portable-fixtures | select PortableChapter(fixture_card())" --lines > "{{.OUT}}/chapter.html"'
+      - '{{.UI}} query "package portable-fixtures | select fixture_read()" --lines > "{{.OUT}}/observation.json"'
+      - '{{.UI}} query "package portable-fixtures | select eui_chapter_style()" --lines > "{{.OUT}}/chapter.css"'
+
+  build:
+    desc: Produce the chapter and observations twice, then compare every byte
+    cmds:
+      - task: portable
+      - task: render
+        vars: {OUT: build/first}
+      - task: render
+        vars: {OUT: build/second}
+      - diff -ru build/first build/second
+
+  check:
+    desc: Run the conformance suite
+    cmds:
+      - task: build
