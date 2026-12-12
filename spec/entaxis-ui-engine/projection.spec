@@ -101,7 +101,7 @@ fn eui_next_focus(prior: UiTree, nodes: List<UiInstance>, fallback: String) -> S
 fn eui_input_error(n: entaxis-ui::UiNode, f: UiFrame, s: UiSnapshot) -> String {
     let t = f.row.text;
     let flags = default(f.row.flags, {});
-    let arg = default(t[default(n.argument, "")], "");
+    let arg = if n.argument == null { "" } else { default(t[n.argument], "") };
     let rows = default(default(s.collections, {})[default(n.source, "")], []);
     if n.kind == "Repeat" {
         if !has(default(s.collections, {}), n.source) {
@@ -121,10 +121,11 @@ fn eui_input_error(n: entaxis-ui::UiNode, f: UiFrame, s: UiSnapshot) -> String {
             || eui_route_problem(arg, s.routes[arg], s.routes) != "") {
         "UI202"
     } else if n.kind == "Image"
-        && !matches_regex(
-            default(default(s.assets, {})[arg], ""),
-            "^[a-zA-Z0-9_-]+[.](png|jpg|webp)$",
-        ) {
+        && (arg == ""
+            || !matches_regex(
+                default(default(s.assets, {})[arg], ""),
+                "^[a-zA-Z0-9_-]+[.](png|jpg|webp)$",
+            )) {
         "UI202"
     } else if n.kind == "Button" && (arg == "" || !has(flags, n.enabled)) {
         "UI301"
@@ -182,9 +183,8 @@ fn eui_expand(n: entaxis-ui::UiNode, f: UiFrame, s: UiSnapshot) -> List<UiFrame>
 /// Public fields are copied by dependency. No full input row appears on an instance.
 fn eui_resolve(n: entaxis-ui::UiNode, f: UiFrame, s: UiSnapshot, prior: UiTree) -> UiInstance {
     let path = to_json(f.path + [n.id]);
-    let old = find(prior.nodes, |o| o.path == path && o.kind == n.kind);
     let t = f.row.text;
-    let arg = default(t[default(n.argument, "")], "");
+    let arg = if n.argument == null { "" } else { default(t[n.argument], "") };
     let dest = if n.kind == "Link" {
         s.routes[arg]
     } else if n.kind == "Image" {
@@ -192,6 +192,12 @@ fn eui_resolve(n: entaxis-ui::UiNode, f: UiFrame, s: UiSnapshot, prior: UiTree) 
     } else {
         ""
     };
+    let old = find(
+        prior.nodes,
+        |o| o.path == path && o.kind == n.kind && o.argument == arg
+            && o.action == default(n.action, "")
+            && o.destination == dest,
+    );
     {
         id: n.id,
         path: path,
@@ -201,11 +207,13 @@ fn eui_resolve(n: entaxis-ui::UiNode, f: UiFrame, s: UiSnapshot, prior: UiTree) 
         role: default(n.role, lower(n.kind)),
         generation: default(old.generation, prior.epoch + 1),
         draft: default(old.draft, ""),
-        name: if default(n.decorative, false) { "" } else { default(t[default(n.label, "")], "") },
+        name: if default(n.decorative, false) || n.label == null { "" } else { t[n.label] },
         text: if n.kind == "Run" && n.source != null {
             replace(replace(n.source, "\r\n", "\n"), "\r", "\n")
+        } else if n.text == null {
+            ""
         } else {
-            default(t[default(n.text, "")], "")
+            t[n.text]
         },
         enabled: if n.enabled == null { true } else { f.row.flags[n.enabled] },
         argument: arg,
@@ -220,7 +228,11 @@ fn eui_visit(p: UiProgram, s: UiSnapshot, prior: UiTree, w: UiWalk, f: UiFrame) 
     let n = eui_node(p.definition, f.id);
     let error = eui_input_error(n, f, s);
     let children = if error == "" { eui_expand(n, f, s) } else { [] };
-    let code = if len(w.queue) + len(w.nodes) + len(children) > 1024 { "UI005" } else { error };
+    let code = if len(w.queue) + len(w.nodes) + len(children) + 1 > 1024 {
+        "UI005"
+    } else {
+        error
+    };
     if code != "" {
         {
             nodes: [],
@@ -252,6 +264,44 @@ fn eui_level(p: UiProgram, s: UiSnapshot, prior: UiTree, w: UiWalk) -> UiWalk {
 
 /// Project an immutable, checked program. Stale snapshots cannot replace newer state.
 fn eui_project(p: UiProgram, s: UiSnapshot, prior: UiTree) -> UiUpdate {
+    let checked = eui_compile(p.definition, p.profile.target);
+    if len(checked.findings) > 0 {
+        {tree: prior, findings: checked.findings}
+    } else if checked.digest != p.digest || checked.profile != p.profile {
+        {
+            tree: prior,
+            findings: [
+                eui_issue(
+                    checked.definition,
+                    checked.definition.root,
+                    checked.profile.target,
+                    "project",
+                    "UI401",
+                    "stale or modified program",
+                ),
+            ],
+        }
+    } else if len(type_problems(s, "entaxis-ui-engine/UiSnapshot")) > 0 || has(s.text, "") {
+        {
+            tree: prior,
+            findings: [
+                eui_issue(
+                    checked.definition,
+                    checked.definition.root,
+                    checked.profile.target,
+                    "project",
+                    "UI004",
+                    "snapshot type",
+                ),
+            ],
+        }
+    } else {
+        eui_commit_tree(checked, s, prior)
+    }
+}
+
+/// Commit the fully evaluated tree only when all children succeeded.
+fn eui_commit_tree(p: UiProgram, s: UiSnapshot, prior: UiTree) -> UiUpdate {
     let start = {
         id: p.definition.root,
         path: [p.definition.symbol],
@@ -260,9 +310,7 @@ fn eui_project(p: UiProgram, s: UiSnapshot, prior: UiTree) -> UiUpdate {
         row: {text: s.text, flags: default(s.flags, {})},
     };
     let initial = {nodes: [], queue: [start], findings: []};
-    if len(p.findings) > 0 {
-        {tree: prior, findings: p.findings}
-    } else if s.revision < prior.revision {
+    if s.revision < prior.revision {
         {
             tree: prior,
             findings: [

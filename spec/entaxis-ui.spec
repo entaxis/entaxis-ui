@@ -146,6 +146,20 @@ examples eui_route_problem {
     case("a", "javascript:go()", {a: "javascript:go()"}) => "unsafe-chapter-path";
 }
 
+/// Every target checks the supplied projection at its boundary. The title link must have one
+/// visible title with the same accessible name and a registered local document.
+fn eui_valid_chapter(c: ChapterView) -> Bool {
+    let id = c.destination.id;
+    c.available && c.role == "link" && c.destination.route == "chapter" && id != ""
+        && c.instance == ["chapters", id, "open"]
+        && matches_regex(c.href, "^[a-zA-Z0-9_-]+[.]html$")
+        && trim(c.name) != ""
+        && pluck(c.content, "role") == ["label", "title", "body", "secondary"]
+        && pluck(c.content, "id") == ["number", "title", "lead", "minutes"]
+        && c.content[1].text == c.name
+        && all(c.content, |r| len(r.text) <= 16384)
+}
+
 /// Project the checked chapter definition with its typed input. The site validates the supplied
 /// href against its page table before accepting a build.
 fn eui_chapter(id: String, number: String, title: String, lead: String, minutes: String,

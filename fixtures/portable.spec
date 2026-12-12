@@ -47,17 +47,17 @@ fn fixture_markup(title: String) -> String {
 examples fixture_markup {
     case(
         "The state space",
-    ) => "<a class=\"card\" href=\"state.html\" aria-label=\"The state space\" \
-             data-eui=\"chapter\"><span class=\"card-no\">04</span><span \
-             class=\"card-title\">The state space</span><span class=\"card-lead\">Explore \
-             reachable states.</span><span class=\"card-meta\">6 min</span></a>";
+    ) => "<div class=\"eui-card\" data-eui=\"chapter\"><span class=\"card-no\">04</span><a \
+             class=\"card\" href=\"state.html\" aria-label=\"The state space\"><span \
+             class=\"card-title\">The state space</span></a><span class=\"card-lead\">Explore \
+             reachable states.</span><span class=\"card-meta\">6 min</span></div>";
     case(
         "\"><b>&",
-    ) => "<a class=\"card\" href=\"state.html\" aria-label=\"&quot;&gt;&lt;b&gt;&amp;\" \
-             data-eui=\"chapter\"><span class=\"card-no\">04</span><span \
-             class=\"card-title\">&quot;&gt;&lt;b&gt;&amp;</span><span \
+    ) => "<div class=\"eui-card\" data-eui=\"chapter\"><span class=\"card-no\">04</span><a \
+             class=\"card\" href=\"state.html\" aria-label=\"&quot;&gt;&lt;b&gt;&amp;\"><span \
+             class=\"card-title\">&quot;&gt;&lt;b&gt;&amp;</span></a><span \
              class=\"card-lead\">Explore reachable states.</span><span class=\"card-meta\">6 \
-             min</span></a>";
+             min</span></div>";
     case(" ") => "";
 }
 
@@ -229,6 +229,53 @@ examples fixture_slot {
     case("actions") => ["UI001"];
 }
 
+/// A caller cannot remove capability findings or assert a stale program digest.
+fn fixture_recheck() -> List<String> {
+    let static = eui_compile(eui_borrow_definition(), "web-static/1");
+    let empty = {revision: 0, text: {}};
+    let ok = eui_compile(eui_borrow_definition(), "headless/1");
+    let layout = {
+        schema: "entaxis:ui/1",
+        symbol: "Bad",
+        root: "x",
+        nodes: [{id: "x", kind: "Column", layout: {width: "Fraction(-1)", gap: "space.missing"}}],
+    };
+    [
+        eui_project(merge(static, {findings: []}), empty, eui_empty()).findings[0].code,
+        eui_project(merge(ok, {digest: "mutated"}), empty, eui_empty()).findings[0].code,
+        eui_compile(layout, "web-static/1").findings[0].code,
+        eui_project(ok, {revision: 1, text: {"": "Unbound"}}, eui_empty()).findings[0].code,
+    ]
+}
+
+examples fixture_recheck {
+    case() => ["UI401", "UI401", "UI401", "UI004"];
+}
+
+/// A changed action argument cannot receive the old instance's draft or late responses.
+fn fixture_rebind() -> List<Bool> {
+    let p = eui_compile(eui_borrow_definition(), "headless/1");
+    let x = {
+        revision: 1,
+        text: {"book.id": "x", "messages.borrow": "Borrow", "offer.publicMessage": "Available"},
+        flags: {"offer.available": true},
+    };
+    let y = merge(x, {revision: 2, text: put(x.text, "book.id", "y")});
+    let prior = eui_project(p, x, eui_empty()).tree;
+    let with_draft = merge(prior, {nodes: map(prior.nodes, |n| merge(n, {draft: "x"}))});
+    let next = eui_project(p, y, with_draft).tree;
+    let button = prior.nodes[1];
+    [
+        eui_accepts(next, button.path, button.generation),
+        next.nodes[1].draft == "",
+        eui_accepts(next, button.path, 2),
+    ]
+}
+
+examples fixture_rebind {
+    case() => [false, true, true];
+}
+
 /// Negative definitions, including a branch the snapshot would not select.
 fn fixture_bad(nodes: List<entaxis-ui::UiNode>) -> List<String> {
     pluck(
@@ -241,6 +288,43 @@ fn fixture_bad(nodes: List<entaxis-ui::UiNode>) -> List<String> {
 }
 
 examples fixture_bad {
+    case([{id: "x", kind: "Text", text: "title", role: "button"}]) => ["UI001"];
+    case([{id: "x", kind: "Row", role: "link"}]) => ["UI001"];
+    case(
+        [
+            {
+                id: "x",
+                kind: "Link",
+                argument: "id",
+                route: "chapter",
+                label: "name",
+                decorative: true,
+            },
+        ],
+    ) => ["UI201"];
+    case(
+        [
+            {
+                id: "x",
+                kind: "Link",
+                argument: "id",
+                route: "chapter",
+                label: "name",
+                enabled: "allowed",
+            },
+        ],
+    ) => ["UI301"];
+    case(
+        [{id: "x", kind: "Link", argument: "id", route: "chapter", label: "name", role: "button"}],
+    ) => ["UI001"];
+    case([{id: "x", kind: "Column", route: "script"}]) => ["UI001"];
+    case(
+        [
+            {id: "x", kind: "Column", children: ["s"]},
+            {id: "s", kind: "Slot", slot: "body", children: ["t"]},
+            {id: "t", kind: "Text", text: "body"},
+        ],
+    ) => ["UI001"];
     case([{id: "x", kind: "Link", argument: "id", route: "chapter"}]) => ["UI201"];
     case([{id: "x", kind: "Button", label: "label", action: "borrow"}]) => ["UI301"];
     case([{id: "x", kind: "Column", text: "hello"}]) => ["UI001"];
@@ -278,4 +362,24 @@ examples fixture_bad {
         ],
     ) => ["UI001"];
     case([{id: "x", kind: "Column"}, {id: "c", kind: "Row", children: ["c"]}]) => ["UI003"];
+}
+
+/// Empty asset keys cannot stand in for absent bindings.
+fn fixture_asset() -> List<String> {
+    let image = {
+        schema: "entaxis:ui/1",
+        symbol: "Cover",
+        root: "cover",
+        nodes: [{id: "cover", kind: "Image", argument: "asset", decorative: true}],
+    };
+    let update = eui_project(
+        eui_compile(image, "headless/1"),
+        {revision: 0, text: {}, assets: {"": "a.png"}},
+        eui_empty(),
+    );
+    pluck(update.findings, "code")
+}
+
+examples fixture_asset {
+    case() => ["UI202"];
 }

@@ -10,7 +10,7 @@ vars:
   LIBOUT: build/library
 
 env:
-  NODE_PATH: '{{.NODE_PATH | default (print .HOME "/entaxis/tutorial/ux/tool/node_modules")}}'
+  NODE_PATH: '{{.NODE_PATH | default (print .HOME "/.cache/entaxis-ui/ux-tool/node_modules")}}'
   ENTAXIS_RUN_HOME: '{{.TASKFILE_DIR}}/build/library/run'
 
 tasks:

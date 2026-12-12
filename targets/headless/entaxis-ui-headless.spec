@@ -20,7 +20,7 @@ fn eui_observe_chapter(tree: entaxis-ui::ChapterView) -> ChapterObservation {
         name: tree.name,
         content: pluck(tree.content, "text"),
         destination: tree.destination,
-        available: tree.available,
+        available: tree.available && eui_valid_chapter(tree),
     }
 }
 

@@ -123,7 +123,18 @@ fn eui_field(path: String) -> Bool {
 
 /// The binding fields present on one node are the snapshot dependencies of that node.
 fn eui_dependencies(n: entaxis-ui::UiNode) -> List<String> {
-    filter([n.label, n.text, n.argument, n.enabled, n.test, n.source, n.key], |x| x != null)
+    filter(
+        [
+            n.label,
+            n.text,
+            n.argument,
+            n.enabled,
+            n.test,
+            if n.kind == "Repeat" { n.source } else { null },
+            n.key,
+        ],
+        |x| x != null,
+    )
 }
 
 /// Descendants in document order, bounded even when given a cycle.
@@ -155,12 +166,32 @@ fn eui_topology(d: entaxis-ui::UiDefinition) -> String {
     }
 }
 
+/// Reject properties with no meaning at their declared site.
+fn eui_props(d: entaxis-ui::UiDefinition, n: entaxis-ui::UiNode) -> Bool {
+    let k = n.kind;
+    (n.source == null || contains(["Run", "Repeat"], k)) && (n.key == null || k == "Repeat")
+        && (n.route == null || k == "Link")
+        && (n.argument == null || contains(["Link", "Button", "Image"], k))
+        && (n.test == null || k == "Choose")
+        && (n.slot == null || k == "Slot")
+        && (k != "Slot" || any(
+            d.nodes,
+            |parent| parent.kind == "Group" && contains(default(parent.children, []), n.id),
+        ))
+        && (!contains(["Link", "Button"], k) || n.role == null || n.role == lower(k))
+        && (!contains(["button", "link"], n.role) || n.role == lower(k))
+        && (!contains(["Repeat", "Choose", "Slot"], k)
+            || n.layout == null && n.label == null && n.role == null)
+}
+
 /// A slot has one name at its parent. A sequence of actions stays ordered.
 fn eui_shape(d: entaxis-ui::UiDefinition, n: entaxis-ui::UiNode) -> String {
     let kids = map(default(n.children, []), |id| eui_node(d, id));
     let slots = filter(kids, |c| c.kind == "Slot");
     let k = n.kind;
-    if len(set(pluck(slots, "slot"))) != len(slots) {
+    if !eui_props(d, n) {
+        "property or slot owner"
+    } else if len(set(pluck(slots, "slot"))) != len(slots) {
         "duplicate slot"
     } else if k == "Slot"
         && (!contains(["header", "body", "actions"], n.slot) || len(kids) == 0
@@ -172,7 +203,15 @@ fn eui_shape(d: entaxis-ui::UiDefinition, n: entaxis-ui::UiNode) -> String {
         "branches"
     } else if k == "Repeat" && (n.key == null || n.source == null || len(kids) != 1) {
         "collection"
-    } else if contains(["Image", "Run"], k) && len(kids) > 0 {
+    } else {
+        eui_text_shape(n, kids)
+    }
+}
+
+/// Runs, unlike layout children, may contain inline literal text.
+fn eui_text_shape(n: entaxis-ui::UiNode, kids: List<entaxis-ui::UiNode>) -> String {
+    let k = n.kind;
+    if contains(["Image", "Run"], k) && len(kids) > 0 {
         "leaf"
     } else if contains(["Text", "Heading"], k)
         && (any(kids, |c| c.kind != "Run") || (n.text == null) == (len(kids) == 0)) {
@@ -188,11 +227,29 @@ fn eui_shape(d: entaxis-ui::UiDefinition, n: entaxis-ui::UiNode) -> String {
     }
 }
 
+/// Emitting profiles support the chapter and offer styles. Other combinations need a measured
+/// placement.
+fn eui_target_layout(n: entaxis-ui::UiNode, target: String) -> Bool {
+    let style = default(n.layout, {});
+    target == "headless/1" || len(keys(style)) == 0
+        || n.kind == "Column" && all(
+            entries(style),
+            |e| e.key == "width" && e.value == "fill" || e.key == "gap" && e.value == "space.sm"
+                || e.key == "padding" && e.value == "space.lg",
+        )
+}
+
 /// Reject unsupported features before any branch is chosen.
 fn eui_contract(d: entaxis-ui::UiDefinition, n: entaxis-ui::UiNode, p: UiProfile) -> String {
     let control = contains(["Link", "Button"], n.kind);
-    if !contains(p.kinds, n.kind) {
+    if !contains(p.kinds, n.kind) || !eui_target_layout(n, p.target) {
         "UI401"
+    } else if default(n.decorative, false) && n.kind != "Image" {
+        "UI201"
+    } else if n.kind == "Image" && n.argument == null {
+        "UI202"
+    } else if n.kind != "Button" && n.enabled != null {
+        "UI301"
     } else if n.kind == "Repeat" && n.key == null {
         "UI012"
     } else if eui_shape(d, n) != "" {
@@ -213,7 +270,7 @@ fn eui_contract(d: entaxis-ui::UiDefinition, n: entaxis-ui::UiNode, p: UiProfile
         "UI301"
     } else if n.kind != "Button" && n.action != null {
         "UI301"
-    } else if any(eui_dependencies(n), |b| !(n.kind == "Run" && n.source == b) && !eui_field(b)) {
+    } else if any(eui_dependencies(n), |b| !eui_field(b)) {
         "UI004"
     } else {
         ""
@@ -222,7 +279,7 @@ fn eui_contract(d: entaxis-ui::UiDefinition, n: entaxis-ui::UiNode, p: UiProfile
 
 /// Validate structure before dereferencing children. Include every branch in the profile check.
 fn eui_check(d: entaxis-ui::UiDefinition, p: UiProfile) -> List<UiFinding> {
-    let error = if d.schema != "entaxis:ui/1" || len(p.kinds) == 0 {
+    let error = if d.schema != "entaxis:ui/1" || !eui_field(d.symbol) || len(p.kinds) == 0 {
         "UI401"
     } else {
         eui_topology(d)
@@ -256,7 +313,12 @@ fn eui_digest(d: entaxis-ui::UiDefinition) -> String {
                             d.nodes,
                             |n| merge(
                                 n,
-                                {children: default(n.children, []), layout: default(n.layout, {})},
+                                {
+                                    children: default(n.children, []),
+                                    layout: default(n.layout, {}),
+                                    role: default(n.role, lower(n.kind)),
+                                    decorative: default(n.decorative, false),
+                                },
                             ),
                         ),
                         |n| n.id,
@@ -270,5 +332,15 @@ fn eui_digest(d: entaxis-ui::UiDefinition) -> String {
 /// A build must refuse a program with findings.
 fn eui_compile(d: entaxis-ui::UiDefinition, target: String) -> UiProgram {
     let profile = eui_profile(target);
-    {definition: d, profile: profile, digest: eui_digest(d), findings: eui_check(d, profile)}
+    if len(type_problems(d, "entaxis-ui/UiDefinition")) > 0 {
+        let safe = {symbol: "invalid", schema: "", root: "", nodes: []};
+        {
+            definition: safe,
+            profile: profile,
+            digest: "",
+            findings: [eui_issue(safe, "", target, "check", "UI004", "definition type")],
+        }
+    } else {
+        {definition: d, profile: profile, digest: eui_digest(d), findings: eui_check(d, profile)}
+    }
 }
