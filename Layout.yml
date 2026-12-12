@@ -1,0 +1,69 @@
+version: "3"
+
+vars:
+  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
+  BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
+  CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
+  LAYOUT_ES: '"{{.BIN}}/entaxis-systems" --run-home build/layout/run'
+  LAYOUT_WORLD: '{{.LAYOUT_ES}} -w spec -w fixtures/layout -w targets/layout'
+  LAYOUT_STATIC: '{{.LAYOUT_WORLD}} --closure entaxis-layout-gallery --closure entaxis-placement-cases --closure entaxis-layout-edges'
+  LAYOUT_BROWSER: '{{.LAYOUT_WORLD}} -w "{{.CATALOG}}" --closure entaxis-layout-browser'
+  LAYOUT_RUN: 'build/layout/run/.entaxis-run/process/entaxis-layout-browser.Browser.geometry.json'
+
+tasks:
+  analytic:
+    desc: Check projected geometry, sizing, snapping and diagnostics without a browser
+    cmds:
+      - mkdir -p build/layout
+      - '{{.LAYOUT_ES}} fmt --check spec/entaxis-ui-layout.spec spec/entaxis-ui-layout spec/entaxis-ui-placement.spec fixtures/layout targets/layout'
+      - '{{.LAYOUT_STATIC}} check'
+      - '{{.LAYOUT_STATIC}} test --full'
+
+  render:
+    internal: true
+    cmds:
+      - mkdir -p "{{.OUT}}"
+      - '{{.LAYOUT_STATIC}} query "package entaxis-layout-gallery | select layout_gallery()" --lines > "{{.OUT}}/index.html"'
+      - '{{.LAYOUT_STATIC}} query "package entaxis-layout-gallery | select layout_gallery_style()" --lines > "{{.OUT}}/layout.css"'
+      - 'grep -q "<!doctype html>" "{{.OUT}}/index.html"'
+      - '! grep -qi "<script" "{{.OUT}}/index.html"'
+      - 'test -s "{{.OUT}}/layout.css"'
+
+  build:
+    desc: Generate and compare the static layout gallery twice
+    cmds:
+      - task: analytic
+      - task: render
+        vars: {OUT: build/layout/site}
+      - task: render
+        vars: {OUT: build/layout/replay}
+      - diff -ru build/layout/site build/layout/replay
+
+  measure:
+    internal: true
+    cmds:
+      - 'PATH="{{.BIN}}:$PATH" {{.LAYOUT_BROWSER}} run --execute --system entaxis-layout-browser/Browser --scenario geometry -p live=true -p platform="$(uname -sm)" -p home=.entaxis-run/layout -p width={{.WIDTH}} -p height={{.HEIGHT}} -p scheme={{.MODE}}'
+      - '{{.LAYOUT_BROWSER}} query "input | select layout_record(it)" --lines --in {{.LAYOUT_RUN}} > "build/layout/{{.WIDTH}}-{{.MODE}}.json"'
+      - 'grep -q "\"format\":\"ui-evidence/1\"" "build/layout/{{.WIDTH}}-{{.MODE}}.json"'
+      - |
+        for file in index.html layout.css; do
+          digest=$(sha256sum "build/layout/site/$file" | cut -d " " -f 1)
+          grep -q "$digest" "build/layout/{{.WIDTH}}-{{.MODE}}.json" || exit 1
+        done
+      - 'cp ".entaxis-run/layout/shots/layout-{{.WIDTH}}-{{.MODE}}.png" build/layout/'
+
+  check:
+    desc: Compare all browser edges and Stack paint order at two widths and both color modes
+    cmds:
+      - task: build
+      - '{{.LAYOUT_BROWSER}} check > build/layout/browser-check.log 2>&1 || { cat build/layout/browser-check.log; exit 1; }'
+      - '{{.LAYOUT_BROWSER}} test --under targets/layout/vendors --full'
+      - task: measure
+        vars: {WIDTH: "375", HEIGHT: "1320", MODE: light}
+      - task: measure
+        vars: {WIDTH: "375", HEIGHT: "1320", MODE: dark}
+      - task: measure
+        vars: {WIDTH: "1280", HEIGHT: "1000", MODE: light}
+      - task: measure
+        vars: {WIDTH: "1280", HEIGHT: "1000", MODE: dark}
+      - cat build/layout/375-light.json build/layout/375-dark.json build/layout/1280-light.json build/layout/1280-dark.json > build/layout/evidence.jsonl
