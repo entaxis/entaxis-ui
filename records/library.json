@@ -1,0 +1,129 @@
+{
+  "format": "ui-evidence/1",
+  "target": "web-interactive/1",
+  "timestamp": "2026-12-12T21:36:32.825Z",
+  "host": "entaxis-realize 0.6.2 (commit 534686b457cb4324e79225b126b8476e9939f64c clean, zigcore 69c78ee6c9d5f0239f060c2245d7b6ae8d44c612 clean, kernel sha256:10ab8514eef3c9d7bf920246a73eb36d2f05edd4c3dfe3947bb7e003d0c18f0c)",
+  "definition": "sha256:a9358f86fefe3fdd1fd7fbdef6fd0c836a061304cec48884ab4a14a6d2cdb266",
+  "environment": {
+    "browser": "160.0.8195.19",
+    "driver": "1.66.0",
+    "platform": "linux",
+    "arch": "x64",
+    "widths": [
+      320,
+      375,
+      1280
+    ],
+    "height": 830,
+    "locale": "en-US",
+    "scale": 1,
+    "fonts": [
+      "system-ui, sans-serif",
+      "Georgia, serif"
+    ]
+  },
+  "policy": "One request in flight. Reconcile by reader and request before retry.",
+  "site": {
+    "index.html": "128fda455e764cfdfea3a42a7cad4024740f9afa4bedcfcd689cefa6a96160b2",
+    "library.js": "a2fa7a3fae69c3f5a2d9ac3876d5769da2f3614360d69eb9f5b1e9faee79c5bf",
+    "library.css": "3ab34b3e1ea161ef7527a823df69300146217c4194f106ede41bf40fcd4b9885"
+  },
+  "screenshots": [
+    {
+      "name": "guest",
+      "sha256": "4b4a3377c7077f42d872f9a8f55e25332c8d541e9b5270b934841eef595dcb59"
+    },
+    {
+      "name": "ready-320-light",
+      "sha256": "cda2188397435ff37bc8d46901cddf7ead3106c623ad51c4462674a85f8a3039"
+    },
+    {
+      "name": "ready-320-dark",
+      "sha256": "d612f2fd9e6cee0f81bbc83c85b7a3d122f1b088d3b74438518b213f8058500e"
+    },
+    {
+      "name": "ready-375-light",
+      "sha256": "b0eeda8d25de96d25b6b4dc85a2bcfd8c1fd72cb51414bd4862b6777aa0af3aa"
+    },
+    {
+      "name": "ready-375-dark",
+      "sha256": "a095b0f1648d71ad8822f41e4c5e1b908b461353ee2943efccf4e89c8b21a7ae"
+    },
+    {
+      "name": "ready-1280-light",
+      "sha256": "494541ab0923a5c0a144d77cb451bb6abf6cb9f34c7ccfc26bce162149ca0f49"
+    },
+    {
+      "name": "ready-1280-dark",
+      "sha256": "1155a87cad8da378764fa124a9644da3145f256928afddd4fab5cbbd8860f6be"
+    },
+    {
+      "name": "unknown",
+      "sha256": "b74fcff40d031bbf4678ab698098702de208b1ac5e089fa5910c8b602015c702"
+    },
+    {
+      "name": "reconciled",
+      "sha256": "ce088d3c49cd7a047ae61530c2634a2bcf6f14571a3dbc530a43be7699a55685"
+    },
+    {
+      "name": "conflict",
+      "sha256": "969698ccd9ad48f9b3f2d7349c4070b0812eebc01bb3b65287bf42d35acf1807"
+    }
+  ],
+  "fixtures": [
+    {
+      "fixture": "I01",
+      "expected": {
+        "requests": 1
+      },
+      "observed": {
+        "requests": 1
+      },
+      "result": "pass"
+    },
+    {
+      "fixture": "I02",
+      "expected": {
+        "revision": 1,
+        "status": 409,
+        "loser": "Another reader borrowed this book.",
+        "draftPreserved": true
+      },
+      "observed": {
+        "revision": 1,
+        "status": 409,
+        "loser": "Another reader borrowed this book.",
+        "draftPreserved": true
+      },
+      "result": "pass"
+    },
+    {
+      "fixture": "I03",
+      "expected": {
+        "receipts": 2,
+        "resubmissions": 0,
+        "committed": true
+      },
+      "observed": {
+        "receipts": 2,
+        "resubmissions": 0,
+        "committed": true
+      },
+      "result": "pass"
+    },
+    {
+      "fixture": "authorization",
+      "expected": {
+        "anonymous": 401,
+        "guest": 403,
+        "receiptIsolation": true
+      },
+      "observed": {
+        "anonymous": 401,
+        "guest": 403,
+        "receiptIsolation": true
+      },
+      "result": "pass"
+    }
+  ]
+}
