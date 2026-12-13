@@ -84,8 +84,31 @@ async function reviewClimb(browser) {
     await start.evaluate(button => { button.click(); button.click(); });
     await halted;
     assert.deepEqual(await snapshot(), first);
+    // Freeze the second move at its first frame and rotate while cards are still moving.
+    await search.evaluate(root => {
+      const observer = new MutationObserver(() => {
+        if (root.dataset.turn !== "2") return;
+        observer.disconnect();
+        for (const effect of root.querySelector(".search-preview").getAnimations({subtree:true})) {
+          effect.pause();
+          effect.currentTime = 0;
+        }
+      });
+      observer.observe(root, {attributes:true, attributeFilter:["data-turn"]});
+    });
     await step.tap();
     await expectState("paused", '[data-turn="2"]');
+    await fits(257, 568);
+    await search.evaluate(root => {
+      const effects = root.querySelector(".search-preview").getAnimations({subtree:true});
+      if (!effects.length) throw Error("No card animation to inspect");
+      for (const tile of root.querySelectorAll(".tile")) {
+        const card = tile.getBoundingClientRect();
+        const grid = tile.closest(".grid-preview").getBoundingClientRect();
+        if (card.left < grid.left - 1 || card.right > grid.right + 1) throw Error("Card outside its grid");
+      }
+      effects.forEach(effect => effect.finish());
+    });
     await edit(minimum, 0);
     await expectState("invalid");
     assert.equal(await page.locator("#points [title]").count(), 0);

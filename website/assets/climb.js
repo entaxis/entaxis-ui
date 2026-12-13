@@ -80,6 +80,8 @@
     const animate = grid.offsetWidth && grid.style.getPropertyValue("--columns") &&
       !matchMedia("(prefers-reduced-motion: reduce)").matches && items[0].animate;
     const rects = animate && items.map(n => n.getBoundingClientRect());
+    // A quick Step can interrupt a move. Measure the destination without the old transform.
+    if (animate) for (const tile of items) tile.getAnimations().forEach(effect => effect.cancel());
     grid.style.setProperty("--columns", columns);
     grid.style.setProperty("--rows", rows);
     write(id + "-label", label);
@@ -89,7 +91,9 @@
       items.forEach((tile, i) => {
         const a = rects[i], b = after[i];
         if (!b.width || !b.height || !a.width || !a.height) return;
-        const transform = "translate(" + (a.x-b.x) + "px," + (a.y-b.y) + "px) scale(" + a.width/b.width + "," + a.height/b.height + ")";
+        // A percentage translation follows the card and its proportional column gap on resize.
+        const x = 100 * (a.x - b.x) / b.width, y = 100 * (a.y - b.y) / b.height;
+        const transform = `translate(${x}%,${y}%) scale(${a.width/b.width},${a.height/b.height})`;
         tile.animate([{transform}, {transform:"none"}], {duration:Math.min(390,clock[speed.value]*.65),easing:"ease-out"});
       });
     }
