@@ -1,0 +1,114 @@
+/// Direct HTTP for served browser applications. The catalog owns the page renderer. This opt-in
+/// target supplies its session function and projects no service state.
+package entaxis-ui-http-web;
+use entaxis-ui-http, browser-app;
+
+/// Collect the calls from the same screen declarations that the catalog renders. Chained operations
+/// cannot be made atomic by submitting independent HTTP requests.
+fn http_app_uses(app: String, opening: String) -> List<entaxis-ui-http::HttpUse> {
+    let screens = default(bapp_param(decl(app), "screens"), []);
+    let entries = flatten(map(screens, |s| default(s.elements, [])));
+    map(
+        filter(entries, |e| contains(["operation", "query"], bapp_element_kind(e))),
+        |e| {
+            name: default(e.binds.operation, default(e.binds.query, "")),
+            query: bapp_element_kind(e) == "query",
+            fields: keys(default(e.binds.input, {})),
+            opening: false,
+        },
+    )
+        + (if opening == "" {
+            []
+        } else {
+            [{name: opening, query: false, fields: [], opening: true}]
+        })
+}
+
+/// One direct route. A gateway field is used only when checking the declaration. No header names,
+/// credentials or application input values enter the generated plan.
+fn http_app_bindings(placement: String, names: List<String>) -> List<entaxis-ui-http::HttpBinding> {
+    let ops = default(default(decl(placement), {}).operations, []);
+    map(
+        filter(ops, |o| contains(names, default(o.name, "")) && has(o, "http")),
+        |o| {
+            route: {
+                name: o.name,
+                method: default(o.http.method, ""),
+                path: default(o.http.path, ""),
+                body: default(o.http.body, []),
+            },
+            query: default(o.kind, "command") == "query",
+            fields: keys(default(o.input, {})),
+            required: filter(keys(default(o.input, {})), |k| !endswith(str(o.input[k]), "?")),
+            headers: keys(default(o.http.header, {})),
+            supported: all(
+                keys(o.http),
+                |k| contains(["method", "path", "body", "header", "status"], k),
+            )
+                && !has(o, "allocate")
+                && !default(o.internal, false),
+        },
+    )
+}
+
+/// Validate the application and all uses before publishing the script. Missing routes fail the
+/// writer even if the screen is not initially visible.
+fn http_app_problems(app: String, opening: String) -> List<String> {
+    let d = decl(app);
+    let t = bapp_transport(d);
+    let screens = default(bapp_param(d, "screens"), []);
+    let refresh = default(bapp_param(d, "refresh_link"), "");
+    let fields = flatten(map(screens, |s| default(s.elements, [])));
+    let uses = http_app_uses(app, opening);
+    let names = set(map(uses, |c| c.name));
+    let bindings = http_app_bindings(default(bapp_param(d, "placement"), ""), names);
+    bapp_problems(app) + filter(
+        [
+            if t.kind != "served" || default(t.credentials, "") != "include"
+                || !http_origin_ok(t.base) {
+                "direct HTTP needs a served app and an origin with browser credentials"
+            } else {
+                ""
+            },
+            if any(fields, |e| len(default(default(e.binds, {}).then, [])) > 0) {
+                "direct HTTP does not support chained operations"
+            } else {
+                ""
+            },
+            if refresh != "" && !any(fields, |e| e.id == refresh && has(e, "link")) {
+                "refresh_link needs an existing link"
+            } else {
+                ""
+            },
+        ],
+        |p| p != "",
+    )
+        + flatten(map(uses, |c| http_use_problems(c, bindings)))
+}
+
+/// Return the complete catalog script or no script at all on a validation error. A page writer can
+/// expose http_app_problems in its own refusal.
+fn http_app_script(app: String, opening: String) -> String {
+    let d = decl(app);
+    let placed = default(bapp_param(d, "placement"), "");
+    let uses = http_app_uses(app, opening);
+    let bindings = http_app_bindings(placed, set(map(uses, |c| c.name)));
+    let screens = default(bapp_param(d, "screens"), []);
+    let linked = any(screens, |s| any(default(s.elements, []), |e| has(e, "link")));
+    let policy = {
+        app: app,
+        placement: placed,
+        transport: bapp_transport(d),
+        refresh: default(bapp_param(d, "refresh_link"), ""),
+        opening: opening,
+        routes: map(bindings, |b| b.route),
+    };
+    if len(http_app_problems(app, opening)) != 0 {
+        ""
+    } else {
+        bapp_js_head() + "const policy = " + to_json(policy) + ";\n" + http_app_binding()
+            + bapp_js_tail()
+            + (if linked { bapp_js_link() } else { "" })
+            + bapp_js_end()
+    }
+}

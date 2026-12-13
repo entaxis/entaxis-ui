@@ -35,6 +35,23 @@ A changed timestamp alone is irrelevant to a definition digest.
 - The [host model](../examples/library/entaxis-ui-library.spec) checks one loan and reachability for both members. The [client model](../targets/interactive/entaxis-ui-interactive.spec) checks a single flight. The bounded runs derived 15 host scenarios and 13 client scenarios, with zero targets unreached in each suite. The tests killed 20 host and 21 client mutants. [Run the library checks](../examples/library/README.md#run-the-checks) to generate the individual reports under `build/library/`.
 - The isolated issuer exists only for this test. Each run creates a fresh signing key. The public verification key is supplied at startup. No private predicate, bearer, signing key or note belongs in generated artifacts or logs. A process restart resets the single-copy fixture. Production receipt persistence, key distribution and session policy remain application responsibilities.
 
+### Direct browser HTTP
+
+The [portable checks](../spec/entaxis-ui-http.spec) validate a screen's request fields against
+its service declarations. The [web target](../targets/web/entaxis-ui-http-web.spec) is opt-in.
+An application writer checks `http_app_problems(app, opening)` before emitting
+`http_app_script(app, opening)`. An empty opening disables the initial command. A declared
+`refresh_link` identifies an existing same-page link that asks for current data. No catalog
+writer changes its default transport.
+
+`UI_BROWSER=1 task portable` checked 22 HTTP examples and ten intercepted Chromium cases.
+The [browser fixture](../fixtures/http/entaxis-ui-http-fixtures/browser.spec) exercises one
+submission, a lost response, denial, two session challenges, invalid JSON, a failed read,
+unexpected header input, path traversal and refresh during a write. The browser and transport
+templates stay as readable raw parts. Their entry points are formatted with the other sources.
+This checks request and rendering behavior. Authorization, storage and replay require separate
+service evidence.
+
 ### SwiftUI evidence
 
 The [SwiftUI emitter](../targets/swiftui/README.md) produces a package, chapter navigation, native lending session and XCTest sources. Linux checks source generation and byte stability. **Pending** covers compilation, test execution, actual navigation, live service integration, keyboard and VoiceOver, larger text, RTL, dismissal and focus on macOS. Keep the macOS run deferred while private. No Compose or terminal target is claimed.

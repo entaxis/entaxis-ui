@@ -15,6 +15,7 @@ vars:
   WORLD: '-w spec -w targets/web -w targets/headless -w targets/swiftui -w fixtures/portable.spec -w fixtures/delivery.spec -w fixtures/appearance.spec -w "{{.CATALOG}}" --closure entaxis-ui-delivery'
   ES: '"{{.BIN}}/entaxis-systems"'
   UI: '{{.ES}} {{.WORLD}}'
+  HTTP: '{{.ES}} -w spec/entaxis-ui-http.spec -w targets/web/entaxis-ui-http-web.spec -w fixtures/http -w "{{.CATALOG}}" --closure entaxis-ui-http-fixtures'
 
 env:
   ENTAXIS_RUN_HOME: '{{.TASKFILE_DIR}}/build/run'
@@ -36,10 +37,28 @@ tasks:
     cmds:
       - mkdir -p build
       - '{{.ES}} -w spec --closure entaxis-ui-engine check'
+      - '{{.ES}} -w spec/entaxis-ui-http.spec --closure entaxis-ui-http check'
+      - '{{.HTTP}} check > build/http-check.log 2>&1 || { cat build/http-check.log; exit 1; }'
+      - '{{.HTTP}} test --full --under "{{.TASKFILE_DIR}}"'
       - '{{.UI}} check > build/check.log 2>&1 || { cat build/check.log; exit 1; }'
       - head -1 build/check.log
       - '{{.UI}} test --full'
-      - '{{.ES}} fmt --check spec/entaxis-ui.spec spec/entaxis-ui/page.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-tools.spec targets/web targets/headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec fixtures/appearance.spec'
+      - '{{.ES}} fmt --check spec/entaxis-ui.spec spec/entaxis-ui/page.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-tools.spec spec/entaxis-ui-http.spec targets/headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec fixtures/appearance.spec fixtures/http/entaxis-ui-http-fixtures.spec'
+      - 'find targets/web -type f -name "*.spec" ! -path "targets/web/entaxis-ui-http-web/binding.spec" -exec {{.ES}} fmt --check {} +'
+      - task: http-browser
+
+  http-browser:
+    desc: Check a generated direct HTTP page with intercepted browser requests
+    status:
+      - test "${UI_BROWSER:-0}" != 1
+    env:
+      NODE_PATH: '{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}'
+    cmds:
+      - mkdir -p build/http
+      - '{{.HTTP}} query ''package entaxis-ui-http-fixtures | select bapp_model("entaxis-ui-http-fixtures/Desk")'' --lines --exit-status > build/http/app.json'
+      - '{{.HTTP}} query ''package entaxis-ui-http-fixtures | select http_app_script("entaxis-ui-http-fixtures/Desk", "connect")'' --lines --exit-status > build/http/app.js'
+      - '{{.HTTP}} query ''package entaxis-ui-http-fixtures | select http_fixture_browser()'' --lines --exit-status > build/http/verify.cjs'
+      - node build/http/verify.cjs
 
   source:
     internal: true
