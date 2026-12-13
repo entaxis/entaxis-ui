@@ -78,22 +78,38 @@ fn eui_fit_point(a: Int, b: Int, cfg: FitInput) -> FitPoint {
     }
 }
 
-/// Move one breakpoint by one step. Keep only the best strictly improving feasible neighbor.
+/// The published grid is the first choice. If necessary try the widest cards.
+fn eui_fit_start(cfg: FitInput) -> FitPoint {
+    let base = eui_fit_point(864, 1216, cfg);
+    if base.feasible { base } else { eui_fit_point(864, 1280, cfg) }
+}
+
+/// Evaluate just one neighbor, so a host can stop between two trials.
+fn eui_fit_trial(p: FitPoint, first: Bool, cfg: FitInput) -> FitPoint {
+    if first {
+        eui_fit_point(max(544, p.one_until - 64), p.two_until, cfg)
+    } else {
+        eui_fit_point(p.one_until, max(896, p.two_until - 64), cfg)
+    }
+}
+
+/// A tie keeps the earlier trial. Only feasible, strictly improving trials can win.
+fn eui_fit_winner(p: FitPoint, trials: List<FitPoint>) -> FitPoint {
+    let better = filter(trials, |n| n.feasible && n.score < p.score);
+    if len(better) == 0 { p } else { sort_by(better, |n| n.score)[0] }
+}
+
+/// A batch step compares the same two trials as an interactive round.
 fn eui_fit_step(trace: List<FitPoint>, cfg: FitInput) -> List<FitPoint> {
     let p = last(trace);
-    let neighbors = [
-        eui_fit_point(max(544, p.one_until - 64), p.two_until, cfg),
-        eui_fit_point(p.one_until, max(896, p.two_until - 64), cfg),
-    ];
-    let better = filter(neighbors, |n| n.feasible && n.score < p.score);
-    if len(better) == 0 { trace } else { append(trace, sort_by(better, |n| n.score)[0]) }
+    let winner = eui_fit_winner(p, [eui_fit_trial(p, true, cfg), eui_fit_trial(p, false, cfg)]);
+    if winner == p { trace } else { append(trace, winner) }
 }
 
 /// Start at the published grid when feasible, otherwise at the widest possible cards. A smaller
 /// breakpoint never adds rows. Five steps on the first axis and six on the second exhaust the path.
 fn eui_fit_climb(cfg: FitInput) -> FitReport {
-    let base = eui_fit_point(864, 1216, cfg);
-    let start = if base.feasible { base } else { eui_fit_point(864, 1280, cfg) };
+    let start = eui_fit_start(cfg);
     let path = fold(
         range(11),
         [start],

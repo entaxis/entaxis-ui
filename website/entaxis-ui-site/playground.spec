@@ -61,7 +61,7 @@ component Playground(n: entaxis-ui::PageNode) {
     </div>
 }
 
-/// Load scripts only on the playground page.
+/// Deferred local scripts for the two interactive pages.
 element script {
     attributes: {src: "url", defer: "bool"};
 }

@@ -1,8 +1,10 @@
 part entaxis-ui-site;
 
-/// Library and source are subsections of Reference.
+/// Library and source belong to Reference. Grid search belongs to Playground.
 fn navigation_state(id: String, href: String, page: String) -> String? {
     if id == "reference-link" && contains(["components.html", "source.html"], page) {
+        "location"
+    } else if id == "demo" && page == "climb.html" {
         "location"
     } else if contains(["read", "reference-link", "demo"], id) && href == page {
         "page"
@@ -48,6 +50,9 @@ component Wording(n: entaxis-ui::PageNode) {
 
 /// Host controls and assets are explicit capabilities of this website.
 component SiteHost(n: entaxis-ui::PageNode) {
+    <If test={n.slot == "climb"}>
+      <GridSearch />
+    </If>
     <If test={n.slot == "layers"}>
       <figure id={n.id}>
         <img src="layers.svg" width="650" height="490" alt="JSX source becomes a checked page tree, then HTML or native controls." />
@@ -146,6 +151,7 @@ component WebNode(n: entaxis-ui::PageNode, page: String) {
 
 /// All pages share one offline document shell.
 component SiteDocument(title: String, root: entaxis-ui::PageNode, page: String) {
+    let app = if page == "climb.html" { "climb" } else { "playground" };
     <doctype />
     {"\n"}
     <html lang="en">
@@ -163,10 +169,11 @@ component SiteDocument(title: String, root: entaxis-ui::PageNode, page: String) 
         <If test={page == "components.html"}>
           <link rel="stylesheet" href="components.css" />
         </If>
-        <If test={page == "playground.html"}>
-          <link rel="stylesheet" href="playground.css" />
+        <If test={page == "playground.html" || page == "climb.html"}>
+          <link rel="stylesheet" href={let.app + ".css"} />
           <script src="playground-runtime.js" defer="true" />
-          <script src="playground.js" defer="true" />
+          <script src="interpreter.js" defer="true" />
+          <script src={let.app + ".js"} defer="true" />
         </If>
       </head>
       <body>

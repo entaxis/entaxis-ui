@@ -1,6 +1,6 @@
 # Running the playground offline
 
-Only [playground.html](../entaxis-ui-site/playground.spec) loads the interpreter.
+[Playground](../entaxis-ui-site/playground.spec) and [Grid hill climb](../entaxis-ui-site/climb.spec) share the [worker host](../assets/interpreter.js).
 The [website project](../entaxis.ui.json) opts in with `"playground": true`.
 During a build, [the command](../../playground.go) checks the interpreter digest
 and writes a local script with the compressed module, starter specs, web target and
@@ -22,6 +22,22 @@ The playground supports the single-page convention. It accepts up to 24,576 char
 per file and a 4 MiB interpreter response. A build stops after ten seconds. These
 limits apply to the editor. It has no project filesystem, HTTP service or login.
 Use the command for custom projects, live form hosts, scenarios and layout searches.
+
+## Watch one search
+
+Open `climb.html`. The [worker](../assets/climb.js) loads the [fitting model](../../spec/entaxis-ui-fitting.spec),
+the [Watch system](../entaxis-ui-climb.spec) and the two portable page files.
+Only the first request supplies the files. Each subsequent `tick` receives the previous
+cursor and the selected sizes. The first two turns in a round each score one neighboring
+point. The third compares the two trials with the current best and either moves or stops.
+The CLI calls the same trial and decision functions in a single scenario.
+
+Run requests the next frame after the current one is displayed. Pause cancels the
+next request and terminates any worker that is still computing. Step issues one request. The browser
+also pauses a run when the tab is hidden. Restart or changing a size clears the path.
+The map draws visited points, and the two previews use the model's column counts at
+the first viewport affected by the proposed move. The final preview compares the
+starting layout with the chosen layout. The demo leaves the tutorial files unchanged.
 
 ## Reproducing the module
 

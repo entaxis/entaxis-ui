@@ -1,39 +1,22 @@
-// Native browser controls around the Entaxis page interpreter. Only this route loads it.
+// Native browser controls around the Entaxis page interpreter.
 (() => {
   "use strict";
 
   // The worker has no DOM, file or service adapters. The interpreter imports nothing.
-  function compiler() {
-    const encoder = new TextEncoder(), decoder = new TextDecoder();
-    let module, files;
-    // A build and its listings share one checked world. Discard it between projects.
-    function evaluate(request, api = new WebAssembly.Instance(module, {}).exports) {
-      const bytes = encoder.encode(JSON.stringify(request));
-      const ptr = api.alloc(bytes.length);
-      if (!ptr) throw Error("The compiler ran out of memory.");
-      new Uint8Array(api.memory.buffer, ptr, bytes.length).set(bytes);
-      const at = api.call(ptr, bytes.length);
-      if (!at) throw Error("The compiler returned no output.");
-      const size = new DataView(api.memory.buffer).getUint32(at, true);
-      if (size > 4 * 1024 * 1024) throw Error("The preview exceeds 4 MB. Try a smaller example.");
-      return JSON.parse(decoder.decode(new Uint8Array(api.memory.buffer, at + 4, size)));
-    }
+  function compiler({ load, instance, evaluate }) {
+    let files;
     self.onmessage = async ({ data }) => {
       const { action, id } = data;
       try {
         if (action === "load") {
-          const compressed = Uint8Array.from(atob(data.runtime.module), c => c.charCodeAt(0));
-          const stream = new ReadableStream({
-            start(sink) { sink.enqueue(compressed); sink.close(); }
-          }).pipeThrough(new DecompressionStream("gzip"));
-          module = await WebAssembly.compile(await new Response(stream).arrayBuffer());
+          await load(data.runtime.module);
           files = data.runtime.files;
           self.postMessage({ action });
         } else if (action === "tokens") {
           const result = evaluate({ op: "tokens", text: data.text });
           self.postMessage({ action, id, tokens: result.tokens });
         } else {
-          const api = new WebAssembly.Instance(module, {}).exports;
+          const api = instance();
           const result = evaluate({
             op: "simulate", system: "entaxis-ui-starter/Site", scenario: "publish",
             files: { ...files, "index.spec": data.index, "theme.spec": data.theme }
@@ -203,9 +186,7 @@
     try {
       if (!runtime || !window.WebAssembly || !window.DecompressionStream)
         throw Error("Use a browser with WebAssembly and gzip support.");
-      const url = URL.createObjectURL(new Blob(["(" + compiler.toString() + ")()"], { type: "text/javascript" }));
-      worker = new Worker(url);
-      URL.revokeObjectURL(url);
+      worker = entaxisWorker(compiler);
       worker.onerror = e => unavailable(e.message);
       worker.onmessage = ({ data, target }) => {
         if (target !== worker) return;

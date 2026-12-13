@@ -10,9 +10,142 @@ const axe = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
 const [site, out] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
 const html = (await readdir(site)).filter(file => file.endsWith(".html")).sort();
-assert.deepEqual(html, ["components.html", "guide.html", "index.html", "playground.html", "reference.html", "source.html"]);
+assert.deepEqual(html, ["climb.html", "components.html", "guide.html", "index.html", "playground.html", "reference.html", "source.html"]);
 const url = file => pathToFileURL(resolve(site, file)).href;
-const checks = { pages: [], screens: [], touch: [], views: [], errors: [] };
+const checks = { pages: [], screens: [], touch: [], views: [], climbs: [], errors: [] };
+const scripts = {
+  "playground.html": ["playground-runtime.js", "interpreter.js", "playground.js"],
+  "climb.html": ["playground-runtime.js", "interpreter.js", "climb.js"],
+};
+
+// Exercise a real offline search independently from the JSX editor and its worker.
+async function reviewClimb(browser) {
+  const page = await browser.newPage({ viewport:{width:1280,height:900}, isMobile:true, hasTouch:true, offline:true });
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", e => checks.errors.push(e.message));
+  page.on("request", r => { if (/^https?:/.test(r.url())) checks.errors.push(r.url()); });
+  await page.clock.install();
+  const search = page.locator("#search");
+  const start = page.locator("#start");
+  const step = page.locator("#step");
+  const restart = page.locator("#restart");
+  const minimum = page.locator("#minimum");
+  const gap = page.locator("#gap");
+  const speed = page.locator("#speed");
+  const snapshot = () => search.evaluate(n => {
+    const {state, phase, turn, score, one, two} = n.dataset;
+    return {state, phase, turn:Number(turn), score:Number(score), one:Number(one), two:Number(two)};
+  });
+  async function expectState(state, condition = "") {
+    await page.locator('#search:is([data-state="' + state + '"]' + condition + ',[data-state="error"])').waitFor();
+    const seen = await snapshot();
+    assert.equal(seen.state, state, JSON.stringify(seen));
+    return seen;
+  }
+  async function fits(width, height) {
+    await page.setViewportSize({width,height});
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+      "Live search overflow at " + width);
+    assert(await search.locator("button,input,select").evaluateAll(controls =>
+      controls.filter(c=>c.getClientRects().length).every(c=>c.offsetHeight >= 44)), "Small search control at " + width);
+  }
+  async function edit(control, value) {
+    await control.fill(String(value));
+    await control.blur();
+    assert.equal(await control.inputValue(), String(value));
+  }
+  async function finish(score, one, two) {
+    await speed.selectOption("fast");
+    await start.tap();
+    const end = await expectState("done");
+    assert.equal(end.phase, "done");
+    assert(end.turn > 0);
+    assert.deepEqual([end.score, end.one, end.two], [score, one, two]);
+    checks.climbs.push({ minimum:Number(await minimum.inputValue()), gap:Number(await gap.inputValue()), ...end });
+  }
+  try {
+    await page.goto(url("climb.html"));
+    const initial = await expectState("ready");
+    assert.deepEqual(initial, {state:"ready", phase:"start", turn:0, score:11790, one:864, two:1216});
+    assert.equal(await minimum.inputValue(), "320");
+    assert.equal(await gap.inputValue(), "16");
+    assert.equal(await page.locator("#points .point").count(), 42);
+    assert.equal(await page.locator("#cards .tile").count(), 14);
+    await page.screenshot({path:out+"/climb-ready.png", fullPage:true});
+    await step.press("Enter");
+    const first = await expectState("paused", '[data-turn="1"]');
+    assert.equal(first.phase, "first");
+    assert.equal(await page.locator("#points .testing").count(), 1);
+    assert.equal(await page.locator("#before-caption").textContent(), "1 column · 14 rows");
+    assert.equal(await page.locator("#cards-caption").textContent(), "2 columns · 8 rows");
+    // Pause before a worker can reply. Only the displayed cursor may be resumed.
+    const [active] = page.workers();
+    const halted = active.waitForEvent("close");
+    await start.evaluate(button => { button.click(); button.click(); });
+    await halted;
+    assert.deepEqual(await snapshot(), first);
+    await step.tap();
+    await expectState("paused", '[data-turn="2"]');
+    await edit(minimum, 0);
+    await expectState("invalid");
+    assert.equal(await page.locator("#points [title]").count(), 0);
+    assert.equal(await page.locator("#rounds li").count(), 0);
+    assert.equal(await search.getAttribute("data-score"), null);
+    await edit(minimum, 320);
+    await expectState("ready");
+    await restart.press("Enter");
+    assert.deepEqual(await expectState("ready"), initial);
+
+    // Advance the clock well beyond a turn. A paused search must not consume any timer.
+    await fits(257, 568);
+    await start.tap();
+    await expectState("running", ':not([data-turn="0"])');
+    await fits(258, 568);
+    await start.press("Enter");
+    const paused = await expectState("paused");
+    assert(paused.turn > 0);
+    await page.clock.fastForward(30000);
+    await fits(568, 257);
+    await fits(256, 568);
+    await fits(257, 568);
+    assert.deepEqual(await snapshot(), paused);
+    await step.tap();
+    await expectState("paused", '[data-turn="' + (paused.turn + 1) + '"]');
+    await page.screenshot({path:out+"/climb-touch.png", fullPage:true});
+    await finish(10766, 736, 1088);
+    assert.equal(await page.locator("#points .visited").count(), 5);
+    assert(await page.locator("#points .rejected").count());
+    assert.equal(await page.locator("#rounds li").count(), 16);
+    await start.evaluate(button => { button.click(); button.click(); button.click(); });
+    await expectState("running");
+    await fits(269, 640);
+    await restart.tap();
+    assert.deepEqual(await expectState("ready"), initial);
+
+    // These results come from the CLI's hill-climb scenario, including an off-grid width.
+    await edit(minimum, 333);
+    await expectState("ready", '[data-turn="0"]');
+    await finish(10894, 736, 1152);
+    await edit(gap, 32);
+    await expectState("ready", '[data-turn="0"]');
+    await finish(11278, 800, 1152);
+    await fits(390, 844);
+    await edit(gap, 16);
+    await expectState("ready", '[data-turn="0"]');
+    await edit(minimum, 360);
+    await expectState("ready", '[data-turn="0"]');
+    await finish(11406, 800, 1216);
+    await edit(minimum, 385);
+    const impossible = await expectState("impossible");
+    assert.equal(impossible.phase, "impossible");
+    await fits(257, 568);
+    await edit(minimum, 320);
+    assert.deepEqual(await expectState("ready"), initial);
+  } finally {
+    await page.close();
+  }
+}
+
 const browser = await chromium.launch({ ignoreDefaultArgs:["--hide-scrollbars"] });
 try {
   const page = await browser.newPage({ javaScriptEnabled: false });
@@ -25,7 +158,7 @@ try {
   for (const file of html) {
     await page.goto(url(file));
     assert.deepEqual(await page.locator("script").evaluateAll(nodes=>nodes.map(e=>e.getAttribute("src"))),
-      file === "playground.html" ? ["playground-runtime.js","playground.js"] : []);
+      scripts[file] || []);
     assert.deepEqual(await page.locator("#menu a").allTextContents(), ["Get started", "Reference", "Playground"]);
     assert.equal(await page.locator("#brand").getAttribute("href"), "index.html");
     assert.equal(await page.locator("#menu [aria-current]").count(), file === "index.html" ? 0 : 1);
@@ -96,6 +229,7 @@ try {
   await page.locator("#next").click();
   assert.equal(page.url(), url("reference.html"));
   assert.equal(await page.locator("#contents a").count(),7);
+  assert.equal(await page.locator("#fit-demo").getAttribute("href"), "climb.html");
   await page.locator("#components-link").click();
   assert.equal(page.url(), url("components.html"));
   const gallery = await readFile("website/entaxis-ui-gallery.spec", "utf8");
@@ -170,6 +304,7 @@ try {
   await follow("#try");
   await built();
   assert.equal(touch.url(), url("playground.html"));
+  assert.equal(await touch.locator("#climb-link").getAttribute("href"), "climb.html");
   const editor = touch.locator("#editor");
   const initial = await editor.inputValue();
   const heading = () => touch.frameLocator("#frame").locator("h1").textContent();
@@ -305,6 +440,7 @@ try {
   await tap("label[for=preview]");
   await touch.screenshot({path:out+"/playground-touch.png",fullPage:true});
   await touch.close();
+  await reviewClimb(browser);
   assert.deepEqual(checks.errors, []);
   const audit = await browser.newPage({ reducedMotion:"reduce" });
   for (const file of html) {
@@ -314,6 +450,7 @@ try {
       await audit.goto(url(file));
       await audit.evaluate(() => document.fonts.ready);
       if (file === "playground.html") await audit.locator("#studio[data-state=ready]").waitFor();
+      if (file === "climb.html") await audit.locator("#search[data-state=ready]").waitFor();
       await audit.addScriptTag({content:axe});
       const violations = await audit.evaluate(async () => (await axe.run(document, { runOnly: {type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]} })).violations.map(v=>[v.id,v.nodes.slice(0,3).map(n=>n.target)]));
       if (violations.length) checks.errors.push({file,theme,violations});
@@ -322,7 +459,7 @@ try {
   }
   await writeFile(out + "/browser.json", JSON.stringify(checks, null, 2));
   assert.deepEqual(checks.errors, []);
-  console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, 21 kit components, touch, keyboard and 12 accessibility scans passed");
+  console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, 21 kit components, " + checks.climbs.length + " completed climbs, touch, keyboard and 14 accessibility scans passed");
 } finally {
   await browser.close();
 }

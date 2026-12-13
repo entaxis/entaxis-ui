@@ -49,8 +49,12 @@ Open `build/guide/index.html`. The logo takes you back to the overview.
   and choose **Run** to inspect the preview, HTML and page tree. **Save file** downloads
   the active file. Save each changed file before leaving the page.
 
-All six pages open from disk. Only the [editor](website/runtime/README.md) loads the
-local WebAssembly compiler and requires scripting. Generated starter pages have no scripts.
+Open **Grid hill climb** from Playground or Reference. **Run** starts the search.
+**Pause** holds the current trial. **Step** asks Entaxis for one trial or decision.
+Change the minimum card width or gap to try a different constraint.
+
+All seven pages open from disk. [Playground and Grid hill climb](website/runtime/README.md)
+use the local WebAssembly interpreter. Generated starter pages have no scripts.
 
 ## Compose a page
 

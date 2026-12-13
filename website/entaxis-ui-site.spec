@@ -2,7 +2,7 @@
 package entaxis-ui-site;
 use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-landing, entaxis-ui-samples,
     entaxis-ui-gallery, entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-code-web,
-    entaxis-ui-document, html;
+    entaxis-ui-document, entaxis-ui-fitting, entaxis-ui-climb, html;
 
 /// Publication of the static UI reference.
 domain ui-guide;
@@ -19,9 +19,14 @@ fn site_view(page: String) -> entaxis-ui-author::JsxResult {
             library: page == "components.html",
             reference: page == "reference.html",
             playground: page == "playground.html",
+            climb: page == "climb.html",
             listings: guide_listings(),
         },
-        {layouts: [], hosts: ["layers", "editor", "example", "theme", "listing"], includes: {}},
+        {
+            layouts: [],
+            hosts: ["layers", "editor", "example", "theme", "listing", "climb"],
+            includes: {},
+        },
     )
 }
 
@@ -49,7 +54,10 @@ fn site_supported(n: entaxis-ui::PageNode) -> Bool {
     } else if n.kind == "Link" {
         len(default(n.children, [])) == 0
     } else {
-        n.kind == "Slot" && contains(["layers", "editor", "example", "theme", "listing"], n.slot)
+        n.kind == "Slot" && contains(
+            ["layers", "editor", "example", "theme", "listing", "climb"],
+            n.slot,
+        )
     }
 }
 
@@ -65,7 +73,7 @@ fn site_complete(root: entaxis-ui::PageNode) -> Bool {
     valid_form_controls(nodes) && valid_tabs(nodes) && all(nodes, |n| site_supported(n))
 }
 
-/// The publisher produces the six pages together. Only the editor loads the browser runtime.
+/// The publisher produces the seven pages together. Only the playgrounds load the browser runtime.
 #[domain(ui-guide)]
 system Site {
     state {
@@ -80,6 +88,7 @@ system Site {
             {path: "guide.html", title: "Get started · Entaxis UI"},
             {path: "reference.html", title: "Reference · Entaxis UI"},
             {path: "playground.html", title: "Playground · Entaxis UI"},
+            {path: "climb.html", title: "Grid hill climb · Entaxis UI"},
             {path: "components.html", title: "Component library · Entaxis UI"},
             {path: "source.html", title: "Site source · Entaxis UI"},
         ];
@@ -100,23 +109,35 @@ system Site {
         }
     }
 
-    /// Only the playground runs a compiler. The rest of the site is prebuilt.
+    /// Only the editor and grid search run Entaxis in the browser.
     scenario publish {
         step build();
         expect {
-            len(keys(state.files)) == 9;
-            len(keys(state.trees)) == 6;
+            len(keys(state.files)) == 10;
+            len(keys(state.trees)) == 7;
             contains(state.files["index.html"], "Get started");
             contains(state.files["guide.html"], "Welcome")
                 && contains(state.files["guide.html"], "hello/index.spec")
                 && !contains(state.files["guide.html"], "jsx_project");
-            contains(state.files["reference.html"], "Tooling");
+            contains(state.files["reference.html"], "Tooling")
+                && contains(state.files["reference.html"], "href=\"climb.html\"");
             contains(state.files["source.html"], "Overview");
             contains(state.files["components.html"], "InfoCard");
-            contains(state.files["playground.html"], "playground-runtime.js");
+            contains(state.files["playground.html"], "playground-runtime.js")
+                && contains(state.files["playground.html"], "interpreter.js")
+                && contains(state.files["playground.html"], "playground.js")
+                && contains(state.files["playground.html"], "href=\"climb.html\"");
+            contains(state.files["climb.html"], "Grid hill climb")
+                && contains(state.files["climb.html"], "playground-runtime.js")
+                && contains(state.files["climb.html"], "interpreter.js")
+                && contains(state.files["climb.html"], "climb.js")
+                && contains(state.files["climb.html"], "climb.css");
             all(
                 entries(state.files),
-                |e| contains(e.value, "<script") == (e.key == "playground.html"),
+                |e| contains(e.value, "<script") == contains(
+                    ["playground.html", "climb.html"],
+                    e.key,
+                ),
             );
         }
     }

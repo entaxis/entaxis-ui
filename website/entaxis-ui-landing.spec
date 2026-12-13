@@ -30,7 +30,7 @@ fn guide_listings() -> Listings {
 
 /// The logo returns to the overview. The gallery and source belong to the reference.
 component Site(home: Bool, guide: Bool, library: Bool, reference: Bool, playground: Bool,
-    listings: Listings) {
+    climb: Bool, listings: Listings) {
     <Column id="document" role="document">
       <Link id="skip" href="#content" variant="skip">Skip to content</Link>
       <Row id="top" role="header" variant="wrap bar">
@@ -54,10 +54,15 @@ component Site(home: Bool, guide: Bool, library: Bool, reference: Bool, playgrou
                     <If test={playground}>
                       <PlaygroundPage />
                       <Else>
-                        <If test={library}>
-                          <Library />
+                        <If test={climb}>
+                          <ClimbPage />
                           <Else>
-                            <SourcePage />
+                            <If test={library}>
+                              <Library />
+                              <Else>
+                                <SourcePage />
+                              </Else>
+                            </If>
                           </Else>
                         </If>
                       </Else>
@@ -199,6 +204,7 @@ component Reference(listings: Listings) {
           <Text id="search-intro">The tutorial layout model counts rows at viewport widths from 320 to 1440 pixels. Set min_card to the minimum width of each card in a multi-column layout.</Text>
           <Code id="grid" filename="Terminal" language="Shell">{listings.grid}</Code>
           <Text id="trace">Optimize checks all 42 pairs of breakpoints. Hill climbing starts with the existing layout and keeps changes that reduce the row count. The commands report results without changing your layout.</Text>
+          <Link id="fit-demo" href="climb.html" variant="inline">Watch the grid hill climb</Link>
           <Text id="advanced" role="subheading">Custom projects</Text>
           <Text id="configuration">For a custom build, add entaxis.ui.json to the project root. Set system to the package and system name, such as entaxis-ui-site/Site. The scenario defaults to publish. Set flow and journey to choose the model and scenario for simulation.</Text>
           <Text id="publication">The system returns files keyed by path, including index.html, and trees keyed by HTML path. The website project uses this convention to render several pages from a shared layout.</Text>
@@ -234,6 +240,16 @@ component PlaygroundPage() {
           </Tab>
         </Tabs>
       </Column>
+      <Link id="climb-link" href="climb.html" variant="inline">Try the grid hill climb</Link>
+    </Column>
+}
+
+/// A separate playground for the tutorial grid's breakpoint search.
+component ClimbPage() {
+    <Column id="climb" variant="wrap">
+      <Text id="climb-title" role="heading">Grid hill climb</Text>
+      <Text id="climb-intro">Watch each trial move a breakpoint and test the card width.</Text>
+      <Host id="search" name="climb" />
     </Column>
 }
 
