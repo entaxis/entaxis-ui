@@ -65,7 +65,9 @@ before requiring an application to supply a new adapter.
    structural, model-executed, browser-executed or verified by the owner.
    Keep the isolated owner and session fixture opt-in. Never replay a write
    against a developer's open application.
-4. **Extend measurement coverage.** Record first usable interaction, component
+4. **Extend measurement coverage.** [Compact drawers](interactions.md#responsive-navigation)
+   now check entry and focus return. Extend this to arbitrary disclosures and
+   keyboard scrolling in named overflow regions. Record first usable interaction, component
    render intervals, lazy content readiness and focus reachability after scroll.
    Retain viewport, target, units, direction, sample count and missing values.
    Distinguish a walk over measured states from visiting a running application.
@@ -77,7 +79,9 @@ before requiring an application to supply a new adapter.
    project KPI. Move repeated adapters into the owning library.
 6. **Keep the host small.** Revisit the standalone command and dev host when
    the main CLI exposes equivalent hooks. Preserve a single developer command
-   and the existing zero-framework static output path.
+   and the existing zero-framework static output path. Support raw target
+   assets in dev builds before moving the navigation emitter into separate
+   files. The dev source reader currently rejects these inputs.
 
 See [scenario tooling](scenarios.md) and [interaction evidence](interactions.md)
 for implemented interfaces and current proof boundaries.

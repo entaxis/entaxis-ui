@@ -42,6 +42,40 @@ scoped resolver. Clock advancement, named secrets, checking for a leaked
 secret and operation receipts require the corresponding host evidence.
 Missing evidence, unknown actions and ambiguous controls fail the check.
 
+## Responsive navigation
+
+[The surface model](../spec/entaxis-ui-surface.spec) defines `panel_change`
+and derives `panel_transitions()` from the presentation and event enums.
+[The drawer fixture](../fixtures/navigation.spec) lets Core explore the
+finite policy without a browser. It checks where focus should move.
+[Browser tests](../targets/web/navigation-test.mjs) check where it lands.
+
+Emit `navigation_module()` and `navigation_css()` from
+[the web target](../targets/web/entaxis-ui-surface-web.spec) with the
+other generated assets. The module exports three functions.
+
+- `navigationSection({name, label, links}, link)` takes a stable section name.
+  Supply a link factory that returns an anchor for each permitted item.
+  Omit a link by returning nothing. Use `aria-current="page"` for the
+  selected link. Search matches each item's label and optional synonyms.
+- `navigation(groups, label, prompt)` takes a document fragment of sections,
+  the navigation landmark's name and the search field's name.
+- `bindDrawer(root, button, panel, view)` connects the host button to the
+  panel containing the navigation. Reuse a view object across redraws to
+  restore search, focus and open groups. Change it on navigation.
+
+The host shows the button at its compact breakpoint and hides the compact
+panel unless it has `data-ui-open`. The expanded layout hides the button.
+Theme `--ui-nav-column` and `--ui-nav-target` to change the default 8rem
+minimum column width and 44px minimum link height.
+
+Pass `{trigger, region}` selectors to `observePage` for the disclosure.
+For a closed compact drawer the driver checks the button's association,
+opens with Enter, measures the panel, closes with Escape and checks focus
+return. The page tree shows keyboard evidence only for tested visits.
+History counts those visits separately from visible controls, maximum reach,
+page scroll and scroll regions. An expanded visit skips the keyboard probe.
+
 ## Served catalog apps
 
 Use a **disposable local service**. A run can write data. Keep inputs in a

@@ -1,5 +1,6 @@
 /// Browser projection for checked interactive surfaces.
 package entaxis-ui-surface-web;
+use entaxis-ui-surface;
 
 /// An application supplies only its registered bindings and field accessor. The result is a tree of
 /// control descriptors. Rendering and state changes remain with their declared owners.
@@ -38,4 +39,225 @@ fn input_module() -> String {
         input.placeholder=rule.example\n  if (rule.mode) input.inputMode=rule.mode\n  if \
         (rule.mode==='tel') input.type='tel'\n  if (rule.component) \
         input.dataset.component=rule.component\n}\n"
+}
+
+/// Translate layout, keyboard and focus events for the portable panel.
+fn drawer_events() -> String {
+    join_with(
+        [
+            "// A stable view instance retains the open groups and the focused item on redraw.",
+            "// Changing views starts fresh. The host chooses the breakpoint by showing the \
+                trigger.",
+            "let navId = 0",
+            "const captures = new WeakMap()",
+            "export function bindDrawer(root, button, panel, view = root) {",
+            "  const doc = root.ownerDocument",
+            "  const stop = new doc.defaultView.AbortController()",
+            "  const options = {signal:stop.signal}",
+            "  let prior = captures.get(view)?.()",
+            "  if (!panel.id) {",
+            "    if (prior) panel.id = prior.id",
+            "    else do { panel.id = 'ui-panel-' + ++navId } while \
+                (doc.getElementById(panel.id))",
+            "  }",
+            "  panel.dataset.uiDrawer = ''",
+            "  button.setAttribute('aria-controls', panel.id)",
+            "  button.setAttribute('aria-expanded','false')",
+            "  const search = panel.querySelector('input[type=search]')",
+            "  const first = search ?? panel.querySelector('summary,a[href],button')",
+            "  const groups = [...panel.querySelectorAll('details[data-section]')]",
+            "  let mode = 'closed', focus",
+            "  function apply(event) {",
+            "    const next = policy[mode][event]",
+            "    const hidePanel = next.mode === 'closed' && focus === 'panel'",
+            "    const hideButton = next.mode === 'docked' && focus === 'trigger'",
+            "    mode = next.mode",
+            "    panel.toggleAttribute('data-ui-open', mode === 'opened')",
+            "    button.setAttribute('aria-expanded', String(mode !== 'closed'))",
+            "    if (next.focus === 'trigger' || hidePanel) button.focus({preventScroll:true})",
+            "    if (next.focus === 'panel' || hideButton) first?.focus()",
+            "  }",
+            "  const compact = () => button.getClientRects().length > 0",
+            "  function layout() {",
+            "    if (compact() === (mode === 'docked')) apply(mode === 'docked' ? 'compact' : \
+                'dock')",
+            "  }",
+        ],
+        "\n",
+    )
+}
+
+/// Observe the mounted view and release document listeners when it goes away.
+fn drawer_listeners() -> String {
+    join_with(
+        [
+            "  button.addEventListener('click', () => {",
+            "    if (!connected) connect()",
+            "    layout()",
+            "    apply('activate')",
+            "  },options)",
+            "  const escape = e => {",
+            "    if (root.isConnected && e.key === 'Escape' && !e.defaultPrevented && mode === \
+                'opened') {",
+            "      e.preventDefault()",
+            "      apply('escape')",
+            "    }",
+            "  }",
+            "  function track(e) {",
+            "    focus = button.contains(e.target) ? 'trigger' : panel.contains(e.target) ? \
+                'panel' : null",
+            "    if (!focus && mode === 'opened') apply('leave')",
+            "  }",
+            "  let connected = false",
+            "  function connect() {",
+            "    connected = true",
+            "    doc.addEventListener('keydown',escape,options)",
+            "    doc.addEventListener('focusin',track,options)",
+            "    doc.addEventListener('pointerdown',track,options)",
+            "  }",
+            "  const dispose = () => { monitor.disconnect(); stop.abort(); captures.delete(view) \
+                }",
+        ],
+        "\n",
+    )
+}
+
+/// Preserve selection on a refresh of the same view. A new view carries no prior data.
+fn drawer_refresh() -> String {
+    join_with(
+        [
+            "  captures.set(view, () => {",
+            "    if (!connected && prior) { dispose(); return prior }",
+            "    const current = doc.activeElement",
+            "    const saved = \
+                {id:panel.id,mode,focus,scroll:panel.scrollTop,query:search?.value,",
+            "      start:search?.selectionStart,end:search?.selectionEnd,",
+            "      open:new Map(groups.filter(g=>!g.hidden).map(g=>[g.dataset.section,",
+            "        {open:g.open,current:g.classList.contains('current')}])),",
+            "      section:current?.closest('details')?.dataset.section, \
+                href:current?.getAttribute('href')}",
+            "    dispose()",
+            "    return saved",
+            "  })",
+            "  const monitor = new doc.defaultView.ResizeObserver(() => {",
+            "    if (!root.isConnected) return dispose()",
+            "    if (!connected) connect()",
+            "    layout()",
+            "    if (prior) { restore(); prior = null }",
+            "  })",
+            "  function restore() {",
+            "    if (prior.mode === 'opened' && mode === 'closed') apply('activate')",
+            "    if (search && prior.query) {",
+            "      search.value = prior.query",
+            "      search.dispatchEvent(new doc.defaultView.Event('input'))",
+            "      search.setSelectionRange(prior.start,prior.end)",
+            "    }",
+            "    for (const group of groups) {",
+            "      const was = prior.open.get(group.dataset.section)",
+            "      if (was && was.current === group.classList.contains('current')) group.open = \
+                was.open",
+            "    }",
+            "    const group = groups.find(g=>g.dataset.section === prior.section)",
+            "    const item = prior.href ? [...(group?.querySelectorAll('a') ?? [])]",
+            "      .find(a=>a.getAttribute('href') === prior.href) : \
+                group?.querySelector('summary')",
+            "    if (prior.focus === 'panel' || prior.focus === 'trigger') {",
+            "      const trigger = mode === 'closed' || (mode === 'opened' && prior.focus === \
+                'trigger')",
+            "      const target = trigger ? button : item?.getClientRects().length ? item : first",
+            "      target?.focus({preventScroll:true})",
+            "    }",
+            "    panel.scrollTop = prior.scroll",
+            "  }",
+            "  monitor.observe(root)",
+            "  monitor.observe(button)",
+            "}",
+        ],
+        "\n",
+    )
+}
+
+/// Native disclosure groups and filtering retain link order and accessible names.
+fn navigation_controls() -> String {
+    join_with(
+        [
+            "export function navigationSection({label, name, links}, link) {",
+            "  const group = document.createElement('details')",
+            "  group.dataset.section = name",
+            "  const title = document.createElement('summary')",
+            "  title.textContent = label",
+            "  const list = document.createElement('div')",
+            "  list.dataset.uiNavLinks = ''",
+            "  group.append(title, list)",
+            "  for (const item of links) {",
+            "    const a = link(item)",
+            "    if (!a) continue",
+            "    a.dataset.lookup = [item.label,...(item.synonyms ?? [])].join(' ').toLowerCase()",
+            "    if (a.getAttribute('aria-current') && a.getAttribute('aria-current') !== \
+                'false') group.open = true",
+            "    list.append(a)",
+            "  }",
+            "  if (group.open) group.classList.add('current')",
+            "  group.hidden = !list.childElementCount",
+            "  return group",
+            "}",
+            "",
+            "export function navigation(groups, label, prompt) {",
+            "  const nav = document.createElement('nav')",
+            "  nav.setAttribute('aria-label', label)",
+            "  const search = document.createElement('input')",
+            "  search.type = 'search'",
+            "  search.placeholder = prompt",
+            "  search.setAttribute('aria-label', prompt)",
+            "  nav.append(search, groups)",
+            "  search.addEventListener('input', () => {",
+            "    const q = search.value.trim().toLowerCase()",
+            "    for (const group of nav.querySelectorAll('details')) {",
+            "      let matches = 0",
+            "      for (const a of group.querySelectorAll('a[data-lookup]')) {",
+            "        a.hidden = !a.dataset.lookup.includes(q)",
+            "        if (!a.hidden) matches++",
+            "      }",
+            "      group.hidden = !matches",
+            "      group.open = !!q || group.classList.contains('current')",
+            "    }",
+            "  })",
+            "  return nav",
+            "}",
+        ],
+        "\n",
+    )
+}
+
+/// The application supplies the permitted links. Every view shares the same compiled policy.
+fn navigation_module() -> String {
+    join_with(
+        [
+            "const policy = " + to_json(panel_transitions()),
+            drawer_events(),
+            drawer_listeners(),
+            drawer_refresh(),
+            navigation_controls(),
+        ],
+        "\n",
+    )
+}
+
+/// Preserve document order while using available width for long sections. A host can customize the
+/// minimum column width and target size through its theme.
+fn navigation_css() -> String {
+    join_with(
+        [
+            "[data-ui-nav-links] { display:grid; grid-template-columns:minmax(0,1fr) }",
+            "[data-ui-nav-links]:has(>a:nth-child(4)) {",
+            "  grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--ui-nav-column,8rem))\
+                ,1fr))",
+            "}",
+            "[data-ui-nav-links]>a:not([hidden]) {",
+            "  display:flex; align-items:center; overflow-wrap:anywhere; min-inline-size:0;",
+            "  min-block-size:var(--ui-nav-target,44px); box-sizing:border-box",
+            "}",
+        ],
+        "\n",
+    )
 }

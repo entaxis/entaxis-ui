@@ -89,7 +89,8 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 	}
 	dest := filepath.Join(work, "runner.json")
 	args := []string{"-w", filepath.Join(tool, "runner"), "-w", filepath.Join(work, "targets/web/entaxis-ui-code-web.spec"),
-		"-w", filepath.Join(work, "targets/web/entaxis-ui-surface-web.spec")}
+		"-w", filepath.Join(work, "targets/web/entaxis-ui-surface-web.spec"),
+		"-w", filepath.Join(work, "spec/entaxis-ui-surface.spec")}
 	for _, name := range catalogFiles {
 		args = append(args, "-w", filepath.Join(root, "systems/specs", name))
 	}

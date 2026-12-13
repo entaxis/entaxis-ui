@@ -106,6 +106,12 @@ globalThis.setupHistory=function setupHistory(compare,query) {
       put("Violations",total(rows,r=>r.check.measures.failures),"lower");
       put("Small targets",total(rows,r=>r.nodes[0].result.kpis.subtree_small),"lower");
       put("Outside viewport",total(rows,r=>r.nodes[0].result.kpis.subtree_offscreen),"lower");
+      put("Maximum reach · px",Math.max(...rows.map(r=>r.nodes[0].result.kpis.subtree_reach)),"lower");
+      put("Page scroll · px",total(rows,r=>r.nodes[0].measures.scroll),"lower");
+      put("Scroll regions",total(rows,r=>total(r.nodes,n=>n.measures.scrolling)),"lower");
+      put("Visible controls",total(rows,r=>total(r.nodes,n=>n.measures.visible?n.measures.controls:0)));
+      const drawers=rows.filter(r=>r.sample?.keyboard?.focusReturned===true);
+      if(drawers.length)put("Drawers checked by keyboard",drawers.length);
       put("Checks",total(rows,r=>r.check.measures.tested));
       put("Components",total(rows,r=>r.nodes.length));
       put("Samples",rows.length);

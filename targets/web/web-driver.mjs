@@ -15,7 +15,7 @@ export async function observePage(page,disclosure) {
     const expanded=panel && await panel.isVisible()
     const alt=expanded && !await button.isVisible() ? {trigger} : undefined
     const {components}=await page.evaluate(globalThis.readObservation,alt)
-    let opened
+    let opened,keyboard
     if(panel && !expanded && await button.isVisible()) {
       // Only a declared fixture action can open a disclosure. Replace its own subtree
       // with actual open-state geometry and keep all other measurements at rest.
@@ -26,8 +26,16 @@ export async function observePage(page,disclosure) {
           .map(n=>[n,n.scrollLeft,n.scrollTop])
       }))
       try {
-        await button.click()
+        const drawer = await panel.getAttribute("data-ui-drawer") !== null
+        if (drawer) {
+          const id=await panel.getAttribute("id")
+          ensure(id && await button.getAttribute("aria-controls")===id &&
+            await button.getAttribute("aria-expanded")==="false","Drawer trigger mismatch")
+          await button.press("Enter")
+        } else await button.click()
         await panel.waitFor({state:"visible"})
+        if (drawer) ensure(await button.getAttribute("aria-expanded")==="true" &&
+          await panel.evaluate(p=>p.contains(document.activeElement)),"Missing drawer focus")
         const next=await page.evaluate(globalThis.readObservation,{region})
         opened=next.regionKeys
         const byKey=new Map(next.components.map(n=>[n.key,n]))
@@ -39,8 +47,14 @@ export async function observePage(page,disclosure) {
           ensure(n.parent===other.parent && n.tag===other.tag,"Disclosure identity changed")
           n.measures=other.measures
         }
-        await button.click()
+        if (drawer) await page.keyboard.press("Escape")
+        else await button.click()
         await panel.waitFor({state:"hidden"})
+        if (drawer) {
+          ensure(await button.getAttribute("aria-expanded")==="false" &&
+            await button.evaluate(b=>document.activeElement===b),"Drawer did not return focus")
+          keyboard = {enter:true,escape:true,focusReturned:true}
+        }
         const restored=await position.evaluate(({active,offsets})=>{
           document.activeElement?.blur()
           active?.focus({preventScroll:true})
@@ -55,7 +69,7 @@ export async function observePage(page,disclosure) {
       } finally { await position.dispose() }
     }
     ensure(page.url()===url,"Observation changed the route")
-    return {components,opened,inspectionMs:Math.round(performance.now()-start)}
+    return {components,opened,keyboard,inspectionMs:Math.round(performance.now()-start)}
   }
   const baseline = await capture()
   const timing = await page.evaluate(()=>{

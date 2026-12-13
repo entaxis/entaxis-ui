@@ -327,6 +327,8 @@
       detail.replaceChildren(el("small",row.name+" · "+label(row)),el("h2",n.key==="$"?"Page":n.key),
         el("p",result.passed+" / "+result.tested+" checks passed · "+result.descendants+" violations below"));
       if(row.sample.opened?.includes(n.key)) detail.append(el("p","Measured with the disclosure open."));
+      if(row.sample.keyboard?.focusReturned && (n.key==="$" || row.sample.opened?.includes(n.key)))
+        detail.append(el("p","Enter opened the drawer and moved focus inside. Escape returned focus to its button."));
       if(n.key==="$") {
         const t=row.route;
         const timing=t?[["Screen ready",t.elapsedMs,"Journey"],["Document load",t.loadMs,"Navigation"],

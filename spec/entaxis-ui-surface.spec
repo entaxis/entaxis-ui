@@ -1,6 +1,21 @@
 /// Ordered expressions and host capabilities of an interactive page or shell.
 package entaxis-ui-surface;
 
+/// A persistent panel and its transient presentation share the same content.
+enum PanelMode { docked, closed, opened }
+
+/// A target reports changes to available space separately from user actions.
+enum PanelEvent { dock, compact, activate, escape, leave }
+
+/// Logical focus destination after a presentation change.
+enum PanelFocus { keep, trigger, panel }
+
+/// Moving focus is a target effect. A dismissal after leaving never steals it back.
+struct PanelChange {
+    mode: PanelMode,
+    focus: PanelFocus,
+}
+
 /// The target supplies a named set of controls and application bindings.
 struct Profile {
     controls: List<String>,
@@ -81,6 +96,40 @@ struct ComponentUse {
     page: String,
     command: String,
     field: String,
+}
+
+/// Resizing inside one layout preserves the current choice.
+fn panel_change(mode: PanelMode, event: PanelEvent) -> PanelChange {
+    if event == "dock" {
+        {mode: "docked", focus: "keep"}
+    } else if mode == "docked" {
+        {mode: if event == "compact" { "closed" } else { "docked" }, focus: "keep"}
+    } else if event == "activate" && mode == "closed" {
+        {mode: "opened", focus: "panel"}
+    } else if mode == "opened" && event != "compact" {
+        {mode: "closed", focus: if event == "leave" { "keep" } else { "trigger" }}
+    } else {
+        {mode: mode, focus: "keep"}
+    }
+}
+
+examples panel_change {
+    case("docked", "compact") => {mode: "closed", focus: "keep"};
+    case("closed", "activate") => {mode: "opened", focus: "panel"};
+    case("opened", "compact") => {mode: "opened", focus: "keep"};
+    case("opened", "activate") => {mode: "closed", focus: "trigger"};
+    case("opened", "escape") => {mode: "closed", focus: "trigger"};
+    case("opened", "leave") => {mode: "closed", focus: "keep"};
+    case("opened", "dock") => {mode: "docked", focus: "keep"};
+    case("docked", "escape") => {mode: "docked", focus: "keep"};
+    case("closed", "escape") => {mode: "closed", focus: "keep"};
+}
+
+/// Project the finite policy once for targets that operate without an interpreter.
+fn panel_transitions() -> Map<String, Map<String, PanelChange>> {
+    let modes: List<PanelMode> = decl("type:entaxis-ui-surface/PanelMode").enum;
+    let events: List<PanelEvent> = decl("type:entaxis-ui-surface/PanelEvent").enum;
+    from_entries(map(modes, |m| [m, from_entries(map(events, |e| [e, panel_change(m, e)]))]))
 }
 
 /// Restrict names that can be resolved by a target.
