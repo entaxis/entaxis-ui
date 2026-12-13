@@ -122,6 +122,21 @@ distinct new row, one expected POST, the displayed result, a fresh browser
 GET and an independent GET. It checks declared session preconditions and
 session fields on the returned records when configured.
 
+Set `ENTAXIS_INLINE_DIGESTS=1` to bind each private stdout receipt to the
+complete JSON answers used by that submission. Its `proof` has four digests.
+`viewer` uses the browser's checked session response immediately before
+submission, or JSON `null` without a session check. `before` and `fresh` use
+the independent query before and after the write. `browser` uses the
+post-write query in the browser. The option makes no additional requests.
+
+Each digest is lowercase SHA-256 of compact UTF-8 JSON with no final newline.
+Sort object keys recursively in JavaScript string order, including numeric
+keys, and retain array order. Encode keys and scalar values with
+`JSON.stringify`. Numbers must be finite and integer values must be safe
+JavaScript integers. Keep stdout private. The review and component trees
+omit these digests. The caller must compare them with independent evidence
+for this run. Equal content alone cannot distinguish repeated runs.
+
 - Omit `rows` for a bare list or map. Use `rows` for a named collection.
 - For a map, `key` names the form field represented by the map key.
   `fields` maps remaining form field names to row properties.

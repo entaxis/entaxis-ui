@@ -1,5 +1,6 @@
 // Linux target checks use a synthetic application. All browser traffic terminates here.
 import assert from "node:assert/strict"
+import {createHash} from "node:crypto"
 import {createRequire} from "node:module"
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
@@ -1253,7 +1254,10 @@ try {
     if(signed)await page.evaluate(([api,wrong])=>{window.service=api;window.wrong=wrong},[api,wrong])
     if(extra)await page.locator("input").first().evaluate(n=>n.oninput=()=>fetch("/early",{method:"POST"}))
   }}
-  assert.equal((await runInline(args)).passed,true)
+  const unsigned=await runInline({...args,digests:true})
+  assert.equal(unsigned.passed,true)
+  assert.equal(unsigned.proof.viewer,createHash("sha256").update("null").digest("hex"))
+  assert.equal(unsigned.proof.before,createHash("sha256").update("[]").digest("hex"))
   assert.equal(posts,1)
   assert.deepEqual(rows,[{name:"Ink",label:"Red"}])
   await assert.rejects(runInline(args),/distinct fixture/)

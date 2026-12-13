@@ -36,7 +36,7 @@ const app=createServer(async(req,res)=>{
     res.setHeader("Content-Type","application/json")
     res.end(JSON.stringify(value))
   }
-  if(req.url==="/private-viewer")return json(identity)
+  if(req.url==="/private-viewer")return json(scenario ? {...identity,read:++scenario.viewers} : identity)
   if(scenario)return serveChain(req,res,json)
   if(req.method==="POST"){
     posts++
@@ -78,7 +78,8 @@ await once(app,"listening")
 try {
   const url="http://127.0.0.1:"+app.address().port+"/private-app"
   const driver=fileURLToPath(new URL("../targets/web/inline-review.mjs",import.meta.url))
-  const review=(...args)=>execute(process.execPath,[driver,file,url,...args],{env:{...process.env,ENTAXIS_HOME:home}})
+  const review=(...args)=>execute(process.execPath,[driver,file,url,...args],
+    {env:{...process.env,ENTAXIS_HOME:home,ENTAXIS_INLINE_DIGESTS:scenario?.digests?"1":""}})
   const strict=join(work,"strict"),complete=readFileSync(file,"utf8")
   const partial=JSON.parse(complete)
   partial.model.screens[0].elements.push({id:"next",kind:"operation",name:"create",input:{title:{from:"entry",type:"string"}}})
@@ -168,6 +169,8 @@ async function serveChain(req,res,json) {
   if(req.url==="/summary") {
     scenario.reads++
     const snapshot={items,state:scenario.state,expected:identity}
+    if(fault==="unsafe")snapshot.number=Number.MAX_SAFE_INTEGER+1
+    if(scenario.digests)snapshot.detail={"2":scenario.reads,"10":[1.125,null,"Private\nÅ",false]}
     if(scenario.reads===3 && fault==="changed")return json({...snapshot,expected:{member:"other"}})
     if(scenario.reads===3 && fault==="missing")return json({...snapshot,items:{PrivateKey:{mode:"PrivateMode"}}})
     return json(snapshot)
@@ -186,7 +189,8 @@ async function serveChain(req,res,json) {
     <script>
       fetch("/open",{method:"POST"}).then(r=>{if(r.ok)document.body.dataset.done="ok"})
       async function save(create) {
-        const expected=await(await fetch("/private-viewer")).json()
+        const {member}=await(await fetch("/private-viewer")).json()
+        const expected={member}
         const data=create?{mode:document.querySelector("select").value,note:document.querySelector("input").value,
           flag:${fault==="body"},expected}:{expected}
         const read=()=>fetch("/summary").then(r=>r.json())
@@ -221,7 +225,7 @@ async function checkChain(review) {
     }
   }
   const setup=(fault="",input=plan)=>{
-    scenario={items:{},state:"idle",log:[],reads:0,fault}
+    scenario={items:{},state:"idle",log:[],reads:0,viewers:0,fault}
     writeFileSync(file,JSON.stringify(input))
   }
   for(const order of [[],["panel/submit","panel/submit"],["panel/submit","panel/unknown"]]){
@@ -256,4 +260,38 @@ async function checkChain(review) {
   assert.equal(report.routes.length,6)
   for(const path of readdirSync(out,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()))
     assert.doesNotMatch(readFileSync(join(path.parentPath,path.name),"utf8"),/PrivateKey|PrivateNote|PrivateMode|PrivateReady|PrivateMember/)
+
+  // Distinct counters ensure the receipt uses the browser viewer and the right three query answers.
+  setup()
+  scenario.digests=true
+  const local=join(work,"proof")
+  const result=await review(local)
+  assert.equal(scenario.viewers,4)
+  assert.equal(scenario.reads,6)
+  assert.doesNotMatch(result.stdout+result.stderr,/Private|member|detail/i)
+  const hash=s=>createHash("sha256").update(s).digest("hex")
+  const viewer=n=>hash('{"member":"PrivateMember","read":'+n+'}')
+  const answer=n=>hash('{"detail":{"10":[1.125,null,"Private\\nÅ",false],"2":'+n+'},'+
+    '"expected":{"member":"PrivateMember"},"items":'+(n===1?'{}':
+      '{"PrivateKey":{"count":1,"mode":"PrivateMode","note":"PrivateNote"}}')+
+    ',"state":"'+(n>4?"PrivateReady":"idle")+'"}')
+  const receipts=result.stdout.trim().split("\n").map(line=>JSON.parse(line))
+  assert.deepEqual(receipts,[
+    {screen:"panel",element:"submit",passed:true,steps:6,
+      proof:{viewer:viewer(2),before:answer(1),browser:answer(2),fresh:answer(3)}},
+    {screen:"panel",element:"accept",passed:true,steps:4,
+      proof:{viewer:viewer(4),before:answer(4),browser:answer(5),fresh:answer(6)}},
+    {submissions:2,pending:0}
+  ])
+  for(const path of readdirSync(local,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())){
+    const text=readFileSync(join(path.parentPath,path.name),"utf8")
+    assert.doesNotMatch(text,/Private|member|detail|"proof"/i)
+    for(const row of receipts.slice(0,2))for(const digest of Object.values(row.proof))
+      assert(!text.includes(digest))
+  }
+  setup("unsafe")
+  scenario.digests=true
+  await assert.rejects(review(),e=>e.stdout==="" && /Unsupported inline answer value/.test(e.stderr)
+    && !/PrivateMember|PrivateNote|9007199254740992/.test(e.stderr))
+  assert.deepEqual(scenario.log,["/open"])
 }

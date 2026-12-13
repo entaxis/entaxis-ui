@@ -1,6 +1,7 @@
 // Playwright is supplied by the caller. Only this target knows about forms, HTTP and the DOM.
 // The owner provides a disposable fixture and an independent projection of the stored record.
 import "../../runner/assets/observation.js"
+import {createHash} from "node:crypto"
 import {isDeepStrictEqual} from "node:util"
 import {inlineExpectation,validateCreation,validateCreationReceipts} from "../../runner/plan.mjs"
 
@@ -343,9 +344,23 @@ function inlineReadback({site,readback,session,identity},before) {
   return {visible:String(visible),contains:data=>matches(target(data))}
 }
 
+// Encode members directly. Rebuilding an object would reorder integer-like keys.
+function inlineDigest(value) {
+  const encode=v=>{
+    if (Array.isArray(v)) return "["+v.map(encode).join(",")+"]"
+    if (v && typeof v==="object") return "{"+Object.keys(v).sort()
+      .map(k=>JSON.stringify(k)+":"+encode(v[k])).join(",")+"}"
+    ensure(v===null || typeof v==="string" || typeof v==="boolean" ||
+      Number.isFinite(v) && (!Number.isInteger(v) || Number.isSafeInteger(v)),
+      "Unsupported inline answer value")
+    return JSON.stringify(v)
+  }
+  return createHash("sha256").update(encode(value)).digest("hex")
+}
+
 // A signed inline form. A fresh query must contain the result after a successful POST.
 // Browser and independent owner reads must agree. Restrict writes to isolated hosts.
-export async function runInline({page,origin,sites,site,bindings,readback,open,read,session,base}) {
+export async function runInline({page,origin,sites,site,bindings,readback,open,read,session,base,digests=false}) {
   const api = apiOrigin(origin,base)
   const guard = ()=>ensure(new URL(page.url()).origin===origin,"Review origin changed")
   guard()
@@ -376,7 +391,9 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
   await screen.waitFor()
   await panel.waitFor()
   guard()
-  const {visible,contains}=inlineReadback({site,readback,session,identity},await ownerRead(get.path))
+  const before=await ownerRead(get.path)
+  const {visible,contains}=inlineReadback({site,readback,session,identity},before)
+  const proof=digests ? {before:inlineDigest(before)} : undefined
   return observeWrites(page,api,null,async (take,quiet)=>{
     let posted,accepted=false,fresh,verified
     const verify = r=>{
@@ -390,7 +407,7 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
     page.on("request",capture)
     page.on("response",verify)
     try {
-      return await runJourney({page,steps:site.steps,
+      const result=await runJourney({page,steps:site.steps,
         open:id=>ensure(id===site.screen,"Unexpected screen"),
         screen:()=>screen.getAttribute("data-screen"),
         resolve:s=>{
@@ -408,9 +425,11 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
             panel.getByText(visible,{exact:true})).first().waitFor()
           guard()
           const {response,body} = await take("POST",write.path)
+          let current=null
           if (viewer) {
             ensure(verified?.ok(),"Missing pre-submit session check")
-            const snapshot = identityOf(await verified.json(),session.identity)
+            current=await verified.json()
+            const snapshot = identityOf(current,session.identity)
             assertSnapshot(snapshot,identity)
             if (session.precondition) {
               assertSnapshot(body[session.precondition],snapshot)
@@ -420,9 +439,20 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
           ensure(response.ok() && sameKeys(body,Object.keys(write.body)),"Unexpected submission")
           compare(body,write.body,"Submission")
           const answer = await fresh?.response()
-          return answer?.ok() && contains(await answer.json()) && contains(await ownerRead(get.path))
+          if (!answer?.ok()) return false
+          const browser=await answer.json()
+          if (!contains(browser)) return false
+          const stored=await ownerRead(get.path)
+          if (!contains(stored)) return false
+          if (proof) {
+            proof.viewer=inlineDigest(current)
+            proof.browser=inlineDigest(browser)
+            proof.fresh=inlineDigest(stored)
+          }
+          return true
         }
       })
+      return proof ? {...result,proof} : result
     } finally {
       page.off("request",capture)
       page.off("response",verify)
