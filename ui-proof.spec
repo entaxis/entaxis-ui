@@ -13,8 +13,6 @@ layering {
     markup [html] uses [];
     /// Existing scenario dialect in the release catalog.
     journeys [ui-journey] uses [];
-    /// Existing catalog boundary for confined file reads.
-    host [boundary] uses [];
     /// Values and behavior at 0-spec.
     portable [entaxis-ui-compose, entaxis-ui, entaxis-ui-engine, entaxis-ui-jsx, entaxis-ui-author,
         entaxis-ui-fitting, entaxis-ui-surface, entaxis-ui-layout, entaxis-ui-placement] uses [];
@@ -42,7 +40,7 @@ layering {
     inspector [entaxis-ui-runner, entaxis-ui-journeys] uses analysis, journeys, browser, adapters, styles, markup;
     listing [entaxis-ui-output] uses browser;
     /// The Studio packer reads a trusted installation, including the sample and listing packages.
-    exporter [entaxis-ui-offline] uses host, assembler, listing, analysis;
+    exporter [entaxis-ui-offline] uses assembler, listing, analysis;
 }
 
 /// Ownership and import direction of the SDK and its tools.
@@ -127,10 +125,7 @@ fn ui_misplaced(name: String, paths: List<String>) -> List<String> {
 
 /// All placement records come from the same package graph as the checker.
 fn ui_packages() -> List<String> {
-    filter(
-        keys(layering("ui-proof").packages),
-        |p| !contains(["html", "ui-journey", "boundary"], p),
-    )
+    filter(keys(layering("ui-proof").packages), |p| !contains(["html", "ui-journey"], p))
 }
 
 /// Existing target templates only. The new projects have zero allowance. The CSS for the static
@@ -204,7 +199,7 @@ system Boundary {
             measures.bad_imports == 0;
             measures.foreign_files <= 50;
             measures.go_files <= 9;
-            measures.go_bytes <= 60613;
+            measures.go_bytes <= 60520;
             measures.foreign_strings <= 21;
             all(
                 let.packages,

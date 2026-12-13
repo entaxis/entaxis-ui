@@ -30,7 +30,7 @@ section names and labels.
   code examples, tables, quotations, state graphs, recorded scenario results and release summaries.
 - [verify.hpp](verify.hpp) drives the controls offscreen. It exercises a separate layout with
   renamed nodes and reordered children, rejected input, fragment navigation and RTL alignment.
-- [The Entaxis observer](../headless/entaxis-ui-page-check.spec) derives the expected visible
+- [The Entaxis observer](../../2-headless/entaxis-ui-page-check.spec) derives the expected visible
   order, roles and links from the edition and checks the widget trace.
 
 ## Supported scope

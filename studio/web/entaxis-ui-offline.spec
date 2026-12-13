@@ -2,7 +2,7 @@
 /// installation. Never add the consumer's source directory to this world.
 package entaxis-ui-offline;
 layer world;
-use boundary, entaxis-ui-discovery, entaxis-ui-starter, entaxis-ui-output, entaxis-ui-evolve,
+use entaxis-ui-discovery, entaxis-ui-starter, entaxis-ui-output, entaxis-ui-evolve,
     entaxis-ui-observations, entaxis-ui-history;
 
 /// Publish the minimum inputs for each browser tool.
@@ -82,61 +82,65 @@ fn public_sources(files: Map<String, String>) -> Bool {
         )
 }
 
-/// The host supplies the chosen mode. The only file read at runtime is the pinned interpreter.
-/// Offline project inputs belong to the private runner and never enter the public export.
+/// Choose the manifest for the bytes the file host measured. The caller must transmit the same
+/// buffer it hashed. Neither interpreter bytes nor private application sources enter this world.
 #[domain(offline)]
 system Runtime {
-    effects fs;
-
     #[cli({
         program: "entaxis-web",
         path: ["runtime"],
-        args: [{field: "mode", positional: 1}],
-        exit: {ok: 0, guard: 2, unsupported: 3, missing: 4, integrity: 5, sources: 6},
+        args: [{field: "mode", positional: 1}, {field: "checksum", positional: 2}],
+        exit: {ok: 0, guard: 2, unsupported: 3, integrity: 5, sources: 6},
     })]
-    operation pack(mode: String) answers { data: String, found: Bool }
-        via boundary::fs_read_octets {
-            path: "runtime/entaxis_systems.wasm.gz",
-        }
-    {
-        let module = octets_text(answer.data, "base64");
+    operation pack(mode: String, checksum: String) {
         let files = if mode == "playground" { playground_files() } else { {} };
         require contains(["playground", "live", "offline"], mode) else unsupported;
-        require answer.found else missing;
-        require octets_text(digest("SHA-256", answer.data), "hex")
-                    == runtime_digest() else integrity;
+        require checksum == runtime_digest() else integrity;
         require mode != "playground" || public_sources(files) else sources;
         returns if mode == "playground" {
-                    {module: module, files: files}
+                    {files: files}
                 } else if mode == "live" {
-                    {
-                        module: module,
-                        inspection: live_policies(),
-                        policy: spec_source("entaxis-ui-evolve").text,
-                    }
+                    {inspection: live_policies(), policy: spec_source("entaxis-ui-evolve").text}
                 } else {
-                    {module: module}
+                    {}
                 };
         update {}
     }
 
     scenario public-sources {
-        expect {
-            public_sources(playground_files());
-            !public_sources(put(playground_files(), "entaxis-ui-history.spec", "private"));
-            !public_sources(put(playground_files(), "app.spec", "private"));
-            len(keys(live_policies())) == 2;
-        }
+        step pack(mode: "playground", checksum: runtime_digest()) expect {
+            keys(result) == ["files"];
+            public_sources(result.files);
+            !public_sources(put(result.files, "entaxis-ui-history.spec", "private"));
+            !public_sources(put(result.files, "app.spec", "private"));
+        };
+    }
+
+    scenario private-sources {
+        step pack(mode: "live", checksum: runtime_digest()) expect {
+            sorted(keys(result)) == ["inspection", "policy"];
+            len(keys(result.inspection)) == 2;
+            len(result.policy) > 0;
+        };
+        step pack(mode: "offline", checksum: runtime_digest()) expect { result == {}; };
     }
 
     scenario invalid-runtime {
-        step pack(mode: "playground") answers { found: false, data: "" } refused(missing);
-        step pack(mode: "offline") answers { found: true, data: "YmFk" } refused(integrity);
-        step pack(mode: "live") answers { found: true, data: "YmFk" } refused(integrity);
-        step pack(mode: "other") answers { found: true, data: "" } refused(unsupported);
+        step pack(mode: "playground", checksum: "") refused(integrity);
+        step pack(mode: "offline", checksum: "damaged") refused(integrity);
+        step pack(mode: "live", checksum: "damaged") refused(integrity);
+        step pack(mode: "other", checksum: runtime_digest()) refused(unsupported);
     }
 
-    confine {
-        roots: ["runtime"];
+    explore {
+        inputs: {
+            pack: {
+                mode: ["live", "offline", "playground", "other"],
+                checksum: [
+                    "damaged",
+                    "5607638626307ccf620a35c3b69196752e76068e3042911221e9f240a8c1bbc1",
+                ],
+            },
+        };
     }
 }

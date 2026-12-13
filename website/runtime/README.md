@@ -2,10 +2,11 @@
 
 [Playground](../entaxis-ui-site/playground.spec) and [Grid hill climb](../entaxis-ui-site/climb.spec) share the [worker host](../assets/interpreter.js).
 The [website project](../entaxis.ui.json) opts in with `"playground": true`.
-The [Entaxis runtime packer](../../studio/web/entaxis-ui-offline.spec) reads the compressed
-interpreter, checks its digest and selects the starter and listing imports from the installed
-SDK. The [launcher](../../runner.go) writes the result to a local script and copies the
-release notices. The script works over `file:` without a server or a fetch.
+The [launcher](../../runner.go) hashes its embedded interpreter.
+The [Entaxis runtime packer](../../studio/web/entaxis-ui-offline.spec) verifies the digest
+and selects the starter and listing imports from the installed SDK. The launcher writes the
+same interpreter bytes and the selected files to a local script and copies the release notices.
+A project opts in with the flag alone. It never supplies the interpreter binary. The script works over `file:` without a server or a fetch.
 A project created with `entaxis-ui init` does not carry the interpreter.
 
 [The browser adapter](../assets/playground.js) keeps the editable files in memory

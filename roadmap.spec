@@ -355,6 +355,7 @@ system UiPlan {
                     Entaxis install or project-specific setup scripts.",
                 scenarios: [
                     "entaxis-ui-offline/Runtime#public-sources",
+                    "entaxis-ui-offline/Runtime#private-sources",
                     "entaxis-ui-offline/Runtime#invalid-runtime",
                     "ui-proof/Install#one-package",
                 ],

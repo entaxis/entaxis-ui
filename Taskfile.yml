@@ -41,7 +41,8 @@ tasks:
       - head -1 build/check.log
       - '{{.UI}} test --full'
       - '{{.PROOF}} test --system ui-proof/Boundary --full'
-      - '{{.PROOF}} test --system entaxis-ui-offline/Runtime --full'
+      - '{{.ES}} -w studio/analysis/entaxis-ui-discovery.spec test --full'
+      - '{{.ES}} -w 0-spec -w 1-kit -w 2-web -w 3-web -w studio -w targets/web -w website/hello/index.spec -w "{{.CATALOG}}/std/html.spec" -w "{{.CATALOG}}/pillars/information.spec" -w "{{.CATALOG}}/pillars/logic.spec" --closure entaxis-ui-offline test --system entaxis-ui-offline/Runtime --full'
       - '{{.ES}} fmt --check 0-spec/entaxis-ui.spec 0-spec/entaxis-ui/page.spec 0-spec/entaxis-ui-engine.spec 0-spec/entaxis-ui-engine studio/analysis/entaxis-ui-tools.spec targets/web 2-headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec fixtures/appearance.spec'
 
   source:

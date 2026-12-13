@@ -22,7 +22,10 @@ import (
 //go:embed studio/analysis/entaxis-ui-discovery.spec studio/analysis/entaxis-ui-evolve.spec studio/analysis/entaxis-ui-history.spec studio/analysis/entaxis-ui-observations.spec
 var library embed.FS
 
-var catalogFiles = []string{"std/html.spec", "pillars/information.spec", "pillars/logic.spec"}
+func catalogPaths(root string) []string {
+	dir := filepath.Join(root, "systems/specs")
+	return []string{"-w", filepath.Join(dir, "std/html.spec"), "-w", filepath.Join(dir, "pillars/information.spec"), "-w", filepath.Join(dir, "pillars/logic.spec")}
+}
 
 const help = `entaxis-ui COMMAND [PROJECT] [OPTIONS]
 
@@ -241,9 +244,7 @@ func run(args []string) error {
 	if source != "" {
 		world = append(world, "-w", source)
 	}
-	for _, name := range catalogFiles {
-		world = append(world, "-w", filepath.Join(root, "systems/specs", name))
-	}
+	world = append(world, catalogPaths(root)...)
 	world = append(world, "--closure", pkg)
 	invoke := func(tool string, args ...string) error {
 		cmd := exec.Command(filepath.Join(root, "bin", "entaxis-"+tool), append(world, args...)...)
@@ -311,7 +312,7 @@ func run(args []string) error {
 		}
 		if action == "build" {
 			if p.Playground {
-				if err := runtimeFiles(root, work, dir, nil, nil, files); err != nil {
+				if err := runtimeFiles(root, work, interpreter, nil, nil, files); err != nil {
 					return err
 				}
 			}

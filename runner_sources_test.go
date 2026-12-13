@@ -39,23 +39,25 @@ func TestRunnerSources(t *testing.T) {
 	// The package is visible both as a file and through the project directory.
 	form := world("entaxis-ui-form", "examples/form/entaxis-ui-form.spec", "examples/form")
 	original := slices.Clone(form)
-	files, cases, err := runnerSources(root, work, form, flow)
+	files, suite, err := runnerSources(root, work, form, flow, "retry", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(form, original) || len(files) != 1 || files["entaxis-ui-form.spec"] != spec("examples/form/entaxis-ui-form.spec") {
 		t.Fatal("form discovery changed its inputs or included unrelated files")
 	}
-	if len(cases) != 3 || cases[0].Name != "save" || cases[0].Steps != 8 || cases[0].Summary == "" ||
+	cases := suite.Scenarios
+	if suite.Selected != "retry" || len(cases) != 3 || cases[0].Name != "save" || cases[0].Steps != 8 || cases[0].Summary == "" ||
 		cases[1].Name != "refuse" || cases[1].Steps != 9 || cases[2].Name != "retry" || cases[2].Steps != 6 {
 		t.Fatalf("unexpected form cases: %+v", cases)
 	}
 
 	starter := world("entaxis-ui-starter", "3-web/starter", "3-web/defaults/theme.spec", "website/hello/index.spec")
-	files, cases, err = runnerSources(root, work, starter, "entaxis-ui-starter/Site")
+	files, suite, err = runnerSources(root, work, starter, "entaxis-ui-starter/Site", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	cases = suite.Scenarios
 	if !slices.Equal(cases, []runnerCase{{Name: "publish", Steps: 1}}) {
 		t.Fatalf("unexpected starter cases: %+v", cases)
 	}
@@ -80,9 +82,9 @@ func TestRunnerSources(t *testing.T) {
 
 	// The publication project depends on ProfileForm. Only its own scenario belongs in the list.
 	site := world("entaxis-ui-form-site", "examples/form")
-	_, cases, err = runnerSources(root, work, site, "entaxis-ui-form-site/Site")
-	if err != nil || len(cases) != 1 || cases[0].Name != "publish" {
-		t.Fatalf("unexpected site scenarios: %+v, %v", cases, err)
+	_, suite, err = runnerSources(root, work, site, "entaxis-ui-form-site/Site", "", false)
+	if err != nil || len(suite.Scenarios) != 1 || suite.Scenarios[0].Name != "publish" {
+		t.Fatalf("unexpected site scenarios: %+v, %v", suite, err)
 	}
 
 	broken := []string{"-w", "examples/form", "--closure", "entaxis-ui-form-site"}
@@ -95,7 +97,7 @@ func TestRunnerSources(t *testing.T) {
 		{flow, site, "closure"},
 		{"entaxis-ui-form-site/Site", broken, "ES201"},
 	} {
-		files, cases, err := runnerSources(root, work, tc.world, tc.system)
+		files, cases, err := runnerSources(root, work, tc.world, tc.system, "", false)
 		if err == nil || !strings.Contains(err.Error(), tc.problem) || files != nil || cases != nil {
 			t.Errorf("%s should fail with %q, got %v", tc.system, tc.problem, err)
 		}

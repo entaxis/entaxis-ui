@@ -9,8 +9,12 @@ only the publication scenario.
 The [runner page](../studio/web/entaxis-ui-runner.spec) is an Entaxis application.
 The [command](../runner.go) passes the selected system's scenario metadata to its
 publisher. It keeps user files separate from the tool's HTML, JavaScript and CSS.
-The [source selection](../runner_sources.go) follows the compiler's package
-dependencies and part order. A starter selects its publisher. Projects with
+[Studio discovery](../studio/analysis/entaxis-ui-discovery.spec) selects the initial
+scenario and follows the compiler's package dependencies and part order.
+The [file host](../runner_sources.go) checks the selected roots and rejects symbolic
+links before it reads sources. The [packer](../studio/web/entaxis-ui-offline.spec)
+separates public playground sources from private Studio policies.
+A starter selects its publisher. Projects with
 `flow` and `journey` select those for the inspector. Use `--system package/System`
 for a particular model or `--scenario name` for a starting selection.
 

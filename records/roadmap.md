@@ -116,8 +116,8 @@ until the command, publication, development and zero-Go checks have evidence.
    the failing trace, affected screenshot, source diff and reversible acceptance.
    Recheck after application. Track handwritten consumer files as a lower-is-better
    project KPI. Move repeated adapters into the owning library.
-6. **Keep the host small.** Revisit the standalone command and dev host when
-   the main CLI exposes equivalent hooks. Preserve a single developer command
+6. **Retire the Go host.** Use the [ordered host checks](../roadmap.spec)
+   for each replacement. Preserve a single developer command
    and the existing zero-framework static output path. Support raw target
    assets in dev builds before moving the navigation emitter into separate
    files. The dev source reader currently rejects these inputs.
