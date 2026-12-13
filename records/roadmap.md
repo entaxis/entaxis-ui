@@ -67,9 +67,11 @@ before requiring an application to supply a new adapter.
 3. **Cover more journeys.** Derive from owner operations and the same component
    policies used to render. [Required fields](interactions.md#required-fields)
    cover blank forms and isolated omissions through direct, row, tab and
-   nested dialog actions. Derive missing rows and choice prerequisites from
-   a disposable owner. Extend checks to edits with loaded identities and to
-   recovery after navigation. [JSX form components](interactions.md#jsx-form-components)
+   nested dialog actions. [Disposable record editors](interactions.md#disposable-record-editors)
+   derive fresh identities, conflicts, exact patches and separate form
+   measurements for direct row dialogs. Extend this to parent-scoped rows,
+   choice prerequisites, conditional groups and recovery after navigation.
+   [JSX form components](interactions.md#jsx-form-components)
    now supply the same text and label controls for rendering and exploration.
    Add typed contracts for numbers, write-only secrets, choices and conditional
    groups before permitting their composition. Keep owner formats in the

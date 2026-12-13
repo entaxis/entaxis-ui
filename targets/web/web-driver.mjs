@@ -90,8 +90,12 @@ export async function observePage(page,disclosure) {
   }
 }
 
+// Only these diagnostics are safe to forward from a private record review. Browser exceptions
+// can contain selector matches, filled values or the complete URL of an owner resource.
+class ReviewFailure extends Error {}
+
 function ensure(ok, message) {
-  if (!ok) throw new Error(message)
+  if (!ok) throw new ReviewFailure(message)
 }
 
 // Catalog ui-journey steps operate on semantic controls. Hosts own navigation, the clock,
@@ -378,6 +382,12 @@ function partition(plan) {
     ensure(trials.length && new Set(trials.map(t=>t.state)).size===model.submissions &&
       trials.length===model.submissions,"Missing or repeated model states at "+path)
   }
+  for (const row of plan.records??[]) {
+    const trials=plan.trials.filter(t=>t.path===row.path && t.setup!=="autosave")
+    ensure(trials.some(t=>t.outcome==="saved") && Object.keys(row.conflicts).every(k=>
+      trials.some(t=>t.outcome==="conflict" && t.inputs[k]==="conflict")),
+      "Missing record model or conflict partition at "+row.path)
+  }
   return {sites,groups}
 }
 
@@ -397,6 +407,13 @@ export function requireSelected(report) {
       runs.at(-1).state===model.replay.graph.states.init[0],"Incomplete autosave restoration")
   }
   const expected = new Set(report.expected)
+  for (const path of report.recordPaths??[]) {
+    const runs=receipts.filter(t=>t.path===path)
+    ensure(runs.length>0 && runs.every(t=>t.simulation && t.readback &&
+      (t.outcome==="saved" ? t.status>=200 && t.status<300 && t.restored :
+        t.outcome==="conflict" ? t.status>=400 && t.status<500 && t.refused : t.status===null)),
+      "Incomplete record evidence at "+path)
+  }
   const received = [...receipts.map(t=>JSON.stringify([t.path,t.state])),
     ...collections.map(t=>JSON.stringify([t.path,t.removal])),...requirements.map(requiredKey)]
   ensure(received.length>0 && receipts.length===report.planned && report.passed===report.planned &&
@@ -421,6 +438,19 @@ export function requireComplete(report) {
     "Incomplete edit coverage (" + report.remaining + " outstanding masks)")
 }
 
+// Only static, local routes with the declared parameter in the final segment qualify.
+function fixtureRoute(table,name,methods,origin,parameter) {
+  const routes=table?.[name],r=routes?.[0]
+  const suffix=parameter?"/{"+parameter+"}":""
+  const path=typeof r?.path==="string" ? r.path : ""
+  const base=path.slice(0,path.length-suffix.length)
+  ensure(Array.isArray(routes) && routes.length===1 && methods.includes(r?.method) &&
+    isDeepStrictEqual(r.params,parameter?[parameter]:[]) && path.endsWith(suffix) &&
+    /^\/(?!\/)/.test(base) && !/[{}\\?#\s]/.test(base) && new URL(base,origin).href===origin+base,
+    "Invalid fixture route")
+  return {method:r.method,path:base}
+}
+
 // Only an explicitly selected pair on a disposable loopback owner can execute. A complete
 // collection and a fresh row identity are required before the driver can even open removal.
 function collectionBinding(pair,sites,transport,origin) {
@@ -428,25 +458,15 @@ function collectionBinding(pair,sites,transport,origin) {
   ensure(insert?.site.form && remove && !remove.site.form && !remove.keys.length &&
     [insert,remove].every(s=>s.site.page===pair.page) &&
     isDeepStrictEqual(insert.keys,pair.fields.map(f=>f.key)),"Unbound collection sites")
-  const route = (table,name,method,params=[])=>{
-    const routes=table[name], r=routes?.[0]
-    ensure(routes?.length===1 && r.method===method && isDeepStrictEqual(r.params,params) &&
-      /^\/(?!\/)/.test(r.path) && new URL(r.path,origin).origin===origin &&
-      !/[\\?#]/.test(r.path),"Invalid collection route")
-    return r.path
-  }
-  const post=route(transport.commands,insert.site.command,"POST")
-  const get=route(transport.views,pair.view,"GET")
-  const del=route(transport.commands,remove.site.command,"DELETE",[pair.parameter])
-  const suffix="/{"+pair.parameter+"}"
-  ensure(del.endsWith(suffix) && !/[{}]/.test(post+get+del.slice(0,-suffix.length)),
-    "Unresolved collection route")
+  const post=fixtureRoute(transport.commands,insert.site.command,["POST"],origin).path
+  const get=fixtureRoute(transport.views,pair.view,["GET"],origin).path
+  const del=fixtureRoute(transport.commands,remove.site.command,["DELETE"],origin,pair.parameter).path
   const expected=Object.fromEntries(pair.fields.map(({key,canonical},i)=>
     [key,insert.fields[i].kind==="tags" ? (canonical ? canonical.split(", ") : []) : canonical]))
   ensure(typeof expected[pair.column]==="string" && expected[pair.column].trim() &&
     [pair.opener,pair.dialog.path,pair.dialog.label,pair.dialog.cancel].every(Boolean),
     "Missing collection evidence")
-  return {insert,remove,expected,post,get,del:id=>del.slice(0,-suffix.length)+"/"+encodeURIComponent(id)}
+  return {insert,remove,expected,post,get,del:id=>del+"/"+encodeURIComponent(id)}
 }
 
 // Verify the entire fixture, including rows unrelated to this operation. Order is immaterial.
@@ -459,6 +479,17 @@ function collectionRows(items,key) {
     rows.set(id,item)
   }
   return rows
+}
+
+function freshRow(baseline,created,expected) {
+  const added=[...created.keys()].filter(k=>!baseline.has(k))
+  ensure(added.length===1,"Creation missing a distinct owner row")
+  const [id]=added,item=created.get(id),rest=new Map(created)
+  rest.delete(id)
+  ensure(/^[a-zA-Z0-9_-]+$/.test(id) && isDeepStrictEqual(rest,baseline) &&
+    Object.keys(expected).every(k=>isDeepStrictEqual(item[k],expected[k])),
+    "Creation changed unexpected data")
+  return id
 }
 
 // A single permitted method, endpoint and payload. The fallback runs the owner's
@@ -504,7 +535,7 @@ async function guardedWrites(page,origin,allow,run) {
       check()
     })
   } catch (error) {
-    if (unexpected) throw Error("Unexpected write, external request or popup during review")
+    if (unexpected) throw new ReviewFailure("Unexpected write, external request or popup during review")
     throw error
   } finally {
     await page.unroute("**/*",restrict)
@@ -765,14 +796,7 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
         }
         case "readback": {
           created=await load()
-          const added=[...created.keys()].filter(k=>!baseline.has(k))
-          ensure(added.length===1,"Creation missing a distinct owner row")
-          id=added[0]
-          const item=created.get(id), rest=new Map(created)
-          rest.delete(id)
-          ensure(/^[a-zA-Z0-9_-]+$/.test(id) && isDeepStrictEqual(rest,baseline) &&
-            Object.keys(expected).every(k=>isDeepStrictEqual(item[k],expected[k])),
-            "Creation changed unexpected data")
+          id=freshRow(baseline,created,expected)
           row=table.locator("[data-ui-path="+JSON.stringify(pair.list+"/rows/"+id)+"]")
           await visible()
           break
@@ -999,6 +1023,96 @@ async function exerciseAutosave({page,origin,owner,entry,trials,binding,report})
   report.remaining-=entry.covered.size
 }
 
+const inputValue=(field,value)=>field.kind==="tags" ? (value ? value.split(", ") : []) : value
+
+// Bind a model to the owner's already published store. No labels, initial row IDs or
+// route naming conventions are needed. All bindings are checked before the first fixture write.
+function recordEditor(page,origin,entry,profile,owner) {
+  const {site,keys,fields}=entry
+  const {transport,read,write,volatile=[],conflicts,refusal}=owner
+  ensure(owner.simulation===true && read && write && owner.visit && owner.settled && profile &&
+    profile.path===site.path && sameKeys(profile.canonical,keys),"Missing disposable record owner or row profile")
+  const matches=transport.stores.filter(s=>[s.edit,s.create,s.remove].includes(site.command))
+  const store=matches[0]
+  ensure(matches.length===1 && store.edit===site.command && store.edit!==store.create &&
+    transport.stores.filter(s=>[s.create,s.edit,s.remove].includes(store.create)).length===1 &&
+    !store.parent && store.parameter===profile.parameter &&
+    store.rows===profile.view && store.detail===site.loads && store.rows!==store.detail &&
+    store.key && !keys.includes(store.key) && !keys.includes(store.parameter) &&
+    profile.creates.filter(c=>c===store.create).length===1 &&
+    !volatile.some(k=>k===store.key || keys.includes(k)),"Ambiguous or unsupported record store")
+  const post=fixtureRoute(transport.commands,store.create,["POST"],origin)
+  const list=fixtureRoute(transport.views,store.rows,["GET"],origin)
+  const edit=fixtureRoute(transport.commands,store.edit,["PATCH","PUT"],origin,store.parameter)
+  const detail=fixtureRoute(transport.views,store.detail,["GET"],origin,store.parameter)
+  const unique=Object.keys(profile.conflicts)
+  ensure(unique.length ? conflicts?.length && refusal && sameKeys(profile.reserved,keys) &&
+    unique.every(k=>keys.includes(k) && typeof profile.conflicts[k]==="string" && profile.conflicts[k]) :
+    !Object.keys(profile.reserved).length,"Missing conflict fixture")
+  const identity=item=>Object.fromEntries(Object.entries(item).filter(([k])=>!keys.includes(k) && !volatile.includes(k)))
+  const values=record=>Object.fromEntries(fields.map(f=>[f.key,inputValue(f,record[f.key])]))
+  const load=async()=>collectionRows(structuredClone(await read(list)),store.key)
+  let id,stable,others
+  const route=base=>({method:base.method,path:base.path+"/"+id})
+  const check=async expected=>{
+    const item=await read(route(detail))
+    ensure(item?.[store.key]===id && isDeepStrictEqual(identity(item),stable),"Owner identity changed")
+    ensure(keys.every(k=>isDeepStrictEqual(item[k],expected[k])),"Fixture readback mismatch")
+    const rows=await load(),row=rows.get(id)
+    rows.delete(id)
+    ensure(row && isDeepStrictEqual(others,rows) && keys.every(k=>isDeepStrictEqual(row[k],expected[k])),
+      "Owner collection changed unexpectedly")
+    return Object.fromEntries(fields.map(f=>[f.key,f.kind==="tags"?item[f.key].join(", "):item[f.key]]))
+  }
+  return {
+    method:edit.method,get path(){return route(edit).path},conflicts,refusal,unique,
+    allow:(method,path)=>method==="POST" && path.split("?")[0]!==post.path && owner.allow?.(method,path)===true,
+    async prepare({baseline}) {
+      const expected=values(baseline)
+      if (!id) {
+        let before=await load()
+        const create=async data=>{
+          const answer=await write(post,data),after=await load()
+          const key=freshRow(before,after,data)
+          ensure(answer?.[store.key]===key,"Unconfirmed fixture identity")
+          before=after
+          return key
+        }
+        if (unique.length) await create(values(profile.reserved))
+        id=await create(expected)
+        const initial=await read(route(detail))
+        ensure(initial?.[store.key]===id,"Unexpected fixture detail")
+        stable=structuredClone(identity(initial))
+        before.delete(id)
+        others=before
+      } else {
+        ensure((await write(route(edit),expected))?.[store.key]===id,"Unconfirmed fixture update")
+      }
+      await check(expected)
+    },
+    async arrive() {
+      await owner.visit(site.page)
+      await owner.settled(site.page)
+    },
+    async open() {
+      const row=profile.list+"/rows/"+id
+      const path=row+profile.opener.slice(profile.list.length)
+      const marker=page.locator(byPath(row)).locator(byPath(path))
+      const button=marker.and(page.getByRole("button")).or(marker.getByRole("button"))
+      await privateControl(profile.opener,()=>act(button,"press"))
+    },
+    patch(changed,outcome,stored) {
+      return Object.fromEntries(changed.map(f=>{
+        const value=outcome==="saved" ? stored[f.key] : f.intent==="conflict" ? profile.conflicts[f.key] :
+          f.intent==="clear" ? "" : profile.canonical[f.key]
+        return [f.key,inputValue(f,value)]
+      }))
+    },
+    settled:()=>owner.settled(site.page),
+    read:(_site,expected)=>check(values(expected))
+  }
+}
+
 // A common row editor contract. The application owns authentication and synthetic seed data.
 // Resolve routes only from the caller's checked transport, never from untrusted input values.
 export function rowEditor({page,transport,owner,request,visit,settled}) {
@@ -1039,7 +1153,7 @@ export function rowEditor({page,transport,owner,request,visit,settled}) {
       const read = endpoint(transport.views,site.loads)
       ensure(read.method === "GET","Expected an independent read")
       const item = await request(read)
-      ensure(JSON.stringify(identity(item)) === JSON.stringify(stable),"Owner identity changed")
+      ensure(isDeepStrictEqual(identity(item),stable),"Owner identity changed")
       const result = {...item}
       for (const f of site.fields) {
         if (f.kind === "tags") result[f.key] = item[f.key].join(", ")
@@ -1051,21 +1165,32 @@ export function rowEditor({page,transport,owner,request,visit,settled}) {
 
 // Exercise a partial edit. Owners choose the opener, route and data. Shared assertions cover every
 // changed and untouched field, the patch shape, feedback, persistence, dismissal and reopening.
-export async function exploreEdits({page,plan,owners,origin,report = {},observe,collectionOwner,autosaveOwner,requiredOwner}) {
+export async function exploreEdits({page,plan,owners={},origin,report = {},observe,collectionOwner,autosaveOwner,requiredOwner,recordOwner}) {
   Object.assign(report,{complete:false,models:[],receipts:[],collections:[],requirements:[],passed:0})
   localOrigin(origin)
   const guard = () => ensure(new URL(page.url()).origin === origin, "Review origin changed")
   const {sites,groups} = partition(plan)
-  const automatic=new Map()
-  for (const group of groups.values()) if (group.trials[0].setup==="autosave") {
-    const model=plan.models.find(m=>m.path===group.entry.site.path)
-    automatic.set(group.entry,autosaveBinding(group,autosaveOwner,origin,model))
+  const automatic=new Map(),editors=new Map()
+  for (const group of groups.values()) {
+    const {entry}=group,{site}=entry
+    if (group.trials[0].setup==="autosave") {
+      const model=plan.models.find(m=>m.path===site.path)
+      automatic.set(entry,autosaveBinding(group,autosaveOwner,origin,model))
+    } else if (!editors.has(entry)) {
+      if (Object.hasOwn(owners,site.command)) editors.set(entry,owners[site.command])
+      else {
+        const selected=plan.records?.filter(p=>p.path===site.path)
+        ensure(recordOwner && selected?.length===1,"Missing or ambiguous record owner at "+site.path)
+        editors.set(entry,recordEditor(page,origin,entry,selected[0],recordOwner))
+      }
+    }
   }
   const total = [...sites.values()].reduce((n,s) => n+s.count,0)
   const expected=[...plan.trials.map(t=>JSON.stringify([t.path,t.state])),
     ...(plan.collection?.pairs??[]).map(t=>JSON.stringify([t.path,t.removal])),
     ...(requiredOwner ? plan.requirements.map(requiredKey) : [])]
-  Object.assign(report,{models:plan.models,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,
+  const recordPaths=[...editors].filter(([,owner])=>owner?.patch).map(([entry])=>entry.site.path)
+  Object.assign(report,{recordPaths,models:plan.models,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,
     receipts:[],collections:[],collectionPlanned:0,gaps:[],expected})
   if (plan.collection) {
     const {pairs,evidence,witness}=plan.collection
@@ -1102,13 +1227,12 @@ export async function exploreEdits({page,plan,owners,origin,report = {},observe,
       await exerciseAutosave({page,origin,owner:autosaveOwner,entry,trials,binding:automatic.get(entry),report})
       continue
     }
-    const owner = owners[site.command]
+    const owner = editors.get(entry)
     ensure(owner, "Missing owner for " + site.command)
     const seeds = trials.filter(t => t.outcome === "unchanged")
     ensure(seeds.length === 1, "Missing or repeated baseline at " + site.path)
     const {setup,expected:baseline} = seeds[0]
     guard()
-    await owner.prepare({site,setup,baseline})
     const open = async expected => {
       guard()
       await owner.open({site,expected})
@@ -1124,23 +1248,38 @@ export async function exploreEdits({page,plan,owners,origin,report = {},observe,
       for (const field of changed) await act(control(field),"enter",draft[field.key])
     }
     const close = async () => {
-      await act(button(owner.close ?? "Close"),"press")
+      if (owner.patch) await page.keyboard.press("Escape")
+      else await act(button(owner.close ?? "Close"),"press")
       await dialog.waitFor({state:"hidden"})
     }
-    for (const t of trials) {
-      const changed = fields.filter(f => t.inputs[f.key] !== "keep")
-        .map(f => ({...f,intent:t.inputs[f.key]}))
-      const receipt = {state:t.state,witnesses:t.witnesses,path:t.path,setup,inputs:t.inputs,outcome:t.outcome,passed:false}
-      report.receipts.push(receipt)
-      await observeWrites(page,origin,owner.allow,async (take,quiet)=>{
+    const drive=async run=>{
+      try {
+        await owner.prepare({site,setup,baseline})
+        const interact=owner.patch ? guardedWrites : observeWrites
+        await interact(page,origin,owner.allow,run)
+      } catch (error) {
+        if (error instanceof ReviewFailure) throw error
+        throw new ReviewFailure("Cannot verify private editor at "+site.path)
+      }
+    }
+    await drive(async (take,quiet,permit)=>{
+      await owner.arrive?.()
+      for (const t of trials) {
+        const changed = fields.filter(f => t.inputs[f.key] !== "keep")
+          .map(f => ({...f,intent:t.inputs[f.key]}))
+        const receipt = {state:t.state,witnesses:t.witnesses,path:t.path,setup,inputs:t.inputs,outcome:t.outcome,passed:false}
+        report.receipts.push(receipt)
         const submit = async (outcome,stored) => {
           guard()
           quiet()
-          await act(button(owner.save ?? "Save"),"press")
+          if (permit && (outcome==="saved" || outcome==="conflict"))
+            permit(owner.method,owner.path,owner.patch(changed,outcome,stored))
+          await act(permit ? dialog.locator('button[type="submit"]') : button(owner.save ?? "Save"),"press")
           if (outcome === "invalid" || outcome === "conflict") {
             await dialog.getByRole("alert").filter({hasText:/\S/}).first().waitFor()
-            if (outcome === "invalid") {
-              const invalid = changed.filter(f => f.intent === "invalid")
+            const invalid=changed.filter(f=>f.intent===outcome)
+            if (outcome==="invalid" || owner.unique && changed.filter(f=>owner.unique.includes(f.key) &&
+                f.intent!=="clear").length===1) {
               ensure((await Promise.all(invalid.map(f => control(f).evaluate(el =>
                 el.getAttribute("aria-invalid") === "true" && el === document.activeElement)))).some(Boolean),
                 "Invalid field lacks focus or feedback")
@@ -1158,20 +1297,21 @@ export async function exploreEdits({page,plan,owners,origin,report = {},observe,
           ensure(sameKeys(body,changed.map(f => f.key)), "Unexpected patch fields")
           if (outcome==="saved") for (const f of changed) {
             const value = stored[f.key]
-            const expected = f.kind==="tags" ? (value ? value.split(", ") : []) : value
+            const expected = inputValue(f,value)
             ensure(JSON.stringify(body[f.key])===JSON.stringify(expected),"Incorrect patch value for "+f.key)
           }
           return response.status()
         }
         await open(baseline)
         if (observe && !observed.has(site.path)) {
-          await observe({site,dialog,page})
+          await observe({site,dialog,page,measure:()=>measureForm({page,dialog})})
           observed.add(site.path)
           compare(await values(fields),baseline,"After measurement")
         }
         await change(changed,t.draft)
         receipt.status = await submit(t.outcome,t.expected)
-        compare(await owner.read(site),t.expected,"Stored record")
+        compare(await owner.read(site,t.expected),t.expected,"Stored record")
+        if (permit) Object.assign(receipt,{simulation:true,readback:true,refused:t.outcome==="conflict"})
         if (t.outcome === "invalid" || t.outcome === "conflict") {
           compare(await values(fields),t.draft,"Rejected draft")
           await close()
@@ -1179,20 +1319,25 @@ export async function exploreEdits({page,plan,owners,origin,report = {},observe,
           await open(t.expected)
           await change(changed,baseline)
           await submit("saved",baseline)
-          compare(await owner.read(site),baseline,"Restored record")
+          compare(await owner.read(site,baseline),baseline,"Restored record")
+          receipt.restored=true
         }
         guard()
-      })
-      receipt.passed = true
-      report.passed++
-      if (t.outcome === "saved" || t.outcome === "unchanged") {
-        const mask = JSON.stringify(changed.map(f => f.path))
-        if (!covered.has(mask)) report.remaining--
-        covered.add(mask)
+        quiet()
+        receipt.passed = true
+        report.passed++
+        if (t.outcome === "saved" || t.outcome === "unchanged") {
+          const mask = JSON.stringify(changed.map(f => f.path))
+          if (!covered.has(mask)) report.remaining--
+          covered.add(mask)
+        }
       }
-    }
+    })
     ensure(covered.size === count,"Missing accepted changes at " + site.path)
   }
+  if (observe?.results) ensure([...editors.keys()].every(({site})=>
+    observe.results.filter(r=>r.path===site.path && r.measured.length).length===1),
+    "Missing or repeated form measurements")
   if (requiredOwner) report.requirements=await verifyRequiredForms({
     page,origin,requirements:plan.requirements,owner:requiredOwner
   })

@@ -54,13 +54,15 @@ struct Surface {
     views: List<Component>,
 }
 
-/// An independent test oracle for an application-specific field component.
+/// An independent test oracle for an application-specific field component. When a collision uses a
+/// formatted draft, conflictCanonical supplies the corresponding wire value.
 struct FieldExamples {
     initial: String,
     change: String,
     canonical: String,
     invalid: String?,
     conflict: String?,
+    conflictCanonical: String?,
 }
 
 /// A field component binds a display hint, a checked input language and optional normalization.
@@ -178,6 +180,25 @@ struct RecordPrecondition {
     valid: Bool,
     needsRead: Bool,
     input: Map<String, Any>,
+}
+
+/// A duplicate refusal names a control only when exactly one submitted value can explain it. An
+/// empty field asks the application for form-level feedback. No eligible value returns null.
+fn duplicate_feedback(policy: InputPolicy, input: Map<String, Any>) -> Any {
+    let candidates = filter(
+        keys(policy.fields),
+        |k| default(policy.fields[k].duplicate, "") != "" && has(input, k)
+            && type_of(input[k]) == "string"
+            && trim(input[k]) != "",
+    );
+    if len(candidates) == 1 {
+        let field = candidates[0];
+        {field: field, message: policy.fields[field].duplicate}
+    } else if len(candidates) == 0 {
+        null
+    } else {
+        {field: "", message: ""}
+    }
 }
 
 /// A write projection lists only data fields. Identity and parent parameters travel separately.

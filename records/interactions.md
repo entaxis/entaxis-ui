@@ -361,12 +361,64 @@ runs seeded walks, derives shortest witnesses and audits mutants. Refused
 steps and intermediate states have model evidence. Complete submissions
 become browser cases. Several witnesses can share one submission.
 
-The row adapter supports a partial PUT or PATCH, an owner read, and a
-dialog with declared paths and labelled fields. It checks focus and draft
-retention, request count, target, payload, rejection reason, stable identity,
-saved values and restoration. The owner supplies a synthetic record and
-authorized setup and readback operations. A completed graph does not cover
-arbitrary input strings, all event orders or an entire application.
+### Disposable record editors
+
+For a collection with Create and Edit dialogs, register one set of fields
+on the two commands. Mark the edit policy `partial: true`. The
+[inventory](../runner/entaxis-ui-edits.spec) joins the edit to its direct
+row action, list read, hidden route parameter and matching creation form.
+The [target](../targets/web/web-driver.mjs) resolves the published
+`RecordStore`. A row key may differ from the route parameter. No application
+test code needs to name the button, record ID or URL.
+
+```js
+const plan = deriveEdits({project, packageName, world, output})
+const observe = observeForms(measurementDirectory)
+const report = await exploreEdits({
+  page, origin, plan, observe,
+  recordOwner: {
+    simulation: true, transport, visit, settled, read, write,
+    conflicts: [409],
+    refusal: async response => (await response.json()).reason === "duplicate"
+  }
+})
+requireSelected(report)
+publishReview({project, source, plan, edits: report, spacing: observe.results})
+```
+
+Provide this capability **only on a disposable loopback owner**. It authorizes
+fixture creation and updates for the selected partial forms. Disable service
+workers and confine the session to that owner. Destroy its data after review.
+The driver never picks an existing row or infers deletion rights. The
+separate collection journey needs explicit authorization to remove a row.
+
+- `read({method, path})` returns the complete, freshly fetched list or the
+  detail record. Refuse truncated lists. `write({method, path}, fields)`
+  returns the created or updated record including its identity. The host
+  authenticates the requests and verifies the response envelope.
+- Declare the statuses and machine reason for a uniqueness refusal. A
+  formatted conflict sample uses `samples.conflict` for the draft and
+  `samples.conflictCanonical` for its wire value. The driver creates a
+  second, occupied record only when needed. The web target's
+  `duplicateFeedback(policy, input)` implements `duplicate_feedback`.
+  One eligible field receives its message. Multiple candidates require
+  form-level feedback. A null result leaves the refusal with the owner.
+- The target accepts a single list GET, creation POST, and detail GET
+  and PUT or PATCH ending in the declared parameter. It independently
+  verifies the new ID and checks typed fields and unchanged rows after each
+  submission and restore. `volatile` can name owner-maintained metadata such
+  as an update timestamp. Identity and edited fields must remain observable.
+- The browser uses a keyed row action, a dialog with labelled fields,
+  one submit button and Escape dismissal. A write requires a permit for
+  one exact method, path and JSON body. Invalid and unchanged drafts get
+  none. Rejected drafts retain their values and show feedback.
+- `observeForms` records a separate spacing search for each editor path.
+  The private plan contains sample values. Publish the stripped review only.
+
+The [book fixture](../runner/interaction-test.mjs) checks two controls, a
+different key and parameter, duplicate feedback, wrong IDs, malformed tag
+arrays and unauthorized writes. A completed graph covers the chosen input
+classes and event order. Other orders and arbitrary strings remain open.
 
 ## Autosaving forms
 

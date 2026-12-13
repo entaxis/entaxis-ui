@@ -181,9 +181,9 @@
       }
       detail.replaceChildren(el("small","Site"),el("h2",get("system").textContent),values(kpis));
       if(rows.length)detail.append(el("p","Open a page and viewport to inspect its components. Check all evaluates every sample. A walk changes page or viewport at each step."));
-      if(review.spacing) {
-        const {grid,climb}=review.spacing;
-        detail.append(el("h3","Form spacing"),values([["Hill climb",climb.best,"px reduction"],["Full search",grid,"px reduction"]]));
+      for(const {path,grid,climb} of review.spacing||[]) {
+        detail.append(el("h3",path||"Form spacing"),values([["Hill climb",climb.best??"None","px reduction"],
+          ["Full search",grid??"None","px reduction"]]));
       }
       const unmatched=rules.filter(r=>r.key!=="*" && !done.some(row=>row.nodes.some(n=>n.key===r.key)));
       if(unmatched.length) detail.append(el("p","Rules awaiting a matching component · "+unmatched.map(r=>r.name).join(", ")));

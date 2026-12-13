@@ -186,6 +186,7 @@ globalThis.setupReview = function setupReview(metrics) {
     if(!valid())return;
     current=JSON.stringify(paths)===JSON.stringify(data.sources) && data.hash===Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
     models=data.models||[];
+    if(data.spacing && !Array.isArray(data.spacing)) data.spacing=[data.spacing];
     metrics.load(files,data,current);
     const {receipts=[],remaining,total,passed,planned,gaps=[],metrics:budget,spacing,routes=[],journeys=[],collections=[],requirements=[]}=data;
     const count=k=>models.reduce((n,m)=>n+m[k],0);
@@ -223,8 +224,8 @@ globalThis.setupReview = function setupReview(metrics) {
     }
     if (routes.length) facts.push(routes.filter(r=>r.page===r.expected).length+" of "+routes.length+" route checks passed · "+
       new Set(routes.map(r=>r.name)).size+" pages");
-    if (spacing) facts.push("Form gap reduction · Hill climb "+(spacing.climb.best==null?"no safe step":spacing.climb.best+" px")+
-      " · Full search "+(spacing.grid==null?"no safe result":spacing.grid+" px"));
+    for (const {path,climb,grid} of spacing||[]) facts.push((path||"Form")+" · Gap reduction · Hill climb "+
+      (climb.best==null?"no safe step":climb.best+" px")+" · Full search "+(grid==null?"no safe result":grid+" px"));
     get("review-kpis").replaceChildren(...facts.map(x=>el("p",x)));
     sets={};
     if(models.length) {

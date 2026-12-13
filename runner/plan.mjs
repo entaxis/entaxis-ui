@@ -218,7 +218,7 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
     throw Error("Unknown or ambiguous autosave selection")
   const checked = profiles.map((profile,i) => checkEditor({profile,output:join(output,String(i)),home,walks}))
   for (const [i,c] of automatic.entries()) checked.push(checkAutosave(c,join(output,"autosave-"+i),home,walks))
-  const plan = {inputs,contracts,requirements:rows[0].requirements,
+  const plan = {inputs,contracts,requirements:rows[0].requirements,records:rows[0].records,
     trials:checked.flatMap(c => c.trials),models:checked.map(c => c.evidence)}
   if (pairs.length) plan.collection = {...checkCollection({output:join(output,"collections"),home,walks}),
     pairs:rows[0].collections}
@@ -241,6 +241,18 @@ export function optimizeForm(rows,output,home=process.env.ENTAXIS_HOME) {
   const search = JSON.parse(run("optimize","entaxis-ui-spacing/Spacing","compact","--all","-p","samples=@"+samples).stdout)
   write(join(output,"search.json"),search)
   return {measured,climb,grid:search.best?.params.gap ?? null}
+}
+
+// Keep one independent Core search per declaration. Never use a path from an application
+// directly as a filesystem name. The target supplies a reversible measurement operation.
+export function observeForms(output,home=process.env.ENTAXIS_HOME) {
+  const results=[]
+  const observe=async ({site:{path},measure})=>{
+    if (!path || results.some(r=>r.path===path)) throw Error("Missing or repeated form path")
+    const directory=join(output,createHash("sha256").update(path).digest("hex"))
+    results.push({path,...optimizeForm(await measure(),directory,home)})
+  }
+  return Object.assign(observe,{results})
 }
 
 // Reports live in the source store, outside public assets. Omit draft values, transport, responses

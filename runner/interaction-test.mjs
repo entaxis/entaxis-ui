@@ -4,7 +4,7 @@ import {createRequire} from "node:module"
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {execFileSync} from "node:child_process"
-import {browserPlan,checkEditor,deriveEdits,routeJourneys} from "./plan.mjs"
+import {browserPlan,checkEditor,deriveEdits,observeForms,routeJourneys} from "./plan.mjs"
 import {exploreEdits,requireComplete,requireSelected,runArrival,runInline,runJourney,verifyRequiredForms} from "../targets/web/web-driver.mjs"
 
 const [home,base] = process.argv.slice(2)
@@ -50,20 +50,29 @@ const origin = "http://127.0.0.1:1234"
 // Compile a second form from one owner declaration. Check the actual emitted
 // module, including typed zero and false, without a renderer or a network.
 async function reviewFields(browser) {
+  const policy={partial:true,fields:{title:{duplicate:"Title taken",max:24,message:"Required"},
+    code:{duplicate:"Code taken",max:24,message:"Invalid"},caption:{max:48,message:"Too long"}}}
+  const patches=[{title:"A"},{caption:"A"},{title:"A",code:"B"},{title:" ",code:"B"},{code:null}]
   const request = write("form.json",{
+    policy,patches,
     form:{does:"insert",fields:[{field:"title"},{field:"shelf",as:"choice"}]},
     inputs:{insert:["title","shelf"]}
   })
-  const {js,fields}=JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
+  const {js,fields,feedback}=JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
     "-w","spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
-    "query","input | select {js:input_module(),fields:form_with_requirements(it.form,it.inputs).fields}",
+    "query","input | select {js:input_module(),fields:form_with_requirements(it.form,it.inputs).fields,"+
+      "feedback:map(it.patches,|p| duplicate_feedback(it.policy,p))}",
     "--in",request,"--lines"
   ]))
   const page=await browser.newPage({offline:true,serviceWorkers:"block"})
   await page.setContent('<form><input id="title"><select id="shelf" aria-describedby="hint"></select>'+
     '<small id="hint">Shelf code</small><small id="note"></small><button>Save</button></form>')
-  await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={bindChoice,bindRequirement,inputLabels,normalizedInput}"})
+  await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={bindChoice,bindRequirement,inputLabels,normalizedInput,duplicateFeedback}"})
   await page.waitForFunction(()=>window.bindings)
+  assert.deepEqual(feedback,[{field:"title",message:"Title taken"},null,{field:"",message:""},
+    {field:"code",message:"Code taken"},null])
+  assert.deepEqual(await page.evaluate(({policy,patches})=>patches.map(p=>window.bindings.duplicateFeedback(policy,p)),
+    {policy,patches}),feedback)
   assert.deepEqual(await page.evaluate(()=>{
     const {inputLabels,normalizedInput}=window.bindings
     const labels={limit:2,max:2,required:true}
@@ -590,6 +599,196 @@ fn input_policies() -> Any { {} }
   await page.close()
 }
 
+// The owner supplies a disposable store. The runner must derive the row, action and
+// patches from the published surface, even when the key and route parameter differ.
+async function reviewRecordEdits(browser) {
+  const project=join(base,"books"),output=join(base,"books-results")
+  mkdirSync(project)
+  const root="pages/catalog",list=root+"/sections/books",edit=root+"/overlays/edit"
+  const create=root+"/overlays/new",action=list+"/row_actions/edit"
+  const route=(method,path,params=[])=>[{method,path,params}]
+  const transport={
+    stores:[{create:"insert",edit:"update",rows:"books",detail:"book",key:"code",parameter:"ref",parent:"",remove:""}],
+    commands:{insert:route("POST","/new"),update:route("PUT","/book/{ref}",["ref"])},
+    views:{books:route("GET","/list"),book:route("GET","/book/{ref}",["ref"])}
+  }
+  const rules={
+    title:{required:true,max:32,message:"Enter a title",duplicate:"Title already used",
+      samples:{initial:"Atlas",change:"Map",canonical:"Map",invalid:"  ",conflict:"Index"}},
+    note:{max:32,limit:3,message:"Short note",samples:{initial:"Old",change:"New, More",canonical:"New, More",invalid:null,conflict:null}}
+  }
+  const policies={insert:{partial:false,fields:rules},update:{partial:true,fields:rules}}
+  const term=(op,symbol="",keys=[],args=[],value=null)=>({op,symbol,keys,args,value})
+  const lit=value=>term("literal","",[],[],value)
+  const view=(name,...terms)=>({name,terms,root:terms.length-1,bindings:[]})
+  const fields=path=>["title","note"].map(field=>({name:field,field,label:field==="title"?"Title":"Note",
+    as:field==="title"?"text":"tags",
+    "data-ui-path":path+"/fields/"+field,required:path===create && field==="title"}))
+  const views=[
+    view("Books",lit({view:"books"}),term("binding","read",[],[0]),lit(list),
+      lit([{"data-ui-path":action,opens:"edit"}]),lit([{field:"title"}]),
+      term("control","Collection",["rowActions","columns"],[3,4]),
+      term("control","Section",["data-ui-path","data"],[2,1,5])),
+    view("Create",lit("insert"),lit(fields(create)),term("control","Form",["does","fields"],[0,1]),
+      lit(create),term("control","Overlay",["data-ui-path"],[3,2])),
+    view("Edit",lit("update"),lit({view:"book",params:{ref:"params.ref"}}),
+      lit([{name:"ref",field:"ref",binds:"params.ref",visible:"false","data-ui-path":edit+"/fields/ref"},...fields(edit)]),
+      term("control","Form",["does","loads","fields"],[0,1,2]),lit(edit),
+      term("control","Overlay",["data-ui-path"],[4,3]))
+  ]
+  const unit={area:"pages",id:"catalog",name:"Books",main:"Books",views}
+  writeFileSync(join(project,"books.spec"),`/// Synthetic row editor.
+package books;
+use entaxis-ui-surface;
+/// A collection, standalone creation form and edit drawer.
+fn surfaces() -> List<entaxis-ui-surface::Surface> { [${JSON.stringify(unit)}] }
+/// Store associations and routes.
+fn transport() -> Any { ${JSON.stringify(transport)} }
+/// A title is unique across this catalog.
+fn input_policies() -> Any { ${JSON.stringify(policies)} }
+`)
+  const plan=deriveEdits({project,output,home,packageName:"books"})
+  assert.deepEqual(plan.models.map(m=>m.path),[edit])
+  assert.equal(plan.trials.length,20)
+  const page=await browser.newPage({serviceWorkers:"block"})
+  page.setDefaultTimeout(1600)
+  const prior={code:"prior",title:"Original",note:["Other"],stock:3}
+  let fault,items,posts,updates,attempts,rogue,duplicates
+  const find=path=>items.find(row=>path==="/book/"+row.code)
+  const read=async({method,path})=>{
+    assert.equal(method,"GET")
+    if (path==="/list") return structuredClone(items)
+    const item=find(path)
+    assert(item)
+    return fault==="identity"?{...item,code:prior.code}:item
+  }
+  const write=async({method,path},body)=>{
+    if (method==="POST") {
+      assert.equal(path,"/new")
+      posts++
+      const code=fault==="reuse"?prior.code:"generated-"+posts
+      const item={code,stock:0,metadata:{edition:1},...body}
+      items.push(item)
+      return {...item}
+    }
+    assert.equal(method,"PUT")
+    const item=find(path)
+    assert(item && item.code!==prior.code)
+    updates++
+    return {...Object.assign(item,body)}
+  }
+  await page.route("**/*",route=>{
+    const request=route.request(),url=new URL(request.url()),path=url.pathname
+    assert.equal(url.origin,origin)
+    if (request.method()!=="GET") {
+      if (request.method()!=="PUT" || !find(path)) {
+        rogue++
+        return route.fulfill({status:403})
+      }
+      attempts++
+      const item=find(path),body=request.postDataJSON()
+      if (items.some(r=>r!==item && r.title.toLowerCase()===body.title?.toLowerCase())) {
+        duplicates++
+        return route.fulfill({status:400,json:{reason:"duplicate"}})
+      }
+      Object.assign(item,body)
+      if (fault==="sibling") item.metadata.edition++
+      if (fault==="other") items[1].stock++
+      if (fault==="merged" && body.note?.length>1) item.note=[body.note.join(", ")]
+      return route.fulfill({json:item})
+    }
+    if (find(path)) return route.fulfill({json:find(path)})
+    return route.fulfill({contentType:"text/html",body:`
+      <table data-ui-path="${list}">${items.map(row=>`<tr data-ui-path="${list}/rows/${row.code}">
+        <td>${row.title}</td><td><button data-ui-path="${list}/rows/${row.code}/row_actions/edit"
+          onclick="openRow('${row.code}')"><span aria-hidden="true">+</span></button></td></tr>`).join("")}</table>
+      <dialog id="editor" data-ui-path="${edit}"><form style="display:grid;row-gap:16px" onsubmit="event.preventDefault();save()">
+        <label data-ui-path="${edit}/fields/title">Title<input id="heading"></label>
+        ${fault==="private"?'<label>Title<input value="private-marker"></label>':""}
+        <label data-ui-path="${edit}/fields/note">Note<input id="note"></label>
+        <div role="alert" id="problem"></div><button type="submit">Apply</button>
+      </form></dialog>
+      <script>
+        let row
+        async function openRow(code) {
+          row=await (await fetch("/book/"+code)).json()
+          heading.value=row.title
+          note.value=row.note.join(", ")
+          problem.textContent=""
+          heading.removeAttribute("aria-invalid")
+          heading.removeAttribute("aria-errormessage")
+          editor.showModal()
+        }
+        function reject(message) {
+          problem.textContent=message
+          heading.setAttribute("aria-invalid","true")
+          heading.setAttribute("aria-errormessage","problem")
+          heading.focus()
+        }
+        async function save() {
+          if (!heading.value.trim()) return reject("Enter a title")
+          const patch={}
+          if (heading.value!==row.title) patch.title=heading.value
+          if (note.value!==row.note.join(", ")) patch.note=note.value?note.value.split(", "):[]
+          if (Object.keys(patch).length) {
+            if (${fault==="rogue"}) await fetch("/other",{method:"POST"}).catch(()=>{})
+            const result=await fetch("/book/"+row.code,{method:"PUT",body:JSON.stringify(patch)})
+            if (!result.ok) {
+              if (${fault==="feedback"}) {problem.textContent="Rejected"; return}
+              return reject("Title already used")
+            }
+          }
+          editor.close()
+        }
+      </script>`})
+  })
+  const run=async error=>{
+    fault=error
+    items=[{...prior}]
+    posts=updates=attempts=rogue=duplicates=0
+    const registry=structuredClone(transport)
+    if (fault==="missing") delete registry.commands.insert
+    if (fault==="ambiguous") registry.commands.update.push(...route("PUT","/elsewhere/{ref}",["ref"]))
+    const visit=async()=>page.goto(origin)
+    await visit()
+    const review=fault==="dropped"?{...plan,records:[...plan.records,{...plan.records[0],path:"lost"}]}:plan
+    return exploreEdits({page,origin,plan:review,observe:fault?undefined:observe,
+      recordOwner:{transport:registry,visit,settled:async()=>{},
+      simulation:fault!=="real",read,write,conflicts:[400],refusal:async r=>(await r.json()).reason==="duplicate"}})
+  }
+  const observe=observeForms(join(output,"spacing"),home)
+  const result=await run()
+  requireSelected(result)
+  assert.deepEqual(observe.results.map(r=>r.path),[edit])
+  assert.deepEqual(result.recordPaths,[edit])
+  assert.throws(()=>requireSelected({...result,receipts:result.receipts.map(r=>({...r,readback:false}))}),/Incomplete record/)
+  assert.equal(result.passed,plan.trials.length)
+  assert.equal(posts,2)
+  assert.equal(duplicates,plan.trials.filter(t=>t.outcome==="conflict").length)
+  assert(duplicates>0 && attempts>duplicates)
+  assert.deepEqual(items[0],prior)
+  assert(items.slice(1).every(row=>row.stock===0))
+  assert.doesNotMatch(JSON.stringify(result),/Atlas|Index|generated-|Original/)
+  for (const [error,reason] of Object.entries({real:/disposable record/,missing:/fixture route/,
+    ambiguous:/fixture route/,dropped:/Missing record model/,reuse:/duplicate row identity/,
+    identity:/fixture detail/,sibling:/Owner identity/,other:/collection changed/,merged:/readback mismatch/,
+    private:/Cannot verify private editor/,
+    rogue:/Unexpected write/,feedback:/focus or feedback/})) {
+    await assert.rejects(run(error),err=>{
+      assert.match(err.message,reason)
+      assert.doesNotMatch(String(err),/private-marker|Atlas|generated-/)
+      return true
+    })
+    if (["real","missing","ambiguous","dropped"].includes(error)) assert.equal(posts,0)
+    if (["real","missing","ambiguous","reuse"].includes(error)) assert.equal(updates+attempts,0)
+    if (error==="sibling") assert(attempts>0)
+    if (error==="feedback") assert(duplicates>0)
+    assert.equal(rogue,0)
+    assert.deepEqual(items[0],prior)
+  }
+  await page.close()
+}
+
 // The form only declares its controls and the view supplying its initial record.
 // Exercise the same runner against a different envelope, parameter and update verb.
 async function reviewAutosave(browser) {
@@ -730,6 +929,7 @@ try {
   await reviewOpenings(browser)
   await reviewAutosave(browser)
   await reviewCollection(browser)
+  await reviewRecordEdits(browser)
   const page = await browser.newPage({serviceWorkers:"block"})
   page.setDefaultTimeout(2000)
   let rows = [], posts=0, extra=false

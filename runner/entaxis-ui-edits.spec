@@ -9,6 +9,7 @@ struct Control {
     label: String,
     hidden: Bool,
     bound: Bool,
+    identity: Bool,
     conditional: Bool,
     required: Bool,
     nested: Bool,
@@ -70,6 +71,20 @@ struct CollectionPair {
     key: String,
     dialog: Confirmation,
     fields: List<Entry>,
+}
+
+/// Checked source of a direct row editor. Store and endpoint resolution belong to the host. The
+/// fixture and wire values stay private, outside the replayable Core model.
+struct RowProfile {
+    path: String,
+    list: String,
+    opener: String,
+    view: String,
+    parameter: String,
+    creates: List<String>,
+    canonical: Map<String, String>,
+    conflicts: Map<String, String>,
+    reserved: Map<String, String>,
 }
 
 /// Public control paths only. A nonempty reason means this form needs a fixture or navigation step
@@ -172,6 +187,7 @@ fn controls(v: Any) -> List<Control> {
                         hidden: visible == false || visible == "false" || parent == false
                             || parent == "false",
                         bound: startswith(default(pick(f, "binds"), ""), "params."),
+                        identity: pick(f, "binds") == "params." + name,
                         required: pick(f, "required") == true,
                         nested: owner != v,
                         conditional: visible != null && !contains(["false", "true"], str(visible))
@@ -628,7 +644,15 @@ fn edit_example(key: String, rule: Any) -> Example {
     let max = default(pick(rule, "max"), 0);
     let required = default(pick(rule, "required"), false);
     if custom != null {
-        merge(custom, {key: key, required: required})
+        {
+            key: key,
+            required: required,
+            initial: custom.initial,
+            change: custom.change,
+            canonical: custom.canonical,
+            invalid: pick(custom, "invalid"),
+            conflict: pick(custom, "conflict"),
+        }
     } else {
         {
             key: key,
@@ -658,6 +682,95 @@ fn edit_example(key: String, rule: Any) -> Example {
             } else {
                 "Reserved"
             },
+        }
+    }
+}
+
+/// A checked row action must lead directly from a single list read to the keyed detail form. A
+/// command, a second possible action or an unresolved binding cannot authorize a fixture.
+fn row_profile(units: List<entaxis-ui-surface::Surface>, sites: List<Site>, site: Site,
+    policies: Any) -> RowProfile? {
+    let pages = filter(units, |u| u.area == site.area && u.id == site.page);
+    let fields = editable(site);
+    let hidden = filter(site.fields, |f| f.identity && f.hidden && !f.nested && !f.conditional);
+    let root = site.area + "/" + site.page;
+    if len(pages) != 1 || site.unresolved || site.autosave || site.loads == "" || len(hidden) != 1
+        || len(site.fields) != len(fields) + 1
+        || !contains(["record", "map"], type_of(site.params))
+        || keys(site.params) != [hidden[0].key]
+        || site.params[hidden[0].key] != "params." + hidden[0].key
+        || any(fields, |f| f.conditional || f.nested || !contains(["text", "tags"], f.kind)) {
+        null
+    } else {
+        let views = pages[0].views;
+        let edges = opening_edges(root, flatten(map(views, |v| opening_actions(v))));
+        let actions = filter(
+            edges,
+            |e| e.source == root && e.target == site.path && e.row && e.tab == "",
+        );
+        let parts = map(views, |v| collection_parts(v));
+        let lists = filter(
+            flatten(pluck(parts, "lists")),
+            |list| list.view != null && any(
+                actions,
+                |a| startswith(a.action, list.path + "/row_actions/")
+                    && any(list.actions, |r| pick(r, "data-ui-path") == a.action),
+            ),
+        );
+        let rules = policies[site.command].fields;
+        let creates = filter(
+            sites,
+            |s| s.page == site.page && s.area == site.area && !s.unresolved && simple_creation(s)
+                && pluck(s.fields, "key") == pluck(fields, "key")
+                && pluck(s.fields, "kind") == pluck(fields, "kind")
+                && pick(pick(policies, s.command), "fields") == rules
+                && !default(pick(pick(policies, s.command), "partial"), false),
+        );
+        if len(actions) != 1 || len(lists) != 1 || len(creates) == 0
+            || !all(fields, |f| has(rules, f.key)) {
+            null
+        } else {
+            let samples = map(fields, |f| edit_example(f.key, rules[f.key]));
+            let duplicates = filter(samples, |s| s.conflict != null);
+            let conflicts = from_entries(
+                map(
+                    duplicates,
+                    |s| [
+                        s.key,
+                        default(
+                            pick(pick(rules[s.key], "samples"), "conflictCanonical"),
+                            s.conflict,
+                        ),
+                    ],
+                ),
+            );
+            {
+                path: site.path,
+                list: lists[0].path,
+                opener: actions[0].action,
+                view: lists[0].view,
+                parameter: hidden[0].key,
+                creates: pluck(creates, "command"),
+                canonical: from_entries(map(samples, |s| [s.key, s.canonical])),
+                conflicts: conflicts,
+                reserved: if len(duplicates) == 0 {
+                    {}
+                } else {
+                    from_entries(
+                        map(
+                            samples,
+                            |s| {
+                                let value = default(pick(conflicts, s.key), s.initial);
+                                let login = pick(rules[s.key], "mode") == "email";
+                                [
+                                    s.key,
+                                    if login && s.conflict != null { lower(value) } else { value },
+                                ]
+                            },
+                        ),
+                    )
+                },
+            }
         }
     }
 }
@@ -695,6 +808,7 @@ fn edit_inventory(units: List<entaxis-ui-surface::Surface>, commands: List<Strin
     {
         missing: filter(commands, |command| !contains(covered, command)),
         requirements: required_forms(units, sites),
+        records: filter(map(selected, |s| row_profile(units, sites, s, policies)), |r| r != null),
         contracts: map(
             sites,
             |s| {

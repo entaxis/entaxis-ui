@@ -330,6 +330,20 @@ fn input_module() -> String {
         input.placeholder=rule.example\n  if (rule.mode) input.inputMode=rule.mode\n  if \
         (rule.mode==='tel') input.type='tel'\n  if (rule.component) \
         input.dataset.component=rule.component\n}\n"
+        + join_with(
+            [
+                "export function duplicateFeedback(policy,input) {",
+                "  const candidates = Object.keys(policy.fields).filter(k => \
+                    policy.fields[k].duplicate &&",
+                "    Object.hasOwn(input,k) && typeof input[k]==='string' && input[k].trim())",
+                "  if (!candidates.length) return null",
+                "  if (candidates.length>1) return {field:'',message:''}",
+                "  const field = candidates[0]",
+                "  return {field,message:policy.fields[field].duplicate}",
+                "}\n",
+            ],
+            "\n",
+        )
         + requirement_module()
         + "\nexport function reportFormMessage(node,message,error=false) {\n  node.setAttribute\
             ('role',error?'alert':'status')\n  node.textContent=message\n  if(error && message \
