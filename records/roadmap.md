@@ -1,0 +1,68 @@
+# UI boundaries and open work
+
+Use this list when deciding where a feature belongs. Close an item with a link to a
+passing example and the limits of that example. Keep application records, service
+addresses and test data with the consumer. [Migration decisions](migration.md)
+record what existing callers need to keep working.
+
+## Ownership
+
+- **Entaxis Core** owns language semantics, finite input domains, execution,
+  model checking, exploration, derivation, scoring and optimization. Put
+  `explore.inputs` on the system owning an operation. Use lists for constrained
+  tuples and maps for independent choices. Inputs derived before search are fixed.
+  Guards decide whether a choice applies in each state. Keep accepted state
+  transitions, explicit refusals and unvisited targets separate.
+- **Portable UI** owns component identity and composition, screens, navigation
+  intent, controls, input policies, accessible state, commands, view bindings,
+  typed measurement trees, KPI definitions, invariants and tunable choices.
+  A headless test must be able to evaluate these without a browser or a server.
+  A logical action can bind to an owner operation. The owner still enforces it.
+- **Targets** translate intent and collect evidence. Web owns HTML, CSS, browser
+  focus, DOM geometry, paint timing, browser journeys and screenshots. Native
+  targets use native controls and measurements. An unsupported measurement is
+  unavailable. Zero is a measured value. Report unsupported interactions as gaps.
+- **Developer tools** join the Core run, source revision, target evidence and
+  review. The inspector happens to run in a browser. Its scoring policy should
+  produce the same result from the same observation on every host.
+- **Web application framework** is a proposed separate repository above UI
+  and its web target. First reuse the catalog and Realize for HTTP, hosting and
+  persistence. Keep route matching and history, session lifecycle, browser
+  transport, cache policy, live delivery, deployment and service integration
+  there. The application supplies its contracts, authorization, domain rules,
+  isolated fixture and independent owner readback.
+
+## Next slices
+
+1. **Validate portability.** Feed one public fixture to two targets. Compare
+   logical paths, measurements in common, invariants and permitted actions.
+   Record target-only gaps. Move any policy that examines HTML selectors out
+   of portable packages. Require an adapter test for each new target signal.
+2. **Separate web runtime responsibilities.** Inventory the catalog browser
+   application writer, the declared HTTP adapter, client navigation and the
+   disposable host. Extract reusable web runtime behavior into a separate
+   repository once its contracts have independent tests. Migrate one read,
+   one guarded submit and one fresh readback with rollback. Leave existing
+   callers working until parity is demonstrated.
+3. **Cover more journeys.** Derive from owner operations and the same component
+   policies used to render. Add state-dependent domains, overlays, collections,
+   file controls, asynchronous changes and inline forms. Show which cases are
+   structural, model-executed, browser-executed or verified by the owner.
+   Keep the isolated owner and session fixture opt-in. Never replay a write
+   against a developer's open application.
+4. **Extend measurement coverage.** Record first usable interaction, component
+   render intervals, lazy content readiness and focus reachability after scroll.
+   Retain viewport, target, units, direction, sample count and missing values.
+   Distinguish a walk over measured states from visiting a running application.
+   Use bounded, reproducible action walks on disposable hosts as the next step.
+5. **Improve proposals.** Compare all matching nodes and viewport samples.
+   Reject lost controls and new violations before ranking a change. Include
+   the failing trace, affected screenshot, source diff and reversible acceptance.
+   Recheck after application. Track handwritten consumer files as a lower-is-better
+   project KPI. Move repeated adapters into the owning library.
+6. **Keep the host small.** Revisit the standalone command and dev host when
+   the main CLI exposes equivalent hooks. Preserve a single developer command
+   and the existing zero-framework static output path.
+
+See [scenario tooling](scenarios.md) and [interaction evidence](interactions.md)
+for implemented interfaces and current proof boundaries.

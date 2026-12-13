@@ -101,7 +101,9 @@ globalThis.auditApp=async function auditApp(pages) {
       doc.head.append(style);
       views.push({name,frame,doc,style,load});
     }
-    function read(css="") {
+    // The final Inspector comparison uses these same frames, cascade and sizes.
+    // Keep the search passes on the cheaper layout measurements.
+    function read(css="",measure=readLayout) {
       const results=[];
       for (const {name,frame,doc,style,load} of views) {
         style.textContent=css;
@@ -109,7 +111,7 @@ globalThis.auditApp=async function auditApp(pages) {
           const start=performance.now();
           sizeProjection(frame,w,h);
           const layout=performance.now()-start;
-          results.push({name,w,h,load,layout,...readLayout(doc,id=>components.get(key(name,id)).fields)});
+          results.push({name,w,h,load,layout,...measure(doc,id=>components.get(key(name,id)).fields)});
         }
       }
       return results;
@@ -167,6 +169,9 @@ globalThis.auditApp=async function auditApp(pages) {
         page.overflow+=Math.max(0,x.overflow-base.overflow);
         page.growth+=Math.max(0,x.height-base.height,x.vertical-base.vertical);
         const present=new Set(x.visible);
+        // Inert frames strip hrefs. Keep checking known link targets even
+        // when a replacement with the same ID still renders its label.
+        for (const id of base.targets.keys()) if (present.has(id) && !x.targets.has(id)) page.missing++;
         page.missing+=base.visible.filter(v=>!present.has(v)).length+
           x.hidden.filter(v=>!base.hidden.includes(v)).length;
         for (const [id,before] of base.components) {

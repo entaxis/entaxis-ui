@@ -67,7 +67,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
           const tests=evaluate({op:"test",system:name},check);
           if (!tests.ok || !tests.scenarios) throw Error("Scenario checks failed in "+name+".");
         }
-        self.postMessage({result,change:{file,text,pages:run.state.files,metric,from}});
+        self.postMessage({result,change:{file,text,pages:run.state.files,values:run.state.ui_measurements,rules:run.state.ui_rules??[],metric,from}});
       } catch(error) { self.postMessage({error:error.message}); }
     };
   }
@@ -82,6 +82,31 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
   const route=()=>document.getElementById("live-page").value;
   const failures=x=>x.overflow+x.clipped+x.small+x.missing+x.growth+x.outside;
   const regressions=x=>failures(x)+x.smaller+x.farther;
+  // Inspect only the final publication. A rule for a named component belongs
+  // on every page containing it. An unmatched rule must never silently pass.
+  async function approved(job,original,candidate,css="",values=source.values) {
+    if (worker!==job) return false;
+    const rules=source.rules ?? [], unmatched=new Set(rules.map(rule=>rule.key));
+    const before=original.read("",readObservation), after=candidate.read(css,readObservation);
+    if (!before.length || before.length!==after.length) throw Error("Page coverage changed.");
+    for (const [i,{name,w,h,components}] of after.entries()) {
+      const base=before[i];
+      if (base.name!==name || base.w!==w || base.h!==h) throw Error("Page coverage changed.");
+      const baseline=componentMeasures(base.components,source.values), nodes=componentMeasures(components,values);
+      const keys=new Set(["*",...baseline.map(n=>n.key),...nodes.map(n=>n.key)]);
+      const selected=rules.filter(rule=>keys.has(rule.key));
+      for (const rule of selected) unmatched.delete(rule.key);
+      const {regressions}=await inspectUI({nodes,baseline,rules:selected});
+      if (worker!==job) return false;
+      if (regressions.length) {
+        status("unchanged","Inspector rejected "+name+" at "+w+" × "+h+" · "+
+          "Regression on "+regressions[0]+". Nothing saved.");
+        return false;
+      }
+    }
+    if (unmatched.size) throw Error("No matching component for a UI rule.");
+    return true;
+  }
   let capture;
   async function pictures(change,target=source.target,width) {
     const name=route(), id=capture={};
@@ -162,6 +187,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       const {passed}=await simulate({params:{pages,improved}});
       if(worker!==job) return;
       if (!passed) return status("unchanged","Combined changes rejected · "+regressions(combined.page)+" regressions. Nothing saved.");
+      if (!await approved(job,a,a,rules)) return;
       const css=(source.css||"")+"\n/* Entaxis UI · measured spacing */\n"+rules+"\n";
       const change=review={file:"entaxis.ui.css",text:css,original:source.css,css:true,pages:withStyles(source.pages,css)};
       get("result").textContent=improved+" smaller components · "+selected.size+" adjusted directly\n"+
@@ -241,6 +267,9 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         try {
           if (!baseline || proposed.original.length!==baseline.original.length ||
               failures(baseline.assess(proposed.original).page)) throw Error("A page regressed at a tested width.");
+          if(change.rules && JSON.stringify(change.rules)!==JSON.stringify(source.rules??[]))
+            throw Error("The proposal changes the rules used to evaluate it.");
+          if (!await approved(job,baseline,proposed,"",change.values??{})) return;
         } finally { proposed.close(); }
         const [before,after]=await Promise.all([captureProjection(source.pages,name),captureProjection(change.pages,name)]);
         if (worker!==job) return;

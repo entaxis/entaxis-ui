@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const axe = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
-const [site, out, failing, starter, cli, release, app] = process.argv.slice(2);
+const [site, out, failing, starter, cli, release, app, inline] = process.argv.slice(2);
 await mkdir(out, { recursive:true });
 const url = pathToFileURL(resolve(site,"index.html")).href;
 const checks = { screens:[], runs:[], audits:[], errors:[] };
@@ -202,11 +202,66 @@ async function reviewDevelopment(browser, cwd, review) {
   }
 }
 
+async function measurements(page, count) {
+  const custom=await page.evaluate(async()=>{
+    const nodes=readObservation().components.slice(0,1);
+    const rules=[{key:"$",name:"Time",measure:"ready_ms",aggregate:"self",better:"lower",limit:10}];
+    const sample=ready_ms=>componentMeasures(nodes,{"$":{ready_ms}});
+    const run=await inspectUI({nodes:sample(12),baseline:sample(11),rules});
+    return [run.results[0].kpis.Time,run.results[0].violations,run.regressions];
+  });
+  assert.deepEqual(custom,[12,["Time"],["$"]]);
+  await page.locator("#open-metrics").click();
+  await page.locator("#measure-all").click();
+  await page.locator("#tree-progress").filter({hasText:/visits|Incomplete/}).waitFor();
+  assert.match(await page.locator("#tree-progress").innerText(),new RegExp(count+" distinct samples"));
+  await page.locator("#walk-tree").click();
+  await page.locator("#stop-tree").waitFor({state:"hidden"});
+  const trace=page.locator("#tree-trace button");
+  const order=await trace.allTextContents();
+  assert.equal(order.length,24);
+  await page.locator("#walk-tree").click();
+  await page.locator("#stop-tree").waitFor({state:"hidden"});
+  assert.deepEqual(await trace.allTextContents(),order);
+  await trace.first().click();
+  await page.locator("#metric-detail .metric-values").first().waitFor();
+  await page.locator("#metric-detail summary").first().click();
+  await page.locator("#metric-detail .rule-form select").first().selectOption("height");
+  await page.locator("#metric-detail .rule-form button").click();
+  await page.locator("#metric-detail [data-bad=true]").first().waitFor();
+  await page.locator("#back-metrics").click();
+}
+async function reviewInline(page) {
+  await page.locator("#app-metrics").waitFor();
+  await page.locator("#compare-tree").click();
+  await page.locator("#stop-tree").waitFor({state:"hidden"});
+  assert.match(await page.locator("#tree-progress").innerText(),/3 samples .*0 component regressions/);
+  await page.locator("#back-metrics").click();
+  await measurements(page,3);
+  await page.locator("#open-derived").click();
+  await page.locator("#run-derived").click();
+  await page.locator("#stop-derived").waitFor({state:"hidden"});
+  assert.match(await page.locator("#replay-status").innerText(),/13 passed · 0 failed/);
+  await page.selectOption("#review-kind","Inline journeys");
+  assert.match(await page.locator("#review-list").innerText(),/list\/add/);
+}
 async function reviewReload(page, cwd) {
   const file = resolve(cwd,"index.spec"), source = await readFile(file,"utf8");
   const heading=page.frameLocator("#application iframe").locator("h1");
   await heading.filter({hasText:"Hello, world."}).waitFor();
   assert.match(await page.locator("#clean-build").innerText(),/^\d+ ms$/);
+  await page.locator("#open-derived").click();
+  await page.locator("#run-derived").click();
+  await page.locator("#stop-derived").waitFor({state:"hidden"});
+  assert.match(await page.locator("#replay-status").innerText(),/33 passed · 0 failed/);
+  await page.locator("#run-matrix").click();
+  await page.locator("#stop-derived").waitFor({state:"hidden"});
+  assert.match(await page.locator("#replay-status").innerText(),/567 passed · 0 failed · 443 refused/);
+  await page.locator("#review-list button").first().click();
+  await page.locator("#stop-derived").waitFor({state:"hidden"});
+  assert.match(await page.locator("#replay-detail").innerText(),/Refused/);
+  await page.locator("#back-derived").click();
+  await measurements(page,3);
   await page.locator("#open-library").click();
   assert.equal(new URL(page.url()).hash,"#components");
   await page.locator("#library-list button").filter({hasText:"Welcome"}).first().waitFor();
@@ -218,6 +273,8 @@ async function reviewReload(page, cwd) {
   await fit(page, mobile, "live");
   await writeFile(file, source.replace("world","Rae"));
   await heading.filter({hasText:"Hello, Rae."}).waitFor();
+  await page.locator("#review-result").filter({hasText:"Source changed"}).waitFor({state:"attached"});
+  assert.equal(await page.locator("#run-matrix").getAttribute("hidden")!==null,true);
   await page.locator("#run").click();
   await page.locator("#runner[data-state=done]").waitFor();
   assert.match(await page.locator("#state code").textContent(),/Hello, Rae/);
@@ -435,6 +492,7 @@ try {
   await review(browser, true);
   if (failing && starter) await checkFailure(browser);
   if (cli) {
+    await reviewDevelopment(browser, inline, reviewInline);
     await reviewDevelopment(browser, app, reviewReload);
     for (const [source,review] of [["examples/form",reviewSearch],["website",reviewEvolution]]) {
       const copy = await mkdtemp(resolve(app,"../tuning-"));

@@ -1,0 +1,475 @@
+// The browser supplies observations. One isolated Core instance owns rule evaluation,
+// composition, regression checks and the bounded walk over measured states.
+(() => {
+  function inspector({load,instance,evaluate}) {
+    let ready;
+    self.onmessage=async({data:{id,wasm,source,system,params}})=>{
+      try {
+        ready??=load(wasm).then(()=>({api:instance(),files:{"./entaxis-ui-observations.spec":source}}));
+        const core=await ready;
+        const result=evaluate({op:"simulate",system:"entaxis-ui-observations/"+system,
+          scenario:"run",files:core.files,params},core.api);
+        if(!result.ok) throw Error(result.error||result.failures?.[0]||"Invalid measurements or rule");
+        delete core.files;
+        self.postMessage({id,output:{...result.state,measures:result.measures}});
+      } catch(error) { self.postMessage({id,error:error.message}); }
+    };
+  }
+  let worker,serial=0;
+  const pending=new Map();
+  function compute(system,params) {
+    return new Promise((resolve,reject)=>{
+      const id=++serial, message={system,params,id};
+      if (!worker) {
+        worker=entaxisWorker(inspector);
+        message.wasm=entaxisProject.module;
+        message.source=entaxisProject.observations;
+        worker.onmessage=({data:{id,error,output}})=>{
+          const task=pending.get(id);
+          pending.delete(id);
+          if(error) task.reject(Error(error));
+          else task.resolve(output);
+        };
+        worker.onerror=e=>{
+          worker.terminate();
+          worker=null;
+          for(const task of pending.values()) task.reject(Error(e.message));
+          pending.clear();
+        };
+      }
+      pending.set(id,{resolve,reject});
+      worker.postMessage(message);
+    });
+  }
+  globalThis.inspectUI=params=>compute("Inspector",params);
+
+  const get=id=>document.getElementById(id);
+  const el=(tag,text="")=>{const n=document.createElement(tag); n.textContent=text; return n};
+  const fixed={hidden:0,clipped:0,occluded:0,overflow:1};
+  const title={width:"Width",height:"Height",controls:"Controls",visible:"Visible",inactive:"Inactive",
+    hidden:"Hidden",clipped:"Clipped",occluded:"Covered",overflow:"Horizontal overflow",scroll:"Vertical scroll",
+    reach:"Reach",scrolling:"Scroll regions",small:"Small targets",offscreen:"Outside viewport"};
+  const unit=k=>["width","height","overflow","scroll","reach"].includes(k)?" px":"";
+  const label=r=>r.width+" × "+r.height;
+  const phone=[[360,800],[768,1024],[1440,900]];
+  const sum=(rows,f)=>rows.reduce((n,r)=>n+f(r),0);
+  const number=n=>n.toLocaleString("en-US");
+  const button=(name,action)=>{
+    const b=el("button",name);b.type="button";b.onclick=action;return b;
+  };
+  function values(rows) {
+    const grid=el("dl");
+    grid.className="metric-values";
+    for (const [k,v,how,failed] of rows) {
+      const row=el("div"),value=el("dd",v??"Unavailable");
+      if(failed)row.dataset.bad="true";
+      row.append(el("dt",k),value,el("small",how||""));
+      grid.append(row);
+    }
+    return grid;
+  }
+  // Inspect inert markup for local publishers. No app script runs in the inspector's origin.
+  async function project(pages,route) {
+    const mount=el("div"),start=performance.now();
+    mount.style.cssText="position:fixed;left:0;top:0;opacity:0;pointer-events:none;z-index:-1";
+    mount.inert=true;
+    document.body.append(mount);
+    try {
+      const frame=await renderProjection(mount,pages,route.name,null);
+      frame.style.cssText="border:0;max-width:none;box-sizing:content-box";
+      frame.scrolling="no";
+      sizeProjection(frame,route.width,route.height);
+      const doc=frame.contentDocument;
+      await doc.fonts.ready;
+      const projectionMs=Math.round(performance.now()-start);
+      const baseline=readObservation(doc);
+      const style=el("style",uiTrial.css);
+      doc.head.append(style);
+      return {...baseline,projectionMs,trial:{...uiTrial,...readObservation(doc)}};
+    } finally {mount.remove()}
+  }
+  async function captured(route) {
+    if(!/^[a-f0-9]{64}$/.test(route.digest))throw Error("Invalid observation reference");
+    const r=await fetch("/api/store/read?path=build/ui-tree/"+route.digest+".json",{cache:"no-store"});
+    if(!r.ok)throw Error("Observation unavailable");
+    const bytes=await r.arrayBuffer();
+    const hash=await crypto.subtle.digest("SHA-256",bytes);
+    if(route.digest!==Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join(""))
+      throw Error("Observation changed. Refresh the review.");
+    const tree=JSON.parse(new TextDecoder().decode(bytes));
+    if(tree.width!==route.width || tree.height!==route.height || tree.components.length!==route.count)
+      throw Error("Observation does not match the page");
+    return tree;
+  }
+
+  globalThis.setupMetrics=function setupMetrics() {
+    const tree=get("page-tree"),detail=get("metric-detail"),status=get("measurement-status");
+    const query=get("metric-query"),viewport=get("metric-viewport"),scope=get("metric-scope");
+    const progress=get("tree-progress"),trace=get("tree-trace"),stop=get("stop-tree");
+    const all=get("measure-all"),walk=get("walk-tree"),compare=get("compare-tree");
+    let files,review,current,rows=[],rules=[],extra=[],active,key,started,revision=0,selection=0;
+    const relevant=row=>!viewport.value || viewport.value===label(row);
+    const enabled=()=>!!current && rows.length>0;
+    function buttons(busy) {
+      stop.hidden=!busy;
+      for(const b of [all,walk,compare]) b.disabled=busy || !enabled();
+      viewport.disabled=busy;
+    }
+    function reset() {
+      revision++;
+      selection++;
+      rows=[];
+      active=null;
+      files=null;
+      started=false;
+      rules=extra=[];
+      current=false;
+      status.textContent="Waiting for the project…";
+      tree.replaceChildren();
+      detail.replaceChildren();
+      trace.replaceChildren();
+      progress.textContent="";
+      viewport.replaceChildren();
+      buttons(false);
+    }
+    function load(data,report={},fresh=true) {
+      reset();
+      files=data;
+      review=fresh?report:{};
+      const recorded=review.routes?.filter(r=>r.digest)??[];
+      const names=Object.keys(data.pages).filter(name=>name.endsWith(".html"));
+      rows=recorded.length?recorded.map(r=>({name:r.name,route:r,width:r.width,height:r.height,count:r.count})):
+        data.remote?[]:names.flatMap(name=>phone.map(([width,height])=>({name,width,height})));
+      current=fresh || (!data.remote && names.length>0);
+      rules=files.rules||[];
+      const source=recorded.length?"Browser captures · "+new Date(report.at).toLocaleString():
+        rows.length?"Static previews · Scripts disabled":"No measured pages. Run the isolated browser review.";
+      status.textContent=(fresh?"":"Source changed · Previous samples excluded · ")+source;
+      const sizes=Array.from(new Set(rows.map(label))).sort((a,b)=>parseInt(a)-parseInt(b));
+      viewport.replaceChildren(new Option("All viewports",""),...sizes.map(s=>new Option(s,s)));
+      get("open-metrics").textContent="Measurements"+(rows.length?" · "+new Set(rows.map(r=>r.name)).size+" pages":"");
+      buttons(false);
+      home();
+      if(!get("app-metrics").hidden)open();
+    }
+    function open() {
+      if(enabled() && !started)run("check");
+    }
+    function home() {
+      active=null;selection++;
+      const done=rows.filter(r=>r.check);
+      const counts=new Set(rows.map(r=>r.name)).size;
+      const clean=get("clean-build")?.textContent;
+      const kpis=[["Pages",counts],["Viewport samples",rows.length],["Checked",done.length+" / "+rows.length],
+        ["Components",number(sum(rows,r=>r.count||0)),"Instances across samples"],
+        ["Invariant checks",number(sum(done,r=>r.check.measures.tested))],
+        ["Violations",number(sum(done,r=>r.check.measures.failures)),"↓",done.some(r=>r.check.measures.failures)]];
+      if(clean) kpis.push(["Clean build",clean,"↓ · CLI at startup"]);
+      for(const [name,value] of Object.entries(files.measures||{})) kpis.push([name,
+        typeof value==="number"?value:JSON.stringify(value),"Publisher"]);
+      for(const m of review.metrics||[]) kpis.push([m.name+" files",m.value,"↓ · Project"]);
+      for(const m of review.models||[]) {
+        kpis.push(["States",m.states,m.path],["Transitions",m.transitions,m.path],
+          ["Walks",m.exploration.walks,"Depth "+m.exploration.depth],
+          ["Derived witnesses",m.scenarios.length],["Unreached",m.unreached.length,"↓ · Model targets"]);
+      }
+      detail.replaceChildren(el("small","Site"),el("h2",get("system").textContent),values(kpis));
+      if(rows.length)detail.append(el("p","Open a page and viewport to inspect its components. Check all evaluates every sample. A walk changes page or viewport at each step."));
+      if(review.spacing) {
+        const {grid,climb}=review.spacing;
+        detail.append(el("h3","Form spacing"),values([["Hill climb",climb.best,"px reduction"],["Full search",grid,"px reduction"]]));
+      }
+      const unmatched=rules.filter(r=>r.key!=="*" && !done.some(row=>row.nodes.some(n=>n.key===r.key)));
+      if(unmatched.length) detail.append(el("p","Rules awaiting a matching component · "+unmatched.map(r=>r.name).join(", ")));
+      for(const score of review.scores||[]) {
+        const group=el("details");
+        group.append(el("summary",score.metaspec+" · "+score.measures.length+" measures"),
+          values(score.measures.map(m=>[m.measure,m.value,m.rating])));
+        detail.append(group);
+      }
+      renderTree();
+    }
+    function renderTree() {
+      const term=query.value.trim().toLowerCase(),items=[];
+      const pageCount=new Set(rows.map(r=>r.name)).size;
+      const entry=(caption,summary,depth,selected,action,bad)=>{
+        const b=button("",action);
+        b.style.setProperty("--level",Math.min(depth,6));
+        b.append(el("span",caption),el("small",summary));
+        b.setAttribute("aria-pressed",String(selected));
+        if(bad)b.dataset.bad="true";
+        items.push(b);
+      };
+      entry("Site",pageCount+" pages",0,!active,home);
+      const pages=new Map();
+      for(const row of rows.filter(relevant)) {
+        const broken=row.check?.measures.failures;
+        if(scope.value==="failed" && !broken || scope.value==="untested" && row.check) continue;
+        const pageMatch=row.name.toLowerCase().includes(term);
+        const matches=n=>(pageMatch || (n.key+" "+n.tag).toLowerCase().includes(term)) &&
+          (scope.value!=="failed" || n.result.violations.length || n.result.descendants);
+        if(!pageMatch && !row.nodes?.some(matches))continue;
+        if(!pages.has(row.name))pages.set(row.name,[]);
+        pages.get(row.name).push({row,matches});
+      }
+      for(const [name,group] of pages) {
+        const expanded=group.some(g=>g.row===active) || term || viewport.value;
+        const failed=sum(group,g=>g.row.check?.measures.failures||0);
+        const checked=group.filter(g=>g.row.check).length;
+        entry(name,failed?failed+" failed":checked+" / "+group.length,1,false,
+          ()=>select(group[0].row,"$"),failed);
+        if(!expanded)continue;
+        for(const {row,matches} of group) {
+          const failed=row.check?.measures.failures;
+          const suffix=group.some(other=>other.row!==row && label(other.row)===label(row))?" · "+row.route.path:"";
+          entry(label(row)+suffix,failed?failed+" failed":row.check?"Passed":"Unchecked",2,
+            row===active && key==="$",()=>select(row,"$"),failed);
+          if(row!==active && !term || !row.nodes) continue;
+          for(const n of row.nodes.slice(1).filter(matches)) {
+            const count=n.result.violations.length+n.result.descendants;
+            entry(n.key.split("/").at(-1).split("::").at(-1),count?count+" failed":n.tag,
+              n.depth+2,row===active && n.key===key,()=>select(row,n.key),count);
+          }
+        }
+      }
+      tree.replaceChildren(...items);
+    }
+    query.oninput=scope.onchange=renderTree;
+    viewport.onchange=()=>active && !relevant(active)?home():renderTree();
+
+
+    async function read(row,version=revision) {
+      if(row.check)return;
+      const sample=row.sample??await(row.route?captured(row.route):project(files.pages,row));
+      if(version!==revision)return;
+      const nodes=row.sample?sample.components:componentMeasures(sample.components,files.values), keys=new Set(nodes.map(n=>n.key));
+      const limits=[...rules,...extra.filter(r=>r.page===row.name).map(r=>r.rule)]
+        .filter(r=>r.key==="*" || keys.has(r.key));
+      const result=await inspectUI({nodes,rules:limits});
+      if(version!==revision)return;
+      row.sample??={...sample,components:nodes,trial:sample.trial && {...sample.trial,components:componentMeasures(sample.trial.components,files.values)}};
+      row.check=result;
+      row.limits=limits;
+      row.count=nodes.length;
+      const byId=new Map();
+      row.nodes=nodes.map((n,i)=>{
+        const local={...n,result:result.results[i],depth:n.parent?1+byId.get(n.parent).depth:0};
+        byId.set(n.key,local);
+        return local;
+      });
+    }
+    function ruleForm(row,node) {
+      const area=el("details"),box=el("div");
+      area.append(el("summary","Add a KPI or invariant"));
+      box.className="rule-form";
+      function field(caption,options) {
+        const label=el("label",caption),input=el(options?"select":"input");
+        if(options)for(const [v,k] of Object.entries(options))input.add(new Option(k,v));
+        label.append(input);box.append(label);return input;
+      }
+      const measures=Object.fromEntries(Object.keys(node.measures).map(k=>[k,Object.hasOwn(title,k)?title[k]:k]));
+      const name=field("Name"),metric=field("Measure",measures);
+      const group=field("Components",{self:"This component",sum:"Subtree sum",max:"Subtree maximum"});
+      const direction=field("Better",{lower:"Lower",higher:"Higher"}),limit=field("Limit · optional");
+      metric.onchange=()=>{
+        group.disabled=!Object.hasOwn(title,metric.value);
+        if(group.disabled)group.value="self";
+      };
+      metric.value="offscreen";
+      group.value="sum";
+      name.value="Outside viewport";
+      limit.type="number";limit.min="0";limit.value="0";
+      const error=el("p");
+      const add=button("Apply to this page",async()=>{
+        const rule={key:node.key,name:name.value.trim(),measure:metric.value,aggregate:group.value,better:direction.value,
+          limit:limit.value===""?null:Number(limit.value)};
+        if(!rule.name || !limit.checkValidity() || rule.limit!==null && !Number.isSafeInteger(rule.limit)) {
+          error.textContent="Use a name and a whole, nonnegative limit.";return;
+        }
+        const attempt=revision;
+        try {
+          await inspectUI({nodes:row.sample.components,rules:[...row.limits,rule]});
+          if(attempt!==revision)return;
+          extra.push({page:row.name,rule});
+          invalidate(row,node.key);
+        } catch {error.textContent="Invalid or duplicate KPI. Use a unique name."}
+      });
+      box.append(add);
+      area.append(el("p","Try a rule for checks, walks and comparisons. A subtree includes this component. Publish it in ui_rules for Evolve UI."),box,error);
+      return area;
+    }
+    function invalidate(row,k) {
+      revision++;
+      trace.replaceChildren();progress.textContent="";
+      for(const r of rows)if(r.name===row.name){r.check=null;r.nodes=null}
+      buttons(false);
+      select(row,k);
+    }
+    function show(row,n) {
+      const m=n.measures, result=n.result,limits=row.limits.filter(r=>r.key===n.key||r.key==="*");
+      const cells=Object.entries({...m,...result.kpis}).map(([name,value])=>{
+        if(name.startsWith("subtree_")) {
+          const field=name.slice(8);
+          return [title[field]+" · subtree",value+unit(field),field==="controls"?"Sum":field==="reach"?"↓ Maximum":"↓ Sum"];
+        }
+        const rule=limits.find(r=>r.name===name);
+        const dir=rule?.better || (name==="visible"?"higher":Object.hasOwn(result.kpis,name) || Object.hasOwn(fixed,name)?"lower":"");
+        const limit=rule?.limit??(Object.hasOwn(fixed,name)?fixed[name]:null);
+        const description=[dir==="higher"?"↑":dir?"↓":"",limit!=null?(dir==="higher"?"≥ ":"≤ ")+limit:"",
+          rule?rule.aggregate+" · "+rule.measure:Object.hasOwn(title,name)?"Self":"Publisher"].filter(Boolean).join(" ");
+        return [Object.hasOwn(title,name)?title[name]:name,value+unit(rule?.measure||name),description,result.violations.includes(name)];
+      });
+      detail.replaceChildren(el("small",row.name+" · "+label(row)),el("h2",n.key==="$"?"Page":n.key),
+        el("p",result.passed+" / "+result.tested+" checks passed · "+result.descendants+" violations below"));
+      if(row.sample.opened?.includes(n.key)) detail.append(el("p","Measured with the disclosure open."));
+      if(n.key==="$") {
+        const t=row.route;
+        const timing=t?[["Screen ready",t.elapsedMs,"Journey"],["Document load",t.loadMs,"Navigation"],
+          ["First contentful paint",t.firstPaintMs,"Browser"],["Inspection",t.inspectionMs,"Observer"]]:
+          [["Static projection",row.sample.projectionMs,"Inert frame"]];
+        detail.append(values(timing.map(([k,v,s])=>[k,v!=null?v+" ms":null,"↓ · "+s])));
+      }
+      if(result.violations.length)detail.append(el("p","Failed · "+result.violations.join(", ")));
+      detail.append(values(cells));
+      if(enabled())detail.append(ruleForm(row,n));
+      for(const entry of extra.filter(r=>r.page===row.name && r.rule.key===n.key)) {
+        const remove=button("Remove "+entry.rule.name,()=>{
+          extra=extra.filter(v=>v!==entry);
+          invalidate(row,n.key);
+        });
+        detail.append(el("code",JSON.stringify(entry.rule)),remove);
+      }
+      if(result.descendants) {
+        const branch=new Set([n.key]);
+        for(const child of row.nodes)if(branch.has(child.parent)) {
+          branch.add(child.key);
+          if(child.result.violations.length) detail.append(button(child.key+" · "+child.result.violations.join(", "),()=>select(row,child.key)));
+        }
+      }
+    }
+    async function select(row,k) {
+      const id=++selection;
+      active=row;key=k;
+      renderTree();
+      detail.replaceChildren(el("p","Inspecting "+row.name+"…"));
+      try {
+        await read(row);
+        if(id!==selection || !row.nodes)return;
+        const node=row.nodes.find(n=>n.key===k);
+        if(!node)throw Error("Component unavailable");
+        renderTree();
+        show(row,node);
+      } catch(e) {if(id===selection)detail.replaceChildren(el("p",e.message))}
+    }
+    function jump(row,k) {
+      query.value="";
+      scope.value="all";
+      if(!relevant(row))viewport.value="";
+      select(row,k);
+    }
+    function listTrace(steps,mode) {
+      if(!steps.length)return;
+      let shown=0;
+      const panel=el("details"),entries=el("div");
+      panel.open=mode==="walk";
+      const names={check:"Samples with violations",walk:"Walk trace",compare:"Layout comparisons"};
+      panel.append(el("summary",names[mode]+" · "+steps.length),entries);
+      trace.append(panel);
+      const more=button("More visits",()=>draw());
+      function draw() {
+        more.remove();
+        const end=Math.min(shown+40,steps.length);
+        for(;shown<end;shown++) {
+          const {row,why,key}=steps[shown];
+          const b=button((shown+1)+" · "+row.name+" · "+label(row)+" · "+why,()=>jump(row,key));
+          if(key!=="$")b.dataset.bad="true";
+          entries.append(b);
+        }
+        if(shown<steps.length)entries.append(more);
+      }
+      draw();
+    }
+    async function run(mode,chosen=rows.filter(relevant)) {
+      if(!enabled() || !chosen.length)return;
+      started=true;
+      const id=++revision;
+      selection++;
+      buttons(true);
+      trace.replaceChildren();
+      progress.textContent="Preparing "+chosen.length+" samples…";
+      let n=0,tested=0,broken=0,regressed=0,from=0,to=0,description="";
+      const steps=[];
+      const unmatched=new Set([...rules,...extra.filter(e=>chosen.some(r=>r.name===e.page)).map(e=>e.rule)]);
+      try {
+        if(mode==="walk") {
+          const seed=get("walk-seed").valueAsNumber,depth=get("walk-depth").valueAsNumber;
+          if(!Number.isInteger(depth) || !Number.isInteger(seed) || !get("walk-seed").checkValidity() || !get("walk-depth").checkValidity())
+            throw Error("Use a nonnegative seed and 1 to 10,000 visits.");
+          const {indices}=await compute("Walk",{seed,depth,pages:chosen.map(r=>r.name),viewports:chosen.map(label)});
+          chosen=indices.map(i=>chosen[i]);
+          description="Measured-state walk · Seed "+seed+" · ";
+        }
+        for(const row of chosen) {
+          if(id!==revision)return;
+          await read(row,id);
+          if(id!==revision)return;
+          const {measures}=row.check;
+          for (const rule of row.limits) unmatched.delete(rule);
+          const first=row.nodes.find(node=>node.result.violations.length);
+          tested+=measures.tested;broken+=measures.failures;
+          let why=first?measures.failures+" failed · "+first.result.violations.join(", "):"Passed",key=first?.key||"$";
+          if(mode==="compare") {
+            const {components:nodes,trial}=row.sample;
+            if(!trial)throw Error("No paired trial for "+row.name);
+            const keys=new Set(trial.components.map(n=>n.key));
+            const candidateOnly=[...rules,...extra.filter(r=>r.page===row.name).map(r=>r.rule)]
+              .filter(rule=>keys.has(rule.key) && !row.limits.includes(rule));
+            if(candidateOnly.length)throw Error("A constrained component lacks a baseline on "+row.name);
+            const next=await inspectUI({nodes:trial.components,baseline:nodes,rules:row.limits});
+            if(id!==revision)return;
+            regressed+=next.regressions.length;
+            const a=sum(nodes,node=>node.measures.small),b=sum(trial.components,node=>node.measures.small);
+            from+=a;to+=b;
+            why=a+" → "+b+" small targets · "+next.regressions.length+" regressions";
+            key=next.regressions[0]||"$";
+            if(next.regressions.length) why+=" · "+key;
+            if(!row.nodes.some(v=>v.key===key)) key="$";
+          }
+          n++;
+          if(mode!=="check" || first) steps.push({row,why,key});
+          if(n%8===0) {
+            if(n%32===0 && !active)home();
+            progress.textContent=description+n+" / "+chosen.length+" · "+number(tested)+" checks · "+number(broken)+" violations";
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+          }
+        }
+        if(id!==revision)return;
+        progress.textContent=description+n+" visits · "+new Set(chosen).size+" distinct samples · "+number(tested)+
+          " checks · "+number(broken)+" violations";
+        if(unmatched.size && mode!=="walk") progress.textContent+=" · "+unmatched.size+" unmatched rules";
+        if(mode==="compare") {
+          if(unmatched.size)throw Error("Unmatched rules · "+[...unmatched].map(rule=>rule.name).join(", "));
+          const trial=chosen[0].sample.trial;
+          const verdict=regressed?"Rejected":to<from?"Improvement":"No improvement";
+          progress.textContent=verdict+" · "+trial.name+" · "+n+" samples · "+from+" → "+to+" small targets · "+regressed+" component regressions";
+          trace.append(el("code",trial.css));
+        }
+        listTrace(steps,mode);
+        if(!active)home();else renderTree();
+      } catch(e) {
+        if(id===revision)progress.textContent="Incomplete after "+n+" visits · "+e.message;
+      } finally {if(id===revision)buttons(false)}
+    }
+    stop.onclick=()=>{revision++;progress.textContent="Stopped. Partial checks retained.";buttons(false);home()};
+    walk.onclick=()=>run("walk");
+    all.onclick=()=>run("check");
+    compare.onclick=()=>run("compare");
+    function check(routes) {
+      started=true;
+      if(get("app-metrics").hidden)get("open-metrics").click();
+      const selected=new Set(routes);
+      run("check",rows.filter(row=>selected.has(row.route)));
+    }
+    return {load,check,reset,open};
+  };
+})();

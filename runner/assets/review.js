@@ -1,0 +1,232 @@
+// A review is an immutable browser receipt. Replays always get fresh Core instances.
+globalThis.setupReview = function setupReview(metrics) {
+  const get=id=>document.getElementById(id);
+  const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
+  const kind=get("review-kind"), text=get("review-query"), more=get("review-more");
+  const batch=get("run-derived"), matrix=get("run-matrix"), stop=get("stop-derived");
+  const status=get("replay-status"), detail=get("replay-detail"), list=get("review-list");
+  let sets={},limit=40,worker,current=false,busy=false,models=[],generation=0;
+  const command=s=>[s.do,...Object.values(s.input||{})].join(" ");
+  function cancel() {
+    generation++;
+    worker?.terminate();
+    worker=null;
+    busy=false;
+    stop.hidden=true;
+    status.textContent="Stopped. No result recorded.";
+  }
+  stop.onclick=()=>{cancel();draw()};
+  function reset() {
+    cancel();
+    current=false;
+    models=[];
+    sets={};
+    kind.replaceChildren();
+    list.replaceChildren();
+    detail.replaceChildren();
+    get("review-kpis").replaceChildren();
+    get("review-result").textContent="No review for this project.";
+    for (const id of ["review-size","replay-status","replay-note","file-budget"]) get(id).textContent="";
+    more.hidden=batch.hidden=matrix.hidden=get("open-derived").hidden=true;
+  }
+  function options(selected) {
+    kind.replaceChildren(...Object.entries(sets).map(([key,rows])=>new Option(key+" · "+rows.length,key)));
+    if (selected) kind.value=selected;
+    limit=40;
+    draw();
+  }
+  function trace(c) {
+    const group=el("details",""), steps=el("ol","");
+    group.open=!c.ok;
+    group.append(el("summary",c.name+" · "+(c.failure || "Passed")+" · "+c.steps.length+" steps"));
+    for (const s of c.steps) steps.append(el("li",s.source+" → "+s.target+" · "+command(s)+" · "+
+      (s.accepted?"Accepted":"Refused · "+s.reason+(s.guard!=null?" · guard "+s.guard:""))));
+    group.append(steps,el("code",JSON.stringify({state:c.state,measures:c.measures})));
+    return group;
+  }
+  function replay(jobs) {
+    if (!current || busy || !jobs.length) return;
+    const run=++generation, start=performance.now(), results=[],refusals=[];
+    const total=jobs.reduce((n,j)=>n+(j.indices?.length??(j.all?j.model.states*j.model.bounds.commands:1)),0);
+    let done=0,passed=0,failed=0,refused=0;
+    function message(n,p,f,r) {
+      return "Core · "+n+" / "+total+" · "+p+" passed · "+f+" failed · "+r+" refused";
+    }
+    function finish(note) {
+      cancel();
+      status.textContent=note;
+      draw();
+    }
+    function next() {
+      const job=jobs.shift();
+      if (!job) {
+        finish(message(done,passed,failed,refused)+" · "+Math.round(performance.now()-start)+" ms");
+        const nodes=results.sort((a,b)=>a.ok-b.ok).map(trace);
+        if (nodes.length===1) nodes[0].open=true;
+        detail.replaceChildren(...nodes);
+        if (refusals.length) {
+          sets.Refusals=refusals;
+          text.value="";
+          options("Refusals");
+          const reasons=new Map();
+          for(const row of refusals) reasons.set(row.value,(reasons.get(row.value)||0)+1);
+          detail.prepend(el("p",Array.from(reasons,([reason,n])=>reason+" × "+n).join(" · ")));
+        }
+        return;
+      }
+      const {model,all,...request}=job;
+      worker=entaxisWorker(globalThis.replayWorker);
+      worker.onerror=e=>{if(run===generation)finish(e.message)};
+      worker.onmessage=({data})=>{
+        if(run!==generation)return;
+        if(data.type==="error") return finish("Replay failed · "+data.message);
+        status.textContent=message(done+data.done,passed+data.passed,failed+data.failed,refused+data.refused);
+        if(data.type!=="result") return;
+        worker.terminate();
+        done+=data.done;passed+=data.passed;failed+=data.failed;refused+=data.refused;
+        results.push(...data.cases);
+        if(all) for(const {source,action,reason} of data.refusals) refusals.push({
+          name:"State "+source+" · "+command(model.replay.graph.actions[action]),value:reason,info:model.path,
+          job:{model,mode:"matrix",index:source,action}
+        });
+        next();
+      };
+      worker.postMessage({wasm:entaxisProject.module,...model.replay,scenarios:model.scenarios,...request});
+    }
+    busy=true;
+    stop.hidden=false;
+    status.textContent=message(0,0,0,0);
+    detail.replaceChildren();
+    draw();
+    next();
+  }
+  const eligible=()=>models.filter(m=>m.replay && m.bounds);
+  matrix.onclick=()=>replay(eligible().map(model=>({model,mode:"matrix",all:true})));
+  function draw() {
+    const set=sets[kind.value];
+    if(!set)return;
+    const term=text.value.trim().toLowerCase();
+    let rows=[],count=0,selected=[];
+    if(Array.isArray(set)) {
+      const match=set.filter(r=>[r.name,r.value,r.info].join(" ").toLowerCase().includes(term));
+      count=match.length;
+      rows=match.slice(0,limit);
+      selected=match.filter(r=>r.job && r.job.mode!=="matrix" || r.route?.digest);
+    } else {
+      for (const s of set.sites) {
+        if (![s.path,s.command,...s.fields].join(" ").toLowerCase().includes(term)) continue;
+        count+=s.count;
+        for(let i=0;i<s.count && rows.length<limit;i++) rows.push({name:s.path+" · "+(i+1),value:s.command||"No command",
+          info:s.fields.filter((k,j)=>Math.floor(i/2**j)%2).join(", ")||"Unchanged"});
+      }
+    }
+    get("review-size").textContent="Showing "+rows.length+" of "+count;
+    more.hidden=limit>=count;
+    batch.hidden=!current || !selected.length;
+    matrix.hidden=!current || !eligible().length;
+    batch.disabled=matrix.disabled=busy;
+    batch.textContent=(term?"Run matching":"Run all")+" · "+selected.length;
+    matrix.textContent="Check every command · "+eligible().reduce((n,m)=>n+m.states*m.bounds.commands,0);
+    batch.onclick=()=>{
+      if(selected[0]?.route) return metrics.check(selected.map(r=>r.route));
+      const jobs=new Map();
+      for(const {job:{model,mode,index}} of selected) {
+        if(!jobs.has(model)) jobs.set(model,{model,mode,indices:[]});
+        jobs.get(model).indices.push(index);
+      }
+      replay([...jobs.values()]);
+    };
+    get("replay-note").textContent=!current?"Source changed. Refresh the review before running.":
+      kind.value==="Routes"?"Run checks the recorded browser tree with the current invariants.":
+      kind.value==="Browser cases"?"Run replays the model path in Core. HTTP results come from the last isolated browser run.":
+      kind.value==="Change sets"?"Structural combinations. Only cases with a checked model can run.":
+      kind.value==="Inline journeys"?"Verified browser receipts. Run the isolated owner fixture again to repeat writes.":
+      "Core replay runs locally. Check every command covers each reachable state, including refusals.";
+    list.replaceChildren(...rows.map(({name,value,info,job,route})=>{
+      const line=el("div",""),row=el("details",""),title=el("summary",name);
+      title.append(el("small",value)); row.append(title,el("p",info)); line.append(row);
+      if (current && (job || route?.digest)) {
+        const run=el("button","Run");
+        run.disabled=busy;
+        run.setAttribute("aria-label","Run "+name);
+        run.onclick=()=>job ? replay([job]) : metrics.check([route]);
+        line.append(run);
+      }
+      return line;
+    }));
+  }
+  text.oninput=kind.onchange=()=>{limit=40;draw()};
+  more.onclick=()=>{limit+=40;draw()};
+  async function load(files,valid) {
+    const path="build/ui-review.json";
+    const exists=await fetch("/api/store/digest?path="+path,{cache:"no-store"});
+    if(!exists.ok || !await exists.json()) {
+      if(valid()) metrics.load(files);
+      return;
+    }
+    const r=await fetch("/api/store/read?path="+path,{cache:"no-store"});
+    const data=await r.json();
+    if(data.format!=="entaxis-ui/review/1") throw Error("Unsupported review format");
+    const local=Object.fromEntries(Object.entries(files.sources).map(([k,v])=>[k.replace(/^\.\//,""),v])
+      .filter(([k])=>!k.startsWith("/") && !k.startsWith("../") && !k.startsWith("build/") && k.endsWith(".spec")));
+    if(typeof files.css==="string")local["entaxis.ui.css"]=files.css;
+    const paths=Object.keys(local).sort();
+    const input=paths.map(p=>p+"\0"+local[p].trimEnd()+"\0").join("");
+    const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(input));
+    if(!valid())return;
+    current=JSON.stringify(paths)===JSON.stringify(data.sources) && data.hash===Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+    models=data.models||[];
+    metrics.load(files,data,current);
+    const {receipts=[],remaining,total,passed,planned,gaps=[],metrics:budget,spacing,routes=[],journeys=[]}=data;
+    const count=k=>models.reduce((n,m)=>n+m[k],0);
+    const title=[models.length && models.reduce((n,m)=>n+m.scenarios.length,0)+" Core scenarios",
+      planned && planned+" browser cases",journeys.length && journeys.length+" inline journeys",
+      routes.length && routes.length+" route checks"].filter(Boolean).join(" · ");
+    get("open-derived").textContent="Scenarios · "+title;
+    get("open-derived").hidden=false;
+    get("file-budget").textContent=(current && budget || []).map(m=>m.value+" "+m.name+" files ↓").join(" · ");
+    get("review-result").textContent=(current?"Source matches":"Source changed · Previous run")+" · "+new Date(data.at).toLocaleString();
+    const facts=[];
+    if(journeys.length)facts.push(journeys.length+" verified inline submissions · "+(data.pending??"Unknown")+" operation sites pending");
+    if(models.length) facts.push(count("states")+" states · "+count("transitions")+" accepted transitions");
+    if(planned) facts.push(passed+" of "+planned+" browser cases passed",remaining+" of "+total+" change sets pending");
+    for(const m of models) {
+      const bounds=m.replay?.graph.bounds;
+      if(bounds)facts.push(m.path+" · "+m.bounds.commands+" commands · Depth reached "+bounds.depth_reached+
+        " · Limit "+bounds.max_states+" states / "+bounds.max_mb+" MB · "+(bounds.truncated?"Truncated":"Fixed point")+
+        " · Derivation depth "+m.bounds.depth+" / "+m.bounds.maxStates+" states");
+      facts.push(m.exploration.walks+" random walks · Depth "+m.exploration.depth+" · "+m.exploration.verdict,m.audit,
+        (m.unreached?.length??"Unknown")+" unreached model targets");
+    }
+    if (routes.length) facts.push(routes.filter(r=>r.page===r.expected).length+" of "+routes.length+" route checks passed · "+
+      new Set(routes.map(r=>r.name)).size+" pages");
+    if (spacing) facts.push("Form gap reduction · Hill climb "+(spacing.climb.best==null?"no safe step":spacing.climb.best+" px")+
+      " · Full search "+(spacing.grid==null?"no safe result":spacing.grid+" px"));
+    get("review-kpis").replaceChildren(...facts.map(x=>el("p",x)));
+    sets={};
+    if(models.length) {
+      sets["Core witnesses"]=models.flatMap(model=>model.scenarios.map((s,index)=>({name:s.name,
+        value:s.steps.length+" steps · "+model.path,info:s.steps.map(v=>command(v)+(v.refused?" ("+v.reason+")":"")).join(" → ")||"Initial state",
+        job:model.replay && {model,mode:"scenario",index}})));
+      if(receipts.length)sets["Browser cases"]=receipts.map(t=>{
+        const model=models.find(m=>m.path===t.path);
+        return {name:t.path+" · "+t.setup+" · State "+t.state,
+          value:(t.passed?"Passed":"Failed")+" · "+t.outcome+(t.status?" · HTTP "+t.status:""),
+          info:Object.entries(t.inputs).map(([k,v])=>k+" = "+v).join(" · ")+(t.witnesses?" · "+t.witnesses.join(", "):""),
+          job:model?.replay && {model,mode:"state",index:t.state}};
+      });
+      if(gaps.length)sets["Coverage gaps"]=gaps.map(g=>({name:g.path,value:g.remaining+" pending",info:g.command||"No command"}));
+      if(total)sets["Change sets"]={sites:data.sites,length:total};
+      if(models.some(m=>m.unreached?.length)) sets.Unreached=models.flatMap(m=>
+        m.unreached.map(t=>({name:m.path,value:"Unreached",info:t})));
+    }
+    if(routes.length) sets.Routes=routes.map(route=>({route,name:route.path+" · "+route.width+" px",
+      value:(route.expected===route.page?"Passed":"Failed")+(route.elapsedMs!=null?" · "+route.elapsedMs+" ms":""),
+      info:route.name+" → "+route.page}));
+    if(journeys.length) sets["Inline journeys"]=journeys.map(j=>({name:j.name,value:(j.passed?"Passed":"Failed")+" · "+j.steps.length+" steps",
+      info:j.steps.map(s=>[s.verb,s.how].filter(Boolean).join(" ")).join(" → ")}));
+    options();
+    return journeys.length && !files.live?.scenario && !Object.keys(files.pages).length;
+  }
+  return {load,reset};
+};

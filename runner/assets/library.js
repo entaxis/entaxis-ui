@@ -8,8 +8,9 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     if (!r.ok || !result.rows) throw Error(result.error || "Cannot inspect components");
     return result.rows;
   };
-  const views={library:get("app-library"),derived:get("app-derived")};
-  const anchors={library:"#components",derived:"#scenarios"};
+  const metrics=setupMetrics(), review=setupReview(metrics);
+  const views={library:get("app-library"),derived:get("app-derived"),metrics:get("app-metrics")};
+  const anchors={library:"#components",derived:"#scenarios",metrics:"#metrics"};
   const show = (name,update=true)=>{
     if (update) history.replaceState(null,"",location.pathname+location.search+(anchors[name]||""));
     for (const [k,v] of Object.entries(views)) {
@@ -18,12 +19,13 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     }
     get("runner").dataset.view=name;
     get("live").hidden=!!name;
-    if (name) get(name==="library"?"library-query":"review-query").focus();
+    if(name==="metrics")metrics.open();
+    if (name) get(({library:"library-query",metrics:"metric-query",derived:"review-query"})[name]).focus();
     else get("live-page").focus();
     window.scrollTo(0,0);
   };
   for (const [k,v] of Object.entries(views)) get("open-"+k).onclick=()=>show(v.hidden?k:"");
-  get("back-live").onclick=get("back-derived").onclick=()=>show("");
+  get("back-live").onclick=get("back-derived").onclick=get("back-metrics").onclick=()=>show("");
   get("ui-evolve").addEventListener("click",()=>show(""),true);
 
   const linked=()=>Object.keys(anchors).find(k=>anchors[k]===location.hash);
@@ -139,93 +141,26 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     get("open-library").textContent="Components · "+all.length;
     filter();
   }
-  const reviewKind=get("review-kind"), text=get("review-query"), more=get("review-more");
-  let sets={},limit=40;
-  function draw() {
-    const set=sets[reviewKind.value];
-    if(!set)return;
-    const term=text.value.trim().toLowerCase();
-    let rows=[],count=0;
-    if(Array.isArray(set)) {
-      const match=set.filter(r=>r.join(" ").toLowerCase().includes(term));
-      count=match.length;
-      rows=match.slice(0,limit);
-    } else {
-      // Filter the small inventory before expanding individual field combinations.
-      for (const s of set.sites) {
-        if (![s.path,s.command,...s.fields].join(" ").toLowerCase().includes(term)) continue;
-        count+=s.count;
-        for(let i=0;i<s.count && rows.length<limit;i++) rows.push([s.path+" · "+(i+1),s.command||"No command",
-          s.fields.filter((k,j)=>Math.floor(i/2**j)%2).join(", ")||"Unchanged"]);
-      }
-    }
-    get("review-size").textContent="Showing "+rows.length+" of "+count;
-    more.hidden=limit>=count;
-    get("review-list").replaceChildren(...rows.map(([name,value,detail])=>{
-      const row=el("details",""), title=el("summary",name);
-      title.append(el("small",value)); row.append(title,el("p",detail)); return row;
-    }));
+  function reset() {
+    revision++;
+    all=[];
+    selected=null;
+    list.replaceChildren();
+    detail.replaceChildren();
+    get("library-count").textContent="Waiting for the project…";
+    get("open-library").textContent="Components";
+    get("open-metrics").textContent="Measurements";
+    review.reset();
+    metrics.reset();
   }
-  text.oninput=reviewKind.onchange=()=>{limit=40;draw()};
-  more.onclick=()=>{limit+=40;draw()};
-  async function report(id,files) {
-    const path="build/ui-review.json";
-    const exists=await fetch("/api/store/digest?path="+path,{cache:"no-store"});
-    if(!exists.ok || !await exists.json()) return;
-    const r=await fetch("/api/store/read?path="+path,{cache:"no-store"});
-    const data=await r.json();
-    if(data.format!=="entaxis-ui/review/1") return;
-    const paths=Object.keys(files).filter(k=>k.startsWith("./") && k.endsWith(".spec") &&
-      !k.startsWith("./build/")).map(k=>k.slice(2)).sort();
-    const input=paths.map(p=>p+"\0"+(files["./"+p]??"").trimEnd()+"\0").join("");
-    const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(input));
-    if(id!==revision)return;
-    const current=JSON.stringify(paths)===JSON.stringify(data.sources) && data.hash===Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
-    const {models,receipts,remaining,total,passed,planned,gaps,metrics,spacing,routes=[]}=data;
-    const scenarios=models.flatMap(m=>m.scenarios);
-    const count=k=>models.reduce((n,m)=>n+m[k],0);
-    const title=scenarios.length+" Core scenarios · "+planned+" browser cases"+(routes.length?" · "+routes.length+" route checks":"");
-    get("open-derived").textContent=current?title:"Previous review · "+title;
-    get("open-derived").hidden=false;
-    get("file-budget").textContent=(metrics||[]).map(m=>m.value+" "+m.name+" files ↓").join(" · ");
-    get("review-result").textContent=(current?"Source matches":"Source changed · Previous run")+" · "+new Date(data.at).toLocaleString();
-    const facts=[count("states")+" states · "+count("transitions")+" transitions",
-      passed+" of "+planned+" browser cases passed",remaining+" of "+total+" change sets pending"];
-    for(const m of models) facts.push(m.exploration.walks+" random walks · "+m.exploration.verdict,m.audit);
-    for (const m of models) facts.push((m.unreached?.length??"Unknown")+" unreached model targets");
-    if (routes.length) facts.push(routes.filter(r=>r.page===r.expected).length+" of "+routes.length+" route checks passed · "+
-      new Set(routes.map(r=>r.name)).size+" pages");
-    if (spacing) facts.push("Form gap reduction · Hill climb "+(spacing.climb.best==null?"no safe step":spacing.climb.best+" px")+
-      " · Full search "+(spacing.grid==null?"no safe result":spacing.grid+" px"));
-    get("review-kpis").replaceChildren(...facts.map(x=>el("p",x)));
-    sets={
-      "Browser cases":receipts.map(t=>[t.path+" · "+t.setup+" · State "+t.state,
-        (t.passed?"Passed":"Failed")+" · "+t.outcome+(t.status?" · HTTP "+t.status:""),
-        Object.entries(t.inputs).map(([k,v])=>k+" = "+v).join(" · ")+(t.witnesses?" · "+t.witnesses.join(", "):"")]),
-      "Core witnesses":scenarios.map(s=>[s.name,s.steps.length+" steps",s.steps.map(v=>v.do+" "+Object.values(v.input||{}).join(" ")+(v.refused?" ("+v.reason+")":"")).join(" → ")||"Initial state"]),
-      "Coverage gaps":gaps.map(g=>[g.path,g.remaining+" pending",g.command||"No command"]),
-      "Change sets":{sites:data.sites,length:total},
-      ...(routes.length?{"Routes":routes.map(r=>[r.path+" · "+r.width+" px",
-        (r.expected===r.page?"Passed":"Failed")+" · "+r.elapsedMs+" ms",r.name+" → "+r.page])}:{}),
-      ...(models.some(m=>m.unreached?.length)?{"Unreached":models.flatMap(m=>
-        m.unreached.map(t=>[m.path,"Unreached",t]))}:{}),
-    };
-    reviewKind.replaceChildren(...Object.entries(sets).map(([key,rows])=>new Option(key+" · "+rows.length,key)));
-    draw();
-  }
+  window.addEventListener("model-changing",reset);
   return files=>{
-    const id=++revision;
+    reset();
+    const id=revision;
     get("library-count").textContent="Reading declarations…";
-    sets={};
-    get("review-list").replaceChildren();
-    get("review-kpis").replaceChildren();
-    get("review-result").textContent="No review for this project.";
-    get("review-size").textContent="";
-    get("review-kind").replaceChildren();
-    more.hidden=true;
-    get("open-derived").hidden=true;
-    get("file-budget").textContent="";
     catalog(id,files.pages).catch(e=>{if(id===revision)get("library-count").textContent=e.message});
-    report(id,files.sources).catch(()=>{if(id===revision)get("file-budget").textContent="Review unavailable"});
+    review.load(files,()=>id===revision).then(standalone=>{
+      if(standalone && !location.hash) show("metrics");
+    }).catch(e=>{if(id===revision)get("file-budget").textContent="Review unavailable · "+e.message});
   };
 };

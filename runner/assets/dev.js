@@ -6,7 +6,7 @@
   const publisher = globalThis.entaxisProject.live;
   const selector = get("live-page"), canvas = get("canvas"), app = get("application");
   const status = get("build-status"), issue = get("build-error");
-  let candidate;
+  let candidate,publication;
   let version, generation = 0, pages, task, deadline;
 
   const remote = publisher.preview && new URL(publisher.preview);
@@ -51,6 +51,7 @@
   }
   const tuning = setupTuning(next=>{ candidate=next; show(); },css=>{
     pages=withStyles(pages,css);
+    library({...publication,pages,css});
     candidate=null;
     show();
   });
@@ -78,6 +79,7 @@
           scenario:data.live.scenario,files:data.files},api) : evaluate({op:"check",files:data.files},api);
         if (!run.ok) throw Error(run.error || run.failures?.[0] || "The publication failed.");
         self.postMessage({pages:run.state?.files || {},objective:run.state?.ui_search,
+          rules:run.state?.ui_rules ?? [],values:run.state?.ui_measurements ?? {},
           target:run.state?.ui_target,measures:run.measures,params:run.params,
           names:evaluate({op:"scenarios",system:data.owner},api).scenarios});
       } catch (error) { self.postMessage({error:error.message}); }
@@ -120,7 +122,8 @@
           data.pages=withStyles(data.pages,data.css);
         } catch (error) { return fail(error.message); }
         issue.hidden = true;
-        library({pages:data.pages,sources:files});
+        publication={...data,sources:files,remote:!!remote};
+        library(publication);
         const names = Object.keys(data.pages).filter(name=>name.endsWith(".html"));
         const selected = selector.value || "index.html";
         selector.replaceChildren(...names.map(name=>new Option(name,name)));

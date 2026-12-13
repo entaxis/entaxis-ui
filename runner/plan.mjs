@@ -1,7 +1,7 @@
 // The host supplies paths and transports Core's output. No generated source or second search engine.
 import {spawnSync} from "node:child_process"
 import {createHash,randomUUID} from "node:crypto"
-import {copyFileSync,mkdirSync,readFileSync,readdirSync,renameSync,writeFileSync} from "node:fs"
+import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {join} from "node:path"
 
@@ -61,6 +61,52 @@ export function scoreProject(file,home=process.env.ENTAXIS_HOME) {
   return JSON.parse(run("score","--json").stdout)
 }
 
+// A checked finite model supplies its source explicitly. Only pass framework models or
+// public schemas to the review. Owner files and per-field samples stay with their driver.
+function checkModel({system,run,output,files,depth,walks}) {
+  const graph = join(output,"graph.json"), suite = join(output,"suite.yaml")
+  run("check")
+  run("test","--full")
+  run("check-model",system,"--no-reduce","--graph",graph)
+  const file = read(graph), g = file.graphs[0]
+  if (file.format !== "entaxis:systems-mcgraph/1" || !file.ok || file.graphs.length !== 1 ||
+      g.bounds.truncated || g.bounds.cut || !g.verdicts.length || !g.verdicts.every(v => v.checked && v.ok))
+    throw new Error("Incomplete model graph at "+system)
+  const exploration = JSON.parse(run("explore",system,"--depth",depth,"--random",String(walks)).stdout)
+  if (!exploration.ok || exploration.truncated || exploration.skipped.length || exploration.errors.length ||
+      exploration.states !== g.states.count) throw new Error("Incomplete exploration at "+system)
+  const derived = run("derive-suite",system,"--depth",depth,"--max-states",String(g.states.count+1),"--out",suite)
+  const diagnostic = derived.stderr.trim()
+  const unreached = [...diagnostic.matchAll(/^\s*unreached: (.+)$/gm)].map(m=>m[1])
+  const counts = diagnostic.match(/(\d+) scenario\(s\) over \d+ state\(s\), (\d+) target\(s\) unreached/)
+  if (!counts || Number(counts[2]) !== unreached.length || /failed again:/.test(diagnostic))
+    throw new Error("Incomplete or failed Core derivation at "+system)
+  const audit = run("mutants",system,"--derived").stdout.trim()
+  const query = (path,expr) => JSON.parse(run("query","input | select "+expr,"--in",path,"--lines").stdout)
+  const scenarios = query(suite,"it.scenarios")
+  if (scenarios.length !== Number(counts[1])) throw new Error("Missing model cases")
+  const {actions,fields,states,edges,bounds} = g
+  const commands = actions.map((a,i)=>i).filter(i=>!["(idle)","(deadlock)"].includes(actions[i].do))
+  const transitions = edges.filter((a,i)=>i%3===2 && commands.includes(a)).length
+  const replay = {system,graph:{actions,states,edges,fields,bounds},files}
+  const evidence = {path:system,states:g.states.count,transitions,replay,
+    bounds:{depth:Number(depth),maxStates:g.states.count+1,commands:commands.length},
+    checks:g.verdicts,exploration,derivation:diagnostic,unreached,audit,
+    scenarios}
+  return {evidence,query,graph,suite}
+}
+
+export function checkInline({project,home=process.env.ENTAXIS_HOME}) {
+  const model = "entaxis-ui-inline.spec"
+  const file = join(project,model)
+  const output = mkdtempSync(join(project,".checking-"))
+  try {
+    const {evidence} = checkModel({system:"entaxis-ui-inline/Review",run:core(home,[file]),output,
+      files:{["./"+model]:readFileSync(file,"utf8")},depth:"6",walks:100})
+    return evidence
+  } finally { rmSync(output,{recursive:true}) }
+}
+
 export function checkEditor({profile,output,walks=100,home=process.env.ENTAXIS_HOME}) {
   if (!profile.fields.length) throw new Error("Unclassified fields at "+profile.path)
   mkdirSync(output,{recursive:true})
@@ -68,30 +114,12 @@ export function checkEditor({profile,output,walks=100,home=process.env.ENTAXIS_H
   copyFileSync(local("./edits/"+model),join(output,model))
   write(join(output,"profile.json"),profile)
   const run = core(home,[join(output,model)])
-  const graph = join(output,"graph.json"), suite = join(output,"suite.yaml")
-  const depth = String(profile.fields.length+3)
-  run("check")
-  run("test","--full")
-  run("check-model",system,"--no-reduce","--graph",graph)
-  const file = read(graph), g = file.graphs[0]
-  if (file.format !== "entaxis:systems-mcgraph/1" || !file.ok || file.graphs.length !== 1 ||
-      g.bounds.truncated || g.bounds.cut || !g.verdicts.length || !g.verdicts.every(v => v.checked && v.ok))
-    throw new Error("Incomplete editor graph at "+profile.path)
-  const exploration = JSON.parse(run("explore",system,"--depth",depth,"--random",String(walks)).stdout)
-  if (!exploration.ok || exploration.truncated || exploration.skipped.length || exploration.errors.length ||
-      exploration.states !== g.states.count) throw new Error("Incomplete exploration at "+profile.path)
-  const derived = run("derive-suite",system,"--depth",depth,"--max-states",String(g.states.count+1),"--out",suite)
-  const diagnostic = derived.stderr.trim()
-  const unreached = [...diagnostic.matchAll(/^\s*unreached: (.+)$/gm)].map(m=>m[1])
-  const counts = diagnostic.match(/(\d+) scenario\(s\) over \d+ state\(s\), (\d+) target\(s\) unreached/)
-  if (!counts || Number(counts[2]) !== unreached.length || /failed again:/.test(diagnostic))
-    throw new Error("Incomplete or failed Core derivation at "+profile.path)
-  const audit = run("mutants",system,"--derived").stdout.trim()
-  const query = (path,expr) => JSON.parse(run("query","input | select "+expr,"--in",path,"--lines").stdout)
+  const files = {["./"+model]:readFileSync(join(output,model),"utf8")}
+  const {evidence,query,graph,suite} = checkModel({system,run,output,files,depth:String(profile.fields.length+3),walks})
+  files["./profile.json"] = JSON.stringify(query(graph,"replay_profile()"))
   const trials = query(graph,"replay(it.graphs[0])")
   const witnesses = query(suite,"witnesses(it)")
-  const scenarios = query(suite,"it.scenarios")
-  if (scenarios.length !== Number(counts[1]) || !trials.length) throw new Error("Missing model cases")
+  if (!trials.length) throw new Error("Missing model cases")
   // Match Core's shortest witnesses to the full state graph. Execute shared prefixes only once.
   for (const w of witnesses) {
     const t = trials.find(t => t.setup === w.setup &&
@@ -101,9 +129,7 @@ export function checkEditor({profile,output,walks=100,home=process.env.ENTAXIS_H
     t.witnesses.push(w.name)
   }
   trials.sort((a,b) => Number(!!b.witnesses)-Number(!!a.witnesses))
-  const evidence = {path:profile.path,states:g.states.count,transitions:g.edges.length/3,
-    checks:g.verdicts,exploration,derivation:diagnostic,unreached,audit,
-    scenarios,witnesses:witnesses.length,submissions:trials.length}
+  Object.assign(evidence,{path:profile.path,witnesses:witnesses.length,submissions:trials.length})
   write(join(output,"review.json"),evidence)
   return {trials,evidence}
 }
@@ -145,26 +171,43 @@ export function optimizeForm(rows,output,home=process.env.ENTAXIS_HOME) {
 // Reports live in the source store, outside public assets. Omit draft values, transport, responses
 // and private data. A changed specification invalidates the displayed result.
 function manifest(source) {
-  const sources = readdirSync(source,{recursive:true}).filter(p => p.endsWith(".spec") && !p.startsWith("build/")).sort()
+  const sources = readdirSync(source,{recursive:true}).filter(p => p==="entaxis.ui.css" || p.endsWith(".spec") && !p.startsWith("build/")).sort()
   const sha = createHash("sha256")
   for (const p of sources) sha.update(p+"\0"+readFileSync(join(source,p),"utf8").trimEnd()+"\0")
   return {sources,hash:sha.digest("hex")}
 }
 
-export function publishReview({project,source,plan,edits,budget,spacing,arrivals=[]}) {
+export function publishReview({project,source,plan,edits={},budget,spacing,arrivals=[],journeys=[]}) {
   const {sources,hash} = manifest(source)
-  if (hash !== plan.inputs.hash || hash !== manifest(project).hash)
+  if (plan && hash !== plan.inputs.hash || hash !== manifest(project).hash)
     throw new Error("Review inputs have changed")
-  const routes = arrivals.map(({name,path,width,page,expected,elapsedMs})=>({name,path,width,page,expected,elapsedMs}))
-  const metrics = budget?.scores.flatMap(s=>s.measures
-    .filter(m=>["runtime","total"].includes(m.measure) && typeof m.value === "number")
-    .map(m=>({name:m.measure,value:m.value})))
-  const sites = plan.contracts.map(({site,count}) => ({path:site.path,page:site.page,command:site.command,count,
-    fields:site.fields.filter(f=>!f.bound && !f.hidden).map(f=>f.key)}))
   const dir = join(project,"build")
   mkdirSync(dir,{recursive:true})
+  const routes = arrivals.map(({name,path,width,page,expected,elapsedMs,observation:o})=>{
+    const route = {name,path,width,page,expected,elapsedMs}
+    if (!o) return route
+    if (o.width!==width || !o.components?.length || !o.height) throw Error("Incomplete observation")
+    // Keep individual trees out of the initial page load. Content-address each immutable sample.
+    // The local dev server's source store reads these. They never enter published assets.
+    const tree = JSON.stringify(o)+"\n"
+    const digest = createHash("sha256").update(tree).digest("hex")
+    const directory = join(dir,"ui-tree")
+    mkdirSync(directory,{recursive:true})
+    const dest = join(directory,digest+".json")
+    const tmp = join(directory,"."+randomUUID())
+    writeFileSync(tmp,tree,{mode:0o600,flag:"wx"})
+    renameSync(tmp,dest)
+    return {...route,height:o.height,digest,count:o.components.length,loadMs:o.loadMs,
+      firstPaintMs:o.firstPaintMs,inspectionMs:o.inspectionMs}
+  })
+  const scores = budget?.scores.map(({metaspec,measures,score,rating})=>({metaspec,measures,score,rating}))
+  const metrics = scores?.flatMap(s=>s.measures
+    .filter(m=>["runtime","total"].includes(m.measure) && typeof m.value === "number")
+    .map(m=>({name:m.measure,value:m.value})))
+  const sites = (plan?.contracts??[]).map(({site,count}) => ({path:site.path,page:site.page,command:site.command,count,
+    fields:site.fields.filter(f=>!f.bound && !f.hidden).map(f=>f.key)}))
   const staged = join(dir,".review-"+randomUUID())
   write(staged,{format:"entaxis-ui/review/1",at:new Date().toISOString(),sources,
-    hash,routes,metrics,spacing,sites,...edits})
+    hash,routes,metrics,scores,journeys,spacing,sites,...edits})
   renameSync(staged,join(dir,"ui-review.json"))
 }

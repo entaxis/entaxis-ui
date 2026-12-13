@@ -1,5 +1,7 @@
 # Entaxis UI
 
+See [UI boundaries and open work](records/roadmap.md) for scope and planned changes.
+
 Write a page in Entaxis JSX, bind public data and compile it to static HTML. Inspect the same
 page as a typed tree. The [tutorial](examples/pages/index.spec) uses that tree for its website
 and a [Qt 6 reader](targets/linux/README.md).
@@ -111,9 +113,18 @@ Restart after changing the project configuration or external assets.
 random walks. The runner shows the selected scenario’s own measures.
 
 **Components** lists declarations and their uses. **Declared scenarios** runs the selected
-system. When a project has [browser evidence](records/interactions.md), **Derived scenarios**
-separates Core witnesses, browser cases, route checks and pending change sets. The clean build
-KPI times a fresh publication at dev startup. Lower is better.
+system. With a [browser review](records/interactions.md), **Scenarios** runs one
+derived witness, all matching cases or every state and command pair in Core.
+Refusals include the rejecting guard and a replayable trace. Browser writes stay
+in the isolated review. Pending change sets remain visible.
+
+**Measurements** opens the site, page, viewport and component tree. **Check all**
+evaluates the recorded samples or renders inert copies of local pages. Pick any
+component to try a threshold on itself or its subtree. **Random walk** follows a
+repeatable sequence of measured page and viewport changes. **Compare layouts**
+checks a larger control size against the same samples. The clean build KPI times
+a fresh publication at dev startup. Lower is better.
+[Define application measurements and rules](records/interactions.md#component-measurements).
 
 **Evolve UI** measures a locally rendered publication without configuration. For example, run
 `entaxis-ui dev website --ui` from this repository. It checks every published

@@ -130,3 +130,115 @@ exclusions. [Spacing](../runner/entaxis-ui-spacing.spec) compares a Core grid
 search and an adjacent hill climb using the same measurements. Clipping,
 overflow, visibility, control size and reach constrain the results.
 The comparison leaves application files unchanged.
+
+
+## Running a review
+
+Use the current CLI with a review created by the same version. **Scenarios**
+can run an individual Core witness, every matching witness or the shortest
+model paths to the states underlying the selected browser cases. Filtering
+applies across the whole category. **Check every command** tries every
+ordinary graph action at every reachable state, including refusals. Inspect
+a refusal to see its trace and guard. A matching refusal passes the check.
+The worker uses Core's browser `app` operation. It verifies states, checks
+the transition against the graph and compares refusal reasons wherever a
+derived witness supplies one. Synthetic idle and deadlock edges are excluded.
+The matrix requires one initial state and deterministic command edges.
+
+Core owns the finite choices. The editor uses enums and checks applicability
+against the current field in a guard. A separate owner can declare
+`explore.inputs` once for a part operation. Independent choices form a
+product and a list of records retains correlated tuples. Pre-search
+`inputs_with` cannot supply a new domain at every step. Core's graph
+records accepted transitions. The evidence includes graph and derivation
+bounds, unvisited targets, walk counts and mutation outcomes. Browser
+replay uses a stripped field profile. It has no sample strings or access to
+the owner. Fresh HTTP and persistence evidence requires the isolated driver.
+
+### Standalone catalog review
+
+For a served catalog app without a UI publisher, pass the browser driver
+a new private output directory alongside the private plan and disposable
+application. Use the same Entaxis release and Playwright as the browser tests.
+
+```sh
+node targets/web/inline-review.mjs "$PLAN" "$DISPOSABLE_URL" "$REVIEW"
+entaxis-ui dev "$REVIEW" --ui
+```
+
+The optional third argument produces a self-contained review project.
+The ordinary two-argument driver keeps its existing output. The review
+records declared screen and action names, step kinds and structural
+measurements after independent readback. The three viewports reuse one
+submission per checked site. The export replaces component identifiers
+with structural positions. Form entries, owner responses, private routes
+and sign-in data stay out. The included model checks the order of submit,
+readback and viewport observation. Derived scenarios exercise that model.
+Only the original service check executes the application journey. Keep
+the review private. It needs no deployment or second site publisher.
+
+## Component measurements
+
+The [portable inspector](../runner/entaxis-ui-observations.spec) consumes a
+tree of logical pixel measurements and counts. Each component has a stable
+key, parent and set of measures. The page key is `$`. For local static
+pages an authored ID becomes `#id`. A declared `data-ui-path` takes
+precedence. For a live browser capture the observer keeps public paths,
+masks repeated record keys and assigns structural identities to anonymous
+controls. Use public schema names for path segments.
+
+The inspector calculates subtree totals for controls, small targets, hidden
+content and controls outside the viewport. It also computes maximum reach.
+Hidden content, clipping, covered targets and horizontal overflow above one
+logical pixel fail checks by default. Deliberately inactive markup is counted
+separately. A target reachable by scrolling contributes to reach. Make this
+a hard failure by setting a limit. The web observer uses a center-point test
+for fixed and sticky obstruction. It can miss partial coverage. Layout
+inspection duration measures the observer, not component rendering.
+A missing paint or ready time stays unavailable.
+
+A publisher can return optional state fields alongside `files`. For example,
+the following values supply a component measurement, impose a limit on it
+and prohibit any offscreen controls in that component's subtree.
+
+```spec
+ui_measurements: {
+    "#checkout": {pending_requests: 1},
+},
+ui_rules: [
+    {
+        key: "#checkout", name: "Requests", measure: "pending_requests",
+        aggregate: "self", better: "lower", limit: 2,
+    },
+    {
+        key: "#checkout", name: "Outside viewport", measure: "offscreen",
+        aggregate: "sum", better: "lower", limit: 0,
+    },
+],
+```
+
+Use a nonnegative integer for each custom measurement. Intrinsic measures
+are reserved. Choose `self`, `sum` or `max` for intrinsic observations and
+`self` on a specific key for a publisher measurement. The latter requires
+the key's value. Use `*` for all components. Choose `lower` or `higher`
+and omit the inclusive limit to measure without testing. In the inspector
+a trial rule stays on the selected page for the current model version.
+Published rules also apply when approving the final Evolve UI proposal.
+
+**Check all** evaluates the selected viewport or all available samples.
+**Random walk** runs the portable Walk system with the displayed seed
+and visit count. Each step stays on the same page or at the same viewport.
+Revisits count towards the bound. Selecting a step opens the measured node.
+This replays a finite observation set. It issues no browser actions.
+**Compare layouts** measures a 44 pixel minimum control size on the same
+trees. The comparison rejects lost visible controls, new invariant failures
+and larger violations. It leaves the source untouched.
+
+For remote previews, pass the `observation` returned by `runArrival` in
+each arrival to `publishReview`. The driver may receive a `disclosure`
+with `trigger` and `region` selectors for a responsive drawer on a disposable
+host. It opens the drawer, measures its actual controls, then closes it.
+The rest of the page retains its normal measurements. The inspector labels
+the expanded samples. The driver requires a stable set of controls.
+`build/ui-tree` stores private, content-addressed samples. The dev UI
+verifies the digest before interpreting each tree.

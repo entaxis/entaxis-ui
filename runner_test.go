@@ -48,6 +48,7 @@ func TestScenarioRunner(t *testing.T) {
 	systems(t, "fmt", "--check", "runner", "spec/entaxis-ui-surface.spec")
 	systems(t, "-w", "spec/entaxis-ui-surface.spec", "test", "--full")
 	systems(t, "-w", "runner", "-w", "spec/entaxis-ui-surface.spec", "-w", filepath.Join(testRelease(t), "systems/specs"), "--closure", "entaxis-ui-edits", "--closure", "entaxis-ui-spacing", "--closure", "entaxis-ui-journeys", "test", "--under", "runner")
+	systems(t, "-w", "runner/entaxis-ui-observations.spec", "test", "--full")
 	systems(t, "-w", "runner/entaxis-ui-evolve.spec", "test", "--system", "entaxis-ui-evolve/Search")
 	systems(t, "-w", "runner", "-w", "targets/web/entaxis-ui-code-web.spec", "-w", "targets/web/entaxis-ui-surface-web.spec", "-w", filepath.Join(testRelease(t), "systems/specs"), "--closure", "entaxis-ui-runner", "test", "--under", "runner")
 	ui(true, "test", form, "--ui", "--no-open", "--out", out)
@@ -99,8 +100,12 @@ func TestScenarioRunner(t *testing.T) {
 			proof = base
 		}
 		fixtureTool(t, "node", "runner/interaction-test.mjs", testRelease(t), t.TempDir())
+		fixtureTool(t, "node", "runner/observation-test.mjs")
+		fixtureTool(t, "node", "runner/proposal-test.mjs")
+		fixtureTool(t, "node", "runner/replay-test.mjs", testRelease(t), starter)
+		inline := fixtureTool(t, "node", "runner/inline-test.mjs", testRelease(t), t.TempDir())
 		fixtureTool(t, "node", "runner/review.mjs", out, filepath.Join(proof, "runner-proof"),
-			filepath.Dir(failed), filepath.Dir(entry), os.Getenv("UI_CLI"), testRelease(t), starter)
+			filepath.Dir(failed), filepath.Dir(entry), os.Getenv("UI_CLI"), testRelease(t), starter, strings.TrimSpace(string(inline)))
 	}
 	if err := os.WriteFile(filepath.Join(out, "project.js"), []byte("edited"), 0600); err != nil {
 		t.Fatal(err)

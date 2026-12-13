@@ -1,5 +1,80 @@
 // Playwright is supplied by the caller. Only this target knows about forms, HTTP and the DOM.
 // The owner provides a disposable fixture and an independent projection of the stored record.
+import "../../runner/assets/observation.js"
+
+// Apply a reversible, target-only trial in a disposable browser. Keep the two measurements
+// paired. A route, focus or control change must never count as a successful optimization.
+export async function observePage(page,disclosure) {
+  await page.evaluate(async()=>{ await document.fonts.ready })
+  const {width,height} = page.viewportSize()
+  const url=page.url()
+  const capture = async()=>{
+    const start = performance.now()
+    const {trigger,region}=disclosure??{}
+    const button=trigger && page.locator(trigger), panel=region && page.locator(region)
+    const expanded=panel && await panel.isVisible()
+    const alt=expanded && !await button.isVisible() ? {trigger} : undefined
+    const {components}=await page.evaluate(globalThis.readObservation,alt)
+    let opened
+    if(panel && !expanded && await button.isVisible()) {
+      // Only a declared fixture action can open a disclosure. Replace its own subtree
+      // with actual open-state geometry and keep all other measurements at rest.
+      const position=await page.evaluateHandle(()=>({
+        active:document.activeElement,
+        offsets:[document.scrollingElement,...document.querySelectorAll("body *")]
+          .filter(n=>n.scrollWidth>n.clientWidth || n.scrollHeight>n.clientHeight)
+          .map(n=>[n,n.scrollLeft,n.scrollTop])
+      }))
+      try {
+        await button.click()
+        await panel.waitFor({state:"visible"})
+        const next=await page.evaluate(globalThis.readObservation,{region})
+        opened=next.regionKeys
+        const byKey=new Map(next.components.map(n=>[n.key,n]))
+        const original=new Set(components.map(n=>n.key))
+        ensure(opened?.length && opened.every(k=>original.has(k)),"Disclosure changed its component set")
+        const keys=new Set(opened)
+        for(const n of components) if(keys.has(n.key)) {
+          const other=byKey.get(n.key)
+          ensure(n.parent===other.parent && n.tag===other.tag,"Disclosure identity changed")
+          n.measures=other.measures
+        }
+        await button.click()
+        await panel.waitFor({state:"hidden"})
+        const restored=await position.evaluate(({active,offsets})=>{
+          document.activeElement?.blur()
+          active?.focus({preventScroll:true})
+          for(const [el,x,y] of offsets) {
+            el.scrollLeft=x
+            el.scrollTop=y
+          }
+          return document.activeElement===active &&
+            offsets.every(([el,x,y])=>el.isConnected && el.scrollLeft===x && el.scrollTop===y)
+        })
+        ensure(restored,"Disclosure changed focus or scroll")
+      } finally { await position.dispose() }
+    }
+    ensure(page.url()===url,"Observation changed the route")
+    return {components,opened,inspectionMs:Math.round(performance.now()-start)}
+  }
+  const baseline = await capture()
+  const timing = await page.evaluate(()=>{
+    const nav = performance.getEntriesByType("navigation")[0]
+    const paint = performance.getEntriesByName("first-contentful-paint")[0]
+    return {loadMs:nav?.loadEventEnd ? Math.round(nav.loadEventEnd) : null,
+      firstPaintMs:paint ? Math.round(paint.startTime) : null}
+  })
+  const {name,css} = globalThis.uiTrial
+  const style = await page.addStyleTag({content:css})
+  try {
+    const candidate = await capture()
+    ensure(JSON.stringify(candidate.opened)===JSON.stringify(baseline.opened),"Trial changed disclosure state")
+    return {width,height,...timing,...baseline,trial:{name,css,...candidate}}
+  } finally {
+    await style.evaluate(el=>el.remove())
+  }
+}
+
 function ensure(ok, message) {
   if (!ok) throw new Error(message)
 }
@@ -68,14 +143,14 @@ export async function runJourney({page,steps,root=page,open,screen,resolve,secre
   return {passed:true,steps:steps.length}
 }
 
-export async function runArrival({page,journey,expected=journey.page,...host}) {
+export async function runArrival({page,journey,expected=journey.page,disclosure,...host}) {
   const {width,height,steps} = journey
   const viewport = page.viewportSize()
   if (viewport?.width !== width || viewport?.height !== height) await page.setViewportSize({width,height})
   const start = performance.now()
   const result = await runJourney({page,...host,steps:steps.map(s=>
     s.verb==="expect" && s.how==="screen" && s.screen===journey.page ? {...s,screen:expected} : s)})
-  return {...result,elapsedMs:Math.round(performance.now()-start)}
+  return {...result,elapsedMs:Math.round(performance.now()-start),observation:await observePage(page,disclosure)}
 }
 
 // Observe all writes from the first interaction until readback and dismissal. A caller may

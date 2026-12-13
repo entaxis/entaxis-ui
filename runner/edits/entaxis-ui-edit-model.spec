@@ -74,6 +74,25 @@ fn representative(s: Field, action: String, full: Bool, stored: Bool) -> String 
     }
 }
 
+/// Browser replay needs the shape of the finite domain. Keep samples with the private driver.
+fn replay_profile() -> Any {
+    {
+        path: profile().path,
+        fields: map(
+            profile().fields,
+            |f| {
+                key: f.key,
+                required: f.required,
+                initial: "",
+                change: "",
+                canonical: "",
+                invalid: if f.invalid == null { null } else { "" },
+                conflict: if f.conflict == null { null } else { "" },
+            },
+        ),
+    }
+}
+
 /// Decode one column of the Core model-check graph, including dictionary compression.
 fn column(graph: Any, name: String) -> List<Any> {
     let field = filter(graph.fields, |f| f.name == name)[0];

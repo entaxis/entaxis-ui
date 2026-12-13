@@ -179,6 +179,45 @@ component TraceInspector() {
     </div>
 }
 
+/// Local observation inventory. The target supplies logical pixels and component paths.
+component MeasurementTree() {
+    <section id="app-metrics" hidden="true" aria-labelledby="metrics-title">
+      <div class="live-tools">
+        <h1 id="metrics-title">{"Measurements & KPIs"}</h1>
+        <button type="button" id="back-metrics">Back to preview</button>
+      </div>
+      <p id="measurement-status" role="status">Waiting for the project…</p>
+      <div id="metric-controls" class="live-tools">
+        <button type="button" id="measure-all">Check all</button>
+        <label for="walk-seed">Seed</label>
+        <input type="number" id="walk-seed" min="0" max="2147483647" value="104729" />
+        <label for="walk-depth">Visits</label>
+        <input type="number" id="walk-depth" min="1" max="10000" value="24" />
+        <button type="button" id="walk-tree">Random walk</button>
+        <button type="button" id="compare-tree">Compare layouts</button>
+        <button type="button" id="stop-tree" hidden="true">Stop</button>
+      </div>
+      <p id="tree-progress" role="status" />
+      <div id="tree-trace" />
+      <div class="library-work">
+        <div class="library-tools">
+          <label for="metric-query">Find a page or component</label>
+          <input type="search" id="metric-query" placeholder="Page, path or control" />
+          <div class="library-filters">
+            <select id="metric-viewport" aria-label="Viewport" />
+            <select id="metric-scope" aria-label="Show checks">
+              <option value="all">All checks</option>
+              <option value="failed">Violations</option>
+              <option value="untested">Unchecked</option>
+            </select>
+          </div>
+          <nav id="page-tree" aria-label="Site, pages and components" />
+        </div>
+        <section id="metric-detail" aria-label="Measurements and limits" />
+      </div>
+    </section>
+}
+
 /// The catalog is built from the same world as the preview, including inactive controls.
 component ComponentLibrary() {
     <section id="app-library" hidden="true" aria-labelledby="library-title">
@@ -332,6 +371,10 @@ component Runner(project: Catalog) {
           <script src="geometry.js" defer="true" />
           <script src="evolve.js" defer="true" />
           <script src="components.js" defer="true" />
+          <script src="observation.js" defer="true" />
+          <script src="metrics.js" defer="true" />
+          <script src="replay.js" defer="true" />
+          <script src="review.js" defer="true" />
           <script src="library.js" defer="true" />
           <script src="tuning.js" defer="true" />
           <script src="dev.js" defer="true" />
@@ -349,6 +392,7 @@ component Runner(project: Catalog) {
             <If test={project.live}>
               <div class="buttons">
                 <button id="open-library" type="button" aria-controls="app-library" aria-expanded="false">Components</button>
+                <button id="open-metrics" type="button" aria-controls="app-metrics" aria-expanded="false">Measurements</button>
                 <button id="ui-evolve" type="button" disabled="true">Evolve UI</button>
               </div>
               <Else>
@@ -380,9 +424,18 @@ component Runner(project: Catalog) {
                 <input type="search" id="review-query" aria-label="Search derived cases" placeholder="Page, field or outcome" />
                 <button id="review-more" type="button">More results</button>
               </div>
+              <div class="live-tools">
+                <button id="run-derived" type="button" hidden="true">Run matching</button>
+                <button id="run-matrix" type="button" hidden="true">Check every command</button>
+                <button id="stop-derived" type="button" hidden="true">Stop</button>
+              </div>
+              <p id="replay-note" />
+              <p id="replay-status" role="status" />
+              <div id="replay-detail" />
               <p id="review-size" />
               <div id="review-list" />
             </section>
+            <MeasurementTree />
             <ComponentLibrary />
             <LivePage />
           </If>

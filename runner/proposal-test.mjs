@@ -1,0 +1,99 @@
+// Offline browser seam test. Real publication frames and geometry. Controlled
+// worker and Inspector responses isolate the decision to offer a proposal.
+import assert from "node:assert/strict"
+import {createRequire} from "node:module"
+import {fileURLToPath} from "node:url"
+const {chromium}=createRequire(import.meta.url)("playwright")
+const browser=await chromium.launch()
+const context=await browser.newContext({offline:true,serviceWorkers:"block"})
+const page=await context.newPage()
+const errors=[]
+page.on("pageerror",error=>errors.push(error.message))
+try {
+  const url="http://127.0.0.1:1234/test"
+  await page.route("**/*",route=>route.request().url()===url
+    ? route.fulfill({contentType:"text/html",body:"<!doctype html><body></body>"})
+    : route.abort())
+  await page.goto(url)
+  for (const asset of ["preview","geometry","observation","evolve","tuning"]) {
+    await page.addScriptTag({path:fileURLToPath(new URL("./assets/"+asset+".js",import.meta.url))})
+  }
+  await page.evaluate(()=>{
+    document.body.innerHTML='<select id="live-page"><option>first.html</option></select><p id="system">Example</p>'
+    for (const id of ["tuning","search","accept","undo","toggle","objective","evolve","ranking",
+        "ranked","shots","search-status","kpis","summary","pages","result"]) {
+      const el=document.createElement(["search","objective","accept"].includes(id)?"button":"div")
+      el.id="ui-"+id
+      document.body.append(el)
+    }
+    const pages=(gap,role="menuitem")=>Object.fromEntries(["first","second"].map(name=>[name+".html",
+      '<style>section{min-height:'+gap+'px}</style><section id="card" data-ui-path="'+name+'">Label</section>'+
+      '<div role="'+role+'" data-element="action">Open</div>']))
+    globalThis.entaxisProject={files:{"demo.spec":"original"}}
+    globalThis.componentReport=()=>{}
+    globalThis.captureProjection=async()=>[390,768,1280].map(width=>({width,height:60}))
+    globalThis.compareShots=()=>{run.shots++}
+    globalThis.entaxisWorker=fn=>({
+      terminate(){},
+      postMessage({params}) {
+        const data=fn.name==="optimize" ? {
+          result:{ranking:[],candidates:2,feasible:2,best:{params:{gap:56},value:56}},
+          change:{file:"demo.spec",metric:"gap",from:60,pages:pages(56,run.role)}
+        } : params?.pages ? {passed:true} : params?.components ?
+          {winners:params.components.map(()=>1)} : {choices:[{gap:0,padding:0},{gap:4,padding:0}]}
+        queueMicrotask(()=>this.onmessage({data}))
+      }
+    })
+    globalThis.inspectUI=async({baseline,nodes,rules})=>{
+      const name=nodes[1].key, width=nodes[0].measures.width
+      run.seen.push([name,width,baseline[1].measures.height,nodes[1].measures.height,rules.map(r=>r.key)])
+      const lost=baseline[2].measures.controls && !nodes[2].measures.controls
+      const veto=rules.some(r=>r.key==="second") && width===768
+      return {regressions:lost ? ["action"] : veto ? ["second"] : []}
+    }
+    const publish=setupTuning(()=>{},()=>{})
+    globalThis.begin=({key,role})=>{
+      globalThis.run={seen:[],shots:0,role}
+      const rules=key ? ["*",key].map(k=>({key:k,name:"floor"+k,aggregate:"self",measure:"height",
+        better:"higher",limit:59})) : undefined
+      publish({pages:pages(60),params:{gap:60},css:null,objective:"height",rules})
+    }
+  })
+  async function search(action,options={}) {
+    await page.evaluate(o=>begin(o),options)
+    await page.click("#ui-"+action)
+    await page.waitForFunction(()=>document.getElementById("ui-tuning").dataset.state!=="searching")
+    const result=await page.evaluate(()=>({
+      ...run,state:document.getElementById("ui-tuning").dataset.state,
+      status:document.getElementById("ui-search-status").textContent,
+      offered:!document.getElementById("ui-accept").hidden,
+      frames:document.querySelectorAll("iframe").length
+    }))
+    assert.equal(result.frames,2,"Only the original page frames should remain")
+    return result
+  }
+  for (const action of ["search","objective"]) {
+    const ok=await search(action)
+    assert.equal(ok.state,"proposed",ok.status)
+    assert.equal(ok.shots,1)
+    assert.equal(ok.offered,true)
+    assert.deepEqual(ok.seen,["first","second"].flatMap(name=>[390,768,1280].map(w=>[name,w,60,56,[]])))
+    const refused=await search(action,{key:"second"})
+    assert.equal(refused.state,"unchanged",refused.status)
+    assert.match(refused.status,/second.html at 768 × 1024/)
+    assert.equal(refused.shots,0)
+    assert.equal(refused.offered,false)
+    assert.deepEqual(refused.seen[0].at(-1),["*"])
+    assert.deepEqual(refused.seen.at(-1).at(-1),["*","second"])
+  }
+  const lost=await search("objective",{role:"presentation"})
+  assert.equal(lost.offered,false)
+  assert.match(lost.status,/Regression on action/)
+  const invalid=await search("search",{key:"absent"})
+  assert.equal(invalid.offered,false)
+  assert.equal(invalid.state,"failed")
+  assert.deepEqual(errors,[])
+  console.log("Both final proposal checks passed on two pages at three widths, including custom veto and lost control")
+} finally {
+  await browser.close()
+}

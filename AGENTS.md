@@ -2,6 +2,7 @@
 
 `entaxis-ui.md` is the proposal. Record compatibility decisions, fixture evidence and profile gaps in `records/`. Implement portable behavior in typed Entaxis functions and systems. Keep platform bindings in targets. The model must check without the catalog or a target.
 
+- Track open work and ownership changes in [the roadmap](records/roadmap.md). Keep portable rules independent of browser, service and deployment APIs.
 - Read [the review](records/review.md) for proof boundaries and [the inventory](records/migration.md) for current owners. The pinned release catalog differs from catalog main.
 - Use the Entaxis bot and managed worktrees. Never push the private tutorial patch to tutorial. No public release or macOS runner while the repository is private.
 - Keep the user build independent of the workstation. The standalone command runs Entaxis directly. Keep semantics in the specifications and transport and file ownership in the command. Do not put workspace orchestration in the user guide.

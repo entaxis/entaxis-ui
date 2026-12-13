@@ -121,6 +121,11 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 	projectData := map[string]any{"module": wasm, "files": sources, "live": live}
 	if live != nil {
 		projectData["policy"] = evolutionPolicy
+		observations, err := runner.ReadFile("runner/entaxis-ui-observations.spec")
+		if err != nil {
+			return err
+		}
+		projectData["observations"] = string(observations)
 	}
 	payload, err := json.Marshal(projectData)
 	if err != nil {
