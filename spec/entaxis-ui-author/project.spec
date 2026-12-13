@@ -1,0 +1,299 @@
+part entaxis-ui-author;
+
+/// A work item carries the value environment in effect at its call site.
+struct JsxFrame {
+    item: Any,
+    data: Any,
+    prefix: String,
+    path: String,
+}
+
+/// A named region, a transparent control or an existing host subtree.
+struct JsxStep {
+    path: String,
+    code: String,
+    children: List<JsxFrame>,
+    node: entaxis-ui::PageNode?,
+}
+
+/// Expansion is bounded independently of data size or a component cycle.
+struct JsxWalk {
+    path: String,
+    code: String,
+    done: List<JsxStep>,
+    next: List<JsxFrame>,
+}
+
+/// One declaration, with all branches visited before the first field is read.
+fn jsx_check_component(c: JsxDeclaration, components: Map<String, JsxDeclaration>,
+    target: JsxTarget) -> String {
+    let bad = has(c, "view") || has(c, "let") || has(c, "state")
+        || len(default(c.template, [])) != 1
+        || !has(c, "args");
+    if bad {
+        "UI001"
+    } else {
+        let w = fold(
+            range(32),
+            {code: "", next: c.template},
+            |a, i| if a.code != "" || len(a.next) == 0 {
+                a
+            } else if len(a.next) > 512 {
+                {code: "UI005", next: []}
+            } else {
+                let ts = map(a.next, |child| jsx_tag(child));
+                let issues = map(ts, |t| jsx_problem(t, components, target));
+                {
+                    code: default(find(issues, |issue| issue != ""), ""),
+                    next: filter(flatten(pluck(ts, "children")), |v| type_of(v) != "string"),
+                }
+            },
+        );
+        if w.code != "" || len(w.next) == 0 { w.code } else { "UI005" }
+    }
+}
+
+/// A refused step never produces children.
+fn jsx_bad(f: JsxFrame, code: String) -> JsxStep {
+    {path: f.path, code: code, children: []}
+}
+
+/// Path records source order. The resolved key prefix records identity.
+fn jsx_children(f: JsxFrame, children: List<Any>) -> List<JsxFrame> {
+    map(
+        range(len(children)),
+        |i| {path: f.path + "/" + str(i), item: children[i], data: f.data, prefix: f.prefix},
+    )
+}
+
+/// Length prefixes distinguish nested keys even when an ID contains the separator.
+fn jsx_key(prefix: String, key: String) -> String {
+    prefix + "_k" + str(len(key)) + "_" + key
+}
+
+examples jsx_key {
+    case("_k3_a-b", "c") => "_k3_a-b_k1_c";
+    case("_k1_a", "b-c") => "_k1_a_k3_b-c";
+}
+
+/// Each repeats one keyed subtree. The key must be unique before any child is published.
+fn jsx_repeat(f: JsxFrame, tag: JsxTag) -> JsxStep {
+    let xs = jsx_field(f.data, tag.attrs.items);
+    if type_of(xs) != "list" {
+        jsx_bad(f, "UI004")
+    } else if len(xs) > 256 {
+        jsx_bad(f, "UI005")
+    } else {
+        let child = tag.children[0];
+        let key = jsx_tag(child).attrs.key;
+        let scopes = map(xs, |x| put(f.data, tag.attrs.alias, x));
+        let ids = map(scopes, |scope| jsx_value(scope, key));
+        if any(ids, |id| type_of(id) != "string" || !matches_regex(id, "^[a-zA-Z0-9_-]+$"))
+            || len(set(ids)) != len(ids) {
+            jsx_bad(f, "UI012")
+        } else {
+            {
+                path: f.path,
+                code: "",
+                children: map(
+                    range(len(scopes)),
+                    |i| {
+                        path: f.path + "/" + str(i),
+                        item: child,
+                        data: scopes[i],
+                        prefix: jsx_key(f.prefix, ids[i]),
+                    },
+                ),
+            }
+        }
+    }
+}
+
+/// Roles and style tokens stay separate. Missing fields are omitted from the resulting tree.
+fn jsx_element(f: JsxFrame, t: JsxTag, a: Map<String, String>) -> JsxStep {
+    let leaf = contains(["Text", "Link", "Host"], t.kind);
+    let text = if t.kind == "Text" || t.kind == "Link" {
+        jsx_value(f.data, t.children[0])
+    } else {
+        default(a.text, null)
+    };
+    if any(entries(a), |e| type_of(e.value) != "string") || startswith(a.id, "_k")
+        || t.kind != "Host" && leaf && type_of(text) != "string" {
+        jsx_bad(f, "UI004")
+    } else {
+        let fields = if t.kind == "Host" {
+            [
+                {key: "slot", value: a.name},
+                {key: "role", value: default(a.role, null)},
+                {key: "style", value: default(a.variant, null)},
+                {key: "layout", value: default(a.layout, null)},
+                {key: "label", value: default(a.label, null)},
+                {key: "text", value: text},
+                {key: "href", value: default(a.href, null)},
+            ]
+        } else {
+            [
+                {key: "role", value: default(a.role, null)},
+                {key: "style", value: default(a.variant, null)},
+                {key: "layout", value: default(a.layout, null)},
+                {key: "label", value: default(a.label, null)},
+                {key: "href", value: default(a.href, null)},
+                {key: "text", value: text},
+            ]
+        };
+        {
+            code: "",
+            path: f.path,
+            node: merge(
+                {
+                    id: if f.prefix == "" { a.id } else { f.prefix + "_n" + a.id },
+                    kind: if t.kind == "Host" { "Slot" } else { t.kind },
+                },
+                from_entries(filter(fields, |e| e.value != null)),
+            ),
+            children: if leaf { [] } else { jsx_children(f, t.children) },
+        }
+    }
+}
+
+/// Only the chosen conditional branch receives a value environment.
+fn jsx_step(f: JsxFrame, defs: Map<String, JsxDeclaration>, target: JsxTarget) -> JsxStep {
+    let t = jsx_tag(f.item);
+    if t.kind == "If" {
+        let active = jsx_field(f.data, t.attrs.test);
+        if type_of(active) != "bool" {
+            jsx_bad(f, "UI004")
+        } else {
+            let selected = if active { f.item.then } else { default(f.item["else"], []) };
+            {code: "", path: f.path, children: jsx_children(f, selected)}
+        }
+    } else if t.kind == "Each" {
+        jsx_repeat(f, t)
+    } else {
+        let a = from_entries(
+            map(entries(t.attrs), |e| {key: e.key, value: jsx_value(f.data, e.value)}),
+        );
+        if any(entries(a), |e| e.value == null) {
+            jsx_bad(f, "UI004")
+        } else if t.kind == "Include" {
+            if type_of(a.name) != "string" || !has(target.includes, a.name) {
+                jsx_bad(f, "UI401")
+            } else if (f.prefix != "" || has(a, "key"))
+                && (default(a.key, "") != a.name || target.includes[a.name].id != a.name
+                    || f.prefix != jsx_key("", a.name)) {
+                jsx_bad(f, "UI012")
+            } else {
+                {code: "", path: f.path, children: [], node: target.includes[a.name]}
+            }
+        } else if has(defs, t.kind) {
+            let sub = put(f, "data", a);
+            {code: "", path: f.path, children: jsx_children(sub, defs[t.kind].template)}
+        } else {
+            jsx_element(f, t, a)
+        }
+    }
+}
+
+/// Stop allocating work at the first failed step.
+fn jsx_level(w: JsxWalk, defs: Map<String, JsxDeclaration>, target: JsxTarget) -> JsxWalk {
+    if w.code != "" || len(w.next) == 0 {
+        w
+    } else if len(w.done) + len(w.next) > 1024 {
+        {path: w.next[0].path, code: "UI005", done: [], next: []}
+    } else {
+        fold(
+            w.next,
+            {code: "", path: "", done: w.done, next: []},
+            |z, f| if z.code != "" {
+                z
+            } else {
+                let step = jsx_step(f, defs, target);
+                if step.code != "" || len(z.next) + len(step.children) > 1024 {
+                    {
+                        code: if step.code == "" { "UI005" } else { step.code },
+                        path: f.path,
+                        next: [],
+                        done: [],
+                    }
+                } else {
+                    {code: "", path: "", done: z.done + [step], next: z.next + step.children}
+                }
+            },
+        )
+    }
+}
+
+/// Assemble bottom up. Calls and control flow contribute their children in source order.
+fn jsx_assemble(steps: List<JsxStep>, entry: String) -> List<entaxis-ui::PageNode> {
+    let table = fold(
+        reverse(steps),
+        {},
+        |by_path, step| {
+            let kids = flatten(map(step.children, |child| by_path[child.path]));
+            let nodes = if !has(step, "node") {
+                kids
+            } else if contains(["Column", "Row", "Grid"], step.node.kind)
+                && !has(step.node, "children") {
+                [put(step.node, "children", kids)]
+            } else {
+                [step.node]
+            };
+            put(by_path, step.path, nodes)
+        },
+    );
+    table[entry]
+}
+
+/// Run a checked component catalog on an explicit public snapshot.
+fn jsx_project(components: List<JsxDeclaration>, entry: String, data: Any,
+    target: JsxTarget) -> JsxResult {
+    let names = map(components, |c| default(c.name, ""));
+    if !contains(names, entry) || contains(names, "") || len(names) != len(set(names))
+        || len(names) > 64
+        || any(
+            names,
+            |k| contains(
+                ["Column", "Row", "Text", "Link", "Grid", "Host", "Include", "If", "Each"],
+                k,
+            ),
+        ) {
+        {code: "UI002", path: entry}
+    } else {
+        let defs = from_entries(map(components, |c| {key: c.name, value: c}));
+        let checks = map(
+            components,
+            |c| {name: c.name, code: jsx_check_component(c, defs, target)},
+        );
+        let problem = find(checks, |r| r.code != "");
+        if problem != null {
+            {code: problem.code, path: problem.name}
+        } else if type_of(data) != "map" || sorted(keys(data)) != sorted(keys(defs[entry].args)) {
+            {code: "UI004", path: entry}
+        } else {
+            jsx_bind(defs, entry, data, target)
+        }
+    }
+}
+
+/// All nodes are validated again after component and host expansion.
+fn jsx_bind(defs: Map<String, JsxDeclaration>, entry: String, data: Any,
+    target: JsxTarget) -> JsxResult {
+    let root = {item: defs[entry].template[0], data: data, path: entry, prefix: ""};
+    let w = fold(
+        range(32),
+        {code: "", path: "", done: [], next: [root]},
+        |a, i| jsx_level(a, defs, target),
+    );
+    if w.code != "" {
+        {code: w.code, path: w.path}
+    } else if len(w.next) != 0 {
+        {code: "UI005", path: entry}
+    } else {
+        let roots = jsx_assemble(w.done, entry);
+        if len(roots) == 1 && valid_page(roots[0], target.layouts, target.hosts) {
+            {code: "", path: entry, root: roots[0]}
+        } else {
+            {code: "UI001", path: entry}
+        }
+    }
+}

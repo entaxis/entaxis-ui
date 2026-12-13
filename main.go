@@ -1,0 +1,259 @@
+// Command entaxis-ui locates the release and passes a project's declared entry points
+// to the Entaxis compiler. All view, projection and search semantics live in .spec files.
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+//go:embed spec/entaxis-ui.spec spec/entaxis-ui spec/entaxis-ui-jsx.spec spec/entaxis-ui-author.spec spec/entaxis-ui-author
+//go:embed spec/entaxis-ui-fitting.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-kit.spec
+//go:embed targets/web/entaxis-ui-document.spec targets/web/entaxis-ui-kit-web.spec targets/starter examples/hello/index.spec
+var library embed.FS
+
+const help = `entaxis-ui COMMAND [PROJECT] [OPTIONS]
+
+  init DIR                 Create an editable index.spec
+  build                    Compile HTML, CSS and assets into --out DIR (default build/site)
+  render                   Print HTML for --page (default index.html)
+  tree                     Print the checked page tree for --page
+  info                     List the entry point and packages it requires
+  test                     Test the publication scenario only
+  simulate                 Run the project's scenario and print its trace
+  derive                   Derive scenarios from the declared model
+  random-walk              Explore transitions and run --walks random walks
+  optimize                 Search the grid objective with Entaxis
+  hill-climb               Print the grid search trace and chosen layout
+
+PROJECT defaults to the current directory. Use --system and --scenario to select
+another entry point, --param key=value for simulation and layout experiments.
+Use ENTAXIS_HOME to select an unpacked Entaxis 0.6.2 release.
+`
+
+type project struct {
+	System   string
+	Scenario string
+	Flow     string
+	Journey  string
+}
+
+type parameters []string
+
+func (p *parameters) String() string { return strings.Join(*p, " ") }
+func (p *parameters) Set(v string) error {
+	if k, _, ok := strings.Cut(v, "="); !ok || k == "" {
+		return errors.New("expected key=value")
+	}
+	*p = append(*p, "--param", v)
+	return nil
+}
+
+func release() (string, error) {
+	if dir := os.Getenv("ENTAXIS_HOME"); dir != "" {
+		return filepath.Abs(dir)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	base := filepath.Dir(filepath.Dir(self))
+	if _, err := os.Stat(filepath.Join(base, "bin", "entaxis-realize")); err == nil {
+		return base, nil
+	}
+	tool, err := exec.LookPath("entaxis-realize")
+	if err != nil {
+		return "", errors.New("set ENTAXIS_HOME to an unpacked Entaxis 0.6.2 release")
+	}
+	tool, err = filepath.EvalSymlinks(tool)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Dir(filepath.Dir(tool)), nil
+}
+
+func run(args []string) error {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
+		fmt.Print(help)
+		return nil
+	}
+	action, args := args[0], args[1:]
+	dir := "."
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		dir, args = args[0], args[1:]
+	}
+	if action == "init" {
+		if len(args) > 0 {
+			return errors.New("usage: entaxis-ui init DIR")
+		}
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return err
+		}
+		data, err := library.ReadFile("examples/hello/index.spec")
+		if err != nil {
+			return err
+		}
+		return writeNew(filepath.Join(dir, "index.spec"), data)
+	}
+	flags := flag.NewFlagSet(action, flag.ContinueOnError)
+	out := flags.String("out", "build/site", "destination directory")
+	page := flags.String("page", "index.html", "page path")
+	system := flags.String("system", "", "package/System")
+	scenario := flags.String("scenario", "", "scenario name")
+	walks := flags.Int("walks", 20, "random walks")
+	depth := flags.Int("depth", 4, "exploration depth")
+	objective := flags.String("objective", "compact", "objective name")
+	var params parameters
+	flags.Var(&params, "param", "key=value")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
+	}
+	p := project{System: "entaxis-ui-starter/Site", Scenario: "publish"}
+	source := filepath.Join(dir, "index.spec")
+	fit := action == "optimize" || action == "hill-climb"
+	if fit && *system == "" {
+		p.System, p.Scenario, source = "entaxis-ui-fitting/Fit", "climb", ""
+	} else {
+		conf, err := os.ReadFile(filepath.Join(dir, "entaxis.ui.json"))
+		if err == nil {
+			if err = json.Unmarshal(conf, &p); err != nil {
+				return err
+			}
+			source = dir
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if _, err = os.Stat(source); err != nil {
+			return err
+		}
+	}
+	if (action == "simulate" || action == "derive" || action == "random-walk") && p.Flow != "" {
+		p.System, p.Scenario = p.Flow, p.Journey
+	}
+	if *system != "" {
+		p.System = *system
+	}
+	if *scenario != "" {
+		p.Scenario = *scenario
+	}
+	pkg, _, ok := strings.Cut(p.System, "/")
+	if !ok || pkg == "" {
+		return fmt.Errorf("expected package/System, got %q", p.System)
+	}
+	root, err := release()
+	if err != nil {
+		return err
+	}
+	work, err := os.MkdirTemp("", "entaxis-ui-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	if err = os.CopyFS(work, library); err != nil {
+		return err
+	}
+	world := []string{"-w", filepath.Join(work, "spec"), "-w", filepath.Join(work, "targets", "web")}
+	if pkg == "entaxis-ui-starter" {
+		world = append(world, "-w", filepath.Join(work, "targets", "starter"))
+	}
+	if source != "" {
+		world = append(world, "-w", source)
+	}
+	for _, name := range []string{"std/html.spec", "pillars/information.spec", "pillars/logic.spec"} {
+		world = append(world, "-w", filepath.Join(root, "systems/specs", name))
+	}
+	world = append(world, "--closure", pkg)
+	invoke := func(tool string, args ...string) error {
+		cmd := exec.Command(filepath.Join(root, "bin", "entaxis-"+tool), append(world, args...)...)
+		cmd.Stderr = os.Stderr
+		// Realize writes the artifact to --out and a separate status object to stdout.
+		if tool == "systems" {
+			cmd.Stdout = os.Stdout
+		}
+		cmd.Env = append(os.Environ(), "ENTAXIS_RUN_HOME="+filepath.Join(work, "run"))
+		return cmd.Run()
+	}
+	sim := func(field string) ([]byte, error) {
+		dest := filepath.Join(work, "output.json")
+		argv := []string{"simulate", "--system", p.System, "--scenario", p.Scenario, "--field", field, "--as", "json", "--out", dest}
+		if err := invoke("realize", append(argv, params...)...); err != nil {
+			return nil, err
+		}
+		return os.ReadFile(dest)
+	}
+	switch action {
+	case "info":
+		fmt.Println(p.System, p.Scenario)
+		return invoke("systems", "query", "package | select it.name", "--lines")
+	case "test":
+		return invoke("systems", append([]string{"test", "--system", p.System, "--scenario", p.Scenario}, params...)...)
+	case "simulate":
+		return invoke("systems", append([]string{"simulate", p.System, p.Scenario, "--trace"}, params...)...)
+	case "derive", "random-walk":
+		if *depth < 1 || *depth > 32 || *walks < 1 || *walks > 10000 {
+			return errors.New("use depth 1..32 and walks 1..10000")
+		}
+		if action == "derive" {
+			return invoke("systems", "derive-suite", p.System, "--depth", fmt.Sprint(*depth))
+		}
+		return invoke("systems", "explore", p.System, "--depth", fmt.Sprint(*depth), "--random", fmt.Sprint(*walks))
+	case "optimize":
+		return invoke("systems", append([]string{"optimize", p.System, *objective}, params...)...)
+	case "hill-climb":
+		data, err := sim("report")
+		if err != nil {
+			return err
+		}
+		_, err = os.Stdout.Write(data)
+		return err
+	case "render", "tree", "build":
+		field := "files"
+		if action == "tree" {
+			field = "trees"
+		}
+		data, err := sim(field)
+		if err != nil {
+			return err
+		}
+		var files map[string]json.RawMessage
+		if err = json.Unmarshal(data, &files); err != nil {
+			return err
+		}
+		if action == "build" {
+			return publish(*out, dir, files)
+		}
+		value, ok := files[*page]
+		if !ok {
+			return fmt.Errorf("unknown page %q", *page)
+		}
+		if action == "tree" {
+			_, err = os.Stdout.Write(value)
+			return err
+		}
+		html, err := fileContent(*page, value)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Print(html)
+		return err
+	}
+	return fmt.Errorf("unknown command %q, see entaxis-ui help", action)
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(os.Stderr, "entaxis-ui:", err)
+		os.Exit(1)
+	}
+}

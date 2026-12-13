@@ -35,12 +35,16 @@ tasks:
         tar -xf "$dir.tar" -C "$dir"
         rm "$dir.tar"
         cmp spec/entaxis-ui/page.spec "$dir/spec/entaxis-ui/page.spec"
+        patch --batch --fuzz=0 -p1 -d "$dir" < examples/pages/tutorial.patch
+        cp examples/pages/index.spec "$dir/spec/tutorial/"
+        cp -R spec/entaxis-ui-jsx.spec spec/entaxis-ui-author.spec spec/entaxis-ui-author "$dir/spec/"
         if [ '{{.SAMPLE}}' = probe ]; then
           sed -i 's/frame(0, \[0, 0, 0\], 16, 0, 0)/frame(0, [0, 0], 24, 0, 0)/' "$dir/spec/tutorial/page.spec"
         fi
         (cd "$dir" && task --silent pages && task --silent build)
         if [ '{{.SAMPLE}}' = book ]; then
           diff -qr "$dir/build/site.prev" "$dir/site"
+          test "$(sha256sum "$dir/build/pages.json" | cut -d ' ' -f1)" = d206c3bb1b85195875688fc7c731b10b062456c0c3c5a1dc9472b25600e13f24
           (cd "$dir" && cp build/pages.json build/first.json && task --silent pages && cmp build/first.json build/pages.json)
         fi
 

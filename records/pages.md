@@ -5,9 +5,31 @@ defines the overview and chapter pages in [Entaxis](https://github.com/entaxis/t
 The production renders the site from one edition. It can also serialize that edition as the
 input for another target. No HTML or CSS is parsed to construct the Linux view.
 
+## The production system
+
+[`tutorial/Production`](https://github.com/entaxis/tutorial/blob/62f684aad1b2c7af6b49b6d3d103f7353752e14d/spec/tutorial.spec#L38-L78)
+names the package and system. Its [publish scenario](https://github.com/entaxis/tutorial/blob/62f684aad1b2c7af6b49b6d3d103f7353752e14d/spec/tutorial.spec#L279-L303)
+gathers the book, parses Markdown, composes the pages, renders drafts, inspects them and
+publishes the accepted files into system state. The last step refuses unresolved findings.
+The realization command writes `files` as a directory or `edition` as JSON on disk.
+No remote deployment occurs.
+
+The private [patch](../examples/pages/tutorial.patch) replaces the page constructors
+in an archive with [JSX](../examples/pages/index.spec). The introductory section,
+part order, navigation columns and reading order are defined before either target draws.
+The public PR retains the typed functions. At the pinned revision all 23 website files and
+the page export match byte for byte. The web build runs one scenario. The comparison also
+exports twice to check determinism.
+
+The tutorial fixture includes an interpreter for the interactive exercise.
+[The runner](https://github.com/entaxis/tutorial/blob/62f684aad1b2c7af6b49b6d3d103f7353752e14d/spec/runner.spec#L1-L8)
+loads it and the library example on demand. The homepage, page layout and stylesheet
+are already rendered. A separate repository test can select every package in the world.
+Use `entaxis-systems test --system tutorial/Production --scenario publish` to check just this workflow.
+
 ## Reproduce the change
 
-Run `slot --here --timeout 30m task pages:check` with the dependencies in the [README](../README.md).
+Run `slot --here --timeout 30m task pages:check` with the dependencies in the [development notes](../DEVELOPMENT.md).
 The [comparison](../Pages.yml) exports the book twice, compares the committed site, and runs an
 independent build whose only edit is to the wide tile frame in the Entaxis source of a scratch
 copy. The checked public source and both renderers stay unchanged.

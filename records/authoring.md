@@ -1,0 +1,87 @@
+# From JSX to a checked page
+
+[Start with one file](../examples/hello/index.spec). The application package is `app`.
+Its `document()` returns a title, theme and projected page. `entaxis-ui init hello`
+copies this example. `entaxis-ui build hello` runs one publication scenario. The page
+is readable from disk without a script, server, compiler or test results.
+
+## Who does what
+
+- Entaxis Core parses and checks the ordinary [element vocabulary](../spec/entaxis-ui-jsx.spec)
+  and component declarations. The authoring adapter reads the structured template via
+  `decl("component:app/Index")` before drawing.
+- [Projection](../spec/entaxis-ui-author/project.spec) checks declarations and the allowed
+  capabilities, expands calls, binds public fields and validates one [PageNode](../spec/entaxis-ui/page.spec)
+  tree. Failure yields a code and path without a usable root.
+- [The starter production](../targets/starter/entaxis-ui-starter.spec) checks the result
+  again and uses the [document target](../targets/web/entaxis-ui-document.spec) to emit
+  static HTML and CSS. Project-specific targets can supply named hosts.
+- [The command](../main.go) selects the release and package closure and invokes
+  `entaxis-systems` or `entaxis-realize`. The [file writer](../publish.go) stages output,
+  adds public files from `assets/` and checks the previous output digest before replacing it.
+  The sibling receipt is local bookkeeping. Deploy only the output directory.
+- `info` lists the entry point and packages. `tree` prints a page as JSON. `render` prints
+  its HTML. Each request is an independent build. `test` selects the named scenario.
+  None of these commands invokes the repository's full suite.
+
+The [website](../website/entaxis.ui.json) and [form](../examples/form/entaxis.ui.json)
+declare their own systems. For a custom production, put `entaxis.ui.json` in the project
+directory, name the system and optionally a scenario (default `publish`). It must expose
+`files`, a map of paths to strings including `index.html`, and `trees`, a map of HTML
+paths to projected pages. `flow` and `journey` select the system and scenario for
+interactive analysis. Supply only trusted project code and public assets.
+
+## Authoring limits
+
+Use Column, Row, Grid, Text and local Link elements. IDs are stable and unique within
+the expanded document. `If` takes a boolean field. `Each` takes a list and one child
+with a stable key. The key must be unique within the list. The repeated subtree gets a
+length-prefixed identity. Use a keyed Column around kit components in a list.
+
+The page profile accepts literals, field paths and text interpolation. Compute expressions
+and decisions in typed Entaxis functions before passing the snapshot. No arbitrary function
+calls in page bindings, component-local state or event dispatch are implemented by this
+profile. Host template values have mixed shapes. The adapter checks these dynamically and
+uses typed records at the page boundary. Core reports ES311 warnings for those dynamic values.
+Only active branches bind data or resolve supplied Include subtrees. Static template checks
+also visit inactive branches.
+
+The one-page target accepts local fragment links and `index.html`. The application-specific
+targets own wider navigation and host capabilities. The [chapter adapter](../spec/entaxis-ui-chapter-jsx.spec)
+retains field references in a UiDefinition before projection. Its [parity tests](../fixtures/author-chapter.spec)
+compare it with the original typed link. This is a separate profile from the document renderer.
+
+## Components and themes
+
+The [kit](../spec/entaxis-ui-kit.spec) provides Heading, Subheading, Paragraph, Badge, TextLink,
+LinkButton and InfoCard. Every component uses explicit IDs, including the title and text
+within a card. To define a component, give it typed arguments, place it in the parent and
+add its declaration to the list passed to `ui_document`. The starter does this for Greeting.
+
+Use `kit_theme()` or `kit_dark_theme()` and change individual fields with `put`. Pass the
+result as the theme argument. A custom KitTheme supplies background, surface, ink, accent
+and on_accent RGB triples plus space and radius from 0 to 64. The existing engine checks
+foreground contrast. The [stylesheet emitter](../targets/web/entaxis-ui-kit-web.spec) returns
+no CSS on invalid tokens or failed contrast. Use [the fixtures](../fixtures/kit.spec)
+for examples of both cases.
+
+## What the examples prove
+
+- The [tutorial](pages.md) uses JSX for the common document and both page layouts. Typed
+  subtrees provide the article, navigation, grids and footer. The publication scenario
+  built from JSX passed independently of the full world test.
+- The [site](../website/entaxis-ui-landing.spec) publishes three pages from a ten-package
+  closure. The [browser check](../website/review.mjs) covers seven widths, all nine sample
+  and output combinations, keyboard switching and automated accessibility checks in
+  light and dark modes. All interactions operate with scripting disabled.
+- The [profile editor](../examples/form/README.md) connects a contract to a redacted
+  snapshot, a local HTTP service and signed test decisions. Simulation, generated scenarios
+  and random walks operate on the Entaxis system.
+- The [grid model](../spec/entaxis-ui-fitting.spec) minimizes total rows for the four tutorial
+  groups over 320 to 1440 logical pixels. It exempts a single column from the minimum card width.
+  Entaxis searches 42 pairs of breakpoints. The release lacks a native climb option, so a
+  bounded Entaxis scenario also tries neighboring breakpoints and keeps strictly better
+  feasible moves. With a minimum card width of 320 both searches reach 736 and 1088.
+  The climb lowers the score from 11790 to 10766 in four moves. The [CLI tests](../main_test.go)
+  check wider cards and infeasibility too. These results concern this layout and cost model.
+  The tool does not rewrite a layout automatically.

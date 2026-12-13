@@ -2,6 +2,8 @@
 
 **Private experiment.** The first review question has a positive answer on Linux. A typed definition produces a functioning chapter link in the real tutorial pipeline and an independently checked semantic observation. The [full page check](pages.md) now covers the overview and 14 chapters on web and Linux. SwiftUI conformance remains pending.
 
+The [JSX and compiler checks](authoring.md) cover the standalone web build, starter kit, themes, form and grid search. The Linux proof uses the tutorial's page profile.
+
 The [proposal](../entaxis-ui.md) specifies more than any individual target accepts. This review covers the two original views, the measured layout fixtures and the page profile. It does not certify arbitrary applications or full accessibility conformance.
 
 ## Reproduce the evidence

@@ -1,0 +1,5 @@
+{
+    "system": "entaxis-ui-form-site/Site",
+    "flow": "entaxis-ui-form/ProfileForm",
+    "journey": "save"
+}

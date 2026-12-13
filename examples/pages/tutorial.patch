@@ -1,0 +1,213 @@
+--- a/spec/tutorial.spec
++++ b/spec/tutorial.spec
+@@ -14 +14,2 @@
+-    tutorial-runner, tutorial-charts, tutorial-releases, entaxis-ui, entaxis-ui-web;
++    tutorial-runner, tutorial-charts, tutorial-releases, entaxis-ui, entaxis-ui-web, entaxis-ui-jsx,
++    entaxis-ui-author;
+--- a/spec/tutorial/page.spec
++++ b/spec/tutorial/page.spec
+@@ -2,0 +3,5 @@
++/// A reference to a grid supplied by the tutorial.
++struct GroupKey {
++    id: String,
++}
++
+@@ -117,87 +121,0 @@
+-/// The introductory example is optional in the smaller books used by production tests.
+-fn introduction(p: tutorial-pages::Page, nav: tutorial-pages::Nav) -> entaxis-ui::PageNode {
+-    let copy = page_region(
+-        "welcome",
+-        "Column",
+-        "group",
+-        "hero-text",
+-        [
+-            words_node("title", "heading", "", p.title),
+-            page_region("summary", "Column", "paragraph", "tagline", [page_slot("lead")]),
+-            page_region(
+-                "start",
+-                "Column",
+-                "paragraph",
+-                "cta",
+-                [
+-                    {
+-                        id: "begin",
+-                        kind: "Link",
+-                        role: "primary",
+-                        style: "btn btn-primary",
+-                        text: nav.labels.start,
+-                        href: nav.first.href,
+-                    },
+-                ],
+-            ),
+-        ],
+-    );
+-    let example = if p.showcase == null {
+-        []
+-    } else {
+-        [
+-            page_region(
+-                "example",
+-                "Column",
+-                "group",
+-                "hero-code",
+-                [page_slot("showcase")]
+-                    + (if len(p.note) > 0 {
+-                        [
+-                            page_region(
+-                                "commentary",
+-                                "Column",
+-                                "paragraph",
+-                                "hero-note",
+-                                [page_slot("note")],
+-                            ),
+-                        ]
+-                    } else {
+-                        []
+-                    }),
+-            ),
+-        ]
+-    };
+-    {
+-        id: "introduction",
+-        kind: "Row",
+-        role: "section",
+-        style: "hero",
+-        layout: "introduction",
+-        children: [copy] + example,
+-    }
+-}
+-
+-/// The entire start page, including its heading, example, ordered part grids and closing prose.
+-fn overview_view(p: tutorial-pages::Page, nav: tutorial-pages::Nav) -> entaxis-ui::PageNode {
+-    {
+-        id: "content",
+-        kind: "Column",
+-        role: "main",
+-        style: "home",
+-        layout: "overview",
+-        children: [
+-            introduction(p, nav),
+-            page_region(
+-                "chapters",
+-                "Column",
+-                "section",
+-                "parts",
+-                [words_node("parts-heading", "subheading", "parts-title", nav.labels.chapters)]
+-                    + map(nav.parts, |part| part_grid(part)),
+-            ),
+-            page_region("closing", "Column", "section", "home-prose prose", [page_slot("blocks")]),
+-        ],
+-    }
+-}
+-
+@@ -458,8 +376,20 @@
+-/// The two bodies share the skip target, host toolbar and footer.
+-fn tutorial_page(p: tutorial-pages::Page, nav: tutorial-pages::Nav) -> entaxis-ui::PageNode {
+-    let body = if p.kind == "home" { overview_view(p, nav) } else { reading_view(p, nav) };
+-    page_region(
+-        "document",
+-        "Column",
+-        "document",
+-        "",
++/// The application resolves the action against the first chapter of this book.
++fn start_action(nav: tutorial-pages::Nav) -> entaxis-ui::PageNode {
++    {
++        id: "begin",
++        kind: "Link",
++        role: "primary",
++        style: "btn btn-primary",
++        text: nav.labels.start,
++        href: nav.first.href,
++    }
++}
++
++/// The application owns card and article projections, document leaves and the footer.
++fn page_includes(p: tutorial-pages::Page, nav: tutorial-pages::Nav) -> Map<entaxis-ui::PageNode> {
++    let parts = if p.kind == "home" {
++        [{key: "begin", value: start_action(nav)}] + map(
++            nav.parts,
++            |part| {key: "group-" + part.number, value: part_grid(part)},
++        )
++    } else {
+@@ -467,20 +397,6 @@
+-            {
+-                id: "skip",
+-                kind: "Link",
+-                role: "skip",
+-                style: "skip",
+-                href: "#content",
+-                text: nav.labels.skip,
+-            },
+-            {
+-                id: "toolbar",
+-                kind: "Slot",
+-                slot: "toolbar",
+-                label: nav.site.name,
+-                text: nav.labels.find.hint,
+-                href: "index.html",
+-            },
+-            body,
+-            page_footer(p, nav),
+-        ],
+-    )
++            {key: "contents", value: chapter_navigation(p, nav)},
++            {key: "article", value: article_view(p, nav.labels)},
++        ]
++            + map(outline_view(p, nav.labels.on_this_page), |node| {key: node.id, value: node})
++    };
++    from_entries(parts + [{key: "footer", value: page_footer(p, nav)}])
+@@ -489 +405,26 @@
+-/// Snapshot once. The browser and the offline reader receive these exact bound trees.
++/// Resolve a checked JSX component against this page's values and named subtrees.
++fn project_tutorial_page(p: tutorial-pages::Page,
++    nav: tutorial-pages::Nav) -> entaxis-ui-author::JsxResult {
++    let components = [
++        decl("component:tutorial/TutorialPage"),
++        decl("component:tutorial/StartPage"),
++        decl("component:tutorial/ChapterPage"),
++    ];
++    let data = {
++        page: p,
++        nav: nav,
++        home: p.kind == "home",
++        groups: map(nav.parts, |part| {id: "group-" + part.number}),
++        example: default(p.showcase, null) != null,
++        note: len(default(p.note, [])) > 0,
++        outline: len(p.toc) > 0,
++    };
++    let target = {
++        layouts: pluck(tutorial_layouts(), "name"),
++        hosts: ["toolbar", "lead", "showcase", "note", "blocks", "outline"],
++        includes: page_includes(p, nav),
++    };
++    jsx_project(components, "TutorialPage", data, target)
++}
++
++/// Only a complete projection may pass supported_edition. A failed component returns no page tree.
+@@ -490,0 +432 @@
++    let views = map(pages, |p| {page: p, result: project_tutorial_page(p, nav)});
+@@ -494 +436,5 @@
+-        pages: map(pages, |p| {page: p, root: tutorial_page(p, nav)}),
++        pages: if all(views, |v| v.result.code == "") {
++            map(views, |v| {page: v.page, root: v.result.root})
++        } else {
++            []
++        },
+@@ -497,0 +444,14 @@
++/// Compare the JSX row with the independent typed row printed in the tutorial article.
++fn checked_chapter_layout() -> Bool {
++    let book = small_book({}, {});
++    let chapters = map(book_chapters(book), |c| parse_page(c, book));
++    let nav = navigation(book, chapters, 200);
++    let p = chapter_page(book, parse_page(book.home, book), chapters, 0, 200);
++    let projection = project_tutorial_page(p, nav);
++    projection.code == "" && projection.root.children[2] == reading_view(p, nav)
++}
++
++examples checked_chapter_layout {
++    case() => true;
++}
++
+@@ -501 +461 @@
+-    book.schema == "entaxis:pages/1" && len(set(names)) == len(names)
++    book.schema == "entaxis:pages/1" && len(book.pages) > 0 && len(set(names)) == len(names)

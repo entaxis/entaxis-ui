@@ -1,0 +1,205 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Exercise the compiled program the way a reader does. No shell, tool scheduler,
+// build system, Go toolchain, Node, or sibling checkout is visible on the PATH.
+func driver(t *testing.T) func(bool, ...string) string {
+	t.Helper()
+	bin := os.Getenv("UI_CLI")
+	if bin == "" {
+		t.Skip("set UI_CLI to the binary under test")
+	}
+	home := t.TempDir()
+	return func(ok bool, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(bin, args...)
+		cmd.Env = []string{"PATH=", "HOME=" + home, "TMPDIR=" + home, "ENTAXIS_HOME=" + os.Getenv("ENTAXIS_HOME")}
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		data, err := cmd.Output()
+		if (err == nil) != ok {
+			t.Fatalf("%v: %v\n%s\n%s", args, err, data, stderr.String())
+		}
+		return string(data)
+	}
+}
+
+func read(t *testing.T, file string) string {
+	t.Helper()
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestIndependentPage(t *testing.T) {
+	ui := driver(t)
+	root := t.TempDir()
+	app := filepath.Join(root, "my first project")
+	site := filepath.Join(root, "site")
+	spec := filepath.Join(app, "index.spec")
+	html := filepath.Join(site, "index.html")
+	ui(true, "init", app)
+	ui(false, "init", app)
+	ui(true, "build", app, "--out", site)
+	source := read(t, spec)
+	got := read(t, html)
+	if got != ui(true, "render", app) || !strings.Contains(got, "Hello, world.") || strings.Contains(got, "<script") {
+		t.Fatal(got)
+	}
+	tree := ui(true, "tree", app)
+	if !json.Valid([]byte(tree)) || !strings.Contains(tree, "Hello, world.") || strings.Contains(tree, "<h1") {
+		t.Fatal(tree)
+	}
+	ui(true, "test", app)
+	ui(false, "render", app, "--page", "missing.html")
+	edit := func(b string) {
+		if err := os.WriteFile(spec, []byte(b), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit(strings.Replace(source, "[13, 77, 145]", "[255, 255, 255]", 1))
+	ui(false, "build", app, "--out", site)
+	if read(t, html) != got {
+		t.Fatal("failed build changed published site")
+	}
+	edit(strings.Replace(source, "world", "<b>A & B</b>", 1))
+	ui(true, "build", app, "--out", site)
+	if !strings.Contains(read(t, html), "&lt;b&gt;A &amp; B&lt;/b&gt;") {
+		t.Fatal("unescaped text")
+	}
+	if err := os.WriteFile(html, []byte("edited"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	ui(false, "build", app, "--out", site)
+	if read(t, html) != "edited" {
+		t.Fatal("overwrote a manual edit")
+	}
+}
+
+func TestFormModel(t *testing.T) {
+	ui := driver(t)
+	for _, sample := range []struct {
+		name, value string
+		revision    int
+	}{{"save", "Mira", 2}, {"refuse", "Ada", 2}, {"retry", "Lee", 4}} {
+		data := ui(true, "simulate", "examples/form", "--scenario", sample.name)
+		var result struct {
+			Ok    bool
+			State struct {
+				Value    string
+				Revision int
+			}
+		}
+		if json.Unmarshal([]byte(data), &result) != nil || !result.Ok || result.State.Value != sample.value || result.State.Revision != sample.revision {
+			t.Fatal(sample.name)
+		}
+	}
+	cases := ui(true, "derive", "examples/form")
+	if !strings.Contains(cases, "scenarios:") || strings.Count(cases, "- name:") != 17 {
+		t.Fatal("missing derived cases")
+	}
+	data := ui(true, "random-walk", "examples/form", "--walks", "100")
+	var result struct {
+		Ok        bool
+		Walks     int
+		Truncated bool
+	}
+	if json.Unmarshal([]byte(data), &result) != nil || !result.Ok || result.Walks != 100 || result.Truncated {
+		t.Fatal(data)
+	}
+}
+
+func TestBreakpoints(t *testing.T) {
+	ui := driver(t)
+	for _, c := range []struct {
+		card  string
+		score int
+	}{{"320", 10766}, {"360", 11406}, {"385", 0}} {
+		param := "min_card=" + c.card
+		grid := ui(true, "optimize", "--param", param)
+		climb := ui(true, "hill-climb", "--param", param)
+		var all struct {
+			Candidates int
+			Best       *struct{ Value float64 }
+		}
+		var path struct {
+			Best struct {
+				Feasible bool
+				Score    int
+			}
+			Layout *struct{ Name string }
+			Trace  []struct{ Score int }
+		}
+		if json.Unmarshal([]byte(grid), &all) != nil || json.Unmarshal([]byte(climb), &path) != nil || all.Candidates != 42 {
+			t.Fatal(param)
+		}
+		if c.score == 0 {
+			if all.Best != nil || path.Best.Feasible || path.Layout != nil {
+				t.Fatal("applied infeasible grid")
+			}
+			continue
+		}
+		if all.Best == nil || all.Best.Value != float64(c.score) || path.Best.Score != c.score || !path.Best.Feasible || path.Layout == nil || path.Layout.Name != "tiles" {
+			t.Fatal(param)
+		}
+		for i, step := range path.Trace {
+			if i > 0 && step.Score >= path.Trace[i-1].Score {
+				t.Fatal("non-improving step")
+			}
+		}
+	}
+}
+
+func TestOutputProtection(t *testing.T) {
+	root := t.TempDir()
+	output := filepath.Join(root, "site")
+	marker := filepath.Join(root, ".site.entaxis-ui")
+	files := map[string]json.RawMessage{"index.html": []byte(`"site"`)}
+	if err := writeNew(marker, []byte("mine")); err != nil {
+		t.Fatal(err)
+	}
+	if publish(output, root, files) == nil || read(t, marker) != "mine" {
+		t.Fatal("overwrote a sibling")
+	}
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatal("published despite failure")
+	}
+	if err := publish(filepath.Join(root, "assets", "site"), root, files); err == nil {
+		t.Fatal("recursive output")
+	}
+	for _, bad := range []string{"null", `" "`, "false"} {
+		if _, err := fileContent("index.html", []byte(bad)); err == nil {
+			t.Fatal(bad)
+		}
+	}
+}
+
+func TestPublicationPaths(t *testing.T) {
+	root := t.TempDir()
+	out := filepath.Join(root, "site")
+	for _, path := range []string{"../escaped", "/abs", "./index.html", "a//b", "a/../b", "."} {
+		if err := publish(out, root, map[string]json.RawMessage{"index.html": []byte(`"site"`), path: []byte(`"test"`)}); err == nil {
+			t.Fatal(path)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(root, "assets"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root, filepath.Join(root, "assets", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := publish(out, root, map[string]json.RawMessage{"index.html": []byte(`"site"`)}); err == nil {
+		t.Fatal("copied symlink")
+	}
+}

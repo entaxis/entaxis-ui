@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 490" width="650" height="490" fill="none">
+  <title>Entaxis UI, from JSX to a page tree and the rendered view</title>
+  <defs>
+    <linearGradient id="depth" x2="0.84" y2="0.4">
+      <stop stop-color="#234654"/><stop offset="1" stop-color="#0b2833"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".95" y2="1">
+      <stop stop-color="#bff9dd"/><stop offset=".54" stop-color="#65e6bf"/><stop offset="1" stop-color="#2bcaa9"/>
+    </linearGradient>
+    <linearGradient id="sheet" x2=".96" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#f8faf8"/>
+    </linearGradient>
+    <pattern id="cells" width="21" height="21" patternUnits="userSpaceOnUse">
+      <path d="M21 0H0V21" stroke="#156c60" stroke-opacity=".25" stroke-width=".95"/>
+    </pattern>
+    <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0V4" stroke="#183640" stroke-width="1.25" opacity=".34"/>
+    </pattern>
+    <pattern id="paper" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="#57817e" opacity=".45"/>
+    </pattern>
+    <radialGradient id="fall"><stop offset=".38" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <mask id="grid"><rect width="650" height="490" fill="url(#fall)"/></mask>
+    <filter id="shade" x="-40%" y="-70%" width="180%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+    <rect id="plate" width="248" height="190" rx="17"/>
+    <path id="wall" d="M85 99v12q0 5 10 10l214 103q17 8 34 0l156-75q10-5 10-10v-12L327 209Z"/>
+    <g id="point" stroke="#10333b" stroke-width="1.55">
+      <rect x="-15" y="-8" width="30" height="19" rx="4.5" fill="#08786b"/>
+      <rect x="-12" y="-11" width="30" height="19" rx="4.5" fill="#f3ffef"/>
+    </g>
+    <g id="pin"><circle r="4" stroke="#27505a" fill="#f3fcf4" stroke-width="1.4"/><circle r="1.6" fill="#068676"/></g>
+    <g id="cross" stroke="currentColor" stroke-width="1"><path d="M-5 0H5M0-5V5"/></g>
+    <style>
+      .wire{stroke:#406066;stroke-width:1;stroke-dasharray:3 5}
+      .info{fill:#27474e;color:#27474e;font:600 13px ui-monospace,monospace;letter-spacing:1px}
+      .leader{fill:none;stroke:currentColor;stroke-width:1;stroke-linecap:round;stroke-linejoin:round}
+      @media(prefers-color-scheme:dark){.info{fill:#cfe6df;color:#cfe6df}.wire{stroke:#a8c8bd}}
+    </style>
+  </defs>
+  <rect width="650" height="490" mask="url(#grid)" fill="url(#paper)"/>
+  <g class="info" opacity=".65">
+    <use href="#cross" x="48" y="177"/><use href="#cross" x="208" y="19"/>
+    <use href="#cross" x="127" y="388"/><use href="#cross" x="460" y="418"/>
+    <use href="#cross" x="574" y="164"/><use href="#cross" x="383" y="61"/>
+  </g>
+  <g class="wire">
+    <path d="M83 106v238M509 134v226M268 23v276M326 214v247"/>
+    <path d="m49 307 211-101 284 136M262 434l-203-97M392 434l154-74"/>
+  </g>
+  <g transform="translate(0 238)">
+    <path d="M91 125 270 42l247 108-186 82Z" fill="#193946" opacity=".19" filter="url(#shade)"/>
+    <use href="#wall" fill="#081e2a" stroke="#102c37" stroke-width="1.6"/>
+    <g transform="matrix(1 .48 -1 .48 268 10)">
+      <use href="#plate" fill="url(#depth)" stroke="#0a222c" stroke-width="2.5"/>
+      <rect x="6" y="6" width="236" height="178" rx="13" stroke="#40616d" stroke-width="1.3"/>
+      <g stroke-width="6" stroke-linecap="round">
+        <path stroke="#527583" d="M27 67h15m-15 17h15m-15 17h15m-15 17h15m-15 17h15m-15 17h15m-15 16h15"/>
+        <path stroke="#5fe4ba" d="M61 68h34m-22 16h38m-27 17h27m-30 17h50m-61 17h32m-32 17h38m-50 16h23"/>
+        <path stroke="#f6ad71" d="M122 84h51m-52 17h38m-48 34h30m-25 17h13"/>
+        <path stroke="#bed3d9" d="M141 118h21m-13 17h30m-42 17h24m-71 16h16"/>
+      </g>
+      <path d="M193 136l-13 11 13 10m22-21 13 11-13 10m-7-27-9 34" stroke="#66e5c4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g transform="translate(0 125)">
+    <path d="m90 122 173-84 241 115-179 86Z" fill="#092830" opacity=".26" filter="url(#shade)"/>
+    <use href="#wall" fill="#139e86" stroke="#14323a" stroke-width="1.5"/>
+    <use href="#wall" fill="url(#hatch)"/>
+    <g transform="matrix(1 .48 -1 .48 268 10)">
+      <use href="#plate" fill="url(#glass)" stroke="#123b43" stroke-width="2.5"/>
+      <use href="#plate" fill="url(#cells)"/>
+      <path d="M122 47v40m-82 21v-8q0-12 13-12h139q14 0 14 12v8M122 89v24M40 118v18h39v18m44-20v17h53v-17m30-13v37" stroke="#0a6c5e" stroke-width="2.3" stroke-linejoin="round"/>
+      <use href="#point" x="40" y="109"/><use href="#point" x="122" y="110"/><use href="#point" x="207" y="109"/>
+      <use href="#point" x="80" y="155"/><use href="#point" x="175" y="130"/><use href="#point" x="207" y="159"/>
+      <circle cx="124" cy="150" r="5" fill="#0e725e"/>
+    </g>
+  </g>
+  <g transform="translate(0 12)">
+    <path d="m93 121 171-82 242 113-179 89Z" fill="#0a574d" opacity=".26" filter="url(#shade)"/>
+    <use href="#wall" fill="#d0dfdb" stroke="#173840" stroke-width="1.6"/>
+    <use href="#wall" fill="url(#hatch)"/>
+    <g transform="matrix(1 .48 -1 .48 268 10)">
+      <use href="#plate" fill="url(#sheet)" stroke="#112f39" stroke-width="2.8"/>
+      <path d="M0 33h248" stroke="#1b3842" stroke-width="1.9"/>
+      <circle cx="20" cy="17" r="4.3" fill="#148971"/><circle cx="35" cy="17" r="4.3" fill="#7ad9bc"/><circle cx="50" cy="17" r="4.3" fill="#c6d9d4"/>
+      <rect x="151" y="13" width="78" height="7.5" rx="3.75" fill="#d5e0dc"/>
+      <rect x="18" y="51" width="96" height="82" rx="7" fill="#d4f4e3"/>
+      <circle cx="85" cy="73" r="11.5" fill="#fdaf5e"/>
+      <path d="m18 113 32-37q4-5 8 1l17 24 11-11q4-4 8 0l20 22v13q0 8-8 8H26q-8 0-8-8Z" fill="#0b746b"/>
+      <path d="m18 123 31-23q4-2 8 1l20 14 14-9q4-2 9 2l14 11v6q0 8-8 8H26q-8 0-8-8Z" fill="#21be97"/>
+      <rect x="18" y="51" width="96" height="82" rx="7" stroke="#103740" stroke-width="1.7"/>
+      <rect x="130" y="55" width="89" height="10" rx="4" fill="#14333c"/>
+      <g stroke="#b1c6c2" stroke-width="5.5" stroke-linecap="round"><path d="M133 81h91m-91 13h68m-68 13h78"/></g>
+      <rect x="130" y="119" width="63" height="15" rx="7" fill="#16bd96" stroke="#114341" stroke-width="1.25"/>
+      <g fill="#e1ebe7" stroke="#9eb8b1" stroke-width="1.25"><rect x="18" y="149" width="64" height="24" rx="4"/><rect x="92" y="149" width="63" height="24" rx="4"/><rect x="165" y="149" width="64" height="24" rx="4"/></g>
+    </g>
+  </g>
+  <g class="wire">
+    <path d="M85 124v219m241-112v229m183-309v218"/>
+  </g>
+  <g class="info">
+    <path class="leader" d="M493 126h34l22-22h77M493 242h35l21-21h77M493 355h35l21-21h77"/>
+    <text x="549" y="95">OUTPUT</text><text x="549" y="212">PAGE TREE</text><text x="549" y="325">JSX</text>
+    <use href="#pin" x="493" y="126"/><use href="#pin" x="493" y="242"/><use href="#pin" x="493" y="355"/>
+    <use href="#pin" x="326" y="232"/><use href="#pin" x="326" y="345"/><use href="#pin" x="326" y="458"/>
+  </g>
+</svg>
