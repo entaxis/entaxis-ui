@@ -10,7 +10,7 @@ globalThis.componentReport=function componentReport(a,after,selected,inspect) {
   const measured=rows.filter(x=>x.before.observations).length;
   const better=rows.filter(x=>x.saved>0).length;
   get("count").textContent="Component KPIs · "+measured+" measured · "+(rows.length-measured)+" inactive"+
-    (after ? " · "+better+" improved" : "");
+    (after ? " · "+better+" smaller" : "");
   panel.open=!!after;
   query.value="";
   changed.checked=false;
@@ -31,6 +31,7 @@ globalThis.componentReport=function componentReport(a,after,selected,inspect) {
       const size=v=>v.width+" × "+v.height+" · "+v.footprint+" px";
       if (x.status==="visible" && (!at || (y && x.footprint>y.footprint))) at=x.w;
       block.append(text("p",x.w+" · "+(x.status==="visible" ? size(x)+(y ? " → "+size(y) : "") : x.status)+
+        (x.target ? " · Scroll to reach "+x.target.reach+(y ? " → "+y.target.reach : "")+" px" : "")+
         (x.issues.length ? " · "+x.issues.join(", ") : "")));
     }
     const fields=[...c.fields].join(", ");

@@ -224,7 +224,7 @@ component LivePage() {
             <input id="ui-filter" type="search" placeholder="Page or component" />
             <label>
               <input id="ui-improved" type="checkbox" />
-              {" Improved only"}
+              {" Smaller only"}
             </label>
           </div>
           <div id="ui-list" />

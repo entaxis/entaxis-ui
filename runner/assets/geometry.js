@@ -5,7 +5,7 @@ globalThis.readLayout = function readLayout(doc,fields) {
     height:Math.ceil(doc.body.getBoundingClientRect().height),
     overflow:Math.max(0,root.scrollWidth-root.clientWidth),
     vertical:Math.max(0,root.scrollHeight-root.clientHeight),
-    components:new Map(), scrolling:0, clipped:0, small:0, visible:[], hidden:[], issues:[]
+    components:new Map(), targets:new Map(), scrolling:0, clipped:0, small:0, visible:[], hidden:[], issues:[]
   };
   let index=0;
   for (const el of doc.body.querySelectorAll("*")) {
@@ -48,6 +48,12 @@ globalThis.readLayout = function readLayout(doc,fields) {
       result.issues.push(key+" ("+reason+")");
     }
     if (content) result.visible.push(key);
+    if (action || el.matches("label[for]")) {
+      const target={width:Math.round(box.width),height:Math.round(box.height),
+        reach:Math.max(0,Math.ceil(box.bottom-root.clientHeight))};
+      result.targets.set(key,target);
+      if (component) component.target=target;
+    }
     if (action && !(link && style.display==="inline") && Math.min(box.width,box.height)<44 &&
         !(choice && Array.from(el.labels).some(l=>l.offsetWidth>=44 && l.offsetHeight>=44))) {
       result.small++; issue("small target");

@@ -1,0 +1,123 @@
+
+/* Entaxis UI · measured spacing */
+.bar:where([data-entaxis-page="index\.html"] :is(#top,#bottom)),.foot:where([data-entaxis-page="index\.html"] :is(#top,#bottom)){row-gap:max(8px,calc(1.5rem - 4px))}
+.bar:where([data-entaxis-page="index\.html"] :is(#top)){min-height:max(44px,calc(5.5rem - 4px))}
+.hero:where([data-entaxis-page="index\.html"] :is(#hero)){padding-top:max(8px,calc(clamp(3.2rem, 4.6vw, 5.25rem) - 4px));padding-bottom:max(8px,calc(clamp(3.6rem, 5.7vw, 5.6rem) - 4px))}
+h1:where([data-entaxis-page="index\.html"] :is(#headline)){margin-top:max(8px,calc(1.35rem - 4px))}
+.summary:where([data-entaxis-page="index\.html"] :is(#summary)){margin-top:max(8px,calc(1.65rem - 4px))}
+.actions:where([data-entaxis-page="index\.html"] :is(#actions)){row-gap:max(8px,calc(0.875rem - 4px));margin-top:max(8px,calc(2.15rem - 4px))}
+.workflow:where([data-entaxis-page="index\.html"] :is(#workflow)),.article:where([data-entaxis-page="index\.html"] :is(#workflow)),.manual:where([data-entaxis-page="index\.html"] :is(#workflow)){padding-block-start:max(8px,calc(clamp(2.4rem, 5vw, 5.25rem) - 4px));padding-block-end:max(8px,calc(clamp(2.4rem, 5vw, 5.25rem) - 4px))}
+.steps:where([data-entaxis-page="index\.html"] :is(#steps)){row-gap:max(8px,calc(3rem - 4px));margin-block-start:max(8px,calc(3rem - 4px));margin-block-end:max(8px,calc(1.5rem - 4px))}
+.steps > div:where([data-entaxis-page="index\.html"] :is(#write,#check,#render)){padding-top:max(8px,calc(1.45rem - 4px))}
+.steps h3:where([data-entaxis-page="index\.html"] :is(#write-title,#check-title,#render-title)){margin-block-start:max(8px,calc(1rem - 4px));margin-block-end:max(8px,calc(0.75rem - 4px))}
+.foot:where([data-entaxis-page="index\.html"] :is(#bottom)){padding-block-start:max(8px,calc(2rem - 4px));padding-block-end:max(8px,calc(2rem - 4px));min-height:max(44px,calc(7rem - 4px))}
+@media (max-width: 72rem){.actions:where([data-entaxis-page="index\.html"] :is(#actions)){row-gap:max(8px,calc(0.55rem - 4px))}}
+@media (max-width: 58rem){.hero:where([data-entaxis-page="index\.html"] :is(#hero)){padding-block-start:max(8px,calc(3rem - 4px));padding-block-end:max(8px,calc(2rem - 4px))}}
+@media (max-width: 58rem){#figure:where([data-entaxis-page="index\.html"] :is(#figure)){margin-top:max(8px,calc(1.25rem - 4px))}}
+@media (max-width: 58rem){.steps:where([data-entaxis-page="index\.html"] :is(#steps)){row-gap:max(8px,calc(1.5rem - 4px));margin-block-start:max(8px,calc(2rem - 4px));margin-block-end:max(8px,calc(1rem - 4px))}}
+@media (max-width: 58rem){.bar:where([data-entaxis-page="index\.html"] :is(#top)){min-height:max(44px,calc(4.875rem - 4px))}}
+@media (max-width: 44rem){.bar:where([data-entaxis-page="index\.html"] :is(#top)){row-gap:max(8px,calc(0.65rem - 4px));padding-block-start:max(8px,calc(0.7rem - 2px));padding-block-end:max(8px,calc(0.7rem - 2px))}}
+@media (max-width: 44rem){.hero:where([data-entaxis-page="index\.html"] :is(#hero)){padding-top:max(8px,calc(2.1rem - 4px))}}
+@media (max-width: 44rem){.hero h1:where([data-entaxis-page="index\.html"] :is(#headline)){margin-top:max(8px,calc(1rem - 4px))}}
+@media (max-width: 44rem){.summary:where([data-entaxis-page="index\.html"] :is(#summary)){margin-top:max(8px,calc(1.1rem - 4px))}}
+@media (max-width: 44rem){.actions:where([data-entaxis-page="index\.html"] :is(#actions)){margin-top:max(8px,calc(1.6rem - 4px))}}
+@media (max-width: 44rem){.foot:where([data-entaxis-page="index\.html"] :is(#bottom)){row-gap:max(8px,calc(0.65rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.bar:where([data-entaxis-page="index\.html"] :is(#top)){min-height:max(44px,calc(4rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.hero:where([data-entaxis-page="index\.html"] :is(#hero)){padding-top:max(8px,calc(1.75rem - 4px))}}
+.bar:where([data-entaxis-page="guide\.html"] :is(#top,#bottom)),.foot:where([data-entaxis-page="guide\.html"] :is(#top,#bottom)){row-gap:max(8px,calc(1.5rem - 4px))}
+.bar:where([data-entaxis-page="guide\.html"] :is(#top)){min-height:max(44px,calc(5.5rem - 4px))}
+h1:where([data-entaxis-page="guide\.html"] :is(#first)){margin-top:max(8px,calc(1.35rem - 4px))}
+.summary:where([data-entaxis-page="guide\.html"] :is(#intro)){margin-top:max(8px,calc(1.65rem - 4px))}
+.actions:where([data-entaxis-page="guide\.html"] :is(#continue)){row-gap:max(8px,calc(0.875rem - 4px));margin-top:max(8px,calc(2.15rem - 4px))}
+.inline:where([data-entaxis-page="guide\.html"] :is(#visit-kit)){row-gap:max(8px,calc(0.65rem - 4px))}
+.workflow:where([data-entaxis-page="guide\.html"] :is(#guide)),.article:where([data-entaxis-page="guide\.html"] :is(#guide)),.manual:where([data-entaxis-page="guide\.html"] :is(#guide)){padding-block-start:max(8px,calc(clamp(2.4rem, 5vw, 5.25rem) - 4px));padding-block-end:max(8px,calc(clamp(2.4rem, 5vw, 5.25rem) - 4px))}
+.article h2:where([data-entaxis-page="guide\.html"] :is(#create,#basics,#compose-title,#themes)){margin-top:max(8px,calc(2.4rem - 4px));margin-bottom:max(8px,calc(0.85rem - 4px))}
+.article .summary:where([data-entaxis-page="guide\.html"] :is(#intro)),.manual .summary:where([data-entaxis-page="guide\.html"] :is(#intro)){margin-top:max(8px,calc(1.2rem - 4px))}
+.article .code-panel:where([data-entaxis-page="guide\.html"] :is(#build,#example,#compose-example,#change,#verify)){margin-block-start:max(8px,calc(1.55rem - 4px));margin-block-end:max(8px,calc(1.55rem - 4px))}
+.article .inline:where([data-entaxis-page="guide\.html"] :is(#visit-kit)){margin-top:max(8px,calc(0.8rem - 4px))}
+.article p + p:where([data-entaxis-page="guide\.html"] :is(#conventions)){margin-top:max(8px,calc(1rem - 4px))}
+.foot:where([data-entaxis-page="guide\.html"] :is(#bottom)){padding-block-start:max(8px,calc(2rem - 4px));padding-block-end:max(8px,calc(2rem - 4px));min-height:max(44px,calc(7rem - 4px))}
+@media (max-width: 72rem){.actions:where([data-entaxis-page="guide\.html"] :is(#continue)){row-gap:max(8px,calc(0.55rem - 4px))}}
+@media (max-width: 58rem){.bar:where([data-entaxis-page="guide\.html"] :is(#top)){min-height:max(44px,calc(4.875rem - 4px))}}
+@media (max-width: 44rem){.bar:where([data-entaxis-page="guide\.html"] :is(#top)){row-gap:max(8px,calc(0.65rem - 4px));padding-block-start:max(8px,calc(0.7rem - 2px));padding-block-end:max(8px,calc(0.7rem - 2px))}}
+@media (max-width: 44rem){.summary:where([data-entaxis-page="guide\.html"] :is(#intro)){margin-top:max(8px,calc(1.1rem - 4px))}}
+@media (max-width: 44rem){.actions:where([data-entaxis-page="guide\.html"] :is(#continue)){margin-top:max(8px,calc(1.6rem - 4px))}}
+@media (max-width: 44rem){.foot:where([data-entaxis-page="guide\.html"] :is(#bottom)){row-gap:max(8px,calc(0.65rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.bar:where([data-entaxis-page="guide\.html"] :is(#top)){min-height:max(44px,calc(4rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.article:where([data-entaxis-page="guide\.html"] :is(#guide)),.manual:where([data-entaxis-page="guide\.html"] :is(#guide)),.catalogue:where([data-entaxis-page="guide\.html"] :is(#guide)),#playground:where([data-entaxis-page="guide\.html"] :is(#guide)){padding-block-start:max(8px,calc(1.4rem - 4px));padding-block-end:max(8px,calc(2rem - 4px))}}
+.bar:where([data-entaxis-page="reference\.html"] :is(#top,#bottom)),.foot:where([data-entaxis-page="reference\.html"] :is(#top,#bottom)){row-gap:max(8px,calc(1.5rem - 4px))}
+.bar:where([data-entaxis-page="reference\.html"] :is(#top)){min-height:max(44px,calc(5.5rem - 4px))}
+h1:where([data-entaxis-page="reference\.html"] :is(#reference-title)){margin-top:max(8px,calc(1.35rem - 4px))}
+.summary:where([data-entaxis-page="reference\.html"] :is(#reference-intro)){margin-top:max(8px,calc(1.65rem - 4px))}
+.inline:where([data-entaxis-page="reference\.html"] :is(#components-link,#form-components,#fit-demo,#source)){row-gap:max(8px,calc(0.65rem - 4px))}
+.workflow:where([data-entaxis-page="reference\.html"] :is(#reference)),.article:where([data-entaxis-page="reference\.html"] :is(#reference)),.manual:where([data-entaxis-page="reference\.html"] :is(#reference)){padding-block-start:max(8px,calc(clamp(2.4rem, 5vw, 5.25rem) - 4px));padding-block-end:max(8px,calc(clamp(2.4rem, 5vw, 5.25rem) - 4px))}
+.article h2:where([data-entaxis-page="reference\.html"] :is(#components,#tools,#data,#forms,#explore,#scenario-tool,#fit,#advanced)){margin-top:max(8px,calc(2.4rem - 4px));margin-bottom:max(8px,calc(0.85rem - 4px))}
+.article h3:where([data-entaxis-page="reference\.html"] :is(#structure,#theme-options)){margin-top:max(8px,calc(1.7rem - 4px));margin-bottom:max(8px,calc(0.7rem - 4px))}
+.article .summary:where([data-entaxis-page="reference\.html"] :is(#reference-intro)),.manual .summary:where([data-entaxis-page="reference\.html"] :is(#reference-intro)){margin-top:max(8px,calc(1.2rem - 4px))}
+.article .code-panel:where([data-entaxis-page="reference\.html"] :is(#inspect,#save,#test-ui,#derive,#grid)){margin-block-start:max(8px,calc(1.55rem - 4px));margin-block-end:max(8px,calc(1.55rem - 4px))}
+.article .inline:where([data-entaxis-page="reference\.html"] :is(#components-link,#form-components,#fit-demo,#source)){margin-top:max(8px,calc(0.8rem - 4px))}
+.article p + p:where([data-entaxis-page="reference\.html"] :is(#kit-text,#outputs,#tests,#loops,#visibility,#secure,#storage,#runner-guide,#runner-tuning,#runner-files,#paths,#publication)){margin-top:max(8px,calc(1rem - 4px))}
+#ref-layout:where([data-entaxis-page="reference\.html"] :is(#ref-layout)){row-gap:max(8px,calc(clamp(2rem, 4vw, 5rem) - 4px));margin-top:max(8px,calc(clamp(1.8rem, 4vw, 3.25rem) - 4px))}
+#topics > h2:not(:first-child):where([data-entaxis-page="reference\.html"] :is(#tools,#data,#forms,#explore,#scenario-tool,#fit,#advanced)){padding-top:max(8px,calc(2rem - 4px))}
+.foot:where([data-entaxis-page="reference\.html"] :is(#bottom)){padding-block-start:max(8px,calc(2rem - 4px));padding-block-end:max(8px,calc(2rem - 4px));min-height:max(44px,calc(7rem - 4px))}
+@media (max-width: 58rem){.bar:where([data-entaxis-page="reference\.html"] :is(#top)){min-height:max(44px,calc(4.875rem - 4px))}}
+@media (max-width: 44rem){.bar:where([data-entaxis-page="reference\.html"] :is(#top)){row-gap:max(8px,calc(0.65rem - 4px));padding-block-start:max(8px,calc(0.7rem - 2px));padding-block-end:max(8px,calc(0.7rem - 2px))}}
+@media (max-width: 44rem){.summary:where([data-entaxis-page="reference\.html"] :is(#reference-intro)){margin-top:max(8px,calc(1.1rem - 4px))}}
+@media (max-width: 44rem){.foot:where([data-entaxis-page="reference\.html"] :is(#bottom)){row-gap:max(8px,calc(0.65rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.bar:where([data-entaxis-page="reference\.html"] :is(#top)){min-height:max(44px,calc(4rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.article:where([data-entaxis-page="reference\.html"] :is(#reference)),.manual:where([data-entaxis-page="reference\.html"] :is(#reference)),.catalogue:where([data-entaxis-page="reference\.html"] :is(#reference)),#playground:where([data-entaxis-page="reference\.html"] :is(#reference)){padding-block-start:max(8px,calc(1.4rem - 4px));padding-block-end:max(8px,calc(2rem - 4px))}}
+.bar:where([data-entaxis-page="playground\.html"] :is(#top,#bottom)),.foot:where([data-entaxis-page="playground\.html"] :is(#top,#bottom)){row-gap:max(8px,calc(1.5rem - 4px))}
+.bar:where([data-entaxis-page="playground\.html"] :is(#top)){min-height:max(44px,calc(5.5rem - 4px))}
+#playground:where([data-entaxis-page="playground\.html"] :is(#playground)){padding-block-start:max(8px,calc(clamp(1.5rem, 3vw, 2.5rem) - 4px));padding-block-end:max(8px,calc(clamp(2rem, 5vw, 5rem) - 4px))}
+#try-intro:where([data-entaxis-page="playground\.html"] :is(#try-intro)){margin-block-start:max(8px,calc(0.65rem - 4px));margin-block-end:max(8px,calc(1.6rem - 4px))}
+.foot:where([data-entaxis-page="playground\.html"] :is(#bottom)){padding-block-start:max(8px,calc(2rem - 4px));padding-block-end:max(8px,calc(2rem - 4px));min-height:max(44px,calc(7rem - 4px))}
+@media (max-width: 58rem){.bar:where([data-entaxis-page="playground\.html"] :is(#top)){min-height:max(44px,calc(4.875rem - 4px))}}
+@media (max-width: 44rem){.bar:where([data-entaxis-page="playground\.html"] :is(#top)){row-gap:max(8px,calc(0.65rem - 4px));padding-block-start:max(8px,calc(0.7rem - 2px));padding-block-end:max(8px,calc(0.7rem - 2px))}}
+@media (max-width: 44rem){.foot:where([data-entaxis-page="playground\.html"] :is(#bottom)){row-gap:max(8px,calc(0.65rem - 4px))}}
+@media (max-width: 44rem){#try-intro:where([data-entaxis-page="playground\.html"] :is(#try-intro)){margin-bottom:max(8px,calc(1.1rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.bar:where([data-entaxis-page="playground\.html"] :is(#top)){min-height:max(44px,calc(4rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.article:where([data-entaxis-page="playground\.html"] :is(#playground)),.manual:where([data-entaxis-page="playground\.html"] :is(#playground)),.catalogue:where([data-entaxis-page="playground\.html"] :is(#playground)),#playground:where([data-entaxis-page="playground\.html"] :is(#playground)){padding-block-start:max(8px,calc(1.4rem - 4px));padding-block-end:max(8px,calc(2rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){#try-intro:where([data-entaxis-page="playground\.html"] :is(#try-intro)){margin-block-end:max(8px,calc(0.8rem - 4px))}}
+.bar:where([data-entaxis-page="climb\.html"] :is(#top,#bottom)),.foot:where([data-entaxis-page="climb\.html"] :is(#top,#bottom)){row-gap:max(8px,calc(1.5rem - 4px))}
+.bar:where([data-entaxis-page="climb\.html"] :is(#top)){min-height:max(44px,calc(5.5rem - 4px))}
+.foot:where([data-entaxis-page="climb\.html"] :is(#bottom)){padding-block-start:max(8px,calc(2rem - 4px));padding-block-end:max(8px,calc(2rem - 4px));min-height:max(44px,calc(7rem - 4px))}
+@media (max-width: 58rem){.bar:where([data-entaxis-page="climb\.html"] :is(#top)){min-height:max(44px,calc(4.875rem - 4px))}}
+@media (max-width: 44rem){.bar:where([data-entaxis-page="climb\.html"] :is(#top)){row-gap:max(8px,calc(0.65rem - 4px));padding-block-start:max(8px,calc(0.7rem - 2px));padding-block-end:max(8px,calc(0.7rem - 2px))}}
+@media (max-width: 44rem){.foot:where([data-entaxis-page="climb\.html"] :is(#bottom)){row-gap:max(8px,calc(0.65rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.bar:where([data-entaxis-page="climb\.html"] :is(#top)){min-height:max(44px,calc(4rem - 4px))}}
+#climb:where([data-entaxis-page="climb\.html"] :is(#climb)){padding-block-start:max(8px,calc(clamp(1.35rem, 3vw, 2.4rem) - 4px));padding-block-end:max(8px,calc(4rem - 4px))}
+@media (min-width: 60.01rem) and (max-height: 62rem){#climb:where([data-entaxis-page="climb\.html"] :is(#climb)){padding-top:max(8px,calc(1.3rem - 4px))}}
+.bar:where([data-entaxis-page="components\.html"] :is(#top,#bottom)),.foot:where([data-entaxis-page="components\.html"] :is(#top,#bottom)){row-gap:max(8px,calc(1.5rem - 4px))}
+.bar:where([data-entaxis-page="components\.html"] :is(#top)){min-height:max(44px,calc(5.5rem - 4px))}
+h1:where([data-entaxis-page="components\.html"] :is(#library-title)){margin-top:max(8px,calc(1.35rem - 4px))}
+.summary:where([data-entaxis-page="components\.html"] :is(#library-intro)){margin-top:max(8px,calc(1.65rem - 4px))}
+.inline:where([data-entaxis-page="components\.html"] :is(#compose)){row-gap:max(8px,calc(0.65rem - 4px))}
+.foot:where([data-entaxis-page="components\.html"] :is(#bottom)){padding-block-start:max(8px,calc(2rem - 4px));padding-block-end:max(8px,calc(2rem - 4px));min-height:max(44px,calc(7rem - 4px))}
+@media (max-width: 58rem){.bar:where([data-entaxis-page="components\.html"] :is(#top)){min-height:max(44px,calc(4.875rem - 4px))}}
+@media (max-width: 44rem){.bar:where([data-entaxis-page="components\.html"] :is(#top)){row-gap:max(8px,calc(0.65rem - 4px));padding-block-start:max(8px,calc(0.7rem - 2px));padding-block-end:max(8px,calc(0.7rem - 2px))}}
+@media (max-width: 44rem){.summary:where([data-entaxis-page="components\.html"] :is(#library-intro)){margin-top:max(8px,calc(1.1rem - 4px))}}
+@media (max-width: 44rem){.foot:where([data-entaxis-page="components\.html"] :is(#bottom)){row-gap:max(8px,calc(0.65rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.bar:where([data-entaxis-page="components\.html"] :is(#top)){min-height:max(44px,calc(4rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.article:where([data-entaxis-page="components\.html"] :is(#library)),.manual:where([data-entaxis-page="components\.html"] :is(#library)),.catalogue:where([data-entaxis-page="components\.html"] :is(#library)),#playground:where([data-entaxis-page="components\.html"] :is(#library)){padding-block-start:max(8px,calc(1.4rem - 4px));padding-block-end:max(8px,calc(2rem - 4px))}}
+.catalogue:where([data-entaxis-page="components\.html"] :is(#library)){padding-block-start:max(8px,calc(clamp(2.5rem, 5vw, 5.25rem) - 4px));padding-block-end:max(8px,calc(clamp(2.5rem, 5vw, 5.25rem) - 4px))}
+.catalogue h1:where([data-entaxis-page="components\.html"] :is(#library-title)){margin-block-start:max(8px,calc(1.25rem - 4px));margin-block-end:max(8px,calc(1.25rem - 4px))}
+.catalogue > .summary:where([data-entaxis-page="components\.html"] :is(#library-intro)){margin-top:max(8px,calc(0.75rem - 4px))}
+.kit-entry:where([data-entaxis-page="components\.html"] :is(#demo-Tabs,#demo-Form,#demo-Access,#demo-TextField,#demo-Checkbox,#demo-SubmitButton,#demo-ActionButton,#demo-AccessNotice,#demo-Card,#demo-Stack,#demo-Inline,#demo-Tiles,#demo-LinkButton,#demo-Badge,#demo-InfoCard,#demo-TextLink,#demo-Heading,#demo-Subheading,#demo-Paragraph,#demo-Code)){padding-top:max(8px,calc(2.2rem - 4px));padding-bottom:max(8px,calc(2.7rem - 4px))}
+.catalogue > .inline:where([data-entaxis-page="components\.html"] :is(#compose)){margin-top:max(8px,calc(2.5rem - 4px))}
+@media (max-width: 58rem){.kit-entry:where([data-entaxis-page="components\.html"] :is(#demo-Tabs,#demo-Form,#demo-Access,#demo-TextField,#demo-Checkbox,#demo-SubmitButton,#demo-ActionButton,#demo-AccessNotice,#demo-Card,#demo-Stack,#demo-Inline,#demo-Tiles,#demo-LinkButton,#demo-Badge,#demo-InfoCard,#demo-TextLink,#demo-Heading,#demo-Subheading,#demo-Paragraph,#demo-Code)){padding-block-start:max(8px,calc(1.5rem - 4px));padding-block-end:max(8px,calc(1.5rem - 4px))}}
+.bar:where([data-entaxis-page="source\.html"] :is(#top,#bottom)),.foot:where([data-entaxis-page="source\.html"] :is(#top,#bottom)){row-gap:max(8px,calc(1.5rem - 4px))}
+.bar:where([data-entaxis-page="source\.html"] :is(#top)){min-height:max(44px,calc(5.5rem - 4px))}
+h1:where([data-entaxis-page="source\.html"] :is(#source-title)){margin-top:max(8px,calc(1.35rem - 4px))}
+.summary:where([data-entaxis-page="source\.html"] :is(#source-note)){margin-top:max(8px,calc(1.65rem - 4px))}
+.inline:where([data-entaxis-page="source\.html"] :is(#back)){row-gap:max(8px,calc(0.65rem - 4px))}
+.workflow:where([data-entaxis-page="source\.html"] :is(#listing)),.article:where([data-entaxis-page="source\.html"] :is(#listing)),.manual:where([data-entaxis-page="source\.html"] :is(#listing)){padding-block-start:max(8px,calc(clamp(2.4rem, 5vw, 5.25rem) - 4px));padding-block-end:max(8px,calc(clamp(2.4rem, 5vw, 5.25rem) - 4px))}
+.article .summary:where([data-entaxis-page="source\.html"] :is(#source-note)),.manual .summary:where([data-entaxis-page="source\.html"] :is(#source-note)){margin-top:max(8px,calc(1.2rem - 4px))}
+.article .code-panel:where([data-entaxis-page="source\.html"] :is(#code)){margin-block-start:max(8px,calc(1.55rem - 4px));margin-block-end:max(8px,calc(1.55rem - 4px))}
+.article .inline:where([data-entaxis-page="source\.html"] :is(#back)){margin-top:max(8px,calc(0.8rem - 4px))}
+.foot:where([data-entaxis-page="source\.html"] :is(#bottom)){padding-block-start:max(8px,calc(2rem - 4px));padding-block-end:max(8px,calc(2rem - 4px));min-height:max(44px,calc(7rem - 4px))}
+@media (max-width: 58rem){.bar:where([data-entaxis-page="source\.html"] :is(#top)){min-height:max(44px,calc(4.875rem - 4px))}}
+@media (max-width: 44rem){.bar:where([data-entaxis-page="source\.html"] :is(#top)){row-gap:max(8px,calc(0.65rem - 4px));padding-block-start:max(8px,calc(0.7rem - 2px));padding-block-end:max(8px,calc(0.7rem - 2px))}}
+@media (max-width: 44rem){.summary:where([data-entaxis-page="source\.html"] :is(#source-note)){margin-top:max(8px,calc(1.1rem - 4px))}}
+@media (max-width: 44rem){.foot:where([data-entaxis-page="source\.html"] :is(#bottom)){row-gap:max(8px,calc(0.65rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.bar:where([data-entaxis-page="source\.html"] :is(#top)){min-height:max(44px,calc(4rem - 4px))}}
+@media (max-height: 32rem) and (orientation: landscape){.article:where([data-entaxis-page="source\.html"] :is(#listing)),.manual:where([data-entaxis-page="source\.html"] :is(#listing)),.catalogue:where([data-entaxis-page="source\.html"] :is(#listing)),#playground:where([data-entaxis-page="source\.html"] :is(#listing)){padding-block-start:max(8px,calc(1.4rem - 4px));padding-block-end:max(8px,calc(2rem - 4px))}}

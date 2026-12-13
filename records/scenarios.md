@@ -76,7 +76,12 @@ that a change in a parent can influence a child's trial.
 
 The browser measures the combined proposal again. A new overflow, clipped
 element, scroll region, small control, lost element or increase in height
-at any width disqualifies it. A proposal must improve at least one component.
+at any width disqualifies it. Automatic spacing changes must preserve each
+measured control's width and height, rounded to CSS pixels. A control's reach
+is the scroll distance needed to bring its bottom edge into view from the top.
+No control may require more scrolling. A proposal must reduce the footprint
+of at least one component. The [website comparison](website-study.md) checks
+the result on live pages in light and dark modes.
 The report shows the measured combined result. **Accept** writes the reviewed
 stylesheet to `entaxis.ui.css`. The web build and render commands link it on
 every page. Native layouts keep their original parameters.
@@ -110,7 +115,8 @@ captures taller or wider than 16,000 px to fit the canvas.
 **Screenshot** selects the page or an ID visible in both versions. **Width**
 switches both images together. Each image links to its PNG. These captures
 exclude live user input, script-driven state and external resources.
-The optimizer ranks by the declared measure. A smaller allocation alone cannot
+The named optimizer ranks by the declared measure. Its authored ranges can
+change control sizes within the form's declared limits and the target checks. A smaller allocation alone cannot
 establish that a person will finish the task sooner.
 
 Only **Accept** submits an edit. The Entaxis store compares the digest of the

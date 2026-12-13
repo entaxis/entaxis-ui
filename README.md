@@ -115,7 +115,9 @@ random walks. The runner shows the selected scenario’s own measures.
 page at three widths and tries spacing changes for all components
 in the same passes. **Component KPIs** shows each page-local ID, its
 vertical footprint and the change at each width. Filter the results or open
-a comparison without running another search.
+a comparison without running another search. The website ships its accepted
+layout. See the [paired website results](records/website-study.md) for what
+changed and how to repeat the comparison.
 
 **Preview change** keeps the files untouched. **Accept** saves the combined
 proposal in `entaxis.ui.css`, which build and render include automatically.

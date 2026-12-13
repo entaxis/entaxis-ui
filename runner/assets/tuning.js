@@ -81,6 +81,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
   let audit, scanError;
   const route=()=>document.getElementById("live-page").value;
   const failures=x=>x.overflow+x.clipped+x.small+x.missing+x.growth+x.outside;
+  const regressions=x=>failures(x)+x.smaller+x.farther;
   let capture;
   async function pictures(change,target=source.target,width) {
     const name=route(), id=capture={};
@@ -140,11 +141,12 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         a.tunable.forEach((k,j)=>{
           const s=trial.scores.get(k);
           groups[j].samples.push(s);
-          if (s.edits && !failures(s) && s.height<a.baseline.scores.get(k).height) improved++;
+          if (s.edits && !regressions(s) && s.height<a.baseline.scores.get(k).height) improved++;
         });
         const li=document.createElement("li");
         li.textContent=(i ? "Spacing −"+opt.gap+" px · Padding −"+opt.padding+" px" : "Current")+
-          " → "+trial.page.height+" px · "+improved+" smaller · "+failures(trial.page)+" regression checks failed";
+          " → "+trial.page.height+" px · "+improved+" smaller · "+
+          trial.page.smaller+" reduced targets · "+trial.page.farther+" farther away · "+failures(trial.page)+" other violations";
         get("ranking").append(li);
       }
       status("searching","Choosing a variant for each component in Entaxis…");
@@ -152,19 +154,20 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       if(worker!==job) return;
       const selected=new Map();
       winners.forEach((n,j)=>{if(n) selected.set(a.tunable[j],choices[n]);});
-      if(!selected.size) return status("unchanged","No component improved within the tested bounds.");
+      if(!selected.size) return status("unchanged","No further reduction passed the component checks.");
       status("searching","Checking the combined changes across all pages…");
       const rules=a.changes(selected), combined=a.assess(a.read(rules),selected);
       const improved=[...combined.scores].filter(([k,s])=>s.height<a.baseline.scores.get(k).height).length;
       const pages=[a.baseline.page,combined.page];
       const {passed}=await simulate({params:{pages,improved}});
       if(worker!==job) return;
-      if (!passed) return status("unchanged","Combined changes rejected · "+failures(combined.page)+" regressions. Nothing saved.");
+      if (!passed) return status("unchanged","Combined changes rejected · "+regressions(combined.page)+" regressions. Nothing saved.");
       const css=(source.css||"")+"\n/* Entaxis UI · measured spacing */\n"+rules+"\n";
       const change=review={file:"entaxis.ui.css",text:css,original:source.css,css:true,pages:withStyles(source.pages,css)};
-      get("result").textContent=improved+" components improved · "+selected.size+" adjusted directly\n"+
+      get("result").textContent=improved+" smaller components · "+selected.size+" adjusted directly\n"+
         "Total page height  "+pages[0].height+" → "+pages[1].height+" px · "+Math.round(performance.now()-start)+" ms search\n"+
-        "Accept saves all changes to entaxis.ui.css.";
+        "Scroll  "+pages[0].scroll+" → "+pages[1].scroll+" px · Offscreen controls  "+pages[0].offscreen+" → "+pages[1].offscreen+"\n"+
+        "No smaller targets or extra scrolling to reach a control. Accept saves entaxis.ui.css.";
       const details=document.createElement("details"), summary=document.createElement("summary"), code=document.createElement("pre");
       summary.textContent="Proposed stylesheet";code.textContent=css;
       details.append(summary,code);get("result").append(details);

@@ -121,7 +121,8 @@ globalThis.auditApp=async function auditApp(pages) {
       const sum=k=>original.reduce((n,x)=>n+x[k],0);
       document.getElementById("ui-summary").textContent=names.length+" pages · "+original.length+" viewport checks · "+
         components.size+" components · "+tunable.length+" tunable · "+sum("overflow")+" px horizontal overflow · "+sum("clipped")+" clipped · "+
-        original.reduce((n,x)=>n+x.hidden.length,0)+" hidden";
+        original.reduce((n,x)=>n+x.hidden.length,0)+" hidden"+
+        (typeof pages["entaxis.ui.css"]==="string" ? " · entaxis.ui.css active" : "");
       const report=document.getElementById("ui-pages");
       report.replaceChildren();
       for (const {name,load} of views) {
@@ -135,7 +136,7 @@ globalThis.auditApp=async function auditApp(pages) {
       }
     }
     const tunable=[...components].filter(([,c])=>c.fields.size && c.views.some(x=>x.status==="visible")).map(([k])=>k);
-    const empty=()=>({observations:0,height:0,overflow:0,clipped:0,small:0,missing:0,growth:0,edits:0,outside:0});
+    const empty=()=>({observations:0,height:0,overflow:0,clipped:0,small:0,missing:0,growth:0,edits:0,outside:0,smaller:0,farther:0,offscreen:0,scroll:0});
     function assess(observed,choices) {
       const page=empty(), scores=new Map();
       for (const k of components.keys()) scores.set(k,empty());
@@ -144,6 +145,21 @@ globalThis.auditApp=async function auditApp(pages) {
         if (!base || base.name!==x.name || base.w!==x.w) throw Error("Page coverage changed.");
         page.observations++;
         page.height+=x.height;
+        page.scroll+=x.vertical;
+        for (const [id,control] of x.targets) {
+          if (control.reach) page.offscreen++;
+          const old=base.targets.get(id);
+          if (!old) continue;
+          const score=id.startsWith("#") && scores.get(key(x.name,id.slice(1)));
+          if (control.width<old.width || control.height<old.height) {
+            page.smaller++;
+            if (score) score.smaller++;
+          }
+          if (control.reach>old.reach) {
+            page.farther++;
+            if (score) score.farther++;
+          }
+        }
         for(const issue of x.issues) if (!base.issues.includes(issue)) {
           if (issue.endsWith("(small target)")) page.small++;
           else page.clipped++;
@@ -166,6 +182,10 @@ globalThis.auditApp=async function auditApp(pages) {
             if (delta>.02) score.edits++;
           }
           score.height+=now.footprint;
+          if (now.target) {
+            score.scroll+=now.target.reach;
+            if (now.target.reach) score.offscreen++;
+          }
           if (now.footprint>before.footprint) { score.growth++; page.growth++; }
           for (const issue of now.issues) if (!before.issues.includes(issue)) {
             if (issue==="small target") score.small++;

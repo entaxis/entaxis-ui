@@ -22,6 +22,10 @@ struct Sample {
     growth: Int,
     edits: Int,
     outside: Int,
+    smaller: Int,
+    farther: Int,
+    offscreen: Int,
+    scroll: Int,
 }
 
 /// One component's baseline followed by the trials in choice order.
@@ -36,6 +40,13 @@ fn safe(s: Sample, count: Int) -> Bool {
         && s.missing == 0
         && s.growth == 0
         && s.outside == 0
+        && s.smaller == 0
+        && s.farther == 0
+}
+
+/// A candidate must preserve control sizes and never make an action harder to reach.
+fn preserves(a: Sample, b: Sample) -> Bool {
+    safe(b, a.observations) && b.scroll <= a.scroll && b.offscreen <= a.offscreen
 }
 
 /// A tie keeps the earlier choice. Missing observations keep the baseline.
@@ -46,7 +57,7 @@ fn pick(xs: List<Sample>, size: Int) -> Int {
         fold(
             range(size),
             0,
-            |prior, i| if xs[i].edits > 0 && safe(xs[i], xs[0].observations)
+            |prior, i| if xs[i].edits > 0 && preserves(xs[0], xs[i])
                 && xs[i].height < xs[prior].height {
                 i
             } else {
@@ -80,7 +91,7 @@ system Search {
     }
 
     let xs = params.pages;
-    let valid = len(let.xs) == 2 && params.improved > 0 && safe(let.xs[1], let.xs[0].observations)
+    let valid = len(let.xs) == 2 && params.improved > 0 && preserves(let.xs[0], let.xs[1])
         && let.xs[1].height <= let.xs[0].height;
 
     invariant !state.passed || let.valid;
@@ -91,6 +102,14 @@ system Search {
     measure tuned = len(filter(state.winners, |i| i > 0));
 
     measure saved = if state.passed { let.xs[0].height - let.xs[1].height } else { 0 };
+
+    measure scroll_saved = if state.passed { let.xs[0].scroll - let.xs[1].scroll } else { 0 };
+
+    measure newly_in_view = if state.passed {
+            let.xs[0].offscreen - let.xs[1].offscreen
+        } else {
+            0
+        };
 
     measure improved = if state.passed { params.improved } else { 0 };
 
@@ -106,7 +125,7 @@ system Search {
         step compare();
         expect {
             len(state.winners) == measures.components;
-            measures.saved >= 0;
+            measures.saved >= 0 && measures.scroll_saved >= 0 && measures.newly_in_view >= 0;
         }
     }
 
@@ -124,6 +143,10 @@ system Search {
                         growth: 0,
                         edits: 1,
                         outside: 0,
+                        smaller: 0,
+                        farther: 0,
+                        offscreen: 1,
+                        scroll: 80,
                     },
                     {
                         observations: 3,
@@ -135,6 +158,10 @@ system Search {
                         growth: 0,
                         edits: 1,
                         outside: 0,
+                        smaller: 0,
+                        farther: 0,
+                        offscreen: 1,
+                        scroll: 80,
                     },
                 ],
                 improved: 2,
@@ -151,6 +178,10 @@ system Search {
                     {observations: 2},
                     {edits: 0},
                     {outside: 1},
+                    {smaller: 1},
+                    {farther: 1},
+                    {offscreen: 2},
+                    {scroll: 81},
                     {growth: 1},
                     {overflow: 1},
                     {clipped: 1},
@@ -176,6 +207,10 @@ system Search {
                         growth: 0,
                         edits: 1,
                         outside: 0,
+                        smaller: 0,
+                        farther: 0,
+                        offscreen: 1,
+                        scroll: 80,
                     },
                     {
                         observations: 3,
@@ -187,6 +222,10 @@ system Search {
                         growth: 0,
                         edits: 1,
                         outside: 0,
+                        smaller: 0,
+                        farther: 0,
+                        offscreen: 1,
+                        scroll: 80,
                     },
                 ],
                 improved: 2,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { compareLayouts } from "./campaign.mjs";
 import { createRequire } from "node:module";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -480,6 +481,8 @@ try {
       if (theme === "dark") await audit.screenshot({path:out+"/"+file+"-dark.png",fullPage:true});
     }
   }
+  checks.layoutPairs=await compareLayouts(browser,html,url);
+  console.log(checks.layoutPairs.length+" paired layouts · "+checks.layoutPairs.filter(x=>x.heldOut).length+" held out");
   await writeFile(out + "/browser.json", JSON.stringify(checks, null, 2));
   assert.deepEqual(checks.errors, []);
   console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, 21 kit components, " + checks.climbs.length + " completed climbs, touch, keyboard and 14 accessibility scans passed");

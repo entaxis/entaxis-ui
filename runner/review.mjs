@@ -331,7 +331,7 @@ async function reviewEvolution(page, cwd) {
   assert.equal(await page.locator("#ui-tuning").getAttribute("data-state"),"proposed",status);
   assert.match(status,/21 views each/);
   const stats=await page.locator("#ui-count").innerText();
-  assert.match(stats,/\d+ measured .* [1-9]\d* improved/);
+  assert.match(stats,/\d+ measured .* [1-9]\d* smaller/);
   await page.selectOption("#ui-width","768");
   const home = await screenshots(page);
   assert(home.every(([,w])=>w===768));
@@ -391,8 +391,8 @@ async function reviewEvolution(page, cwd) {
   await assert.rejects(readFile(sheet),{code:"ENOENT"});
   // A shared ID can have different winners. The final check rejects a missing control.
   const independent=await page.evaluate(async()=>{
-    const sheet=height=>'<style>button{min-height:'+height+'px;width:60px}</style>'+
-      '<button id="shared">Open</button><button id="held" hidden>Later</button>';
+    const sheet=height=>'<style>div,button{min-height:'+height+'px;width:60px}</style>'+
+      '<div id="shared">Title</div><button id="control">Open</button><button id="held" hidden>Later</button>';
     const a=await auditApp({"a.html":sheet(46),"b.html":sheet(60)});
     const job=entaxisWorker(evolutionWorker);
     const simulate=payload=>new Promise((resolve,reject)=>{
@@ -410,13 +410,13 @@ async function reviewEvolution(page, cwd) {
       const {winners}=await simulate({params:{components}});
       const mixed=a.changes(new Map(a.tunable.map((k,i)=>[k,choices[winners[i]]])));
       const final=a.assess(a.read(mixed));
-      const reject=a.assess(a.read('#shared{display:none}'));
+      const reject=a.assess(a.read('#control{display:none}'));
       const pages=[a.baseline.page,reject.page];
       const {passed}=await simulate({params:{pages,improved:1}});
       return {winners,heights:final.observed.map(x=>x.components.get("shared").height),passed};
     } finally {a.close();job.terminate();}
   });
-  assert.deepEqual(independent,{winners:[1,4],heights:[44,44,44,56,56,56],passed:false});
+  assert.deepEqual(independent,{winners:[1,0,4,0],heights:[44,44,44,56,56,56],passed:false});
   checks.evolution = {pages,status,stats,home,guide,id,name,component,independent};
   console.log("Website search, page screenshots, stylesheet publication and undo passed");
 }
@@ -430,7 +430,9 @@ try {
     await reviewDevelopment(browser, app, reviewReload);
     for (const [source,review] of [["examples/form",reviewSearch],["website",reviewEvolution]]) {
       const copy = await mkdtemp(resolve(app,"../tuning-"));
-      await cp(source,copy,{recursive:true});
+      // Train on the original project. TestSite independently checks the
+      // published stylesheet with scripts on at the held-out viewports.
+      await cp(source,copy,{recursive:true,filter:f=>!f.endsWith("/entaxis.ui.css")});
       await reviewDevelopment(browser, copy, review);
     }
   }
