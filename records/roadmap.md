@@ -65,7 +65,10 @@ before requiring an application to supply a new adapter.
    write-only values, owner-specific transformations, eventual consistency
    and restart durability separately. Preserve the draft on ambiguous saves.
 3. **Cover more journeys.** Derive from owner operations and the same component
-   policies used to render. [Required fields](interactions.md#required-fields)
+   policies used to render. [Served catalog apps](interactions.md#served-catalog-apps)
+   can sequence explicitly selected buttons, text and choices, with projected
+   owner assertions. Row and context selection still need bound fixtures.
+   [Required fields](interactions.md#required-fields)
    cover blank forms and isolated omissions through direct, row, tab and
    nested dialog actions. [Disposable record editors](interactions.md#disposable-record-editors)
    derive fresh identities, conflicts, exact patches and separate form
