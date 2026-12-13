@@ -41,10 +41,11 @@ Use ENTAXIS_HOME to select an unpacked Entaxis 0.6.2 release.
 `
 
 type project struct {
-	System   string
-	Scenario string
-	Flow     string
-	Journey  string
+	System     string
+	Scenario   string
+	Flow       string
+	Journey    string
+	Playground bool
 }
 
 type parameters []string
@@ -177,7 +178,7 @@ func run(args []string) error {
 	if source != "" {
 		world = append(world, "-w", source)
 	}
-	for _, name := range []string{"std/html.spec", "pillars/information.spec", "pillars/logic.spec"} {
+	for _, name := range catalogFiles {
 		world = append(world, "-w", filepath.Join(root, "systems/specs", name))
 	}
 	world = append(world, "--closure", pkg)
@@ -238,6 +239,11 @@ func run(args []string) error {
 			return err
 		}
 		if action == "build" {
+			if p.Playground {
+				if err := playgroundFiles(root, dir, files); err != nil {
+					return err
+				}
+			}
 			return publish(*out, dir, files)
 		}
 		value, ok := files[*page]

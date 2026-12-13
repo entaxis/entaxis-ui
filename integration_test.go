@@ -68,6 +68,27 @@ func TestAuthoring(t *testing.T) {
 	systems(t, "-w", "spec", "--closure", "entaxis-ui-fitting", "test", "--system", "entaxis-ui-fitting/Fit")
 }
 
+func TestPlaygroundRuntime(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "runtime"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "runtime", "entaxis_systems.wasm.gz"), []byte("damaged"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	out := make(map[string]json.RawMessage)
+	if err := playgroundFiles(testRelease(t), dir, out); err == nil || len(out) > 0 {
+		t.Fatal("accepted a damaged runtime")
+	}
+	if err := playgroundFiles(testRelease(t), "website", out); err != nil {
+		t.Fatal(err)
+	}
+	runtime := out["playground-runtime.js"]
+	if !bytes.Contains(runtime, []byte("entaxis-ui-starter.spec")) || bytes.Contains(runtime, []byte("entaxis-ui-fitting")) {
+		t.Fatal("unexpected browser compiler inputs")
+	}
+}
+
 func TestSite(t *testing.T) {
 	root := testRelease(t)
 	out := os.Getenv("UI_ARTIFACTS")
@@ -106,6 +127,12 @@ func TestSite(t *testing.T) {
 			t.Skip("set UI_BROWSER=1 to run Chromium checks")
 		}
 		fixtureTool(t, "node", "examples/form/verify.mjs", filepath.Join(root, "bin", "entaxis-realize"), out)
+		app := t.TempDir()
+		ui(true, "init", app)
+		ui(true, "build", app, "--out", filepath.Join(out, "starter"))
+		if err := os.WriteFile(filepath.Join(out, "starter.json"), []byte(ui(true, "tree", app)), 0644); err != nil {
+			t.Fatal(err)
+		}
 		fixtureTool(t, "node", "website/review.mjs", site, filepath.Join(out, "site-proof"))
 	})
 }

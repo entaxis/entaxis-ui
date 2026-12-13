@@ -40,11 +40,17 @@ entaxis-ui build website --out build/guide
 entaxis-ui tree website --page guide.html
 ```
 
-Open `build/guide/index.html` to try the three playground examples and inspect the source.
-The [component library](website/entaxis-ui-gallery.spec) at `build/guide/components.html` shows
-eight components beside their highlighted JSX. Compare the light and dark themes there.
-The [guide](website/entaxis-ui-landing.spec) covers components, themes, data and layout.
-The site uses only local resources and works with scripting disabled.
+Open `build/guide/index.html`. The logo takes you back to the overview.
+
+- **Get started** walks through a first page, a local component and a custom theme.
+- **Reference** covers the [component library](website/entaxis-ui-gallery.spec),
+  data, access checks, layout and commands. Compare all eight examples in both themes.
+- **Playground** opens three editable projects. Change `index.spec` or `theme.spec`
+  and choose **Run** to inspect the preview, HTML and page tree. **Save file** downloads
+  the active file. Save each changed file before leaving the page.
+
+All six pages open from disk. Only the [editor](website/runtime/README.md) loads the
+local WebAssembly compiler and requires scripting. Generated starter pages have no scripts.
 
 ## Verify behavior
 

@@ -2,19 +2,25 @@
 package entaxis-ui-landing;
 use entaxis-ui-jsx, entaxis-ui-kit, entaxis-ui-gallery;
 
-/// Keep terminal commands as raw, selectable text with real line breaks.
+/// Preserve line breaks and JSX syntax when passing text to Code.
 struct Listings {
     build: String,
+    compose: String,
     verify: String,
+    inspect: String,
     derive: String,
     grid: String,
 }
 
-/// Examples for a fresh project or a checkout of this website.
+/// Commands run from the bundle root with its bin directory on PATH.
 fn guide_listings() -> Listings {
     {
         build: "entaxis-ui init hello\nentaxis-ui build hello",
+        compose: "component Index() {\n    <Column id=\"greeting\">\n      <Welcome name=\"Ada\" \
+            />\n      <Badge id=\"status\">Ready</Badge>\n    </Column>\n}",
         verify: "entaxis-ui test hello\nentaxis-ui tree hello",
+        inspect: "entaxis-ui info hello\nentaxis-ui render hello\nentaxis-ui build website --out \
+            build/docs\nentaxis-ui tree website --page guide.html",
         derive: "entaxis-ui derive examples/form\nentaxis-ui random-walk examples/form --walks \
             100",
         grid: "entaxis-ui optimize --param min_card=320\nentaxis-ui hill-climb --param \
@@ -22,20 +28,17 @@ fn guide_listings() -> Listings {
     }
 }
 
-/// The shell is shared by the homepage, component library, authoring guide and source viewer.
-component Site(home: Bool, guide: Bool, library: Bool, listings: Listings) {
+/// The logo returns to the overview. The gallery and source belong to the reference.
+component Site(home: Bool, guide: Bool, library: Bool, reference: Bool, playground: Bool,
+    listings: Listings) {
     <Column id="document" role="document">
       <Link id="skip" href="#content" variant="skip">Skip to content</Link>
       <Row id="top" role="header" variant="wrap bar">
         <Link id="brand" href="index.html" variant="brand">Entaxis UI</Link>
         <Row id="menu" role="navigation" variant="nav" label="Site">
-          <Link id="overview" href="index.html">Overview</Link>
-          <If test={home}>
-            <Link id="demo" href="#examples">Playground</Link>
-          </If>
-          <Link id="browse" href="components.html">Components</Link>
-          <Link id="read" href="guide.html">Guide</Link>
-          <Link id="source" href="source.html" variant="source">View source</Link>
+          <Link id="read" href="guide.html">Get started</Link>
+          <Link id="reference-link" href="reference.html">Reference</Link>
+          <Link id="demo" href="playground.html">Playground</Link>
         </Row>
       </Row>
       <Column id="content" role="main">
@@ -45,10 +48,20 @@ component Site(home: Bool, guide: Bool, library: Bool, listings: Listings) {
             <If test={guide}>
               <Guide listings={listings} />
               <Else>
-                <If test={library}>
-                  <Library />
+                <If test={reference}>
+                  <Reference listings={listings} />
                   <Else>
-                    <SourcePage />
+                    <If test={playground}>
+                      <PlaygroundPage />
+                      <Else>
+                        <If test={library}>
+                          <Library />
+                          <Else>
+                            <SourcePage />
+                          </Else>
+                        </If>
+                      </Else>
+                    </If>
                   </Else>
                 </If>
               </Else>
@@ -59,12 +72,12 @@ component Site(home: Bool, guide: Bool, library: Bool, listings: Listings) {
       <Row id="bottom" role="footer" variant="wrap foot">
         <Link id="top-link" href="#top" variant="brand">Entaxis UI</Link>
         <Text id="build-note">Built with Entaxis UI</Text>
-        <Link id="guide-link" href="guide.html">Authoring guide</Link>
+        <Link id="footer-source" href="source.html">View site source</Link>
       </Row>
     </Column>
 }
 
-/// The overview, interactive examples and two output formats.
+/// Overview of the shared page model and its targets.
 component Overview() {
     <Column id="home">
       <Row id="hero" variant="wrap hero">
@@ -73,19 +86,12 @@ component Overview() {
           <Text id="headline" role="heading">One view. Web and native.</Text>
           <Text id="summary" variant="summary">Write your interface in Entaxis JSX. Build static HTML and a native app layout from the same checked view.</Text>
           <Row id="actions" variant="actions">
-            <Link id="try" href="#examples" variant="button primary">Try the playground</Link>
-            <Link id="learn" href="guide.html" variant="button secondary">Read the guide</Link>
+            <Link id="learn" href="guide.html" variant="button primary">Get started</Link>
+            <Link id="try" href="playground.html" variant="button secondary">Open playground</Link>
           </Row>
         </Column>
         <Host id="figure" name="layers" />
       </Row>
-      <Column id="examples" role="section" variant="playground">
-        <Column id="studio" variant="wrap">
-          <Text id="try-title" role="subheading">Component playground</Text>
-          <Text id="try-intro">Choose an example to see its JSX, rendered view and page tree.</Text>
-          <Host id="interactive" name="playground" />
-        </Column>
-      </Column>
       <Column id="workflow" role="section" variant="wrap workflow">
         <Text id="flow-title" role="subheading">From source to screen</Text>
         <Row id="steps" variant="steps">
@@ -110,63 +116,121 @@ component Overview() {
     </Column>
 }
 
-/// Show actual source and commands from the example.
+/// Build the starter, compose two components and apply an optional theme.
 component Guide(listings: Listings) {
     <Column id="guide" variant="wrap article">
-      <Text id="guide-label" variant="eyebrow">AUTHORING GUIDE</Text>
-      <Text id="first" role="heading">Your first view</Text>
-      <Text id="intro" variant="summary">Start with one file. Entaxis UI opens index.spec, finds Index and builds a static page.</Text>
+      <Text id="guide-label" variant="eyebrow">GET STARTED</Text>
+      <Text id="first" role="heading">Your first page</Text>
+      <Text id="intro" variant="summary">Build a greeting, add a badge and change its color. You can open the finished page directly in a browser.</Text>
+      <Text id="create" role="subheading">1. Build the starter</Text>
+      <Text id="prepare">Unpack the Entaxis UI bundle. Add its bin directory to your PATH and run these commands from the bundle directory.</Text>
       <Code id="build" filename="Terminal" language="Shell">{listings.build}</Code>
-      <Text id="setup">The first command creates hello/index.spec. The second writes build/site/index.html. Open that page in your browser.</Text>
+      <Text id="setup">Open build/site/index.html. You should see “Hello, world.” The entire page comes from this file.</Text>
       <Host id="example" name="example" />
-      <Text id="where">Change world to your name in the Welcome tag and rebuild. The name travels from Index into the heading. The first heading also supplies the browser title.</Text>
-      <Code id="verify" filename="Terminal" language="Shell">{listings.verify}</Code>
-      <Text id="checks">Test runs the publish scenario. Tree prints the page before HTML rendering. Use entaxis-ui info hello to inspect the compiler inputs.</Text>
-      <Text id="basics" role="subheading">Compose your own components</Text>
-      <Text id="components">Import entaxis-ui-kit for Heading, Subheading, Paragraph, Badge, TextLink, LinkButton, InfoCard and Code. Put content between the tags and configuration in attributes. Give each element a unique ID. Inside a list, put the key on a wrapper around the component.</Text>
+      <Text id="basics" role="subheading">2. Change the greeting</Text>
+      <Text id="where">In hello/index.spec, change world to Ada in the Welcome tag. Run entaxis-ui build hello again and refresh the page. Both the heading and the browser title should read “Hello, Ada.”</Text>
+      <Text id="conventions">The compiler starts with Index() in package app. It finds Welcome in the same package and passes the name you wrote. The first heading supplies the page title.</Text>
+      <Text id="compose-title" role="subheading">3. Add a badge</Text>
+      <Text id="custom">Import entaxis-ui-jsx alongside entaxis-ui-kit to group elements in a Column. Keep Welcome and replace Index with this version.</Text>
+      <Code id="compose-example" filename="hello/index.spec" language="Entaxis JSX">{listings.compose}</Code>
+      <Text id="components">Rebuild to see Ready below the greeting. Give each element a unique ID. Put the words between the tags and settings in attributes.</Text>
       <Link id="visit-kit" href="components.html" variant="inline">Browse the component library</Link>
-      <Text id="custom">In hello/index.spec, add a component next to Welcome and call it from Index. The compiler discovers the components in package app. Use a Column, Row or Grid from entaxis-ui-jsx to group them.</Text>
-      <Text id="themes" role="subheading">Make a theme</Text>
-      <Text id="palette">The starter uses the light theme. To change it, add theme.spec next to index.spec. Start with kit_theme() or kit_dark_theme() and override the tokens you want.</Text>
+      <Text id="themes" role="subheading">4. Change the accent</Text>
+      <Text id="palette">The starter uses the light theme by default. To turn the badge blue, add this optional file beside index.spec and rebuild.</Text>
       <Host id="change" name="theme" />
-      <Text id="tokens">KitTheme defines the background, surface, ink, accent and on_accent colors as RGB triples. Space and radius are logical pixels. The compiler checks the ranges and foreground contrast before it writes theme.css.</Text>
-      <Text id="forms" role="subheading">Connect a form</Text>
-      <Text id="profile">The profile-edit contract in examples/form/entaxis-ui-form.spec offers a snapshot and a submit operation. The view lives in examples/form/entaxis-ui-form-site.spec. The editor starts disabled. A trusted host supplies the session and the form fetches the allowed fields from GET /profile.</Text>
-      <Code id="save" filename="Terminal · bundle root" language="Shell">entaxis-ui simulate examples/form</Code>
-      <Text id="secure">The binding in examples/form/assets/editor.js sends a value and revision to POST /profile. The system checks the caller, revision and input. Only a matching directory reply can commit a handle. A stale edit prompts a refresh. Keep keys, tokens and raw state out of the page and its logs.</Text>
-      <Text id="storage">The example keeps state in memory. An application can load its record from a store or an API and apply the same projection. Keep the revision check and write together in the authoritative store.</Text>
-      <Text id="explore" role="subheading">Explore possible edits</Text>
-      <Code id="derive" filename="Terminal · bundle root" language="Shell">{listings.derive}</Code>
-      <Text id="paths">Derive generates cases for accepted edits, refusals and guards. Random walks exercise transitions in the form model. These checks cover the declared inputs. A browser test checks the HTTP service and controls together.</Text>
-      <Text id="fit" role="subheading">Compare layout choices</Text>
-      <Text id="search-intro">The model in spec/entaxis-ui-fitting.spec counts rows at viewport widths from 320 to 1440 pixels. Find breakpoints that keep multi-column cards at least 320 pixels wide.</Text>
-      <Code id="grid" filename="Terminal" language="Shell">{listings.grid}</Code>
-      <Text id="trace">Optimize checks all 42 pairs. Hill climbing starts with the existing layout and keeps changes that reduce the row count. Compare the returned layout with the full search before adopting it.</Text>
-      <Text id="limits" role="subheading">What works today</Text>
-      <Text id="scope">The page profile supports rows, columns, grids, text, local links and registered host content. Use typed component calls, a keyed Each for lists and If for a boolean choice.</Text>
-      <Text id="limits-copy">Bindings read named fields. Page expressions that call functions are outside this profile. The native tutorial uses Qt 6. Search and interactive exercises depend on the target.</Text>
-      <Link id="next" href="source.html" variant="button primary">Read the site source</Link>
+      <Text id="checks">Test runs the publish scenario. Tree prints the page before HTML rendering. Look for the heading and badge in the same order as in your browser.</Text>
+      <Code id="verify" filename="Terminal" language="Shell">{listings.verify}</Code>
+      <Row id="continue" variant="actions">
+        <Link id="next" href="reference.html" variant="button primary">Read the reference</Link>
+        <Link id="edit" href="playground.html" variant="button secondary">Open playground</Link>
+      </Row>
+    </Column>
+}
+
+/// Sections are addressable without a client-side router.
+component Reference(listings: Listings) {
+    <Column id="reference" variant="wrap manual">
+      <Column id="ref-head">
+        <Text id="reference-label" variant="eyebrow">ENTAXIS UI</Text>
+        <Text id="reference-title" role="heading">Reference</Text>
+        <Text id="reference-intro" variant="summary">Look up JSX conventions, command output and the contracts behind the examples.</Text>
+      </Column>
+      <Row id="ref-layout">
+        <Column id="contents" role="navigation" label="On this page">
+          <Link id="components-nav" href="#components">Components</Link>
+          <Link id="tools-nav" href="#tools">Tooling</Link>
+          <Link id="data-nav" href="#data">Data and bindings</Link>
+          <Link id="forms-nav" href="#forms">Forms and access</Link>
+          <Link id="explore-nav" href="#explore">Scenarios</Link>
+          <Link id="fit-nav" href="#fit">Layout search</Link>
+          <Link id="advanced-nav" href="#advanced">Custom projects</Link>
+        </Column>
+        <Column id="topics" variant="article">
+          <Text id="components" role="subheading">Components</Text>
+          <Text id="kit">Import entaxis-ui-kit for Heading, Subheading, Paragraph, Badge, TextLink, LinkButton, InfoCard and Code. Each accepts a text body. Pass source containing markup as a string field to Code.</Text>
+          <Link id="components-link" href="components.html" variant="inline">See all eight components and their JSX</Link>
+          <Text id="structure" role="title">Layout and navigation</Text>
+          <Text id="vocabulary">Import entaxis-ui-jsx for Column, Row, Grid, Text and Link. Give each component one root. The starter accepts links to index.html or to an existing ID on the page, such as #title.</Text>
+          <Text id="theme-options" role="title">Themes</Text>
+          <Text id="tokens">In theme.spec, return a KitTheme from page_theme() in package app-theme. Start with kit_theme() or kit_dark_theme(). Background, surface, ink, accent and on_accent use RGB triples. Space and radius accept integers from 0 to 64. The build checks color ranges and contrast before writing theme.css.</Text>
+          <Text id="tools" role="subheading">Tooling</Text>
+          <Text id="commands">Run entaxis-ui followed by a command and project directory. These examples use the hello project from Get started and the website included in the bundle.</Text>
+          <Code id="inspect" filename="Terminal · bundle root" language="Shell">{listings.inspect}</Code>
+          <Text id="inputs">Info lists the entry point and packages. Render prints HTML. Tree prints JSON. Both default to index.html and accept --page for another page.</Text>
+          <Text id="outputs">Build writes the site to build/site or the directory named by --out. Put public files in assets/. Use a separate output directory per project. If you edit generated files, the next build refuses to replace them.</Text>
+          <Text id="tests">Test runs the selected scenario, which defaults to publish. Use --system and --scenario to choose another system and scenario.</Text>
+          <Text id="data" role="subheading">Data and bindings</Text>
+          <Text id="bindings">Define typed component arguments. Bind a field or a path such as reader.name inside braces. Compute values in Entaxis functions before passing them to a view. Bound text is escaped and its contents are never evaluated again.</Text>
+          <Text id="loops">If reads a boolean field. Each iterates over a list and takes one child with a stable key. Keys must be unique strings within the list. Use letters, digits, underscores or hyphens. To repeat a kit component, wrap it in a keyed Column.</Text>
+          <Text id="forms" role="subheading">Forms and access</Text>
+          <Text id="profile">The profile-edit contract in examples/form/entaxis-ui-form.spec offers a snapshot and a submit operation. The editor starts disabled. A trusted host authenticates the requests. GET /profile returns only the fields the caller can see.</Text>
+          <Text id="secure">The adapter in examples/form/assets/editor.js sends a value and revision to POST /profile. The system checks the caller, revision and input. Only a signed directory decision for the pending revision can commit a handle.</Text>
+          <Text id="storage">The demo uses test identities and memory. When reading from a store or an API, give the view an authorized snapshot. Keep the revision check and write together in the store. Keep credentials and raw replies out of the page and its logs.</Text>
+          <Text id="explore" role="subheading">Scenarios</Text>
+          <Text id="simulation">Simulate prints a trace of a single run. In the form example, try save, refuse or retry. Traces can include internal state. Keep them private.</Text>
+          <Code id="save" filename="Terminal · bundle root" language="Shell">entaxis-ui simulate examples/form --scenario save</Code>
+          <Text id="paths">Derive generates cases for accepted edits, refusals and guards. Random walks exercise transitions in the form model. Both accept --depth to limit exploration.</Text>
+          <Code id="derive" filename="Terminal · bundle root" language="Shell">{listings.derive}</Code>
+          <Text id="fit" role="subheading">Layout search</Text>
+          <Text id="search-intro">The tutorial layout model counts rows at viewport widths from 320 to 1440 pixels. Set min_card to the minimum width of each card in a multi-column layout.</Text>
+          <Code id="grid" filename="Terminal" language="Shell">{listings.grid}</Code>
+          <Text id="trace">Optimize checks all 42 pairs of breakpoints. Hill climbing starts with the existing layout and keeps changes that reduce the row count. The commands report results without changing your layout.</Text>
+          <Text id="advanced" role="subheading">Custom projects</Text>
+          <Text id="configuration">For a custom build, add entaxis.ui.json to the project root. Set system to the package and system name, such as entaxis-ui-site/Site. The scenario defaults to publish. Set flow and journey to choose the model and scenario for simulation.</Text>
+          <Text id="publication">The system returns files keyed by path, including index.html, and trees keyed by HTML path. The website project uses this convention to render several pages from a shared layout.</Text>
+          <Link id="source" href="source.html" variant="inline">Read the site source</Link>
+        </Column>
+      </Row>
+    </Column>
+}
+
+/// The playground binds the editor and its outputs in one host region.
+component PlaygroundPage() {
+    <Column id="playground" variant="wrap">
+      <Text id="playground-title" role="heading">Playground</Text>
+      <Text id="try-intro">Edit index.spec or theme.spec and choose Run to see the preview, HTML and page tree.</Text>
+      <Host id="interactive" name="playground" />
     </Column>
 }
 
 /// The examples are live instances of the components in the starter kit.
 component Library() {
     <Column id="library" variant="wrap catalogue">
-      <Text id="library-label" variant="eyebrow">ENTAXIS UI / KIT</Text>
+      <Text id="library-label" variant="eyebrow">REFERENCE</Text>
       <Text id="library-title" role="heading">Component library</Text>
       <Text id="library-intro" variant="summary">See each component beside its JSX. Switch themes to compare the same view in light and dark.</Text>
       <Gallery />
-      <Link id="compose" href="guide.html" variant="inline">Build your own component</Link>
+      <Link id="compose" href="reference.html" variant="inline">Back to reference</Link>
     </Column>
 }
 
 /// Source comes straight from the Entaxis package loaded by this build.
 component SourcePage() {
     <Column id="listing" variant="wrap article">
-      <Text id="source-label" variant="eyebrow">SITE SOURCE</Text>
-      <Text id="source-title" role="heading">Inside this page</Text>
-      <Text id="source-note" variant="summary">The navigation, homepage, component library and guide share one JSX file. The web target supplies the illustration, code samples and controls.</Text>
+      <Text id="source-label" variant="eyebrow">REFERENCE</Text>
+      <Text id="source-title" role="heading">Site source</Text>
+      <Text id="source-note" variant="summary">Every page on this site shares one JSX layout. The web target supplies the illustration, code samples and controls.</Text>
       <Host id="code" name="listing" />
-      <Link id="back" href="index.html" variant="inline">Back to overview</Link>
+      <Link id="back" href="reference.html" variant="inline">Back to reference</Link>
     </Column>
 }

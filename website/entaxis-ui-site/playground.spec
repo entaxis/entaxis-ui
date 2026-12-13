@@ -1,63 +1,80 @@
 part entaxis-ui-site;
 
-/// A precomputed HTML view of the same sample can be shown as escaped code.
-fn site_html(root: entaxis-ui::PageNode) -> String {
-    replace(WebNode(root, [], ""), "><", ">\n<")
+/// Reuse the kit declarations from this website. The editor always receives a complete project.
+fn editable_example(name: String) -> String {
+    let source = site_source(spec_source("entaxis-ui-samples").text, name);
+    "/// My page.\npackage app;\nuse entaxis-ui-jsx, entaxis-ui-kit;\n\n/// The page starts \
+        here.\n"
+        + replace(source, "component " + name + "(", "component Index(")
+        + "\n"
 }
 
-/// Controls switch between prebuilt projections. They do not execute code in the browser.
-component Playground(samples: List<Sample>) {
-    <div class="workbench">
-      <fieldset class="choices">
-        <legend>Example</legend>
-        <input id="greeting" type="radio" name="example" checked="true" />
-        <label for="greeting">{samples[0].title}</label>
-        <input id="collection" type="radio" name="example" />
-        <label for="collection">{samples[1].title}</label>
-        <input id="condition" type="radio" name="example" />
-        <label for="condition">{samples[2].title}</label>
-      </fieldset>
-      <div class="workspace">
-        <div class="editor">
-          <div class="file">
-            <span class="file-symbol" aria-hidden="true">{"</>"}</span>
-            entaxis-ui-samples.spec
-            <span>JSX</span>
+/// The host moves text between native controls and the local Entaxis worker.
+component Playground() {
+    <div id="interactive">
+      <noscript>
+        <p>Enable JavaScript to run the editor, or build this file with the command in Get started.</p>
+        <CodeBlock id="offline-example" filename="index.spec" language="Entaxis JSX" source={spec_source("app").text} />
+      </noscript>
+      <div id="studio" hidden="true">
+        <div class="lab-controls">
+          <label for="project">Example</label>
+          <select id="project">
+            <option value="hello">Greeting</option>
+            <option value="reading">Reading list</option>
+            <option value="command">Code block</option>
+          </select>
+          <button type="button" id="reset">Reset</button>
+          <button type="button" id="download">Save file</button>
+          <button type="button" id="run">Run</button>
+        </div>
+        <div class="lab-panes">
+          <div class="lab-input">
+            <fieldset class="lab-tabs">
+              <legend>Source file</legend>
+              <input type="radio" name="file" id="index" checked="true" />
+              <label for="index">index.spec</label>
+              <input type="radio" name="file" id="theme" />
+              <label for="theme">theme.spec</label>
+            </fieldset>
+            <div class="edit-area">
+              <pre class="code" id="tokens" aria-hidden="true" />
+              <textarea id="editor" aria-label="Edit index.spec" rows="16" />
+            </div>
           </div>
-          <Each of={samples} as="sample">
-            <div class={"sample " + sample.name}>
-              <CodeView source={sample.source} />
-              <div class="props">
-                <span>Inputs</span>
-                <code>{sample.props}</code>
-              </div>
+          <div class="lab-output">
+            <fieldset class="lab-tabs">
+              <legend>Output</legend>
+              <input type="radio" name="result" id="preview" checked="true" />
+              <label for="preview">Preview</label>
+              <input type="radio" name="result" id="html-code" />
+              <label for="html-code">HTML</label>
+              <input type="radio" name="result" id="tree" />
+              <label for="tree">Page tree</label>
+            </fieldset>
+            <div class="lab-views">
+              <div id="preview-mount" />
+              <pre id="markup" tabindex="0" aria-label="Compiled HTML" />
+              <pre id="json" tabindex="0" aria-label="Page tree JSON" />
             </div>
-          </Each>
+          </div>
         </div>
-        <div class="result">
-          <fieldset class="modes">
-            <legend>Output</legend>
-            <input type="radio" id="preview" name="output" checked="true" />
-            <label for="preview">Preview</label>
-            <input type="radio" id="tree" name="output" />
-            <label for="tree">Page tree</label>
-            <input type="radio" id="html-code" name="output" />
-            <label for="html-code">HTML</label>
-          </fieldset>
-          <Each of={samples} as="sample">
-            <div class={"sample " + sample.name}>
-              <div class="render">
-                <WebNode n={sample.root} samples={[]} source="" />
-              </div>
-              <pre class="tree">
-                <code>{str(sample.root)}</code>
-              </pre>
-              <pre class="markup">
-                <code>{site_html(sample.root)}</code>
-              </pre>
-            </div>
-          </Each>
+        <div class="lab-note">
+          <p id="status" role="status">Loading Entaxis…</p>
+          <p id="shortcut">Ctrl or ⌘ + Enter to run</p>
         </div>
+        <pre id="diagnostic" role="alert" hidden="true" />
+        <p class="lab-detail">Edits stay in this tab. Save the current file to keep your changes. Reset restores both files for this example.</p>
+      </div>
+      <div hidden="true">
+        <pre id="hello-source">{spec_source("app").text}</pre>
+        <pre id="reading-source">{editable_example("Reading")}</pre>
+        <pre id="command-source">{editable_example("Command")}</pre>
       </div>
     </div>
+}
+
+/// Load scripts only on the playground page.
+element script {
+    attributes: {src: "url", defer: "bool"};
 }

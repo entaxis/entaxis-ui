@@ -1,0 +1,40 @@
+# Running the playground offline
+
+Only [playground.html](../entaxis-ui-site/playground.spec) loads the interpreter.
+The [website project](../entaxis.ui.json) opts in with `"playground": true`.
+During a build, [the command](../../playground.go) checks the interpreter digest
+and writes a local script with the compressed module, starter specs, web target and
+the three catalog inputs. The script works over `file:` without a server or a fetch.
+A project created with `entaxis-ui init` does not carry the interpreter.
+
+[The browser adapter](../assets/playground.js) keeps the editable files in memory
+for this tab. The token colors come from the interpreter's `tokens` request. Run sends
+the two files to a worker that runs `simulate` on `entaxis-ui-starter/Site` with
+scenario `publish`. Each execution starts with a fresh WebAssembly instance.
+The preview puts the resulting stylesheet inside a sandboxed frame and directs local
+links back into that frame. HTML and Page tree show the original compiler outputs.
+Save file writes the active file. Closing or reloading the page loses unsaved edits.
+
+The playground supports the single-page convention. It accepts up to 24,576 characters
+per file and a 4 MiB interpreter response. A build stops after ten seconds. These
+limits apply to the editor. It has no project filesystem, HTTP service or login.
+Use the command for custom projects, forms, scenarios and layout searches.
+
+## Reproducing the module
+
+The browser target arrived after the Entaxis 0.6.2 command-line release. The module
+comes from [Entaxis Core at 699156e](https://github.com/entaxis/entaxis-core/tree/699156e28e242f8d1415a85f696dd1f8f24c5e23).
+It exports the page interpreter with no host imports. Its Apache 2.0 license and
+the distribution notices ship alongside the generated playground. Build it from
+that revision with Zig 0.16.0 and gzip.
+
+```sh
+zig build interpreter-module -Doptimize=ReleaseSmall
+gzip -n -9 -c zig-out/lib/entaxis_systems.wasm > entaxis_systems.wasm.gz
+sha256sum zig-out/lib/entaxis_systems.wasm entaxis_systems.wasm.gz
+```
+
+The raw SHA-256 is `14bccc0bd01f1800d0515a34584d507ffd373c1322fd859162d1e074477ac808`.
+The distributed gzip SHA-256 is `5607638626307ccf620a35c3b69196752e76068e3042911221e9f240a8c1bbc1`.
+The [browser tests](../review.mjs) compare the generated starter HTML and tree with
+the 0.6.2 CLI and run both edits from Get started.

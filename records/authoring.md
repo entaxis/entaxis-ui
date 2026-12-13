@@ -84,9 +84,13 @@ for examples of both cases.
 - The [tutorial](pages.md) uses JSX for the common document and both page layouts. Typed
   subtrees provide the article, navigation, grids and footer. The publication scenario
   built from JSX passed independently of the full world test.
-- The [site](../website/entaxis-ui-landing.spec) publishes four pages including the [component library](../website/entaxis-ui-gallery.spec). The [browser check](../website/review.mjs) covers seven widths, all nine sample
-  and output combinations, eight component demos in two themes, keyboard switching and automated accessibility checks in
-  light and dark modes. All interactions operate with scripting disabled.
+- The [site](../website/entaxis-ui-landing.spec) publishes six pages, including the
+  [component library](../website/entaxis-ui-gallery.spec) and [playground](../website/runtime/README.md).
+  The [browser checks](../website/review.mjs) cover eleven widths, enlarged text on narrow screens,
+  keyboard and touch interaction, the three projects and their three output modes, and automated
+  accessibility scans in two color schemes. The editor uses the same Entaxis starter as the CLI.
+  The tests compare the initial HTML and page tree with a freshly built project. The other
+  five pages and the gallery theme switch work with scripting disabled.
 - The [profile editor](../examples/form/README.md) connects a contract to a redacted
   snapshot, a local HTTP service and signed test decisions. Simulation, generated scenarios
   and random walks operate on the Entaxis system.

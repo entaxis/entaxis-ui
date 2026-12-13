@@ -7,22 +7,20 @@ use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-landing, entaxis-u
 /// Publication of the static UI reference.
 domain ui-guide;
 
-/// One component instance, with the original authored source for the code panel.
-struct Sample {
-    name: String,
-    title: String,
-    source: String,
-    props: String,
-    root: entaxis-ui::PageNode,
-}
-
-/// Supply precisely the components available in this page family.
-fn site_view(home: Bool, guide: Bool, library: Bool) -> entaxis-ui-author::JsxResult {
+/// The shared layout receives one set of booleans per route.
+fn site_view(page: String) -> entaxis-ui-author::JsxResult {
     let components = jsx_components("entaxis-ui-landing");
     jsx_project(
         components + kit_components() + jsx_components("entaxis-ui-gallery"),
         "Site",
-        {home: home, guide: guide, library: library, listings: guide_listings()},
+        {
+            home: page == "index.html",
+            guide: page == "guide.html",
+            library: page == "components.html",
+            reference: page == "reference.html",
+            playground: page == "playground.html",
+            listings: guide_listings(),
+        },
         {
             layouts: [],
             hosts: ["layers", "playground", "example", "theme", "listing"],
@@ -31,46 +29,11 @@ fn site_view(home: Bool, guide: Bool, library: Bool) -> entaxis-ui-author::JsxRe
     )
 }
 
-/// The playground shows the same declaration it runs.
+/// Extract a component declaration for the listing and the editable examples.
 fn site_source(source: String, name: String) -> String {
     let head = "component " + name + "(";
     let parts = split(source, head);
     if len(parts) != 2 { "" } else { head + split(parts[1], "\n}")[0] + "\n}" }
-}
-
-/// Produce no samples unless the declaration, source and rendered node all agree.
-fn site_samples() -> List<Sample> {
-    let source = spec_source("entaxis-ui-samples").text;
-    let components = jsx_components("entaxis-ui-samples");
-    let data = [
-        {name: "Welcome", title: "Greeting", data: {name: "world"}},
-        {name: "Lessons", title: "Keyed list", data: {topics: ["Views", "Bindings", "Layouts"]}},
-        {name: "Progress", title: "Condition", data: {done: true}},
-    ];
-    let evaluated = map(
-        data,
-        |s| {
-            name: s.name,
-            title: s.title,
-            source: site_source(source, s.name),
-            props: str(s.data),
-            view: jsx_project(components, s.name, s.data, {layouts: [], hosts: [], includes: {}}),
-        },
-    );
-    if all(evaluated, |s| s.view.code == "" && len(s.source) > 0) {
-        map(
-            evaluated,
-            |s| {
-                name: s.name,
-                title: s.title,
-                props: s.props,
-                source: s.source,
-                root: s.view.root,
-            },
-        )
-    } else {
-        []
-    }
 }
 
 /// This adapter only emits roles it can represent without dropping children.
@@ -106,7 +69,7 @@ fn site_complete(root: entaxis-ui::PageNode) -> Bool {
     all(page_walk(root).nodes, |n| site_supported(n))
 }
 
-/// The publisher only hands complete pages and examples to the site renderer.
+/// The publisher produces the six pages together. Only the editor loads the browser runtime.
 #[domain(ui-guide)]
 system Site {
     state {
@@ -114,72 +77,55 @@ system Site {
         trees: Map<String, entaxis-ui::PageNode> = {};
     }
 
-    /// The browser receives the rendered documents, without a compiler or application state.
+    /// Check every projected page before rendering any of them.
     operation build() {
-        let home = site_view(true, false, false);
-        let guide = site_view(false, true, false);
-        let listing = site_view(false, false, false);
-        let library = site_view(false, false, true);
-        let samples = site_samples();
-        let source = spec_source("entaxis-ui-landing").text;
-        require home.code == "" && guide.code == "" && listing.code == ""
-                    && library.code == "" else invalid-page;
-        require len(samples) == 3 && len(source) > 0 else missing-example;
+        let pages = [
+            {path: "index.html", title: "Entaxis UI · One view for web and native"},
+            {path: "guide.html", title: "Get started · Entaxis UI"},
+            {path: "reference.html", title: "Reference · Entaxis UI"},
+            {path: "playground.html", title: "Playground · Entaxis UI"},
+            {path: "components.html", title: "Component library · Entaxis UI"},
+            {path: "source.html", title: "Site source · Entaxis UI"},
+        ];
+        let views = map(pages, |p| put(p, "view", site_view(p.path)));
+        require all(views, |p| p.view.code == "") else invalid-page;
         require len(gallery_examples()) == 8 && len(gallery_css()) > 0 else invalid-kit;
-        require all([home, guide, listing, library], |p| site_complete(p.root))
-                    && all(samples, |s| site_complete(s.root)) else unsupported-web-role;
+        require all(views, |p| site_complete(p.view.root)) else unsupported-web-role;
         update {
-            trees: {
-                "index.html": home.root,
-                "guide.html": guide.root,
-                "source.html": listing.root,
-                "components.html": library.root,
-            },
-            files: {
-                "index.html": SiteDocument(
-                    "Entaxis UI · One view for web and native",
-                    home.root,
-                    samples,
-                    "",
-                ),
-                "guide.html": SiteDocument(
-                    "Authoring guide · Entaxis UI",
-                    guide.root,
-                    samples,
-                    "",
-                ),
-                "code.css": code_styles(),
-                "components.css": gallery_css(),
-                "components.html": SiteDocument(
-                    "Component library · Entaxis UI",
-                    library.root,
-                    [],
-                    "",
-                ),
-                "source.html": SiteDocument("Site source · Entaxis UI", listing.root, [], source),
-            },
+            trees: from_entries(map(views, |p| {key: p.path, value: p.view.root})),
+            files: from_entries(
+                map(views, |p| {key: p.path, value: SiteDocument(p.title, p.view.root, p.path)})
+                    + [
+                        {key: "code.css", value: code_styles()},
+                        {key: "components.css", value: gallery_css()},
+                    ],
+            ),
         }
     }
 
-    /// Publish the complete linked set as one static tree.
+    /// Only the playground runs a compiler. The rest of the site is prebuilt.
     scenario publish {
         step build();
         expect {
-            len(keys(state.files)) == 6;
-            contains(state.files["index.html"], "Hello, world.");
-            contains(state.files["index.html"], "Reading list");
-            contains(state.files["index.html"], "Ready to publish");
+            len(keys(state.files)) == 8;
+            len(keys(state.trees)) == 6;
+            contains(state.files["index.html"], "Get started");
             contains(state.files["guide.html"], "Welcome")
                 && contains(state.files["guide.html"], "hello/index.spec")
                 && !contains(state.files["guide.html"], "jsx_project");
+            contains(state.files["reference.html"], "Tooling");
             contains(state.files["source.html"], "Overview");
             contains(state.files["components.html"], "InfoCard");
-            all(entries(state.files), |e| !contains(e.value, "<script"));
+            contains(state.files["playground.html"], "playground-runtime.js");
+            all(
+                entries(state.files),
+                |e| contains(e.value, "<script") == (e.key == "playground.html"),
+            );
         }
     }
 }
 
-/// The two native HTML elements group mutually exclusive example choices.
+/// Native HTML elements group mutually exclusive example choices.
 element fieldset {
     extends: "global";
 }

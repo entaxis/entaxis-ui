@@ -1,9 +1,20 @@
 part entaxis-ui-site;
 
+/// Library and source are subsections of Reference.
+fn navigation_state(id: String, href: String, page: String) -> String? {
+    if id == "reference-link" && contains(["components.html", "source.html"], page) {
+        "location"
+    } else if contains(["read", "reference-link", "demo"], id) && href == page {
+        "page"
+    } else {
+        null
+    }
+}
+
 /// Render a page node recursively in document order.
-component Descendants(n: entaxis-ui::PageNode, samples: List<Sample>, source: String) {
+component Descendants(n: entaxis-ui::PageNode, page: String) {
     <Each of={default(n.children, [])} as="child">
-      <WebNode n={child} samples={samples} source={source} />
+      <WebNode n={child} page={page} />
     </Each>
 }
 
@@ -36,18 +47,18 @@ component Wording(n: entaxis-ui::PageNode) {
 }
 
 /// Host controls and assets are explicit capabilities of this website.
-component SiteHost(n: entaxis-ui::PageNode, samples: List<Sample>, source: String) {
+component SiteHost(n: entaxis-ui::PageNode) {
     <If test={n.slot == "layers"}>
       <figure id={n.id}>
         <img src="layers.svg" width="650" height="490" alt="JSX source becomes a checked page tree, then HTML or native controls." />
       </figure>
     </If>
     <If test={n.slot == "playground"}>
-      <Playground samples={samples} />
+      <Playground />
     </If>
     <If test={n.slot == "listing"}>
       <div class="source-listing">
-        <CodeBlock id={n.id} filename="website/entaxis-ui-landing.spec" language="Entaxis JSX" source={source} />
+        <CodeBlock id={n.id} filename="website/entaxis-ui-landing.spec" language="Entaxis JSX" source={spec_source("entaxis-ui-landing").text} />
       </div>
     </If>
     <If test={n.slot == "example"}>
@@ -59,14 +70,14 @@ component SiteHost(n: entaxis-ui::PageNode, samples: List<Sample>, source: Strin
 }
 
 /// A web rendering of the checked portable document.
-component WebNode(n: entaxis-ui::PageNode, samples: List<Sample>, source: String) {
+component WebNode(n: entaxis-ui::PageNode, page: String) {
     let role = default(n.role, "group");
     let skin = default(n.style, null);
     <If test={n.kind == "Text"}>
       <Wording n={n} />
     </If>
     <If test={n.kind == "Link"}>
-      <a id={n.id} class={let.skin} href={n.href}>
+      <a id={n.id} class={let.skin} href={n.href} aria-current={navigation_state(n.id,n.href,page)}>
         <If test={let.skin == "brand"}>
           <img src="mark.svg" alt="" width="34" height="34" />
           <If test={len(split(n.text, " ")) == 2}>
@@ -79,35 +90,35 @@ component WebNode(n: entaxis-ui::PageNode, samples: List<Sample>, source: String
       </a>
     </If>
     <If test={n.kind == "Slot"}>
-      <SiteHost n={n} samples={samples} source={source} />
+      <SiteHost n={n} />
     </If>
     <If test={n.kind == "Column" || n.kind == "Row" || n.kind == "Grid"}>
       <If test={let.role == "document"}>
-        <Descendants n={n} samples={samples} source={source} />
+        <Descendants n={n} page={page} />
       </If>
       <If test={let.role == "header"}>
         <header id={n.id} class={let.skin}>
-          <Descendants n={n} samples={samples} source={source} />
+          <Descendants n={n} page={page} />
         </header>
       </If>
       <If test={let.role == "navigation"}>
         <nav id={n.id} aria-label={n.label} class={let.skin}>
-          <Descendants n={n} samples={samples} source={source} />
+          <Descendants n={n} page={page} />
         </nav>
       </If>
       <If test={let.role == "main"}>
         <main id={n.id}>
-          <Descendants n={n} samples={samples} source={source} />
+          <Descendants n={n} page={page} />
         </main>
       </If>
       <If test={let.role == "footer"}>
         <footer id={n.id} class={let.skin}>
-          <Descendants n={n} samples={samples} source={source} />
+          <Descendants n={n} page={page} />
         </footer>
       </If>
       <If test={let.role == "section"}>
         <section id={n.id} class={let.skin}>
-          <Descendants n={n} samples={samples} source={source} />
+          <Descendants n={n} page={page} />
         </section>
       </If>
       <If test={let.role == "group"}>
@@ -115,7 +126,7 @@ component WebNode(n: entaxis-ui::PageNode, samples: List<Sample>, source: String
           <Specimens n={n} />
           <Else>
             <div id={n.id} class={let.skin}>
-              <Descendants n={n} samples={samples} source={source} />
+              <Descendants n={n} page={page} />
             </div>
           </Else>
         </If>
@@ -123,9 +134,8 @@ component WebNode(n: entaxis-ui::PageNode, samples: List<Sample>, source: String
     </If>
 }
 
-/// All four pages share one offline document shell.
-component SiteDocument(title: String, root: entaxis-ui::PageNode, samples: List<Sample>,
-    source: String) {
+/// All pages share one offline document shell.
+component SiteDocument(title: String, root: entaxis-ui::PageNode, page: String) {
     <doctype />
     {"\n"}
     <html lang="en">
@@ -137,12 +147,17 @@ component SiteDocument(title: String, root: entaxis-ui::PageNode, samples: List<
         <link rel="icon" type="image/svg+xml" href="mark.svg" />
         <link rel="stylesheet" href="site.css" />
         <link rel="stylesheet" href="code.css" />
-        <If test={contains(pluck(page_walk(root).nodes, "id"), "library")}>
+        <If test={page == "components.html"}>
           <link rel="stylesheet" href="components.css" />
+        </If>
+        <If test={page == "playground.html"}>
+          <link rel="stylesheet" href="playground.css" />
+          <script src="playground-runtime.js" defer="true" />
+          <script src="playground.js" defer="true" />
         </If>
       </head>
       <body>
-        <WebNode n={root} samples={samples} source={source} />
+        <WebNode n={root} page={page} />
       </body>
     </html>
 }

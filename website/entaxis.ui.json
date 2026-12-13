@@ -1,3 +1,4 @@
 {
-    "system": "entaxis-ui-site/Site"
+    "system": "entaxis-ui-site/Site",
+    "playground": true
 }

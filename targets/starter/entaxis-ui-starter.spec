@@ -15,13 +15,15 @@ system Site {
     }
 
     operation build() {
-        let d = ui_document("Index", page_theme(), jsx_components("app"), "Index", {});
+        let components = jsx_components("app");
+        let d = ui_document("Index", page_theme(), components, "Index", {});
         let style = kit_css(d.theme);
         let heading = find(
             page_walk(d.view.root).nodes,
             |n| n.kind == "Text" && default(n.role, "") == "heading",
         );
         let title = trim(default(default(heading, {}).text, ""));
+        require contains(pluck(components, "name"), "Index") else missing-index;
         require d.view.code == "" && valid_page(d.view.root, [], []) else invalid-view;
         require document_supported(d.view.root) else unsupported-page;
         require style.code == "" else invalid-theme;
@@ -37,8 +39,8 @@ system Site {
     scenario publish {
         step build();
         expect {
-            contains(state.files["index.html"], "<main>");
-            len(state.files["theme.css"]) > 0;
+            contains(default(state.files["index.html"], ""), "<main>");
+            len(default(state.files["theme.css"], "")) > 0;
             len(state.trees) == 1;
         }
     }

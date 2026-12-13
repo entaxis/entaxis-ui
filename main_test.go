@@ -84,6 +84,9 @@ func TestIndependentPage(t *testing.T) {
 	if source != read(t, "website/hello/index.spec") || strings.Contains(source, "decl(") || strings.Contains(source, "jsx_project") {
 		t.Fatal("unexpected scaffolding")
 	}
+	if files, err := os.ReadDir(site); err != nil || len(files) != 2 || files[0].Name() != "index.html" || files[1].Name() != "theme.css" {
+		t.Fatalf("starter should contain just the document and its theme, got %v, %v", files, err)
+	}
 	got := read(t, html)
 	if got != ui(true, "render", app) || !strings.Contains(got, "Hello, world.") || strings.Contains(got, "<script") {
 		t.Fatal(got)

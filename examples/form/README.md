@@ -1,7 +1,7 @@
 # A profile handle from a contract
 
 The [system](entaxis-ui-form.spec) owns one handle. The [view](entaxis-ui-form-site.spec)
-describes the label, instructions and a named editor slot. The [browser adapter](assets/editor.js)
+describes the label, instructions and a place for the editor. The [browser adapter](assets/editor.js)
 knows about controls and HTTP. The initial HTML contains no handle, key or token.
 
 ## Run the examples
