@@ -5,6 +5,25 @@ layer world;
 /// The host keeps the samples and supplies the comparison scope for each one.
 domain history;
 
+/// A command site counts structural change sets once, even across many viewports.
+struct SiteCount {
+    page: String,
+    path: String,
+    count: Int,
+}
+
+/// The verified review supplies an entry for each site with untested combinations.
+struct Gap {
+    path: String,
+    remaining: Int,
+}
+
+/// Matched denominators keep partial and complete coverage distinct.
+struct Counts {
+    total: Int,
+    pending: Int,
+}
+
 /// Time is in milliseconds. An omitted or null value means no measurement was available.
 struct Point {
     at: Int,
@@ -23,6 +42,11 @@ struct Comparison {
     delta: Int?,
     change: Change,
     comparable: List<Bool>,
+}
+
+/// Sum the selected sites without multiplying them by page visits.
+fn counts(sites: List<SiteCount>, gaps: Map<String, Int>) -> Counts {
+    {total: sum(pluck(sites, "count")), pending: sum(map(sites, |s| default(gaps[s.path], 0)))}
 }
 
 /// Keep both the timestamps and the largest possible signed difference exact in JSON.
@@ -97,6 +121,93 @@ fn compare_history(points: List<Point>, direction: String, baseline: Int) -> Com
             },
             comparable: flags,
         }
+    }
+}
+
+/// Validate the inventory and the review totals before assigning page and component KPIs.
+#[domain(history)]
+system Coverage {
+    params {
+        sites: List<SiteCount> = [
+            {page: "one", path: "a", count: 4},
+            {page: "one", path: "b", count: 2},
+            {page: "two", path: "c", count: 1},
+        ];
+        gaps: List<Gap> = [{path: "a", remaining: 3}, {path: "c", remaining: 1}];
+        total: Int = 7;
+        remaining: Int = 4;
+    }
+
+    state {
+        site: Counts = {total: 0, pending: 0};
+        pages: Map<String, Counts> = {};
+        components: Map<String, Counts> = {};
+    }
+
+    operation inspect() {
+        let limits = from_entries(map(params.sites, |s| [s.path, s.count]));
+        let gaps = from_entries(map(params.gaps, |g| [g.path, g.remaining]));
+        let site = counts(params.sites, gaps);
+        require len(keys(limits)) == len(params.sites) && len(params.sites) > 0
+                    && all(
+                        params.sites,
+                        |s| s.page != "" && s.path != "" && s.count > 0,
+                    ) else inventory;
+        require len(keys(gaps)) == len(params.gaps)
+                    && all(
+                        params.gaps,
+                        |g| g.remaining > 0 && g.remaining <= default(limits[g.path], 0),
+                    ) else unknown-gap;
+        require site.total == params.total && site.pending == params.remaining else inconsistent;
+        update {
+            site: site,
+            pages: from_entries(
+                map(group_by(params.sites, |s| s.page), |g| [g.key, counts(g.rows, gaps)]),
+            ),
+            components: from_entries(map(params.sites, |s| [s.path, counts([s], gaps)])),
+        }
+    }
+
+    scenario run {
+        step inspect() expect {
+            state.site.total == params.total && state.site.pending == params.remaining;
+        };
+    }
+
+    scenario group {
+        step inspect() expect {
+            state.pages.one == {total: 6, pending: 3};
+            state.components.b == {total: 2, pending: 0};
+        };
+    }
+
+    scenario unknown {
+        given { params: {gaps: [{path: "other", remaining: 4}]} }
+        step inspect() refused(unknown-gap);
+    }
+
+    scenario repeated {
+        given { params: {gaps: [{path: "a", remaining: 2}, {path: "a", remaining: 2}]} }
+        step inspect() refused(unknown-gap);
+    }
+
+    scenario duplicate-site {
+        given {
+            params: {
+                sites: [{page: "one", path: "a", count: 4}, {page: "one", path: "a", count: 2}],
+            },
+        }
+        step inspect() refused(inventory);
+    }
+
+    scenario too-many {
+        given { params: {gaps: [{path: "b", remaining: 4}]} }
+        step inspect() refused(unknown-gap);
+    }
+
+    scenario missing {
+        given { params: {gaps: []} }
+        step inspect() refused(inconsistent);
     }
 }
 

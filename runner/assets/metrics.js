@@ -7,7 +7,8 @@
       try {
         ready??=load(wasm).then(()=>({api:instance(),files:source}));
         const core=await ready;
-        const result=evaluate({op:"simulate",system:system==="Trend"?"entaxis-ui-history/Trend":"entaxis-ui-observations/"+system,
+        const owner=["Trend","Coverage"].includes(system)?"entaxis-ui-history":"entaxis-ui-observations";
+        const result=evaluate({op:"simulate",system:owner+"/"+system,
           scenario:"run",files:core.files,params},core.api);
         if(!result.ok) throw Error(result.error||result.failures?.[0]||"Invalid measurements or rule");
         delete core.files;
@@ -104,7 +105,7 @@
   }
 
   globalThis.setupMetrics=function setupMetrics(queryCore) {
-    const history=setupHistory(params=>compute("Trend",params),queryCore);
+    const history=setupHistory(params=>compute("Trend",params),queryCore,params=>compute("Coverage",params));
     const tree=get("page-tree"),detail=get("metric-detail"),status=get("measurement-status");
     const query=get("metric-query"),viewport=get("metric-viewport"),scope=get("metric-scope");
     const progress=get("tree-progress"),trace=get("tree-trace"),stop=get("stop-tree");

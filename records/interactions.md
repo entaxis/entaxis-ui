@@ -149,6 +149,54 @@ saved values and restoration. The owner supplies a synthetic record and
 authorized setup and readback operations. A completed graph does not cover
 arbitrary input strings, all event orders or an entire application.
 
+## Autosaving forms
+
+Select the commands that may write to a disposable owner. The surface
+already declares the form, read, literal path arguments and controls.
+Use a private plan directory and a fresh browser context with service
+workers blocked. The owner supplies the same session, navigation and
+independent read used by the other browser journeys.
+
+```js
+const plan = deriveEdits({
+  project, packageName, output, autosave: ["preferences.Save"]
+})
+const report = await exploreEdits({
+  page, origin, plan,
+  autosaveOwner: {transport, visit, settled, read, simulation: true}
+})
+requireSelected(report)
+```
+
+The [model](../runner/autosave/entaxis-ui-autosave.spec) represents each
+field by its initial value or one alternative. Core derives action names
+from the initial map keys, checks all reachable states and adds an unknown
+key for refusal testing. The browser follows a reflected Gray code through
+the graph. For three fields this takes eight edits, including the last
+edit back to the original record. The graph contains 24 accepted transitions.
+The browser visits every configuration and takes eight of those transitions.
+Numeric bounds, invalid partitions, alternative choices and different
+edit orders need their own evidence beyond this two-value projection.
+
+The current profile accepts one to ten unconditional, labelled controls
+in a flat form or flat groups with `save: "on_change"`. Supported kinds
+are toggle, integer number, single choice, plain text and tags. `new` is
+reserved for Core's unknown field. Dynamic groups, tabs, missing controls
+and fields without a reversible alternative fail selection. Unselected
+sites stay in the application inventory.
+
+The [web driver](../targets/web/web-driver.mjs) accepts a single declared
+PUT or PATCH route and a GET. A dotted field submits only its nested member.
+Use `carry: ["namespace"]` for constant identity fields carried from the
+original row. If GET wraps a record, supply `unwrap: reply => reply.item`.
+The independent `read({method, path})` returns the record directly.
+After the write succeeds the app must initiate its own fresh GET. Both
+reads must match the complete expected row, including untouched members.
+Every visible value is checked after each step. The final reload must
+restore the original form and record before any coverage is credited.
+**Autosaves** shows those receipts. **Run** replays a path to the
+configuration locally in Core. Repeat the disposable review for HTTP proof.
+
 ## Collection journeys
 
 For a disposable surface application, pass the permitted command pairs to
@@ -336,6 +384,16 @@ automatically. Select a page, viewport or component in the tree to change
 the scope. **Metric** chooses the series and **Baseline** chooses the run.
 **Recorded values** lists the time, revision and value behind each point.
 The chart leaves gaps where a comparable measurement is missing.
+
+For captured browser reviews, **Pending change sets** counts structural
+field combinations without browser evidence. Lower is better. **Structural
+change sets** shows the denominator. The [Coverage system](../runner/entaxis-ui-history.spec)
+checks both totals and assigns them once per site, page and matching
+component path. Repeated viewports do not multiply them. A different
+command, path, field list or denominator makes these KPIs incomparable.
+Simulation counts toward review coverage. It cannot certify production
+storage or access. The initial reference is the first recorded value of
+the selected KPI. Choosing a baseline explicitly keeps that reference.
 
 The [Trend system](../runner/entaxis-ui-history.spec) evaluates the signed
 difference from the selected baseline. Lower and higher are preferences.

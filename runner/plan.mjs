@@ -155,7 +155,42 @@ export function checkCollection({output,home=process.env.ENTAXIS_HOME,walks=100}
   return {evidence,witness:witnesses[0].name}
 }
 
-export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks,collections={}}) {
+// A reflected Gray cycle visits every configuration with one actual browser edit per
+// step. Follow Core's graph edges, including the last edit back to the original row.
+function checkAutosave({site,automatic:fields,count},output,home,walks=100) {
+  const {path}=site
+  if (!fields?.length) throw Error("Unsupported autosave form at "+path)
+  const name="entaxis-ui-autosave.spec",file=join(output,name)
+  mkdirSync(output,{recursive:true})
+  copyFileSync(local("./autosave/"+name),file)
+  write(join(output,"profile.json"),{fields})
+  const files={["./"+name]:readFileSync(file,"utf8"),"./profile.json":JSON.stringify({fields})}
+  const {evidence,query,graph}=checkModel({system:"entaxis-ui-autosave/Form",run:core(home,[file]),
+    output,files,depth:String(fields.length+1),walks})
+  const {states,actions,edges,fields:columns}=evidence.replay.graph
+  const changed=columns.find(c=>c.name==="changed")
+  const next=Array.from({length:count},()=>new Map())
+  if (states.count!==count || states.init.length!==1 || evidence.unreached.length ||
+      evidence.transitions!==count*fields.length || !changed) throw Error("Incomplete autosave graph at "+path)
+  for (let i=0;i<edges.length;i+=3) {
+    const action=actions[edges[i+2]]
+    if (action.do==="flip") next[edges[i]].set(action.input.field,edges[i+1])
+  }
+  let state=states.init[0]
+  const trials=query(graph,"cycle(profile().fields)").map(field=>{
+    state=next[state].get(field)
+    if (state===undefined) throw Error("Missing autosave transition at "+path)
+    const row=changed.values[changed.of[state]]
+    const inputs=Object.fromEntries(fields.map(k=>[k,row[k]?"change":"keep"]))
+    return {path,state,field,setup:"autosave",inputs,outcome:state===states.init[0]?"restored":"saved"}
+  })
+  if (trials.length!==count || new Set(trials.map(t=>t.state)).size!==count || state!==states.init[0])
+    throw Error("Incomplete autosave cycle at "+path)
+  Object.assign(evidence,{path,submissions:count})
+  return {evidence,trials}
+}
+
+export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks,collections={},autosave=[]}) {
   if (!/^[a-zA-Z][\w-]*$/.test(packageName)) throw new Error("Expected an application package")
   const inputs = manifest(project)
   const run = core(home,[project,local("../spec/entaxis-ui-surface.spec"),
@@ -169,12 +204,19 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
     "interaction_inventory(surfaces(),keys(transport().commands),input_policies(),from_entries("+JSON.stringify(pairs)+"))" :
     "edit_inventory(surfaces(),keys(transport().commands),input_policies())"
   const rows = JSON.parse(run("query","package "+packageName+" | select "+inventory,"--json").stdout)
-  if (rows.length !== 1 || rows[0].missing.length || (!rows[0].profiles.length && !pairs.length))
+  if (rows.length !== 1 || rows[0].missing.length || (!rows[0].profiles.length && !pairs.length && !autosave.length))
     throw new Error("Incomplete application edit inventory")
   if (pairs.length && (rows[0].collections.length!==pairs.length || rows[0].collections.some(c=>!c)))
     throw Error("Missing, ambiguous or unsupported collection pair")
   const [{contracts,profiles}] = rows
+  if (!Array.isArray(autosave) || autosave.some(k=>typeof k!=="string" || !k))
+    throw Error("Invalid autosave selection")
+  const automatic=contracts.filter(c=>c.site.form && autosave.includes(c.site.command))
+  if (new Set(automatic.map(c=>c.site.command)).size!==autosave.length ||
+      automatic.some(c=>!c.site.command || profiles.some(p=>p.path===c.site.path)))
+    throw Error("Unknown or ambiguous autosave selection")
   const checked = profiles.map((profile,i) => checkEditor({profile,output:join(output,String(i)),home,walks}))
+  for (const [i,c] of automatic.entries()) checked.push(checkAutosave(c,join(output,"autosave-"+i),home,walks))
   const plan = {inputs,contracts,trials:checked.flatMap(c => c.trials),models:checked.map(c => c.evidence)}
   if (pairs.length) plan.collection = {...checkCollection({output:join(output,"collections"),home,walks}),
     pairs:rows[0].collections}

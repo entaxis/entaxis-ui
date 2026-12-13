@@ -148,7 +148,7 @@ globalThis.setupReview = function setupReview(metrics) {
     };
     get("replay-note").textContent=!current?"Source changed. Refresh the review before running.":
       kind.value==="Routes"?"Run checks the recorded browser tree with the current invariants.":
-      ["Browser cases","Collection journeys"].includes(kind.value)?"Run replays the model path in Core. HTTP results come from the last isolated browser run.":
+      ["Browser cases","Autosaves","Collection journeys"].includes(kind.value)?"Run replays a model path in Core. HTTP results come from the last isolated browser run.":
       kind.value==="Change sets"?"Structural combinations. Only cases with a checked model can run.":
       kind.value==="Inline journeys"?"Verified browser receipts. Run the isolated owner fixture again to repeat writes.":
       "Core replay runs locally. Check every command covers each reachable state, including refusals.";
@@ -201,6 +201,10 @@ globalThis.setupReview = function setupReview(metrics) {
     if(journeys.length)facts.push(journeys.length+" verified inline submissions · "+(data.pending??"Unknown")+" operation sites pending");
     if(models.length) facts.push(count("states")+" states · "+count("transitions")+" accepted transitions");
     if(planned) facts.push(passed+" of "+planned+" browser cases passed");
+    const autosaves=receipts.filter(t=>t.setup==="autosave");
+    if(autosaves.length)facts.push(autosaves.filter(t=>t.passed && t.refetched && t.readback).length+
+      " autosave configurations verified · "+new Set(autosaves.map(t=>t.path)).size+" forms · "+
+      autosaves.filter(t=>t.simulation).length+" in simulation");
     if(collections.length)facts.push(collections.filter(c=>c.passed).length+" of "+data.collectionPlanned+
       " collection journeys verified by owner readback");
     if(total)facts.push(remaining+" of "+total+" change sets pending");
@@ -225,10 +229,12 @@ globalThis.setupReview = function setupReview(metrics) {
       if(receipts.length)sets["Browser cases"]=receipts.map(t=>{
         const model=models.find(m=>m.path===t.path);
         return {name:t.path+" · "+t.setup+" · State "+t.state,
-          value:(t.passed?"Passed":"Failed")+" · "+t.outcome+(t.status?" · HTTP "+t.status:""),
-          info:Object.entries(t.inputs).map(([k,v])=>k+" = "+v).join(" · ")+(t.witnesses?" · "+t.witnesses.join(", "):""),
+          value:(t.passed?"Passed":"Failed")+(t.simulation?" · Simulation":"")+" · "+t.outcome+(t.status?" · HTTP "+t.status:""),
+          info:(t.setup==="autosave"?"Edited "+t.field+(t.refetched && t.readback?" · Refresh and independent read matched. ":" "):"")+
+            Object.entries(t.inputs).map(([k,v])=>k+" = "+v).join(" · ")+(t.witnesses?" · "+t.witnesses.join(", "):""),
           job:model?.replay && {model,mode:"state",index:t.state}};
       });
+      if(autosaves.length)sets.Autosaves=sets["Browser cases"].filter((_,i)=>receipts[i].setup==="autosave");
       if(collections.length)sets["Collection journeys"]=collections.map(c=>{
         const model=models.find(m=>m.path===c.model);
         const index=model?.scenarios.findIndex(s=>s.name===c.witness);

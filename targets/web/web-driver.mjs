@@ -360,7 +360,8 @@ function partition(plan) {
     const entry = sites.get(t.path)
     ensure(entry?.site.form && entry.keys.length, "Unbound edit site " + t.path)
     const {keys} = entry
-    ensure([t.inputs,t.draft,t.expected].every(v => sameKeys(v,keys)), "Missing edit field at " + t.path)
+    const records=t.setup==="autosave"?[t.inputs]:[t.inputs,t.draft,t.expected]
+    ensure(records.every(v => sameKeys(v,keys)), "Missing edit field at " + t.path)
     const group = JSON.stringify([t.path,t.setup])
     const id = JSON.stringify([group,keys.map(k => t.inputs[k])])
     ensure(!ids.has(id), "Duplicate trial at " + t.path)
@@ -384,12 +385,19 @@ function partition(plan) {
 export function requireSelected(report) {
   ensure(report.models?.length && report.models.every(m=>m.unreached?.length===0),"Unreached model targets")
   const receipts = report.receipts ?? [], collections = report.collections ?? []
+  for (const model of report.models.filter(m=>m.replay?.system==="entaxis-ui-autosave/Form")) {
+    const runs=receipts.filter(t=>t.path===model.path && t.setup==="autosave")
+    ensure(runs.length===model.states && runs.at(-1)?.reloaded===true &&
+      runs.at(-1).state===model.replay.graph.states.init[0],"Incomplete autosave restoration")
+  }
   const expected = new Set(report.expected)
   const received = [...receipts.map(t=>JSON.stringify([t.path,t.state])),
     ...collections.map(t=>JSON.stringify([t.path,t.removal]))]
   ensure(received.length>0 && receipts.length===report.planned && report.passed===report.planned &&
     expected.size===received.length && received.every(key=>expected.delete(key)) &&
-    receipts.every(t=>t.passed) && collections.length===(report.collectionPlanned??0) &&
+    receipts.every(t=>t.passed && (t.setup!=="autosave" ||
+      t.status>=200 && t.status<300 && t.refetched && t.readback)) &&
+    collections.length===(report.collectionPlanned??0) &&
     collections.every(t=>t.passed && t.kept && t.restored && t.created>=200 && t.created<300 &&
       t.deleted>=200 && t.deleted<300),"Incomplete selected browser evidence")
 }
@@ -440,6 +448,34 @@ function collectionRows(items,key) {
   return rows
 }
 
+// A single permitted method, endpoint and payload. The fallback runs the owner's
+// existing transport, including any network restriction on a disposable context.
+async function guardedWrites(page,origin,allow,run) {
+  let permitted,unexpected=false
+  const restrict=async route=>{
+    const r=route.request(),method=r.method(),u=new URL(r.url())
+    if (["GET","HEAD","OPTIONS"].includes(method) ||
+        (u.origin===origin && allow(method,u.pathname+u.search))) return route.fallback()
+    let valid=permitted && method===permitted.method && r.url()===origin+permitted.path
+    if (valid) {
+      try { valid=permitted.body===undefined ? !r.postData() : isDeepStrictEqual(r.postDataJSON(),permitted.body) }
+      catch { valid=false }
+    }
+    if (!valid) { unexpected=true; return route.abort() }
+    permitted=null
+    return route.fallback()
+  }
+  const check=()=>ensure(!permitted && !unexpected,"Unexpected or missing write")
+  const permit=(method,path,body)=>{check();permitted={method,path,body}}
+  await page.route("**/*",restrict)
+  try {
+    await observeWrites(page,origin,allow,async(take,quiet)=>{
+      await run(take,()=>{check();quiet()},permit)
+      check()
+    })
+  } finally { await page.unroute("**/*",restrict) }
+}
+
 async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}) {
   const {insert,expected,post,get,del}=binding
   const {visit,settled,read}=owner
@@ -458,30 +494,15 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
     await table.waitFor()
   }
   const label=expected[pair.column]
-  let baseline,created,id,row,permitted,unexpected=false
-  // Block stray or duplicate writes before they reach the fixture. The guard is installed
-  // over, and falls back to, any existing browser transport used by the owner.
-  const restrict=async route=>{
-    const r=route.request(),method=r.method(),u=new URL(r.url())
-    if (["GET","HEAD","OPTIONS"].includes(method) ||
-        (u.origin===origin && allow(method,u.pathname+u.search))) return route.fallback()
-    let valid=permitted && method===permitted.method && r.url()===origin+permitted.path
-    if (valid) {
-      try { valid=method==="POST" ? isDeepStrictEqual(r.postDataJSON(),expected) : !r.postData() }
-      catch { valid=false }
-    }
-    if (!valid) { unexpected=true; return route.abort() }
-    permitted=null
-    return route.fallback()
-  }
-  const write=async(method,path,button,take)=>{
+  let baseline,created,id,row
+  const write=async(method,path,button,take,permit)=>{
     guard()
-    permitted={method,path}
+    permit(method,path,method==="POST"?expected:undefined)
     await act(button,"press")
     await dialog.waitFor({state:"hidden"})
     await settled(pair.page)
     const {response}=await take(method,path)
-    ensure(!permitted && !unexpected && response.ok(),"Collection write refused")
+    ensure(response.ok(),"Collection write refused")
     return response.status()
   }
   const visible=async()=>{
@@ -489,79 +510,262 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
     await row.waitFor()
     await row.getByText(label,{exact:true}).first().waitFor()
   }
-  await page.route("**/*",restrict)
-  try {
-    await observeWrites(page,origin,allow,async (take,quiet)=>{
-      for (const step of steps) {
-        guard()
-        quiet()
-        ensure(!unexpected && !step.refused,"Unexpected collection action")
-        switch(step.do) {
-          case "create": {
-            await arrive()
-            baseline=await load()
-            ensure(![...baseline.values()].some(v=>v[pair.column]===label),"Fixture row already present")
-            await act(at(pair.opener),"press")
-            await dialog.waitFor()
-            ensure(await dialog.getAttribute("data-ui-path")===pair.path,"Wrong creation form")
-            for (const [i,f] of insert.fields.entries()) {
-              const control=dialog.getByLabel(f.label,{exact:true})
-              ensure(await control.evaluate(n=>n.closest("[data-ui-path]")?.dataset.uiPath)===f.path,
-                "Wrong creation field")
-              await act(control,"enter",pair.fields[i].change)
-            }
-            receipt.created=await write("POST",post,dialog.locator('button[type="submit"]'),take)
-            break
+  await guardedWrites(page,origin,allow,async (take,quiet,permit)=>{
+    for (const step of steps) {
+      guard()
+      quiet()
+      ensure(!step.refused,"Unexpected collection action")
+      switch(step.do) {
+        case "create": {
+          await arrive()
+          baseline=await load()
+          ensure(![...baseline.values()].some(v=>v[pair.column]===label),"Fixture row already present")
+          await act(at(pair.opener),"press")
+          await dialog.waitFor()
+          ensure(await dialog.getAttribute("data-ui-path")===pair.path,"Wrong creation form")
+          for (const [i,f] of insert.fields.entries()) {
+            const control=dialog.getByLabel(f.label,{exact:true})
+            ensure(await control.evaluate(n=>n.closest("[data-ui-path]")?.dataset.uiPath)===f.path,
+              "Wrong creation field")
+            await act(control,"enter",pair.fields[i].change)
           }
-          case "readback": {
-            created=await load()
-            const added=[...created.keys()].filter(k=>!baseline.has(k))
-            ensure(added.length===1,"Creation missing a distinct owner row")
-            id=added[0]
-            const item=created.get(id), rest=new Map(created)
-            rest.delete(id)
-            ensure(/^[a-zA-Z0-9_-]+$/.test(id) && isDeepStrictEqual(rest,baseline) &&
-              Object.keys(expected).every(k=>isDeepStrictEqual(item[k],expected[k])),
-              "Creation changed unexpected data")
-            row=table.locator("[data-ui-path="+JSON.stringify(pair.list+"/rows/"+id)+"]")
-            await visible()
-            break
-          }
-          case "request_removal": {
-            ensure(id && isDeepStrictEqual(await load(),created),"Unverified deletion target")
-            const path=pair.list+"/rows/"+id+pair.removal.slice(pair.list.length)
-            await act(row.locator("[data-ui-path="+JSON.stringify(path)+"]"),"press")
-            await dialog.waitFor()
-            ensure(await dialog.getAttribute("data-ui-path")===pair.dialog.path,"Wrong confirmation")
-            break
-          }
-          case "cancel":
-            await act(dialog.getByRole("button",{name:pair.dialog.cancel,exact:true}),"press")
-            await dialog.waitFor({state:"hidden"})
-            break
-          case "retain":
-            ensure(isDeepStrictEqual(await load(),created),"Cancellation changed owner data")
-            await visible()
-            receipt.kept=true
-            break
-          case "remove":
-            ensure(receipt.kept && isDeepStrictEqual(await load(),created),"Unverified cancellation")
-            receipt.deleted=await write("DELETE",del(id),
-              dialog.getByRole("button",{name:pair.dialog.label,exact:true}),take)
-            break
-          case "restore":
-            ensure(receipt.deleted && isDeepStrictEqual(await load(),baseline),"Collection was not restored")
-            await arrive()
-            ensure(await row.count()===0 && await table.getByText(label,{exact:true}).count()===0,
-              "Removed row survived reload")
-            receipt.restored=true
-            break
-          default: throw Error("Unsupported collection action")
+          receipt.created=await write("POST",post,dialog.locator('button[type="submit"]'),take,permit)
+          break
         }
+        case "readback": {
+          created=await load()
+          const added=[...created.keys()].filter(k=>!baseline.has(k))
+          ensure(added.length===1,"Creation missing a distinct owner row")
+          id=added[0]
+          const item=created.get(id), rest=new Map(created)
+          rest.delete(id)
+          ensure(/^[a-zA-Z0-9_-]+$/.test(id) && isDeepStrictEqual(rest,baseline) &&
+            Object.keys(expected).every(k=>isDeepStrictEqual(item[k],expected[k])),
+            "Creation changed unexpected data")
+          row=table.locator("[data-ui-path="+JSON.stringify(pair.list+"/rows/"+id)+"]")
+          await visible()
+          break
+        }
+        case "request_removal": {
+          ensure(id && isDeepStrictEqual(await load(),created),"Unverified deletion target")
+          const path=pair.list+"/rows/"+id+pair.removal.slice(pair.list.length)
+          await act(row.locator("[data-ui-path="+JSON.stringify(path)+"]"),"press")
+          await dialog.waitFor()
+          ensure(await dialog.getAttribute("data-ui-path")===pair.dialog.path,"Wrong confirmation")
+          break
+        }
+        case "cancel":
+          await act(dialog.getByRole("button",{name:pair.dialog.cancel,exact:true}),"press")
+          await dialog.waitFor({state:"hidden"})
+          break
+        case "retain":
+          ensure(isDeepStrictEqual(await load(),created),"Cancellation changed owner data")
+          await visible()
+          receipt.kept=true
+          break
+        case "remove":
+          ensure(receipt.kept && isDeepStrictEqual(await load(),created),"Unverified cancellation")
+          receipt.deleted=await write("DELETE",del(id),
+            dialog.getByRole("button",{name:pair.dialog.label,exact:true}),take,permit)
+          break
+        case "restore":
+          ensure(receipt.deleted && isDeepStrictEqual(await load(),baseline),"Collection was not restored")
+          await arrive()
+          ensure(await row.count()===0 && await table.getByText(label,{exact:true}).count()===0,
+            "Removed row survived reload")
+          receipt.restored=true
+          break
+        default: throw Error("Unsupported collection action")
       }
-      ensure(receipt.restored && !unexpected,"Incomplete collection witness")
+    }
+    ensure(receipt.restored,"Incomplete collection witness")
+  })
+}
+
+// An on-change form loads one record. Resolve the same literal path parameters on the
+// read and write bindings. A field path must refer to an existing own member of that row.
+function autosaveBinding({entry,trials},owner,origin,model) {
+  const {site,keys,count}=entry, params=site.params??{}
+  ensure(site.autosave && owner?.visit && owner.read && owner.settled && owner.transport &&
+    model.replay?.system==="entaxis-ui-autosave/Form" && model.states===count &&
+    trials.length===count && site.fields.length===keys.length,"Incomplete autosave binding at "+site.path)
+  const route=(routes,methods)=>{
+    const r=routes?.[0]
+    ensure(routes?.length===1 && methods.includes(r.method) && Array.isArray(r.params) &&
+      sameKeys(params,r.params),"Missing autosave route")
+    const used=new Set()
+    const path=r.path.replace(/\{([^{}]+)\}/g,(_,key)=>{
+      ensure(r.params.includes(key) && typeof params[key]==="string" &&
+        /^[\w-][\w.-]*$/.test(params[key]),"Invalid autosave parameter")
+      used.add(key)
+      return encodeURIComponent(params[key])
     })
-  } finally { await page.unroute("**/*",restrict) }
+    ensure(used.size===r.params.length && /^\/(?!\/)/.test(path) && !/[{}\\?#%]/.test(path) &&
+      new URL(path,origin).href===origin+path,"Invalid autosave path")
+    return {path,method:r.method}
+  }
+  const get=route(owner.transport.views[site.loads],["GET"])
+  const put=route(owner.transport.commands[site.command],["PUT","PATCH"])
+  const graph=model.replay.graph, column=graph.fields.find(f=>f.name==="changed")
+  const masks=new Set()
+  let previous=column.values[column.of[graph.states.init[0]]]
+  for (const t of trials) {
+    const row=column.values[column.of[t.state]]
+    ensure(row && keys.includes(t.field) && keys.every(k=>typeof row[k]==="boolean" &&
+      (row[k]!==previous[k])===(k===t.field) && t.inputs[k]===(row[k]?"change":"keep")),
+      "Invalid autosave transition at "+site.path)
+    masks.add(JSON.stringify(keys.filter(k=>row[k])))
+    previous=row
+  }
+  ensure(masks.size===count && keys.every(k=>previous[k]===false),"Incomplete autosave restoration")
+  return {get,put,params}
+}
+
+function fieldSlot(record,key) {
+  const parts=key.split(".")
+  let target=record
+  for (const [i,k] of parts.entries()) {
+    ensure(/^[a-zA-Z_][\w-]*$/.test(k) && !["__proto__","prototype","constructor"].includes(k) &&
+      target && typeof target==="object" && !Array.isArray(target) && Object.hasOwn(target,k),
+      "Missing owner field "+key)
+    if (i===parts.length-1) return {target,k}
+    target=target[k]
+  }
+}
+
+// Take one snapshot of all the rendered controls after each save. A select may have
+// a more specific nested choice path. Its field must still enclose the control.
+async function formSnapshot(form,fields) {
+  const controls=await form.evaluate((node,fields)=>fields.map(f=>{
+    const candidates=[...node.querySelectorAll("input,select")].filter(el=>{
+      for (let p=el;p && p!==node;p=p.parentElement) if (p.dataset.uiPath===f.path) return true
+      return false
+    })
+    const el=candidates[0]
+    if (candidates.length!==1 || !el.getClientRects().length || el.matches(":disabled") ||
+        ![...el.labels].some(l=>l.textContent.trim()===f.label)) return null
+    return {type:el.type,value:el.type==="checkbox"?el.checked:el.value,
+      min:el.min,max:el.max,choices:el.options && [...el.options].filter(o=>!o.disabled).map(o=>o.value)}
+  }),fields)
+  for (const [i,f] of fields.entries()) {
+    const type={toggle:"checkbox",number:"number",choice:"select-one",text:"text",tags:"text"}[f.kind]
+    ensure(type && controls[i]?.type===type,"Unavailable autosave control at "+f.path)
+  }
+  return controls
+}
+
+function alternative(f,control,value) {
+  if (f.kind==="toggle" && typeof value==="boolean") return !value
+  if (f.kind==="number" && Number.isSafeInteger(value)) {
+    const lo=control.min===""?value-1:Number(control.min),hi=control.max===""?value+1:Number(control.max)
+    if (Number.isSafeInteger(lo) && Number.isSafeInteger(hi) && lo<=value && value<=hi && lo<hi)
+      return value===lo?hi:lo
+  }
+  if (f.kind==="choice" && (value===null || typeof value==="string")) {
+    const next=control.choices.find(v=>v && v!==value)
+    if (next && control.choices.includes(value??"")) return next
+  }
+  if (f.kind==="text" && typeof value==="string") return value==="sample"?"alternate":"sample"
+  if (f.kind==="tags" && Array.isArray(value) && value.every(x=>typeof x==="string"))
+    return isDeepStrictEqual(value,["sample"])?["alternate"]:["sample"]
+  throw Error("No reversible autosave alternative at "+f.path)
+}
+
+const display=v=>Array.isArray(v)?v.join(", "):typeof v==="boolean"?v:String(v??"")
+
+async function exerciseAutosave({page,origin,owner,entry,trials,binding,report}) {
+  const {site,fields}=entry, {get,put,params}=binding
+  const form=page.locator("form[data-ui-path="+JSON.stringify(site.path)+"]")
+  const allow=(method,path)=>method==="POST" && owner.allow?.(method,path)===true
+  const guard=()=>ensure(new URL(page.url()).origin===origin,"Review origin changed")
+  const read=async()=>{guard();return structuredClone(await owner.read(get))}
+  const snapshot=async expected=>{
+    guard()
+    const controls=await formSnapshot(form,fields)
+    for (const [i,f] of fields.entries()) {
+      const {target,k}=fieldSlot(expected,f.key)
+      ensure(controls[i].value===display(target[k]),"Stale autosave control at "+f.path)
+    }
+    return controls
+  }
+  const receipts=[]
+  await guardedWrites(page,origin,allow,async(take,quiet,permit)=>{
+    await owner.visit(site.page)
+    await owner.settled(site.page)
+    const baseline=await read(),expected=structuredClone(baseline)
+    compare(baseline,params,"Autosave identity")
+    const controls=await snapshot(baseline)
+    const variants=new Map(fields.map((f,i)=>{
+      const {target,k}=fieldSlot(baseline,f.key)
+      return [f.key,{field:f,keep:target[k],change:alternative(f,controls[i],target[k])}]
+    }))
+    for (const t of trials) {
+      guard()
+      quiet()
+      const variant=variants.get(t.field),f=variant.field,value=variant[t.inputs[t.field]]
+      const {target,k}=fieldSlot(expected,f.key)
+      target[k]=value
+      let body=value
+      for (const key of f.key.split(".").reverse()) body={[key]:body}
+      for (const name of owner.carry??[]) {
+        ensure(Object.hasOwn(baseline,name) && !Object.hasOwn(body,name) &&
+          ["string","number","boolean"].includes(typeof baseline[name]),"Invalid autosave envelope")
+        body[name]=baseline[name]
+      }
+      const {path,state,field,setup,inputs,outcome}=t
+      const receipt={path,state,field,setup,inputs,outcome,simulation:owner.simulation===true,passed:false}
+      receipts.push(receipt)
+      report.receipts.push(receipt)
+      // Only a request begun after the acknowledged write counts. A slow earlier
+      // read or the driver's own subsequent GET must never certify a refresh.
+      let ack,refresh
+      const observe=r=>{
+        if (r.url()===origin+put.path && r.request().method()===put.method) ack=r
+      }
+      const matches=r=>ack?.ok() && r.url()===origin+get.path && r.method()==="GET"
+      const capture=r=>{if (!refresh && matches(r)) refresh=r}
+      page.on("response",observe)
+      page.on("request",capture)
+      try {
+        permit(put.method,put.path,body)
+        const node=form.getByLabel(f.label,{exact:true})
+        if (f.kind==="toggle") await act(node,"press")
+        else if (f.kind==="choice") await act(node,"choose",display(value))
+        else {
+          await act(node,"enter",display(value))
+          await node.press("Enter")
+        }
+        await owner.settled(site.page)
+        const {response}=await take(put.method,put.path)
+        ensure(response.ok() && response===ack,"Autosave write refused at "+f.path)
+        receipt.status=response.status()
+        if (!refresh) refresh=await page.waitForRequest(matches).catch(()=>null)
+        const fresh=await refresh?.response()
+        ensure(fresh?.ok(),"Missing or refused autosave refresh")
+        const payload=await fresh.json()
+        ensure(isDeepStrictEqual(owner.unwrap?owner.unwrap(payload):payload,expected),"Refetched autosave row differs")
+        receipt.refetched=true
+      } finally {
+        page.off("response",observe)
+        page.off("request",capture)
+      }
+      await owner.settled(site.page)
+      ensure(isDeepStrictEqual(await read(),expected),"Independent autosave read differs")
+      receipt.readback=true
+      await snapshot(expected)
+      quiet()
+      entry.covered.add(JSON.stringify(fields.filter(f=>t.inputs[f.key]==="change").map(f=>f.path)))
+    }
+    ensure(isDeepStrictEqual(expected,baseline) && entry.covered.size===entry.count,"Autosave cycle incomplete")
+    await owner.visit(site.page)
+    await owner.settled(site.page)
+    await snapshot(baseline)
+    ensure(isDeepStrictEqual(await read(),baseline),"Autosave restoration lost after reload")
+  })
+  receipts.at(-1).reloaded=true
+  for (const r of receipts) r.passed=true
+  report.passed+=receipts.length
+  report.remaining-=entry.covered.size
 }
 
 // A common row editor contract. The application owns authentication and synthetic seed data.
@@ -616,10 +820,16 @@ export function rowEditor({page,transport,owner,request,visit,settled}) {
 
 // Exercise a partial edit. Owners choose the opener, route and data. Shared assertions cover every
 // changed and untouched field, the patch shape, feedback, persistence, dismissal and reopening.
-export async function exploreEdits({page,plan,owners,origin,report = {},observe,collectionOwner}) {
+export async function exploreEdits({page,plan,owners,origin,report = {},observe,collectionOwner,autosaveOwner}) {
+  Object.assign(report,{complete:false,models:[],receipts:[],collections:[],passed:0})
   localOrigin(origin)
   const guard = () => ensure(new URL(page.url()).origin === origin, "Review origin changed")
   const {sites,groups} = partition(plan)
+  const automatic=new Map()
+  for (const group of groups.values()) if (group.trials[0].setup==="autosave") {
+    const model=plan.models.find(m=>m.path===group.entry.site.path)
+    automatic.set(group.entry,autosaveBinding(group,autosaveOwner,origin,model))
+  }
   const total = [...sites.values()].reduce((n,s) => n+s.count,0)
   const expected=[...plan.trials.map(t=>JSON.stringify([t.path,t.state])),
     ...(plan.collection?.pairs??[]).map(t=>JSON.stringify([t.path,t.removal]))]
@@ -656,6 +866,10 @@ export async function exploreEdits({page,plan,owners,origin,report = {},observe,
   const observed = new Set()
   for (const {entry,trials} of groups.values()) {
     const {site,fields,covered,count} = entry
+    if (automatic.has(entry)) {
+      await exerciseAutosave({page,origin,owner:autosaveOwner,entry,trials,binding:automatic.get(entry),report})
+      continue
+    }
     const owner = owners[site.command]
     ensure(owner, "Missing owner for " + site.command)
     const seeds = trials.filter(t => t.outcome === "unchanged")

@@ -23,6 +23,8 @@ struct Site {
     command: String,
     form: Bool,
     loads: String,
+    autosave: Bool,
+    params: Any,
     fields: List<Control>,
 }
 
@@ -101,7 +103,7 @@ fn structure(c: entaxis-ui-surface::Component) -> List<Any> {
                         } else if contains(["map", "record"], type_of(value)) {
                             merge(props, value)
                         } else {
-                            props
+                            put(props, "$unknownSpread", true)
                         }
                     },
                 )
@@ -158,6 +160,36 @@ fn controls(v: Any) -> List<Control> {
     )
 }
 
+/// A dynamic list is unknown even if another group supplies some static fields. A field requiring a
+/// tab or a visibility transition needs a separate model.
+fn fixed_group(v: Any) -> Bool {
+    contains(["map", "record"], type_of(v)) && !contains(keys(v), "$unknownSpread")
+        && (!contains(keys(v), "visible") || contains([true, "true"], v.visible))
+        && (!contains(keys(v), "save") || v.save == "on_change")
+        && !contains(keys(v), "tabs")
+        && (!contains(keys(v), "fields") || type_of(v.fields) == "list")
+        && all(
+            many(v, "fields"),
+            |f| contains(["map", "record"], type_of(f)) && !contains(keys(f), "$unknownSpread")
+                && (!contains(keys(f), "visible") || contains([true, "true"], f.visible))
+                && (!contains(keys(f), "binds") || type_of(f.binds) == "string")
+                && (!contains(keys(f), "as") || type_of(f.as) == "string"),
+        )
+}
+
+/// Require a single statically resolved read and flat, immediately saved groups.
+fn fixed_autosave(v: Any) -> Bool {
+    pick(v, "save") == "on_change" && fixed_group(v)
+        && (!contains(keys(v), "groups") || type_of(v.groups) == "list")
+        && all(many(v, "groups"), |g| fixed_group(g) && !has(g, "groups"))
+        && contains(["record", "map"], type_of(pick(v, "loads")))
+        && !contains(keys(v.loads), "$unknownSpread")
+        && (!contains(keys(v.loads), "params") || contains(
+            ["record", "map"],
+            type_of(v.loads.params),
+        ))
+}
+
 /// The compiler lifts every command to a named argument. Include forms without submit bindings too.
 fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> List<Site> {
     let selected = filter(
@@ -182,6 +214,8 @@ fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> Lis
                     command: default(pick(item, "does"), ""),
                     form: c.terms[i].symbol == "Form",
                     loads: default(pick(pick(item, "loads"), "view"), ""),
+                    autosave: fixed_autosave(item),
+                    params: pick(pick(item, "loads"), "params"),
                     fields: controls(item),
                 }
             },
@@ -416,6 +450,26 @@ fn edit_example(key: String, rule: Any) -> Example {
     }
 }
 
+/// Every selected control must have a stable public identity and two observable values. A
+/// conditional or dynamic form needs a different model. Do not silently drop fields.
+fn autosave_fields(s: Site) -> List<String> {
+    let fields = editable(s);
+    let names = pluck(fields, "key");
+    if s.form && s.autosave && s.loads != "" && len(fields) == len(s.fields) && len(fields) <= 10
+        && len(set(names)) == len(fields)
+        && len(set(pluck(fields, "path"))) == len(fields)
+        && !contains(names, "new")
+        && all(
+            fields,
+            |f| f.key != "" && f.path != "" && !f.conditional
+                && contains(["toggle", "number", "choice", "text", "tags"], f.kind),
+        ) {
+        names
+    } else {
+        []
+    }
+}
+
 /// A missing owner or unavailable field stays visible in the denominator. The kernel explores each
 /// selected profile. The inventory needs only the number of possible change sets.
 fn edit_inventory(units: List<entaxis-ui-surface::Surface>, commands: List<String>,
@@ -428,7 +482,14 @@ fn edit_inventory(units: List<entaxis-ui-surface::Surface>, commands: List<Strin
     );
     {
         missing: filter(commands, |command| !contains(covered, command)),
-        contracts: map(sites, |s| {site: s, count: fold(editable(s), 1, |n, f| n * 2)}),
+        contracts: map(
+            sites,
+            |s| {
+                site: s,
+                count: fold(editable(s), 1, |n, f| n * 2),
+                automatic: if s.autosave { autosave_fields(s) } else { [] },
+            },
+        ),
         profiles: map(
             selected,
             |s| {

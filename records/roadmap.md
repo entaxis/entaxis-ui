@@ -60,7 +60,11 @@ before requiring an application to supply a new adapter.
    one guarded submit and one fresh readback with rollback. Leave existing
    callers working until parity is demonstrated.
 3. **Cover more journeys.** Derive from owner operations and the same component
-   policies used to render. [Collection journeys](interactions.md#collection-journeys)
+   policies used to render. [Autosaves](interactions.md#autosaving-forms)
+   cover the binary configurations of flat forms. Extend those checks to
+   invalid values, conditional controls and competing writers. The
+   [coverage history](interactions.md#kpi-history) keeps pending combinations
+   visible for the same inventory. [Collection journeys](interactions.md#collection-journeys)
    cover flat creation and confirmed removal on an isolated owner. Extend them
    to dependent choices, conditional or tabbed forms, updates, paging and
    deletion refusals. Add file controls and asynchronous changes. Show which cases are

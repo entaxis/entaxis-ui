@@ -174,8 +174,137 @@ fn input_policies() -> Any { {} }
   await page.close()
 }
 
+// The form only declares its controls and the view supplying its initial record.
+// Exercise the same runner against a different envelope, parameter and update verb.
+async function reviewAutosave(browser) {
+  const project=join(base,"prefs"), output=join(base,"prefs-results")
+  mkdirSync(project)
+  const path="pages/preferences/form"
+  const fields=["alert","delay"].map((key,i)=>({"data-ui-path":path+"/"+key,
+    field:"options."+key,label:i?"Delay":"Alerts",as:i?"number":"toggle"}))
+  const lit=value=>({op:"literal",symbol:"",args:[],keys:[],value})
+  const terms=[lit("save"),lit({view:"options",params:{id:"private-row"}}),lit("on_change"),
+    lit(fields),lit(path),{op:"control",symbol:"Form",value:null,args:[0,1,2,3,4],
+      keys:["does","loads","save","fields","data-ui-path"]}]
+  const compile=(commands=["save"])=>{
+    const unit={area:"pages",id:"preferences",name:"Preferences",main:"Options",
+      views:[{name:"Options",root:5,bindings:[],terms}]}
+    writeFileSync(join(project,"prefs.spec"),`/// Synthetic preferences.
+package prefs;
+use entaxis-ui-surface;
+/// Published declarations.
+fn surfaces() -> List<entaxis-ui-surface::Surface> { [${JSON.stringify(unit)}] }
+/// Command names.
+fn transport() -> Any { {commands: {save: []}} }
+/// No examples.
+fn input_policies() -> Any { {} }
+`)
+    return deriveEdits({project,output,home,packageName:"prefs",autosave:commands})
+  }
+  const plan=compile()
+  const [model]=plan.models
+  assert.deepEqual([model.states,model.transitions,model.unreached.length],[4,8,0])
+  assert.match(model.audit,/0 survived/)
+  assert.equal(model.bounds.commands,3)
+  plan.trials[0].draft={private:"internal-sample"}
+  assert.throws(()=>compile(["save","missing"]),/selection/)
+  fields[1].visible="role.permits"
+  assert.throws(()=>compile(),/Unsupported autosave/)
+  delete fields[1].visible
+  const formTerm=terms.pop()
+  terms.push(lit({fields}),{op:"binding",symbol:"read",args:[1],keys:[],value:null},
+    {op:"record",symbol:"",args:[6],keys:["fields"],value:null},
+    {op:"list",symbol:"",args:[5,7],keys:[],value:null},
+    {...formTerm,keys:["does","loads","save","groups","data-ui-path"],args:[0,1,2,8,4]})
+  assert.throws(()=>compile(),/Unsupported autosave/)
+  terms.splice(5,5,formTerm)
+  terms[2].value="explicit"
+  assert.throws(()=>compile(),/Unsupported autosave/)
+  const page=await browser.newPage({serviceWorkers:"block"})
+  page.setDefaultTimeout(1600)
+  const initial={id:"private-row",options:{delay:37,alert:false,untouched:true}}
+  let row,writes,fault,held
+  await page.route("**/*",async route=>{
+    const r=route.request()
+    if (r.url()===origin+"/release") {
+      await held.fulfill({json:{result:row}})
+      return route.fulfill({json:{}})
+    }
+    if (r.url()===origin+"/prefs/private-row") {
+      if (r.method()==="PATCH") {
+        writes++
+        if (fault!=="discard") Object.assign(row.options,r.postDataJSON().options)
+        if (fault==="sibling") row.options.untouched=false
+        return route.fulfill({json:{ok:true}})
+      }
+      if (fault==="early" && writes===0) {held=route;return}
+      return route.fulfill({json:{result:row}})
+    }
+    return route.fulfill({contentType:"text/html",body:`<form data-ui-path="${path}" data-ready>
+      <label data-ui-path="${path}/alert">Alerts<input id="flag" type="checkbox"></label>
+      <label data-ui-path="${path}/delay">Delay<input id="delay" type="number" value="${fault==="reload"&&writes?11:37}" min="2" max="60"></label>
+      </form><script>
+      const form=document.querySelector("form"), fail=${JSON.stringify(fault)}
+      async function edit(key,value) {
+        delete form.dataset.ready
+        const options={[key]:value}
+        if (fail==="extra") options.another=true
+        const url="/prefs/private-row"
+        try {
+          const early=fail==="early" && fetch(url)
+          await fetch(url,{method:"PATCH",body:JSON.stringify({options})})
+          if (early) await fetch("/release")
+          const {result}=await (await (early||fetch(url))).json()
+          flag.checked=fail==="stale"?false:result.options.alert
+          delay.value=result.options.delay
+        } finally { form.dataset.ready="" }
+      }
+      flag.onchange=()=>edit("alert",flag.checked)
+      delay.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();edit("delay",+delay.value)}}
+    </script>`})
+  })
+  const route=method=>[{method,path:"/prefs/{id}",params:["id"]}]
+  const transport={commands:{save:route("PATCH")},views:{options:route("GET")}}
+  const autosaveOwner={transport,simulation:true,unwrap:d=>d.result,
+    read:async()=>fault==="dishonest" && writes?initial:row,
+    visit:async()=>page.goto(origin),settled:()=>page.locator("form[data-ready]").waitFor()}
+  const run=async (error,source=plan,report={})=>{
+    fault=error
+    row=structuredClone(initial)
+    writes=0
+    return exploreEdits({page,origin,plan:source,autosaveOwner,report})
+  }
+  const result=await run()
+  requireComplete(result)
+  assert.equal(writes,4)
+  assert.deepEqual(row,initial)
+  assert.equal(result.receipts.at(-1).outcome,"restored")
+  assert.equal(result.receipts.filter(r=>r.readback && r.refetched && r.simulation).length,4)
+  assert.doesNotMatch(JSON.stringify(result),/private-row|untouched|internal-sample/)
+  result.receipts[0].readback=false
+  assert.throws(()=>requireSelected(result),/Incomplete/)
+  for(const [fault,reason] of [["discard",/Refetched/],["sibling",/Refetched/],
+    ["dishonest",/Independent/],["stale",/Stale/],["early",/refresh/],["extra",/write/i]]) {
+    await assert.rejects(run(fault),reason)
+    assert.equal(writes,fault==="extra"?0:1)
+  }
+  const incomplete={}
+  await assert.rejects(run("reload",plan,incomplete),/Stale/)
+  assert.throws(()=>requireSelected(incomplete),/restoration/)
+  assert.equal(incomplete.remaining,4)
+  const wrong=structuredClone(plan)
+  wrong.trials[0].field="options.delay"
+  await assert.rejects(run(null,wrong),/transition/)
+  assert.equal(writes,0)
+  transport.commands.save[0].path="/../other/{id}"
+  await assert.rejects(run(),/autosave path/)
+  assert.equal(writes,0)
+  await page.close()
+}
+
 const browser = await chromium.launch()
 try {
+  await reviewAutosave(browser)
   await reviewCollection(browser)
   const page = await browser.newPage({serviceWorkers:"block"})
   page.setDefaultTimeout(2000)
@@ -268,4 +397,4 @@ try {
 } finally {
   await browser.close()
 }
-console.log("Catalog routes, control actions, inline submissions and Core editor evidence verified")
+console.log("Catalog routes, control actions, inline submissions, autosaves and Core editor evidence verified")

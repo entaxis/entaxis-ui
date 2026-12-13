@@ -1,6 +1,6 @@
 // Core already journals world scores. Keep the rendering target's measured tree beside
 // that journal, keyed by publisher and sample. The UI never appends to Core's own log.
-globalThis.setupHistory=function setupHistory(compare,query) {
+globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
   const get=id=>document.getElementById(id);
   const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=text;return n};
   const tools=get("history-tools"),status=get("history-status"),plot=get("history-plot");
@@ -53,9 +53,17 @@ globalThis.setupHistory=function setupHistory(compare,query) {
   const low=new Set([...hard,"violations","reach","scroll","small","offscreen","scrolling","subtree_reach",
     "subtree_small","subtree_offscreen","subtree_hidden","screen_ready_ms","load_ms","first_paint_ms","projection_ms"]);
   const numeric=value=>typeof value==="number" && Number.isFinite(value);
-  let group,files,review,request=0,epoch=0,series=[],target,runs=[],ready,storageError;
+  // Compare coverage only for the same declaration set. Layout KPIs retain their
+  // own scope even when a command was added, removed or assigned different fields.
+  const pending="Pending change sets",denominator="Structural change sets";
+  function recordCoverage(values,counts,inventory) {
+    if(!counts)return;
+    values[pending]=[counts.pending,"lower",inventory];
+    values[denominator]=[counts.total,"neutral",inventory];
+  }
+  let group,files,review,request=0,epoch=0,series=[],target,runs=[],ready,storageError,pinned=false;
   function reset() {
-    epoch++;request++;target=null;runs=[];series=[];ready=null;storageError=null;
+    epoch++;request++;target=null;runs=[];series=[];ready=null;storageError=null;pinned=false;
     metric.replaceChildren();base.replaceChildren();plot.replaceChildren();
     tools.hidden=true;
     status.textContent="Waiting for measurements…";
@@ -100,6 +108,16 @@ globalThis.setupHistory=function setupHistory(compare,query) {
       if(runs.some(s=>s.at===at))throw Error("Ambiguous observation time");
       const definitions=new Map(await query(uiMeasureQuery));
       const site={};
+      let interactions,inventory;
+      if(captured && report.sites?.length && report.total>0 && Array.isArray(report.gaps) &&
+          report.passed===report.planned) {
+        const {sites,gaps,total,remaining}=report;
+        interactions=await inspectCoverage({total,remaining,sites:sites.map(({page,path,count})=>({page,path,count})),
+          gaps:gaps.map(({path,remaining})=>({path,remaining}))});
+        inventory=await sha(sites.map(({path,page,command,count,fields})=>
+          JSON.stringify([path,page,command,count,fields])).sort());
+        recordCoverage(site,interactions.site,inventory);
+      }
       const put=(key,value,direction="neutral")=>{
         if(numeric(value))site[key]=[value,direction];
       };
@@ -133,11 +151,16 @@ globalThis.setupHistory=function setupHistory(compare,query) {
         const r=row.route;
         const timing=r?{screen_ready_ms:r.elapsedMs,load_ms:r.loadMs,first_paint_ms:r.firstPaintMs}:
           {projection_ms:row.sample.projectionMs};
-        tree[ids[i]]=row.nodes.map(({key,parent,tag,measures,result})=>[key,parent,tag,
-          {...measures,...result.kpis,violations:result.violations.length+result.descendants,...(key==="$"?timing:{})}]);
+        tree[ids[i]]=row.nodes.map(({key,parent,tag,measures,result})=>{
+          const item=[key,parent,tag,
+            {...measures,...result.kpis,violations:result.violations.length+result.descendants,...(key==="$"?timing:{})}];
+          const counts=key==="$"?interactions?.pages[r?.page]:interactions?.components[key];
+          if(counts?.total)item.push(counts);
+          return item;
+        });
       }
       const directions=(data.rules||[]).map(({key,name,better})=>({key,name,better}));
-      const snapshot={format:"entaxis-ui/kpis/1",at,id,origin,coverage,policy,directions,site,
+      const snapshot={format:"entaxis-ui/kpis/1",at,id,origin,coverage,policy,directions,site,inventory,
         version:data.version,revision:core?.revision,commit:core?.commit,css,tree:await pack(tree)};
       if(!live())return;
       // Use the immutable sample id as a second check when two tabs review concurrently.
@@ -167,6 +190,7 @@ globalThis.setupHistory=function setupHistory(compare,query) {
         const rules=run.directions.filter(rule=>rule.key==="*"||rule.key===where.key);
         values=Object.fromEntries(Object.entries(row?.[3]||{}).filter(([,v])=>numeric(v)).map(([k,v])=>[k,
           [v,rules.find(r=>r.name===k)?.better??(low.has(k)?"lower":k==="visible"?"higher":"neutral")]]));
+        recordCoverage(values,row?.[4],run.inventory);
       }
       items.push({run,values,scope:JSON.stringify([run.origin,run.policy,identity])});
     }
@@ -209,11 +233,15 @@ globalThis.setupHistory=function setupHistory(compare,query) {
     return svg;
   }
   async function render() {
-    const token=++request, name=metric.value, baseline=base.selectedIndex;
+    const token=++request, name=metric.value;
     const entries=series.map(s=>Object.hasOwn(s.values,name)?s.values[name]:[]);
+    // Older captures may predate a KPI. Default to the first actual measurement.
+    // A reference chosen by the user stays fixed even if it has no value.
+    if(!pinned)base.selectedIndex=Math.max(0,entries.findIndex(([v])=>numeric(v)));
+    const baseline=base.selectedIndex;
     const direction=entries.at(-1)?.[1]||"neutral";
     const scale=entries.every(([v])=>v==null || Number.isSafeInteger(v))?1:1000;
-    const points=series.map(({run,scope},i)=>({at:run.at,scope:JSON.stringify([scope,entries[i][1]]),
+    const points=series.map(({run,scope},i)=>({at:run.at,scope:JSON.stringify([scope,entries[i][1],entries[i][2]]),
       value:numeric(entries[i][0])?Math.round(entries[i][0]*scale):null}));
     const {delta,change,comparable}=await compare({points,baseline,direction});
     if(token!==request)return;
@@ -235,7 +263,8 @@ globalThis.setupHistory=function setupHistory(compare,query) {
     plot.append(history);
   }
   const failed=e=>{status.textContent="History unavailable · "+e.message};
-  metric.onchange=base.onchange=()=>render().catch(failed);
+  metric.onchange=()=>render().catch(failed);
+  base.onchange=()=>{pinned=true;render().catch(failed)};
   function select(row,key) {
     target=row?{row,key}:null;
     refresh().catch(failed);
