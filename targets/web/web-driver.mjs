@@ -2,6 +2,7 @@
 // The owner provides a disposable fixture and an independent projection of the stored record.
 import "../../runner/assets/observation.js"
 import {isDeepStrictEqual} from "node:util"
+import {validateCreation,validateCreationReceipts} from "../../runner/plan.mjs"
 
 // Apply a reversible, target-only trial in a disposable browser. Keep the two measurements
 // paired. A route, focus or control change must never count as a successful optimization.
@@ -397,6 +398,8 @@ const pendingOpening=step=>step?.row ? "No matching row action" :
 const requiredKey=r=>JSON.stringify(["required",r.path,r.fields,r.steps??[],r.blockedAt==null?r.reason??"":""])
 const boundaryKey=b=>JSON.stringify(["integer",b.path,b.component,b.reason])
 const trialKey=t=>JSON.stringify(t.setup==="autosave" ? [t.path,t.state,t.edge] : [t.path,t.state])
+const collectionKey=t=>JSON.stringify(t.state==null ? [t.path,t.removal] :
+  [t.path,t.removal,t.state,t.fields,t.outcome])
 
 // Check the planned walk before writes, then the actual ordered receipts independently.
 // An edit to the same destination from a different source is a distinct obligation.
@@ -448,6 +451,11 @@ export function requireSelected(report) {
   ensure(new Set(report.models.map(m=>m.path)).size===report.models.length &&
     receipts.filter(r=>r.setup==="autosave").length===coverage.reduce((n,c)=>n+c.verified,0) &&
     isDeepStrictEqual(coverage,report.autosaveCoverage??[]),"Incomplete autosave coverage")
+  const drafts=report.models.filter(m=>m.replay?.system==="entaxis-ui-creation/Draft")
+  for (const model of drafts) validateCreationReceipts(model,collections.filter(t=>t.path===model.path),report.gaps)
+  ensure(collections.every(t=>drafts.some(m=>m.path===t.path) ||
+    (t.state==null && !t.outcome && t.kept && t.restored && t.created>=200 && t.created<300 &&
+      t.deleted>=200 && t.deleted<300)),"Incomplete collection evidence")
   const expected = new Set(report.expected)
   for (const path of report.recordPaths??[]) {
     const runs=receipts.filter(t=>t.path===path)
@@ -457,7 +465,7 @@ export function requireSelected(report) {
       "Incomplete record evidence at "+path)
   }
   const received = [...receipts.map(trialKey),
-    ...collections.map(t=>JSON.stringify([t.path,t.removal])),...requirements.map(requiredKey),
+    ...collections.map(collectionKey),...requirements.map(requiredKey),
     ...boundaries.map(boundaryKey)]
   ensure(received.length>0 && receipts.length===report.planned && report.passed===report.planned &&
     expected.size===received.length && received.every(key=>expected.delete(key)) &&
@@ -471,8 +479,7 @@ export function requireSelected(report) {
     receipts.every(t=>t.passed && (t.setup!=="autosave" ||
       t.status>=200 && t.status<300 && t.refetched && t.readback)) &&
     collections.length===(report.collectionPlanned??0) &&
-    collections.every(t=>t.passed && t.kept && t.restored && t.created>=200 && t.created<300 &&
-      t.deleted>=200 && t.deleted<300),"Incomplete selected browser evidence")
+    collections.every(t=>t.passed),"Incomplete selected browser evidence")
 }
 
 export function requireComplete(report) {
@@ -511,6 +518,41 @@ function collectionBinding(pair,sites,transport,origin) {
     [pair.opener,pair.dialog.path,pair.dialog.label,pair.dialog.cancel].every(Boolean),
     "Missing collection evidence")
   return {insert,remove,expected,post,get,del:id=>del+"/"+encodeURIComponent(id)}
+}
+
+// Validate every selected model and transport before granting the first write.
+function collectionRuns(collection,sites,owner,origin) {
+  const {pairs,coverage,evidence,witness}=collection
+  const scenario=evidence.scenarios.find(s=>s.name===witness)
+  ensure(scenario && pairs.length && owner?.read && owner.visit && owner.settled,
+    "Missing collection owner or model")
+  const expanded=coverage==="subsets"
+  ensure((coverage==null || expanded) && (!expanded || owner.simulation===true),
+    "Creation subsets require a disposable simulation")
+  const paths=pairs.flatMap(p=>[p.path,p.removal])
+  ensure(new Set(paths).size===paths.length,"Repeated collection sites")
+  const models=[evidence],runs=[]
+  for (const pair of pairs) {
+    const {path,removal,creation}=pair
+    const binding=collectionBinding(pair,sites,owner.transport,origin)
+    ensure(expanded===!!creation,"Missing or unexpected creation model")
+    if (expanded) {
+      const profile=validateCreation(creation.evidence,creation.trials)
+      ensure(creation.evidence.path===path &&
+        isDeepStrictEqual(profile,binding.insert.fields.map(({key,required})=>({key,required}))) &&
+        binding.insert.fields.some(f=>f.key===pair.column && f.kind==="text" && f.required),
+        "Creation model does not match the form at "+path)
+      models.push(creation.evidence)
+    }
+    for (const t of creation?.trials??[null]) {
+      const proof={path,removal,model:evidence.path,simulation:owner.simulation===true}
+      if (t) Object.assign(proof,{state:t.state,fields:t.fields,outcome:t.outcome})
+      if (t?.outcome!=="blocked") proof.witness=witness
+      const expected=t ? Object.fromEntries(t.fields.map(k=>[k,binding.expected[k]])) : binding.expected
+      runs.push({pair,binding:{...binding,expected},steps:scenario.steps,receipt:proof})
+    }
+  }
+  return {models,runs}
 }
 
 // Verify the entire fixture, including rows unrelated to this operation. Order is immaterial.
@@ -782,6 +824,25 @@ export async function verifyRequiredForms({page,origin,requirements,owner}) {
   return results
 }
 
+// A field omitted in the model must start and stay blank. Track the values only inside
+// the browser check so a refusal cannot discard or replace another control's draft.
+async function creationDraft(dialog,fields,expected) {
+  const values=[]
+  for (const f of fields) {
+    const present=Object.hasOwn(expected,f.key)
+    const control=dialog.getByLabel(f.label,{exact:true})
+    const value=await control.evaluate((n,{present,required})=>{
+      if (!n.willValidate || !n.checkVisibility({opacityProperty:true}) ||
+          n.required!==required || !!n.value!==present ||
+          (required && !present ? !n.validity.valueMissing : !n.validity.valid)) return null
+      return n.value
+    },{present,required:f.required})
+    ensure(value!==null,"Creation control does not match the draft at "+f.path)
+    values.push(value)
+  }
+  return values
+}
+
 async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}) {
   const {insert,expected,post,get,del}=binding
   const {visit,settled,read}=owner
@@ -825,7 +886,7 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
         case "create": {
           await arrive()
           baseline=await load()
-          ensure(![...baseline.values()].some(v=>v[pair.column]===label),"Fixture row already present")
+          if (label!=null) ensure(![...baseline.values()].some(v=>v[pair.column]===label),"Fixture row already present")
           await act(at(pair.opener),"press")
           await dialog.waitFor()
           ensure(await dialog.getAttribute("data-ui-path")===pair.path,"Wrong creation form")
@@ -833,9 +894,36 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
             const control=dialog.getByLabel(f.label,{exact:true})
             ensure(await control.evaluate(n=>n.closest("[data-ui-path]")?.dataset.uiPath)===f.path,
               "Wrong creation field")
-            await act(control,"enter",pair.fields[i].change)
+            if (receipt.fields) ensure(await control.inputValue()==="","Creation field already populated at "+f.path)
+            if (Object.hasOwn(expected,f.key)) await act(control,"enter",pair.fields[i].change)
           }
-          receipt.created=await write("POST",post,dialog.locator('button[type="submit"]'),take,permit)
+          const submit=dialog.locator('button[type="submit"]')
+          if (receipt.fields) {
+            await settled(pair.page)
+            const draft=await creationDraft(dialog,insert.fields,expected)
+            guard()
+            quiet()
+            if (receipt.outcome==="blocked") {
+              const missing=insert.fields.find(f=>f.required && !Object.hasOwn(expected,f.key))
+              ensure(missing,"Missing refusal field")
+              await act(submit,"press")
+              await settled(pair.page)
+              guard()
+              quiet()
+              ensure(await dialog.isVisible() && await dialog.getByLabel(missing.label,{exact:true})
+                .evaluate(n=>n===document.activeElement && n.validity.valueMissing),
+                "Missing invalid focus at "+missing.path)
+              ensure(isDeepStrictEqual(draft,await creationDraft(dialog,insert.fields,expected)),
+                "Rejected creation changed the draft")
+              ensure(isDeepStrictEqual(await load(),baseline),"Rejected creation changed owner data")
+              await arrive()
+              quiet()
+              receipt.unchanged=true
+              receipt.focused=true
+              return
+            }
+          }
+          receipt.created=await write("POST",post,submit,take,permit)
           break
         }
         case "readback": {
@@ -1266,34 +1354,37 @@ export async function exploreEdits({page,plan,owners={},origin,report = {},obser
     }
   }
   const total = [...sites.values()].reduce((n,s) => n+s.count,0)
+  const {models,runs}=plan.collection ? collectionRuns(plan.collection,sites,collectionOwner,origin) :
+    {models:[],runs:[]}
+  const allModels=[...plan.models,...models]
+  const edited=new Set(plan.models.map(m=>m.path))
+  ensure(new Set(allModels.map(m=>m.path)).size===allModels.length && !runs.some(({pair})=>
+    edited.has(pair.path) || edited.has(pair.removal)),"Repeated collection sites")
   const expected=[...plan.trials.map(trialKey),
     ...[...automatic.keys()].flatMap(entry=>entry.boundaries.map(boundaryKey)),
-    ...(plan.collection?.pairs??[]).map(t=>JSON.stringify([t.path,t.removal])),
+    ...runs.map(t=>collectionKey(t.receipt)),
     ...(requiredOwner ? plan.requirements.map(requiredKey) : [])]
   const recordPaths=[...editors].filter(([,owner])=>owner?.patch).map(([entry])=>entry.site.path)
-  Object.assign(report,{recordPaths,models:plan.models,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,
-    receipts:[],boundaries:[],autosaveCoverage:[],collections:[],collectionPlanned:0,gaps:[],expected})
-  if (plan.collection) {
-    const {pairs,evidence,witness}=plan.collection
-    const scenario=evidence.scenarios.find(s=>s.name===witness)
-    ensure(scenario && pairs.length && collectionOwner?.read && collectionOwner.visit && collectionOwner.settled,
-      "Missing collection owner or model")
-    const selected=pairs.map(pair=>collectionBinding(pair,sites,collectionOwner.transport,origin))
-    const paths=pairs.flatMap(p=>[p.path,p.removal])
-    ensure(new Set(paths).size===paths.length && !plan.trials.some(t=>paths.includes(t.path)),
-      "Repeated collection sites")
-    Object.assign(report,{models:[...plan.models,evidence],collectionPlanned:pairs.length,collections:[]})
-    for (const [i,pair] of pairs.entries()) {
-      const {path,removal}=pair, binding=selected[i]
-      const receipt={path,removal,witness,model:evidence.path,simulation:collectionOwner.simulation===true,passed:false}
-      report.collections.push(receipt)
-      await exerciseCollection({page,origin,owner:collectionOwner,pair,binding,steps:scenario.steps,receipt})
-      receipt.passed=true
-      // Only the fully populated creation and confirmed deletion masks ran.
-      for (const s of [binding.insert,binding.remove]) {
-        s.covered.add(JSON.stringify(s.fields.map(f=>f.path)))
-        report.remaining--
-      }
+  Object.assign(report,{recordPaths,models:allModels,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,
+    receipts:[],boundaries:[],autosaveCoverage:[],collections:[],collectionPlanned:runs.length,gaps:[],expected})
+  for (const run of runs) {
+    const {binding,receipt}=run
+    receipt.passed=false
+    report.collections.push(receipt)
+    try {
+      await exerciseCollection({page,origin,owner:collectionOwner,...run})
+    } catch (error) {
+      if (error instanceof ReviewFailure) throw error
+      throw new ReviewFailure("Cannot verify private collection at "+receipt.path)
+    }
+    receipt.passed=true
+    // Missing required fields prove a refusal, never a saved combination. All successful
+    // subsets exercise the same deletion site, which can count only once.
+    if (receipt.outcome==="blocked") continue
+    for (const s of [binding.insert,binding.remove]) {
+      const mask=JSON.stringify(s.fields.filter(f=>Object.hasOwn(binding.expected,f.key)).map(f=>f.path))
+      if (!s.covered.has(mask)) report.remaining--
+      s.covered.add(mask)
     }
   }
   const dialog = page.getByRole("dialog")

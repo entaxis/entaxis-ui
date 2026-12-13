@@ -613,12 +613,43 @@ It requires exactly one new row, unchanged previous records and a match on
 every saved field. It checks the visible row after reload, cancels removal,
 reads again and confirms removal of that same identity. A final independent
 read must recover the original collection. A transport acknowledgement with
-no new row stops the journey before removal. A passing run covers one
-populated creation and one confirmed removal. Other field subsets remain
-pending. `requireSelected` checks the planned receipts. `requireComplete`
-also requires zero outstanding structural combinations across the application.
+no new row stops the journey before removal. By default, the runner uses
+`collectionCoverage: "full"` for one populated creation and one confirmed
+removal per pair.
+`requireSelected` checks the planned receipts. `requireComplete` also requires
+zero outstanding structural combinations across the application.
 The inspector replays the model locally. Repeating the writes requires
 another isolated browser run.
+
+### Creating records with optional fields
+
+Set `collectionCoverage: "subsets"` in the same `deriveEdits` call to check
+every combination of supplied and omitted fields. The owner must declare
+`simulation: true` and explicitly permit the command pairs. Each form
+starts blank and has one to eight unconditional text or tag controls.
+The identifying list column must reference a required text control.
+
+The [draft model](../runner/collections/entaxis-ui-creation.spec) takes
+only the field keys and required flags. Core explores one Boolean choice
+per field in declaration order. The planner projects the terminal states
+of the checked graph and verifies the entire set before the first write.
+With a required title and two optional fields there are eight drafts.
+
+- Four drafts include the title. Each must send only the selected keys
+  and their expected canonical values. The full collection journey runs
+  for each draft, including both independent reads around cancellation
+  and restoration after deletion.
+- Four drafts omit the title. The browser must focus the first missing
+  required control, retain every draft value and issue no write. A fresh
+  read must match the complete original collection.
+
+**Collection journeys** shows the fields present and omitted.
+**Run** replays that draft in Core. **Core witnesses** includes the
+shared create, cancel and delete sequence. A blocked draft proves the
+refusal only. The saved-change KPI credits four successful combinations
+and one deletion in this example. The other four combinations stay
+pending for saves. The model uses one representative value per field
+and does not explore input order or server defaults for omitted values.
 
 ## Evidence and optimization
 

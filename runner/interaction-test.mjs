@@ -484,7 +484,7 @@ async function reviewCollection(browser) {
     component("Confirmation",[lit("Discard"),lit("Keep"),t("control","Confirm",["confirmLabel","cancelLabel"],[0,1]),
       lit(confirm),t("control","Overlay",["data-ui-path"],[3,2])])
   ]
-  const compile=()=>{
+  const compile=collectionCoverage=>{
     const units=[{area:"pages",id:"catalog",name:"Books",main:"Start",views}]
     writeFileSync(join(project,"stock.spec"),`/// Synthetic collection.
 package stock;
@@ -496,7 +496,7 @@ fn transport() -> Any { {commands: {insert: [], discard: []}} }
 /// Default text input.
 fn input_policies() -> Any { {} }
 `)
-    return deriveEdits({project,output,home,packageName:"stock",collections:{insert:"discard"}})
+    return deriveEdits({project,output,home,packageName:"stock",collections:{insert:"discard"},collectionCoverage})
   }
   const plan=compile()
   const steps=[{source:root,target:form,action:opener,row:false,conditional:false,tab:"",preserve:false}]
@@ -512,17 +512,32 @@ fn input_policies() -> Any { {} }
   views[1].terms[2].keys.push("tabs")
   views[1].terms[2].args.push(1)
   assert.throws(compile,/unsupported/)
+  views[1].terms[2].keys.pop()
+  views[1].terms[2].args.pop()
+  const controls=views[1].terms[1].value
+  controls.push({"data-ui-path":form+"/fields/author",field:"author",label:"Author",required:true},
+    {"data-ui-path":form+"/fields/subject",field:"subject",label:"Subject"})
+  assert.throws(()=>compile("other"),/coverage/i)
+  const subsets=compile("subsets")
+  const creation=subsets.collection.pairs[0].creation
+  assert.equal(creation.trials.length,8)
+  assert.equal(creation.evidence.states,23)
+  assert.deepEqual(creation.evidence.unreached,[])
+  assert.equal(creation.evidence.exploration.walks,100)
+  assert.deepEqual(new Set(creation.trials.filter(t=>t.outcome==="accepted").map(t=>t.fields.join(" "))),
+    new Set(["title author","title author subject"]))
 
   const page=await browser.newPage({serviceWorkers:"block"})
   page.setDefaultTimeout(1600)
-  let fault,items,deletes,posts
+  let fault,items,deletes,posts,multiple,bodies
   await page.route("**/*",route=>{
     const r=route.request(), url=new URL(r.url())
     assert.equal(url.origin,origin)
     if (r.method()==="POST") {
       assert.equal(url.pathname,"/new")
       posts++
-      if (fault!=="lost") items.push({code:"fresh",title:r.postDataJSON().title})
+      bodies.push(Object.keys(r.postDataJSON()).sort())
+      if (fault!=="lost") items.push({code:"fresh",...r.postDataJSON()})
       if (fault==="changed") items[0].title="Unexpected"
       return route.fulfill({status:200,json:{success:true}})
     }
@@ -538,6 +553,8 @@ fn input_policies() -> Any { {} }
       <dialog id="editor" data-ui-path="${form}">
         <form onsubmit="event.preventDefault();save()">
         <label data-ui-path="${field}">Title<input id="draft" ${fault==="missing"?"":"required"}></label>
+        ${multiple?`<label data-ui-path="${form}/fields/author">Author<input id="author" required></label>
+          <label data-ui-path="${form}/fields/subject">Subject<input id="subject" value="${fault==="seeded"?"Prior":""}"></label>`:""}
         <button type="submit" onclick="if (!draft.value && ${fault==="unsafe"}) save()">Submit</button>
         </form></dialog>
       <table data-ui-path="${list}"><tr><td>Original</td></tr>
@@ -548,8 +565,15 @@ fn input_policies() -> Any { {} }
       <dialog id="confirmation" data-ui-path="${confirm}">
         <button onclick="keep()">Keep</button><button onclick="removeRow()">Discard</button></dialog>
       <script>
+        if (${fault==="altered"}) document.addEventListener("invalid",()=>{subject.value="changed"},true)
+        if (${fault==="mutation"}) document.addEventListener("invalid",()=>{window.changed=true},true)
         async function save(){
-          await fetch("/new",{method:"POST",body:JSON.stringify({title:draft.value})})
+          const item={title:draft.value}
+          if (${multiple}) {
+            item.author=author.value
+            if (subject.value || ${fault==="extra"}) item.subject=subject.value
+          }
+          await fetch("/new",{method:"POST",body:JSON.stringify(item)})
           editor.close()
         }
         async function keep(){
@@ -567,14 +591,17 @@ fn input_policies() -> Any { {} }
     views:{books:route("GET","/list")}}
   const collectionOwner={transport,read:async r=>{
     assert.deepEqual(r,{method:"GET",path:"/list"})
+    if (fault==="mutation" && await page.evaluate(()=>window.changed)) items[0].title="Unexpected"
     return items
   },visit:async()=>page.goto(origin),settled:async()=>{},allow:async()=>false}
-  const run=async error=>{
+  const run=async (error,selected=plan,simulation=selected===subsets)=>{
     fault=error
+    multiple=selected!==plan
+    bodies=[]
     items=[{code:"prior",title:"Original"}]
     posts=deletes=0
     await page.goto(origin)
-    return exploreEdits({page,origin,plan,collectionOwner,requiredOwner:collectionOwner})
+    return exploreEdits({page,origin,plan:selected,collectionOwner:{...collectionOwner,simulation},requiredOwner:collectionOwner})
   }
   const result=await run()
   assert.deepEqual(result.requirements,[{path:form,fields:[field],checked:[field],simulation:false,passed:true,steps}])
@@ -596,6 +623,42 @@ fn input_policies() -> Any { {} }
   for(const [fault,why] of [["missing",/Missing required/],["unsafe",/Unexpected/]]) {
     await assert.rejects(run(fault),why)
     assert.equal(posts,1,"Only the authorized creation can reach the owner")
+  }
+  const expanded=await run(null,subsets)
+  requireSelected(expanded)
+  assert.equal(expanded.collectionPlanned,8)
+  assert.equal(expanded.total,9)
+  assert.equal(expanded.remaining,6,"Count each saved combination once and deletion once")
+  assert.equal(deletes,2)
+  assert.deepEqual(bodies.sort(),[["author","title"],["author","subject","title"]].sort())
+  const refused=expanded.collections.filter(t=>t.outcome==="blocked")
+  assert.equal(refused.length,6)
+  assert(refused.every(t=>t.focused && t.unchanged && !t.created && !t.deleted && !t.witness))
+  assert.doesNotMatch(JSON.stringify(expanded),/Sam Sample Jr|\/delete\/fresh|Original/)
+  const publish=edits=>publishReview({project,source:project,plan:subsets,edits})
+  publish(expanded)
+  const inflated={...expanded,gaps:[],remaining:0}
+  assert.throws(()=>requireSelected(inflated),/coverage/)
+  assert.throws(()=>publish(inflated),/coverage/)
+  for (const change of [{focused:false},{unchanged:false},{created:201},{fields:["title","author"]}]) {
+    const bad=structuredClone(expanded)
+    Object.assign(bad.collections.find(t=>t.outcome==="blocked"),change)
+    assert.throws(()=>requireSelected(bad))
+    assert.throws(()=>publish(bad))
+  }
+  await assert.rejects(run(null,subsets,false),/disposable simulation/)
+  assert.equal(posts,0)
+  for(const tamper of [pair=>pair.creation.trials.pop(),pair=>pair.creation.trials.push(pair.creation.trials[0]),
+      pair=>{pair.creation.trials.at(-1).state=-1},pair=>{delete pair.creation}]){
+    const broken=structuredClone(subsets)
+    tamper(broken.collection.pairs[0])
+    await assert.rejects(run(null,broken,true))
+    assert.deepEqual([posts,deletes],[0,0],"Preflight must check the final trial before any write")
+  }
+  for (const [failure,why] of [["unsafe",/Unexpected/],["seeded",/populated/],["extra",/Unexpected/],
+    ["altered",/draft/],["mutation",/changed owner data/]]) {
+    await assert.rejects(run(failure,subsets),why)
+    assert.equal(posts,deletes,"No unauthorized submission reached the owner")
   }
   await page.close()
 }

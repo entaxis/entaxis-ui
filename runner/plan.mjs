@@ -156,6 +156,113 @@ export function checkCollection({output,home=process.env.ENTAXIS_HOME,walks=100}
   return {evidence,witness:witnesses[0].name}
 }
 
+// Only names and required flags enter Core and the public replay. Examples and
+// canonical values belong to the private collection driver.
+const creationSystem="entaxis-ui-creation/Draft"
+const creationFile="entaxis-ui-creation.spec"
+function creationProfile({path,fields}) {
+  if (typeof path!=="string" || !path.trim() || !Array.isArray(fields) || !fields.length || fields.length>8 ||
+      fields.some(f=>typeof f?.key!=="string" || !f.key.trim() || typeof f.required!=="boolean") ||
+      new Set(fields.map(f=>f.key)).size!==fields.length)
+    throw Error("Invalid creation profile")
+  return {fields:fields.map(({key,required})=>({key,required}))}
+}
+
+// Verify the Core projection independently before using it as a write plan or a
+// receipt inventory. Every prefix has one predecessor, and every full draft has
+// one terminal state. No browser samples are needed to identify a submission.
+export function validateCreation(model,trials) {
+  const invalid=()=>{throw Error("Incomplete creation model or submissions")}
+  const {system,graph,files}=model?.replay??{}
+  if (system!==creationSystem || !graph || !Array.isArray(trials) ||
+      typeof files?.["./"+creationFile]!=="string" || Object.keys(files).length!==2) invalid()
+  let profile
+  try { profile=JSON.parse(files["./profile.json"]) } catch { invalid() }
+  if (!profile) invalid()
+  const {fields}=creationProfile({path:model.path,fields:profile.fields})
+  const count=2**fields.length,size=3*count-1
+  if (!isDeepStrictEqual(profile,{fields}) || model.submissions!==count || trials.length!==count ||
+      model.states!==size || model.transitions!==size-1 || graph.states.count!==size ||
+      graph.states.init.length!==1 || graph.fields.length!==2 || graph.edges.length%3 ||
+      model.unreached?.length!==0 || graph.bounds?.cut || graph.bounds?.truncated) invalid()
+  const column=name=>{
+    const c=graph.fields.find(f=>f.name===name)
+    if (c?.of.length!==size || !c.of.every(i=>Number.isInteger(i) && i>=0 && i<c.values.length)) invalid()
+    return c.of.map(i=>c.values[i])
+  }
+  const drafts=column("draft"),phases=column("phase"),root=graph.states.init[0]
+  if (!Number.isInteger(root) || !drafts.every(d=>Array.isArray(d) && d.length<=fields.length && d.every(p=>typeof p==="boolean")) ||
+      drafts[root]?.length!==0 || phases[root]!=="draft") invalid()
+  const reached=new Set([root])
+  for (let i=0;i<graph.edges.length;i+=3) {
+    const [from,to,index]=graph.edges.slice(i,i+3),action=graph.actions[index]
+    if (![from,to,index].every(Number.isInteger) || !action || !drafts[from] || !drafts[to]) invalid()
+    if (action.do==="(idle)" || action.do==="(deadlock)") {
+      if (from!==to) invalid()
+      continue
+    }
+    if (phases[from]!=="draft" || reached.has(to)) invalid()
+    if (action.do==="choose") {
+      if (phases[to]!=="draft" || !isDeepStrictEqual(drafts[to],[...drafts[from],action.input?.present])) invalid()
+    } else if (action.do!=="submit" || phases[to]==="draft" || drafts[from].length!==fields.length ||
+        !isDeepStrictEqual(drafts[to],drafts[from])) invalid()
+    reached.add(to)
+  }
+  if (reached.size!==size) invalid()
+  const seen=new Set()
+  for (const {state,fields:present,outcome} of trials) {
+    const draft=drafts[state]
+    if (!Number.isInteger(state) || draft?.length!==fields.length || outcome!==phases[state] ||
+        outcome!==(fields.some((f,i)=>f.required && !draft[i])?"blocked":"accepted") ||
+        !isDeepStrictEqual(present,fields.filter((f,i)=>draft[i]).map(f=>f.key))) invalid()
+    seen.add(JSON.stringify(draft))
+  }
+  if (seen.size!==count) invalid()
+  return fields
+}
+
+export function validateCreationReceipts(model,runs,gaps) {
+  const fields=validateCreation(model,runs)
+  const success=status=>Number.isInteger(status) && status>=200 && status<300
+  if (!runs.every(r=>r.path===model.path && r.simulation===true && r.passed===true &&
+      (r.outcome==="accepted" ? !!r.witness && r.kept===true && r.restored===true && success(r.created) && success(r.deleted) :
+        r.unchanged===true && r.focused===true && r.created==null && r.deleted==null && !r.witness && !r.kept && !r.restored)))
+    throw Error("Incomplete creation receipts at "+model.path)
+  // One deletion site is exercised repeatedly. Only accepted drafts count as saved.
+  const pending=runs.filter(r=>r.outcome==="blocked").length
+  const missing=gaps.filter(g=>g.path===model.path || g.path===runs[0].removal)
+  if (!runs[0].removal || runs.some(r=>r.removal!==runs[0].removal) ||
+      missing.length!==1 || missing[0].path!==model.path || missing[0].remaining!==pending)
+    throw Error("Inconsistent creation coverage at "+model.path)
+  return fields
+}
+
+export function checkCreation({profile,output,walks=100,home=process.env.ENTAXIS_HOME}) {
+  const data=creationProfile(profile)
+  const file=join(output,creationFile)
+  mkdirSync(output,{recursive:true})
+  copyFileSync(local("./collections/"+creationFile),file)
+  write(join(output,"profile.json"),data)
+  const files={["./"+creationFile]:readFileSync(file,"utf8"),"./profile.json":JSON.stringify(data)}
+  const {evidence,query,graph}=checkModel({system:creationSystem,run:core(home,[file]),
+    output,files,depth:String(data.fields.length+2),walks})
+  const trials=query(graph,'replay(find(it.graphs[0].fields,|f| f.name=="draft"),find(it.graphs[0].fields,|f| f.name=="phase"))')
+  Object.assign(evidence,{path:profile.path,submissions:trials.length})
+  validateCreation(evidence,trials)
+  return {evidence,trials}
+}
+
+// A successful subset still needs a fresh, visible label for independent row
+// identification. Do not select an arbitrary replacement for an optional label.
+function creationSite(pair,contracts) {
+  const sites=contracts.filter(c=>c.site.path===pair.path)
+  const site=sites[0]?.site
+  if (sites.length!==1 || !site.form || site.unresolved ||
+      !site.fields.some(f=>f.key===pair.column && f.kind==="text" && f.required && !f.hidden && !f.bound && !f.conditional))
+    throw Error("Creation subsets require a visible required text column at "+pair.path)
+  return {path:pair.path,fields:site.fields}
+}
+
 // The specification chooses the walk. Retain the exact Core edge for replay even when
 // several different changes lead to the same configuration.
 function checkAutosave({site,automatic:fields,count},coverage,output,home,walks=100) {
@@ -196,16 +303,18 @@ function checkAutosave({site,automatic:fields,count},coverage,output,home,walks=
 }
 
 export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks,
-    collections={},autosave=[],autosaveCoverage="states"}) {
+    collections={},collectionCoverage="full",autosave=[],autosaveCoverage="states"}) {
   if (!/^[a-zA-Z][\w-]*$/.test(packageName)) throw new Error("Expected an application package")
   if (!["states","transitions"].includes(autosaveCoverage)) throw Error("Unknown autosave coverage")
+  if (!["full","subsets"].includes(collectionCoverage)) throw Error("Unknown collection coverage")
   const inputs = manifest(project)
   const run = core(home,[project,local("../spec"),
     local("./entaxis-ui-edits.spec"),
     join(home,"systems/specs/std"),join(home,"systems/specs/pillars"),...world],[packageName,"entaxis-ui-edits"])
   run("check")
   const pairs = Object.entries(collections)
-  if (!pairs.flat().every(k=>typeof k==="string" && /^[A-Za-z_][\w.-]*$/.test(k)) ||
+  if ((!pairs.length && collectionCoverage==="subsets") ||
+      !pairs.flat().every(k=>typeof k==="string" && /^[A-Za-z_][\w.-]*$/.test(k)) ||
       new Set(pairs.flat()).size!==2*pairs.length) throw Error("Invalid collection command pairs")
   const inventory = pairs.length ?
     "interaction_inventory(surfaces(),keys(transport().commands),input_policies(),from_entries("+JSON.stringify(pairs)+"))" :
@@ -228,8 +337,18 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
     checked.push(checkAutosave(c,autosaveCoverage,join(output,"autosave-"+i),home,walks))
   const plan = {inputs,contracts,requirements:rows[0].requirements,records:rows[0].records,
     trials:checked.flatMap(c => c.trials),models:checked.map(c => c.evidence)}
-  if (pairs.length) plan.collection = {...checkCollection({output:join(output,"collections"),home,walks}),
-    pairs:rows[0].collections}
+  if (pairs.length) {
+    plan.collection = {...checkCollection({output:join(output,"collections"),home,walks}),pairs:rows[0].collections}
+    if (collectionCoverage==="subsets") {
+      plan.collection.coverage=collectionCoverage
+      const paths=new Set([...plan.models,plan.collection.evidence].map(m=>m.path))
+      for (const [i,pair] of plan.collection.pairs.entries()) {
+        if (paths.has(pair.path)) throw Error("Repeated creation model at "+pair.path)
+        paths.add(pair.path)
+        pair.creation=checkCreation({profile:creationSite(pair,contracts),output:join(output,"creation-"+i),home,walks})
+      }
+    }
+  }
   mkdirSync(output,{recursive:true})
   write(join(output,"plan.json"),plan)
   return plan
@@ -319,11 +438,44 @@ function transitionInventory(plan,edits) {
   return {inventory,counts:{sites,gaps,total,remaining}}
 }
 
+// A browser review may only claim the declared subsets, with the original
+// replay evidence and one independently checked outcome per trial.
+function checkCreationReview(plan,edits) {
+  const pairs=plan?.collection?.pairs??[]
+  const models=edits.models??[]
+  const expanded=plan?.collection?.coverage==="subsets"
+  const drafts=models.filter(m=>m.replay?.system===creationSystem)
+  if (!expanded && !drafts.length && !pairs.some(p=>p.creation)) return
+  const rows=edits.collections??[]
+  const lifecycle=plan?.collection?.evidence
+  if (!expanded || !pairs.length || pairs.length!==drafts.length ||
+      !Array.isArray(edits.gaps) || edits.remaining!==edits.gaps.reduce((n,g)=>n+g.remaining,0) ||
+      edits.collectionPlanned!==rows.length || !lifecycle || !plan.collection.witness ||
+      !isDeepStrictEqual(lifecycle,models.find(m=>m.path===lifecycle.path)) ||
+      new Set(models.map(m=>m.path)).size!==models.length ||
+      new Set(pairs.map(p=>p.path)).size!==pairs.length ||
+      rows.length!==drafts.reduce((n,m)=>n+m.submissions,0))
+    throw Error("Inconsistent creation coverage")
+  for (const pair of pairs) {
+    const model=drafts.find(m=>m.path===pair.path)
+    if (!model || !isDeepStrictEqual(model,pair.creation?.evidence))
+      throw Error("Invalid creation model at "+pair.path)
+    const runs=rows.filter(r=>r.path===pair.path)
+    const fields=validateCreationReceipts(model,runs,edits.gaps)
+    if (!isDeepStrictEqual(fields,creationProfile(creationSite(pair,plan.contracts)).fields) ||
+        runs.some(r=>r.removal!==pair.removal || r.model!==lifecycle.path ||
+          r.outcome==="accepted" && r.witness!==plan.collection.witness) ||
+        !isDeepStrictEqual(runs.map(({state,fields,outcome})=>({state,fields,outcome})),pair.creation.trials))
+      throw Error("Invalid creation trials at "+pair.path)
+  }
+}
+
 export function publishReview({project,source,plan,edits={},budget,spacing,arrivals=[],journeys=[]}) {
   const {sources,hash} = manifest(source)
   if (plan && hash !== plan.inputs.hash || hash !== manifest(project).hash)
     throw new Error("Review inputs have changed")
   const autosaveInventory=transitionInventory(plan,edits)
+  checkCreationReview(plan,edits)
   const dir = join(project,"build")
   mkdirSync(dir,{recursive:true})
   const routes = arrivals.map(({name,path,width,page,expected,elapsedMs,observation:o})=>{

@@ -155,6 +155,7 @@ globalThis.setupReview = function setupReview(metrics) {
     get("replay-note").textContent=!current?"Source changed. Refresh the review before running.":
       kind.value==="Routes"?"Run checks the recorded browser tree with the current invariants.":
       kind.value==="Autosaves"?"Run replays the selected transition in Core. Older receipts replay the target state. HTTP results come from the last isolated browser run.":
+      kind.value==="Collection journeys" && set.some(r=>r.draft)?"Run replays the selected draft in Core without sending requests. Open Core witnesses for the shared create and delete journey.":
       ["Browser cases","Collection journeys"].includes(kind.value)?"Run replays a model path in Core. HTTP results come from the last isolated browser run.":
       kind.value==="Change sets"?"Structural combinations. Only cases with a checked model can run.":
       kind.value==="Inline journeys"?"Verified browser receipts. Run the isolated owner fixture again to repeat writes.":
@@ -196,6 +197,50 @@ globalThis.setupReview = function setupReview(metrics) {
         Object.entries(t.inputs).map(([k,v])=>k+" = "+v).join(" · ")+(t.witnesses?" · "+t.witnesses.join(", "):""),
       job};
   }
+  // The shared lifecycle proves the create and delete steps. A draft belongs
+  // to its own form, including when a required field prevented any write.
+  function collectionCases(collections) {
+    const forms=new Map();
+    for (const model of models) if(model.replay?.system==="entaxis-ui-creation/Draft") {
+      const {files,graph}=model.replay;
+      const keys=JSON.parse(files["./profile.json"]).fields.map(f=>f.key);
+      const at=(name,i)=>{
+        const col=graph.fields.find(f=>f.name===name);
+        return col?.values[col.of[i]];
+      };
+      forms.set(model.path,{model,keys,at});
+    }
+    return collections.map(c=>{
+      const form=forms.get(c.path);
+      if(!form && !["fields","outcome","state"].some(k=>Object.hasOwn(c,k))) {
+        const model=models.find(m=>m.path===c.model);
+        const index=model?.scenarios.findIndex(s=>s.name===c.witness);
+        return {name:c.path,value:(c.passed?"Passed":"Failed")+(c.simulation?" · Simulation":" · Isolated owner"),
+          info:"Create · "+(c.created??"Unverified")+
+          (c.kept?" · Cancel retained row":"")+" · "+c.removal+" · "+(c.deleted??"Unverified")+
+          (c.restored?" · Original collection restored":""),
+          job:model?.replay && index>=0 && {model,mode:"scenario",index}};
+      }
+      const mask=form?.at("draft",c.state);
+      const match=Number.isSafeInteger(c.state) && c.state>=0 && Array.isArray(mask) &&
+        mask.length===form.keys.length && form.at("phase",c.state)===c.outcome &&
+        ["accepted","blocked"].includes(c.outcome) &&
+        JSON.stringify(form.keys.filter((_,i)=>mask[i]))===JSON.stringify(c.fields);
+      if(!match)return {draft:true,name:c.path,value:"Unmatched draft",info:"Check the form model and receipt."};
+      const verified=c.passed===true && c.simulation===true;
+      const posted=verified && c.outcome==="accepted" && c.witness && c.kept && c.restored &&
+        c.created>=200 && c.created<300 && c.deleted>=200 && c.deleted<300;
+      const blocked=verified && c.outcome==="blocked" && !c.witness && c.unchanged && c.focused &&
+        c.created==null && c.deleted==null;
+      return {draft:true,posted,blocked,
+        name:c.path+" · "+form.keys.map((k,i)=>k+(mask[i]?" present":" omitted")).join(" · "),
+        value:(blocked?"Blocked · No write":posted?"Posted · POST "+c.created+" · DELETE "+c.deleted:"Unverified")+
+          (c.simulation?" · Simulation":""),
+        info:"State "+c.state+(blocked?" · Invalid field focused · Collection unchanged":
+          posted?" · Cancel retained row · "+c.removal+" · Original collection restored":""),
+        job:{model:form.model,mode:"state",index:c.state}};
+    });
+  }
   async function load(files,valid) {
     const path="build/ui-review.json";
     const exists=await fetch("/api/store/digest?path="+path,{cache:"no-store"});
@@ -218,10 +263,11 @@ globalThis.setupReview = function setupReview(metrics) {
     if(data.spacing && !Array.isArray(data.spacing)) data.spacing=[data.spacing];
     metrics.load(files,data,current);
     const {receipts=[],remaining,total,passed,planned,gaps=[],metrics:budget,spacing,routes=[],journeys=[],collections=[],requirements=[]}=data;
+    const cases=collectionCases(collections),drafts=cases.filter(r=>r.draft);
     const count=k=>models.reduce((n,m)=>n+m[k],0);
     const title=[models.length && models.reduce((n,m)=>n+m.scenarios.length,0)+" Core scenarios",
       planned && planned+" browser cases",journeys.length && journeys.length+" inline journeys",
-      collections.length && collections.length+" collection journeys",
+      collections.length && collections.length+(drafts.length?" creation drafts":" collection journeys"),
       requirements.length && requirements.length+" forms with required fields",
       routes.length && routes.length+" route checks"].filter(Boolean).join(" · ");
     get("open-derived").textContent="Scenarios · "+title;
@@ -249,7 +295,9 @@ globalThis.setupReview = function setupReview(metrics) {
       facts.push(sum("verified")+" of "+sum("transitions")+" autosave transitions verified");
       for (const c of coverage) facts.push(c.path+" · "+c.verified+" of "+c.transitions+" transitions verified · "+c.states+" states");
     }
-    if(collections.length)facts.push(collections.filter(c=>c.passed).length+" of "+data.collectionPlanned+
+    if(drafts.length)facts.push(drafts.filter(r=>r.posted).length+" create and delete journeys restored the collection",
+      drafts.filter(r=>r.blocked).length+" creation drafts blocked without a write");
+    else if(collections.length)facts.push(collections.filter(c=>c.passed).length+" of "+data.collectionPlanned+
       " collection journeys verified by owner readback");
     const blocked=requirements.filter(r=>r.passed);
     if(requirements.length)facts.push(blocked.length+" of "+requirements.length+
@@ -279,15 +327,7 @@ globalThis.setupReview = function setupReview(metrics) {
         sets["Browser cases"]=receipts.map(t=>browserCase(t,byPath.get(t.path)));
       }
       if(autosaves.length)sets.Autosaves=sets["Browser cases"].filter((_,i)=>receipts[i].setup==="autosave");
-      if(collections.length)sets["Collection journeys"]=collections.map(c=>{
-        const model=models.find(m=>m.path===c.model);
-        const index=model?.scenarios.findIndex(s=>s.name===c.witness);
-        return {name:c.path,value:(c.passed?"Passed":"Failed")+(c.simulation?" · Simulation":" · Isolated owner"),
-          info:"Create · "+(c.created??"Unverified")+
-          (c.kept?" · Cancel retained row":"")+" · "+c.removal+" · "+(c.deleted??"Unverified")+
-          (c.restored?" · Original collection restored":""),
-          job:model?.replay && index>=0 && {model,mode:"scenario",index}};
-      });
+      if(cases.length)sets["Collection journeys"]=cases;
       if(gaps.length)sets["Coverage gaps"]=gaps.map(g=>({name:g.path,value:g.remaining+" pending",info:g.command||"No command"}));
       if(total)sets["Change sets"]={sites:data.sites,length:total};
       if(models.some(m=>m.unreached?.length)) sets.Unreached=models.flatMap(m=>

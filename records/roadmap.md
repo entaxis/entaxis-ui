@@ -85,7 +85,9 @@ before requiring an application to supply a new adapter.
    Extend those checks to conditional controls and competing writers. The
    [coverage history](interactions.md#kpi-history) keeps pending combinations
    visible for the same inventory. [Collection journeys](interactions.md#collection-journeys)
-   cover flat creation and confirmed removal on an isolated owner. Extend them
+   cover flat creation and confirmed removal on an isolated owner.
+   [Creation drafts](interactions.md#creating-records-with-optional-fields)
+   cover supplied and omitted controls, including refused submissions. Extend them
    to dependent choices, conditional or tabbed forms, updates, paging and
    deletion refusals. Add file controls and asynchronous changes. Show which cases are
    structural, model-executed, browser-executed or verified by the owner.

@@ -3,10 +3,11 @@ import assert from "node:assert/strict"
 import {resolveObjectURL} from "node:buffer"
 import {createHash} from "node:crypto"
 import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs"
+import {createRequire} from "node:module"
 import {join} from "node:path"
 import {fileURLToPath} from "node:url"
 import {Worker} from "node:worker_threads"
-import {checkCollection,checkEditor,publishReview,scoreProject} from "./plan.mjs"
+import {checkCollection,checkCreation,checkEditor,publishReview,scoreProject} from "./plan.mjs"
 import "../website/assets/interpreter.js"
 import "./assets/replay.js"
 
@@ -59,6 +60,94 @@ async function replay(data) {
   }
 }
 
+// Mount the review panel with a synthetic store and no network access.
+// Run goes through the shipped interpreter, worker and native Core graph.
+async function reviewDrafts(creation,profile,shared) {
+  const {chromium}=createRequire(import.meta.url)("playwright")
+  const project=join(output,"review")
+  mkdirSync(project)
+  const {evidence,trials}=creation
+  const pair={path:profile.path,column:"title",removal:"discard",creation}
+  const plan={inputs:{hash:createHash("sha256").digest("hex")},
+    contracts:[{site:{...profile,form:true,page:"books",command:"add"},count:trials.length}],
+    collection:{...shared,coverage:"subsets",pairs:[pair]}}
+  const collections=trials.map(t=>({...t,path:evidence.path,removal:"discard",passed:true,simulation:true,
+    model:shared.evidence.path,...(t.outcome==="blocked"?{focused:true,unchanged:true}:
+      {witness:shared.witness,created:201,deleted:204,kept:true,restored:true})}))
+  publishReview({project,source:project,plan,edits:{models:[shared.evidence,evidence],collections,
+    collectionPlanned:4,remaining:2,gaps:[{path:profile.path,command:"add",remaining:2}]}})
+  const report=JSON.parse(readFileSync(join(project,"build/ui-review.json")))
+  const browser=await chromium.launch()
+  try {
+    const page=await browser.newPage({offline:true,serviceWorkers:"block"})
+    page.setDefaultTimeout(8000)
+    const origin="http://127.0.0.1:1234",unexpected=[]
+    page.on("pageerror",error=>unexpected.push(error.message))
+    await page.route("**/*",route=>{
+      const request=route.request(),url=request.url()
+      if(request.method()==="GET") {
+        if(url===origin+"/")return route.fulfill({contentType:"text/html",body:`
+          <select id="review-kind"></select><input id="review-query">
+          <button id="review-more"></button><button id="open-derived"></button>
+          <button id="run-derived"></button><button id="run-matrix"></button><button id="stop-derived"></button>
+          <p id="file-budget"></p><p id="review-result"></p><div id="review-kpis"></div>
+          <p id="review-size"></p><div id="review-list"></div>
+          <p id="replay-note"></p><p id="replay-status"></p><div id="replay-detail"></div>`})
+        if(url===origin+"/api/store/digest?path=build/ui-review.json")return route.fulfill({json:"digest"})
+        if(url===origin+"/api/store/read?path=build/ui-review.json")return route.fulfill({json:report})
+      }
+      unexpected.push(request.method()+" "+url)
+      return route.abort()
+    })
+    await page.goto(origin)
+    for (const script of ["../website/assets/interpreter.js","./assets/replay.js","./assets/review.js"])
+      await page.addScriptTag({path:fileURLToPath(new URL(script,import.meta.url))})
+    await page.evaluate(module=>{
+      window.entaxisProject={module}
+      window.review=setupReview({load(){}})
+    },moduleBytes.toString("base64"))
+    const query=page.locator("#review-query"),rows=page.locator("#review-list > div")
+    const show=async()=>{
+      await page.evaluate(()=>window.review.load({sources:{},pages:{}},()=>true))
+      await page.selectOption("#review-kind","Collection journeys")
+    }
+    const run=async button=>{
+      await button.click()
+      await page.locator("#stop-derived").waitFor({state:"hidden"})
+      assert.match(await page.locator("#replay-status").innerText(),/0 failed/)
+      return (await page.locator("#replay-detail code").allTextContents()).map(s=>JSON.parse(s).state)
+    }
+    await show()
+    assert.equal(await rows.count(),4)
+    const facts=await page.locator("#review-kpis").innerText()
+    assert.match(facts,/2 create and delete journeys restored/)
+    assert.match(facts,/2 creation drafts blocked without a write/)
+    await query.fill("title omitted")
+    assert.equal(await rows.count(),2)
+    assert.doesNotMatch(await page.locator("#review-list").textContent(),/POST|DELETE|restored/i)
+    const empty=rows.filter({hasText:"note omitted"})
+    assert.match(await empty.textContent(),/Blocked.*No write.*focused.*unchanged/)
+    assert.deepEqual(await run(empty.getByRole("button")),[{draft:[false,false],phase:"blocked"}])
+    await query.fill("posted")
+    assert.equal(await rows.count(),2)
+    assert.match(await rows.first().textContent(),/POST 201.*DELETE 204.*restored/)
+    await query.fill("")
+    const states=await run(page.locator("#run-derived"))
+    assert.deepEqual(states,trials.map(t=>({draft:["title","note"].map(k=>t.fields.includes(k)),phase:t.outcome})))
+    await page.selectOption("#review-kind","Core witnesses")
+    await query.fill(shared.witness)
+    const witness=rows.filter({hasText:shared.evidence.path}).getByRole("button")
+    assert.equal((await run(witness))[0].phase,"verified")
+    // A damaged draft must never fall back to the successful lifecycle witness.
+    report.collections[0].state=evidence.replay.graph.states.init[0]
+    await query.fill("")
+    await show()
+    assert.match(await rows.first().innerText(),/Unmatched draft/)
+    assert.equal(await rows.first().getByRole("button").count(),0)
+    assert.deepEqual(unexpected,[])
+  } finally { await browser.close() }
+}
+
 try {
   const profile=JSON.parse(readFileSync(new URL("./edits/profile.json",import.meta.url)))
   const {trials,evidence}=checkEditor({home,profile,output})
@@ -73,7 +162,21 @@ try {
     assert(!field[key],"Private sample in model replay")
   assert.equal(evidence.transitions,124)
   assert.deepEqual({...evidence.replay.graph,bounds:undefined},{...graph,bounds:undefined})
+  const form={path:"pages/books/new",fields:[
+    {key:"title",kind:"text",required:true},{key:"note",kind:"text",required:false}]}
+  const creation=checkCreation({home,output:join(output,"drafts"),profile:form})
+  const drafts=await replay({...creation.evidence.replay,wasm:moduleBytes.toString("base64"),mode:"state",
+    indices:creation.trials.map(t=>t.state)})
+  assert.equal(drafts.passed,4)
+  for (const [i,c] of drafts.cases.entries()) {
+    const t=creation.trials[i]
+    assert.equal(c.target,t.state)
+    assert.deepEqual(c.state,{draft:["title","note"].map(k=>t.fields.includes(k)),phase:t.outcome})
+    assert.equal(c.steps.at(-1).do,"submit")
+  }
   const project=process.argv[3]
+  const shared=(project || process.env.UI_BROWSER==="1") && checkCollection({output:join(output,"shared"),home})
+  if(shared)await reviewDrafts(creation,form,shared)
   if(project) {
     const source=join(output,"units.spec")
     writeFileSync(source,`/// Synthetic project with a higher-is-better total.
@@ -86,7 +189,6 @@ metaspec progress {
     };
 }`)
     const budget=scoreProject(source,home)
-    const shared=checkCollection({output:join(output,"shared"),home})
     const collections=["books","authors"].map(path=>({path,removal:path+"/discard",simulation:true,
       passed:true,model:shared.evidence.path,witness:shared.witness,created:201,deleted:204,kept:true,restored:true}))
     publishReview({project,source:project,budget,edits:{models:[evidence,shared.evidence],collections,
@@ -210,7 +312,7 @@ metaspec progress {
   const wrongState=await run({mode:"state",index:ids[0],graph:stale})
   assert.equal(wrongState.failed,1)
   assert.match(wrongState.cases[0].failure,/state differs/)
-  console.log(examples.passed,"witnesses,",batch.passed,"submissions,",every.passed,"transitions,",matrix.total,"pairs,",
+  console.log(examples.passed,"witnesses,",drafts.passed,"creation drafts,",batch.passed,"submissions,",every.passed,"transitions,",matrix.total,"pairs,",
     matrix.refused,"refusals,",matrix.ms,"ms,",matrix.wasmBytes,"WASM bytes. Negative controls passed.")
 } finally {
   rmSync(output,{recursive:true,force:true})
