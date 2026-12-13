@@ -232,7 +232,10 @@ Revisits count towards the bound. Selecting a step opens the measured node.
 This replays a finite observation set. It issues no browser actions.
 **Compare layouts** measures a 44 pixel minimum control size on the same
 trees. The comparison rejects lost visible controls, new invariant failures
-and larger violations. It leaves the source untouched.
+and larger violations. It also rejects increases in undersized controls,
+offscreen controls, reach distance, scrolling distance or scroll regions
+at any matching component. The list of regressions shows the affected
+keys and changed values. Select a regression to inspect the component. A trial leaves the source untouched.
 
 For remote previews, pass the `observation` returned by `runArrival` in
 each arrival to `publishReview`. The driver may receive a `disclosure`

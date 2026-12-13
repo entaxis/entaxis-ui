@@ -373,12 +373,18 @@
       if(!relevant(row))viewport.value="";
       select(row,k);
     }
+    function difference(k,prior,current) {
+      if(!prior || !current)return k+" · "+(prior?"Removed":"Added");
+      const changes=Object.keys(prior).filter(name=>prior[name]!==current[name]).map(name=>
+        (title[name]||name)+" "+prior[name]+" → "+(current[name]??"Unavailable")+unit(name));
+      return [k,...changes].join(" · ");
+    }
     function listTrace(steps,mode) {
       if(!steps.length)return;
       let shown=0;
       const panel=el("details"),entries=el("div");
-      panel.open=mode==="walk";
-      const names={check:"Samples with violations",walk:"Walk trace",compare:"Layout comparisons"};
+      panel.open=mode==="walk" || mode==="blocked";
+      const names={check:"Samples with violations",walk:"Walk trace",compare:"Layout comparisons",blocked:"Component regressions"};
       panel.append(el("summary",names[mode]+" · "+steps.length),entries);
       trace.append(panel);
       const more=button("More visits",()=>draw());
@@ -388,7 +394,7 @@
         for(;shown<end;shown++) {
           const {row,why,key}=steps[shown];
           const b=button((shown+1)+" · "+row.name+" · "+label(row)+" · "+why,()=>jump(row,key));
-          if(key!=="$")b.dataset.bad="true";
+          if(mode==="blocked" || key!=="$")b.dataset.bad="true";
           entries.append(b);
         }
         if(shown<steps.length)entries.append(more);
@@ -403,8 +409,8 @@
       buttons(true);
       trace.replaceChildren();
       progress.textContent="Preparing "+chosen.length+" samples…";
-      let n=0,tested=0,broken=0,regressed=0,from=0,to=0,description="";
-      const steps=[];
+      let n=0,tested=0,broken=0,from=0,to=0,description="";
+      const steps=[],blocked=[];
       const unmatched=new Set([...rules,...extra.filter(e=>chosen.some(r=>r.name===e.page)).map(e=>e.rule)]);
       try {
         if(mode==="walk") {
@@ -433,13 +439,16 @@
             if(candidateOnly.length)throw Error("A constrained component lacks a baseline on "+row.name);
             const next=await inspectUI({nodes:trial.components,baseline:nodes,rules:row.limits});
             if(id!==revision)return;
-            regressed+=next.regressions.length;
             const a=sum(nodes,node=>node.measures.small),b=sum(trial.components,node=>node.measures.small);
             from+=a;to+=b;
-            why=a+" → "+b+" small targets · "+next.regressions.length+" regressions";
-            key=next.regressions[0]||"$";
-            if(next.regressions.length) why+=" · "+key;
-            if(!row.nodes.some(v=>v.key===key)) key="$";
+            why=a+" → "+b+" small targets";
+            key="$";
+            if(next.regressions.length) {
+              const index=xs=>new Map(xs.map(n=>[n.key,n.measures]));
+              const before=index(nodes),after=index(trial.components);
+              for(const k of next.regressions)
+                blocked.push({row,key:before.has(k)?k:"$",why:difference(k,before.get(k),after.get(k))});
+            }
           }
           n++;
           if(mode!=="check" || first) steps.push({row,why,key});
@@ -456,13 +465,15 @@
         if(mode==="compare") {
           if(unmatched.size)throw Error("Unmatched rules · "+[...unmatched].map(rule=>rule.name).join(", "));
           const trial=chosen[0].sample.trial;
+          const regressed=blocked.length;
           const verdict=regressed?"Rejected":to<from?"Improvement":"No improvement";
-          progress.textContent=verdict+" · "+trial.name+" · "+n+" samples · "+from+" → "+to+" small targets · "+regressed+" component regressions";
+          progress.textContent=verdict+" · "+trial.name+" · "+n+" samples · "+from+" → "+to+" small targets · "+regressed+" component regression"+(regressed===1?"":"s");
           trace.append(el("code",trial.css));
         }
         if(mode==="check" && chosen.length===rows.length && !extra.length && !unmatched.size)
           await history.save(rows,()=>id===revision);
         if(id!==revision)return;
+        listTrace(blocked,"blocked");
         listTrace(steps,mode);
         if(!active)home();else renderTree();
       } catch(e) {

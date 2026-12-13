@@ -250,18 +250,24 @@ fn inspect_components(nodes: List<Observation>, rules: List<Rule>) -> List<Resul
 
 /// Compare the same component keys at one viewport. New violations cannot be paid for by
 /// improvements elsewhere. Dropping a visible control is a regression even if no remaining control
-/// violates a rule.
+/// violates a rule. As in the layout search, compare reach and scrolling at each site. A smaller
+/// total can still conceal a new small target or an action that moved farther away.
 fn regressed_components(before: List<Observation>, after: List<Observation>, base: List<Result>,
     now: List<Result>) -> List<String> {
     let previous = from_entries(map(base, |r| [r.key, r.excess]));
     let next = from_entries(map(after, |n| [n.key, n.measures]));
-    let lost = filter(
+    let costs = ["small", "offscreen", "reach", "scroll", "scrolling"];
+    let impaired = filter(
         before,
         |n| {
             let m = default(next[n.key], null);
-            n.measures.visible == 1 && n.measures.controls > 0
-                && (m == null || m.visible == 0 || m.inactive == 1
-                    || m.controls < n.measures.controls)
+            let active = n.measures.visible == 1 && n.measures.controls > 0;
+            if m == null {
+                active
+            } else {
+                active && (m.visible == 0 || m.inactive == 1 || m.controls < n.measures.controls)
+                    || any(costs, |k| m[k] > n.measures[k])
+            }
         },
     );
     let broken = filter(
@@ -271,7 +277,7 @@ fn regressed_components(before: List<Observation>, after: List<Observation>, bas
             any(r.violations, |k| r.excess[k] > default(prior[k], 0))
         },
     );
-    set(flatten([pluck(lost, "key"), pluck(broken, "key")]))
+    set(flatten([pluck(impaired, "key"), pluck(broken, "key")]))
 }
 
 /// Index captures by one dimension. Keep input order to replay an identical seeded walk.
@@ -732,6 +738,25 @@ system Inspector {
             state.regressions == ["add", "edit", "send"];
             measures.regressions == 3 && measures.failures == 2;
             regressed_components(params.nodes, params.nodes, state.results, state.results) == [];
+        }
+    }
+
+    /// A target-size win cannot offset a regression on another component.
+    scenario tradeoffs {
+        expect {
+            {
+                let root = params.nodes[0];
+                let small = merge(root, {measures: put(root.measures, "small", 1)});
+                let child = merge(root, {key: "action", parent: "$"});
+                all(
+                    ["small", "offscreen", "reach", "scroll", "scrolling"],
+                    |k| {
+                        let worse = merge(child, {measures: put(child.measures, k, 1)});
+                        regressed_components([small, child], [root, worse], [], []) == ["action"]
+                            && regressed_components([small, worse], [root, child], [], []) == []
+                    },
+                )
+            };
         }
     }
 
