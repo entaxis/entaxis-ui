@@ -53,9 +53,6 @@ component SiteHost(n: entaxis-ui::PageNode) {
         <img src="layers.svg" width="650" height="490" alt="JSX source becomes a checked page tree, then HTML or native controls." />
       </figure>
     </If>
-    <If test={n.slot == "playground"}>
-      <Playground />
-    </If>
     <If test={n.slot == "listing"}>
       <div class="source-listing">
         <CodeBlock id={n.id} filename="website/entaxis-ui-landing.spec" language="Entaxis JSX" source={spec_source("entaxis-ui-landing").text} />
@@ -102,6 +99,16 @@ component WebNode(n: entaxis-ui::PageNode, page: String) {
         </header>
       </If>
       <If test={let.role == "navigation"}>
+        <If test={n.id == "menu"}>
+          <details id="menu-toggle">
+            <summary aria-controls="menu" aria-label="Menu">
+              <span class="menu-icon" aria-hidden="true">
+                <span />
+              </span>
+              <span class="menu-label">Menu</span>
+            </summary>
+          </details>
+        </If>
         <nav id={n.id} aria-label={n.label} class={let.skin}>
           <Descendants n={n} page={page} />
         </nav>
@@ -122,13 +129,16 @@ component WebNode(n: entaxis-ui::PageNode, page: String) {
         </section>
       </If>
       <If test={let.role == "group"}>
+        <If test={let.skin == "workbench"}>
+          <Playground n={n} />
+        </If>
         <If test={let.skin == "showroom"}>
           <Specimens n={n} />
-          <Else>
-            <div id={n.id} class={let.skin}>
-              <Descendants n={n} page={page} />
-            </div>
-          </Else>
+        </If>
+        <If test={let.skin != "showroom" && let.skin != "workbench"}>
+          <div id={n.id} class={let.skin}>
+            <Descendants n={n} page={page} />
+          </div>
         </If>
       </If>
     </If>
@@ -147,6 +157,9 @@ component SiteDocument(title: String, root: entaxis-ui::PageNode, page: String) 
         <link rel="icon" type="image/svg+xml" href="mark.svg" />
         <link rel="stylesheet" href="site.css" />
         <link rel="stylesheet" href="code.css" />
+        <If test={page == "components.html" || page == "playground.html"}>
+          <link rel="stylesheet" href="controls.css" />
+        </If>
         <If test={page == "components.html"}>
           <link rel="stylesheet" href="components.css" />
         </If>

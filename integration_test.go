@@ -52,7 +52,7 @@ func TestAuthoring(t *testing.T) {
 	}
 	format := []string{"fmt", "--check", "spec/entaxis-ui-author.spec", "spec/entaxis-ui-author",
 		"spec/entaxis-ui-jsx.spec", "spec/entaxis-ui-chapter-jsx.spec", "spec/entaxis-ui-fitting.spec",
-		"spec/entaxis-ui-kit.spec", "targets/web/entaxis-ui-kit-web.spec", "fixtures/kit.spec"}
+		"spec/entaxis-ui-kit.spec", "spec/entaxis-ui-kit", "targets/web/entaxis-ui-kit-web.spec", "fixtures/kit.spec"}
 	systems(t, append(format, fixtures...)...)
 
 	for _, world := range [][]string{
@@ -84,7 +84,9 @@ func TestPlaygroundRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	runtime := out["playground-runtime.js"]
-	if !bytes.Contains(runtime, []byte("entaxis-ui-starter.spec")) || bytes.Contains(runtime, []byte("entaxis-ui-fitting")) {
+	if !bytes.Contains(runtime, []byte("entaxis-ui-starter.spec")) ||
+		!bytes.Contains(runtime, []byte("entaxis-ui-output.spec")) ||
+		bytes.Contains(runtime, []byte("entaxis-ui-fitting")) || bytes.Contains(runtime, []byte("entaxis-ui-form-site")) {
 		t.Fatal("unexpected browser compiler inputs")
 	}
 }
@@ -105,7 +107,7 @@ func TestSite(t *testing.T) {
 		"-w", filepath.Join(catalog, "pillars/logic.spec"), "--closure", "entaxis-ui-site"}
 	systems(t, append(world, "check")...)
 	systems(t, "fmt", "--check", "website", "examples/form", "targets/starter", "targets/defaults",
-		"targets/web/entaxis-ui-document.spec", "targets/web/entaxis-ui-code-web.spec")
+		"targets/web/entaxis-ui-document.spec", "targets/web/entaxis-ui-document", "targets/web/entaxis-ui-code-web.spec")
 	systems(t, append(world, "test", "--under", "targets/web")...)
 	systems(t, append(world, "test", "--under", "website")...)
 	ui(true, "test", "website")

@@ -63,7 +63,8 @@ fn jsx_piece(scope: Any, part: String) -> Any {
     } else if part == "}}" {
         "}"
     } else if startswith(part, "{") {
-        jsx_field(scope, trim(slice(part, 1, len(part) - 1)))
+        let name = trim(slice(part, 1, len(part) - 1));
+        if name == "true" || name == "false" { name == "true" } else { jsx_field(scope, name) }
     } else {
         part
     }
@@ -86,6 +87,8 @@ fn jsx_value(scope: Any, text: String) -> Any {
 
 examples jsx_value {
     case({c: {title: "A & {data}"}}, "Hello, {c.title}!") => "Hello, A & {data}!";
+    case({}, "{true}") => true;
+    case({}, "{false}") => false;
     case({}, "{{ok}}") => "{ok}";
     case({item: {id: "a"}}, "{item}") => {id: "a"};
     case({}, "{unavailable}") => null;
@@ -95,26 +98,50 @@ examples jsx_value {
 
 /// Keep control flow in the checked definition. Select it during projection.
 fn jsx_tag(node: Any) -> JsxTag {
-    if type_of(node) != "map" || len(keys(node)) == 0 {
-        {kind: "invalid", attrs: {}, children: []}
+    let bad = {kind: "", attrs: {}, children: []};
+    if type_of(node) != "map" {
+        bad
     } else if has(node, "if") {
-        {kind: "If", attrs: {test: node["if"]}, children: node.then + default(node["else"], [])}
+        if type_of(node["if"]) != "string" || type_of(node.then) != "list"
+            || has(node, "else") && type_of(node["else"]) != "list"
+            || any(keys(node), |k| !contains(["if", "then", "else"], k)) {
+            bad
+        } else {
+            {
+                kind: "If",
+                attrs: {test: node["if"]},
+                children: node.then + default(node["else"], []),
+            }
+        }
     } else if has(node, "each") {
-        {kind: "Each", attrs: {items: node.each, alias: node.as}, children: node.children}
+        if type_of(node.each) != "string" || type_of(node.as) != "string"
+            || type_of(node.children) != "list"
+            || len(keys(node)) != 3 {
+            bad
+        } else {
+            {kind: "Each", attrs: {items: node.each, alias: node.as}, children: node.children}
+        }
+    } else if len(keys(node)) != 1 || contains(["If", "Each"], keys(node)[0]) {
+        bad
     } else {
         let name = keys(node)[0];
         let body = node[name];
         let attrs = if type_of(body) == "map" { body } else { {} };
-        {
-            kind: name,
-            attrs: from_entries(filter(entries(attrs), |e| e.key != "children")),
-            children: if type_of(body) == "list" {
-                body
-            } else if type_of(body) == "string" {
-                [body]
-            } else {
-                default(attrs.children, [])
-            },
+        if has(attrs, "children") && type_of(attrs.children) != "list"
+            || body != null && !contains(["map", "list", "string"], type_of(body)) {
+            bad
+        } else {
+            {
+                kind: name,
+                attrs: from_entries(filter(entries(attrs), |e| e.key != "children")),
+                children: if type_of(body) == "list" {
+                    body
+                } else if type_of(body) == "string" {
+                    [body]
+                } else {
+                    default(attrs.children, [])
+                },
+            }
         }
     }
 }
@@ -147,6 +174,24 @@ fn jsx_syntax(text: String) -> Bool {
     )
 }
 
+/// A container may forward checked elements into one layout, optionally behind a guard. Only the
+/// declaration supplies this insertion point. Data cannot introduce markup.
+fn jsx_container(t: JsxTag) -> Bool {
+    contains(["Column", "Row", "Grid"], t.kind) && t.children == ["{children}"]
+}
+
+/// All other children arguments retain the single escaped text run contract.
+fn jsx_forwards(c: JsxDeclaration) -> Bool {
+    if default(c.args.children, "") != "html" || len(default(c.template, [])) != 1 {
+        false
+    } else {
+        let root = c.template[0];
+        let t = jsx_tag(root);
+        jsx_container(t)
+            || t.kind == "If" && len(root.then) == 1 && jsx_container(jsx_tag(root.then[0]))
+    }
+}
+
 /// Verify the template even on untaken branches. The host checks expression names and types.
 fn jsx_problem(t: JsxTag, components: Map<String, JsxDeclaration>, target: JsxTarget) -> String {
     let k = t.kind;
@@ -154,7 +199,9 @@ fn jsx_problem(t: JsxTag, components: Map<String, JsxDeclaration>, target: JsxTa
     let kids = t.children;
     let child = default(kids[0], null);
     let builtin = contains(["Column", "Row", "Grid", "Link", "Text", "Host", "Include"], k);
-    if k == "If" {
+    if k == "" {
+        "UI001"
+    } else if k == "If" {
         if any(kids, |c| type_of(c) != "map") {
             "UI001"
         } else if jsx_path_ok(a.test) {
@@ -174,11 +221,11 @@ fn jsx_problem(t: JsxTag, components: Map<String, JsxDeclaration>, target: JsxTa
     } else if any(entries(a), |e| type_of(e.value) != "string" || !jsx_syntax(e.value)) {
         "UI004"
     } else if !builtin {
-        // The host gives content to the special children argument. The portable text
-        // profile admits one run (literal, binding or both), never a rendered fragment.
         let args = components[k].args;
         let props = filter(keys(args), |name| name != "children");
-        let body_ok = if has(args, "children") {
+        let body_ok = if jsx_forwards(components[k]) {
+            len(kids) > 0 && all(kids, |v| type_of(v) == "map")
+        } else if has(args, "children") {
             args.children == "html" && len(kids) == 1 && type_of(child) == "string"
                 && jsx_syntax(child)
         } else {

@@ -167,8 +167,9 @@ component Reference(listings: Listings) {
         </Column>
         <Column id="topics" variant="article">
           <Text id="components" role="subheading">Components</Text>
-          <Text id="kit">Import entaxis-ui-kit for Heading, Subheading, Paragraph, Badge, TextLink, LinkButton, InfoCard and Code. Each accepts a text body. Pass source containing markup as a string field to Code.</Text>
-          <Link id="components-link" href="components.html" variant="inline">See all eight components and their JSX</Link>
+          <Text id="kit">Import entaxis-ui-kit. Stack, Inline, Tiles and Card take nested components. Use Tabs with a labelled Tab per panel. Readers can switch by tapping a label or using the arrow keys.</Text>
+          <Text id="kit-text">Put plain text inside Heading, Subheading, Paragraph, Badge, TextLink, LinkButton and InfoCard. Give Code a filename, a language and a text body. Pass source containing markup as a string field.</Text>
+          <Link id="components-link" href="components.html" variant="inline">See all components and their JSX</Link>
           <Text id="structure" role="title">Layout and navigation</Text>
           <Text id="vocabulary">Import entaxis-ui-jsx for Column, Row, Grid, Text and Link. Give each component one root. The starter accepts links to index.html or to an existing ID on the page, such as #title.</Text>
           <Text id="theme-options" role="title">Themes</Text>
@@ -183,6 +184,9 @@ component Reference(listings: Listings) {
           <Text id="bindings">Define typed component arguments. Bind a field or a path such as reader.name inside braces. Compute values in Entaxis functions before passing them to a view. Bound text is escaped and its contents are never evaluated again.</Text>
           <Text id="loops">If reads a boolean field. Each iterates over a list and takes one child with a stable key. Keys must be unique strings within the list. Use letters, digits, underscores or hyphens. To repeat a kit component, wrap it in a keyed Column.</Text>
           <Text id="forms" role="subheading">Forms and access</Text>
+          <Text id="controls">Group TextField and Checkbox inside a labelled Form. SubmitButton submits the form. Use ActionButton for other actions and AccessNotice for status updates. Controls start disabled until a host connects them.</Text>
+          <Text id="visibility">Access takes a boolean allowed value and a denied message. Only the selected branch enters the page tree. Keep private data out of the source and build inputs. The service must check every read and write.</Text>
+          <Link id="form-components" href="components.html" variant="inline">See Form and Access in the library</Link>
           <Text id="profile">The profile-edit contract in examples/form/entaxis-ui-form.spec offers a snapshot and a submit operation. The editor starts disabled. A trusted host authenticates the requests. GET /profile returns only the fields the caller can see.</Text>
           <Text id="secure">The adapter in examples/form/assets/editor.js sends a value and revision to POST /profile. The system checks the caller, revision and input. Only a signed directory decision for the pending revision can commit a handle.</Text>
           <Text id="storage">The demo uses test identities and memory. When reading from a store or an API, give the view an authorized snapshot. Keep the revision check and write together in the store. Keep credentials and raw replies out of the page and its logs.</Text>
@@ -209,7 +213,27 @@ component PlaygroundPage() {
     <Column id="playground" variant="wrap">
       <Text id="playground-title" role="heading">Playground</Text>
       <Text id="try-intro">Edit index.spec or theme.spec and choose Run to see the preview, HTML and page tree.</Text>
-      <Host id="interactive" name="playground" />
+      <Column id="interactive" variant="workbench">
+        <Tabs id="file" label="Source file">
+          <Tab id="index" label="index.spec">
+            <Host id="index-editor" name="editor" />
+          </Tab>
+          <Tab id="theme" label="theme.spec">
+            <Host id="theme-editor" name="editor" />
+          </Tab>
+        </Tabs>
+        <Tabs id="result" label="Output">
+          <Tab id="preview" label="Preview">
+            <Column id="preview-mount" />
+          </Tab>
+          <Tab id="html-code" label="HTML">
+            <Code id="markup" filename="index.html" language="HTML">Building…</Code>
+          </Tab>
+          <Tab id="tree" label="Page tree">
+            <Code id="json" filename="page.json" language="JSON">null</Code>
+          </Tab>
+        </Tabs>
+      </Column>
     </Column>
 }
 

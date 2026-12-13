@@ -1,0 +1,41 @@
+part entaxis-ui-kit;
+
+/// A vertical stack of checked children in reading order.
+component Stack(id: String, children: html) {
+    <Column id={id} role="group" variant="kit-stack">{children}</Column>
+}
+
+/// Related actions or labels wrap together on compact screens.
+component Inline(id: String, children: html) {
+    <Row id={id} role="group" variant="kit-inline">{children}</Row>
+}
+
+/// A responsive group of equal-width items.
+component Tiles(id: String, children: html) {
+    <Grid id={id} role="group" variant="kit-tiles">{children}</Grid>
+}
+
+/// A themed surface for any combination of checked elements.
+component Card(id: String, children: html) {
+    <Column id={id} role="group" variant="kit-card">{children}</Column>
+}
+
+/// One labelled choice group. Its direct children are Tab components.
+component Tabs(id: String, label: String, children: html) {
+    <Column id={id} role="group" variant="kit-tabs" label={label}>{children}</Column>
+}
+
+/// The label selects a single panel. The first panel starts selected.
+component Tab(id: String, label: String, children: html) {
+    <Column id={id} role="group" variant="kit-tab" label={label}>{children}</Column>
+}
+
+/// Project a region from a public decision. The service still authorizes each operation.
+component Access(id: String, allowed: Bool, denied: String, children: html) {
+    <If test={allowed}>
+      <Column id={id} role="group" variant="kit-access">{children}</Column>
+      <Else>
+        <AccessNotice id={id}>{denied}</AccessNotice>
+      </Else>
+    </If>
+}

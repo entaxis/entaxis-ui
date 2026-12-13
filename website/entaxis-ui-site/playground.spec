@@ -10,53 +10,38 @@ fn editable_example(name: String) -> String {
 }
 
 /// The host moves text between native controls and the local Entaxis worker.
-component Playground() {
-    <div id="interactive">
+component Playground(n: entaxis-ui::PageNode) {
+    <div id={n.id}>
       <noscript>
         <p>Enable JavaScript to run the editor, or build this file with the command in Get started.</p>
         <CodeBlock id="offline-example" filename="index.spec" language="Entaxis JSX" source={spec_source("app").text} />
       </noscript>
       <div id="studio" hidden="true">
-        <div class="lab-controls">
-          <label for="project">Example</label>
-          <select id="project">
-            <option value="hello">Greeting</option>
-            <option value="reading">Reading list</option>
-            <option value="command">Code block</option>
-          </select>
-          <button type="button" id="reset">Reset</button>
-          <button type="button" id="download">Save file</button>
-          <button type="button" id="run">Run</button>
-        </div>
         <div class="lab-panes">
+          <div class="lab-controls lab-example">
+            <label for="project">Example</label>
+            <select id="project">
+              <option value="hello">Greeting</option>
+              <option value="reading">Reading list</option>
+              <option value="command">Code block</option>
+              <option value="tabs">Tabs</option>
+              <option value="form">Form and access</option>
+            </select>
+          </div>
           <div class="lab-input">
-            <fieldset class="lab-tabs">
-              <legend>Source file</legend>
-              <input type="radio" name="file" id="index" checked="true" />
-              <label for="index">index.spec</label>
-              <input type="radio" name="file" id="theme" />
-              <label for="theme">theme.spec</label>
-            </fieldset>
+            <TabStrip n={n.children[0]} panels={false} />
             <div class="edit-area">
               <pre class="code" id="tokens" aria-hidden="true" />
               <textarea id="editor" aria-label="Edit index.spec" rows="16" />
             </div>
           </div>
+          <div class="lab-controls lab-actions">
+            <button type="button" id="reset">Reset</button>
+            <button type="button" id="download">Save file</button>
+            <button type="button" id="run">Run</button>
+          </div>
           <div class="lab-output">
-            <fieldset class="lab-tabs">
-              <legend>Output</legend>
-              <input type="radio" name="result" id="preview" checked="true" />
-              <label for="preview">Preview</label>
-              <input type="radio" name="result" id="html-code" />
-              <label for="html-code">HTML</label>
-              <input type="radio" name="result" id="tree" />
-              <label for="tree">Page tree</label>
-            </fieldset>
-            <div class="lab-views">
-              <div id="preview-mount" />
-              <pre id="markup" tabindex="0" aria-label="Compiled HTML" />
-              <pre id="json" tabindex="0" aria-label="Page tree JSON" />
-            </div>
+            <DocumentNode n={n.children[1]} />
           </div>
         </div>
         <div class="lab-note">
@@ -70,6 +55,8 @@ component Playground() {
         <pre id="hello-source">{spec_source("app").text}</pre>
         <pre id="reading-source">{editable_example("Reading")}</pre>
         <pre id="command-source">{editable_example("Command")}</pre>
+        <pre id="tabs-source">{editable_example("Panels")}</pre>
+        <pre id="form-source">{editable_example("Profile")}</pre>
       </div>
     </div>
 }

@@ -1,7 +1,7 @@
 /// A profile editor backed by the profile-edit contract.
 package entaxis-ui-form-site;
-use entaxis-ui, entaxis-ui-jsx, entaxis-ui-author, entaxis-ui-kit, entaxis-ui-kit-web,
-    entaxis-ui-document, entaxis-ui-form, html;
+use entaxis-ui, entaxis-ui-jsx, entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-document,
+    entaxis-ui-form, html;
 
 /// Profile editing over a capability supplied by the host.
 domain profile-page;
@@ -16,35 +16,42 @@ system Site {
 
     operation build() {
         let initial = form_snapshot(false, "", 0, false);
-        let page = jsx_project(
-            kit_components() + [decl("component:entaxis-ui-form-site/FormPage")],
+        let doc = ui_document(
+            "Profile handle",
+            kit_theme(),
+            [decl("component:entaxis-ui-form-site/FormPage")],
             "FormPage",
             {description: initial.message},
-            {layouts: [], hosts: ["profile-editor"], includes: {}},
         );
-        let style = kit_css(kit_theme());
-        require page.code == "" && style.code == "" else invalid-form;
-        require count(page.root.children, |child| child.kind == "Slot") == 1
-                    && all(
-                        page.root.children,
-                        |child| child.kind == "Slot" || document_supported(child),
-                    ) else invalid-profile;
+        let style = kit_css(doc.theme);
+        require doc.view.code == "" && style.code == "" else invalid-form;
+        require document_supported(doc.view.root) else invalid-profile;
         update {
             files: {
-                "index.html": ProfileDocument(page.root),
-                "theme.css": style.css + document_layout()
-                    + "input,button{box-sizing:border-box;font:inherit;max-width:100%;padding:.\
-                        55rem}button:disabled{opacity:.6}",
+                "index.html": ProfileDocument(doc.title, doc.view.root),
+                "theme.css": style.css + document_layout(),
             },
-            trees: {"index.html": page.root},
+            trees: {"index.html": doc.view.root},
         }
     }
 
     scenario publish {
         step build();
         expect {
-            contains(state.files["index.html"], "profile");
             contains(state.files["index.html"], "disabled");
+            pluck(page_walk(state.trees["index.html"]).nodes, "id")
+                == [
+                    "profile",
+                    "title",
+                    "editor",
+                    "handle",
+                    "actions",
+                    "message",
+                    "submit",
+                    "refresh",
+                ];
+            all(page_walk(state.trees["index.html"]).nodes, |node| node.kind != "Slot");
+            contains(state.files["index.html"], form_snapshot(false, "", 0, false).message);
             !contains(state.files["index.html"], "Ada");
         }
     }
@@ -54,45 +61,31 @@ system Site {
 component FormPage(description: String) {
     <Column id="profile">
       <Heading id="title">Profile handle</Heading>
-      <Paragraph id="hint">Start with a letter. Use 2 to 32 letters, digits, underscores or hyphens.</Paragraph>
-      <Host id="editor" name="profile-editor" label="Handle" text={description} />
+      <Form id="editor" label="Profile handle">
+        <TextField id="handle" label="Handle">Start with a letter. Use 2 to 32 ASCII letters, digits, underscores or hyphens.</TextField>
+        <Inline id="actions">
+          <SubmitButton id="submit">Submit</SubmitButton>
+          <ActionButton id="refresh">Refresh</ActionButton>
+        </Inline>
+        <AccessNotice id="message">{description}</AccessNotice>
+      </Form>
     </Column>
 }
 
-/// Native HTML controls for the profile editor slot.
-component Editor(n: entaxis-ui::PageNode) {
-    <form id={n.id} class="Column kit-card" aria-labelledby="title">
-      <label for="handle">{n.label}</label>
-      <input id="handle" type="text" aria-describedby="hint message" required="true" disabled="true" />
-      <div class="Row">
-        <button id="submit" class="kit-link" type="submit" disabled="true">Submit</button>
-        <button id="refresh" type="button" disabled="true">Refresh</button>
-      </div>
-      <p role="status" id="message">{n.text}</p>
-    </form>
-}
-
-/// Use the document renderer for all ordinary content.
-component ProfileDocument(root: entaxis-ui::PageNode) {
+/// The page adds a local bridge to the standard document renderer.
+component ProfileDocument(title: String, root: entaxis-ui::PageNode) {
     <doctype />
     <html lang="en">
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Profile handle</title>
+        <title>{title}</title>
         <link rel="stylesheet" href="theme.css" />
         <script src="editor.js" defer="true" />
       </head>
       <body>
-        <main class="Column" id={root.id}>
-          <Each of={root.children} as="child">
-            <If test={child.kind == "Slot"}>
-              <Editor n={child} />
-              <Else>
-                <DocumentNode n={child} />
-              </Else>
-            </If>
-          </Each>
+        <main>
+          <DocumentNode n={root} />
         </main>
       </body>
     </html>

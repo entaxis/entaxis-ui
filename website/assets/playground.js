@@ -6,9 +6,8 @@
   function compiler() {
     const encoder = new TextEncoder(), decoder = new TextDecoder();
     let module, files;
-    function evaluate(request) {
-      // A fresh instance drops the previous project's world and its linear memory.
-      const api = new WebAssembly.Instance(module, {}).exports;
+    // A build and its listings share one checked world. Discard it between projects.
+    function evaluate(request, api = new WebAssembly.Instance(module, {}).exports) {
       const bytes = encoder.encode(JSON.stringify(request));
       const ptr = api.alloc(bytes.length);
       if (!ptr) throw Error("The compiler ran out of memory.");
@@ -34,10 +33,11 @@
           const result = evaluate({ op: "tokens", text: data.text });
           self.postMessage({ action, id, tokens: result.tokens });
         } else {
+          const api = new WebAssembly.Instance(module, {}).exports;
           const result = evaluate({
             op: "simulate", system: "entaxis-ui-starter/Site", scenario: "publish",
             files: { ...files, "index.spec": data.index, "theme.spec": data.theme }
-          });
+          }, api);
           if (!result.ok) {
             const message = result.error || result.failures?.[0] || "The project did not compile.";
             const hint = message.includes("refused missing-index") ? "Define component Index() in package app."
@@ -47,7 +47,13 @@
             throw Error(hint ? hint + "\n" + message : message);
           }
           const { files: output, trees } = result.state;
-          self.postMessage({ action, id, html: output["index.html"], css: output["theme.css"], tree: trees["index.html"] });
+          const html = output["index.html"], tree = JSON.stringify(trees["index.html"], null, 2);
+          const listings = evaluate({
+            op: "simulate", system: "entaxis-ui-output/Highlight", scenario: "listings",
+            params: { markup: html, tree }
+          }, api);
+          if (!listings.ok) throw Error(listings.error || "Cannot display the build output.");
+          self.postMessage({ action, id, html, css: output["theme.css"], listings: listings.state });
         }
       } catch (e) {
         self.postMessage({ action, id, error: e.message });
@@ -83,6 +89,8 @@
   editor.addEventListener("scroll", sync);
   function highlight() {
     editor.parentElement.classList.remove("colored");
+    // Lay out all lines, including a trailing empty line, during input and file changes.
+    tokens.textContent = editor.value + "\n";
     const id = ++paint;
     clearTimeout(inkTimer);
     if (!ready || editor.value.length > maxLength) return;
@@ -108,8 +116,26 @@
     sync();
   }
 
+  // Update just the text runs inside each existing Code component.
+  function listing(id, parts = []) {
+    const panel = get(id);
+    const code = panel.querySelector("code");
+    const content = document.createDocumentFragment();
+    for (const { style, text } of parts) {
+      if (!style) { content.append(text); continue; }
+      const span = document.createElement("span");
+      span.className = style;
+      span.textContent = text;
+      content.append(span);
+    }
+    code.replaceChildren(content);
+    code.parentElement.tabIndex = 0;
+    code.parentElement.setAttribute("aria-label", panel.querySelector(".code-file").textContent);
+    code.parentElement.scrollTop = 0;
+  }
+
   // Show the exact build in a separate, opaque-origin document with no script permission.
-  function present({ html, css, tree }) {
+  function present({ html, css, listings }) {
     const frame = document.createElement("iframe");
     frame.id = "frame";
     frame.title = "Rendered page";
@@ -121,14 +147,14 @@
       .replaceAll('href="index.html"', 'href="#"')
       .replaceAll('href="#', 'href="about:srcdoc#');
     get("preview-mount").replaceChildren(frame);
-    get("markup").textContent = html;
-    get("json").textContent = JSON.stringify(tree, null, 2);
+    listing("markup", listings.markup);
+    listing("json", listings.tree);
     status("ready", "Built locally");
   }
   function clearOutput() {
     get("preview-mount").replaceChildren();
-    get("markup").textContent = "";
-    get("json").textContent = "";
+    listing("markup");
+    listing("json");
   }
   function fail(error) {
     clearOutput();
@@ -213,12 +239,6 @@
     editor.scrollTop = 0;
     highlight();
   }
-  function selectResult(id) {
-    get(id).checked = true;
-    for (const [mode, element] of [["preview", "preview-mount"], ["html-code", "markup"], ["tree", "json"]]) {
-      get(element).hidden = mode !== id;
-    }
-  }
   function remember(draft) {
     undo = draft;
     get("reset").textContent = draft ? "Undo" : "Reset";
@@ -236,7 +256,7 @@
     }
     active = drafts.get(key);
     openFile("index");
-    selectResult("preview");
+    get("preview").checked = true;
     if (ready) run();
   }
   editor.addEventListener("input", () => {
@@ -255,9 +275,6 @@
   for (const control of document.querySelectorAll('input[name="file"]')) {
     control.addEventListener("change", () => openFile(control.id));
   }
-  for (const control of document.querySelectorAll('input[name="result"]')) {
-    control.addEventListener("change", () => selectResult(control.id));
-  }
   get("run").onclick = () => run(true);
   get("reset").onclick = () => choose(true);
   project.onchange = () => choose();
@@ -268,6 +285,8 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
+  const example = new URLSearchParams(location.search).get("example");
+  if ([...project.options].some(option => option.value === example)) project.value = example;
   choose();
   start();
 })();

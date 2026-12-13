@@ -43,6 +43,11 @@ func playgroundFiles(root, project string, out map[string]json.RawMessage) error
 	if err != nil {
 		return err
 	}
+	listing, err := library.ReadFile("website/entaxis-ui-output.spec")
+	if err != nil {
+		return err
+	}
+	sources["entaxis-ui-output.spec"] = string(listing)
 	for _, name := range catalogFiles {
 		b, err := os.ReadFile(filepath.Join(root, "systems/specs", name))
 		if err != nil {

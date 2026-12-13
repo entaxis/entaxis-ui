@@ -117,6 +117,93 @@ examples kit_rejections {
     case() => true;
 }
 
+/// A denied branch cannot read the hidden hint. A string cannot stand in for a boolean.
+fn kit_workspace() -> Bool {
+    let c = kit_components() + [decl("component:entaxis-ui-kit-tests/Workspace")];
+    let target = {layouts: [], hosts: [], includes: {}};
+    let fields = {can_edit: true, title: "{hint} & <title>", hint: "Private instructions"};
+    let allowed = jsx_project(c, "Workspace", fields, target);
+    let form = allowed.root.children[1].children[0].children[0];
+    let denied = jsx_project(
+        c,
+        "Workspace",
+        {can_edit: false, title: "Guest", hint: null},
+        target,
+    );
+    let bad = jsx_project(c, "Workspace", put(fields, "can_edit", "true"), target);
+    allowed.code == "" && allowed.root.children[0].children[0].children[0].text == fields.title
+        && form.label == fields.title
+        && form.children[0].text == fields.hint
+        && denied.code == ""
+        && denied.root.children[1].children == [
+            {kind: "Text", id: "decision", role: "status", style: "kit-notice", text: "Read only"},
+        ]
+        && bad.code == "UI004"
+        && !has(bad, "root")
+}
+
+examples kit_workspace {
+    case() => true;
+}
+
+/// Only checked call-site elements can enter a container. Reject injected nodes from data,
+/// duplicate identities, and unsupported hosts in branches the page would never select.
+fn kit_container_checks() -> Bool {
+    let c = kit_components();
+    let t = {layouts: [], hosts: [], includes: {}};
+    let text = {Text: {id: "x", children: ["one"]}};
+    let page = {name: "Example", args: {}, template: [{Stack: {id: "s", children: [text, text]}}]};
+    let body = {
+        id: "a",
+        allowed: "{false}",
+        denied: "No",
+        children: [{Host: {id: "x", name: "no"}}],
+    };
+    let bad = put(page, "template", [{Access: body}]);
+    jsx_project(c, "Card", {id: "box", children: [text]}, t).code == "UI004"
+        && jsx_project(c + [page], "Example", {}, t).code == "UI001"
+        && jsx_project(c + [bad], "Example", {}, t).code == "UI401"
+        && jsx_problem(
+            {kind: "Card", attrs: {id: "box"}, children: ["{injected}"]},
+            {Card: decl("component:entaxis-ui-kit/Card")},
+            t,
+        )
+            == "UI001"
+}
+
+examples kit_container_checks {
+    case() => true;
+}
+
+/// A guarded wrapper has one insertion point. Malformed alternate branches still fail checking.
+fn kit_malformed() -> Bool {
+    let c = kit_components();
+    let t = {layouts: [], hosts: [], includes: {}};
+    let gate = decl("component:entaxis-ui-kit/Access");
+    let root = gate.template[0];
+    let double = put(gate, "template", [put(root, "else", root.then)]);
+    let args = {id: "a", allowed: "{false}", denied: "No"};
+    let invalid = [
+        "not a list",
+        [{Column: {id: "x", children: 42}}],
+        [{Column: {id: "x"}, Row: {id: "y"}}],
+        [{if: "ok", then: "no"}],
+        [{each: "items", as: "it", children: null}],
+    ];
+    jsx_check_component(double, {}, t) == "UI001" && all(
+        invalid,
+        |kids| {
+            let item = {Access: put(args, "children", kids)};
+            let page = {name: "Example", args: {}, template: [item]};
+            jsx_project(c + [page], "Example", {}, t).code == "UI001"
+        },
+    )
+}
+
+examples kit_malformed {
+    case() => true;
+}
+
 /// An application composes the kit with local data.
 component Handbook(topic: String) {
     <Column id="handbook" role="main">
@@ -127,4 +214,23 @@ component Handbook(topic: String) {
       <TextLink id="back" href="#title">Back to top</TextLink>
       <LinkButton id="next" href="index.html">Start over</LinkButton>
     </Column>
+}
+
+/// Nested wrappers receive only their own attributes. The calling page supplies the field values.
+component Workspace(can_edit: Bool, title: String, hint: String) {
+    <Tabs id="workspace" label="Workspace">
+      <Tab id="summary" label="Summary">
+        <Card id="lesson">
+          <Subheading id="title">{title}</Subheading>
+        </Card>
+      </Tab>
+      <Tab id="edit" label="Edit">
+        <Access id="decision" allowed={can_edit} denied="Read only">
+          <Form id="profile" label={title}>
+            <TextField id="handle" label="Handle">{hint}</TextField>
+            <SubmitButton id="submit">Save</SubmitButton>
+          </Form>
+        </Access>
+      </Tab>
+    </Tabs>
 }

@@ -13,7 +13,7 @@ const html = (await readdir(site)).filter(file => file.endsWith(".html")).sort()
 assert.deepEqual(html, ["components.html", "guide.html", "index.html", "playground.html", "reference.html", "source.html"]);
 const url = file => pathToFileURL(resolve(site, file)).href;
 const checks = { pages: [], screens: [], touch: [], views: [], errors: [] };
-const browser = await chromium.launch();
+const browser = await chromium.launch({ ignoreDefaultArgs:["--hide-scrollbars"] });
 try {
   const page = await browser.newPage({ javaScriptEnabled: false });
   page.setDefaultTimeout(4500);
@@ -42,21 +42,36 @@ try {
     assert.equal(new Set(ids).size, ids.length, "Duplicate ID " + file);
     for (const a of await page.locator("a").all()) {
       const href = await a.getAttribute("href");
-      assert(href.startsWith("#") ? ids.includes(href.slice(1)) : html.includes(href), file + " " + href);
+      assert(href.startsWith("#") ? ids.includes(href.slice(1)) : html.includes(href.split("?")[0]), file + " " + href);
     }
     await page.evaluate(() => document.fonts.ready);
     assert(await page.evaluate(() => [...document.images].every(i => i.complete && i.naturalWidth)));
     checks.pages.push(file);
-    for (const width of [320, 360, 390, 430, 568, 768, 844, 928, 1024, 1153, 1440]) {
+    for (const width of [240, 257, 269, 280, 320, 360, 390, 430, 568, 704, 705, 768, 844, 928, 1024, 1153, 1440]) {
       await page.setViewportSize({ width, height: 920 });
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.equal(overflow, 0, file + " at " + width + "px overflowed by " + overflow);
-      if (width === 320 || width === 390) {
+      const compact = width <= 704;
+      assert.equal(await page.locator("#menu-toggle").isVisible(), compact, "Menu at " + width);
+      assert.equal(await page.locator("#menu").isVisible(), !compact);
+      if (compact) {
+        const toggle = page.locator("#menu-toggle summary");
+        assert(await toggle.evaluate(b => b.offsetWidth >= 44 && b.offsetHeight >= 44));
+        await toggle.click();
+        assert(await page.locator("#menu").isVisible());
+        assert(await page.locator("#menu a").evaluateAll(links => links.every(a => a.offsetHeight >= 44)));
+        await toggle.press("Enter");
+        assert(!await page.locator("#menu").isVisible());
+      } else {
+        const lines = await page.locator("#menu a").evaluateAll(links => new Set(links.map(a => a.offsetTop)).size);
+        assert.equal(lines, 1, "Wrapped links at " + width);
+      }
+      if ([257, 320, 390].includes(width)) {
         const small = await page.evaluate(() => [...document.querySelectorAll('a:not(.skip), .kit-tools label')]
-          .filter(a=>a.offsetHeight < 44).map(a=>a.id||a.textContent));
+          .filter(a=>a.getClientRects().length && a.offsetHeight < 44).map(a=>a.id||a.textContent));
         assert.deepEqual(small,[], file + " has small tap targets");
         await page.evaluate(()=>document.documentElement.style.fontSize="200%");
-        assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), file + " enlarged");
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth <= document.documentElement.clientWidth), file + " enlarged");
         await page.evaluate(()=>document.documentElement.style.fontSize="");
       }
       if (width === 390 || width === 1440)
@@ -85,15 +100,28 @@ try {
   assert.equal(page.url(), url("components.html"));
   const gallery = await readFile("website/entaxis-ui-gallery.spec", "utf8");
   const demos = page.locator(".kit-entry");
-  assert.equal(await demos.count(), 8);
+  assert.equal(await demos.count(), 20);
+  assert.equal(await page.locator(".kit-tools p").textContent(),"21 components");
+  await page.locator(".kit-jump summary").click();
+  assert.equal(await page.locator(".kit-index a:visible").count(),await demos.count());
+  await page.locator(".kit-index a[href='#demo-Tabs']").click();
+  assert(page.url().endsWith("#demo-Tabs"));
+  await page.locator("#draft").focus();
+  await page.keyboard.press("ArrowRight");
+  assert(await page.locator("#version").isVisible());
+  assert(!await page.locator("#plan").isVisible());
+  assert.equal(await page.locator("#edit").count(),0);
+  assert.equal(await page.locator("#editor").textContent(),"Sign in to edit.");
+  assert.equal(await page.locator("#profile :disabled").count(),4);
+  assert.equal(await page.locator("#name").getAttribute("aria-describedby"),"name-hint");
   for (const demo of await demos.all()) {
     const call = await demo.locator(".kit-pair > .code-panel code").textContent();
-    assert(gallery.includes(call), call);
+    assert(gallery.includes(call.replaceAll("\n","\n      ")), call);
     assert.doesNotMatch(call, /\s(source|text)=/);
     if (call.startsWith("<Code ")) {
       assert.equal(call, '<Code id="command" filename="Terminal" language="Shell">entaxis-ui test hello</Code>');
     }
-    assert(call.startsWith("<" + await demo.locator(":scope > h2").textContent() + " "), call);
+    assert(call.startsWith("<" + (await demo.locator(":scope > h2").textContent()).split(" / ")[0] + " "), call);
     assert(await demo.locator(".specimen").isVisible());
   }
   const shade = () => page.locator(".specimen").first().evaluate(n => getComputedStyle(n).backgroundColor);
@@ -117,6 +145,7 @@ try {
   touch.on("request", r => { if (/^https?:/.test(r.url())) checks.errors.push(r.url()); });
   const tap = selector => touch.locator(selector).tap();
   async function follow(selector) {
+    if (!await touch.locator(selector).isVisible() && await touch.locator(selector).evaluate(el => !!el.closest("#menu"))) await tap("#menu-toggle summary");
     const target = new URL(await touch.locator(selector).getAttribute("href"), touch.url()).href;
     await Promise.all([touch.waitForURL(target), tap(selector)]);
   }
@@ -133,6 +162,9 @@ try {
   await follow("#components-link");
   await tap("label[for=night]");
   assert(await touch.locator("#night").isChecked());
+  await follow("#demo-Form a.inline");
+  await built();
+  assert.equal(await touch.locator("#project").inputValue(), "form");
   await follow("#brand");
   assert.equal(touch.url(), url("index.html"));
   await follow("#try");
@@ -141,26 +173,43 @@ try {
   const editor = touch.locator("#editor");
   const initial = await editor.inputValue();
   const heading = () => touch.frameLocator("#frame").locator("h1").textContent();
-  const result = () => touch.locator("#markup").textContent();
+  const result = () => touch.locator("#markup code").textContent();
   assert.equal(initial, await readFile("website/hello/index.spec","utf8"));
   assert.equal(await result(), await readFile(resolve(out,"../starter/index.html"),"utf8"));
-  assert.deepEqual(JSON.parse(await touch.locator("#json").textContent()),
+  assert.deepEqual(JSON.parse(await touch.locator("#json code").textContent()),
     JSON.parse(await readFile(resolve(out,"../starter.json"),"utf8")));
   assert.equal(await touch.locator("#frame").getAttribute("sandbox"), "");
+  assert.equal(await touch.locator("#markup .code-file").textContent(), "index.html");
+  assert.equal(await touch.locator("#json .code-file").textContent(), "page.json");
+  assert.deepEqual(await touch.locator("#result .code-lang").allTextContents(), ["HTML", "JSON"]);
+  for (const selector of ["#markup .tag", "#markup .prop", "#json .prop", "#json .literal"]) {
+    assert(await touch.locator(selector).count(), selector + " has no syntax highlighting");
+  }
   await touch.locator("#tokens .keyword").first().waitFor();
-  for (const [width,height] of [[320,568],[568,320],[390,844],[844,390],[768,1024],[1024,768]]) {
+  for (const [width,height] of [[240,790],[257,1268],[269,1358],[280,620],[320,568],[568,320],[390,844],[844,390],[768,1024],[1024,768]]) {
     await touch.setViewportSize({width,height});
     await touch.locator("#editor").scrollIntoViewIfNeeded();
     assert.deepEqual(await touch.evaluate(() => [
-      innerWidth, document.documentElement.scrollWidth,
-      document.querySelectorAll(".lab-controls button, .lab-controls select, .lab-tabs label").length,
-      [...document.querySelectorAll(".lab-controls button, .lab-controls select, .lab-tabs label")].every(el=>el.offsetHeight>=44)
-    ]), [width,width,9,true], "Editor controls at " + width);
+      innerWidth, document.documentElement.scrollWidth === document.documentElement.clientWidth,
+      document.querySelectorAll(".lab-controls button, .lab-controls select, .kit-tabs>label").length,
+      [...document.querySelectorAll(".lab-controls button, .lab-controls select, .kit-tabs>label")].every(el=>el.offsetHeight>=44)
+    ]), [width,true,9,true], "Editor controls at " + width);
     assert(await touch.frameLocator("#frame").locator("body").evaluate(b => b.scrollWidth <= b.ownerDocument.documentElement.clientWidth));
+    if (width <= 928) {
+      assert(await editor.evaluate(e => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth === e.clientWidth), "Starter clipped at " + width);
+      assert(await editor.evaluate(e => e.clientWidth === document.querySelector("#tokens").clientWidth));
+    }
+    if (width === 257) {
+      await touch.evaluate(() => scrollTo(0,0));
+      await touch.screenshot({path:out+"/narrow.png"});
+      await tap("#menu-toggle summary");
+      assert(await touch.locator("#menu").isVisible());
+      await tap("#menu-toggle summary");
+    }
     checks.touch.push([width,height]);
   }
   await touch.setViewportSize({width:390,height:844});
-  for (const [name,text] of [["hello","Hello, world."], ["reading","Reading list"], ["command","Test your page"]]) {
+  for (const [name,text] of [["hello","Hello, world."], ["reading","Reading list"], ["command","Test your page"], ["tabs","Field notes"], ["form","Your profile"]]) {
     await touch.selectOption("#project",name);
     await built();
     for (const [mode,selector] of [["tree","#json"],["html-code","#markup"],["preview","#frame"]]) {
@@ -169,6 +218,28 @@ try {
       if (mode === "preview") assert.equal(await heading(),text);
       else assert((await touch.locator(selector).textContent()).includes(text));
       checks.views.push([name,mode]);
+    }
+    await touch.setViewportSize({width:257,height:1268});
+    await touch.locator(".edit-area.colored").waitFor();
+    assert(await editor.evaluate(e => e.scrollHeight <= e.clientHeight + 1 &&
+      e.clientWidth === document.querySelector("#tokens").clientWidth), name + " clipped at narrow width");
+    await touch.setViewportSize({width:390,height:844});
+    if (name === "tabs") {
+      const frame = touch.frameLocator("#frame");
+      await frame.locator("label[for=published]").tap();
+      assert(await frame.locator("#story").isVisible());
+      assert(!await frame.locator("#next").isVisible());
+    }
+    if (name === "form") {
+      const frame = touch.frameLocator("#frame");
+      assert.equal(await frame.locator("#profile :disabled").count(),4);
+      await editor.fill((await editor.inputValue()).replace("allowed={true}", "allowed={false}"));
+      await tap("#run");
+      await built();
+      assert.equal(await frame.locator("#editor").textContent(), "Sign in to edit.");
+      assert.equal(await frame.locator("form").count(), 0);
+      assert(!(await result()).includes("Display name"));
+      assert(!(await touch.locator("#json code").textContent()).includes("Display name"));
     }
     if (name === "reading") {
       const frame = touch.frameLocator("#frame");
@@ -251,7 +322,7 @@ try {
   }
   await writeFile(out + "/browser.json", JSON.stringify(checks, null, 2));
   assert.deepEqual(checks.errors, []);
-  console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, 8 kit demos, touch, keyboard and 12 accessibility scans passed");
+  console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, 21 kit components, touch, keyboard and 12 accessibility scans passed");
 } finally {
   await browser.close();
 }

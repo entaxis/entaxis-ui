@@ -8,17 +8,20 @@ the three catalog inputs. The script works over `file:` without a server or a fe
 A project created with `entaxis-ui init` does not carry the interpreter.
 
 [The browser adapter](../assets/playground.js) keeps the editable files in memory
-for this tab. The token colors come from the interpreter's `tokens` request. Run sends
+for this tab. The editor colors come from the interpreter's `tokens` request. Run sends
 the two files to a worker that runs `simulate` on `entaxis-ui-starter/Site` with
 scenario `publish`. Each execution starts with a fresh WebAssembly instance.
 The preview puts the resulting stylesheet inside a sandboxed frame and directs local
-links back into that frame. HTML and Page tree show the original compiler outputs.
+links back into that frame. Both switchers use the kit's Tabs. HTML and Page tree
+use Code with the original build outputs. [Highlight](../entaxis-ui-output.spec)
+runs in the same checked world and verifies that the colored runs reproduce the HTML
+and JSON byte for byte. The adapter replaces text nodes inside the two listings.
 Save file writes the active file. Closing or reloading the page loses unsaved edits.
 
 The playground supports the single-page convention. It accepts up to 24,576 characters
 per file and a 4 MiB interpreter response. A build stops after ten seconds. These
 limits apply to the editor. It has no project filesystem, HTTP service or login.
-Use the command for custom projects, forms, scenarios and layout searches.
+Use the command for custom projects, live form hosts, scenarios and layout searches.
 
 ## Reproducing the module
 

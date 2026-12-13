@@ -63,9 +63,36 @@ LinkButton, InfoCard and Code. Put text between the opening and closing tags. Fo
 
 The [web component](../targets/web/entaxis-ui-code-web.spec) labels the listing and emits
 escaped, colored spans during the build. The host passes the body as `children: html`.
-The portable profile accepts one text run containing literals and field references.
+Text components accept one run containing literals and field references.
 It binds the text once in the caller's scope and rejects nested markup in a text body.
 Pass source code that contains markup as a string through a field, for example `{source}`.
+
+The [layout kit](../spec/entaxis-ui-kit/layout.spec) accepts nested elements.
+Use Stack for a column, Inline for a wrapping row, Tiles for a responsive grid and
+Card for a surface with the active theme. Tabs takes labelled Tab children.
+Each label selects a panel with native radio controls. IDs, labels and panel
+contents are checked before the [web target](../targets/web/entaxis-ui-document/tabs.spec)
+renders a group. Arrow keys move the selection. Static pages need no browser script.
+
+For a custom container, put a single `{children}` in a Column, Row or Grid.
+The layout uses the wrapper's arguments. Nested elements retain the caller's fields
+and instance keys. The compiler checks both branches of a guard. It evaluates
+the nested bindings only if that branch is selected.
+
+```jsx
+component Panel(id: String, children: html) {
+    <Column id={id} role="group" variant="kit-card">{children}</Column>
+}
+```
+
+The [form kit](../spec/entaxis-ui-kit/forms.spec) includes Form, TextField, Checkbox,
+SubmitButton, ActionButton and AccessNotice. Put the field label in `label` and the
+instructions between the TextField tags. The renderer reserves `<id>-hint` to connect them.
+The [profile example](../examples/form/entaxis-ui-form-site.spec) supplies a host for
+the disabled controls. Access selects the nested elements or a denial notice with
+the same ID. It accepts a boolean from the public snapshot or a literal such as
+`allowed={false}`. Never include private data in a static build. A service still
+checks permissions on each request.
 
 Every component uses explicit IDs, including the title and text within a card. Define
 local components alongside `Index()` and call them directly, as in `<Welcome name="world" />`.
@@ -86,8 +113,8 @@ for examples of both cases.
   built from JSX passed independently of the full world test.
 - The [site](../website/entaxis-ui-landing.spec) publishes six pages, including the
   [component library](../website/entaxis-ui-gallery.spec) and [playground](../website/runtime/README.md).
-  The [browser checks](../website/review.mjs) cover eleven widths, enlarged text on narrow screens,
-  keyboard and touch interaction, the three projects and their three output modes, and automated
+  The [browser checks](../website/review.mjs) cover 17 widths, enlarged text on narrow screens,
+  keyboard and touch interaction, five projects and their three output modes, and automated
   accessibility scans in two color schemes. The editor uses the same Entaxis starter as the CLI.
   The tests compare the initial HTML and page tree with a freshly built project. The other
   five pages and the gallery theme switch work with scripting disabled.

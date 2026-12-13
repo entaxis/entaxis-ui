@@ -44,13 +44,39 @@ Open `build/guide/index.html`. The logo takes you back to the overview.
 
 - **Get started** walks through a first page, a local component and a custom theme.
 - **Reference** covers the [component library](website/entaxis-ui-gallery.spec),
-  data, access checks, layout and commands. Compare all eight examples in both themes.
-- **Playground** opens three editable projects. Change `index.spec` or `theme.spec`
+  data, access checks, layout and commands. Compare 21 components in both themes.
+- **Playground** opens five editable projects. Change `index.spec` or `theme.spec`
   and choose **Run** to inspect the preview, HTML and page tree. **Save file** downloads
   the active file. Save each changed file before leaving the page.
 
 All six pages open from disk. Only the [editor](website/runtime/README.md) loads the
 local WebAssembly compiler and requires scripting. Generated starter pages have no scripts.
+
+## Compose a page
+
+Use [layout components](spec/entaxis-ui-kit/layout.spec) to group other components.
+The browser handles tab selection with native controls. Try this as `index.spec`.
+
+```jsx
+package app;
+use entaxis-ui-kit;
+
+component Index() {
+    <Tabs id="book" label="Notebook">
+      <Tab id="drafts" label="Drafts">
+        <Paragraph id="note">Finish the map.</Paragraph>
+      </Tab>
+      <Tab id="sent" label="Sent">
+        <Badge id="status">Delivered</Badge>
+      </Tab>
+    </Tabs>
+}
+```
+
+[Form controls](spec/entaxis-ui-kit/forms.spec) start disabled. The
+[profile editor](examples/form/entaxis-ui-form-site.spec) connects them to a signed
+test workflow. `Access` chooses what to render from a public decision.
+The service authorizes every read and write.
 
 ## Verify behavior
 

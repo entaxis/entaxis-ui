@@ -21,33 +21,42 @@ fn ui_document(title: String, theme: entaxis-ui-kit::KitTheme,
 fn document_supported(root: entaxis-ui::PageNode) -> Bool {
     let nodes = page_walk(root).nodes;
     let ids = pluck(nodes, "id");
-    all(
-        nodes,
-        |n| {
-            let role = default(n.role, "group");
-            if n.kind == "Text" {
-                contains(
-                    ["heading", "subheading", "title", "paragraph", "code"],
-                    default(n.role, "paragraph"),
-                )
-            } else if n.kind == "Link" {
-                len(default(n.children, [])) == 0
-                    && (n.href == "index.html"
-                        || startswith(n.href, "#") && contains(ids, slice(n.href, 1, len(n.href))))
-            } else {
-                contains(["Row", "Column", "Grid"], n.kind) && role == "group"
-            }
-        },
-    )
+    valid_form_controls(nodes) && valid_tabs(nodes)
+        && all(
+            nodes,
+            |n| {
+                let role = default(n.role, "group");
+                if form_control(n) {
+                    true
+                } else if n.kind == "Text" {
+                    contains(
+                        ["heading", "subheading", "title", "paragraph", "code"],
+                        default(n.role, "paragraph"),
+                    )
+                } else if n.kind == "Link" {
+                    len(default(n.children, [])) == 0
+                        && (n.href == "index.html"
+                            || startswith(n.href, "#")
+                                && contains(ids, slice(n.href, 1, len(n.href))))
+                } else {
+                    contains(["Row", "Column", "Grid"], n.kind) && role == "group"
+                }
+            },
+        )
+}
+
+/// The same layout rules apply to a published document and a gallery specimen.
+fn document_groups() -> String {
+    "\n.Column,.Row,.Grid{display:flex;gap:var(--kit-space);align-items:flex-start;max-width:10\
+        0%}\n.Column{flex-direction:column}.Row{flex-wrap:wrap}.Grid{display:grid;width:100%;gr\
+        id-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr))}\n"
 }
 
 /// Only validated theme tokens can change this stylesheet.
 fn document_layout() -> String {
-    code_styles()
+    code_styles() + tab_styles() + form_styles() + document_groups()
         + "\nmain{max-width:60rem;margin:auto;padding:clamp(1rem,5vw,4rem);overflow-wrap:anywhe\
-            re}\n.Column,.Row,.Grid{display:flex;gap:var(--kit-space);align-items:flex-start}\n\
-            .Column{flex-direction:column}.Row{flex-wrap:wrap}.Grid{display:grid;width:100%;gri\
-            d-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))}\n"
+            re}\n"
 }
 
 /// The host printer escapes every bound string in its element or attribute context.
@@ -55,7 +64,13 @@ component DocumentNode(n: entaxis-ui::PageNode) {
     let kind = n.kind;
     let skin = default(n.style, null);
     let role = default(n.role, "paragraph");
-    <If test={let.kind == "Text"}>
+    <If test={form_control(n)}>
+      <FormControl n={n} />
+    </If>
+    <If test={let.skin == "kit-tabs" && let.kind == "Column"}>
+      <TabStrip n={n} panels={true} />
+    </If>
+    <If test={let.kind == "Text" && !form_control(n)}>
       <If test={let.role == "heading"}>
         <h1 id={n.id} class={let.skin}>{n.text}</h1>
       </If>
@@ -72,7 +87,7 @@ component DocumentNode(n: entaxis-ui::PageNode) {
     <If test={let.kind == "Link"}>
       <a id={n.id} class={let.skin} href={n.href}>{n.text}</a>
     </If>
-    <If test={let.kind == "Column" || let.kind == "Row" || let.kind == "Grid"}>
+    <If test={(let.kind == "Column" || let.kind == "Row" || let.kind == "Grid") && let.skin != "kit-tabs" && !form_control(n)}>
       <div id={n.id} class={let.kind + " " + default(n.style, "")}>
         <Each of={default(n.children, [])} as="child">
           <DocumentNode n={child} />

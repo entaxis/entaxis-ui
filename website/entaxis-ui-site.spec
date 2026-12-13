@@ -21,11 +21,7 @@ fn site_view(page: String) -> entaxis-ui-author::JsxResult {
             playground: page == "playground.html",
             listings: guide_listings(),
         },
-        {
-            layouts: [],
-            hosts: ["layers", "playground", "example", "theme", "listing"],
-            includes: {},
-        },
+        {layouts: [], hosts: ["layers", "editor", "example", "theme", "listing"], includes: {}},
     )
 }
 
@@ -38,7 +34,9 @@ fn site_source(source: String, name: String) -> String {
 
 /// This adapter only emits roles it can represent without dropping children.
 fn site_supported(n: entaxis-ui::PageNode) -> Bool {
-    if n.kind == "Text" {
+    if form_control(n) {
+        true
+    } else if n.kind == "Text" {
         contains(
             ["heading", "subheading", "title", "paragraph", "code"],
             default(n.role, "paragraph"),
@@ -51,10 +49,7 @@ fn site_supported(n: entaxis-ui::PageNode) -> Bool {
     } else if n.kind == "Link" {
         len(default(n.children, [])) == 0
     } else {
-        n.kind == "Slot" && contains(
-            ["layers", "playground", "example", "theme", "listing"],
-            n.slot,
-        )
+        n.kind == "Slot" && contains(["layers", "editor", "example", "theme", "listing"], n.slot)
     }
 }
 
@@ -66,7 +61,8 @@ examples site_supported {
 
 /// Check every region before invoking any component of the web target.
 fn site_complete(root: entaxis-ui::PageNode) -> Bool {
-    all(page_walk(root).nodes, |n| site_supported(n))
+    let nodes = page_walk(root).nodes;
+    valid_form_controls(nodes) && valid_tabs(nodes) && all(nodes, |n| site_supported(n))
 }
 
 /// The publisher produces the six pages together. Only the editor loads the browser runtime.
@@ -89,7 +85,7 @@ system Site {
         ];
         let views = map(pages, |p| put(p, "view", site_view(p.path)));
         require all(views, |p| p.view.code == "") else invalid-page;
-        require len(gallery_examples()) == 8 && len(gallery_css()) > 0 else invalid-kit;
+        require gallery_complete() && len(gallery_css()) > 0 else invalid-kit;
         require all(views, |p| site_complete(p.view.root)) else unsupported-web-role;
         update {
             trees: from_entries(map(views, |p| {key: p.path, value: p.view.root})),
@@ -97,6 +93,7 @@ system Site {
                 map(views, |p| {key: p.path, value: SiteDocument(p.title, p.view.root, p.path)})
                     + [
                         {key: "code.css", value: code_styles()},
+                        {key: "controls.css", value: tab_styles() + form_styles()},
                         {key: "components.css", value: gallery_css()},
                     ],
             ),
@@ -107,7 +104,7 @@ system Site {
     scenario publish {
         step build();
         expect {
-            len(keys(state.files)) == 8;
+            len(keys(state.files)) == 9;
             len(keys(state.trees)) == 6;
             contains(state.files["index.html"], "Get started");
             contains(state.files["guide.html"], "Welcome")
@@ -123,14 +120,4 @@ system Site {
             );
         }
     }
-}
-
-/// Native HTML elements group mutually exclusive example choices.
-element fieldset {
-    extends: "global";
-}
-
-/// A fieldset's accessible name.
-element legend {
-    extends: "global";
 }

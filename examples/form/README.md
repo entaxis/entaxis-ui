@@ -1,8 +1,31 @@
 # A profile handle from a contract
 
 The [system](entaxis-ui-form.spec) owns one handle. The [view](entaxis-ui-form-site.spec)
-describes the label, instructions and a place for the editor. The [browser adapter](assets/editor.js)
-knows about controls and HTTP. The initial HTML contains no handle, key or token.
+uses the kit's Form, TextField, SubmitButton, ActionButton and AccessNotice components.
+The [browser adapter](assets/editor.js) connects the controls to HTTP. The initial HTML
+contains no handle, key or token.
+
+## Compose an editor
+
+```jsx
+<Form id="editor" label="Profile handle">
+  <TextField id="handle" label="Handle">Start with a letter. Use 2 to 32 ASCII letters, digits, underscores or hyphens.</TextField>
+  <Row id="actions">
+    <SubmitButton id="submit">Submit</SubmitButton>
+    <ActionButton id="refresh">Refresh</ActionButton>
+  </Row>
+  <AccessNotice id="message">{description}</AccessNotice>
+</Form>
+```
+
+The form's label supplies its accessible name. The required text field uses its body
+as instructions and reserves `handle-hint` for their HTML ID. The status region announces
+the public message. The controls start disabled. The adapter enables editing only when
+the snapshot allows it. Refresh requests a new snapshot without submitting the field.
+
+For an optional choice, add `<Checkbox id="updates">Email updates</Checkbox>` and bind
+the checked value to an explicit field in your contract and adapter. The handle contract
+accepts only a value and revision.
 
 ## Run the examples
 
@@ -53,7 +76,8 @@ provides the directory's response. There is no live external directory or persis
 ## What the checks establish
 
 The declared commands include an owner, a guest, a directory and stale decisions.
-`derive` produces 17 scenarios at depth four. The browser check covers a successful save,
+`derive` produces 17 scenarios at depth four. The browser check verifies disabled controls
+and accessible names on the static page. It exercises touch and keyboard input, a successful save,
 denied access, invalid input, a stale callback, a rejected candidate, a competing update
 and restoring the page under a guest session. The fixture uses synthetic claims and a
 process-local key. A deployment needs its own trusted issuer, authenticated transport,

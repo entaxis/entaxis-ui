@@ -33,6 +33,9 @@ fn jsx_check_component(c: JsxDeclaration, components: Map<String, JsxDeclaration
     if bad {
         "UI001"
     } else {
+        // Only the root group (or its guarded then branch) forwards children.
+        // Another insertion point anywhere in the template must fail the usual checks.
+        let level = if !jsx_forwards(c) { -1 } else if has(c.template[0], "if") { 1 } else { 0 };
         let w = fold(
             range(32),
             {code: "", next: c.template},
@@ -42,7 +45,18 @@ fn jsx_check_component(c: JsxDeclaration, components: Map<String, JsxDeclaration
                 {code: "UI005", next: []}
             } else {
                 let ts = map(a.next, |child| jsx_tag(child));
-                let issues = map(ts, |t| jsx_problem(t, components, target));
+                let issues = map(
+                    range(len(ts)),
+                    |index| {
+                        let t = ts[index];
+                        let tag = if i == level && index == 0 {
+                            put(t, "children", [])
+                        } else {
+                            t
+                        };
+                        jsx_problem(tag, components, target)
+                    },
+                );
                 {
                     code: default(find(issues, |issue| issue != ""), ""),
                     next: filter(flatten(pluck(ts, "children")), |v| type_of(v) != "string"),
@@ -156,6 +170,25 @@ fn jsx_element(f: JsxFrame, t: JsxTag, a: Map<String, String>) -> JsxStep {
     }
 }
 
+/// A container binds its layout attributes locally. Its children keep the original data and key
+/// prefix. A denied branch never evaluates their bindings.
+fn jsx_forward(f: JsxFrame, t: JsxTag, root: Any, args: Any) -> JsxStep {
+    let guarded = has(root, "if");
+    let show = if guarded { jsx_field(args, root["if"]) } else { true };
+    if type_of(show) != "bool" {
+        jsx_bad(f, "UI004")
+    } else if !show {
+        let denied = jsx_children(put(f, "data", args), default(root["else"], []));
+        {code: "", path: f.path, children: denied}
+    } else {
+        let group = jsx_tag(if guarded { root.then[0] } else { root });
+        let attrs = from_entries(
+            map(entries(group.attrs), |e| {key: e.key, value: jsx_value(args, e.value)}),
+        );
+        jsx_element(f, put(group, "children", t.children), attrs)
+    }
+}
+
 /// Only the chosen conditional branch receives a value environment.
 fn jsx_step(f: JsxFrame, defs: Map<String, JsxDeclaration>, target: JsxTarget) -> JsxStep {
     let t = jsx_tag(f.item);
@@ -185,6 +218,8 @@ fn jsx_step(f: JsxFrame, defs: Map<String, JsxDeclaration>, target: JsxTarget) -
             } else {
                 {code: "", path: f.path, children: [], node: target.includes[a.name]}
             }
+        } else if has(defs, t.kind) && jsx_forwards(defs[t.kind]) {
+            jsx_forward(f, t, defs[t.kind].template[0], a)
         } else if has(defs, t.kind) {
             // Bind once in the caller's scope. The callee sees plain text even if the
             // value contains braces or angle brackets.
@@ -275,7 +310,8 @@ fn jsx_project(components: List<JsxDeclaration>, entry: String, data: Any,
         let problem = find(checks, |r| r.code != "");
         if problem != null {
             {code: problem.code, path: problem.name}
-        } else if type_of(data) != "map" || sorted(keys(data)) != sorted(keys(defs[entry].args)) {
+        } else if jsx_forwards(defs[entry]) || type_of(data) != "map"
+            || sorted(keys(data)) != sorted(keys(defs[entry].args)) {
             {code: "UI004", path: entry}
         } else {
             jsx_bind(defs, entry, data, target)
