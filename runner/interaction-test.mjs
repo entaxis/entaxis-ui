@@ -1,10 +1,10 @@
 // Linux target checks use a synthetic application. All browser traffic terminates here.
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
-import {readFileSync,writeFileSync} from "node:fs"
+import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
-import {browserPlan,checkEditor,routeJourneys} from "./plan.mjs"
-import {exploreEdits,requireComplete,runArrival,runInline,runJourney} from "../targets/web/web-driver.mjs"
+import {browserPlan,checkEditor,deriveEdits,routeJourneys} from "./plan.mjs"
+import {exploreEdits,requireComplete,requireSelected,runArrival,runInline,runJourney} from "../targets/web/web-driver.mjs"
 
 const [home,base] = process.argv.slice(2)
 const write = (name,data)=>{
@@ -21,6 +21,7 @@ assert.equal(evidence.exploration.walks,100)
 assert.match(evidence.audit,/0 survived/)
 assert.throws(()=>requireComplete({complete:true,models:[{unreached:["example"]}]}),/Unreached/)
 assert.throws(()=>requireComplete({complete:true,models:[evidence],receipts:[],planned:1,passed:1,remaining:0}),/Incomplete/)
+assert.throws(()=>requireComplete({complete:true,models:[evidence],receipts:[],planned:0,passed:0,remaining:0}),/Incomplete/)
 
 const routes = routeJourneys({home,file:write("routes.json",{pages:{start:{path:"/"}},
   routes:[{path:"/",page:"start"},{path:"/home",page:"start"}]}),viewports:["1280x720","390x844"]})
@@ -44,8 +45,138 @@ assert.throws(()=>browserPlan(write("gap.json",{...source,policies:{}}),home),/I
 
 const {chromium} = createRequire(import.meta.url)("playwright")
 const origin = "http://127.0.0.1:1234"
+
+// A projection with no partial edits. Its row key, route parameter, view and verbs differ.
+async function reviewCollection(browser) {
+  const project=join(base,"stock"), output=join(base,"stock-results")
+  mkdirSync(project)
+  const root="pages/catalog", form=root+"/overlays/new", field=form+"/fields/title"
+  const confirm=root+"/overlays/check",list=root+"/sections/stock",opener=root+"/add"
+  const action=list+"/row_actions/discard"
+  const t=(op,symbol="",keys=[],args=[],value=null)=>({op,symbol,keys,args,value})
+  const lit=value=>t("literal","",[],[],value)
+  const component=(name,terms)=>({name,terms,root:terms.length-1,bindings:[]})
+  const views=[
+    component("Start",[lit({"data-ui-path":opener,opens:"new"}),t("control","ActionControl",["action"],[0])]),
+    component("Create",[lit("insert"),lit([{"data-ui-path":field,field:"title",label:"Title"}]),
+      t("control","Form",["does","fields"],[0,1]),lit(form),t("control","Overlay",["data-ui-path"],[3,2])]),
+    component("Rows",[lit({view:"books"}),t("binding","read",[],[0]),lit(list),lit(action),
+      lit("discard"),lit({ref:"row.code"}),lit("check"),
+      t("record","",["data-ui-path","does","bind","confirmOpens"],[3,4,5,6]),t("list","",[],[7]),
+      lit([{field:"title"}]),t("control","Collection",["rowActions","columns"],[8,9]),
+      t("control","Section",["data-ui-path","data"],[2,1,10])]),
+    component("Confirmation",[lit("Discard"),lit("Keep"),t("control","Confirm",["confirmLabel","cancelLabel"],[0,1]),
+      lit(confirm),t("control","Overlay",["data-ui-path"],[3,2])])
+  ]
+  const compile=()=>{
+    const units=[{area:"pages",id:"catalog",name:"Books",main:"Start",views}]
+    writeFileSync(join(project,"stock.spec"),`/// Synthetic collection.
+package stock;
+use entaxis-ui-surface;
+/// Published declarations.
+fn surfaces() -> List<entaxis-ui-surface::Surface> { ${JSON.stringify(units)} }
+/// Command names.
+fn transport() -> Any { {commands: {insert: [], discard: []}} }
+/// Default text input.
+fn input_policies() -> Any { {} }
+`)
+    return deriveEdits({project,output,home,packageName:"stock",collections:{insert:"discard"}})
+  }
+  const plan=compile()
+  assert.equal(plan.collection.pairs[0].key,"code")
+  assert.equal(plan.collection.pairs[0].parameter,"ref")
+  assert.equal(plan.collection.evidence.states,9)
+  assert.equal(plan.collection.evidence.exploration.walks,100)
+  assert.match(plan.collection.evidence.audit,/0 survived/)
+  views.push(views[0])
+  assert.throws(compile,/ambiguous/)
+  views.pop()
+  views[1].terms[2].keys.push("tabs")
+  views[1].terms[2].args.push(1)
+  assert.throws(compile,/unsupported/)
+
+  const page=await browser.newPage({serviceWorkers:"block"})
+  page.setDefaultTimeout(1600)
+  let fault,items,deletes,posts
+  await page.route("**/*",route=>{
+    const r=route.request(), url=new URL(r.url())
+    assert.equal(url.origin,origin)
+    if (r.method()==="POST") {
+      assert.equal(url.pathname,"/new")
+      posts++
+      if (fault!=="lost") items.push({code:"fresh",title:r.postDataJSON().title})
+      if (fault==="changed") items[0].title="Unexpected"
+      return route.fulfill({status:200,json:{success:true}})
+    }
+    if (r.method()==="DELETE") {
+      deletes++
+      assert.equal(url.pathname,"/delete/fresh")
+      if (fault!=="retained") items.pop()
+      return route.fulfill({status:204})
+    }
+    const fresh=items.find(r=>r.code==="fresh")
+    return route.fulfill({contentType:"text/html",body:`
+      <button data-ui-path="${opener}" onclick="editor.showModal()">New</button>
+      <dialog id="editor" data-ui-path="${form}">
+        <label data-ui-path="${field}">Title<input id="draft"></label>
+        <button type="submit" onclick="save()">Submit</button></dialog>
+      <table data-ui-path="${list}"><tr><td>Original</td></tr>
+        ${fresh?`<tr data-ui-path="${list}/rows/fresh"><td>${fresh.title}</td>
+          <td><button data-ui-path="${list}/rows/fresh/row_actions/discard"
+            onclick="confirmation.showModal()">Discard</button></td></tr>`:""}
+      </table>
+      <dialog id="confirmation" data-ui-path="${confirm}">
+        <button onclick="keep()">Keep</button><button onclick="removeRow()">Discard</button></dialog>
+      <script>
+        async function save(){
+          await fetch("/new",{method:"POST",body:JSON.stringify({title:draft.value})})
+          editor.close()
+        }
+        async function keep(){
+          if (${fault==="stray"}) await fetch("/wrong",{method:"POST"}).catch(()=>{})
+          confirmation.close()
+        }
+        async function removeRow(){
+          await fetch("/delete/fresh",{method:"DELETE"})
+          confirmation.close()
+        }
+      </script>`})
+  })
+  const route=(method,path,params=[])=>[{method,path,params}]
+  const transport={commands:{insert:route("POST","/new"),discard:route("DELETE","/delete/{ref}",["ref"])},
+    views:{books:route("GET","/list")}}
+  const collectionOwner={transport,read:async r=>{
+    assert.deepEqual(r,{method:"GET",path:"/list"})
+    return items
+  },visit:async()=>page.goto(origin),settled:async()=>{},allow:async()=>false}
+  const run=async error=>{
+    fault=error
+    items=[{code:"prior",title:"Original"}]
+    posts=deletes=0
+    await page.goto(origin)
+    return exploreEdits({page,origin,plan,collectionOwner})
+  }
+  const result=await run()
+  requireSelected(result)
+  assert.equal(result.remaining,1)
+  assert.equal(result.total,3)
+  assert.equal(deletes,1)
+  assert.equal(posts,1)
+  assert.throws(()=>requireComplete(result),/outstanding/)
+  assert.throws(()=>requireSelected({...result,expected:["other"]}),/Incomplete/)
+  assert.doesNotMatch(JSON.stringify(result),/Sam Sample Jr|\/delete\/fresh|Original/)
+  for (const [fault,reason] of [["lost",/distinct owner/],["changed",/unexpected data/],
+    ["stray",/Unexpected/],["retained",/not restored/]]) {
+    await assert.rejects(run(fault),reason)
+    assert.equal(deletes,fault==="retained"?1:0)
+    assert.equal(posts,1)
+  }
+  await page.close()
+}
+
 const browser = await chromium.launch()
 try {
+  await reviewCollection(browser)
   const page = await browser.newPage({serviceWorkers:"block"})
   page.setDefaultTimeout(2000)
   let rows = [], posts=0, extra=false

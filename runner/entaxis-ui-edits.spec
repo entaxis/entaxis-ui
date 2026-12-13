@@ -38,6 +38,35 @@ struct Example {
     conflict: String?,
 }
 
+/// A checked row action and its confirmation.
+struct Confirmation {
+    path: String,
+    label: String,
+    cancel: String,
+}
+
+/// An owner can supply field samples without a second copy of the controls.
+struct Entry {
+    key: String,
+    change: String,
+    canonical: String,
+}
+
+/// Paths and field names, without routes or browser locators.
+struct CollectionPair {
+    page: String,
+    path: String,
+    removal: String,
+    opener: String,
+    list: String,
+    view: String,
+    column: String,
+    parameter: String,
+    key: String,
+    dialog: Confirmation,
+    fields: List<Entry>,
+}
+
 /// Read an optional member in a partially static control record.
 fn pick(item: Any, k: String) -> Any {
     if contains(["record", "map"], type_of(item)) && has(item, k) { item[k] } else { null }
@@ -168,6 +197,173 @@ fn discover(units: List<entaxis-ui-surface::Surface>) -> List<Site> {
 /// Fields that accept input, including conditional fields. Missing prerequisites are reported.
 fn editable(site: Site) -> List<Control> {
     filter(site.fields, |f| !f.hidden && !f.bound)
+}
+
+/// Keep the component owning a read together with its row actions. A second read or a dynamic
+/// binding cannot identify which collection should change.
+fn collection_parts(c: entaxis-ui-surface::Component) -> Any {
+    let values = structure(c);
+    let indices = range(len(c.terms));
+    let paths = scopes(c, values);
+    let reads = filter(
+        indices,
+        |i| c.terms[i].op == "binding" && c.terms[i].symbol == "read" && len(c.terms[i].args) > 0,
+    );
+    let view = if len(reads) == 1 {
+        pick(values[c.terms[reads[0]].args[0]], "view")
+    } else {
+        null
+    };
+    {
+        forms: map(
+            filter(
+                indices,
+                |i| c.terms[i].symbol == "Form" && contains(c.terms[i].keys, "fields")
+                    && !contains(c.terms[i].keys, "tabs")
+                    && !contains(c.terms[i].keys, "groups"),
+            ),
+            |i| paths[str(i)],
+        ),
+        openers: map(
+            filter(indices, |i| c.terms[i].symbol == "ActionControl"),
+            |i| pick(values[i], "action"),
+        ),
+        confirmations: map(
+            filter(indices, |i| c.terms[i].symbol == "Confirm"),
+            |i| {
+                path: paths[str(i)],
+                label: pick(values[i], "confirmLabel"),
+                cancel: default(pick(values[i], "cancelLabel"), "Cancel"),
+            },
+        ),
+        lists: map(
+            filter(indices, |i| c.terms[i].symbol == "Collection"),
+            |i| {
+                path: paths[str(i)],
+                view: view,
+                columns: many(values[i], "columns"),
+                actions: many(values[i], "rowActions"),
+            },
+        ),
+    }
+}
+
+/// Only flat unbound, unconditionally visible controls can be filled from this profile.
+fn simple_creation(form: Site) -> Bool {
+    let fields = editable(form);
+    form.form && form.loads == "" && len(fields) > 0 && len(fields) == len(form.fields)
+        && len(set(pluck(fields, "key"))) == len(fields)
+        && all(
+            fields,
+            |f| f.key != "" && f.path != "" && !f.conditional
+                && contains(["text", "tags"], f.kind),
+        )
+}
+
+/// Reuse the same input rule as a partial update, even without an explicit sample.
+fn collection_entry(field: Control, rule: entaxis-ui-surface::InputRule?) -> Entry {
+    let example = edit_example(
+        field.key,
+        default(rule, if field.kind == "tags" { {limit: 2} } else { {} }),
+    );
+    {key: field.key, change: example.change, canonical: example.canonical}
+}
+
+/// Resolve one declared create form, visible key and confirmed removal. The owner selects the
+/// command pair. Never infer permission to delete from a label or naming convention.
+fn collection_pair(unit: entaxis-ui-surface::Surface, form: Site, removal: Site,
+    policies: Any) -> CollectionPair? {
+    let base = unit.area + "/" + unit.id + "/overlays/";
+    let parts = map(unit.views, |c| collection_parts(c));
+    let fields = editable(form);
+    let rules = default(pick(pick(policies, form.command), "fields"), {});
+    let openers = filter(
+        flatten(pluck(parts, "openers")),
+        |a| base + default(pick(a, "opens"), "") == form.path,
+    );
+    let pairs = flatten(
+        map(
+            flatten(pluck(parts, "lists")),
+            |list| map(
+                filter(
+                    list.actions,
+                    |a| pick(a, "data-ui-path") == removal.path
+                        && pick(a, "does") == removal.command,
+                ),
+                |action| {list: list, action: action},
+            ),
+        ),
+    );
+    if len(openers) != 1 || len(pairs) != 1 || !simple_creation(form) || removal.form
+        || !contains(flatten(pluck(parts, "forms")), form.path) {
+        null
+    } else {
+        let pair = pairs[0];
+        let action = pair.action;
+        let bound = default(pick(action, "bind"), {});
+        let confirm = base + default(pick(action, "confirmOpens"), "");
+        let dialogs = filter(flatten(pluck(parts, "confirmations")), |d| d.path == confirm);
+        let columns = map(pair.list.columns, |c| pick(c, "field"));
+        let text = filter(fields, |f| f.kind == "text" && contains(columns, f.key));
+        if len(text) == 0 || len(dialogs) != 1 || pair.list.view == null || len(keys(bound)) != 1
+            || !matches_regex(str(values(bound)[0]), "^row[.][a-zA-Z_][a-zA-Z_0-9]*$")
+            || !startswith(removal.path, pair.list.path + "/row_actions/") {
+            null
+        } else {
+            {
+                page: unit.id,
+                path: form.path,
+                removal: removal.path,
+                opener: pick(openers[0], "data-ui-path"),
+                list: pair.list.path,
+                view: pair.list.view,
+                column: text[0].key,
+                parameter: keys(bound)[0],
+                key: split(values(bound)[0], ".")[1],
+                dialog: dialogs[0],
+                fields: map(fields, |f| collection_entry(f, pick(rules, f.key))),
+            }
+        }
+    }
+}
+
+/// Reject ambiguous sites. Keep unselected sites in the full inventory.
+fn collection_pairs(units: List<entaxis-ui-surface::Surface>, sites: List<Site>, policies: Any,
+    pairs: Map<String, String>) -> List<CollectionPair?> {
+    map(
+        keys(pairs),
+        |command| {
+            let forms = filter(sites, |s| s.command == command && s.form);
+            let removals = filter(sites, |s| s.command == pairs[command] && !s.form);
+            if len(forms) != 1 || len(removals) != 1 || forms[0].page != removals[0].page {
+                null
+            } else {
+                let pages = filter(units, |u| u.id == forms[0].page && u.area == forms[0].area);
+                if len(pages) != 1 || forms[0].area != removals[0].area {
+                    null
+                } else {
+                    collection_pair(pages[0], forms[0], removals[0], policies)
+                }
+            }
+        },
+    )
+}
+
+/// Include only pairs authorized by the disposable owner in addition to the complete inventory.
+fn interaction_inventory(units: List<entaxis-ui-surface::Surface>, commands: List<String>,
+    policies: Any, pairs: Map<String, String>) -> Any {
+    let inventory = edit_inventory(units, commands, policies);
+    merge(
+        inventory,
+        {
+            collections: collection_pairs(
+                units,
+                pluck(inventory.contracts, "site"),
+                policies,
+                pairs,
+            ),
+        },
+    )
 }
 
 /// Common text, tag and email fixtures. A field may supply an explicit example record instead. Keep

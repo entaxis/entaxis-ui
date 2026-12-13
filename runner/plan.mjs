@@ -140,20 +140,44 @@ export function checkEditor({profile,output,walks=100,home=process.env.ENTAXIS_H
   return {trials,evidence}
 }
 
-export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks}) {
+// Core derives the positive path through cancel, confirmation and both owner reads.
+// One public model covers all selected sites. Application samples stay in the private plan.
+export function checkCollection({output,home=process.env.ENTAXIS_HOME,walks=100}) {
+  const model = "entaxis-ui-collection-model.spec"
+  const file = local("./collections/"+model)
+  mkdirSync(output,{recursive:true})
+  const {evidence} = checkModel({system:"entaxis-ui-collection-model/Collection",run:core(home,[file]),
+    output,files:{["./"+model]:readFileSync(file,"utf8")},depth:"10",walks})
+  const witnesses = evidence.scenarios.filter(s=>s.steps.at(-1)?.do==="restore" &&
+    s.steps.every(step=>!step.refused))
+  if (new Set(witnesses.map(s=>JSON.stringify(s.steps))).size!==1 || evidence.unreached.length)
+    throw Error("Missing or ambiguous collection completion witness")
+  return {evidence,witness:witnesses[0].name}
+}
+
+export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks,collections={}}) {
   if (!/^[a-zA-Z][\w-]*$/.test(packageName)) throw new Error("Expected an application package")
   const inputs = manifest(project)
   const run = core(home,[project,local("../spec/entaxis-ui-surface.spec"),
     local("./entaxis-ui-edits.spec"),
     join(home,"systems/specs/std"),join(home,"systems/specs/pillars"),...world],[packageName,"entaxis-ui-edits"])
   run("check")
-  const inventory = "edit_inventory(surfaces(),keys(transport().commands),input_policies())"
+  const pairs = Object.entries(collections)
+  if (!pairs.flat().every(k=>typeof k==="string" && /^[A-Za-z_][\w.-]*$/.test(k)) ||
+      new Set(pairs.flat()).size!==2*pairs.length) throw Error("Invalid collection command pairs")
+  const inventory = pairs.length ?
+    "interaction_inventory(surfaces(),keys(transport().commands),input_policies(),from_entries("+JSON.stringify(pairs)+"))" :
+    "edit_inventory(surfaces(),keys(transport().commands),input_policies())"
   const rows = JSON.parse(run("query","package "+packageName+" | select "+inventory,"--json").stdout)
-  if (rows.length !== 1 || rows[0].missing.length || !rows[0].profiles.length)
+  if (rows.length !== 1 || rows[0].missing.length || (!rows[0].profiles.length && !pairs.length))
     throw new Error("Incomplete application edit inventory")
+  if (pairs.length && (rows[0].collections.length!==pairs.length || rows[0].collections.some(c=>!c)))
+    throw Error("Missing, ambiguous or unsupported collection pair")
   const [{contracts,profiles}] = rows
   const checked = profiles.map((profile,i) => checkEditor({profile,output:join(output,String(i)),home,walks}))
   const plan = {inputs,contracts,trials:checked.flatMap(c => c.trials),models:checked.map(c => c.evidence)}
+  if (pairs.length) plan.collection = {...checkCollection({output:join(output,"collections"),home,walks}),
+    pairs:rows[0].collections}
   write(join(output,"plan.json"),plan)
   return plan
 }

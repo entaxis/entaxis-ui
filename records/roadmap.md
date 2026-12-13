@@ -60,8 +60,10 @@ before requiring an application to supply a new adapter.
    one guarded submit and one fresh readback with rollback. Leave existing
    callers working until parity is demonstrated.
 3. **Cover more journeys.** Derive from owner operations and the same component
-   policies used to render. Add state-dependent domains, overlays, collections,
-   file controls, asynchronous changes and inline forms. Show which cases are
+   policies used to render. [Collection journeys](interactions.md#collection-journeys)
+   cover flat creation and confirmed removal on an isolated owner. Extend them
+   to dependent choices, conditional or tabbed forms, updates, paging and
+   deletion refusals. Add file controls and asynchronous changes. Show which cases are
    structural, model-executed, browser-executed or verified by the owner.
    Keep the isolated owner and session fixture opt-in. Never replay a write
    against a developer's open application.

@@ -138,7 +138,7 @@ globalThis.setupReview = function setupReview(metrics) {
     };
     get("replay-note").textContent=!current?"Source changed. Refresh the review before running.":
       kind.value==="Routes"?"Run checks the recorded browser tree with the current invariants.":
-      kind.value==="Browser cases"?"Run replays the model path in Core. HTTP results come from the last isolated browser run.":
+      ["Browser cases","Collection journeys"].includes(kind.value)?"Run replays the model path in Core. HTTP results come from the last isolated browser run.":
       kind.value==="Change sets"?"Structural combinations. Only cases with a checked model can run.":
       kind.value==="Inline journeys"?"Verified browser receipts. Run the isolated owner fixture again to repeat writes.":
       "Core replay runs locally. Check every command covers each reachable state, including refusals.";
@@ -177,10 +177,11 @@ globalThis.setupReview = function setupReview(metrics) {
     current=JSON.stringify(paths)===JSON.stringify(data.sources) && data.hash===Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
     models=data.models||[];
     metrics.load(files,data,current);
-    const {receipts=[],remaining,total,passed,planned,gaps=[],metrics:budget,spacing,routes=[],journeys=[]}=data;
+    const {receipts=[],remaining,total,passed,planned,gaps=[],metrics:budget,spacing,routes=[],journeys=[],collections=[]}=data;
     const count=k=>models.reduce((n,m)=>n+m[k],0);
     const title=[models.length && models.reduce((n,m)=>n+m.scenarios.length,0)+" Core scenarios",
       planned && planned+" browser cases",journeys.length && journeys.length+" inline journeys",
+      collections.length && collections.length+" collection journeys",
       routes.length && routes.length+" route checks"].filter(Boolean).join(" · ");
     get("open-derived").textContent="Scenarios · "+title;
     get("open-derived").hidden=false;
@@ -189,7 +190,10 @@ globalThis.setupReview = function setupReview(metrics) {
     const facts=[];
     if(journeys.length)facts.push(journeys.length+" verified inline submissions · "+(data.pending??"Unknown")+" operation sites pending");
     if(models.length) facts.push(count("states")+" states · "+count("transitions")+" accepted transitions");
-    if(planned) facts.push(passed+" of "+planned+" browser cases passed",remaining+" of "+total+" change sets pending");
+    if(planned) facts.push(passed+" of "+planned+" browser cases passed");
+    if(collections.length)facts.push(collections.filter(c=>c.passed).length+" of "+data.collectionPlanned+
+      " collection journeys verified by owner readback");
+    if(total)facts.push(remaining+" of "+total+" change sets pending");
     for(const m of models) {
       const bounds=m.replay?.graph.bounds;
       if(bounds)facts.push(m.path+" · "+m.bounds.commands+" commands · Depth reached "+bounds.depth_reached+
@@ -214,6 +218,15 @@ globalThis.setupReview = function setupReview(metrics) {
           value:(t.passed?"Passed":"Failed")+" · "+t.outcome+(t.status?" · HTTP "+t.status:""),
           info:Object.entries(t.inputs).map(([k,v])=>k+" = "+v).join(" · ")+(t.witnesses?" · "+t.witnesses.join(", "):""),
           job:model?.replay && {model,mode:"state",index:t.state}};
+      });
+      if(collections.length)sets["Collection journeys"]=collections.map(c=>{
+        const model=models.find(m=>m.path===c.model);
+        const index=model?.scenarios.findIndex(s=>s.name===c.witness);
+        return {name:c.path,value:(c.passed?"Passed":"Failed")+(c.simulation?" · Simulation":" · Isolated owner"),
+          info:"Create · "+(c.created??"Unverified")+
+          (c.kept?" · Cancel retained row":"")+" · "+c.removal+" · "+(c.deleted??"Unverified")+
+          (c.restored?" · Original collection restored":""),
+          job:model?.replay && index>=0 && {model,mode:"scenario",index}};
       });
       if(gaps.length)sets["Coverage gaps"]=gaps.map(g=>({name:g.path,value:g.remaining+" pending",info:g.command||"No command"}));
       if(total)sets["Change sets"]={sites:data.sites,length:total};

@@ -149,6 +149,54 @@ saved values and restoration. The owner supplies a synthetic record and
 authorized setup and readback operations. A completed graph does not cover
 arbitrary input strings, all event orders or an entire application.
 
+## Collection journeys
+
+For a disposable surface application, pass the permitted command pairs to
+[deriveEdits](../runner/plan.mjs). No page names, selectors or ordered test
+steps are needed. The owner supplies a complete independent list read.
+
+```js
+const plan = deriveEdits({
+  project, packageName, world, output,
+  collections: {"books.Create": "books.Remove"}
+})
+const report = await exploreEdits({
+  page, origin, plan, owners,
+  collectionOwner: {transport, visit, settled, read, simulation: true}
+})
+requireSelected(report)
+```
+
+[The planner](../runner/entaxis-ui-edits.spec) finds the opening action,
+form fields, visible text column, list query, row identity binding and
+confirmation in the same surface. It rejects ambiguous pairs. This adapter
+supports a single flat text or tags form with at least one visible text
+column, an unparameterized list GET, a JSON POST and a DELETE ending in a
+single row parameter. Supply canonical field samples through the input
+policy if the default examples do not fit. The browser must send those
+canonical values. Keep all test samples private.
+
+The host provides a fresh loopback session and a checked transport.
+`visit(pageId)` and `settled(pageId)` open the page and await its normal
+ready state. `read({method, path})` returns the complete array of stored
+rows from a fresh owner request. Reject incomplete or paginated results.
+The host must disable service workers and restrict network requests to the
+isolated fixture. An optional synchronous `allow(method, path)` can exempt
+a specific supporting POST such as a subscription handshake.
+
+Core derives a completion witness from the [collection model](../runner/collections/entaxis-ui-collection-model.spec).
+The [web driver](../targets/web/web-driver.mjs) follows that witness.
+It requires exactly one new row, unchanged previous records and a match on
+every saved field. It checks the visible row after reload, cancels removal,
+reads again and confirms removal of that same identity. A final independent
+read must recover the original collection. A transport acknowledgement with
+no new row stops the journey before removal. A passing run covers one
+populated creation and one confirmed removal. Other field subsets remain
+pending. `requireSelected` checks the planned receipts. `requireComplete`
+also requires zero outstanding structural combinations across the application.
+The inspector replays the model locally. Repeating the writes requires
+another isolated browser run.
+
 ## Evidence and optimization
 
 `publishReview` writes `build/ui-review.json` atomically. It checks the source

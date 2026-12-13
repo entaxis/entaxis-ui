@@ -1,6 +1,7 @@
 // Playwright is supplied by the caller. Only this target knows about forms, HTTP and the DOM.
 // The owner provides a disposable fixture and an independent projection of the stored record.
 import "../../runner/assets/observation.js"
+import {isDeepStrictEqual} from "node:util"
 
 // Apply a reversible, target-only trial in a disposable browser. Keep the two measurements
 // paired. A route, focus or control change must never count as a successful optimization.
@@ -174,7 +175,7 @@ async function observeWrites(page,origin,allow,run) {
   const capture = r => {
     if (["GET","HEAD","OPTIONS"].includes(r.method())) return
     const u = new URL(r.url())
-    if (u.origin===origin && allow?.(r.method(),u.pathname+u.search)) return
+    if (u.origin===origin && allow?.(r.method(),u.pathname+u.search)===true) return
     writes.push(r)
   }
   page.on("request",capture)
@@ -367,7 +368,7 @@ function partition(plan) {
     if (!groups.has(group)) groups.set(group,{entry,trials:[]})
     groups.get(group).trials.push(t)
   }
-  ensure(groups.size > 0, "Empty edit plan")
+  ensure(groups.size > 0 || plan.collection?.pairs?.length, "Empty edit plan")
   const models = new Map(plan.models.map(m=>[m.path,m]))
   ensure(models.size===plan.models.length && models.size===new Set(plan.trials.map(t=>t.path)).size,
     "Missing model or duplicate model")
@@ -379,11 +380,188 @@ function partition(plan) {
   return {sites,groups}
 }
 
-export function requireComplete(report) {
+// A selected model may be fully exercised even when other structural masks remain uncovered.
+export function requireSelected(report) {
   ensure(report.models?.length && report.models.every(m=>m.unreached?.length===0),"Unreached model targets")
-  ensure(report.receipts?.length===report.planned && report.receipts.every(t=>t.passed) &&
-    report.complete && report.passed === report.planned && report.remaining === 0,
+  const receipts = report.receipts ?? [], collections = report.collections ?? []
+  const expected = new Set(report.expected)
+  const received = [...receipts.map(t=>JSON.stringify([t.path,t.state])),
+    ...collections.map(t=>JSON.stringify([t.path,t.removal]))]
+  ensure(received.length>0 && receipts.length===report.planned && report.passed===report.planned &&
+    expected.size===received.length && received.every(key=>expected.delete(key)) &&
+    receipts.every(t=>t.passed) && collections.length===(report.collectionPlanned??0) &&
+    collections.every(t=>t.passed && t.kept && t.restored && t.created>=200 && t.created<300 &&
+      t.deleted>=200 && t.deleted<300),"Incomplete selected browser evidence")
+}
+
+export function requireComplete(report) {
+  requireSelected(report)
+  ensure(report.complete && report.remaining===0 && report.total>0 && report.gaps?.length===0,
     "Incomplete edit coverage (" + report.remaining + " outstanding masks)")
+}
+
+// Only an explicitly selected pair on a disposable loopback owner can execute. A complete
+// collection and a fresh row identity are required before the driver can even open removal.
+function collectionBinding(pair,sites,transport,origin) {
+  const insert = sites.get(pair.path), remove = sites.get(pair.removal)
+  ensure(insert?.site.form && remove && !remove.site.form && !remove.keys.length &&
+    [insert,remove].every(s=>s.site.page===pair.page) &&
+    isDeepStrictEqual(insert.keys,pair.fields.map(f=>f.key)),"Unbound collection sites")
+  const route = (table,name,method,params=[])=>{
+    const routes=table[name], r=routes?.[0]
+    ensure(routes?.length===1 && r.method===method && isDeepStrictEqual(r.params,params) &&
+      /^\/(?!\/)/.test(r.path) && new URL(r.path,origin).origin===origin &&
+      !/[\\?#]/.test(r.path),"Invalid collection route")
+    return r.path
+  }
+  const post=route(transport.commands,insert.site.command,"POST")
+  const get=route(transport.views,pair.view,"GET")
+  const del=route(transport.commands,remove.site.command,"DELETE",[pair.parameter])
+  const suffix="/{"+pair.parameter+"}"
+  ensure(del.endsWith(suffix) && !/[{}]/.test(post+get+del.slice(0,-suffix.length)),
+    "Unresolved collection route")
+  const expected=Object.fromEntries(pair.fields.map(({key,canonical},i)=>
+    [key,insert.fields[i].kind==="tags" ? (canonical ? canonical.split(", ") : []) : canonical]))
+  ensure(typeof expected[pair.column]==="string" && expected[pair.column].trim() &&
+    [pair.opener,pair.dialog.path,pair.dialog.label,pair.dialog.cancel].every(Boolean),
+    "Missing collection evidence")
+  return {insert,remove,expected,post,get,del:id=>del.slice(0,-suffix.length)+"/"+encodeURIComponent(id)}
+}
+
+// Verify the entire fixture, including rows unrelated to this operation. Order is immaterial.
+function collectionRows(items,key) {
+  ensure(Array.isArray(items),"Expected a complete collection read")
+  const rows=new Map()
+  for (const item of items) {
+    const id=item?.[key]
+    ensure(typeof id==="string" && id && !rows.has(id),"Missing or duplicate row identity")
+    rows.set(id,item)
+  }
+  return rows
+}
+
+async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}) {
+  const {insert,expected,post,get,del}=binding
+  const {visit,settled,read}=owner
+  const allow=(method,path)=>method==="POST" && path.split("?")[0]!==post &&
+    owner.allow?.(method,path)===true
+  const guard=()=>ensure(new URL(page.url()).origin===origin,"Review origin changed")
+  const at=path=>page.locator("[data-ui-path="+JSON.stringify(path)+"]")
+  const scope=at(pair.list)
+  const table=scope.and(page.getByRole("table")).or(scope.getByRole("table"))
+  const dialog=page.getByRole("dialog")
+  const load=async()=>{guard(); return collectionRows(structuredClone(await read({method:"GET",path:get})),pair.key)}
+  const arrive=async()=>{
+    await visit(pair.page)
+    await settled(pair.page)
+    guard()
+    await table.waitFor()
+  }
+  const label=expected[pair.column]
+  let baseline,created,id,row,permitted,unexpected=false
+  // Block stray or duplicate writes before they reach the fixture. The guard is installed
+  // over, and falls back to, any existing browser transport used by the owner.
+  const restrict=async route=>{
+    const r=route.request(),method=r.method(),u=new URL(r.url())
+    if (["GET","HEAD","OPTIONS"].includes(method) ||
+        (u.origin===origin && allow(method,u.pathname+u.search))) return route.fallback()
+    let valid=permitted && method===permitted.method && r.url()===origin+permitted.path
+    if (valid) {
+      try { valid=method==="POST" ? isDeepStrictEqual(r.postDataJSON(),expected) : !r.postData() }
+      catch { valid=false }
+    }
+    if (!valid) { unexpected=true; return route.abort() }
+    permitted=null
+    return route.fallback()
+  }
+  const write=async(method,path,button,take)=>{
+    guard()
+    permitted={method,path}
+    await act(button,"press")
+    await dialog.waitFor({state:"hidden"})
+    await settled(pair.page)
+    const {response}=await take(method,path)
+    ensure(!permitted && !unexpected && response.ok(),"Collection write refused")
+    return response.status()
+  }
+  const visible=async()=>{
+    await arrive()
+    await row.waitFor()
+    await row.getByText(label,{exact:true}).first().waitFor()
+  }
+  await page.route("**/*",restrict)
+  try {
+    await observeWrites(page,origin,allow,async (take,quiet)=>{
+      for (const step of steps) {
+        guard()
+        quiet()
+        ensure(!unexpected && !step.refused,"Unexpected collection action")
+        switch(step.do) {
+          case "create": {
+            await arrive()
+            baseline=await load()
+            ensure(![...baseline.values()].some(v=>v[pair.column]===label),"Fixture row already present")
+            await act(at(pair.opener),"press")
+            await dialog.waitFor()
+            ensure(await dialog.getAttribute("data-ui-path")===pair.path,"Wrong creation form")
+            for (const [i,f] of insert.fields.entries()) {
+              const control=dialog.getByLabel(f.label,{exact:true})
+              ensure(await control.evaluate(n=>n.closest("[data-ui-path]")?.dataset.uiPath)===f.path,
+                "Wrong creation field")
+              await act(control,"enter",pair.fields[i].change)
+            }
+            receipt.created=await write("POST",post,dialog.locator('button[type="submit"]'),take)
+            break
+          }
+          case "readback": {
+            created=await load()
+            const added=[...created.keys()].filter(k=>!baseline.has(k))
+            ensure(added.length===1,"Creation missing a distinct owner row")
+            id=added[0]
+            const item=created.get(id), rest=new Map(created)
+            rest.delete(id)
+            ensure(/^[a-zA-Z0-9_-]+$/.test(id) && isDeepStrictEqual(rest,baseline) &&
+              Object.keys(expected).every(k=>isDeepStrictEqual(item[k],expected[k])),
+              "Creation changed unexpected data")
+            row=table.locator("[data-ui-path="+JSON.stringify(pair.list+"/rows/"+id)+"]")
+            await visible()
+            break
+          }
+          case "request_removal": {
+            ensure(id && isDeepStrictEqual(await load(),created),"Unverified deletion target")
+            const path=pair.list+"/rows/"+id+pair.removal.slice(pair.list.length)
+            await act(row.locator("[data-ui-path="+JSON.stringify(path)+"]"),"press")
+            await dialog.waitFor()
+            ensure(await dialog.getAttribute("data-ui-path")===pair.dialog.path,"Wrong confirmation")
+            break
+          }
+          case "cancel":
+            await act(dialog.getByRole("button",{name:pair.dialog.cancel,exact:true}),"press")
+            await dialog.waitFor({state:"hidden"})
+            break
+          case "retain":
+            ensure(isDeepStrictEqual(await load(),created),"Cancellation changed owner data")
+            await visible()
+            receipt.kept=true
+            break
+          case "remove":
+            ensure(receipt.kept && isDeepStrictEqual(await load(),created),"Unverified cancellation")
+            receipt.deleted=await write("DELETE",del(id),
+              dialog.getByRole("button",{name:pair.dialog.label,exact:true}),take)
+            break
+          case "restore":
+            ensure(receipt.deleted && isDeepStrictEqual(await load(),baseline),"Collection was not restored")
+            await arrive()
+            ensure(await row.count()===0 && await table.getByText(label,{exact:true}).count()===0,
+              "Removed row survived reload")
+            receipt.restored=true
+            break
+          default: throw Error("Unsupported collection action")
+        }
+      }
+      ensure(receipt.restored && !unexpected,"Incomplete collection witness")
+    })
+  } finally { await page.unroute("**/*",restrict) }
 }
 
 // A common row editor contract. The application owns authentication and synthetic seed data.
@@ -438,12 +616,38 @@ export function rowEditor({page,transport,owner,request,visit,settled}) {
 
 // Exercise a partial edit. Owners choose the opener, route and data. Shared assertions cover every
 // changed and untouched field, the patch shape, feedback, persistence, dismissal and reopening.
-export async function exploreEdits({page,plan,owners,origin,report = {},observe}) {
+export async function exploreEdits({page,plan,owners,origin,report = {},observe,collectionOwner}) {
   localOrigin(origin)
   const guard = () => ensure(new URL(page.url()).origin === origin, "Review origin changed")
   const {sites,groups} = partition(plan)
   const total = [...sites.values()].reduce((n,s) => n+s.count,0)
-  Object.assign(report,{models:plan.models,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,receipts:[]})
+  const expected=[...plan.trials.map(t=>JSON.stringify([t.path,t.state])),
+    ...(plan.collection?.pairs??[]).map(t=>JSON.stringify([t.path,t.removal]))]
+  Object.assign(report,{models:plan.models,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,
+    receipts:[],collections:[],collectionPlanned:0,gaps:[],expected})
+  if (plan.collection) {
+    const {pairs,evidence,witness}=plan.collection
+    const scenario=evidence.scenarios.find(s=>s.name===witness)
+    ensure(scenario && pairs.length && collectionOwner?.read && collectionOwner.visit && collectionOwner.settled,
+      "Missing collection owner or model")
+    const selected=pairs.map(pair=>collectionBinding(pair,sites,collectionOwner.transport,origin))
+    const paths=pairs.flatMap(p=>[p.path,p.removal])
+    ensure(new Set(paths).size===paths.length && !plan.trials.some(t=>paths.includes(t.path)),
+      "Repeated collection sites")
+    Object.assign(report,{models:[...plan.models,evidence],collectionPlanned:pairs.length,collections:[]})
+    for (const [i,pair] of pairs.entries()) {
+      const {path,removal}=pair, binding=selected[i]
+      const receipt={path,removal,witness,model:evidence.path,simulation:collectionOwner.simulation===true,passed:false}
+      report.collections.push(receipt)
+      await exerciseCollection({page,origin,owner:collectionOwner,pair,binding,steps:scenario.steps,receipt})
+      receipt.passed=true
+      // Only the fully populated creation and confirmed deletion masks ran.
+      for (const s of [binding.insert,binding.remove]) {
+        s.covered.add(JSON.stringify(s.fields.map(f=>f.path)))
+        report.remaining--
+      }
+    }
+  }
   const dialog = page.getByRole("dialog")
   const button = name => dialog.getByRole("button",{name,exact:true})
   const control = f => dialog.getByLabel(f.label,{exact:true})
@@ -545,7 +749,8 @@ export async function exploreEdits({page,plan,owners,origin,report = {},observe}
   }
   report.gaps = [...sites.values()].filter(s => s.covered.size < s.count)
     .map(({site,count,covered}) => ({path:site.path,command:site.command,remaining:count-covered.size}))
-  report.complete = report.remaining === 0 && plan.models.every(m=>m.unreached.length===0)
+  requireSelected(report)
+  report.complete = report.remaining === 0
   return report
 }
 
