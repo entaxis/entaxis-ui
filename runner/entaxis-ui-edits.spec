@@ -123,6 +123,12 @@ struct Opening {
     tab: String,
 }
 
+/// A literal may represent a whole list or a single action in a structural list.
+struct ActionLiteral {
+    term: Int,
+    multiple: Bool,
+}
+
 /// Derive invalid equivalence classes without requiring examples or reading owner data.
 fn integer_checks(bounds: entaxis-ui-surface::IntegerRange) -> IntegerChecks {
     let lo = bounds.minimum;
@@ -270,27 +276,111 @@ fn fixed_autosave(v: Any) -> Bool {
         ))
 }
 
-/// The compiler lifts every command to a named argument. Include forms without submit bindings too.
+/// Follow only action arguments on controls. A structural record with its own does key already has
+/// a site. Its upload, however, can still be a literal.
+fn action_literals(c: entaxis-ui-surface::Component) -> List<ActionLiteral> {
+    let roots = flatten(
+        map(
+            filter(c.terms, |t| t.op == "control"),
+            |t| map(
+                filter(
+                    range(len(t.keys)),
+                    |k| contains(["action", "actions", "rowActions"], t.keys[k]),
+                ),
+                |k| {term: t.args[k], multiple: t.keys[k] != "action"},
+            ),
+        ),
+    );
+    let members = flatten(
+        map(
+            roots,
+            |r| {
+                let t = c.terms[r.term];
+                if r.multiple && t.op == "list" {
+                    map(t.args, |i| {term: i, multiple: false})
+                } else {
+                    [r]
+                }
+            },
+        ),
+    );
+    let uploads = flatten(
+        map(
+            members,
+            |r| {
+                let t = c.terms[r.term];
+                let k = index_of(t.keys, "upload");
+                if !r.multiple && t.op == "record" && k >= 0 {
+                    [{term: t.args[k], multiple: false}]
+                } else {
+                    []
+                }
+            },
+        ),
+    );
+    filter(members + uploads, |r| c.terms[r.term].op == "literal")
+}
+
+/// Include forms without submit bindings. Preserve one site per declaration even when the same
+/// command occurs more than once. Ignore metadata, read arguments and dynamic references.
 fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> List<Site> {
     let selected = filter(
         range(len(c.terms)),
         |i| c.terms[i].symbol == "Form" || contains(c.terms[i].keys, "does"),
     );
-    if len(selected) == 0 {
+    let literals = action_literals(c);
+    if len(selected) == 0 && len(literals) == 0 {
         []
     } else {
         let values = structure(c);
         let paths = scopes(c, values);
+        let direct = map(selected, |i| {term: i, item: values[i], path: paths[str(i)]});
+        let actions = flatten(
+            map(
+                literals,
+                |source| {
+                    let value = values[source.term];
+                    let records = if source.multiple {
+                        if type_of(value) == "list" { value } else { [] }
+                    } else {
+                        [value]
+                    };
+                    map(
+                        records,
+                        |a| {
+                            term: source.term,
+                            item: a,
+                            path: default(pick(a, "data-ui-path"), paths[str(source.term)]),
+                        },
+                    )
+                },
+            ),
+        );
+        let uploads = map(
+            actions,
+            |a| {
+                let upload = pick(a.item, "upload");
+                {term: a.term, item: upload, path: default(pick(upload, "data-ui-path"), a.path)}
+            },
+        );
+        let embedded = filter(
+            actions + uploads,
+            |a| {
+                let command = pick(a.item, "does");
+                type_of(command) == "string" && trim(command) != ""
+            },
+        );
         map(
-            selected,
-            |i| {
-                let item = values[i];
+            direct + embedded,
+            |site| {
+                let i = site.term;
+                let item = site.item;
                 {
                     area: area,
                     page: page,
                     component: c.name,
                     term: i,
-                    path: paths[str(i)],
+                    path: site.path,
                     command: default(pick(item, "does"), ""),
                     form: c.terms[i].symbol == "Form",
                     loads: default(pick(pick(item, "loads"), "view"), ""),

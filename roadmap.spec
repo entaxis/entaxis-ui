@@ -129,12 +129,13 @@
 /// Select the release catalog with -w <release>/systems/specs. Add -w spec -w 0-spec -w
 /// fixtures/composition.spec -w targets/defaults -w targets/starter -w website/hello/index.spec -w
 /// targets/web -w targets/headless -w targets/swiftui -w targets/layout/entaxis-layout-web.spec -w
-/// runner -w ui-proof.spec -w systems-ui.spec -w roadmap.spec. Select the closures ui-proof,
-/// systems-ui, ui-composition-checks and entaxis-ui-plan. Test ui-proof/Boundary,
-/// ui-composition-checks/Library and entaxis-ui-plan/UiPlan. Inspect query @ui-proof/inventory. For
+/// runner -w fixtures/action-inventory.spec -w ui-proof.spec -w systems-ui.spec -w roadmap.spec.
+/// Select the closures ui-proof, systems-ui, ui-composition-checks, ui-action-checks and
+/// entaxis-ui-plan. Test ui-proof/Boundary, ui-composition-checks/Library,
+/// ui-action-checks/Inventory and entaxis-ui-plan/UiPlan. Inspect query @ui-proof/inventory. For
 /// systems-ui/Inventory and query @systems-ui/map-ui use the complete systems checkout with -w
 /// <checkout>/specs -w systems-ui.spec and no closure. Read frontier --plan entaxis-ui-plan/UiPlan
-/// --gaps <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same four
+/// --gaps <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same five
 /// closures. Keep current catalog evidence separate from the release pin. These plans and checks
 /// are independent of application publications.
 package entaxis-ui-plan;
@@ -329,10 +330,18 @@ system UiPlan {
                 title: "Bind JSX to an existing interactive surface",
                 summary: "Check nested controls, local reads, named children and deferred views \
                     on the existing runtime contract. Preserve form operands and per-view IDs. \
-                    No second renderer or consumer-authored expression indexes.",
+                    Count declared actions and uploads once per occurrence in either literal or \
+                    structural values. No second renderer or consumer-authored expression \
+                    indexes.",
                 scenarios: [
                     "ui-composition-checks/Library#page",
                     "ui-composition-checks/Library#invalid",
+                    "ui-action-checks/Inventory#static-actions",
+                    "ui-action-checks/Inventory#structured-actions",
+                    "ui-action-checks/Inventory#mixed-actions",
+                    "ui-action-checks/Inventory#repeated-command",
+                    "ui-action-checks/Inventory#unknown-actions",
+                    "ui-action-checks/Inventory#inherit-path",
                 ],
             },
             {
@@ -361,11 +370,15 @@ system UiPlan {
                 title: "Exercise the same collection and edit flow on headless and plain web",
                 summary: "Use synthetic data. Cover loading, empty, live refresh after server \
                     sorting, edit, refusal, retry, save and independent readback. Check focus, \
-                    clipping and keyboard access at mobile, tablet and desktop sizes on web.",
+                    clipping and keyboard access at mobile, tablet and desktop sizes on web. A \
+                    952px collection on a 1280px screen with seven data columns, a choice and \
+                    two buttons must avoid splitting short words such as Available. Preserve the \
+                    card layout at 375px.",
                 scenarios: [
                     "ui-proof/Screen#same-outcomes",
                     "ui-proof/Screen#browser-evidence",
                     "ui-proof/Screen#live-after-server-sort",
+                    "ui-proof/Screen#collection-width",
                 ],
             },
             {
