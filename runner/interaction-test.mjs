@@ -312,6 +312,49 @@ async function reviewOmissions(browser) {
   await page.close()
 }
 
+// A GET can be a command. Exercise the guard both directly and inside the
+// full runner. Even a handled fetch failure invalidates the apparent refusal.
+async function reviewCommandReads(browser) {
+  const page=await browser.newPage({offline:true,serviceWorkers:"block"})
+  page.setDefaultTimeout(1800)
+  const requirements=[{page:"list",path:"new",opener:"open",fields:["title"],reason:""}]
+  const plan={contracts:[{site:{path:"new",fields:[{key:"title"}]},count:2}],models:[],trials:[],requirements}
+  const transport={commands:{archive:[{method:"GET",path:"/shelves/{id}/archive",params:["id"]}]}}
+  const owner={transport,visit:()=>page.goto(origin),settled:()=>page.evaluate(()=>window.pending)}
+  const report={},visits=[]
+  const review=()=>exploreEdits({page,origin,report,plan,requiredOwner:owner})
+  const check=()=>verifyRequiredForms({page,origin,owner,requirements})
+  let method="GET",path="/shelves/4/active"
+  await page.route("**/*",route=>{
+    const r=route.request()
+    if (r.url()===origin+"/") return route.fulfill({contentType:"text/html",body:`
+      <button data-ui-path="open" onclick="editor.showModal()">Add</button>
+      <dialog data-ui-path="new" id="editor"><form>
+        <input required data-ui-path="title">
+        <button type="submit" onclick="window.pending=fetch('${path}',{method:'${method}'}).then(()=>true,()=>false)">Save</button>
+      </form></dialog>`})
+    visits.push(new URL(r.url()).pathname)
+    return route.fulfill({json:{}})
+  })
+  await review()
+  requireSelected(report)
+  const refused=/Unexpected command on a read route/
+  for (path of ["/shelves/4/archive?test=1","/shelves/4/archive/","/shelves/4/%61rchive"]) {
+    await assert.rejects(review,refused)
+    assert.throws(()=>requireSelected(report))
+  }
+  method="HEAD"
+  await assert.rejects(check,refused)
+  method="GET"
+  assert.deepEqual(visits,["/shelves/4/active"])
+  path="/shelves/5/history"
+  assert.equal((await check())[0].passed,true)
+  await assert.rejects(verifyRequiredForms({page,origin,requirements,
+    owner:{...owner,visit:()=>page.goto(origin+"/shelves/5/archive")}}),refused)
+  assert.deepEqual(visits,["/shelves/4/active",path])
+  await page.close()
+}
+
 // The page declares a row -> tab -> editor -> child journey. All identifiers in
 // the review must be declaration paths, even when the host assigns a row key.
 async function reviewOpenings(browser) {
@@ -1141,6 +1184,7 @@ try {
   const inputs=await reviewFields(browser)
   await reviewRecords(browser)
   await reviewOmissions(browser)
+  await reviewCommandReads(browser)
   await reviewOpenings(browser)
   await reviewAutosave(browser,inputs)
   await reviewCollection(browser)

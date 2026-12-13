@@ -607,6 +607,14 @@ The host must disable service workers and restrict network requests to the
 isolated fixture. An optional synchronous `allow(method, path)` can exempt
 a specific supporting POST such as a subscription handshake.
 
+Supply the complete `transport.commands` table to each surface review.
+The [web driver](../targets/web/web-driver.mjs) rejects a declared command
+even when the HTTP binding uses GET, HEAD or OPTIONS. The check covers
+browser requests during setup, navigation, field validation and readback.
+An application that handles a blocked request still fails the review.
+The host remains responsible for isolating the service, redirects, direct
+API calls made outside the browser and routes absent from the declaration.
+
 Core derives a completion witness from the [collection model](../runner/collections/entaxis-ui-collection-model.spec).
 The [web driver](../targets/web/web-driver.mjs) follows that witness.
 It requires exactly one new row, unchanged previous records and a match on

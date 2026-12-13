@@ -206,6 +206,67 @@ function localOrigin(origin) {
     "Expected a disposable loopback origin")
 }
 
+// A transport can declare a command under a normally read-only verb. Reject those
+// requests during the whole review, including navigation, setup and independent reads.
+// The name of a route parameter is local to the transport.
+function commandReads(owners) {
+  const transports=new Set(owners.map(o=>o?.transport).filter(Boolean))
+  const paths=[]
+  for (const transport of transports) {
+    for (const route of Object.values(transport.commands??{}).flat()) {
+      const method=route?.method?.toUpperCase()
+      if (!["GET","HEAD","OPTIONS"].includes(method)) continue
+      const {path}=route
+      ensure(typeof path==="string" && /^\/(?!\/)/.test(path) && !/[?#\\]/.test(path),
+        "Invalid command path")
+      const parts=path.split("/").filter(Boolean).map(part=>{
+        if (/^\{[a-zA-Z_][\w.-]*\}$/.test(part)) return null
+        ensure(!/[{}]/.test(part) && ![".",".."].includes(part),"Invalid command segment")
+        return decodeURIComponent(part)
+      })
+      paths.push({method,parts})
+    }
+  }
+  if (!paths.length) return null
+  return request=>{
+    const method=request.method()
+    if (!["GET","HEAD","OPTIONS"].includes(method)) return false
+    const raw=new URL(request.url()).pathname
+    let segments
+    try { segments=raw.split("/").filter(Boolean).map(decodeURIComponent) }
+    catch { return true }
+    return paths.some(p=>(method===p.method || method==="HEAD" && p.method==="GET") &&
+      segments.length===p.parts.length && p.parts.every((part,i)=>part===null || part===segments[i]))
+  }
+}
+
+// Register before opening a page. An intercepted request can be caught by the
+// application, so aborting it must also invalidate the review. Later requests
+// cannot spend a write permit after a refused command.
+async function guardReads(page,owners,run,onBlocked) {
+  const command=commandReads(owners)
+  if (!command) return run()
+  const context=page.context()
+  let blocked=false
+  const fence=route=>{
+    if (!blocked && !command(route.request())) return route.fallback()
+    blocked=true
+    return route.abort()
+  }
+  await context.route("**/*",fence)
+  try {
+    await page.route("**/*",fence)
+    try { return await run() }
+    finally { await page.unroute("**/*",fence) }
+  } finally {
+    await context.unroute("**/*",fence)
+    if (blocked) {
+      onBlocked?.()
+      throw new ReviewFailure("Unexpected command on a read route")
+    }
+  }
+}
+
 // Bind a catalog operation to one checked HTTP route. Literal path arguments come from
 // bapp_model, the request shape comes from #[http], and the gateway owns credentials.
 function endpoint(bindings,site,method,origin) {
@@ -726,7 +787,11 @@ async function openRequired(page,site,owner,guard,checkReturn,selected) {
 
 // A blank submission is a refusal check. It never gives credit for a stored change.
 // The caller supplies a disposable browser with service workers blocked, as for edits.
-export async function verifyRequiredForms({page,origin,requirements,owner}) {
+export async function verifyRequiredForms(options) {
+  return guardReads(options.page,[options.owner],()=>checkRequiredForms(options))
+}
+
+async function checkRequiredForms({page,origin,requirements,owner}) {
   localOrigin(origin)
   ensure(owner?.visit && owner.settled && Array.isArray(requirements),"Missing form review host")
   ensure(new Set(requirements.map(r=>r.path)).size===requirements.length,"Duplicate form path")
@@ -1294,7 +1359,7 @@ export function rowEditor({page,transport,owner,request,visit,settled}) {
   ensure(["PUT","PATCH"].includes(route.method),"Expected a partial update")
   let seeded = false, stable
   return {
-    ...route,conflicts,refusal:owner.refusal,allow:owner.allow,
+    ...route,transport,conflicts,refusal:owner.refusal,allow:owner.allow,
     async prepare({site,baseline}) {
       if (!seeded && reserved) {
         const insert = endpoint(transport.commands,create)
@@ -1330,8 +1395,15 @@ export function rowEditor({page,transport,owner,request,visit,settled}) {
 
 // Exercise a partial edit. Owners choose the opener, route and data. Shared assertions cover every
 // changed and untouched field, the patch shape, feedback, persistence, dismissal and reopening.
-export async function exploreEdits({page,plan,owners={},origin,report = {},observe,collectionOwner,autosaveOwner,requiredOwner,recordOwner}) {
-  Object.assign(report,{complete:false,models:[],receipts:[],collections:[],requirements:[],passed:0})
+export async function exploreEdits(options) {
+  const {page,owners={},collectionOwner,autosaveOwner,requiredOwner,recordOwner,report={}}=options
+  const sources=[collectionOwner,autosaveOwner,requiredOwner,recordOwner,...Object.values(owners)]
+  const reset=()=>Object.assign(report,{complete:false,models:[],receipts:[],collections:[],requirements:[],passed:0})
+  reset()
+  return guardReads(page,sources,()=>reviewEdits({...options,report}),reset)
+}
+
+async function reviewEdits({page,plan,owners={},origin,report,observe,collectionOwner,autosaveOwner,requiredOwner,recordOwner}) {
   localOrigin(origin)
   const guard = () => ensure(new URL(page.url()).origin === origin, "Review origin changed")
   const {sites,groups} = partition(plan)
@@ -1515,7 +1587,7 @@ export async function exploreEdits({page,plan,owners={},origin,report = {},obser
   if (observe?.results) ensure([...editors.keys()].every(({site})=>
     observe.results.filter(r=>r.path===site.path && r.measured.length).length===1),
     "Missing or repeated form measurements")
-  if (requiredOwner) report.requirements=await verifyRequiredForms({
+  if (requiredOwner) report.requirements=await checkRequiredForms({
     page,origin,requirements:plan.requirements,owner:requiredOwner
   })
   report.gaps = [...sites.values()].filter(s => s.covered.size < s.count)
