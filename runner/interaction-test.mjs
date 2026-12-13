@@ -120,7 +120,7 @@ async function reviewOmissions(browser) {
     if (route.request().method()!=="GET") {writes++;return route.abort()}
     return route.fulfill({contentType:"text/html",body:`
       <button data-ui-path="open" onclick="editor.showModal()">Add</button>
-      <dialog data-ui-path="new" id="editor"><form novalidate>
+      <dialog data-ui-path="new" id="editor" aria-busy="${fault==="loading"}"><form novalidate>
         <input required data-ui-path="title">
         <input type="number" required data-ui-path="number" style="opacity:${fault==="hidden"?0:1}">
         <button type="submit">Save</button>
@@ -145,6 +145,11 @@ async function reviewOmissions(browser) {
   fault="hidden"
   await assert.rejects(run,/Missing required/)
   assert.deepEqual(report.requirements,[])
+  // The host can report a settled page while the dialog is replacing its controls.
+  fault="loading"
+  await assert.rejects(run,{name:"TimeoutError",message:/aria-busy/})
+  assert.deepEqual(report.requirements,[])
+  assert.equal(writes,0)
   await page.close()
 }
 

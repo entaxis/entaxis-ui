@@ -508,6 +508,8 @@ export async function verifyRequiredForms({page,origin,requirements,owner}) {
         const dialog=page.getByRole("dialog")
         await dialog.waitFor()
         await owner.settled(id)
+        // A ready page can host a dialog still replacing its controls after a read.
+        await dialog.and(page.locator(':not([aria-busy="true"])')).waitFor()
         ensure(await dialog.getAttribute("data-ui-path")===path,"Wrong form at "+path)
         const form=dialog.locator("form")
         const controls=[]
