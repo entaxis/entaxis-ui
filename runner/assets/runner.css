@@ -212,6 +212,10 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 .library-ref button {grid-column:2;grid-row:1/3}
 .library-sample {background:var(--card);margin-top:1rem;border-radius:.6rem;padding:1rem}
 .library-sample [aria-invalid=true]+p {color:var(--bad)}
+.library-fields {padding-inline-start:1.6rem;overflow-wrap:anywhere}
+.library-fields li {padding-block:.5rem;border-block-end:1px solid var(--rule)}
+.library-fields code {display:block;margin-block:.25rem}
+.library-fields button {max-width:100%;overflow-wrap:anywhere}
 #review-kpis {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.5rem;margin-top:.9rem}
 #review-kpis p {padding:.8rem;border-radius:.5rem;background:var(--panel);margin:0}
 #review-list summary {padding:.75rem 0;border-top:1px solid var(--rule)}

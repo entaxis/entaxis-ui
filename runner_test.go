@@ -45,7 +45,8 @@ func TestScenarioRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(base, "private form")
-	systems(t, "fmt", "--check", "runner", "spec/entaxis-ui-surface.spec", "fixtures/navigation.spec")
+	systems(t, "fmt", "--check", "runner", "spec/entaxis-ui-surface.spec", "spec/entaxis-ui-forms.spec", "fixtures/navigation.spec", "fixtures/fields.spec")
+	systems(t, "-w", "spec", "-w", "fixtures/fields.spec", "--closure", "form-fixtures", "test", "--full")
 	systems(t, "-w", "spec/entaxis-ui-surface.spec", "-w", "fixtures/navigation.spec", "test", "--full")
 	systems(t, "-w", "spec/entaxis-ui-surface.spec", "-w", "fixtures/navigation.spec", "check-model", "navigation-fixtures/Drawer", "--no-reduce")
 	systems(t, "-w", "runner", "-w", "spec/entaxis-ui-surface.spec", "-w", filepath.Join(testRelease(t), "systems/specs"), "--closure", "entaxis-ui-edits", "--closure", "entaxis-ui-spacing", "--closure", "entaxis-ui-journeys", "test", "--under", "runner")

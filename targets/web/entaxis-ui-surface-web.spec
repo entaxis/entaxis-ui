@@ -316,7 +316,12 @@ fn confirmation_module() -> String {
 
 /// Web bindings for public field policies. The host can report invalid drafts before any write.
 fn input_module() -> String {
-    "\nexport function normalizedInput(rule,raw) {\n  const value=raw.trim()\n  if (!value) \
+    "\nexport function inputLabels(text) {\n  return \
+        text.split(',').map(t=>t.trim()).filter(Boolean)\n}\nexport function \
+        normalizedInput(rule,raw) {\n  if (rule.limit>0) {\n    if (!Array.isArray(raw) || \
+        raw.length>rule.limit || (rule.required && !raw.length)) return null\n    return \
+        raw.every(v=>typeof v==='string' && v.trim() && [...v].length<=rule.max) ? raw : null\
+        \n  }\n  if (typeof raw!=='string') return null\n  const value=raw.trim()\n  if (!value) \
         return rule.required ? null : ''\n  if ([...value].length>rule.max || rule.pattern && \
         new RegExp(rule.pattern,'u').exec(value)?.[0]!==value) return null\n  return \
         (rule.prefix??'')+(rule.remove ? value.replace(new RegExp(rule.remove,'gu'),'') : \

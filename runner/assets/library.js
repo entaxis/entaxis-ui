@@ -41,6 +41,22 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     detail.replaceChildren(el("small",c.kind+" · "+c.owner),el("h2",c.name));
     if (c.description) detail.append(el("p",c.description));
     if (c.params?.length) detail.append(el("code",c.params.join(" · ")));
+    if (c.layout) {
+      detail.append(el("h3",c.layout.label+" · Fields in reading order"));
+      const fields=el("ol","");
+      fields.className="library-fields";
+      for (const f of c.layout.fields) {
+        const row=el("li",""),control=all.find(x=>x.id==="fields/"+f.control);
+        row.append(el("strong",f.label),el("code",f.key+" · "+f.kind));
+        if (control?.rule) {
+          const inspect=el("button","Try "+f.control);
+          inspect.onclick=()=>{select(control);get("library-sample")?.focus()};
+          row.append(inspect);
+        }
+        fields.append(row);
+      }
+      detail.append(fields);
+    }
     if (c.rule) {
       const field=el("input",""), label=el("label",c.uses[0]?.field||c.name), message=el("p","");
       field.id="library-sample"; label.htmlFor=field.id;
@@ -50,12 +66,15 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
       sample.append(label,field,message,el("small","Local example · No data is sent"));
       field.value=c.rule.example || "";
       detail.append(sample);
-      import("./input.mjs").then(({normalizedInput,bindInput})=>{
+      import("./input.mjs").then(({normalizedInput,bindInput,inputLabels})=>{
         bindInput(field,c.rule);
+        const labels=c.rule.limit>0;
+        if (labels) field.placeholder="Separate labels with commas";
         field.oninput=()=>{
-          const result=normalizedInput(c.rule,field.value);
+          const result=normalizedInput(c.rule,labels?inputLabels(field.value):field.value);
           field.setAttribute("aria-invalid",String(result===null));
-          message.textContent=result===null?c.rule.message:result?"Stored value · "+result:"Empty";
+          message.textContent=result===null?c.rule.message:result.length?
+            "Stored value · "+(labels?result.join(", "):result):"Empty";
         };
         field.oninput();
       }).catch(()=>{message.textContent="Validation unavailable";field.disabled=true});
@@ -101,9 +120,19 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
       return item;
     }
     for (const c of custom) add("Field","fields",c.name,c.owner,c);
+    const calls=new Map();
+    for (const c of jsx) {
+      const item=add("Component",c.owner,c.name,c.owner,c);
+      const group=calls.get(c.name) || [];
+      group.push(item);calls.set(c.name,group);
+    }
     if (Object.hasOwn(files,"assets/application.json")) {
       const [data]=await query("functions | where it.name == \"surfaces\" | select surface_library(surfaces(),browser_profile(),input_policies())");
       if (data) {
+        for (const layout of data.layouts??[]) {
+          const c=items.get(layout.owner+"/"+layout.name);
+          if (c) c.layout=layout;
+        }
         for(const name of data.controls) add("Control","controls",name,"Host");
         for(const {scope,names} of data.pages) for(const n of names) add("View",scope,n,scope);
         for(const page of data.pages) for(const r of page.refs) {
@@ -114,12 +143,6 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
       }
     }
     // Walk structured JSX nodes only. Never infer a call from source text, examples or labels.
-    const calls=new Map();
-    for (const c of jsx) {
-      const item=add("Component",c.owner,c.name,c.owner,c);
-      const group=calls.get(c.name) || [];
-      group.push(item);calls.set(c.name,group);
-    }
     for (const c of jsx) {
       function visit(value) {
         if (Array.isArray(value)) return value.forEach(visit);

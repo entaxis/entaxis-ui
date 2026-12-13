@@ -193,7 +193,7 @@ function checkAutosave({site,automatic:fields,count},output,home,walks=100) {
 export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks,collections={},autosave=[]}) {
   if (!/^[a-zA-Z][\w-]*$/.test(packageName)) throw new Error("Expected an application package")
   const inputs = manifest(project)
-  const run = core(home,[project,local("../spec/entaxis-ui-surface.spec"),
+  const run = core(home,[project,local("../spec"),
     local("./entaxis-ui-edits.spec"),
     join(home,"systems/specs/std"),join(home,"systems/specs/pillars"),...world],[packageName,"entaxis-ui-edits"])
   run("check")
@@ -222,6 +222,7 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
     trials:checked.flatMap(c => c.trials),models:checked.map(c => c.evidence)}
   if (pairs.length) plan.collection = {...checkCollection({output:join(output,"collections"),home,walks}),
     pairs:rows[0].collections}
+  mkdirSync(output,{recursive:true})
   write(join(output,"plan.json"),plan)
   return plan
 }

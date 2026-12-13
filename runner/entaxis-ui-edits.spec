@@ -25,6 +25,7 @@ struct Site {
     command: String,
     form: Bool,
     loads: String,
+    unresolved: Bool,
     autosave: Bool,
     params: Any,
     fields: List<Control>,
@@ -77,8 +78,20 @@ struct RequiredForm {
     page: String,
     path: String,
     opener: String,
+    steps: List<Opening>,
     fields: List<String>,
     reason: String,
+}
+
+/// A read-only opening action. Paths are declaration identities, never example row IDs.
+struct Opening {
+    source: String,
+    action: String,
+    target: String,
+    row: Bool,
+    conditional: Bool,
+    preserve: Bool,
+    tab: String,
 }
 
 /// Read an optional member in a partially static control record.
@@ -228,6 +241,9 @@ fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> Lis
                     command: default(pick(item, "does"), ""),
                     form: c.terms[i].symbol == "Form",
                     loads: default(pick(pick(item, "loads"), "view"), ""),
+                    unresolved: has(item, "$unknownSpread") || contains(c.terms[i].keys, "")
+                        || has(item, "loads")
+                            && type_of(pick(pick(item, "loads"), "view")) != "string",
                     autosave: fixed_autosave(item),
                     params: pick(pick(item, "loads"), "params"),
                     fields: controls(item),
@@ -296,30 +312,162 @@ fn collection_parts(c: entaxis-ui-surface::Component) -> Any {
     }
 }
 
-/// Derive blank submissions from the effective controls. A bound field is not a user entry. An
-/// existing row, indirect opener or conditional field needs additional state. Keep such a form
-/// visible in the report.
+/// Actions on form and collection controls are lists. An action control owns one action. Exclude
+/// commands, uploads, navigation, confirmations, unknown spreads and state changes.
+fn opening_actions(c: entaxis-ui-surface::Component) -> List<Any> {
+    let controls = filter(
+        range(len(c.terms)),
+        |i| c.terms[i].op == "control" && contains(
+            ["ActionControl", "Button", "Form", "Collection"],
+            c.terms[i].symbol,
+        ),
+    );
+    if len(controls) == 0 {
+        []
+    } else {
+        let values = structure(c);
+        let owners = scopes(c, values);
+        flatten(
+            map(
+                controls,
+                |i| {
+                    let v = values[i];
+                    let single = contains(["ActionControl", "Button"], c.terms[i].symbol);
+                    let direct = if single { [pick(v, "action")] } else { many(v, "actions") };
+                    let rows = if c.terms[i].symbol == "Collection" {
+                        many(v, "rowActions")
+                    } else {
+                        []
+                    };
+                    let scope = {
+                        owner: owners[str(i)],
+                        form: c.terms[i].symbol == "Form",
+                        fixed: !has(v, "$unknownSpread") && !contains(c.terms[i].keys, ""),
+                    };
+                    map(direct, |a| merge(scope, {action: a, row: false}))
+                        + map(rows, |a| merge(scope, {action: a, row: true}))
+                },
+            ),
+        )
+    }
+}
+
+/// Check uniqueness before removing unsafe actions. The target must never have to guess which of
+/// two controls sharing an identity is allowed to run.
+fn opening_edges(root: String, actions: List<Any>) -> List<Opening> {
+    let identities = map(actions, |item| pick(item.action, "data-ui-path"));
+    let safe = filter(
+        actions,
+        |item| {
+            let a = item.action;
+            let path = pick(a, "data-ui-path");
+            let opens = pick(a, "opens");
+            item.fixed && type_of(opens) == "string" && surface_symbol(opens)
+                && type_of(path) == "string"
+                && startswith(path, root + "/")
+                && len(filter(identities, |p| p == path)) == 1
+                && len(split(item.owner, "/tabs/")) <= 2
+                && (!item.row || contains(path, "/row_actions/"))
+                && !contains(path, "/states/")
+                && all(
+                    keys(a),
+                    |k| contains(["data-ui-path", "name", "label", "as", "opens", "visible"], k),
+                )
+                && (!has(a, "visible") || a.visible == true
+                    || type_of(a.visible) == "string" && !contains(["false", ""], a.visible))
+        },
+    );
+    map(
+        safe,
+        |item| {
+            let a = item.action;
+            let path = a["data-ui-path"];
+            let base = root + "/overlays/";
+            let source = if startswith(path, base) { base + split(path, "/")[3] } else { root };
+            let tabs = split(item.owner, "/tabs/");
+            {
+                source: source,
+                action: path,
+                target: base + a.opens,
+                row: item.row,
+                conditional: has(a, "visible") && !contains([true, "true"], a.visible),
+                preserve: item.form && source != root,
+                tab: if len(tabs) == 2 { tabs[0] + "/tabs/" + split(tabs[1], "/")[0] } else { "" },
+            }
+        },
+    )
+}
+
+/// Each round reaches one more level. Prefer the shortest path with the fewest prerequisites across
+/// the entire journey. Equal choices stay ambiguous. A cycle cannot make itself reachable or
+/// replace an earlier path.
+fn opening_paths(root: String, edges: List<Opening>) -> Map<String, List<Opening>> {
+    fold(
+        range(len(edges)),
+        put({}, root, []),
+        |seen, depth| {
+            let next = filter(
+                edges,
+                |e| has(seen, e.source) && !has(seen, e.target) && len(seen[e.source]) == depth,
+            );
+            let groups = group_by(next, |e| e.target);
+            merge(
+                seen,
+                from_entries(
+                    map(
+                        groups,
+                        |g| {
+                            let routes = map(
+                                g.rows,
+                                |e| {
+                                    let path = append(seen[e.source], e);
+                                    {
+                                        steps: path,
+                                        cost: len(
+                                            filter(path, |step| step.row || step.conditional),
+                                        ),
+                                    }
+                                },
+                            );
+                            let best = fold(routes, len(edges), |cost, r| min(cost, r.cost));
+                            let choices = filter(routes, |r| r.cost == best);
+                            let path = if len(choices) == 1 { choices[0].steps } else { [] };
+                            [g.key, path]
+                        },
+                    ),
+                ),
+            )
+        },
+    )
+}
+
+/// A read-only journey can reach a nested form. A field bound to an identity or a form that starts
+/// with existing values still needs its own fixture.
 fn required_forms(units: List<entaxis-ui-surface::Surface>,
     sites: List<Site>) -> List<RequiredForm> {
     let forms = filter(sites, |s| s.form && any(s.fields, |f| f.required));
+    let relevant = filter(units, |u| any(forms, |s| s.page == u.id && s.area == u.area));
+    let paths = from_entries(
+        map(
+            relevant,
+            |u| {
+                let root = u.area + "/" + u.id;
+                let edges = opening_edges(root, flatten(map(u.views, |v| opening_actions(v))));
+                [root, opening_paths(root, edges)]
+            },
+        ),
+    );
     map(
         forms,
         |s| {
-            let unit = filter(units, |u| u.id == s.page && u.area == s.area)[0];
-            let base = s.area + "/" + s.page + "/overlays/";
             let fields = filter(s.fields, |f| f.required);
-            let actions = flatten(map(unit.views, |v| collection_parts(v).openers));
-            let triggers = filter(
-                actions,
-                |a| base + default(pick(a, "opens"), "") == s.path
-                    && !contains(default(pick(a, "data-ui-path"), ""), "/states/"),
-            );
-            let opener = if len(triggers) == 1 { triggers[0] } else { {} };
-            let trigger = default(pick(opener, "data-ui-path"), "");
-            let reason = if s.loads != "" || s.autosave {
+            let steps = default(pick(paths[s.area + "/" + s.page], s.path), []);
+            let trigger = if len(steps) > 0 { steps[len(steps) - 1].action } else { "" };
+            let reason = if s.unresolved {
+                "Unresolved form binding"
+            } else if s.loads != "" || s.autosave {
                 "Needs a starting record"
-            } else if trigger == "" || pick(opener, "does") != null
-                || pick(opener, "visible") != null {
+            } else if trigger == "" {
                 "Needs an opening action"
             } else if len(set(pluck(fields, "path"))) != len(fields)
                 || any(
@@ -338,6 +486,7 @@ fn required_forms(units: List<entaxis-ui-surface::Surface>,
                 page: s.page,
                 path: s.path,
                 opener: trigger,
+                steps: steps,
                 fields: pluck(fields, "path"),
                 reason: reason,
             }

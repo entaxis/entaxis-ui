@@ -30,7 +30,8 @@ func playgroundFiles(root, project string, out map[string]json.RawMessage) error
 			return err
 		}
 		if !strings.HasSuffix(path, ".spec") || strings.HasPrefix(path, "website/") || path == "spec/entaxis-ui-fitting.spec" ||
-			path == "spec/entaxis-ui-surface.spec" || path == "targets/web/entaxis-ui-surface-web.spec" {
+			path == "spec/entaxis-ui-surface.spec" || path == "spec/entaxis-ui-forms.spec" ||
+			path == "targets/web/entaxis-ui-surface-web.spec" {
 			return nil
 		}
 		data, err := library.ReadFile(path)

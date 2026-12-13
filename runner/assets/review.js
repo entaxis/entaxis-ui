@@ -257,6 +257,8 @@ globalThis.setupReview = function setupReview(metrics) {
     if(requirements.length)sets["Required fields"]=requirements.map(r=>({
       name:r.path,value:r.passed?"Blank submission blocked"+(r.simulation?" · Simulation":""):"Pending",
       info:(r.reason || "First invalid field focused · No write")+" · "+
+        (r.returned ? "Focus returned"+(r.draftChecked?" · Parent draft retained":"")+" · " : "")+
+        (r.steps?.length ? r.steps.map(step=>step.action).join(" → ")+" · " : "")+
         r.fields.map(f=>f+" ("+(r.checked?.includes(f)?"Checked alone":"Pending")+")").join(" · ")
     }));
     if(routes.length) sets.Routes=routes.map(route=>({route,name:route.path+" · "+route.width+" px",

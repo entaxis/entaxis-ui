@@ -66,9 +66,14 @@ before requiring an application to supply a new adapter.
    and restart durability separately. Preserve the draft on ambiguous saves.
 3. **Cover more journeys.** Derive from owner operations and the same component
    policies used to render. [Required fields](interactions.md#required-fields)
-   cover blank forms and isolated omissions on direct creation dialogs. Extend
-   the opener model to nested forms and tabs. Derive choice prerequisites from
-   a disposable owner before claiming full command input coverage.
+   cover blank forms and isolated omissions through direct, row, tab and
+   nested dialog actions. Derive missing rows and choice prerequisites from
+   a disposable owner. Extend checks to edits with loaded identities and to
+   recovery after navigation. [JSX form components](interactions.md#jsx-form-components)
+   now supply the same text and label controls for rendering and exploration.
+   Add typed contracts for numbers, write-only secrets, choices and conditional
+   groups before permitting their composition. Keep owner formats in the
+   application library.
    [Autosaves](interactions.md#autosaving-forms)
    cover the binary configurations of flat forms. Extend those checks to
    invalid values, conditional controls and competing writers. The

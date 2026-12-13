@@ -287,6 +287,33 @@ fn jsx_assemble(steps: List<JsxStep>, entry: String) -> List<entaxis-ui::PageNod
     table[entry]
 }
 
+/// Select a single entry and all of its component calls, including both branches of a guard.
+/// Independent entries may have different host capabilities. Use the same depth and width limits as
+/// projection. A truncated traversal never returns a partial catalog.
+fn jsx_catalog(components: List<JsxDeclaration>, entry: String) -> List<JsxDeclaration> {
+    let walk = fold(
+        range(32),
+        {seen: [], calls: [entry], nodes: []},
+        |w, i| if len(w.calls) == 0 && len(w.nodes) == 0 || len(w.nodes) > 512 {
+            w
+        } else {
+            let called = filter(components, |c| contains(w.calls, c.name));
+            let seen = w.seen + pluck(called, "name");
+            let tags = map(w.nodes + flatten(pluck(called, "template")), |item| jsx_tag(item));
+            {
+                seen: seen,
+                calls: filter(set(pluck(tags, "kind")), |name| !contains(seen, name)),
+                nodes: filter(flatten(pluck(tags, "children")), |v| type_of(v) != "string"),
+            }
+        },
+    );
+    if len(walk.nodes) > 0 || any(components, |c| contains(walk.calls, c.name)) {
+        []
+    } else {
+        filter(components, |c| contains(walk.seen, c.name))
+    }
+}
+
 /// Run a checked component catalog on an explicit public snapshot.
 fn jsx_project(components: List<JsxDeclaration>, entry: String, data: Any,
     target: JsxTarget) -> JsxResult {

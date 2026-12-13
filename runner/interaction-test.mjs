@@ -5,7 +5,7 @@ import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {execFileSync} from "node:child_process"
 import {browserPlan,checkEditor,deriveEdits,routeJourneys} from "./plan.mjs"
-import {exploreEdits,requireComplete,requireSelected,runArrival,runInline,runJourney} from "../targets/web/web-driver.mjs"
+import {exploreEdits,requireComplete,requireSelected,runArrival,runInline,runJourney,verifyRequiredForms} from "../targets/web/web-driver.mjs"
 
 const [home,base] = process.argv.slice(2)
 const write = (name,data)=>{
@@ -62,8 +62,14 @@ async function reviewFields(browser) {
   const page=await browser.newPage({offline:true,serviceWorkers:"block"})
   await page.setContent('<form><input id="title"><select id="shelf" aria-describedby="hint"></select>'+
     '<small id="hint">Shelf code</small><small id="note"></small><button>Save</button></form>')
-  await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={bindChoice,bindRequirement}"})
+  await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={bindChoice,bindRequirement,inputLabels,normalizedInput}"})
   await page.waitForFunction(()=>window.bindings)
+  assert.deepEqual(await page.evaluate(()=>{
+    const {inputLabels,normalizedInput}=window.bindings
+    const labels={limit:2,max:2,required:true}
+    return ["hi, ,🌿","hey","a,b,c",""].map(text=>normalizedInput(labels,inputLabels(text)))
+      .concat([normalizedInput(labels,"a"),normalizedInput({max:2},["a"])])
+  }),[["hi","🌿"],null,null,null,null,null])
   const mount=(rows,current="stale")=>page.evaluate(({fields,rows,current})=>{
     const {bindChoice,bindRequirement}=window.bindings
     const select=document.querySelector("select")
@@ -296,6 +302,134 @@ async function reviewOmissions(browser) {
   await page.close()
 }
 
+// The page declares a row -> tab -> editor -> child journey. All identifiers in
+// the review must be declaration paths, even when the host assigns a row key.
+async function reviewOpenings(browser) {
+  const project=join(base,"nested"),output=join(base,"nested-results")
+  mkdirSync(project)
+  const root="pages/catalog",over=root+"/overlays/",list=root+"/sections/books"
+  const edit=over+"edit",tab=edit+"/tabs/labels",sub=tab+"/labels",parent=over+"new"
+  const form=over+"category",field=form+"/fields/title"
+  const path=p=>({"data-ui-path":p})
+  const action=(p,opens)=>({...path(p),opens})
+  const t=(op,symbol="",keys=[],args=[],value=null)=>({op,symbol,keys,args,value})
+  const lit=value=>t("literal","",[],[],value)
+  const view=(name,...terms)=>({name,terms,root:terms.length-1,bindings:[]})
+  const overlay=(p,symbol,keys,...values)=>view(p.split("/").at(-1),...values.map(lit),
+    t("control",symbol,keys,keys.map((_,i)=>i)),lit(p),
+    t("control","Overlay",["data-ui-path"],[keys.length+1,keys.length]))
+  const row=action(list+"/row_actions/manage","edit")
+  const add=action(sub+"/actions/add","new"),choose=action(parent+"/actions/add","category")
+  const views=[
+    view("Books",lit(list),lit([row]),t("control","Collection",["data-ui-path","rowActions"],[0,1])),
+    overlay(edit,"Collection",["data-ui-path","actions"],sub,[add]),
+    overlay(parent,"Form",["actions"],[choose]),
+    overlay(form,"Form",["fields"],[{...path(field),field:"title",required:true}])
+  ]
+  const compile=()=>{
+    const units=[{area:"pages",id:"catalog",name:"Books",main:"Books",views}]
+    writeFileSync(join(project,"nested.spec"),`/// Synthetic navigation.
+package nested;
+use entaxis-ui-surface;
+/// Composed application.
+fn surfaces() -> List<entaxis-ui-surface::Surface> { ${JSON.stringify(units)} }
+/// No owner commands.
+fn transport() -> Any { {commands: {}} }
+/// No custom field policies.
+fn input_policies() -> Any { {} }
+`)
+    return deriveEdits({project,output,home,packageName:"nested"})
+  }
+  const plan=compile(),steps=plan.requirements[0].steps
+  assert.deepEqual(steps.map(s=>s.target),[edit,parent,form])
+  assert.equal(steps[0].row,true)
+  assert.equal(steps[1].tab,tab)
+  assert.equal(steps[2].preserve,true)
+  const inaccessible=()=>assert.equal(compile().requirements[0].reason,"Needs an opening action")
+  choose.does="save"
+  inaccessible()
+  delete choose.does
+  choose.opens="edit"
+  inaccessible()
+  choose.opens="category"
+  views[2].terms[0].value.push(action(parent+"/actions/other","category"))
+  inaccessible()
+  views[2].terms[0].value.pop()
+  const page=await browser.newPage({serviceWorkers:"block"})
+  page.setDefaultTimeout(1550)
+  let fault,visits=0,unexpected=0
+  await page.context().route("**/*",route=>{
+    if(route.request().method()!=="GET" || route.request().url()!==origin+"/") {
+      unexpected++
+      return route.abort()
+    }
+    const row=(key,onClick,disabled=false)=>`<span data-ui-path="${list}/rows/${key}/row_actions/manage">
+      <button ${disabled?"disabled":""} onclick="${onClick}">private-label</button></span>`
+    const candidate=row("private-key","editBox.open||editBox.showModal()",fault==="disabled")
+    const other=row("other","fetch('/unexpected',{method:'POST'}).catch(()=>{})")
+    const second=++visits>1
+    const rows=fault==="empty"?"":fault==="duplicate"?candidate+candidate:
+      fault==="replaced"&&second?other:fault==="reordered"&&second?other+candidate:candidate
+    const unsafe={
+      write:"fetch('/save',{method:'POST'}).catch(()=>{});",
+      external:"fetch('http://127.0.0.1:1235/other').catch(()=>{});",
+      popup:"window.open('/new-page');",
+      submit:"document.getElementById('post').submit();"
+    }
+    return route.fulfill({contentType:"text/html",body:`
+      ${rows}<form id="post" target="_blank" method="post" action="/other"></form>
+      <dialog id="editBox" data-ui-path="${edit}" ${fault==="stale"?"open":""}>
+        <button role="tab" aria-controls="panel" onclick="panel.hidden=false;this.setAttribute('aria-selected','true')">Labels</button>
+        <section id="panel" hidden data-ui-path="${tab}">${fault==="tab"?"</section>":""}
+          <span data-ui-path="${add["data-ui-path"]}"><button onclick="editBox.close();draftBox.showModal()">Add</button></span>
+        ${fault==="tab"?"":"</section>"}</dialog>
+      <dialog id="draftBox" data-ui-path="${parent}"><form><input></form><form><input id="draft">
+        <button type="button" data-ui-path="${choose["data-ui-path"]}"
+          onclick="${unsafe[fault]??""}child.showModal()">Category</button></form></dialog>
+      <dialog id="child" data-ui-path="${form}" oncancel="${fault==="loss"?"draft.value=''":""}">
+        <form><input data-ui-path="${field}" required>
+        ${["reordered","replaced"].includes(fault)?'<input data-ui-path="extra" required>':""}
+        <button type="submit">Save</button></form></dialog>`})
+  })
+  const requiredOwner={visit:()=>page.goto(origin),settled:async()=>{}}
+  const run=()=>exploreEdits({page,origin,plan,requiredOwner})
+  const report=await run()
+  const [result]=report.requirements
+  assert(result.passed && result.returned && result.draftChecked)
+  assert(!JSON.stringify(report).includes("private-key"))
+  assert.equal(report.remaining,report.total)
+  assert.throws(()=>requireSelected({...report,requirements:[{...result,steps:steps.slice(1)}]}),/Incomplete/)
+  for (const key of ["returned","draftChecked"])
+    assert.throws(()=>requireSelected({...report,requirements:[{...result,[key]:undefined}]}),/Incomplete/)
+  for (fault of ["empty","disabled"]) {
+    const pending=await run()
+    assert.equal(pending.requirements[0].blockedAt,0)
+    assert(!pending.requirements[0].passed && !pending.complete)
+    assert.throws(()=>requireComplete(pending),/Incomplete/)
+  }
+  fault="stale"
+  await assert.rejects(run,/already open/)
+  for (fault of ["tab","duplicate"]) {
+    await assert.rejects(run,e=>/opening control/.test(e.message) && !/private-(key|label)/.test(e.message))
+  }
+  const repeat=()=>verifyRequiredForms({page,origin,owner:requiredOwner,
+    requirements:[{...plan.requirements[0],fields:[field,"extra"]}]})
+  fault="reordered"
+  visits=0
+  assert.deepEqual((await repeat())[0].checked,[field,"extra"])
+  fault="replaced"
+  visits=0
+  await assert.rejects(repeat,/disappeared/)
+  fault="loss"
+  await assert.rejects(run,/Parent draft lost/)
+  for (fault of ["write","external","popup","submit"]) {
+    await assert.rejects(run,/Unexpected/)
+    assert.equal(page.context().pages().length,1)
+  }
+  assert.equal(unexpected,0)
+  await page.close()
+}
+
 // A projection with no partial edits. Its row key, route parameter, view and verbs differ.
 async function reviewCollection(browser) {
   const project=join(base,"stock"), output=join(base,"stock-results")
@@ -333,7 +467,8 @@ fn input_policies() -> Any { {} }
     return deriveEdits({project,output,home,packageName:"stock",collections:{insert:"discard"}})
   }
   const plan=compile()
-  assert.deepEqual(plan.requirements,[{page:"catalog",path:form,opener,fields:[field],reason:""}])
+  const steps=[{source:root,target:form,action:opener,row:false,conditional:false,tab:"",preserve:false}]
+  assert.deepEqual(plan.requirements,[{page:"catalog",path:form,opener,fields:[field],reason:"",steps}])
   assert.equal(plan.collection.pairs[0].key,"code")
   assert.equal(plan.collection.pairs[0].parameter,"ref")
   assert.equal(plan.collection.evidence.states,9)
@@ -410,7 +545,7 @@ fn input_policies() -> Any { {} }
     return exploreEdits({page,origin,plan,collectionOwner,requiredOwner:collectionOwner})
   }
   const result=await run()
-  assert.deepEqual(result.requirements,[{path:form,fields:[field],checked:[field],simulation:false,passed:true}])
+  assert.deepEqual(result.requirements,[{path:form,fields:[field],checked:[field],simulation:false,passed:true,steps}])
   assert.throws(()=>requireSelected({...result,requirements:[]}),/Incomplete/)
   requireSelected(result)
   assert.equal(result.remaining,1)
@@ -570,6 +705,7 @@ try {
   await reviewFields(browser)
   await reviewRecords(browser)
   await reviewOmissions(browser)
+  await reviewOpenings(browser)
   await reviewAutosave(browser)
   await reviewCollection(browser)
   const page = await browser.newPage({serviceWorkers:"block"})

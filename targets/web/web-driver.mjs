@@ -381,13 +381,15 @@ function partition(plan) {
   return {sites,groups}
 }
 
-const requiredKey=r=>JSON.stringify(["required",r.path,r.fields,r.reason??""])
+const pendingOpening=step=>step?.row ? "No matching row action" :
+  step?.conditional ? "Opening condition not met" : null
+const requiredKey=r=>JSON.stringify(["required",r.path,r.fields,r.steps??[],r.blockedAt==null?r.reason??"":""])
 
 // A selected model may be fully exercised even when other structural masks remain uncovered.
 export function requireSelected(report) {
   const receipts = report.receipts ?? [], collections = report.collections ?? []
   const requirements=report.requirements??[]
-  ensure((report.models?.length || (!receipts.length && !collections.length && requirements.some(r=>r.passed))) &&
+  ensure((report.models?.length || (!receipts.length && !collections.length && requirements.length)) &&
     report.models.every(m=>m.unreached?.length===0),"Unreached model targets")
   for (const model of report.models.filter(m=>m.replay?.system==="entaxis-ui-autosave/Form")) {
     const runs=receipts.filter(t=>t.path===model.path && t.setup==="autosave")
@@ -399,7 +401,10 @@ export function requireSelected(report) {
     ...collections.map(t=>JSON.stringify([t.path,t.removal])),...requirements.map(requiredKey)]
   ensure(received.length>0 && receipts.length===report.planned && report.passed===report.planned &&
     expected.size===received.length && received.every(key=>expected.delete(key)) &&
-    requirements.every(r=>r.reason ? !r.passed : r.passed && r.fields.length &&
+    requirements.every(r=>r.reason ? !r.passed && !r.checked?.length && !r.returned && !r.draftChecked && (r.blockedAt==null ||
+      Number.isInteger(r.blockedAt) && pendingOpening(r.steps?.[r.blockedAt])===r.reason)
+      : r.blockedAt==null && r.passed && r.fields.length &&
+      (!r.steps?.at(-1)?.preserve || r.returned===true && typeof r.draftChecked==="boolean") &&
       Array.isArray(r.checked) && new Set(r.checked).size===r.checked.length &&
       r.checked.every(f=>r.fields.includes(f))) &&
     receipts.every(t=>t.passed && (t.setup!=="autosave" ||
@@ -460,28 +465,139 @@ function collectionRows(items,key) {
 // existing transport, including any network restriction on a disposable context.
 async function guardedWrites(page,origin,allow,run) {
   let permitted,unexpected=false
+  const context=page.context(),approved=new WeakSet(),closing=[]
+  ensure(context.pages().length===1,"Expected an isolated review page")
+  const popup=other=>{unexpected=true;closing.push(other.close().catch(()=>{}))}
+  const deny=route=>{unexpected=true;return route.abort()}
+  // The first popup request bypasses page routes. Only requests already checked
+  // on this page may reach the caller's context routes or the test owner.
+  const fence=route=>approved.has(route.request()) ? route.fallback() : deny(route)
   const restrict=async route=>{
     const r=route.request(),method=r.method(),u=new URL(r.url())
-    if (["GET","HEAD","OPTIONS"].includes(method) ||
-        (u.origin===origin && allow(method,u.pathname+u.search))) return route.fallback()
+    if (u.origin!==origin) return deny(route)
+    approved.add(r)
+    if (["GET","HEAD","OPTIONS"].includes(method) || allow(method,u.pathname+u.search)) return route.fallback()
     let valid=permitted && method===permitted.method && r.url()===origin+permitted.path
     if (valid) {
       try { valid=permitted.body===undefined ? !r.postData() : isDeepStrictEqual(r.postDataJSON(),permitted.body) }
       catch { valid=false }
     }
-    if (!valid) { unexpected=true; return route.abort() }
+    if (!valid) return deny(route)
     permitted=null
     return route.fallback()
   }
   const check=()=>ensure(!permitted && !unexpected,"Unexpected or missing write")
   const permit=(method,path,body)=>{check();permitted={method,path,body}}
-  await page.route("**/*",restrict)
+  context.on("page",popup)
   try {
+    await context.route("**/*",fence)
+    await page.route("**/*",restrict)
     await observeWrites(page,origin,allow,async(take,quiet)=>{
       await run(take,()=>{check();quiet()},permit)
       check()
     })
-  } finally { await page.unroute("**/*",restrict) }
+  } catch (error) {
+    if (unexpected) throw Error("Unexpected write, external request or popup during review")
+    throw error
+  } finally {
+    await page.unroute("**/*",restrict)
+    await context.unroute("**/*",fence)
+    context.off("page",popup)
+    await Promise.all(closing)
+  }
+  check()
+}
+
+const byPath=path=>"[data-ui-path="+JSON.stringify(path)+"]"
+
+// Playwright errors can include the resolved DOM, including row names and keys.
+async function privateControl(path,run) {
+  try { return await run() }
+  catch { throw Error("Cannot verify opening control at "+path) }
+}
+
+async function openingButton(page,scope,step,selected,settled) {
+  const {action,row,tab,conditional}=step
+  if (tab) {
+    const panel=scope.locator(byPath(tab))
+    const id=await panel.getAttribute("id")
+    ensure(id,"Missing tab panel identity")
+    const trigger=scope.getByRole("tab").and(page.locator("[aria-controls="+JSON.stringify(id)+"]"))
+    await act(trigger,"press")
+    await settled()
+    await panel.and(page.locator(':not([aria-busy="true"])')).waitFor()
+    ensure(await panel.isVisible() && await trigger.getAttribute("aria-selected")==="true","Tab failed to open")
+    scope=panel
+  }
+  const locate=path=>{
+    const marker=scope.locator(byPath(path))
+    return marker.and(page.getByRole("button")).or(marker.getByRole("button"))
+  }
+  const available=async button=>await button.isVisible() && await button.isEnabled()
+  if (!row) {
+    const button=locate(action)
+    // Let Playwright wait for the required control to mount after a lazy tab read.
+    return !conditional || await available(button) ? button : null
+  }
+  const suffix=action.lastIndexOf("/row_actions/")
+  ensure(suffix>0,"Missing collection path")
+  const prefix=action.slice(0,suffix)+"/rows/",end=action.slice(suffix)
+  const rows=scope.locator("[data-ui-path^="+JSON.stringify(prefix)+"][data-ui-path$="+JSON.stringify(end)+"]")
+  const paths=await rows.evaluateAll((nodes,{prefix,end})=>nodes.map(n=>n.dataset.uiPath).filter(path=>{
+    const key=path.slice(prefix.length,-end.length)
+    return key && !key.includes("/")
+  }),{prefix,end})
+  ensure(new Set(paths).size===paths.length,"Ambiguous row action")
+  // Repeat omissions against the same fixture row, even when the owner reorders it.
+  for (const path of paths) {
+    if (selected.has(action) && selected.get(action)!==path) continue
+    const button=locate(path)
+    if (!await available(button)) continue
+    selected.set(action,path)
+    return button
+  }
+  return null
+}
+
+// Only static control paths belong in the plan. A row instance is selected inside
+// the declared list at execution time. Its identity never enters the receipt.
+async function openRequired(page,site,owner,guard,checkReturn,selected) {
+  const {page:id,path,opener,steps}=site
+  const route=steps??[{action:opener,target:path}]
+  ensure(route.length && route.at(-1).target===path && route.at(-1).action===opener,
+    "Incomplete opening path at "+path)
+  let scope=page,back
+  for (const [i,step] of route.entries()) {
+    guard()
+    const {action,source,target}=step
+    ensure(!i || source===route[i-1].target,"Disconnected opening path at "+path)
+    const dialog=page.getByRole("dialog").and(page.locator(byPath(target)))
+    ensure(!await dialog.isVisible(),"Dialog already open at "+target)
+    const button=await privateControl(action,()=>openingButton(page,scope,step,selected,()=>owner.settled(id)))
+    if (!button) return {blockedAt:i,reason:pendingOpening(step)}
+    guard()
+    if (checkReturn && step.preserve && i===route.length-1) {
+      // Exercise the return from a child form without retaining any owner data.
+      // Password fields and readonly values must never become test inputs.
+      back=await privateControl(action,async()=>{
+        const form=button.locator("xpath=ancestor::form[1]")
+        ensure(await form.count()===1,"Missing parent form")
+        const sample=form.locator(':is(input[type="text"],input:not([type]),textarea):visible:enabled:not([readonly],[aria-readonly=true])').first()
+        const value=await sample.count() ? await sample.evaluate(n=>n.value==="Draft"?"Edited":"Draft") : null
+        if (value) await act(sample,"enter",value)
+        return {parent:scope,button,sample,value}
+      })
+    }
+    ensure(!await dialog.isVisible(),"Dialog already open at "+target)
+    await privateControl(action,()=>act(button,"press"))
+    // A settled page can host a dialog still replacing its controls after a read.
+    await dialog.waitFor()
+    await owner.settled(id)
+    await dialog.and(page.locator(':not([aria-busy="true"])')).waitFor()
+    guard()
+    scope=dialog
+  }
+  return {dialog:scope,back}
 }
 
 // A blank submission is a refusal check. It never gives credit for a stored change.
@@ -493,24 +609,28 @@ export async function verifyRequiredForms({page,origin,requirements,owner}) {
   const results=[]
   const guard=()=>ensure(new URL(page.url()).origin===origin,"Review origin changed")
   const allow=(method,path)=>method==="POST" && owner.allow?.(method,path)===true
-  const byPath=path=>"[data-ui-path="+JSON.stringify(path)+"]"
-  for (const {page:id,path,fields,opener,reason} of requirements) {
-    if (reason) { results.push({path,fields,reason}); continue }
+  for (const site of requirements) {
+    const {page:id,path,fields,opener,steps,reason}=site
+    const evidence={path,fields,...(steps?{steps}:{})}
+    if (reason) { results.push({...evidence,reason}); continue }
     ensure(opener && fields.length && new Set(fields).size===fields.length,"Missing field or opener at "+path)
-    const checked=[]
+    const checked=[],selected=new Map()
+    let pending
     // Exercise one completely blank form, then isolate each omission from valid siblings.
     for (const target of fields.length===1 ? [null] : [null,...fields]) {
       await guardedWrites(page,origin,allow,async(_,quiet)=>{
         await owner.visit(id)
         await owner.settled(id)
         guard()
-        await act(page.locator(byPath(opener)),"press")
-        const dialog=page.getByRole("dialog")
-        await dialog.waitFor()
-        await owner.settled(id)
-        // A ready page can host a dialog still replacing its controls after a read.
-        await dialog.and(page.locator(':not([aria-busy="true"])')).waitFor()
-        ensure(await dialog.getAttribute("data-ui-path")===path,"Wrong form at "+path)
+        const opened=await openRequired(page,site,owner,guard,target===null,selected)
+        if (opened.reason) {
+          ensure(target===null,"Opening path disappeared at "+path)
+          pending=opened
+          await page.goto("about:blank")
+          quiet()
+          return
+        }
+        const {dialog}=opened
         const form=dialog.locator("form")
         const controls=[]
         let ready=true
@@ -556,12 +676,26 @@ export async function verifyRequiredForms({page,origin,requirements,owner}) {
             n===document.activeElement && !n.validity.valid),"Missing invalid focus at "+first.field)
           if (target || fields.length===1) checked.push(first.field)
         }
+        if (opened.back) {
+          const {parent,button,sample,value}=opened.back
+          await page.keyboard.press("Escape")
+          await dialog.waitFor({state:"hidden"})
+          await owner.settled(id)
+          guard()
+          ensure(await parent.isVisible(),"Parent form lost at "+path)
+          await privateControl(opener,()=>button.and(page.locator(":focus")).waitFor())
+          ensure(!value || await privateControl(opener,()=>sample.inputValue())===value,"Parent draft lost at "+path)
+          evidence.returned=true
+          evidence.draftChecked=!!value
+        }
         // End the document under the same write guard, including unload handlers.
         await page.goto("about:blank")
         quiet()
       })
+      if (pending) break
     }
-    results.push({path,fields,checked,passed:true,simulation:owner.simulation===true})
+    results.push(pending ? {...evidence,...pending} :
+      {...evidence,checked,passed:true,simulation:owner.simulation===true})
   }
   return results
 }

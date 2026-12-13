@@ -126,6 +126,52 @@ session fields on the returned records when configured.
 - The driver never visits external links automatically. A visible control
   alone does not establish an expected business result.
 
+## JSX form components
+
+Define the editable fields once in the application library. Use the existing
+kit `Form` and name the owner's rules on field slots. A component can wrap
+a slot and forward its arguments. The [checked example](../fixtures/fields.spec)
+also includes two independent forms in one package.
+
+```spec
+component BookFields() {
+    <Form id="book" label="Book">
+      <Host role="field" name="Title" id="title" label="Title" />
+      <Host role="field" name="Topics" id="topics" label="Topics" variant="tags" />
+    </Form>
+}
+```
+
+In the same application, use the declaration for both commands. The
+[form package](../spec/entaxis-ui-forms.spec) expands the reachable JSX
+using Core declarations. Each field inherits its rule and control name.
+
+```spec
+let book = jsx_fields("library", "BookFields", {
+    Title: {required: true, max: 80, message: "Enter a book title."},
+    Topics: {limit: 5, max: 24, message: "Use up to five topics."},
+});
+let policies = {
+    "library.add": book,
+    "library.edit": merge(book, {partial: true}),
+};
+let result = compose_forms(units, policies, stores);
+```
+
+Pass the existing [record declarations](#confirming-saved-records) as
+`stores`. Require `result.code == ""` before publishing. Use `result.units`
+for rendering, library references and scenario derivation. Retain samples
+in the model. Only `public_inputs(policies)` goes to the application.
+The Components view shows the order, command uses and local rule previews.
+
+An application authoring a new surface can use `form_controls(path, book)`
+directly. Composition over an imported surface requires the same field names,
+types and paths. It preserves exact hidden record and parent bindings from
+the owner. Missing, shared or conditional lists, unknown parameter bindings,
+unreachable uses and ambiguous command spreads prevent publication. This
+profile supports single-line text and lists of labels. Other input types,
+grouped forms and save-on-change behavior retain their existing contracts.
+
 ## Required fields
 
 The service owns the command contract. An importer can project mandatory
@@ -174,8 +220,17 @@ The driver leaves the test tab blank after the last submission.
 **Required fields** in Scenarios separates blank submissions from individual
 omissions. Each omission starts fresh and supplies values for its siblings.
 The driver checks control reachability, missing values, focus and attempted
-writes. A missing sibling value leaves the individual test pending. A loaded
-record, indirect opener, nested group or conditional field needs more context.
+writes. A missing sibling value leaves the individual test pending.
+
+The planner follows declared opening actions through collections, tabs and
+nested dialogs. It selects a unique shortest path, preferring fewer row or
+visibility prerequisites. Cycles, ambiguous choices and actions that also
+dispatch commands cannot provide a path. The browser uses one eligible
+fixture row throughout an omission test, waits for reads and checks focus
+and draft preservation when a child closes. Row keys stay out of receipts.
+Absent rows, unmet guards, seeded edits and unsupported groups remain visible
+as gaps. A missing unconditional control fails the review.
+
 The counts describe the marked controls. Keep the importer's unresolved
 members and unknown commands separate. A refusal earns no saved-change or
 owner coverage. See the [synthetic browser checks](../runner/interaction-test.mjs).

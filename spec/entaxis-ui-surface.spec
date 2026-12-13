@@ -81,10 +81,28 @@ struct InputRule {
     samples: FieldExamples?,
 }
 
+/// A control in reading order. Its key is the owner's field name and the form-local identity.
+struct FormControl {
+    key: String,
+    label: String,
+    kind: String,
+    control: String,
+}
+
+/// Source and public controls of an authored form. Keep owner rules and samples separate.
+struct FormLayout {
+    owner: String,
+    name: String,
+    label: String,
+    fields: List<FormControl>,
+    code: String,
+}
+
 /// Controls that share the same record-update contract.
 struct InputPolicy {
     partial: Bool,
     fields: Map<String, InputRule>,
+    layout: FormLayout?,
 }
 
 /// A reference to a control or component. The component namespace is local to the surface.
@@ -965,6 +983,21 @@ fn public_inputs(policies: Map<String, InputPolicy>) -> Any {
     )
 }
 
+/// A labels control supplies its parsed items. Preserve their order until the owner normalizes
+/// them.
+fn valid_labels(rule: InputRule, labels: List<String>) -> Bool {
+    default(rule.limit, 0) > 0 && len(labels) <= rule.limit
+        && (!default(rule.required, false) || len(labels) > 0)
+        && all(labels, |item| trim(item) != "" && len(item) <= rule.max)
+}
+
+examples valid_labels {
+    case({limit: 2, max: 2, message: "Invalid"}, ["hi", "🌿"]) => true;
+    case({limit: 2, max: 2, message: "Invalid"}, ["hey"]) => false;
+    case({limit: 2, max: 2, message: "Invalid"}, ["a", "b", "c"]) => false;
+    case({limit: 2, max: 2, message: "Invalid", required: true}, []) => false;
+}
+
 /// Canonical input for single-line fields. Null refuses the draft. Empty means clear.
 fn normalized_input(rule: InputRule, raw: String) -> String? {
     let value = trim(raw);
@@ -1047,7 +1080,14 @@ fn surface_library(units: List<Surface>, profile: Profile,
                                     command: command,
                                     field: "",
                                 };
-                                [ref] + map(
+                                let layout = default(policies[command].layout, null);
+                                let composed = if t.symbol == "Form" && layout != null
+                                    && layout.code == "" {
+                                    [merge(ref, {scope: layout.owner, name: layout.name})]
+                                } else {
+                                    []
+                                };
+                                [ref] + composed + map(
                                     filter(bindings, |f| default(f.value.component, "") != ""),
                                     |f| merge(
                                         ref,
@@ -1062,5 +1102,9 @@ fn surface_library(units: List<Surface>, profile: Profile,
             {scope: scope, names: names, refs: [root] + refs}
         },
     );
-    {controls: profile.controls, pages: pages, inputs: public_inputs(policies)}
+    let layouts = map(
+        filter(values(policies), |p| has(p, "layout") && p.layout.code == ""),
+        |p| p.layout,
+    );
+    {controls: profile.controls, pages: pages, inputs: public_inputs(policies), layouts: layouts}
 }
