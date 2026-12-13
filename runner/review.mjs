@@ -303,6 +303,27 @@ async function reviewEvolution(page, cwd) {
   const pages = await page.locator("#live-page option").allTextContents();
   assert.equal(pages.length,7);
   assert(await page.locator("#ui-objective").isHidden());
+  // Page zoom scales both CSS and devicePixelRatio. Force the first scan to
+  // fail independently so retry also gets exercised if rounding changes.
+  await page.addInitScript(()=>{
+    if (window!==top) return;
+    Object.defineProperty(window,"devicePixelRatio",{value:0.9});
+    document.addEventListener("DOMContentLoaded",()=>{
+      document.body.style.zoom="0.9";
+      const fault=document.createElement("style");
+      fault.id="force-mismatch";
+      fault.textContent='[inert] iframe[width="768"] {width:767px!important}';
+      document.head.append(fault);
+    });
+  });
+  await page.reload();
+  const failed=page.locator("#ui-tuning[data-state=failed]");
+  await failed.waitFor();
+  assert.match(await page.innerText("#ui-search-status"),/767 × 1024 instead of 768 × 1024/);
+  await page.click("#ui-evolve");
+  await failed.waitFor();
+  assert(await page.isEnabled("#ui-evolve"));
+  await page.evaluate(()=>document.getElementById("force-mismatch").remove());
   await page.locator("#ui-evolve").click();
   await page.locator("#ui-tuning:is([data-state=proposed],[data-state=failed],[data-state=unchanged])")
     .waitFor({timeout:100000});
@@ -311,7 +332,14 @@ async function reviewEvolution(page, cwd) {
   assert.match(status,/21 views each/);
   const stats=await page.locator("#ui-count").innerText();
   assert.match(stats,/\d+ measured .* [1-9]\d* improved/);
+  await page.selectOption("#ui-width","768");
   const home = await screenshots(page);
+  assert(home.every(([,w])=>w===768));
+  assert(await page.evaluate(()=>[...document.querySelectorAll("[inert] iframe")].every(frame=>{
+    sizeProjection(frame,768,1024);
+    return frame.contentWindow.matchMedia("(width:768px)").matches;
+  })));
+  console.log("Fractional zoom, failed measurement retry and 768px captures passed");
   await page.locator("#ui-improved").check();
   const top=page.locator("#ui-list details").first();
   const id=await top.getAttribute("data-id"), name=await top.getAttribute("data-page");

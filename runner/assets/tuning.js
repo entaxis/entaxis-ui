@@ -78,7 +78,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     toggle.textContent="Preview change";
   }
 
-  let audit;
+  let audit, scanError;
   const route=()=>document.getElementById("live-page").value;
   const failures=x=>x.overflow+x.clipped+x.small+x.missing+x.growth+x.outside;
   let capture;
@@ -110,6 +110,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     get("ranked").hidden=false;
     get("ranked").open=true;
     status("searching","Checking the project and every published page…");
+    if (scanError) scan(source);
     const start=performance.now(), job=worker=entaxisWorker(evolutionWorker);
     const simulate=payload=>new Promise((resolve,reject)=>{
       job.onerror=e=>reject(Error(e.message));
@@ -124,7 +125,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         status("failed","Search timed out.");
       },90000);
       const [a,{choices}]=await Promise.all([audit,simulate({...entaxisProject,owner:document.getElementById("system").textContent})]);
-      if(!a || worker!==job) return;
+      if(worker!==job) return;
+      if(!a) throw scanError || Error("Page measurements unavailable. Retry the search.");
       componentReport(a);
       if (!a.tunable.length) return status("unchanged","No adjustable vertical spacing on visible components.");
       const groups=a.tunable.map(()=>({samples:[]}));
@@ -179,13 +181,22 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
   };
 
   function scan(data) {
+    scanError=null;
+    get("summary").textContent="Measuring published pages…";
     audit?.then(previous=>previous?.close());
     const now=auditApp(data.pages).then(a=>{
       if (audit!==now) {a.close();return null;}
       a.display();
       componentReport(a);
       return a;
-    }).catch(error=>{ if(audit===now) status("failed",error.message);return null; });
+    }).catch(error=>{
+      if(audit===now) {
+        scanError=error;
+        get("summary").textContent="";
+        status("failed",error.message);
+      }
+      return null;
+    });
     audit=now;
   }
   get("objective").onclick=()=>{

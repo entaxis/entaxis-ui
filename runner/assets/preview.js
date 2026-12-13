@@ -107,3 +107,15 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
   mount.replaceChildren(frame);
   return loaded;
 };
+
+// Fractional page zoom can turn a 768px iframe into a 767px viewport and
+// change the media queries being tested. Snap hidden frames to device pixels.
+globalThis.sizeProjection=function sizeProjection(frame,w,h) {
+  frame.style.zoom=String(1/window.devicePixelRatio);
+  frame.width=String(w);
+  frame.height=String(h);
+  const root=frame.contentDocument.documentElement;
+  if (root.clientWidth!==w || root.clientHeight!==h)
+    throw Error(frame.title+" measured "+root.clientWidth+" × "+root.clientHeight+
+      " instead of "+w+" × "+h+". Reset browser zoom and retry.");
+};

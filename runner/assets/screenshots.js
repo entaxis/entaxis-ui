@@ -13,10 +13,8 @@ globalThis.captureProjection = async function captureProjection(pages,name) {
     await doc.fonts.ready;
     const html=new XMLSerializer().serializeToString(doc.documentElement);
     for (const [width,viewport] of [[390,844],[768,1024],[1280,800]]) {
-      frame.height=String(viewport);
-      frame.width=String(width);
+      sizeProjection(frame,width,viewport);
       await new Promise(requestAnimationFrame);
-      if (doc.documentElement.clientWidth!==width) throw Error("Viewport width changed during capture.");
       const height=Math.ceil(doc.body.getBoundingClientRect().height);
       if (!height) throw Error("Cannot capture an empty page.");
       const targets=new Map([["",{x:0,y:0,width,height}]]);

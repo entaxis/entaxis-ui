@@ -107,8 +107,7 @@ globalThis.auditApp=async function auditApp(pages) {
         style.textContent=css;
         for(const [w,h] of [[390,844],[768,1024],[1280,800]]){
           const start=performance.now();
-          frame.width=String(w); frame.height=String(h);
-          if(doc.documentElement.clientWidth!==w) throw Error("Could not measure "+name+" at "+w);
+          sizeProjection(frame,w,h);
           const layout=performance.now()-start;
           results.push({name,w,h,load,layout,...readLayout(doc,id=>components.get(key(name,id)).fields)});
         }
