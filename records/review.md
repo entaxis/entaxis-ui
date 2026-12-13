@@ -51,12 +51,24 @@ or changed identity clears the form and answers. The optional `logout_link` broa
 a sign-out across same-origin tabs of the app. A successful identity read and a command
 are separate requests. The server authorizes each command using its current credentials.
 
-The HTTP suite passed 23 examples and 20 intercepted Chromium cases. Reproduce with
+`session_precondition` names an optional closed record in every submitted command body.
+The transport fills it from the verified identity fields. The service must compare it to
+the authenticated caller before writing and return 412 on a mismatch. A 412 clears the
+session without retrying. Without `session_readback`, this opt-in also checks identity
+after the last screen query. It cannot detect a change that reverts between two checks.
+
+`session_readback` names a required identity record on every successful data query
+except the session query itself. The service derives it from the caller used for the read.
+The client checks and removes that record before display, without an extra identity query.
+A missing or mismatched record clears the session even if the cookie has switched back.
+
+The HTTP suite passed 25 examples and 25 intercepted Chromium cases. Reproduce with
 `UI_BROWSER=1 task portable`. The [browser fixture](../fixtures/http/entaxis-ui-http-fixtures/browser.spec)
 checks single submission, response loss, refusals, session expiry, invalid JSON, a failed
 read after an accepted write, unexpected header input, path traversal, refresh, draft
-retention, identity changes, simulated history restoration and two-tab logout. Unavailable
-query names appear in `data-unavailable` on the app root. The browser and transport templates
+retention, cookie swaps during a read or a write, a supplied precondition, missing readback,
+simulated history restoration and two-tab logout. Unavailable query names appear in
+`data-unavailable` on the app root. The browser and transport templates
 stay as readable raw parts. Authorization, storage and replay require separate service evidence.
 
 ### SwiftUI evidence

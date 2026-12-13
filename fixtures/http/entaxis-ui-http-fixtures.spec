@@ -14,6 +14,12 @@ struct Viewer {
     member: String,
 }
 
+/// Every list is bound to the identity that received it.
+struct Selection {
+    books: List<Book>,
+    expected: Viewer,
+}
+
 /// No step is inferred from a label or a service route.
 fn http_fixture_problems(opening: String) -> List<String> {
     http_app_problems("entaxis-ui-http-fixtures/Desk", opening)
@@ -22,6 +28,22 @@ fn http_fixture_problems(opening: String) -> List<String> {
 examples http_fixture_problems {
     case("connect") => [];
     case("missing") => ["missing needs one top-level HTTP binding"];
+}
+
+/// Required response fields and optional request fields have different wire contracts.
+fn http_fixture_record() -> List<Bool> {
+    let name = "entaxis-ui-http-fixtures/Viewer";
+    let shape = {member: "string", branch: "string"};
+    [
+        http_session_record(name, false) == shape,
+        http_session_record(name + "?", false) == {},
+        http_session_record(name, true) == {},
+        http_session_record(name + "?", true) == shape,
+    ]
+}
+
+examples http_fixture_record {
+    case() => [true, true, true, true];
 }
 
 /// The generated file uses only the declared session opener and the screen's operations.
@@ -37,6 +59,8 @@ fn http_fixture_script() -> List<Bool> {
             input: {branch: "central"},
             identity: ["branch", "member"],
             logout: "exit",
+            precondition: "expected",
+            readback: "expected",
         },
         all(calls, |c| http_use_problems(c, bindings) == []),
         contains(script, "/books/{section}"),
@@ -72,19 +96,20 @@ system Shelf {
 
     /// Titles on a shelf.
     #[http({method: "GET", path: "/books/{section}", header: {principal: "Authorization"}})]
-    query count(section: String, principal: String) -> List<Book> {
+    query count(section: String, principal: String) -> Selection {
         require principal != "" else anonymous;
-        [{title: "Blue"}]
+        {books: [{title: "Blue"}], expected: {branch: "central", member: "reader"}}
     }
 
     /// Update one book.
     #[http({
         method: "POST",
         path: "/books/{section}",
-        body: ["title", "subtitle"],
+        body: ["title", "subtitle", "expected"],
         header: {principal: "Authorization"},
     })]
-    operation add(principal: String, section: String, title: String, subtitle: String?) {
+    operation add(principal: String, section: String, title: String, subtitle: String?,
+        expected: Viewer?) {
         require principal != "" else anonymous;
         update {}
     }
@@ -106,6 +131,8 @@ system Desk {
         refresh_link: String = "refresh";
         session_read: String = "viewer";
         session_identity: List<String> = ["branch", "member"];
+        session_precondition: String = "expected";
+        session_readback: String = "expected";
         logout_link: String = "exit";
         screens: List<Any> = [
             {
@@ -114,7 +141,7 @@ system Desk {
                     {
                         id: "count",
                         component: "data-table",
-                        binds: {query: "count", input: {section: "abc"}},
+                        binds: {query: "count", input: {section: "abc"}, read: "books"},
                     },
                     {
                         id: "add",

@@ -85,8 +85,16 @@ fn http_app_binding() -> String {
           };
           if (method === 'POST') {
             options.headers = {'content-type': 'application/json'};
-            options.body = JSON.stringify(Object.fromEntries(route.body
-              .filter(k => Object.hasOwn(input, k)).map(k => [k, input[k]])));
+            const body = Object.fromEntries(route.body
+              .filter(k => Object.hasOwn(input, k)).map(k => [k, input[k]]));
+            if (check.precondition && name !== policy.opening) {
+              if (!identity || !route.body.includes(check.precondition) ||
+                  Object.hasOwn(input, check.precondition)) return failure(name, 'invalid request inputs');
+              // Compare the identity used to display the form. Only the server authenticates.
+              const values = JSON.parse(identity);
+              body[check.precondition] = Object.fromEntries(check.identity.map((k, i) => [k, values[i]]));
+            }
+            options.body = JSON.stringify(body);
           }
           let response;
           try {
@@ -94,7 +102,7 @@ fn http_app_binding() -> String {
           } catch {
             return failure(name, method === 'POST' ? 'outcome unknown, refresh before retrying' : 'query unavailable');
           }
-          if (response.status === 401) {
+          if (response.status === 401 || (check.precondition && response.status === 412)) {
             leave();
             return failure(name, 'signed out');
           }
@@ -109,6 +117,16 @@ fn http_app_binding() -> String {
             const reason = value && value.reason;
             const code = typeof reason === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(reason);
             return failure(name, code ? reason : 'HTTP ' + response.status);
+          }
+          // Compare the identity used to authorize this answer, before any renderer sees it.
+          if (method === 'GET' && check.readback && name !== check.read) {
+            const proof = value?.[check.readback];
+            if (!identity || !proof || Object.keys(proof).length !== check.identity.length ||
+                JSON.stringify(check.identity.map(k => proof[k])) !== identity) {
+              leave();
+              return failure(name, 'signed out');
+            }
+            delete value[check.readback];
           }
           return {do: name, accepted: true, answer: value};
         }
@@ -241,6 +259,7 @@ fn http_app_binding() -> String {
               if (gone) return empty;
               answers.push(unique.get(key));
             }
+            if (check.precondition && !check.readback && unique.size && !await verify()) return empty;
             const denied = answers.filter(a => !a.accepted);
             const steps = S.records.slice();
             if (denied.length) {

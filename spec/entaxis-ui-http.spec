@@ -35,21 +35,77 @@ struct HttpSession {
     input: Map<String, String>,
     identity: List<String>,
     logout: String,
+    precondition: String?,
+    readback: String?,
 }
 
 /// With no opt-in, the ordinary credentialed transport needs no identity query.
 fn http_session_problems(session: HttpSession, fixed_read: Bool,
     strings: List<String>) -> List<String> {
-    if session.read == "" && len(session.identity) == 0 && session.logout == "" {
+    let pre = default(session.precondition, "");
+    let reply = default(session.readback, "");
+    if session.read == "" && len(session.identity) == 0 && session.logout == "" && pre == ""
+        && reply == "" {
         []
     } else if !http_id(session.read) || !fixed_read {
         ["session_read needs a screen query with identical literal inputs"]
     } else if len(session.identity) == 0 || len(set(session.identity)) != len(session.identity)
         || !all(session.identity, |k| http_id(k) && contains(strings, k)) {
         ["session_identity needs distinct required string fields of the session answer"]
+    } else if pre != "" && !http_id(pre) {
+        ["session_precondition needs a field name"]
+    } else if reply != "" && !http_id(reply) {
+        ["session_readback needs a field name"]
     } else {
         []
     }
+}
+
+/// Identity evidence in both requests and replies has just the configured string fields.
+fn http_identity_fields(session: HttpSession, record: Map<String, String>) -> Bool {
+    len(keys(record)) == len(session.identity) && all(
+        session.identity,
+        |f| default(record[f], "") == "string",
+    )
+}
+
+/// The service compares the asserted identity with its own authenticated subject at write time.
+/// Only an optional closed record contributes fields. The screen cannot choose this value.
+fn http_precondition_ok(session: HttpSession, call: HttpUse, body: List<String>,
+    record: Map<String, String>) -> Bool {
+    let key = default(session.precondition, "");
+    key == ""
+        || !contains(call.fields, key)
+            && (call.query || call.opening
+                || contains(body, key) && http_identity_fields(session, record))
+}
+
+/// A precondition requires every identity field and no additional fields.
+fn http_precondition_check() -> List<Bool> {
+    let session = {
+        read: "viewer",
+        input: {},
+        identity: ["member"],
+        logout: "",
+        precondition: "expected",
+    };
+    let call = {name: "save", query: false, fields: ["note"], opening: false};
+    let body = ["expected", "note"];
+    let record = {member: "string"};
+    [
+        http_precondition_ok(session, call, body, record),
+        http_precondition_ok(session, put(call, "opening", true), [], {}),
+        http_precondition_ok(put(session, "precondition", ""), call, [], {}),
+        !http_precondition_ok(session, put(call, "fields", ["expected"]), body, record),
+        !http_precondition_ok(session, call, [], record),
+        !http_precondition_ok(session, call, body, {}),
+        !http_precondition_ok(session, call, body, {member: "string?"}),
+        !http_precondition_ok(session, call, body, {member: "string", other: "string"}),
+    ]
+}
+
+examples http_precondition_check {
+    case() => [true, true, true, true, true, true, true, true];
 }
 
 /// Absent, valid and incomplete identity policies.

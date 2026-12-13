@@ -62,6 +62,18 @@ fn http_app_session(app: String) -> entaxis-ui-http::HttpSession {
         input: if name == "" { {} } else { default(query.binds.input, {}) },
         identity: default(bapp_param(d, "session_identity"), []),
         logout: default(bapp_param(d, "logout_link"), ""),
+        precondition: default(bapp_param(d, "session_precondition"), ""),
+        readback: default(bapp_param(d, "session_readback"), ""),
+    }
+}
+
+/// The request field is optional. Every successful query must include its required proof.
+fn http_session_record(t: String, optional: Bool) -> Map<String, String> {
+    if t == "" || endswith(t, "?") != optional {
+        {}
+    } else {
+        let r = decl(if optional { slice(t, 0, len(t) - 1) } else { t });
+        if default(r.open, false) { {} } else { default(r.record, {}) }
     }
 }
 
@@ -79,14 +91,53 @@ fn http_app_session_problems(app: String) -> List<String> {
             |k| type_of(session.input[k]) == "string"
                 && bapp_input(placed, session.input[k], "string").from == "literal",
         );
-    let query = find(default(decl(placed).operations, []), |o| o.name == session.read);
+    let ops = default(decl(placed).operations, []);
+    let query = find(ops, |o| o.name == session.read);
     let record = if query == null {
         {}
     } else {
         default(decl(default(query.returns_type, "")).record, {})
     };
     let strings = filter(keys(record), |k| record[k] == "string");
+    let calls = http_app_uses(app, "");
     http_session_problems(session, fixed, strings)
+        + (if session.precondition == "" {
+            []
+        } else {
+            map(
+                filter(
+                    calls,
+                    |c| {
+                        let op = find(ops, |o| o.name == c.name);
+                        let t = default(op.input[session.precondition], "");
+                        !http_precondition_ok(
+                            session,
+                            c,
+                            default(op.http.body, []),
+                            http_session_record(t, true),
+                        )
+                    },
+                ),
+                |c| c.name
+                    + " needs a transport-only session_precondition matching session_identity",
+            )
+        })
+        + (if session.readback == "" {
+            []
+        } else {
+            map(
+                filter(
+                    filter(calls, |c| c.query && c.name != session.read),
+                    |c| {
+                        let op = find(ops, |o| o.name == c.name);
+                        let reply = decl(default(op.returns_type, ""));
+                        let field = default(reply.record[session.readback], "");
+                        !http_identity_fields(session, http_session_record(field, false))
+                    },
+                ),
+                |c| c.name + " needs a required session_readback matching session_identity",
+            )
+        })
         + (if session.logout != ""
             && (session.logout == default(bapp_param(d, "refresh_link"), "")
                 || !any(fields, |e| e.id == session.logout && has(e, "link"))) {
