@@ -6,7 +6,7 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {fileURLToPath} from "node:url"
 import {Worker} from "node:worker_threads"
-import {checkEditor,publishReview,scoreProject} from "./plan.mjs"
+import {checkCollection,checkEditor,publishReview,scoreProject} from "./plan.mjs"
 import "../website/assets/interpreter.js"
 import "./assets/replay.js"
 
@@ -86,7 +86,11 @@ metaspec progress {
     };
 }`)
     const budget=scoreProject(source,home)
-    publishReview({project,source:project,budget,edits:{models:[evidence],planned:0,passed:0,total:0,remaining:0}})
+    const shared=checkCollection({output:join(output,"shared"),home})
+    const collections=["books","authors"].map(path=>({path,removal:path+"/discard",simulation:true,
+      passed:true,model:shared.evidence.path,witness:shared.witness,created:201,deleted:204,kept:true,restored:true}))
+    publishReview({project,source:project,budget,edits:{models:[evidence,shared.evidence],collections,
+      collectionPlanned:2,planned:0,passed:0,total:0,remaining:0}})
     const review=JSON.parse(readFileSync(join(project,"build/ui-review.json")))
     assert.deepEqual(review.metrics,[{name:"authored",value:4}])
     const total=review.scores.find(s=>s.metaspec==="units/progress").measures.find(m=>m.measure==="total")

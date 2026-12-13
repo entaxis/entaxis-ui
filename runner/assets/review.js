@@ -111,7 +111,17 @@ globalThis.setupReview = function setupReview(metrics) {
       const match=set.filter(r=>[r.name,r.value,r.info].join(" ").toLowerCase().includes(term));
       count=match.length;
       rows=match.slice(0,limit);
-      selected=match.filter(r=>r.job && r.job.mode!=="matrix" || r.route?.digest);
+      // Multiple browser receipts may use the same path through a shared Core model.
+      // Keep each receipt in the list and send each selected model path to the worker once.
+      const seen=new Set();
+      selected=match.filter(({route,job})=>{
+        if(route?.digest)return true;
+        if(!job || job.mode==="matrix")return false;
+        const key=JSON.stringify([job.model.path,job.mode,job.index]);
+        if(seen.has(key))return false;
+        seen.add(key);
+        return true;
+      });
     } else {
       for (const s of set.sites) {
         if (![s.path,s.command,...s.fields].join(" ").toLowerCase().includes(term)) continue;
@@ -125,7 +135,7 @@ globalThis.setupReview = function setupReview(metrics) {
     batch.hidden=!current || !selected.length;
     matrix.hidden=!current || !eligible().length;
     batch.disabled=matrix.disabled=busy;
-    batch.textContent=(term?"Run matching":"Run all")+" · "+selected.length;
+    batch.textContent=(kind.value==="Collection journeys"?"Run model paths":term?"Run matching":"Run all")+" · "+selected.length;
     matrix.textContent="Check every command · "+eligible().reduce((n,m)=>n+m.states*m.bounds.commands,0);
     batch.onclick=()=>{
       if(selected[0]?.route) return metrics.check(selected.map(r=>r.route));

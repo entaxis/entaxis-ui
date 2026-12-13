@@ -273,10 +273,16 @@ async function reviewReload(page, cwd) {
   await page.locator("#open-derived").click();
   await page.locator("#run-derived").click();
   await page.locator("#stop-derived").waitFor({state:"hidden"});
-  assert.match(await page.locator("#replay-status").innerText(),/33 passed · 0 failed/);
+  assert.match(await page.locator("#replay-status").innerText(),/66 passed · 0 failed/);
+  await page.selectOption("#review-kind","Collection journeys");
+  assert.equal(await page.locator("#review-list details").count(),2);
+  assert.equal(await page.locator("#run-derived").innerText(),"Run model paths · 1");
+  await page.locator("#run-derived").click();
+  await page.locator("#stop-derived").waitFor({state:"hidden"});
+  assert.match(await page.locator("#replay-status").innerText(),/1 passed · 0 failed/);
   await page.locator("#run-matrix").click();
   await page.locator("#stop-derived").waitFor({state:"hidden"});
-  assert.match(await page.locator("#replay-status").innerText(),/567 passed · 0 failed · 443 refused/);
+  assert.match(await page.locator("#replay-status").innerText(),/684 passed · 0 failed · 552 refused/);
   await page.locator("#review-list button").first().click();
   await page.locator("#stop-derived").waitFor({state:"hidden"});
   assert.match(await page.locator("#replay-detail").innerText(),/Refused/);
