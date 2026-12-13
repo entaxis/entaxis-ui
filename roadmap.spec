@@ -340,6 +340,8 @@ system UiPlan {
                     "ui-action-checks/Inventory#structured-actions",
                     "ui-action-checks/Inventory#mixed-actions",
                     "ui-action-checks/Inventory#repeated-command",
+                    "ui-action-checks/Inventory#anonymous-siblings",
+                    "ui-action-checks/Inventory#action-spreads",
                     "ui-action-checks/Inventory#unknown-actions",
                     "ui-action-checks/Inventory#inherit-path",
                 ],

@@ -59,6 +59,21 @@ system Inventory {
     let remove = {name: "remove", does: "library.Remove", "data-ui-path": let.path};
     let provision = {"data-ui-path": let.upload, upload: {does: "library.Provision"}};
     let second = "pages/books/list/row_actions/second";
+    let shared = ui_const(
+        [{name: "a", does: "library.Remove"}, {name: "b", does: "library.Remove"}],
+    );
+    let repeated = filter(
+        discover([action_page(let.shared, ui_const([]))]),
+        |s| s.command == "library.Remove",
+    );
+    let spread = ui_apply("record", "", [""], [ui_const(let.remove)]);
+    let wrapped = ui_apply("record", "", [""], [ui_const(let.provision)]);
+    let merged = ui_apply(
+        "record",
+        "",
+        ["", "does"],
+        [ui_const(put(let.remove, "does", "library.Decoy")), ui_const("library.Remove")],
+    );
     let row = ui_record({does: ui_const("library.Remove"), "data-ui-path": ui_const(let.path)});
     let structured = ui_record({does: ui_const("library.Provision")});
     let action = ui_record({"data-ui-path": ui_const(let.upload), upload: let.structured});
@@ -128,6 +143,35 @@ system Inventory {
                 "path",
             )
                 == [let.path, let.second];
+        }
+    }
+
+    scenario anonymous-siblings {
+        expect {
+            len(let.repeated) == 2;
+            len(set(pluck(let.repeated, "path"))) == 2;
+            all(let.repeated, |s| s.unresolved);
+        }
+    }
+
+    scenario action-spreads {
+        expect {
+            action_paths(
+                action_page(
+                    ui_apply("list", "", [], [let.spread]),
+                    ui_apply("list", "", [], [let.wrapped]),
+                ),
+            )
+                == let.expected;
+            action_paths(action_page(ui_apply("list", "", [], [let.merged]), let.static_actions))
+                == let.expected;
+            action_paths(
+                action_page(
+                    ui_apply("list", "", [], [ui_apply("record", "", [""], [let.row])]),
+                    let.static_actions,
+                ),
+            )
+                == let.expected;
         }
     }
 

@@ -123,8 +123,8 @@ struct Opening {
     tab: String,
 }
 
-/// A literal may represent a whole list or a single action in a structural list.
-struct ActionLiteral {
+/// A control can supply an action, a literal list, or separate operands in a structural list.
+struct ActionOperand {
     term: Int,
     multiple: Bool,
 }
@@ -276,9 +276,8 @@ fn fixed_autosave(v: Any) -> Bool {
         ))
 }
 
-/// Follow only action arguments on controls. A structural record with its own does key already has
-/// a site. Its upload, however, can still be a literal.
-fn action_literals(c: entaxis-ui-surface::Component) -> List<ActionLiteral> {
+/// Read the result of each action operand once. Record spreads may replace earlier fields.
+fn action_operands(c: entaxis-ui-surface::Component) -> List<ActionOperand> {
     let roots = flatten(
         map(
             filter(c.terms, |t| t.op == "control"),
@@ -304,40 +303,59 @@ fn action_literals(c: entaxis-ui-surface::Component) -> List<ActionLiteral> {
             },
         ),
     );
-    let uploads = flatten(
-        map(
-            members,
-            |r| {
-                let t = c.terms[r.term];
-                let k = index_of(t.keys, "upload");
-                if !r.multiple && t.op == "record" && k >= 0 {
-                    [{term: t.args[k], multiple: false}]
+    filter(
+        members,
+        |r| c.terms[r.term].op == "literal" || !r.multiple && c.terms[r.term].op == "record",
+    )
+}
+
+/// Structural arguments inside an action contribute to its final value. Counting them separately
+/// would include intermediate commands that were overwritten by a spread.
+fn action_terms(c: entaxis-ui-surface::Component, roots: List<ActionOperand>) -> List<Int> {
+    let records = filter(pluck(roots, "term"), |i| c.terms[i].op == "record");
+    if len(records) == 0 {
+        []
+    } else {
+        fold(
+            reverse(range(len(c.terms))),
+            records,
+            |seen, i| {
+                let t = c.terms[i];
+                if contains(["record", "list"], t.op) && contains(seen, i) {
+                    seen + t.args
                 } else {
-                    []
+                    seen
                 }
             },
-        ),
-    );
-    filter(members + uploads, |r| c.terms[r.term].op == "literal")
+        )
+    }
 }
 
 /// Include forms without submit bindings. Preserve one site per declaration even when the same
-/// command occurs more than once. Ignore metadata, read arguments and dynamic references.
+/// command occurs more than once. Unaddressed siblings that share an owner have distinct diagnostic
+/// paths under @actions and remain unresolved. Never change an explicit path, including duplicate
+/// declarations that the browser must reject.
 fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> List<Site> {
+    let sources = action_operands(c);
+    let members = action_terms(c, sources);
     let selected = filter(
         range(len(c.terms)),
-        |i| c.terms[i].symbol == "Form" || contains(c.terms[i].keys, "does"),
+        |i| c.terms[i].symbol == "Form"
+            || contains(c.terms[i].keys, "does")
+                && (c.terms[i].op == "control" || !contains(members, i)),
     );
-    let literals = action_literals(c);
-    if len(selected) == 0 && len(literals) == 0 {
+    if len(selected) == 0 && len(sources) == 0 {
         []
     } else {
         let values = structure(c);
         let paths = scopes(c, values);
-        let direct = map(selected, |i| {term: i, item: values[i], path: paths[str(i)]});
+        let direct = map(
+            selected,
+            |i| {term: i, item: values[i], path: paths[str(i)], direct: true, named: true},
+        );
         let actions = flatten(
             map(
-                literals,
+                sources,
                 |source| {
                     let value = values[source.term];
                     let records = if source.multiple {
@@ -351,6 +369,8 @@ fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> Lis
                             term: source.term,
                             item: a,
                             path: default(pick(a, "data-ui-path"), paths[str(source.term)]),
+                            named: pick(a, "data-ui-path") != null,
+                            direct: false,
                         },
                     )
                 },
@@ -360,7 +380,15 @@ fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> Lis
             actions,
             |a| {
                 let upload = pick(a.item, "upload");
-                {term: a.term, item: upload, path: default(pick(upload, "data-ui-path"), a.path)}
+                let t = c.terms[a.term];
+                let k = index_of(t.keys, "upload");
+                {
+                    term: if k < 0 { a.term } else { t.args[k] },
+                    item: upload,
+                    path: default(pick(upload, "data-ui-path"), a.path),
+                    named: a.named || pick(upload, "data-ui-path") != null,
+                    direct: false,
+                }
             },
         );
         let embedded = filter(
@@ -370,21 +398,30 @@ fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> Lis
                 type_of(command) == "string" && trim(command) != ""
             },
         );
+        let sites = sort_by(direct + embedded, |s| s.term);
+        let shared = pluck(filter(group_by(sites, |s| s.path), |g| len(g.rows) > 1), "key");
         map(
-            direct + embedded,
-            |site| {
+            range(len(sites)),
+            |index| {
+                let site = sites[index];
                 let i = site.term;
                 let item = site.item;
+                let ambiguous = !site.named && contains(shared, site.path);
                 {
                     area: area,
                     page: page,
                     component: c.name,
                     term: i,
-                    path: site.path,
+                    path: if ambiguous {
+                        site.path + "/@actions/" + c.name + "/" + str(index)
+                    } else {
+                        site.path
+                    },
                     command: default(pick(item, "does"), ""),
                     form: c.terms[i].symbol == "Form",
                     loads: default(pick(pick(item, "loads"), "view"), ""),
-                    unresolved: has(item, "$unknownSpread") || contains(c.terms[i].keys, "")
+                    unresolved: ambiguous || has(item, "$unknownSpread")
+                        || site.direct && contains(c.terms[i].keys, "")
                         || has(item, "loads")
                             && type_of(pick(pick(item, "loads"), "view")) != "string",
                     autosave: fixed_autosave(item),
@@ -684,6 +721,7 @@ fn collection_pair(unit: entaxis-ui-surface::Surface, form: Site, removal: Site,
         ),
     );
     if len(openers) != 1 || len(pairs) != 1 || !simple_creation(form) || removal.form
+        || removal.unresolved
         || !contains(flatten(pluck(parts, "forms")), form.path) {
         null
     } else {
