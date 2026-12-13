@@ -242,3 +242,37 @@ The rest of the page retains its normal measurements. The inspector labels
 the expanded samples. The driver requires a stable set of controls.
 `build/ui-tree` stores private, content-addressed samples. The dev UI
 verifies the digest before interpreting each tree.
+
+
+## KPI history
+
+Open **Measurements**. The first complete check saves a local baseline
+automatically. Select a page, viewport or component in the tree to change
+the scope. **Metric** chooses the series and **Baseline** chooses the run.
+**Recorded values** lists the time, revision and value behind each point.
+The chart leaves gaps where a comparable measurement is missing.
+
+The [Trend system](../runner/entaxis-ui-history.spec) evaluates the signed
+difference from the selected baseline. Lower and higher are preferences.
+A neutral movement has no improvement verdict. Missing endpoints, a different
+rule set, a change between captured and projected evidence or a different
+site sample set cannot establish an improvement. Component comparisons use
+the same logical route, dimensions, path, parent and element kind. Use
+stable application component keys. A structural ordinal can refer to another
+control after a reorder. A time delta alone cannot distinguish a code change
+from environmental noise.
+
+A saved run covers every page and viewport. A filtered check, a seeded
+walk, a proposed layout or a session-only rule trial does not append a
+point. Reopening the same captured review uses its original measurement.
+Repeat the isolated review to observe a change. The build value belongs to
+the dev process that first inspected that capture. The list shows up to
+30 recent snapshots. Older snapshots remain in the project.
+
+The runner reads matching world scores and revision metadata from Core's
+`/api/history`. The rendering target writes a separate immutable snapshot
+through Core's source store under `.entaxis-run/ui-history/v1/`. It records
+numeric values and structural identifiers, with a compressed component
+tree. This history belongs to the project directory and stays out of
+published files. Preserve that directory across runs or retain the history
+subdirectory when replacing a disposable review. Keep it private.

@@ -5,9 +5,9 @@
     let ready;
     self.onmessage=async({data:{id,wasm,source,system,params}})=>{
       try {
-        ready??=load(wasm).then(()=>({api:instance(),files:{"./entaxis-ui-observations.spec":source}}));
+        ready??=load(wasm).then(()=>({api:instance(),files:source}));
         const core=await ready;
-        const result=evaluate({op:"simulate",system:"entaxis-ui-observations/"+system,
+        const result=evaluate({op:"simulate",system:system==="Trend"?"entaxis-ui-history/Trend":"entaxis-ui-observations/"+system,
           scenario:"run",files:core.files,params},core.api);
         if(!result.ok) throw Error(result.error||result.failures?.[0]||"Invalid measurements or rule");
         delete core.files;
@@ -23,7 +23,7 @@
       if (!worker) {
         worker=entaxisWorker(inspector);
         message.wasm=entaxisProject.module;
-        message.source=entaxisProject.observations;
+        message.source=entaxisProject.inspection;
         worker.onmessage=({data:{id,error,output}})=>{
           const task=pending.get(id);
           pending.delete(id);
@@ -104,6 +104,7 @@
   }
 
   globalThis.setupMetrics=function setupMetrics() {
+    const history=setupHistory(params=>compute("Trend",params));
     const tree=get("page-tree"),detail=get("metric-detail"),status=get("measurement-status");
     const query=get("metric-query"),viewport=get("metric-viewport"),scope=get("metric-scope");
     const progress=get("tree-progress"),trace=get("tree-trace"),stop=get("stop-tree");
@@ -122,6 +123,7 @@
       rows=[];
       active=null;
       files=null;
+      history.reset();
       started=false;
       rules=extra=[];
       current=false;
@@ -143,6 +145,7 @@
         data.remote?[]:names.flatMap(name=>phone.map(([width,height])=>({name,width,height})));
       current=fresh || (!data.remote && names.length>0);
       rules=files.rules||[];
+      history.load(files,review);
       const source=recorded.length?"Browser captures · "+new Date(report.at).toLocaleString():
         rows.length?"Static previews · Scripts disabled":"No measured pages. Run the isolated browser review.";
       status.textContent=(fresh?"":"Source changed · Previous samples excluded · ")+source;
@@ -157,6 +160,7 @@
       if(enabled() && !started)run("check");
     }
     function home() {
+      if(active || !started)history.select();
       active=null;selection++;
       const done=rows.filter(r=>r.check);
       const counts=new Set(rows.map(r=>r.name)).size;
@@ -351,6 +355,7 @@
     async function select(row,k) {
       const id=++selection;
       active=row;key=k;
+      history.select(row,k);
       renderTree();
       detail.replaceChildren(el("p","Inspecting "+row.name+"…"));
       try {
@@ -455,6 +460,9 @@
           progress.textContent=verdict+" · "+trial.name+" · "+n+" samples · "+from+" → "+to+" small targets · "+regressed+" component regressions";
           trace.append(el("code",trial.css));
         }
+        if(mode==="check" && chosen.length===rows.length && !extra.length && !unmatched.size)
+          await history.save(rows,()=>id===revision);
+        if(id!==revision)return;
         listTrace(steps,mode);
         if(!active)home();else renderTree();
       } catch(e) {

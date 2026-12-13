@@ -122,7 +122,7 @@
           data.pages=withStyles(data.pages,data.css);
         } catch (error) { return fail(error.message); }
         issue.hidden = true;
-        publication={...data,sources:files,remote:!!remote};
+        publication={...data,sources:files,remote:!!remote,version:next};
         library(publication);
         const names = Object.keys(data.pages).filter(name=>name.endsWith(".html"));
         const selected = selector.value || "index.html";

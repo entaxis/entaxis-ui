@@ -215,6 +215,10 @@ async function measurements(page, count) {
   await page.locator("#measure-all").click();
   await page.locator("#tree-progress").filter({hasText:/visits|Incomplete/}).waitFor();
   assert.match(await page.locator("#tree-progress").innerText(),new RegExp(count+" distinct samples"));
+  await page.locator("#stop-tree").waitFor({state:"hidden"});
+  await page.locator("#history-plot strong").waitFor();
+  assert.match(await page.locator("#history-plot strong").innerText(),/Baseline/);
+  assert.equal(await page.locator("#history-base option").count(),1);
   await page.locator("#walk-tree").click();
   await page.locator("#stop-tree").waitFor({state:"hidden"});
   const trace=page.locator("#tree-trace button");
@@ -225,10 +229,16 @@ async function measurements(page, count) {
   assert.deepEqual(await trace.allTextContents(),order);
   await trace.first().click();
   await page.locator("#metric-detail .metric-values").first().waitFor();
+  await page.locator("#history-status").filter({hasText:"×"}).waitFor();
+  await page.selectOption("#history-metric","subtree_controls");
+  await page.locator("#history-plot strong").waitFor();
   await page.locator("#metric-detail summary").first().click();
   await page.locator("#metric-detail .rule-form select").first().selectOption("height");
   await page.locator("#metric-detail .rule-form button").click();
   await page.locator("#metric-detail [data-bad=true]").first().waitFor();
+  await page.locator("#measure-all").click();
+  await page.locator("#stop-tree").waitFor({state:"hidden"});
+  assert.equal(await page.locator("#history-base option").count(),1,"Trial limits cannot change history");
   await audit(page,"measurements","#app-metrics");
   await page.locator("#back-metrics").click();
 }
@@ -277,6 +287,13 @@ async function reviewReload(page, cwd) {
   await heading.filter({hasText:"Hello, Rae."}).waitFor();
   await page.locator("#review-result").filter({hasText:"Source changed"}).waitFor({state:"attached"});
   assert.equal(await page.locator("#run-matrix").getAttribute("hidden")!==null,true);
+  await page.click("#open-metrics");
+  await page.locator("#history-plot strong[data-change=unchanged]").waitFor();
+  assert.equal(await page.locator("#history-base option").count(),2);
+  assert.equal(await page.locator("#history-plot circle").count(),2);
+  await page.locator("#history-base").selectOption({index:1});
+  await page.locator("#history-plot strong[data-change=initial]").waitFor();
+  await page.click("#back-metrics");
   await page.locator("#run").click();
   await page.locator("#runner[data-state=done]").waitFor();
   assert.match(await page.locator("#state code").textContent(),/Hello, Rae/);
@@ -495,6 +512,11 @@ try {
   if (failing && starter) await checkFailure(browser);
   if (cli) {
     await reviewDevelopment(browser, inline, reviewInline);
+    await reviewDevelopment(browser, inline, async page=>{
+      await page.locator("#history-plot strong").waitFor();
+      await page.locator("#stop-tree").waitFor({state:"hidden"});
+      assert.equal(await page.locator("#history-base option").count(),1,"Restart duplicated the browser run");
+    });
     await reviewDevelopment(browser, app, reviewReload);
     for (const [source,review] of [["examples/form",reviewSearch],["website",reviewEvolution]]) {
       const copy = await mkdtemp(resolve(app,"../tuning-"));

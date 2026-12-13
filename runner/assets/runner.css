@@ -260,3 +260,16 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
   #metric-controls button {grid-column:1/-1}
   #runner .review-stats button {width:100%;white-space:normal}
 }
+
+
+.metric-column {min-width:0;display:grid;align-content:start;gap:1rem}
+#metric-history {background:var(--card);border:1px solid var(--rule);border-radius:.85rem;padding:clamp(.85rem,2vw,1.35rem)}
+#history-tools {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.8rem;margin-bottom:.75rem}
+#history-tools label {min-width:0}
+#history-tools select {display:block;width:100%;margin-top:.3rem}
+#history-status,#history-plot details p {color:var(--muted);font-size:.92rem;margin:.5rem 0}
+#history-plot strong {display:block;font-size:1.13rem;margin-block:.6rem}
+#history-plot [data-change=improved] {color:var(--accent)}
+#history-plot [data-change=regressed] {color:var(--bad)}
+#history-plot svg {display:block;width:100%;max-height:7rem;stroke:var(--accent);stroke-width:2;fill:var(--card)}
+#runner #history-plot summary {min-height:0;padding:.5rem 0}

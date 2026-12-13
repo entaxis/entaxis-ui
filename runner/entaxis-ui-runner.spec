@@ -213,7 +213,24 @@ component MeasurementTree() {
           </div>
           <nav id="page-tree" aria-label="Site, pages and components" />
         </div>
-        <section id="metric-detail" aria-label="Measurements and limits" />
+        <div class="metric-column">
+          <section id="metric-history" aria-labelledby="history-title">
+            <h2 id="history-title">KPI history</h2>
+            <p id="history-status" role="status" />
+            <div id="history-tools" hidden="true">
+              <label>
+                Metric
+                <select id="history-metric" />
+              </label>
+              <label>
+                Baseline
+                <select id="history-base" />
+              </label>
+            </div>
+            <div id="history-plot" />
+          </section>
+          <section id="metric-detail" aria-label="Measurements and limits" />
+        </div>
       </div>
     </section>
 }
@@ -372,6 +389,7 @@ component Runner(project: Catalog) {
           <script src="evolve.js" defer="true" />
           <script src="components.js" defer="true" />
           <script src="observation.js" defer="true" />
+          <script src="history.js" defer="true" />
           <script src="metrics.js" defer="true" />
           <script src="replay.js" defer="true" />
           <script src="review.js" defer="true" />

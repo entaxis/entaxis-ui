@@ -49,6 +49,7 @@ func TestScenarioRunner(t *testing.T) {
 	systems(t, "-w", "spec/entaxis-ui-surface.spec", "test", "--full")
 	systems(t, "-w", "runner", "-w", "spec/entaxis-ui-surface.spec", "-w", filepath.Join(testRelease(t), "systems/specs"), "--closure", "entaxis-ui-edits", "--closure", "entaxis-ui-spacing", "--closure", "entaxis-ui-journeys", "test", "--under", "runner")
 	systems(t, "-w", "runner/entaxis-ui-observations.spec", "test", "--full")
+	systems(t, "-w", "runner/entaxis-ui-history.spec", "test", "--full")
 	systems(t, "-w", "runner/entaxis-ui-evolve.spec", "test", "--system", "entaxis-ui-evolve/Search")
 	systems(t, "-w", "runner", "-w", "targets/web/entaxis-ui-code-web.spec", "-w", "targets/web/entaxis-ui-surface-web.spec", "-w", filepath.Join(testRelease(t), "systems/specs"), "--closure", "entaxis-ui-runner", "test", "--under", "runner")
 	ui(true, "test", form, "--ui", "--no-open", "--out", out)

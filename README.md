@@ -124,7 +124,12 @@ component to try a threshold on itself or its subtree. **Random walk** follows a
 repeatable sequence of measured page and viewport changes. **Compare layouts**
 checks a larger control size against the same samples. The clean build KPI times
 a fresh publication at dev startup. Lower is better.
-[Define application measurements and rules](records/interactions.md#component-measurements).
+
+**KPI history** records a baseline on the first complete check. Select a page,
+viewport or component to compare it over time. Choose a metric and a baseline
+to see the change. The records stay with the project through a restart.
+[Read the comparison rules](records/interactions.md#kpi-history) or
+[define application measurements and rules](records/interactions.md#component-measurements).
 
 **Evolve UI** measures a locally rendered publication without configuration. For example, run
 `entaxis-ui dev website --ui` from this repository. It checks every published

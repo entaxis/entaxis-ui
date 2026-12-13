@@ -32,6 +32,21 @@ record what existing callers need to keep working.
   there. The application supplies its contracts, authorization, domain rules,
   isolated fixture and independent owner readback.
 
+## Evidence of progress
+
+Use [KPI history](interactions.md#kpi-history) to establish a baseline and
+test a proposed change on matching samples. Report the affected scopes,
+unchanged measures, regressions and missing coverage along with the gains.
+Track correctness and independent owner readback separately from layout
+or timing. A successful response by itself cannot establish a durable
+effect. Require a reviewed inventory of supported and retired operations
+before claiming an existing application can be replaced.
+
+Keep reusable behavior in this library or its targets. Add a consumer
+declaration only for information that cannot be derived from its
+components, contracts and owner policies. Exercise a second consumer
+before requiring an application to supply a new adapter.
+
 ## Next slices
 
 1. **Validate portability.** Feed one public fixture to two targets. Compare
