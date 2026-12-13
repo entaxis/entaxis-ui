@@ -58,7 +58,10 @@ before requiring an application to supply a new adapter.
    disposable host. Extract reusable web runtime behavior into a separate
    repository once its contracts have independent tests. Migrate one read,
    one guarded submit and one fresh readback with rollback. Leave existing
-   callers working until parity is demonstrated.
+   callers working until parity is demonstrated. [Record confirmation](interactions.md#confirming-saved-records)
+   now checks declared create and edit associations. Track list-only owners,
+   write-only values, owner-specific transformations, eventual consistency
+   and restart durability separately. Preserve the draft on ambiguous saves.
 3. **Cover more journeys.** Derive from owner operations and the same component
    policies used to render. [Required fields](interactions.md#required-fields)
    cover blank forms and isolated omissions on direct creation dialogs. Extend

@@ -107,6 +107,274 @@ struct FormRequirements {
     unresolved: List<String>,
 }
 
+/// Apply only transformations the owner declares for submitted fields.
+enum RecordNormalization { trim, labels }
+
+/// A named collection and the record view used by its editor. Empty operation names mean
+/// unavailable. The map key in a record can differ from an operation's identity parameter.
+struct RecordStore {
+    rows: String,
+    detail: String,
+    key: String,
+    parameter: String,
+    parent: String,
+    create: String,
+    edit: String,
+    remove: String,
+    normalize: Map<String, RecordNormalization>?,
+}
+
+/// Creation takes its identity from the answer. An edit must preserve the identity submitted by the
+/// caller. A parent scopes the read independently from the child's key.
+struct RecordCheck {
+    view: String,
+    key: String,
+    parameter: String,
+    lookup: String,
+    parent: String,
+    created: Bool,
+    normalize: Map<String, RecordNormalization>?,
+}
+
+/// Invalid or ambiguous associations never yield a partial plan.
+struct RecordChecks {
+    valid: Bool,
+    bindings: Map<String, RecordCheck>,
+}
+
+/// Use only explicit record associations. A list without a detail view cannot prove a save. The
+/// target may bind the detail's lookup parameter to a different name.
+fn record_checks(stores: List<RecordStore>) -> RecordChecks {
+    let names = filter(flatten(map(stores, |s| [s.create, s.edit, s.remove])), |n| n != "");
+    let bound = filter(stores, |s| s.detail != "");
+    let valid = len(names) == len(set(names)) && all(
+        bound,
+        |s| s.rows != "" && s.rows != s.detail && surface_symbol(s.key)
+            && surface_symbol(s.parameter)
+            && all(
+                keys(default(s.normalize, {})),
+                |k| surface_symbol(k) && !contains([s.key, s.parameter, s.parent], k),
+            )
+            && (s.parent == "" || s.parent != s.parameter && surface_symbol(s.parent)),
+    );
+    let ops = flatten(
+        map(
+            bound,
+            |s| map(
+                filter([s.create, s.edit], |n| n != ""),
+                |n| {
+                    let rule: RecordCheck = {
+                        view: s.detail,
+                        key: s.key,
+                        parameter: s.parameter,
+                        lookup: s.parameter,
+                        parent: s.parent,
+                        created: n == s.create,
+                        normalize: default(s.normalize, {}),
+                    };
+                    [n, rule]
+                },
+            ),
+        ),
+    );
+    {valid: valid, bindings: if valid { from_entries(ops) } else { {} }}
+}
+
+examples record_checks {
+    case(
+        [
+            {
+                rows: "books",
+                detail: "book",
+                key: "id",
+                parameter: "id",
+                parent: "",
+                create: "add",
+                edit: "revise",
+                remove: "erase",
+            },
+        ],
+    ) => {
+             valid: true,
+             bindings: {
+                 add: {
+                     view: "book",
+                     key: "id",
+                     parameter: "id",
+                     lookup: "id",
+                     parent: "",
+                     created: true,
+                     normalize: {},
+                 },
+                 revise: {
+                     view: "book",
+                     key: "id",
+                     parameter: "id",
+                     lookup: "id",
+                     parent: "",
+                     created: false,
+                     normalize: {},
+                 },
+             },
+         };
+    case(
+        [
+            {
+                rows: "books",
+                detail: "",
+                key: "id",
+                parameter: "id",
+                parent: "",
+                create: "add",
+                edit: "",
+                remove: "",
+            },
+        ],
+    ) => {valid: true, bindings: {}};
+    case(
+        [
+            {
+                rows: "books",
+                detail: "book",
+                key: "id",
+                parameter: "id",
+                parent: "",
+                create: "save",
+                edit: "save",
+                remove: "",
+            },
+        ],
+    ) => {valid: false, bindings: {}};
+    case(
+        [
+            {
+                rows: "books",
+                detail: "book",
+                key: "id",
+                parameter: "id",
+                parent: "id",
+                create: "add",
+                edit: "",
+                remove: "",
+            },
+        ],
+    ) => {valid: false, bindings: {}};
+}
+
+/// Prepare the one input shared by the write and its subsequent check. Do not synthesize missing
+/// fields of a partial edit. The service remains responsible for input validation.
+fn record_input(rule: RecordCheck, input: Any) -> Any {
+    fold(
+        entries(default(rule.normalize, {})),
+        input,
+        |request, field| {
+            let value = default(request[field.key], null);
+            if field.value == "trim" && type_of(value) == "string" {
+                put(request, field.key, trim(value))
+            } else if field.value == "labels" && type_of(value) == "list"
+                && all(value, |v| type_of(v) == "string") {
+                let parts = filter(map(value, |v| trim(v)), |v| v != "");
+                let indices = filter(range(len(parts)), |i| index_of(parts, parts[i]) == i);
+                put(request, field.key, map(indices, |i| parts[i]))
+            } else {
+                request
+            }
+        },
+    )
+}
+
+examples record_input {
+    case(
+        {
+            view: "item",
+            key: "id",
+            parameter: "id",
+            lookup: "id",
+            parent: "",
+            created: true,
+            normalize: {title: "trim", tags: "labels"},
+        },
+        {title: " A ", tags: ["b", " a ", "", "b"]},
+    ) => {title: "A", tags: ["b", "a"]};
+    case(
+        {
+            view: "item",
+            key: "id",
+            parameter: "id",
+            lookup: "id",
+            parent: "",
+            created: false,
+            normalize: {title: "trim", tags: "labels"},
+        },
+        {id: 1, tags: []},
+    ) => {id: 1, tags: []};
+}
+
+/// A record key is opaque text or a whole number. A zero key is valid.
+fn record_identity(value: Any) -> Bool {
+    type_of(value) == "string" && trim(value) != ""
+        || type_of(value) == "number" && value == floor(value)
+}
+
+/// Check one fresh, scoped owner observation. Unsubmitted members of a partially edited record may
+/// have changed concurrently. Missing fields are distinct from explicit nulls.
+fn record_matches(rule: RecordCheck, input: Any, answer: Any, rows: List<Any>) -> Bool {
+    let id = if rule.created {
+        default(answer[rule.key], null)
+    } else {
+        default(input[rule.parameter], null)
+    };
+    let skip = if rule.created { [rule.parent] } else { [rule.parent, rule.parameter] };
+    let row = if len(rows) == 1 { rows[0] } else { null };
+    type_of(input) == "map" && type_of(row) == "map" && record_identity(id)
+        && (rule.parent == "" || has(input, rule.parent) && record_identity(input[rule.parent]))
+        && has(row, rule.key)
+        && row[rule.key] == id
+        && default(answer.success, true) != false
+        && default(answer.ok, true) != false
+        && (rule.parent == "" || rule.parent == rule.key || !has(row, rule.parent)
+            || row[rule.parent] == input[rule.parent])
+        && (type_of(answer) != "map" || !has(answer, rule.key) || answer[rule.key] == id)
+        && all(
+            entries(input),
+            |e| e.key != "" && contains(skip, e.key)
+                || surface_symbol(e.key) && has(row, e.key) && row[e.key] == e.value,
+        )
+}
+
+examples record_matches {
+    case(
+        {view: "book", key: "id", parameter: "id", lookup: "id", parent: "", created: true},
+        {rank: 0, available: false},
+        {id: "b"},
+        [{id: "b", rank: 0, available: false}],
+    ) => true;
+    case(
+        {view: "book", key: "id", parameter: "id", lookup: "id", parent: "", created: true},
+        {rank: 0},
+        {id: "b"},
+        [],
+    ) => false;
+    case(
+        {view: "book", key: "id", parameter: "book", lookup: "book", parent: "id", created: false},
+        {id: "parent", book: "b", title: "New"},
+        null,
+        [{id: "b", title: "New", editions: 3}],
+    ) => true;
+    case(
+        {view: "book", key: "id", parameter: "id", lookup: "id", parent: "", created: false},
+        {id: "b", rank: null},
+        null,
+        [{id: "b"}],
+    ) => false;
+    case(
+        {view: "book", key: "id", parameter: "id", lookup: "id", parent: "", created: false},
+        {id: "b", rank: 1},
+        {id: "a"},
+        [{id: "b", rank: 1}],
+    ) => false;
+}
+
 /// Resizing inside one layout preserves the current choice.
 fn panel_change(mode: PanelMode, event: PanelEvent) -> PanelChange {
     if event == "dock" {

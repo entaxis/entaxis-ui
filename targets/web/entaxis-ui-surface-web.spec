@@ -2,6 +2,17 @@
 package entaxis-ui-surface-web;
 use entaxis-ui-surface;
 
+/// The request information needed to verify the identity of a detail route. The host retains the
+/// transport, session and any credentials.
+struct RecordRoute {
+    method: String,
+    path: String,
+    params: List<String>,
+    rest: String?,
+    pick: String?,
+    open: Bool?,
+}
+
 /// An application supplies only its registered bindings and field accessor. The result is a tree of
 /// control descriptors. Rendering and state changes remain with their declared owners.
 fn surface_module() -> String {
@@ -28,6 +39,182 @@ fn surface_module() -> String {
         ult[i]:result);\n  }\n  return term(view.root);\n}"
 }
 
+/// Reject ambiguous segments, unknown placeholders and unscoped nested records.
+fn record_path(stem: String, parent: String) -> Bool {
+    let parts = split(stem, "/");
+    let slot = "{" + parent + "}";
+    startswith(stem, "/") && !contains(stem, "//")
+        && len(filter(parts, |p| p == slot)) == (if parent == "" { 0 } else { 1 })
+        && all(
+            slice(parts, 1, len(parts)),
+            |p| p == slot || matches_regex(p, "^[A-Za-z0-9._~-]+$") && !contains([".", ".."], p),
+        )
+}
+
+examples record_path {
+    case("/stores/{parent}/items", "parent") => true;
+    case("/stores/items", "parent") => false;
+    case("/stores/{other}/items", "parent") => false;
+    case("/stores/{parent}/{parent}", "parent") => false;
+    case("/stores/../items", "") => false;
+    case("//host/items", "") => false;
+}
+
+/// An edit changes a member of its collection. A create addresses the collection directly.
+fn record_collection(rule: entaxis-ui-surface::RecordCheck, url: String) -> String {
+    let end = "/{" + rule.parameter + "}";
+    if rule.created {
+        url
+    } else if endswith(url, end) {
+        slice(url, 0, len(url) - len(end))
+    } else {
+        ""
+    }
+}
+
+/// Accept a single declared detail GET for the exact resource, including its parent. An edit route
+/// and a detail read may give the final key different local names.
+fn record_lookup(rule: entaxis-ui-surface::RecordCheck, writes: List<RecordRoute>,
+    reads: List<RecordRoute>) -> String {
+    if len(writes) != 1 || len(reads) != 1 {
+        ""
+    } else {
+        let w = writes[0];
+        let r = reads[0];
+        let parent = if rule.parent == "" { [] } else { [rule.parent] };
+        let key = default(r.params[len(parent)], "");
+        let stem = record_collection(rule, w.path);
+        if record_path(stem, rule.parent) && surface_symbol(key) && key != rule.parent
+            && r.params == parent + [key]
+            && r.method == "GET"
+            && r.path == stem + "/{" + key + "}"
+            && default(w.open, false) == default(r.open, false)
+            && default(w.pick, "") == ""
+            && default(r.pick, "") == ""
+            && default(w.rest, "body") == "body"
+            && default(r.rest, "query") == "query"
+            && (if rule.created {
+                w.method == "POST" && w.params == parent
+            } else {
+                contains(["PUT", "PATCH"], w.method) && w.params == parent + [rule.parameter]
+            }) {
+            key
+        } else {
+            ""
+        }
+    }
+}
+
+/// Compile only declared associations. A missing, ambiguous or mismatched route fails the plan.
+fn record_confirmations(stores: List<entaxis-ui-surface::RecordStore>,
+    commands: Map<String, List<RecordRoute>>,
+    views: Map<String, List<RecordRoute>>) -> entaxis-ui-surface::RecordChecks {
+    let plan = record_checks(stores);
+    let links = map(
+        entries(plan.bindings),
+        |entry| {
+            let rule = entry.value;
+            let key = record_lookup(
+                rule,
+                default(commands[entry.key], []),
+                default(views[rule.view], []),
+            );
+            {name: entry.key, rule: merge(rule, {lookup: key})}
+        },
+    );
+    let valid = plan.valid && all(links, |link| link.rule.lookup != "");
+    {
+        valid: valid,
+        bindings: if valid { from_entries(map(links, |link| [link.name, link.rule])) } else { {} },
+    }
+}
+
+/// Browser implementation of the declared input normalization and exact JSON comparison.
+fn record_values_module() -> String {
+    join_with(
+        [
+            "",
+            "export function recordInput(rule,input) {",
+            "  const result={...input}",
+            "  for (const [field,mode] of Object.entries(rule.normalize??{})) {",
+            "    if (!Object.hasOwn(result,field)) continue",
+            "    const value=result[field]",
+            "    if (mode==='trim' && typeof value==='string') result[field]=value.trim()",
+            "    if (mode==='labels' && Array.isArray(value) && value.every(v=>typeof \
+                v==='string'))",
+            "      result[field]=[...new Set(value.map(v=>v.trim()).filter(Boolean))]",
+            "  }",
+            "  return result",
+            "}",
+            "// Match only the submitted projection. Extra fields of a returned record are not \
+                assertions.",
+            "function matchesSubmission(expected, observed) {",
+            "  if (expected === observed) return expected !== undefined",
+            "  if (!expected || !observed || typeof expected !== 'object' || typeof observed !== \
+                'object') return false",
+            "  if (Array.isArray(expected)) return Array.isArray(observed) && expected.length \
+                === observed.length &&",
+            "    expected.every((value,i) => matchesSubmission(value,observed[i]))",
+            "  return !Array.isArray(observed) && Object.keys(expected).length === \
+                Object.keys(observed).length &&",
+            "    Object.keys(expected).every(key => Object.hasOwn(observed,key) && \
+                matchesSubmission(expected[key],observed[key]))",
+            "}",
+            "",
+        ],
+        "\n",
+    )
+}
+
+/// A connected host supplies an authorized fresh read and an identity guard. No transport is
+/// installed.
+fn confirmation_module() -> String {
+    record_values_module() + join_with(
+        [
+            "export async function confirmRecord(rule,input,answer,{read,current}) {",
+            "  const valid = value => Number.isSafeInteger(value) || typeof value === 'string' &&",
+            "    value.trim() !== '' && !['.','..'].includes(value) && !/[\\\\/#?]/.test(value)",
+            "  const record = row => row !== null && typeof row === 'object' && \
+                !Array.isArray(row)",
+            "  const own = (row,key) => record(row) && Object.hasOwn(row,key) ? row[key] : \
+                undefined",
+            "  try {",
+            "    const {view,key,parameter,lookup,parent,created} = rule",
+            "    const id = created ? own(answer,key) : own(input,parameter)",
+            "    if (!valid(id) || !record(input) || answer?.success===false || \
+                answer?.ok===false ||",
+            "        (answer && Object.hasOwn(answer,key) && answer[key] !== id)) return false",
+            "    const params = {[lookup]:id}",
+            "    if (parent) {",
+            "      if (!valid(own(input,parent))) return false",
+            "      params[parent] = input[parent]",
+            "    }",
+            "    if (current() !== true) return false",
+            "    const {rows,total,status,ok,success,error} = await \
+                read({view,params,refresh:true})",
+            "    if (ok===false || success===false || error || status!=null && status!=='ready' \
+                &&",
+            "        !(Number.isInteger(status) && status>=200 && status<300)) return false",
+            "    if (current() !== true || !Array.isArray(rows) || rows.length !== 1 ||",
+            "        (total != null && total !== 1) || own(rows[0],key) !== id) return false",
+            "    if (parent && parent!==key && Object.hasOwn(rows[0],parent) &&",
+            "        rows[0][parent]!==input[parent]) return false",
+            "    return Object.keys(input).every(k => parent && k === parent || !created && k \
+                === parameter ||",
+            "      (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && \
+                !['__proto__','constructor','prototype'].includes(k) &&",
+            "        matchesSubmission(input[k],own(rows[0],k))))",
+            "  } catch {",
+            "    // A reply without fresh evidence is inconclusive. Never repeat the write.",
+            "    return false",
+            "  }",
+            "}",
+            "",
+        ],
+        "\n",
+    )
+}
+
 /// Web bindings for public field policies. The host can report invalid drafts before any write.
 fn input_module() -> String {
     "\nexport function normalizedInput(rule,raw) {\n  const value=raw.trim()\n  if (!value) \
@@ -40,6 +227,10 @@ fn input_module() -> String {
         (rule.mode==='tel') input.type='tel'\n  if (rule.component) \
         input.dataset.component=rule.component\n}\n"
         + requirement_module()
+        + "\nexport function reportFormMessage(node,message,error=false) {\n  node.setAttribute\
+            ('role',error?'alert':'status')\n  node.textContent=message\n  if(error && message \
+            && node.isConnected) \
+            node.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})\n}\n"
 }
 
 /// Web form controls consume the same required flags as other targets.

@@ -180,6 +180,72 @@ The counts describe the marked controls. Keep the importer's unresolved
 members and unknown commands separate. A refusal earns no saved-change or
 owner coverage. See the [synthetic browser checks](../runner/interaction-test.mjs).
 
+## Confirming saved records
+
+A command can return an ID before its owner exposes any stored result. For a
+record editor, publish a [RecordStore](../spec/entaxis-ui-surface.spec) for
+each collection with a declared detail view. Reuse an existing association
+when available. Unavailable names are empty strings. A list without a detail
+view supplies no confirmation. Deletes use a different [collection check](#collection-journeys).
+
+```spec
+let books = {
+    rows: "books",
+    detail: "book",
+    key: "id",
+    parameter: "bookId",
+    parent: "shelf",
+    create: "add",
+    edit: "revise",
+    remove: "remove",
+    normalize: {title: "trim", tags: "labels"},
+};
+let checks = record_confirmations([books], routes.commands, routes.views);
+require checks.valid else invalid-records;
+```
+
+[Portable checks](../spec/entaxis-ui-surface.spec) use a returned identity
+for creation and the submitted identity for an edit. The record's key and
+the names of the write and read parameters can differ. The parent's key
+travels separately. `record_input` implements optional field normalization
+before sending. `trim` removes surrounding whitespace. `labels` trims a
+text list and drops empty and repeated entries in first-seen order.
+`record_matches` compares the one observed record with the submitted
+projection. An absent field differs from a field set to null. Unsubmitted
+siblings can change. Lists and nested field values must match exactly.
+
+The [web target](../targets/web/entaxis-ui-surface-web.spec) checks the
+association against the host's route registry. It requires a unique POST
+to the collection or a PUT or PATCH to the member, and a matching GET to
+the member. The full parent path and visibility must agree. Publish the
+validated `checks.bindings` and append `confirmation_module()` to the
+connected client. Pass the original view name and parameter map to the host.
+No credentials, URL construction or application storage belong to the UI rule.
+
+```js
+const submitted = recordInput(binding, draft)
+const answer = await send(command, submitted)
+const confirmed = await confirmRecord(binding, submitted, answer, {read, current})
+```
+
+The host selects a binding by command before submission. It authorizes
+each operation, rejects refused replies before unwrapping them and pins
+the session to the submitting principal. `current()` must return true
+before and after the read. `read({view, params, refresh: true})` must fetch
+fresh rows from the owner. Never satisfy that read from a list cache or
+the write reply. The web target accepts nonempty, safe path keys and
+safe integer IDs. It refuses fractional or ambiguous keys, failed reads,
+missing or duplicate rows, and contradictory totals.
+
+Close the editor only on confirmation. Otherwise preserve non-secret
+draft values and announce the uncertainty. `reportFormMessage` in
+`input_module()` reveals an error without moving keyboard focus.
+An unconfirmed write may have taken effect. Never retry it automatically.
+A matching read does not prove durability across restart or causality.
+The [browser tests](../runner/interaction-test.mjs) compare the portable
+and web results on the same nested record examples and check session
+changes, unavailable evidence and a narrow viewport.
+
 ## Partial updates
 
 [edit_inventory](../runner/entaxis-ui-edits.spec) counts the possible subsets

@@ -103,6 +103,96 @@ async function reviewFields(browser) {
   await page.close()
 }
 
+// Compare the target with the portable rule on the same JSON evidence. A create is scoped
+// by the shelf. An edit takes its item id from the original command, never the answer.
+async function reviewRecords(browser) {
+  const store={rows:"books",detail:"book",key:"id",parent:"shelf",parameter:"bookId",
+    create:"add",edit:"revise",remove:"remove",normalize:{title:"trim",tags:"labels"}}
+  const path="/shelves/{shelf}/books"
+  const post={method:"POST",path,params:["shelf"]}
+  const edit={method:"PATCH",path:path+"/{bookId}",params:["shelf","bookId"]}
+  const get={method:"GET",path:path+"/{item}",params:["shelf","item"]}
+  const resource=(reads=[get],writes=[post])=>({stores:[store],commands:{add:writes,revise:[edit]},views:{book:reads}})
+  const invalid=[
+    {...resource(),stores:[{...store,normalize:{shelf:"trim"}}]},
+    resource([]),resource([get,get]),resource([get],[post,post]),
+    ...[{method:"POST"},{open:true},{path:"/other/{item}"},{params:["item"]},
+      {params:["shelf","constructor"]}].map(change=>resource([{...get,...change}])),
+    resource([get],[{...post,params:[]}]),resource([get],[{...post,pick:"pass"}])
+  ]
+  const input={shelf:"a",title:"New",visible:false,rank:0,tags:["a","b"],extra:{count:2,note:null}}
+  const {shelf,...fields}=input
+  const row={...fields,id:0,version:2},partial={shelf,bookId:0,title:"New"}
+  const cases=[
+    [true,"add",input,{id:0},[row]],
+    [false,"add",input,{id:0},[]],
+    [false,"add",input,{id:0},[row,row]],
+    [false,"add",input,{id:0},[0]],
+    [false,"add",input,{id:0,success:false},[row]],
+    [false,"add",input,{id:0},[{...row,shelf:"b"}]],
+    [false,"add",input,{},[row]],
+    [false,"add",{...input,shelf:""},{id:0},[row]],
+    ...[{id:"0"},{title:"Old"},{rank:1},{visible:true},{tags:["b","a"]},{extra:{count:2}}]
+      .map(change=>[false,"add",input,{id:0},[{...row,...change}]]),
+    [true,"revise",partial,null,[{...row,rank:11}]],
+    [false,"revise",partial,{id:2},[{...row,id:2}]],
+    [false,"revise",{...partial,bookId:1.5},null,[{...row,id:1.5}]],
+    [false,"revise",{...partial,note:null},null,[row]]
+  ]
+  const draft={...input,title:" New ",tags:[" a ","b","a","","b"]}
+  const fixture=write("confirmation.json",{resources:[resource(),...invalid],cases,draft})
+  const query=expr=>JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
+    "-w","spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
+    "query","input | select "+expr,"--in",fixture,"--lines"
+  ]))
+  const {js,plans}=query(`{js:confirmation_module()+input_module(),
+      plans:map(it.resources,|r| record_confirmations(r.stores,r.commands,r.views))}`)
+  assert.equal(plans[0].valid,true)
+  assert.deepEqual(Object.keys(plans[0].bindings).sort(),["add","revise"])
+  assert.deepEqual(query("record_input(record_checks(it.resources[0].stores).bindings.add,it.draft)"),input)
+  for(const plan of plans.slice(1))assert.deepEqual(plan,{valid:false,bindings:{}})
+  assert.deepEqual(query(`map(it.cases, |c| record_matches(
+    record_checks(it.resources[0].stores).bindings[c[1]], c[2], c[3], c[4]))`),cases.map(c=>c[0]))
+  const page=await browser.newPage({offline:true,serviceWorkers:"block",viewport:{width:320,height:568}})
+  await page.setContent('<button>Save</button><div style="height:600px"></div><p></p>')
+  await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={recordInput,confirmRecord,reportFormMessage}"})
+  await page.waitForFunction(()=>window.bindings)
+  assert.deepEqual(await page.evaluate(({binding,draft})=>window.bindings.recordInput(binding,draft),
+    {binding:plans[0].bindings.add,draft}),input)
+  const {verdicts,queries,blocked}=await page.evaluate(async({cases,rules})=>{
+    const {confirmRecord}=window.bindings
+    const verdicts=[],queries=[],blocked=[]
+    for(const [,op,input,answer,rows] of cases) {
+      const read=async q=>{queries.push(q);return {rows}}
+      verdicts.push(await confirmRecord(rules[op],input,answer,{read,current:()=>true}))
+    }
+    const [,,input,answer,rows]=cases[0]
+    for(const fault of ["denied","stale","missing","partial","unsafe","refused","offline"]) {
+      let reads=0,active=fault!=="denied"
+      const read=async()=>{
+        reads++
+        if(fault==="missing")throw Error("Read refused")
+        if(fault==="stale")active=false
+        if(fault==="refused")return {rows,success:false}
+        if(fault==="offline")return {rows,status:503}
+        return {rows,total:fault==="partial"?2:1}
+      }
+      const result=await confirmRecord(rules.add,input,fault==="unsafe"?{id:".."}:answer,{read,current:()=>active})
+      blocked.push([result,reads])
+    }
+    return {verdicts,queries,blocked}
+  },{cases,rules:plans[0].bindings})
+  assert.deepEqual(verdicts,cases.map(c=>c[0]))
+  assert(queries.length>=2)
+  for(const q of queries)assert.deepEqual(q,{view:"book",params:{shelf:"a",item:0},refresh:true})
+  assert.deepEqual(blocked,[[false,0],[false,1],[false,1],[false,1],[false,0],[false,1],[false,1]])
+  await page.locator("button").focus()
+  await page.evaluate(()=>window.bindings.reportFormMessage(document.querySelector("p"),"Save unconfirmed",true))
+  assert(await page.getByRole("alert").evaluate(n=>n.getBoundingClientRect().bottom<=innerHeight &&
+    document.activeElement.tagName==="BUTTON"))
+  await page.close()
+}
+
 // A form without an edit model. Refusing only a completely blank submission
 // must not certify the other controls.
 async function reviewOmissions(browser) {
@@ -421,6 +511,7 @@ fn input_policies() -> Any { {} }
 const browser = await chromium.launch()
 try {
   await reviewFields(browser)
+  await reviewRecords(browser)
   await reviewOmissions(browser)
   await reviewAutosave(browser)
   await reviewCollection(browser)
