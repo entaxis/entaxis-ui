@@ -38,8 +38,12 @@ system Counter {
 
 func TestScenarioRunner(t *testing.T) {
 	ui := driver(t)
-	form := "examples/form"
 	base := t.TempDir()
+	// Launch outside examples/ so the folder cannot implicitly supply layer world.
+	form := filepath.Join(base, "form")
+	if err := os.CopyFS(form, os.DirFS("examples/form")); err != nil {
+		t.Fatal(err)
+	}
 	out := filepath.Join(base, "private form")
 	systems(t, "fmt", "--check", "runner")
 	systems(t, "-w", "runner", "-w", "targets/web/entaxis-ui-code-web.spec", "-w", filepath.Join(testRelease(t), "systems/specs"), "--closure", "entaxis-ui-runner", "test", "--under", "runner")

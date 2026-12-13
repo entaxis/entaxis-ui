@@ -65,7 +65,7 @@
     refresh.disabled = true;
     input.value = message.textContent = "";
   });
-  if (location.protocol !== "file:") {
+  if (location.protocol === "https:" || location.protocol === "http:") {
     window.addEventListener("pageshow", () => update(false));
   }
 })();

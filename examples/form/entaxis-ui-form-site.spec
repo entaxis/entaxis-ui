@@ -1,5 +1,6 @@
 /// A profile editor backed by the profile-edit contract.
 package entaxis-ui-form-site;
+layer world;
 use entaxis-ui, entaxis-ui-jsx, entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-document,
     entaxis-ui-form, html;
 
