@@ -48,7 +48,7 @@ globalThis.setupReview = function setupReview(metrics) {
     if (!current || busy || !jobs.length) return;
     const run=++generation, start=performance.now(), results=[],refusals=[];
     const total=jobs.reduce((n,j)=>n+(j.indices?.length??(j.all?j.model.states*j.model.bounds.commands:1)),0);
-    let done=0,passed=0,failed=0,refused=0;
+    let done=0,passed=0,failed=0,refused=0,shownEdges=0,omitted=0;
     function message(n,p,f,r) {
       return "Core · "+n+" / "+total+" · "+p+" passed · "+f+" failed · "+r+" refused";
     }
@@ -64,6 +64,7 @@ globalThis.setupReview = function setupReview(metrics) {
         const nodes=results.sort((a,b)=>a.ok-b.ok).map(trace);
         if (nodes.length===1) nodes[0].open=true;
         detail.replaceChildren(...nodes);
+        if (omitted) detail.prepend(el("p",omitted+" transition traces omitted. Run a single case for its full trace."));
         if (refusals.length) {
           sets.Refusals=refusals;
           text.value="";
@@ -84,7 +85,11 @@ globalThis.setupReview = function setupReview(metrics) {
         if(data.type!=="result") return;
         worker.terminate();
         done+=data.done;passed+=data.passed;failed+=data.failed;refused+=data.refused;
-        results.push(...data.cases);
+        if (job.mode==="edge") {
+          const traces=data.cases.filter(c=>!c.ok || shownEdges++<50);
+          omitted+=data.total-traces.length;
+          results.push(...traces);
+        } else results.push(...data.cases);
         if(all) for(const {source,action,reason} of data.refusals) refusals.push({
           name:"State "+source+" · "+command(model.replay.graph.actions[action]),value:reason,info:model.path,
           job:{model,mode:"matrix",index:source,action}
@@ -141,14 +146,16 @@ globalThis.setupReview = function setupReview(metrics) {
       if(selected[0]?.route) return metrics.check(selected.map(r=>r.route));
       const jobs=new Map();
       for(const {job:{model,mode,index}} of selected) {
-        if(!jobs.has(model)) jobs.set(model,{model,mode,indices:[]});
-        jobs.get(model).indices.push(index);
+        const key=JSON.stringify([model.path,mode]);
+        if(!jobs.has(key)) jobs.set(key,{model,mode,indices:[]});
+        jobs.get(key).indices.push(index);
       }
       replay([...jobs.values()]);
     };
     get("replay-note").textContent=!current?"Source changed. Refresh the review before running.":
       kind.value==="Routes"?"Run checks the recorded browser tree with the current invariants.":
-      ["Browser cases","Autosaves","Collection journeys"].includes(kind.value)?"Run replays a model path in Core. HTTP results come from the last isolated browser run.":
+      kind.value==="Autosaves"?"Run replays the selected transition in Core. Older receipts replay the target state. HTTP results come from the last isolated browser run.":
+      ["Browser cases","Collection journeys"].includes(kind.value)?"Run replays a model path in Core. HTTP results come from the last isolated browser run.":
       kind.value==="Change sets"?"Structural combinations. Only cases with a checked model can run.":
       kind.value==="Inline journeys"?"Verified browser receipts. Run the isolated owner fixture again to repeat writes.":
       "Core replay runs locally. Check every command covers each reachable state, including refusals.";
@@ -167,6 +174,28 @@ globalThis.setupReview = function setupReview(metrics) {
   }
   text.oninput=kind.onchange=()=>{limit=40;draw()};
   more.onclick=()=>{limit+=40;draw()};
+  function browserCase(t,model) {
+    const autosave=t.setup==="autosave",graph=model?.replay?.graph;
+    let name=t.path+" · "+t.setup+" · State "+t.state;
+    let job=graph && {model,mode:"state",index:t.state};
+    // A directed edge can share its target with many other edits. Never downgrade a
+    // mismatched edge receipt to the shortest path to its target.
+    if(autosave && (Object.hasOwn(t,"edge") || model?.coverage)) {
+      const offset=3*t.edge;
+      const source=graph?.edges?.[offset],target=graph?.edges?.[offset+1];
+      const action=graph?.actions?.[graph.edges?.[offset+2]];
+      const state=i=>Number.isSafeInteger(i) && i>=0 && i<graph?.states?.count;
+      const valid=Number.isSafeInteger(t.edge) && t.edge>=0 && state(source) && state(target) &&
+        target===t.state && typeof t.field==="string" && action?.do==="flip" && action.input?.field===t.field;
+      name=t.path+" · "+t.field+" · "+(valid?source+" → "+target:"Unmatched transition");
+      job=valid && {model,mode:"edge",index:t.edge};
+    }
+    return {name,value:[t.passed?"Passed":"Failed",t.simulation?"Simulation":"",t.outcome,
+      t.status?"HTTP "+t.status:""].filter(Boolean).join(" · "),
+      info:(autosave?"Edited "+t.field+(t.refetched && t.readback?" · Refresh and independent read matched. ":" "):"")+
+        Object.entries(t.inputs).map(([k,v])=>k+" = "+v).join(" · ")+(t.witnesses?" · "+t.witnesses.join(", "):""),
+      job};
+  }
   async function load(files,valid) {
     const path="build/ui-review.json";
     const exists=await fetch("/api/store/digest?path="+path,{cache:"no-store"});
@@ -207,9 +236,19 @@ globalThis.setupReview = function setupReview(metrics) {
     if(boundaries.length)facts.push(boundaries.filter(b=>b.passed).length+" integer drafts blocked without a write · "+
       new Set(boundaries.map(b=>b.path)).size+" fields");
     const autosaves=receipts.filter(t=>t.setup==="autosave");
-    if(autosaves.length)facts.push(autosaves.filter(t=>t.passed && t.refetched && t.readback).length+
-      " autosave configurations verified · "+new Set(autosaves.map(t=>t.path)).size+" forms · "+
-      autosaves.filter(t=>t.simulation).length+" in simulation");
+    if(autosaves.length) {
+      const verified=autosaves.filter(t=>t.passed && t.refetched && t.readback);
+      const configurations=rows=>new Set(rows.map(t=>JSON.stringify([t.path,t.state]))).size;
+      const count=configurations(verified),forms=new Set(autosaves.map(t=>t.path)).size;
+      facts.push(count+" autosave configuration"+(count===1?"":"s")+" verified · "+
+        forms+" form"+(forms===1?"":"s")+" · "+configurations(verified.filter(t=>t.simulation))+" in simulation");
+    }
+    const coverage=data.autosaveCoverage??[];
+    if(coverage.length) {
+      const sum=k=>coverage.reduce((n,c)=>n+c[k],0);
+      facts.push(sum("verified")+" of "+sum("transitions")+" autosave transitions verified");
+      for (const c of coverage) facts.push(c.path+" · "+c.verified+" of "+c.transitions+" transitions verified · "+c.states+" states");
+    }
     if(collections.length)facts.push(collections.filter(c=>c.passed).length+" of "+data.collectionPlanned+
       " collection journeys verified by owner readback");
     const blocked=requirements.filter(r=>r.passed);
@@ -235,14 +274,10 @@ globalThis.setupReview = function setupReview(metrics) {
       sets["Core witnesses"]=models.flatMap(model=>model.scenarios.map((s,index)=>({name:s.name,
         value:s.steps.length+" steps · "+model.path,info:s.steps.map(v=>command(v)+(v.refused?" ("+v.reason+")":"")).join(" → ")||"Initial state",
         job:model.replay && {model,mode:"scenario",index}})));
-      if(receipts.length)sets["Browser cases"]=receipts.map(t=>{
-        const model=models.find(m=>m.path===t.path);
-        return {name:t.path+" · "+t.setup+" · State "+t.state,
-          value:(t.passed?"Passed":"Failed")+(t.simulation?" · Simulation":"")+" · "+t.outcome+(t.status?" · HTTP "+t.status:""),
-          info:(t.setup==="autosave"?"Edited "+t.field+(t.refetched && t.readback?" · Refresh and independent read matched. ":" "):"")+
-            Object.entries(t.inputs).map(([k,v])=>k+" = "+v).join(" · ")+(t.witnesses?" · "+t.witnesses.join(", "):""),
-          job:model?.replay && {model,mode:"state",index:t.state}};
-      });
+      if(receipts.length) {
+        const byPath=new Map(models.map(m=>[m.path,m]));
+        sets["Browser cases"]=receipts.map(t=>browserCase(t,byPath.get(t.path)));
+      }
       if(autosaves.length)sets.Autosaves=sets["Browser cases"].filter((_,i)=>receipts[i].setup==="autosave");
       if(collections.length)sets["Collection journeys"]=collections.map(c=>{
         const model=models.find(m=>m.path===c.model);

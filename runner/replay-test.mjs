@@ -167,12 +167,50 @@ metaspec progress {
   assert.equal(absent.refused,0)
   assert.match(absent.cases[0].failure,/accepted command absent/)
 
+  // Distinct resets all lead to the initial state. Replaying only that state
+  // would report success without executing any of these commands.
+  const ordinals=Array.from({length:edges.length/3},(_,i)=>i)
+  const resets=ordinals.filter(i=>edges[3*i+2]===reset && edges[3*i+1]===states.init[0])
+  const selected=resets.slice(-2).reverse()
+  assert.equal(new Set(selected.map(i=>edges[i*3])).size,2)
+  const transitions=await run({mode:"edge",indices:selected})
+  assert.equal(transitions.passed,2)
+  assert.deepEqual(transitions.cases.map(c=>c.index),selected)
+  for (const c of transitions.cases) {
+    const [from,to,a]=edges.slice(c.index*3,c.index*3+3),last=c.steps.at(-1)
+    assert.deepEqual([c.source,c.target,c.action],[from,to,a])
+    assert.equal(c.steps.length,states.depth[from]+1)
+    assert.deepEqual([last.source,last.target,last.action,last.do,last.accepted],[from,to,a,"reset",true])
+  }
+  const every=await run({mode:"edge"})
+  assert.equal(every.total,evidence.transitions)
+  assert.equal(every.passed,every.total)
+  assert.equal(every.cases.length,50)
+  const exact=await run({mode:"edge",index:selected[0]})
+  assert.deepEqual(exact.cases,transitions.cases.slice(0,1))
+  const idle=ordinals.find(i=>actions[edges[i*3+2]].do==="(idle)")
+  assert.ok(Number.isInteger(idle))
+  for (const pick of [{index:idle},{index:-1},{index:ordinals.length},{index:0.5},
+    {index:0,indices:[1]},{indices:[]},{indices:[selected[0],selected[0]]}])
+    await assert.rejects(run({mode:"edge",...pick}),/Invalid replay selection/)
+  const misdirected=structuredClone(graph)
+  misdirected.edges[selected[0]*3+1]=edges[selected[0]*3]
+  const wrongTarget=await run({mode:"edge",index:selected[0],graph:misdirected})
+  assert.equal(wrongTarget.failed,1)
+  assert.match(wrongTarget.cases[0].failure,/final state differs/)
+  const badPrefix=structuredClone(graph)
+  const phase=badPrefix.fields.find(f=>f.name==="phase")
+  phase.of[edges[selected[0]*3]]=phase.of[states.init[0]]
+  const wrongSource=await run({mode:"edge",index:selected[0],graph:badPrefix})
+  assert.equal(wrongSource.failed,1)
+  assert.match(wrongSource.cases[0].failure,/state differs from graph/)
+
   const stale=structuredClone(graph)
   stale.fields.find(f=>f.name==="phase").of[ids[0]]=0
   const wrongState=await run({mode:"state",index:ids[0],graph:stale})
   assert.equal(wrongState.failed,1)
   assert.match(wrongState.cases[0].failure,/state differs/)
-  console.log(examples.passed,"witnesses,",batch.passed,"submissions,",matrix.total,"pairs,",
+  console.log(examples.passed,"witnesses,",batch.passed,"submissions,",every.passed,"transitions,",matrix.total,"pairs,",
     matrix.refused,"refusals,",matrix.ms,"ms,",matrix.wasmBytes,"WASM bytes. Negative controls passed.")
 } finally {
   rmSync(output,{recursive:true,force:true})

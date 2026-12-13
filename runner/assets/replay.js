@@ -25,7 +25,7 @@ globalThis.replayWorker = function replayWorker({load,instance,evaluate}) {
     check(commands.length && commands.every(i=>typeof actions[i].do==="string" && actionOf(actions[i])===i),
       "Missing or ambiguous graph commands")
     const next=Array.from({length:n},()=>new Map())
-    check(edges.length%3===0,"Incomplete graph edge")
+    check(Array.isArray(edges) && edges.length%3===0,"Incomplete graph edge")
     for (let i=0;i<edges.length;i+=3) {
       const from=edges[i], to=edges[i+1], a=edges[i+2]
       check(indexOf(from,n) && indexOf(to,n) && indexOf(a,actions.length),"Invalid graph edge")
@@ -54,13 +54,16 @@ globalThis.replayWorker = function replayWorker({load,instance,evaluate}) {
   self.onmessage = async ({data}) => {
     try {
       const {wasm,system,files,graph,scenarios=[],mode,index,indices,action}=data
-      check(["state","scenario","matrix"].includes(mode),"Unknown replay mode")
-      const {states,actions}=graph
+      check(["state","edge","scenario","matrix"].includes(mode),"Unknown replay mode")
+      const {states,actions,edges}=graph
       const {start,matches,next,commands,actionOf,prefix}=decode(graph)
-      const limit=mode==="scenario" ? scenarios.length : states.count
-      const ids=indices ?? (index===undefined ? Array.from({length:limit},(_,i)=>i) : [index])
+      const limit=mode==="scenario" ? scenarios.length : mode==="edge" ? edges.length/3 : states.count
+      // Edge indices always address triples in the original graph, including any gaps from idle.
+      const eligible=i=>mode!=="edge" || commands.includes(edges[i*3+2])
+      const ids=indices!==undefined ? indices : index!==undefined ? [index] :
+        Array.from({length:limit},(_,i)=>i).filter(eligible)
       check(!(indices!==undefined && index!==undefined) && Array.isArray(ids) && ids.length &&
-        new Set(ids).size===ids.length && ids.every(i=>indexOf(i,limit)),"Invalid replay selection")
+        new Set(ids).size===ids.length && ids.every(i=>indexOf(i,limit) && eligible(i)),"Invalid replay selection")
       check(action===undefined || mode==="matrix" && commands.includes(action),"Invalid matrix command")
       const columns=mode!=="matrix" ? [null] : action===undefined ? commands : [action]
       const total=ids.length*columns.length
@@ -92,9 +95,13 @@ globalThis.replayWorker = function replayWorker({load,instance,evaluate}) {
 
       function play(i,cell) {
         const scenario=mode==="scenario" ? scenarios[i] : null
-        const path=scenario ? scenario.steps.map(actionOf) : prefix(i)
+        const edge=mode==="edge" ? edges.slice(i*3,i*3+3) : null
+        const path=scenario ? scenario.steps.map(actionOf) : prefix(edge ? edge[0] : i)
+        if (edge) path.push(edge[2])
         if (cell!==null) path.push(cell)
-        const name=scenario?.name ?? ("State "+i+(cell===null ? "" : " · "+actions[cell].do))
+        const name=edge ? "Edge "+i+" · "+edge[0]+" → "+edge[1]+" · "+
+          [actions[edge[2]].do,...Object.values(actions[edge[2]].input??{})].join(" ") :
+          scenario?.name ?? ("State "+i+(cell===null ? "" : " · "+actions[cell].do))
         const steps=[]
         let id=start, run, failure=null
         try {
@@ -120,6 +127,8 @@ globalThis.replayWorker = function replayWorker({load,instance,evaluate}) {
             }
             check(accepted===(to!==undefined),label+(accepted ? "accepted command absent from graph" :
               "Core refused a graph transition"))
+            if (edge && j===input.length-1)
+              check(accepted && id===edge[0] && target===edge[1],label+"wrong graph transition")
             const expected=scenario ? [scenario.steps[j]] : witnesses.get(id+":"+a) ?? []
             for (const step of expected) {
               check(accepted===!(step.refused ?? false),label+"outcome differs from witness")
@@ -132,19 +141,20 @@ globalThis.replayWorker = function replayWorker({load,instance,evaluate}) {
             } else if (scenario || !checked.has(id)) {
               check(matches(id,app(input.slice(0,j+1)).state),label+"state differs from graph")
             }
-            if (!scenario && (cell===null || j<input.length-1)) checked.add(id)
+            if (!scenario && (mode==="state" || j<input.length-1)) checked.add(id)
           }
         } catch (error) {
           failure=error.message
         }
         counts.done++
         counts[failure ? "failed" : "passed"]++
-        // A matrix can have thousands of cells. Retain the compact refusal list and a bounded
-        // set of failing traces. Selecting a single cell always yields its complete trace.
-        if (cell===null || total===1 || failure && cases.length<50) {
+        // Keep failure slots independent of successes in large edge batches. A single
+        // selection always yields its complete trace, including a return to the initial state.
+        if (mode==="edge" ? (failure ? counts.failed : counts.passed)<=50 :
+            cell===null || total===1 || failure && cases.length<50) {
           const last=steps.at(-1)
-          cases.push({name,index:i,source:cell===null ? last?.source ?? start : i,
-            action:cell ?? last?.action ?? null,target:last ? last.target : start,
+          cases.push({name,index:i,source:edge ? edge[0] : cell===null ? last?.source ?? start : i,
+            action:edge?.[2] ?? cell ?? last?.action ?? null,target:last ? last.target : start,
             ok:!failure,steps,measures:run?.measures ?? {},state:run?.state ?? null,failure})
         }
         if (counts.done===total || counts.done%Math.ceil(total/100)===0) progress()

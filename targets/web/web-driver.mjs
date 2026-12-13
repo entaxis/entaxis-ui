@@ -367,8 +367,8 @@ function partition(plan) {
     const records=t.setup==="autosave"?[t.inputs]:[t.inputs,t.draft,t.expected]
     ensure(records.every(v => sameKeys(v,keys)), "Missing edit field at " + t.path)
     const group = JSON.stringify([t.path,t.setup])
-    const id = JSON.stringify([group,keys.map(k => t.inputs[k])])
-    ensure(!ids.has(id), "Duplicate trial at " + t.path)
+    const id = JSON.stringify([group,t.setup==="autosave" ? t.edge : keys.map(k => t.inputs[k])])
+    ensure(!ids.has(id), (t.setup==="autosave" ? "Duplicate autosave edge at " : "Duplicate trial at ") + t.path)
     ids.add(id)
     if (!groups.has(group)) groups.set(group,{entry,trials:[]})
     groups.get(group).trials.push(t)
@@ -379,7 +379,8 @@ function partition(plan) {
     "Missing model or duplicate model")
   for (const [path,model] of models) {
     const trials = plan.trials.filter(t=>t.path===path)
-    ensure(trials.length && new Set(trials.map(t=>t.state)).size===model.submissions &&
+    const unique=model.replay?.system==="entaxis-ui-autosave/Form" ? model.states : model.submissions
+    ensure(trials.length && new Set(trials.map(t=>t.state)).size===unique &&
       trials.length===model.submissions,"Missing or repeated model states at "+path)
   }
   for (const row of plan.records??[]) {
@@ -395,6 +396,41 @@ const pendingOpening=step=>step?.row ? "No matching row action" :
   step?.conditional ? "Opening condition not met" : null
 const requiredKey=r=>JSON.stringify(["required",r.path,r.fields,r.steps??[],r.blockedAt==null?r.reason??"":""])
 const boundaryKey=b=>JSON.stringify(["integer",b.path,b.component,b.reason])
+const trialKey=t=>JSON.stringify(t.setup==="autosave" ? [t.path,t.state,t.edge] : [t.path,t.state])
+
+// Check the planned walk before writes, then the actual ordered receipts independently.
+// An edit to the same destination from a different source is a distinct obligation.
+function autosaveCycle(model,runs) {
+  const {path,coverage,states,transitions,submissions}=model
+  const {graph}=model.replay
+  const {edges,actions}=graph
+  const column=graph.fields.find(f=>f.name==="changed")
+  const start=graph.states.init[0]
+  let state=start,previous=column.values[column.of[start]]
+  const keys=Object.keys(previous)
+  const visited=new Set(),masks=new Set()
+  const problem="Incomplete autosave transition cycle at "+path
+  ensure((coverage==="states" || coverage==="transitions") && graph.states.count===states &&
+    graph.states.init.length===1 && keys.every(k=>previous[k]===false) &&
+    states===2**keys.length && transitions===states*keys.length &&
+    submissions===(coverage==="states"?states:transitions) && runs.length===submissions,problem)
+  for (const t of runs) {
+    const i=3*t.edge,action=actions[edges[i+2]]
+    const row=column.values[column.of[t.state]]
+    const change=JSON.stringify([state,t.field])
+    ensure(Number.isSafeInteger(t.edge) && !visited.has(change) &&
+      edges[i]===state && edges[i+1]===t.state && action?.do==="flip" && action.input.field===t.field &&
+      t.outcome===(t.state===start?"restored":"saved") && keys.includes(t.field) &&
+      row && sameKeys(row,keys) && sameKeys(t.inputs,keys) && keys.every(k=>typeof row[k]==="boolean" &&
+        (row[k]!==previous[k])===(k===t.field) && t.inputs[k]===(row[k]?"change":"keep")),problem)
+    visited.add(change)
+    masks.add(JSON.stringify(keys.filter(k=>row[k])))
+    state=t.state
+    previous=row
+  }
+  ensure(masks.size===states && state===start,problem)
+  return {path,states,transitions,verified:visited.size}
+}
 
 // A selected model may be fully exercised even when other structural masks remain uncovered.
 export function requireSelected(report) {
@@ -403,11 +439,15 @@ export function requireSelected(report) {
   const boundaries=report.boundaries??[]
   ensure((report.models?.length || (!receipts.length && !collections.length && requirements.length)) &&
     report.models.every(m=>m.unreached?.length===0),"Unreached model targets")
-  for (const model of report.models.filter(m=>m.replay?.system==="entaxis-ui-autosave/Form")) {
+  const coverage=report.models.filter(m=>m.replay?.system==="entaxis-ui-autosave/Form").map(model=>{
     const runs=receipts.filter(t=>t.path===model.path && t.setup==="autosave")
-    ensure(runs.length===model.states && runs.at(-1)?.reloaded===true &&
-      runs.at(-1).state===model.replay.graph.states.init[0],"Incomplete autosave restoration")
-  }
+    ensure(runs.at(-1)?.reloaded===true && (model.coverage!=="transitions" ||
+      runs.every(t=>t.simulation===true)),"Incomplete autosave restoration")
+    return autosaveCycle(model,runs)
+  })
+  ensure(new Set(report.models.map(m=>m.path)).size===report.models.length &&
+    receipts.filter(r=>r.setup==="autosave").length===coverage.reduce((n,c)=>n+c.verified,0) &&
+    isDeepStrictEqual(coverage,report.autosaveCoverage??[]),"Incomplete autosave coverage")
   const expected = new Set(report.expected)
   for (const path of report.recordPaths??[]) {
     const runs=receipts.filter(t=>t.path===path)
@@ -416,7 +456,7 @@ export function requireSelected(report) {
         t.outcome==="conflict" ? t.status>=400 && t.status<500 && t.refused : t.status===null)),
       "Incomplete record evidence at "+path)
   }
-  const received = [...receipts.map(t=>JSON.stringify([t.path,t.state])),
+  const received = [...receipts.map(trialKey),
     ...collections.map(t=>JSON.stringify([t.path,t.removal])),...requirements.map(requiredKey),
     ...boundaries.map(boundaryKey)]
   ensure(received.length>0 && receipts.length===report.planned && report.passed===report.planned &&
@@ -847,7 +887,9 @@ function autosaveBinding({entry,trials},owner,origin,model) {
   const {site,keys,count}=entry, params=site.params??{}
   ensure(site.autosave && owner?.visit && owner.read && owner.settled && owner.transport &&
     model.replay?.system==="entaxis-ui-autosave/Form" && model.states===count &&
-    trials.length===count && site.fields.length===keys.length,"Incomplete autosave binding at "+site.path)
+    site.fields.length===keys.length,"Incomplete autosave binding at "+site.path)
+  ensure(model.coverage!=="transitions" || owner.simulation===true,
+    "Transition coverage requires a disposable simulation")
   const route=(routes,methods)=>{
     const r=routes?.[0]
     ensure(routes?.length===1 && methods.includes(r.method) && Array.isArray(r.params) &&
@@ -865,19 +907,7 @@ function autosaveBinding({entry,trials},owner,origin,model) {
   }
   const get=route(owner.transport.views[site.loads],["GET"])
   const put=route(owner.transport.commands[site.command],["PUT","PATCH"])
-  const graph=model.replay.graph, column=graph.fields.find(f=>f.name==="changed")
-  const masks=new Set()
-  let previous=column.values[column.of[graph.states.init[0]]]
-  for (const t of trials) {
-    const row=column.values[column.of[t.state]]
-    ensure(row && keys.includes(t.field) && keys.every(k=>typeof row[k]==="boolean" &&
-      (row[k]!==previous[k])===(k===t.field) && t.inputs[k]===(row[k]?"change":"keep")),
-      "Invalid autosave transition at "+site.path)
-    masks.add(JSON.stringify(keys.filter(k=>row[k])))
-    previous=row
-  }
-  ensure(masks.size===count && keys.every(k=>previous[k]===false),"Incomplete autosave restoration")
-  return {get,put,params}
+  return {get,put,params,coverage:autosaveCycle(model,trials)}
 }
 
 function fieldSlot(record,key) {
@@ -1008,8 +1038,8 @@ async function exerciseAutosave({page,origin,owner,entry,trials,binding,report})
           ["string","number","boolean"].includes(typeof baseline[name]),"Invalid autosave envelope")
         body[name]=baseline[name]
       }
-      const {path,state,field,setup,inputs,outcome}=t
-      const receipt={path,state,field,setup,inputs,outcome,simulation:owner.simulation===true,passed:false}
+      const {path,edge,state,field,setup,inputs,outcome}=t
+      const receipt={path,edge,state,field,setup,inputs,outcome,simulation:owner.simulation===true,passed:false}
       receipts.push(receipt)
       report.receipts.push(receipt)
       // Only a request begun after the acknowledged write counts. A slow earlier
@@ -1063,6 +1093,7 @@ async function exerciseAutosave({page,origin,owner,entry,trials,binding,report})
     await checkBoundaries(form,fields,()=>owner.settled(site.page),quiet,restore)
   })
   receipts.at(-1).reloaded=true
+  report.autosaveCoverage.push(binding.coverage)
   for (const b of entry.boundaries) report.boundaries.push({...b,passed:true,simulation:owner.simulation===true})
   for (const r of receipts) r.passed=true
   report.passed+=receipts.length
@@ -1235,13 +1266,13 @@ export async function exploreEdits({page,plan,owners={},origin,report = {},obser
     }
   }
   const total = [...sites.values()].reduce((n,s) => n+s.count,0)
-  const expected=[...plan.trials.map(t=>JSON.stringify([t.path,t.state])),
+  const expected=[...plan.trials.map(trialKey),
     ...[...automatic.keys()].flatMap(entry=>entry.boundaries.map(boundaryKey)),
     ...(plan.collection?.pairs??[]).map(t=>JSON.stringify([t.path,t.removal])),
     ...(requiredOwner ? plan.requirements.map(requiredKey) : [])]
   const recordPaths=[...editors].filter(([,owner])=>owner?.patch).map(([entry])=>entry.site.path)
   Object.assign(report,{recordPaths,models:plan.models,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,
-    receipts:[],boundaries:[],collections:[],collectionPlanned:0,gaps:[],expected})
+    receipts:[],boundaries:[],autosaveCoverage:[],collections:[],collectionPlanned:0,gaps:[],expected})
   if (plan.collection) {
     const {pairs,evidence,witness}=plan.collection
     const scenario=evidence.scenarios.find(s=>s.name===witness)

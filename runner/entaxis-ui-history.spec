@@ -10,6 +10,7 @@ struct SiteCount {
     page: String,
     path: String,
     count: Int,
+    parent: String?,
 }
 
 /// The verified review supplies an entry for each site with untested combinations.
@@ -147,12 +148,17 @@ system Coverage {
     operation inspect() {
         let limits = from_entries(map(params.sites, |s| [s.path, s.count]));
         let gaps = from_entries(map(params.gaps, |g| [g.path, g.remaining]));
+        let parents = group_by(filter(params.sites, |s| has(s, "parent")), |s| s.parent);
         let site = counts(params.sites, gaps);
         require len(keys(limits)) == len(params.sites) && len(params.sites) > 0
                     && all(
                         params.sites,
                         |s| s.page != "" && s.path != "" && s.count > 0,
                     ) else inventory;
+        require all(
+                    parents,
+                    |g| g.key != "" && !has(limits, g.key) && len(set(pluck(g.rows, "page"))) == 1,
+                ) else ambiguous-parent;
         require len(keys(gaps)) == len(params.gaps)
                     && all(
                         params.gaps,
@@ -164,7 +170,10 @@ system Coverage {
             pages: from_entries(
                 map(group_by(params.sites, |s| s.page), |g| [g.key, counts(g.rows, gaps)]),
             ),
-            components: from_entries(map(params.sites, |s| [s.path, counts([s], gaps)])),
+            components: from_entries(
+                map(params.sites, |s| [s.path, counts([s], gaps)])
+                    + map(parents, |g| [g.key, counts(g.rows, gaps)]),
+            ),
         }
     }
 
@@ -179,6 +188,31 @@ system Coverage {
             state.pages.one == {total: 6, pending: 3};
             state.components.b == {total: 2, pending: 0};
         };
+    }
+
+    /// A parent aggregates its controls without counting their transitions twice.
+    scenario controls {
+        given {
+            params: {
+                sites: [
+                    {page: "one", path: "a", count: 4, parent: "form"},
+                    {page: "one", path: "b", count: 4, parent: "form"},
+                    {page: "two", path: "c", count: 2, parent: "other"},
+                ],
+                total: 10,
+            },
+        }
+        step inspect() expect {
+            state.site == {total: 10, pending: 4};
+            state.pages.one == state.components.form;
+            state.components.form == {total: 8, pending: 3};
+            state.components.a == {total: 4, pending: 3};
+        };
+    }
+
+    scenario ambiguous {
+        given { params: {sites: [{page: "one", path: "a", count: 2, parent: "a"}]} }
+        step inspect() refused(ambiguous-parent);
     }
 
     scenario unknown {

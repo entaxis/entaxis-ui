@@ -79,8 +79,9 @@ before requiring an application to supply a new adapter.
    fixture model and the service owns write permissions and state changes.
    Extend composition to choices, write-only
    secrets and conditional groups. Keep owner formats in the application library.
-   [Autosaves](interactions.md#autosaving-forms)
-   cover the binary configurations of flat forms and invalid integer drafts.
+   [Autosaves](interactions.md#autosaving-forms) cover binary configurations,
+   directed single-field changes and invalid integer drafts. Dev replays
+   the recorded change and tracks remaining transitions down to the field.
    Extend those checks to conditional controls and competing writers. The
    [coverage history](interactions.md#kpi-history) keeps pending combinations
    visible for the same inventory. [Collection journeys](interactions.md#collection-journeys)

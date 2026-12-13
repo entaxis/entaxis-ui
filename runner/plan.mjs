@@ -4,6 +4,7 @@ import {createHash,randomUUID} from "node:crypto"
 import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {join} from "node:path"
+import {isDeepStrictEqual} from "node:util"
 import "./assets/observation.js"
 
 const local = path => fileURLToPath(new URL(path,import.meta.url))
@@ -155,9 +156,9 @@ export function checkCollection({output,home=process.env.ENTAXIS_HOME,walks=100}
   return {evidence,witness:witnesses[0].name}
 }
 
-// A reflected Gray cycle visits every configuration with one actual browser edit per
-// step. Follow Core's graph edges, including the last edit back to the original row.
-function checkAutosave({site,automatic:fields,count},output,home,walks=100) {
+// The specification chooses the walk. Retain the exact Core edge for replay even when
+// several different changes lead to the same configuration.
+function checkAutosave({site,automatic:fields,count},coverage,output,home,walks=100) {
   const {path}=site
   if (!fields?.length) throw Error("Unsupported autosave form at "+path)
   const name="entaxis-ui-autosave.spec",file=join(output,name)
@@ -174,24 +175,30 @@ function checkAutosave({site,automatic:fields,count},output,home,walks=100) {
       evidence.transitions!==count*fields.length || !changed) throw Error("Incomplete autosave graph at "+path)
   for (let i=0;i<edges.length;i+=3) {
     const action=actions[edges[i+2]]
-    if (action.do==="flip") next[edges[i]].set(action.input.field,edges[i+1])
+    if (action.do==="flip") next[edges[i]].set(action.input.field,i/3)
   }
+  const expanded=coverage==="transitions"
+  const submissions=expanded ? evidence.transitions : count
   let state=states.init[0]
-  const trials=query(graph,"cycle(profile().fields)").map(field=>{
-    state=next[state].get(field)
-    if (state===undefined) throw Error("Missing autosave transition at "+path)
+  const trials=query(graph,(expanded?"transition_cycle":"cycle")+"(profile().fields)").map(field=>{
+    const edge=next[state].get(field)
+    if (edge===undefined) throw Error("Missing autosave transition at "+path)
+    state=edges[3*edge+1]
     const row=changed.values[changed.of[state]]
     const inputs=Object.fromEntries(fields.map(k=>[k,row[k]?"change":"keep"]))
-    return {path,state,field,setup:"autosave",inputs,outcome:state===states.init[0]?"restored":"saved"}
+    return {path,edge,state,field,setup:"autosave",inputs,outcome:state===states.init[0]?"restored":"saved"}
   })
-  if (trials.length!==count || new Set(trials.map(t=>t.state)).size!==count || state!==states.init[0])
+  if (trials.length!==submissions || new Set(trials.map(t=>t.edge)).size!==submissions ||
+      new Set(trials.map(t=>t.state)).size!==count || state!==states.init[0])
     throw Error("Incomplete autosave cycle at "+path)
-  Object.assign(evidence,{path,submissions:count})
+  Object.assign(evidence,{path,coverage,submissions})
   return {evidence,trials}
 }
 
-export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks,collections={},autosave=[]}) {
+export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks,
+    collections={},autosave=[],autosaveCoverage="states"}) {
   if (!/^[a-zA-Z][\w-]*$/.test(packageName)) throw new Error("Expected an application package")
+  if (!["states","transitions"].includes(autosaveCoverage)) throw Error("Unknown autosave coverage")
   const inputs = manifest(project)
   const run = core(home,[project,local("../spec"),
     local("./entaxis-ui-edits.spec"),
@@ -217,7 +224,8 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
       automatic.some(c=>!c.site.command || profiles.some(p=>p.path===c.site.path)))
     throw Error("Unknown or ambiguous autosave selection")
   const checked = profiles.map((profile,i) => checkEditor({profile,output:join(output,String(i)),home,walks}))
-  for (const [i,c] of automatic.entries()) checked.push(checkAutosave(c,join(output,"autosave-"+i),home,walks))
+  for (const [i,c] of automatic.entries())
+    checked.push(checkAutosave(c,autosaveCoverage,join(output,"autosave-"+i),home,walks))
   const plan = {inputs,contracts,requirements:rows[0].requirements,records:rows[0].records,
     trials:checked.flatMap(c => c.trials),models:checked.map(c => c.evidence)}
   if (pairs.length) plan.collection = {...checkCollection({output:join(output,"collections"),home,walks}),
@@ -264,10 +272,58 @@ function manifest(source) {
   return {sources,hash:sha.digest("hex")}
 }
 
+// A field can be changed once from every configuration. Export only declaration
+// paths and counts. Keep the denominator independent of the selected walk.
+function transitionInventory(plan,edits) {
+  const models=plan?.models?.filter(m=>m.replay?.system==="entaxis-ui-autosave/Form")??[]
+  if (!models.length && !edits.autosaveCoverage?.length) return
+  const summary=models.map(({path,states,transitions,submissions:verified})=>({path,states,transitions,verified}))
+  const observed=new Map(edits.models.map(m=>[m.path,m]))
+  if (observed.size!==edits.models.length || !isDeepStrictEqual(summary,edits.autosaveCoverage) ||
+      edits.receipts.filter(r=>r.setup==="autosave").length!==summary.reduce((n,s)=>n+s.verified,0))
+    throw Error("Inconsistent autosave coverage")
+  const sites=[],gaps=[],scope=[]
+  let total=0,remaining=0
+  for (const [i,model] of models.entries()) {
+    const {path,states,transitions,verified}=summary[i]
+    const {site,count}=plan.contracts.find(c=>c.site.path===path)
+    const trials=plan.trials.filter(r=>r.path===path)
+    const runs=edits.receipts.filter(r=>r.path===path && r.setup==="autosave")
+    const byField=new Map(site.fields.map(f=>[f.key,new Set()]))
+    if (!site.autosave || !runs.at(-1)?.reloaded || count!==states || byField.size*states!==transitions ||
+        runs.length!==verified || trials.length!==verified || model.coverage==="transitions" && !runs[0].simulation ||
+        !isDeepStrictEqual(model,observed.get(path)))
+      throw Error("Inconsistent autosave coverage at "+path)
+    for (const [index,r] of runs.entries()) {
+      const trial=trials[index]
+      const seen=byField.get(r.field)
+      if (!seen || seen.has(r.state) || !r.passed || !r.refetched || !r.readback || !(r.status>=200 && r.status<300) ||
+          r.simulation!==runs[0].simulation || r.edge!==trial.edge || r.field!==trial.field || r.state!==trial.state ||
+          r.outcome!==trial.outcome || !isDeepStrictEqual(r.inputs,trial.inputs))
+        throw Error("Invalid autosave evidence at "+path)
+      seen.add(r.state)
+    }
+    // Hash only static declaration identity, never the owner's initial or alternative values.
+    const read=[site.loads,Object.entries(site.params??{}).sort(([a],[b])=>a<b?-1:a>b?1:0)]
+    for (const f of site.fields) {
+      sites.push({page:site.page,parent:path,path:f.path,count})
+      const pending=count-byField.get(f.key).size
+      if (pending) gaps.push({path:f.path,remaining:pending})
+      scope.push(JSON.stringify([site.page,path,site.command,read,f.path,f.key,f.kind,f.component,
+        f.required,f.integer?.range,count,runs[0].simulation]))
+    }
+    total+=transitions
+    remaining+=transitions-verified
+  }
+  const inventory=createHash("sha256").update(JSON.stringify(scope.sort())).digest("hex")
+  return {inventory,counts:{sites,gaps,total,remaining}}
+}
+
 export function publishReview({project,source,plan,edits={},budget,spacing,arrivals=[],journeys=[]}) {
   const {sources,hash} = manifest(source)
   if (plan && hash !== plan.inputs.hash || hash !== manifest(project).hash)
     throw new Error("Review inputs have changed")
+  const autosaveInventory=transitionInventory(plan,edits)
   const dir = join(project,"build")
   mkdirSync(dir,{recursive:true})
   const routes = arrivals.map(({name,path,width,page,expected,elapsedMs,observation:o})=>{
@@ -295,6 +351,6 @@ export function publishReview({project,source,plan,edits={},budget,spacing,arriv
     fields:site.fields.filter(f=>!f.bound && !f.hidden).map(f=>f.key)}))
   const staged = join(dir,".review-"+randomUUID())
   write(staged,{format:"entaxis-ui/review/1",at:new Date().toISOString(),sources,
-    hash,routes,metrics,scores,journeys,spacing,sites,...edits})
+    hash,routes,metrics,scores,journeys,spacing,sites,...edits,autosaveInventory})
   renameSync(staged,join(dir,"ui-review.json"))
 }

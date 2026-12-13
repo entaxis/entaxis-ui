@@ -4,7 +4,7 @@ import {createRequire} from "node:module"
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {execFileSync} from "node:child_process"
-import {browserPlan,checkEditor,deriveEdits,observeForms,routeJourneys} from "./plan.mjs"
+import {browserPlan,checkEditor,deriveEdits,observeForms,publishReview,routeJourneys} from "./plan.mjs"
 import {exploreEdits,requireComplete,requireSelected,runArrival,runInline,runJourney,verifyRequiredForms} from "../targets/web/web-driver.mjs"
 
 const [home,base] = process.argv.slice(2)
@@ -846,7 +846,7 @@ async function reviewAutosave(browser,js) {
   const terms=[lit("save"),lit({view:"options",params:{id:"private-row"}}),lit("on_change"),
     lit(fields),lit(path),{op:"control",symbol:"Form",value:null,args:[0,1,2,3,4],
       keys:["does","loads","save","fields","data-ui-path"]}]
-  const compile=(commands=["save"])=>{
+  const compile=(commands=["save"],autosaveCoverage)=>{
     const unit={area:"pages",id:"preferences",name:"Preferences",main:"Options",
       views:[{name:"Options",root:5,bindings:[],terms}]}
     writeFileSync(join(project,"prefs.spec"),`/// Synthetic preferences.
@@ -859,9 +859,12 @@ fn transport() -> Any { {commands: {save: []}} }
 /// No examples.
 fn input_policies() -> Any { {} }
 `)
-    return deriveEdits({project,output,home,packageName:"prefs",autosave:commands})
+    return deriveEdits({project,output,home,packageName:"prefs",autosave:commands,autosaveCoverage})
   }
   const plan=compile()
+  const expanded=compile(["save"],"transitions")
+  const original=readFileSync(join(project,"prefs.spec"))
+  assert.throws(()=>compile(["save"],"unknown"),/coverage/)
   const [model]=plan.models
   assert.deepEqual([model.states,model.transitions,model.unreached.length],[4,8,0])
   assert.match(model.audit,/0 survived/)
@@ -880,6 +883,7 @@ fn input_policies() -> Any { {} }
   terms.splice(5,5,formTerm)
   terms[2].value="explicit"
   assert.throws(()=>compile(),/Unsupported autosave/)
+  writeFileSync(join(project,"prefs.spec"),original)
   const page=await browser.newPage({serviceWorkers:"block"})
   page.setDefaultTimeout(1600)
   await reviewInteger(page,js)
@@ -957,10 +961,83 @@ fn input_policies() -> Any { {} }
     writes=0
     return exploreEdits({page,origin,plan:source,autosaveOwner,report})
   }
+  // Match each actual save to a directed flip in Core, including the return to baseline.
+  const checkCycle=(source,report,coverage,verified)=>{
+    requireComplete(report)
+    const [m]=source.models
+    assert.deepEqual([m.coverage,m.submissions,report.planned,report.passed,writes],
+      [coverage,verified,verified,verified,verified])
+    assert.deepEqual(report.autosaveCoverage,[{path,states:4,transitions:8,verified}])
+    assert.deepEqual([report.total,report.remaining],[4,0])
+    const {states,edges,actions}=m.replay.graph
+    const step=({edge,state,field,setup})=>[edge,state,field,setup]
+    assert.deepEqual(report.receipts.map(step),source.trials.map(step))
+    const seen=new Set()
+    let previous=states.init[0]
+    for (const {edge,state,field,setup} of report.receipts) {
+      assert(Number.isInteger(edge) && edge>=0 && !seen.has(edge))
+      const [from,to,action]=edges.slice(3*edge,3*edge+3)
+      assert.deepEqual([from,to,actions[action].do,actions[action].input.field,setup],
+        [previous,state,"flip",field,"autosave"])
+      seen.add(edge)
+      previous=state
+    }
+    assert.equal(seen.size,verified)
+    assert.equal(new Set(report.receipts.map(r=>r.state)).size,4)
+    assert.equal(previous,states.init[0])
+    assert.deepEqual(row,initial)
+  }
   const result=await run()
-  requireComplete(result)
-  assert.equal(writes,4)
-  assert.deepEqual(row,initial)
+  checkCycle(plan,result,"states",4)
+  const full=await run(null,expanded)
+  checkCycle(expanded,full,"transitions",8)
+  const inventory=(source,edits)=>{
+    publishReview({project,source:project,plan:source,edits})
+    const data=readFileSync(join(project,"build/ui-review.json"),"utf8")
+    assert.doesNotMatch(data,/private-row|untouched|internal-sample/)
+    return JSON.parse(data).autosaveInventory
+  }
+  const partial=inventory(plan,result),complete=inventory(expanded,full)
+  assert.equal(partial.inventory,complete.inventory)
+  assert.deepEqual(complete.counts,{sites:fields.map(f=>({
+    page:"preferences",parent:path,path:f["data-ui-path"],count:4
+  })),gaps:[],total:8,remaining:0})
+  assert.deepEqual(partial.counts,{...complete.counts,remaining:4,
+    gaps:fields.map(f=>({path:f["data-ui-path"],remaining:2}))})
+  const failed=structuredClone(full)
+  failed.receipts[0].refetched=false
+  assert.throws(()=>inventory(expanded,failed),/Invalid autosave evidence/)
+  for (const change of [s=>s.loads="other",s=>s.fields[1].integer.range.minimum++]) {
+    const source=structuredClone(expanded)
+    change(source.contracts[0].site)
+    assert.notEqual(inventory(source,full).inventory,complete.inventory)
+  }
+  assert.doesNotMatch(JSON.stringify(full),/private-row|untouched|internal-sample/)
+  // The same target has two incoming edges. Substituting or swapping them
+  // preserves every state count and the last restoration receipt.
+  const {receipts}=full
+  const again=receipts.findIndex((r,i)=>i>0 && r.state===receipts[0].state)
+  assert(again>0 && again<receipts.length-1)
+  const repeated=receipts.slice(),shuffled=receipts.slice()
+  repeated[again]=receipts[0]
+  shuffled[0]=receipts[again]
+  shuffled[again]=receipts[0]
+  for (const damaged of [receipts.slice(1),repeated,shuffled]) {
+    assert.throws(()=>requireSelected({...full,receipts:damaged}),/Incomplete/)
+    assert.throws(()=>inventory(expanded,{...full,receipts:damaged}),/autosave/)
+  }
+  assert.throws(()=>requireSelected({...full,models:[{...full.models[0],coverage:"states"}]}),/Incomplete/)
+  assert.throws(()=>requireSelected({...full,autosaveCoverage:result.autosaveCoverage}),/Incomplete/)
+  const ambiguous={...full,models:full.models.concat(full.models)}
+  assert.throws(()=>requireSelected(ambiguous),/Incomplete/)
+  assert.throws(()=>inventory(expanded,ambiguous),/autosave/)
+  const invalid=structuredClone(expanded)
+  invalid.trials.at(-1).edge=invalid.trials[0].edge
+  await assert.rejects(run(null,invalid),/autosave|transition|edge/i)
+  assert.equal(writes,0)
+  await assert.rejects(exploreEdits({page,origin,plan:expanded,autosaveOwner:{...autosaveOwner,simulation:false}}),
+    /simulation|disposable/i)
+  assert.equal(writes,0)
   await assert.rejects(run("hidden-warning"),/integer/i)
   assert.equal(writes,4)
   assert.equal(result.receipts.at(-1).outcome,"restored")

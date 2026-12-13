@@ -22,6 +22,29 @@ examples cycle {
     case(["a", "b"]) => ["a", "b", "a", "b"];
 }
 
+/// Each block starts at a distinct configuration. For a new field, walk the old tour with the field
+/// off and then on. Cross between the tours at the initial configuration. At every other block in
+/// the first tour, flip the new field and immediately flip back. This covers every directed
+/// transition once and returns to the original configuration.
+fn transition_cycle(fields: List<String>) -> List<String> {
+    let blocks = fold(
+        fields,
+        [[]],
+        |tour, k| {
+            let last = len(tour) - 1;
+            let joined = slice(tour, 0, last) + [tour[last] + [k]];
+            [joined[0]] + map(slice(joined, 1, len(joined)), |steps| [k, k] + steps) + joined
+        },
+    );
+    flatten(blocks)
+}
+
+examples transition_cycle {
+    case([]) => [];
+    case(["a"]) => ["a", "a"];
+    case(["a", "b"]) => ["a", "b", "b", "a", "b", "a", "a", "b"];
+}
+
 /// Core derives the action domain from the initial map keys and a fresh identity. The fresh
 /// identity must be refused. Every legitimate edit has an inverse.
 #[domain(autosave)]

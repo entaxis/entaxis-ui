@@ -513,7 +513,8 @@ independent read used by the other browser journeys.
 
 ```js
 const plan = deriveEdits({
-  project, packageName, output, autosave: ["preferences.Save"]
+  project, packageName, output, autosave: ["preferences.Save"],
+  autosaveCoverage: "transitions"
 })
 const report = await exploreEdits({
   page, origin, plan,
@@ -525,12 +526,21 @@ requireSelected(report)
 The [model](../runner/autosave/entaxis-ui-autosave.spec) represents each
 field by its initial value or one alternative. Core derives action names
 from the initial map keys, checks all reachable states and adds an unknown
-key for refusal testing. The browser follows a reflected Gray code through
-the graph. For three fields this takes eight edits, including the last
-edit back to the original record. The graph contains 24 accepted transitions.
-The browser visits every configuration and takes eight of those transitions.
-Numeric bounds, invalid partitions, alternative choices and different
-edit orders need their own evidence beyond this two-value projection.
+key for refusal testing. The same Core graph supports two browser walks.
+
+- `"states"` is the default. A reflected Gray code visits every configuration
+  once. With three fields it makes eight edits.
+- `"transitions"` requires an owner marked `simulation: true`. The Entaxis
+  function `transition_cycle` traverses every directed change once. Three
+  fields give 24 edits across those same eight configurations. At the limit
+  of ten fields this makes 10,240 edits, including the return to baseline.
+
+The driver checks every step against Core before letting the browser write.
+It checks the order again on the receipts, including the final reload. Two
+edits reaching the same configuration count separately when they start in
+different states. The structural coverage score counts that configuration
+once. Other values, concurrent edits and arbitrary sequences of changes
+require separate tests.
 
 The current profile accepts one to ten unconditional, labelled controls
 in a flat form or flat groups with `save: "on_change"`. Supported kinds
@@ -556,8 +566,11 @@ reloads and rechecks the owner after every attempt. **Integer limits**
 reports these cases separately from the Core graph and successful saves.
 Receipts identify fields and refusal classes without including draft values.
 
-**Autosaves** shows those receipts. **Run** replays a path to the
-configuration locally in Core. Repeat the disposable review for HTTP proof.
+**Autosaves** shows the field and the source and destination state numbers.
+**Run** replays a shortest path to the source state in Core and then the
+recorded change, even for an edit that restores the initial state. Old
+reviews without transition identity can replay only the destination state.
+Repeat the disposable review for fresh HTTP proof.
 
 ## Collection journeys
 
@@ -627,8 +640,8 @@ The comparison leaves application files unchanged.
 ## Running a review
 
 Use the current CLI with a review created by the same version. **Scenarios**
-can run an individual Core witness, every matching witness or the shortest
-model paths to the states underlying the selected browser cases. Filtering
+can run an individual Core witness, every matching witness or the model
+paths and transitions underlying the selected browser cases. Filtering
 applies across the whole category. **Check every command** tries every
 ordinary graph action at every reachable state, including refusals. Inspect
 a refusal to see its trace and guard. A matching refusal passes the check.
@@ -756,6 +769,13 @@ command, path, field list or denominator makes these KPIs incomparable.
 Simulation counts toward review coverage. It cannot certify production
 storage or access. The initial reference is the first recorded value of
 the selected KPI. Choosing a baseline explicitly keeps that reference.
+
+**Pending autosave transitions** counts directed edits without a verified
+browser receipt. **Autosave transitions** gives the total for the selected
+forms. These counts apply to the site, page, form and individual field path.
+They compare the same declared controls, bounds, read bindings, commands and
+simulation status across both walks. A change to this scope starts a new
+comparison. Reviews without this evidence have no value for either metric.
 
 The [Trend system](../runner/entaxis-ui-history.spec) evaluates the signed
 difference from the selected baseline. Lower and higher are preferences.

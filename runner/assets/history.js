@@ -55,11 +55,10 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
   const numeric=value=>typeof value==="number" && Number.isFinite(value);
   // Compare coverage only for the same declaration set. Layout KPIs retain their
   // own scope even when a command was added, removed or assigned different fields.
-  const pending="Pending change sets",denominator="Structural change sets";
-  function recordCoverage(values,counts,inventory) {
+  function recordCoverage(values,counts,inventory,autosave=false) {
     if(!counts)return;
-    values[pending]=[counts.pending,"lower",inventory];
-    values[denominator]=[counts.total,"neutral",inventory];
+    values[autosave?"Pending autosave transitions":"Pending change sets"]=[counts.pending,"lower",inventory];
+    values[autosave?"Autosave transitions":"Structural change sets"]=[counts.total,"neutral",inventory];
   }
   let group,files,review,request=0,epoch=0,series=[],target,runs=[],ready,storageError,pinned=false;
   function reset() {
@@ -108,7 +107,7 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
       if(runs.some(s=>s.at===at))throw Error("Ambiguous observation time");
       const definitions=new Map(await query(uiMeasureQuery));
       const site={};
-      let interactions,inventory;
+      let interactions,inventory,autosaves,autosaveInventory;
       if(captured && report.sites?.length && report.total>0 && Array.isArray(report.gaps) &&
           report.passed===report.planned) {
         const {sites,gaps,total,remaining}=report;
@@ -117,6 +116,11 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
         inventory=await sha(sites.map(({path,page,command,count,fields})=>
           JSON.stringify([path,page,command,count,fields])).sort());
         recordCoverage(site,interactions.site,inventory);
+        if(report.autosaveInventory) {
+          autosaveInventory=report.autosaveInventory.inventory;
+          autosaves=await inspectCoverage(report.autosaveInventory.counts);
+          recordCoverage(site,autosaves.site,autosaveInventory,true);
+        }
       }
       const put=(key,value,direction="neutral")=>{
         if(numeric(value))site[key]=[value,direction];
@@ -155,12 +159,13 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
           const item=[key,parent,tag,
             {...measures,...result.kpis,violations:result.violations.length+result.descendants,...(key==="$"?timing:{})}];
           const counts=key==="$"?interactions?.pages[r?.page]:interactions?.components[key];
-          if(counts?.total)item.push(counts);
+          const saves=key==="$"?autosaves?.pages[r?.page]:autosaves?.components[key];
+          if(counts?.total || saves?.total)item.push(counts,saves);
           return item;
         });
       }
       const directions=(data.rules||[]).map(({key,name,better})=>({key,name,better}));
-      const snapshot={format:"entaxis-ui/kpis/1",at,id,origin,coverage,policy,directions,site,inventory,
+      const snapshot={format:"entaxis-ui/kpis/1",at,id,origin,coverage,policy,directions,site,inventory,autosaveInventory,
         version:data.version,revision:core?.revision,commit:core?.commit,css,tree:await pack(tree)};
       if(!live())return;
       // Use the immutable sample id as a second check when two tabs review concurrently.
@@ -191,6 +196,7 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
         values=Object.fromEntries(Object.entries(row?.[3]||{}).filter(([,v])=>numeric(v)).map(([k,v])=>[k,
           [v,rules.find(r=>r.name===k)?.better??(low.has(k)?"lower":k==="visible"?"higher":"neutral")]]));
         recordCoverage(values,row?.[4],run.inventory);
+        recordCoverage(values,row?.[5],run.autosaveInventory,true);
       }
       items.push({run,values,scope:JSON.stringify([run.origin,run.policy,identity])});
     }
