@@ -186,8 +186,16 @@ fn jsx_step(f: JsxFrame, defs: Map<String, JsxDeclaration>, target: JsxTarget) -
                 {code: "", path: f.path, children: [], node: target.includes[a.name]}
             }
         } else if has(defs, t.kind) {
-            let sub = put(f, "data", a);
-            {code: "", path: f.path, children: jsx_children(sub, defs[t.kind].template)}
+            // Bind once in the caller's scope. The callee sees plain text even if the
+            // value contains braces or angle brackets.
+            let body = if len(t.children) > 0 { jsx_value(f.data, t.children[0]) } else { "" };
+            if type_of(body) != "string" {
+                jsx_bad(f, "UI004")
+            } else {
+                let args = if len(t.children) > 0 { put(a, "children", body) } else { a };
+                let sub = put(f, "data", args);
+                {code: "", path: f.path, children: jsx_children(sub, defs[t.kind].template)}
+            }
         } else {
             jsx_element(f, t, a)
         }

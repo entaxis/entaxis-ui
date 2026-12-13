@@ -1,7 +1,7 @@
-/// Default production for an application with a document() function.
+/// The default production starts with app/Index and an optional project theme.
 package entaxis-ui-starter;
 layer world;
-use app, entaxis-ui, entaxis-ui-document, entaxis-ui-kit-web;
+use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-document, entaxis-ui-kit-web;
 
 /// Static documents from a project.
 domain pages;
@@ -15,15 +15,20 @@ system Site {
     }
 
     operation build() {
-        let d = document();
+        let d = ui_document("Index", page_theme(), jsx_components("app"), "Index", {});
         let style = kit_css(d.theme);
+        let heading = find(
+            page_walk(d.view.root).nodes,
+            |n| n.kind == "Text" && default(n.role, "") == "heading",
+        );
+        let title = trim(default(default(heading, {}).text, ""));
         require d.view.code == "" && valid_page(d.view.root, [], []) else invalid-view;
-        require trim(d.title) != "" && document_supported(d.view.root) else unsupported-page;
+        require document_supported(d.view.root) else unsupported-page;
         require style.code == "" else invalid-theme;
         update {
             trees: {"index.html": d.view.root},
             files: {
-                "index.html": DocumentPage(d.title, d.view.root),
+                "index.html": DocumentPage(if title == "" { d.title } else { title }, d.view.root),
                 "theme.css": style.css + document_layout(),
             },
         }

@@ -1,15 +1,16 @@
 # From JSX to a checked page
 
-[Start with one file](../examples/hello/index.spec). The application package is `app`.
-Its `document()` returns a title, theme and projected page. `entaxis-ui init hello`
-copies this example. `entaxis-ui build hello` runs one publication scenario. The page
-is readable from disk without a script, server, compiler or test results.
+[Start with one file](../website/hello/index.spec). `entaxis-ui init hello` creates
+`hello/index.spec`. Define `Index()` in package `app`. The compiler uses the first heading
+as the document title and supplies the default theme. `entaxis-ui build hello` runs one
+publication scenario. The page is readable from disk without a script or server.
 
 ## Who does what
 
 - Entaxis Core parses and checks the ordinary [element vocabulary](../spec/entaxis-ui-jsx.spec)
   and component declarations. The authoring adapter reads the structured template via
-  `decl("component:app/Index")` before drawing.
+  `decl("component:app/Index")` before drawing. [Component discovery](../spec/entaxis-ui-author.spec)
+  uses the package's `members` list to find the other components.
 - [Projection](../spec/entaxis-ui-author/project.spec) checks declarations and the allowed
   capabilities, expands calls, binds public fields and validates one [PageNode](../spec/entaxis-ui/page.spec)
   tree. Failure yields a code and path without a usable root.
@@ -54,13 +55,26 @@ compare it with the original typed link. This is a separate profile from the doc
 ## Components and themes
 
 The [kit](../spec/entaxis-ui-kit.spec) provides Heading, Subheading, Paragraph, Badge, TextLink,
-LinkButton, InfoCard and Code. Code accepts a filename, language and source string. The [web component](../targets/web/entaxis-ui-code-web.spec) labels the listing and emits escaped, colored spans during the build. Every component uses explicit IDs, including the title and text
-within a card. To define a component, give it typed arguments, place it in the parent and
-add its declaration to the list passed to `ui_document`. The starter does this for Greeting.
+LinkButton, InfoCard and Code. Put text between the opening and closing tags. For example,
 
-Use `kit_theme()` or `kit_dark_theme()` and change individual fields with `put`. Pass the
-result as the theme argument. A custom KitTheme supplies background, surface, ink, accent
-and on_accent RGB triples plus space and radius from 0 to 64. The existing engine checks
+```jsx
+<Code id="command" filename="Terminal" language="Shell">entaxis-ui test hello</Code>
+```
+
+The [web component](../targets/web/entaxis-ui-code-web.spec) labels the listing and emits
+escaped, colored spans during the build. The host passes the body as `children: html`.
+The portable profile accepts one text run containing literals and field references.
+It binds the text once in the caller's scope and rejects nested markup in a text body.
+Pass source code that contains markup as a string through a field, for example `{source}`.
+
+Every component uses explicit IDs, including the title and text within a card. Define
+local components alongside `Index()` and call them directly, as in `<Welcome name="world" />`.
+Advanced targets can select components and capabilities explicitly with `jsx_project`.
+
+The default theme is `kit_theme()`. To change it, add [theme.spec](../website/hello/theme.spec)
+to your project. Its `page_theme()` can start from either `kit_theme()` or `kit_dark_theme()`
+and change individual fields with `put`. A custom KitTheme supplies background, surface,
+ink, accent and on_accent RGB triples plus space and radius from 0 to 64. The existing engine checks
 foreground contrast. The [stylesheet emitter](../targets/web/entaxis-ui-kit-web.spec) returns
 no CSS on invalid tokens or failed contrast. Use [the fixtures](../fixtures/kit.spec)
 for examples of both cases.

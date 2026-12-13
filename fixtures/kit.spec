@@ -38,13 +38,33 @@ examples kit_handbook {
 fn kit_invalid() -> Bool {
     let c = kit_components();
     let target = {layouts: [], hosts: [], includes: {}};
-    let card = {id: "row", title_id: "same", text_id: "same", title: "Title", text: "Body"};
-    let link = {id: "jump", href: "javascript:alert(1)", text: "Jump"};
+    let card = {id: "row", title_id: "same", text_id: "same", title: "Title", children: "Body"};
+    let link = {id: "jump", href: "javascript:alert(1)", children: "Jump"};
     jsx_project(c, "InfoCard", card, target).code == "UI001"
         && jsx_project(c, "LinkButton", link, target).code == "UI001"
 }
 
 examples kit_invalid {
+    case() => true;
+}
+
+/// The body of a listing is one text run. Markup and executable bindings are invalid.
+fn kit_content_rules() -> Bool {
+    let components = {Code: decl("component:entaxis-ui-kit/Code")};
+    let target = {layouts: [], hosts: [], includes: {}};
+    let tag = {
+        kind: "Code",
+        attrs: {id: "command", filename: "Terminal", language: "Shell"},
+        children: ["entaxis-ui test {project}"],
+    };
+    jsx_problem(tag, components, target) == ""
+        && jsx_problem(put(tag, "children", []), components, target) == "UI001"
+        && jsx_problem(put(tag, "children", ["a", "b"]), components, target) == "UI001"
+        && jsx_problem(put(tag, "children", [{Text: "body"}]), components, target) == "UI001"
+        && jsx_problem(put(tag, "children", ["{run()}"]), components, target) == "UI001"
+}
+
+examples kit_content_rules {
     case() => true;
 }
 
@@ -100,11 +120,11 @@ examples kit_rejections {
 /// An application composes the kit with local data.
 component Handbook(topic: String) {
     <Column id="handbook" role="main">
-      <Badge id="status" text="New" />
-      <Heading id="title" text={topic} />
-      <InfoCard id="lesson" title_id="lesson-title" text_id="lesson-text" title="Basics" text={topic} />
-      <InfoCard id="extra" title_id="extra-title" text_id="extra-text" title="More" text="Further reading" />
-      <TextLink id="back" href="#title" text="Back to top" />
-      <LinkButton id="next" href="index.html" text="Start over" />
+      <Badge id="status">New</Badge>
+      <Heading id="title">{topic}</Heading>
+      <InfoCard id="lesson" title_id="lesson-title" text_id="lesson-text" title="Basics">{topic}</InfoCard>
+      <InfoCard id="extra" title_id="extra-title" text_id="extra-text" title="More">Further reading</InfoCard>
+      <TextLink id="back" href="#title">Back to top</TextLink>
+      <LinkButton id="next" href="index.html">Start over</LinkButton>
     </Column>
 }

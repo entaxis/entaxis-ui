@@ -18,7 +18,7 @@ import (
 //go:embed spec/entaxis-ui.spec spec/entaxis-ui spec/entaxis-ui-jsx.spec spec/entaxis-ui-author.spec spec/entaxis-ui-author
 //go:embed spec/entaxis-ui-fitting.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-kit.spec
 //go:embed targets/web/entaxis-ui-code-web.spec
-//go:embed targets/web/entaxis-ui-document.spec targets/web/entaxis-ui-kit-web.spec targets/starter examples/hello/index.spec
+//go:embed targets/web/entaxis-ui-document.spec targets/web/entaxis-ui-kit-web.spec targets/starter targets/defaults website/hello/index.spec
 var library embed.FS
 
 const help = `entaxis-ui COMMAND [PROJECT] [OPTIONS]
@@ -98,7 +98,7 @@ func run(args []string) error {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return err
 		}
-		data, err := library.ReadFile("examples/hello/index.spec")
+		data, err := library.ReadFile("website/hello/index.spec")
 		if err != nil {
 			return err
 		}
@@ -166,7 +166,13 @@ func run(args []string) error {
 	}
 	world := []string{"-w", filepath.Join(work, "spec"), "-w", filepath.Join(work, "targets", "web")}
 	if pkg == "entaxis-ui-starter" {
-		world = append(world, "-w", filepath.Join(work, "targets", "starter"))
+		theme := filepath.Join(dir, "theme.spec")
+		if _, err := os.Stat(theme); errors.Is(err, fs.ErrNotExist) {
+			theme = filepath.Join(work, "targets", "defaults", "theme.spec")
+		} else if err != nil {
+			return err
+		}
+		world = append(world, "-w", filepath.Join(work, "targets", "starter"), "-w", theme)
 	}
 	if source != "" {
 		world = append(world, "-w", source)

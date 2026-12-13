@@ -75,9 +75,12 @@ try {
   await page.locator("#start").click();
   assert.equal(page.url(), url("guide.html"));
   assert.equal(await page.locator("#build pre").textContent(), "entaxis-ui init hello\nentaxis-ui build hello");
-  assert.equal(await page.locator("#change .code-file").textContent(), "hello/index.spec");
-  const samplesFile = "website/entaxis-ui-samples.spec";
-  assert.equal(await page.locator("#example .code-file").textContent(), samplesFile);
+  for (const [id,file] of [["example","hello/index.spec"],["change","hello/theme.spec"]]) {
+    assert.equal(await page.locator("#"+id+" .code-file").textContent(), file);
+    const code = await page.locator("#"+id+" pre").textContent();
+    assert.equal(code.trim(), (await readFile("website/"+file,"utf8")).trim());
+  }
+  assert.doesNotMatch(await page.locator("main").textContent(), /jsx_project|sample_view|Bind a name|decl\(/);
   for (const selector of [".keyword", ".literal", ".tag", ".binding", ".prop", ".call", ".command", ".number"]) {
     assert(await page.locator(".code " + selector).count(), "Missing syntax color " + selector);
   }
@@ -89,6 +92,10 @@ try {
   for (const demo of await demos.all()) {
     const call = await demo.locator(".kit-pair > .code-panel code").textContent();
     assert(gallery.includes(call), call);
+    assert.doesNotMatch(call, /\s(source|text)=/);
+    if (call.startsWith("<Code ")) {
+      assert.equal(call, '<Code id="command" filename="Terminal" language="Shell">entaxis-ui test hello</Code>');
+    }
     assert(call.startsWith("<" + await demo.locator(":scope > h2").textContent() + " "), call);
     assert(await demo.locator(".specimen").isVisible());
   }

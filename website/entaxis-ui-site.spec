@@ -1,7 +1,8 @@
 /// Static publication of the Entaxis UI site, from the library's portable JSX projection.
 package entaxis-ui-site;
-use entaxis-ui, entaxis-ui-author, entaxis-ui-landing, entaxis-ui-samples, entaxis-ui-gallery,
-    entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-code-web, entaxis-ui-document, html;
+use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-landing, entaxis-ui-samples,
+    entaxis-ui-gallery, entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-code-web,
+    entaxis-ui-document, html;
 
 /// Publication of the static UI reference.
 domain ui-guide;
@@ -17,29 +18,16 @@ struct Sample {
 
 /// Supply precisely the components available in this page family.
 fn site_view(home: Bool, guide: Bool, library: Bool) -> entaxis-ui-author::JsxResult {
-    let components = map(
-        ["Site", "Overview", "Guide", "SourcePage", "Library"],
-        |c| decl("component:entaxis-ui-landing/" + c),
-    );
+    let components = jsx_components("entaxis-ui-landing");
     jsx_project(
-        components + kit_components() + [decl("component:entaxis-ui-gallery/Gallery")],
+        components + kit_components() + jsx_components("entaxis-ui-gallery"),
         "Site",
         {home: home, guide: guide, library: library, listings: guide_listings()},
         {
             layouts: [],
-            hosts: ["layers", "playground", "example", "binding", "listing"],
+            hosts: ["layers", "playground", "example", "theme", "listing"],
             includes: {},
         },
-    )
-}
-
-/// Resolve one of the playground components, using the same interpreter as the page itself.
-fn sample_view(name: String, data: Any) -> entaxis-ui-author::JsxResult {
-    jsx_project(
-        [decl("component:entaxis-ui-samples/" + name)],
-        name,
-        data,
-        {layouts: [], hosts: [], includes: {}},
     )
 }
 
@@ -53,6 +41,7 @@ fn site_source(source: String, name: String) -> String {
 /// Produce no samples unless the declaration, source and rendered node all agree.
 fn site_samples() -> List<Sample> {
     let source = spec_source("entaxis-ui-samples").text;
+    let components = jsx_components("entaxis-ui-samples");
     let data = [
         {name: "Welcome", title: "Greeting", data: {name: "world"}},
         {name: "Lessons", title: "Keyed list", data: {topics: ["Views", "Bindings", "Layouts"]}},
@@ -65,7 +54,7 @@ fn site_samples() -> List<Sample> {
             title: s.title,
             source: site_source(source, s.name),
             props: str(s.data),
-            view: sample_view(s.name, s.data),
+            view: jsx_project(components, s.name, s.data, {layouts: [], hosts: [], includes: {}}),
         },
     );
     if all(evaluated, |s| s.view.code == "" && len(s.source) > 0) {
@@ -100,7 +89,7 @@ fn site_supported(n: entaxis-ui::PageNode) -> Bool {
         len(default(n.children, [])) == 0
     } else {
         n.kind == "Slot" && contains(
-            ["layers", "playground", "example", "binding", "listing"],
+            ["layers", "playground", "example", "theme", "listing"],
             n.slot,
         )
     }
@@ -181,7 +170,8 @@ system Site {
             contains(state.files["index.html"], "Reading list");
             contains(state.files["index.html"], "Ready to publish");
             contains(state.files["guide.html"], "Welcome")
-                && contains(state.files["guide.html"], "jsx_project");
+                && contains(state.files["guide.html"], "hello/index.spec")
+                && !contains(state.files["guide.html"], "jsx_project");
             contains(state.files["source.html"], "Overview");
             contains(state.files["components.html"], "InfoCard");
             all(entries(state.files), |e| !contains(e.value, "<script"));

@@ -4,7 +4,7 @@ Write a page in Entaxis JSX, bind public data and compile it to static HTML. Ins
 page as a typed tree. The [tutorial](examples/pages/index.spec) uses that tree for its website
 and a [Qt 6 reader](targets/linux/README.md).
 
-Private preview. [Start with an example](examples/hello/index.spec) · [Component kit](spec/entaxis-ui-kit.spec) · [Forms and access control](examples/form/README.md) · [Website source](website/entaxis-ui-landing.spec)
+Private preview. [Start with an example](website/hello/index.spec) · [Component kit](spec/entaxis-ui-kit.spec) · [Forms and access control](examples/form/README.md) · [Website source](website/entaxis-ui-landing.spec)
 
 ## Build a page
 
@@ -16,7 +16,9 @@ entaxis-ui init hello
 entaxis-ui build hello
 ```
 
-Open `build/site/index.html`. Edit the greeting or the theme in `hello/index.spec` and rebuild.
+Open `build/site/index.html`. Edit the greeting in `hello/index.spec` and rebuild.
+The compiler starts with `Index()` and finds the other components in package `app`.
+For a custom theme, add [theme.spec](website/hello/theme.spec) beside `index.spec`.
 Use another output directory for another project. The tool refuses to replace an unknown
 directory or overwrite changes to generated files.
 

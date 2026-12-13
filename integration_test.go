@@ -83,7 +83,7 @@ func TestSite(t *testing.T) {
 		"-w", filepath.Join(catalog, "pillars/information.spec"),
 		"-w", filepath.Join(catalog, "pillars/logic.spec"), "--closure", "entaxis-ui-site"}
 	systems(t, append(world, "check")...)
-	systems(t, "fmt", "--check", "website", "examples/hello", "examples/form", "targets/starter",
+	systems(t, "fmt", "--check", "website", "examples/form", "targets/starter", "targets/defaults",
 		"targets/web/entaxis-ui-document.spec", "targets/web/entaxis-ui-code-web.spec")
 	systems(t, append(world, "test", "--under", "targets/web")...)
 	systems(t, append(world, "test", "--under", "website")...)

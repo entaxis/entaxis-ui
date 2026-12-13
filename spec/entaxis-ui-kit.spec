@@ -15,19 +15,7 @@ struct KitTheme {
 
 /// Supply these declarations alongside the application's own components to jsx_project.
 fn kit_components() -> List<entaxis-ui-author::JsxDeclaration> {
-    map(
-        [
-            "Heading",
-            "Subheading",
-            "Paragraph",
-            "Badge",
-            "TextLink",
-            "LinkButton",
-            "InfoCard",
-            "Code",
-        ],
-        |name| decl("component:entaxis-ui-kit/" + name),
-    )
+    jsx_components("entaxis-ui-kit")
 }
 
 /// Light canvas and white cards.
@@ -108,44 +96,44 @@ fn kit_palette(t: KitTheme) -> entaxis-ui-engine::UiPalette {
 }
 
 /// A named code listing. Syntax colors belong to the renderer.
-component Code(id: String, filename: String, language: String, source: String) {
-    <Text id={id} label={filename} role="code" variant={language}>{source}</Text>
+component Code(id: String, filename: String, language: String, children: html) {
+    <Text id={id} label={filename} role="code" variant={language}>{children}</Text>
 }
 
 /// The page title.
-component Heading(id: String, text: String) {
-    <Text id={id} role="heading" variant="kit-heading">{text}</Text>
+component Heading(id: String, children: html) {
+    <Text id={id} role="heading" variant="kit-heading">{children}</Text>
 }
 
 /// A section heading.
-component Subheading(id: String, text: String) {
-    <Text id={id} role="subheading" variant="kit-subheading">{text}</Text>
+component Subheading(id: String, children: html) {
+    <Text id={id} role="subheading" variant="kit-subheading">{children}</Text>
 }
 
 /// Body text.
-component Paragraph(id: String, text: String) {
-    <Text id={id} role="paragraph" variant="kit-paragraph">{text}</Text>
+component Paragraph(id: String, children: html) {
+    <Text id={id} role="paragraph" variant="kit-paragraph">{children}</Text>
 }
 
 /// A short, visible label.
-component Badge(id: String, text: String) {
-    <Text id={id} role="paragraph" variant="kit-badge">{text}</Text>
+component Badge(id: String, children: html) {
+    <Text id={id} role="paragraph" variant="kit-badge">{children}</Text>
 }
 
 /// A local page or fragment link.
-component TextLink(id: String, href: String, text: String) {
-    <Link id={id} href={href} variant="kit-text-link">{text}</Link>
+component TextLink(id: String, href: String, children: html) {
+    <Link id={id} href={href} variant="kit-text-link">{children}</Link>
 }
 
 /// Prominent navigation retains its link semantics.
-component LinkButton(id: String, href: String, text: String) {
-    <Link id={id} href={href} variant="kit-link">{text}</Link>
+component LinkButton(id: String, href: String, children: html) {
+    <Link id={id} href={href} variant="kit-link">{children}</Link>
 }
 
 /// Give each title and paragraph its own ID so it can also be a link target.
-component InfoCard(id: String, title_id: String, text_id: String, title: String, text: String) {
+component InfoCard(id: String, title_id: String, text_id: String, title: String, children: html) {
     <Column id={id} role="group" variant="kit-card">
-      <Subheading id={title_id} text={title} />
-      <Paragraph id={text_id} text={text} />
+      <Subheading id={title_id}>{title}</Subheading>
+      <Paragraph id={text_id}>{children}</Paragraph>
     </Column>
 }

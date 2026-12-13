@@ -1,12 +1,5 @@
 part entaxis-ui-site;
 
-/// The guide prints the function that binds the playground data.
-fn binding_example() -> String {
-    let source = spec_source("entaxis-ui-site").text;
-    let start = "fn sample_view(";
-    start + split(split(source, start)[1], "\n}")[0] + "\n}"
-}
-
 /// Render a page node recursively in document order.
 component Descendants(n: entaxis-ui::PageNode, samples: List<Sample>, source: String) {
     <Each of={default(n.children, [])} as="child">
@@ -58,10 +51,10 @@ component SiteHost(n: entaxis-ui::PageNode, samples: List<Sample>, source: Strin
       </div>
     </If>
     <If test={n.slot == "example"}>
-      <CodeBlock id={n.id} filename="website/entaxis-ui-samples.spec" language="Entaxis JSX" source={samples[0].source} />
+      <CodeBlock id={n.id} filename="hello/index.spec" language="Entaxis JSX" source={spec_source("app").text} />
     </If>
-    <If test={n.slot == "binding"}>
-      <CodeBlock id={n.id} filename="website/entaxis-ui-site.spec" language="Entaxis" source={binding_example()} />
+    <If test={n.slot == "theme"}>
+      <CodeBlock id={n.id} filename="hello/theme.spec" language="Entaxis" source={spec_source("app-theme").text} />
     </If>
 }
 

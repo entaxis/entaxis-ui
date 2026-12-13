@@ -53,8 +53,8 @@ system Site {
 /// The static page always starts with an empty, disabled editor.
 component FormPage(description: String) {
     <Column id="profile">
-      <Heading id="title" text="Profile handle" />
-      <Paragraph id="hint" text="Start with a letter. Use 2 to 32 letters, digits, underscores or hyphens." />
+      <Heading id="title">Profile handle</Heading>
+      <Paragraph id="hint">Start with a letter. Use 2 to 32 letters, digits, underscores or hyphens.</Paragraph>
       <Host id="editor" name="profile-editor" label="Handle" text={description} />
     </Column>
 }

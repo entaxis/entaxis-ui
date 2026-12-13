@@ -31,6 +31,12 @@ struct JsxTag {
     children: List<Any>,
 }
 
+/// Resolve local declarations using the host's package index. No source scanning or registry.
+fn jsx_components(package_name: String) -> List<JsxDeclaration> {
+    let members = default(default(decl("package:" + package_name), {}).members, []);
+    map(filter(members, |m| m.kind == "component"), |m| decl("component:" + m.qualified))
+}
+
 /// The host represents literal and expression pieces in a single string. A binding can only walk
 /// fields of the supplied arguments. No property ever becomes executable code.
 fn jsx_field(scope: Any, path: String) -> Any {
@@ -168,11 +174,17 @@ fn jsx_problem(t: JsxTag, components: Map<String, JsxDeclaration>, target: JsxTa
     } else if any(entries(a), |e| type_of(e.value) != "string" || !jsx_syntax(e.value)) {
         "UI004"
     } else if !builtin {
-        if len(kids) != 0 || sorted(keys(a)) != sorted(keys(components[k].args)) {
-            "UI001"
+        // The host gives content to the special children argument. The portable text
+        // profile admits one run (literal, binding or both), never a rendered fragment.
+        let args = components[k].args;
+        let props = filter(keys(args), |name| name != "children");
+        let body_ok = if has(args, "children") {
+            args.children == "html" && len(kids) == 1 && type_of(child) == "string"
+                && jsx_syntax(child)
         } else {
-            ""
-        }
+            len(kids) == 0
+        };
+        if !body_ok || sorted(keys(a)) != sorted(props) { "UI001" } else { "" }
     } else {
         jsx_primitive(t, target)
     }

@@ -81,6 +81,9 @@ func TestIndependentPage(t *testing.T) {
 	ui(false, "init", app)
 	ui(true, "build", app, "--out", site)
 	source := read(t, spec)
+	if source != read(t, "website/hello/index.spec") || strings.Contains(source, "decl(") || strings.Contains(source, "jsx_project") {
+		t.Fatal("unexpected scaffolding")
+	}
 	got := read(t, html)
 	if got != ui(true, "render", app) || !strings.Contains(got, "Hello, world.") || strings.Contains(got, "<script") {
 		t.Fatal(got)
@@ -90,19 +93,32 @@ func TestIndependentPage(t *testing.T) {
 		t.Fatal(tree)
 	}
 	ui(true, "test", app)
+	if !strings.Contains(got, "<title>Hello, world.</title>") {
+		t.Fatal("heading did not supply the title")
+	}
 	ui(false, "render", app, "--page", "missing.html")
 	edit := func(b string) {
 		if err := os.WriteFile(spec, []byte(b), 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	edit(strings.Replace(source, "[13, 77, 145]", "[255, 255, 255]", 1))
+	theme := filepath.Join(app, "theme.spec")
+	palette := read(t, "website/hello/theme.spec")
+	if err := os.WriteFile(theme, []byte(strings.Replace(palette, "[13, 77, 145]", "[255, 255, 255]", 1)), 0644); err != nil {
+		t.Fatal(err)
+	}
 	ui(false, "build", app, "--out", site)
 	if read(t, html) != got {
 		t.Fatal("failed build changed published site")
 	}
+	if err := os.WriteFile(theme, []byte(palette), 0644); err != nil {
+		t.Fatal(err)
+	}
 	edit(strings.Replace(source, "world", "<b>A & B</b>", 1))
 	ui(true, "build", app, "--out", site)
+	if !strings.Contains(read(t, filepath.Join(site, "theme.css")), "rgb(13,77,145)") {
+		t.Fatal("theme.spec was ignored")
+	}
 	if !strings.Contains(read(t, html), "&lt;b&gt;A &amp; B&lt;/b&gt;") {
 		t.Fatal("unescaped text")
 	}

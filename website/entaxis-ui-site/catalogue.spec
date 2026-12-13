@@ -3,7 +3,10 @@ part entaxis-ui-site;
 /// Keep the printed usage examples tied to the same calls bound by jsx_project.
 fn gallery_examples() -> List<String> {
     let view = site_source(spec_source("entaxis-ui-gallery").text, "Gallery");
-    filter(map(split(view, "\n"), |line| trim(line)), |line| endswith(line, "/>"))
+    filter(
+        map(split(view, "\n"), |line| trim(line)),
+        |line| startswith(line, "<") && !startswith(line, "</") && contains(line, "</"),
+    )
 }
 
 /// Scope the two real kit stylesheets to the preview so they cannot affect the guide.

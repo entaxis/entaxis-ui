@@ -86,7 +86,7 @@ fn code_round_trip(source: String) -> Bool {
 }
 
 examples code_round_trip {
-    case("/// A & B\n  <Heading id=\"hello\" text={name} />") => true;
+    case("/// A & B\n  <Heading id=\"hello\">{name}</Heading>") => true;
     case("entaxis-ui test hello --param n=42") => true;
     case("let x = put(t, \"accent\", [255, 0, 0]); // café") => true;
 }
