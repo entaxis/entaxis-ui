@@ -5,6 +5,11 @@ The [matrix](matrix.json) identifies the source, both site manifests,
 browser, driver, locale, font environment and focused screenshots.
 The evidence covers the pinned tutorial on Linux.
 
+The [original run](https://github.com/entaxis/entaxis-ui/blob/40b297af613947f0ae2987ca4229b29230d8bab4/records/tutorial/matrix.json)
+keeps the recorded inputs for the measurements below. On 13 December 2026 both site
+trees matched that run byte for byte after the tutorial build and driver were renamed.
+The source digests in the local matrix identify the current reproduction inputs.
+
 ## Production
 
 Entaxis 0.3.0 realized both editions twice. Each edition reproduced

@@ -42,7 +42,7 @@ examples fixture_malformed {
     case() => [true, true, true];
 }
 
-/// The pinned native pilot takes the original chapter and the library example it quotes.
+/// The pinned native tutorial takes the original chapter and the library example it quotes.
 fn fixture_swift(input: List<String>) -> Map<String, String> {
     let source = join_with(input, "\n");
     let pair = split(source, "\n--library-source--\n");
@@ -117,9 +117,13 @@ fn fixture_manifest(chapter: List<String>) -> Manifest {
         origins: [
             {artifact: "chapter.html", path: c.instance, symbols: ids},
             {artifact: "observation.json", path: c.instance, symbols: ids},
-            {artifact: "swift/Sources/EntaxisUI/PilotView.swift", path: c.instance, symbols: ids},
             {
-                artifact: "swift/Sources/EntaxisUI/PilotView.swift",
+                artifact: "swift/Sources/EntaxisUI/TutorialView.swift",
+                path: c.instance,
+                symbols: ids,
+            },
+            {
+                artifact: "swift/Sources/EntaxisUI/TutorialView.swift",
                 path: ["library", "state", "borrow"],
                 symbols: pluck(eui_borrow_definition().nodes, "id"),
             },

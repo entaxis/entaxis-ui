@@ -1,9 +1,9 @@
 diff --git a/Taskfile.yml b/Taskfile.yml
-index 4f1c723..3d61462 100644
+index 4f1c723..2c72f79 100644
 --- a/Taskfile.yml
 +++ b/Taskfile.yml
 @@ -31,0 +32,5 @@ tasks:
-+  pilot-labels:
++  tutorial-labels:
 +    cmds:
 +      - for: [hostile-label, translated-label, unbroken-label]
 +        cmd: '{{.ER}} {{.WORLD}} simulate --system tutorial/Production --scenario {{.ITEM}} --field files --as tree --out build/{{.ITEM}} --print stage,findings'

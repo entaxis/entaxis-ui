@@ -1,6 +1,6 @@
 # Developing Entaxis UI
 
-The [preview](README.md) includes prebuilt commands. To work on the compiler from source,
+The [Entaxis UI bundle](README.md) includes prebuilt commands. To work on the compiler from source,
 use Go 1.23 or newer and set `ENTAXIS_HOME` to the unpacked Entaxis 0.6.2 release.
 Use an absolute path. Put the release's `bin` on PATH for the direct language commands below.
 
@@ -21,7 +21,7 @@ set `UI_BROWSER=1` and provide Node, Playwright with its matching Chromium and a
 
 The [private layout](examples/pages/index.spec) uses the [same page vocabulary](spec/entaxis-ui/page.spec)
 as [the tutorial](https://github.com/entaxis/tutorial/tree/62f684aad1b2c7af6b49b6d3d103f7353752e14d).
-This separate experiment needs the pinned archive, its older language release, Bash,
+This comparison uses the pinned archive, its older language release, Bash,
 Git, tar and patch. The standalone command does not need these inputs for a normal site.
 
 - `ENTAXIS_HOME` points at the [0.6.2 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.6.2%2Bzigcore.69c78ee6.zigrealize.534686b4.systems.7a7f6539). The Linux archive has SHA-256 `07922f64ff5c68c628863c37aff5906e9aec646dea526fa23b5cc818c8543bb3`.
@@ -59,7 +59,7 @@ sha256sum build/pages.json
 ```
 
 The [review](records/pages.md) records the expected digest, page observations and
-the purpose of `tutorial/Production`. The [earlier chapter pilot](examples/tutorial/README.md)
+the purpose of `tutorial/Production`. The [chapter card comparison](examples/tutorial/README.md)
 uses another revision. Its [comparison](records/tutorial/README.md) covers the original link
 and the portable component. The [layout](records/layout.md) and [lending](examples/library/README.md)
 fixtures have their own browser checks.

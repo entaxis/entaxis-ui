@@ -1,6 +1,7 @@
 # UI boundaries and open work
 
-Use this list when deciding where a feature belongs. Close an item with a link to a
+Use the [product roadmap](../roadmap.spec) for ownership and delivery order. These
+notes describe existing behavior and its limits. Close an item with a link to a
 passing example and the limits of that example. Keep application records, service
 addresses and test data with the consumer. [Migration decisions](migration.md)
 record what existing callers need to keep working.
@@ -23,9 +24,9 @@ record what existing callers need to keep working.
   targets use native controls and measurements. An unsupported measurement is
   unavailable. Zero is a measured value. Report unsupported interactions as gaps.
 - **Developer tools** join the Core run, source revision, target evidence and
-  review. The inspector happens to run in a browser. Its scoring policy should
+  review in UI Studio. The inspector runs in a browser. Its scoring policy should
   produce the same result from the same observation on every host.
-- **Web application framework** is a proposed separate repository above UI
+- **Entaxis Web** is the web application framework in this repository. It builds on UI
   and its web target. First reuse the catalog and Realize for HTTP, hosting and
   persistence. Keep route matching and history, session lifecycle, browser
   transport, cache policy, live delivery, deployment and service integration

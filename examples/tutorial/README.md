@@ -1,17 +1,17 @@
-# Tutorial chapter pilot
+# Tutorial chapter integration
 
 The [patch](component.patch) applies to a Git archive of
 `entaxis/tutorial@8228cd133f7d1648acb6614101492634c59996da`. The tutorial
 checkout supplies only that object. The archive, modified files and both
-site trees live under `build/pilot/`. No tutorial branch, submodule or
-published site depends on this experiment.
+site trees live under `build/tutorial/`. No tutorial branch, submodule or
+published site depends on this comparison.
 
 ## Build both editions
 
 Run from the root of this repository on Linux x86-64 with Git, tar and patch.
 Set `TUTORIAL` to an absolute path to a clone containing the pinned revision and
 `LEGACY` to the unpacked [Entaxis 0.3.0 distribution](../../DEVELOPMENT.md).
-Start with no `build/pilot` directory so an earlier comparison stays intact.
+Start with no `build/tutorial` directory so an earlier comparison stays intact.
 Each edition gets a fresh copy of the archive. The production reads tutorial
 content and records in addition to the packages it imports.
 
@@ -20,16 +20,16 @@ content and records in addition to the packages it imports.
   set -eu
   pin=8228cd133f7d1648acb6614101492634c59996da
   mkdir -p build
-  mkdir build/pilot
-  git -C "$TUTORIAL" archive "$pin" > build/pilot/tutorial.tar
+  mkdir build/tutorial
+  git -C "$TUTORIAL" archive "$pin" > build/tutorial/tutorial.tar
   for edition in baseline portable; do
-    dir=build/pilot/$edition
+    dir=build/tutorial/$edition
     mkdir "$dir"
-    tar -xf build/pilot/tutorial.tar -C "$dir"
+    tar -xf build/tutorial/tutorial.tar -C "$dir"
     mv "$dir/site" "$dir/original"
   done
-  patch -d build/pilot/portable -p1 --batch --fuzz=0 < examples/tutorial/component.patch
-  cp spec/entaxis-ui.spec targets/web/entaxis-ui-web.spec build/pilot/portable/spec/
+  patch -d build/tutorial/portable -p1 --batch --fuzz=0 < examples/tutorial/component.patch
+  cp spec/entaxis-ui.spec targets/web/entaxis-ui-web.spec build/tutorial/portable/spec/
 
   realize_tutorial() {
     set -- -w spec -w content -w runtime -w records -w deploy \
@@ -42,15 +42,15 @@ content and records in addition to the packages it imports.
     "$LEGACY/bin/entaxis-realize" "$@" simulate --system tutorial/Production \
       --scenario publish --field files --as tree --out site
   }
-  (cd build/pilot/baseline && realize_tutorial)
-  (cd build/pilot/portable && realize_tutorial)
-  diff -qr build/pilot/baseline/original build/pilot/baseline/site
-  grep -q 'data-eui="chapter"' build/pilot/portable/site/index.html
+  (cd build/tutorial/baseline && realize_tutorial)
+  (cd build/tutorial/portable && realize_tutorial)
+  diff -qr build/tutorial/baseline/original build/tutorial/baseline/site
+  grep -q 'data-eui="chapter"' build/tutorial/portable/site/index.html
 )
 ```
 
-Open `build/pilot/portable/site/index.html` to inspect the new card.
-Choose `build/pilot/baseline/site/index.html` for the published component
+Open `build/tutorial/portable/site/index.html` to inspect the new card.
+Choose `build/tutorial/baseline/site/index.html` for the published component
 and original styles. Switching editions leaves the checkout unchanged.
 
 ## Reviewed comparison
@@ -66,7 +66,7 @@ Its text and the generated stylesheet are expected to change.
 The [Entaxis browser driver](vendors/tutorial-browser.spec) used the Entaxis 0.6.2
 CDP catalog and a local Chrome-family browser. It served the portable tree on
 loopback and recorded 32 samples and four focused screenshots under
-`build/pilot/evidence/`. The tutorial's hard gates and screen-only journeys ran on
+`build/tutorial/evidence/`. The tutorial's hard gates and screen-only journeys ran on
 that same site. Those checks used Node and npm. The first run populated `UX_TOOL`
 with Playwright 1.65.0 and axe-core 4.14.0 from the tutorial's package manifest
 and installed the matching Chromium headless shell.

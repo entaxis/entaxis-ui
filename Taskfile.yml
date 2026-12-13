@@ -3,7 +3,7 @@ version: "3"
 includes:
   library: ./Library.yml
   layout: ./Layout.yml
-  pilot: ./Tutorial.yml
+  tutorial: ./Tutorial.yml
   pages: ./Pages.yml
 
 vars:
@@ -11,7 +11,7 @@ vars:
   BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
   CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
-  PILOT_PIN: 8228cd133f7d1648acb6614101492634c59996da
+  TUTORIAL_PIN: 8228cd133f7d1648acb6614101492634c59996da
   WORLD: '-w spec -w targets/web -w targets/headless -w targets/swiftui -w fixtures/portable.spec -w fixtures/delivery.spec -w fixtures/appearance.spec -w "{{.CATALOG}}" --closure entaxis-ui-delivery'
   ES: '"{{.BIN}}/entaxis-systems"'
   UI: '{{.ES}} {{.WORLD}}'
@@ -47,9 +47,9 @@ tasks:
       - mkdir -p build
       - |
         set -eu
-        git -C "{{.TUTORIAL}}" show "{{.PILOT_PIN}}:content/what-is-entaxis.md" > build/chapter.source
+        git -C "{{.TUTORIAL}}" show "{{.TUTORIAL_PIN}}:content/what-is-entaxis.md" > build/chapter.source
         printf '\n--library-source--\n' >> build/chapter.source
-        git -C "{{.TUTORIAL}}" show "{{.PILOT_PIN}}:spec/examples/library.spec" >> build/chapter.source
+        git -C "{{.TUTORIAL}}" show "{{.TUTORIAL_PIN}}:spec/examples/library.spec" >> build/chapter.source
 
   inspect:
     desc: List source revision, stable node IDs and binding spans
@@ -121,11 +121,11 @@ tasks:
   render:
     internal: true
     cmds:
-      - mkdir -p "{{.OUT}}/swift/Sources/EntaxisUI" "{{.OUT}}/swift/Sources/Pilot" "{{.OUT}}/swift/Tests/EntaxisUITests"
+      - mkdir -p "{{.OUT}}/swift/Sources/EntaxisUI" "{{.OUT}}/swift/Sources/EntaxisTutorial" "{{.OUT}}/swift/Tests/EntaxisUITests"
       - '{{.UI}} query "package entaxis-ui-delivery | select fixture_ready()" --exit-status --lines'
       - '{{.UI}} query "package entaxis-ui-tools | select eui_inspect()" --lines > "{{.OUT}}/source-map.json"'
       - '{{.UI}} query "input | select fixture_manifest(it)" --raw --in build/chapter.source --exit-status --lines > "{{.OUT}}/manifest.json"'
-      - for: ["Package.swift", "Sources/EntaxisUI/PilotView.swift", "Sources/Pilot/PilotApp.swift", "Tests/EntaxisUITests/PilotTests.swift"]
+      - for: ["Package.swift", "Sources/EntaxisUI/TutorialView.swift", "Sources/EntaxisTutorial/EntaxisTutorialApp.swift", "Tests/EntaxisUITests/TutorialTests.swift"]
         cmd: '{{.UI}} query ''input | select fixture_swift(it)["{{.ITEM}}"]'' --in build/chapter.source --raw --exit-status --lines > "{{.OUT}}/swift/{{.ITEM}}"'
       - '{{.UI}} query "package portable-fixtures | select to_json(eui_chapter_definition())" --lines > "{{.OUT}}/chapter.json"'
       - '{{.UI}} query "package portable-fixtures | select PortableChapter(fixture_card())" --lines > "{{.OUT}}/chapter.html"'
@@ -165,9 +165,9 @@ tasks:
         read_record build/first/manifest.json 'it.definitions.BorrowControl' > build/expected-definition
         cmp build/expected-definition build/library/definition
         read_record records/library.json 'join_with(map(entries(it.site), e => e.value + "  build/library/site/" + e.key),"\n")' > build/library.sha256
-        read_record records/tutorial/matrix.json 'join_with(map(filter(entries(it.build), e => endswith(e.key,".sha256")), e => slice(e.value,7,len(e.value)) + "  build/pilot/" + e.key),"\n")' > build/tutorial.sha256
-        read_record records/tutorial/matrix.json 'join_with(map(filter(entries(it.source), e => startswith(e.value,"sha256:")), e => slice(e.value,7,len(e.value)) + "  " + e.key),"\n")' > build/pilot-sources.sha256
-        sha256sum --check build/tutorial.sha256 build/library.sha256 build/pilot-sources.sha256
+        read_record records/tutorial/matrix.json 'join_with(map(filter(entries(it.build), e => endswith(e.key,".sha256")), e => slice(e.value,7,len(e.value)) + "  build/tutorial/" + e.key),"\n")' > build/tutorial.sha256
+        read_record records/tutorial/matrix.json 'join_with(map(filter(entries(it.source), e => startswith(e.value,"sha256:")), e => slice(e.value,7,len(e.value)) + "  " + e.key),"\n")' > build/tutorial-sources.sha256
+        sha256sum --check build/tutorial.sha256 build/library.sha256 build/tutorial-sources.sha256
         for file in index.html layout.css; do
           digest=$(sha256sum "build/layout/site/$file" | cut -d " " -f 1)
           grep -q "$digest" records/layout.jsonl
@@ -178,7 +178,7 @@ tasks:
     cmds:
       - task: build
       - task: layout:check
-      - task: pilot:check
+      - task: tutorial:check
       - go build -trimpath -o build/entaxis-ui .
       - |
         ENTAXIS_HOME="{{.RELEASE}}" UI_CLI="$PWD/build/entaxis-ui" UI_BROWSER=1 UI_ARTIFACTS=build \

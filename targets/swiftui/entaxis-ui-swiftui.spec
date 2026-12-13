@@ -1,4 +1,4 @@
-/// Generate the SwiftUI pilot as a Swift package. The application supplies routes and a session.
+/// Generate the SwiftUI target as a Swift package. The application supplies routes and a session.
 package entaxis-ui-swiftui;
 use entaxis-ui, entaxis-ui-engine;
 
@@ -46,9 +46,9 @@ fn eui_swift_files(card: entaxis-ui::ChapterView,
     } else {
         {
             "Package.swift": eui_swift_manifest(),
-            "Sources/EntaxisUI/PilotView.swift": eui_swift_source(card, registry),
-            "Sources/Pilot/PilotApp.swift": eui_swift_app(),
-            "Tests/EntaxisUITests/PilotTests.swift": eui_swift_tests(),
+            "Sources/EntaxisUI/TutorialView.swift": eui_swift_source(card, registry),
+            "Sources/EntaxisTutorial/EntaxisTutorialApp.swift": eui_swift_app(),
+            "Tests/EntaxisUITests/TutorialTests.swift": eui_swift_tests(),
         }
     }
 }

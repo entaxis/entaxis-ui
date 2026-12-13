@@ -1,7 +1,7 @@
 part entaxis-ui-interactive;
 
 /// The browser supplies events, transport and a handle for this instance. Binding data
-/// comes from the same projection as the native pilot. The host judges every call.
+/// comes from the same projection as the native tutorial. The host judges every call.
 fn library_binding() -> String {
     "const policy = " + to_json(library_controls()) + ";\n" + library_runtime()
 }

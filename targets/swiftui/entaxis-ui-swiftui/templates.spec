@@ -7,9 +7,9 @@ fn eui_swift_manifest() -> String {
         import PackageDescription
         let package = Package(name: "EntaxisUI", platforms: [.macOS(.v14)],
             products: [.library(name: "EntaxisUI", targets: ["EntaxisUI"]),
-                       .executable(name: "Pilot", targets: ["Pilot"])],
+                       .executable(name: "EntaxisTutorial", targets: ["EntaxisTutorial"])],
             targets: [.target(name: "EntaxisUI"),
-                      .executableTarget(name: "Pilot", dependencies: ["EntaxisUI"]),
+                      .executableTarget(name: "EntaxisTutorial", dependencies: ["EntaxisUI"]),
                       .testTarget(name: "EntaxisUITests", dependencies: ["EntaxisUI"])])
         """
 }
@@ -21,19 +21,19 @@ fn eui_swift_app() -> String {
         import Foundation
         import EntaxisUI
 
-        @main struct PilotApp: App {
+        @main struct EntaxisTutorialApp: App {
             var body: some Scene {
                 WindowGroup {
                     if let endpoint = ProcessInfo.processInfo.environment["LIBRARY_URL"],
                        let base = URL(string: endpoint),
-                       let pilot = try? PilotView(base: base, credential: {
+                       let tutorial = try? TutorialView(base: base, credential: {
                            guard let token = ProcessInfo.processInfo.environment["LIBRARY_BEARER"],
                                  !token.isEmpty else { throw URLError(.userAuthenticationRequired) }
                            return token
                        }) {
-                        pilot.frame(minWidth: 320, minHeight: 420)
+                        tutorial.frame(minWidth: 320, minHeight: 420)
                     } else {
-                        Text("Provide a library session before opening the pilot.")
+                        Text("Provide a library session before opening the tutorial.")
                     }
                 }
             }
@@ -192,7 +192,7 @@ fn eui_swift_template() -> String {
             }
         }
 
-        @MainActor public struct PilotView: View {
+        @MainActor public struct TutorialView: View {
             @StateObject private var session: Session
             public init(base: URL, credential: @escaping () throws -> String) throws {
                 let input = try Input.read()

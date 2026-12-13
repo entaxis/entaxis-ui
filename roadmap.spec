@@ -82,10 +82,10 @@
 /// smallest failing spec, its expected result and the responsible layer. Ask the owner before
 /// forwarding any language gap to Core. Use no local substitute for a missing API.
 ///
-/// The private preview 8f0fe55 still has Go launchers, browser scripts and separate page and
-/// interactive models. Inventory the public entry points before moving files. Replace each path
-/// after its replacement passes the same workflow. No new compatibility language. Keep sample
-/// operations in fixtures.
+/// Revision 8f0fe55 still has Go launchers, browser scripts and separate page and interactive
+/// models. Inventory the public entry points before moving files. Replace each path after its
+/// replacement passes the same workflow. No new compatibility language. Keep sample operations in
+/// fixtures.
 ///
 /// On Linux x86_64 the unchanged website at 8f0fe55 produced 24 identical files totaling 3,276,683
 /// bytes in three new output directories. With the 0.6.2 toolchain and a prebuilt CLI, elapsed
@@ -357,11 +357,16 @@ system UiPlan {
                     kit form, dialog and collection to that contract. Reject unsupported actions \
                     when selecting a target. Preserve choices nested in form fields, columns and \
                     row actions as independently measurable controls. Preserve the unique fields \
-                    operand used by form composition.",
+                    operand used by form composition. Let a deferred view consume a typed \
+                    command receipt and resume a pending operation. Entaxis Web delivers the \
+                    receipt. The application owns the status read, identity, polling bounds and \
+                    completion criteria. Test acceptance followed by reload, progress, failure \
+                    and independently observed completion.",
                 scenarios: [
                     "ui-proof/Contract#one-tree",
                     "ui-proof/Contract#unknown-capability",
                     "ui-proof/Contract#nested-choice",
+                    "ui-proof/Contract#pending-operation",
                 ],
             },
             {

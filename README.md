@@ -1,16 +1,17 @@
 # Entaxis UI
 
-See [UI boundaries and open work](records/roadmap.md) for scope and planned changes.
+The [roadmap](roadmap.spec) tracks Entaxis UI, Entaxis Web and UI Studio in this repository.
+The [implementation notes](records/roadmap.md) describe the checks available today.
 
 Write a page in Entaxis JSX, bind public data and compile it to static HTML. Inspect the same
 page as a typed tree. The [tutorial](examples/pages/index.spec) uses that tree for its website
 and a [Qt 6 reader](targets/linux/README.md).
 
-Private preview. [Start with an example](website/hello/index.spec) · [Component kit](spec/entaxis-ui-kit.spec) · [Forms and access control](examples/form/README.md) · [Website source](website/entaxis-ui-landing.spec)
+[Start with an example](website/hello/index.spec) · [Component kit](spec/entaxis-ui-kit.spec) · [Forms and access control](examples/form/README.md) · [Website source](website/entaxis-ui-landing.spec)
 
 ## Build a page
 
-With the preview bundle, run its `bin/entaxis-ui` directly or add the bundle's `bin` to PATH.
+From the Entaxis UI bundle, run `bin/entaxis-ui` directly or add the bundle's `bin` to PATH.
 It includes the Entaxis tools and the catalog files used by these examples.
 
 ```sh

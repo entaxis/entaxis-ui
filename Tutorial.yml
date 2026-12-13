@@ -2,13 +2,13 @@ version: "3"
 
 vars:
   TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
-  PILOT_PIN: 8228cd133f7d1648acb6614101492634c59996da
+  TUTORIAL_PIN: 8228cd133f7d1648acb6614101492634c59996da
   LEGACY: '{{.LEGACY | default (print .HOME "/entaxis/entaxis/dist/entaxis-0.3.0-x86_64-unknown-linux-gnu")}}'
   RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
   BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
   CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   UX_TOOL: '{{.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")}}'
-  DRIVER: '"{{.BIN}}/entaxis-systems" -w "{{.CATALOG}}" -w vendors --closure tutorial-browser --run-home ../../build/pilot/run'
+  DRIVER: '"{{.BIN}}/entaxis-systems" -w "{{.CATALOG}}" -w vendors --closure tutorial-browser --run-home ../../build/tutorial/run'
   EDITION: '{{.EDITION | default "portable"}}'
 
 tasks:
@@ -23,10 +23,10 @@ tasks:
         set -eu
         grep -Fq 'v0.3.0+core.f02aa549.systems.6928f15d' "{{.LEGACY}}/release.json"
         "{{.LEGACY}}/bin/entaxis-systems" --version | grep -F '0.3.0 (commit f02aa549db809671950878e455ccab2b8e1bf60a clean'
-        mkdir -p build/pilot/entaxis/dist
-        ln -sfn "{{.LEGACY}}" build/pilot/entaxis/dist/entaxis-0.3.0-x86_64-unknown-linux-gnu
-        dir=build/pilot/{{.EDITION}}
-        git -C "{{.TUTORIAL}}" archive "{{.PILOT_PIN}}" > "$dir.tar"
+        mkdir -p build/tutorial/entaxis/dist
+        ln -sfn "{{.LEGACY}}" build/tutorial/entaxis/dist/entaxis-0.3.0-x86_64-unknown-linux-gnu
+        dir=build/tutorial/{{.EDITION}}
+        git -C "{{.TUTORIAL}}" archive "{{.TUTORIAL_PIN}}" > "$dir.tar"
         rm -rf "$dir"
         mkdir -p "$dir"
         tar -xf "$dir.tar" -C "$dir"
@@ -34,7 +34,7 @@ tasks:
         if [ '{{.EDITION}}' = portable ]; then
           patch -p1 --fuzz=0 --batch --forward -d "$dir" < examples/tutorial/component.patch
           cp spec/entaxis-ui.spec targets/web/entaxis-ui-web.spec "$dir/spec/"
-          (cd "$dir" && task --silent pilot-labels walk-script)
+          (cd "$dir" && task --silent tutorial-labels walk-script)
         fi
         start=$(date +%s%N)
         (cd "$dir" && task --silent build)
@@ -55,25 +55,25 @@ tasks:
       - |
         set -eu
         for branch in baseline portable; do
-          (cd build/pilot/$branch && task --silent check) > "build/pilot/$branch.log" 2>&1 || { tail -n 40 "build/pilot/$branch.log"; exit 1; }
-          grep -E '^([0-9]+ scenario\(s\),|[0-9]+ of [0-9]+ realization)' "build/pilot/$branch.log"
-          (cd build/pilot/$branch/site && find . -type f | LC_ALL=C sort) > "build/pilot/$branch.files"
-          (cd build/pilot/$branch/site && xargs sha256sum < "../../$branch.files") > "build/pilot/$branch.sha256"
-          (cd build/pilot/$branch && task --silent build)
-          (cd build/pilot/$branch/site && sha256sum -c --quiet "../../$branch.sha256")
-          diff -qr "build/pilot/$branch/build/site.prev" "build/pilot/$branch/site"
-          (cd build/pilot/$branch/site && grep -oE '<a [^>]*href="[^"]+"|<script[^>]*>' *.html) > "build/pilot/$branch.links"
-          (cd build/pilot/$branch/site && node -e '
+          (cd build/tutorial/$branch && task --silent check) > "build/tutorial/$branch.log" 2>&1 || { tail -n 40 "build/tutorial/$branch.log"; exit 1; }
+          grep -E '^([0-9]+ scenario\(s\),|[0-9]+ of [0-9]+ realization)' "build/tutorial/$branch.log"
+          (cd build/tutorial/$branch/site && find . -type f | LC_ALL=C sort) > "build/tutorial/$branch.files"
+          (cd build/tutorial/$branch/site && xargs sha256sum < "../../$branch.files") > "build/tutorial/$branch.sha256"
+          (cd build/tutorial/$branch && task --silent build)
+          (cd build/tutorial/$branch/site && sha256sum -c --quiet "../../$branch.sha256")
+          diff -qr "build/tutorial/$branch/build/site.prev" "build/tutorial/$branch/site"
+          (cd build/tutorial/$branch/site && grep -oE '<a [^>]*href="[^"]+"|<script[^>]*>' *.html) > "build/tutorial/$branch.links"
+          (cd build/tutorial/$branch/site && node -e '
             const fs = require("node:fs");
             for (const file of fs.readdirSync(".").filter(f => f.endsWith(".html")).sort()) {
               const page = fs.readFileSync(file, "utf8");
               console.log(JSON.stringify([file, page.match(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi)]));
             }
-          ') > "build/pilot/$branch.scripts"
-          bytes=$(find "build/pilot/$branch/site" -type f -printf '%s\n' | awk '{n+=$1} END{print n}')
-          echo "$branch $bytes bytes, first build $(cat "build/pilot/$branch.ms") ms"
+          ') > "build/tutorial/$branch.scripts"
+          bytes=$(find "build/tutorial/$branch/site" -type f -printf '%s\n' | awk '{n+=$1} END{print n}')
+          echo "$branch $bytes bytes, first build $(cat "build/tutorial/$branch.ms") ms"
         done
-        cd build/pilot
+        cd build/tutorial
         diff -u baseline.files portable.files
         diff -u baseline.links portable.links
         cmp baseline.scripts portable.scripts
@@ -90,7 +90,7 @@ tasks:
       - |
         set -eu
         export PATH="{{.BIN}}:$PATH"
-        dst=../../build/pilot
+        dst=../../build/tutorial
         test -f "$dst/portable/site/index.html"
         rm -rf "$dst/observed" "$dst/evidence"
         mkdir -p "$dst/observed" "$dst/evidence"
@@ -99,7 +99,7 @@ tasks:
         {{.DRIVER}} check > "$dst/driver.log" 2>&1 || { head -n 20 "$dst/driver.log"; exit 1; }
         {{.DRIVER}} test --system tutorial-browser/Browser --full
         for i in $(seq 0 31); do
-          out=.entaxis-run/pilot/$i
+          out=.entaxis-run/tutorial/$i
           {{.DRIVER}} run --execute --system tutorial-browser/Browser --scenario card -p live=true -p sample="$i" -p home="$out"
           cp "$out/observed.json" "$dst/evidence/$i.json"
           if [ -d "$out/shots" ]; then cp "$out"/shots/*.png "$dst/evidence/"; fi
@@ -113,17 +113,17 @@ tasks:
         set -eu
         dir="{{.UX_TOOL}}"
         mkdir -p "$dir"
-        if ! cmp -s build/pilot/portable/ux/tool/package.json "$dir/package.json" || ! (cd "$dir" && npm ls --offline --depth=0 >/dev/null); then
-          cp build/pilot/portable/ux/tool/package.json "$dir/package.json"
+        if ! cmp -s build/tutorial/portable/ux/tool/package.json "$dir/package.json" || ! (cd "$dir" && npm ls --offline --depth=0 >/dev/null); then
+          cp build/tutorial/portable/ux/tool/package.json "$dir/package.json"
           (cd "$dir" && npm install --ignore-scripts --no-audit --no-fund)
         fi
         (cd "$dir" && PLAYWRIGHT_SKIP_BROWSER_GC=1 node_modules/.bin/playwright install chromium-headless-shell)
-        ln -sfn "$dir/node_modules" build/pilot/portable/ux/tool/node_modules
+        ln -sfn "$dir/node_modules" build/tutorial/portable/ux/tool/node_modules
 
   ux:
     desc: Run the tutorial's original axe and screen-user suites on the portable build
     deps: [ux-deps]
-    dir: build/pilot/portable
+    dir: build/tutorial/portable
     cmds:
       - node ux/tool/round.mjs site ../ux-round --gates
       - node ux/tool/screen-user.mjs site ux/scenarios ../screen-user.json

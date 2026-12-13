@@ -35,7 +35,7 @@ fn eui_swift_tests() -> String {
             func count() -> Int { requests.count }
             func calls() -> Int { attempts.count }
         }
-        final class PilotTests: XCTestCase {
+        final class TutorialTests: XCTestCase {
             func testChapter() throws {
                 let card = try Input.read()
                 XCTAssertEqual(card.id, "what-is-entaxis")

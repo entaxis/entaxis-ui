@@ -4,19 +4,19 @@
 
 | Field | Value |
 |---|---|
-| Status | Design proposal, draft 0.1 · 12 December 2026 |
-| Proposed repository | [entaxis/entaxis-ui](https://github.com/entaxis/entaxis-ui) |
+| Status | Product design · 13 December 2026 |
+| Repository | [entaxis/entaxis-ui](https://github.com/entaxis/entaxis-ui) |
 | Proposed logical identity | `entaxis:ui/1` |
 | First consumer | [Entaxis tutorial](https://github.com/entaxis/tutorial) |
 | Initial realizations | Static web and headless semantics |
 | Portability test | One interactive view shared by the web and SwiftUI |
-| Decision requested | Approve the experimental scope and the first conformance fixtures |
+| Delivery | [Product roadmap and evidence requirements](roadmap.spec) |
 
 A reader follows a chapter link on the web. A native app opens the same chapter in its navigation stack. A test asks which chapter the link opens. **One specification should answer all three questions.** The visual arrangement can adapt to each platform. The chapter identity, visible words, reading order and destination must survive every realization.
 
 Entaxis UI gives a system an explicit interface. A view projects permitted state into content, layout and available interactions. A realization maps that projection onto a platform. Evidence records what the realization actually did.
 
-This document proposes a design for direct development in the Entaxis organization. Repository placement carries no claim of graduation, release stability or organizational approval. The identity, interfaces, diagnostics and examples below are proposals. Existing Entaxis behavior is identified separately. Terms such as *must* describe requirements on a future conforming implementation.
+Entaxis UI is the portable interface library. Entaxis Web combines the kit, the web target and application services. UI Studio provides inspection and scenario tools. The [delivery plan](roadmap.spec) tracks implementation and conformance. The examples below describe the design. See the [review](records/review.md) for verified behavior on each target.
 
 ## Contents
 
@@ -37,7 +37,7 @@ This document proposes a design for direct development in the Entaxis organizati
 
 The current tutorial already separates content, composition, rendering and inspection. Its chapter card mixes three decisions in one component. The chapter is a destination, its information appears in a certain order, and a browser represents it as an anchor inside a list item. Only the last decision requires HTML.
 
-The first objective is to move that boundary without disturbing the rest of the tutorial. A successful experiment replaces one component, preserves its published behavior and lets a second consumer inspect it without parsing HTML.
+A chapter card shows how the library separates intent from presentation. The web target preserves the published link. The headless target checks the same content and destination without parsing HTML.
 
 ### Existing evidence
 
@@ -65,7 +65,7 @@ The first release excludes arbitrary embedded scripts in portable views, a gener
 
 Keep the existing `ChapterCard` record. The tutorial adapter resolves its chapter ID through an application route table. The web entry for that ID points to the existing `href`. Reject an unmapped ID or a disagreement between the table and the supplied link at build time.
 
-The following JSX illustrates the proposed UI vocabulary. All code in this document is design notation unless explicitly described as existing code.
+The following JSX illustrates the design vocabulary. All code in this document is design notation unless explicitly described as existing code.
 
 ```jsx
 component ChapterLink(c: ChapterCard) {
@@ -345,7 +345,7 @@ Headless inspection is read-only by default. An agent requesting an action uses 
 
 A target declares a versioned capability profile. The compiler gathers the required features of all reachable branches, compares them with the requested profile and reports unsupported features before publication. A fallback is valid only when explicitly declared and tested against the same required behavior.
 
-| Capability | Static web | Headless | Interactive web | SwiftUI pilot |
+| Capability | Static web | Headless | Interactive web | SwiftUI target |
 |---|---|---|---|---|
 | Ordered text and links | HTML | Semantic observations | DOM | Native views |
 | Layout | CSS subset | Requests only | CSS and measured cases | Native layout policy |
@@ -371,13 +371,13 @@ All build functions receive declared inputs. No build function may invoke a doma
 
 ### Web integration
 
-Keep the tutorial's existing `Doc(p, nav)` document shell, HTML list owner and site file map during the pilot. Replace the inside of the card with a typed view and render it through a trusted HTML fragment adapter. If the host only accepts escaped strings, lower to existing HTML constructors or integrate at a typed document boundary. Never disable escaping for arbitrary component values.
+Keep the tutorial's existing `Doc(p, nav)` document shell, HTML list owner and site file map in the chapter integration. Replace the inside of the card with a typed view and render it through a trusted HTML fragment adapter. If the host only accepts escaped strings, lower to existing HTML constructors or integrate at a typed document boundary. Never disable escaping for arbitrary component values.
 
 Collect generated styles once per site in stable order. Namespace generated selectors and bind tokens to the existing theme. Test the final combined stylesheet for global rule interference. Include the stylesheet entry in the existing production output. The static card adds no JavaScript and no external network dependency. The tutorial's current navigation and runner scripts remain independent.
 
 ### Native portability
 
-The SwiftUI pilot consumes the same checked component definition, route table contract and operation bindings. It may use native text metrics, navigation presentation and input controls. Resolve the chapter route through a native registry. A missing registration is a target configuration error. Verify dynamic type, accessibility labels, keyboard or assistive activation and dismissal behavior on a declared OS version. Compose follows once the first native profile has exposed assumptions specific to the browser.
+The SwiftUI target consumes the same checked component definition, route table contract and operation bindings. It may use native text metrics, navigation presentation and input controls. Resolve the chapter route through a native registry. A missing registration is a target configuration error. Verify dynamic type, accessibility labels, keyboard or assistive activation and dismissal behavior on a declared OS version. Compose follows once the first native profile has exposed assumptions specific to the browser.
 
 ## 10. Editing, diagnostics and evolution
 
@@ -470,11 +470,11 @@ This is an unexecuted example. A completed record also identifies the source and
 
 ### Continuous checks
 
-On every change, type-check the module, verify package dependencies, run fixtures, build twice from pinned inputs and compare artifact digests. Run browser observations against the integrated tutorial with a local server. Compare generated links and document structure with the baseline. Record the generated CSS byte delta and fail if the static pilot adds script. Measure compile time and output size before setting broader budgets. Require review of golden changes with their semantic diff. Publish artifacts only after required checks pass.
+On every change, type-check the module, verify package dependencies, run fixtures, build twice from pinned inputs and compare artifact digests. Run browser observations against the integrated tutorial with a local server. Compare generated links and document structure with the baseline. Record the generated CSS byte delta and fail if static output adds script. Measure compile time and output size before setting broader budgets. Require review of golden changes with their semantic diff. Publish artifacts only after required checks pass.
 
 ## 12. Delivery and open decisions
 
-### Proposed repository layout
+### Implementation layout
 
 | Path | Contents |
 |---|---|
@@ -482,12 +482,12 @@ On every change, type-check the module, verify package dependencies, run fixture
 | `spec/` | Portable vocabulary, contracts and invariants |
 | `targets/web/` | HTML, CSS and browser observation adapter |
 | `targets/headless/` | Semantic projection and isolated scenario driver |
-| `targets/swiftui/` | Native pilot and platform tests |
+| `targets/swiftui/` | SwiftUI target and platform tests |
 | `fixtures/` | Versioned inputs, independent expectations and negative cases |
 | `examples/` | Chapter card, tutorial integration and library interaction |
 | `records/` | Evidence manifests and reviewed compatibility decisions |
 
-Align the final paths with the host workspace conventions. Keep large generated outputs in build artifacts. Track only reproducible fixtures, reviewed records and manifests in source control.
+The [product roadmap](roadmap.spec) assigns the library, kit, independent targets, Entaxis Web and UI Studio to projects in this repository. Keep large generated outputs in build artifacts. Track reproducible fixtures, reviewed records and manifests in source control.
 
 ### Milestones and exit criteria
 
@@ -523,6 +523,6 @@ During migration, retain the original card behind a build-time selection. Compar
 
 ### First implementation review
 
-The first pull request should answer one question. **Can one typed chapter definition produce a functioning tutorial link and an independently testable semantic observation while preserving the existing production pipeline?**
+The [tutorial comparison](records/tutorial/README.md) checks that the same chapter definition produces a working link and an independently testable semantic observation while preserving the tutorial’s production pipeline.
 
-Include the pinned baseline, one real chapter, one hostile text fixture, one unresolved route, the checked representation, both outputs and the comparison results. Record the host integration decision even if the experiment fails. Defer a general compiler extension until this evidence identifies the smallest change required.
+Keep the pinned baseline, an original chapter, a hostile text fixture, an unresolved route, the checked representation, both outputs and the comparison results. Record any unmet language requirements and obtain the project owner’s approval before referring them to Core.

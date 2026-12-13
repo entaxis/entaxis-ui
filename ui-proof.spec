@@ -94,7 +94,7 @@ fn ui_packages() -> List<String> {
     filter(keys(layering("ui-proof").packages), |p| !contains(["html", "ui-journey"], p))
 }
 
-/// Counts in the preview, per package. A new package starts with a budget of zero.
+/// Counts at the baseline revision, per package. A new package starts with a budget of zero.
 fn ui_literal_budget(p: String) -> Int {
     if p == "entaxis-layout-web" {
         1
@@ -149,7 +149,7 @@ system Boundary {
     #[better(lower)]
     measure foreign_strings = sum(map(let.packages, |p| len(foreign_code(p))));
 
-    /// These counts describe the existing preview, with the goal of zero.
+    /// These counts describe the baseline revision, with the goal of zero.
     scenario source-and-imports {
         expect {
             len(let.files) > 0 && len(let.packages) > 0;
@@ -239,7 +239,7 @@ file-set browser {
     ];
 }
 
-/// The Qt reader is a pilot for one document format.
+/// The Qt reader renders the tutorial page format.
 file-set qt {
     kind: "ui-owner";
     paths: [
@@ -362,7 +362,7 @@ file-set site {
     ];
 }
 
-/// Distributed dependencies and licenses of the preview.
+/// Distributed dependencies and licenses for Entaxis UI.
 file-set assets {
     kind: "ui-owner";
     written: "vendor";
