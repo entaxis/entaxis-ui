@@ -51,6 +51,51 @@ fn http_app_bindings(placement: String, names: List<String>) -> List<entaxis-ui-
     )
 }
 
+/// Only fixed screen inputs are suitable for checking the same identity across screens.
+fn http_app_session(app: String) -> entaxis-ui-http::HttpSession {
+    let d = decl(app);
+    let name = default(bapp_param(d, "session_read"), "");
+    let fields = flatten(map(default(bapp_param(d, "screens"), []), |s| default(s.elements, [])));
+    let query = find(fields, |e| default(e.binds.query, "") == name);
+    {
+        read: name,
+        input: if name == "" { {} } else { default(query.binds.input, {}) },
+        identity: default(bapp_param(d, "session_identity"), []),
+        logout: default(bapp_param(d, "logout_link"), ""),
+    }
+}
+
+/// Check the identity against the declared query result and the app's fixed inputs.
+fn http_app_session_problems(app: String) -> List<String> {
+    let d = decl(app);
+    let placed = default(bapp_param(d, "placement"), "");
+    let session = http_app_session(app);
+    let fields = flatten(map(default(bapp_param(d, "screens"), []), |s| default(s.elements, [])));
+    let uses = filter(fields, |e| default(e.binds.query, "") == session.read);
+    let fixed = session.read != "" && len(uses) > 0
+        && all(uses, |e| default(e.binds.input, {}) == session.input)
+        && all(
+            keys(session.input),
+            |k| type_of(session.input[k]) == "string"
+                && bapp_input(placed, session.input[k], "string").from == "literal",
+        );
+    let query = find(default(decl(placed).operations, []), |o| o.name == session.read);
+    let record = if query == null {
+        {}
+    } else {
+        default(decl(default(query.returns_type, "")).record, {})
+    };
+    let strings = filter(keys(record), |k| record[k] == "string");
+    http_session_problems(session, fixed, strings)
+        + (if session.logout != ""
+            && (session.logout == default(bapp_param(d, "refresh_link"), "")
+                || !any(fields, |e| e.id == session.logout && has(e, "link"))) {
+            ["logout_link needs a separate existing link"]
+        } else {
+            []
+        })
+}
+
 /// Validate the application and all uses before publishing the script. Missing routes fail the
 /// writer even if the screen is not initially visible.
 fn http_app_problems(app: String, opening: String) -> List<String> {
@@ -84,6 +129,7 @@ fn http_app_problems(app: String, opening: String) -> List<String> {
         |p| p != "",
     )
         + flatten(map(uses, |c| http_use_problems(c, bindings)))
+        + http_app_session_problems(app)
 }
 
 /// Return the complete catalog script or no script at all on a validation error. A page writer can
@@ -100,6 +146,7 @@ fn http_app_script(app: String, opening: String) -> String {
         placement: placed,
         transport: bapp_transport(d),
         refresh: default(bapp_param(d, "refresh_link"), ""),
+        session: http_app_session(app),
         opening: opening,
         routes: map(bindings, |b| b.route),
     };

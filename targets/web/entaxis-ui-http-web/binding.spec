@@ -13,6 +13,10 @@ fn http_app_binding() -> String {
         if (!signedOut) throw new Error('Missing signed-out screen');
         const routes = new Map(policy.routes.map(route => [route.name, route]));
         const empty = {steps: [], state: {}, measures: {}, answers: []};
+        const check = policy.session;
+        let identity = null;
+        let viewer = null;
+        let channel;
         let gone = false;
         let opening = policy.opening;
         let active = false;
@@ -20,6 +24,8 @@ fn http_app_binding() -> String {
 
         function leave() {
           gone = true;
+          identity = viewer = null;
+          channel?.close();
           S.steps = [];
           S.records = [];
           S.sent = 0;
@@ -29,6 +35,9 @@ fn http_app_binding() -> String {
           S.last = null;
           log.length = 0;
           window.appSession = empty;
+          window.appProblems = [];
+          status.textContent = '';
+          delete root.dataset.unavailable;
           root.replaceChildren();
           // A query may expire after the renderer selected a screen for this draw.
           // Convert that selection too, before handing control back to the renderer.
@@ -96,28 +105,98 @@ fn http_app_binding() -> String {
             return failure(name, response.ok ? 'invalid JSON reply' : 'HTTP ' + response.status);
           }
           if (!response.ok) {
-            const reason = value && (value.reason || value.refused || value.error);
-            return failure(name, typeof reason === 'string' ? reason : 'HTTP ' + response.status);
+            // Only a short reason code is displayable. Error details may contain request data.
+            const reason = value && value.reason;
+            const code = typeof reason === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(reason);
+            return failure(name, code ? reason : 'HTTP ' + response.status);
           }
           return {do: name, accepted: true, answer: value};
+        }
+
+        // The gateway supplies the credential afresh on each request. Check the same fixed
+        // query before a write, even if a different tab changed users without a 401.
+        async function verify() {
+          if (!check.read) return true;
+          const current = await request(check.read, check.input, 'GET');
+          if (gone) return false;
+          const values = check.identity.map(k => current.answer?.[k]);
+          const key = JSON.stringify(values);
+          if (!current.accepted || !values.every(v => typeof v === 'string' && v.trim()) ||
+              (identity !== null && identity !== key)) {
+            leave();
+            return false;
+          }
+          identity = key;
+          viewer = current;
+          return true;
+        }
+
+        if (check.read) {
+          let generation = 0;
+          const conceal = () => {
+            generation++;
+            root.inert = true;
+            root.style.visibility = status.style.visibility = 'hidden';
+          };
+          const resume = async () => {
+            if (document.hidden) return;
+            conceal();
+            const id = generation;
+            if (!gone && identity !== null && !await verify()) redraw();
+            if (id === generation) {
+              root.inert = false;
+              root.style.visibility = status.style.visibility = '';
+            }
+          };
+          window.addEventListener('pagehide', conceal);
+          window.addEventListener('pageshow', event => { if (event.persisted) resume(); });
+          window.addEventListener('focus', resume);
+          document.addEventListener('visibilitychange', () => document.hidden ? conceal() : resume());
+          if (check.logout && 'BroadcastChannel' in window) {
+            channel = new BroadcastChannel('entaxis-ui:logout:' + policy.app);
+            channel.onmessage = () => { leave(); redraw(); };
+          }
+        }
+
+        // Refresh preserves the current form only for the same screen and verified person.
+        async function refreshScreen() {
+          const screen = document.body.dataset.screen;
+          const controls = () => Array.from(root.querySelectorAll('input[name], select[name]'));
+          const draft = controls().map(field => ({name: field.name, value: field.value, checked: field.checked}));
+          await draw();
+          if (gone || screen !== document.body.dataset.screen) return;
+          controls().forEach((field, i) => {
+            if (draft[i]?.name !== field.name) return;
+            if (field.type === 'checkbox') field.checked = draft[i].checked;
+            else if (!field.options || Array.from(field.options).some(o => o.value === draft[i].value)) {
+              field.value = draft[i].value;
+            }
+          });
         }
 
         // Calls are serialized by the renderer. Keep an in-flight button from being
         // queued twice. An explicit refresh asks for the screen without replaying a step.
         root.addEventListener('click', event => {
           const link = event.target.closest('a');
+          if (check.logout && link && link.dataset.element === check.logout &&
+              link.origin === location.origin && !gone) {
+            channel?.postMessage('logout');
+            leave();
+            redraw();
+            return;
+          }
           const refresh = policy.refresh && link && link.dataset.element === policy.refresh &&
             link.origin === location.origin && link.pathname === location.pathname &&
             link.hash === location.hash;
           const command = event.target.closest('button[data-element]');
           if ((command || refresh || event.target.closest('nav a')) &&
-              (active || S.steps.length > S.sent || (command && gone))) {
+              (active || root.inert || S.steps.length > S.sent || (command && gone))) {
             event.preventDefault();
             event.stopImmediatePropagation();
           } else if (refresh && !gone && !event.ctrlKey && !event.metaKey &&
                      !event.shiftKey && !event.altKey) {
             event.preventDefault();
-            redraw();
+            refreshScreen().catch(() => { status.textContent = 'Could not refresh'; });
           }
         }, true);
 
@@ -137,19 +216,26 @@ fn http_app_binding() -> String {
               // Keep a refusal on the draw that submitted it. A later refresh or a
               // different screen must not display a stale reason for a new request.
               S.records = [];
+              delete root.dataset.unavailable;
               while (S.sent < S.steps.length) {
                 // Consume before issuing the request. A lost response never retries a write.
                 const step = S.steps[S.sent++];
+                if (!await verify()) return empty;
                 const record = (step.then || []).length
                   ? failure(step.do, 'unsupported chained operation')
                   : await request(step.do, step.input, 'POST');
                 if (gone) return empty;
                 S.records.push({records: [record]});
               }
+              if (!await verify()) return empty;
             }
             const answers = [];
             const unique = new Map();
             for (const ask of asks) {
+              if (check.read && ask.do === check.read) {
+                answers.push(viewer);
+                continue;
+              }
               const key = JSON.stringify([ask.do, ask.input]);
               if (!unique.has(key)) unique.set(key, await request(ask.do, ask.input, 'GET'));
               if (gone) return empty;
@@ -158,9 +244,13 @@ fn http_app_binding() -> String {
             const denied = answers.filter(a => !a.accepted);
             const steps = S.records.slice();
             if (denied.length) {
+              root.dataset.unavailable = [...new Set(denied.map(a => a.do).filter(name => routes.has(name)))].join(' ');
               const last = steps[steps.length - 1];
               const refused = last ? last.records.filter(r => !r.accepted) : [];
-              steps.push({records: refused.concat(denied)});
+              const notices = last?.records.some(r => r.accepted)
+                ? denied.map(a => failure(a.do, 'Update accepted. Could not read ' + a.do + ' (' + a.refused.refused + ').'))
+                : denied;
+              steps.push({records: refused.concat(notices)});
             }
             return {steps, state: {}, measures: {}, answers};
           } finally {

@@ -44,13 +44,20 @@ An application writer checks `http_app_problems(app, opening)` before emitting
 `refresh_link` identifies an existing same-page link that asks for current data. No catalog
 writer changes its default transport.
 
-`UI_BROWSER=1 task portable` checked 22 HTTP examples and ten intercepted Chromium cases.
-The [browser fixture](../fixtures/http/entaxis-ui-http-fixtures/browser.spec) exercises one
-submission, a lost response, denial, two session challenges, invalid JSON, a failed read,
-unexpected header input, path traversal and refresh during a write. The browser and transport
-templates stay as readable raw parts. Their entry points are formatted with the other sources.
-This checks request and rendering behavior. Authorization, storage and replay require separate
-service evidence.
+An app may name a screen query in `session_read` and distinct required string fields in
+`session_identity`. All uses of that query must have the same literal inputs. The client
+compares its answer before writes, on refresh and after returning to a tab. An unavailable
+or changed identity clears the form and answers. The optional `logout_link` broadcasts
+a sign-out across same-origin tabs of the app. A successful identity read and a command
+are separate requests. The server authorizes each command using its current credentials.
+
+The HTTP suite passed 23 examples and 20 intercepted Chromium cases. Reproduce with
+`UI_BROWSER=1 task portable`. The [browser fixture](../fixtures/http/entaxis-ui-http-fixtures/browser.spec)
+checks single submission, response loss, refusals, session expiry, invalid JSON, a failed
+read after an accepted write, unexpected header input, path traversal, refresh, draft
+retention, identity changes, simulated history restoration and two-tab logout. Unavailable
+query names appear in `data-unavailable` on the app root. The browser and transport templates
+stay as readable raw parts. Authorization, storage and replay require separate service evidence.
 
 ### SwiftUI evidence
 

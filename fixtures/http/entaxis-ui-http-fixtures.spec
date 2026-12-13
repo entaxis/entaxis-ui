@@ -8,6 +8,12 @@ struct Book {
     title: String,
 }
 
+/// A session key includes both the library and the signed-in person.
+struct Viewer {
+    branch: String,
+    member: String,
+}
+
 /// No step is inferred from a label or a service route.
 fn http_fixture_problems(opening: String) -> List<String> {
     http_app_problems("entaxis-ui-http-fixtures/Desk", opening)
@@ -25,7 +31,13 @@ fn http_fixture_script() -> List<Bool> {
     let calls = http_app_uses(desk, "connect");
     let bindings = http_app_bindings("entaxis-ui-http-fixtures/Shelf", map(calls, |c| c.name));
     [
-        map(bindings, |b| b.route.name) == ["connect", "count", "add"],
+        map(bindings, |b| b.route.name) == ["connect", "viewer", "count", "add"],
+        http_app_session(desk) == {
+            read: "viewer",
+            input: {branch: "central"},
+            identity: ["branch", "member"],
+            logout: "exit",
+        },
         all(calls, |c| http_use_problems(c, bindings) == []),
         contains(script, "/books/{section}"),
         !contains(script, "/unused"),
@@ -38,7 +50,7 @@ fn http_fixture_script() -> List<Bool> {
 }
 
 examples http_fixture_script {
-    case() => [true, true, true, true, true, true, true, true, true];
+    case() => [true, true, true, true, true, true, true, true, true, true];
 }
 
 /// Only operations the app actually uses belong to its request plan.
@@ -49,6 +61,13 @@ system Shelf {
     operation connect(principal: String) {
         require principal != "" else anonymous;
         update {}
+    }
+
+    /// The gateway supplies the credential independently on each request.
+    #[http({method: "GET", path: "/viewer/{branch}", header: {principal: "Authorization"}})]
+    query viewer(branch: String, principal: String) -> Viewer {
+        require principal != "" else anonymous;
+        {branch: branch, member: "reader"}
     }
 
     /// Titles on a shelf.
@@ -85,6 +104,9 @@ system Desk {
         transport: browser-app::Transport = {kind: "served", credentials: "include"};
         signed_out: String = "away";
         refresh_link: String = "refresh";
+        session_read: String = "viewer";
+        session_identity: List<String> = ["branch", "member"];
+        logout_link: String = "exit";
         screens: List<Any> = [
             {
                 id: "shelf",
@@ -101,6 +123,12 @@ system Desk {
                     },
                     {id: "refused", component: "toast", variant: "error", binds: {refusals: true}},
                     {id: "refresh", link: {href: "https://example.test/", text: "Refresh"}},
+                    {
+                        id: "reader",
+                        component: "data-table",
+                        binds: {query: "viewer", input: {branch: "central"}},
+                    },
+                    {id: "exit", link: {href: "https://example.test/exit", text: "Exit"}},
                 ],
             },
             {

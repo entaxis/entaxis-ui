@@ -28,6 +28,48 @@ struct HttpUse {
     opening: Bool,
 }
 
+/// A session is identified by a constant GET and required string fields on its answer. The
+/// application names a logout link only when it has one.
+struct HttpSession {
+    read: String,
+    input: Map<String, String>,
+    identity: List<String>,
+    logout: String,
+}
+
+/// With no opt-in, the ordinary credentialed transport needs no identity query.
+fn http_session_problems(session: HttpSession, fixed_read: Bool,
+    strings: List<String>) -> List<String> {
+    if session.read == "" && len(session.identity) == 0 && session.logout == "" {
+        []
+    } else if !http_id(session.read) || !fixed_read {
+        ["session_read needs a screen query with identical literal inputs"]
+    } else if len(session.identity) == 0 || len(set(session.identity)) != len(session.identity)
+        || !all(session.identity, |k| http_id(k) && contains(strings, k)) {
+        ["session_identity needs distinct required string fields of the session answer"]
+    } else {
+        []
+    }
+}
+
+/// Absent, valid and incomplete identity policies.
+fn http_session_check() -> List<Bool> {
+    let s = {read: "viewer", input: {}, identity: ["member"], logout: ""};
+    [
+        http_session_problems({read: "", input: {}, identity: [], logout: ""}, false, []) == [],
+        http_session_problems(s, true, ["member"]) == [],
+        len(http_session_problems(s, false, ["member"])) == 1,
+        len(http_session_problems(s, true, ["title"])) == 1,
+        len(http_session_problems(put(s, "identity", []), true, ["member"])) == 1,
+        len(http_session_problems(put(s, "identity", ["member", "member"]), true, ["member"]))
+            == 1,
+    ]
+}
+
+examples http_session_check {
+    case() => [true, true, true, true, true, true];
+}
+
 /// A browser session owns its credential. Only the deployment origin may receive it.
 fn http_origin_ok(base: String) -> Bool {
     base == "" || matches_regex(
