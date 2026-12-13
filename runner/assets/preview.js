@@ -3,9 +3,17 @@
 globalThis.renderProjection = async function renderProjection(mount, files, name, timing, live = false) {
   const request = mount.request = {};
   const inspecting = !live && timing === null;
-  const styles = live || inspecting;
+  const styles = live || inspecting || location.protocol==="http:";
   const base = styles ? new URL("app/",location.href).href : "";
   const asset = key => styles && /^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(key) && !key.includes("..");
+  const inline=async path=>{
+    const response=await fetch(base+path);
+    if (!response.ok) return "";
+    const reader=new FileReader();
+    const encoded=new Promise(resolve=>{reader.onloadend=()=>resolve(reader.result);});
+    reader.readAsDataURL(await response.blob());
+    return encoded;
+  };
   const template = document.createElement("template");
   // A fragment parser would otherwise discard the document's theme and language.
   template.innerHTML = files[name].replace(/<(\/?)(html|body)(?=[\s>])/gi,"<$1doc-$2");
@@ -25,19 +33,22 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
     if (link.rel === "stylesheet" && typeof css === "string") {
       if (styles) for (const [url,path] of css.matchAll(/url\(["']?([\w./-]+\.woff2?)["']?\)/gi)) {
         if (!asset(path)) continue;
-        const font = await fetch(base+path);
-        if (!font.ok) continue;
-        const reader = new FileReader();
-        const encoded = new Promise(resolve=>{reader.onloadend=()=>resolve(reader.result);});
-        reader.readAsDataURL(await font.blob());
-        css = css.replaceAll(url,"url(" + await encoded + ")");
+        const encoded=await inline(path);
+        if (encoded) css=css.replaceAll(url,"url(" + encoded + ")");
       }
       const style = document.createElement("style");
       style.textContent = css.replace(/<\/style/ig,"<\\/style");
       link.replaceWith(style);
     } else if (link.rel !== "stylesheet" || !asset(key || "")) link.remove();
   }
+  if (typeof files["entaxis.ui.css"]==="string") {
+    const style=document.createElement("style");
+    style.dataset.accepted="";
+    style.textContent=files["entaxis.ui.css"].replace(/<\/style/ig,"<\\/style");
+    content.append(style);
+  }
   for (const element of content.querySelectorAll("*")) {
+    if (live && element.id) element.setAttribute("elementtiming","#"+element.id);
     for (const attr of element.getAttributeNames()) {
       if (live && attr === "href" && element.localName === "a") {
         const path = element.getAttribute(attr);
@@ -54,6 +65,10 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
           continue;
         }
       }
+      if (styles && !live && attr==="src" && element.localName==="img" && asset(element.getAttribute(attr))) {
+        element.setAttribute(attr,await inline(element.getAttribute(attr)));
+        continue;
+      }
       if (live && (attr === "src" || (attr === "href" && element.localName === "link")) && asset(element.getAttribute(attr))) {
         element.setAttribute(attr,base + element.getAttribute(attr));
         continue;
@@ -69,7 +84,7 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
   frame.title = (live ? "Live preview of " : "Static preview of ") + name;
   frame.referrerPolicy = "no-referrer";
   const bridge = live ? new URL("navigate.js",location.href).href : "";
-  const resources = live ? `script-src ${bridge} ${base} 'wasm-unsafe-eval'; worker-src blob:; font-src data:; img-src ${base} data:;` : inspecting ? "font-src data:;" : "";
+  const resources = live ? `script-src ${bridge} ${base} 'wasm-unsafe-eval'; worker-src blob:; font-src data:; img-src ${base} data:;` : styles ? "font-src data:; img-src data:;" : "";
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' ${base}; base-uri 'none'; form-action 'none'; ${resources}">`;
   const start = performance.now();
   const loaded = new Promise(resolve=>frame.addEventListener("load",()=>resolve(frame),{once:true}));
@@ -81,8 +96,14 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
     }));
   },{once:true});
   const navigation = live ? `<script src="${bridge}"></script>` : "";
+  // Match the publisher's cascade without changing :last-child in the body.
+  const sheets=Array.from(content.querySelectorAll("style"),style=>{
+    style.remove();
+    return style.outerHTML;
+  }).join("");
   const markup = template.innerHTML.replace(/<(\/?)doc-(html|body)(?=[\s>])/gi,"<$1$2");
-  frame.srcdoc = "<!doctype html><html><head>" + policy + navigation + "</head><body>" + markup + "</body></html>";
+  const page=inspecting || typeof files["entaxis.ui.css"]==="string" ? ` data-entaxis-page="${name.replaceAll("&","&amp;").replaceAll('"',"&quot;")}"` : "";
+  frame.srcdoc = "<!doctype html><html><head>" + policy + sheets + navigation + "</head><body" + page + ">" + markup + "</body></html>";
   mount.replaceChildren(frame);
   return loaded;
 };

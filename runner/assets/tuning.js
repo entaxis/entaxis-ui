@@ -1,6 +1,6 @@
 // Entaxis owns the search, checks and source spans. The host compares the
 // rendered pages and can only replace the integer defaults tested below.
-globalThis.setupTuning = function setupTuning(preview) {
+globalThis.setupTuning = function setupTuning(preview,apply) {
   "use strict";
   const get = id=>document.getElementById("ui-"+id);
   const panel=get("tuning"), search=get("search"), accept=get("accept"), undo=get("undo"), toggle=get("toggle");
@@ -12,6 +12,8 @@ globalThis.setupTuning = function setupTuning(preview) {
     panel.dataset.state=state;
     get("search-status").textContent=message;
     search.disabled=["searching","saving","loading"].includes(state);
+    get("evolve").disabled=search.disabled || panel.hidden;
+    get("objective").disabled=search.disabled;
     accept.hidden=toggle.hidden=state!=="proposed";
     undo.hidden=!restore || search.disabled || state==="proposed";
   }
@@ -76,11 +78,122 @@ globalThis.setupTuning = function setupTuning(preview) {
     toggle.textContent="Preview change";
   }
 
-  search.onclick=()=>{
+  let audit;
+  const route=()=>document.getElementById("live-page").value;
+  const failures=x=>x.overflow+x.clipped+x.small+x.missing+x.growth+x.outside;
+  let capture;
+  async function pictures(change,target=source.target,width) {
+    const name=route(), id=capture={};
+    const [before,after]=await Promise.all([captureProjection(source.pages,name),captureProjection(change.pages,name)]);
+    if (name!==route() || review!==change || id!==capture) return;
+    compareShots(before,after,target,width);
+    if (width) get("shots").scrollIntoView({block:"start"});
+  }
+  function inspect(name,id,w) {
+    if (!review?.css || panel.dataset.state!=="proposed") return;
+    const select=document.getElementById("live-page");
+    select.value=name;
+    select.onchange();
+    get("shots").hidden=true;
+    pictures(review,id,w).catch(e=>status("failed",e.message));
+  }
+  get("evolve").onclick=()=>{
+    panel.scrollIntoView({block:"start"});
+    search.click();
+  };
+  search.onclick=async()=>{
+    clearPreview();
+    review=null;
+    get("result").textContent="";
+    get("shots").hidden=true;
+    get("ranking").replaceChildren();
+    get("ranked").hidden=false;
+    get("ranked").open=true;
+    status("searching","Checking the project and every published page…");
+    const start=performance.now(), job=worker=entaxisWorker(evolutionWorker);
+    const simulate=payload=>new Promise((resolve,reject)=>{
+      job.onerror=e=>reject(Error(e.message));
+      job.onmessage=({data})=>data.error ? reject(Error(data.error)) : resolve(data);
+      job.postMessage(payload);
+    });
+    try {
+      deadline=setTimeout(()=>{
+        if (worker!==job) return;
+        job.terminate();
+        worker=null;
+        status("failed","Search timed out.");
+      },90000);
+      const [a,{choices}]=await Promise.all([audit,simulate({...entaxisProject,owner:document.getElementById("system").textContent})]);
+      if(!a || worker!==job) return;
+      componentReport(a);
+      if (!a.tunable.length) return status("unchanged","No adjustable vertical spacing on visible components.");
+      const groups=a.tunable.map(()=>({samples:[]}));
+      for(const [i,opt] of choices.entries()){
+        status("searching","Measuring "+a.tunable.length+" components together · Pass "+(i+1)+" of "+choices.length+"…");
+        await new Promise(requestAnimationFrame);
+        if(worker!==job) return;
+        const sweep=new Map(a.tunable.map(k=>[k,opt]));
+        const trial=i ? a.assess(a.read(a.changes(sweep)),sweep) : a.baseline;
+        let improved=0;
+        a.tunable.forEach((k,j)=>{
+          const s=trial.scores.get(k);
+          groups[j].samples.push(s);
+          if (s.edits && !failures(s) && s.height<a.baseline.scores.get(k).height) improved++;
+        });
+        const li=document.createElement("li");
+        li.textContent=(i ? "Spacing −"+opt.gap+" px · Padding −"+opt.padding+" px" : "Current")+
+          " → "+trial.page.height+" px · "+improved+" smaller · "+failures(trial.page)+" regression checks failed";
+        get("ranking").append(li);
+      }
+      status("searching","Choosing a variant for each component in Entaxis…");
+      const {winners}=await simulate({params:{components:groups}});
+      if(worker!==job) return;
+      const selected=new Map();
+      winners.forEach((n,j)=>{if(n) selected.set(a.tunable[j],choices[n]);});
+      if(!selected.size) return status("unchanged","No component improved within the tested bounds.");
+      status("searching","Checking the combined changes across all pages…");
+      const rules=a.changes(selected), combined=a.assess(a.read(rules),selected);
+      const improved=[...combined.scores].filter(([k,s])=>s.height<a.baseline.scores.get(k).height).length;
+      const pages=[a.baseline.page,combined.page];
+      const {passed}=await simulate({params:{pages,improved}});
+      if(worker!==job) return;
+      if (!passed) return status("unchanged","Combined changes rejected · "+failures(combined.page)+" regressions. Nothing saved.");
+      const css=(source.css||"")+"\n/* Entaxis UI · measured spacing */\n"+rules+"\n";
+      const change=review={file:"entaxis.ui.css",text:css,original:source.css,css:true,pages:withStyles(source.pages,css)};
+      get("result").textContent=improved+" components improved · "+selected.size+" adjusted directly\n"+
+        "Total page height  "+pages[0].height+" → "+pages[1].height+" px · "+Math.round(performance.now()-start)+" ms search\n"+
+        "Accept saves all changes to entaxis.ui.css.";
+      const details=document.createElement("details"), summary=document.createElement("summary"), code=document.createElement("pre");
+      summary.textContent="Proposed stylesheet";code.textContent=css;
+      details.append(summary,code);get("result").append(details);
+      await pictures(change);
+      if(worker!==job) return;
+      componentReport(a,combined,selected,inspect);
+      get("ranked").open=false;
+      status("proposed",choices.length+" passes · "+combined.page.observations+" views each · Combined checks passed.");
+    } catch (e) {
+      if(worker===job) status("failed",e.message);
+    } finally {
+      if(worker===job) {clearTimeout(deadline); job.terminate(); worker=null;}
+    }
+  };
+
+  function scan(data) {
+    audit?.then(previous=>previous?.close());
+    const now=auditApp(data.pages).then(a=>{
+      if (audit!==now) {a.close();return null;}
+      a.display();
+      componentReport(a);
+      return a;
+    }).catch(error=>{ if(audit===now) status("failed",error.message);return null; });
+    audit=now;
+  }
+  get("objective").onclick=()=>{
     clearPreview();
     review=null;
     get("result").textContent="";
     get("shots").hidden=get("ranked").hidden=true;
+    audit?.then(a=>{if(a) componentReport(a);});
     status("searching","Running "+source.objective+" in Entaxis…");
     const job=worker=entaxisWorker(optimize);
     const fail=message=>{
@@ -107,8 +220,14 @@ globalThis.setupTuning = function setupTuning(preview) {
       get("ranked").hidden=!r.ranking.length;
       if (!change) return status("unchanged",stats+" · No eligible improvement.");
       const name=document.getElementById("live-page").value;
-      status("searching",stats+" · Checking "+name+" at three widths…");
+      status("searching",stats+" · Checking all pages at three widths…");
       try {
+        change.pages=withStyles(change.pages,source.css);
+        const baseline=await audit, proposed=await auditApp(change.pages);
+        try {
+          if (!baseline || proposed.original.length!==baseline.original.length ||
+              failures(baseline.assess(proposed.original).page)) throw Error("A page regressed at a tested width.");
+        } finally { proposed.close(); }
         const [before,after]=await Promise.all([captureProjection(source.pages,name),captureProjection(change.pages,name)]);
         if (worker!==job) return;
         compareShots(before,after,source.target);
@@ -143,15 +262,36 @@ globalThis.setupTuning = function setupTuning(preview) {
     status("saving","Saving "+file+"…");
     try {
       const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(edit.before));
-      const base=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+      const base=edit.before===null ? "none" : Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
       if (pending!==edit || panel.dataset.state!=="saving") {
         if (pending===edit) pending=null;
         return;
       }
       const response=await fetch("/api/store/write",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({path:file.replace(/^\.\//,""),text:edit.after,base,by:"entaxis-ui"})});
+        body:JSON.stringify({path:file.replace(/^\.\//,""),...(edit.after===null?{remove:true}:{text:edit.after}),base,by:"entaxis-ui"})});
       const job=await response.json();
       if (!response.ok || !job.id) throw Error(job.error || "Edit refused.");
+      if (selected.css) {
+        const end=performance.now()+8000;
+        let receipt;
+        do {
+          await new Promise(requestAnimationFrame);
+          receipt=await fetch("/api/jobs/"+encodeURIComponent(job.id),{cache:"no-store"}).then(r=>r.json());
+          if (receipt.status==="refused") throw Error(receipt.reason);
+        } while (receipt.status!=="accepted" && performance.now()<end);
+        if (receipt.status!=="accepted" || await projectStyles()!==edit.after) throw Error("Could not verify the saved stylesheet.");
+        if (pending!==edit) return;
+        apply(edit.after);
+        source.css=edit.after;
+        source.pages=withStyles(source.pages,edit.after);
+        pending=null;
+        restore=reverse ? null : selected;
+        get("result").textContent="";
+        get("shots").hidden=get("ranked").hidden=true;
+        scan(source);
+        status(reverse?"ready":"accepted",reverse?"Original layout restored.":"Accepted · entaxis.ui.css applied across the app.");
+        return;
+      }
       setTimeout(async()=>{
         if (pending!==edit) return;
         const receipt=await fetch("/api/jobs/"+encodeURIComponent(job.id)).then(r=>r.json()).catch(()=>null);
@@ -167,6 +307,11 @@ globalThis.setupTuning = function setupTuning(preview) {
   undo.onclick=()=>save(true);
 
   document.getElementById("live-page").addEventListener("change",()=>{
+    if (review?.css && panel.dataset.state==="proposed") {
+      get("shots").hidden=true;
+      pictures(review).catch(error=>status("failed",error.message));
+      return;
+    }
     if (!source || pending || !["proposed","searching"].includes(panel.dataset.state)) return;
     worker?.terminate();
     worker=review=null;
@@ -187,7 +332,10 @@ globalThis.setupTuning = function setupTuning(preview) {
   });
   return data=>{
     source=data;
-    panel.hidden=!data.objective || !Object.keys(data.pages).some(key=>key.endsWith(".html"));
+    panel.hidden=!Object.keys(data.pages).some(key=>key.endsWith(".html"));
+    get("objective").hidden=!data.objective;
+    get("objective").textContent="Optimize "+(data.objective||"");
+    if (!panel.hidden) scan(data);
     get("kpis").textContent=format(data.measures || {});
     const edit=pending;
     pending=null;
@@ -197,7 +345,7 @@ globalThis.setupTuning = function setupTuning(preview) {
     } else {
       review=restore=null;
       status("ready",edit ? (entaxisProject.files[edit.file]===edit.after ? "Original settings restored." : "Source changed. Search again.") :
-        "Current settings · "+(data.objective || ""));
+        "Evolve UI measures all components together. No selection needed.");
     }
   };
 };

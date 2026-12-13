@@ -51,6 +51,38 @@ and keeps script execution off in an offline snapshot.
 
 ## Tunable layouts and components
 
+**Evolve UI** works on an ordinary publication. No search declaration or
+selection is required. Each page loads in an isolated frame. Layout time
+covers the forced reflow after setting its width and height. In browsers with
+Element Timing the live preview also records the first presentation of
+eligible text and images. That timestamp cannot isolate a component's CPU time.
+
+A component is identified by its published page and element ID. Its default KPI
+is its border box height plus positive top and bottom margins, rounded to CSS
+pixels and summed over the visible samples. Margins can collapse and children
+can sit inside parents, so adding every component score would overcount space.
+The page total uses body heights measured separately. Inactive controls have
+no score at widths where they do not render.
+
+The [browser adapter](../runner/assets/evolve.js) finds adjustable vertical
+margins, gaps, minimum heights and padding in matching style rules. It keeps
+media queries and scopes edits to each page and ID. Components without a
+supported length retain their styles and still participate in the checks.
+The [Entaxis search](../runner/entaxis-ui-evolve.spec) supplies six choices
+including the baseline. Each pass measures all instances together at 390 × 844,
+768 × 1024 and 1280 × 800. Each instance gets its own winning choice. Shared
+passes avoid rendering the site separately for each component. They also mean
+that a change in a parent can influence a child's trial.
+
+The browser measures the combined proposal again. A new overflow, clipped
+element, scroll region, small control, lost element or increase in height
+at any width disqualifies it. A proposal must improve at least one component.
+The report shows the measured combined result. **Accept** writes the reviewed
+stylesheet to `entaxis.ui.css`. The web build and render commands link it on
+every page. Native layouts keep their original parameters.
+
+### Optional publisher objective
+
 The [form publisher](../examples/form/entaxis-ui-form-site.spec) declares
 `layout_gap` and `control_height` as system parameters. It passes the gap to the
 theme and uses `form_control_height` for the kit's fields and actions. Its
@@ -63,17 +95,18 @@ defaults in one project-root specification. Bind them to the components or layou
 Declare a numeric `measure` and an `objective` on your publication scenario.
 Minimize or maximize the measure directly. Set `vary` to the allowed choices and
 `subject_to` to the hard constraints. Set the state's `ui_search` string to the
-objective name. This opts the publisher into development searches. Set
+objective name. This adds another search button. Set
 `ui_target` to an element ID such as `editor` to open the comparison on that
 component. Leave it out to start with the full page.
 
 The [search panel](../runner/assets/tuning.js) calls the Entaxis optimizer.
 It uses compiler source spans to change defaults in memory. A proposal must
 improve the score, reproduce it after rebuilding and pass the publisher and
-selected scenario suites. The browser checks the selected static page at
+selected scenario suites. The browser checks all published static pages at
 390, 768 and 1280 px, including horizontal overflow and 44 px form targets.
 It reports body height at each width. Scripts stay off in these comparisons.
-The browser rasterizes each static document at one CSS pixel per image pixel.
+The browser captures components at one CSS pixel per image pixel and scales
+captures taller or wider than 16,000 px to fit the canvas.
 **Screenshot** selects the page or an ID visible in both versions. **Width**
 switches both images together. Each image links to its PNG. These captures
 exclude live user input, script-driven state and external resources.
@@ -97,5 +130,4 @@ The live grid regression in [the website suite](../website/review.mjs) freezes a
 card movement and changes the viewport to 257 px. It checks both the document
 width and every card against its own grid. The page can fit while a card crosses
 a grid edge. A useful replay retains the screen sizes, action, animation phase,
-build and seed. General browser walks and edits beyond the named defaults
-remain separate from the layout search.
+build and seed. General browser walks remain separate from this static layout search.

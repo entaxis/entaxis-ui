@@ -197,17 +197,39 @@ component LivePage() {
       <p id="page-latency" />
       <section id="ui-tuning" hidden="true">
         <div class="selected">
-          <h2>Layout and component KPIs</h2>
+          <h2>App performance and layout</h2>
           <div class="buttons">
             <button type="button" id="ui-search">Search variants</button>
+            <button type="button" id="ui-objective" hidden="true">Run objective</button>
             <button type="button" id="ui-toggle" hidden="true">Preview change</button>
             <button type="button" id="ui-accept" hidden="true">Accept</button>
             <button type="button" id="ui-undo" hidden="true">Undo</button>
           </div>
         </div>
+        <p id="ui-summary" />
+        <details id="ui-audit">
+          <summary>Page checks and first paint</summary>
+          <p>Each page loads in an isolated frame. Layout time covers browser reflow. Scroll values include the page and nested regions. Closed controls and inactive panels are excluded.</p>
+          <div id="ui-pages" />
+          <p id="ui-painted" />
+        </details>
         <div id="ui-kpis" />
         <p id="ui-search-status" role="status" />
         <div id="ui-result" />
+        <details id="ui-components">
+          <summary id="ui-count">Component KPIs</summary>
+          <p>Each score adds the component height and positive vertical margins at each visible width. Lower is better. Nested scores overlap. Open any row for measurements.</p>
+          <div class="component-controls">
+            <label for="ui-filter">Find</label>
+            <input id="ui-filter" type="search" placeholder="Page or component" />
+            <label>
+              <input id="ui-improved" type="checkbox" />
+              {" Improved only"}
+            </label>
+          </div>
+          <div id="ui-list" />
+          <button type="button" id="ui-more">Show more</button>
+        </details>
         <div id="ui-shots" hidden="true">
           <div class="live-tools">
             <div>
@@ -229,7 +251,7 @@ component LivePage() {
           </div>
         </div>
         <details id="ui-ranked" hidden="true">
-          <summary>Ranked variants</summary>
+          <summary>Search passes</summary>
           <ol id="ui-ranking" />
         </details>
       </section>
@@ -265,6 +287,9 @@ component Runner(project: Catalog) {
           <script src="project.js" defer="true" />
           <script src="preview.js" defer="true" />
           <script src="screenshots.js" defer="true" />
+          <script src="geometry.js" defer="true" />
+          <script src="evolve.js" defer="true" />
+          <script src="components.js" defer="true" />
           <script src="tuning.js" defer="true" />
           <script src="dev.js" defer="true" />
         </If>
@@ -278,7 +303,12 @@ component Runner(project: Catalog) {
               <span>entaxis</span>
               <small>UI</small>
             </div>
-            <p>{let.mode}</p>
+            <If test={project.live}>
+              <button id="ui-evolve" type="button" disabled="true">Evolve UI</button>
+              <Else>
+                <p>{let.mode}</p>
+              </Else>
+            </If>
           </header>
           <If test={project.live}>
             <LivePage />

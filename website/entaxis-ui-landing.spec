@@ -202,7 +202,7 @@ component Reference(listings: Listings) {
           <Code id="test-ui" filename="Terminal · examples/form" language="Shell">entaxis-ui dev --ui</Code>
           <Text id="runner-dev">Save a change to an existing .spec file and watch the live preview rebuild. Switch widths to check a compact screen. Explore states shows how far each search reaches and adds random walks at the last depth.</Text>
           <Text id="runner-guide">Select Run all, then choose retry. Inspect each submit and resolve step. The final measures show two resolved edits. A refused operation can be the expected outcome.</Text>
-          <Text id="runner-tuning">Search variants compares nine combinations of layout gap and control height. Switch between screenshots of the form, a single control or the page at three widths. Accept saves the proposed defaults. Undo restores the previous values until the source or session changes.</Text>
+          <Text id="runner-tuning">Evolve UI checks every page at three widths. Component KPIs shows each component’s height with margins. Compare screenshots, then accept the combined spacing changes in entaxis.ui.css or leave the project untouched. Undo restores the previous layout. The form also offers Optimize compact to change its declared defaults.</Text>
           <Text id="runner-files">For a private offline copy, run entaxis-ui test . --ui. The files include the model source. Run again to pick up edits.</Text>
           <Text id="paths">Derive generates cases for accepted edits, refusals and guards. Random walks exercise transitions in the form model. Both accept --depth to limit exploration.</Text>
           <Code id="derive" filename="Terminal · bundle root" language="Shell">{listings.derive}</Code>

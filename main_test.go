@@ -225,6 +225,50 @@ func TestBreakpoints(t *testing.T) {
 	}
 }
 
+func TestProjectStyles(t *testing.T) {
+	ui, app, out := driver(t), t.TempDir(), filepath.Join(t.TempDir(), "site")
+	ui(true, "init", app)
+	page, tree := ui(true, "render", app), ui(true, "tree", app)
+	const css = `#title::after { content: "¶ </style>" }`
+	const link = `<link rel="stylesheet" href="entaxis.ui.css">`
+	if err := writeNew(filepath.Join(app, "entaxis.ui.css"), []byte(css)); err != nil {
+		t.Fatal(err)
+	}
+	ui(true, "build", app, "--out", out)
+	want := strings.Replace(page, "</head>", link+"</head>", 1)
+	want = strings.Replace(want, "<body", `<body data-entaxis-page="index.html"`, 1)
+	if ui(true, "render", app) != want || read(t, filepath.Join(out, "index.html")) != want ||
+		read(t, filepath.Join(out, "entaxis.ui.css")) != css || ui(true, "tree", app) != tree {
+		t.Fatal("expected a final external stylesheet and an unchanged tree")
+	}
+}
+
+func TestProjectStylePaths(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "entaxis.ui.css")
+	if err := writeNew(path, []byte("body{}")); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]json.RawMessage{"a/b/index.html": []byte(`"<head></head><body></body>"`)}
+	if err := projectStyles(root, files); err != nil {
+		t.Fatal(err)
+	}
+	if html, _ := fileContent("a/b/index.html", files["a/b/index.html"]); !strings.Contains(html, `href="../../entaxis.ui.css"`) ||
+		!strings.Contains(html, `data-entaxis-page="a/b/index.html"`) {
+		t.Fatal(html)
+	}
+	if projectStyles(root, files) == nil || projectStyles(root, map[string]json.RawMessage{"index.html": []byte(`"<head>"`)}) == nil {
+		t.Fatal("accepted a collision or malformed page")
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(path, filepath.Join(dir, "entaxis.ui.css")); err != nil {
+		t.Fatal(err)
+	}
+	if projectStyles(dir, map[string]json.RawMessage{}) == nil {
+		t.Fatal("accepted linked stylesheet")
+	}
+}
+
 func TestOutputProtection(t *testing.T) {
 	root := t.TempDir()
 	output := filepath.Join(root, "site")

@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 func writeNew(path string, b []byte) error {
@@ -55,6 +57,57 @@ func fileContent(name string, raw json.RawMessage) (string, error) {
 		return "", fmt.Errorf("invalid file content for %q", name)
 	}
 	return *content, nil
+}
+
+// Keep accepted styles external and last in the cascade for each published page.
+func projectStyles(project string, files map[string]json.RawMessage) error {
+	const sheet = "entaxis.ui.css"
+	path := filepath.Join(project, sheet)
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s must be a regular file", sheet)
+	}
+	_, duplicate := files[sheet]
+	if _, err := os.Lstat(filepath.Join(project, "assets", sheet)); err == nil || duplicate {
+		return fmt.Errorf("duplicate publication path %q", sheet)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	css, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !utf8.Valid(css) {
+		return fmt.Errorf("%s must be UTF-8", sheet)
+	}
+	for name, raw := range files {
+		if !strings.HasSuffix(name, ".html") {
+			continue
+		}
+		html, err := fileContent(name, raw)
+		if err != nil {
+			return err
+		}
+		before, after, found := strings.Cut(html, "</head>")
+		href := strings.Repeat("../", strings.Count(name, "/")) + sheet
+		if !found || strings.Count(before, "<head>") != 1 || strings.Contains(after, "</head>") ||
+			strings.Contains(before, "<body") || strings.Contains(before, `href="`+href+`"`) {
+			return fmt.Errorf("cannot link %s in %q", sheet, name)
+		}
+		if !strings.Contains(after, "<body") || strings.Contains(after, "data-entaxis-page=") {
+			return fmt.Errorf("cannot scope %s in %q", sheet, name)
+		}
+		after = strings.Replace(after, "<body", `<body data-entaxis-page="`+stdhtml.EscapeString(name)+`"`, 1)
+		files[name], _ = json.Marshal(before + `<link rel="stylesheet" href="` + href + `"></head>` + after)
+	}
+	files[sheet], _ = json.Marshal(string(css))
+	return nil
 }
 
 func publish(out, project string, files map[string]json.RawMessage) error {

@@ -293,6 +293,11 @@ func run(args []string) error {
 		if err = json.Unmarshal(data, &files); err != nil {
 			return err
 		}
+		if action != "tree" {
+			if err := projectStyles(dir, files); err != nil {
+				return err
+			}
+		}
 		if action == "build" {
 			if p.Playground {
 				if err := playgroundFiles(root, dir, files); err != nil {

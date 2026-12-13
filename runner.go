@@ -18,6 +18,9 @@ import (
 //go:embed website/assets/inter-deck.woff2 website/assets/OFL.txt website/runtime/entaxis_systems.wasm.gz
 var runner embed.FS
 
+//go:embed runner/entaxis-ui-evolve.spec
+var evolutionPolicy string
+
 func runUI(root, work, dir, out string, world []string, p project, explicit, open bool, live *liveProject) error {
 	sources, cases, err := runnerSources(root, work, world, p.System)
 	if err != nil {
@@ -100,7 +103,11 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 	if fmt.Sprintf("%x", sha256.Sum256(wasm)) != interpreterDigest {
 		return fmt.Errorf("unexpected Entaxis runtime")
 	}
-	payload, err := json.Marshal(map[string]any{"module": wasm, "files": sources, "live": live})
+	projectData := map[string]any{"module": wasm, "files": sources, "live": live}
+	if live != nil {
+		projectData["policy"] = evolutionPolicy
+	}
+	payload, err := json.Marshal(projectData)
 	if err != nil {
 		return err
 	}

@@ -46,6 +46,7 @@ func TestScenarioRunner(t *testing.T) {
 	}
 	out := filepath.Join(base, "private form")
 	systems(t, "fmt", "--check", "runner")
+	systems(t, "-w", "runner/entaxis-ui-evolve.spec", "test", "--system", "entaxis-ui-evolve/Search")
 	systems(t, "-w", "runner", "-w", "targets/web/entaxis-ui-code-web.spec", "-w", filepath.Join(testRelease(t), "systems/specs"), "--closure", "entaxis-ui-runner", "test", "--under", "runner")
 	ui(true, "test", form, "--ui", "--no-open", "--out", out)
 	index := read(t, filepath.Join(out, "index.html"))

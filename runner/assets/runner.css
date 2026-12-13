@@ -140,14 +140,42 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 #build-error { white-space:pre-wrap; margin-block:.6rem; color:var(--bad) }
 #live { border-bottom:1px solid var(--rule); padding-bottom:.8rem }
 #ui-tuning { margin-block:1.2rem; padding:clamp(.65rem,2vw,1.3rem); background:var(--panel); border:1px solid var(--rule); border-radius:.8rem; overflow-wrap:anywhere }
-#ui-tuning .buttons { justify-content:flex-start }
+#ui-tuning .buttons { justify-content:flex-end; max-width:100%; min-width:0 }
+#runner #ui-tuning button { min-inline-size:46px; max-inline-size:100% }
+@media (max-width:38rem) { #ui-tuning .buttons { width:100% } #ui-tuning .buttons button { flex:1 1 9rem } }
 #runner #ui-tuning h2 { font-size:1.25rem }
-#runner #ui-accept { background:var(--accent); color:white }
+#runner #ui-accept,#runner #ui-evolve { background:var(--accent); color:white }
+#ui-tuning { scroll-margin-block:1.6rem }
+#ui-summary { font-weight:600; margin-block:.6rem }
+#ui-pages { margin-block:.8rem }
+#ui-pages section { background:var(--card); padding:.75rem; border-radius:.6rem; margin-block:.5rem }
+#ui-pages p,#ui-painted { color:var(--muted); font:500 .88rem/1.65 var(--mono) }
+#ui-components { font-size:.91rem; margin-block:.6rem }
+#ui-components p { color:var(--muted); margin-block:.45rem }
+.component-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem; margin-block:.75rem }
+.component-controls label { display:flex; align-items:center; min-height:44px; gap:.55rem }
+#ui-filter { padding:.65rem; min-width:0; max-width:100%; min-height:46px; border:1px solid var(--rule); border-radius:.6rem; background:var(--card); color:var(--ink); font:inherit }
+#ui-list details { padding:.25rem .75rem; background:var(--card); border-bottom:1px solid var(--rule) }
+#ui-list details[open] { padding-bottom:.9rem }
+#ui-list summary { display:grid; align-items:center; grid-template-columns:1.35fr 1fr 1fr .55fr; gap:.4rem }
+#ui-list strong:before { content:"› "; color:var(--accent) }
+#ui-list [open] strong:before { content:"⌄ " }
+#ui-list span { color:var(--muted); font-weight:400 }
+#ui-list b,#ui-list em { text-align:end; font-variant-numeric:tabular-nums }
+#ui-list em { color:var(--accent); font-style:normal }
+#ui-more { margin-top:.5rem }
+@media (max-width:44rem) {
+  #ui-list summary { grid-template-columns:1fr 1fr; font-size:.88rem; padding-block:.45rem }
+  #ui-list span { grid-row:2 }
+}
+#ui-audit summary,#ui-count { padding-block:.7rem; color:var(--accent) }
 #ui-kpis { margin-block:.65rem; font-weight:600 }
 #ui-search-status { color:var(--muted); font-size:.94rem }
 #ui-tuning[data-state=failed] #ui-search-status { color:var(--bad) }
 #ui-result,#ui-ranking { white-space:pre-wrap; font:500 .92rem/1.85 var(--mono) }
 #ui-result:not(:empty) { background:var(--card); padding:1rem; border-radius:.5rem; margin-block:.8rem }
+#ui-result pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:15rem; overflow:auto }
+#ui-result details { margin-top:.5rem }
 #ui-ranked summary { display:list-item; padding-block:.7rem; color:var(--accent) }
 #ui-shots .live-tools { justify-content:flex-start; margin-block:1rem }
 #ui-shots a { display:block; font-size:.9rem; font-weight:600; color:var(--accent) }

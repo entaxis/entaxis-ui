@@ -20,15 +20,25 @@
   get("size").onchange = resize;
   function show() {
     if (!pages) return;
+    get("ui-painted").textContent="";
     resize();
     renderProjection(app,candidate || pages,selector.value,get("page-latency"),!candidate).catch(error=>{
       issue.textContent=error.message;
       issue.hidden=false;
     });
   }
-  const tuning = setupTuning(next=>{ candidate=next; show(); });
+  const tuning = setupTuning(next=>{ candidate=next; show(); },css=>{
+    pages=withStyles(pages,css);
+    candidate=null;
+    show();
+  });
   selector.onchange = show;
   window.addEventListener("message",event=>{
+    if (event.source===app.querySelector("iframe")?.contentWindow && Array.isArray(event.data?.paints)) {
+      get("ui-painted").textContent="First visible text or image on "+selector.value+" · "+
+        event.data.paints.map(([key,ms])=>key+" "+ms+" ms").join(" · ");
+      return;
+    }
     const name = event.data?.page;
     if (event.source !== app.querySelector("iframe")?.contentWindow || !pages ||
       typeof name !== "string" || !name.endsWith(".html") || !Object.hasOwn(pages,name)) return;
@@ -76,11 +86,16 @@
       task = entaxisWorker(publish);
       deadline = setTimeout(()=>fail("Publication timed out."),30000);
       task.onerror = e=>fail(e.message);
-      task.onmessage = ({data})=>{
+      task.onmessage = async ({data})=>{
         if (id !== generation) return;
         if (data.error) return fail(data.error);
         clearTimeout(deadline);
         task.terminate();
+        try {
+          data.css=await projectStyles();
+          if (id!==generation) return;
+          data.pages=withStyles(data.pages,data.css);
+        } catch (error) { return fail(error.message); }
         issue.hidden = true;
         const names = Object.keys(data.pages).filter(name=>name.endsWith(".html"));
         const selected = selector.value || "index.html";

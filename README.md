@@ -110,12 +110,19 @@ Restart after changing the project configuration or external assets.
 **Explore states** checks progressively deeper bounds, then runs the requested
 random walks. The runner shows the selected scenario’s own measures.
 
-**Search variants** tries the layout gaps and control heights declared in the
-[form publisher](examples/form/entaxis-ui-form-site.spec). Compare the measured
-page heights at three widths. **Preview change** leaves the file alone.
-**Accept** writes the checked defaults to the project. **Undo** restores the
-previous settings while the session and source still match. See
-[declaring an objective](records/scenarios.md#tunable-layouts-and-components).
+**Evolve UI** measures the whole app without configuration. For example, run
+`entaxis-ui dev website --ui` from this repository. It checks every published
+page at three widths and tries spacing changes for all components
+in the same passes. **Component KPIs** shows each page-local ID, its
+vertical footprint and the change at each width. Filter the results or open
+a comparison without running another search.
+
+**Preview change** keeps the files untouched. **Accept** saves the combined
+proposal in `entaxis.ui.css`, which build and render include automatically.
+**Undo** restores the previous file while the session and source still match.
+The [form publisher](examples/form/entaxis-ui-form-site.spec) also offers
+**Optimize compact** for a named objective that edits its parameter defaults.
+See [how the scores work](records/scenarios.md#tunable-layouts-and-components).
 
 The local process is `entaxis-systems serve`. It chooses a free loopback port.
 Use `--port N` to fix the port, `--no-open` to print the link, and Ctrl+C to stop.

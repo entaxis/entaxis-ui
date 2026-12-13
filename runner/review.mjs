@@ -1,6 +1,6 @@
 // Offline developer runner built from examples/form. Only the Run actions need the project.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -188,7 +188,7 @@ async function reviewDevelopment(browser, cwd, review) {
   const closed = once(dev,"exit");
   let diagnostic = "";
   dev.stderr.on("data",chunk=>{diagnostic = (diagnostic+chunk).slice(-600);});
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(45000);
   try {
     const [chunk] = await Promise.race([once(dev.stdout,"data"),closed.then(()=>{throw Error(diagnostic);})]);
     const url = chunk.toString().trim();
@@ -224,6 +224,17 @@ async function reviewReload(page, cwd) {
   console.log("Live edit, refreshed scenario, diagnostic, last working page and recovery passed");
 }
 
+async function screenshots(page) {
+  await page.locator("#ui-shots").waitFor();
+  const shots=await page.locator("#ui-shots img").evaluateAll(nodes=>Promise.all(nodes.map(async img=>{
+    await img.decode();
+    return [img.currentSrc.startsWith("data:image/png"),img.naturalWidth,img.naturalHeight];
+  })));
+  assert.equal(shots.length,2);
+  assert(shots.every(([png,width,height])=>png && width && height));
+  return shots;
+}
+
 async function reviewSearch(page, cwd) {
   const file = resolve(cwd,"entaxis-ui-form-site.spec");
   const source = await readFile(file,"utf8");
@@ -234,8 +245,9 @@ async function reviewSearch(page, cwd) {
   const styles = () => page.frameLocator("#application iframe").locator("#editor").evaluate(form =>
     [getComputedStyle(form).rowGap, getComputedStyle(form.querySelector("#handle")).minBlockSize]);
   const search = async () => {
-    await page.locator("#ui-search").click();
-    await page.locator("#ui-tuning[data-state=proposed]").waitFor();
+    await page.locator("#ui-objective").click();
+    await page.locator("#ui-tuning:is([data-state=proposed],[data-state=failed],[data-state=unchanged])").waitFor();
+    assert.equal(await page.locator("#ui-tuning").getAttribute("data-state"),"proposed",await page.locator("#ui-search-status").innerText());
     assert.match(await page.locator("#ui-result").innerText(),/148/);
     assert.equal(await readFile(file,"utf8"),source);
   };
@@ -244,23 +256,19 @@ async function reviewSearch(page, cwd) {
   await search();
   await fit(page, mobile, "proposal", true);
   await fit(page, [[1280,850]], "proposal");
-  const images=()=>page.locator("#ui-shots img").evaluateAll(async nodes=>Promise.all(nodes.map(async img=>{
-    await img.decode();
-    return [img.currentSrc.startsWith("data:image/png"),img.naturalWidth,img.naturalHeight];
-  })));
   assert.equal(await page.inputValue("#ui-target"),"editor");
-  const [before,after]=await images();
-  assert(before[0] && after[0] && before[2]>after[2]);
+  const [before,after]=await screenshots(page);
+  assert(before[2]>after[2]);
   await page.selectOption("#size","390");
   assert.equal(before[1],await page.frameLocator("#application iframe").locator("#editor").evaluate(el=>el.offsetWidth));
   await page.locator("#ui-tuning").screenshot({path:out+"/proposal.png"});
   await page.selectOption("#ui-target","submit");
-  const [button,next]=await images();
+  const [button,next]=await screenshots(page);
   assert(button[1]<before[1] && next[2]<button[2]);
   await page.selectOption("#ui-target",{label:"Full page"});
   for (const width of ["390","768","1280"]) {
     await page.selectOption("#ui-width",width);
-    assert.deepEqual((await images()).map(v=>v[1]),[+width,+width]);
+    assert.deepEqual((await screenshots(page)).map(v=>v[1]),[+width,+width]);
   }
   await page.locator("#ui-toggle").click();
   await page.locator('#application iframe[sandbox=""]').waitFor();
@@ -272,7 +280,7 @@ async function reviewSearch(page, cwd) {
   await kpi(148);
   assert.equal(await readFile(file,"utf8"),winner);
   assert.deepEqual(await styles(),["12px","44px"]);
-  await page.locator("#ui-search").click();
+  await page.locator("#ui-objective").click();
   await page.locator("#ui-tuning[data-state=unchanged]").waitFor();
   assert.equal(await page.locator("#ui-accept:visible").count(),0);
   await page.locator("#ui-undo").click();
@@ -289,6 +297,102 @@ async function reviewSearch(page, cwd) {
   console.log("Search, accept, undo and stale proposal invalidation passed");
 }
 
+async function reviewEvolution(page, cwd) {
+  const sheet = resolve(cwd,"entaxis.ui.css"), dest = cwd+"-site";
+  await page.locator("#ui-summary").filter({hasText:/7 pages .* 21 viewport checks/}).waitFor();
+  const pages = await page.locator("#live-page option").allTextContents();
+  assert.equal(pages.length,7);
+  assert(await page.locator("#ui-objective").isHidden());
+  await page.locator("#ui-evolve").click();
+  await page.locator("#ui-tuning:is([data-state=proposed],[data-state=failed],[data-state=unchanged])")
+    .waitFor({timeout:100000});
+  const status = await page.locator("#ui-search-status").innerText();
+  assert.equal(await page.locator("#ui-tuning").getAttribute("data-state"),"proposed",status);
+  assert.match(status,/21 views each/);
+  const stats=await page.locator("#ui-count").innerText();
+  assert.match(stats,/\d+ measured .* [1-9]\d* improved/);
+  const home = await screenshots(page);
+  await page.locator("#ui-improved").check();
+  const top=page.locator("#ui-list details").first();
+  const id=await top.getAttribute("data-id"), name=await top.getAttribute("data-page");
+  assert(Number(await top.getAttribute("data-saved"))>0);
+  await top.locator("summary").click();
+  assert.match(await top.innerText(),/390 .*768 .*1280 /s);
+  await top.locator("button").click();
+  const component=await screenshots(page);
+  assert.equal(await page.inputValue("#ui-target"),id);
+  assert.equal(await page.inputValue("#live-page"),name);
+  await page.locator("#ui-improved").uncheck();
+  await page.locator("#ui-filter").fill("#top");
+  assert((await page.locator('#ui-list details[data-id="top"]').count())>1);
+  await page.locator("#ui-filter").fill("");
+  for (const width of [320,390,768,1280]) {
+    await page.setViewportSize({width,height:900});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"component report overflows at "+width);
+  }
+  await page.selectOption("#ui-target",{label:"Full page"});
+  await page.selectOption("#live-page","guide.html");
+  const guide = await screenshots(page);
+  assert.notDeepEqual(guide,home);
+  await page.locator("#ui-tuning").screenshot({path:out+"/website-proposal.png"});
+  const css = await page.locator("#ui-result pre").textContent();
+  assert(css.includes("data-entaxis-page"));
+  await assert.rejects(readFile(sheet),{code:"ENOENT"});
+  await page.locator("#ui-accept").click();
+  await page.locator("#ui-tuning[data-state=accepted]").waitFor();
+  assert.equal(await readFile(sheet,"utf8"),css);
+  execFileSync(resolve(cli),["build","--out",dest],{cwd,env:{...process.env,ENTAXIS_HOME:release}});
+  assert.equal(await readFile(resolve(dest,"entaxis.ui.css"),"utf8"),css);
+  for (const name of pages) assert((await readFile(resolve(dest,name),"utf8"))
+    .includes('<link rel="stylesheet" href="entaxis.ui.css">'),name);
+  const published=await browser.newPage();
+  try {
+    await published.setViewportSize({width:1280,height:800});
+    await published.goto(pathToFileURL(resolve(dest,"index.html")).href);
+    const [current,original]=await published.evaluate(()=>{
+      const body=document.body,top=document.getElementById("top");
+      const height=()=>parseFloat(getComputedStyle(top).minHeight);
+      const measured=height();
+      body.removeAttribute("data-entaxis-page");
+      return [measured,height()];
+    });
+    assert(current<original,"accepted scoped CSS must change the built page");
+  } finally {await published.close();}
+  await page.locator("#ui-undo").click();
+  await page.locator("#ui-tuning[data-state=ready]").waitFor();
+  await assert.rejects(readFile(sheet),{code:"ENOENT"});
+  // A shared ID can have different winners. The final check rejects a missing control.
+  const independent=await page.evaluate(async()=>{
+    const sheet=height=>'<style>button{min-height:'+height+'px;width:60px}</style>'+
+      '<button id="shared">Open</button><button id="held" hidden>Later</button>';
+    const a=await auditApp({"a.html":sheet(46),"b.html":sheet(60)});
+    const job=entaxisWorker(evolutionWorker);
+    const simulate=payload=>new Promise((resolve,reject)=>{
+      job.onmessage=({data})=>data.error ? reject(Error(data.error)) : resolve(data);
+      job.onerror=e=>reject(Error(e.message));
+      job.postMessage(payload);
+    });
+    try {
+      const {choices}=await simulate({...entaxisProject,owner:document.getElementById("system").textContent});
+      const runs=choices.map(choice=>{
+        const sweep=new Map(a.tunable.map(k=>[k,choice]));
+        return a.assess(a.read(a.changes(sweep)),sweep);
+      });
+      const components=a.tunable.map(k=>({samples:runs.map(run=>run.scores.get(k))}));
+      const {winners}=await simulate({params:{components}});
+      const mixed=a.changes(new Map(a.tunable.map((k,i)=>[k,choices[winners[i]]])));
+      const final=a.assess(a.read(mixed));
+      const reject=a.assess(a.read('#shared{display:none}'));
+      const pages=[a.baseline.page,reject.page];
+      const {passed}=await simulate({params:{pages,improved:1}});
+      return {winners,heights:final.observed.map(x=>x.components.get("shared").height),passed};
+    } finally {a.close();job.terminate();}
+  });
+  assert.deepEqual(independent,{winners:[1,4],heights:[44,44,44,56,56,56],passed:false});
+  checks.evolution = {pages,status,stats,home,guide,id,name,component,independent};
+  console.log("Website search, page screenshots, stylesheet publication and undo passed");
+}
+
 const browser = await chromium.launch({ignoreDefaultArgs:["--hide-scrollbars"]});
 try {
   await review(browser, false);
@@ -296,9 +400,11 @@ try {
   if (failing && starter) await checkFailure(browser);
   if (cli) {
     await reviewDevelopment(browser, app, reviewReload);
-    const copy = await mkdtemp(resolve(app,"../tuning-"));
-    await cp("examples/form",copy,{recursive:true});
-    await reviewDevelopment(browser, copy, reviewSearch);
+    for (const [source,review] of [["examples/form",reviewSearch],["website",reviewEvolution]]) {
+      const copy = await mkdtemp(resolve(app,"../tuning-"));
+      await cp(source,copy,{recursive:true});
+      await reviewDevelopment(browser, copy, review);
+    }
   }
   await writeFile(out+"/browser.json", JSON.stringify(checks,null,2)+"\n");
   assert.deepEqual(checks.errors, []);
