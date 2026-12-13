@@ -204,7 +204,8 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
     "interaction_inventory(surfaces(),keys(transport().commands),input_policies(),from_entries("+JSON.stringify(pairs)+"))" :
     "edit_inventory(surfaces(),keys(transport().commands),input_policies())"
   const rows = JSON.parse(run("query","package "+packageName+" | select "+inventory,"--json").stdout)
-  if (rows.length !== 1 || rows[0].missing.length || (!rows[0].profiles.length && !pairs.length && !autosave.length))
+  if (rows.length !== 1 || rows[0].missing.length ||
+    (!rows[0].profiles.length && !pairs.length && !autosave.length && !rows[0].requirements.length))
     throw new Error("Incomplete application edit inventory")
   if (pairs.length && (rows[0].collections.length!==pairs.length || rows[0].collections.some(c=>!c)))
     throw Error("Missing, ambiguous or unsupported collection pair")
@@ -217,7 +218,8 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
     throw Error("Unknown or ambiguous autosave selection")
   const checked = profiles.map((profile,i) => checkEditor({profile,output:join(output,String(i)),home,walks}))
   for (const [i,c] of automatic.entries()) checked.push(checkAutosave(c,join(output,"autosave-"+i),home,walks))
-  const plan = {inputs,contracts,trials:checked.flatMap(c => c.trials),models:checked.map(c => c.evidence)}
+  const plan = {inputs,contracts,requirements:rows[0].requirements,
+    trials:checked.flatMap(c => c.trials),models:checked.map(c => c.evidence)}
   if (pairs.length) plan.collection = {...checkCollection({output:join(output,"collections"),home,walks}),
     pairs:rows[0].collections}
   write(join(output,"plan.json"),plan)

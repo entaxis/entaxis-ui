@@ -369,7 +369,7 @@ function partition(plan) {
     if (!groups.has(group)) groups.set(group,{entry,trials:[]})
     groups.get(group).trials.push(t)
   }
-  ensure(groups.size > 0 || plan.collection?.pairs?.length, "Empty edit plan")
+  ensure(groups.size > 0 || plan.collection?.pairs?.length || plan.requirements?.length, "Empty edit plan")
   const models = new Map(plan.models.map(m=>[m.path,m]))
   ensure(models.size===plan.models.length && models.size===new Set(plan.trials.map(t=>t.path)).size,
     "Missing model or duplicate model")
@@ -381,10 +381,14 @@ function partition(plan) {
   return {sites,groups}
 }
 
+const requiredKey=r=>JSON.stringify(["required",r.path,r.fields,r.reason??""])
+
 // A selected model may be fully exercised even when other structural masks remain uncovered.
 export function requireSelected(report) {
-  ensure(report.models?.length && report.models.every(m=>m.unreached?.length===0),"Unreached model targets")
   const receipts = report.receipts ?? [], collections = report.collections ?? []
+  const requirements=report.requirements??[]
+  ensure((report.models?.length || (!receipts.length && !collections.length && requirements.some(r=>r.passed))) &&
+    report.models.every(m=>m.unreached?.length===0),"Unreached model targets")
   for (const model of report.models.filter(m=>m.replay?.system==="entaxis-ui-autosave/Form")) {
     const runs=receipts.filter(t=>t.path===model.path && t.setup==="autosave")
     ensure(runs.length===model.states && runs.at(-1)?.reloaded===true &&
@@ -392,9 +396,12 @@ export function requireSelected(report) {
   }
   const expected = new Set(report.expected)
   const received = [...receipts.map(t=>JSON.stringify([t.path,t.state])),
-    ...collections.map(t=>JSON.stringify([t.path,t.removal]))]
+    ...collections.map(t=>JSON.stringify([t.path,t.removal])),...requirements.map(requiredKey)]
   ensure(received.length>0 && receipts.length===report.planned && report.passed===report.planned &&
     expected.size===received.length && received.every(key=>expected.delete(key)) &&
+    requirements.every(r=>r.reason ? !r.passed : r.passed && r.fields.length &&
+      Array.isArray(r.checked) && new Set(r.checked).size===r.checked.length &&
+      r.checked.every(f=>r.fields.includes(f))) &&
     receipts.every(t=>t.passed && (t.setup!=="autosave" ||
       t.status>=200 && t.status<300 && t.refetched && t.readback)) &&
     collections.length===(report.collectionPlanned??0) &&
@@ -404,7 +411,8 @@ export function requireSelected(report) {
 
 export function requireComplete(report) {
   requireSelected(report)
-  ensure(report.complete && report.remaining===0 && report.total>0 && report.gaps?.length===0,
+  ensure(report.complete && report.remaining===0 && report.total>0 && report.gaps?.length===0 &&
+    (report.requirements??[]).every(r=>r.passed && r.checked.length===r.fields.length),
     "Incomplete edit coverage (" + report.remaining + " outstanding masks)")
 }
 
@@ -474,6 +482,86 @@ async function guardedWrites(page,origin,allow,run) {
       check()
     })
   } finally { await page.unroute("**/*",restrict) }
+}
+
+// A blank submission is a refusal check. It never gives credit for a stored change.
+// The caller supplies a disposable browser with service workers blocked, as for edits.
+export async function verifyRequiredForms({page,origin,requirements,owner}) {
+  localOrigin(origin)
+  ensure(owner?.visit && owner.settled && Array.isArray(requirements),"Missing form review host")
+  ensure(new Set(requirements.map(r=>r.path)).size===requirements.length,"Duplicate form path")
+  const results=[]
+  const guard=()=>ensure(new URL(page.url()).origin===origin,"Review origin changed")
+  const allow=(method,path)=>method==="POST" && owner.allow?.(method,path)===true
+  const byPath=path=>"[data-ui-path="+JSON.stringify(path)+"]"
+  for (const {page:id,path,fields,opener,reason} of requirements) {
+    if (reason) { results.push({path,fields,reason}); continue }
+    ensure(opener && fields.length && new Set(fields).size===fields.length,"Missing field or opener at "+path)
+    const checked=[]
+    // Exercise one completely blank form, then isolate each omission from valid siblings.
+    for (const target of fields.length===1 ? [null] : [null,...fields]) {
+      await guardedWrites(page,origin,allow,async(_,quiet)=>{
+        await owner.visit(id)
+        await owner.settled(id)
+        guard()
+        await act(page.locator(byPath(opener)),"press")
+        const dialog=page.getByRole("dialog")
+        await dialog.waitFor()
+        await owner.settled(id)
+        ensure(await dialog.getAttribute("data-ui-path")===path,"Wrong form at "+path)
+        const form=dialog.locator("form")
+        const controls=[]
+        let ready=true
+        for (const field of fields) {
+          const scope=form.locator(byPath(field))
+          const type="input,select,textarea"
+          const control=scope.and(page.locator(type)).or(scope.locator(type))
+          ensure(await control.count()===1 && await control.isVisible() &&
+            await control.evaluate(n=>n.required && n.willValidate && n.checkVisibility({opacityProperty:true})),
+            "Missing required control at "+field)
+          await control.click({trial:true})
+          const empty=!target || field===target
+          const {select,value,example}=await control.evaluate(n=>{
+            const select=n.tagName==="SELECT"
+            const option=select && [...n.options].find(o=>!o.matches(":disabled") && o.value.trim())
+            const example=select ? option?.value : n.type==="number" ? n.min || "1" :
+              n.type==="date" ? n.min || "2000-01-15" : n.type==="email" ? "example@example.invalid" :
+              n.type==="url" ? "https://example.invalid/" : n.type==="password" ? null : "Example"
+            return {select,value:!!n.value,example}
+          })
+          if (empty && value) await act(control,select?"choose":"enter","")
+          if (!empty && !value) {
+            if (example==null) ready=false
+            else await act(control,select?"choose":"enter",example)
+          }
+          controls.push({field,control,empty})
+        }
+        await owner.settled(id)
+        for (const {control,empty,field} of controls) {
+          if (empty) ensure(await control.evaluate(n=>n.willValidate && n.validity.valueMissing),
+            "Empty value accepted at "+field)
+          else if (!await control.evaluate(n=>n.willValidate && n.validity.valid && !!n.value)) ready=false
+        }
+        guard()
+        quiet()
+        if (ready) {
+          const first=controls.find(c=>c.empty)
+          await act(form.locator('button[type="submit"]'),"press")
+          await owner.settled(id)
+          guard()
+          quiet()
+          ensure(await form.isVisible() && await first.control.evaluate(n=>
+            n===document.activeElement && !n.validity.valid),"Missing invalid focus at "+first.field)
+          if (target || fields.length===1) checked.push(first.field)
+        }
+        // End the document under the same write guard, including unload handlers.
+        await page.goto("about:blank")
+        quiet()
+      })
+    }
+    results.push({path,fields,checked,passed:true,simulation:owner.simulation===true})
+  }
+  return results
 }
 
 async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}) {
@@ -820,8 +908,8 @@ export function rowEditor({page,transport,owner,request,visit,settled}) {
 
 // Exercise a partial edit. Owners choose the opener, route and data. Shared assertions cover every
 // changed and untouched field, the patch shape, feedback, persistence, dismissal and reopening.
-export async function exploreEdits({page,plan,owners,origin,report = {},observe,collectionOwner,autosaveOwner}) {
-  Object.assign(report,{complete:false,models:[],receipts:[],collections:[],passed:0})
+export async function exploreEdits({page,plan,owners,origin,report = {},observe,collectionOwner,autosaveOwner,requiredOwner}) {
+  Object.assign(report,{complete:false,models:[],receipts:[],collections:[],requirements:[],passed:0})
   localOrigin(origin)
   const guard = () => ensure(new URL(page.url()).origin === origin, "Review origin changed")
   const {sites,groups} = partition(plan)
@@ -832,7 +920,8 @@ export async function exploreEdits({page,plan,owners,origin,report = {},observe,
   }
   const total = [...sites.values()].reduce((n,s) => n+s.count,0)
   const expected=[...plan.trials.map(t=>JSON.stringify([t.path,t.state])),
-    ...(plan.collection?.pairs??[]).map(t=>JSON.stringify([t.path,t.removal]))]
+    ...(plan.collection?.pairs??[]).map(t=>JSON.stringify([t.path,t.removal])),
+    ...(requiredOwner ? plan.requirements.map(requiredKey) : [])]
   Object.assign(report,{models:plan.models,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,
     receipts:[],collections:[],collectionPlanned:0,gaps:[],expected})
   if (plan.collection) {
@@ -961,10 +1050,13 @@ export async function exploreEdits({page,plan,owners,origin,report = {},observe,
     }
     ensure(covered.size === count,"Missing accepted changes at " + site.path)
   }
+  if (requiredOwner) report.requirements=await verifyRequiredForms({
+    page,origin,requirements:plan.requirements,owner:requiredOwner
+  })
   report.gaps = [...sites.values()].filter(s => s.covered.size < s.count)
     .map(({site,count,covered}) => ({path:site.path,command:site.command,remaining:count-covered.size}))
   requireSelected(report)
-  report.complete = report.remaining === 0
+  report.complete = report.remaining === 0 && report.requirements.every(r=>r.passed && r.checked.length===r.fields.length)
   return report
 }
 

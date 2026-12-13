@@ -187,11 +187,12 @@ globalThis.setupReview = function setupReview(metrics) {
     current=JSON.stringify(paths)===JSON.stringify(data.sources) && data.hash===Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
     models=data.models||[];
     metrics.load(files,data,current);
-    const {receipts=[],remaining,total,passed,planned,gaps=[],metrics:budget,spacing,routes=[],journeys=[],collections=[]}=data;
+    const {receipts=[],remaining,total,passed,planned,gaps=[],metrics:budget,spacing,routes=[],journeys=[],collections=[],requirements=[]}=data;
     const count=k=>models.reduce((n,m)=>n+m[k],0);
     const title=[models.length && models.reduce((n,m)=>n+m.scenarios.length,0)+" Core scenarios",
       planned && planned+" browser cases",journeys.length && journeys.length+" inline journeys",
       collections.length && collections.length+" collection journeys",
+      requirements.length && requirements.length+" forms with required fields",
       routes.length && routes.length+" route checks"].filter(Boolean).join(" · ");
     get("open-derived").textContent="Scenarios · "+title;
     get("open-derived").hidden=false;
@@ -207,6 +208,10 @@ globalThis.setupReview = function setupReview(metrics) {
       autosaves.filter(t=>t.simulation).length+" in simulation");
     if(collections.length)facts.push(collections.filter(c=>c.passed).length+" of "+data.collectionPlanned+
       " collection journeys verified by owner readback");
+    const blocked=requirements.filter(r=>r.passed);
+    if(requirements.length)facts.push(blocked.length+" of "+requirements.length+
+      " forms blocked blank submission · "+blocked.reduce((n,r)=>n+r.checked.length,0)+
+      " of "+requirements.reduce((n,r)=>n+r.fields.length,0)+" marked controls checked individually");
     if(total)facts.push(remaining+" of "+total+" change sets pending");
     for(const m of models) {
       const bounds=m.replay?.graph.bounds;
@@ -249,6 +254,11 @@ globalThis.setupReview = function setupReview(metrics) {
       if(models.some(m=>m.unreached?.length)) sets.Unreached=models.flatMap(m=>
         m.unreached.map(t=>({name:m.path,value:"Unreached",info:t})));
     }
+    if(requirements.length)sets["Required fields"]=requirements.map(r=>({
+      name:r.path,value:r.passed?"Blank submission blocked"+(r.simulation?" · Simulation":""):"Pending",
+      info:(r.reason || "First invalid field focused · No write")+" · "+
+        r.fields.map(f=>f+" ("+(r.checked?.includes(f)?"Checked alone":"Pending")+")").join(" · ")
+    }));
     if(routes.length) sets.Routes=routes.map(route=>({route,name:route.path+" · "+route.width+" px",
       value:(route.expected===route.page?"Passed":"Failed")+(route.elapsedMs!=null?" · "+route.elapsedMs+" ms":""),
       info:route.name+" → "+route.page}));

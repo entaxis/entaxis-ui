@@ -98,6 +98,15 @@ struct ComponentUse {
     field: String,
 }
 
+/// A required command member may be an editable scalar, a binding, or an input the form cannot
+/// infer. A binding is a declaration, not proof of a runtime value.
+struct FormRequirements {
+    known: Bool,
+    controls: List<String>,
+    bindings: List<String>,
+    unresolved: List<String>,
+}
+
 /// Resizing inside one layout preserves the current choice.
 fn panel_change(mode: PanelMode, event: PanelEvent) -> PanelChange {
     if event == "dock" {
@@ -257,6 +266,187 @@ fn surface_valid(surface: Surface, profile: Profile) -> Bool {
         && len(set(controls)) == len(controls)
         && all(surface.views, |v| surface_view(v, known))
         && surface_closed(surface.views, profile.controls)
+}
+
+/// Work only with statically named fields. Lists, toggles, and custom editors need their own rules.
+/// A required boolean can be false and a list may be empty.
+fn requirement_control(f: Any) -> Bool {
+    let choice = default(f.choice, {});
+    !contains([false, "false"], default(f.visible, true)) && default(f.binds, "") == ""
+        && contains(
+            ["text", "number", "duration", "date", "secret", "search", "choice"],
+            default(f.as, "text"),
+        )
+        && default(choice.multiple, false) == false
+}
+
+/// Plain fields, groups, tabs and tab groups share their enclosing command unless a section
+/// declares its own. Nested forms are projected separately by the importer.
+fn input_sections(form: Any) -> List<Any> {
+    let command = default(form.does, "");
+    let sections = [form] + default(form.tabs, []);
+    flatten(
+        map(
+            sections,
+            |s| {
+                let own = default(s.does, command);
+                let children = [s] + default(s.groups, []);
+                filter(children, |g| default(g.does, own) == command)
+            },
+        ),
+    )
+}
+
+/// Classify each mandatory input once. Missing metadata stays distinct from a command known to have
+/// no mandatory inputs.
+fn form_requirements(form: Any, inputs: Map<String, List<String>>) -> FormRequirements {
+    let command = default(form.does, "");
+    let known = command != "" && has(inputs, command);
+    let mandatory = if known { inputs[command] } else { [] };
+    let fields = flatten(
+        map(
+            input_sections(form),
+            |s| if type_of(default(s.fields, null)) == "list" {
+                map(s.fields, |f| if type_of(f) == "string" { {field: f} } else { f })
+            } else {
+                []
+            },
+        ),
+    );
+    let controls = filter(
+        mandatory,
+        |k| any(fields, |f| default(f.field, "") == k && requirement_control(f)),
+    );
+    let bindings = filter(
+        mandatory,
+        |k| !contains(controls, k) && any(
+            fields,
+            |f| default(f.field, "") == k && default(f.binds, "") != "",
+        ),
+    );
+    {
+        known: known,
+        controls: controls,
+        bindings: bindings,
+        unresolved: filter(mandatory, |k| !contains(controls, k) && !contains(bindings, k)),
+    }
+}
+
+examples form_requirements {
+    case(
+        {
+            does: "save",
+            fields: [{field: "id", binds: "params.id"}, {field: "on", as: "toggle"}],
+            tabs: [{fields: [{field: "count", as: "number"}]}],
+        },
+        {save: ["id", "count", "on", "parts"]},
+    ) => {known: true, controls: ["count"], bindings: ["id"], unresolved: ["on", "parts"]};
+    case({does: "missing"}, {}) => {known: false, controls: [], bindings: [], unresolved: []};
+    case({does: "edit"}, {edit: []}) => {known: true, controls: [], bindings: [], unresolved: []};
+}
+
+/// Preserve authored constraints and every non-field attribute. Do not copy service declarations or
+/// example data to the target.
+fn require_section(section: Any, command: String, inputs: Map<String, List<String>>) -> Any {
+    let own = default(section.does, command);
+    if own == "" || !has(inputs, own) || type_of(default(section.fields, null)) != "list" {
+        section
+    } else {
+        put(
+            section,
+            "fields",
+            map(
+                section.fields,
+                |f| {
+                    let item = if type_of(f) == "string" { {field: f} } else { f };
+                    if contains(inputs[own], default(item.field, "")) && requirement_control(item) {
+                        put(item, "required", true)
+                    } else {
+                        f
+                    }
+                },
+            ),
+        )
+    }
+}
+
+/// Apply a section's input contract to its own controls and groups.
+fn require_groups(section: Any, command: String, inputs: Map<String, List<String>>) -> Any {
+    let own = default(section.does, command);
+    let result = require_section(section, own, inputs);
+    if type_of(default(section.groups, null)) == "list" {
+        put(result, "groups", map(section.groups, |g| require_section(g, own, inputs)))
+    } else {
+        result
+    }
+}
+
+/// Project the owner's mandatory command inputs before compiling a form.
+fn form_with_requirements(form: Any, inputs: Map<String, List<String>>) -> Any {
+    let command = default(form.does, "");
+    let result = require_groups(form, command, inputs);
+    if type_of(default(form.tabs, null)) == "list" {
+        put(result, "tabs", map(form.tabs, |t| require_groups(t, command, inputs)))
+    } else {
+        result
+    }
+}
+
+examples form_with_requirements {
+    case(
+        {
+            does: "new",
+            fields: [
+                "label",
+                {field: "title", required: false},
+                {field: "stamp", binds: "params.id"},
+            ],
+        },
+        {new: ["title", "stamp"]},
+    ) => {
+             does: "new",
+             fields: [
+                 "label",
+                 {field: "title", required: true},
+                 {field: "stamp", binds: "params.id"},
+             ],
+         };
+    case(
+        {does: "edit", fields: [{field: "label", required: true}, "title"]},
+        {new: ["title"], edit: []},
+    ) => {does: "edit", fields: [{field: "label", required: true}, "title"]};
+    case(
+        {
+            does: "new",
+            groups: [{fields: ["title"]}],
+            tabs: [{does: "edit", groups: [{fields: ["title", "count"]}]}],
+        },
+        {new: ["title"], edit: ["count"]},
+    ) => {
+             does: "new",
+             groups: [{fields: [{field: "title", required: true}]}],
+             tabs: [
+                 {does: "edit", groups: [{fields: ["title", {field: "count", required: true}]}]},
+             ],
+         };
+    case(
+        {
+            does: "a",
+            fields: [
+                {field: "x", as: "toggle"},
+                {field: "y", visible: false},
+                {field: "z", choice: {multiple: true}},
+            ],
+        },
+        {a: ["x", "y", "z"]},
+    ) => {
+             does: "a",
+             fields: [
+                 {field: "x", as: "toggle"},
+                 {field: "y", visible: false},
+                 {field: "z", choice: {multiple: true}},
+             ],
+         };
 }
 
 /// The web projection never needs the test oracle.

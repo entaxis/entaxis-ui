@@ -60,7 +60,11 @@ before requiring an application to supply a new adapter.
    one guarded submit and one fresh readback with rollback. Leave existing
    callers working until parity is demonstrated.
 3. **Cover more journeys.** Derive from owner operations and the same component
-   policies used to render. [Autosaves](interactions.md#autosaving-forms)
+   policies used to render. [Required fields](interactions.md#required-fields)
+   cover blank forms and isolated omissions on direct creation dialogs. Extend
+   the opener model to nested forms and tabs. Derive choice prerequisites from
+   a disposable owner before claiming full command input coverage.
+   [Autosaves](interactions.md#autosaving-forms)
    cover the binary configurations of flat forms. Extend those checks to
    invalid values, conditional controls and competing writers. The
    [coverage history](interactions.md#kpi-history) keeps pending combinations

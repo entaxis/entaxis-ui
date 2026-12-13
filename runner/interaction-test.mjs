@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
+import {execFileSync} from "node:child_process"
 import {browserPlan,checkEditor,deriveEdits,routeJourneys} from "./plan.mjs"
 import {exploreEdits,requireComplete,requireSelected,runArrival,runInline,runJourney} from "../targets/web/web-driver.mjs"
 
@@ -46,6 +47,107 @@ assert.throws(()=>browserPlan(write("gap.json",{...source,policies:{}}),home),/I
 const {chromium} = createRequire(import.meta.url)("playwright")
 const origin = "http://127.0.0.1:1234"
 
+// Compile a second form from one owner declaration. Check the actual emitted
+// module, including typed zero and false, without a renderer or a network.
+async function reviewFields(browser) {
+  const request = write("form.json",{
+    form:{does:"insert",fields:[{field:"title"},{field:"shelf",as:"choice"}]},
+    inputs:{insert:["title","shelf"]}
+  })
+  const {js,fields}=JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
+    "-w","spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
+    "query","input | select {js:input_module(),fields:form_with_requirements(it.form,it.inputs).fields}",
+    "--in",request,"--lines"
+  ]))
+  const page=await browser.newPage({offline:true,serviceWorkers:"block"})
+  await page.setContent('<form><input id="title"><select id="shelf" aria-describedby="hint"></select>'+
+    '<small id="hint">Shelf code</small><small id="note"></small><button>Save</button></form>')
+  await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={bindChoice,bindRequirement}"})
+  await page.waitForFunction(()=>window.bindings)
+  const mount=(rows,current="stale")=>page.evaluate(({fields,rows,current})=>{
+    const {bindChoice,bindRequirement}=window.bindings
+    const select=document.querySelector("select")
+    window.choice=current
+    const optionsReady=bindChoice(select,rows,{
+      required:fields[1].required,read:()=>window.choice,change:value=>window.choice=value
+    })
+    bindRequirement(select,fields[1],{optionsReady,note:document.getElementById("note")})
+    return {optionsReady,count:select.options.length,invalid:!select.validity.valid,value:select.value}
+  },{fields,rows,current})
+  await page.evaluate(field=>window.bindings.bindRequirement(document.querySelector("input"),field),fields[0])
+  const empty={optionsReady:false,count:1,invalid:true,value:""}
+  assert.deepEqual(await mount([]),empty)
+  assert.deepEqual(await mount([{value:false,disabled:true},{value:" "},{value:null}]),empty)
+  assert.deepEqual(await mount([{value:1},{value:"1"}]),empty)
+  const title=page.locator("input"),select=page.locator("select")
+  await title.fill("  ")
+  await page.locator("button").click()
+  assert(await title.evaluate(n=>n===document.activeElement && !n.validity.valid))
+  await title.fill("Book")
+  await page.locator("button").click()
+  assert(await select.evaluate(n=>n===document.activeElement && n.willValidate))
+  assert.equal(await select.getAttribute("aria-describedby"),"hint note")
+  assert.match(await page.locator("#note").textContent(),/No options/)
+  for (const prior of ["0","false",[0],{id:0}]) {
+    assert.deepEqual(await mount([{value:0},{value:false}],prior),{optionsReady:true,count:3,invalid:true,value:""})
+  }
+  assert.equal(await select.getAttribute("aria-describedby"),"hint")
+  assert.equal(await select.getAttribute("aria-invalid"),null)
+  assert.equal(await page.locator("#note").textContent(),"")
+  assert.deepEqual(await mount([{value:0},{value:false}],false),{optionsReady:true,count:3,invalid:false,value:"false"})
+  for(const value of [false,0]) {
+    await select.selectOption(String(value))
+    assert.equal(await page.evaluate(()=>window.choice),value)
+    assert(await page.locator("form").evaluate(f=>f.checkValidity()))
+  }
+  await page.close()
+}
+
+// A form without an edit model. Refusing only a completely blank submission
+// must not certify the other controls.
+async function reviewOmissions(browser) {
+  const page=await browser.newPage({serviceWorkers:"block"})
+  page.setDefaultTimeout(1800)
+  const fields=["title","number"]
+  const requirements=[{page:"list",path:"new",opener:"open",fields,reason:""}]
+  const requiredOwner={visit:()=>page.goto(origin),settled:async()=>{}}
+  const site={path:"new",fields:fields.map(key=>({key}))}
+  const plan={contracts:[{site,count:4}],models:[],trials:[],requirements}
+  const report={}
+  const run=()=>exploreEdits({page,origin,report,plan,requiredOwner})
+  let fault,writes=0
+  await page.route("**/*",route=>{
+    if (route.request().method()!=="GET") {writes++;return route.abort()}
+    return route.fulfill({contentType:"text/html",body:`
+      <button data-ui-path="open" onclick="editor.showModal()">Add</button>
+      <dialog data-ui-path="new" id="editor"><form novalidate>
+        <input required data-ui-path="title">
+        <input type="number" required data-ui-path="number" style="opacity:${fault==="hidden"?0:1}">
+        <button type="submit">Save</button>
+      </form></dialog>
+      <script>
+        document.forms[0].onsubmit=event=>{
+          event.preventDefault()
+          const fields=event.target.elements
+          if (!fields[0].reportValidity()) return
+          if (!${fault==="unchecked"} && !fields[1].reportValidity()) return
+          fetch("/unexpected",{method:"POST"}).catch(()=>{})
+        }
+      </script>`})
+  })
+  await run()
+  assert.deepEqual(report.requirements[0].checked,fields)
+  assert.equal(report.remaining,4)
+  fault="unchecked"
+  await assert.rejects(run,/Unexpected|Missing invalid focus/)
+  assert.equal(writes,0)
+  assert.throws(()=>requireSelected(report),/Unreached|Incomplete/)
+  fault="hidden"
+  await assert.rejects(run,/Missing required/)
+  assert.deepEqual(report.requirements,[])
+  await page.close()
+}
+
 // A projection with no partial edits. Its row key, route parameter, view and verbs differ.
 async function reviewCollection(browser) {
   const project=join(base,"stock"), output=join(base,"stock-results")
@@ -58,7 +160,7 @@ async function reviewCollection(browser) {
   const component=(name,terms)=>({name,terms,root:terms.length-1,bindings:[]})
   const views=[
     component("Start",[lit({"data-ui-path":opener,opens:"new"}),t("control","ActionControl",["action"],[0])]),
-    component("Create",[lit("insert"),lit([{"data-ui-path":field,field:"title",label:"Title"}]),
+    component("Create",[lit("insert"),lit([{"data-ui-path":field,field:"title",label:"Title",required:true}]),
       t("control","Form",["does","fields"],[0,1]),lit(form),t("control","Overlay",["data-ui-path"],[3,2])]),
     component("Rows",[lit({view:"books"}),t("binding","read",[],[0]),lit(list),lit(action),
       lit("discard"),lit({ref:"row.code"}),lit("check"),
@@ -83,6 +185,7 @@ fn input_policies() -> Any { {} }
     return deriveEdits({project,output,home,packageName:"stock",collections:{insert:"discard"}})
   }
   const plan=compile()
+  assert.deepEqual(plan.requirements,[{page:"catalog",path:form,opener,fields:[field],reason:""}])
   assert.equal(plan.collection.pairs[0].key,"code")
   assert.equal(plan.collection.pairs[0].parameter,"ref")
   assert.equal(plan.collection.evidence.states,9)
@@ -118,8 +221,10 @@ fn input_policies() -> Any { {} }
     return route.fulfill({contentType:"text/html",body:`
       <button data-ui-path="${opener}" onclick="editor.showModal()">New</button>
       <dialog id="editor" data-ui-path="${form}">
-        <label data-ui-path="${field}">Title<input id="draft"></label>
-        <button type="submit" onclick="save()">Submit</button></dialog>
+        <form onsubmit="event.preventDefault();save()">
+        <label data-ui-path="${field}">Title<input id="draft" ${fault==="missing"?"":"required"}></label>
+        <button type="submit" onclick="if (!draft.value && ${fault==="unsafe"}) save()">Submit</button>
+        </form></dialog>
       <table data-ui-path="${list}"><tr><td>Original</td></tr>
         ${fresh?`<tr data-ui-path="${list}/rows/fresh"><td>${fresh.title}</td>
           <td><button data-ui-path="${list}/rows/fresh/row_actions/discard"
@@ -154,9 +259,11 @@ fn input_policies() -> Any { {} }
     items=[{code:"prior",title:"Original"}]
     posts=deletes=0
     await page.goto(origin)
-    return exploreEdits({page,origin,plan,collectionOwner})
+    return exploreEdits({page,origin,plan,collectionOwner,requiredOwner:collectionOwner})
   }
   const result=await run()
+  assert.deepEqual(result.requirements,[{path:form,fields:[field],checked:[field],simulation:false,passed:true}])
+  assert.throws(()=>requireSelected({...result,requirements:[]}),/Incomplete/)
   requireSelected(result)
   assert.equal(result.remaining,1)
   assert.equal(result.total,3)
@@ -170,6 +277,10 @@ fn input_policies() -> Any { {} }
     await assert.rejects(run(fault),reason)
     assert.equal(deletes,fault==="retained"?1:0)
     assert.equal(posts,1)
+  }
+  for(const [fault,why] of [["missing",/Missing required/],["unsafe",/Unexpected/]]) {
+    await assert.rejects(run(fault),why)
+    assert.equal(posts,1,"Only the authorized creation can reach the owner")
   }
   await page.close()
 }
@@ -304,6 +415,8 @@ fn input_policies() -> Any { {} }
 
 const browser = await chromium.launch()
 try {
+  await reviewFields(browser)
+  await reviewOmissions(browser)
   await reviewAutosave(browser)
   await reviewCollection(browser)
   const page = await browser.newPage({serviceWorkers:"block"})

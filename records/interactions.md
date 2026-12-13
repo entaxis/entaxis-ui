@@ -126,6 +126,60 @@ session fields on the returned records when configured.
 - The driver never visits external links automatically. A visible control
   alone does not establish an expected business result.
 
+## Required fields
+
+The service owns the command contract. An importer can project mandatory
+members without defaults into a map keyed by qualified command name. Keep
+optional members out of each list, including optional updates. Preserve
+commands with no mandatory members as empty lists.
+
+```entaxis
+let inputs = {"library.add": ["title", "shelf"], "library.edit": ["id"]};
+let form = {
+    does: "library.add",
+    fields: [{field: "title"}, {field: "shelf", as: "choice"}],
+};
+let coverage = form_requirements(form, inputs);
+let projected = form_with_requirements(form, inputs);
+```
+
+[The portable surface](../spec/entaxis-ui-surface.spec) reports a known
+contract, editable controls, bindings and unresolved members. Check these
+before publication. A binding can still fail at runtime. Supplying a boolean
+permits false. A required array can be empty. Toggle, multiple choice,
+composite, hidden and custom controls need their own rules. A partial input
+map cannot replace a complete normalization policy.
+
+The projection marks scalar fields on the form, groups and tabs. Nested
+forms get their own projection. It retains explicit constraints. Only the
+resulting controls need to reach a target. The owner enforces the request.
+
+On web, [input_module()](../targets/web/entaxis-ui-surface-web.spec) exports
+`bindChoice(select, options, {required, placeholder, read, change})` and
+`bindRequirement(input, field, {optionsReady, note})`. Pass the current
+selection through `read` and accept typed values in `change`. The latter
+also receives a restore function. Pass an empty list on a failed required
+choice read. Use the returned readiness flag and an inline note to expose
+unavailable choices. Keep that control focusable and validate the form before
+dispatch. A service adapter should resolve selections against fresh data.
+
+[deriveEdits](../runner/plan.mjs) discovers marked controls from the same
+compiled surfaces. Give [exploreEdits](../targets/web/web-driver.mjs) a
+`requiredOwner` with `visit(page)` and `settled(page)`. Set `simulation: true`
+for a simulated host. Use a disposable loopback browser with service workers
+blocked and external traffic denied. A review restricted to marked controls
+can also call `verifyRequiredForms({page, origin, requirements: plan.requirements, owner})`.
+The driver leaves the test tab blank after the last submission.
+
+**Required fields** in Scenarios separates blank submissions from individual
+omissions. Each omission starts fresh and supplies values for its siblings.
+The driver checks control reachability, missing values, focus and attempted
+writes. A missing sibling value leaves the individual test pending. A loaded
+record, indirect opener, nested group or conditional field needs more context.
+The counts describe the marked controls. Keep the importer's unresolved
+members and unknown commands separate. A refusal earns no saved-change or
+owner coverage. See the [synthetic browser checks](../runner/interaction-test.mjs).
+
 ## Partial updates
 
 [edit_inventory](../runner/entaxis-ui-edits.spec) counts the possible subsets

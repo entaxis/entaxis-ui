@@ -10,6 +10,8 @@ struct Control {
     hidden: Bool,
     bound: Bool,
     conditional: Bool,
+    required: Bool,
+    nested: Bool,
     kind: String,
 }
 
@@ -67,6 +69,16 @@ struct CollectionPair {
     key: String,
     dialog: Confirmation,
     fields: List<Entry>,
+}
+
+/// Public control paths only. A nonempty reason means this form needs a fixture or navigation step
+/// beyond the blank submission profile.
+struct RequiredForm {
+    page: String,
+    path: String,
+    opener: String,
+    fields: List<String>,
+    reason: String,
 }
 
 /// Read an optional member in a partially static control record.
@@ -147,6 +159,8 @@ fn controls(v: Any) -> List<Control> {
                         hidden: visible == false || visible == "false" || parent == false
                             || parent == "false",
                         bound: startswith(default(pick(f, "binds"), ""), "params."),
+                        required: pick(f, "required") == true,
+                        nested: owner != v,
                         conditional: visible != null && !contains(["false", "true"], str(visible))
                             || parent != null && !contains(["false", "true"], str(parent)),
                         kind: default(
@@ -280,6 +294,55 @@ fn collection_parts(c: entaxis-ui-surface::Component) -> Any {
             },
         ),
     }
+}
+
+/// Derive blank submissions from the effective controls. A bound field is not a user entry. An
+/// existing row, indirect opener or conditional field needs additional state. Keep such a form
+/// visible in the report.
+fn required_forms(units: List<entaxis-ui-surface::Surface>,
+    sites: List<Site>) -> List<RequiredForm> {
+    let forms = filter(sites, |s| s.form && any(s.fields, |f| f.required));
+    map(
+        forms,
+        |s| {
+            let unit = filter(units, |u| u.id == s.page && u.area == s.area)[0];
+            let base = s.area + "/" + s.page + "/overlays/";
+            let fields = filter(s.fields, |f| f.required);
+            let actions = flatten(map(unit.views, |v| collection_parts(v).openers));
+            let triggers = filter(
+                actions,
+                |a| base + default(pick(a, "opens"), "") == s.path
+                    && !contains(default(pick(a, "data-ui-path"), ""), "/states/"),
+            );
+            let opener = if len(triggers) == 1 { triggers[0] } else { {} };
+            let trigger = default(pick(opener, "data-ui-path"), "");
+            let reason = if s.loads != "" || s.autosave {
+                "Needs a starting record"
+            } else if trigger == "" || pick(opener, "does") != null
+                || pick(opener, "visible") != null {
+                "Needs an opening action"
+            } else if len(set(pluck(fields, "path"))) != len(fields)
+                || any(
+                    fields,
+                    |f| f.hidden || f.bound || f.conditional || f.nested || f.path == ""
+                        || !contains(
+                            ["text", "choice", "number", "secret", "search", "duration", "date"],
+                            f.kind,
+                        ),
+                ) {
+                "Needs a field adapter or initial state"
+            } else {
+                ""
+            };
+            {
+                page: s.page,
+                path: s.path,
+                opener: trigger,
+                fields: pluck(fields, "path"),
+                reason: reason,
+            }
+        },
+    )
 }
 
 /// Only flat unbound, unconditionally visible controls can be filled from this profile.
@@ -482,6 +545,7 @@ fn edit_inventory(units: List<entaxis-ui-surface::Surface>, commands: List<Strin
     );
     {
         missing: filter(commands, |command| !contains(covered, command)),
+        requirements: required_forms(units, sites),
         contracts: map(
             sites,
             |s| {
