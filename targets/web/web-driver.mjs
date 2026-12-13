@@ -469,9 +469,16 @@ async function guardedWrites(page,origin,allow,run) {
   ensure(context.pages().length===1,"Expected an isolated review page")
   const popup=other=>{unexpected=true;closing.push(other.close().catch(()=>{}))}
   const deny=route=>{unexpected=true;return route.abort()}
-  // The first popup request bypasses page routes. Only requests already checked
-  // on this page may reach the caller's context routes or the test owner.
-  const fence=route=>approved.has(route.request()) ? route.fallback() : deny(route)
+  // The first popup request bypasses page routes. A request from the review page
+  // can also arrive between installing (or removing) the two routes. Check it
+  // against the same policy exactly once. Unknown frames never inherit a permit.
+  const fence=route=>{
+    const request=route.request()
+    if (approved.has(request)) return route.fallback()
+    let source
+    try { source=request.frame().page() } catch { return deny(route) }
+    return source===page ? restrict(route) : deny(route)
+  }
   const restrict=async route=>{
     const r=route.request(),method=r.method(),u=new URL(r.url())
     if (u.origin!==origin) return deny(route)

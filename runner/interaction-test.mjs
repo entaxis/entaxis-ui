@@ -357,8 +357,12 @@ fn input_policies() -> Any { {} }
   views[2].terms[0].value.pop()
   const page=await browser.newPage({serviceWorkers:"block"})
   page.setDefaultTimeout(1550)
-  let fault,visits=0,unexpected=0
+  let fault,visits=0,unexpected=0,subscriptions=0
   await page.context().route("**/*",route=>{
+    if(route.request().method()==="POST" && route.request().url()===origin+"/subscribe"){
+      subscriptions++
+      return route.fulfill({status:204})
+    }
     if(route.request().method()!=="GET" || route.request().url()!==origin+"/") {
       unexpected++
       return route.abort()
@@ -393,6 +397,24 @@ fn input_policies() -> Any { {} }
   })
   const requiredOwner={visit:()=>page.goto(origin),settled:async()=>{}}
   const run=()=>exploreEdits({page,origin,plan,requiredOwner})
+  // Dispatch a real request while only the context route is installed. The
+  // subscription and a business write must have different outcomes at this point.
+  const duringSetup=async path=>{
+    await page.goto(origin)
+    const install=page.route
+    page.route=async(...args)=>{
+      await page.evaluate(url=>fetch(url,{method:"POST"}).then(()=>true,()=>false),path)
+      return install.apply(page,args)
+    }
+    try {
+      return await verifyRequiredForms({page,origin,requirements:plan.requirements,
+        owner:{...requiredOwner,allow:(method,url)=>method==="POST" && url==="/subscribe"}})
+    } finally { page.route=install }
+  }
+  assert((await duringSetup("/subscribe"))[0].passed)
+  assert.equal(subscriptions,1)
+  await assert.rejects(duringSetup("/save"),/Unexpected/)
+  assert.equal(unexpected,0)
   const report=await run()
   const [result]=report.requirements
   assert(result.passed && result.returned && result.draftChecked)
