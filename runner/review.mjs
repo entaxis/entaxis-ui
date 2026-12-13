@@ -32,14 +32,14 @@ async function fit(page, sizes, phase, touch = false) {
   }
 }
 
-async function audit(page, name) {
+async function audit(page, name, scope="body") {
   await page.addScriptTag({content:axe});
   // Axe otherwise attempts a second stylesheet load using XHR, forbidden on file URLs.
   // Keep the real document, computed styles and the application's network guard intact.
-  const violations = await page.evaluate(async () => (await axe.run(document, {
+  const violations = await page.evaluate(async selector => (await axe.run(selector==="body"?document:document.querySelector(selector), {
     preload:false,
     runOnly:{type:"tag", values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]},
-  })).violations.map(v => [v.id, v.nodes.slice(0,3).map(n => n.target)]));
+  })).violations.map(v => [v.id, v.nodes.slice(0,3).map(n => n.target)]),scope);
   if (violations.length) checks.errors.push({name,violations});
   checks.audits.push(name);
 }
@@ -229,6 +229,7 @@ async function measurements(page, count) {
   await page.locator("#metric-detail .rule-form select").first().selectOption("height");
   await page.locator("#metric-detail .rule-form button").click();
   await page.locator("#metric-detail [data-bad=true]").first().waitFor();
+  await audit(page,"measurements","#app-metrics");
   await page.locator("#back-metrics").click();
 }
 async function reviewInline(page) {
@@ -260,6 +261,7 @@ async function reviewReload(page, cwd) {
   await page.locator("#review-list button").first().click();
   await page.locator("#stop-derived").waitFor({state:"hidden"});
   assert.match(await page.locator("#replay-detail").innerText(),/Refused/);
+  await audit(page,"derived","#app-derived");
   await page.locator("#back-derived").click();
   await measurements(page,3);
   await page.locator("#open-library").click();

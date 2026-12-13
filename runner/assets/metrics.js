@@ -63,7 +63,8 @@
     for (const [k,v,how,failed] of rows) {
       const row=el("div"),value=el("dd",v??"Unavailable");
       if(failed)row.dataset.bad="true";
-      row.append(el("dt",k),value,el("small",how||""));
+      if(how)value.append(el("small",how));
+      row.append(el("dt",k),value);
       grid.append(row);
     }
     return grid;
