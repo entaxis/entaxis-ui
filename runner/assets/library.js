@@ -83,6 +83,7 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
         }
         if (c.rule.kind==="toggle") {
           field.type="checkbox";
+          sample.insertBefore(el("small",c.rule.nullable===false?"Accepts true or false.":"Accepts true, false or null."),message);
           field.onchange=()=>{message.textContent="Stored value · "+field.checked};
           field.onchange();
           return;
@@ -158,7 +159,7 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
         for(const page of data.pages) for(const r of page.refs) {
           const c=items.get(r.scope+"/"+r.name) || add("Field",r.scope,r.name,"Fields");
           c.uses.push(r);
-          if (r.field) c.rule ??= r.kind?{kind:r.kind,range:r.range}:data.inputs[r.command].fields[r.field];
+          if (r.field) c.rule ??= r.kind?{kind:r.kind,range:r.range,nullable:r.nullable}:data.inputs[r.command].fields[r.field];
         }
       }
     }

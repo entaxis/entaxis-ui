@@ -803,10 +803,11 @@ async function reviewInteger(page,js) {
   await page.waitForFunction(()=>!!window.readOffset)
   assert.deepEqual(await page.evaluate(()=>{
     const range={minimum:-2,maximum:2,unit:"",required:false}
-    const values=[{},[],undefined,"1",null,true,0,1.5,2,3]
-    return [{as:"number",range},{as:"number",range:{...range,required:true}},{as:"toggle"}]
+    const values=[{},[],undefined,"1",null,true,false,0,1.5,2,3]
+    return [{as:"number",range},{as:"number",range:{...range,required:true}},{as:"toggle"},
+      {as:"toggle",nullable:false},{as:"toggle",nullable:true}]
       .map(f=>values.filter(value=>window.acceptsGroupValue(f,value)))
-  }),[[null,0,2],[0,2],[null,true]])
+  }),[[null,0,2],[0,2],[null,true,false],[true,false],[null,true,false]])
   const control=page.getByLabel("Offset"),hint=page.locator("small"),error=page.getByRole("alert")
   const hintId=await hint.getAttribute("id"),errorId=await error.getAttribute("id")
   assert(hintId && errorId && hintId!==errorId)

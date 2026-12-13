@@ -74,7 +74,10 @@ before requiring an application to supply a new adapter.
    [JSX form components](interactions.md#jsx-form-components)
    supply text and label controls for rendering and exploration.
    [Autosaving JSX groups](interactions.md#autosaving-jsx-groups) add
-   bounded integers and toggles. Extend composition to choices, write-only
+   bounded integers and toggles. [Shared save commands](interactions.md#shared-save-commands)
+   select those groups by static owner reads. The application owns the
+   fixture model and the service owns write permissions and state changes.
+   Extend composition to choices, write-only
    secrets and conditional groups. Keep owner formats in the application library.
    [Autosaves](interactions.md#autosaving-forms)
    cover the binary configurations of flat forms and invalid integer drafts.

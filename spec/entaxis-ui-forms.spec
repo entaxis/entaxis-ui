@@ -14,22 +14,43 @@ struct FieldProjection {
     layout: entaxis-ui-surface::FormLayout,
 }
 
-/// An immediately saved scalar. A toggle has no numeric limits.
+/// Toggle nullability controls the stored value. Numeric ranges own their clear policy.
 struct GroupControl {
     kind: String,
     range: entaxis-ui-surface::IntegerRange?,
+    nullable: Bool?,
+}
+
+/// A static owner read. Arguments name the document, never a row supplied by the browser.
+struct GroupRead {
+    view: String,
+    params: Map<String, String>,
+}
+
+/// One layout per command, or one per distinct owner read when the command is shared.
+struct GroupBinding {
+    command: String,
+    read: GroupRead?,
+    layout: entaxis-ui-surface::FormLayout,
+}
+
+/// Track each binding separately, even when two layouts use the same command or component.
+struct FormUse {
+    command: String,
+    read: GroupRead?,
 }
 
 /// A checked replacement for one privately owned operand.
 struct FormOperand {
     index: Int,
     term: entaxis-ui-surface::Term,
+    read: GroupRead?,
 }
 
-/// The projected component and its observed commands.
+/// The projected component and its observed bindings.
 struct FormView {
     valid: Bool,
-    used: List<String>,
+    used: List<FormUse>,
     view: entaxis-ui-surface::Component,
 }
 
@@ -126,7 +147,8 @@ fn valid_group(layout: entaxis-ui-surface::FormLayout) -> Bool {
             layout.fields,
             |f| surface_symbol(f.key) && surface_symbol(f.control) && trim(f.label) != ""
                 && (f.kind == "toggle" && !has(f, "range")
-                    || f.kind == "number" && has(f, "range") && f.range.minimum <= f.range.maximum),
+                    || f.kind == "number" && !has(f, "nullable") && has(f, "range")
+                        && f.range.minimum <= f.range.maximum),
         )
 }
 
@@ -246,50 +268,79 @@ fn compatible_group(operand: entaxis-ui-surface::Term,
         )
 }
 
-/// A static read supplies the document. Its view, arguments and write command stay untouched.
-fn loaded_group(v: entaxis-ui-surface::Component, t: entaxis-ui-surface::Term) -> Bool {
+/// The importer encodes static reads either directly or as a record of literals.
+fn group_binding(v: entaxis-ui-surface::Component, load: entaxis-ui-surface::Term,
+    bindings: List<GroupBinding>) -> GroupBinding? {
+    let value = if load.op == "literal" {
+        load.value
+    } else if load.op == "record" && len(load.keys) == len(load.args)
+        && len(set(load.keys)) == len(load.keys)
+        && all(
+            load.args,
+            |index| index >= 0 && index < len(v.terms) && v.terms[index].op == "literal",
+        ) {
+        from_entries(map(range(len(load.keys)), |k| [load.keys[k], v.terms[load.args[k]].value]))
+    } else {
+        null
+    };
+    if !contains(["map", "record"], type_of(value))
+        || !all(keys(value), |k| contains(["view", "params"], k))
+        || type_of(default(value.view, null)) != "string"
+        || trim(value.view) == ""
+        || contains(keys(value), "params") && !contains(["map", "record"], type_of(value.params)) {
+        null
+    } else {
+        let read = {view: value.view, params: default(value.params, {})};
+        find(bindings, |b| !has(b, "read") || b.read == read)
+    }
+}
+
+/// Select the layout only for a closed form that saves each change.
+fn loaded_group(v: entaxis-ui-surface::Component, t: entaxis-ui-surface::Term,
+    bindings: List<GroupBinding>) -> GroupBinding? {
     let i = index_of(t.keys, "loads");
     let j = index_of(t.keys, "save");
-    if i < 0 || j < 0 || len(t.args) != len(t.keys)
+    if i < 0 || j < 0 || len(t.args) != len(t.keys) || len(set(t.keys)) != len(t.keys)
         || !all(t.keys, |k| contains(["data-ui-path", "does", "loads", "save", "groups"], k)) {
-        false
+        null
     } else {
-        let load = v.terms[t.args[i]];
         let save = v.terms[t.args[j]];
-        let view = if load.op == "literal" {
-            default(load.value.view, "")
-        } else if load.op == "record" && contains(load.keys, "view")
-            && all(load.keys, |k| contains(["view", "params"], k))
-            && all(load.args, |index| v.terms[index].op == "literal") {
-            v.terms[load.args[index_of(load.keys, "view")]].value
+        if save.op == "literal" && save.value == "on_change" {
+            group_binding(v, v.terms[t.args[i]], bindings)
         } else {
-            ""
-        };
-        save.op == "literal" && save.value == "on_change" && type_of(view) == "string"
-            && view != ""
+            null
+        }
     }
 }
 
 /// Keep command bindings separate from the record editor's submit-all policy.
 fn compose_group(v: entaxis-ui-surface::Component, t: entaxis-ui-surface::Term,
-    layout: entaxis-ui-surface::FormLayout) -> FormOperand? {
+    bindings: List<GroupBinding>) -> FormOperand? {
     let i = layout_operand(v, t, "groups");
-    if i < 0 || len(v.terms[i].value) != 1 || !loaded_group(v, t)
-        || !compatible_group(v.terms[i], layout) {
+    let binding = loaded_group(v, t, bindings);
+    if i < 0 || len(v.terms[i].value) != 1 || binding == null
+        || !compatible_group(v.terms[i], binding.layout) {
         null
     } else {
+        let layout = binding.layout;
         let g = v.terms[i].value[0];
         let fields = map(
             layout.fields,
             |n| {
                 let original = find(g.fields, |item| item.name == n.key);
                 let field = merge(original, {label: n.label, component: n.control});
-                if n.kind == "number" { merge(field, {range: n.range}) } else { field }
+                if n.kind == "number" {
+                    merge(field, {range: n.range})
+                } else if has(n, "nullable") {
+                    merge(field, {nullable: n.nullable})
+                } else {
+                    field
+                }
             },
         );
         let source = {owner: layout.owner, name: layout.name, prefix: layout.group.prefix};
         let group = merge(g, {fields: fields, label: layout.label, composition: source});
-        {index: i, term: merge(v.terms[i], {value: [group]})}
+        {index: i, term: merge(v.terms[i], {value: [group]}), read: default(binding.read, null)}
     }
 }
 
@@ -369,8 +420,7 @@ fn form_reachable(v: entaxis-ui-surface::Component) -> Map<String, Bool> {
 
 /// Unrelated controls, hidden identity bindings and state expressions keep their existing owners.
 fn compose_view(v: entaxis-ui-surface::Component,
-    policies: Map<String, entaxis-ui-surface::InputPolicy>,
-    groups: Map<String, entaxis-ui-surface::FormLayout>,
+    policies: Map<String, entaxis-ui-surface::InputPolicy>, groups: Map<String, List<GroupBinding>>,
     records: Map<String, entaxis-ui-surface::RecordCheck>) -> FormView {
     let forms = filter(
         range(len(v.terms)),
@@ -394,13 +444,18 @@ fn compose_view(v: entaxis-ui-surface::Component,
         {valid: resolved, used: [], view: v}
     } else {
         let reached = form_reachable(v);
-        let used = map(selected, |i| surface_command(v, v.terms[i]));
+        let commands = map(selected, |i| surface_command(v, v.terms[i]));
         let updates = map(
             range(len(selected)),
-            |i| if has(groups, used[i]) {
-                compose_group(v, v.terms[selected[i]], groups[used[i]])
+            |i| if has(groups, commands[i]) {
+                compose_group(v, v.terms[selected[i]], groups[commands[i]])
             } else {
-                compose_controls(v, v.terms[selected[i]], policies[used[i]], records[used[i]])
+                compose_controls(
+                    v,
+                    v.terms[selected[i]],
+                    policies[commands[i]],
+                    records[commands[i]],
+                )
             },
         );
         let changes = from_entries(
@@ -412,7 +467,10 @@ fn compose_view(v: entaxis-ui-surface::Component,
         );
         {
             valid: all(selected, |i| has(reached, str(i))) && len(keys(changes)) == len(selected),
-            used: used,
+            used: map(
+                range(len(selected)),
+                |i| {command: commands[i], read: default(updates[i].read, null)},
+            ),
             view: merge(v, {terms: terms}),
         }
     }
@@ -463,31 +521,75 @@ fn compose_forms(surfaces: List<entaxis-ui-surface::Surface>,
 
 /// A reusable control has one contract in the component library, independent of its label or site.
 fn distinct_group_controls(inputs: Map<String, entaxis-ui-surface::InputPolicy>,
-    layouts: Map<String, entaxis-ui-surface::FormLayout>) -> Bool {
+    bindings: List<GroupBinding>) -> Bool {
     let existing = flatten(
         map(values(inputs), |p| map(values(p.fields), |r| default(r.component, ""))),
     );
-    let fields = flatten(pluck(values(layouts), "fields"));
+    let fields = flatten(map(bindings, |b| b.layout.fields));
     let controls = from_entries(map(fields, |f| [f.control, f]));
     all(
         fields,
         |f| !contains(existing, f.control) && f.kind == controls[f.control].kind
+            && default(f.nullable, true) == default(controls[f.control].nullable, true)
             && default(f.range, null) == default(controls[f.control].range, null),
     )
 }
 
-/// Publish record and immediately saved layouts in one pass. Each command has one write mode.
+/// A command with one layout needs no read selector.
 fn compose_layouts(surfaces: List<entaxis-ui-surface::Surface>,
     inputs: Map<String, entaxis-ui-surface::InputPolicy>,
     stores: List<entaxis-ui-surface::RecordStore>,
     layouts: Map<String, entaxis-ui-surface::FormLayout>) -> FormComposition {
+    compose_bindings(
+        surfaces,
+        inputs,
+        stores,
+        map(entries(layouts), |p| {command: p.key, layout: p.value}),
+    )
+}
+
+/// Shared commands require complete, disjoint selectors. Never fall back to a default layout.
+fn distinct_group_reads(bindings: List<GroupBinding>) -> Bool {
+    if len(bindings) == 1 && !has(bindings[0], "read") {
+        true
+    } else {
+        all(
+            bindings,
+            |b| has(b, "read") && trim(b.read.view) != ""
+                && all(entries(b.read.params), |p| surface_symbol(p.key) && trim(p.value) != ""),
+        )
+            && len(set(pluck(bindings, "read"))) == len(bindings)
+    }
+}
+
+/// Index the display bindings by command, rejecting overlaps before choosing a layout.
+fn group_index(inputs: Map<String, entaxis-ui-surface::InputPolicy>,
+    bindings: List<GroupBinding>) -> Map<String, List<GroupBinding>>? {
+    let index = fold(bindings, {}, |m, b| put(m, b.command, append(default(m[b.command], []), b)));
+    if any(
+        bindings,
+        |b| trim(b.command) == "" || has(inputs, b.command) || !valid_group(b.layout),
+    )
+        || !all(values(index), |items| distinct_group_reads(items))
+        || !distinct_group_controls(inputs, bindings) {
+        null
+    } else {
+        index
+    }
+}
+
+/// Publish record and immediately saved layouts in one pass. Each command has one write mode.
+fn compose_bindings(surfaces: List<entaxis-ui-surface::Surface>,
+    inputs: Map<String, entaxis-ui-surface::InputPolicy>,
+    stores: List<entaxis-ui-surface::RecordStore>,
+    bindings: List<GroupBinding>) -> FormComposition {
     let policies = from_entries(filter(entries(inputs), |p| has(p.value, "layout")));
     let invalid = find(values(policies), |p| !valid_layout(p));
     let records = record_checks(stores);
-    if len(keys(policies)) + len(keys(layouts)) == 0 {
+    let by_command = group_index(inputs, bindings);
+    if len(keys(policies)) + len(bindings) == 0 {
         {code: "", units: surfaces}
-    } else if any(keys(layouts), |k| has(inputs, k) || !valid_group(layouts[k]))
-        || !distinct_group_controls(inputs, layouts) {
+    } else if by_command == null {
         {code: "invalid-form", units: []}
     } else if invalid != null {
         {
@@ -500,7 +602,10 @@ fn compose_layouts(surfaces: List<entaxis-ui-surface::Surface>,
         let groups = map(
             surfaces,
             |u| {
-                let views = map(u.views, |v| compose_view(v, policies, layouts, records.bindings));
+                let views = map(
+                    u.views,
+                    |v| compose_view(v, policies, by_command, records.bindings),
+                );
                 let bound = map(filter(views, |v| len(v.used) > 0), |v| v.view.name);
                 {
                     valid: all(views, |v| v.valid) && form_views_bound(u, bound),
@@ -511,8 +616,7 @@ fn compose_layouts(surfaces: List<entaxis-ui-surface::Surface>,
         );
         if any(groups, |g| !g.valid) {
             {code: "incompatible-form", units: []}
-        } else if len(set(flatten(pluck(groups, "used"))))
-            != len(keys(policies)) + len(keys(layouts)) {
+        } else if len(set(flatten(pluck(groups, "used")))) != len(keys(policies)) + len(bindings) {
             {code: "unbound-form", units: []}
         } else {
             {code: "", units: pluck(groups, "unit")}

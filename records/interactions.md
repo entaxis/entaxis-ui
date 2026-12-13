@@ -194,7 +194,7 @@ let options = jsx_group("library", "OptionsGroup", "options", {
     Delay: {kind: "number", range: {
         minimum: 2, maximum: 60, required: true, unit: "minutes",
     }},
-    Switch: {kind: "toggle"},
+    Switch: {kind: "toggle", nullable: false},
 });
 let result = compose_layouts(units, policies, stores, {"preferences.Save": options});
 ```
@@ -204,7 +204,49 @@ Composition requires a static read, a single literal group with `on_change`
 on the form and group, and matching identities, paths and types. It preserves
 the help, read arguments and change command. Conditional fields, additional
 groups, unsupported behavior or conflicting control definitions fail the build.
+Set `nullable: false` for a switch that requires a boolean. Both `true`
+and `false` are valid. A switch accepts a stored `null` by default.
+Give switches with different nullability distinct component names.
+Numbers use `range.required` to specify whether the field may be cleared.
 The owner still decides which commands can write and validates each patch.
+
+#### Shared save commands
+
+When one command saves several documents, select the JSX group by the
+declared read. For example, delivery and reminder settings can use the
+same controls in different orders. Both forms here save through
+`preferences.Save`. The two layouts come from `jsx_group`.
+
+```spec
+let result = compose_bindings(units, policies, stores, [
+    {
+        command: "preferences.Save",
+        read: {view: "preferences.Load", params: {key: "delivery", scope: "team"}},
+        layout: options,
+    },
+    {
+        command: "preferences.Save",
+        read: {view: "preferences.Load", params: {key: "reminder", scope: "team"}},
+        layout: reminders,
+    },
+]);
+```
+
+Each selector matches the view and the complete map of static string
+arguments, independent of order. Use `params: {}` for a read without
+arguments. Omit `read` only for a command with one layout that applies
+to every use. A duplicate or overlapping selector fails with
+`invalid-form`. An unknown or dynamic read on a selected form fails with
+`incompatible-form`. An unused binding fails with `unbound-form`. Each
+failure returns zero publishable surfaces. The [examples](../fixtures/fields.spec)
+also check that the original read, write and unrelated terms stay intact.
+
+The selector checks the declaration at build time. The owner adapter
+must still verify that the returned record matches the requested identity
+before enabling edits. The component library receives the layout and
+field contracts without the selector arguments.
+
+#### Web controls
 
 The [web target](../targets/web/entaxis-ui-surface-web.spec) exposes
 `acceptsGroupValue(field, value)` to check loaded data before opening a draft.

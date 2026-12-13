@@ -362,7 +362,8 @@ fn integer_module() -> String {
             "}",
             "",
             "export function acceptsGroupValue(field,value) {",
-            "  if (field.as==='toggle') return typeof value==='boolean' || value===null",
+            "  if (field.as==='toggle') return typeof value==='boolean' || value===null && \
+                field.nullable!==false",
             "  return field.as==='number' && !!field.range && validInteger(field.range,value)",
             "}",
             "",

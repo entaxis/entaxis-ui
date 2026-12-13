@@ -98,6 +98,7 @@ struct FormControl {
     kind: String,
     control: String,
     range: IntegerRange?,
+    nullable: Bool?,
 }
 
 /// A group addresses members of one record in the loaded document.
@@ -132,6 +133,9 @@ struct ComponentUse {
     page: String,
     command: String,
     field: String,
+    kind: String?,
+    range: IntegerRange?,
+    nullable: Bool?,
 }
 
 /// A required command member may be an editable scalar, a binding, or an input the form cannot
@@ -1099,12 +1103,33 @@ fn surface_group(view: Component, term: Term) -> FormLayout? {
                     g.fields,
                     |f| {
                         let item = {key: f.name, control: f.component, kind: f.as, label: f.label};
-                        if has(f, "range") { merge(item, {range: f.range}) } else { item }
+                        if has(f, "range") {
+                            merge(item, {range: f.range})
+                        } else if has(f, "nullable") {
+                            merge(item, {nullable: f.nullable})
+                        } else {
+                            item
+                        }
                     },
                 ),
             }
         }
     }
+}
+
+/// The inspector receives only the field path and the public input contract.
+fn group_reference(ref: ComponentUse, prefix: String, f: FormControl) -> ComponentUse {
+    merge(
+        ref,
+        {
+            scope: "fields",
+            name: f.control,
+            field: prefix + "." + f.key,
+            kind: f.kind,
+            range: default(f.range, null),
+            nullable: default(f.nullable, null),
+        },
+    )
 }
 
 /// Keep unused declarations alongside references so the inspector can show both.
@@ -1152,19 +1177,7 @@ fn surface_library(units: List<Surface>, profile: Profile,
                                 []
                             };
                             let fields = if group != null {
-                                map(
-                                    group.fields,
-                                    |f| merge(
-                                        ref,
-                                        {
-                                            scope: "fields",
-                                            name: f.control,
-                                            field: group.group.prefix + "." + f.key,
-                                            kind: f.kind,
-                                            range: default(f.range, null),
-                                        },
-                                    ),
-                                )
+                                map(group.fields, |f| group_reference(ref, group.group.prefix, f))
                             } else {
                                 map(
                                     filter(bindings, |f| default(f.value.component, "") != ""),
