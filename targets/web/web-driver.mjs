@@ -2,7 +2,7 @@
 // The owner provides a disposable fixture and an independent projection of the stored record.
 import "../../runner/assets/observation.js"
 import {isDeepStrictEqual} from "node:util"
-import {validateCreation,validateCreationReceipts} from "../../runner/plan.mjs"
+import {inlineExpectation,validateCreation,validateCreationReceipts} from "../../runner/plan.mjs"
 
 // Apply a reversible, target-only trial in a disposable browser. Keep the two measurements
 // paired. A route, focus or control change must never count as a successful optimization.
@@ -309,8 +309,42 @@ function assertSnapshot(record,identity) {
   compare(record,identity,"Session")
 }
 
-// A signed inline form. A fresh query must contain the submitted row after a successful
-// POST. Browser and independent owner reads must agree. Restrict writes to isolated hosts.
+// The owner can specify a projected result when a command changes a field or consumes inputs
+// that never appear on the wire again. Match the exact key first, then every declared field.
+function inlineReadback({site,readback,session,identity},before) {
+  const expect=inlineExpectation(site,readback)
+  const target=data=>{
+    if (session?.readback) assertSnapshot(data[session.readback],identity)
+    if (readback.rows) ensure(Object.hasOwn(data,readback.rows),"Missing readback collection")
+    const rows = readback.rows ? data[readback.rows] : data
+    ensure(rows && typeof rows==="object" && (!(readback.key || expect) || !Array.isArray(rows)),
+      "Missing readback collection")
+    if (!expect?.key) return rows
+    return Object.hasOwn(rows,expect.key) ? rows[expect.key] : undefined
+  }
+  const previous=target(before)
+  let matches,visible
+  if (expect) {
+    const fields=Object.entries(expect.fields)
+    const equal=(row,k,v)=>row!=null && Object.hasOwn(row,k) && isDeepStrictEqual(row[k],v)
+    matches=row=>fields.every(([k,v])=>equal(row,k,v))
+    // A pre-existing key cannot on its own prove that the rendered result changed.
+    visible=previous===undefined ? expect.key : fields.find(([k,v])=>
+      !equal(previous,k,v) && ["string","number","boolean"].includes(typeof v) && String(v).trim())?.[1]
+  } else {
+    const expected=Object.entries(site.expected)
+    ensure(!readback.key || Object.hasOwn(site.expected,readback.key),"Unknown key input")
+    matches=rows=>Object.entries(rows).some(([id,row])=>row && expected.every(([k,v])=>
+      (k===readback.key ? id : row[readback.fields?.[k]??k])===v))
+    visible=expected[0][1]
+  }
+  ensure(!matches(previous),"Expected a distinct fixture row or a change of state")
+  ensure(visible!=null && String(visible).trim(),"Missing visible inline change")
+  return {visible:String(visible),contains:data=>matches(target(data))}
+}
+
+// A signed inline form. A fresh query must contain the result after a successful POST.
+// Browser and independent owner reads must agree. Restrict writes to isolated hosts.
 export async function runInline({page,origin,sites,site,bindings,readback,open,read,session,base}) {
   const api = apiOrigin(origin,base)
   const guard = ()=>ensure(new URL(page.url()).origin===origin,"Review origin changed")
@@ -337,29 +371,21 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
   const screen = page.locator("main[data-screen="+escape(site.screen)+"]")
   const button = screen.locator("button[data-element="+escape(site.element)+"]")
   const panel = screen.locator("[data-element="+escape(readback.element)+"]")
-  const expected = Object.entries(site.expected)
-  ensure(expected.length && expected.every(([k])=>Object.hasOwn(write.body,k)),"Unbound entry")
-  const contains = data=>{
-    if (session?.readback) assertSnapshot(data[session.readback],identity)
-    const rows = readback.rows ? data[readback.rows] : data
-    ensure(rows && typeof rows==="object" && (!readback.key ||
-      (!Array.isArray(rows) && Object.hasOwn(site.expected,readback.key))),"Missing readback collection")
-    return Object.entries(rows).some(([id,row])=>row && expected.every(([k,v])=>
-      (k===readback.key ? id : row[readback.fields?.[k]??k])===v))
-  }
+  ensure(Object.keys(site.expected).every(k=>Object.hasOwn(write.body,k)),"Unbound entry")
   await open(site.screen)
   await screen.waitFor()
   await panel.waitFor()
   guard()
-  ensure(!contains(await ownerRead(get.path)),"Expected a distinct fixture row")
+  const {visible,contains}=inlineReadback({site,readback,session,identity},await ownerRead(get.path))
   return observeWrites(page,api,null,async (take,quiet)=>{
-    let posted=false, fresh, verified
+    let posted,accepted=false,fresh,verified
     const verify = r=>{
+      if (posted && r.request()===posted) accepted=r.ok()
       if (!posted && viewer && r.request().method()==="GET" && r.url()===api+viewer.path) verified=r
     }
     const capture = r=>{
-      if (r.method()==="POST" && r.url()===api+write.path) posted=true
-      if (posted && r.method()==="GET" && r.url()===api+get.path) fresh=r
+      if (r.method()==="POST" && r.url()===api+write.path) posted=r
+      if (accepted && r.method()==="GET" && r.url()===api+get.path) fresh=r
     }
     page.on("request",capture)
     page.on("response",verify)
@@ -371,13 +397,15 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
           guard()
           quiet()
           if (s.how==="press") { verified=undefined; return button }
+          const tag=s.how==="choose" ? "select" : "input"
           return screen.locator(".bapp-op").filter({has:page.locator("button[data-element="+escape(site.element)+"]")})
-            .locator("input[name="+escape(s.target.name)+"]")
+            .locator(tag+"[name="+escape(s.target.name)+"]")
         },
         ran:async assertion=>{
           ensure(assertion.operation===site.operation && assertion.times===1,"Unexpected operation assertion")
           // Redraw replaces the form only after the new rows have arrived.
-          await panel.getByText(String(expected[0][1]),{exact:true}).first().waitFor()
+          await panel.and(page.getByText(visible,{exact:true})).or(
+            panel.getByText(visible,{exact:true})).first().waitFor()
           guard()
           const {response,body} = await take("POST",write.path)
           if (viewer) {

@@ -37,20 +37,48 @@ export function routeJourneys({file,viewports,home=process.env.ENTAXIS_HOME}) {
   return rows
 }
 
+// A projected assertion is independent of the wire inputs. Keep its meaning unambiguous
+// even for controls that send no editable fields.
+export function inlineExpectation(site,readback) {
+  const record=v=>v && typeof v==="object" && !Array.isArray(v)
+  const label=v=>typeof v==="string" && v.trim().length>0
+  if (!record(readback) || !label(readback.element) ||
+      ("rows" in readback && !label(readback.rows))) throw new Error("Missing inline readback")
+  if (!("expect" in readback)) {
+    if (!Object.keys(site.expected).length) throw new Error("Missing explicit inline expectation")
+    return
+  }
+  const {expect}=readback
+  if ("key" in readback || "fields" in readback || !record(expect) ||
+      Object.keys(expect).some(k=>k!=="key" && k!=="fields") ||
+      ("key" in expect && !label(expect.key)) || !record(expect.fields) ||
+      !Object.keys(expect.fields).length || !Object.keys(expect.fields).every(label))
+    throw new Error("Invalid inline expectation")
+  return expect
+}
+
 // The owner can emit this one private document with a query over bapp_model and its
 // checked HTTP bindings. The public application never receives samples or test inputs.
 export function browserPlan(file,home=process.env.ENTAXIS_HOME) {
   const run = core(home,[join(home,"systems/specs"),local("./entaxis-ui-journeys.spec")],["entaxis-ui-journeys"])
   run("check")
-  const {model,bindings,readback,session} = read(file)
-  if (model.format!=="entaxis:systems-browser-app/1" || !bindings?.length || !readback)
+  const {model,bindings,readback,session,order} = read(file)
+  if (model.format!=="entaxis:systems-browser-app/1" || !bindings?.length || !readback ||
+      typeof readback!=="object" || Array.isArray(readback))
     throw new Error("Missing browser model, bindings or readback")
+  const ids = Object.keys(readback).sort()
+  if (order!==undefined && (!Array.isArray(order) || !order.every(id=>typeof id==="string") ||
+      !isDeepStrictEqual([...order].sort(),ids))) throw new Error("Invalid inline submission order")
   const sites = JSON.parse(run("query","input | select browser_journeys(it.model,it.policies)",
     "--in",file,"--lines").stdout)
-  const checks = Object.entries(readback).map(([id,result])=>{
+  const checks = (order??ids).map(id=>{
     const candidates = sites.filter(s=>s.screen+"/"+s.element===id)
-    if (candidates.length!==1 || candidates[0].gap) throw new Error("Incomplete submission site "+id)
-    return {site:candidates[0],readback:result}
+    if (candidates.length!==1 || candidates[0].gap) throw new Error("Incomplete submission site")
+    const site=candidates[0], result=readback[id]
+    inlineExpectation(site,result)
+    if (sites.filter(s=>s.kind==="query" && s.screen===site.screen && s.element===result.element).length!==1)
+      throw new Error("Missing or ambiguous readback query")
+    return {site,readback:result}
   })
   if (!checks.length) throw new Error("No inline readback checks")
   return {sites,bindings,checks,session,base:model.transport?.base}

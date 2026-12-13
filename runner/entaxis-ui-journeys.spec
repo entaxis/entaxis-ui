@@ -66,30 +66,40 @@ examples route_widths {
     case() => [1280, 1280, 390];
 }
 
-/// Entry examples belong to the owner. Row, context and generated arguments require their own
-/// fixtures. A missing or ambiguous binding stays in the inventory as a gap.
+/// A choice must select one declared wire value. Optional text is exercised with a supplied value.
+fn inline_sample(arg: Any, rule: Any) -> Bool {
+    let samples = default(rule.samples, {});
+    let change = default(samples.change, null);
+    let canonical = default(samples.canonical, null);
+    let choices = default(arg.values, []);
+    type_of(change) == "string" && type_of(canonical) == "string"
+        && (if arg.from == "choice" {
+            type_of(choices) == "list" && all(choices, |v| type_of(v) == "string")
+                && len(set(choices)) == len(choices)
+                && contains(choices, change)
+                && canonical == change
+        } else {
+            contains(["String", "string", "String?", "string?"], default(arg.type, ""))
+        })
+}
+
+/// Entry examples belong to the owner. A button without controls needs explicit consent in an
+/// empty, complete policy. Row, context and generated arguments require their own fixtures.
 fn browser_site(screen: String, e: Any, policies: Any) -> BrowserSite {
     let name = default(e.name, "");
     let args = default(e.input, {});
-    let entries = filter(keys(args), |k| args[k].from == "entry");
+    let entries = filter(keys(args), |k| contains(["entry", "choice"], args[k].from));
     let policy = default(policies[name], {});
     let fields = default(policy.fields, {});
-    let complete = len(entries) > 0 && len(entries) == len(keys(fields))
-        && all(
-            entries,
-            |k| {
-                let rule = default(fields[k], {});
-                let samples = default(rule.samples, {});
-                contains(["String", "string"], default(args[k].type, ""))
-                    && type_of(default(samples.change, null)) == "string"
-                    && type_of(default(samples.canonical, null)) == "string"
-            },
-        );
+    let complete = type_of(default(policy.fields, null)) == "map"
+        && (len(entries) > 0 || default(policy.partial, null) == false)
+        && len(entries) == len(keys(fields))
+        && all(entries, |k| inline_sample(args[k], default(fields[k], {})));
     let gap = if e.kind != "operation" {
         "No inline submission"
     } else if default(e.per, null) != null || any(
         keys(args),
-        |k| !contains(["entry", "literal"], args[k].from),
+        |k| !contains(["entry", "choice", "literal"], args[k].from),
     ) {
         "Needs a bound fixture"
     } else if default(policy.partial, false) || !complete {
@@ -99,7 +109,14 @@ fn browser_site(screen: String, e: Any, policies: Any) -> BrowserSite {
     };
     let actions = if gap == "" {
         [{open: screen}, {expect: {screen: screen}}]
-            + map(entries, |k| {act: {role: "textbox", name: k, enter: fields[k].samples.change}})
+            + map(
+                entries,
+                |k| if args[k].from == "choice" {
+                    {act: {role: "combobox", name: k, choose: fields[k].samples.change}}
+                } else {
+                    {act: {role: "textbox", name: k, enter: fields[k].samples.change}}
+                },
+            )
             + [
                 {act: {role: "button", name: e.id, press: true}},
                 {expect: {ran: {operation: name, times: 1}}},
@@ -146,4 +163,42 @@ fn inline_steps(valid: Bool) -> List<String> {
 examples inline_steps {
     case(true) => ["open", "expect", "act", "act", "expect"];
     case(false) => [];
+}
+
+/// No control can opt itself in. Unknown choices and incomplete bindings stay pending.
+fn inline_controls(args: Any, policy: Any) -> List<String> {
+    let form = {id: "save", kind: "operation", name: "save", input: args};
+    pluck(browser_site("home", form, {save: policy}).steps, "how")
+}
+
+examples inline_controls {
+    case(
+        {x: {from: "literal", value: "yes"}},
+        {partial: false, fields: {}},
+    ) => ["", "screen", "press", "ran"];
+    case({}, {}) => [];
+    case({}, {fields: {}}) => [];
+    case({}, {partial: true, fields: {}}) => [];
+    case({}, {partial: false}) => [];
+    case({x: {from: "context"}}, {partial: false, fields: {}}) => [];
+    case(
+        {x: {from: "entry", type: "string?"}},
+        {fields: {x: {samples: {change: "x", canonical: "X"}}}},
+    ) => ["", "screen", "enter", "press", "ran"];
+    case(
+        {x: {from: "choice", values: ["a", "b"]}},
+        {fields: {x: {samples: {change: "b", canonical: "b"}}}},
+    ) => ["", "screen", "choose", "press", "ran"];
+    case(
+        {x: {from: "choice", values: ["a", "b"]}},
+        {fields: {x: {samples: {change: "c", canonical: "c"}}}},
+    ) => [];
+    case(
+        {x: {from: "choice", values: ["a", "b"]}},
+        {fields: {x: {samples: {change: "b", canonical: "a"}}}},
+    ) => [];
+    case(
+        {x: {from: "choice", values: ["a", "a"]}},
+        {fields: {x: {samples: {change: "a", canonical: "a"}}}},
+    ) => [];
 }
