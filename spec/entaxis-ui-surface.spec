@@ -191,7 +191,17 @@ fn surface_view(view: Component, profile: Profile) -> Bool {
                     && (i == 0 || view.bindings[i - 1].source < source)
             },
         )
-        && all(range(size), |i| surface_term(view.terms[i], i, profile, view.bindings, slots))
+        && all(
+            range(size),
+            |i| {
+                let term = view.terms[i];
+                if term.op == "literal" && term.keys == [] {
+                    term.args == []
+                } else {
+                    surface_term(term, i, profile, view.bindings, slots)
+                }
+            },
+        )
         && all(set(slots), |s| !contains(names, s) && surface_captured(view, s))
 }
 

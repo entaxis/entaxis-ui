@@ -6,6 +6,29 @@ use entaxis-ui-surface;
 /// Events correspond to layout changes and user actions.
 domain navigation;
 
+/// Check a menu label with a preceding expression. A literal cannot depend on that expression.
+fn menu_label(op: String, keys: List<String>, args: List<Int>) -> Bool {
+    let title = {
+        name: "Menu",
+        bindings: [],
+        terms: [
+            {op: "missing", symbol: "", args: [], keys: [], value: null},
+            {op: op, symbol: "", args: args, keys: keys, value: "Menu"},
+            {op: "control", symbol: "Title", args: [1], keys: ["label"], value: null},
+        ],
+        root: 2,
+    };
+    surface_view(title, {controls: ["Title"], bindings: {}})
+}
+
+examples menu_label {
+    case("literal", [], []) => true;
+    case("literal", [], [0]) => false;
+    case("literal", ["constructor"], []) => false;
+    case("reference", [], []) => false;
+    case("unknown", [], []) => false;
+}
+
 /// Core supplies every event from PanelEvent. The compiled table is the same one used by the
 /// target.
 #[domain(navigation)]
