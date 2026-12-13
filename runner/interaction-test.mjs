@@ -115,6 +115,12 @@ async function reviewRecords(browser) {
   const resource=(reads=[get],writes=[post])=>({stores:[store],commands:{add:writes,revise:[edit]},views:{book:reads}})
   const invalid=[
     {...resource(),stores:[{...store,normalize:{shelf:"trim"}}]},
+    ...[{writable:[]},{writable:["title","title"]},{writable:["shelf","tags","title"]},
+      {writable:["title"]},{collections:{shelf:{ordered:false}}},
+      {parent:"id",collections:{parts:{ordered:false,replace:true}}},
+      {collections:{parts:{ordered:true,generated:"__proto__"}}},
+      {collections:{title:{ordered:true}}},{collections:{tags:{ordered:false,generated:"key"}}}]
+      .map(change=>({...resource(),stores:[{...store,...change}]})),
     resource([]),resource([get,get]),resource([get],[post,post]),
     ...[{method:"POST"},{open:true},{path:"/other/{item}"},{params:["item"]},
       {params:["shelf","constructor"]}].map(change=>resource([{...get,...change}])),
@@ -140,7 +146,32 @@ async function reviewRecords(browser) {
     [false,"revise",{...partial,note:null},null,[row]]
   ]
   const draft={...input,title:" New ",tags:[" a ","b","a","","b"]}
-  const fixture=write("confirmation.json",{resources:[resource(),...invalid],cases,draft})
+  const replacement={...store,writable:["title","parts","tags"],normalize:{tags:"lowercaseLabels"},
+    collections:{parts:{generated:"key",ordered:false,replace:true},tags:{ordered:false}}}
+  const a={qty:1,meta:{label:"a",extra:null}},b={qty:2}
+  const old={id:0,shelf,title:"Old",parts:[{key:"one",...a},{key:"two",...b}],tags:["new","a"]}
+  const fresh={...old,parts:[{key:0,...b},{key:"b",qty:1,meta:{extra:null,label:"a"}}]}
+  const change={...old,...partial,tags:["New","A","NEW",""],readOnly:"metadata"}
+  const expected={...partial,tags:["new","a"],parts:[a,b]}
+  const stored={...fresh,title:"New",tags:["a","new"]}
+  const replacements=[
+    // input, baseline, current detail, final detail, preflight reads, submit, confirmed
+    [change,old,fresh,stored,1,true,true],
+    [change,old,{...fresh,title:"Concurrent"},stored,1,false,false],
+    [change,{...old,title:undefined},fresh,stored,0,false,false],
+    [change,old,{...fresh,parts:[]},stored,1,false,false],
+    [change,{...old,id:1},fresh,stored,0,false,false],
+    [change,{...old,shelf:"other"},fresh,stored,0,false,false],
+    [change,{...old,shelf:undefined},fresh,stored,0,false,false],
+    [change,{...old,parts:null},fresh,stored,0,false,false],
+    [partial,old,fresh,stored,0,false,false],
+    [{...change,parts:[{key:1}]},old,fresh,stored,0,false,false],
+    [{...change,parts:[]},old,fresh,{...stored,parts:[]},1,true,true],
+    ...[[],[a,b],[{key:"1",...a},{key:"1",...b}],[{key:1,...a},{key:2,...a}],
+      [{key:1,...a},{key:2,qty:3}],[{key:1,qty:1,meta:{label:"a"}},{key:2,...b}]]
+      .map(parts=>[change,old,fresh,{...stored,parts},1,true,false])
+  ]
+  const fixture=write("confirmation.json",{resources:[resource(),...invalid],cases,draft,replacement,replacements})
   const query=expr=>JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
     "-w","spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
     "query","input | select "+expr,"--in",fixture,"--lines"
@@ -151,12 +182,34 @@ async function reviewRecords(browser) {
   assert.deepEqual(Object.keys(plans[0].bindings).sort(),["add","revise"])
   assert.deepEqual(query("record_input(record_checks(it.resources[0].stores).bindings.add,it.draft)"),input)
   for(const plan of plans.slice(1))assert.deepEqual(plan,{valid:false,bindings:{}})
+  const binding=query("record_confirmations([it.replacement],it.resources[0].commands,it.resources[0].views).bindings.revise")
+  const rule="record_checks([it.replacement]).bindings.revise"
+  const request="record_input("+rule+",c[0])"
+  const portable=query(`map(it.replacements, |c| map(
+    [record_precondition(${rule},${request},c[1])],
+    |g| [g.needsRead,g.valid && (!g.needsRead || record_matches(${rule},g.input,null,[c[2]])),
+      record_matches(${rule},${request},null,[c[3]])])[0])`)
+    .map(([read,send,confirmed])=>[Number(read),send,send && confirmed])
+  assert.deepEqual(portable,replacements.map(row=>row.slice(4)))
+  assert.deepEqual(query("record_input(record_checks([it.replacement]).bindings.revise,it.replacements[0][0])"),expected)
   assert.deepEqual(query(`map(it.cases, |c| record_matches(
     record_checks(it.resources[0].stores).bindings[c[1]], c[2], c[3], c[4]))`),cases.map(c=>c[0]))
   const page=await browser.newPage({offline:true,serviceWorkers:"block",viewport:{width:320,height:568}})
   await page.setContent('<button>Save</button><div style="height:600px"></div><p></p>')
-  await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={recordInput,confirmRecord,reportFormMessage}"})
+  await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={recordInput,prepareRecord,confirmRecord,reportFormMessage}"})
   await page.waitForFunction(()=>window.bindings)
+  const checked=await page.evaluate(async({binding,replacements})=>{
+    const {recordInput,prepareRecord,confirmRecord}=window.bindings,results=[]
+    for (const [draft,baseline,prior,saved] of replacements) {
+      let reads=0,detail=prior
+      const owner={current:()=>true,read:async()=>{reads++;return {rows:[detail]}}}
+      const request=await prepareRecord(binding,draft,baseline,owner)
+      detail=saved
+      results.push([reads,!!request,!!request && await confirmRecord(binding,request,null,owner)])
+    }
+    return {results,projected:recordInput(binding,replacements[0][0])}
+  },{binding,replacements})
+  assert.deepEqual(checked,{results:portable,projected:expected})
   assert.deepEqual(await page.evaluate(({binding,draft})=>window.bindings.recordInput(binding,draft),
     {binding:plans[0].bindings.add,draft}),input)
   const {verdicts,queries,blocked}=await page.evaluate(async({cases,rules})=>{
@@ -429,7 +482,10 @@ fn input_policies() -> Any { {} }
   const page=await browser.newPage({serviceWorkers:"block"})
   page.setDefaultTimeout(1600)
   const initial={id:"private-row",options:{delay:37,alert:false,untouched:true}}
-  let row,writes,fault,held
+  let row,writes,fault,held,received
+  // The stale-read case needs the first GET in flight before PATCH starts.
+  const started=new Promise(resolve=>{received=resolve})
+  await page.exposeFunction("readStarted",()=>started)
   await page.route("**/*",async route=>{
     const r=route.request()
     if (r.url()===origin+"/release") {
@@ -443,7 +499,7 @@ fn input_policies() -> Any { {} }
         if (fault==="sibling") row.options.untouched=false
         return route.fulfill({json:{ok:true}})
       }
-      if (fault==="early" && writes===0) {held=route;return}
+      if (fault==="early" && writes===0) {held=route;received();return}
       return route.fulfill({json:{result:row}})
     }
     return route.fulfill({contentType:"text/html",body:`<form data-ui-path="${path}" data-ready>
@@ -458,6 +514,7 @@ fn input_policies() -> Any { {} }
         const url="/prefs/private-row"
         try {
           const early=fail==="early" && fetch(url)
+          if (early) await window.readStarted()
           await fetch(url,{method:"PATCH",body:JSON.stringify({options})})
           if (early) await fetch("/release")
           const {result}=await (await (early||fetch(url))).json()

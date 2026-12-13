@@ -59,7 +59,9 @@ before requiring an application to supply a new adapter.
    repository once its contracts have independent tests. Migrate one read,
    one guarded submit and one fresh readback with rollback. Leave existing
    callers working until parity is demonstrated. [Record confirmation](interactions.md#confirming-saved-records)
-   now checks declared create and edit associations. Track list-only owners,
+   now checks declared create and edit associations, including
+   [replacement of child records](interactions.md#replacing-child-records).
+   Track conditional writes and owner revision checks, list-only owners,
    write-only values, owner-specific transformations, eventual consistency
    and restart durability separately. Preserve the draft on ambiguous saves.
 3. **Cover more journeys.** Derive from owner operations and the same component

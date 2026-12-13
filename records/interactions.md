@@ -210,9 +210,11 @@ the names of the write and read parameters can differ. The parent's key
 travels separately. `record_input` implements optional field normalization
 before sending. `trim` removes surrounding whitespace. `labels` trims a
 text list and drops empty and repeated entries in first-seen order.
+`lowercaseLabels` lowercases each nonblank label and drops repeats,
+retaining whitespace in the surviving strings.
 `record_matches` compares the one observed record with the submitted
 projection. An absent field differs from a field set to null. Unsubmitted
-siblings can change. Lists and nested field values must match exactly.
+siblings can change. Lists and nested field values must match exactly by default.
 
 The [web target](../targets/web/entaxis-ui-surface-web.spec) checks the
 association against the host's route registry. It requires a unique POST
@@ -223,17 +225,21 @@ connected client. Pass the original view name and parameter map to the host.
 No credentials, URL construction or application storage belong to the UI rule.
 
 ```js
-const submitted = recordInput(binding, draft)
-const answer = await send(command, submitted)
-const confirmed = await confirmRecord(binding, submitted, answer, {read, current})
+async function save(binding, command, draft, baseline) {
+  const owner = {read, current}
+  const submitted = await prepareRecord(binding, draft, baseline, owner)
+  if (!submitted || !current()) return "blocked"
+  const answer = await send(command, submitted)
+  return await confirmRecord(binding, submitted, answer, owner) ? "saved" : "unconfirmed"
+}
 ```
 
 The host selects a binding by command before submission. It authorizes
 each operation, rejects refused replies before unwrapping them and pins
 the session to the submitting principal. `current()` must return true
 before and after the read. `read({view, params, refresh: true})` must fetch
-fresh rows from the owner. Never satisfy that read from a list cache or
-the write reply. The web target accepts nonempty, safe path keys and
+fresh rows from the owner. Bypass caches and older in-flight requests.
+Never reuse the write reply. The web target accepts nonempty, safe path keys and
 safe integer IDs. It refuses fractional or ambiguous keys, failed reads,
 missing or duplicate rows, and contradictory totals.
 
@@ -245,6 +251,44 @@ A matching read does not prove durability across restart or causality.
 The [browser tests](../runner/interaction-test.mjs) compare the portable
 and web results on the same nested record examples and check session
 changes, unavailable evidence and a narrow viewport.
+
+### Replacing child records
+
+Some owners recreate children with new keys on each save. Declare the
+editable members once on the parent. The following example accepts a
+different order for parts and preserves the exact content of each part.
+
+```spec
+let edition = merge(books, {
+    writable: ["title", "tags", "parts"],
+    collections: {parts: {generated: "id", ordered: false, replace: true}},
+});
+```
+
+- `writable` selects the fields the owner accepts. Parent and edit keys
+  travel separately. The projection omits computed fields such as timestamps.
+- `generated` removes only the named child key from the write. Each observed
+  child must carry a valid, distinct key. `ordered: false` accepts
+  permutations while checking duplicate counts, nested values and nulls.
+- `replace: true` means that omitting the collection could erase it. Bind
+  the form to the actual detail snapshot. Pass that snapshot as `baseline`,
+  or pass the original row for a direct action. For scoped replacements,
+  the baseline must carry the parent separately from the record key.
+  An explicit `[]` can clear
+  all children. An absent collection blocks the edit.
+
+The portable `record_precondition` derives the values to check against a
+fresh detail read. `prepareRecord` applies that check before the write,
+including the original values of submitted siblings. A missing baseline
+field, a disagreement or a failed read blocks submission. Creation skips
+this read. Every successful write still requires separate confirmation.
+An editor that transforms rows should use `recordCollectionMatches` to
+check a round trip before accepting the source rows. Refuse an edit that
+would silently discard information.
+
+The service must enforce its own revision or conditional write to cover a
+concurrent update between this check and the write. The browser check
+alone cannot close that interval.
 
 ## Partial updates
 

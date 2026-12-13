@@ -108,7 +108,15 @@ struct FormRequirements {
 }
 
 /// Apply only transformations the owner declares for submitted fields.
-enum RecordNormalization { trim, labels }
+enum RecordNormalization { trim, labels, lowercaseLabels }
+
+/// A collection can have generated member keys or an owner-defined order. On replacement an edit
+/// must start from a complete, current copy, including when clearing the last member.
+struct RecordCollection {
+    ordered: Bool,
+    generated: String?,
+    replace: Bool?,
+}
 
 /// A named collection and the record view used by its editor. Empty operation names mean
 /// unavailable. The map key in a record can differ from an operation's identity parameter.
@@ -122,6 +130,8 @@ struct RecordStore {
     edit: String,
     remove: String,
     normalize: Map<String, RecordNormalization>?,
+    writable: List<String>?,
+    collections: Map<String, RecordCollection>?,
 }
 
 /// Creation takes its identity from the answer. An edit must preserve the identity submitted by the
@@ -134,12 +144,49 @@ struct RecordCheck {
     parent: String,
     created: Bool,
     normalize: Map<String, RecordNormalization>?,
+    writable: List<String>?,
+    collections: Map<String, RecordCollection>?,
 }
 
 /// Invalid or ambiguous associations never yield a partial plan.
 struct RecordChecks {
     valid: Bool,
     bindings: Map<String, RecordCheck>,
+}
+
+/// Project the original values to check before a destructive replacement. A create has no existing
+/// record. On edits an explicit empty list clears it, but an absent list is unsafe.
+struct RecordPrecondition {
+    valid: Bool,
+    needsRead: Bool,
+    input: Map<String, Any>,
+}
+
+/// A write projection lists only data fields. Identity and parent parameters travel separately.
+fn record_fields_valid(store: RecordStore) -> Bool {
+    let fields = default(store.writable, []);
+    let normalize = default(store.normalize, {});
+    let collections = default(store.collections, {});
+    let policies = keys(normalize) + keys(collections);
+    (default(store.writable, null) == null
+        || len(fields) > 0 && len(set(fields)) == len(fields)
+            && all(policies, |k| contains(fields, k)))
+        && all(
+            fields + policies,
+            |k| surface_symbol(k) && !contains([store.key, store.parameter, store.parent], k),
+        )
+        && all(
+            entries(collections),
+            |entry| {
+                let policy = entry.value;
+                let generated = default(policy.generated, "");
+                (default(policy.generated, null) == null || surface_symbol(generated))
+                    && (!default(policy.replace, false) || store.edit == ""
+                        || store.parent != store.key)
+                    && (!has(normalize, entry.key)
+                        || generated == "" && normalize[entry.key] != "trim")
+            },
+        )
 }
 
 /// Use only explicit record associations. A list without a detail view cannot prove a save. The
@@ -151,10 +198,7 @@ fn record_checks(stores: List<RecordStore>) -> RecordChecks {
         bound,
         |s| s.rows != "" && s.rows != s.detail && surface_symbol(s.key)
             && surface_symbol(s.parameter)
-            && all(
-                keys(default(s.normalize, {})),
-                |k| surface_symbol(k) && !contains([s.key, s.parameter, s.parent], k),
-            )
+            && record_fields_valid(s)
             && (s.parent == "" || s.parent != s.parameter && surface_symbol(s.parent)),
     );
     let ops = flatten(
@@ -163,7 +207,7 @@ fn record_checks(stores: List<RecordStore>) -> RecordChecks {
             |s| map(
                 filter([s.create, s.edit], |n| n != ""),
                 |n| {
-                    let rule: RecordCheck = {
+                    let base: RecordCheck = {
                         view: s.detail,
                         key: s.key,
                         parameter: s.parameter,
@@ -172,7 +216,17 @@ fn record_checks(stores: List<RecordStore>) -> RecordChecks {
                         created: n == s.create,
                         normalize: default(s.normalize, {}),
                     };
-                    [n, rule]
+                    let rule = if len(default(s.writable, [])) == 0 {
+                        base
+                    } else {
+                        merge(base, {writable: s.writable})
+                    };
+                    let binding = if len(keys(default(s.collections, {}))) == 0 {
+                        rule
+                    } else {
+                        merge(rule, {collections: s.collections})
+                    };
+                    [n, binding]
                 },
             ),
         ),
@@ -261,21 +315,59 @@ examples record_checks {
     ) => {valid: false, bindings: {}};
 }
 
+/// Child identities assigned by the owner are neither writes nor user-editable values.
+fn record_content(items: List<Any>, key: String) -> List<Any> {
+    if key == "" {
+        items
+    } else {
+        map(items, |item| if type_of(item) == "map" { remove(item, key) } else { item })
+    }
+}
+
 /// Prepare the one input shared by the write and its subsequent check. Do not synthesize missing
 /// fields of a partial edit. The service remains responsible for input validation.
 fn record_input(rule: RecordCheck, input: Any) -> Any {
-    fold(
+    let fields = default(rule.writable, []);
+    let keep = fields + [rule.parent] + (if rule.created { [] } else { [rule.parameter] });
+    let projected = if len(fields) == 0 {
+        input
+    } else {
+        from_entries(
+            map(
+                filter(entries(input), |e| e.key != "" && contains(keep, e.key)),
+                |e| [e.key, e.value],
+            ),
+        )
+    };
+    let normalized = fold(
         entries(default(rule.normalize, {})),
-        input,
+        projected,
         |request, field| {
             let value = default(request[field.key], null);
             if field.value == "trim" && type_of(value) == "string" {
                 put(request, field.key, trim(value))
-            } else if field.value == "labels" && type_of(value) == "list"
+            } else if contains(["labels", "lowercaseLabels"], field.value)
+                && type_of(value) == "list"
                 && all(value, |v| type_of(v) == "string") {
-                let parts = filter(map(value, |v| trim(v)), |v| v != "");
+                let parts = map(
+                    filter(value, |v| trim(v) != ""),
+                    |v| if field.value == "labels" { trim(v) } else { lower(v) },
+                );
                 let indices = filter(range(len(parts)), |i| index_of(parts, parts[i]) == i);
                 put(request, field.key, map(indices, |i| parts[i]))
+            } else {
+                request
+            }
+        },
+    );
+    fold(
+        entries(default(rule.collections, {})),
+        normalized,
+        |request, entry| {
+            let value = default(request[entry.key], null);
+            let key = default(entry.value.generated, "");
+            if key != "" && type_of(value) == "list" {
+                put(request, entry.key, record_content(value, key))
             } else {
                 request
             }
@@ -316,6 +408,132 @@ fn record_identity(value: Any) -> Bool {
         || type_of(value) == "number" && value == floor(value)
 }
 
+/// Every returned child has a distinct owner key. No other member is ignored.
+fn record_members(items: Any, key: String, observed: Bool) -> Bool {
+    type_of(items) == "list"
+        && (key == ""
+            || all(
+                items,
+                |row| type_of(row) == "map" && len(keys(remove(row, key))) > 0
+                    && (!observed || has(row, key) && record_identity(row[key])),
+            )
+                && (!observed || len(set(pluck(items, key))) == len(items)))
+}
+
+/// Unordered comparison preserves multiplicity, explicit nulls and every nested value.
+fn record_collection_matches(policy: RecordCollection, expected: Any, observed: Any) -> Bool {
+    let key = default(policy.generated, "");
+    if !record_members(expected, key, false) || !record_members(observed, key, true)
+        || len(expected) != len(observed) {
+        false
+    } else {
+        let before = record_content(expected, key);
+        let after = record_content(observed, key);
+        before == after
+            || !policy.ordered && all(
+                set(before),
+                |item| len(filter(before, |v| v == item)) == len(filter(after, |v| v == item)),
+            )
+    }
+}
+
+examples record_collection_matches {
+    case(
+        {ordered: false, generated: "id"},
+        [{qty: 1}, {qty: 2}],
+        [{id: 0, qty: 2}, {id: 1, qty: 1}],
+    ) => true;
+    case(
+        {ordered: true, generated: "id"},
+        [{qty: 1}, {qty: 2}],
+        [{id: 0, qty: 2}, {id: 1, qty: 1}],
+    ) => false;
+    case(
+        {ordered: false, generated: "id"},
+        [{qty: 1}, {qty: 1}],
+        [{id: 0, qty: 1}, {id: 0, qty: 1}],
+    ) => false;
+    case({ordered: false, generated: "id"}, [{qty: 1}], [{qty: 1}]) => false;
+    case({ordered: false}, [1, 2, 1], [1, 2, 2]) => false;
+    case({ordered: false}, [{field: null}, {n: 2}], [{n: 2}, {}]) => false;
+    case({ordered: false}, [], []) => true;
+}
+
+/// Validate the projected request and retrieve any replacement baseline the owner must confirm.
+fn record_precondition(rule: RecordCheck, request: Any, baseline: Any) -> RecordPrecondition {
+    let policies = entries(default(rule.collections, {}));
+    let replacing = filter(policies, |e| !rule.created && default(e.value.replace, false));
+    let check = len(replacing) > 0;
+    let valid = type_of(request) == "map" && all(
+        policies,
+        |e| !has(request, e.key) || record_members(
+            request[e.key],
+            default(e.value.generated, ""),
+            false,
+        ),
+    )
+        && (!check
+            || type_of(baseline) == "map" && has(baseline, rule.key)
+                && has(request, rule.parameter)
+                && request[rule.parameter] == baseline[rule.key]
+                && record_identity(baseline[rule.key])
+                && all(
+                    keys(request),
+                    |k| k == rule.parameter || k == rule.parent || has(baseline, k),
+                )
+                && (rule.parent == ""
+                    || has(request, rule.parent) && record_identity(request[rule.parent])
+                        && rule.parent != rule.key
+                        && has(baseline, rule.parent)
+                        && request[rule.parent] == baseline[rule.parent])
+                && all(
+                    replacing,
+                    |e| has(request, e.key) && has(baseline, e.key)
+                        && record_members(baseline[e.key], default(e.value.generated, ""), true),
+                ));
+    let input = if valid && check {
+        let params = filter([rule.parameter, rule.parent], |k| k != "");
+        let compared = filter(keys(request), |k| !contains(params, k));
+        from_entries(map(params, |k| [k, request[k]]) + map(compared, |k| [k, baseline[k]]))
+    } else {
+        {}
+    };
+    {valid: valid, needsRead: valid && check, input: input}
+}
+
+examples record_precondition {
+    case(
+        {
+            view: "book",
+            key: "id",
+            parameter: "book",
+            lookup: "id",
+            parent: "shelf",
+            created: false,
+            collections: {parts: {ordered: false, generated: "key", replace: true}},
+        },
+        {book: "b", shelf: "a", parts: [], title: "Revised"},
+        {id: "b", shelf: "a", title: "First", parts: [{key: 1, page: 8}], metadata: 12},
+    ) => {
+             valid: true,
+             needsRead: true,
+             input: {shelf: "a", book: "b", title: "First", parts: [{key: 1, page: 8}]},
+         };
+    case(
+        {
+            view: "book",
+            key: "id",
+            parameter: "book",
+            lookup: "id",
+            parent: "",
+            created: false,
+            collections: {parts: {ordered: false, replace: true}},
+        },
+        {book: "b"},
+        {id: "b", parts: []},
+    ) => {valid: false, needsRead: false, input: {}};
+}
+
 /// Check one fresh, scoped owner observation. Unsubmitted members of a partially edited record may
 /// have changed concurrently. Missing fields are distinct from explicit nulls.
 fn record_matches(rule: RecordCheck, input: Any, answer: Any, rows: List<Any>) -> Bool {
@@ -326,6 +544,7 @@ fn record_matches(rule: RecordCheck, input: Any, answer: Any, rows: List<Any>) -
     };
     let skip = if rule.created { [rule.parent] } else { [rule.parent, rule.parameter] };
     let row = if len(rows) == 1 { rows[0] } else { null };
+    let collections = default(rule.collections, {});
     type_of(input) == "map" && type_of(row) == "map" && record_identity(id)
         && (rule.parent == "" || has(input, rule.parent) && record_identity(input[rule.parent]))
         && has(row, rule.key)
@@ -338,7 +557,12 @@ fn record_matches(rule: RecordCheck, input: Any, answer: Any, rows: List<Any>) -
         && all(
             entries(input),
             |e| e.key != "" && contains(skip, e.key)
-                || surface_symbol(e.key) && has(row, e.key) && row[e.key] == e.value,
+                || surface_symbol(e.key) && has(row, e.key)
+                    && (if has(collections, e.key) {
+                        record_collection_matches(collections[e.key], e.value, row[e.key])
+                    } else {
+                        row[e.key] == e.value
+                    }),
         )
 }
 
