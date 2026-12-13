@@ -1,0 +1,104 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const failingSuite = `/// An intentional failure for the developer tool.
+package counter;
+layer world;
+
+/// One press of a button.
+domain counting;
+
+/// Count clicks.
+#[domain(counting)]
+system Counter {
+    state {
+        clicks: Int = 0;
+    }
+    measure actions = state.clicks;
+    operation press() {
+        update { clicks: state.clicks + 1 }
+    }
+    /// Two clicks would be required.
+    scenario needs-two {
+        step press();
+        expect { state.clicks == 2; }
+    }
+    /// One click suffices.
+    scenario one {
+        step press();
+        expect { state.clicks == 1; }
+    }
+}`
+
+func TestScenarioRunner(t *testing.T) {
+	ui := driver(t)
+	form := "examples/form"
+	base := t.TempDir()
+	out := filepath.Join(base, "private form")
+	systems(t, "fmt", "--check", "runner")
+	systems(t, "-w", "runner", "-w", "targets/web/entaxis-ui-code-web.spec", "-w", filepath.Join(testRelease(t), "systems/specs"), "--closure", "entaxis-ui-runner", "test", "--under", "runner")
+	ui(true, "test", form, "--ui", "--no-open", "--out", out)
+	index := read(t, filepath.Join(out, "index.html"))
+	project := read(t, filepath.Join(out, "project.js"))
+	for _, expect := range []string{"entaxis-ui-form/ProfileForm", "save", "refuse", "retry"} {
+		if !strings.Contains(index, expect) {
+			t.Fatalf("missing %s", expect)
+		}
+	}
+	if strings.Contains(index, "package entaxis-ui-form") || strings.Contains(index, "src=\"project.js\"") ||
+		strings.Contains(project, "entaxis-ui-form-site") || !strings.Contains(project, "package entaxis-ui-form;") {
+		t.Fatal("project material leaked or missing")
+	}
+	if info, e := os.Stat(out); e != nil || info.Mode().Perm()&0077 != 0 {
+		t.Fatal("unprotected runner output")
+	}
+	ui(false, "test", form, "--ui", "--no-open", "--scenario", "absent", "--out", out)
+	ui(false, "test", form, "--ui", "--param", "x=1", "--out", out)
+	ui(false, "build", form, "--out", out)
+	ui(false, "build", form, "--ui")
+	app := filepath.Join(base, "ordinary")
+	ui(true, "build", form, "--out", app)
+	ui(false, "test", form, "--ui", "--no-open", "--out", app)
+	if _, err := os.Stat(filepath.Join(app, "project.js")); !os.IsNotExist(err) {
+		t.Fatal("runner in application")
+	}
+	ui(true, "test", form, "--ui", "--no-open", "--out", out)
+	starter := filepath.Join(base, "starter")
+	ui(true, "init", starter)
+	entry := strings.TrimSpace(ui(true, "test", starter, "--ui", "--no-open"))
+	if !strings.Contains(read(t, entry), "entaxis-ui-starter/Site") {
+		t.Fatal("no starter runner")
+	}
+	plain := filepath.Join(base, "single")
+	if err := os.Mkdir(plain, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(plain, "counter.spec"), []byte(failingSuite), 0600); err != nil {
+		t.Fatal(err)
+	}
+	failed := strings.TrimSpace(ui(true, "test", plain, "--ui", "--no-open", "--scenario", "needs-two"))
+	if !strings.Contains(read(t, failed), "counter/Counter") {
+		t.Fatal("no standalone runner")
+	}
+	if os.Getenv("UI_BROWSER") == "1" {
+		proof := os.Getenv("UI_ARTIFACTS")
+		if proof == "" {
+			proof = base
+		}
+		fixtureTool(t, "node", "runner/review.mjs", out, filepath.Join(proof, "runner-proof"),
+			filepath.Dir(failed), filepath.Dir(entry), os.Getenv("UI_CLI"), testRelease(t), starter)
+	}
+	if err := os.WriteFile(filepath.Join(out, "project.js"), []byte("edited"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ui(false, "test", form, "--ui", "--no-open", "--out", out)
+	if read(t, filepath.Join(out, "project.js")) != "edited" {
+		t.Fatal("overwrote changed sources")
+	}
+}

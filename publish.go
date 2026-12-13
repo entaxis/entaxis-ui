@@ -58,12 +58,22 @@ func fileContent(name string, raw json.RawMessage) (string, error) {
 }
 
 func publish(out, project string, files map[string]json.RawMessage) error {
+	if err := publishDirectory(out, project, files, ".entaxis-ui", 0755); err != nil {
+		return err
+	}
+	fmt.Println(filepath.Join(out, "index.html"))
+	return nil
+}
+
+// The test UI contains private model sources. It has a separate receipt so a
+// developer tool can never replace a previously published application.
+func publishDirectory(out, project string, files map[string]json.RawMessage, suffix string, mode fs.FileMode) error {
 	if _, ok := files["index.html"]; !ok {
 		return errors.New("publication has no index.html")
 	}
 	out = filepath.Clean(out)
 	parent := filepath.Dir(out)
-	receipt := filepath.Join(parent, "."+filepath.Base(out)+".entaxis-ui")
+	receipt := filepath.Join(parent, "."+filepath.Base(out)+suffix)
 	if err := os.MkdirAll(parent, 0755); err != nil {
 		return err
 	}
@@ -96,7 +106,7 @@ func publish(out, project string, files map[string]json.RawMessage) error {
 		}
 	}()
 	stage := filepath.Join(scratch, "site")
-	if err = os.Mkdir(stage, 0755); err != nil {
+	if err = os.Mkdir(stage, mode); err != nil {
 		return err
 	}
 	add := func(name string, b []byte) error {
@@ -194,9 +204,6 @@ func publish(out, project string, files map[string]json.RawMessage) error {
 			scratch = ""
 			return fmt.Errorf("%w, previous output saved at %s", err, backup)
 		}
-	}
-	if err == nil {
-		fmt.Println(filepath.Join(out, "index.html"))
 	}
 	return err
 }

@@ -1,0 +1,100 @@
+// The existing Entaxis server owns file observation. Rebuild on the world's
+// versioned event, and keep the last rendered page through an invalid edit.
+(() => {
+  "use strict";
+  const get = id=>document.getElementById(id);
+  const publisher = globalThis.entaxisProject.live;
+  const selector = get("live-page"), canvas = get("canvas"), app = get("application");
+  const status = get("build-status"), issue = get("build-error");
+  let version, generation = 0, pages, task, deadline;
+
+  function resize() {
+    const width = Number(get("size").value) || canvas.clientWidth;
+    const scale = Math.min(1,canvas.clientWidth/width);
+    app.style.width = width + "px";
+    app.style.transform = "scale(" + scale + ")";
+    app.style.height = canvas.clientHeight/scale + "px";
+  }
+  new ResizeObserver(resize).observe(canvas);
+  get("size").onchange = resize;
+  function show() {
+    if (!pages) return;
+    resize();
+    renderProjection(app,pages,selector.value,get("page-latency"),true).catch(error=>{
+      issue.textContent=error.message;
+      issue.hidden=false;
+    });
+  }
+  selector.onchange = show;
+  window.addEventListener("message",event=>{
+    const name = event.data?.page;
+    if (event.source !== app.querySelector("iframe")?.contentWindow || !pages ||
+      typeof name !== "string" || !name.endsWith(".html") || !Object.hasOwn(pages,name)) return;
+    selector.value = name;
+    show();
+  });
+
+  function publish({load, instance, evaluate}) {
+    self.onmessage = async ({data}) => {
+      try {
+        await load(data.module);
+        const api = instance();
+        const run = data.live.scenario ? evaluate({op:"simulate",system:data.live.system,
+          scenario:data.live.scenario,files:data.files},api) : evaluate({op:"check",files:data.files},api);
+        if (!run.ok) throw Error(run.error || run.failures?.[0] || "The publication failed.");
+        self.postMessage({pages:run.state?.files || {},names:evaluate({op:"scenarios",system:data.owner},api).scenarios});
+      } catch (error) { self.postMessage({error:error.message}); }
+    };
+  }
+  async function rebuild(event) {
+    const next = JSON.parse(event.data).version;
+    if (version === next) return;
+    version = next;
+    const id = ++generation, start = performance.now();
+    task?.terminate();
+    clearTimeout(deadline);
+    status.textContent = "Building…";
+    window.dispatchEvent(new Event("model-changing"));
+    function fail(message) {
+      if (id !== generation) return;
+      clearTimeout(deadline);
+      task?.terminate();
+      version = null;
+      status.textContent = pages ? "Build failed · Showing the last working page" : "Build failed";
+      issue.textContent = message;
+      issue.hidden = false;
+    }
+    try {
+      const response = await fetch("/api/files",{cache:"no-store"});
+      if (!response.ok) throw Error("Cannot read the Entaxis world.");
+      const files = await response.json();
+      if (id !== generation) return;
+      task = entaxisWorker(publish);
+      deadline = setTimeout(()=>fail("Publication timed out."),30000);
+      task.onerror = e=>fail(e.message);
+      task.onmessage = ({data})=>{
+        if (id !== generation) return;
+        if (data.error) return fail(data.error);
+        clearTimeout(deadline);
+        task.terminate();
+        issue.hidden = true;
+        const names = Object.keys(data.pages).filter(name=>name.endsWith(".html"));
+        const selected = selector.value || "index.html";
+        selector.replaceChildren(...names.map(name=>new Option(name,name)));
+        if (names.includes(selected)) selector.value = selected;
+        pages = names.length ? data.pages : null;
+        canvas.hidden = !pages;
+        selector.disabled = get("size").disabled = !pages;
+        if (pages) show();
+        status.textContent = (pages ? "Live" : "Model ready") + " · Build " +
+          (performance.now()-start).toFixed(1) + " ms";
+        globalThis.entaxisProject.files = files;
+        window.dispatchEvent(new CustomEvent("model-ready",{detail:data.names}));
+      };
+      task.postMessage({files,live:publisher,module:globalThis.entaxisProject.module,owner:get("system").textContent});
+    } catch (error) { fail(error.message); }
+  }
+  const stream = new EventSource("/api/events");
+  for (const kind of ["hello","world"]) stream.addEventListener(kind,rebuild);
+  stream.onerror = () => { version = null; status.textContent = "Disconnected · Reconnecting…"; };
+})();

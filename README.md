@@ -96,6 +96,49 @@ entaxis-ui derive examples/form
 entaxis-ui random-walk examples/form --walks 100
 ```
 
+### Develop with a live preview
+
+```sh
+cd examples/form
+entaxis-ui dev --ui
+```
+
+Open an app at mobile, tablet or desktop width. Save a change to an existing
+`.spec` file. A successful build refreshes the page and resets stale test results.
+If a build fails, the last working page stays visible alongside the error.
+Restart after changing the project configuration or external assets.
+**Explore states** checks progressively deeper bounds, then runs the requested
+random walks. **KPI timeline and suggestions** opens the main Entaxis tools.
+
+The local process is `entaxis-systems serve`. It chooses a free loopback port.
+Use `--port N` to fix the port, `--no-open` to print the link, and Ctrl+C to stop.
+Use trusted projects on a private workstation. The local API serves source files.
+
+### Run scenarios offline
+
+The private Linux bundle includes `bin/entaxis` as a second name for the UI tool.
+Add its `bin` directory to PATH or run the same command with `entaxis-ui`.
+
+```sh
+entaxis-ui test examples/form --ui
+```
+
+Choose **Run all**, select **retry**, then step through its two submissions.
+The first decision leaves the original handle in place. The second updates it.
+The final measures show two completed edits. **Run** starts the selected scenario
+from its own initial state. Previous and Next inspect its recorded trace.
+
+The offline [runner](runner/entaxis-ui-runner.spec) opens from the local cache.
+`--no-open` prints its path. Use `--system package/System` and `--scenario name`
+to select a different system or starting scenario. The page loads the interpreter and
+the system's sources on the first run. Keep this folder private. Run the command
+again after editing the project. Application builds omit the runner.
+
+Runner load and trace render times describe the tool itself. Expand **Page preview**
+when a scenario produces HTML to measure the static page separately. Simulation
+time measures a local interpreter call. The [runner notes](records/scenarios.md)
+explain measurement limits and the browser experiment.
+
 The [grid experiment](spec/entaxis-ui-fitting.spec) compares a full search of the tutorial's
 breakpoint choices with a bounded hill climb. Both commands report candidates. Neither edits
 the project's layout.

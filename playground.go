@@ -12,6 +12,8 @@ import (
 
 var catalogFiles = []string{"std/html.spec", "pillars/information.spec", "pillars/logic.spec"}
 
+const interpreterDigest = "5607638626307ccf620a35c3b69196752e76068e3042911221e9f240a8c1bbc1"
+
 // The editor opts in to a local compiler. Ordinary sites ship none of this.
 // A classic script carries the gzip bytes and .spec files so file:// works too.
 func playgroundFiles(root, project string, out map[string]json.RawMessage) error {
@@ -19,7 +21,7 @@ func playgroundFiles(root, project string, out map[string]json.RawMessage) error
 	if err != nil {
 		return err
 	}
-	if fmt.Sprintf("%x", sha256.Sum256(wasm)) != "5607638626307ccf620a35c3b69196752e76068e3042911221e9f240a8c1bbc1" {
+	if fmt.Sprintf("%x", sha256.Sum256(wasm)) != interpreterDigest {
 		return fmt.Errorf("unexpected Entaxis playground runtime")
 	}
 	sources := map[string]string{}

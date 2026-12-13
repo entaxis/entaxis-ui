@@ -110,6 +110,11 @@ system ProfileForm {
     invariant state.pending == "" || len(form_issues(state.pending)) == 0;
     invariant state.pending == "" || state.revision > 0;
 
+    /// A complete edit has two revisions, one request and one decision.
+    measure resolved_edits = idiv(state.revision, 2);
+
+    measure pending_edits = if state.pending == "" { 0 } else { 1 };
+
     port editing: offers profile-edit;
 
     /// Reload the canonical snapshot on a conflict.

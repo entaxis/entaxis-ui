@@ -29,6 +29,11 @@ const help = `entaxis-ui COMMAND [PROJECT] [OPTIONS]
   tree                     Print the checked page tree for --page
   info                     List the entry point and packages it requires
   test                     Test the publication scenario only
+  dev --ui                 Open the app and scenario tools with live .spec reload
+                           Use --port N for a fixed loopback port
+  test . --ui              Open the offline scenario runner for the project's flow
+                           Add --no-open to print the path without opening a browser
+                           --out DIR writes a private copy including the model
   simulate                 Run the project's scenario and print its trace
   derive                   Derive scenarios from the declared model
   random-walk              Explore transitions and run --walks random walks
@@ -106,7 +111,10 @@ func run(args []string) error {
 		return writeNew(filepath.Join(dir, "index.spec"), data)
 	}
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)
-	out := flags.String("out", "build/site", "destination directory")
+	ui := flags.Bool("ui", false, "open the local developer tools")
+	port := flags.Int("port", 0, "dev server port (default chosen by Entaxis)")
+	noOpen := flags.Bool("no-open", false, "generate the runner without opening a browser")
+	out := flags.String("out", "", "destination directory")
 	page := flags.String("page", "index.html", "page path")
 	system := flags.String("system", "", "package/System")
 	scenario := flags.String("scenario", "", "scenario name")
@@ -121,6 +129,22 @@ func run(args []string) error {
 	if flags.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
 	}
+	if action == "dev" {
+		if *port < 0 || *port > 65535 || *out != "" {
+			return errors.New("usage: dev [PROJECT] --ui [--port 0..65535] [--no-open]")
+		}
+		*noOpen = *noOpen || !*ui
+		*ui = true
+	} else if *ui && action != "test" || *noOpen && !*ui || *port != 0 {
+		return errors.New("use dev --ui or test . --ui [--no-open]")
+	}
+	if *ui && len(params) != 0 {
+		return errors.New("the runner uses the parameters in each scenario's given block")
+	}
+	if !*ui && *out == "" {
+		*out = "build/site"
+	}
+	standalone := false
 	p := project{System: "entaxis-ui-starter/Site", Scenario: "publish"}
 	source := filepath.Join(dir, "index.spec")
 	fit := action == "optimize" || action == "hill-climb"
@@ -136,22 +160,31 @@ func run(args []string) error {
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
+		if *ui && *system != "" && *system != "entaxis-ui-starter/Site" {
+			source = dir
+		}
 		if _, err = os.Stat(source); err != nil {
-			return err
+			if !*ui || *system != "" || !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			standalone, source = true, dir
 		}
 	}
-	if (action == "simulate" || action == "derive" || action == "random-walk") && p.Flow != "" {
+	var live *liveProject
+	if action == "dev" {
+		live = &liveProject{System: p.System, Scenario: p.Scenario, Port: *port}
+	}
+	if (*ui || action == "simulate" || action == "derive" || action == "random-walk") && p.Flow != "" {
 		p.System, p.Scenario = p.Flow, p.Journey
 	}
 	if *system != "" {
+		if *ui && *system != p.System {
+			p.Scenario = ""
+		}
 		p.System = *system
 	}
 	if *scenario != "" {
 		p.Scenario = *scenario
-	}
-	pkg, _, ok := strings.Cut(p.System, "/")
-	if !ok || pkg == "" {
-		return fmt.Errorf("expected package/System, got %q", p.System)
 	}
 	root, err := release()
 	if err != nil {
@@ -162,6 +195,20 @@ func run(args []string) error {
 		return err
 	}
 	defer os.RemoveAll(work)
+	if standalone {
+		p.System, err = runnerDefault(root, work, dir)
+		if err != nil {
+			return err
+		}
+		p.Scenario = *scenario
+	}
+	if live != nil && (standalone || (live.System == "entaxis-ui-starter/Site" && p.System != live.System)) {
+		live.System, live.Scenario = p.System, ""
+	}
+	pkg, _, ok := strings.Cut(p.System, "/")
+	if !ok || pkg == "" {
+		return fmt.Errorf("expected package/System, got %q", p.System)
+	}
 	if err = os.CopyFS(work, library); err != nil {
 		return err
 	}
@@ -204,7 +251,10 @@ func run(args []string) error {
 	case "info":
 		fmt.Println(p.System, p.Scenario)
 		return invoke("systems", "query", "package | select it.name", "--lines")
-	case "test":
+	case "test", "dev":
+		if *ui {
+			return runUI(root, work, dir, *out, world, p, *scenario != "", !*noOpen, live)
+		}
 		return invoke("systems", append([]string{"test", "--system", p.System, "--scenario", p.Scenario}, params...)...)
 	case "simulate":
 		return invoke("systems", append([]string{"simulate", p.System, p.Scenario, "--trace"}, params...)...)

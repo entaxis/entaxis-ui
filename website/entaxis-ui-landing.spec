@@ -198,6 +198,11 @@ component Reference(listings: Listings) {
           <Text id="explore" role="subheading">Scenarios</Text>
           <Text id="simulation">Simulate prints a trace of a single run. In the form example, try save, refuse or retry. Traces can include internal state. Keep them private.</Text>
           <Code id="save" filename="Terminal · bundle root" language="Shell">entaxis-ui simulate examples/form --scenario save</Code>
+          <Text id="scenario-tool" role="subheading">Scenario runner</Text>
+          <Code id="test-ui" filename="Terminal · examples/form" language="Shell">entaxis-ui dev --ui</Code>
+          <Text id="runner-dev">Save a change to an existing .spec file and watch the live preview rebuild. Switch widths to check a compact screen. Explore states shows how far each search reaches and adds random walks at the last depth.</Text>
+          <Text id="runner-guide">Select Run all, then choose retry. Inspect each submit and resolve step. The final measures show two resolved edits. A refused operation can be the expected outcome.</Text>
+          <Text id="runner-files">For a private offline copy, run entaxis-ui test . --ui. The files include the model source. Run again to pick up edits.</Text>
           <Text id="paths">Derive generates cases for accepted edits, refusals and guards. Random walks exercise transitions in the form model. Both accept --depth to limit exploration.</Text>
           <Code id="derive" filename="Terminal · bundle root" language="Shell">{listings.derive}</Code>
           <Text id="fit" role="subheading">Layout search</Text>
