@@ -5,7 +5,7 @@ the most recent private review when one exists. A publisher gets a clean build
 measurement on startup. It includes launching the build command, compiling
 and writing assets into an empty directory. It excludes fetching dependencies,
 clearing operating system caches and starting external services.
-[The runner](../runner/entaxis-ui-runner.spec) gives this measure a lower
+[The runner](../studio/web/entaxis-ui-runner.spec) gives this measure a lower
 direction. Warm preview timings are separate.
 
 ## Where the behavior lives
@@ -18,9 +18,9 @@ direction. Warm preview timings are separate.
 | Web target | Locate controls, drive a browser and check requests and visible results |
 | Service | Enforce authorization, identity, validation, uniqueness and persistence |
 
-[Surface](../spec/entaxis-ui-surface.spec) describes an application with an
+[Surface](../0-spec/entaxis-ui-surface.spec) describes an application with an
 ordered component graph. An app can instead use the catalog's `browser-app`
-screens directly. [Journeys](../runner/entaxis-ui-journeys.spec) reads either
+screens directly. [Journeys](../studio/web/entaxis-ui-journeys.spec) reads either
 a published route manifest or a resolved `bapp_model`. No second screen
 declaration is necessary. A static JSX site uses the component declarations
 that Core already knows.
@@ -44,7 +44,7 @@ Missing evidence, unknown actions and ambiguous controls fail the check.
 
 ## Responsive navigation
 
-[The surface model](../spec/entaxis-ui-surface.spec) defines `panel_change`
+[The surface model](../0-spec/entaxis-ui-surface.spec) defines `panel_change`
 and derives `panel_transitions()` from the presentation and event enums.
 [The drawer fixture](../fixtures/navigation.spec) lets Core explore the
 finite policy without a browser. It checks where focus should move.
@@ -143,7 +143,7 @@ component BookFields() {
 ```
 
 In the same application, use the declaration for both commands. The
-[form package](../spec/entaxis-ui-forms.spec) expands the reachable JSX
+[form package](../1-kit/entaxis-ui-forms.spec) expands the reachable JSX
 using Core declarations. Each field inherits its rule and control name.
 
 ```spec
@@ -272,7 +272,7 @@ let coverage = form_requirements(form, inputs);
 let projected = form_with_requirements(form, inputs);
 ```
 
-[The portable surface](../spec/entaxis-ui-surface.spec) reports a known
+[The portable surface](../0-spec/entaxis-ui-surface.spec) reports a known
 contract, editable controls, bindings and unresolved members. Check these
 before publication. A binding can still fail at runtime. Supplying a boolean
 permits false. A required array can be empty. Toggle, multiple choice,
@@ -321,7 +321,7 @@ owner coverage. See the [synthetic browser checks](../runner/interaction-test.mj
 ## Confirming saved records
 
 A command can return an ID before its owner exposes any stored result. For a
-record editor, publish a [RecordStore](../spec/entaxis-ui-surface.spec) for
+record editor, publish a [RecordStore](../0-spec/entaxis-ui-surface.spec) for
 each collection with a declared detail view. Reuse an existing association
 when available. Unavailable names are empty strings. A list without a detail
 view supplies no confirmation. Deletes use a different [collection check](#collection-journeys).
@@ -342,7 +342,7 @@ let checks = record_confirmations([books], routes.commands, routes.views);
 require checks.valid else invalid-records;
 ```
 
-[Portable checks](../spec/entaxis-ui-surface.spec) use a returned identity
+[Portable checks](../0-spec/entaxis-ui-surface.spec) use a returned identity
 for creation and the submitted identity for an edit. The record's key and
 the names of the write and read parameters can differ. The parent's key
 travels separately. `record_input` implements optional field normalization
@@ -430,7 +430,7 @@ alone cannot close that interval.
 
 ## Partial updates
 
-[edit_inventory](../runner/entaxis-ui-edits.spec) counts the possible subsets
+[edit_inventory](../studio/analysis/entaxis-ui-edits.spec) counts the possible subsets
 of editable fields at each command site. A form with four editable fields
 has 16 subsets including unchanged. This inventory includes conditional
 fields. A subset can be structurally possible and still require an additional
@@ -448,7 +448,7 @@ become browser cases. Several witnesses can share one submission.
 
 For a collection with Create and Edit dialogs, register one set of fields
 on the two commands. Mark the edit policy `partial: true`. The
-[inventory](../runner/entaxis-ui-edits.spec) joins the edit to its direct
+[inventory](../studio/analysis/entaxis-ui-edits.spec) joins the edit to its direct
 row action, list read, hidden route parameter and matching creation form.
 The [target](../targets/web/web-driver.mjs) resolves the published
 `RecordStore`. A row key may differ from the route parameter. No application
@@ -590,7 +590,7 @@ const report = await exploreEdits({
 requireSelected(report)
 ```
 
-[The planner](../runner/entaxis-ui-edits.spec) finds the opening action,
+[The planner](../studio/analysis/entaxis-ui-edits.spec) finds the opening action,
 form fields, visible text column, list query, row identity binding and
 confirmation in the same surface. It rejects ambiguous pairs. This adapter
 supports a single flat text or tags form with at least one visible text
@@ -670,7 +670,7 @@ service, external assets and dependencies. Verify those separately.
 
 An application can supply a Core score with lower-directed `runtime` and
 `total` file counts. Its metaspec owns source roots and generated-file
-exclusions. [Spacing](../runner/entaxis-ui-spacing.spec) compares a Core grid
+exclusions. [Spacing](../studio/analysis/entaxis-ui-spacing.spec) compares a Core grid
 search and an adjacent hill climb using the same measurements. Clipping,
 overflow, visibility, control size and reach constrain the results.
 The comparison leaves application files unchanged.
@@ -723,7 +723,7 @@ the review private. It needs no deployment or second site publisher.
 
 ## Component measurements
 
-The [portable inspector](../runner/entaxis-ui-observations.spec) consumes a
+The [portable inspector](../studio/analysis/entaxis-ui-observations.spec) consumes a
 tree of logical pixel measurements and counts. Each component has a stable
 key, parent and set of measures. The page key is `$`. For local static
 pages an authored ID becomes `#id`. A declared `data-ui-path` takes
@@ -801,7 +801,7 @@ The chart leaves gaps where a comparable measurement is missing.
 
 For captured browser reviews, **Pending change sets** counts structural
 field combinations without browser evidence. Lower is better. **Structural
-change sets** shows the denominator. The [Coverage system](../runner/entaxis-ui-history.spec)
+change sets** shows the denominator. The [Coverage system](../studio/analysis/entaxis-ui-history.spec)
 checks both totals and assigns them once per site, page and matching
 component path. Repeated viewports do not multiply them. A different
 command, path, field list or denominator makes these KPIs incomparable.
@@ -816,7 +816,7 @@ They compare the same declared controls, bounds, read bindings, commands and
 simulation status across both walks. A change to this scope starts a new
 comparison. Reviews without this evidence have no value for either metric.
 
-The [Trend system](../runner/entaxis-ui-history.spec) evaluates the signed
+The [Trend system](../studio/analysis/entaxis-ui-history.spec) evaluates the signed
 difference from the selected baseline. Lower and higher are preferences.
 A neutral movement has no improvement verdict. Missing endpoints, a different
 rule set, a change between captured and projected evidence or a different

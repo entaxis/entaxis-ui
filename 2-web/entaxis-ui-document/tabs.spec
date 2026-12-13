@@ -28,23 +28,6 @@ fn valid_tabs(nodes: List<entaxis-ui::PageNode>) -> Bool {
         )
 }
 
-/// Keep all labels above the selected panel, even when the row wraps.
-fn tab_styles() -> String {
-    "\n.kit-tabs { display:flex; flex-wrap:wrap; width:100%; min-width:0; border:0; margin:0; \
-        padding:0; box-sizing:border-box; align-items:stretch; overflow-wrap:anywhere \
-        }\n.kit-tabs>legend,.kit-tabs>input { position:absolute; width:1px; height:1px; \
-        margin:0; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap \
-        }\n.kit-tabs>label { order:1; display:grid; place-items:center; box-sizing:border-box; \
-        max-width:100%; min-height:44px; min-width:44px; padding:.5rem .75rem; cursor:pointer; \
-        font-weight:600; border-block:3px solid transparent }\n.kit-tabs>input:checked+label { \
-        border-bottom-color:currentColor; color:var(--kit-accent) }\n.kit-tabs>label:hover { \
-        color:var(--kit-accent) }\n.kit-tabs>input:focus-visible+label { outline:2px solid \
-        currentColor; outline-offset:-4px }\n.kit-tabs>.kit-panel { display:none; order:2; \
-        flex:1 0 100%; min-width:0; padding-top:var(--kit-space); border-top:1px solid \
-        var(--kit-accent) }\n.kit-tabs>input:checked+label+.kit-panel { display:flex; \
-        flex-direction:column; gap:var(--kit-space); align-items:flex-start }\n"
-}
-
 /// Exercise a pair and its refusal cases through the document target.
 fn tab_shapes() -> Bool {
     let text = {kind: "Text", id: "copy", text: "Hello"};

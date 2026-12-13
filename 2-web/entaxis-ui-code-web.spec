@@ -219,27 +219,6 @@ examples code_round_trip {
     case("let x = put(t, \"accent\", [255, 0, 0]); // café") => true;
 }
 
-/// Shared syntax colors and panel layout. The source remains selectable with scripting disabled.
-fn code_styles() -> String {
-    ".code-panel {\n  background:#102730; color:#e9f2f4; border-radius:.85rem;\n  overflow:hidd\
-        en; width:100%; min-width:0; max-width:100%;\n  font: .9rem/1.65 \
-        \"SFMono-Regular\",Consolas,\"Liberation Mono\",monospace;\n}\n.code-heading {\n  displ\
-        ay:flex; align-items:center; justify-content:space-between;\n  flex-wrap:wrap; gap:.3rem \
-        1rem; padding:.78rem 1.25rem;\n  border-bottom:1px solid #33515b; \
-        background:#152f39;\n}\n.code-file { color:#d5eaec; font-size:.84rem; \
-        overflow-wrap:anywhere }\n.code-file::before { content:\"\"; display:inline-block; \
-        width:.48rem; height:.48rem; background:#6ce3c3; border-radius:50%; margin-right:.6rem \
-        }\n.code-lang { color:#9cc2c9; font-size:.72rem; text-transform:uppercase; \
-        letter-spacing:.075em }\n.code-panel .code { color:inherit; font:inherit; \
-        padding:1.24rem; margin:0; white-space:pre-wrap; overflow-wrap:anywhere }\n.code-panel \
-        code { font:inherit }\n.code .tag,.code .command { color:#70ebc7 }\n.code .literal { \
-        color:#ffd1a2 }\n.code .binding,.code .call { color:#9edbff }\n.code .keyword { \
-        color:#dbb8ff }\n.code .type,.code .prop { color:#bbccff }\n.code .comment { \
-        color:#9dbfc6; font-style:italic }\n.code .number { color:#ffbbcc }\n@media \
-        (max-width:30rem) {\n  .code-panel .code { padding:1rem; font-size:.82rem }\n  .code-he\
-        ading { padding:.65rem 1rem }\n}\n"
-}
-
 /// The displayed source round trips to the loaded declaration.
 component CodeView(source: String, language: String) {
     <pre class="code">

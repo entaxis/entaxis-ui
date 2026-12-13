@@ -18,24 +18,12 @@ type runnerCase struct {
 	Explore bool   `json:"explore"`
 }
 
-// Keep system names out of query text. The system row distinguishes a missing
-// system from an existing system with no scenarios.
-const runnerSystemsQuery = `systems | where it._key == args.system | select {
-    scenarios: map(default(it.scenarios, []), |s| {
-        name: s.name, summary: default(s.summary, ""), steps: len(default(s.steps, [])), explore: has(it,"explore")
-    })
-}`
-
-// The package declaration lists its own parts in the compiler's order.
-// The interpreter already provides its kernel.
-const runnerPackagesQuery = `package | where it.name != "kernel" | select {
-    name: it.name, file: it.file, parts: default(decl("package:" + it.name).parts, [])
-}`
+const discovery = "sdk/studio/analysis/entaxis-ui-discovery.spec"
 
 // A plain model directory needs no UI configuration if it offers one scenario suite.
 func runnerDefault(root, work, dir string) (string, error) {
-	cmd := exec.Command(filepath.Join(root, "bin", "entaxis-systems"), "-w", dir, "query",
-		"systems | where len(default(it.scenarios, [])) > 0 | select it._key", "--json")
+	cmd := exec.Command(filepath.Join(root, "bin", "entaxis-systems"), "-w", dir,
+		"-w", filepath.Join(work, discovery), "query", "@entaxis-ui-discovery/suites", "--json")
 	cmd.Env = []string{"HOME=" + work, "TMPDIR=" + work, "ENTAXIS_RUN_HOME=" + filepath.Join(work, "run")}
 	cmd.Stderr = os.Stderr
 	b, err := cmd.Output()
@@ -123,8 +111,15 @@ func runnerSources(root, work string, world []string, system string) (map[string
 	if err := run(nil, "check"); err != nil {
 		return nil, nil, err
 	}
-	var systems []struct{ Scenarios []runnerCase }
-	if err := run(&systems, "query", runnerSystemsQuery, "--json", "--set", "system="+system); err != nil {
+	world = append(world, "-w", filepath.Join(work, discovery), "--closure", "entaxis-ui-discovery")
+	var systems []struct {
+		Scenarios []runnerCase
+		Packages  []struct {
+			Name, File string
+			Parts      []string
+		}
+	}
+	if err := run(&systems, "query", "@entaxis-ui-discovery/suite", "--json", "--set", "system="+system); err != nil {
 		return nil, nil, err
 	}
 	if len(systems) != 1 {
@@ -133,17 +128,9 @@ func runnerSources(root, work string, world []string, system string) (map[string
 	if len(systems[0].Scenarios) == 0 {
 		return nil, nil, fmt.Errorf("system %q has no scenarios", system)
 	}
-	var packages []struct {
-		Name, File string
-		Parts      []string
-	}
-	if err := run(&packages, "query", runnerPackagesQuery, "--json"); err != nil {
-		return nil, nil, err
-	}
-
 	// Logical names preserve root/part structure without publishing host paths.
 	files := make(map[string]string)
-	for _, p := range packages {
+	for _, p := range systems[0].Packages {
 		if !fs.ValidPath(p.Name) || p.Name == "." || strings.ContainsAny(p.Name, "/\\:") {
 			return nil, nil, fmt.Errorf("invalid runner package name %q", p.Name)
 		}

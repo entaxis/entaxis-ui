@@ -1,8 +1,52 @@
 # Developing Entaxis UI
 
-The [Entaxis UI bundle](README.md) includes prebuilt commands. To work on the compiler from source,
-use Go 1.23 or newer and set `ENTAXIS_HOME` to the unpacked Entaxis 0.6.2 release.
-Use an absolute path. Put the release's `bin` on PATH for the direct language commands below.
+## Run the projects with Entaxis
+
+Set `ENTAXIS_HOME` to the absolute path of the unpacked Entaxis 0.6.2 release.
+Put its `bin` on PATH. The following commands need only Entaxis. Start at the repository root.
+Use a fresh destination for the generated site. The starter uses its default theme.
+
+```sh
+entaxis-systems check
+entaxis-realize -w "$ENTAXIS_HOME/systems/specs" -w 0-spec -w 1-kit \
+  -w 2-web -w 3-web -w targets/web -w website/hello/index.spec \
+  --closure entaxis-ui-starter simulate --system entaxis-ui-starter/Site \
+  --scenario publish --field files --as tree --no-mark --out build/direct
+```
+
+Open `build/direct/index.html`. The [starter](3-web/starter/entaxis-ui-starter.spec)
+assembles [Index](website/hello/index.spec) with the kit and renders its checked tree.
+To select a custom theme replace `-w 3-web` with
+`-w 3-web/entaxis-ui-publication.spec -w 3-web/starter -w website/hello/theme.spec`.
+
+[Discover a suite](studio/analysis/entaxis-ui-discovery.spec) from a checked model.
+The response gives the scenarios and source paths used by Studio. Keep it local.
+
+```sh
+entaxis-systems -w studio/analysis/entaxis-ui-discovery.spec -w examples/form \
+  --closure entaxis-ui-discovery --closure entaxis-ui-form \
+  query @entaxis-ui-discovery/suite --set system=entaxis-ui-form/ProfileForm --json
+```
+
+Inspect the [project boundaries](ui-proof.spec) in a Git checkout. This returns the package,
+layer, source files, imports and embedded code count for each registered package.
+
+```sh
+entaxis-systems -w "$ENTAXIS_HOME/systems/specs" -w 0-spec -w 1-kit \
+  -w 2-headless -w 2-web -w 3-web -w studio -w runner -w targets \
+  -w fixtures -w website/hello/index.spec -w ui-proof.spec --closure ui-proof \
+  query @ui-proof/projects --json
+```
+
+Replace the final query with `test --system ui-proof/Boundary --full` to check imports, paths
+and the host language budgets. The test reads the working contents of Git-tracked paths.
+Stage new files before running it. Use `test --system entaxis-ui-offline/Runtime --full` for
+the packer's public source boundary and interpreter refusal cases.
+
+## Build the existing launcher
+
+The [Entaxis UI bundle](README.md) includes prebuilt commands. The following launcher
+and its integration tests still use Go 1.23 or newer.
 
 ```sh
 go build -trimpath -o build/entaxis-ui .
@@ -19,7 +63,7 @@ set `UI_BROWSER=1` and provide Node, Playwright with its matching Chromium and a
 
 ## Reproduce the tutorial comparison
 
-The [private layout](examples/pages/index.spec) uses the [same page vocabulary](spec/entaxis-ui/page.spec)
+The [private layout](examples/pages/index.spec) uses the [same page vocabulary](0-spec/entaxis-ui/page.spec)
 as [the tutorial](https://github.com/entaxis/tutorial/tree/62f684aad1b2c7af6b49b6d3d103f7353752e14d).
 This comparison uses the pinned archive, its older language release, Bash,
 Git, tar and patch. The standalone command does not need these inputs for a normal site.
@@ -40,7 +84,7 @@ mkdir -p "$book"
 git -C "$TUTORIAL" archive 62f684aad1b2c7af6b49b6d3d103f7353752e14d | tar -x -C "$book"
 patch --batch --fuzz=0 -p1 -d "$book" < examples/pages/tutorial.patch
 cp examples/pages/index.spec "$book/spec/tutorial/"
-cp -R spec/entaxis-ui-jsx.spec spec/entaxis-ui-author.spec spec/entaxis-ui-author "$book/spec/"
+cp -R 0-spec/entaxis-ui-jsx.spec 0-spec/entaxis-ui-author.spec 0-spec/entaxis-ui-author "$book/spec/"
 cd "$book"
 tool="$LEGACY/bin/entaxis-realize"
 catalog="$LEGACY/systems/specs"
@@ -66,7 +110,7 @@ fixtures have their own browser checks.
 
 ## Author a view
 
-To work on a portable definition before binding, use a typed `UiDefinition` with explicit node IDs, child order and references to permitted fields. The [chapter and offer](spec/entaxis-ui.spec) show the two contracts. The [portable examples](fixtures/portable.spec) show expansion, slots, named translations, keys, reordering and invalid input.
+To work on a portable definition before binding, use a typed `UiDefinition` with explicit node IDs, child order and references to permitted fields. The [chapter and offer](0-spec/entaxis-ui.spec) show the two contracts. The [portable examples](fixtures/portable.spec) show expansion, slots, named translations, keys, reordering and invalid input.
 
 1. Call `eui_compile(definition, target)`. Resolve any findings before emission. Unsupported profiles and features produce UI401.
 2. Pass the program, a public `UiSnapshot` and `eui_empty()` or the last valid tree to `eui_project`. Inspect the returned findings before replacing the view. Invalid input retains the prior tree.
@@ -78,7 +122,7 @@ To work on a portable definition before binding, use a typed `UiDefinition` with
 Use the Entaxis source tools to look up the current revision and IDs.
 
 ```sh
-entaxis-systems -w spec --closure entaxis-ui-tools query \
+entaxis-systems -w 0-spec -w studio/analysis/entaxis-ui-tools.spec --closure entaxis-ui-tools query \
   'package entaxis-ui-tools | select {revision:sha256(spec_source("entaxis-ui").text),nodes:eui_inspect()}' --json
 ```
 
@@ -97,7 +141,7 @@ Save this request with that revision as `build/edit.json`.
 Preview the semantic difference in every binding affected by the change.
 
 ```sh
-entaxis-systems -w spec --closure entaxis-ui-tools query \
+entaxis-systems -w 0-spec -w studio/analysis/entaxis-ui-tools.spec --closure entaxis-ui-tools query \
   'input | select eui_preview(spec_source("entaxis-ui").text,it)' --in build/edit.json --lines --exit-status
 ```
 

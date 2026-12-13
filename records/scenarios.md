@@ -6,7 +6,7 @@ only the publication scenario.
 
 ## Ownership
 
-The [runner page](../runner/entaxis-ui-runner.spec) is an Entaxis application.
+The [runner page](../studio/web/entaxis-ui-runner.spec) is an Entaxis application.
 The [command](../runner.go) passes the selected system's scenario metadata to its
 publisher. It keeps user files separate from the tool's HTML, JavaScript and CSS.
 The [source selection](../runner_sources.go) follows the compiler's package
@@ -71,7 +71,7 @@ The [browser adapter](../runner/assets/evolve.js) finds adjustable vertical
 margins, gaps, minimum heights and padding in matching style rules. It keeps
 media queries and scopes edits to each page and ID. Components without a
 supported length retain their styles and still participate in the checks.
-The [Entaxis search](../runner/entaxis-ui-evolve.spec) supplies six choices
+The [Entaxis search](../studio/analysis/entaxis-ui-evolve.spec) supplies six choices
 including the baseline. Each pass measures all instances together at 390 × 844,
 768 × 1024 and 1280 × 800. Each instance gets its own winning choice. Shared
 passes avoid rendering the site separately for each component. They also mean

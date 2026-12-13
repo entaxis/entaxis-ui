@@ -15,9 +15,12 @@ func TestRunnerSources(t *testing.T) {
 		t.Skip("set ENTAXIS_HOME to an unpacked Entaxis release")
 	}
 	work := t.TempDir()
+	if err := os.CopyFS(filepath.Join(work, "sdk"), library); err != nil {
+		t.Fatal(err)
+	}
 	catalog := filepath.Join(root, "systems", "specs")
 	world := func(pkg string, sources ...string) []string {
-		args := []string{"-w", "spec", "-w", "targets/web"}
+		args := []string{"-w", "0-spec", "-w", "1-kit", "-w", "2-web", "-w", "targets/web", "-w", "3-web/entaxis-ui-publication.spec"}
 		for _, path := range append(sources, filepath.Join(catalog, "std/html.spec"),
 			filepath.Join(catalog, "pillars/information.spec"), filepath.Join(catalog, "pillars/logic.spec")) {
 			args = append(args, "-w", path)
@@ -48,7 +51,7 @@ func TestRunnerSources(t *testing.T) {
 		t.Fatalf("unexpected form cases: %+v", cases)
 	}
 
-	starter := world("entaxis-ui-starter", "targets/starter", "targets/defaults/theme.spec", "website/hello/index.spec")
+	starter := world("entaxis-ui-starter", "3-web/starter", "3-web/defaults/theme.spec", "website/hello/index.spec")
 	files, cases, err = runnerSources(root, work, starter, "entaxis-ui-starter/Site")
 	if err != nil {
 		t.Fatal(err)
@@ -58,10 +61,10 @@ func TestRunnerSources(t *testing.T) {
 	}
 	for name, path := range map[string]string{
 		"app.spec":                        "website/hello/index.spec",
-		"app-theme.spec":                  "targets/defaults/theme.spec",
-		"entaxis-ui-author/000001.spec":   "spec/entaxis-ui-author/project.spec",
-		"entaxis-ui-document/000001.spec": "targets/web/entaxis-ui-document/forms.spec",
-		"entaxis-ui-document/000002.spec": "targets/web/entaxis-ui-document/tabs.spec",
+		"app-theme.spec":                  "3-web/defaults/theme.spec",
+		"entaxis-ui-author/000001.spec":   "0-spec/entaxis-ui-author/project.spec",
+		"entaxis-ui-document/000001.spec": "2-web/entaxis-ui-document/forms.spec",
+		"entaxis-ui-document/000002.spec": "2-web/entaxis-ui-document/tabs.spec",
 		"html.spec":                       filepath.Join(catalog, "std/html.spec"),
 	} {
 		if files[name] != spec(path) {

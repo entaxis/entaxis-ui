@@ -2,7 +2,7 @@
 package entaxis-ui-form-site;
 layer world;
 use entaxis-ui, entaxis-ui-jsx, entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-document,
-    entaxis-ui-form, html;
+    entaxis-ui-publication, entaxis-ui-styles, entaxis-ui-form, html;
 
 /// Profile editing over a capability supplied by the host.
 domain profile-page;

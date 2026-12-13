@@ -28,7 +28,7 @@ function core(home,roots,packages=[]) {
 export function routeJourneys({file,viewports,home=process.env.ENTAXIS_HOME}) {
   if (!viewports.length || !viewports.every(v=>typeof v==="string" && /^[1-9]\d{1,4}x[1-9]\d{1,4}$/.test(v)))
     throw new Error("Expected viewport dimensions")
-  const run = core(home,[join(home,"systems/specs"),local("./entaxis-ui-journeys.spec")],["entaxis-ui-journeys"])
+  const run = core(home,[join(home,"systems/specs"),local("../studio/web/entaxis-ui-journeys.spec")],["entaxis-ui-journeys"])
   run("check")
   const rows = JSON.parse(run("query","input | select route_journeys(it,"+JSON.stringify(viewports)+")",
     "--in",file,"--lines").stdout)
@@ -40,7 +40,7 @@ export function routeJourneys({file,viewports,home=process.env.ENTAXIS_HOME}) {
 // The owner can emit this one private document with a query over bapp_model and its
 // checked HTTP bindings. The public application never receives samples or test inputs.
 export function browserPlan(file,home=process.env.ENTAXIS_HOME) {
-  const run = core(home,[join(home,"systems/specs"),local("./entaxis-ui-journeys.spec")],["entaxis-ui-journeys"])
+  const run = core(home,[join(home,"systems/specs"),local("../studio/web/entaxis-ui-journeys.spec")],["entaxis-ui-journeys"])
   run("check")
   const {model,bindings,readback,session} = read(file)
   if (model.format!=="entaxis:systems-browser-app/1" || !bindings?.length || !readback)
@@ -308,8 +308,8 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
   if (!["states","transitions"].includes(autosaveCoverage)) throw Error("Unknown autosave coverage")
   if (!["full","subsets"].includes(collectionCoverage)) throw Error("Unknown collection coverage")
   const inputs = manifest(project)
-  const run = core(home,[project,local("../spec"),
-    local("./entaxis-ui-edits.spec"),
+  const run = core(home,[project,local("../0-spec"),local("../1-kit"),
+    local("../studio/analysis/entaxis-ui-edits.spec"),
     join(home,"systems/specs/std"),join(home,"systems/specs/pillars"),...world],[packageName,"entaxis-ui-edits"])
   run("check")
   const pairs = Object.entries(collections)
@@ -356,7 +356,7 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
 
 /// Compare the complete Core sweep with a strict neighbor climb on the same observations.
 export function optimizeForm(rows,output,home=process.env.ENTAXIS_HOME) {
-  const run = core(home,[local("./entaxis-ui-evolve.spec"),local("./entaxis-ui-spacing.spec")])
+  const run = core(home,[local("../studio/analysis/entaxis-ui-evolve.spec"),local("../studio/analysis/entaxis-ui-spacing.spec")])
   mkdirSync(output,{recursive:true})
   const raw = join(output,"observations.json"), samples = join(output,"samples.json")
   write(raw,rows)

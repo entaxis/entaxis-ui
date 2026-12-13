@@ -59,7 +59,7 @@ async function reviewFields(browser) {
     inputs:{insert:["title","shelf"]}
   })
   const {js,fields,feedback}=JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
-    "-w","spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
+    "-w","0-spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
     "query","input | select {js:input_module(),fields:form_with_requirements(it.form,it.inputs).fields,"+
       "feedback:map(it.patches,|p| duplicate_feedback(it.policy,p))}",
     "--in",request,"--lines"
@@ -189,7 +189,7 @@ async function reviewRecords(browser) {
   ]
   const fixture=write("confirmation.json",{resources:[resource(),...invalid],cases,draft,replacement,replacements})
   const query=expr=>JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
-    "-w","spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
+    "-w","0-spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
     "query","input | select "+expr,"--in",fixture,"--lines"
   ]))
   const {js,plans}=query(`{js:confirmation_module()+input_module(),

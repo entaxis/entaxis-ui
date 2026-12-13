@@ -32,7 +32,7 @@ Use `entaxis-systems test --system tutorial/Production --scenario publish` to ch
 Follow the [development notes](../DEVELOPMENT.md) to export the pinned tutorial with
 Entaxis 0.3.0 and [compile the Linux reader](../targets/linux/README.md).
 From the repository root, set `ENTAXIS_HOME` to the unpacked Entaxis 0.6.2 release.
-Use its [observer](../targets/headless/entaxis-ui-page-check.spec) to check the native controls.
+Use its [observer](../2-headless/entaxis-ui-page-check.spec) to check the native controls.
 
 ```sh
 pages=build/tutorial-preview/build/pages.json
@@ -46,7 +46,7 @@ QT_QPA_PLATFORM=offscreen build/pages/entaxis-pages "$pages" --verify "$proof"
   cat "$proof/native.json"
   printf '}\n'
 } > "$proof/input.json"
-"$ENTAXIS_HOME/bin/entaxis-systems" -w spec -w targets/headless/entaxis-ui-page-check.spec \
+"$ENTAXIS_HOME/bin/entaxis-systems" -w 0-spec -w 2-headless/entaxis-ui-page-check.spec \
   --closure entaxis-ui-page-check query 'input | select verified_pages(it.edition,it.observed)' \
   --in "$proof/input.json" --lines --exit-status
 ```

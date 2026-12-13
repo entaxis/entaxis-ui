@@ -8,7 +8,7 @@ import {observePage} from "./web-driver.mjs"
 const [home]=process.argv.slice(2)
 const require=createRequire(import.meta.url)
 const [assets]=JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
-  "-w","spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
+  "-w","0-spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
   "--closure","entaxis-ui-surface-web","query",
   "package entaxis-ui-surface-web | select {js:navigation_module(),css:navigation_css()}","--json"
 ]))

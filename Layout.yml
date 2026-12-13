@@ -5,7 +5,7 @@ vars:
   BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
   CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   LAYOUT_ES: '"{{.BIN}}/entaxis-systems" --run-home build/layout/run'
-  LAYOUT_WORLD: '{{.LAYOUT_ES}} -w spec -w fixtures/layout -w targets/layout'
+  LAYOUT_WORLD: '{{.LAYOUT_ES}} -w 0-spec -w fixtures/layout -w targets/layout'
   LAYOUT_STATIC: '{{.LAYOUT_WORLD}} --closure entaxis-layout-gallery --closure entaxis-placement-cases --closure entaxis-layout-edges'
   LAYOUT_BROWSER: '{{.LAYOUT_WORLD}} -w "{{.CATALOG}}" --closure entaxis-layout-browser'
   LAYOUT_RUN: 'build/layout/run/.entaxis-run/process/entaxis-layout-browser.Browser.geometry.json'
@@ -15,7 +15,7 @@ tasks:
     desc: Check projected geometry, sizing, snapping and diagnostics without a browser
     cmds:
       - mkdir -p build/layout
-      - '{{.LAYOUT_ES}} fmt --check spec/entaxis-ui-layout.spec spec/entaxis-ui-layout spec/entaxis-ui-placement.spec fixtures/layout targets/layout'
+      - '{{.LAYOUT_ES}} fmt --check 0-spec/entaxis-ui-layout.spec 0-spec/entaxis-ui-layout 0-spec/entaxis-ui-placement.spec fixtures/layout targets/layout'
       - '{{.LAYOUT_STATIC}} check'
       - '{{.LAYOUT_STATIC}} test --full'
 

@@ -13,14 +13,10 @@ import (
 	"time"
 )
 
-// Separate from library so neither a starter nor the public playground carries this tool.
-//
-//go:embed runner/*.spec runner/assets/* website/assets/interpreter.js website/assets/site.css website/assets/mark.svg
+//go:embed studio/web/entaxis-ui-runner.spec
+//go:embed runner/assets/* website/assets/interpreter.js website/assets/site.css website/assets/mark.svg
 //go:embed website/assets/inter-deck.woff2 website/assets/OFL.txt website/runtime/entaxis_systems.wasm.gz
 var runner embed.FS
-
-//go:embed runner/entaxis-ui-evolve.spec
-var evolutionPolicy string
 
 func runUI(root, work, dir, out string, world []string, p project, explicit, open bool, live *liveProject) error {
 	sources, cases, err := runnerSources(root, work, world, p.System)
@@ -88,9 +84,10 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 		return err
 	}
 	dest := filepath.Join(work, "runner.json")
-	args := []string{"-w", filepath.Join(tool, "runner"), "-w", filepath.Join(work, "targets/web/entaxis-ui-code-web.spec"),
-		"-w", filepath.Join(work, "targets/web/entaxis-ui-surface-web.spec"),
-		"-w", filepath.Join(work, "spec/entaxis-ui-surface.spec")}
+	args := []string{"-w", filepath.Join(tool, "studio/web"), "-w", filepath.Join(work, "sdk", "2-web/entaxis-ui-code-web.spec"),
+		"-w", filepath.Join(work, "sdk", "targets/web/entaxis-ui-styles.spec"),
+		"-w", filepath.Join(work, "sdk", "targets/web/entaxis-ui-surface-web.spec"),
+		"-w", filepath.Join(work, "sdk", "0-spec/entaxis-ui-surface.spec")}
 	for _, name := range catalogFiles {
 		args = append(args, "-w", filepath.Join(root, "systems/specs", name))
 	}
@@ -110,42 +107,12 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 		return err
 	}
 
-	// Only the private output includes the project. A local script carries the
-	// sources and interpreter for file URLs, loaded on the first run.
-	wasm, err := runner.ReadFile("website/runtime/entaxis_systems.wasm.gz")
-	if err != nil {
-		return err
-	}
-	if fmt.Sprintf("%x", sha256.Sum256(wasm)) != interpreterDigest {
-		return fmt.Errorf("unexpected Entaxis runtime")
-	}
-	projectData := map[string]any{"module": wasm, "files": sources, "live": live}
-	if live != nil {
-		projectData["policy"] = evolutionPolicy
-		policies := map[string]string{}
-		for _, name := range []string{"entaxis-ui-observations.spec", "entaxis-ui-history.spec"} {
-			body, err := runner.ReadFile("runner/" + name)
-			if err != nil {
-				return err
-			}
-			policies["./"+name] = string(body)
-		}
-		projectData["inspection"] = policies
-	}
-	payload, err := json.Marshal(projectData)
-	if err != nil {
+	if err = runtimeFiles(root, work, filepath.Join(tool, "website"), sources, live, files); err != nil {
 		return err
 	}
 	assets := filepath.Join(tool, "runner", "assets")
-	if err = writeNew(filepath.Join(assets, "project.js"), append(append([]byte("globalThis.entaxisProject = "), payload...), ';', '\n')); err != nil {
-		return err
-	}
-	for _, name := range []string{"interpreter.js", "site.css", "mark.svg", "inter-deck.woff2", "OFL.txt", "LICENSE", "THIRD-PARTY-NOTICES"} {
-		base := filepath.Join(tool, "website", "assets")
-		if name == "LICENSE" || name == "THIRD-PARTY-NOTICES" {
-			base = root
-		}
-		b, err := os.ReadFile(filepath.Join(base, name))
+	for _, name := range []string{"interpreter.js", "site.css", "mark.svg", "inter-deck.woff2", "OFL.txt"} {
+		b, err := os.ReadFile(filepath.Join(tool, "website", "assets", name))
 		if err != nil {
 			return err
 		}
@@ -160,7 +127,7 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 		// Serve only the application's public assets, never its project directory.
 		scripts := make(map[string]json.RawMessage)
 		if p.Playground {
-			if err := playgroundFiles(root, dir, scripts); err != nil {
+			if err := runtimeFiles(root, work, dir, nil, nil, scripts); err != nil {
 				return err
 			}
 		}
@@ -187,6 +154,60 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 		openRunner((&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String())
 	}
 	return nil
+}
+
+// Entaxis checks the interpreter and selects the SDK sources in a world that
+// excludes the consumer. Only private Studio output receives project data.
+func runtimeFiles(root, work, dir string, sources map[string]string, live *liveProject, out map[string]json.RawMessage) error {
+	mode, script, prefix := "playground", "playground-runtime.js", "globalThis.entaxisPlayground = "
+	if live != nil || sources != nil {
+		mode, script, prefix = "offline", "project.js", "globalThis.entaxisProject = "
+		if live != nil {
+			mode = "live"
+		}
+	}
+	cmd := exec.Command(filepath.Join(root, "bin", "entaxis-systems"),
+		"-w", filepath.Join(root, "systems/specs"), "-w", filepath.Join(work, "sdk"),
+		"--closure", "entaxis-ui-offline", "run", "--system", "entaxis-ui-offline/Runtime",
+		"--entry", "pack", "--execute", "--arg", mode)
+	cmd.Dir = dir
+	cmd.Env = []string{"HOME=" + work, "TMPDIR=" + work, "ENTAXIS_RUN_HOME=" + filepath.Join(work, "run")}
+	cmd.Stderr = os.Stderr
+	body, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("package %s runtime: %w", mode, err)
+	}
+	var data map[string]any
+	if err = json.Unmarshal(body, &data); err != nil {
+		return err
+	}
+	if mode != "playground" {
+		data["files"], data["live"] = sources, live
+	}
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	add := func(name, text string) error {
+		if _, exists := out[name]; exists {
+			return fmt.Errorf("reserved runtime path %q", name)
+		}
+		data, err := json.Marshal(text)
+		if err == nil {
+			out[name] = data
+		}
+		return err
+	}
+	for _, name := range []string{"LICENSE", "THIRD-PARTY-NOTICES"} {
+		b, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			return err
+		}
+		if err := add(name, string(b)); err != nil {
+			return err
+		}
+	}
+	return add(script, prefix+string(payload)+";\n")
 }
 
 func openRunner(link string) {

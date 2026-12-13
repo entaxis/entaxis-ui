@@ -48,7 +48,17 @@ declaration only for information that cannot be derived from its
 components, contracts and owner policies. Exercise a second consumer
 before requiring an application to supply a new adapter.
 
-## Next slices
+## Host migration
+
+[Studio discovery](../studio/analysis/entaxis-ui-discovery.spec) selects a suite and its
+package closure. The [offline packer](../studio/web/entaxis-ui-offline.spec) checks the
+interpreter, follows the starter and listing imports and selects live policies. Go still
+launches the tools, checks filesystem access, frames local script files and publishes outputs.
+[The source gate](../ui-proof.spec) measures all remaining Go files and bytes, including
+tests. The `spec-host` item in the plan orders their replacement and blocks Web delivery
+until the command, publication, development and zero-Go checks have evidence.
+
+## Open compatibility checks
 
 1. **Validate portability.** Feed one public fixture to two targets. Compare
    logical paths, measurements in common, invariants and permitted actions.
@@ -56,8 +66,8 @@ before requiring an application to supply a new adapter.
    of portable packages. Require an adapter test for each new target signal.
 2. **Separate web runtime responsibilities.** Inventory the catalog browser
    application writer, the declared HTTP adapter, client navigation and the
-   disposable host. Extract reusable web runtime behavior into a separate
-   repository once its contracts have independent tests. Migrate one read,
+   disposable host. Keep reusable web behavior in [Entaxis Web](../3-web/).
+   Review extraction separately under the [product plan](../roadmap.spec). Migrate one read,
    one guarded submit and one fresh readback with rollback. Leave existing
    callers working until parity is demonstrated. [Record confirmation](interactions.md#confirming-saved-records)
    now checks declared create and edit associations, including

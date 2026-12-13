@@ -1,6 +1,6 @@
 /// The private test application. Only its scenario catalog is needed for the initial page.
 package entaxis-ui-runner;
-use entaxis-ui-code-web, entaxis-ui-surface-web, html;
+use entaxis-ui-code-web, entaxis-ui-styles, entaxis-ui-surface-web, html;
 
 /// Inspect the trace of a declared Entaxis scenario.
 domain scenarios;

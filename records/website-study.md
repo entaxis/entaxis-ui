@@ -8,7 +8,7 @@ establish that a person finishes a task faster.
 ## Selection
 
 We used **Evolve UI** on all seven routes before applying any override.
-The [Entaxis model](../runner/entaxis-ui-evolve.spec) supplied six shared
+The [Entaxis model](../studio/analysis/entaxis-ui-evolve.spec) supplied six shared
 spacing choices including the original. The browser measured 402 page-local
 IDs. Of these, 295 had a visible box and 140 had adjustable spacing.
 The other 107 IDs include inactive panels and controls created or revealed

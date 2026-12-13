@@ -2,9 +2,10 @@
 
 [Playground](../entaxis-ui-site/playground.spec) and [Grid hill climb](../entaxis-ui-site/climb.spec) share the [worker host](../assets/interpreter.js).
 The [website project](../entaxis.ui.json) opts in with `"playground": true`.
-During a build, [the command](../../playground.go) checks the interpreter digest
-and writes a local script with the compressed module, starter specs, web target and
-the three catalog inputs. The script works over `file:` without a server or a fetch.
+The [Entaxis runtime packer](../../studio/web/entaxis-ui-offline.spec) reads the compressed
+interpreter, checks its digest and selects the starter and listing imports from the installed
+SDK. The [launcher](../../runner.go) writes the result to a local script and copies the
+release notices. The script works over `file:` without a server or a fetch.
 A project created with `entaxis-ui init` does not carry the interpreter.
 
 [The browser adapter](../assets/playground.js) keeps the editable files in memory
@@ -13,7 +14,7 @@ the two files to a worker that runs `simulate` on `entaxis-ui-starter/Site` with
 scenario `publish`. Each execution starts with a fresh WebAssembly instance.
 The preview puts the resulting stylesheet inside a sandboxed frame and directs local
 links back into that frame. Both switchers use the kit's Tabs. HTML and Page tree
-use Code with the original build outputs. [Highlight](../entaxis-ui-output.spec)
+use Code with the original build outputs. [Highlight](../../studio/web/entaxis-ui-output.spec)
 runs in the same checked world and verifies that the colored runs reproduce the HTML
 and JSON byte for byte. The adapter replaces text nodes inside the two listings.
 Save file writes the active file. Closing or reloading the page loses unsaved edits.
@@ -25,7 +26,7 @@ Use the command for custom projects, live form hosts, scenarios and layout searc
 
 ## Watch one search
 
-Open `climb.html`. The [worker](../assets/climb.js) loads the [fitting model](../../spec/entaxis-ui-fitting.spec),
+Open `climb.html`. The [worker](../assets/climb.js) loads the [fitting model](../../0-spec/entaxis-ui-fitting.spec),
 the [Watch system](../entaxis-ui-climb.spec) and the two portable page files.
 Only the first request supplies the files. Each subsequent `tick` receives the previous
 cursor and the selected sizes. The first two turns in a round each score one neighboring

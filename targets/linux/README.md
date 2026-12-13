@@ -19,7 +19,7 @@ With no file argument, the reader opens `entaxis-pages/pages.json` in the user's
 The default location is `~/.local/share/entaxis-pages/pages.json`.
 
 The [page definition](https://github.com/entaxis/tutorial/blob/62f684aad1b2c7af6b49b6d3d103f7353752e14d/spec/tutorial/page.spec#L16-L52)
-sets the responsive tracks. The [shared types](../../spec/entaxis-ui/page.spec) describe their
+sets the responsive tracks. The [shared types](../../0-spec/entaxis-ui/page.spec) describe their
 meaning, node identity and the admitted content. Each page carries a root and a public content
 snapshot. The host resolves links against the edition. The application owns the destinations,
 section names and labels.

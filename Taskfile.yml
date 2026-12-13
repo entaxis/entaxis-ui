@@ -12,9 +12,10 @@ vars:
   CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
   TUTORIAL_PIN: 8228cd133f7d1648acb6614101492634c59996da
-  WORLD: '-w spec -w targets/web -w targets/headless -w targets/swiftui -w fixtures/portable.spec -w fixtures/delivery.spec -w fixtures/appearance.spec -w "{{.CATALOG}}" --closure entaxis-ui-delivery'
+  WORLD: '-w 0-spec -w studio/analysis/entaxis-ui-tools.spec -w targets/web -w 2-headless -w targets/swiftui -w fixtures/portable.spec -w fixtures/delivery.spec -w fixtures/appearance.spec -w "{{.CATALOG}}" --closure entaxis-ui-delivery'
   ES: '"{{.BIN}}/entaxis-systems"'
   UI: '{{.ES}} {{.WORLD}}'
+  PROOF: '{{.ES}} -w "{{.CATALOG}}" -w 0-spec -w 1-kit -w 2-web -w 2-headless -w 3-web -w studio -w runner -w targets -w fixtures -w website/hello/index.spec -w ui-proof.spec --closure ui-proof'
 
 env:
   ENTAXIS_RUN_HOME: '{{.TASKFILE_DIR}}/build/run'
@@ -35,11 +36,13 @@ tasks:
     deps: [pins]
     cmds:
       - mkdir -p build
-      - '{{.ES}} -w spec --closure entaxis-ui-engine check'
+      - '{{.ES}} -w 0-spec --closure entaxis-ui-engine check'
       - '{{.UI}} check > build/check.log 2>&1 || { cat build/check.log; exit 1; }'
       - head -1 build/check.log
       - '{{.UI}} test --full'
-      - '{{.ES}} fmt --check spec/entaxis-ui.spec spec/entaxis-ui/page.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-tools.spec targets/web targets/headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec fixtures/appearance.spec'
+      - '{{.PROOF}} test --system ui-proof/Boundary --full'
+      - '{{.PROOF}} test --system entaxis-ui-offline/Runtime --full'
+      - '{{.ES}} fmt --check 0-spec/entaxis-ui.spec 0-spec/entaxis-ui/page.spec 0-spec/entaxis-ui-engine.spec 0-spec/entaxis-ui-engine studio/analysis/entaxis-ui-tools.spec targets/web 2-headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec fixtures/appearance.spec'
 
   source:
     internal: true
@@ -80,21 +83,21 @@ tasks:
         mkdir -p build
         dir=$(mktemp -d build/edit.XXXXXXXX)
         cp -- "$INPUT_FILE" "$dir/request.json"
-        {{.ES}} -w spec --closure entaxis-ui-tools query 'input | select eui_preview(spec_source("entaxis-ui").text,it)' --in "$dir/request.json" --lines --exit-status > "$dir/preview.json"
+        {{.ES}} -w 0-spec -w studio/analysis/entaxis-ui-tools.spec --closure entaxis-ui-tools query 'input | select eui_preview(spec_source("entaxis-ui").text,it)' --in "$dir/request.json" --lines --exit-status > "$dir/preview.json"
         test "$(wc -l < "$dir/preview.json")" -eq 1
-        {{.ES}} -w spec --closure entaxis-ui-tools query 'input | select {changes:it.changes,code:it.code,revision:it.revision}' --in "$dir/preview.json" --json
-        {{.ES}} -w spec --closure entaxis-ui-tools query 'input | select it.code == ""' --in "$dir/preview.json" --exit-status > /dev/null
-        {{.ES}} -w spec --closure entaxis-ui-tools query 'input | select slice(it.source,0,len(it.source)-1)' --in "$dir/preview.json" --lines > "$dir/entaxis-ui.spec"
-        {{.ES}} -w spec -w "$dir/entaxis-ui.spec" --replace entaxis-ui --closure entaxis-ui-tools check
-        {{.ES}} -w spec --closure entaxis-ui-tools query 'input | select it.revision' --in "$dir/preview.json" --lines > "$dir/digest"
+        {{.ES}} -w 0-spec -w studio/analysis/entaxis-ui-tools.spec --closure entaxis-ui-tools query 'input | select {changes:it.changes,code:it.code,revision:it.revision}' --in "$dir/preview.json" --json
+        {{.ES}} -w 0-spec -w studio/analysis/entaxis-ui-tools.spec --closure entaxis-ui-tools query 'input | select it.code == ""' --in "$dir/preview.json" --exit-status > /dev/null
+        {{.ES}} -w 0-spec -w studio/analysis/entaxis-ui-tools.spec --closure entaxis-ui-tools query 'input | select slice(it.source,0,len(it.source)-1)' --in "$dir/preview.json" --lines > "$dir/entaxis-ui.spec"
+        {{.ES}} -w 0-spec -w studio/analysis/entaxis-ui-tools.spec -w "$dir/entaxis-ui.spec" --replace entaxis-ui --closure entaxis-ui-tools check
+        {{.ES}} -w 0-spec -w studio/analysis/entaxis-ui-tools.spec --closure entaxis-ui-tools query 'input | select it.revision' --in "$dir/preview.json" --lines > "$dir/digest"
         test "$(cat "$dir/digest")" = "sha256:$(sha256sum "$dir/entaxis-ui.spec" | cut -d' ' -f1)"
 
         if [ '{{.WRITE}}' = yes ]; then
           mkdir build/apply-in-progress
           trap 'rmdir build/apply-in-progress' EXIT
-          {{.ES}} -w spec --closure entaxis-ui-tools query 'input | select it.baseRevision == sha256(spec_source("entaxis-ui").text)' --in "$dir/request.json" --exit-status > /dev/null
-          if ! cmp -s spec/entaxis-ui.spec "$dir/entaxis-ui.spec"; then
-            mv "$dir/entaxis-ui.spec" spec/entaxis-ui.spec
+          {{.ES}} -w 0-spec -w studio/analysis/entaxis-ui-tools.spec --closure entaxis-ui-tools query 'input | select it.baseRevision == sha256(spec_source("entaxis-ui").text)' --in "$dir/request.json" --exit-status > /dev/null
+          if ! cmp -s 0-spec/entaxis-ui.spec "$dir/entaxis-ui.spec"; then
+            mv "$dir/entaxis-ui.spec" 0-spec/entaxis-ui.spec
           fi
         fi
 
@@ -105,9 +108,9 @@ tasks:
         set -eu
         dir=build/format
         mkdir -p "$dir"
-        { printf '\n\n'; cat spec/entaxis-ui.spec; } > "$dir/entaxis-ui.spec"
+        { printf '\n\n'; cat 0-spec/entaxis-ui.spec; } > "$dir/entaxis-ui.spec"
         inspect_source() {
-          {{.ES}} -w spec -w "$dir/entaxis-ui.spec" --replace entaxis-ui --closure entaxis-ui-tools query "package entaxis-ui-tools | select $1" --lines --exit-status
+          {{.ES}} -w 0-spec -w studio/analysis/entaxis-ui-tools.spec -w "$dir/entaxis-ui.spec" --replace entaxis-ui --closure entaxis-ui-tools query "package entaxis-ui-tools | select $1" --lines --exit-status
         }
         inspect_source 'eui_digest(eui_chapter_definition())' > "$dir/before.digest"
         inspect_source 'eui_inspect()[0].span.line' > "$dir/before.line"
@@ -116,7 +119,7 @@ tasks:
         inspect_source 'eui_inspect()[0].span.line' > "$dir/after.line"
         cmp "$dir/before.digest" "$dir/after.digest"
         test "$(cat "$dir/before.line")" -eq "$(($(cat "$dir/after.line") + 2))"
-        cmp "$dir/entaxis-ui.spec" spec/entaxis-ui.spec
+        cmp "$dir/entaxis-ui.spec" 0-spec/entaxis-ui.spec
 
   render:
     internal: true
@@ -134,7 +137,7 @@ tasks:
 
       - |
         set -eu
-        {{.ES}} -w spec --closure entaxis-ui query 'input | select join_with(map(entries(it.assets), e => slice(e.value,7,len(e.value)) + "  " + e.key),"\n")' --in "{{.OUT}}/manifest.json" --lines > "{{.OUT}}/SHA256SUMS"
+        {{.ES}} -w 0-spec --closure entaxis-ui query 'input | select join_with(map(entries(it.assets), e => slice(e.value,7,len(e.value)) + "  " + e.key),"\n")' --in "{{.OUT}}/manifest.json" --lines > "{{.OUT}}/SHA256SUMS"
         (cd "{{.OUT}}" && sha256sum --check SHA256SUMS)
 
   build:
@@ -158,7 +161,7 @@ tasks:
           diff -u "$file" "build/first/${file##*/}"
         done
         read_record() {
-          {{.ES}} -w spec --closure entaxis-ui query "input | select $2" --in "$1" --lines --exit-status
+          {{.ES}} -w 0-spec --closure entaxis-ui query "input | select $2" --in "$1" --lines --exit-status
         }
         read_record records/library.json 'it.definition' > build/reviewed-definition
         cmp build/reviewed-definition build/library/definition

@@ -29,7 +29,7 @@ content and records in addition to the packages it imports.
     mv "$dir/site" "$dir/original"
   done
   patch -d build/tutorial/portable -p1 --batch --fuzz=0 < examples/tutorial/component.patch
-  cp spec/entaxis-ui.spec targets/web/entaxis-ui-web.spec build/tutorial/portable/spec/
+  cp 0-spec/entaxis-ui.spec targets/web/entaxis-ui-web.spec build/tutorial/portable/spec/
 
   realize_tutorial() {
     set -- -w spec -w content -w runtime -w records -w deploy \

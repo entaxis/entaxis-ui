@@ -15,12 +15,14 @@ import (
 	"strings"
 )
 
-//go:embed spec/entaxis-ui.spec spec/entaxis-ui spec/entaxis-ui-jsx.spec spec/entaxis-ui-author.spec spec/entaxis-ui-author
-//go:embed spec/entaxis-ui-fitting.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-kit.spec spec/entaxis-ui-kit
-//go:embed spec/entaxis-ui-surface.spec spec/entaxis-ui-forms.spec targets/web/entaxis-ui-surface-web.spec
-//go:embed targets/web/entaxis-ui-code-web.spec website/entaxis-ui-output.spec
-//go:embed targets/web/entaxis-ui-document.spec targets/web/entaxis-ui-document targets/web/entaxis-ui-kit-web.spec targets/starter targets/defaults website/hello/index.spec
+//go:embed 0-spec 1-kit 2-web
+//go:embed targets/web/entaxis-ui-surface-web.spec targets/web/entaxis-ui-kit-web.spec targets/web/entaxis-ui-styles.spec
+//go:embed 3-web website/hello/index.spec
+//go:embed studio/web/entaxis-ui-offline.spec studio/web/entaxis-ui-output.spec
+//go:embed studio/analysis/entaxis-ui-discovery.spec studio/analysis/entaxis-ui-evolve.spec studio/analysis/entaxis-ui-history.spec studio/analysis/entaxis-ui-observations.spec
 var library embed.FS
+
+var catalogFiles = []string{"std/html.spec", "pillars/information.spec", "pillars/logic.spec"}
 
 const help = `entaxis-ui COMMAND [PROJECT] [OPTIONS]
 
@@ -202,6 +204,14 @@ func run(args []string) error {
 		return err
 	}
 	defer os.RemoveAll(work)
+	work, err = filepath.Abs(work)
+	if err != nil {
+		return err
+	}
+	sdk := filepath.Join(work, "sdk")
+	if err = os.CopyFS(sdk, library); err != nil {
+		return err
+	}
 	if standalone {
 		p.System, err = runnerDefault(root, work, dir)
 		if err != nil {
@@ -216,18 +226,17 @@ func run(args []string) error {
 	if !ok || pkg == "" {
 		return fmt.Errorf("expected package/System, got %q", p.System)
 	}
-	if err = os.CopyFS(work, library); err != nil {
-		return err
-	}
-	world := []string{"-w", filepath.Join(work, "spec"), "-w", filepath.Join(work, "targets", "web")}
+	world := []string{"-w", filepath.Join(sdk, "0-spec"), "-w", filepath.Join(sdk, "1-kit"),
+		"-w", filepath.Join(sdk, "2-web"), "-w", filepath.Join(sdk, "targets", "web"),
+		"-w", filepath.Join(sdk, "3-web", "entaxis-ui-publication.spec")}
 	if pkg == "entaxis-ui-starter" {
 		theme := filepath.Join(dir, "theme.spec")
 		if _, err := os.Stat(theme); errors.Is(err, fs.ErrNotExist) {
-			theme = filepath.Join(work, "targets", "defaults", "theme.spec")
+			theme = filepath.Join(sdk, "3-web", "defaults", "theme.spec")
 		} else if err != nil {
 			return err
 		}
-		world = append(world, "-w", filepath.Join(work, "targets", "starter"), "-w", theme)
+		world = append(world, "-w", filepath.Join(sdk, "3-web", "starter"), "-w", theme)
 	}
 	if source != "" {
 		world = append(world, "-w", source)
@@ -302,7 +311,7 @@ func run(args []string) error {
 		}
 		if action == "build" {
 			if p.Playground {
-				if err := playgroundFiles(root, dir, files); err != nil {
+				if err := runtimeFiles(root, work, dir, nil, nil, files); err != nil {
 					return err
 				}
 			}

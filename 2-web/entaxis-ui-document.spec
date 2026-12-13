@@ -1,21 +1,6 @@
 /// The static HTML target for pages composed from text, links and layout primitives.
 package entaxis-ui-document;
-use entaxis-ui, entaxis-ui-author, entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-code-web, html;
-
-/// A title, portable projection and validated appearance for publication.
-struct Document {
-    title: String,
-    theme: entaxis-ui-kit::KitTheme,
-    view: entaxis-ui-author::JsxResult,
-}
-
-/// Applications supply their components, theme and public data separately.
-fn ui_document(title: String, theme: entaxis-ui-kit::KitTheme,
-    components: List<entaxis-ui-author::JsxDeclaration>, entry: String, data: Any) -> Document {
-    let source = kit_components() + components;
-    let profile = {layouts: [], hosts: [], includes: {}};
-    {title: title, theme: theme, view: jsx_project(source, entry, data, profile)}
-}
+use entaxis-ui, entaxis-ui-code-web, html;
 
 /// A document cannot silently drop a host control or an unrecognised text role.
 fn document_supported(root: entaxis-ui::PageNode) -> Bool {
@@ -43,20 +28,6 @@ fn document_supported(root: entaxis-ui::PageNode) -> Bool {
                 }
             },
         )
-}
-
-/// The same layout rules apply to a published document and a gallery specimen.
-fn document_groups() -> String {
-    "\n.Column,.Row,.Grid{display:flex;gap:var(--kit-space);align-items:flex-start;max-width:10\
-        0%}\n.Column{flex-direction:column}.Row{flex-wrap:wrap}.Grid{display:grid;width:100%;gr\
-        id-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr))}\n"
-}
-
-/// Only validated theme tokens can change this stylesheet.
-fn document_layout() -> String {
-    code_styles() + tab_styles() + form_styles() + document_groups()
-        + "\nmain{max-width:60rem;margin:auto;padding:clamp(1rem,5vw,4rem);overflow-wrap:anywhe\
-            re}\n"
 }
 
 /// The host printer escapes every bound string in its element or attribute context.

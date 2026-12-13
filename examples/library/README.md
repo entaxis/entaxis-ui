@@ -16,7 +16,7 @@ Generate the three assets and compare a second rendering byte for byte.
 
 ```sh
 library_systems() {
-  "$ENTAXIS_HOME/bin/entaxis-systems" -w spec -w examples/library -w targets/interactive \
+  "$ENTAXIS_HOME/bin/entaxis-systems" -w 0-spec -w examples/library -w targets/interactive \
     -w "$ENTAXIS_HOME/systems/specs" --closure entaxis-ui-interactive "$@"
 }
 mkdir -p build/library/site
@@ -34,7 +34,7 @@ done
 Open two reader windows.
 
 ```sh
-node examples/library/browser.mjs "$ENTAXIS_HOME/bin/entaxis-realize" spec build/library --demo
+node examples/library/browser.mjs "$ENTAXIS_HOME/bin/entaxis-realize" 0-spec build/library --demo
 ```
 
 1. Leave both windows on the initial offer. Enter a reading note in the second.
@@ -55,7 +55,7 @@ for system in entaxis-ui-library/LibraryHost entaxis-ui-interactive/BorrowSessio
   library_systems derive-suite "$system" > "$prefix.derived" 2>&1
   library_systems mutants "$system" > "$prefix.mutants" 2>&1
 done
-node examples/library/browser.mjs "$ENTAXIS_HOME/bin/entaxis-realize" spec build/library
+node examples/library/browser.mjs "$ENTAXIS_HOME/bin/entaxis-realize" 0-spec build/library
 ```
 
 ## Implementation and trust boundary

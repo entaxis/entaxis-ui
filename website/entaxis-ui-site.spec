@@ -2,7 +2,7 @@
 package entaxis-ui-site;
 use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-landing, entaxis-ui-samples,
     entaxis-ui-gallery, entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-code-web,
-    entaxis-ui-document, entaxis-ui-fitting, entaxis-ui-climb, html;
+    entaxis-ui-document, entaxis-ui-styles, entaxis-ui-fitting, entaxis-ui-climb, html;
 
 /// Publication of the static UI reference.
 domain ui-guide;

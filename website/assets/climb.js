@@ -182,8 +182,8 @@
         // Only the two PageNode files and the two fitting declarations enter this world.
         message.module = runtime.module;
         message.files = {
-          "spec/entaxis-ui.spec":runtime.files["spec/entaxis-ui.spec"],
-          "spec/entaxis-ui/page.spec":runtime.files["spec/entaxis-ui/page.spec"],
+          "entaxis-ui.spec":runtime.files["entaxis-ui.spec"],
+          "entaxis-ui/page.spec":runtime.files["entaxis-ui/page.spec"],
           "fit.spec":get("fit-source").textContent,
           "watch.spec":get("watch-source").textContent
         };

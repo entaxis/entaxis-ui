@@ -51,22 +51,22 @@ func TestAuthoring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	format := []string{"fmt", "--check", "spec/entaxis-ui-author.spec", "spec/entaxis-ui-author",
-		"spec/entaxis-ui-jsx.spec", "spec/entaxis-ui-chapter-jsx.spec", "spec/entaxis-ui-fitting.spec",
-		"spec/entaxis-ui-kit.spec", "spec/entaxis-ui-kit", "targets/web/entaxis-ui-kit-web.spec", "fixtures/kit.spec"}
+	format := []string{"fmt", "--check", "0-spec/entaxis-ui-author.spec", "0-spec/entaxis-ui-author",
+		"0-spec/entaxis-ui-jsx.spec", "fixtures/entaxis-ui-chapter-jsx.spec", "0-spec/entaxis-ui-fitting.spec",
+		"1-kit/entaxis-ui-kit.spec", "1-kit/entaxis-ui-kit", "targets/web/entaxis-ui-kit-web.spec", "fixtures/kit.spec"}
 	systems(t, append(format, fixtures...)...)
 
 	for _, world := range [][]string{
-		{"-w", "spec", "-w", "fixtures/author.spec", "--closure", "entaxis-ui-author-tests"},
-		{"-w", "spec", "-w", "fixtures/author-chapter.spec", "-w", "targets/web", "-w", "targets/headless",
+		{"-w", "0-spec", "-w", "fixtures/author.spec", "--closure", "entaxis-ui-author-tests"},
+		{"-w", "0-spec", "-w", "fixtures/entaxis-ui-chapter-jsx.spec", "-w", "fixtures/author-chapter.spec", "-w", "targets/web", "-w", "2-headless",
 			"-w", catalog, "--closure", "author-chapter"},
 	} {
 		systems(t, append(world, "check")...)
 		systems(t, append(world, "test")...)
 	}
-	systems(t, "-w", "spec", "-w", "targets/web/entaxis-ui-kit-web.spec", "-w", "fixtures/kit.spec",
+	systems(t, "-w", "0-spec", "-w", "1-kit", "-w", "targets/web/entaxis-ui-kit-web.spec", "-w", "fixtures/kit.spec",
 		"--closure", "entaxis-ui-kit-tests", "test", "--under", "fixtures")
-	systems(t, "-w", "spec", "--closure", "entaxis-ui-fitting", "test", "--system", "entaxis-ui-fitting/Fit")
+	systems(t, "-w", "0-spec", "--closure", "entaxis-ui-fitting", "test", "--system", "entaxis-ui-fitting/Fit")
 }
 
 func TestPlaygroundRuntime(t *testing.T) {
@@ -78,10 +78,14 @@ func TestPlaygroundRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := make(map[string]json.RawMessage)
-	if err := playgroundFiles(testRelease(t), dir, out); err == nil || len(out) > 0 {
+	work := t.TempDir()
+	if err := os.CopyFS(filepath.Join(work, "sdk"), library); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtimeFiles(testRelease(t), work, dir, nil, nil, out); err == nil || len(out) > 0 {
 		t.Fatal("accepted a damaged runtime")
 	}
-	if err := playgroundFiles(testRelease(t), "website", out); err != nil {
+	if err := runtimeFiles(testRelease(t), work, "website", nil, nil, out); err != nil {
 		t.Fatal(err)
 	}
 	runtime := out["playground-runtime.js"]
@@ -102,14 +106,14 @@ func TestSite(t *testing.T) {
 	site := filepath.Join(out, "site")
 	ui(true, "build", "website", "--out", site)
 	catalog := filepath.Join(root, "systems", "specs")
-	world := []string{"-w", "spec", "-w", "website", "-w", "targets/web",
+	world := []string{"-w", "0-spec", "-w", "1-kit", "-w", "2-web", "-w", "website", "-w", "targets/web",
 		"-w", filepath.Join(catalog, "std/html.spec"),
 		"-w", filepath.Join(catalog, "pillars/information.spec"),
 		"-w", filepath.Join(catalog, "pillars/logic.spec"), "--closure", "entaxis-ui-site"}
 	systems(t, append(world, "check")...)
-	systems(t, "fmt", "--check", "website", "examples/form", "targets/starter", "targets/defaults",
-		"targets/web/entaxis-ui-document.spec", "targets/web/entaxis-ui-document", "targets/web/entaxis-ui-code-web.spec")
-	systems(t, append(world, "test", "--under", "targets/web")...)
+	systems(t, "fmt", "--check", "website", "examples/form", "3-web", "targets/web/entaxis-ui-styles.spec",
+		"2-web/entaxis-ui-document.spec", "2-web/entaxis-ui-document", "2-web/entaxis-ui-code-web.spec")
+	systems(t, append(world, "test", "--under", "2-web", "--under", "targets/web")...)
 	systems(t, append(world, "test", "--under", "website")...)
 	ui(true, "test", "website")
 	t.Run("Gallery", func(t *testing.T) {

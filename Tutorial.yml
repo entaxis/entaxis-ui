@@ -33,7 +33,7 @@ tasks:
         rm "$dir.tar"
         if [ '{{.EDITION}}' = portable ]; then
           patch -p1 --fuzz=0 --batch --forward -d "$dir" < examples/tutorial/component.patch
-          cp spec/entaxis-ui.spec targets/web/entaxis-ui-web.spec "$dir/spec/"
+          cp 0-spec/entaxis-ui.spec targets/web/entaxis-ui-web.spec "$dir/spec/"
           (cd "$dir" && task --silent tutorial-labels walk-script)
         fi
         start=$(date +%s%N)

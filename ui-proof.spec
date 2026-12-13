@@ -6,13 +6,15 @@ use entaxis-ui-compose, entaxis-ui-starter, entaxis-ui-placement, entaxis-ui-fit
     entaxis-ui-document, entaxis-ui-web, entaxis-ui-swiftui, entaxis-layout-web, entaxis-ui-runner,
     entaxis-ui-journeys, entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave,
     entaxis-ui-edit-model, entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline,
-    entaxis-ui-spacing;
+    entaxis-ui-spacing, entaxis-ui-offline, ui-markup-checks;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
     markup [html] uses [];
     /// Existing scenario dialect in the release catalog.
     journeys [ui-journey] uses [];
+    /// Existing catalog boundary for confined file reads.
+    host [boundary] uses [];
     /// Values and behavior at 0-spec.
     portable [entaxis-ui-compose, entaxis-ui, entaxis-ui-engine, entaxis-ui-jsx, entaxis-ui-author,
         entaxis-ui-fitting, entaxis-ui-surface, entaxis-ui-layout, entaxis-ui-placement] uses [];
@@ -21,19 +23,26 @@ layering {
     /// Each placement is independent of every other placement.
     headless [entaxis-ui-headless, entaxis-ui-page-check] uses portable;
     swift [entaxis-ui-swiftui] uses portable;
-    browser [entaxis-ui-web, entaxis-ui-surface-web, entaxis-ui-code-web, entaxis-layout-web] uses portable, markup;
-    /// Existing page and kit bindings at the web composition boundary.
-    composition [entaxis-ui-document, entaxis-ui-kit-web] uses portable, kit, browser, markup;
-    /// The starter compiles a consumer page with the default theme.
-    project [app, app-theme] uses kit;
-    assembler [entaxis-ui-starter] uses portable, project, composition;
-    /// Studio operations can execute without a renderer. The creation template requires the
-    /// consumer's generated profile and is inventoried as a file.
-    analysis [entaxis-ui-tools, entaxis-ui-edits, entaxis-ui-collection-model,
-        entaxis-ui-edit-model, entaxis-ui-autosave, entaxis-ui-evolve, entaxis-ui-spacing,
-        entaxis-ui-observations, entaxis-ui-history, entaxis-ui-inline] uses portable;
-    /// The inspector opens in a browser and binds the shared journey dialect.
-    inspector [entaxis-ui-runner, entaxis-ui-journeys] uses analysis, journeys, browser, markup;
+    browser [entaxis-ui-code-web, entaxis-ui-document] uses portable, markup;
+    /// Existing host adapters are downstream of rendering. No new target may require them.
+    adapters [entaxis-ui-web, entaxis-ui-surface-web, entaxis-layout-web] uses portable, markup;
+    styles [entaxis-ui-styles] uses [];
+    skin [entaxis-ui-kit-web] uses kit;
+    /// The starter selects a page, a theme and one renderer.
+    sample [app] uses kit;
+    composition [app-theme, entaxis-ui-publication] uses kit, portable;
+    assembler [entaxis-ui-starter] uses portable, sample, composition, browser, styles, skin;
+    /// Studio operations can execute without a renderer.
+    analysis [entaxis-ui-discovery, entaxis-ui-tools, entaxis-ui-edits, entaxis-ui-evolve,
+        entaxis-ui-spacing, entaxis-ui-observations, entaxis-ui-history] uses portable;
+    /// The runner supplies a per-session profile to these isolated models.
+    models [entaxis-ui-collection-model, entaxis-ui-edit-model, entaxis-ui-autosave,
+        entaxis-ui-inline] uses [];
+    /// Only the web view imports markup, adapters and the shared journey dialect.
+    inspector [entaxis-ui-runner, entaxis-ui-journeys] uses analysis, journeys, browser, adapters, styles, markup;
+    listing [entaxis-ui-output] uses browser;
+    /// The Studio packer reads a trusted installation, including the sample and listing packages.
+    exporter [entaxis-ui-offline] uses host, assembler, listing, analysis;
 }
 
 /// Ownership and import direction of the SDK and its tools.
@@ -70,37 +79,68 @@ fn ui_import_problems(source: String, imports: List<String>) -> List<String> {
 fn ui_bound_source(path: String) -> Bool {
     let owners = ui_owners(path);
     endswith(path, ".spec") && path != "runner/collections/entaxis-ui-creation.spec"
-        && any(
+        && !any(
             owners,
             |owner| contains(
-                [
-                    "ui-proof/portable",
-                    "ui-proof/kit",
-                    "ui-proof/headless",
-                    "ui-proof/browser",
-                    "ui-proof/swift",
-                    "ui-proof/qt",
-                    "ui-proof/terminal",
-                    "ui-proof/composition",
-                    "ui-proof/studio",
-                ],
+                ["ui-proof/project", "ui-proof/site", "ui-proof/demonstrations"],
                 owner,
             ),
         )
 }
 
-/// All placement records come from the same package graph as the checker.
-fn ui_packages() -> List<String> {
-    filter(keys(layering("ui-proof").packages), |p| !contains(["html", "ui-journey"], p))
+/// The file sets name the permitted source locations for each layer. The sample app lives in the
+/// website. Page selection and the production that uses it share 3-web.
+fn ui_location(layer: String, path: String) -> Bool {
+    let owner = if layer == "sample" {
+        "site"
+    } else if layer == "assembler" {
+        "composition"
+    } else if layer == "exporter" || layer == "listing" {
+        "inspector"
+    } else {
+        layer
+    };
+    ui_owners(path) == ["ui-proof/" + owner]
 }
 
-/// Counts at the baseline revision, per package. A new package starts with a budget of zero.
-fn ui_literal_budget(p: String) -> Int {
-    if p == "entaxis-layout-web" {
+/// Resolve files relative to the check itself. An unrelated checkout ending in the same suffix
+/// cannot stand in for a tracked project file.
+fn ui_package_sources(name: String) -> List<String> {
+    let root = decl("package:" + name);
+    let proof = decl("package:ui-proof").file;
+    let base = slice(proof, 0, len(proof) - len("ui-proof.spec"));
+    map(
+        [root.file] + default(root.parts, []),
+        |source| if startswith(source, base) {
+            slice(source, len(base), len(source))
+        } else {
+            source
+        },
+    )
+}
+
+/// A valid import graph alone cannot detect a kit file inside the portable distribution.
+fn ui_misplaced(name: String, paths: List<String>) -> List<String> {
+    let layer = layering("ui-proof").packages[name];
+    filter(ui_package_sources(name), |p| !contains(paths, p) || !ui_location(layer, p))
+}
+
+/// All placement records come from the same package graph as the checker.
+fn ui_packages() -> List<String> {
+    filter(
+        keys(layering("ui-proof").packages),
+        |p| !contains(["html", "ui-journey", "boundary"], p),
+    )
+}
+
+/// Existing target templates only. The new projects have zero allowance. The CSS for the static
+/// document and its code panels is counted once in the existing web adapter.
+fn ui_literal_budget(p: String, paths: List<String>) -> Int {
+    if len(paths) == 0 || !all(paths, |path| startswith(path, "targets/")) {
+        0
+    } else if p == "entaxis-layout-web" {
         1
-    } else if p == "entaxis-ui-code-web" {
-        1
-    } else if p == "entaxis-ui-document" {
+    } else if p == "entaxis-ui-styles" {
         5
     } else if p == "entaxis-ui-kit-web" {
         1
@@ -122,19 +162,17 @@ system Boundary {
     let files = ui_files();
     let packages = ui_packages();
     let roots = map(let.packages, |p| decl("package:" + p));
-    let sources = flatten(map(let.roots, |r| [r.file] + default(r.parts, [])));
+    let paths = pluck(let.files, "path");
+    let sources = flatten(map(let.packages, |p| ui_package_sources(p)));
 
     #[better(lower)]
     measure unowned = len(filter(let.files, |f| len(ui_owners(f.path)) != 1));
 
     #[better(lower)]
-    measure unplaced = len(
-            filter(
-                let.files,
-                |f| ui_bound_source(f.path)
-                    && !any(let.sources, |p| p == f.path || endswith(p, "/" + f.path)),
-            ),
-        );
+    measure unplaced = len(filter(let.paths, |p| ui_bound_source(p) && !contains(let.sources, p)));
+
+    #[better(lower)]
+    measure misplaced = sum(map(let.packages, |p| len(ui_misplaced(p, let.paths))));
 
     #[better(lower)]
     measure bad_imports = sum(
@@ -146,18 +184,61 @@ system Boundary {
             filter(let.files, |f| contains(["go", "js", "mjs", "css", "cpp", "hpp"], f.ext)),
         );
 
+    /// Count all remaining Go, including integration tests, wherever it lives.
+    #[better(lower)]
+    measure go_files = len(filter(let.files, |f| f.ext == "go"));
+
+    #[better(lower)]
+    measure go_bytes = sum(pluck(filter(let.files, |f| f.ext == "go"), "bytes"));
+
     #[better(lower)]
     measure foreign_strings = sum(map(let.packages, |p| len(foreign_code(p))));
 
-    /// These counts describe the baseline revision, with the goal of zero.
+    /// Keep a ceiling on the existing adapters. Expected HTML is checked in the independent markup
+    /// fixture, outside the packages shipped to applications.
     scenario source-and-imports {
         expect {
             len(let.files) > 0 && len(let.packages) > 0;
             measures.unowned == 0;
             measures.unplaced == 0;
             measures.bad_imports == 0;
-            measures.foreign_files <= 51;
-            all(let.packages, |p| len(foreign_code(p)) <= ui_literal_budget(p));
+            measures.foreign_files <= 50;
+            measures.go_files <= 9;
+            measures.go_bytes <= 60613;
+            measures.foreign_strings <= 21;
+            all(
+                let.packages,
+                |p| len(foreign_code(p)) <= ui_literal_budget(p, ui_package_sources(p)),
+            );
+        }
+    }
+
+    /// Match the physical source tree to the checked deployment boundaries. A misplaced part and an
+    /// adapter import both invalidate a standalone renderer.
+    scenario projects {
+        expect {
+            measures.misplaced == 0;
+            ui_location("kit", "1-kit/entaxis-ui-kit/forms.spec");
+            !ui_location("kit", "0-spec/entaxis-ui-kit/forms.spec");
+            !ui_location("analysis", "studio/web/entaxis-ui-history.spec");
+            ui_import_problems("entaxis-ui-document", ["entaxis-ui", "html"]) == [];
+            ui_import_problems("entaxis-ui-document", ["entaxis-ui-kit", "entaxis-ui-styles"])
+                == ["entaxis-ui-kit", "entaxis-ui-styles"];
+            ui_import_problems("entaxis-ui-starter", ["entaxis-ui-history", "entaxis-ui-runner"])
+                == ["entaxis-ui-history", "entaxis-ui-runner"];
+            ui_import_problems("entaxis-ui-output", ["entaxis-ui-history", "entaxis-ui-runner"])
+                == ["entaxis-ui-history", "entaxis-ui-runner"];
+            ui_import_problems("entaxis-ui-starter", ["entaxis-ui-surface-web"])
+                == ["entaxis-ui-surface-web"];
+            ui_literal_budget(
+                "entaxis-ui-swiftui",
+                [
+                    "targets/swiftui/entaxis-ui-swiftui.spec",
+                    "2-swift/entaxis-ui-swiftui/templates.spec",
+                ],
+            )
+                == 0;
+            form_escaping();
         }
     }
 
@@ -170,6 +251,21 @@ system Boundary {
             ui_import_problems("entaxis-ui-evolve", ["html", "missing"]) == ["html", "missing"];
         }
     }
+}
+
+/// Read the same package graph the gate judges, including part files and direct dependencies.
+query projects {
+    package ui-proof
+    | answer map(
+        ui_packages(),
+        |p| {
+            name: p,
+            layer: layering("ui-proof").packages[p],
+            sources: ui_package_sources(p),
+            imports: default(decl("package:" + p).uses, []),
+            embedded: len(foreign_code(p)),
+        },
+    )
 }
 
 /// Per-file ownership, including uncovered and multiply covered paths.
@@ -187,56 +283,50 @@ data-input ui_files {
 /// under an existing directory. Retire each exception with its file.
 file-set portable {
     kind: "ui-owner";
-    paths: [
-        "0-spec/**.spec",
-        "spec/entaxis-ui.spec",
-        "spec/entaxis-ui/*.spec",
-        "spec/entaxis-ui-author.spec",
-        "spec/entaxis-ui-author/*.spec",
-        "spec/entaxis-ui-engine.spec",
-        "spec/entaxis-ui-engine/*.spec",
-        "spec/entaxis-ui-fitting.spec",
-        "spec/entaxis-ui-jsx.spec",
-        "spec/entaxis-ui-layout.spec",
-        "spec/entaxis-ui-layout/*.spec",
-        "spec/entaxis-ui-placement.spec",
-        "spec/entaxis-ui-surface.spec",
-    ];
+    paths: ["0-spec/**.spec"];
 }
 
-/// Theme conventions and reusable controls.
+/// Reusable controls and themes.
 file-set kit {
     kind: "ui-owner";
-    paths: [
-        "1-kit/**.spec",
-        "spec/entaxis-ui-kit.spec",
-        "spec/entaxis-ui-kit/*.spec",
-        "spec/entaxis-ui-forms.spec",
-        "targets/defaults/theme.spec",
-    ];
+    paths: ["1-kit/**.spec"];
 }
 
 /// Host-neutral transitions and assertions.
 file-set headless {
     kind: "ui-owner";
-    paths: ["2-headless/**.spec", "targets/headless/*.spec"];
+    paths: ["2-headless/**.spec"];
 }
 
-/// Browser rendering, observation and driver contracts.
+/// Static rendering from the portable tree.
 file-set browser {
     kind: "ui-owner";
+    paths: ["2-web/**.spec"];
+}
+
+/// Existing platform emitters, styles and browser drivers.
+file-set adapters {
+    kind: "ui-owner";
     paths: [
-        "2-web/**.spec",
-        "2-web-react/**.spec",
-        "2-web-vue/**.spec",
         "targets/layout/entaxis-layout-web.spec",
         "targets/web/entaxis-ui-web.spec",
         "targets/web/entaxis-ui-surface-web.spec",
-        "targets/web/entaxis-ui-code-web.spec",
         "targets/web/web-driver.mjs",
         "targets/web/inline-review.mjs",
         "targets/web/navigation-test.mjs",
     ];
+}
+
+/// Existing shared style templates, including the code styles used by the inspector.
+file-set styles {
+    kind: "ui-owner";
+    paths: ["targets/web/entaxis-ui-styles.spec"];
+}
+
+/// Theme binding shared by the current publishers.
+file-set skin {
+    kind: "ui-owner";
+    paths: ["targets/web/entaxis-ui-kit-web.spec"];
 }
 
 /// The Qt reader renders the tutorial page format.
@@ -268,27 +358,43 @@ file-set composition {
     kind: "ui-owner";
     paths: [
         "3-web/**.spec",
-        "targets/web/entaxis-ui-document.spec",
-        "targets/web/entaxis-ui-document/*.spec",
-        "targets/web/entaxis-ui-kit-web.spec",
-        "targets/starter/*.spec",
         "dev.go",
         "go.mod",
         "main.go",
         "main_test.go",
         "integration_test.go",
-        "playground.go",
         "publish.go",
     ];
 }
 
-/// Development-only inspection, experiments and runner assets.
+/// Inspection and experiments shared by standalone and IDE tools.
+file-set analysis {
+    kind: "ui-owner";
+    paths: ["studio/analysis/**.spec"];
+}
+
+/// The browser view and the catalog journey adapter.
+file-set inspector {
+    kind: "ui-owner";
+    paths: ["studio/web/**.spec"];
+}
+
+/// Session-specific models used by the existing host.
+file-set models {
+    kind: "ui-owner";
+    paths: [
+        "runner/collections/entaxis-ui-collection-model.spec",
+        "runner/collections/entaxis-ui-creation.spec",
+        "runner/autosave/entaxis-ui-autosave.spec",
+        "runner/edits/entaxis-ui-edit-model.spec",
+        "runner/inline/entaxis-ui-inline.spec",
+    ];
+}
+
+/// Existing development host and runner assets.
 file-set studio {
     kind: "ui-owner";
     paths: [
-        "studio/**.spec",
-        "spec/entaxis-ui-tools.spec",
-        "runner/**.spec",
         "runner.go",
         "runner_test.go",
         "runner_sources.go",
@@ -334,7 +440,6 @@ file-set demonstrations {
         "examples/library/browser.mjs",
         "examples/pages/tutorial.patch",
         "examples/tutorial/component.patch",
-        "spec/entaxis-ui-chapter-jsx.spec",
         "targets/interactive/**.spec",
         "targets/layout/entaxis-layout-gallery.spec",
         "targets/layout/vendors/*.spec",

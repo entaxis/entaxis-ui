@@ -1,4 +1,4 @@
-/// Entaxis UI | architecture and delivery plan | 2026-12-13
+/// Entaxis UI | architecture and delivery plan | 2026-12-14
 ///
 /// The entaxis-ui repository holds a portable UI library, independent targets, a web framework and
 /// a development tool. A directory can have its own package, public contract and tests long before
@@ -82,10 +82,24 @@
 /// smallest failing spec, its expected result and the responsible layer. Ask the owner before
 /// forwarding any language gap to Core. Use no local substitute for a missing API.
 ///
-/// Revision 8f0fe55 still has Go launchers, browser scripts and separate page and interactive
-/// models. Inventory the public entry points before moving files. Replace each path after its
-/// replacement passes the same workflow. No new compatibility language. Keep sample operations in
-/// fixtures.
+/// Current source boundaries
+///
+/// 0-spec and 1-kit check without the catalog. 2-headless and 2-web read the portable packages
+/// independently. The latter uses the catalog HTML vocabulary. 3-web owns the starter, default
+/// theme selection and the combination of consumer and kit declarations. studio/analysis checks
+/// without a target. studio/web imports HTML and the existing browser adapters. The numbered
+/// directories and studio contain only .spec. Run @ui-proof/projects to inspect each root, part and
+/// import. The current 3-web publication still calls the existing web stylesheet emitters. Moving
+/// the HTML expected by the escaping test to fixtures accounts for one fewer measured literal. No
+/// target implementation was retired by this move.
+///
+/// The Go launcher still handles flags, file and process access, publication, development host
+/// startup, and browser script framing. The Entaxis suite query owns scenario metadata, import
+/// traversal and selection of the project sources. Runtime.pack owns interpreter integrity,
+/// playground source selection and live inspection policies. Its world uses trusted SDK sources.
+/// Studio keeps consumer file access confined to checked roots. Exercise each path before removing
+/// its host code. Track all Go files and bytes, including tests, toward zero. Keep sample
+/// operations in fixtures.
 ///
 /// On Linux x86_64 the unchanged website at 8f0fe55 produced 24 identical files totaling 3,276,683
 /// bytes in three new output directories. With the 0.6.2 toolchain and a prebuilt CLI, elapsed
@@ -95,7 +109,7 @@
 /// Where the direction and evidence live
 ///
 /// entaxis/org owns the mission in spec/purpose.spec and cross-project constraints in
-/// spec/goals.spec. Add spec/portfolio.spec there to link the stable product ID, user outcome,
+/// spec/goals.spec. Its spec/portfolio.spec proposal links the stable product ID, user outcome,
 /// accountable owner, measure, current home and local plan. Record a proposed extraction there with
 /// its reason, destination, evidence, decision and rollback. Update spec/entaxis.spec and
 /// spec/layout.spec only after a real move. Repository moves and publication remain separate owner
@@ -106,14 +120,13 @@
 /// stable. An extraction should solve an observed ownership or release problem. A new renderer
 /// alone needs only a new target directory.
 ///
-/// This plan supersedes the order and separate-repository proposal in records/roadmap.md. That file
-/// records earlier evidence and limitations. The IDE can present the frontier, outstanding evidence
-/// and approvals. Run records and measure history determine progress. Link by plan ID and revision.
-/// Keep a single list of work. The systems catalog's EntaxisPlan example is a reference for the
-/// model. Consumer-specific plans stay with consumers. Compare like revisions, targets,
-/// environments, viewports, seeds and data profiles. Keep demo, isolated served and live evidence
-/// separate. Missing data stays unknown. Share aggregate outcomes and evidence IDs. Keep customer
-/// data and captures local.
+/// This plan orders the work. records/roadmap.md describes implementation evidence and limits. The
+/// IDE can present the frontier, outstanding evidence and approvals. Run records and measure
+/// history determine progress. Link by plan ID and revision. Keep a single list of work. The
+/// systems catalog's EntaxisPlan example is a reference for the model. Consumer-specific plans stay
+/// with consumers. Compare like revisions, targets, environments, viewports, seeds and data
+/// profiles. Keep demo, isolated served and live evidence separate. Missing data stays unknown.
+/// Share aggregate outcomes and evidence IDs. Keep customer data and captures local.
 ///
 /// Catalog migration
 ///
@@ -126,18 +139,17 @@
 /// How to inspect progress with Entaxis 0.6.2
 ///
 /// Use the same run home for each invocation. Start at the repository root with staged paths.
-/// Select the release catalog with -w <release>/systems/specs. Add -w spec -w 0-spec -w
-/// fixtures/composition.spec -w targets/defaults -w targets/starter -w website/hello/index.spec -w
-/// targets/web -w targets/headless -w targets/swiftui -w targets/layout/entaxis-layout-web.spec -w
-/// runner -w fixtures/action-inventory.spec -w ui-proof.spec -w systems-ui.spec -w roadmap.spec.
-/// Select the closures ui-proof, systems-ui, ui-composition-checks, ui-action-checks and
-/// entaxis-ui-plan. Test ui-proof/Boundary, ui-composition-checks/Library,
-/// ui-action-checks/Inventory and entaxis-ui-plan/UiPlan. Inspect query @ui-proof/inventory. For
-/// systems-ui/Inventory and query @systems-ui/map-ui use the complete systems checkout with -w
-/// <checkout>/specs -w systems-ui.spec and no closure. Read frontier --plan entaxis-ui-plan/UiPlan
-/// --gaps <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same five
-/// closures. Keep current catalog evidence separate from the release pin. These plans and checks
-/// are independent of application publications.
+/// Select the release catalog with -w <release>/systems/specs. Add -w 0-spec -w 1-kit -w 2-web -w
+/// 2-headless -w 3-web -w studio -w runner -w targets -w fixtures -w website/hello/index.spec -w
+/// ui-proof.spec -w systems-ui.spec -w roadmap.spec. Select the closures ui-proof, systems-ui,
+/// ui-composition-checks, ui-action-checks and entaxis-ui-plan. Test ui-proof/Boundary,
+/// entaxis-ui-offline/Runtime, ui-composition-checks/Library, ui-action-checks/Inventory and
+/// entaxis-ui-plan/UiPlan. Inspect query @ui-proof/inventory. For systems-ui/Inventory and query
+/// @systems-ui/map-ui use the complete systems checkout with -w <checkout>/specs -w systems-ui.spec
+/// and no closure. Read frontier --plan entaxis-ui-plan/UiPlan --gaps
+/// <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same five closures.
+/// Keep current catalog evidence separate from the release pin. These plans and checks are
+/// independent of application publications.
 package entaxis-ui-plan;
 layer world;
 use planning;
@@ -174,6 +186,8 @@ system UiPlan {
                     "browser-deps",
                     "glue",
                     "foreign",
+                    "go-files",
+                    "go-bytes",
                     "embedded",
                     "clean-build",
                 ],
@@ -226,6 +240,23 @@ system UiPlan {
                 title: "Handwritten implementation and check files in legacy host languages",
                 baseline: "51 tracked files at 8f0fe55 including site and fixtures",
                 reads: "ui-proof/Boundary.foreign_files",
+                better: "lower",
+                target: 0,
+            },
+            {
+                id: "go-files",
+                title: "Remaining Go files in the SDK and its tests",
+                baseline: "10 tracked files at 5730b00",
+                reads: "ui-proof/Boundary.go_files",
+                better: "lower",
+                target: 0,
+            },
+            {
+                id: "go-bytes",
+                title: "Remaining Go source including tests",
+                baseline: "62262 bytes at 5730b00",
+                unit: "bytes",
+                reads: "ui-proof/Boundary.go_bytes",
                 better: "lower",
                 target: 0,
             },
@@ -294,9 +325,11 @@ system UiPlan {
                 title: "Classify the existing packages, assets, launchers and tests",
                 summary: "Map author, page, surface, kit, runner and each target to an owner. \
                     Bound tracked host files and foreign code in the static graph. Detect \
-                    imports that break the layer order and unclassified paths.",
+                    imports that break the layer order, misplaced roots and parts, and \
+                    unclassified paths.",
                 scenarios: [
                     "ui-proof/Boundary#source-and-imports",
+                    "ui-proof/Boundary#projects",
                     "ui-proof/Boundary#reject-crossings",
                 ],
             },
@@ -320,7 +353,30 @@ system UiPlan {
                     local preview, changes one spec and observes reload. Identify every native \
                     tool, distribution artifact and missing capability. Test without a global \
                     Entaxis install or project-specific setup scripts.",
-                scenarios: ["ui-proof/Install#one-package"],
+                scenarios: [
+                    "entaxis-ui-offline/Runtime#public-sources",
+                    "entaxis-ui-offline/Runtime#invalid-runtime",
+                    "ui-proof/Install#one-package",
+                ],
+            },
+            {
+                id: "spec-host",
+                kind: "epic",
+                milestone: "boundary",
+                depends: ["ownership"],
+                title: "Retire the Go launcher and its tests through checked Entaxis entry points",
+                summary: "Move project selection and the command interface first. Preserve \
+                    confined source reads, temporary output and receipt checks before replacing \
+                    publication. Then migrate preview startup, reload, browser launch and the \
+                    host tests. Exercise each removal on a clean installation with an empty \
+                    PATH. Keep missing host operations explicit. The SDK and its tests must \
+                    reach zero Go source.",
+                scenarios: [
+                    "ui-proof/Install#commands",
+                    "ui-proof/Install#safe-publication",
+                    "ui-proof/Install#development",
+                    "ui-proof/Install#zero-go",
+                ],
             },
             {
                 id: "projection",
@@ -355,17 +411,20 @@ system UiPlan {
                 summary: "Resolve JSX once into a typed tree and transition model. Preserve \
                     stable IDs, bindings, definition spans and instance paths. Lower the same \
                     kit form, dialog and collection to that contract. Reject unsupported actions \
-                    when selecting a target. Preserve choices nested in form fields, columns and \
-                    row actions as independently measurable controls. Preserve the unique fields \
-                    operand used by form composition. Let a deferred view consume a typed \
-                    command receipt and resume a pending operation. Entaxis Web delivers the \
-                    receipt. The application owns the status read, identity, polling bounds and \
-                    completion criteria. Test acceptance followed by reload, progress, failure \
-                    and independently observed completion.",
+                    when selecting a target. Define form, action and tab semantics independently \
+                    of appearance tokens. Changing a theme must leave their behavior intact. \
+                    Preserve choices nested in form fields, columns and row actions as \
+                    independently measurable controls. Preserve the unique fields operand used \
+                    by form composition. Let a deferred view consume a typed command receipt and \
+                    resume a pending operation. Entaxis Web delivers the receipt. The \
+                    application owns the status read, identity, polling bounds and completion \
+                    criteria. Test acceptance followed by reload, progress, failure and \
+                    independently observed completion.",
                 scenarios: [
                     "ui-proof/Contract#one-tree",
                     "ui-proof/Contract#unknown-capability",
                     "ui-proof/Contract#nested-choice",
+                    "ui-proof/Contract#semantic-controls",
                     "ui-proof/Contract#pending-operation",
                 ],
             },
@@ -380,19 +439,26 @@ system UiPlan {
                     clipping and keyboard access at mobile, tablet and desktop sizes on web. A \
                     952px collection on a 1280px screen with seven data columns, a choice and \
                     two buttons must avoid splitting short words such as Available. Preserve the \
-                    card layout at 375px.",
+                    card layout at 375px. Dismissing a row action confirmation with Escape or \
+                    Cancel must restore keyboard focus to the invoker without a command. Consume \
+                    a navigation hint once on valid submit even after refusal, retaining the \
+                    retry destination. When a form switch hides its trigger, move focus to the \
+                    incoming form title or first control.",
                 scenarios: [
                     "ui-proof/Screen#same-outcomes",
                     "ui-proof/Screen#browser-evidence",
                     "ui-proof/Screen#live-after-server-sort",
                     "ui-proof/Screen#collection-width",
+                    "ui-proof/Screen#cancel-focus",
+                    "ui-proof/Screen#submit-attempt",
+                    "ui-proof/Screen#switch-focus",
                 ],
             },
             {
                 id: "web",
                 kind: "epic",
                 milestone: "product",
-                depends: ["host", "slice"],
+                depends: ["host", "spec-host", "slice"],
                 title: "Deliver Entaxis Web with separate development and production entry points",
                 summary: "Prove static output and a served workflow with declared HTTP bindings, \
                     session changes, live updates and durable readback. Test the pinned CDN \

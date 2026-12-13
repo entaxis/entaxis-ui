@@ -7,16 +7,20 @@ publication scenario. The page is readable from disk without a script or server.
 
 ## Who does what
 
-- Entaxis Core parses and checks the ordinary [element vocabulary](../spec/entaxis-ui-jsx.spec)
+- Entaxis Core parses and checks the ordinary [element vocabulary](../0-spec/entaxis-ui-jsx.spec)
   and component declarations. The authoring adapter reads the structured template via
-  `decl("component:app/Index")` before drawing. [Component discovery](../spec/entaxis-ui-author.spec)
+  `decl("component:app/Index")` before drawing. [Component discovery](../0-spec/entaxis-ui-author.spec)
   uses the package's `members` list to find the other components.
-- [Projection](../spec/entaxis-ui-author/project.spec) checks declarations and the allowed
-  capabilities, expands calls, binds public fields and validates one [PageNode](../spec/entaxis-ui/page.spec)
+- [Projection](../0-spec/entaxis-ui-author/project.spec) checks declarations and the allowed
+  capabilities, expands calls, binds public fields and validates one [PageNode](../0-spec/entaxis-ui/page.spec)
   tree. Failure yields a code and path without a usable root.
-- [The starter production](../targets/starter/entaxis-ui-starter.spec) checks the result
-  again and uses the [document target](../targets/web/entaxis-ui-document.spec) to emit
-  static HTML and CSS. Project-specific targets can supply named hosts.
+- [The starter](../3-web/starter/entaxis-ui-starter.spec) uses
+  [ui_document](../3-web/entaxis-ui-publication.spec) to combine kit and application
+  declarations. Custom publishers import `entaxis-ui-publication` for `Document` and
+  `ui_document`. The [document target](../2-web/entaxis-ui-document.spec) takes a checked
+  page and produces HTML. The [style adapter](../targets/web/entaxis-ui-styles.spec)
+  supplies `document_layout` through `entaxis-ui-styles`. Project-specific targets can
+  supply named hosts.
 - [The command](../main.go) selects the release and package closure and invokes
   `entaxis-systems` or `entaxis-realize`. The [file writer](../publish.go) stages output,
   adds public files from `assets/` and checks the previous output digest before replacing it.
@@ -48,30 +52,30 @@ Only active branches bind data or resolve supplied Include subtrees. Static temp
 also visit inactive branches.
 
 The one-page target accepts local fragment links and `index.html`. The application-specific
-targets own wider navigation and host capabilities. The [chapter adapter](../spec/entaxis-ui-chapter-jsx.spec)
+targets own wider navigation and host capabilities. The [chapter adapter](../fixtures/entaxis-ui-chapter-jsx.spec)
 retains field references in a UiDefinition before projection. Its [parity tests](../fixtures/author-chapter.spec)
 compare it with the original typed link. This is a separate profile from the document renderer.
 
 ## Components and themes
 
-The [kit](../spec/entaxis-ui-kit.spec) provides Heading, Subheading, Paragraph, Badge, TextLink,
+The [kit](../1-kit/entaxis-ui-kit.spec) provides Heading, Subheading, Paragraph, Badge, TextLink,
 LinkButton, InfoCard and Code. Put text between the opening and closing tags. For example,
 
 ```jsx
 <Code id="command" filename="Terminal" language="Shell">entaxis-ui test hello</Code>
 ```
 
-The [web component](../targets/web/entaxis-ui-code-web.spec) labels the listing and emits
+The [web component](../2-web/entaxis-ui-code-web.spec) labels the listing and emits
 escaped, colored spans during the build. The host passes the body as `children: html`.
 Text components accept one run containing literals and field references.
 It binds the text once in the caller's scope and rejects nested markup in a text body.
 Pass source code that contains markup as a string through a field, for example `{source}`.
 
-The [layout kit](../spec/entaxis-ui-kit/layout.spec) accepts nested elements.
+The [layout kit](../1-kit/entaxis-ui-kit/layout.spec) accepts nested elements.
 Use Stack for a column, Inline for a wrapping row, Tiles for a responsive grid and
 Card for a surface with the active theme. Tabs takes labelled Tab children.
 Each label selects a panel with native radio controls. IDs, labels and panel
-contents are checked before the [web target](../targets/web/entaxis-ui-document/tabs.spec)
+contents are checked before the [web target](../2-web/entaxis-ui-document/tabs.spec)
 renders a group. Arrow keys move the selection. Static pages need no browser script.
 
 For a custom container, put a single `{children}` in a Column, Row or Grid.
@@ -86,7 +90,7 @@ component Panel(id: String, children: html) {
 }
 ```
 
-The [form kit](../spec/entaxis-ui-kit/forms.spec) includes Form, TextField, Checkbox,
+The [form kit](../1-kit/entaxis-ui-kit/forms.spec) includes Form, TextField, Checkbox,
 SubmitButton, ActionButton and AccessNotice. Put the field label in `label` and the
 instructions between the TextField tags. The renderer reserves `<id>-hint` to connect them.
 The [profile example](../examples/form/entaxis-ui-form-site.spec) supplies a host for
@@ -123,7 +127,7 @@ for examples of both cases.
 - The [profile editor](../examples/form/README.md) connects a contract to a redacted
   snapshot, a local HTTP service and signed test decisions. Simulation, generated scenarios
   and random walks operate on the Entaxis system.
-- The [grid model](../spec/entaxis-ui-fitting.spec) minimizes total rows for the four tutorial
+- The [grid model](../0-spec/entaxis-ui-fitting.spec) minimizes total rows for the four tutorial
   groups over 320 to 1440 logical pixels. It exempts a single column from the minimum card width.
   Entaxis searches 42 pairs of breakpoints. The release lacks a native climb option, so a
   bounded Entaxis scenario also tries neighboring breakpoints and keeps strictly better

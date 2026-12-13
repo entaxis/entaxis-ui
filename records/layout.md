@@ -21,7 +21,7 @@ Run the analytic checks and render the [gallery](../targets/layout/entaxis-layou
 
 ```sh
 layout_systems() {
-  "$ENTAXIS_HOME/bin/entaxis-systems" -w spec -w fixtures/layout -w targets/layout \
+  "$ENTAXIS_HOME/bin/entaxis-systems" -w 0-spec -w fixtures/layout -w targets/layout \
     --closure entaxis-layout-gallery --closure entaxis-placement-cases \
     --closure entaxis-layout-edges "$@"
 }

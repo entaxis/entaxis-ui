@@ -1,7 +1,8 @@
 /// The default production starts with app/Index and an optional project theme.
 package entaxis-ui-starter;
 layer world;
-use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-document, entaxis-ui-kit-web;
+use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-publication, entaxis-ui-document,
+    entaxis-ui-kit-web, entaxis-ui-styles;
 
 /// Static documents from a project.
 domain pages;

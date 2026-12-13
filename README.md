@@ -7,7 +7,16 @@ Write a page in Entaxis JSX, bind public data and compile it to static HTML. Ins
 page as a typed tree. The [tutorial](examples/pages/index.spec) uses that tree for its website
 and a [Qt 6 reader](targets/linux/README.md).
 
-[Start with an example](website/hello/index.spec) · [Component kit](spec/entaxis-ui-kit.spec) · [Forms and access control](examples/form/README.md) · [Website source](website/entaxis-ui-landing.spec)
+[Start with an example](website/hello/index.spec) · [Component kit](1-kit/entaxis-ui-kit.spec) · [Forms and access control](examples/form/README.md) · [Website source](website/entaxis-ui-landing.spec)
+
+## Where the code lives
+
+- [Entaxis UI](0-spec/) defines the portable tree and JSX. The [kit](1-kit/) supplies components and themes.
+- [Headless](2-headless/) and [web](2-web/) each read that tree. [Entaxis Web](3-web/) assembles a site.
+- [UI Studio](studio/) discovers suites, measures components, searches variants and renders the inspector.
+
+[Run the starter directly with Entaxis](DEVELOPMENT.md#run-the-projects-with-entaxis) or use the existing CLI below.
+The [migration plan](roadmap.spec) tracks the remaining Go host and [platform adapters](targets/).
 
 ## Build a page
 
@@ -61,7 +70,7 @@ use the local WebAssembly interpreter. Generated starter pages have no scripts.
 
 ## Compose a page
 
-Use [layout components](spec/entaxis-ui-kit/layout.spec) to group other components.
+Use [layout components](1-kit/entaxis-ui-kit/layout.spec) to group other components.
 The browser handles tab selection with native controls. Try this as `index.spec`.
 
 ```jsx
@@ -82,7 +91,7 @@ component Index() {
 }
 ```
 
-[Form controls](spec/entaxis-ui-kit/forms.spec) start disabled. The
+[Form controls](1-kit/entaxis-ui-kit/forms.spec) start disabled. The
 [profile editor](examples/form/entaxis-ui-form-site.spec) connects them to a signed
 test workflow. `Access` chooses what to render from a public decision.
 The service authorizes every read and write.
@@ -166,7 +175,7 @@ The first decision leaves the original handle in place. The second updates it.
 The final measures show two completed edits. **Run** starts the selected scenario
 from its own initial state. Previous and Next inspect its recorded trace.
 
-The offline [runner](runner/entaxis-ui-runner.spec) opens from the local cache.
+The offline [runner](studio/web/entaxis-ui-runner.spec) opens from the local cache.
 `--no-open` prints its path. Use `--system package/System` and `--scenario name`
 to select a different system or starting scenario. The page loads the interpreter and
 the system's sources on the first run. Keep this folder private. Run the command
@@ -177,7 +186,7 @@ when a scenario produces HTML to measure the static page separately. Simulation
 time measures a local interpreter call. The [runner notes](records/scenarios.md)
 explain measurement limits and the browser experiment.
 
-The [grid experiment](spec/entaxis-ui-fitting.spec) compares a full search of the tutorial's
+The [grid experiment](0-spec/entaxis-ui-fitting.spec) compares a full search of the tutorial's
 breakpoint choices with a bounded hill climb. Both commands report candidates. Neither edits
 the project's layout.
 

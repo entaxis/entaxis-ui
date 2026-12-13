@@ -479,10 +479,17 @@ On every change, type-check the module, verify package dependencies, run fixture
 | Path | Contents |
 |---|---|
 | `entaxis-ui.md` | Design and decision history |
-| `spec/` | Portable vocabulary, contracts and invariants |
-| `targets/web/` | HTML, CSS and browser observation adapter |
-| `targets/headless/` | Semantic projection and isolated scenario driver |
-| `targets/swiftui/` | SwiftUI target and platform tests |
+| `0-spec/` | Portable vocabulary, JSX, projection, composition and layout contracts |
+| `1-kit/` | Reusable controls, themes and field policies |
+| `2-headless/` | Semantic projection and isolated scenario driver |
+| `2-web/` | Static HTML and code listings from the portable tree |
+| `3-web/` | Entaxis Web publication, starter and theme choice |
+| `studio/analysis/` | Target-independent discovery, exploration, KPI history and ranking |
+| `studio/web/` | UI Studio presentation, offline packaging and browser journey adapter |
+| `targets/` | Existing stylesheet emitters, browser bindings, Linux and SwiftUI adapters |
+| `runner/` | Existing browser automation, assets and session-specific models |
+| `ui-proof.spec` | Physical ownership, package dependencies and limits on remaining host code |
+| `roadmap.spec` | Product dependencies, evidence, measurements and pending work |
 | `fixtures/` | Versioned inputs, independent expectations and negative cases |
 | `examples/` | Chapter card, tutorial integration and library interaction |
 | `records/` | Evidence manifests and reviewed compatibility decisions |
