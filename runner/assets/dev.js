@@ -6,6 +6,7 @@
   const publisher = globalThis.entaxisProject.live;
   const selector = get("live-page"), canvas = get("canvas"), app = get("application");
   const status = get("build-status"), issue = get("build-error");
+  let candidate;
   let version, generation = 0, pages, task, deadline;
 
   function resize() {
@@ -20,18 +21,19 @@
   function show() {
     if (!pages) return;
     resize();
-    renderProjection(app,pages,selector.value,get("page-latency"),true).catch(error=>{
+    renderProjection(app,candidate || pages,selector.value,get("page-latency"),!candidate).catch(error=>{
       issue.textContent=error.message;
       issue.hidden=false;
     });
   }
+  const tuning = setupTuning(next=>{ candidate=next; show(); });
   selector.onchange = show;
   window.addEventListener("message",event=>{
     const name = event.data?.page;
     if (event.source !== app.querySelector("iframe")?.contentWindow || !pages ||
       typeof name !== "string" || !name.endsWith(".html") || !Object.hasOwn(pages,name)) return;
     selector.value = name;
-    show();
+    selector.dispatchEvent(new Event("change"));
   });
 
   function publish({load, instance, evaluate}) {
@@ -42,7 +44,9 @@
         const run = data.live.scenario ? evaluate({op:"simulate",system:data.live.system,
           scenario:data.live.scenario,files:data.files},api) : evaluate({op:"check",files:data.files},api);
         if (!run.ok) throw Error(run.error || run.failures?.[0] || "The publication failed.");
-        self.postMessage({pages:run.state?.files || {},names:evaluate({op:"scenarios",system:data.owner},api).scenarios});
+        self.postMessage({pages:run.state?.files || {},objective:run.state?.ui_search,
+          target:run.state?.ui_target,measures:run.measures,params:run.params,
+          names:evaluate({op:"scenarios",system:data.owner},api).scenarios});
       } catch (error) { self.postMessage({error:error.message}); }
     };
   }
@@ -85,10 +89,12 @@
         pages = names.length ? data.pages : null;
         canvas.hidden = !pages;
         selector.disabled = get("size").disabled = !pages;
+        candidate = null;
         if (pages) show();
         status.textContent = (pages ? "Live" : "Model ready") + " · Build " +
           (performance.now()-start).toFixed(1) + " ms";
         globalThis.entaxisProject.files = files;
+        tuning(data);
         window.dispatchEvent(new CustomEvent("model-ready",{detail:data.names}));
       };
       task.postMessage({files,live:publisher,module:globalThis.entaxisProject.module,owner:get("system").textContent});
@@ -96,5 +102,12 @@
   }
   const stream = new EventSource("/api/events");
   for (const kind of ["hello","world"]) stream.addEventListener(kind,rebuild);
-  stream.onerror = () => { version = null; status.textContent = "Disconnected · Reconnecting…"; };
+  stream.onerror = () => {
+    version = null;
+    generation++;
+    task?.terminate();
+    clearTimeout(deadline);
+    window.dispatchEvent(new Event("model-changing"));
+    status.textContent = "Disconnected · Reconnecting…";
+  };
 })();

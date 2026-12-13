@@ -129,10 +129,19 @@ func run(args []string) error {
 	if flags.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
 	}
+	root, err := release()
+	if err != nil {
+		return err
+	}
 	if action == "dev" {
 		if *port < 0 || *port > 65535 || *out != "" {
 			return errors.New("usage: dev [PROJECT] --ui [--port 0..65535] [--no-open]")
 		}
+		// The native server scopes its source store to its working directory.
+		if err := os.Chdir(dir); err != nil {
+			return err
+		}
+		dir = "."
 		*noOpen = *noOpen || !*ui
 		*ui = true
 	} else if *ui && action != "test" || *noOpen && !*ui || *port != 0 {
@@ -185,10 +194,6 @@ func run(args []string) error {
 	}
 	if *scenario != "" {
 		p.Scenario = *scenario
-	}
-	root, err := release()
-	if err != nil {
-		return err
 	}
 	work, err := os.MkdirTemp("", "entaxis-ui-")
 	if err != nil {

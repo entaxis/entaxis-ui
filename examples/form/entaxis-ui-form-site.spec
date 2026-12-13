@@ -10,27 +10,45 @@ domain profile-page;
 /// The publication contains public labels only. The API owns each session snapshot.
 #[domain(profile-page)]
 system Site {
+    params {
+        layout_gap: Int = 16;
+        control_height: Int = 52;
+    }
+
     state {
+        ui_search: String = "compact";
+        ui_target: String = "editor";
         files: Map<String, String> = {};
         trees: Map<String, entaxis-ui::PageNode> = {};
     }
+
+    /// The column gap, two form gaps, two insets, the input and one action row. This is a minimum
+    /// allocation. The browser also measures text and wrapping.
+    measure reserved_px = 5 * params.layout_gap + 2 * params.control_height;
+
+    measure gap_px = params.layout_gap;
+
+    measure control_px = params.control_height;
 
     operation build() {
         let initial = form_snapshot(false, "", 0, false);
         let doc = ui_document(
             "Profile handle",
-            kit_theme(),
+            merge(kit_theme(), {space: params.layout_gap}),
             [decl("component:entaxis-ui-form-site/FormPage")],
             "FormPage",
             {description: initial.message},
         );
         let style = kit_css(doc.theme);
+        require params.layout_gap >= 8 && params.layout_gap <= 32 && params.control_height >= 44
+                    && params.control_height <= 64 else invalid-size;
         require doc.view.code == "" && style.code == "" else invalid-form;
         require document_supported(doc.view.root) else invalid-profile;
         update {
             files: {
                 "index.html": ProfileDocument(doc.title, doc.view.root),
-                "theme.css": style.css + document_layout(),
+                "theme.css": style.css + document_layout()
+                    + form_control_height(params.control_height),
             },
             trees: {"index.html": doc.view.root},
         }
@@ -55,6 +73,17 @@ system Site {
             contains(state.files["index.html"], form_snapshot(false, "", 0, false).message);
             !contains(state.files["index.html"], "Ada");
         }
+    }
+
+    /// Keep a readable gap and full-size controls even on a compact screen.
+    objective compact {
+        scenario: "publish";
+        minimize: measures.reserved_px;
+        subject_to: measures.gap_px >= 12 && measures.control_px >= 44;
+        vary: {
+            layout_gap: {min: 8, max: 16, step: 4},
+            control_height: {min: 44, max: 52, step: 4},
+        };
     }
 }
 

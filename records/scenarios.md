@@ -52,6 +52,42 @@ and keeps script execution off in an offline snapshot.
   proposals when available. It leaves edits for review. A mutation audit is a
   separate experiment with intentionally changed code.
 
+## Tunable layouts and components
+
+The [form publisher](../examples/form/entaxis-ui-form-site.spec) declares
+`layout_gap` and `control_height` as system parameters. It passes the gap to the
+theme and uses `form_control_height` for the kit's fields and actions. Its
+`reserved_px` KPI counts five spaces and two rows of controls. It measures the
+minimum requested allocation. Text, wrapping and theme rules affect the rendered
+height independently.
+
+For another publisher, give the tunable parameters literal non-negative `Int`
+defaults in one project-root specification. Bind them to the components or layout.
+Declare a numeric `measure` and an `objective` on your publication scenario.
+Minimize or maximize the measure directly. Set `vary` to the allowed choices and
+`subject_to` to the hard constraints. Set the state's `ui_search` string to the
+objective name. This opts the publisher into development searches. Set
+`ui_target` to an element ID such as `editor` to open the comparison on that
+component. Leave it out to start with the full page.
+
+The [search panel](../runner/assets/tuning.js) calls the Entaxis optimizer.
+It uses compiler source spans to change defaults in memory. A proposal must
+improve the score, reproduce it after rebuilding and pass the publisher and
+selected scenario suites. The browser checks the selected static page at
+390, 768 and 1280 px, including horizontal overflow and 44 px form targets.
+It reports body height at each width. Scripts stay off in these comparisons.
+The browser rasterizes each static document at one CSS pixel per image pixel.
+**Screenshot** selects the page or an ID visible in both versions. **Width**
+switches both images together. Each image links to its PNG. These captures
+exclude live user input, script-driven state and external resources.
+The optimizer ranks by the declared measure. A smaller allocation alone cannot
+establish that a person will finish the task sooner.
+
+Only **Accept** submits an edit. The Entaxis store compares the digest of the
+reviewed file before writing. A successful reload confirms the saved text.
+**Undo** uses the accepted text as its own base. Editing elsewhere or closing
+the page can end that opportunity. Review accepted changes in version control.
+
 ## Layout checks
 
 A page owns route-wide rules such as no horizontal scrolling. A component owns
@@ -64,5 +100,5 @@ The live grid regression in [the website suite](../website/review.mjs) freezes a
 card movement and changes the viewport to 257 px. It checks both the document
 width and every card against its own grid. The page can fit while a card crosses
 a grid edge. A useful replay retains the screen sizes, action, animation phase,
-build and seed. General browser walks and applying a proposed source change
-with a verified rollback are future work.
+build and seed. General browser walks and edits beyond the named defaults
+remain separate from the layout search.

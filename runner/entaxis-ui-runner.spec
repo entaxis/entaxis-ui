@@ -164,7 +164,7 @@ component TraceInspector() {
           <CodeBlock id="events" filename="Events" language="JSON" source="[]" />
         </div>
         <div id="measures-area" hidden="true">
-          <CodeBlock id="measures" filename="Final measures" language="JSON" source="{}" />
+          <CodeBlock id="measures" filename="Scenario KPIs · final measures" language="JSON" source="{}" />
         </div>
       </section>
     </div>
@@ -195,6 +195,44 @@ component LivePage() {
         <div id="application" />
       </div>
       <p id="page-latency" />
+      <section id="ui-tuning" hidden="true">
+        <div class="selected">
+          <h2>Layout and component KPIs</h2>
+          <div class="buttons">
+            <button type="button" id="ui-search">Search variants</button>
+            <button type="button" id="ui-toggle" hidden="true">Preview change</button>
+            <button type="button" id="ui-accept" hidden="true">Accept</button>
+            <button type="button" id="ui-undo" hidden="true">Undo</button>
+          </div>
+        </div>
+        <div id="ui-kpis" />
+        <p id="ui-search-status" role="status" />
+        <div id="ui-result" />
+        <div id="ui-shots" hidden="true">
+          <div class="live-tools">
+            <div>
+              <label for="ui-target">Screenshot</label>
+              <select id="ui-target" />
+            </div>
+            <div>
+              <label for="ui-width">Width</label>
+              <select id="ui-width">
+                <option value="390">Mobile · 390</option>
+                <option value="768">Tablet · 768</option>
+                <option value="1280">Desktop · 1280</option>
+              </select>
+            </div>
+          </div>
+          <div class="pair">
+            <div id="ui-current" />
+            <div id="ui-proposed" />
+          </div>
+        </div>
+        <details id="ui-ranked" hidden="true">
+          <summary>Ranked variants</summary>
+          <ol id="ui-ranking" />
+        </details>
+      </section>
     </section>
 }
 
@@ -226,6 +264,8 @@ component Runner(project: Catalog) {
         <If test={project.live}>
           <script src="project.js" defer="true" />
           <script src="preview.js" defer="true" />
+          <script src="screenshots.js" defer="true" />
+          <script src="tuning.js" defer="true" />
           <script src="dev.js" defer="true" />
         </If>
         <script src="runner.js" defer="true" />

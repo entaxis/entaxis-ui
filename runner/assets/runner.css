@@ -139,6 +139,19 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 #build-status,#page-latency { font-size:.92rem; color:var(--muted); margin-block:.55rem }
 #build-error { white-space:pre-wrap; margin-block:.6rem; color:var(--bad) }
 #live { border-bottom:1px solid var(--rule); padding-bottom:.8rem }
+#ui-tuning { margin-block:1.2rem; padding:clamp(.65rem,2vw,1.3rem); background:var(--panel); border:1px solid var(--rule); border-radius:.8rem; overflow-wrap:anywhere }
+#ui-tuning .buttons { justify-content:flex-start }
+#runner #ui-tuning h2 { font-size:1.25rem }
+#runner #ui-accept { background:var(--accent); color:white }
+#ui-kpis { margin-block:.65rem; font-weight:600 }
+#ui-search-status { color:var(--muted); font-size:.94rem }
+#ui-tuning[data-state=failed] #ui-search-status { color:var(--bad) }
+#ui-result,#ui-ranking { white-space:pre-wrap; font:500 .92rem/1.85 var(--mono) }
+#ui-result:not(:empty) { background:var(--card); padding:1rem; border-radius:.5rem; margin-block:.8rem }
+#ui-ranked summary { display:list-item; padding-block:.7rem; color:var(--accent) }
+#ui-shots .live-tools { justify-content:flex-start; margin-block:1rem }
+#ui-shots a { display:block; font-size:.9rem; font-weight:600; color:var(--accent) }
+#ui-shots img { display:block; max-width:100%; margin-top:.5rem; border-radius:.3rem; outline:1px solid var(--rule) }
 @media (max-width:38rem) { .live-tools>div { display:flex; flex:1 1 11rem; align-items:center } .live-tools select { min-width:0 } }
 .mast a { color:var(--accent); font-weight:550; padding-block:.7rem }
 #explore { border-top:1px solid var(--rule); padding-top:1.75rem; margin-top:1.75rem }

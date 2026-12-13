@@ -110,6 +110,13 @@ Restart after changing the project configuration or external assets.
 **Explore states** checks progressively deeper bounds, then runs the requested
 random walks. **KPI timeline and suggestions** opens the main Entaxis tools.
 
+**Search variants** tries the layout gaps and control heights declared in the
+[form publisher](examples/form/entaxis-ui-form-site.spec). Compare the measured
+page heights at three widths. **Preview change** leaves the file alone.
+**Accept** writes the checked defaults to the project. **Undo** restores the
+previous settings while the session and source still match. See
+[declaring an objective](records/scenarios.md#tunable-layouts-and-components).
+
 The local process is `entaxis-systems serve`. It chooses a free loopback port.
 Use `--port N` to fix the port, `--no-open` to print the link, and Ctrl+C to stop.
 Use trusted projects on a private workstation. The local API serves source files.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -14,7 +14,7 @@ const [site, out, failing, starter, cli, release, app] = process.argv.slice(2);
 await mkdir(out, { recursive:true });
 const url = pathToFileURL(resolve(site,"index.html")).href;
 const checks = { screens:[], runs:[], audits:[], errors:[] };
-const controls = "#run, #run-all, #cases button, #steps button, #previous, #next";
+const controls = "#run, #run-all, #cases button, #steps button, #previous, #next, #ui-tuning button";
 const mobile = [[257,568], [320,568], [844,390], [390,844]];
 
 async function fit(page, sizes, phase, touch = false) {
@@ -180,11 +180,10 @@ async function checkFailure(browser) {
   } finally { await page.close(); }
 }
 
-async function reviewDevelopment(browser) {
+async function reviewDevelopment(browser, cwd, review) {
   const page = await browser.newPage({viewport:{width:1280,height:850}});
-  const file = resolve(app,"index.spec"), source = await readFile(file,"utf8");
   const dev = spawn(resolve(cli), ["dev","--ui","--no-open"], {
-    cwd:app, env:{...process.env,ENTAXIS_HOME:release}, stdio:["ignore","pipe","pipe"]
+    cwd, env:{...process.env,ENTAXIS_HOME:release}, stdio:["ignore","pipe","pipe"]
   });
   const closed = once(dev,"exit");
   let diagnostic = "";
@@ -195,24 +194,7 @@ async function reviewDevelopment(browser) {
     const url = chunk.toString().trim();
     assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/site\/index\.html$/);
     await page.goto(url);
-    const heading=page.frameLocator("#application iframe").locator("h1");
-    await heading.filter({hasText:"Hello, world."}).waitFor();
-    await page.selectOption("#size","390");
-    await fit(page, mobile, "live");
-    await writeFile(file, source.replace("world","Rae"));
-    await heading.filter({hasText:"Hello, Rae."}).waitFor();
-    await page.locator("#run").click();
-    await page.locator("#runner[data-state=done]").waitFor();
-    assert.match(await page.locator("#state code").textContent(),/Hello, Rae/);
-    await writeFile(file,"package app; broken declaration");
-    await page.locator("#build-error").waitFor();
-    assert.equal(await heading.textContent(),"Hello, Rae.");
-    await writeFile(file, source);
-    await heading.filter({hasText:"Hello, world."}).waitFor();
-    assert.equal(await page.locator("#build-error").isVisible(),false);
-    assert.equal(await page.locator("#steps button").count(),0);
-    checks.hotReload = true;
-    console.log("Live edit, refreshed scenario, diagnostic, last working page and recovery passed");
+    await review(page, cwd);
   } finally {
     dev.kill("SIGTERM");
     await closed;
@@ -220,12 +202,104 @@ async function reviewDevelopment(browser) {
   }
 }
 
+async function reviewReload(page, cwd) {
+  const file = resolve(cwd,"index.spec"), source = await readFile(file,"utf8");
+  const heading=page.frameLocator("#application iframe").locator("h1");
+  await heading.filter({hasText:"Hello, world."}).waitFor();
+  await page.selectOption("#size","390");
+  await fit(page, mobile, "live");
+  await writeFile(file, source.replace("world","Rae"));
+  await heading.filter({hasText:"Hello, Rae."}).waitFor();
+  await page.locator("#run").click();
+  await page.locator("#runner[data-state=done]").waitFor();
+  assert.match(await page.locator("#state code").textContent(),/Hello, Rae/);
+  await writeFile(file,"package app; broken declaration");
+  await page.locator("#build-error").waitFor();
+  assert.equal(await heading.textContent(),"Hello, Rae.");
+  await writeFile(file, source);
+  await heading.filter({hasText:"Hello, world."}).waitFor();
+  assert.equal(await page.locator("#build-error").isVisible(),false);
+  assert.equal(await page.locator("#steps button").count(),0);
+  checks.hotReload = true;
+  console.log("Live edit, refreshed scenario, diagnostic, last working page and recovery passed");
+}
+
+async function reviewSearch(page, cwd) {
+  const file = resolve(cwd,"entaxis-ui-form-site.spec");
+  const source = await readFile(file,"utf8");
+  const gap = "layout_gap: Int = 16";
+  const winner = source.replace(gap,"layout_gap: Int = 12")
+    .replace("control_height: Int = 52","control_height: Int = 44");
+  const kpi = value => page.locator("#ui-kpis").filter({hasText:String(value)}).waitFor();
+  const styles = () => page.frameLocator("#application iframe").locator("#editor").evaluate(form =>
+    [getComputedStyle(form).rowGap, getComputedStyle(form.querySelector("#handle")).minBlockSize]);
+  const search = async () => {
+    await page.locator("#ui-search").click();
+    await page.locator("#ui-tuning[data-state=proposed]").waitFor();
+    assert.match(await page.locator("#ui-result").innerText(),/148/);
+    assert.equal(await readFile(file,"utf8"),source);
+  };
+  await kpi(184);
+  assert.deepEqual(await styles(),["16px","52px"]);
+  await search();
+  await fit(page, mobile, "proposal", true);
+  await fit(page, [[1280,850]], "proposal");
+  const images=()=>page.locator("#ui-shots img").evaluateAll(async nodes=>Promise.all(nodes.map(async img=>{
+    await img.decode();
+    return [img.currentSrc.startsWith("data:image/png"),img.naturalWidth,img.naturalHeight];
+  })));
+  assert.equal(await page.inputValue("#ui-target"),"editor");
+  const [before,after]=await images();
+  assert(before[0] && after[0] && before[2]>after[2]);
+  await page.selectOption("#size","390");
+  assert.equal(before[1],await page.frameLocator("#application iframe").locator("#editor").evaluate(el=>el.offsetWidth));
+  await page.locator("#ui-tuning").screenshot({path:out+"/proposal.png"});
+  await page.selectOption("#ui-target","submit");
+  const [button,next]=await images();
+  assert(button[1]<before[1] && next[2]<button[2]);
+  await page.selectOption("#ui-target",{label:"Full page"});
+  for (const width of ["390","768","1280"]) {
+    await page.selectOption("#ui-width",width);
+    assert.deepEqual((await images()).map(v=>v[1]),[+width,+width]);
+  }
+  await page.locator("#ui-toggle").click();
+  await page.locator('#application iframe[sandbox=""]').waitFor();
+  assert.deepEqual(await styles(),["12px","44px"]);
+  await page.locator("#ui-toggle").click();
+  await page.locator('#application iframe[sandbox="allow-scripts"]').waitFor();
+  assert.deepEqual(await styles(),["16px","52px"]);
+  await page.locator("#ui-accept").click();
+  await kpi(148);
+  assert.equal(await readFile(file,"utf8"),winner);
+  assert.deepEqual(await styles(),["12px","44px"]);
+  await page.locator("#ui-search").click();
+  await page.locator("#ui-tuning[data-state=unchanged]").waitFor();
+  assert.equal(await page.locator("#ui-accept:visible").count(),0);
+  await page.locator("#ui-undo").click();
+  await kpi(184);
+  assert.equal(await readFile(file,"utf8"),source);
+  assert.deepEqual(await styles(),["16px","52px"]);
+  await search();
+  const edited = source.replace(gap,"layout_gap: Int = 15");
+  await writeFile(file,edited);
+  await kpi(179);
+  assert.equal(await page.locator("#ui-accept:visible:enabled").count(),0);
+  assert.equal(await readFile(file,"utf8"),edited);
+  checks.tuning = {before:184,accepted:148,undone:184,external:179};
+  console.log("Search, accept, undo and stale proposal invalidation passed");
+}
+
 const browser = await chromium.launch({ignoreDefaultArgs:["--hide-scrollbars"]});
 try {
   await review(browser, false);
   await review(browser, true);
   if (failing && starter) await checkFailure(browser);
-  if (cli) await reviewDevelopment(browser);
+  if (cli) {
+    await reviewDevelopment(browser, app, reviewReload);
+    const copy = await mkdtemp(resolve(app,"../tuning-"));
+    await cp("examples/form",copy,{recursive:true});
+    await reviewDevelopment(browser, copy, reviewSearch);
+  }
   await writeFile(out+"/browser.json", JSON.stringify(checks,null,2)+"\n");
   assert.deepEqual(checks.errors, []);
   console.log("Runner passed save, refuse, retry, Run all, exploration, cold reload, step navigation, " +

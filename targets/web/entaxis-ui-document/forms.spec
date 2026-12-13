@@ -149,6 +149,12 @@ examples form_escaping {
     case() => true;
 }
 
+/// The page can tune fields and actions together. Their tap targets stay at least 44 px tall.
+fn form_control_height(height: Int) -> String {
+    "\n.kit-field input,.kit-submit,.kit-action{min-block-size:" + str(max(44, min(64, height)))
+        + "px}\n"
+}
+
 /// Form controls use the page palette and stay inside their container on narrow screens.
 fn form_styles() -> String {
     "\n.kit-form,.kit-field,.kit-submit,.kit-action,.kit-checkbox,.kit-field \
