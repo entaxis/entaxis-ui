@@ -58,9 +58,11 @@ Use [layout components](spec/entaxis-ui-kit/layout.spec) to group other componen
 The browser handles tab selection with native controls. Try this as `index.spec`.
 
 ```jsx
+/// A notebook with two panels.
 package app;
 use entaxis-ui-kit;
 
+/// Switch between draft and sent notes.
 component Index() {
     <Tabs id="book" label="Notebook">
       <Tab id="drafts" label="Drafts">

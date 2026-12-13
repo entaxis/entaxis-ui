@@ -80,6 +80,7 @@ and instance keys. The compiler checks both branches of a guard. It evaluates
 the nested bindings only if that branch is selected.
 
 ```jsx
+/// A panel with user-supplied content.
 component Panel(id: String, children: html) {
     <Column id={id} role="group" variant="kit-card">{children}</Column>
 }

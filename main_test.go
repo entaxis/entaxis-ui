@@ -70,6 +70,23 @@ func read(t *testing.T, file string) string {
 	return string(data)
 }
 
+func TestReadmeTabs(t *testing.T) {
+	ui := driver(t)
+	_, block, found := strings.Cut(read(t, "README.md"), "```jsx\n")
+	source, _, closed := strings.Cut(block, "\n```")
+	if !found || !closed {
+		t.Fatal("missing README JSX example")
+	}
+	app := t.TempDir()
+	if err := os.WriteFile(filepath.Join(app, "index.spec"), []byte(source+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	output := ui(true, "render", app)
+	if strings.Count(output, `type="radio"`) != 2 || strings.Count(output, " checked") != 1 || strings.Contains(output, "<script") {
+		t.Fatal(output)
+	}
+}
+
 func TestIndependentPage(t *testing.T) {
 	ui := driver(t)
 	root := t.TempDir()

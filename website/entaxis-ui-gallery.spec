@@ -33,7 +33,7 @@ component Gallery() {
       <Card id="course">
         <Badge id="level">Beginner</Badge>
         <Subheading id="course-name">Web basics</Subheading>
-        <TextLink id="open" href="guide.html">Open lesson</TextLink>
+        <TextLink id="open" href="index.html">Course home</TextLink>
       </Card>
       <Stack id="list">
         <Paragraph id="first">Create a project.</Paragraph>
@@ -51,10 +51,10 @@ component Gallery() {
           <Paragraph id="next">2. Your first page</Paragraph>
         </Card>
       </Tiles>
-      <LinkButton id="begin" href="guide.html">Start building</LinkButton>
+      <LinkButton id="begin" href="index.html">Go home</LinkButton>
       <Badge id="ready">Published</Badge>
       <InfoCard id="lesson" title_id="topic" text_id="description" title="Reading a view">Follow the same page tree from JSX to HTML.</InfoCard>
-      <TextLink id="docs" href="guide.html">Read the guide</TextLink>
+      <TextLink id="docs" href="index.html">Back to overview</TextLink>
       <Heading id="headline">First steps</Heading>
       <Subheading id="section">Your project</Subheading>
       <Paragraph id="body-copy">A view receives the public fields it needs.</Paragraph>

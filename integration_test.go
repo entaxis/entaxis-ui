@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -111,6 +112,27 @@ func TestSite(t *testing.T) {
 	systems(t, append(world, "test", "--under", "targets/web")...)
 	systems(t, append(world, "test", "--under", "website")...)
 	ui(true, "test", "website")
+	t.Run("Gallery", func(t *testing.T) {
+		// Copy each published call into a fresh Index. Website-only links and
+		// accidental dependencies on siblings must fail here.
+		data := systems(t, append(world, "query", "package entaxis-ui-site | select gallery_examples()", "--lines")...)
+		var calls []string
+		if err := json.Unmarshal(data, &calls); err != nil || len(calls) == 0 {
+			t.Fatalf("cannot read gallery examples: %v", err)
+		}
+		for _, call := range calls {
+			name, _, _ := strings.Cut(strings.TrimPrefix(call, "<"), " ")
+			t.Run(name, func(t *testing.T) {
+				app := t.TempDir()
+				source := "/// One example.\npackage app;\nuse entaxis-ui-kit;\n\n" +
+					"/// Example page.\ncomponent Index() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n}\n"
+				if err := os.WriteFile(filepath.Join(app, "index.spec"), []byte(source), 0644); err != nil {
+					t.Fatal(err)
+				}
+				driver(t)(true, "render", app)
+			})
+		}
+	})
 
 	ui(true, "build", "examples/form", "--out", filepath.Join(out, "form"))
 	form := []string{"-w", "examples/form/entaxis-ui-form.spec", "--closure", "entaxis-ui-form"}

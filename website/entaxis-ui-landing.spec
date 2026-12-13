@@ -242,7 +242,7 @@ component Library() {
     <Column id="library" variant="wrap catalogue">
       <Text id="library-label" variant="eyebrow">REFERENCE</Text>
       <Text id="library-title" role="heading">Component library</Text>
-      <Text id="library-intro" variant="summary">See each component beside its JSX. Switch themes to compare the same view in light and dark.</Text>
+      <Text id="library-intro" variant="summary">Copy any example into Index() in a starter project. Switch themes to compare the same view in light and dark.</Text>
       <Gallery />
       <Link id="compose" href="reference.html" variant="inline">Back to reference</Link>
     </Column>
