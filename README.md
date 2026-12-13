@@ -108,7 +108,7 @@ Open an app at mobile, tablet or desktop width. Save a change to an existing
 If a build fails, the last working page stays visible alongside the error.
 Restart after changing the project configuration or external assets.
 **Explore states** checks progressively deeper bounds, then runs the requested
-random walks. **KPI timeline and suggestions** opens the main Entaxis tools.
+random walks. The runner shows the selected scenario’s own measures.
 
 **Search variants** tries the layout gaps and control heights declared in the
 [form publisher](examples/form/entaxis-ui-form-site.spec). Compare the measured

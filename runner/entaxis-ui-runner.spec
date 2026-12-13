@@ -278,12 +278,7 @@ component Runner(project: Catalog) {
               <span>entaxis</span>
               <small>UI</small>
             </div>
-            <If test={project.live}>
-              <a href="/#world" target="_blank" rel="noopener">KPI timeline and suggestions</a>
-              <Else>
-                <p>{let.mode}</p>
-              </Else>
-            </If>
+            <p>{let.mode}</p>
           </header>
           <If test={project.live}>
             <LivePage />

@@ -48,9 +48,6 @@ and keeps script execution off in an offline snapshot.
   states at each bound. Only the final call requests additional random walks.
   The interpreter returns aggregate counts and a counterexample on failure.
   Bounded results apply to the model's inputs and declared invariants.
-- The main server's KPI timeline tracks package changes and shows scored mutation
-  proposals when available. It leaves edits for review. A mutation audit is a
-  separate experiment with intentionally changed code.
 
 ## Tunable layouts and components
 

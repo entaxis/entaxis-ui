@@ -153,7 +153,6 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 #ui-shots a { display:block; font-size:.9rem; font-weight:600; color:var(--accent) }
 #ui-shots img { display:block; max-width:100%; margin-top:.5rem; border-radius:.3rem; outline:1px solid var(--rule) }
 @media (max-width:38rem) { .live-tools>div { display:flex; flex:1 1 11rem; align-items:center } .live-tools select { min-width:0 } }
-.mast a { color:var(--accent); font-weight:550; padding-block:.7rem }
 #explore { border-top:1px solid var(--rule); padding-top:1.75rem; margin-top:1.75rem }
 #explore p { margin-block:.6rem; color:var(--muted) }
 .explore-controls { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end }
