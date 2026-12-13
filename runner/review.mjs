@@ -211,6 +211,13 @@ async function measurements(page, count) {
     return [run.results[0].kpis.Time,run.results[0].violations,run.regressions];
   });
   assert.deepEqual(custom,[12,["Time"],["$"]]);
+  assert.equal(await page.evaluate(async()=>{
+    const nodes=readObservation().components.slice(0,1);
+    try {
+      await inspectUI({nodes,rules:[{key:"$",name:"violations",measure:"width",aggregate:"self",better:"higher"}]});
+      return false;
+    } catch {return true}
+  }),true,"A consumer cannot change the direction of the failure count");
   await page.locator("#open-metrics").click();
   await page.locator("#measure-all").click();
   await page.locator("#tree-progress").filter({hasText:/visits|Incomplete/}).waitFor();
@@ -239,6 +246,8 @@ async function measurements(page, count) {
   await page.locator("#measure-all").click();
   await page.locator("#stop-tree").waitFor({state:"hidden"});
   assert.equal(await page.locator("#history-base option").count(),1,"Trial limits cannot change history");
+  await page.locator("#page-tree button").first().click();
+  await page.locator("#history-status").filter({hasText:"· Site ·"}).waitFor();
   await audit(page,"measurements","#app-metrics");
   await page.locator("#back-metrics").click();
 }
@@ -274,6 +283,11 @@ async function reviewReload(page, cwd) {
   await audit(page,"derived","#app-derived");
   await page.locator("#back-derived").click();
   await measurements(page,3);
+  assert.match(await page.locator("#file-budget").innerText(),/^4 authored files/);
+  const names=await page.locator("#history-metric option").allTextContents();
+  assert(names.includes("units/progress · total · pages"));
+  assert(names.includes("units/progress · authored · files"));
+  assert(!names.includes("total files"));
   await page.locator("#open-library").click();
   assert.equal(new URL(page.url()).hash,"#components");
   await page.locator("#library-list button").filter({hasText:"Welcome"}).first().waitFor();

@@ -99,7 +99,20 @@ fn valid_rules(rules: List<Rule>, positions: Map<String, Int>, nodes: List<Obser
                 || r.key != "*" && r.aggregate == "self"
                     && has(nodes[positions[r.key]].measures, r.measure))
             && !startswith(r.name, "subtree_")
-            && !contains(["hidden", "clipped", "occluded", "overflow"], r.name)
+            && !contains(
+                [
+                    "hidden",
+                    "clipped",
+                    "occluded",
+                    "overflow",
+                    "violations",
+                    "screen_ready_ms",
+                    "load_ms",
+                    "first_paint_ms",
+                    "projection_ms",
+                ],
+                r.name,
+            )
             && (r.key == "*" || !contains(common, r.name))
             && (!contains(measures, r.name) || r.name == r.measure && r.aggregate == "self"),
     )

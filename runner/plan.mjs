@@ -4,6 +4,7 @@ import {createHash,randomUUID} from "node:crypto"
 import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {join} from "node:path"
+import "./assets/observation.js"
 
 const local = path => fileURLToPath(new URL(path,import.meta.url))
 const read = file => JSON.parse(readFileSync(file,"utf8"))
@@ -58,7 +59,12 @@ export function browserPlan(file,home=process.env.ENTAXIS_HOME) {
 export function scoreProject(file,home=process.env.ENTAXIS_HOME) {
   const run = core(home,[file])
   run("check")
-  return JSON.parse(run("score","--json").stdout)
+  const result = JSON.parse(run("score","--json").stdout)
+  const definitions = new Map(run("query",globalThis.uiMeasureQuery,"--lines").stdout
+    .split("\n").filter(Boolean).map(line=>JSON.parse(line)))
+  for (const {metaspec,measures} of result.scores)
+    for (const m of measures) Object.assign(m,definitions.get(metaspec)?.[m.measure])
+  return result
 }
 
 // A checked finite model supplies its source explicitly. Only pass framework models or
@@ -202,7 +208,7 @@ export function publishReview({project,source,plan,edits={},budget,spacing,arriv
   })
   const scores = budget?.scores.map(({metaspec,measures,score,rating})=>({metaspec,measures,score,rating}))
   const metrics = scores?.flatMap(s=>s.measures
-    .filter(m=>["runtime","total"].includes(m.measure) && typeof m.value === "number")
+    .filter(m=>m.unit==="files" && m.better==="lower" && typeof m.value === "number")
     .map(m=>({name:m.measure,value:m.value})))
   const sites = (plan?.contracts??[]).map(({site,count}) => ({path:site.path,page:site.page,command:site.command,count,
     fields:site.fields.filter(f=>!f.bound && !f.hidden).map(f=>f.key)}))

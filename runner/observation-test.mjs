@@ -4,6 +4,9 @@ import {fileURLToPath} from "node:url"
 import "./assets/observation.js"
 import {observePage} from "../targets/web/web-driver.mjs"
 
+for (const name of ["violations","load_ms","projection_ms","first_paint_ms","screen_ready_ms"])
+  assert.throws(()=>componentMeasures([{key:"$",measures:{}}],{"$":{[name]:1}}),/conflicting/)
+
 const {chromium}=createRequire(import.meta.url)("playwright")
 const browser=await chromium.launch()
 const context=await browser.newContext({offline:true,serviceWorkers:"block",viewport:{width:400,height:300}})

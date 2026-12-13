@@ -269,8 +269,16 @@ Repeat the isolated review to observe a change. The build value belongs to
 the dev process that first inspected that capture. The list shows up to
 30 recent snapshots. Older snapshots remain in the project.
 
-The runner reads matching world scores and revision metadata from Core's
-`/api/history`. The rendering target writes a separate immutable snapshot
+Each publishing system and scenario has a separate history. Changing the
+test selection preserves that history. Two tabs measuring the same Core
+event share one sample. The runner reads matching world scores and revision
+metadata from Core's `/api/history`. The measures declared on each metaspec
+supply their units and direction. Only measures with unit `files` and
+direction `lower` enter the file counter. An unannotated total stays neutral.
+The component metric names `violations`, `screen_ready_ms`, `load_ms`,
+`first_paint_ms` and `projection_ms` belong to the inspector.
+
+The rendering target writes a separate immutable snapshot
 through Core's source store under `.entaxis-run/ui-history/v1/`. It records
 numeric values and structural identifiers, with a compressed component
 tree. This history belongs to the project directory and stays out of

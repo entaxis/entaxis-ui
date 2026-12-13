@@ -2,11 +2,11 @@
 import assert from "node:assert/strict"
 import {resolveObjectURL} from "node:buffer"
 import {createHash} from "node:crypto"
-import {mkdirSync,mkdtempSync,readFileSync,rmSync} from "node:fs"
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {fileURLToPath} from "node:url"
 import {Worker} from "node:worker_threads"
-import {checkEditor,publishReview} from "./plan.mjs"
+import {checkEditor,publishReview,scoreProject} from "./plan.mjs"
 import "../website/assets/interpreter.js"
 import "./assets/replay.js"
 
@@ -74,7 +74,25 @@ try {
   assert.equal(evidence.transitions,124)
   assert.deepEqual({...evidence.replay.graph,bounds:undefined},{...graph,bounds:undefined})
   const project=process.argv[3]
-  if(project) publishReview({project,source:project,edits:{models:[evidence],planned:0,passed:0,total:0,remaining:0}})
+  if(project) {
+    const source=join(output,"units.spec")
+    writeFileSync(source,`/// Synthetic project with a higher-is-better total.
+package units;
+/// Each measure owns its meaning.
+metaspec progress {
+    measures: {
+        authored: {expr: 4, unit: "files", better: "lower", summary: "Source files."},
+        total: {expr: 8, unit: "pages", better: "higher", summary: "Ready pages."},
+    };
+}`)
+    const budget=scoreProject(source,home)
+    publishReview({project,source:project,budget,edits:{models:[evidence],planned:0,passed:0,total:0,remaining:0}})
+    const review=JSON.parse(readFileSync(join(project,"build/ui-review.json")))
+    assert.deepEqual(review.metrics,[{name:"authored",value:4}])
+    const total=review.scores.find(s=>s.metaspec==="units/progress").measures.find(m=>m.measure==="total")
+    assert.equal(total.better,"higher")
+    assert.equal(total.unit,"pages")
+  }
   const run=options=>replay({system:"entaxis-ui-edit-model/Editor",wasm:moduleBytes.toString("base64"),
     files,graph,scenarios,...options})
   const examples=await run({mode:"scenario"})

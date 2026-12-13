@@ -8,7 +8,7 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     if (!r.ok || !result.rows) throw Error(result.error || "Cannot inspect components");
     return result.rows;
   };
-  const metrics=setupMetrics(), review=setupReview(metrics);
+  const metrics=setupMetrics(query), review=setupReview(metrics);
   const views={library:get("app-library"),derived:get("app-derived"),metrics:get("app-metrics")};
   const anchors={library:"#components",derived:"#scenarios",metrics:"#metrics"};
   const show = (name,update=true)=>{

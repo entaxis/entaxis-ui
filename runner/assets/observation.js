@@ -4,6 +4,10 @@ globalThis.uiTrial = {
   css:"button, input:not([type=hidden],[type=radio],[type=checkbox]), select, [role=button] { min-height:44px; min-width:44px }"
 }
 
+// Both the browser and the offline runner read units and direction from the same
+// checked declarations. Never infer that a measure named "total" counts files.
+globalThis.uiMeasureQuery = 'metaspecs | where has(it,"measures") | select [it._key, from_entries(map(keys(it.measures),|k| [k,{unit:default(it.measures[k].unit,""),better:default(it.measures[k].better,"neutral")}]))]'
+
 // The publisher may attach numeric application measurements to a declared key.
 // A publisher cannot replace geometry observed by the rendering target.
 globalThis.componentMeasures = function componentMeasures(nodes,values={}) {
@@ -12,6 +16,7 @@ globalThis.componentMeasures = function componentMeasures(nodes,values={}) {
     const row=values[n.key]
     if(!row || Array.isArray(row) || typeof row!=="object" ||
         Object.entries(row).some(([k,v])=>!k.trim() || k.startsWith("subtree_") ||
+          ["violations","screen_ready_ms","load_ms","first_paint_ms","projection_ms"].includes(k) ||
           Object.hasOwn(n.measures,k) || !Number.isSafeInteger(v) || v<0))
       throw Error("Invalid or conflicting measurement for "+n.key)
     return {...n,measures:{...n.measures,...row}}

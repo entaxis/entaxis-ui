@@ -103,8 +103,8 @@
     return tree;
   }
 
-  globalThis.setupMetrics=function setupMetrics() {
-    const history=setupHistory(params=>compute("Trend",params));
+  globalThis.setupMetrics=function setupMetrics(queryCore) {
+    const history=setupHistory(params=>compute("Trend",params),queryCore);
     const tree=get("page-tree"),detail=get("metric-detail"),status=get("measurement-status");
     const query=get("metric-query"),viewport=get("metric-viewport"),scope=get("metric-scope");
     const progress=get("tree-progress"),trace=get("tree-trace"),stop=get("stop-tree");
@@ -189,7 +189,7 @@
       for(const score of review.scores||[]) {
         const group=el("details");
         group.append(el("summary",score.metaspec+" · "+score.measures.length+" measures"),
-          values(score.measures.map(m=>[m.measure,m.value,m.rating])));
+          values(score.measures.map(m=>[m.measure,m.value,[m.unit,m.better==="lower"?"↓":m.better==="higher"?"↑":"",m.rating].filter(Boolean).join(" · ")])));
         detail.append(group);
       }
       renderTree();

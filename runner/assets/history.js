@@ -1,6 +1,6 @@
 // Core already journals world scores. Keep the rendering target's measured tree beside
 // that journal, keyed by publisher and sample. The UI never appends to Core's own log.
-globalThis.setupHistory=function setupHistory(compare) {
+globalThis.setupHistory=function setupHistory(compare,query) {
   const get=id=>document.getElementById(id);
   const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=text;return n};
   const tools=get("history-tools"),status=get("history-status"),plot=get("history-plot");
@@ -47,7 +47,7 @@ globalThis.setupHistory=function setupHistory(compare) {
     const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
     return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
   }
-  const routeId=row=>sha([row.name,row.route?.path??"",row.width,row.height]);
+  const routeId=row=>sha([row.name,row.route?.path,row.route?.page,row.route?.expected,row.width,row.height]);
   const total=(rows,f)=>rows.reduce((n,row)=>n+f(row),0);
   const hard=["hidden","clipped","occluded","overflow"];
   const low=new Set([...hard,"violations","reach","scroll","small","offscreen","scrolling","subtree_reach",
@@ -63,7 +63,8 @@ globalThis.setupHistory=function setupHistory(compare) {
   async function load(data,report) {
     files=data;review=report;
     const generation=epoch;
-    const dir=".entaxis-run/ui-history/v1/"+await sha(get("system").textContent);
+    const {system,scenario}=entaxisProject.live;
+    const dir=".entaxis-run/ui-history/v1/"+await sha([system,scenario]);
     if(epoch!==generation)return;
     group=dir;
     ready=read(endpoint("list",dir)).then(async names=>{
@@ -87,7 +88,7 @@ globalThis.setupHistory=function setupHistory(compare) {
       const core=(await read("/api/history")).findLast(point=>point.version===data.version);
       const policy=await sha(data.rules||[]),css=await sha(data.css);
       const captured=!!rows[0].route;
-      const at=captured?Date.parse(report.at):Date.now();
+      const at=captured?Date.parse(report.at):core?.t;
       if(!Number.isSafeInteger(at))throw Error("Missing observation time");
       const ids=await Promise.all(rows.map(routeId));
       if(new Set(ids).size!==ids.length)throw Error("Ambiguous viewport sample");
@@ -95,7 +96,9 @@ globalThis.setupHistory=function setupHistory(compare) {
       const origin=captured?"browser":"projection";
       const id=await sha([origin,coverage,policy,captured?report.hash:data.version,css,captured?report.at:core?.t]);
       if(storageError)throw storageError;
-      if(!live() || runs.some(s=>s.id===id || s.at===at))return;
+      if(!live() || runs.some(s=>s.id===id))return;
+      if(runs.some(s=>s.at===at))throw Error("Ambiguous observation time");
+      const definitions=new Map(await query(uiMeasureQuery));
       const site={};
       const put=(key,value,direction="neutral")=>{
         if(numeric(value))site[key]=[value,direction];
@@ -112,11 +115,13 @@ globalThis.setupHistory=function setupHistory(compare) {
         const values=rows.map(r=>(r.route||r.sample)[field]);
         if(values.every(numeric))put("Mean "+field,Math.round(total(values,v=>v)/values.length),"lower");
       }
-      for(const m of report.metrics||[])put(m.name+" files",m.value,"lower");
       for(const [k,v] of Object.entries(data.measures||{}))put("Publisher · "+k,v);
-      for(const s of report.scores||[])for(const m of s.measures)put(s.metaspec+" · "+m.measure,m.value);
+      const score=(owner,name,value,{unit,better}={})=>
+        put(owner+" · "+name+(unit?" · "+unit:""),value,better);
+      for(const s of report.scores||[])if(!Object.hasOwn(core?.scores||{},s.metaspec))
+        for(const m of s.measures)score(s.metaspec,m.measure,m.value,m);
       for(const [k,s] of Object.entries(core?.scores||{}))
-        for(const [name,v] of Object.entries(s.measures||{}))put(k+" · "+name,v);
+        for(const [name,v] of Object.entries(s.measures||{}))score(k,name,v,definitions.get(k)?.[name]);
       const tree={};
       for(const [i,row] of rows.entries()) {
         const r=row.route;
@@ -125,7 +130,8 @@ globalThis.setupHistory=function setupHistory(compare) {
         tree[ids[i]]=row.nodes.map(({key,parent,tag,measures,result})=>[key,parent,tag,
           {...measures,...result.kpis,violations:result.violations.length+result.descendants,...(key==="$"?timing:{})}]);
       }
-      const snapshot={format:"entaxis-ui/kpis/1",at,id,origin,coverage,policy,site,
+      const directions=(data.rules||[]).map(({key,name,better})=>({key,name,better}));
+      const snapshot={format:"entaxis-ui/kpis/1",at,id,origin,coverage,policy,directions,site,
         version:data.version,revision:core?.revision,commit:core?.commit,css,tree:await pack(tree)};
       if(!live())return;
       // Use the immutable sample id as a second check when two tabs review concurrently.
@@ -152,7 +158,7 @@ globalThis.setupHistory=function setupHistory(compare) {
         const records=await unpack(run.tree);
         const row=records[route]?.find(n=>n[0]===where.key);
         identity=[route,row?.[1],row?.[2]];
-        const rules=(files.rules||[]).filter(rule=>rule.key==="*"||rule.key===where.key);
+        const rules=run.directions.filter(rule=>rule.key==="*"||rule.key===where.key);
         values=Object.fromEntries(Object.entries(row?.[3]||{}).filter(([,v])=>numeric(v)).map(([k,v])=>[k,
           [v,rules.find(r=>r.name===k)?.better??(low.has(k)?"lower":k==="visible"?"higher":"neutral")]]));
       }
@@ -201,7 +207,7 @@ globalThis.setupHistory=function setupHistory(compare) {
     const entries=series.map(s=>Object.hasOwn(s.values,name)?s.values[name]:[]);
     const direction=entries.at(-1)?.[1]||"neutral";
     const scale=entries.every(([v])=>v==null || Number.isSafeInteger(v))?1:1000;
-    const points=series.map(({run,scope},i)=>({at:run.at,scope,
+    const points=series.map(({run,scope},i)=>({at:run.at,scope:JSON.stringify([scope,entries[i][1]]),
       value:numeric(entries[i][0])?Math.round(entries[i][0]*scale):null}));
     const {delta,change,comparable}=await compare({points,baseline,direction});
     if(token!==request)return;
