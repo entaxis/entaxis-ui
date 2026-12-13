@@ -5,8 +5,6 @@ includes:
   layout: ./Layout.yml
   pilot: ./Tutorial.yml
   pages: ./Pages.yml
-  jsx: ./JSX.yml
-  site: ./Site.yml
 
 vars:
   RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
@@ -179,10 +177,12 @@ tasks:
     desc: Run the conformance suite
     cmds:
       - task: build
-      - task: jsx:test
       - task: layout:check
       - task: pilot:check
+      - go build -trimpath -o build/entaxis-ui .
+      - |
+        ENTAXIS_HOME="{{.RELEASE}}" UI_CLI="$PWD/build/entaxis-ui" UI_BROWSER=1 UI_ARTIFACTS=build \
+        NODE_PATH="{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}" go test -count=1 -v .
       - task: library:check
       - task: pages:check
-      - task: site:check
       - task: reviewed

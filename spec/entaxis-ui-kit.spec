@@ -16,7 +16,16 @@ struct KitTheme {
 /// Supply these declarations alongside the application's own components to jsx_project.
 fn kit_components() -> List<entaxis-ui-author::JsxDeclaration> {
     map(
-        ["Heading", "Subheading", "Paragraph", "Badge", "TextLink", "LinkButton", "InfoCard"],
+        [
+            "Heading",
+            "Subheading",
+            "Paragraph",
+            "Badge",
+            "TextLink",
+            "LinkButton",
+            "InfoCard",
+            "Code",
+        ],
         |name| decl("component:entaxis-ui-kit/" + name),
     )
 }
@@ -96,6 +105,11 @@ fn kit_palette(t: KitTheme) -> entaxis-ui-engine::UiPalette {
             {code: "UI206", tokens: {}}
         }
     }
+}
+
+/// A named code listing. Syntax colors belong to the renderer.
+component Code(id: String, filename: String, language: String, source: String) {
+    <Text id={id} label={filename} role="code" variant={language}>{source}</Text>
 }
 
 /// The page title.

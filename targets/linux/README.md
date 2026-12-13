@@ -4,13 +4,15 @@ The reader takes one file in the `entaxis:pages/1` profile. A single binary open
 editions. It needs the system Qt 6 Widgets libraries and the C++ runtime. The application uses
 local data and native controls and does not start a server.
 
-From the repository root, build the binary and export the example with the pinned tutorial
-and release listed in the [project setup](../../README.md).
+Follow the [development guide](../../DEVELOPMENT.md) to export the pinned tutorial with
+Entaxis 0.3.0. Install g++, pkg-config and the Qt 6 Widgets development files.
+From the repository root, compile the reader and open the exported edition.
 
 ```sh
-slot --here task pages:build
-slot --here task pages:book
-build/pages/entaxis-pages build/pages/book/build/pages.json
+mkdir -p build/pages
+g++ -std=c++17 -fPIC -O1 -Wall -Wextra -o build/pages/entaxis-pages \
+  targets/linux/pages.cpp $(pkg-config --cflags --libs Qt6Widgets)
+build/pages/entaxis-pages build/tutorial-preview/build/pages.json
 ```
 
 With no file argument, the reader opens `entaxis-pages/pages.json` in the user's data directory.

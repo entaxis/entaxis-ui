@@ -1,59 +1,68 @@
-# Contributing to Entaxis UI
+# Developing Entaxis UI
 
-For a standalone build, see the [quick start](README.md). These are the repository's internal
-conformance checks. The local scheduler and Task are workstation tools. Go 1.23 or newer builds
-the command and runs its integration tests. The command itself needs only the Entaxis distribution.
-
-## Try a complete page
-
-The [private JSX composition](examples/pages/index.spec) selects the overview or a chapter. The [page layout](https://github.com/entaxis/tutorial/blob/62f684aad1b2c7af6b49b6d3d103f7353752e14d/spec/tutorial/page.spec#L16-L52)
-controls the overview, chapter columns, card grids and compact navigation in the browser and
-Qt Widgets. Use a tutorial clone containing [62f684a](https://github.com/entaxis/tutorial/tree/62f684aad1b2c7af6b49b6d3d103f7353752e14d).
-The two repositories share the same [typed page vocabulary](spec/entaxis-ui/page.spec).
-The verification task compares those files before applying the private JSX overlay to a fresh archive.
+The [preview](README.md) includes prebuilt commands. To work on the compiler from source,
+use Go 1.23 or newer and set `ENTAXIS_HOME` to the unpacked Entaxis 0.6.2 release.
+Use an absolute path. Put the release's `bin` on PATH for the direct language commands below.
 
 ```sh
-slot --here task pages:build
-slot --here task pages:book
-build/pages/entaxis-pages build/pages/book/build/pages.json
+go build -trimpath -o build/entaxis-ui .
+build/entaxis-ui build website
+build/entaxis-ui test website
+go test -count=1 -v .
 ```
 
-The Linux build requires g++, pkg-config and Qt 6 Widgets. The full check uses those tools and
-the browser dependencies below. `task pages:check` also changes one grid definition in a scratch
-copy and measures the result in both targets.
+The last command checks the authoring profiles, compiler, starter, form and grid search.
+To verify a built executable instead of re-entering the test binary, set `UI_CLI` to its path.
+The child processes that exercise it run with an empty PATH. To run the optional browser checks,
+set `UI_BROWSER=1` and provide Node, Playwright with its matching Chromium and axe-core. Set
+`NODE_PATH` to their node_modules directory. `UI_ARTIFACTS=build` keeps the resulting reports.
 
-## Try the chapter
+## Reproduce the tutorial comparison
 
-Use an isolated checkout on Linux x86-64. The Taskfile expects Task v3, Git, standard GNU tools, the release directory and a tutorial clone containing [8228cd1](https://github.com/entaxis/tutorial/tree/8228cd133f7d1648acb6614101492634c59996da). The archive is read from the object database. Its branch and uncommitted changes are irrelevant.
+The [private layout](examples/pages/index.spec) uses the [same page vocabulary](spec/entaxis-ui/page.spec)
+as [the tutorial](https://github.com/entaxis/tutorial/tree/62f684aad1b2c7af6b49b6d3d103f7353752e14d).
+This separate experiment needs the pinned archive, its older language release, Bash,
+Git, tar and patch. The standalone command does not need these inputs for a normal site.
 
-```sh
-slot --here task build
-cat build/first/chapter.html
-cat build/first/observation.json
+- `ENTAXIS_HOME` points at the [0.6.2 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.6.2%2Bzigcore.69c78ee6.zigrealize.534686b4.systems.7a7f6539). The Linux archive has SHA-256 `07922f64ff5c68c628863c37aff5906e9aec646dea526fa23b5cc818c8543bb3`.
+- `LEGACY` points at the [0.3.0 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.3.0%2Bcore.f02aa549.systems.6928f15d). The Linux archive has SHA-256 `13d00b9610517e5333a7cb04fb45c2dae6d61cc36f5497021c121bf73370c7cf`.
+
+Set `TUTORIAL` to an absolute path to a clone of the tutorial containing the linked commit.
+Start at this repository's root with a fresh `build/tutorial-preview`. The two exports
+use the same system and scenario. Run just the first export to build the website. Run the
+second for the [native reader](targets/linux/README.md).
+
+```bash
+(
+set -eo pipefail
+book=build/tutorial-preview
+mkdir -p "$book"
+git -C "$TUTORIAL" archive 62f684aad1b2c7af6b49b6d3d103f7353752e14d | tar -x -C "$book"
+patch --batch --fuzz=0 -p1 -d "$book" < examples/pages/tutorial.patch
+cp examples/pages/index.spec "$book/spec/tutorial/"
+cp -R spec/entaxis-ui-jsx.spec spec/entaxis-ui-author.spec spec/entaxis-ui-author "$book/spec/"
+cd "$book"
+tool="$LEGACY/bin/entaxis-realize"
+catalog="$LEGACY/systems/specs"
+world=(-w spec -w content -w runtime -w records -w deploy -w "$catalog/pillars" -w "$catalog/std")
+for name in agentic/agentic boundary-http consensus construction database distributed governance http industry market messaging networks organization patterns software-delivery software-engineering topology traffic web-formats
+do
+    world+=(-w "$catalog/domains/$name.spec")
+done
+produce=("$tool" "${world[@]}" simulate --system tutorial/Production --scenario publish)
+mkdir -p build
+"${produce[@]}" --field files --as tree --out build/site
+"${produce[@]}" --field edition --as json --out build/pages.json
+diff -qr site build/site
+sha256sum build/pages.json
+)
 ```
 
-The build produces two copies and compares them, including the native source files. Each manifest gives the definition digests, resolved theme digest, versions, capabilities and asset checksums. The source map lives beside it so line numbers can move without changing UI identity.
-
-## Run the examples
-
-- [Tutorial](examples/tutorial/README.md) · `slot --here task pilot:build EDITION=portable` builds the complete private copy. Open `build/pilot/portable/site/index.html`. Use `EDITION=baseline` for the original card and stylesheet.
-- [Layout](records/layout.md) · `slot --here task layout:check` renders the geometry fixtures. Open `build/layout/site/index.html`.
-- [Two readers](examples/library/README.md) · After installing the browser dependencies with the full check below, run `CHROMIUM_PATH=/usr/bin/brave slot --here task library:demo` on a graphical desktop. Borrow in the first window, then the second. Close both to stop the fixture.
-- [SwiftUI](targets/swiftui/README.md) · The generated package is in `build/first/swift`. Native execution is deferred until the repository is public.
-
-## Reproduce the checks
-
-```sh
-slot --here --timeout 30m task check
-```
-
-The full run also needs `patch`, Node, npm, a local Chromium-family browser and the legacy release. The tutorial suite installs its pinned Playwright, axe-core and Chromium headless shell into local caches. Use `slot --here task portable` for the Entaxis fixtures alone. In other environments the Task tasks themselves have no dependency on the workspace scheduler.
-
-Override paths with Task variables. Release paths point to unpacked archives with their original `release.json` and catalog.
-
-- `RELEASE` defaults to `~/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu`. Use the [0.6.2 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.6.2%2Bzigcore.69c78ee6.zigrealize.534686b4.systems.7a7f6539). The Linux archive has SHA-256 `07922f64ff5c68c628863c37aff5906e9aec646dea526fa23b5cc818c8543bb3`.
-- `LEGACY` defaults to `~/entaxis/entaxis/dist/entaxis-0.3.0-x86_64-unknown-linux-gnu`. Use the [0.3.0 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.3.0%2Bcore.f02aa549.systems.6928f15d). The Linux archive has SHA-256 `13d00b9610517e5333a7cb04fb45c2dae6d61cc36f5497021c121bf73370c7cf`.
-- `TUTORIAL` defaults to `~/entaxis/tutorial`. `UX_TOOL` defaults to `~/.cache/entaxis-ui/ux-tool`.
+The [review](records/pages.md) records the expected digest, page observations and
+the purpose of `tutorial/Production`. The [earlier chapter pilot](examples/tutorial/README.md)
+uses another revision. Its [comparison](records/tutorial/README.md) covers the original link
+and the portable component. The [layout](records/layout.md) and [lending](examples/library/README.md)
+fixtures have their own browser checks.
 
 ## Author a view
 
@@ -66,7 +75,14 @@ To work on a portable definition before binding, use a typed `UiDefinition` with
 
 ### Edit one binding
 
-Run `slot --here task inspect` for the current source revision and IDs. Save this request with that revision as `build/edit.json`.
+Use the Entaxis source tools to look up the current revision and IDs.
+
+```sh
+entaxis-systems -w spec --closure entaxis-ui-tools query \
+  'package entaxis-ui-tools | select {revision:sha256(spec_source("entaxis-ui").text),nodes:eui_inspect()}' --json
+```
+
+Save this request with that revision as `build/edit.json`.
 
 ```json
 {
@@ -78,4 +94,12 @@ Run `slot --here task inspect` for the current source revision and IDs. Save thi
 }
 ```
 
-`slot --here task preview EDIT=build/edit.json` shows the change from the lead to the reading time across every card. `slot --here task apply EDIT=build/edit.json` writes that one checked binding. A stale base or ambiguous mapping fails with UI501. The same binding produces an empty change list. A changed definition needs a new review of the affected fixtures and records. There is no automatic update of reviewed output.
+Preview the semantic difference in every binding affected by the change.
+
+```sh
+entaxis-systems -w spec --closure entaxis-ui-tools query \
+  'input | select eui_preview(spec_source("entaxis-ui").text,it)' --in build/edit.json --lines --exit-status
+```
+
+A stale base or ambiguous mapping fails with UI501. Identical bindings produce an empty
+change list. Review the semantic difference before editing the source or updating records.

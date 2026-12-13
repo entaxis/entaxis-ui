@@ -6,16 +6,21 @@ The [JSX and compiler checks](authoring.md) cover the standalone web build, star
 
 The [proposal](../entaxis-ui.md) specifies more than any individual target accepts. This review covers the two original views, the measured layout fixtures and the page profile. It does not certify arbitrary applications or full accessibility conformance.
 
-## Reproduce the evidence
+## Review the evidence
 
-Run `slot --here --timeout 30m task check` at this repository revision with the [pinned distributions](../README.md). The [Taskfile](../Taskfile.yml) checks the portable model in isolation, then each target closure. It regenerates and compares both builds. The final `reviewed` step compares the checked definition, observation, source map and manifest, tutorial inputs and site manifests, layout renders and lending assets against reviewed records. Review semantic, visual and compatibility changes before replacing records. A changed timestamp alone is irrelevant to a definition digest.
+Start with the [development guide](../DEVELOPMENT.md) and the [pinned distributions](../README.md).
+The review checked the portable model in isolation, then each target closure. It regenerated
+and compared both builds. A final comparison checked the definition, observation, source map
+and manifest, tutorial inputs and site manifests, layout renders and lending assets against
+reviewed records. Review semantic, visual and compatibility changes before replacing records.
+A changed timestamp alone is irrelevant to a definition digest.
 
 ### Static and semantic fixtures
 
 - **C01–C03.** [The independent expectation](../fixtures/portable.spec) checks the words, order, role, name and abstract route. [Delivery checks](../fixtures/delivery.spec) compare the specialized chapter projection with each shared program, host JSX binding positions and safe rejection of invalid input. [The integrated site](tutorial/README.md) exercises hostile titles and fails unresolved routes before file emission.
 - **C04–C05.** [The keyed list fixtures](../fixtures/portable.spec) exercise focus, draft retention, removal, recreation and duplicate-key rejection. A rejected projection preserves the prior tree. Identity includes the call site and typed key, never the child's sorted position. A replacement has a fresh generation.
 - **T01.** The static profile rejects a borrowing button with UI401. Projection rechecks the supplied program and its digest, including unavailable branches. The interactive compiler also tests an empty artifact map on rejection.
-- **D01.** The [tools tests](../spec/entaxis-ui-tools.spec) check revisions, no-op edits, ambiguous expressions, multibyte offsets and scope. The format task runs the real formatter, moves the source positions by two lines, compares the semantic digests and recovers the original bytes. Compare the [source map](chapter/source-map.json) separately from the [manifest](chapter/manifest.json).
+- **D01.** The [tools tests](../spec/entaxis-ui-tools.spec) check revisions, no-op edits, ambiguous expressions, multibyte offsets and scope. The formatting check ran the real formatter, moved the source positions by two lines, compared the semantic digests and recovered the original bytes. Compare the [source map](chapter/source-map.json) separately from the [manifest](chapter/manifest.json).
 - **Composition.** Calls, selected branches, named slots, ordered text runs and named localized arguments have independent positive and negative cases. [Appearance checks](../fixtures/appearance.spec) include mode selection, inheritance, reduced motion, typed references, cycle rejection and contrast. Unknown backgrounds need rendered evidence. The actual tutorial owns its CSS values.
 
 ### Layout and browser observations
@@ -27,7 +32,7 @@ Run `slot --here --timeout 30m task check` at this repository revision with the 
 ### Interaction and authority
 
 - **I01–I03.** [The live lending run](library.json) covers double activation, two signed readers racing, and a lost acknowledgement followed by a failed receipt check. One request is in flight. Unknown outcomes disable submission until reconciled. The losing reader keeps the draft. The host rejects anonymous and unauthorized access and scopes receipts by caller.
-- The [host model](../examples/library/entaxis-ui-library.spec) checks one loan and reachability for both members. The [client model](../targets/interactive/entaxis-ui-interactive.spec) checks a single flight. The bounded runs derived 15 host scenarios and 13 client scenarios, with zero targets unreached in each suite. The tests killed 20 host and 21 client mutants. Reproduce the individual reports under `build/library/` with `slot --here task library:models`.
+- The [host model](../examples/library/entaxis-ui-library.spec) checks one loan and reachability for both members. The [client model](../targets/interactive/entaxis-ui-interactive.spec) checks a single flight. The bounded runs derived 15 host scenarios and 13 client scenarios, with zero targets unreached in each suite. The tests killed 20 host and 21 client mutants. [Run the library checks](../examples/library/README.md#run-the-checks) to generate the individual reports under `build/library/`.
 - The isolated issuer exists only for this test. Each run creates a fresh signing key. The public verification key is supplied at startup. No private predicate, bearer, signing key or note belongs in generated artifacts or logs. A process restart resets the single-copy fixture. Production receipt persistence, key distribution and session policy remain application responsibilities.
 
 ### SwiftUI evidence

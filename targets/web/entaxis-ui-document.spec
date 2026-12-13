@@ -1,6 +1,6 @@
 /// The static HTML target for pages composed from text, links and layout primitives.
 package entaxis-ui-document;
-use entaxis-ui, entaxis-ui-author, entaxis-ui-kit, entaxis-ui-kit-web, html;
+use entaxis-ui, entaxis-ui-author, entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-code-web, html;
 
 /// A title, portable projection and validated appearance for publication.
 struct Document {
@@ -27,7 +27,7 @@ fn document_supported(root: entaxis-ui::PageNode) -> Bool {
             let role = default(n.role, "group");
             if n.kind == "Text" {
                 contains(
-                    ["heading", "subheading", "title", "paragraph"],
+                    ["heading", "subheading", "title", "paragraph", "code"],
                     default(n.role, "paragraph"),
                 )
             } else if n.kind == "Link" {
@@ -43,10 +43,11 @@ fn document_supported(root: entaxis-ui::PageNode) -> Bool {
 
 /// Only validated theme tokens can change this stylesheet.
 fn document_layout() -> String {
-    "\nmain{max-width:60rem;margin:auto;padding:clamp(1rem,5vw,4rem);overflow-wrap:anywhere}\n.\
-        Column,.Row,.Grid{display:flex;gap:var(--kit-space);align-items:flex-start}\n.Column{fl\
-        ex-direction:column}.Row{flex-wrap:wrap}.Grid{display:grid;width:100%;grid-template-col\
-        umns:repeat(auto-fit,minmax(min(16rem,100%),1fr))}\n"
+    code_styles()
+        + "\nmain{max-width:60rem;margin:auto;padding:clamp(1rem,5vw,4rem);overflow-wrap:anywhe\
+            re}\n.Column,.Row,.Grid{display:flex;gap:var(--kit-space);align-items:flex-start}\n\
+            .Column{flex-direction:column}.Row{flex-wrap:wrap}.Grid{display:grid;width:100%;gri\
+            d-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))}\n"
 }
 
 /// The host printer escapes every bound string in its element or attribute context.
@@ -60,6 +61,9 @@ component DocumentNode(n: entaxis-ui::PageNode) {
       </If>
       <If test={let.role == "subheading" || let.role == "title"}>
         <h2 id={n.id} class={let.skin}>{n.text}</h2>
+      </If>
+      <If test={let.role == "code"}>
+        <CodeBlock id={n.id} filename={default(n.label, "Source")} language={default(n.style, "Entaxis")} source={n.text} />
       </If>
       <If test={let.role == "paragraph"}>
         <p id={n.id} class={let.skin}>{n.text}</p>

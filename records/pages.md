@@ -27,20 +27,44 @@ loads it and the library example on demand. The homepage, page layout and styles
 are already rendered. A separate repository test can select every package in the world.
 Use `entaxis-systems test --system tutorial/Production --scenario publish` to check just this workflow.
 
-## Reproduce the change
+## Check a page export
 
-Run `slot --here --timeout 30m task pages:check` with the dependencies in the [development notes](../DEVELOPMENT.md).
-The [comparison](../Pages.yml) exports the book twice, compares the committed site, and runs an
-independent build whose only edit is to the wide tile frame in the Entaxis source of a scratch
-copy. The checked public source and both renderers stay unchanged.
+Follow the [development notes](../DEVELOPMENT.md) to export the pinned tutorial with
+Entaxis 0.3.0 and [compile the Linux reader](../targets/linux/README.md).
+From the repository root, set `ENTAXIS_HOME` to the unpacked Entaxis 0.6.2 release.
+Use its [observer](../targets/headless/entaxis-ui-page-check.spec) to check the native controls.
+
+```sh
+pages=build/tutorial-preview/build/pages.json
+proof=build/tutorial-preview/proof
+sha256sum "$pages"
+QT_QPA_PLATFORM=offscreen build/pages/entaxis-pages "$pages" --verify "$proof"
+{
+  printf '{"edition":'
+  cat "$pages"
+  printf ',"observed":'
+  cat "$proof/native.json"
+  printf '}\n'
+} > "$proof/input.json"
+"$ENTAXIS_HOME/bin/entaxis-systems" -w spec -w targets/headless/entaxis-ui-page-check.spec \
+  --closure entaxis-ui-page-check query 'input | select verified_pages(it.edition,it.observed)' \
+  --in "$proof/input.json" --lines --exit-status
+```
+
+## Reviewed layout change
+
+The review exported the book twice, compared the committed site and ran an independent
+build of a scratch copy. Its only edit changed the wide tile frame in `spec/tutorial/page.spec`
+from `frame(0, [0, 0, 0], 16, 0, 0)` to `frame(0, [0, 0], 24, 0, 0)`.
+The checked public source and both renderers stayed unchanged.
 
 | Input | Chromium at 1280 | Qt Widgets at 1280 |
 | --- | --- | --- |
 | Published layout | 3 columns, gap 16 | 3 columns, gap 16 |
 | Changed frame | 2 columns, gap 24 | 2 columns, gap 24 |
 
-The comparison measures the second part's three cards. Both runs use the same compiled Linux
-reader. The browser and native screenshots are `proof/browser.png` and `proof/overview.png`
+The comparison measured the second part's three cards. Both runs used the same compiled Linux
+reader. The original browser and native screenshots were saved as `proof/browser.png` and `proof/overview.png`
 under `build/pages/book` and `build/pages/probe`.
 
 The SHA-256 of the reviewed page export is

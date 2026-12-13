@@ -17,6 +17,7 @@ import (
 
 //go:embed spec/entaxis-ui.spec spec/entaxis-ui spec/entaxis-ui-jsx.spec spec/entaxis-ui-author.spec spec/entaxis-ui-author
 //go:embed spec/entaxis-ui-fitting.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-kit.spec
+//go:embed targets/web/entaxis-ui-code-web.spec
 //go:embed targets/web/entaxis-ui-document.spec targets/web/entaxis-ui-kit-web.spec targets/starter examples/hello/index.spec
 var library embed.FS
 

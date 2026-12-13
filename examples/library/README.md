@@ -6,17 +6,57 @@ losing a draft.
 
 ## Run the fixture
 
-Use the repository's Entaxis release and Node with Playwright and its matching Chromium.
-`NODE_PATH` may point to the tutorial's existing `ux/tool/node_modules`. The demo needs the
-full Chromium browser and a display. The automated test also works with the headless shell.
+From the repository root, set `ENTAXIS_HOME` to the unpacked [Entaxis 0.6.2 release](../../README.md).
+Use Node with Playwright and its matching Chromium. If Playwright is installed with the
+tutorial, export `NODE_PATH` pointing to its `ux/tool/node_modules` directory.
+The demo needs a full Chromium browser and a display. The automated test also works
+with the headless shell. Set `CHROMIUM_PATH` to select a compatible executable.
 
-1. Run `slot --here task library:demo`.
-2. Leave both windows on the initial offer. Enter a reading note in the second.
-3. Borrow in the first, then in the second. The second note survives the conflict.
-4. Close both windows to end the local service. A new run starts with a free copy.
+Generate the three assets and compare a second rendering byte for byte.
 
-`slot --here task library:check` runs the model and browser checks. Set `HEADED=1` to watch
-the test with a full browser. `CHROMIUM_PATH` selects a specific compatible executable.
+```sh
+library_systems() {
+  "$ENTAXIS_HOME/bin/entaxis-systems" -w spec -w examples/library -w targets/interactive \
+    -w "$ENTAXIS_HOME/systems/specs" --closure entaxis-ui-interactive "$@"
+}
+mkdir -p build/library/site
+library_systems query 'package entaxis-ui-interactive | select eui_digest(eui_borrow_definition())' \
+  --lines --exit-status > build/library/definition
+library_systems query 'package entaxis-ui-interactive | select library_check("web-interactive/1") == "index.html,library.css,library.js"' \
+  --lines --exit-status
+for asset in index.html library.css library.js; do
+  query="package entaxis-ui-interactive | select library_artifacts(\"web-interactive/1\").files[\"$asset\"]"
+  library_systems query "$query" --lines --exit-status > "build/library/site/$asset"
+  library_systems query "$query" --lines --exit-status | cmp - "build/library/site/$asset"
+done
+```
+
+Open two reader windows.
+
+```sh
+node examples/library/browser.mjs "$ENTAXIS_HOME/bin/entaxis-realize" spec build/library --demo
+```
+
+1. Leave both windows on the initial offer. Enter a reading note in the second.
+2. Borrow in the first, then in the second. The second note survives the conflict.
+3. Close both windows to end the local service. A new run starts with a free copy.
+
+## Run the checks
+
+In the same shell, check the host and client models and run the automated browser test.
+The reports go to `build/library/`. Set `HEADED=1` to watch the browser test.
+
+```sh
+library_systems check
+library_systems test --full
+for system in entaxis-ui-library/LibraryHost entaxis-ui-interactive/BorrowSession; do
+  prefix="build/library/${system##*/}"
+  library_systems check-model "$system" > "$prefix.model.json"
+  library_systems derive-suite "$system" > "$prefix.derived" 2>&1
+  library_systems mutants "$system" > "$prefix.mutants" 2>&1
+done
+node examples/library/browser.mjs "$ENTAXIS_HOME/bin/entaxis-realize" spec build/library
+```
 
 ## Implementation and trust boundary
 

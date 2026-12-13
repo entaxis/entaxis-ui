@@ -39,6 +39,8 @@ entaxis-ui tree website --page guide.html
 ```
 
 Open `build/guide/index.html` to try the three playground examples and inspect the source.
+The [component library](website/entaxis-ui-gallery.spec) at `build/guide/components.html` shows
+eight components beside their highlighted JSX. Compare the light and dark themes there.
 The [guide](website/entaxis-ui-landing.spec) covers components, themes, data and layout.
 The site uses only local resources and works with scripting disabled.
 

@@ -58,8 +58,8 @@ a:hover { color: var(--accent) }
   font-size: .93rem; font-weight: 530; text-decoration: none;
   min-height: 44px; display: inline-flex; align-items: center;
 }
-body:has(#home) #overview,body:has(#guide) #read { color: var(--accent) }
-body:has(#home) #overview::before,body:has(#guide) #read::before {
+body:has(#home) #overview,body:has(#library) #browse,body:has(#guide) #read { color: var(--accent) }
+body:has(#home) #overview::before,body:has(#library) #browse::before,body:has(#guide) #read::before {
   content: ""; height: .42rem; width: .42rem; border-radius: 50%;
   margin-right: .45rem; background: var(--accent);
 }
@@ -194,11 +194,14 @@ pre { padding: clamp(1rem,2vw,1.75rem); line-height: 1.7; font-size: .92rem }
 .article h2 { font-size: 2rem; margin: 2.4rem 0 .85rem }
 .article .summary { max-width: 64ch; margin-top: 1.2rem }
 .article p:not(.eyebrow) { font-size: 1.17rem }
-.article pre { border-radius: 12px; margin-block: 1.5rem; color: #e5f0f4; background: var(--editor) }
+.article .code-panel { margin-block:1.55rem }
+.article pre { border-radius:0 }
+.article .inline { margin: 1rem 0 1.25rem }
+.article p { overflow-wrap:anywhere }
 .article .source-listing { line-height: 1.7; font-size: .88rem }
 .article .button { margin-top: 2.3rem }
 .article p + p { margin-top: 1rem }
-.article pre + pre { margin-top: -1rem }
+
 .article h2 { overflow-wrap: anywhere }
 .foot { min-height: 7rem; border-top: 1px solid var(--rule); flex-wrap: wrap; padding-block: 2rem }
 .foot>p { font-size: .95rem; color: var(--muted) }
@@ -226,7 +229,7 @@ pre { padding: clamp(1rem,2vw,1.75rem); line-height: 1.7; font-size: .92rem }
 @media (max-width: 44rem) {
   .bar { align-items:flex-start; flex-direction:column; gap:.625rem; padding: 1.15rem 0 .5rem; position: relative }
   .bar .source { position: absolute; top:.95rem; right:0; padding-inline:.7rem; gap:.35rem }
-  .nav { width: 100%; gap:clamp(1rem,6vw,2.1rem); flex-wrap: wrap }
+  .nav { width: 100%; gap:.2rem clamp(.68rem,3.8vw,2rem); flex-wrap: wrap }
   .hero { padding-top: 2.1rem }
   .hero h1 { font-size:clamp(2.25rem,10.6vw,4.55rem); margin-top: 1rem }
   .summary { margin-top: 1.1rem }
@@ -237,6 +240,11 @@ pre { padding: clamp(1rem,2vw,1.75rem); line-height: 1.7; font-size: .92rem }
   .file,.modes { padding-inline:1.1rem }
   .foot { flex-direction:column; gap:.8rem; align-items:flex-start }
   .foot>p { order:3 }
+}
+@media (max-width: 30rem) {
+  .nav>a:not(.source) { font-size:.84rem }
+  .nav { gap:.1rem .85rem }
+  .nav #demo { display:none }
 }
 @media (max-width: 25rem) {
   .actions .button { width: 100% }
@@ -263,4 +271,34 @@ pre { padding: clamp(1rem,2vw,1.75rem); line-height: 1.7; font-size: .92rem }
   .workspace,.steps,.hero { display:block }
   .editor,.result,.code { background:white;color:black;border:0 }
   .code span { color:black!important }
+}
+
+/* The kit switch uses the same native controls as the playground. */
+.catalogue { padding-block:clamp(2.5rem,5vw,5.25rem) }
+.catalogue h1 { font-size:clamp(2.75rem,6vw,5rem); margin-block:1.25rem }
+.catalogue>.summary { max-width:42rem; margin-top:.75rem }
+.kit-tools {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:.9rem; margin-top:2.75rem; padding:1.2rem 0; border-block:1px solid var(--rule)
+}
+.kit-tools>p { font-size:1.05rem; font-weight:600 }
+.kit-tools .choices { position:static; margin:0; width:auto }
+.kit-entry { border-bottom:1px solid var(--rule); padding:2.2rem 0 2.7rem }
+.kit-entry>h2 { font-size:1.65rem; font-weight:620; letter-spacing:-.03em; margin-bottom:1.2rem }
+.kit-pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:1.25rem }
+.kit-pair>.code-panel { height:100% }
+.specimen {
+  min-height:10.25rem; display:grid; align-items:center; justify-items:center;
+  padding:clamp(1rem,3.2vw,2.7rem); border:1px solid var(--rule); border-radius:.85rem;
+  background-color:var(--kit-background);
+}
+.specimen>.Column { display:flex; flex-direction:column; align-items:flex-start }
+.specimen>* { min-width:0; max-width:100% }
+.specimen .kit-heading { font-size:2.2rem }
+.specimen .kit-subheading { font-size:1.375rem; letter-spacing:-.03em }
+.catalogue>.inline { margin-top:2.5rem }
+@media (max-width:58rem) {
+  .kit-pair { grid-template-columns: minmax(0,1fr); gap:.7rem }
+  .kit-entry { padding-block:1.5rem }
+  .kit-entry>h2 { font-size:1.4rem; margin-bottom:1rem }
 }

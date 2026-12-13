@@ -1,6 +1,7 @@
 /// Static publication of the Entaxis UI site, from the library's portable JSX projection.
 package entaxis-ui-site;
-use entaxis-ui, entaxis-ui-author, entaxis-ui-landing, entaxis-ui-samples, html;
+use entaxis-ui, entaxis-ui-author, entaxis-ui-landing, entaxis-ui-samples, entaxis-ui-gallery,
+    entaxis-ui-kit, entaxis-ui-kit-web, entaxis-ui-code-web, entaxis-ui-document, html;
 
 /// Publication of the static UI reference.
 domain ui-guide;
@@ -15,15 +16,15 @@ struct Sample {
 }
 
 /// Supply precisely the components available in this page family.
-fn site_view(home: Bool, guide: Bool) -> entaxis-ui-author::JsxResult {
+fn site_view(home: Bool, guide: Bool, library: Bool) -> entaxis-ui-author::JsxResult {
     let components = map(
-        ["Site", "Overview", "Guide", "SourcePage"],
+        ["Site", "Overview", "Guide", "SourcePage", "Library"],
         |c| decl("component:entaxis-ui-landing/" + c),
     );
     jsx_project(
-        components,
+        components + kit_components() + [decl("component:entaxis-ui-gallery/Gallery")],
         "Site",
-        {home: home, guide: guide},
+        {home: home, guide: guide, library: library, listings: guide_listings()},
         {
             layouts: [],
             hosts: ["layers", "playground", "example", "binding", "listing"],
@@ -126,20 +127,24 @@ system Site {
 
     /// The browser receives the rendered documents, without a compiler or application state.
     operation build() {
-        let home = site_view(true, false);
-        let guide = site_view(false, true);
-        let listing = site_view(false, false);
+        let home = site_view(true, false, false);
+        let guide = site_view(false, true, false);
+        let listing = site_view(false, false, false);
+        let library = site_view(false, false, true);
         let samples = site_samples();
         let source = spec_source("entaxis-ui-landing").text;
-        require home.code == "" && guide.code == "" && listing.code == "" else invalid-page;
+        require home.code == "" && guide.code == "" && listing.code == ""
+                    && library.code == "" else invalid-page;
         require len(samples) == 3 && len(source) > 0 else missing-example;
-        require all([home, guide, listing], |p| site_complete(p.root))
+        require len(gallery_examples()) == 8 && len(gallery_css()) > 0 else invalid-kit;
+        require all([home, guide, listing, library], |p| site_complete(p.root))
                     && all(samples, |s| site_complete(s.root)) else unsupported-web-role;
         update {
             trees: {
                 "index.html": home.root,
                 "guide.html": guide.root,
                 "source.html": listing.root,
+                "components.html": library.root,
             },
             files: {
                 "index.html": SiteDocument(
@@ -154,6 +159,14 @@ system Site {
                     samples,
                     "",
                 ),
+                "code.css": code_styles(),
+                "components.css": gallery_css(),
+                "components.html": SiteDocument(
+                    "Component library · Entaxis UI",
+                    library.root,
+                    [],
+                    "",
+                ),
                 "source.html": SiteDocument("Site source · Entaxis UI", listing.root, [], source),
             },
         }
@@ -163,13 +176,14 @@ system Site {
     scenario publish {
         step build();
         expect {
-            len(keys(state.files)) == 3;
+            len(keys(state.files)) == 6;
             contains(state.files["index.html"], "Hello, world.");
             contains(state.files["index.html"], "Reading list");
             contains(state.files["index.html"], "Ready to publish");
             contains(state.files["guide.html"], "Welcome")
-                && contains(state.files["guide.html"], "jsx_project(");
-            contains(state.files["source.html"], "component Overview");
+                && contains(state.files["guide.html"], "jsx_project");
+            contains(state.files["source.html"], "Overview");
+            contains(state.files["components.html"], "InfoCard");
             all(entries(state.files), |e| !contains(e.value, "<script"));
         }
     }
@@ -177,11 +191,6 @@ system Site {
 
 /// The two native HTML elements group mutually exclusive example choices.
 element fieldset {
-    extends: "global";
-}
-
-/// Preformatted source code in the guide and examples.
-element pre {
     extends: "global";
 }
 

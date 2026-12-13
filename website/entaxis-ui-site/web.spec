@@ -1,52 +1,10 @@
 part entaxis-ui-site;
 
-/// Each code panel displays literal, escaped text from a checked declaration.
-struct CodeToken {
-    style: String,
-    text: String,
-}
-
-/// Color only the copy of the source printed for readers. Projection uses the parsed template.
-fn site_tokens(s: String) -> List<CodeToken> {
-    let parts = regex_find_all(
-        s,
-        "\"[^\"]*\"|[{][a-zA-Z0-9._]+[}]|</?[A-Za-z]+|[a-zA-Z0-9_-]+|[^a-zA-Z0-9_<{\"]+|[<{\"]",
-    );
-    map(
-        parts,
-        |p| {
-            style: if startswith(p[0], "<") {
-                "tag"
-            } else if startswith(p[0], "\"") {
-                "literal"
-            } else if startswith(p[0], "{") && len(p[0]) > 1 {
-                "binding"
-            } else if p[0] == "component" {
-                "keyword"
-            } else {
-                ""
-            },
-            text: p[0],
-        },
-    )
-}
-
-examples site_tokens {
-    case(
-        "<Text>Hello</Text>",
-    ) => [
-             {style: "tag", text: "<Text"},
-             {style: "", text: ">"},
-             {style: "", text: "Hello"},
-             {style: "tag", text: "</Text"},
-             {style: "", text: ">"},
-         ];
-}
-
-/// The binding shown in the guide.
+/// The guide prints the function that binds the playground data.
 fn binding_example() -> String {
-    "jsx_project(\n    [decl(\"component:entaxis-ui-samples/Welcome\")],\n    \"Welcome\",\
-        \n    {name: \"world\"},\n    {layouts: [], hosts: [], includes: {}},\n)"
+    let source = spec_source("entaxis-ui-site").text;
+    let start = "fn sample_view(";
+    start + split(split(source, start)[1], "\n}")[0] + "\n}"
 }
 
 /// Render a page node recursively in document order.
@@ -77,9 +35,7 @@ component Wording(n: entaxis-ui::PageNode) {
       <h2 id={n.id} class={let.skin}>{n.text}</h2>
     </If>
     <If test={let.role == "code"}>
-      <pre id={n.id}>
-        <code>{n.text}</code>
-      </pre>
+      <CodeBlock id={n.id} filename={n.label} language={n.style} source={n.text} />
     </If>
     <If test={let.role == "paragraph"}>
       <p id={n.id} class={let.skin}>{n.text}</p>
@@ -97,17 +53,15 @@ component SiteHost(n: entaxis-ui::PageNode, samples: List<Sample>, source: Strin
       <Playground samples={samples} />
     </If>
     <If test={n.slot == "listing"}>
-      <pre class="code source-listing">
-        <code>{source}</code>
-      </pre>
+      <div class="source-listing">
+        <CodeBlock id={n.id} filename="website/entaxis-ui-landing.spec" language="Entaxis JSX" source={source} />
+      </div>
     </If>
     <If test={n.slot == "example"}>
-      <CodeView source={samples[0].source} />
+      <CodeBlock id={n.id} filename="website/entaxis-ui-samples.spec" language="Entaxis JSX" source={samples[0].source} />
     </If>
     <If test={n.slot == "binding"}>
-      <pre class="code">
-        <code>{binding_example()}</code>
-      </pre>
+      <CodeBlock id={n.id} filename="website/entaxis-ui-site.spec" language="Entaxis" source={binding_example()} />
     </If>
 }
 
@@ -164,14 +118,19 @@ component WebNode(n: entaxis-ui::PageNode, samples: List<Sample>, source: String
         </section>
       </If>
       <If test={let.role == "group"}>
-        <div id={n.id} class={let.skin}>
-          <Descendants n={n} samples={samples} source={source} />
-        </div>
+        <If test={let.skin == "showroom"}>
+          <Specimens n={n} />
+          <Else>
+            <div id={n.id} class={let.skin}>
+              <Descendants n={n} samples={samples} source={source} />
+            </div>
+          </Else>
+        </If>
       </If>
     </If>
 }
 
-/// The three pages share one offline document shell.
+/// All four pages share one offline document shell.
 component SiteDocument(title: String, root: entaxis-ui::PageNode, samples: List<Sample>,
     source: String) {
     <doctype />
@@ -184,6 +143,10 @@ component SiteDocument(title: String, root: entaxis-ui::PageNode, samples: List<
         <title>{title}</title>
         <link rel="icon" type="image/svg+xml" href="mark.svg" />
         <link rel="stylesheet" href="site.css" />
+        <link rel="stylesheet" href="code.css" />
+        <If test={contains(pluck(page_walk(root).nodes, "id"), "library")}>
+          <link rel="stylesheet" href="components.css" />
+        </If>
       </head>
       <body>
         <WebNode n={root} samples={samples} source={source} />

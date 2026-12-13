@@ -1,5 +1,6 @@
 /// Default production for an application with a document() function.
 package entaxis-ui-starter;
+layer world;
 use app, entaxis-ui, entaxis-ui-document, entaxis-ui-kit-web;
 
 /// Static documents from a project.

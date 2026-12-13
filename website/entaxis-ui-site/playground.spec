@@ -5,17 +5,6 @@ fn site_html(root: entaxis-ui::PageNode) -> String {
     replace(WebNode(root, [], ""), "><", ">\n<")
 }
 
-/// The displayed source round trips to the loaded declaration.
-component CodeView(source: String) {
-    <pre class="code">
-      <code>
-        <Each of={site_tokens(source)} as="token">
-          <span class={token.style}>{token.text}</span>
-        </Each>
-      </code>
-    </pre>
-}
-
 /// Controls switch between prebuilt projections. They do not execute code in the browser.
 component Playground(samples: List<Sample>) {
     <div class="workbench">
@@ -32,7 +21,7 @@ component Playground(samples: List<Sample>) {
         <div class="editor">
           <div class="file">
             <span class="file-symbol" aria-hidden="true">{"</>"}</span>
-            Example.spec
+            entaxis-ui-samples.spec
             <span>JSX</span>
           </div>
           <Each of={samples} as="sample">

@@ -1,0 +1,111 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+// Keep release logs and browser profiles out of the source tree. Only browser
+// fixtures need access to installed Node packages and the Chromium cache.
+func fixtureTool(t *testing.T, name string, args ...string) []byte {
+	t.Helper()
+	tmp := t.TempDir()
+	cmd := exec.Command(name, args...)
+	cmd.Env = []string{"PATH=", "HOME=" + tmp, "TMPDIR=" + tmp, "ENTAXIS_RUN_HOME=" + tmp}
+	if name == "node" {
+		browsers := os.Getenv("PLAYWRIGHT_BROWSERS_PATH")
+		if browsers == "" {
+			cache, err := os.UserCacheDir()
+			if err != nil {
+				t.Fatal(err)
+			}
+			browsers = filepath.Join(cache, "ms-playwright")
+		}
+		cmd.Env = append(cmd.Env, "PLAYWRIGHT_BROWSERS_PATH="+browsers, "NODE_PATH="+os.Getenv("NODE_PATH"))
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	data, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%s %q: %v\n%s\n%s", name, args, err, data, stderr.String())
+	}
+	if name == "node" {
+		t.Logf("%s", data)
+	}
+	return data
+}
+
+func systems(t *testing.T, args ...string) []byte {
+	t.Helper()
+	return fixtureTool(t, filepath.Join(testRelease(t), "bin", "entaxis-systems"), args...)
+}
+
+func TestAuthoring(t *testing.T) {
+	catalog := filepath.Join(testRelease(t), "systems", "specs")
+	fixtures, err := filepath.Glob("fixtures/author*.spec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	format := []string{"fmt", "--check", "spec/entaxis-ui-author.spec", "spec/entaxis-ui-author",
+		"spec/entaxis-ui-jsx.spec", "spec/entaxis-ui-chapter-jsx.spec", "spec/entaxis-ui-fitting.spec",
+		"spec/entaxis-ui-kit.spec", "targets/web/entaxis-ui-kit-web.spec", "fixtures/kit.spec"}
+	systems(t, append(format, fixtures...)...)
+
+	for _, world := range [][]string{
+		{"-w", "spec", "-w", "fixtures/author.spec", "--closure", "entaxis-ui-author-tests"},
+		{"-w", "spec", "-w", "fixtures/author-chapter.spec", "-w", "targets/web", "-w", "targets/headless",
+			"-w", catalog, "--closure", "author-chapter"},
+	} {
+		systems(t, append(world, "check")...)
+		systems(t, append(world, "test")...)
+	}
+	systems(t, "-w", "spec", "-w", "targets/web/entaxis-ui-kit-web.spec", "-w", "fixtures/kit.spec",
+		"--closure", "entaxis-ui-kit-tests", "test", "--under", "fixtures")
+	systems(t, "-w", "spec", "--closure", "entaxis-ui-fitting", "test", "--system", "entaxis-ui-fitting/Fit")
+}
+
+func TestSite(t *testing.T) {
+	root := testRelease(t)
+	out := os.Getenv("UI_ARTIFACTS")
+	if out == "" {
+		out = t.TempDir()
+	}
+	ui := driver(t)
+	site := filepath.Join(out, "site")
+	ui(true, "build", "website", "--out", site)
+	catalog := filepath.Join(root, "systems", "specs")
+	world := []string{"-w", "spec", "-w", "website", "-w", "targets/web",
+		"-w", filepath.Join(catalog, "std/html.spec"),
+		"-w", filepath.Join(catalog, "pillars/information.spec"),
+		"-w", filepath.Join(catalog, "pillars/logic.spec"), "--closure", "entaxis-ui-site"}
+	systems(t, append(world, "check")...)
+	systems(t, "fmt", "--check", "website", "examples/hello", "examples/form", "targets/starter",
+		"targets/web/entaxis-ui-document.spec", "targets/web/entaxis-ui-code-web.spec")
+	systems(t, append(world, "test", "--under", "targets/web")...)
+	systems(t, append(world, "test", "--under", "website")...)
+	ui(true, "test", "website")
+
+	ui(true, "build", "examples/form", "--out", filepath.Join(out, "form"))
+	form := []string{"-w", "examples/form/entaxis-ui-form.spec", "--closure", "entaxis-ui-form"}
+	systems(t, append(form, "test")...)
+	report := systems(t, append(form, "check-model", "entaxis-ui-form/ProfileForm")...)
+	var model struct{ OK bool }
+	if json.Unmarshal(report, &model) != nil || !model.OK {
+		t.Fatalf("form model failed: %s", report)
+	}
+	if err := os.WriteFile(filepath.Join(out, "form-model.json"), report, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("Browser", func(t *testing.T) {
+		if os.Getenv("UI_BROWSER") != "1" {
+			t.Skip("set UI_BROWSER=1 to run Chromium checks")
+		}
+		fixtureTool(t, "node", "examples/form/verify.mjs", filepath.Join(root, "bin", "entaxis-realize"), out)
+		fixtureTool(t, "node", "website/review.mjs", site, filepath.Join(out, "site-proof"))
+	})
+}

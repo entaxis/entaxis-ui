@@ -54,7 +54,7 @@ compare it with the original typed link. This is a separate profile from the doc
 ## Components and themes
 
 The [kit](../spec/entaxis-ui-kit.spec) provides Heading, Subheading, Paragraph, Badge, TextLink,
-LinkButton and InfoCard. Every component uses explicit IDs, including the title and text
+LinkButton, InfoCard and Code. Code accepts a filename, language and source string. The [web component](../targets/web/entaxis-ui-code-web.spec) labels the listing and emits escaped, colored spans during the build. Every component uses explicit IDs, including the title and text
 within a card. To define a component, give it typed arguments, place it in the parent and
 add its declaration to the list passed to `ui_document`. The starter does this for Greeting.
 
@@ -70,9 +70,8 @@ for examples of both cases.
 - The [tutorial](pages.md) uses JSX for the common document and both page layouts. Typed
   subtrees provide the article, navigation, grids and footer. The publication scenario
   built from JSX passed independently of the full world test.
-- The [site](../website/entaxis-ui-landing.spec) publishes three pages from a ten-package
-  closure. The [browser check](../website/review.mjs) covers seven widths, all nine sample
-  and output combinations, keyboard switching and automated accessibility checks in
+- The [site](../website/entaxis-ui-landing.spec) publishes four pages including the [component library](../website/entaxis-ui-gallery.spec). The [browser check](../website/review.mjs) covers seven widths, all nine sample
+  and output combinations, eight component demos in two themes, keyboard switching and automated accessibility checks in
   light and dark modes. All interactions operate with scripting disabled.
 - The [profile editor](../examples/form/README.md) connects a contract to a redacted
   snapshot, a local HTTP service and signed test decisions. Simulation, generated scenarios

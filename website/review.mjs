@@ -10,13 +10,14 @@ const axe = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
 const [site, out] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
 const html = (await readdir(site)).filter(file => file.endsWith(".html")).sort();
-assert.deepEqual(html, ["guide.html", "index.html", "source.html"]);
+assert.deepEqual(html, ["components.html", "guide.html", "index.html", "source.html"]);
 const url = file => pathToFileURL(resolve(site, file)).href;
 const source = await readFile("website/entaxis-ui-samples.spec", "utf8");
 const checks = { pages: [], screens: [], views: [], errors: [] };
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ javaScriptEnabled: false });
+  page.setDefaultTimeout(4500);
   page.on("pageerror", e => checks.errors.push(e.message));
   page.on("requestfailed", r => checks.errors.push(r.url()));
   page.on("request", r => {
@@ -25,6 +26,10 @@ try {
   for (const file of html) {
     await page.goto(url(file));
     assert.equal(await page.locator("script").count(), 0);
+    // Inspect the printed JSX too. The guide and its source must teach the standalone command.
+    const copy = await page.locator("body").textContent();
+    assert.doesNotMatch(copy, /--here\b|\btask\b|\bslot\b/i);
+    if (file === "guide.html" || file === "source.html") assert(copy.includes("entaxis-ui build hello"));
     for (const link of await page.locator("a.brand").all()) {
       assert.equal((await link.textContent()).replace(/\s/g, ""), "EntaxisUI");
     }
@@ -69,11 +74,36 @@ try {
   }
   await page.locator("#start").click();
   assert.equal(page.url(), url("guide.html"));
-  assert.equal(await page.locator("#build").textContent(), "entaxis-ui build hello");
-  assert.doesNotMatch(await page.locator("main").textContent(), /slot --|task site:|task jsx:/);
+  assert.equal(await page.locator("#build pre").textContent(), "entaxis-ui init hello\nentaxis-ui build hello");
+  assert.equal(await page.locator("#change .code-file").textContent(), "hello/index.spec");
+  const samplesFile = "website/entaxis-ui-samples.spec";
+  assert.equal(await page.locator("#example .code-file").textContent(), samplesFile);
+  for (const selector of [".keyword", ".literal", ".tag", ".binding", ".prop", ".call", ".command", ".number"]) {
+    assert(await page.locator(".code " + selector).count(), "Missing syntax color " + selector);
+  }
+  await page.locator("#visit-kit").click();
+  assert.equal(page.url(), url("components.html"));
+  const gallery = await readFile("website/entaxis-ui-gallery.spec", "utf8");
+  const demos = page.locator(".kit-entry");
+  assert.equal(await demos.count(), 8);
+  for (const demo of await demos.all()) {
+    const call = await demo.locator(".kit-pair > .code-panel code").textContent();
+    assert(gallery.includes(call), call);
+    assert(call.startsWith("<" + await demo.locator(":scope > h2").textContent() + " "), call);
+    assert(await demo.locator(".specimen").isVisible());
+  }
+  const shade = () => page.locator(".specimen").first().evaluate(n => getComputedStyle(n).backgroundColor);
+  const light = await shade();
+  await page.locator("label[for=night]").click();
+  assert.equal(light, "rgb(245, 250, 249)");
+  assert.equal(await shade(), "rgb(11, 26, 35)");
+  await page.locator("#begin").click();
+  assert.equal(page.url(), url("guide.html"));
   await page.locator("#next").click();
   assert.equal(page.url(), url("source.html"));
-  assert((await page.locator(".source-listing").textContent()).includes("component Site("));
+  const shown = await page.locator(".source-listing code").textContent();
+  assert.equal(shown.trim(), (await readFile("website/entaxis-ui-landing.spec","utf8")).trim());
+  assert(await page.locator(".source-listing .tag").count());
   await page.locator("#back").click();
   await page.locator("#greeting").focus();
   await page.keyboard.press("ArrowRight");
@@ -97,7 +127,7 @@ try {
   }
   await writeFile(out + "/browser.json", JSON.stringify(checks, null, 2));
   assert.deepEqual(checks.errors, []);
-  console.log(checks.pages.length + " static pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, keyboard and 6 accessibility scans passed");
+  console.log(checks.pages.length + " static pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, 8 kit demos, keyboard and 8 accessibility scans passed");
 } finally {
   await browser.close();
 }

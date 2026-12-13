@@ -16,11 +16,29 @@ A responsive entry couples an inclusive minimum or maximum offered width to a la
 
 ## Verify
 
-Run `slot --here task layout:check`. The task uses the pinned catalog's CDP driver and the browser version it declares. The driver starts a loopback server and a confined browser. It captures the layout and paint order with DOMSnapshot. It sends no page evaluation code. The comparison uses hand-specified edges from the fixtures, with a tolerance of one physical pixel per edge.
+From the repository root, set `ENTAXIS_HOME` to the unpacked [Entaxis 0.6.2 release](../README.md).
+Run the analytic checks and render the [gallery](../targets/layout/entaxis-layout-gallery.spec).
+
+```sh
+layout_systems() {
+  "$ENTAXIS_HOME/bin/entaxis-systems" -w spec -w fixtures/layout -w targets/layout \
+    --closure entaxis-layout-gallery --closure entaxis-placement-cases \
+    --closure entaxis-layout-edges "$@"
+}
+mkdir -p build/layout/site
+layout_systems check
+layout_systems test --full
+layout_systems query 'package entaxis-layout-gallery | select layout_gallery()' \
+  --lines > build/layout/site/index.html
+layout_systems query 'package entaxis-layout-gallery | select layout_gallery_style()' \
+  --lines > build/layout/site/layout.css
+```
 
 Open `build/layout/site/index.html` to inspect the diagrams. The two 1000-unit examples deliberately scroll on narrow screens. L03 retains the fixed request and gaps, reports a deficit of 20, and leaves both flexible children at zero width. L04 rejects a cyclic dependency before rendering. The analytic suite checks the tutorial's projected chapter at 479, 480 and 481 logical units, plus keyed repeats, optional branches, measurement and invalid requests.
 
-The task writes a line per browser configuration to `build/layout/evidence.jsonl` and four PNG files beside it. The reviewed records are in `records/layout.jsonl`. IDs, source and build digests, browser version, viewport, expected and measured edges, and screenshot digests identify the observation. Each artifact path names the original shot inside the driver's run directory. The copied PNG has the same basename and digest. The task also verifies the hashes of the HTML and CSS files served.
+The [browser comparison](../targets/layout/vendors/entaxis-layout-browser.spec) used the pinned catalog's CDP driver and the browser version it declares. The driver starts a loopback server and a confined browser. It captures layout and paint order with DOMSnapshot. It sends no page evaluation code. The comparison uses hand-specified edges from the [fixtures](../fixtures/layout/), with a tolerance of one physical pixel per edge.
+
+The reviewed run wrote a line per browser configuration to `build/layout/evidence.jsonl` and four PNG files beside it. The [reviewed observations](layout.jsonl) record IDs, source and build digests, browser version, viewport, expected and measured edges, and screenshot digests. Each artifact path names the original shot inside the driver's run directory. The copied PNG has the same basename and digest. The run also verified the hashes of the HTML and CSS files served.
 
 ## Recorded results
 

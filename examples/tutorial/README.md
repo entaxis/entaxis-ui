@@ -6,49 +6,70 @@ checkout supplies only that object. The archive, modified files and both
 site trees live under `build/pilot/`. No tutorial branch, submodule or
 published site depends on this experiment.
 
-## Reproduce
+## Build both editions
 
-Run from the root of this repository on Linux x86-64. Set absolute paths
-with Task variables if the defaults in [Tutorial.yml](../../Tutorial.yml)
-differ on this machine.
-
-- `TUTORIAL` is a local Git clone containing the pinned revision.
-- `LEGACY` is the unpacked Entaxis 0.3.0 release required by the tutorial.
-- `RELEASE` is the Entaxis 0.6.2 release including the CDP catalog.
-- The live checks require a local Chrome-family browser. The original
-  tutorial checks also require Node and npm. The first run populates
-  `UX_TOOL` with Playwright 1.65.0 and axe-core 4.14.0 from the tutorial's
-  package manifest and installs the matching Chromium headless shell.
+Run from the root of this repository on Linux x86-64 with Git, tar and patch.
+Set `TUTORIAL` to an absolute path to a clone containing the pinned revision and
+`LEGACY` to the unpacked [Entaxis 0.3.0 distribution](../../DEVELOPMENT.md).
+Start with no `build/pilot` directory so an earlier comparison stays intact.
+Each edition gets a fresh copy of the archive. The production reads tutorial
+content and records in addition to the packages it imports.
 
 ```sh
-slot --here task pilot:check
+(
+  set -eu
+  pin=8228cd133f7d1648acb6614101492634c59996da
+  mkdir -p build
+  mkdir build/pilot
+  git -C "$TUTORIAL" archive "$pin" > build/pilot/tutorial.tar
+  for edition in baseline portable; do
+    dir=build/pilot/$edition
+    mkdir "$dir"
+    tar -xf build/pilot/tutorial.tar -C "$dir"
+    mv "$dir/site" "$dir/original"
+  done
+  patch -d build/pilot/portable -p1 --batch --fuzz=0 < examples/tutorial/component.patch
+  cp spec/entaxis-ui.spec targets/web/entaxis-ui-web.spec build/pilot/portable/spec/
+
+  realize_tutorial() {
+    set -- -w spec -w content -w runtime -w records -w deploy \
+      -w "$LEGACY/systems/specs/pillars" -w "$LEGACY/systems/specs/std"
+    for domain in agentic/agentic boundary-http consensus construction database \
+      distributed governance http industry market messaging networks organization \
+      patterns software-delivery software-engineering topology traffic web-formats; do
+      set -- "$@" -w "$LEGACY/systems/specs/domains/$domain.spec"
+    done
+    "$LEGACY/bin/entaxis-realize" "$@" simulate --system tutorial/Production \
+      --scenario publish --field files --as tree --out site
+  }
+  (cd build/pilot/baseline && realize_tutorial)
+  (cd build/pilot/portable && realize_tutorial)
+  diff -qr build/pilot/baseline/original build/pilot/baseline/site
+  grep -q 'data-eui="chapter"' build/pilot/portable/site/index.html
+)
 ```
 
-`pilot:compare` runs each edition's original `task check`, realizes each
-site twice and verifies its SHA-256 manifest. The baseline must also
-match the committed site. The comparison checks the file map, every
-HTML anchor destination and script tag, and all unchanged files. It
-reverses the card wrapper change on a copy of the portable
-index for a byte comparison with the old HTML. The tutorial's page
-about its own implementation includes new source excerpts. Its text
-and the generated stylesheet are expected to change.
+Open `build/pilot/portable/site/index.html` to inspect the new card.
+Choose `build/pilot/baseline/site/index.html` for the published component
+and original styles. Switching editions leaves the checkout unchanged.
 
-`pilot:browser` serves the portable tree on loopback. Its
-[Entaxis driver](vendors/tutorial-browser.spec) records 32 samples and
-four focused screenshots under `build/pilot/evidence/`.
-`pilot:ux` runs the tutorial's existing hard gates and screen-only
-journeys on the same portable site. See [the reviewed run](../../records/tutorial/README.md).
+## Reviewed comparison
 
-## Select a build or roll back
+[The reviewed run](../../records/tutorial/README.md) also ran each edition's original
+checks, realized each site twice and verified its SHA-256 manifest. The baseline had to
+match the committed site. The comparison checked the file map, every HTML anchor
+destination and script tag, and all unchanged files. It reversed the card wrapper
+change on a copy of the portable index for a byte comparison with the old HTML.
+The tutorial's page about its own implementation includes new source excerpts.
+Its text and the generated stylesheet are expected to change.
 
-```sh
-slot --here task pilot:build EDITION=portable
-slot --here task pilot:build EDITION=baseline
-```
-
-Choose `build/pilot/portable/site/` to inspect the new card. Choose
-`build/pilot/baseline/site/` for the published component and original
-styles. Each selection rebuilds its own directory from the archive.
+The [Entaxis browser driver](vendors/tutorial-browser.spec) used the Entaxis 0.6.2
+CDP catalog and a local Chrome-family browser. It served the portable tree on
+loopback and recorded 32 samples and four focused screenshots under
+`build/pilot/evidence/`. The tutorial's hard gates and screen-only journeys ran on
+that same site. Those checks used Node and npm. The first run populated `UX_TOOL`
+with Playwright 1.65.0 and axe-core 4.14.0 from the tutorial's package manifest
+and installed the matching Chromium headless shell.
 
 ## Integration boundary
 
