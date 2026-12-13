@@ -1,0 +1,505 @@
+/// Entaxis UI | architecture and delivery plan | 2026-12-13
+///
+/// The entaxis-ui repository holds a portable UI library, independent targets, a web framework and
+/// a development tool. A directory can have its own package, public contract and tests long before
+/// it needs its own repository. The direction is approved. The distribution names are candidates. A
+/// future scenario is missing evidence until it runs. The roadmap grants no release, extraction or
+/// approval.
+///
+/// What an application author gets
+///
+/// The following distribution is planned. Install @entaxis/web with npm or Yarn. A local
+/// entaxis-web dev command opens the app and UI Studio, watches its specifications and reloads the
+/// affected views. entaxis-web build produces deployable files. A pinned CDN build supplies the
+/// browser runtime. The default browser build has zero third-party runtime dependencies. Local
+/// source, builds, history and approvals require a local host. The package name is a candidate.
+///
+/// A consumer writes a page, its own components and the bindings to its systems in .spec. JSX in
+/// component declarations is an authoring form. The compiler preserves component identity and
+/// source locations when it expands a declaration. Studio can jump from a rendered control to the
+/// declaration and show every other use. Application vocabulary, data policies, permissions and
+/// command outcomes stay with the application and its service owners. A generic Field knows how to
+/// display a validation failure. The owner decides whether a particular value is acceptable.
+///
+/// Project boundaries inside entaxis-ui
+///
+/// 0-spec/ defines typed components, layout, state, actions, read and command ports, accessibility
+/// semantics, constraints, tunables, units, observations and target capabilities. One checked tree
+/// preserves instance paths and reusable definitions. The same state transitions drive interactive
+/// targets and headless exploration. Every unsupported capability needs a diagnostic naming the
+/// component and target.
+///
+/// 1-kit/ uses 0-spec. It provides layouts, tokens, themes, inputs, forms, collections, navigation
+/// and feedback. A compound component expands to ordinary checked nodes. Its invariants, examples
+/// and search bounds follow the component into every app.
+///
+/// 2-headless/ and 2-web/ each consume 0-spec. Headless checks transitions, outcomes and bounded
+/// reachability. Web emits semantic HTML and CSS, adds interactions when required and observes the
+/// DOM, focus, layout, timing and screenshots. Static pages compile before the first request.
+/// Headless cannot certify browser visibility. 2-qt/, 2-swift/ and 2-tui/ own their respective
+/// platform mappings. Optional 2-web-react/ and 2-web-vue/ are adapters for applications that
+/// already use those hosts. Share web mappings as a library if needed. Keep both out of default
+/// builds.
+///
+/// 3-web/ is the framework. Its runtime assembles 1-kit and 2-web with routing, URL history,
+/// loading, caching, sessions, declared HTTP transport, live updates and hosting. The service owns
+/// authentication, authorization and durable writes. The web target can render a control without
+/// importing any of those facilities. The development entry point wires Studio to targets and host
+/// capabilities. The production entry point cannot import Studio or an IDE.
+///
+/// studio/ owns the target-independent inspection and experiment operations. Its standalone view
+/// uses 1-kit and 2-web. It can inspect a Qt run through the same observation contract. Keep its
+/// operations free of browser and IDE imports. The SDK distribution includes Studio on demand. A
+/// developer needs no second app.
+///
+/// Development contract
+///
+/// The CLI, standalone view and IDE call the same versioned operations. Inspect returns the
+/// component catalog, source links, page tree and target capabilities. Run records a revision,
+/// target, fixture, seed, bounds, observations and trace. Compare requires matching measurement
+/// definitions and profiles. Propose returns a source diff, affected instances and evidence.
+/// Approval belongs to the host. A stale revision invalidates the proposal. Each operation works
+/// without a graphical interface.
+///
+/// For example, a collection should retain the selected row when sorted. The kit states the
+/// invariant. The app supplies the stable row identity. The target emits focus and selection
+/// observations. Entaxis Web maintains the live subscription. Studio replays the failing action and
+/// links the instance to the source. The IDE presents the change for review. Each behavior has one
+/// owner.
+///
+/// Entaxis IDE owns files, history, agent jobs, review and integration. Share typed operations and
+/// results now. First read them in Run, Verify and Metrics with links to the component source.
+/// Later present Studio as an IDE workspace using the same operations. Keep standalone access. The
+/// current IDE uses its own translator (ide/docs/ui.md). Copying the current runner would bring its
+/// html import and browser scripts along. An IDE extension point still needs a compatibility proof.
+///
+/// Source and ownership
+///
+/// Every authored file in the new projects, including CLI behavior, tests, packaging rules and
+/// Studio, is .spec. No foreign programs embedded in strings. Emit manifests, binaries and target
+/// assets only as build outputs. First prove how to package the pinned Entaxis toolchain and invoke
+/// the dev host on a clean machine. A missing host facility stays an explicit gap. Record the
+/// smallest failing spec, its expected result and the responsible layer. Ask the owner before
+/// forwarding any language gap to Core. Use no local substitute for a missing API.
+///
+/// The private preview 8f0fe55 still has Go launchers, browser scripts and separate page and
+/// interactive models. Inventory the public entry points before moving files. Replace each path
+/// after its replacement passes the same workflow. No new compatibility language. Keep sample
+/// operations in fixtures.
+///
+/// On Linux x86_64 the unchanged website at 8f0fe55 produced 24 identical files totaling 3,276,683
+/// bytes in three new output directories. With the 0.6.2 toolchain and a prebuilt CLI, elapsed
+/// times including scheduling were 267, 279 and 273 ms. These are local observations, unsuitable as
+/// portable limits.
+///
+/// Where the direction and evidence live
+///
+/// entaxis/org owns the mission in spec/purpose.spec and cross-project constraints in
+/// spec/goals.spec. Add spec/portfolio.spec there to link the stable product ID, user outcome,
+/// accountable owner, measure, current home and local plan. Record a proposed extraction there with
+/// its reason, destination, evidence, decision and rollback. Update spec/entaxis.spec and
+/// spec/layout.spec only after a real move. Repository moves and publication remain separate owner
+/// decisions.
+///
+/// For example, the portfolio can keep the ID entaxis-web when its home changes from
+/// entaxis-ui/3-web to a separate repository. The public package name and consumer imports stay
+/// stable. An extraction should solve an observed ownership or release problem. A new renderer
+/// alone needs only a new target directory.
+///
+/// This plan supersedes the order and separate-repository proposal in records/roadmap.md. That file
+/// records earlier evidence and limitations. The IDE can present the frontier, outstanding evidence
+/// and approvals. Run records and measure history determine progress. Link by plan ID and revision.
+/// Keep a single list of work. The systems catalog's EntaxisPlan example is a reference for the
+/// model. Consumer-specific plans stay with consumers. Compare like revisions, targets,
+/// environments, viewports, seeds and data profiles. Keep demo, isolated served and live evidence
+/// separate. Missing data stays unknown. Share aggregate outcomes and evidence IDs. Keep customer
+/// data and captures local.
+///
+/// Catalog migration
+///
+/// systems-ui.spec assigns the catalog's presentation responsibilities and derives direct callers
+/// from the loaded world. The UI library supersedes the existing UI authoring and rendering paths
+/// in systems. Keep shared protocols, standards, domain systems and their scenario semantics in
+/// place. Migrate each caller from a clean comparison, including consumers outside the catalog. No
+/// import count authorizes retirement. Avoid a dependency from systems into the development tools.
+///
+/// How to inspect progress with Entaxis 0.6.2
+///
+/// Use the same run home for each invocation. Start at the repository root with staged paths.
+/// Select the release catalog with -w <release>/systems/specs. Add -w spec -w 0-spec -w
+/// fixtures/composition.spec -w targets/defaults -w targets/starter -w website/hello/index.spec -w
+/// targets/web -w targets/headless -w targets/swiftui -w targets/layout/entaxis-layout-web.spec -w
+/// runner -w ui-proof.spec -w systems-ui.spec -w roadmap.spec. Select the closures ui-proof,
+/// systems-ui, ui-composition-checks and entaxis-ui-plan. Test ui-proof/Boundary,
+/// ui-composition-checks/Library and entaxis-ui-plan/UiPlan. Inspect query @ui-proof/inventory. For
+/// systems-ui/Inventory and query @systems-ui/map-ui use the complete systems checkout with -w
+/// <checkout>/specs -w systems-ui.spec and no closure. Read frontier --plan entaxis-ui-plan/UiPlan
+/// --gaps <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same four
+/// closures. Keep current catalog evidence separate from the release pin. These plans and checks
+/// are independent of application publications.
+package entaxis-ui-plan;
+layer world;
+use planning;
+
+/// The work needed to deliver the portable library, Entaxis Web and UI Studio.
+domain ui-products within planning::planning;
+
+/// Ordered delivery and proof obligations, including the migration of catalog UI.
+#[extends(planning::Plan), domain(ui-products)]
+system UiPlan {
+    params {
+        title = "Entaxis UI, Entaxis Web and UI Studio";
+        vision: String = "Define a working screen once, render it on independent targets and \
+            improve it from reproducible observations without adding consumer glue.";
+        purpose: String = "Ship web apps with one dependency and keep UI semantics portable.";
+        intent: String = "Keep the projects together, write only .spec and obtain the owner's \
+            permission before taking a language gap to the Core maintainer.";
+        goals = [
+            {
+                id: "succession",
+                title: "Keep one supported UI implementation for each capability",
+                measures: ["unclassified", "parity"],
+            },
+            {
+                id: "portable",
+                title: "Preserve behavior across targets",
+                measures: ["parity", "violations"],
+            },
+            {
+                id: "adoption",
+                title: "One dependency and no consumer integration code",
+                measures: [
+                    "dependencies",
+                    "browser-deps",
+                    "glue",
+                    "foreign",
+                    "embedded",
+                    "clean-build",
+                ],
+            },
+            {
+                id: "evolution",
+                title: "Make each proposed improvement independently reproducible",
+                measures: ["coverage", "replay", "violations"],
+            },
+        ];
+        measures = [
+            {
+                id: "unclassified",
+                title: "Unassigned catalog component providers and UI families",
+                better: "lower",
+                target: 0,
+                reads: "systems-ui/Inventory.unclassified",
+            },
+            {
+                id: "parity",
+                title: "Passing required scenario and target pairs divided by all required pairs",
+                better: "higher",
+                target: 1,
+            },
+            {
+                id: "violations",
+                title: "Reachable invariant failures per declared profile",
+                better: "lower",
+                target: 0,
+            },
+            {
+                id: "dependencies",
+                title: "Direct dependencies for a new default web consumer",
+                target: 1,
+            },
+            {
+                id: "glue",
+                title: "Handwritten integration files in the consumer",
+                better: "lower",
+                target: 0,
+            },
+            {
+                id: "browser-deps",
+                title: "Third-party runtime dependencies shipped by the default web target",
+                better: "lower",
+                target: 0,
+            },
+            {
+                id: "foreign",
+                title: "Handwritten implementation and check files in legacy host languages",
+                baseline: "51 tracked files at 8f0fe55 including site and fixtures",
+                reads: "ui-proof/Boundary.foreign_files",
+                better: "lower",
+                target: 0,
+            },
+            {
+                id: "embedded",
+                title: "Foreign-code literals detected in measured framework packages",
+                baseline: "22 literals at 8f0fe55 including examples",
+                reads: "ui-proof/Boundary.foreign_strings",
+                better: "lower",
+                target: 0,
+            },
+            {
+                id: "clean-build",
+                title: "Median clean frontend build time on the same host and input",
+                unit: "ms",
+                better: "lower",
+            },
+            {
+                id: "coverage",
+                title: "Exercised declared interactions divided by all declared interactions",
+                better: "higher",
+                target: 1,
+            },
+            {
+                id: "replay",
+                title: "Accepted proposals reproduced from their original baseline and seed",
+                measure: "Share of all accepted proposals",
+                better: "higher",
+                target: 1,
+            },
+        ];
+        milestones = [
+            {
+                id: "boundary",
+                title: "Prove the source and host boundary",
+                acceptance: "A minimal package starts a .spec dev workflow from one \
+                    installation. The import graph and existing sources are inventoried.",
+                moves: ["foreign", "embedded", "dependencies", "unclassified"],
+            },
+            {
+                id: "screen",
+                title: "Prove one interactive screen",
+                acceptance: "One checked JSX page drives headless and browser scenarios.",
+                moves: ["parity", "violations", "glue"],
+            },
+            {
+                id: "product",
+                title: "Run, measure and improve an app",
+                acceptance: "A consumer can develop and ship the app without a separate IDE. The \
+                    IDE can inspect the same run.",
+                moves: ["coverage", "replay", "clean-build", "violations", "browser-deps"],
+            },
+            {
+                id: "independence",
+                title: "Prove independence before deciding on repository changes",
+                acceptance: "One native target and two independent consumers exercise the \
+                    published contract. The owner reviews each extraction separately.",
+                moves: ["parity", "glue", "foreign"],
+            },
+        ];
+        items = [
+            {
+                id: "ownership",
+                kind: "epic",
+                milestone: "boundary",
+                title: "Classify the existing packages, assets, launchers and tests",
+                summary: "Map author, page, surface, kit, runner and each target to an owner. \
+                    Bound tracked host files and foreign code in the static graph. Detect \
+                    imports that break the layer order and unclassified paths.",
+                scenarios: [
+                    "ui-proof/Boundary#source-and-imports",
+                    "ui-proof/Boundary#reject-crossings",
+                ],
+            },
+            {
+                id: "catalog",
+                kind: "epic",
+                milestone: "boundary",
+                title: "Identify the catalog providers, consumers and comparison criteria",
+                scenarios: [
+                    "systems-ui/Inventory#catalog-inventory",
+                    "systems-ui/Inventory#visible-new-provider",
+                ],
+            },
+            {
+                id: "host",
+                kind: "epic",
+                milestone: "boundary",
+                depends: ["ownership"],
+                title: "Prove the one-install development host in isolation",
+                summary: "A clean consumer installs a local package, builds one page, starts a \
+                    local preview, changes one spec and observes reload. Identify every native \
+                    tool, distribution artifact and missing capability. Test without a global \
+                    Entaxis install or project-specific setup scripts.",
+                scenarios: ["ui-proof/Install#one-package"],
+            },
+            {
+                id: "projection",
+                kind: "epic",
+                milestone: "screen",
+                depends: ["ownership"],
+                title: "Bind JSX to an existing interactive surface",
+                summary: "Check nested controls, local reads, named children and deferred views \
+                    on the existing runtime contract. Preserve form operands and per-view IDs. \
+                    No second renderer or consumer-authored expression indexes.",
+                scenarios: [
+                    "ui-composition-checks/Library#page",
+                    "ui-composition-checks/Library#invalid",
+                ],
+            },
+            {
+                id: "contract",
+                kind: "epic",
+                milestone: "screen",
+                depends: ["projection"],
+                title: "Unify the static and interactive definitions",
+                summary: "Resolve JSX once into a typed tree and transition model. Preserve \
+                    stable IDs, bindings, definition spans and instance paths. Lower the same \
+                    kit form, dialog and collection to that contract. Reject unsupported actions \
+                    when selecting a target. Preserve choices nested in form fields, columns and \
+                    row actions as independently measurable controls. Preserve the unique fields \
+                    operand used by form composition.",
+                scenarios: [
+                    "ui-proof/Contract#one-tree",
+                    "ui-proof/Contract#unknown-capability",
+                    "ui-proof/Contract#nested-choice",
+                ],
+            },
+            {
+                id: "slice",
+                kind: "epic",
+                milestone: "screen",
+                depends: ["contract"],
+                title: "Exercise the same collection and edit flow on headless and plain web",
+                summary: "Use synthetic data. Cover loading, empty, live refresh after server \
+                    sorting, edit, refusal, retry, save and independent readback. Check focus, \
+                    clipping and keyboard access at mobile, tablet and desktop sizes on web.",
+                scenarios: [
+                    "ui-proof/Screen#same-outcomes",
+                    "ui-proof/Screen#browser-evidence",
+                    "ui-proof/Screen#live-after-server-sort",
+                ],
+            },
+            {
+                id: "web",
+                kind: "epic",
+                milestone: "product",
+                depends: ["host", "slice"],
+                title: "Deliver Entaxis Web with separate development and production entry points",
+                summary: "Prove static output and a served workflow with declared HTTP bindings, \
+                    session changes, live updates and durable readback. Test the pinned CDN \
+                    runtime. Exclude unused adapters, tools and development credentials from \
+                    production. Remove superseded launchers after parity.",
+                scenarios: ["ui-proof/Web#served", "ui-proof/Web#static", "ui-proof/Web#runtime"],
+            },
+            {
+                id: "observe",
+                kind: "epic",
+                milestone: "product",
+                depends: ["slice"],
+                title: "Make the same observation contract readable by Studio and IDE",
+                summary: "Show used and available components, page and instance trees, source, \
+                    inherited and local KPIs. Separate app load, render, layout, accessibility, \
+                    flow and build measurements. Unsupported observations have a reason. The IDE \
+                    opens a run and resolves a source location without loading the CLI.",
+                scenarios: ["ui-proof/Observe#same-run", "ui-proof/Observe#unsupported"],
+            },
+            {
+                id: "explore",
+                kind: "epic",
+                milestone: "product",
+                depends: ["observe"],
+                title: "Run derived and authored journeys over the whole project",
+                summary: "Use existing model checking, derived suites, simulations and seeded \
+                    walks. Project state-dependent choices in UI. Record refusal traces, bounds, \
+                    missing inputs and pending interactions. Replay failures across viewport and \
+                    input profiles. Keep unexecuted sites in the denominator.",
+                scenarios: ["ui-proof/Explore#bounded", "ui-proof/Explore#refused"],
+            },
+            {
+                id: "studio",
+                kind: "epic",
+                milestone: "product",
+                depends: ["web", "explore"],
+                title: "Compare variants, review the source diff and reproduce the result",
+                summary: "Tune declared parameters within bounds. Reject broken invariants \
+                    before ranking mutations and hill-climbing steps. Show the affected uses, \
+                    before and after captures, distributions and tradeoffs. Apply only an \
+                    approved diff to its original revision. Recheck on held-out profiles, \
+                    preserve KPI history and rehearse rollback.",
+                scenarios: ["ui-proof/Studio#replay", "ui-proof/Studio#regression-refused"],
+            },
+            {
+                id: "migration",
+                kind: "epic",
+                milestone: "product",
+                depends: ["catalog", "web", "explore"],
+                title: "Prove the migration on one static site and one served application",
+                summary: "Start with an isolated consumer-site and the browser-app example. \
+                    Match the existing pages, journeys, permissions, refusal behavior and \
+                    readback against the same fixtures. Demonstrate rollback in both modes.",
+                scenarios: [
+                    "ui-proof/Migration#static-parity",
+                    "ui-proof/Migration#served-parity",
+                ],
+            },
+            {
+                id: "retirement",
+                kind: "epic",
+                milestone: "independence",
+                depends: ["migration", "reuse"],
+                title: "Retire superseded UI implementations individually",
+                summary: "Recheck the live import graph and external consumers. For every \
+                    retired implementation record the replacement revision, user-visible parity, \
+                    owner decision and rollback. Preserve shared contracts and unsupported \
+                    profiles.",
+                approval: "owner",
+                scenarios: ["ui-proof/Migration#callers-accounted-for"],
+            },
+            {
+                id: "native",
+                kind: "epic",
+                milestone: "independence",
+                depends: ["slice"],
+                title: "Prove the portable contract on a native target",
+                summary: "Start with Qt on Linux. Prove the same screen and transitions with \
+                    native controls. Gate each further adapter on consumer demand and an \
+                    explicit capability matrix. Keep macOS runs for public work only.",
+                scenarios: ["ui-proof/Native#same-screen"],
+            },
+            {
+                id: "reuse",
+                kind: "epic",
+                milestone: "independence",
+                depends: ["studio"],
+                title: "Prove reuse without per-consumer drivers",
+                summary: "Two independent applications use the same release. Compare setup, \
+                    handwritten file counts, supplied policies, runtime cost and coverage. Test \
+                    IDE integration without duplicating Studio behavior.",
+                scenarios: ["ui-proof/Adoption#independent-apps"],
+            },
+            {
+                id: "extraction-review",
+                kind: "epic",
+                milestone: "independence",
+                depends: ["reuse", "native"],
+                title: "Review whether any package needs an independent release",
+                summary: "Keep it in the umbrella by default. A candidate needs a maintainer, \
+                    independent release demand, acyclic imports, a versioned public contract, \
+                    conformance evidence, migration and rollback. Record the owner's decision in \
+                    the portfolio. Passing the review cannot move or publish a repository.",
+                approval: "owner",
+                scenarios: ["ui-proof/Extraction#reversible"],
+            },
+        ];
+        roles: List<planning::PlanRole> = [
+            {name: "engineer", may: ["implement", "add-evidence", "resolve-gap"]},
+            {name: "owner", may: ["review"], summary: "The project owner"},
+        ];
+    }
+
+    /// The source graph and catalog can be inspected independently at the start.
+    scenario first-action {
+        step frontier();
+        step evaluate();
+        expect {
+            state.frontier.state.current == "boundary";
+            len(state.frontier.next) == 2;
+            any(state.frontier.next, |x| x.id == "ownership");
+            any(state.frontier.next, |x| x.id == "catalog");
+            any(state.frontier.blocked, |x| x.id == "host");
+            any(state.frontier.blocked, |x| x.id == "contract");
+            state.frontier.just_done_total == 0;
+            state.frontier.refused == [];
+            plan_violations(state.frontier, state.result) == [];
+        }
+    }
+}
