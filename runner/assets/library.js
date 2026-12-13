@@ -66,7 +66,27 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
       sample.append(label,field,message,el("small","Local example · No data is sent"));
       field.value=c.rule.example || "";
       detail.append(sample);
-      import("./input.mjs").then(({normalizedInput,bindInput,inputLabels})=>{
+      import("./input.mjs").then(({normalizedInput,bindInput,inputLabels,bindInteger})=>{
+        if (c.rule.kind==="number") {
+          const hint=el("small",""),error=el("small","");
+          sample.insertBefore(hint,message);
+          sample.insertBefore(error,message);
+          error.setAttribute("role","alert");
+          const read=bindInteger(field,c.rule.range,{hint,error});
+          field.value=String(c.rule.range.minimum);
+          field.oninput=()=>{
+            const value=read();
+            message.textContent=value===undefined?"":value===null?"Empty":"Stored value · "+value;
+          };
+          field.oninput();
+          return;
+        }
+        if (c.rule.kind==="toggle") {
+          field.type="checkbox";
+          field.onchange=()=>{message.textContent="Stored value · "+field.checked};
+          field.onchange();
+          return;
+        }
         bindInput(field,c.rule);
         const labels=c.rule.limit>0;
         if (labels) field.placeholder="Separate labels with commas";
@@ -138,7 +158,7 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
         for(const page of data.pages) for(const r of page.refs) {
           const c=items.get(r.scope+"/"+r.name) || add("Field",r.scope,r.name,"Fields");
           c.uses.push(r);
-          if (r.field) c.rule ??= data.inputs[r.command].fields[r.field];
+          if (r.field) c.rule ??= r.kind?{kind:r.kind,range:r.range}:data.inputs[r.command].fields[r.field];
         }
       }
     }

@@ -72,13 +72,13 @@ before requiring an application to supply a new adapter.
    measurements for direct row dialogs. Extend this to parent-scoped rows,
    choice prerequisites, conditional groups and recovery after navigation.
    [JSX form components](interactions.md#jsx-form-components)
-   now supply the same text and label controls for rendering and exploration.
-   Add typed contracts for numbers, write-only secrets, choices and conditional
-   groups before permitting their composition. Keep owner formats in the
-   application library.
+   supply text and label controls for rendering and exploration.
+   [Autosaving JSX groups](interactions.md#autosaving-jsx-groups) add
+   bounded integers and toggles. Extend composition to choices, write-only
+   secrets and conditional groups. Keep owner formats in the application library.
    [Autosaves](interactions.md#autosaving-forms)
-   cover the binary configurations of flat forms. Extend those checks to
-   invalid values, conditional controls and competing writers. The
+   cover the binary configurations of flat forms and invalid integer drafts.
+   Extend those checks to conditional controls and competing writers. The
    [coverage history](interactions.md#kpi-history) keeps pending combinations
    visible for the same inventory. [Collection journeys](interactions.md#collection-journeys)
    cover flat creation and confirmed removal on an isolated owner. Extend them

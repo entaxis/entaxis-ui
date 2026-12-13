@@ -83,12 +83,27 @@ struct InputRule {
     samples: FieldExamples?,
 }
 
+/// Inclusive limits on a whole number. A blank is distinct from zero.
+struct IntegerRange {
+    minimum: Int,
+    maximum: Int,
+    required: Bool,
+    unit: String,
+}
+
 /// A control in reading order. Its key is the owner's field name and the form-local identity.
 struct FormControl {
     key: String,
     label: String,
     kind: String,
     control: String,
+    range: IntegerRange?,
+}
+
+/// A group addresses members of one record in the loaded document.
+struct FormGroup {
+    id: String,
+    prefix: String,
 }
 
 /// Source and public controls of an authored form. Keep owner rules and samples separate.
@@ -98,6 +113,7 @@ struct FormLayout {
     label: String,
     fields: List<FormControl>,
     code: String,
+    group: FormGroup?,
 }
 
 /// Controls that share the same record-update contract.
@@ -1060,6 +1076,37 @@ fn surface_command(view: Component, term: Term) -> String {
     }
 }
 
+/// Read only the public fields of a composed group. The browser and inspector see the same order.
+fn surface_group(view: Component, term: Term) -> FormLayout? {
+    let i = index_of(term.keys, "groups");
+    if term.symbol != "Form" || i < 0 {
+        null
+    } else {
+        let operand = view.terms[term.args[i]];
+        let groups = operand.value;
+        if operand.op != "literal" || type_of(groups) != "list" || len(groups) != 1
+            || default(groups[0].composition.name, "") == "" {
+            null
+        } else {
+            let g = groups[0];
+            {
+                code: "",
+                name: g.composition.name,
+                owner: g.composition.owner,
+                label: g.label,
+                group: {id: g.name, prefix: g.composition.prefix},
+                fields: map(
+                    g.fields,
+                    |f| {
+                        let item = {key: f.name, control: f.component, kind: f.as, label: f.label};
+                        if has(f, "range") { merge(item, {range: f.range}) } else { item }
+                    },
+                ),
+            }
+        }
+    }
+}
+
 /// Keep unused declarations alongside references so the inspector can show both.
 fn surface_library(units: List<Surface>, profile: Profile,
     policies: Map<String, InputPolicy>) -> Any {
@@ -1076,56 +1123,76 @@ fn surface_library(units: List<Surface>, profile: Profile,
                 command: "",
                 field: "",
             };
-            let refs = flatten(
+            let uses = flatten(
                 map(
                     unit.views,
-                    |v| flatten(
-                        map(
-                            filter(v.terms, |t| t.op == "control"),
-                            |t| {
-                                let command = surface_command(v, t);
-                                let bindings = if has(policies, command) {
-                                    entries(policies[command].fields)
-                                } else {
-                                    []
-                                };
-                                let ref = {
-                                    scope: if contains(names, t.symbol) {
-                                        scope
-                                    } else {
-                                        "controls"
-                                    },
-                                    name: t.symbol,
-                                    source: v.name,
-                                    page: scope,
-                                    command: command,
-                                    field: "",
-                                };
-                                let layout = default(policies[command].layout, null);
-                                let composed = if t.symbol == "Form" && layout != null
-                                    && layout.code == "" {
-                                    [merge(ref, {scope: layout.owner, name: layout.name})]
-                                } else {
-                                    []
-                                };
-                                [ref] + composed + map(
+                    |v| map(
+                        filter(v.terms, |t| t.op == "control"),
+                        |t| {
+                            let command = surface_command(v, t);
+                            let bindings = if has(policies, command) {
+                                entries(policies[command].fields)
+                            } else {
+                                []
+                            };
+                            let ref = {
+                                scope: if contains(names, t.symbol) { scope } else { "controls" },
+                                name: t.symbol,
+                                source: v.name,
+                                page: scope,
+                                command: command,
+                                field: "",
+                            };
+                            let group = surface_group(v, t);
+                            let layout = default(group, default(policies[command].layout, null));
+                            let composed = if t.symbol == "Form" && layout != null
+                                && layout.code == "" {
+                                [merge(ref, {scope: layout.owner, name: layout.name})]
+                            } else {
+                                []
+                            };
+                            let fields = if group != null {
+                                map(
+                                    group.fields,
+                                    |f| merge(
+                                        ref,
+                                        {
+                                            scope: "fields",
+                                            name: f.control,
+                                            field: group.group.prefix + "." + f.key,
+                                            kind: f.kind,
+                                            range: default(f.range, null),
+                                        },
+                                    ),
+                                )
+                            } else {
+                                map(
                                     filter(bindings, |f| default(f.value.component, "") != ""),
                                     |f| merge(
                                         ref,
                                         {scope: "fields", name: f.value.component, field: f.key},
                                     ),
                                 )
-                            },
-                        ),
+                            };
+                            {refs: [ref] + composed + fields, group: group}
+                        },
                     ),
                 ),
             );
-            {scope: scope, names: names, refs: [root] + refs}
+            {
+                page: {scope: scope, names: names, refs: [root] + flatten(pluck(uses, "refs"))},
+                groups: filter(pluck(uses, "group"), |g| g != null),
+            }
         },
     );
     let layouts = map(
         filter(values(policies), |p| has(p, "layout") && p.layout.code == ""),
         |p| p.layout,
     );
-    {controls: profile.controls, pages: pages, inputs: public_inputs(policies), layouts: layouts}
+    {
+        controls: profile.controls,
+        pages: pluck(pages, "page"),
+        inputs: public_inputs(policies),
+        layouts: layouts + flatten(pluck(pages, "groups")),
+    }
 }

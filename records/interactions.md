@@ -169,8 +169,49 @@ directly. Composition over an imported surface requires the same field names,
 types and paths. It preserves exact hidden record and parent bindings from
 the owner. Missing, shared or conditional lists, unknown parameter bindings,
 unreachable uses and ambiguous command spreads prevent publication. This
-profile supports single-line text and lists of labels. Other input types,
-grouped forms and save-on-change behavior retain their existing contracts.
+record profile supports single-line text and lists of labels.
+
+### Autosaving JSX groups
+
+Use the [group contract](../fixtures/fields.spec) for a form that loads one
+document and saves one member per change. The group ID selects its section.
+The prefix maps local field IDs to nested members such as `options.delay`.
+
+```spec
+component OptionsGroup() {
+    <Form id="options" label="Options">
+      <Host id="delay" role="field" name="Delay" variant="number" label="Delivery delay" />
+      <Host id="enabled" role="field" name="Switch" variant="toggle" label="Enabled" />
+    </Form>
+}
+```
+
+Register each control once. Reuse its static host name for the same
+contract wherever it occurs. Give different limits different control names.
+
+```spec
+let options = jsx_group("library", "OptionsGroup", "options", {
+    Delay: {kind: "number", range: {
+        minimum: 2, maximum: 60, required: true, unit: "minutes",
+    }},
+    Switch: {kind: "toggle"},
+});
+let result = compose_layouts(units, policies, stores, {"preferences.Save": options});
+```
+
+Use the same checked result for the site, component library and exploration.
+Composition requires a static read, a single literal group with `on_change`
+on the form and group, and matching identities, paths and types. It preserves
+the help, read arguments and change command. Conditional fields, additional
+groups, unsupported behavior or conflicting control definitions fail the build.
+The owner still decides which commands can write and validates each patch.
+
+The [web target](../targets/web/entaxis-ui-surface-web.spec) exposes
+`acceptsGroupValue(field, value)` to check loaded data before opening a draft.
+For numeric fields `bindInteger(input, field.range, {hint, error})` attaches
+the limits and accessible feedback. Call its returned reader on input. A
+whole number is a value, `null` clears an optional field, and `undefined`
+blocks submission. The host retains draft and rollback ownership.
 
 ## Required fields
 
@@ -465,6 +506,14 @@ After the write succeeds the app must initiate its own fresh GET. Both
 reads must match the complete expected row, including untouched members.
 Every visible value is checked after each step. The final reload must
 restore the original form and record before any coverage is credited.
+For a selected bounded integer, Entaxis derives attempts below and above
+the limits, a fraction and a blank for a required field. The driver
+checks the declared limits and the component identity, denies writes,
+checks the specific browser refusal and its linked visible error, then
+reloads and rechecks the owner after every attempt. **Integer limits**
+reports these cases separately from the Core graph and successful saves.
+Receipts identify fields and refusal classes without including draft values.
+
 **Autosaves** shows those receipts. **Run** replays a path to the
 configuration locally in Core. Repeat the disposable review for HTTP proof.
 

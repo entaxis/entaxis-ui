@@ -394,11 +394,13 @@ function partition(plan) {
 const pendingOpening=step=>step?.row ? "No matching row action" :
   step?.conditional ? "Opening condition not met" : null
 const requiredKey=r=>JSON.stringify(["required",r.path,r.fields,r.steps??[],r.blockedAt==null?r.reason??"":""])
+const boundaryKey=b=>JSON.stringify(["integer",b.path,b.component,b.reason])
 
 // A selected model may be fully exercised even when other structural masks remain uncovered.
 export function requireSelected(report) {
   const receipts = report.receipts ?? [], collections = report.collections ?? []
   const requirements=report.requirements??[]
+  const boundaries=report.boundaries??[]
   ensure((report.models?.length || (!receipts.length && !collections.length && requirements.length)) &&
     report.models.every(m=>m.unreached?.length===0),"Unreached model targets")
   for (const model of report.models.filter(m=>m.replay?.system==="entaxis-ui-autosave/Form")) {
@@ -415,9 +417,11 @@ export function requireSelected(report) {
       "Incomplete record evidence at "+path)
   }
   const received = [...receipts.map(t=>JSON.stringify([t.path,t.state])),
-    ...collections.map(t=>JSON.stringify([t.path,t.removal])),...requirements.map(requiredKey)]
+    ...collections.map(t=>JSON.stringify([t.path,t.removal])),...requirements.map(requiredKey),
+    ...boundaries.map(boundaryKey)]
   ensure(received.length>0 && receipts.length===report.planned && report.passed===report.planned &&
     expected.size===received.length && received.every(key=>expected.delete(key)) &&
+    boundaries.every(b=>b.passed===true) &&
     requirements.every(r=>r.reason ? !r.passed && !r.checked?.length && !r.returned && !r.draftChecked && (r.blockedAt==null ||
       Number.isInteger(r.blockedAt) && pendingOpening(r.steps?.[r.blockedAt])===r.reason)
       : r.blockedAt==null && r.passed && r.fields.length &&
@@ -900,17 +904,31 @@ async function formSnapshot(form,fields) {
     if (candidates.length!==1 || !el.getClientRects().length || el.matches(":disabled") ||
         ![...el.labels].some(l=>l.textContent.trim()===f.label)) return null
     return {type:el.type,value:el.type==="checkbox"?el.checked:el.value,
-      min:el.min,max:el.max,choices:el.options && [...el.options].filter(o=>!o.disabled).map(o=>o.value)}
+      min:el.min,max:el.max,step:el.step,required:el.required,component:el.dataset.component,
+      choices:el.options && [...el.options].filter(o=>!o.disabled).map(o=>o.value)}
   }),fields)
   for (const [i,f] of fields.entries()) {
     const type={toggle:"checkbox",number:"number",choice:"select-one",text:"text",tags:"text"}[f.kind]
     ensure(type && controls[i]?.type===type,"Unavailable autosave control at "+f.path)
+    const c=controls[i],range=f.integer?.range
+    if (f.component) ensure(c.component===f.component,"Wrong autosave component at "+f.path)
+    if (range) ensure(c.min===String(range.minimum) && c.max===String(range.maximum) &&
+      c.step==="1" && c.required===range.required,"Wrong integer constraints at "+f.path)
   }
   return controls
 }
 
 function alternative(f,control,value) {
   if (f.kind==="toggle" && typeof value==="boolean") return !value
+  if (f.integer) {
+    const {minimum,maximum,required}=f.integer.range
+    if (!required && value===null) return minimum
+    if (Number.isSafeInteger(value) && minimum<=value && value<=maximum) {
+      if (minimum!==maximum) return value===minimum?maximum:minimum
+      if (!required) return null
+    }
+    throw Error("No reversible integer alternative at "+f.path)
+  }
   if (f.kind==="number" && Number.isSafeInteger(value)) {
     const lo=control.min===""?value-1:Number(control.min),hi=control.max===""?value+1:Number(control.max)
     if (Number.isSafeInteger(lo) && Number.isSafeInteger(hi) && lo<=value && value<=hi && lo<hi)
@@ -927,6 +945,29 @@ function alternative(f,control,value) {
 }
 
 const display=v=>Array.isArray(v)?v.join(", "):typeof v==="boolean"?v:String(v??"")
+
+// Exercise refusals without ever granting a write permit. Keep drafts and row values private.
+async function checkBoundaries(form,fields,settled,quiet,restore) {
+  for (const f of fields) for (const {reason,draft} of f.integer?.refusals??[]) {
+    const node=form.locator(byPath(f.path)).getByLabel(f.label,{exact:true})
+    ensure(await node.evaluate(input=>input.validity.valid && input.getAttribute("aria-invalid")!=="true"),
+      "Stale integer warning at "+f.path)
+    await act(node,"enter",draft)
+    await node.press("Enter")
+    await node.blur()
+    await settled()
+    quiet()
+    const refused=await node.evaluate((input,{draft,reason})=>{
+      const id=input.getAttribute("aria-errormessage"),error=id && document.getElementById(id)
+      const flag={below:"rangeUnderflow",above:"rangeOverflow",fraction:"stepMismatch",blank:"valueMissing"}[reason]
+      return input.value===draft && input.validity[flag] && input.getAttribute("aria-invalid")==="true" &&
+        !!error?.textContent.trim() && error.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+        [...error.getClientRects()].some(r=>r.width>0 && r.height>0)
+    },{draft,reason})
+    ensure(refused,"Missing integer refusal at "+f.path)
+    await restore()
+  }
+}
 
 async function exerciseAutosave({page,origin,owner,entry,trials,binding,report}) {
   const {site,fields}=entry, {get,put,params}=binding
@@ -983,7 +1024,7 @@ async function exerciseAutosave({page,origin,owner,entry,trials,binding,report})
       page.on("request",capture)
       try {
         permit(put.method,put.path,body)
-        const node=form.getByLabel(f.label,{exact:true})
+        const node=form.locator(byPath(f.path)).getByLabel(f.label,{exact:true})
         if (f.kind==="toggle") await act(node,"press")
         else if (f.kind==="choice") await act(node,"choose",display(value))
         else {
@@ -1012,12 +1053,17 @@ async function exerciseAutosave({page,origin,owner,entry,trials,binding,report})
       entry.covered.add(JSON.stringify(fields.filter(f=>t.inputs[f.key]==="change").map(f=>f.path)))
     }
     ensure(isDeepStrictEqual(expected,baseline) && entry.covered.size===entry.count,"Autosave cycle incomplete")
-    await owner.visit(site.page)
-    await owner.settled(site.page)
-    await snapshot(baseline)
-    ensure(isDeepStrictEqual(await read(),baseline),"Autosave restoration lost after reload")
+    const restore=async()=>{
+      await owner.visit(site.page)
+      await owner.settled(site.page)
+      await snapshot(baseline)
+      ensure(isDeepStrictEqual(await read(),baseline),"Autosave restoration lost after reload")
+    }
+    await restore()
+    await checkBoundaries(form,fields,()=>owner.settled(site.page),quiet,restore)
   })
   receipts.at(-1).reloaded=true
+  for (const b of entry.boundaries) report.boundaries.push({...b,passed:true,simulation:owner.simulation===true})
   for (const r of receipts) r.passed=true
   report.passed+=receipts.length
   report.remaining-=entry.covered.size
@@ -1174,6 +1220,9 @@ export async function exploreEdits({page,plan,owners={},origin,report = {},obser
   for (const group of groups.values()) {
     const {entry}=group,{site}=entry
     if (group.trials[0].setup==="autosave") {
+      entry.boundaries=entry.fields.flatMap(f=>(f.integer?.refusals??[]).map(({reason})=>({
+        path:f.path,component:f.component,reason
+      })))
       const model=plan.models.find(m=>m.path===site.path)
       automatic.set(entry,autosaveBinding(group,autosaveOwner,origin,model))
     } else if (!editors.has(entry)) {
@@ -1187,11 +1236,12 @@ export async function exploreEdits({page,plan,owners={},origin,report = {},obser
   }
   const total = [...sites.values()].reduce((n,s) => n+s.count,0)
   const expected=[...plan.trials.map(t=>JSON.stringify([t.path,t.state])),
+    ...[...automatic.keys()].flatMap(entry=>entry.boundaries.map(boundaryKey)),
     ...(plan.collection?.pairs??[]).map(t=>JSON.stringify([t.path,t.removal])),
     ...(requiredOwner ? plan.requirements.map(requiredKey) : [])]
   const recordPaths=[...editors].filter(([,owner])=>owner?.patch).map(([entry])=>entry.site.path)
   Object.assign(report,{recordPaths,models:plan.models,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,
-    receipts:[],collections:[],collectionPlanned:0,gaps:[],expected})
+    receipts:[],boundaries:[],collections:[],collectionPlanned:0,gaps:[],expected})
   if (plan.collection) {
     const {pairs,evidence,witness}=plan.collection
     const scenario=evidence.scenarios.find(s=>s.name===witness)
@@ -1224,7 +1274,12 @@ export async function exploreEdits({page,plan,owners={},origin,report = {},obser
   for (const {entry,trials} of groups.values()) {
     const {site,fields,covered,count} = entry
     if (automatic.has(entry)) {
-      await exerciseAutosave({page,origin,owner:autosaveOwner,entry,trials,binding:automatic.get(entry),report})
+      try {
+        await exerciseAutosave({page,origin,owner:autosaveOwner,entry,trials,binding:automatic.get(entry),report})
+      } catch (error) {
+        if (error instanceof ReviewFailure) throw error
+        throw new ReviewFailure("Cannot verify private autosave at "+site.path)
+      }
       continue
     }
     const owner = editors.get(entry)

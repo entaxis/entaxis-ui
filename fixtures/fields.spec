@@ -185,6 +185,147 @@ examples independent_forms {
     case("TicketFields") => "UI401";
 }
 
+/// A numeric field needs an ordered range. The switch has no numeric contract.
+fn options_layout(fault: String) -> entaxis-ui-surface::FormLayout {
+    let bounds = {
+        minimum: if fault == "reversed" { 61 } else { 2 },
+        maximum: 60,
+        required: true,
+        unit: "minutes",
+    };
+    let controls: Map<String, entaxis-ui-forms::GroupControl> = {
+        Delay: if fault == "no-range" {
+            {kind: "number"}
+        } else if fault == "kind" {
+            {kind: "toggle"}
+        } else {
+            {kind: "number", range: bounds}
+        },
+        Switch: if fault == "extra-range" {
+            {kind: "toggle", range: bounds}
+        } else {
+            {kind: "toggle"}
+        },
+    };
+    jsx_group("form-fixtures", "OptionsGroup", "options", controls)
+}
+
+/// The imported group has a different order and labels. Its behavior must survive composition.
+fn options_source(fault: String) -> entaxis-ui-surface::Surface {
+    let section = "pages/preferences/sections/delivery";
+    let path = section + "/groups/options";
+    let delay = {
+        name: "delay",
+        field: "options.delay",
+        label: "Old delay",
+        as: if fault == "type" { "text" } else { "number" },
+        "data-ui-path": path + "/fields/delay",
+    };
+    let enabled = {
+        name: "enabled",
+        field: "options.enabled",
+        label: "Old switch",
+        as: "toggle",
+        "data-ui-path": path + "/fields/enabled",
+    };
+    let fields = if fault == "missing" {
+        [delay]
+    } else if fault == "conditional" {
+        [enabled, merge(delay, {visible: "state.enabled"})]
+    } else if fault == "alias" {
+        [enabled, merge(delay, {field: "other.delay"})]
+    } else {
+        [enabled, delay]
+    };
+    let group = {
+        "data-ui-path": path,
+        name: if fault == "group" { "other" } else { "options" },
+        label: "Old options",
+        save: if fault == "save" { "explicit" } else { "on_change" },
+        fields: fields,
+    };
+    let values = [
+        if fault == "other" { "other" } else { "save" },
+        if fault == "no-read" { {} } else { {view: "preferences"} },
+        if fault == "explicit" { "explicit" } else { "on_change" },
+        if fault == "multiple" { [group, group] } else { [group] },
+        section,
+    ];
+    let form = {
+        op: "control",
+        symbol: "Form",
+        keys: ["does", "loads", "save", "groups", "data-ui-path"],
+        args: [0, 1, 2, 3, 4],
+        value: null,
+    };
+    let view = {
+        name: "Settings",
+        root: len(values),
+        bindings: if fault == "shared" { [{names: ["mirror"], source: 3}] } else { [] },
+        terms: map(values, |v| {op: "literal", symbol: "", keys: [], args: [], value: v}) + [form],
+    };
+    {area: "pages", id: "preferences", name: "Settings", main: "Settings", views: [view]}
+}
+
+/// The inspector and the target must resolve the same public fields from the projected group.
+fn options_published(units: List<entaxis-ui-surface::Surface>) -> Bool {
+    let group = units[0].views[0].terms[3].value[0];
+    let fields = group.fields;
+    let library = surface_library(units, {controls: ["Form"], bindings: {}}, {});
+    let refs = filter(library.pages[0].refs, |r| r.scope == "fields");
+    group.label == "Options" && pluck(fields, "field") == ["options.delay", "options.enabled"]
+        && pluck(fields, "label") == ["Delivery delay", "Enabled"]
+        && pluck(fields, "component") == ["Delay", "Switch"]
+        && fields[0].range == {minimum: 2, maximum: 60, required: true, unit: "minutes"}
+        && !has(fields[1], "range")
+        && pluck(refs, "field") == pluck(fields, "field")
+        && pluck(refs, "name") == pluck(fields, "component")
+        && len(library.layouts) == 1
+        && pluck(library.layouts[0].fields, "key") == ["delay", "enabled"]
+}
+
+/// A refused layout never publishes the original group or an incomplete replacement.
+fn compose_options(fault: String) -> String {
+    let layout = options_layout(fault);
+    let layouts = if fault == "drift" {
+        let changed = merge(
+            layout.fields[0],
+            {range: merge(layout.fields[0].range, {maximum: 10})},
+        );
+        {save: layout, other: merge(layout, {fields: [changed]})}
+    } else {
+        {save: layout}
+    };
+    let result = compose_layouts([options_source(fault)], {}, [], layouts);
+    if result.code == "" {
+        if options_published(result.units) { "bound" } else { "wrong-fields" }
+    } else if len(result.units) > 0 {
+        "partial-publication"
+    } else {
+        result.code
+    }
+}
+
+examples compose_options {
+    case("") => "bound";
+    case("no-range") => "invalid-form";
+    case("reversed") => "invalid-form";
+    case("extra-range") => "invalid-form";
+    case("kind") => "invalid-form";
+    case("drift") => "invalid-form";
+    case("other") => "unbound-form";
+    case("group") => "incompatible-form";
+    case("multiple") => "incompatible-form";
+    case("missing") => "incompatible-form";
+    case("type") => "incompatible-form";
+    case("save") => "incompatible-form";
+    case("no-read") => "incompatible-form";
+    case("explicit") => "incompatible-form";
+    case("conditional") => "incompatible-form";
+    case("alias") => "incompatible-form";
+    case("shared") => "incompatible-form";
+}
+
 /// Independent entries own distinct control registries in one package.
 component OtherFields() {
     <Form id="other" label="Other">
@@ -209,5 +350,13 @@ component TicketFields() {
     <Form id="ticket" label="Ticket">
       <Reference id="code" label="Ticket code" />
       <Host id="topics" role="field" name="Topics" variant="tags" label="Topics" />
+    </Form>
+}
+
+/// A delayed notification and its switch share the same settings record.
+component OptionsGroup() {
+    <Form id="options" label="Options">
+      <Host id="delay" role="field" name="Delay" variant="number" label="Delivery delay" />
+      <Host id="enabled" role="field" name="Switch" variant="toggle" label="Enabled" />
     </Form>
 }

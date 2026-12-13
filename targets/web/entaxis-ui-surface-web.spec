@@ -344,11 +344,63 @@ fn input_module() -> String {
             ],
             "\n",
         )
+        + integer_module()
         + requirement_module()
         + "\nexport function reportFormMessage(node,message,error=false) {\n  node.setAttribute\
             ('role',error?'alert':'status')\n  node.textContent=message\n  if(error && message \
             && node.isConnected) \
             node.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})\n}\n"
+}
+
+/// The caller owns draft lifetime and commit timing. Invalid input cannot become an optional clear.
+fn integer_module() -> String {
+    join_with(
+        [
+            "function validInteger({minimum,maximum,required},value) {",
+            "  if (value===null) return !required",
+            "  return Number.isSafeInteger(value) && minimum<=value && value<=maximum",
+            "}",
+            "",
+            "export function acceptsGroupValue(field,value) {",
+            "  if (field.as==='toggle') return typeof value==='boolean' || value===null",
+            "  return field.as==='number' && !!field.range && validInteger(field.range,value)",
+            "}",
+            "",
+            "export function bindInteger(input, {minimum,maximum,required,unit}, {hint,error}) {",
+            "  if (!Number.isSafeInteger(minimum) || !Number.isSafeInteger(maximum) || \
+                minimum>maximum ||",
+            "      typeof required!=='boolean' || typeof unit!=='string') throw Error('Invalid \
+                integer range')",
+            "  input.type='number'",
+            "  input.step='1'",
+            "  input.min=String(minimum)",
+            "  input.max=String(maximum)",
+            "  input.required=required",
+            "  hint.id ||= (input.id || 'integer-'+ ++requirementId)+'-range'",
+            "  error.id ||= hint.id+'-error'",
+            "  hint.textContent=minimum+'–'+maximum+(unit?' '+unit:'')+(required?'':' or \
+                blank')",
+            "  const descriptions=new Set((input.getAttribute('aria-describedby') || \
+                '').split(/\\s+/).filter(Boolean))",
+            "  input.setAttribute('aria-describedby',[...descriptions.add(hint.id)].join(' '))",
+            "  return () => {",
+            "    const value=input.value==='' ? null : input.valueAsNumber",
+            "    if (!input.validity.valid || !validInteger({minimum,maximum,required},value)) {",
+            "      error.textContent='Enter a whole number from '+minimum+' to '+maximum+'.'",
+            "      input.setAttribute('aria-invalid','true')",
+            "      input.setAttribute('aria-errormessage',error.id)",
+            "      return undefined",
+            "    }",
+            "    error.textContent=''",
+            "    input.removeAttribute('aria-invalid')",
+            "    input.removeAttribute('aria-errormessage')",
+            "    return value",
+            "  }",
+            "}",
+            "",
+        ],
+        "\n",
+    )
 }
 
 /// Web form controls consume the same required flags as other targets.

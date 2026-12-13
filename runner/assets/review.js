@@ -203,6 +203,9 @@ globalThis.setupReview = function setupReview(metrics) {
     if(journeys.length)facts.push(journeys.length+" verified inline submissions · "+(data.pending??"Unknown")+" operation sites pending");
     if(models.length) facts.push(count("states")+" states · "+count("transitions")+" accepted transitions");
     if(planned) facts.push(passed+" of "+planned+" browser cases passed");
+    const boundaries=data.boundaries??[];
+    if(boundaries.length)facts.push(boundaries.filter(b=>b.passed).length+" integer drafts blocked without a write · "+
+      new Set(boundaries.map(b=>b.path)).size+" fields");
     const autosaves=receipts.filter(t=>t.setup==="autosave");
     if(autosaves.length)facts.push(autosaves.filter(t=>t.passed && t.refetched && t.readback).length+
       " autosave configurations verified · "+new Set(autosaves.map(t=>t.path)).size+" forms · "+
@@ -255,6 +258,10 @@ globalThis.setupReview = function setupReview(metrics) {
       if(models.some(m=>m.unreached?.length)) sets.Unreached=models.flatMap(m=>
         m.unreached.map(t=>({name:m.path,value:"Unreached",info:t})));
     }
+    if(boundaries.length)sets["Integer limits"]=boundaries.map(b=>({
+      name:b.path,value:b.passed?"Blocked without a write":"Failed",
+      info:[b.component,b.reason,b.simulation?"Simulation":"", "Owner row checked"].filter(Boolean).join(" · ")
+    }));
     if(requirements.length)sets["Required fields"]=requirements.map(r=>({
       name:r.path,value:r.passed?"Blank submission blocked"+(r.simulation?" · Simulation":""):"Pending",
       info:(r.reason || "First invalid field focused · No write")+" · "+

@@ -116,6 +116,7 @@ async function reviewFields(browser) {
     assert(await page.locator("form").evaluate(f=>f.checkValidity()))
   }
   await page.close()
+  return js
 }
 
 // Compare the target with the portable rule on the same JSON evidence. A create is scoped
@@ -789,14 +790,57 @@ fn input_policies() -> Any { ${JSON.stringify(policies)} }
   await page.close()
 }
 
+// Optional integers distinguish clearing a value from a bad draft. The control
+// keeps existing descriptions and withdraws its warning after correction.
+async function reviewInteger(page,js) {
+  await page.setContent('<label>Offset<input id="offset" aria-describedby="unit"></label>'+
+    '<span id="unit">Schedule offset</span><small></small><strong role="alert"></strong>')
+  await page.addScriptTag({type:"module",content:js+`
+    window.acceptsGroupValue=acceptsGroupValue
+    window.readOffset=bindInteger(document.querySelector("input"),
+      {minimum:-2,maximum:2,unit:"minutes",required:false},
+      {hint:document.querySelector("small"),error:document.querySelector("strong")})`})
+  await page.waitForFunction(()=>!!window.readOffset)
+  assert.deepEqual(await page.evaluate(()=>{
+    const range={minimum:-2,maximum:2,unit:"",required:false}
+    const values=[{},[],undefined,"1",null,true,0,1.5,2,3]
+    return [{as:"number",range},{as:"number",range:{...range,required:true}},{as:"toggle"}]
+      .map(f=>values.filter(value=>window.acceptsGroupValue(f,value)))
+  }),[[null,0,2],[0,2],[null,true]])
+  const control=page.getByLabel("Offset"),hint=page.locator("small"),error=page.getByRole("alert")
+  const hintId=await hint.getAttribute("id"),errorId=await error.getAttribute("id")
+  assert(hintId && errorId && hintId!==errorId)
+  assert.equal(await control.getAttribute("aria-describedby"),"unit "+hintId)
+  assert.match(await hint.textContent(),/-2.*2 minutes.*blank/)
+  const read=async draft=>{
+    await control.fill(draft)
+    return page.evaluate(()=>window.readOffset())
+  }
+  assert.equal(await read(""),null)
+  for (const draft of ["-3","3","0.5"]) {
+    assert.equal(await read(draft),undefined)
+    assert.equal(await control.getAttribute("aria-invalid"),"true")
+    assert.equal(await control.getAttribute("aria-errormessage"),errorId)
+    assert.match(await error.textContent(),/\S/)
+  }
+  for (const value of [0,-2,2]) assert.equal(await read(String(value)),value)
+  assert.equal(await error.textContent(),"")
+  assert.equal(await control.getAttribute("aria-invalid"),null)
+  assert.equal(await control.getAttribute("aria-errormessage"),null)
+  assert.equal(await control.getAttribute("aria-describedby"),"unit "+hintId)
+  assert.equal(await read(""),null)
+}
+
 // The form only declares its controls and the view supplying its initial record.
 // Exercise the same runner against a different envelope, parameter and update verb.
-async function reviewAutosave(browser) {
+async function reviewAutosave(browser,js) {
   const project=join(base,"prefs"), output=join(base,"prefs-results")
   mkdirSync(project)
   const path="pages/preferences/form"
   const fields=["alert","delay"].map((key,i)=>({"data-ui-path":path+"/"+key,
     field:"options."+key,label:i?"Delay":"Alerts",as:i?"number":"toggle"}))
+  fields[1].component="Delay"
+  fields[1].range={minimum:2,maximum:60,required:true,unit:"minutes"}
   const lit=value=>({op:"literal",symbol:"",args:[],keys:[],value})
   const terms=[lit("save"),lit({view:"options",params:{id:"private-row"}}),lit("on_change"),
     lit(fields),lit(path),{op:"control",symbol:"Form",value:null,args:[0,1,2,3,4],
@@ -837,6 +881,7 @@ fn input_policies() -> Any { {} }
   assert.throws(()=>compile(),/Unsupported autosave/)
   const page=await browser.newPage({serviceWorkers:"block"})
   page.setDefaultTimeout(1600)
+  await reviewInteger(page,js)
   const initial={id:"private-row",options:{delay:37,alert:false,untouched:true}}
   let row,writes,fault,held,received
   // The stale-read case needs the first GET in flight before PATCH starts.
@@ -858,11 +903,18 @@ fn input_policies() -> Any { {} }
       if (fault==="early" && writes===0) {held=route;received();return}
       return route.fulfill({json:{result:row}})
     }
-    return route.fulfill({contentType:"text/html",body:`<form data-ui-path="${path}" data-ready>
-      <label data-ui-path="${path}/alert">Alerts<input id="flag" type="checkbox"></label>
-      <label data-ui-path="${path}/delay">Delay<input id="delay" type="number" value="${fault==="reload"&&writes?11:37}" min="2" max="60"></label>
-      </form><script>
+    return route.fulfill({contentType:"text/html",body:`<form data-ui-path="${path}">
+      <label data-ui-path="${path}/alert">Alerts<input id="flag" type="checkbox" ${row.options.alert?"checked":""}></label>
+      <label data-ui-path="${path}/delay">Delay<input id="delay" data-component="${fields[1].component}"
+        value="${fault==="reload"&&writes?11:row.options.delay}"></label>
+      <small></small><strong role="alert"></strong>
+      </form><script type="module">
+      ${js}
       const form=document.querySelector("form"), fail=${JSON.stringify(fault)}
+      const flag=form.querySelector("#flag"),delay=form.querySelector("#delay")
+      const error=form.querySelector("strong")
+      const read=bindInteger(delay,${JSON.stringify(fields[1].range)},{hint:form.querySelector("small"),error})
+      if (fail==="wrong-min") delay.min="3"
       async function edit(key,value) {
         delete form.dataset.ready
         const options={[key]:value}
@@ -879,7 +931,18 @@ fn input_policies() -> Any { {} }
         } finally { form.dataset.ready="" }
       }
       flag.onchange=()=>edit("alert",flag.checked)
-      delay.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();edit("delay",+delay.value)}}
+      delay.onkeydown=e=>{
+        if (e.key!=="Enter") return
+        e.preventDefault()
+        const value=read()
+        if (value!==undefined) edit("delay",value)
+        else if (fail==="invalid-write") edit("delay",delay.value)
+      }
+      delay.onblur=()=>{
+        if (fail==="no-warning") error.textContent=""
+        if (fail==="hidden-warning") error.style.visibility="hidden"
+      }
+      form.dataset.ready=""
     </script>`})
   })
   const route=method=>[{method,path:"/prefs/{id}",params:["id"]}]
@@ -897,8 +960,14 @@ fn input_policies() -> Any { {} }
   requireComplete(result)
   assert.equal(writes,4)
   assert.deepEqual(row,initial)
+  await assert.rejects(run("hidden-warning"),/integer/i)
+  assert.equal(writes,4)
   assert.equal(result.receipts.at(-1).outcome,"restored")
   assert.equal(result.receipts.filter(r=>r.readback && r.refetched && r.simulation).length,4)
+  assert.deepEqual(result.boundaries,["below","above","fraction","blank"].map(reason=>({
+    path:path+"/delay",component:"Delay",reason,passed:true,simulation:true
+  })))
+  assert.throws(()=>requireSelected({...result,boundaries:result.boundaries.slice(1)}),/Incomplete/)
   assert.doesNotMatch(JSON.stringify(result),/private-row|untouched|internal-sample/)
   result.receipts[0].readback=false
   assert.throws(()=>requireSelected(result),/Incomplete/)
@@ -906,6 +975,11 @@ fn input_policies() -> Any { {} }
     ["dishonest",/Independent/],["stale",/Stale/],["early",/refresh/],["extra",/write/i]]) {
     await assert.rejects(run(fault),reason)
     assert.equal(writes,fault==="extra"?0:1)
+  }
+  for (const [fault,reason] of [["wrong-min",/integer/i],["no-warning",/integer/i],["invalid-write",/unexpected write/i]]) {
+    await assert.rejects(run(fault),reason)
+    assert.equal(writes,fault==="wrong-min"?0:4)
+    assert.deepEqual(row,initial)
   }
   const incomplete={}
   await assert.rejects(run("reload",plan,incomplete),/Stale/)
@@ -923,11 +997,11 @@ fn input_policies() -> Any { {} }
 
 const browser = await chromium.launch()
 try {
-  await reviewFields(browser)
+  const inputs=await reviewFields(browser)
   await reviewRecords(browser)
   await reviewOmissions(browser)
   await reviewOpenings(browser)
-  await reviewAutosave(browser)
+  await reviewAutosave(browser,inputs)
   await reviewCollection(browser)
   await reviewRecordEdits(browser)
   const page = await browser.newPage({serviceWorkers:"block"})

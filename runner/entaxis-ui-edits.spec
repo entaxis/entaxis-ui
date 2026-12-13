@@ -2,6 +2,18 @@
 package entaxis-ui-edits;
 use entaxis-ui-surface;
 
+/// Invalid drafts are separate from accepted state transitions in the Core graph.
+struct Boundary {
+    reason: String,
+    draft: String,
+}
+
+/// A whole-number field shares its limits and refusal cases across targets.
+struct IntegerChecks {
+    range: entaxis-ui-surface::IntegerRange,
+    refusals: List<Boundary>,
+}
+
 /// One field declared by the component. A bound identity is route data.
 struct Control {
     key: String,
@@ -14,6 +26,8 @@ struct Control {
     required: Bool,
     nested: Bool,
     kind: String,
+    component: String?,
+    integer: IntegerChecks?,
 }
 
 /// A command is identified by its declaring site, even when two pages call the same endpoint.
@@ -109,6 +123,22 @@ struct Opening {
     tab: String,
 }
 
+/// Derive invalid equivalence classes without requiring examples or reading owner data.
+fn integer_checks(bounds: entaxis-ui-surface::IntegerRange) -> IntegerChecks {
+    let lo = bounds.minimum;
+    let hi = bounds.maximum;
+    let fraction = if lo >= 0 { str(lo) + ".5" } else if hi < 0 { str(hi) + ".5" } else { "-0.5" };
+    {
+        range: bounds,
+        refusals: [
+            {reason: "below", draft: str(lo - 1)},
+            {reason: "above", draft: str(hi + 1)},
+            {reason: "fraction", draft: fraction},
+        ]
+            + (if bounds.required { [{reason: "blank", draft: ""}] } else { [] }),
+    }
+}
+
 /// Read an optional member in a partially static control record.
 fn pick(item: Any, k: String) -> Any {
     if contains(["record", "map"], type_of(item)) && has(item, k) { item[k] } else { null }
@@ -180,6 +210,7 @@ fn controls(v: Any) -> List<Control> {
                     let visible = pick(f, "visible");
                     let parent = pick(owner, "visible");
                     let name = default(pick(f, "field"), default(pick(f, "name"), ""));
+                    let bounds = pick(f, "range");
                     {
                         key: name,
                         path: default(pick(f, "data-ui-path"), ""),
@@ -190,6 +221,12 @@ fn controls(v: Any) -> List<Control> {
                         identity: pick(f, "binds") == "params." + name,
                         required: pick(f, "required") == true,
                         nested: owner != v,
+                        component: pick(f, "component"),
+                        integer: if pick(f, "as") == "number" && bounds != null {
+                            integer_checks(bounds)
+                        } else {
+                            null
+                        },
                         conditional: visible != null && !contains(["false", "true"], str(visible))
                             || parent != null && !contains(["false", "true"], str(parent)),
                         kind: default(
