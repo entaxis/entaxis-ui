@@ -1,6 +1,6 @@
 /// The private test application. Only its scenario catalog is needed for the initial page.
 package entaxis-ui-runner;
-use entaxis-ui-code-web, html;
+use entaxis-ui-code-web, entaxis-ui-surface-web, html;
 
 /// Inspect the trace of a declared Entaxis scenario.
 domain scenarios;
@@ -16,6 +16,7 @@ struct Entry {
 /// The initial selection comes from the command line or the project's journey.
 struct Catalog {
     live: Bool,
+    clean_build_ms: Int?,
     owner: String,
     selected: String,
     scenarios: List<Entry>,
@@ -37,6 +38,10 @@ system App {
         files: Map<String, String> = {};
     }
 
+    /// A clean command invocation, measured once at dev startup. Omit for model-only projects.
+    #[better(lower)]
+    measure clean_build_ms: ms = params.project.clean_build_ms;
+
     operation prepare() {
         let cases = params.project.scenarios;
         require len(cases) > 0 && contains(
@@ -44,7 +49,11 @@ system App {
                     params.project.selected,
                 ) else missing-scenario;
         update {
-            files: {"index.html": Runner(params.project), "code.css": code_styles()},
+            files: {
+                "index.html": Runner(params.project),
+                "code.css": code_styles(),
+                "input.mjs": input_module(),
+            },
         }
     }
 
@@ -60,7 +69,7 @@ system App {
 /// The catalog stays readable before the interpreter loads.
 component ScenarioList(project: Catalog) {
     <section class="chooser">
-      <h2>Scenarios</h2>
+      <h2>Declared scenarios</h2>
       <div id="cases">
         <Each of={project.scenarios} as="entry">
           <button type="button" value={entry.name}>
@@ -168,6 +177,39 @@ component TraceInspector() {
         </div>
       </section>
     </div>
+}
+
+/// The catalog is built from the same world as the preview, including inactive controls.
+component ComponentLibrary() {
+    <section id="app-library" hidden="true" aria-labelledby="library-title">
+      <div class="live-tools">
+        <h1 id="library-title">Component library</h1>
+        <button type="button" id="back-live">Back to preview</button>
+      </div>
+      <p id="library-count" role="status">Reading component declarations…</p>
+      <div class="library-work">
+        <div class="library-tools">
+          <label for="library-query">Find a component</label>
+          <input type="search" id="library-query" placeholder="Name, page or command" />
+          <div class="library-filters">
+            <select id="library-kind" aria-label="Component type">
+              <option value="">All types</option>
+              <option value="Field">Fields</option>
+              <option value="Control">Controls</option>
+              <option value="View">Page and shell views</option>
+              <option value="Component">JSX components</option>
+            </select>
+            <select id="library-use" aria-label="Component usage">
+              <option value="">All uses</option>
+              <option value="used">Used</option>
+              <option value="unused">Unused</option>
+            </select>
+          </div>
+          <div id="library-list" />
+        </div>
+        <section id="library-detail" aria-label="Component details" />
+      </div>
+    </section>
 }
 
 /// The native Entaxis server feeds the live view and the scenario inspector together.
@@ -290,6 +332,7 @@ component Runner(project: Catalog) {
           <script src="geometry.js" defer="true" />
           <script src="evolve.js" defer="true" />
           <script src="components.js" defer="true" />
+          <script src="library.js" defer="true" />
           <script src="tuning.js" defer="true" />
           <script src="dev.js" defer="true" />
         </If>
@@ -304,13 +347,43 @@ component Runner(project: Catalog) {
               <small>UI</small>
             </div>
             <If test={project.live}>
-              <button id="ui-evolve" type="button" disabled="true">Evolve UI</button>
+              <div class="buttons">
+                <button id="open-library" type="button" aria-controls="app-library" aria-expanded="false">Components</button>
+                <button id="ui-evolve" type="button" disabled="true">Evolve UI</button>
+              </div>
               <Else>
                 <p>{let.mode}</p>
               </Else>
             </If>
           </header>
           <If test={project.live}>
+            <div class="review-stats">
+              <If test={default(project.clean_build_ms, -1) >= 0}>
+                <span>
+                  {"Clean build "}
+                  <strong id="clean-build">{str(project.clean_build_ms) + " ms"}</strong>
+                  {" ↓"}
+                </span>
+              </If>
+              <span id="file-budget" />
+              <button type="button" id="open-derived" hidden="true" aria-controls="app-derived" aria-expanded="false">Derived scenarios</button>
+            </div>
+            <section id="app-derived" hidden="true" aria-label="Derived scenarios">
+              <div class="live-tools">
+                <h1>Derived scenarios</h1>
+                <button type="button" id="back-derived">Back to preview</button>
+              </div>
+              <p id="review-result" role="status" />
+              <div id="review-kpis" />
+              <div class="live-tools">
+                <select id="review-kind" aria-label="Review type" />
+                <input type="search" id="review-query" aria-label="Search derived cases" placeholder="Page, field or outcome" />
+                <button id="review-more" type="button">More results</button>
+              </div>
+              <p id="review-size" />
+              <div id="review-list" />
+            </section>
+            <ComponentLibrary />
             <LivePage />
           </If>
           <div class="head">

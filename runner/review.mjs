@@ -206,6 +206,14 @@ async function reviewReload(page, cwd) {
   const file = resolve(cwd,"index.spec"), source = await readFile(file,"utf8");
   const heading=page.frameLocator("#application iframe").locator("h1");
   await heading.filter({hasText:"Hello, world."}).waitFor();
+  assert.match(await page.locator("#clean-build").innerText(),/^\d+ ms$/);
+  await page.locator("#open-library").click();
+  assert.equal(new URL(page.url()).hash,"#components");
+  await page.locator("#library-list button").filter({hasText:"Welcome"}).first().waitFor();
+  await page.fill("#library-query","Welcome");
+  await page.getByRole("button",{name:/^Welcome/}).first().click();
+  assert.match(await page.locator("#library-detail").innerText(),/Index/);
+  await page.locator("#back-live").click();
   await page.selectOption("#size","390");
   await fit(page, mobile, "live");
   await writeFile(file, source.replace("world","Rae"));

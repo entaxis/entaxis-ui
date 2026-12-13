@@ -1,0 +1,523 @@
+// Playwright is supplied by the caller. Only this target knows about forms, HTTP and the DOM.
+// The owner provides a disposable fixture and an independent projection of the stored record.
+function ensure(ok, message) {
+  if (!ok) throw new Error(message)
+}
+
+// Catalog ui-journey steps operate on semantic controls. Hosts own navigation, the clock,
+// named secrets, and independent operation receipts. Missing evidence is a failed check.
+async function locate(root,t) {
+  ensure(t && (t.role || t.cells), "Missing journey target")
+  const scope = t.in ? await locate(root,t.in) : root
+  if (t.cells) {
+    const rows = scope.getByRole("row")
+    const matches = await rows.evaluateAll((rows,cells)=>rows.flatMap((row,i)=>{
+      const values = [...row.querySelectorAll('td,th,[role=cell],[role=gridcell]')].map(c=>c.innerText.trim())
+      return JSON.stringify(values) === JSON.stringify(cells) ? [i] : []
+    }),t.cells)
+    ensure(matches.length <= 1,"Ambiguous table row")
+    return rows.nth(matches[0] ?? await rows.count())
+  }
+  const opts = t.name == null ? {} : {name:t.name,exact:true}
+  let locator = scope.getByRole(t.role,opts)
+  if (t.text != null) locator = locator.and(scope.getByText(t.text,{exact:true}))
+  return locator
+}
+
+async function act(node,how,value) {
+  if (how === "press") await node.click()
+  else if (how === "enter" && typeof value === "string") await node.fill(value)
+  else if (how === "choose" && value != null) await node.selectOption(String(value))
+  else throw new Error("Unsupported control action")
+}
+
+export async function runJourney({page,steps,root=page,open,screen,resolve,secret,ran,nowhere,advance}) {
+  ensure(steps?.length,"Empty journey")
+  for (const s of steps) {
+    try {
+      ensure(!s.problem,"Invalid step")
+      if (s.verb === "open") await open(s.screen)
+      else if (s.verb === "wait") await advance(s.ms)
+      else if (s.verb === "expect" && s.how === "screen")
+        ensure(await screen() === s.screen,"Unexpected screen")
+      else if (s.verb === "expect" && s.how === "ran")
+        ensure(await ran(s.ran) === true,"Missing operation receipt")
+      else if (s.verb === "expect" && s.how === "nowhere")
+        ensure(s.nowhere.length && await nowhere(s.nowhere) === true,"Missing secrecy check")
+      else {
+        const node = await (resolve?.(s) ?? locate(root,s.target))
+        if (s.verb === "act") {
+          if (s.target.value != null) ensure(await node.inputValue() === s.target.value,"Unexpected value")
+          await act(node,s.how,s.secret!=null ? await secret(s.secret) : s.text ?? s.option)
+        } else if (s.verb === "expect" && ["shows","absent","focus"].includes(s.how)) {
+          if (s.how === "absent") {
+            if (s.target.value == null) await node.waitFor({state:"hidden"})
+            else ensure(!await node.isVisible() || await node.inputValue() !== s.target.value,"Value still visible")
+          } else {
+            await node.waitFor({state:"visible"})
+            if (s.target.value != null) ensure(await node.inputValue() === s.target.value,"Unexpected value")
+            if (s.how === "focus") ensure(await node.evaluate(n=>n===document.activeElement),"Missing focus")
+          }
+        } else throw new Error("Unsupported journey step")
+      }
+    } catch {
+      // Playwright diagnostics may include filled values or document content.
+      throw new Error("Journey step "+s.at+" failed ("+s.verb+" "+s.how+")")
+    }
+  }
+  return {passed:true,steps:steps.length}
+}
+
+export async function runArrival({page,journey,expected=journey.page,...host}) {
+  const {width,height,steps} = journey
+  const viewport = page.viewportSize()
+  if (viewport?.width !== width || viewport?.height !== height) await page.setViewportSize({width,height})
+  const start = performance.now()
+  const result = await runJourney({page,...host,steps:steps.map(s=>
+    s.verb==="expect" && s.how==="screen" && s.screen===journey.page ? {...s,screen:expected} : s)})
+  return {...result,elapsedMs:Math.round(performance.now()-start)}
+}
+
+// Observe all writes from the first interaction until readback and dismissal. A caller may
+// declare specific control requests, such as a same-origin subscription handshake.
+async function observeWrites(page,origin,allow,run) {
+  const writes = []
+  const capture = r => {
+    if (["GET","HEAD","OPTIONS"].includes(r.method())) return
+    const u = new URL(r.url())
+    if (u.origin===origin && allow?.(r.method(),u.pathname+u.search)) return
+    writes.push(r)
+  }
+  page.on("request",capture)
+  try {
+    const result = await run(async (method,path)=>{
+      ensure(writes.length===1 && writes[0].method()===method && writes[0].url()===origin+path,
+        "Expected one write to the declared endpoint")
+      const request = writes.shift()
+      const response = await request.response()
+      ensure(response,"No write response")
+      return {response,body:request.postDataJSON()}
+    },()=>ensure(!writes.length,"Unexpected write before submission"))
+    ensure(!writes.length,"Unexpected write during interaction")
+    return result
+  } finally {
+    page.off("request",capture)
+  }
+}
+
+function localOrigin(origin) {
+  const local = new URL(origin)
+  ensure(["127.0.0.1","[::1]","localhost"].includes(local.hostname) && local.origin === origin,
+    "Expected a disposable loopback origin")
+}
+
+// Bind a catalog operation to one checked HTTP route. Literal path arguments come from
+// bapp_model, the request shape comes from #[http], and the gateway owns credentials.
+function endpoint(bindings,site,method,origin) {
+  const routes = bindings.map(b=>b.route).filter(r=>r.name===site.operation)
+  ensure(routes.length===1 && routes[0].method===method,"Missing or ambiguous operation route")
+  const route = routes[0]
+  const path = route.path.replace(/\{([^{}]+)\}/g,(_,key)=>{
+    const arg = site.input[key]
+    ensure(arg?.from==="literal" && ["number","string"].includes(typeof arg.value) &&
+      !/^(?:\.{0,2})$|[/\\]/.test(String(arg.value)),"Expected literal path input")
+    return encodeURIComponent(arg.value)
+  })
+  ensure(/^\/(?!\/)/.test(path) && !/[{}\\?#]/.test(path) &&
+    new URL(path,origin).href===origin+path,"Invalid request path")
+  const body = Object.fromEntries(route.body.filter(k=>Object.hasOwn(site.input,k)).map(k=>{
+    const arg = site.input[k]
+    return [k,arg.from==="literal" ? arg.value : site.expected[k]]
+  }))
+  return {path,body,keys:route.body}
+}
+
+// A separate service can use a second port on the same local host.
+export function apiOrigin(origin,base) {
+  localOrigin(origin)
+  const api = base || origin
+  localOrigin(api)
+  const a = new URL(origin), b = new URL(api)
+  ensure(a.hostname===b.hostname && a.protocol===b.protocol,"Expected same-site API")
+  return api
+}
+
+function identityOf(record,fields) {
+  ensure(fields?.length && fields.every(k=>typeof record?.[k]==="string" && record[k].trim()),
+    "Missing session identity")
+  return Object.fromEntries(fields.map(k=>[k,record[k]]))
+}
+
+function assertSnapshot(record,identity) {
+  ensure(record && sameKeys(record,Object.keys(identity)),"Incorrect session fields")
+  compare(record,identity,"Session")
+}
+
+// A signed inline form. A fresh query must contain the submitted row after a successful
+// POST. Browser and independent owner reads must agree. Restrict writes to isolated hosts.
+export async function runInline({page,origin,sites,site,bindings,readback,open,read,session,base}) {
+  const api = apiOrigin(origin,base)
+  const guard = ()=>ensure(new URL(page.url()).origin===origin,"Review origin changed")
+  guard()
+  ensure(site.kind==="operation" && !site.gap && site.steps.length,"Missing inline policy")
+  const queries = sites.filter(q=>q.kind==="query" && q.screen===site.screen && q.element===readback.element)
+  ensure(queries.length===1,"Missing or ambiguous readback query")
+  const write = endpoint(bindings,site,"POST",api)
+  const get = endpoint(bindings,queries[0],"GET",api)
+  const ownerRead = read ?? (async path=>{
+    const r = await page.request.get(api+path,{maxRedirects:0,headers:{"Cache-Control":"no-cache"}})
+    ensure(r.ok(),"Readback failed")
+    return r.json()
+  })
+  let viewer,identity
+  if (session?.precondition || session?.readback) {
+    const input = Object.fromEntries(Object.entries(session.input).map(([k,value])=>[k,{from:"literal",value}]))
+    viewer = endpoint(bindings,{operation:session.read,input},"GET",api)
+    identity = identityOf(await ownerRead(viewer.path),session.identity)
+    if(session.precondition) ensure(write.keys.includes(session.precondition) &&
+      !Object.hasOwn(site.input,session.precondition),"Expected session field in binding")
+  }
+  const escape = s=>JSON.stringify(s)
+  const screen = page.locator("main[data-screen="+escape(site.screen)+"]")
+  const button = screen.locator("button[data-element="+escape(site.element)+"]")
+  const panel = screen.locator("[data-element="+escape(readback.element)+"]")
+  const expected = Object.entries(site.expected)
+  ensure(expected.length && expected.every(([k])=>Object.hasOwn(write.body,k)),"Unbound entry")
+  const contains = data=>{
+    if (session?.readback) assertSnapshot(data[session.readback],identity)
+    const rows = readback.rows ? data[readback.rows] : data
+    ensure(rows && typeof rows==="object" && (!readback.key ||
+      (!Array.isArray(rows) && Object.hasOwn(site.expected,readback.key))),"Missing readback collection")
+    return Object.entries(rows).some(([id,row])=>row && expected.every(([k,v])=>
+      (k===readback.key ? id : row[readback.fields?.[k]??k])===v))
+  }
+  await open(site.screen)
+  await screen.waitFor()
+  await panel.waitFor()
+  guard()
+  ensure(!contains(await ownerRead(get.path)),"Expected a distinct fixture row")
+  return observeWrites(page,api,null,async (take,quiet)=>{
+    let posted=false, fresh, verified
+    const verify = r=>{
+      if (!posted && viewer && r.request().method()==="GET" && r.url()===api+viewer.path) verified=r
+    }
+    const capture = r=>{
+      if (r.method()==="POST" && r.url()===api+write.path) posted=true
+      if (posted && r.method()==="GET" && r.url()===api+get.path) fresh=r
+    }
+    page.on("request",capture)
+    page.on("response",verify)
+    try {
+      return await runJourney({page,steps:site.steps,
+        open:id=>ensure(id===site.screen,"Unexpected screen"),
+        screen:()=>screen.getAttribute("data-screen"),
+        resolve:s=>{
+          guard()
+          quiet()
+          if (s.how==="press") { verified=undefined; return button }
+          return screen.locator(".bapp-op").filter({has:page.locator("button[data-element="+escape(site.element)+"]")})
+            .locator("input[name="+escape(s.target.name)+"]")
+        },
+        ran:async assertion=>{
+          ensure(assertion.operation===site.operation && assertion.times===1,"Unexpected operation assertion")
+          // Redraw replaces the form only after the new rows have arrived.
+          await panel.getByText(String(expected[0][1]),{exact:true}).first().waitFor()
+          guard()
+          const {response,body} = await take("POST",write.path)
+          if (viewer) {
+            ensure(verified?.ok(),"Missing pre-submit session check")
+            const snapshot = identityOf(await verified.json(),session.identity)
+            assertSnapshot(snapshot,identity)
+            if (session.precondition) {
+              assertSnapshot(body[session.precondition],snapshot)
+              delete body[session.precondition]
+            }
+          }
+          ensure(response.ok() && sameKeys(body,Object.keys(write.body)),"Unexpected submission")
+          compare(body,write.body,"Submission")
+          const answer = await fresh?.response()
+          return answer?.ok() && contains(await answer.json()) && contains(await ownerRead(get.path))
+        }
+      })
+    } finally {
+      page.off("request",capture)
+      page.off("response",verify)
+    }
+  })
+}
+
+function sameKeys(values, keys) {
+  return Object.keys(values).length === keys.length && keys.every(k => Object.hasOwn(values,k))
+}
+
+function compare(actual, expected, phase) {
+  for (const [key, value] of Object.entries(expected)) {
+    // Never print form values, request bodies or owner responses.
+    ensure(actual[key] === value, phase + " mismatch for " + key)
+  }
+}
+
+function partition(plan) {
+  const sites = new Map(), groups = new Map(), ids = new Set()
+  for (const {site,count} of plan.contracts) {
+    ensure(!sites.has(site.path), "Ambiguous site " + site.path)
+    const fields = site.fields.filter(f => !f.hidden && !f.bound)
+    const keys = fields.map(f => f.key)
+    ensure(Number.isSafeInteger(count) && count === 2 ** fields.length,"Invalid edit scope at "+site.path)
+    sites.set(site.path, {site,fields,keys,covered:new Set(),count})
+  }
+  for (const t of plan.trials) {
+    const entry = sites.get(t.path)
+    ensure(entry?.site.form && entry.keys.length, "Unbound edit site " + t.path)
+    const {keys} = entry
+    ensure([t.inputs,t.draft,t.expected].every(v => sameKeys(v,keys)), "Missing edit field at " + t.path)
+    const group = JSON.stringify([t.path,t.setup])
+    const id = JSON.stringify([group,keys.map(k => t.inputs[k])])
+    ensure(!ids.has(id), "Duplicate trial at " + t.path)
+    ids.add(id)
+    if (!groups.has(group)) groups.set(group,{entry,trials:[]})
+    groups.get(group).trials.push(t)
+  }
+  ensure(groups.size > 0, "Empty edit plan")
+  const models = new Map(plan.models.map(m=>[m.path,m]))
+  ensure(models.size===plan.models.length && models.size===new Set(plan.trials.map(t=>t.path)).size,
+    "Missing model or duplicate model")
+  for (const [path,model] of models) {
+    const trials = plan.trials.filter(t=>t.path===path)
+    ensure(trials.length && new Set(trials.map(t=>t.state)).size===model.submissions &&
+      trials.length===model.submissions,"Missing or repeated model states at "+path)
+  }
+  return {sites,groups}
+}
+
+export function requireComplete(report) {
+  ensure(report.models?.length && report.models.every(m=>m.unreached?.length===0),"Unreached model targets")
+  ensure(report.receipts?.length===report.planned && report.receipts.every(t=>t.passed) &&
+    report.complete && report.passed === report.planned && report.remaining === 0,
+    "Incomplete edit coverage (" + report.remaining + " outstanding masks)")
+}
+
+// A common row editor contract. The application owns authentication and synthetic seed data.
+// Resolve routes only from the caller's checked transport, never from untrusted input values.
+export function rowEditor({page,transport,owner,request,visit,settled}) {
+  const {command,id,opener,rowKey,create,reserved,identity,conflicts} = owner
+  const endpoint = (table,key) => {
+    const routes = table[key]
+    ensure(routes?.length === 1, "Expected one route for "+key)
+    const {method,path} = routes[0]
+    const pathWithId = path.replace("{id}",encodeURIComponent(id))
+    ensure(/^\/(?!\/)/.test(pathWithId) && !/[{}\\?#]/.test(pathWithId),"Invalid row route")
+    return {method,path:pathWithId}
+  }
+  const route = endpoint(transport.commands,command)
+  ensure(["PUT","PATCH"].includes(route.method),"Expected a partial update")
+  let seeded = false, stable
+  return {
+    ...route,conflicts,refusal:owner.refusal,allow:owner.allow,
+    async prepare({site,baseline}) {
+      if (!seeded && reserved) {
+        const insert = endpoint(transport.commands,create)
+        ensure(insert.method === "POST","Expected a fixture creation route")
+        await request(insert,reserved)
+        seeded = true
+      }
+      const values = {...baseline}
+      for (const f of site.fields) {
+        if (f.kind === "tags") values[f.key] = values[f.key] ? values[f.key].split(", ") : []
+      }
+      stable = identity(await request(route,values))
+      await visit(site.page)
+    },
+    open({expected}) {
+      return page.getByRole("row").filter({hasText:expected[rowKey]})
+        .getByRole("button",{name:opener,exact:true}).click()
+    },
+    settled:site => settled(site.page),
+    async read(site) {
+      const read = endpoint(transport.views,site.loads)
+      ensure(read.method === "GET","Expected an independent read")
+      const item = await request(read)
+      ensure(JSON.stringify(identity(item)) === JSON.stringify(stable),"Owner identity changed")
+      const result = {...item}
+      for (const f of site.fields) {
+        if (f.kind === "tags") result[f.key] = item[f.key].join(", ")
+      }
+      return result
+    }
+  }
+}
+
+// Exercise a partial edit. Owners choose the opener, route and data. Shared assertions cover every
+// changed and untouched field, the patch shape, feedback, persistence, dismissal and reopening.
+export async function exploreEdits({page,plan,owners,origin,report = {},observe}) {
+  localOrigin(origin)
+  const guard = () => ensure(new URL(page.url()).origin === origin, "Review origin changed")
+  const {sites,groups} = partition(plan)
+  const total = [...sites.values()].reduce((n,s) => n+s.count,0)
+  Object.assign(report,{models:plan.models,planned:plan.trials.length,passed:0,complete:false,total,remaining:total,receipts:[]})
+  const dialog = page.getByRole("dialog")
+  const button = name => dialog.getByRole("button",{name,exact:true})
+  const control = f => dialog.getByLabel(f.label,{exact:true})
+  const values = async fields => Object.fromEntries(await Promise.all(
+    fields.map(async f => [f.key,await control(f).inputValue()])))
+  const observed = new Set()
+  for (const {entry,trials} of groups.values()) {
+    const {site,fields,covered,count} = entry
+    const owner = owners[site.command]
+    ensure(owner, "Missing owner for " + site.command)
+    const seeds = trials.filter(t => t.outcome === "unchanged")
+    ensure(seeds.length === 1, "Missing or repeated baseline at " + site.path)
+    const {setup,expected:baseline} = seeds[0]
+    guard()
+    await owner.prepare({site,setup,baseline})
+    const open = async expected => {
+      guard()
+      await owner.open({site,expected})
+      await dialog.waitFor()
+      ensure(await dialog.getAttribute("data-ui-path")===site.path,"Wrong editor at "+site.path)
+      for (const f of fields) {
+        const path = await control(f).evaluate(n=>n.closest("[data-ui-path]")?.dataset.uiPath)
+        ensure(path===f.path,"Wrong control at "+f.path)
+      }
+      compare(await values(fields),expected,"Open")
+    }
+    const change = async (changed,draft) => {
+      for (const field of changed) await act(control(field),"enter",draft[field.key])
+    }
+    const close = async () => {
+      await act(button(owner.close ?? "Close"),"press")
+      await dialog.waitFor({state:"hidden"})
+    }
+    for (const t of trials) {
+      const changed = fields.filter(f => t.inputs[f.key] !== "keep")
+        .map(f => ({...f,intent:t.inputs[f.key]}))
+      const receipt = {state:t.state,witnesses:t.witnesses,path:t.path,setup,inputs:t.inputs,outcome:t.outcome,passed:false}
+      report.receipts.push(receipt)
+      await observeWrites(page,origin,owner.allow,async (take,quiet)=>{
+        const submit = async (outcome,stored) => {
+          guard()
+          quiet()
+          await act(button(owner.save ?? "Save"),"press")
+          if (outcome === "invalid" || outcome === "conflict") {
+            await dialog.getByRole("alert").filter({hasText:/\S/}).first().waitFor()
+            if (outcome === "invalid") {
+              const invalid = changed.filter(f => f.intent === "invalid")
+              ensure((await Promise.all(invalid.map(f => control(f).evaluate(el =>
+                el.getAttribute("aria-invalid") === "true" && el === document.activeElement)))).some(Boolean),
+                "Invalid field lacks focus or feedback")
+            }
+          } else {
+            await dialog.waitFor({state:"hidden"})
+            await owner.settled?.(site)
+          }
+          guard()
+          if (outcome !== "saved" && outcome !== "conflict") return null
+          const {response,body} = await take(owner.method,owner.path)
+          ensure(outcome==="saved" ? response.ok() :
+            owner.conflicts.includes(response.status()) && await owner.refusal(response)===true,
+            "Unexpected write response")
+          ensure(sameKeys(body,changed.map(f => f.key)), "Unexpected patch fields")
+          if (outcome==="saved") for (const f of changed) {
+            const value = stored[f.key]
+            const expected = f.kind==="tags" ? (value ? value.split(", ") : []) : value
+            ensure(JSON.stringify(body[f.key])===JSON.stringify(expected),"Incorrect patch value for "+f.key)
+          }
+          return response.status()
+        }
+        await open(baseline)
+        if (observe && !observed.has(site.path)) {
+          await observe({site,dialog,page})
+          observed.add(site.path)
+          compare(await values(fields),baseline,"After measurement")
+        }
+        await change(changed,t.draft)
+        receipt.status = await submit(t.outcome,t.expected)
+        compare(await owner.read(site),t.expected,"Stored record")
+        if (t.outcome === "invalid" || t.outcome === "conflict") {
+          compare(await values(fields),t.draft,"Rejected draft")
+          await close()
+        } else if (t.outcome === "saved") {
+          await open(t.expected)
+          await change(changed,baseline)
+          await submit("saved",baseline)
+          compare(await owner.read(site),baseline,"Restored record")
+        }
+        guard()
+      })
+      receipt.passed = true
+      report.passed++
+      if (t.outcome === "saved" || t.outcome === "unchanged") {
+        const mask = JSON.stringify(changed.map(f => f.path))
+        if (!covered.has(mask)) report.remaining--
+        covered.add(mask)
+      }
+    }
+    ensure(covered.size === count,"Missing accepted changes at " + site.path)
+  }
+  report.gaps = [...sites.values()].filter(s => s.covered.size < s.count)
+    .map(({site,count,covered}) => ({path:site.path,command:site.command,remaining:count-covered.size}))
+  report.complete = report.remaining === 0 && plan.models.every(m=>m.unreached.length===0)
+  return report
+}
+
+// Observe a dialog in isolation. Keep all geometry relative to its own scrollport and restore
+// the original inline style and viewport before entering any draft.
+export async function measureForm({page,dialog},sizes=[[320,568],[568,320],[390,844],[768,1024],[1280,840]]) {
+  const viewport = page.viewportSize()
+  const form = dialog.locator("form")
+  const original = await form.getAttribute("style")
+  const rows = []
+  try {
+    for (const [width,height] of sizes) {
+      await page.setViewportSize({width,height})
+      const variants = await form.evaluate(async (form,original) => {
+        await document.fonts.ready
+        const pane = form.closest('dialog,[role="dialog"]')
+        const controls = [...form.querySelectorAll("input:not([type=hidden]),textarea,select,button")]
+          .filter(c => !c.closest("[hidden]"))
+        const reset = () => original === null ? form.removeAttribute("style") : form.setAttribute("style",original)
+        reset()
+        const baseline = parseFloat(getComputedStyle(form).rowGap)
+        if (!Number.isFinite(baseline) || baseline < 12) throw new Error("No 12px spacing range on this form")
+        const styles = controls.map(c => c.getAttribute("style"))
+        const scroll = pane.scrollTop
+        try {
+          pane.scrollTop = 0
+          return [0,4,8,12].map(gap => {
+            reset()
+            if (gap) {
+              form.style.rowGap = (baseline-gap)+"px"
+              // All changed candidates must meet the same minimum target size.
+              for (const c of controls) if (c.getBoundingClientRect().height < 44) c.style.minBlockSize = "44px"
+            }
+            const paneRect = pane.getBoundingClientRect()
+            const box = form.getBoundingClientRect()
+            const targets = controls.map(c => {
+              const r = c.getBoundingClientRect()
+              const visible = c.checkVisibility({opacityProperty:true,visibilityProperty:true})
+              return {width:r.width,height:r.height,missing:!r.width || !r.height || !visible,
+                reach:Math.max(0,Math.ceil(r.bottom-paneRect.bottom)),
+                outside:r.left < paneRect.left-1 || r.right > paneRect.right+1 || r.top < paneRect.top-1 ||
+                  r.bottom > paneRect.top+pane.scrollHeight+1}
+            })
+            const clipped = [form,...form.querySelectorAll("*")].some(el => {
+              const css = getComputedStyle(el)
+              return (el.scrollWidth>el.clientWidth+1 && ["hidden","clip"].includes(css.overflowX)) ||
+                (el.scrollHeight>el.clientHeight+1 && ["hidden","clip"].includes(css.overflowY))
+            })
+            return {gap,targets,height:Math.ceil(box.height),scroll:pane.scrollHeight-pane.clientHeight,
+              overflow:Math.max(0,pane.scrollWidth-pane.clientWidth),clipped:Number(clipped)}
+          })
+        } finally {
+          reset()
+          controls.forEach((c,i) => styles[i] === null ? c.removeAttribute("style") : c.setAttribute("style",styles[i]))
+          pane.scrollTop = scroll
+        }
+      },original)
+      rows.push({width,height,variants})
+    }
+  } finally {
+    await page.setViewportSize(viewport)
+  }
+  return rows
+}

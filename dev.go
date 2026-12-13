@@ -16,6 +16,7 @@ import (
 type liveProject struct {
 	System   string `json:"system"`
 	Scenario string `json:"scenario"`
+	Preview  string `json:"preview,omitempty"`
 	Port     int    `json:"-"`
 }
 

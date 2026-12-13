@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 )
 
 // Separate from library so neither a starter nor the public playground carries this tool.
@@ -65,7 +66,20 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 
 	// Compile the runner itself in its own closure. It receives scenario metadata,
 	// never declarations from the project being tested.
-	meta, err := json.Marshal(map[string]any{"owner": p.System, "selected": selected, "scenarios": cases, "live": live != nil})
+	catalog := map[string]any{"owner": p.System, "selected": selected, "scenarios": cases, "live": live != nil}
+	// Measure one full publication including asset writes in a fresh directory.
+	// Model-only projects have no publisher. A failed publication must still allow repair in dev.
+	if live != nil && live.Scenario != "" {
+		if self, e := os.Executable(); e == nil {
+			build := exec.Command(self, "build", dir, "--out", filepath.Join(work, "clean"))
+			build.Stderr = os.Stderr
+			start := time.Now()
+			if build.Run() == nil {
+				catalog["clean_build_ms"] = time.Since(start).Milliseconds()
+			}
+		}
+	}
+	meta, err := json.Marshal(catalog)
 	if err != nil {
 		return err
 	}
@@ -74,7 +88,8 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 		return err
 	}
 	dest := filepath.Join(work, "runner.json")
-	args := []string{"-w", filepath.Join(tool, "runner"), "-w", filepath.Join(work, "targets/web/entaxis-ui-code-web.spec")}
+	args := []string{"-w", filepath.Join(tool, "runner"), "-w", filepath.Join(work, "targets/web/entaxis-ui-code-web.spec"),
+		"-w", filepath.Join(work, "targets/web/entaxis-ui-surface-web.spec")}
 	for _, name := range catalogFiles {
 		args = append(args, "-w", filepath.Join(root, "systems/specs", name))
 	}

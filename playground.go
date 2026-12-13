@@ -29,7 +29,8 @@ func playgroundFiles(root, project string, out map[string]json.RawMessage) error
 		if err != nil || d.IsDir() {
 			return err
 		}
-		if !strings.HasSuffix(path, ".spec") || strings.HasPrefix(path, "website/") || path == "spec/entaxis-ui-fitting.spec" {
+		if !strings.HasSuffix(path, ".spec") || strings.HasPrefix(path, "website/") || path == "spec/entaxis-ui-fitting.spec" ||
+			path == "spec/entaxis-ui-surface.spec" || path == "targets/web/entaxis-ui-surface-web.spec" {
 			return nil
 		}
 		data, err := library.ReadFile(path)

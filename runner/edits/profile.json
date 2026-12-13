@@ -1,0 +1,7 @@
+{
+  "path": "example/edit",
+  "fields": [
+    {"key":"title","initial":"Example","change":"Edited","canonical":"Edited","required":true,"invalid":" ","conflict":null},
+    {"key":"alias","initial":"A","change":"b","canonical":"B","required":false,"invalid":"?","conflict":"taken"}
+  ]
+}

@@ -17,6 +17,7 @@ import (
 
 //go:embed spec/entaxis-ui.spec spec/entaxis-ui spec/entaxis-ui-jsx.spec spec/entaxis-ui-author.spec spec/entaxis-ui-author
 //go:embed spec/entaxis-ui-fitting.spec spec/entaxis-ui-engine.spec spec/entaxis-ui-engine spec/entaxis-ui-kit.spec spec/entaxis-ui-kit
+//go:embed spec/entaxis-ui-surface.spec targets/web/entaxis-ui-surface-web.spec
 //go:embed targets/web/entaxis-ui-code-web.spec website/entaxis-ui-output.spec
 //go:embed targets/web/entaxis-ui-document.spec targets/web/entaxis-ui-document targets/web/entaxis-ui-kit-web.spec targets/starter targets/defaults website/hello/index.spec
 var library embed.FS
@@ -50,6 +51,7 @@ type project struct {
 	Scenario   string
 	Flow       string
 	Journey    string
+	Preview    string
 	Playground bool
 }
 
@@ -181,7 +183,7 @@ func run(args []string) error {
 	}
 	var live *liveProject
 	if action == "dev" {
-		live = &liveProject{System: p.System, Scenario: p.Scenario, Port: *port}
+		live = &liveProject{System: p.System, Scenario: p.Scenario, Preview: p.Preview, Port: *port}
 	}
 	if (*ui || action == "simulate" || action == "derive" || action == "random-walk") && p.Flow != "" {
 		p.System, p.Scenario = p.Flow, p.Journey

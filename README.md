@@ -110,7 +110,12 @@ Restart after changing the project configuration or external assets.
 **Explore states** checks progressively deeper bounds, then runs the requested
 random walks. The runner shows the selected scenario’s own measures.
 
-**Evolve UI** measures the whole app without configuration. For example, run
+**Components** lists declarations and their uses. **Declared scenarios** runs the selected
+system. When a project has [browser evidence](records/interactions.md), **Derived scenarios**
+separates Core witnesses, browser cases, route checks and pending change sets. The clean build
+KPI times a fresh publication at dev startup. Lower is better.
+
+**Evolve UI** measures a locally rendered publication without configuration. For example, run
 `entaxis-ui dev website --ui` from this repository. It checks every published
 page at three widths and tries spacing changes for all components
 in the same passes. **Component KPIs** shows each page-local ID, its

@@ -9,7 +9,18 @@
   let candidate;
   let version, generation = 0, pages, task, deadline;
 
+  const remote = publisher.preview && new URL(publisher.preview);
+  if (remote && (!["127.0.0.1","localhost","[::1]"].includes(remote.hostname) ||
+    !["http:","https:"].includes(remote.protocol) || remote.origin===location.origin || remote.username || remote.password))
+    throw Error("Use a separate loopback preview origin.");
+  const library=setupLibrary((name,check)=>{
+    const option=Array.from(selector.options).find(o=>o.dataset.id===name);
+    if (!option) return false;
+    if (!check) { selector.value=option.value; show(); }
+    return true;
+  });
   function resize() {
+    if (!canvas.clientWidth) return;
     const width = Number(get("size").value) || canvas.clientWidth;
     const scale = Math.min(1,canvas.clientWidth/width);
     app.style.width = width + "px";
@@ -22,6 +33,17 @@
     if (!pages) return;
     get("ui-painted").textContent="";
     resize();
+    if(remote) {
+      const frame=document.createElement("iframe"), dest=new URL(selector.value,remote);
+      if (dest.origin!==remote.origin) throw Error("Unexpected preview origin");
+      frame.title="Local application preview";
+      frame.setAttribute("sandbox","allow-scripts allow-same-origin allow-forms");
+      frame.referrerPolicy="no-referrer";
+      frame.src=dest.href;
+      app.replaceChildren(frame);
+      get("page-latency").textContent="Running app · "+dest.origin+" · Source review runs separately";
+      return;
+    }
     renderProjection(app,candidate || pages,selector.value,get("page-latency"),!candidate).catch(error=>{
       issue.textContent=error.message;
       issue.hidden=false;
@@ -34,6 +56,7 @@
   });
   selector.onchange = show;
   window.addEventListener("message",event=>{
+    if (remote) return;
     if (event.source===app.querySelector("iframe")?.contentWindow && Array.isArray(event.data?.paints)) {
       get("ui-painted").textContent="First visible text or image on "+selector.value+" · "+
         event.data.paints.map(([key,ms])=>key+" "+ms+" ms").join(" · ");
@@ -97,11 +120,20 @@
           data.pages=withStyles(data.pages,data.css);
         } catch (error) { return fail(error.message); }
         issue.hidden = true;
+        library({pages:data.pages,sources:files});
         const names = Object.keys(data.pages).filter(name=>name.endsWith(".html"));
         const selected = selector.value || "index.html";
         selector.replaceChildren(...names.map(name=>new Option(name,name)));
         if (names.includes(selected)) selector.value = selected;
-        pages = names.length ? data.pages : null;
+        if (remote) {
+          const registry=JSON.parse(data.pages["assets/application.json"]||"{}").pages || {};
+          const options=Object.entries(registry).filter(([,p])=>/^\/(?!\/)/.test(p.path) && !p.params?.length)
+            .map(([id,p])=>{const o=new Option(p.label||id,p.path);o.dataset.id="pages/"+id;return o});
+          if(!options.some(o=>o.value===remote.pathname))options.unshift(new Option("Start",remote.pathname));
+          selector.replaceChildren(...options);
+          selector.value=options.some(o=>o.value===selected)?selected:remote.pathname;
+        }
+        pages = remote || names.length ? data.pages : null;
         canvas.hidden = !pages;
         selector.disabled = get("size").disabled = !pages;
         candidate = null;
@@ -109,7 +141,8 @@
         status.textContent = (pages ? "Live" : "Model ready") + " · Build " +
           (performance.now()-start).toFixed(1) + " ms";
         globalThis.entaxisProject.files = files;
-        tuning(data);
+        if (!remote) tuning(data);
+        else get("ui-evolve").hidden=true;
         window.dispatchEvent(new CustomEvent("model-ready",{detail:data.names}));
       };
       task.postMessage({files,live:publisher,module:globalThis.entaxisProject.module,owner:get("system").textContent});

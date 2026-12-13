@@ -21,8 +21,11 @@ Only the latest successful version replaces the page and scenario inputs.
 Scenario names refresh on save. Restart after changing configuration, public
 assets, scenario summaries or entry points such as a first theme file.
 The page selector handles routes. The isolated development frame can run local
-asset scripts. External services, authentication and arbitrary network requests
-are outside this preview. Use an actual deployment for those checks.
+asset scripts. To inspect an already running application, set `preview` in
+`entaxis.ui.json` to a separate loopback HTTP or HTTPS origin and starting path.
+This embeds that server in its own frame. Its login, publishing and reload
+behavior belong to that server. Layout editing applies to local publications.
+See [interaction checks](interactions.md) for private browser evidence.
 
 The [offline inspector](../runner/assets/runner.js) loads the project's selected
 source files and interpreter on the first run. Each simulation uses a fresh
