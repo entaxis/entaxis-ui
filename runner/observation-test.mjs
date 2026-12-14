@@ -221,21 +221,22 @@ try {
   await page.route(origin,r=>r.fulfill({contentType:"text/html",body:"<!doctype html><body></body>"}))
   await page.goto(origin)
   await html(`<iframe style="border:0" width="200" height="120" srcdoc="<!doctype html><button data-ui-path='local'>Test</button>"></iframe>`)
-  await page.addScriptTag({path:fileURLToPath(new URL("./assets/observation.js",import.meta.url))})
+  for(const name of ["preview","observation"])
+    await page.addScriptTag({path:fileURLToPath(new URL("./assets/"+name+".js",import.meta.url))})
   const frame=await page.evaluate(()=>readObservation(document.querySelector("iframe").contentDocument))
   assert.equal(frame.components[0].measures.width,200)
   assert.equal(frame.components[1].key,"local")
-  await page.addScriptTag({path:fileURLToPath(new URL("./assets/preview.js",import.meta.url))})
   const projected=await page.evaluate(async()=>{
     const mount=document.createElement("section")
     document.body.append(mount)
     const source='<title>Books · [object Object]</title><svg><title>Icon [object Object]</title></svg>'+
-      '<script>throw new Error("[object Object]")</script><button>Open</button>'
+      '<script>throw new Error("[object Object]")</script><div id="book"><button data-eui-id="book">Open</button></div>'
     const frame=await renderProjection(mount,{"index.html":source},"index.html",null)
     const doc=frame.contentDocument
     return {sample:readObservation(doc),removed:!doc.querySelector("script,svg,title")}
   })
   assert(projected.removed)
+  assert.deepEqual(projected.sample.components.map(c=>[c.key,c.parent]),[["$",""],["#book","$"],["@book","#book"]])
   assert.equal(projected.sample.components[0].measures.object_text,2)
   assert.doesNotMatch(JSON.stringify(projected),/\[object Object\]|Icon|Books/)
   const svgSnapshot=await page.evaluate(async()=>{

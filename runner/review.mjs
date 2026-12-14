@@ -705,7 +705,8 @@ async function reviewScreen(browser) {
     return route.fulfill({contentType:type,body:files[file]});
   });
   await page.goto(origin);
-  await page.addScriptTag({path:fileURLToPath(new URL("./assets/observation.js",import.meta.url))});
+  for(const name of ["preview","observation","geometry","evolve"])
+    await page.addScriptTag({path:fileURLToPath(new URL("./assets/"+name+".js",import.meta.url))});
   const results = [];
   for(const [width,height] of [[320,568],[375,700],[768,1024],[1280,800]]) {
     await page.setViewportSize({width,height});
@@ -793,8 +794,6 @@ async function reviewScreen(browser) {
     results.push({width,height,...result});
   }
   // Probe only tunable declarations with a matching rule in Studio's actual stylesheet.
-  for(const name of ["geometry","preview","evolve"])
-    await page.addScriptTag({path:fileURLToPath(new URL("./assets/"+name+".js",import.meta.url))});
   const trials=await page.evaluate(async ({files,tuning})=>{
     const app=await auditApp(files);
     try {

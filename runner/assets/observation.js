@@ -61,12 +61,12 @@ globalThis.readObservation = function readObservation(source=document) {
     const tag=el.localName
     const path=owner && (el.getAttribute("data-ui-path") || el.getAttribute("data-element"))
     // Only the inert, locally authored projection may use public JSX IDs.
-    const authored=owner && source.documentElement && source!==document && globalThis.projectionSite?.(el)?.label
-    const base=path ? publicPath(path) : authored || (owner ? owner.key+"::"+tag : "$")
+    const authored=owner && sites && projectionSite(el)
+    const base=path ? publicPath(path) : authored?.label || (owner ? owner.key+"::"+tag : "$")
     const index=(names.get(base) || 0)+1
     names.set(base,index)
     const key=index===1 && (path || authored || !owner) ? base : base+"["+index+"]"
-    if(authored)sites.set(projectionSite(el).id,key)
+    if(authored)sites.set(authored.id,key)
     const measures={width:0,height:0,controls:0,visible:0,inactive:0,hidden:0,clipped:0,
       offscreen:0,overflow:0,scroll:0,small:0,occluded:0,object_text:0,reach:0,scrolling:0}
     const row={key,parent:owner?.key || "",tag,measures}
