@@ -208,6 +208,15 @@ try {
       await page.setViewportSize({ width, height: 920 });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.equal(overflow, 0, file + " at " + width + "px overflowed by " + overflow);
+      if (file === "components.html") {
+        const escaped = await page.locator(".specimen > :is(dialog,select,ul)").evaluateAll(nodes =>
+          nodes.filter(node => {
+            const box = node.getBoundingClientRect(), region = node.parentElement.getBoundingClientRect();
+            return !box.width || !box.height || box.left < region.left || box.right > region.right ||
+              box.top < region.top || box.bottom > region.bottom;
+          }).map(node => node.id));
+        assert.deepEqual(escaped, [], "Controls outside the preview at " + width);
+      }
       const compact = width <= 704;
       assert.equal(await page.locator("#menu-toggle").isVisible(), compact, "Menu at " + width);
       assert.equal(await page.locator("#menu").isVisible(), !compact);
@@ -258,8 +267,11 @@ try {
   assert.equal(page.url(), url("components.html"));
   const gallery = await readFile("website/entaxis-ui-gallery.spec", "utf8");
   const demos = page.locator(".kit-entry");
-  assert.equal(await demos.count(), 20);
-  assert.equal(await page.locator(".kit-tools p").textContent(),"21 components");
+  assert.equal(await demos.count(), 23);
+  const kit = (await demos.locator(":scope > h2").allTextContents()).flatMap(title=>title.split(" / "));
+  assert.equal(kit.length, 25);
+  assert.equal(new Set(kit).size, kit.length);
+  assert.equal(await page.locator(".kit-tools p").textContent(),kit.length + " components");
   await page.locator(".kit-jump summary").click();
   assert.equal(await page.locator(".kit-index a:visible").count(),await demos.count());
   await page.locator(".kit-index a[href='#demo-Tabs']").click();
@@ -272,6 +284,18 @@ try {
   assert.equal(await page.locator("#editor").textContent(),"Sign in to edit.");
   assert.equal(await page.locator("#profile :disabled").count(),4);
   assert.equal(await page.locator("#name").getAttribute("aria-describedby"),"name-hint");
+  const choice = page.getByRole("combobox", {name:"Genre"});
+  assert(await choice.isVisible() && await choice.isDisabled());
+  assert.deepEqual(await choice.locator("option").evaluateAll(options=>options.map(o=>[o.value,o.text])),
+    [["fiction","Fiction"],["history","History"]]);
+  const collection = page.getByRole("list", {name:"Reading list"});
+  assert.deepEqual(await collection.getByRole("listitem").evaluateAll(items=>
+    items.map(li=>[...li.querySelectorAll("p")].map(p=>p.textContent))),
+    [["The Time Machine","On loan"],["The Secret Garden","Available"]]);
+  const dialog = page.getByRole("dialog", {name:"Loan details"});
+  assert(await dialog.isVisible());
+  assert(await dialog.evaluate(el=>el.open && !el.matches(":modal")));
+  assert.equal(await dialog.locator("#due-date").textContent(),"Due Friday");
   for (const demo of await demos.all()) {
     const call = await demo.locator(".kit-pair > .code-panel code").textContent();
     assert(gallery.includes(call.replaceAll("\n","\n      ")), call);
@@ -285,6 +309,9 @@ try {
   const shade = () => page.locator(".specimen").first().evaluate(n => getComputedStyle(n).backgroundColor);
   const light = await shade();
   await page.locator("label[for=night]").click();
+  const fading = await page.locator(".showroom").evaluate(root => root.getAnimations({subtree:true})
+    .map(a=>a.transitionProperty).filter(property=>["color","background-color"].includes(property)));
+  assert.deepEqual(fading, [], "Kit colors must switch together");
   assert.equal(light, "rgb(245, 250, 249)");
   assert.equal(await shade(), "rgb(11, 26, 35)");
   await page.locator("#compose").click();
@@ -485,7 +512,7 @@ try {
   console.log(checks.layoutPairs.length+" paired layouts · "+checks.layoutPairs.filter(x=>x.heldOut).length+" held out");
   await writeFile(out + "/browser.json", JSON.stringify(checks, null, 2));
   assert.deepEqual(checks.errors, []);
-  console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, 21 kit components, " + checks.climbs.length + " completed climbs, touch, keyboard and 14 accessibility scans passed");
+  console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, " + kit.length + " kit components, " + checks.climbs.length + " completed climbs, touch, keyboard and 14 accessibility scans passed");
 } finally {
   await browser.close();
 }

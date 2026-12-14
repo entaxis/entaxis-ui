@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"syscall"
 )
@@ -15,19 +14,13 @@ type liveProject struct {
 	System   string `json:"system"`
 	Scenario string `json:"scenario"`
 	Preview  string `json:"preview,omitempty"`
-	Port     int    `json:"-"`
 }
 
 // Entaxis serves the developer application and watches the selected world.
 // Its event stream drives the browser. The CLI only owns the child lifetime.
-func (live liveProject) serve(root, work, site string, world []string, open bool) error {
+func serve(root, work string, args []string, open bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	pkg, _, _ := strings.Cut(live.System, "/")
-	if pkg != world[len(world)-1] {
-		world = append(world, "--closure", pkg)
-	}
-	args := append(world, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(live.Port), "--site", site)
 	cmd := engine(ctx, root, work, "systems", args)
 	log, err := cmd.StderrPipe()
 	if err != nil {

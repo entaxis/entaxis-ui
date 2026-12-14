@@ -25,6 +25,48 @@ a published route manifest or a resolved `bapp_model`. No second screen
 declaration is necessary. A static JSX site uses the component declarations
 that Core already knows.
 
+## One screen on Web and Headless
+
+[Build the Books example](../DEVELOPMENT.md#build-books-from-source) with Entaxis.
+Core owns the state, guards and finite choice domains. The [preview](../ui-preview.spec)
+uses one successful, unreduced graph with one initial state, at most 1,024 states
+and 16,384 edges. Missing reads, unbound operations, ambiguous gestures, unreachable
+states and incomplete graphs fail the build. Only public display values and enabled
+gestures belong in a preview. The graph and source locations stay in the review.
+Use the service runner for persistence, identity and independent owner readback.
+
+[Headless](../2-headless/entaxis-ui-screen-headless.spec) takes a shortest path to
+each reachable state and appends every enabled gesture there. A missing transition
+leaves the state unchanged. The owner scenarios cover explicit refusals, which Core
+does not represent as graph edges. Save commits a draft. Cancel and Escape both
+discard it. These are distinct UI gestures for the same operation.
+
+[Web](../2-web/entaxis-ui-screen-web.spec) renders the same tree. The
+[review](../runner/review.mjs) starts each path in a fresh document at 320, 375,
+768 and 1280 CSS pixels. It compares DOM values and guards after every gesture.
+It also checks an actual keyboard open and Escape, return focus and accessibility
+with the dialog both open and closed. The path replay uses DOM events. It does
+not claim a keyboard test of every path.
+
+[Studio analysis](../studio/analysis/entaxis-ui-screen-tools.spec) associates
+a component instance with its declaration, enabled states, transitions and value
+count. The [acceptance checks](../ui-screen.spec) join that tree to measured
+geometry and reject incomplete observations. A modal excludes inert background
+controls. Native options have semantic availability through their choice and no
+separate geometry. The rules minimize maximum reach and require active targets
+of at least 44 pixels. Use `screen_inspect` to add application rules. Each site's
+`screen_tuning` entry lists permitted changes. An empty list means no proposed
+adjustment. Trials require a matching style rule and use the Studio scorer.
+Recommendations leave the sources untouched.
+
+For a pager that redraws on navigation, pass the new pager, the previously
+focused part and the new `{previous, next, size}` elements to
+`restorePagerFocus` from [controls_module](../targets/web/entaxis-ui-surface-web.spec).
+The [portable policy](../0-spec/entaxis-ui-surface.spec) keeps focus on an enabled
+invoker, falls back to the reverse button at either end and uses the size control
+when both directions are disabled. The host must capture the invoker before
+redraw. Restoration respects a user who has already moved elsewhere.
+
 ## Route and control checks
 
 The [planner](../runner/plan.mjs) asks Core to compile route checks through

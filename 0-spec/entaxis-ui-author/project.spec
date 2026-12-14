@@ -8,6 +8,7 @@ type JsxScope = Map<String, Any>;
 /// belong to the enclosing work item.
 struct JsxBody {
     call: JsxTag,
+    owner: String,
     data: JsxScope,
 }
 
@@ -18,6 +19,7 @@ struct JsxFrame {
     prefix: String,
     path: String,
     body: JsxBody?,
+    owner: String,
 }
 
 /// A named region, a transparent control or an existing host subtree.
@@ -26,6 +28,7 @@ struct JsxStep {
     code: String,
     children: List<JsxFrame>,
     node: entaxis-ui::PageNode?,
+    owner: String?,
 }
 
 /// Expansion is bounded independently of data size or a component cycle.
@@ -129,6 +132,7 @@ fn jsx_insert(f: JsxFrame, layout: JsxTag) -> List<JsxFrame> {
                     path: child.path,
                     item: child.item,
                     data: f.body.data,
+                    owner: f.body.owner,
                     prefix: f.prefix,
                 };
                 jsx_children(caller, f.body.call.children)
@@ -174,6 +178,7 @@ fn jsx_repeat(f: JsxFrame, tag: JsxTag) -> JsxStep {
                         path: f.path + "/" + str(i),
                         item: child,
                         data: scopes[i],
+                        owner: f.owner,
                         prefix: jsx_key(f.prefix, ids[i]),
                     },
                 ),
@@ -211,12 +216,14 @@ fn jsx_element(f: JsxFrame, t: JsxTag, a: Map<String, String>) -> JsxStep {
                 {key: "layout", value: default(a.layout, null)},
                 {key: "label", value: default(a.label, null)},
                 {key: "href", value: default(a.href, null)},
+                {key: "control", value: default(a.control, null)},
                 {key: "text", value: text},
             ]
         };
         {
             code: "",
             path: f.path,
+            owner: f.owner,
             node: merge(
                 {
                     id: if f.prefix == "" { a.id } else { f.prefix + "_n" + a.id },
@@ -240,11 +247,12 @@ fn jsx_element(f: JsxFrame, t: JsxTag, a: Map<String, String>) -> JsxStep {
 fn jsx_forward(f: JsxFrame, t: JsxTag, c: JsxDeclaration, args: JsxScope) -> JsxStep {
     let root = c.template[0];
     let guarded = has(root, "if");
+    let owner = default(c.qualified, c.name);
     let show = if guarded { jsx_field(args, root["if"]) } else { true };
     if type_of(show) != "bool" {
         jsx_bad(f, "UI004")
     } else if !show {
-        let denied = jsx_children(put(f, "data", args), default(root["else"], []));
+        let denied = jsx_children(merge(f, {data: args, owner: owner}), default(root["else"], []));
         {code: "", path: f.path, children: denied}
     } else {
         let group = jsx_tag(if guarded { root.then[0] } else { root });
@@ -256,7 +264,8 @@ fn jsx_forward(f: JsxFrame, t: JsxTag, c: JsxDeclaration, args: JsxScope) -> Jsx
             item: f.item,
             prefix: f.prefix,
             data: args,
-            body: {call: t, data: f.data},
+            owner: owner,
+            body: {call: t, data: f.data, owner: f.owner},
         };
         jsx_element(frame, group, attrs)
     }
@@ -273,7 +282,13 @@ fn jsx_call(f: JsxFrame, t: JsxTag, c: JsxDeclaration, attrs: JsxScope) -> JsxSt
             jsx_bad(f, "UI004")
         } else {
             let args = if len(t.children) > 0 { put(attrs, "children", body) } else { attrs };
-            let sub = {path: f.path, item: f.item, prefix: f.prefix, data: args};
+            let sub = {
+                path: f.path,
+                item: f.item,
+                prefix: f.prefix,
+                data: args,
+                owner: default(c.qualified, c.name),
+            };
             {code: "", path: f.path, children: jsx_children(sub, c.template)}
         }
     }
@@ -428,7 +443,13 @@ fn jsx_project(components: List<JsxDeclaration>, entry: String, data: Any,
 /// All nodes are validated again after component and host expansion.
 fn jsx_bind(defs: Map<String, JsxDeclaration>, entry: String, data: JsxScope,
     target: JsxTarget) -> JsxResult {
-    let root = {item: defs[entry].template[0], data: data, path: entry, prefix: ""};
+    let root = {
+        item: defs[entry].template[0],
+        data: data,
+        path: entry,
+        prefix: "",
+        owner: default(defs[entry].qualified, entry),
+    };
     let w = fold(
         range(32),
         {code: "", path: "", done: [], next: [root]},
@@ -441,7 +462,13 @@ fn jsx_bind(defs: Map<String, JsxDeclaration>, entry: String, data: JsxScope,
     } else {
         let roots = jsx_assemble(w.done, entry);
         if len(roots) == 1 && valid_page(roots[0], target.layouts, target.hosts) {
-            {code: "", path: entry, root: roots[0]}
+            let declared = filter(w.done, |s| has(s, "owner"));
+            {
+                code: "",
+                path: entry,
+                root: roots[0],
+                definitions: from_entries(map(declared, |s| [s.node.id, s.owner])),
+            }
         } else {
             {code: "UI001", path: entry}
         }

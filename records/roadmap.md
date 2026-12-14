@@ -71,6 +71,12 @@ notices. The preview starts with one project file and no global Entaxis settings
 The check covers startup, reload, a failed edit and recovery. The optional
 catalog client and signed applications have separate checks.
 
+[Commands.plan](../3-web/entaxis-ui-command.spec) selects the
+[Studio inputs and commands](../3-web/entaxis-ui-command/distribution.spec).
+Studio builds in its own package closure. Only a live preview can add a second
+closure for a publisher in a different package. Offline reviews return no
+server arguments. Project metadata and local directories stay in the launcher.
+
 [Studio discovery](../studio/analysis/entaxis-ui-discovery.spec) selects a suite and its
 package closure. The [offline packer](../studio/web/entaxis-ui-offline.spec) checks the
 interpreter, follows the starter and listing imports and selects live policies. Go still
@@ -81,8 +87,9 @@ until the command, publication, development and zero-Go checks have evidence.
 
 ## Open compatibility checks
 
-1. **Validate portability.** Feed one public fixture to two targets. Compare
-   logical paths, measurements in common, invariants and permitted actions.
+1. **Extend portability.** [Books](interactions.md#one-screen-on-web-and-headless)
+   compares a finite public model on Headless and Web. Preserve the same component
+   identities and action checks for live reads and server-sorted collections.
    Record target-only gaps. Move any policy that examines HTML selectors out
    of portable packages. Require an adapter test for each new target signal.
 2. **Separate web runtime responsibilities.** Inventory the catalog browser

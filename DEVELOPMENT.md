@@ -48,6 +48,34 @@ and the host language budgets. The test reads the working contents of Git-tracke
 Stage new files before running it. Use `test --system entaxis-ui-offline/Runtime --full` for
 the packer's public source boundary and interpreter refusal cases.
 
+## Build Books from source
+
+Use the checkout and Entaxis 0.7.0. The first command checks the Library system.
+The second compiles its finite graph and the original JSX to local files.
+
+```sh
+mkdir -p build/books
+entaxis-systems --no-stdlib -w 0-spec -w 1-kit -w fixtures/books-app.spec \
+  --closure ui-books check-model ui-books/Library --no-reduce --graph build/books/graph.json
+entaxis-realize --no-stdlib -w "$ENTAXIS_HOME/systems/specs" -w 0-spec -w 1-kit \
+  -w 2-web -w 2-headless -w targets/web -w studio/analysis \
+  -w fixtures/books-app.spec -w fixtures/books-targets.spec -w ui-preview.spec \
+  --closure ui-preview simulate --system ui-preview/Preview --scenario publish \
+  --field files --as tree --no-mark --out build/books/site
+```
+
+Open `build/books/site/index.html`. Try Enter on **Edit Northanger Abbey**,
+change **Status** to **On loan** and save. Reopen the dialog, change the choice
+and press Escape. The first book should still be on loan. Reload resets the
+example. Only the files under `site/` belong in a public preview.
+
+To inspect the Headless plan, the components and the tunables without running a browser,
+use the same inputs as the second command with `entaxis-systems` and replace everything
+after `--closure ui-preview` with
+`query 'input | select books_review(it)' --in build/books/graph.json --lines`.
+Keep these diagnostics private. The [browser comparison](records/interactions.md#one-screen-on-web-and-headless)
+uses developer test dependencies. Neither the build nor the page loads those dependencies.
+
 ## Check the command planner
 
 [Commands.plan](3-web/entaxis-ui-command.spec) selects the project, publication, test suite

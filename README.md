@@ -18,6 +18,14 @@ and a [Qt 6 reader](targets/linux/README.md).
 [Run the starter directly with Entaxis](DEVELOPMENT.md#run-the-projects-with-entaxis) or use the existing CLI below.
 The [migration plan](roadmap.spec) tracks the remaining Go host and [platform adapters](targets/).
 
+## Try an interactive page
+
+[Books](fixtures/books-app.spec) has one JSX layout and one system. Edit a book,
+change its status and choose Save or Cancel. The Web target uses a native dialog.
+Headless replays the same model without a browser. The example runs offline and
+resets on reload. [Build it from source](DEVELOPMENT.md#build-books-from-source)
+and see [how the comparison works](records/interactions.md#one-screen-on-web-and-headless).
+
 ## Build a page
 
 Download the Linux x86-64 archive and `SHA256SUMS` from the
@@ -76,7 +84,7 @@ Open `build/guide/index.html`. The logo takes you back to the overview.
 
 - **Get started** walks through a first page, a local component and a custom theme.
 - **Reference** covers the [component library](website/entaxis-ui-gallery.spec),
-  data, access checks, layout and commands. Compare 21 components in both themes.
+  data, access checks, layout and commands. Compare 25 components in both themes.
 - **Playground** opens five editable projects. Change `index.spec` or `theme.spec`
   and choose **Run** to inspect the preview, HTML and page tree. **Save file** downloads
   the active file. Save each changed file before leaving the page.

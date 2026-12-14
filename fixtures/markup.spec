@@ -8,6 +8,7 @@ fn form_escaping() -> Bool {
         kind: "Text",
         id: "offers",
         role: "checkbox",
+        control: "Checkbox",
         style: "kit-checkbox",
         text: "A & B",
     };
@@ -15,6 +16,7 @@ fn form_escaping() -> Bool {
         kind: "Text",
         id: "name",
         role: "field",
+        control: "TextField",
         style: "kit-field",
         label: "Display name",
         text: "Start <here>.",
@@ -23,6 +25,7 @@ fn form_escaping() -> Bool {
         kind: "Text",
         id: "status",
         role: "status",
+        control: "AccessNotice",
         style: "kit-notice",
         text: "<guest>",
     };

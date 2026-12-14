@@ -22,12 +22,12 @@ component Card(id: String, children: html) {
 
 /// One labelled choice group. Its direct children are Tab components.
 component Tabs(id: String, label: String, children: html) {
-    <Column id={id} role="group" variant="kit-tabs" label={label}>{children}</Column>
+    <Column id={id} role="group" control="Tabs" variant="kit-tabs" label={label}>{children}</Column>
 }
 
 /// The label selects a single panel. The first panel starts selected.
 component Tab(id: String, label: String, children: html) {
-    <Column id={id} role="group" variant="kit-tab" label={label}>{children}</Column>
+    <Column id={id} role="group" control="Tab" variant="kit-tab" label={label}>{children}</Column>
 }
 
 /// Project a region from a public decision. The service still authorizes each operation.
@@ -38,4 +38,9 @@ component Access(id: String, allowed: Bool, denied: String, children: html) {
         <AccessNotice id={id}>{denied}</AccessNotice>
       </Else>
     </If>
+}
+
+/// Each child is one entry in reading order. An empty collection remains addressable.
+component Collection(id: String, label: String, children: html) {
+    <Column id={id} role="collection" control="Collection" variant="kit-collection" label={label}>{children}</Column>
 }

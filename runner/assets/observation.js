@@ -199,6 +199,9 @@ globalThis.readObservation = function readObservation(source=document) {
     }
   }
 
+  // A native modal makes the rest of the document inert, including otherwise focusable
+  // controls. A non-modal open dialog can still obscure another control.
+  const modal=doc.activeElement?.closest("dialog:modal") ?? doc.querySelector("dialog:modal")
   const states=new WeakMap([[root,{owner:page,port:viewport}]])
   const interactive="a[href],button,input,select,textarea,summary,[contenteditable]:not([contenteditable=false]),"+
     "[role=button],[role=link],[role=tab],[role=switch],[role=checkbox],[role=radio],[role=combobox],"+
@@ -214,7 +217,8 @@ globalThis.readObservation = function readObservation(source=document) {
     const owner=own?component(el,parent.owner):parent.owner
     if (own && region?.contains(el)) regionKeys.push(owner.key)
     const m=owner.measures
-    const state={owner,position,port:parent.port,inactive:parent.inactive || el===collapsedTrigger ||
+    const behind=modal && !modal.contains(el) && !el.contains(modal)
+    const state={owner,position,port:parent.port,inactive:behind || parent.inactive || el===collapsedTrigger ||
       el.matches("[hidden],[inert],[aria-hidden=true],input[type=hidden],dialog:not([open])") ||
       (el.parentElement.matches("details:not([open])") && !el.matches("summary:first-of-type"))}
     states.set(el,state)

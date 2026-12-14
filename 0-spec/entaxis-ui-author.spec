@@ -15,11 +15,13 @@ struct JsxResult {
     code: String,
     path: String,
     root: entaxis-ui::PageNode?,
+    definitions: Map<String, String>?,
 }
 
 /// Components have typed arguments. The template is a heterogeneous sequence of host tokens.
 struct JsxDeclaration {
     name: String,
+    qualified: String?,
     args: Map<String, String>,
     template: List<Any>,
 }
@@ -160,7 +162,7 @@ fn jsx_tag(node: Any) -> JsxTag {
 
 /// Each element type has a closed set of attributes in the page profile.
 fn jsx_allowed(kind: String) -> List<String> {
-    let core = ["id", "role", "variant", "layout", "label", "key"];
+    let core = ["id", "role", "variant", "layout", "label", "key", "control"];
     if kind == "Link" {
         core + ["href"]
     } else if kind == "Host" {
@@ -295,6 +297,8 @@ fn jsx_primitive(t: JsxTag, target: JsxTarget) -> String {
     let child = default(kids[0], null);
     let is_text = type_of(child) == "string";
     if any(keys(a), |key| !contains(jsx_allowed(k), key)) {
+        "UI401"
+    } else if has(a, "control") && !control_kind(a.control, k) {
         "UI401"
     } else if k != "Include" && trim(default(a.id, "")) == "" {
         "UI002"

@@ -16,6 +16,11 @@ struct RecordRoute {
 /// An application supplies only its registered bindings and field accessor. The result is a tree of
 /// control descriptors. Rendering and state changes remain with their declared owners.
 fn surface_module() -> String {
+    simulation_module() + "\nexport {surfaceProjection, bindSimulation};"
+}
+
+/// A local preview has no import loader or service access. Its data comes from escaped markup.
+fn simulation_module() -> String {
     trim(decl("embedded-code:entaxis-ui-surface-web/projection").text)
 }
 
@@ -482,6 +487,7 @@ fn controls_module() -> String {
     join_with(
         [
             "const controlRules = " + to_json(disclosure_policy()),
+            "const pagerRules = " + to_json(pager_policy()),
             "const controlDisplay = " + trim(decl("embedded-code:entaxis-ui-surface-web/display").text),
             decl("embedded-code:entaxis-ui-surface-web/disclosures").text,
         ],
@@ -491,7 +497,7 @@ fn controls_module() -> String {
 
 /// Evaluate each guarded operand once. A failed text guard takes the same path as a missing field.
 code js projection {
-    export function surfaceProjection(view,bind,field){
+    function surfaceProjection(view,bind,field){
       const locals=Object.create(null);
       function term(index,env=locals){
         const {op,symbol:s,args,keys,value}=view.terms[index];
@@ -535,6 +541,66 @@ code js projection {
         b.names.forEach((name,i)=>locals[name]=b.names.length>1?result[i]:result);
       }
       return term(view.root);
+    }
+
+    // Native controls translate events only. Core's finite graph owns guards and next states.
+    function bindSimulation(doc, {controls, playback}) {
+      const byId = id => doc.getElementById(id)
+      const entries = Object.entries(controls).map(([id, kind]) => [byId(id), kind])
+      if (playback.code || entries.some(([node]) => !node)) throw Error("Incomplete screen")
+      let frame = playback.frames[playback.first]
+      let invoker
+      const enabled = id => frame.moves.some(m => m.id === id)
+      function draw() {
+        for (const [node,kind] of entries) {
+          const value = frame.values[node.id]
+          if (kind === "Choice") {
+            node.disabled = !enabled(node.id)
+            if (value !== undefined) node.value = value
+            for (const option of node.options)
+              option.disabled = !frame.moves.some(m => m.id === node.id && m.value === option.value)
+          } else if (kind === "ActionButton") {
+            node.disabled = !enabled(node.id)
+          } else if (kind === "SubmitButton") {
+            node.disabled = !node.form || !enabled(node.form.id)
+          } else if (value !== undefined && (kind === "Text" || kind === "AccessNotice")) {
+            node.textContent = value
+          }
+        }
+        for (const [node,kind] of entries) {
+          if (kind !== "Dialog") continue
+          const show = frame.values[node.id] === "open"
+          if (show && !node.open) node.showModal()
+          if (!show && node.open) {
+            node.close()
+            invoker?.focus({preventScroll:true})
+            invoker = undefined
+          }
+        }
+      }
+      function dispatch(node,kind) {
+        const value = kind === "Choice" ? node.value : ""
+        const move = frame.moves.find(m => m.id === node.id && m.value === value)
+        if (!move) return draw()
+        if (kind === "ActionButton" && !node.closest("dialog")) invoker = node
+        frame = playback.frames[move.to]
+        draw()
+      }
+      const events = {Form:"submit", Dialog:"cancel", Choice:"change", ActionButton:"click"}
+      for (const [node,kind] of entries) {
+        if (Object.hasOwn(events,kind)) node.addEventListener(events[kind], event => {
+          if (event.target !== node) return
+          event.preventDefault()
+          dispatch(node,kind)
+        })
+      }
+      draw()
+    }
+
+    // Module imports are inert. A classic preview script receives the page's public frames.
+    if (typeof document !== "undefined" && document.currentScript) {
+      const preview = document.querySelector("main[data-preview]")
+      if (preview) bindSimulation(document, JSON.parse(preview.dataset.preview))
     }
 }
 
@@ -766,10 +832,19 @@ code js drawer {
     }
 }
 
-/// Filter panels and row menus share trigger identity and focus within one document. Only the host
-/// writes state and history or dispatches the original action.
+/// Filter panels, pagers and row menus share focus within one document. Only the host writes state
+/// and history or dispatches the original action.
 code js disclosures {
     let controlId = 0
+    // The host supplies the new controls after redraw. Respect focus that has already moved.
+    export function restorePagerFocus(pager, invoked, controls) {
+      const doc = pager.ownerDocument
+      if (doc.activeElement !== doc.body || !Object.hasOwn(pagerRules, invoked)) return
+      const target = pagerRules[invoked].map(key => controls[key]).find(node =>
+        node && pager.contains(node) && !node.matches(':disabled,[aria-disabled="true"]') &&
+        !node.closest('[inert]') && node.checkVisibility({visibilityProperty:true,opacityProperty:true}))
+      target?.focus({preventScroll:true})
+    }
     function identify(node) {
       if (!node.id) {
         let id

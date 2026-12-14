@@ -85,7 +85,7 @@ fn field_layout(owner: String, entry: String, hosts: List<String>) -> FieldProje
     let nodes = default(root.children, []);
     let code = if view.code != "" {
         view.code
-    } else if default(root.style, "") != "kit-form" || default(root.role, "") != "group"
+    } else if default(root.control, "") != "Form" || default(root.role, "") != "group"
         || trim(default(root.label, "")) == ""
         || len(nodes) == 0
         || !all(nodes, |n| field_slot(n, hosts))

@@ -8,6 +8,50 @@ struct Distribution {
     release: List<String>,
 }
 
+/// Build Studio in its own closure. Only the file host supplies the project metadata, output
+/// directory and site path. An offline review has no server command.
+struct StudioPlan {
+    sdk: List<String>,
+    assets: List<String>,
+    build: List<String>,
+    serve: List<String>,
+}
+
+/// A separate preview package belongs only to the live server. Loading the two systems from the
+/// same package or discovering one standalone suite needs no additional closure.
+fn studio_plan(live: Bool, suite: String, preview: String, port: Int) -> StudioPlan {
+    let owner = first(split(preview, "/"));
+    let extra = if owner == first(split(suite, "/")) { [] } else { ["--closure", owner] };
+    {
+        sdk: [
+            "2-web/entaxis-ui-code-web.spec",
+            "targets/web/entaxis-ui-styles.spec",
+            "targets/web/entaxis-ui-surface-web.spec",
+            "0-spec/entaxis-ui-surface.spec",
+        ],
+        assets: ["interpreter.js", "site.css", "mark.svg", "inter-deck.woff2", "OFL.txt"],
+        build: [
+            "--closure",
+            "entaxis-ui-runner",
+            "simulate",
+            "--system",
+            "entaxis-ui-runner/App",
+            "--scenario",
+            "build",
+            "--field",
+            "files",
+            "--as",
+            "json",
+            "--param",
+        ],
+        serve: if live {
+            extra + ["serve", "--addr", "127.0.0.1:" + str(port), "--site"]
+        } else {
+            []
+        },
+    }
+}
+
 /// Only a starter needs the built-in page assembler. The application cannot contribute paths under
 /// the embedded SDK root.
 fn project_sources(starter: Bool) -> List<String> {

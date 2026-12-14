@@ -136,7 +136,14 @@ fn kit_workspace() -> Bool {
         && form.children[0].text == fields.hint
         && denied.code == ""
         && denied.root.children[1].children == [
-            {kind: "Text", id: "decision", role: "status", style: "kit-notice", text: "Read only"},
+            {
+                kind: "Text",
+                id: "decision",
+                control: "AccessNotice",
+                role: "status",
+                style: "kit-notice",
+                text: "Read only",
+            },
         ]
         && bad.code == "UI004"
         && !has(bad, "root")

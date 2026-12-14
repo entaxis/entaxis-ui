@@ -1,33 +1,5 @@
 part entaxis-ui-document;
 
-/// Every panel belongs to exactly one set. Radio names and IDs come from checked page IDs.
-fn valid_tabs(nodes: List<entaxis-ui::PageNode>) -> Bool {
-    let groups = filter(
-        nodes,
-        |n| default(n.style, "") == "kit-tabs" && default(n.role, "") != "code",
-    );
-    let tabs = filter(
-        nodes,
-        |n| default(n.style, "") == "kit-tab" && default(n.role, "") != "code",
-    );
-    let panels = flatten(map(groups, |n| default(n.children, [])));
-    len(panels) == len(tabs) && all(
-        groups + tabs,
-        |n| n.kind == "Column" && default(n.role, "") == "group"
-            && trim(default(n.label, "")) != ""
-            && len(default(n.children, [])) > 0
-            && matches_regex(n.id, "^[a-zA-Z0-9_-]+$"),
-    )
-        && all(panels, |n| default(n.style, "") == "kit-tab" && default(n.role, "") == "group")
-        && all(
-            groups,
-            |n| {
-                let names = map(n.children, |tab| trim(tab.label));
-                len(set(names)) == len(names)
-            },
-        )
-}
-
 /// Exercise a pair and its refusal cases through the document target.
 fn tab_shapes() -> Bool {
     let text = {kind: "Text", id: "copy", text: "Hello"};
@@ -35,7 +7,7 @@ fn tab_shapes() -> Bool {
         kind: "Column",
         role: "group",
         id: "first",
-        style: "kit-tab",
+        control: "Tab",
         label: "One",
         children: [text],
     };
@@ -44,7 +16,7 @@ fn tab_shapes() -> Bool {
         kind: "Column",
         role: "group",
         id: "pair",
-        style: "kit-tabs",
+        control: "Tabs",
         label: "Example",
         children: [panel, other],
     };

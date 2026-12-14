@@ -22,7 +22,7 @@ var runner embed.FS
 //go:embed website/runtime/entaxis_systems.wasm.gz
 var interpreter []byte
 
-func runUI(root, work, dir, out string, world []string, p project, explicit, open bool, live *liveProject) error {
+func runUI(root, work, dir, out string, world []string, p project, explicit bool, live *liveProject) error {
 	sources, suite, err := runnerSources(root, work, world, p.System, p.Scenario, explicit)
 	if err != nil {
 		return err
@@ -74,10 +74,10 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 	}
 	dest := filepath.Join(work, "runner.json")
 	args := worldPaths(tool, "studio/web")
-	args = append(args, worldPaths(filepath.Join(work, "sdk"), "2-web/entaxis-ui-code-web.spec",
-		"targets/web/entaxis-ui-styles.spec", "targets/web/entaxis-ui-surface-web.spec", "0-spec/entaxis-ui-surface.spec")...)
+	args = append(args, worldPaths(filepath.Join(work, "sdk"), p.Studio.SDK...)...)
 	args = append(args, catalogPaths(root)...)
-	args = append(args, "--closure", "entaxis-ui-runner", "simulate", "--system", "entaxis-ui-runner/App", "--scenario", "build", "--param", "project="+string(meta), "--field", "files", "--as", "json", "--out", dest)
+	args = append(args, p.Studio.Build...)
+	args = append(args, "project="+string(meta), "--out", dest)
 	cmd := engine(context.Background(), root, work, "realize", args)
 	cmd.Stderr = os.Stderr
 	if err = cmd.Run(); err != nil {
@@ -96,7 +96,7 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 		return err
 	}
 	assets := filepath.Join(tool, "runner", "assets")
-	for _, name := range []string{"interpreter.js", "site.css", "mark.svg", "inter-deck.woff2", "OFL.txt"} {
+	for _, name := range p.Studio.Assets {
 		b, err := os.ReadFile(filepath.Join(tool, "website", "assets", name))
 		if err != nil {
 			return err
@@ -131,11 +131,11 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 				return err
 			}
 		}
-		return live.serve(root, work, out, world, open)
+		return serve(root, work, append(append(world, p.Studio.Serve...), out), p.Open)
 	}
 	path := filepath.Join(out, "index.html")
 	fmt.Println(path)
-	if open {
+	if p.Open {
 		openRunner((&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String())
 	}
 	return nil

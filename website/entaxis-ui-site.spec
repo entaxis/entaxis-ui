@@ -39,7 +39,7 @@ fn site_source(source: String, name: String) -> String {
 
 /// This adapter only emits roles it can represent without dropping children.
 fn site_supported(n: entaxis-ui::PageNode) -> Bool {
-    if form_control(n) {
+    if has(n, "control") {
         true
     } else if n.kind == "Text" {
         contains(
@@ -70,7 +70,7 @@ examples site_supported {
 /// Check every region before invoking any component of the web target.
 fn site_complete(root: entaxis-ui::PageNode) -> Bool {
     let nodes = page_walk(root).nodes;
-    valid_form_controls(nodes) && valid_tabs(nodes) && all(nodes, |n| site_supported(n))
+    valid_form_controls(nodes) && all(nodes, |n| site_supported(n))
 }
 
 /// The publisher produces the seven pages together. Only the playgrounds load the browser runtime.

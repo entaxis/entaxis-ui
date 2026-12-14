@@ -8,6 +8,7 @@ element portable {
     attributes: {
         id: "string",
         role: "string",
+        control: "string",
         variant: "string",
         key: "string",
         label: "string",

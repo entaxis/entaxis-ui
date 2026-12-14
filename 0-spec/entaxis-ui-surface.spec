@@ -219,6 +219,9 @@ enum MenuKey { up, down, home, end }
 /// The target resolves the destination against the current list of enabled items.
 enum MenuMove { first, last, previous, next }
 
+/// Stable parts of a pager across page and page-size changes.
+enum PagerControl { previous, next, size }
+
 /// Project all finite control decisions once. The host supplies the available space, the rendered
 /// controls and the state of their bindings.
 struct DisclosurePolicy {
@@ -742,6 +745,30 @@ fn menu_move(key: MenuKey, at_edge: Bool) -> MenuMove {
     } else {
         "previous"
     }
+}
+
+/// Keep focus on the invoker when available. At an endpoint prefer the reverse direction. If a
+/// refresh leaves only one page, the size control can still accept focus.
+fn pager_focus(invoked: PagerControl) -> List<PagerControl> {
+    if invoked == "next" {
+        ["next", "previous", "size"]
+    } else if invoked == "previous" {
+        ["previous", "next", "size"]
+    } else {
+        ["size"]
+    }
+}
+
+examples pager_focus {
+    case("next") => ["next", "previous", "size"];
+    case("previous") => ["previous", "next", "size"];
+    case("size") => ["size"];
+}
+
+/// Targets choose the first available control in the same pager.
+fn pager_policy() -> Map<String, List<PagerControl>> {
+    let parts: List<PagerControl> = decl("type:entaxis-ui-surface/PagerControl").enum;
+    from_entries(map(parts, |part| [part, pager_focus(part)]))
 }
 
 /// Resizing must transfer focus before hiding its current owner. Leaving a menu after Tab or a

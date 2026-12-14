@@ -40,6 +40,7 @@ struct Plan {
     open: Bool,
     effect: String,
     args: List<String>,
+    studio: StudioPlan?,
     forward: Bool,
 }
 
@@ -112,6 +113,7 @@ fn project_plan(action: String, r: Request) -> Plan {
         publication
     };
     let standalone = owner == starter && system != starter;
+    let preview = if standalone { system } else { owner };
     let assemble = startswith(system, "entaxis-ui-starter/");
     let effect = if studio {
         "studio"
@@ -127,11 +129,12 @@ fn project_plan(action: String, r: Request) -> Plan {
         starter: assemble,
         system: system,
         scenario: scenario,
-        preview_system: if standalone { system } else { owner },
+        preview_system: preview,
         preview_scenario: if standalone { "" } else { publication },
         open: r.ui && !r.no_open,
         effect: effect,
         args: arguments(action, r, system, scenario, studio),
+        studio: if studio { studio_plan(action == "dev", system, preview, r.port) } else { null },
         forward: !studio && !contains(["info", "derive", "random-walk"], action),
     }
 }
@@ -250,6 +253,7 @@ system Commands {
     scenario commands {
         step plan(action: "build") expect {
             parse_document(result).source == "index";
+            parse_document(result).studio == null;
             parse_document(result).sdk == [
                 "0-spec",
                 "1-kit",
@@ -379,9 +383,26 @@ system Commands {
             parse_document(result).preview_scenario == "publish";
             parse_document(result).open;
             parse_document(result).args == [];
+            parse_document(result).studio.serve == [
+                "--closure",
+                "catalog",
+                "serve",
+                "--addr",
+                "127.0.0.1:65535",
+                "--site",
+            ];
+        };
+        step plan(
+            action: "dev",
+            configured: true,
+            owner: "catalog/Site",
+            flow: "catalog/Model",
+        ) expect {
+            parse_document(result).studio.serve == ["serve", "--addr", "127.0.0.1:0", "--site"];
         };
         step plan(action: "dev", index: false) expect {
             parse_document(result).source == "discover";
+            parse_document(result).studio.serve == ["serve", "--addr", "127.0.0.1:0", "--site"];
             parse_document(result).scenario == "";
             !parse_document(result).open;
         };
@@ -389,6 +410,21 @@ system Commands {
             parse_document(result).source == "discover";
             parse_document(result).scenario == "one";
             !parse_document(result).open;
+            parse_document(result).studio.serve == [];
+            parse_document(result).studio.build == [
+                "--closure",
+                "entaxis-ui-runner",
+                "simulate",
+                "--system",
+                "entaxis-ui-runner/App",
+                "--scenario",
+                "build",
+                "--field",
+                "files",
+                "--as",
+                "json",
+                "--param",
+            ];
         };
         step plan(action: "dev", system: "other/Suite") expect {
             parse_document(result).source == "project";

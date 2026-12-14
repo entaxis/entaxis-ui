@@ -53,5 +53,19 @@ fn kit_rules() -> String {
         color:var(--kit-accent); text-decoration:underline; text-underline-offset:.2em \
         }\n.kit-link:hover,.kit-text-link:hover { text-decoration:underline .15em \
         }\n.kit-link:focus-visible,.kit-text-link:focus-visible { outline:3px solid \
+        var(--kit-accent); outline-offset:3px }\n.kit-collection {\n  display:grid; \
+        grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); inline-size:100%; \
+        list-style:none; margin:0; padding:0; row-gap:var(--kit-space); \
+        column-gap:var(--kit-space);\n}\n.kit-collection>li { min-inline-size:0 \
+        }\n.kit-collection .kit-card { row-gap:var(--kit-space) }\n.kit-collection .kit-notice { \
+        font-weight:550; color:var(--kit-accent) }\n.kit-dialog { color:var(--kit-ink); \
+        background:var(--kit-surface); border:0; box-sizing:border-box; \
+        inline-size:min(24rem,100% - 2rem); padding:0; border-radius:var(--kit-radius); \
+        box-shadow:0 12px 64px #0002 }\n.kit-dialog::backdrop { background:#081d2b66 \
+        }\n.kit-dialog .kit-form { padding:clamp(1rem,5vw,2rem) }\n.kit-dialog .kit-inline { \
+        align-self:stretch; justify-content:flex-end }\n.kit-choice { font:inherit; \
+        color:var(--kit-ink); background:var(--kit-surface); inline-size:100%; \
+        min-block-size:44px; padding:.45rem; border:1px solid var(--kit-accent); \
+        border-radius:var(--kit-radius) }\n.kit-dialog :focus-visible { outline:3px solid \
         var(--kit-accent); outline-offset:3px }"
 }

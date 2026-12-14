@@ -1,0 +1,155 @@
+/// Evidence for the four-width comparison. Build the public graph and exercise the browser first.
+package ui-screen;
+layer world;
+use ui-preview, ui-book-checks, entaxis-ui-compose, entaxis-ui-screen-headless,
+    entaxis-ui-screen-tools, entaxis-ui-observations, entaxis-ui-evolve;
+
+/// Cross-target acceptance of a public, finite interaction.
+domain inspections;
+
+/// One actual browser reading per state. Values are synthetic display strings only.
+struct Capture {
+    state: Int,
+    values: Map<String, String>,
+    nodes: List<entaxis-ui-observations::Observation>,
+}
+
+/// Each viewport replays every state and gesture from a fresh page.
+struct Run {
+    width: Int,
+    height: Int,
+    attempts: Int,
+    paths: Int,
+    views: List<Capture>,
+}
+
+/// Candidate zero is the untouched layout.
+struct Trial {
+    id: String,
+    samples: List<entaxis-ui-evolve::Sample>,
+}
+
+/// Compare every display against the model and reject omissions, repeats and broken invariants.
+fn matches_screen(screen: entaxis-ui-compose::Screen, model: entaxis-ui-compose::Playback,
+    run: Run) -> Bool {
+    let count = len(model.frames);
+    sorted(pluck(run.views, "state")) == range(count)
+        && all(
+            run.views,
+            |v| {
+                let results = screen_inspect(screen, v.nodes, []);
+                v.values == model.frames[v.state].values && len(results) > 0
+                    && all(results, |r| r.tested >= 5 && len(r.violations) == 0)
+            },
+        )
+}
+
+/// A candidate cannot win by making a control smaller. A fresh combination still needs review.
+fn trial_choices(screen: entaxis-ui-compose::Screen, trials: List<Trial>) -> Map<String, Int> {
+    let options = screen_tuning(screen);
+    from_entries(map(trials, |t| [t.id, pick(t.samples, len(default(options[t.id], [])))]))
+}
+
+/// Damaged edges, a disconnected state and reduced graphs must never produce a preview.
+fn rejects_damage(file: json) -> Bool {
+    let g = file.graphs[0];
+    let examples = [
+        put(g, "bounds", put(g.bounds, "truncated", true)),
+        put(g, "edges", [0, 0.5] + slice(g.edges, 2, len(g.edges))),
+        put(g, "edges", [0, 0, 0, 0, 0, 1] + slice(g.edges, 6, len(g.edges))),
+        put(g, "symmetry", {kind: "normal"}),
+        put(g, "cut", [0]),
+    ];
+    all(examples, |broken| books_preview(put(file, "graphs", [broken])) == {})
+}
+
+/// Both the model graph and actual captures are mandatory. No sample receipt stands in for them.
+#[domain(inspections)]
+system Screen {
+    let source = books_screen();
+    let graph = compiled();
+    let model = screen_playback(let.source, "ui-books/Library", let.graph);
+    let paths = headless_paths(let.model);
+    let runs = measured();
+    let variants = candidates();
+
+    measure states = len(let.model.frames);
+
+    measure components = len(let.source.sites);
+
+    measure transitions = len(let.paths);
+
+    measure observations = sum(map(let.runs, |r| len(r.views)));
+
+    measure trials = sum(map(let.variants, |t| len(t.samples)));
+
+    scenario same-outcomes {
+        expect {
+            let.model.code == "";
+            measures.components == 20 && measures.states == 20 && measures.transitions == 88;
+            len(screen_definitions(let.source)) == len(set(pluck(let.source.sites, "definition")));
+            pluck(books_visits(let.graph), "accepted")
+                == [true, false, true, true, true, true, true, true, true, true, true];
+            pluck(pluck(books_visits(let.graph), "values"), "north")
+                == [
+                    "Available",
+                    "Available",
+                    "Available",
+                    "Available",
+                    "Available",
+                    "Available",
+                    "Available",
+                    "On loan",
+                    "On loan",
+                    "On loan",
+                    "On loan",
+                ];
+            last(books_visits(let.graph)).values.south == "On loan";
+            all(
+                let.runs,
+                |r| r.paths == measures.transitions
+                    && r.attempts == sum(map(let.paths, |p| len(p))),
+            );
+        }
+    }
+
+    scenario browser-evidence {
+        expect {
+            pluck(let.runs, "width") == [320, 375, 768, 1280];
+            measures.observations == 80;
+            all(let.runs, |r| matches_screen(let.source, let.model, r));
+        }
+    }
+
+    scenario component-search {
+        expect {
+            measures.trials == 22;
+            all(let.variants, |t| all(t.samples, |s| s.observations == 3));
+            trial_choices(let.source, let.variants)
+                == {catalog: 4, first: 4, second: 4, editNorth: 0, editSouth: 0};
+        }
+    }
+
+    scenario reject-incomplete {
+        expect {
+            screen_playback(let.source, "other/Library", let.graph).frames == [];
+            screen_playback(let.source, "ui-books/Library", put(let.graph, "graphs", [])).frames
+                == [];
+            rejects_damage(let.graph);
+            !matches_screen(let.source, let.model, put(let.runs[0], "views", []));
+            screen_inspect(let.source, [let.runs[0].views[0].nodes[0]], []) == [];
+        }
+    }
+}
+
+/// Measurements collected in isolated Chromium.
+data-input measured {
+    file: "build/books/browser.json";
+    type: "List<Run>";
+}
+
+/// The existing Studio search supplies the actual trial measurements.
+data-input candidates {
+    file: "build/books/trials.json";
+    type: "List<Trial>";
+}

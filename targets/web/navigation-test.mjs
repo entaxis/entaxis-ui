@@ -204,6 +204,7 @@ function booksHost(view) {
   window.sortBooks=()=>{rows.reverse();draw()}
   window.bindFilters=bindFilters
   window.bindRowActions=bindRowActions
+  window.restorePagerFocus=restorePagerFocus
   draw()
 }
 
@@ -230,6 +231,25 @@ async function checkControls(page, frame, resize, active) {
   const genre=page.locator('[data-bind="state.genre"]'),author=page.locator('[data-bind="state.author"]')
   const original=page.url()
   await filters.waitFor()
+  // The host redraws before restoring focus. Both end buttons remain present but disabled.
+  assert.deepEqual(await page.evaluate(()=>{
+    const pager=document.createElement("nav")
+    document.body.append(pager)
+    function redraw(invoked, page, last=3, moved=false) {
+      pager.innerHTML='<button id="previous">Previous</button><button id="next">Next</button><select id="size"><option>25</option></select>'
+      const controls=Object.fromEntries([...pager.children].map(c=>[c.id,c]))
+      controls.previous.disabled=page===1
+      controls.next.disabled=page===last
+      if (moved) document.getElementById("outside").focus()
+      window.restorePagerFocus(pager,invoked,controls)
+      return document.activeElement.id
+    }
+    const ids=[redraw("next",2),redraw("next",3),redraw("previous",2),redraw("previous",1),
+      redraw("size",1),redraw("next",1,1),redraw("next",2,3,true)]
+    pager.remove()
+    document.activeElement.blur()
+    return ids
+  }),["next","previous","previous","next","size","size","outside"])
   const editor=run(["-w","0-spec","-w","1-kit","-w","fixtures/composition.spec",
     "--closure","ui-composition-checks","query",
     "package ui-composition-checks | select guarded_editor().unit.views[0]"])

@@ -8,7 +8,7 @@ use entaxis-ui-appearance, entaxis-ui-command, entaxis-ui-compose, entaxis-ui-st
     entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model,
     entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing,
     entaxis-ui-offline, ui-markup-checks, ui-action-checks, entaxis-ui-surface, entaxis-ui-http-web,
-    entaxis-ui-static;
+    entaxis-ui-static, ui-book-checks;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
@@ -23,9 +23,9 @@ layering {
     /// Reusable controls at 1-kit.
     kit [entaxis-ui-kit, entaxis-ui-forms, entaxis-ui-appearance] uses portable;
     /// Each placement is independent of every other placement.
-    headless [entaxis-ui-headless, entaxis-ui-page-check] uses portable;
+    headless [entaxis-ui-headless, entaxis-ui-page-check, entaxis-ui-screen-headless] uses portable;
     swift [entaxis-ui-swiftui] uses portable;
-    browser [entaxis-ui-code-web, entaxis-ui-document, entaxis-ui-sheet] uses portable, markup;
+    browser [entaxis-ui-code-web, entaxis-ui-document, entaxis-ui-sheet, entaxis-ui-screen-web] uses portable, markup;
     /// Existing host adapters are downstream of rendering. No new target may require them.
     adapters [entaxis-ui-web, entaxis-ui-surface-web, entaxis-layout-web] uses portable, markup;
     styles [entaxis-ui-styles] uses [];
@@ -37,17 +37,18 @@ layering {
     /// The web contract is self-contained. Only its client imports the catalog application.
     transport [entaxis-ui-http] uses [];
     client [entaxis-ui-http-web] uses transport, application;
-    /// The plan names the starter and optimizer as default destinations. These references count as
-    /// dependencies in a complete world. The command package itself must load in isolation.
-    entry [entaxis-ui-command] uses assembler, portable;
     /// Studio operations can execute without a renderer.
     analysis [entaxis-ui-discovery, entaxis-ui-tools, entaxis-ui-edits, entaxis-ui-evolve,
-        entaxis-ui-spacing, entaxis-ui-observations, entaxis-ui-history, entaxis-ui-static] uses portable;
+        entaxis-ui-spacing, entaxis-ui-observations, entaxis-ui-history, entaxis-ui-static,
+        entaxis-ui-screen-tools] uses portable;
     /// The runner supplies a per-session profile to these isolated models.
     models [entaxis-ui-collection-model, entaxis-ui-edit-model, entaxis-ui-autosave,
         entaxis-ui-inline] uses [];
     /// Only the web view imports markup, adapters and the shared journey dialect.
     inspector [entaxis-ui-runner, entaxis-ui-journeys] uses analysis, journeys, browser, adapters, styles, markup;
+    /// Command plans name the starter, optimizer and development inspector as destinations. Core
+    /// counts these command arguments as references. The command package imports none of them.
+    entry [entaxis-ui-command] uses assembler, portable, inspector;
     listing [entaxis-ui-output] uses browser;
     /// The Studio packer reads a trusted installation, including the sample and listing packages.
     exporter [entaxis-ui-offline] uses assembler, listing, analysis;
@@ -222,7 +223,7 @@ system Boundary {
             measures.static_driver_files <= 3;
             measures.foreign_files <= 50 + measures.static_driver_files;
             measures.go_files <= 9;
-            measures.go_bytes <= 58146;
+            measures.go_bytes <= 57651;
             measures.foreign_strings <= 21;
             all(
                 let.packages,
@@ -245,6 +246,8 @@ system Boundary {
                 ["app", "html", "entaxis-ui-kit", "entaxis-ui-starter", "entaxis-ui-fitting"],
             )
                 == ["app", "html", "entaxis-ui-kit", "entaxis-ui-starter", "entaxis-ui-fitting"];
+            ui_import_problems("entaxis-ui-command", ["entaxis-ui-runner"])
+                == ["entaxis-ui-runner"];
             ui_import_problems("entaxis-ui-document", ["entaxis-ui", "html"]) == [];
             ui_import_problems("entaxis-ui-document", ["entaxis-ui-kit", "entaxis-ui-styles"])
                 == ["entaxis-ui-kit", "entaxis-ui-styles"];
@@ -301,6 +304,38 @@ system Contract {
         update {
             mode: next.mode,
             focus: next.focus,
+        }
+    }
+
+    scenario one-tree {
+        expect {
+            same_books();
+        }
+    }
+
+    scenario unknown-capability {
+        expect {
+            refused_books();
+        }
+    }
+
+    scenario nested-choice {
+        expect {
+            nested_choices();
+        }
+    }
+
+    scenario semantic-controls {
+        expect {
+            semantic_books();
+        }
+    }
+
+    scenario pager-focus {
+        expect {
+            pager_policy().next == ["next", "previous", "size"];
+            pager_policy().previous == ["previous", "next", "size"];
+            pager_policy().size == ["size"];
         }
     }
 
@@ -621,6 +656,8 @@ file-set project {
         "roadmap.spec",
         "ui-proof.spec",
         "ui-install.spec",
+        "ui-preview.spec",
+        "ui-screen.spec",
         "systems-ui.spec",
     ];
 }

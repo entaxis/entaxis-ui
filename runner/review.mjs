@@ -654,9 +654,135 @@ async function reviewStudio(browser) {
     checks.screens.length + " layout checks and " + checks.audits.length + " accessibility scans");
 }
 
+// Exercise a public, finite preview. Gestures and expected outcomes come from the Headless
+// projection. No application selectors, row values or state transitions are defined here.
+async function reviewScreen(browser) {
+  const receipt = resolve(out,"browser.json");
+  await rm(receipt,{force:true});
+  const read = async name=>JSON.parse(await readFile(resolve(out,name),"utf8"));
+  const plan = await read("coverage.json");
+  assert(plan.paths.length && plan.observed.length);
+  const files = {};
+  for (const name of ["index.html","theme.css","simulation.js"])
+    files[name] = await readFile(resolve(out,"site",name),"utf8");
+  const page = await browser.newPage();
+  const origin = "https://screen.invalid/";
+  page.on("pageerror",error=>checks.errors.push(error.message));
+  await page.route("**/*",route=>{
+    const url = route.request().url();
+    const file = url.slice(origin.length);
+    if(url===origin) return route.fulfill({contentType:"text/html",body:"<!doctype html><body style='margin:0'></body>"});
+    if(!url.startsWith(origin) || !Object.hasOwn(files,file)) return route.abort();
+    const type = {"js":"text/javascript","css":"text/css","html":"text/html"}[file.split(".").pop()];
+    return route.fulfill({contentType:type,body:files[file]});
+  });
+  await page.goto(origin);
+  await page.addScriptTag({path:fileURLToPath(new URL("./assets/observation.js",import.meta.url))});
+  const results = [];
+  for(const [width,height] of [[320,568],[375,700],[768,1024],[1280,800]]) {
+    await page.setViewportSize({width,height});
+    const result = await page.evaluate(async ({first,paths,observed})=>{
+      const frame = document.createElement("iframe");
+      frame.style.cssText = "border:0;width:100vw;height:100vh;display:block";
+      const views = new Map(), controls = new Map(observed.map(s=>[s.path.at(-1),s]));
+      let attempts = 0;
+      function check(doc,index) {
+        const values = {};
+        for(const [id,site] of controls) {
+          const el = doc.getElementById(id);
+          if(!el) throw Error("Missing "+id);
+          const expected = site.values[index];
+          const value = el.localName==="dialog" ? (el.open ? "open" : "closed") :
+            el.localName==="select" ? el.value : el.textContent;
+          if(expected!==null) values[id]=value;
+          if(expected!==null && value!==expected) throw Error("Readback "+id+" in "+index);
+          if(["ActionButton","Choice"].includes(site.control) && el.disabled===!!site.actions[index].length)
+            throw Error("Guard "+id+" in "+index);
+        }
+        if(!views.has(index)) views.set(index,{values,nodes:readObservation(doc).components});
+      }
+      // A fresh document for each shortest path prevents one path from seeding the next.
+      for(const path of paths) {
+        const ready = new Promise(resolve=>frame.onload=resolve);
+        frame.src = "index.html";
+        if(!frame.isConnected) document.body.append(frame);
+        await ready;
+        const doc = frame.contentDocument;
+        check(doc,first);
+        for(const {id,value,to} of path) {
+          const el = doc.getElementById(id);
+          switch(controls.get(id).control) {
+            case "Form": el.querySelector('button[type="submit"]').click(); break;
+            case "Choice":
+              el.value=value;
+              el.dispatchEvent(new frame.contentWindow.Event("change",{bubbles:true}));
+              break;
+            case "Dialog": el.requestClose(); break;
+            case "ActionButton": el.focus(); el.click(); break;
+            default: throw Error("Missing gesture "+id);
+          }
+          attempts++;
+          check(doc,to);
+        }
+      }
+      return {attempts,paths:paths.length,views:[...views].map(([state,view])=>({state,...view}))};
+    },plan);
+    assert.equal(result.views.length,plan.observed[0].values.length);
+    const child = page.frames()[1];
+    await child.goto(origin+"index.html");
+    await child.addScriptTag({content:axe});
+    const audit = async()=>assert.deepEqual(await child.evaluate(async()=>(await axe.run()).violations.map(v=>v.id)),[]);
+    await audit();
+    const trigger = child.getByRole("button").first();
+    await trigger.press("Enter");
+    await audit();
+    // An obstruction inside the active dialog must still fail the target invariant.
+    assert(await page.evaluate(()=>{
+      const doc=document.querySelector("iframe").contentDocument;
+      const dialog=doc.querySelector("dialog:modal");
+      const cover=doc.createElement("div");
+      cover.style.cssText="position:fixed;inset:0;z-index:99";
+      dialog.append(cover);
+      const blocked=readObservation(doc).components.some(n=>n.measures.controls && n.measures.occluded);
+      cover.remove();
+      return blocked;
+    }));
+    await child.locator("dialog[open]").press("Escape");
+    assert(await trigger.evaluate(el=>document.activeElement===el));
+    await page.evaluate(()=>document.querySelector("iframe").remove());
+    results.push({width,height,...result});
+  }
+  // Probe only tunable declarations with a matching rule in Studio's actual stylesheet.
+  for(const name of ["geometry","preview","evolve"])
+    await page.addScriptTag({path:fileURLToPath(new URL("./assets/"+name+".js",import.meta.url))});
+  const trials=await page.evaluate(async ({files,tuning})=>{
+    const app=await auditApp(files);
+    try {
+      return app.tunable.flatMap(key=>{
+        const {id}=app.components.get(key);
+        const choices=tuning[id] ?? [];
+        if(!choices.length) return [];
+        const samples=choices.map(choice=>{
+          const selected=new Map([[key,choice]]);
+          return app.assess(app.read(app.changes(selected)),selected).scores.get(key);
+        });
+        return [{id,samples}];
+      });
+    } finally {app.close();}
+  },{files,tuning:plan.tuning});
+  assert(trials.length);
+  assert.deepEqual(checks.errors,[]);
+  await page.close();
+  await writeFile(resolve(out,"trials.json"),JSON.stringify(trials)+"\n");
+  await writeFile(receipt,JSON.stringify(results)+"\n");
+  console.log(results.map(({width,attempts,paths,views})=>({width,attempts,paths,states:views.length})));
+}
+
 const browser = await chromium.launch({ignoreDefaultArgs:["--hide-scrollbars"]});
 try {
-  if (site === "--install") {
+  if (site === "--screen") {
+    await reviewScreen(browser);
+  } else if (site === "--install") {
     const home = await mkdtemp(resolve(out,"consumer-"));
     try { await reviewInstallation(browser,home,...inputs); }
     finally { await rm(home,{recursive:true}); }

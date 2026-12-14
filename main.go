@@ -101,6 +101,7 @@ type project struct {
 	PreviewScenario                         string `json:"preview_scenario"`
 	Open, Forward, Playground               bool
 	Args, SDK                               []string
+	Studio                                  struct{ SDK, Assets, Build, Serve []string }
 }
 
 func release() (string, error) {
@@ -284,10 +285,10 @@ func run(args []string) error {
 	}
 	if p.Effect == "studio" {
 		var live *liveProject
-		if action == "dev" {
-			live = &liveProject{System: p.PreviewSystem, Scenario: p.PreviewScenario, Preview: app.Preview, Port: *port}
+		if len(p.Studio.Serve) > 0 {
+			live = &liveProject{System: p.PreviewSystem, Scenario: p.PreviewScenario, Preview: app.Preview}
 		}
-		return runUI(root, work, dir, *out, world, p, *scenario != "", p.Open, live)
+		return runUI(root, work, dir, *out, world, p, *scenario != "", live)
 	}
 	if p.Forward {
 		p.Args = append(p.Args, params...)

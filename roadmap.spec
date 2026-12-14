@@ -503,10 +503,13 @@ system UiPlan {
                     incoming form title or first control. Let a status readout share a cell with \
                     its choice control while preserving both paths, reading order, sort and one \
                     dispatch. Map statuses to declared tones with a neutral fallback. Never put \
-                    raw values into style names.",
+                    raw values into style names. Keep keyboard focus in the same pager when the \
+                    triggering button becomes disabled at either boundary.",
                 scenarios: [
-                    "ui-proof/Screen#same-outcomes",
-                    "ui-proof/Screen#browser-evidence",
+                    "ui-screen/Screen#same-outcomes",
+                    "ui-screen/Screen#browser-evidence",
+                    "ui-screen/Screen#component-search",
+                    "ui-proof/Contract#pager-focus",
                     "ui-proof/Screen#live-after-server-sort",
                     "ui-proof/Screen#collection-width",
                     "ui-proof/Screen#cancel-focus",

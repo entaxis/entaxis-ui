@@ -36,6 +36,32 @@ directory, name the system and optionally a scenario (default `publish`). It mus
 paths to projected pages. `flow` and `journey` select the system and scenario for
 interactive analysis. Supply only trusted project code and public assets.
 
+## Bind the same JSX to a screen
+
+The [controls](../0-spec/entaxis-ui/controls.spec) declare semantics on the
+existing page node. A new style cannot make ordinary text submit a form.
+[Dialog, Choice and Option](../1-kit/entaxis-ui-kit/forms.spec) and
+[Collection](../1-kit/entaxis-ui-kit/layout.spec) compose like the other kit elements.
+The [Books source](../fixtures/books-app.spec) defines the JSX once.
+`library_view()` associates public reads and commands with the element IDs.
+For example, the form owns Save and the dialog owns Escape. A button can
+share that dismissal operation. The owner system guards the operations.
+
+[ui_screen](../0-spec/entaxis-ui-compose/screen.spec) checks the selected target's
+controls and operations and returns the original root, a bound program and an index.
+Every instance has an ID, ancestry, control kind, declaration and program location.
+Choices within literal field, column and row action records retain their owner's
+operand. Their paths include the property and stable item name. Names must be unique.
+The full [jsx_surface](../0-spec/entaxis-ui-compose.spec) profile remains available
+for hosts with computed operands and multiple views.
+
+[finite_screen](../0-spec/entaxis-ui-compose/playback.spec) accepts only direct
+`display` and `intent` bindings from the supported subset. Read a string field,
+optionally map it to a caption, or bind an operation with constant arguments and
+one declared selection. A dialog reads the presence of its selected item. Use
+only public synthetic data. See [the comparison](interactions.md#one-screen-on-web-and-headless)
+for the bounds and the evidence collected by each target.
+
 ## Authoring limits
 
 Use Column, Row, Grid, Text and local Link elements. IDs are stable and unique within

@@ -75,7 +75,11 @@ component SiteHost(n: entaxis-ui::PageNode) {
 component WebNode(n: entaxis-ui::PageNode, page: String) {
     let role = default(n.role, "group");
     let skin = default(n.style, null);
-    <If test={n.kind == "Text"}>
+    let control = has(n, "control");
+    <If test={let.control}>
+      <DocumentNode n={n} />
+    </If>
+    <If test={n.kind == "Text" && !let.control}>
       <Wording n={n} />
     </If>
     <If test={n.kind == "Link"}>
@@ -94,7 +98,7 @@ component WebNode(n: entaxis-ui::PageNode, page: String) {
     <If test={n.kind == "Slot"}>
       <SiteHost n={n} />
     </If>
-    <If test={n.kind == "Column" || n.kind == "Row" || n.kind == "Grid"}>
+    <If test={(n.kind == "Column" || n.kind == "Row" || n.kind == "Grid") && !let.control}>
       <If test={let.role == "document"}>
         <Descendants n={n} page={page} />
       </If>

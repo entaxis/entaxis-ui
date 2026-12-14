@@ -10,39 +10,46 @@ fn gallery_examples() -> List<String> {
     map(slice(chunks, 1, len(chunks)), |chunk| "<" + replace(chunk, "\n      ", "\n"))
 }
 
-/// Tab is shown inside its required parent. Each other component has one example.
+/// The outer tag names the example and its anchor.
 fn gallery_name(call: String) -> String {
     let tag = split(call, " ")[0];
     slice(tag, 1, len(tag))
 }
 
-/// Both members of the pair are discoverable from the index.
-fn gallery_title(call: String) -> String {
+/// A Tab or Option can only be used inside its required parent.
+fn gallery_members(call: String) -> List<String> {
     let name = gallery_name(call);
-    if name == "Tabs" { "Tabs / Tab" } else { name }
+    [name] + default({Tabs: ["Tab"], Choice: ["Option"]}[name], [])
+}
+
+/// Both members of each pair are discoverable from the index.
+fn gallery_title(call: String) -> String {
+    join_with(gallery_members(call), " / ")
 }
 
 /// Require coverage of every public declaration when publishing the gallery.
 fn gallery_complete() -> Bool {
     let examples = gallery_examples();
-    let names = map(examples, |call| gallery_name(call));
-    sorted(names + ["Tab"]) == sorted(pluck(kit_components(), "name"))
-        && any(examples, |call| startswith(call, "<Tabs ") && contains(call, "<Tab "))
+    let names = flatten(map(examples, |call| gallery_members(call)));
+    sorted(names) == sorted(pluck(kit_components(), "name"))
+        && all(
+            examples,
+            |call| all(gallery_members(call), |name| contains(call, "<" + name + " ")),
+        )
 }
 
-/// Scope the two real kit stylesheets to the preview so they cannot affect the guide.
+/// Scope the two real kit stylesheets to the preview. Switch ink and background together so
+/// intermediate colors never leave a theme label or a sample link unreadable.
 fn gallery_css() -> String {
     let light = kit_css(kit_theme());
     let dark = kit_css(kit_dark_theme());
     if light.code != "" || dark.code != "" {
         ""
     } else {
-        "@scope (.specimen) {\n" + replace(
-            replace(light.css, ":root", ":scope"),
-            "body {",
-            ":scope {",
-        )
+        ".kit-tools label,.specimen :is(a,label) { transition:none }\n@scope (.specimen) {\n"
+            + replace(replace(light.css, ":root", ":scope"), "body {", ":scope {")
             + document_groups()
+            + "\ndialog[open] { position:static; margin:0; inline-size:100% }"
             + "\n}\n"
             + "@scope (.showroom:has(#night:checked) .specimen) {\n"
             + replace(replace(dark.css, ":root", ":scope"), "body {", ":scope {")
@@ -56,7 +63,12 @@ component Specimen(n: entaxis-ui::PageNode) {
       <If test={default(n.role, "") == "heading"}>
         <h3 id={n.id} class={n.style}>{n.text}</h3>
         <Else>
-          <DocumentNode n={n} />
+          <If test={default(n.control, "") == "Dialog"}>
+            <DocumentDialog n={n} open={true} />
+            <Else>
+              <DocumentNode n={n} />
+            </Else>
+          </If>
         </Else>
       </If>
     </div>
@@ -93,6 +105,15 @@ component Specimens(n: entaxis-ui::PageNode) {
           </If>
           <If test={gallery_name(let.calls[i]) == "Form"}>
             <p>Fields and actions start disabled. The profile example connects them to a host that checks access.</p>
+          </If>
+          <If test={gallery_name(let.calls[i]) == "Choice"}>
+            <p>The selected value is the option ID. You can rename the label without changing that value. A host enables the selector.</p>
+          </If>
+          <If test={gallery_name(let.calls[i]) == "Collection"}>
+            <p>Each child becomes a list item. The cards share a row when space allows.</p>
+          </If>
+          <If test={gallery_name(let.calls[i]) == "Dialog"}>
+            <p>This preview shows the dialog open. In a static page it starts closed until a host opens it.</p>
           </If>
           <If test={gallery_name(let.calls[i]) == "Access"}>
             <p>The denied message replaces the entire region. Change allowed in the Playground to compare both outcomes. The service still checks every request.</p>

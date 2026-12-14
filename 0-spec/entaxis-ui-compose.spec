@@ -150,6 +150,11 @@ fn ui_attributes(node: entaxis-ui::PageNode) -> Map<String, Any> {
     )
 }
 
+/// Every target addresses the same control. An application may specialize a primitive or host.
+fn ui_capability(node: entaxis-ui::PageNode, binding: NodeBinding) -> String {
+    default(node.control, default(binding.control, default(node.slot, node.kind)))
+}
+
 /// The three namespaces of a control are attribute values, computed properties and named children.
 /// They cannot silently shadow each other.
 fn ui_node_problem(node: entaxis-ui::PageNode, bindings: Map<String, NodeBinding>) -> String {
@@ -159,7 +164,9 @@ fn ui_node_problem(node: entaxis-ui::PageNode, bindings: Map<String, NodeBinding
     let names = keys(ui_attributes(node)) + keys(default(b.props, {}))
         + keys(default(b.inputs, {}))
         + map(named, |n| bindings[n.id].into);
-    if !contains(["Column", "Row", "Grid", "Slot", "Text", "Link"], node.kind)
+    if has(node, "control") && has(b, "control") && b.control != node.control {
+        "conflicting-control"
+    } else if !contains(["Column", "Row", "Grid", "Slot", "Text", "Link"], node.kind)
         || node.kind == "Slot" && (default(node.slot, "") == "" || len(children) != 0)
         || contains(["Column", "Row", "Grid"], node.kind) && !has(node, "children") {
         "unsupported-node"
@@ -179,7 +186,7 @@ fn ui_node_problem(node: entaxis-ui::PageNode, bindings: Map<String, NodeBinding
 fn ui_emit_control(state: Controls, node: entaxis-ui::PageNode,
     bindings: Map<String, NodeBinding>) -> Controls {
     let b = default(bindings[node.id], {});
-    let name = default(b.control, default(node.slot, node.kind));
+    let name = ui_capability(node, b);
     let props = entries(merge(ui_attributes(node), default(b.props, {})));
     let computed = entries(default(b.inputs, {}));
     let args = ui_arguments(
@@ -230,28 +237,32 @@ fn ui_build_view(source: BoundView) -> Build {
         } else if any(locals, |b| len(b.names) == 0 || len(b.source.terms) == 0) {
             {code: "invalid-local", path: source.name, sites: {}}
         } else {
-            let args = ui_arguments(pluck(locals, "source"), 0);
-            let names = map(
-                range(len(locals)),
-                |i| {names: locals[i].names, source: args.roots[i]},
-            );
-            let result = fold(
-                reverse(walk.nodes),
-                {terms: args.terms, sites: {}},
-                |state, node| ui_emit_control(state, node, bindings),
-            );
-            {
-                code: "",
-                path: "",
-                sites: result.sites,
-                view: {
-                    name: source.name,
-                    bindings: names,
-                    terms: result.terms,
-                    root: result.sites[root.id],
-                },
-            }
+            ui_lower_view(source, walk.nodes)
         }
+    }
+}
+
+/// Compute offsets only after the root, binding IDs and lexical scope have been checked.
+fn ui_lower_view(source: BoundView, nodes: List<entaxis-ui::PageNode>) -> Build {
+    let locals = default(source.locals, []);
+    let bindings = default(source.nodes, {});
+    let args = ui_arguments(pluck(locals, "source"), 0);
+    let names = map(range(len(locals)), |i| {names: locals[i].names, source: args.roots[i]});
+    let result = fold(
+        reverse(nodes),
+        {terms: args.terms, sites: {}},
+        |state, node| ui_emit_control(state, node, bindings),
+    );
+    {
+        code: "",
+        path: "",
+        sites: result.sites,
+        view: {
+            name: source.name,
+            bindings: names,
+            terms: result.terms,
+            root: result.sites[source.page.root.id],
+        },
     }
 }
 

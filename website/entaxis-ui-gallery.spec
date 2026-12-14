@@ -22,6 +22,26 @@ component Gallery() {
         </Inline>
         <AccessNotice id="state">Preview only. Connect a host to edit.</AccessNotice>
       </Form>
+      <Choice id="genre" label="Genre">
+        <Option id="fiction">Fiction</Option>
+        <Option id="history">History</Option>
+      </Choice>
+      <Collection id="reading-list" label="Reading list">
+        <Card id="machine">
+          <Paragraph id="machine-title">The Time Machine</Paragraph>
+          <Badge id="machine-status">On loan</Badge>
+        </Card>
+        <Card id="garden">
+          <Paragraph id="garden-title">The Secret Garden</Paragraph>
+          <Badge id="garden-status">Available</Badge>
+        </Card>
+      </Collection>
+      <Dialog id="loan" label="Loan details">
+        <Card id="due">
+          <Badge id="due-date">Due Friday</Badge>
+          <Paragraph id="reminder">Return The Time Machine to the front desk.</Paragraph>
+        </Card>
+      </Dialog>
       <Access id="editor" allowed={false} denied="Sign in to edit.">
         <ActionButton id="edit">Edit profile</ActionButton>
       </Access>

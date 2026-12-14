@@ -5,6 +5,7 @@ part entaxis-ui;
 struct PageNode {
     id: String,
     kind: String,
+    control: UiControl?,
     role: String?,
     style: String?,
     layout: String?,
@@ -140,6 +141,7 @@ fn valid_page(root: PageNode, layouts: List<String>, slots: List<String>) -> Boo
     let walk = page_walk(root);
     len(walk.frontier) == 0 && len(set(pluck(walk.nodes, "id"))) == len(walk.nodes)
         && all(walk.nodes, |node| supported_node(node, layouts, slots))
+        && valid_controls(walk.nodes)
 }
 
 examples valid_page {

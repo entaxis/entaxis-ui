@@ -44,6 +44,18 @@ fn safe(s: Sample, count: Int) -> Bool {
         && s.farther == 0
 }
 
+/// Index zero is always the measured baseline. Studio and native reviews share these deltas.
+fn component_choices() -> List<Choice> {
+    [
+        {gap: 0, padding: 0},
+        {gap: 2, padding: 0},
+        {gap: 0, padding: 2},
+        {gap: 2, padding: 2},
+        {gap: 4, padding: 2},
+        {gap: 4, padding: 4},
+    ]
+}
+
 /// A candidate must preserve control sizes and never make an action harder to reach.
 fn preserves(a: Sample, b: Sample) -> Bool {
     safe(b, a.observations) && b.scroll <= a.scroll && b.offscreen <= a.offscreen
@@ -78,14 +90,7 @@ system Search {
     }
 
     state {
-        choices: List<Choice> = [
-            {gap: 0, padding: 0},
-            {gap: 2, padding: 0},
-            {gap: 0, padding: 2},
-            {gap: 2, padding: 2},
-            {gap: 4, padding: 2},
-            {gap: 4, padding: 4},
-        ];
+        choices: List<Choice> = component_choices();
         winners: List<Int> = [];
         passed: Bool = false;
     }
