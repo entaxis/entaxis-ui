@@ -222,7 +222,7 @@ system Boundary {
             measures.static_driver_files <= 3;
             measures.foreign_files <= 50 + measures.static_driver_files;
             measures.go_files <= 9;
-            measures.go_bytes <= 58259;
+            measures.go_bytes <= 58146;
             measures.foreign_strings <= 21;
             all(
                 let.packages,
@@ -620,6 +620,7 @@ file-set project {
         "Tutorial.yml",
         "roadmap.spec",
         "ui-proof.spec",
+        "ui-install.spec",
         "systems-ui.spec",
     ];
 }

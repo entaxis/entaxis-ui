@@ -48,6 +48,7 @@ tasks:
       - head -1 build/check.log
       - '{{.UI}} test --full'
       - '{{.PROOF}} test --system ui-proof/Boundary --full'
+      - '{{.ES}} fmt --check ui-proof.spec ui-install.spec 3-web/entaxis-ui-command.spec 3-web/entaxis-ui-command'
       - '{{.PROOF}} test --system ui-proof/Contract --full'
       - '{{.PROOF}} check-model ui-proof/Contract --no-reduce'
       - '{{.ES}} fmt --check 1-kit/entaxis-ui-appearance.spec 1-kit/entaxis-ui-appearance fixtures/books.spec'
@@ -225,6 +226,10 @@ tasks:
       - |
         ENTAXIS_HOME="{{.RELEASE}}" UI_CLI="$PWD/build/entaxis-ui" UI_BROWSER=1 UI_ARTIFACTS=build \
         NODE_PATH="{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}" go test -count=1 -v .
+      - |
+        NODE_PATH="{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}" \
+        node runner/review.mjs --install build/runner-proof "$PWD/build/entaxis-ui" "{{.RELEASE}}"
+      - '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-command.spec -w ui-install.spec --closure ui-install test --full'
       - task: library:check
       - task: pages:check
       - task: reviewed

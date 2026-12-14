@@ -30,6 +30,8 @@ struct Request {
 /// The launcher resolves symbolic source roots and performs the selected effect.
 struct Plan {
     source: String,
+    sdk: List<String>,
+    theme: String,
     starter: Bool,
     system: String,
     scenario: String,
@@ -110,6 +112,7 @@ fn project_plan(action: String, r: Request) -> Plan {
         publication
     };
     let standalone = owner == starter && system != starter;
+    let assemble = startswith(system, "entaxis-ui-starter/");
     let effect = if studio {
         "studio"
     } else if contains(["build", "render", "tree", "hill-climb"], action) {
@@ -119,7 +122,9 @@ fn project_plan(action: String, r: Request) -> Plan {
     };
     {
         source: source,
-        starter: startswith(system, "entaxis-ui-starter/"),
+        sdk: project_sources(assemble),
+        theme: if assemble { "3-web/defaults/theme.spec" } else { "" },
+        starter: assemble,
         system: system,
         scenario: scenario,
         preview_system: if standalone { system } else { owner },
@@ -245,6 +250,15 @@ system Commands {
     scenario commands {
         step plan(action: "build") expect {
             parse_document(result).source == "index";
+            parse_document(result).sdk == [
+                "0-spec",
+                "1-kit",
+                "2-web",
+                "targets/web",
+                "3-web/entaxis-ui-publication.spec",
+                "3-web/starter",
+            ];
+            parse_document(result).theme == "3-web/defaults/theme.spec";
             parse_document(result).starter;
             parse_document(result).system == "entaxis-ui-starter/Site";
             parse_document(result).args == [
@@ -340,6 +354,8 @@ system Commands {
         ) expect {
             parse_document(result).source == "project";
             parse_document(result).system == "grid/Grid";
+            !contains(parse_document(result).sdk, "3-web/starter");
+            parse_document(result).theme == "";
             parse_document(result).scenario == "search";
         };
     }

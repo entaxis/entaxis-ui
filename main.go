@@ -96,11 +96,11 @@ func (h commandHost) call(entry string, inputs ...any) ([]byte, error) {
 }
 
 type project struct {
-	System, Scenario, Source, Effect   string
-	PreviewSystem                      string `json:"preview_system"`
-	PreviewScenario                    string `json:"preview_scenario"`
-	Starter, Open, Forward, Playground bool
-	Args                               []string
+	System, Scenario, Source, Effect, Theme string
+	PreviewSystem                           string `json:"preview_system"`
+	PreviewScenario                         string `json:"preview_scenario"`
+	Open, Forward, Playground               bool
+	Args, SDK                               []string
 }
 
 func release() (string, error) {
@@ -258,15 +258,15 @@ func run(args []string) error {
 	if !ok || pkg == "" {
 		return fmt.Errorf("expected package/System, got %q", p.System)
 	}
-	world := worldPaths(sdk, "0-spec", "1-kit", "2-web", "targets/web", "3-web/entaxis-ui-publication.spec")
-	if p.Starter {
+	world := worldPaths(sdk, p.SDK...)
+	if p.Theme != "" {
 		theme := filepath.Join(dir, "theme.spec")
 		if _, err := os.Stat(theme); errors.Is(err, fs.ErrNotExist) {
-			theme = filepath.Join(sdk, "3-web", "defaults", "theme.spec")
+			theme = filepath.Join(sdk, p.Theme)
 		} else if err != nil {
 			return err
 		}
-		world = append(world, "-w", filepath.Join(sdk, "3-web", "starter"), "-w", theme)
+		world = append(world, "-w", theme)
 	}
 	if source != "" {
 		world = append(world, "-w", source)

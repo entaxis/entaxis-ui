@@ -45,8 +45,9 @@ the complete browser plan before adoption.
 The static publication review from `eb57c23` adds two browser adapters and
 one fixture to the 50 tracked host files. The [boundary check](../ui-proof.spec)
 counts all 53 and limits the three imports separately. The policy runs in
-[Studio analysis](../studio/analysis/entaxis-ui-static.spec). The integration
-keeps the existing nine Go files at 58,259 bytes.
+[Studio analysis](../studio/analysis/entaxis-ui-static.spec). The v0.1.0 release
+had nine Go files totaling 58,259 bytes. The SDK and starter path selection
+now lives in Entaxis. The new ceiling is 58,146 bytes across nine files.
 
 Use [KPI history](interactions.md#kpi-history) to establish a baseline and
 test a proposed change on matching samples. Report the affected scopes,
@@ -62,6 +63,13 @@ components, contracts and owner policies. Exercise a second consumer
 before requiring an application to supply a new adapter.
 
 ## Host migration
+
+The [one-package check](../ui-install.spec) requires a fresh Chromium observation
+for the [Linux installation](../DEVELOPMENT.md#check-a-standalone-installation).
+The starter uses the native pair, two engines, three catalog sources and two
+notices. The preview starts with one project file and no global Entaxis settings.
+The check covers startup, reload, a failed edit and recovery. The optional
+catalog client and signed applications have separate checks.
 
 [Studio discovery](../studio/analysis/entaxis-ui-discovery.spec) selects a suite and its
 package closure. The [offline packer](../studio/web/entaxis-ui-offline.spec) checks the

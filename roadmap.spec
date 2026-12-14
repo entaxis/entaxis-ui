@@ -94,14 +94,15 @@
 /// target implementation was retired by this move.
 ///
 /// The Commands system in 3-web selects the project, model, publication and invocation before
-/// loading any consumer declarations. The Linux package compiles plan and publish into one Entaxis
-/// executable. A source build can run those entries through the interpreter. Both receive typed
-/// arguments. The launcher checks its pinned companion and cannot silently switch implementations.
-/// Core 0.7.0 rejects a named flag in run and native lowering despite decision B898. Keep flag
-/// decoding in the launcher until the same command line executes through Entaxis. The embedded
-/// CLI.txt reference makes help available before the release or a writable working directory is
-/// available. The 2-web entaxis-ui-sheet package scopes pages and links an optional project
-/// stylesheet.
+/// loading any consumer declarations. The command package declares the SDK roots and the nine files
+/// in the standalone starter check. Install.one-package checks the live receipt in the integration
+/// suite. The Linux package compiles plan and publish into one Entaxis executable. A source build
+/// can run those entries through the interpreter. Both receive typed arguments. The launcher checks
+/// its pinned companion and cannot silently switch implementations. Core 0.7.0 rejects a named flag
+/// in run and native lowering despite decision B898. Keep flag decoding in the launcher until the
+/// same command line executes through Entaxis. The embedded CLI.txt reference makes help available
+/// before the release or a writable working directory is available. The 2-web entaxis-ui-sheet
+/// package scopes pages and links an optional project stylesheet.
 ///
 /// Commands.publish accepts only an unoccupied destination and receipt, or an unchanged managed
 /// directory with its regular receipt. Keep the public and Studio receipts separate. The host
@@ -165,12 +166,14 @@
 /// ui-proof.spec -w systems-ui.spec -w roadmap.spec. Select the closures ui-proof, systems-ui,
 /// ui-composition-checks, ui-action-checks and entaxis-ui-plan. Test ui-proof/Boundary,
 /// ui-proof/Contract, entaxis-ui-offline/Runtime, ui-composition-checks/Library,
-/// ui-action-checks/Inventory and entaxis-ui-plan/UiPlan. Inspect query @ui-proof/inventory. For
-/// systems-ui/Inventory and query @systems-ui/map-ui use the complete systems checkout with -w
-/// <checkout>/specs -w systems-ui.spec and no closure. Read frontier --plan entaxis-ui-plan/UiPlan
-/// --gaps <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same five
-/// closures. Keep current catalog evidence separate from the release pin. These plans and checks
-/// are independent of application publications.
+/// ui-action-checks/Inventory and entaxis-ui-plan/UiPlan. After the isolated browser run, add -w
+/// ui-install.spec and --closure ui-install to include the checked receipt in the plan. Run test
+/// --system ui-install/Install --full. Inspect query @ui-proof/inventory. For systems-ui/Inventory
+/// and query @systems-ui/map-ui use the complete systems checkout with -w <checkout>/specs -w
+/// systems-ui.spec and no closure. Read frontier --plan entaxis-ui-plan/UiPlan --gaps
+/// <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same closures. Keep
+/// current catalog evidence separate from the release pin. These plans and checks are independent
+/// of application publications.
 package entaxis-ui-plan;
 layer world;
 use planning;
@@ -378,7 +381,7 @@ system UiPlan {
                     "entaxis-ui-offline/Runtime#public-sources",
                     "entaxis-ui-offline/Runtime#private-sources",
                     "entaxis-ui-offline/Runtime#invalid-runtime",
-                    "ui-proof/Install#one-package",
+                    "ui-install/Install#one-package",
                 ],
             },
             {

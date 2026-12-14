@@ -3,15 +3,17 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
-import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+const [site, out, ...inputs] = process.argv.slice(2);
+const [failing, starter, cli, release, app, inline] = inputs;
+await mkdir(out, { recursive:true });
+if (site === "--install") await rm(resolve(out,"install.json"),{force:true});
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const axe = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
-const [site, out, failing, starter, cli, release, app, inline] = process.argv.slice(2);
-await mkdir(out, { recursive:true });
 const url = pathToFileURL(resolve(site,"index.html")).href;
 const checks = { screens:[], runs:[], audits:[], errors:[] };
 const controls = "#run, #run-all, #cases button, #steps button, #previous, #next, #ui-tuning button";
@@ -180,10 +182,41 @@ async function checkFailure(browser) {
   } finally { await page.close(); }
 }
 
-async function reviewDevelopment(browser, cwd, review) {
+// Stage only the distribution selected by Entaxis. The parent runs the browser and the
+// checker. The installed command has its own home, temporary files and empty search path.
+async function reviewInstallation(browser,home,binary,tools) {
+  const [bundle] = JSON.parse(execFileSync(resolve(tools,"bin/entaxis-systems"), [
+    "--no-stdlib","-w","3-web/entaxis-ui-command.spec","query","@entaxis-ui-command/installation","--json"
+  ], {encoding:"utf8"}));
+  const companion = resolve(dirname(await realpath(binary)),basename(bundle.companion));
+  const root = resolve(home,"installation"), cwd = resolve(home,"hello");
+  const command = resolve(root,bundle.launcher);
+  await cp(binary,command,{dereference:true});
+  await cp(companion,resolve(root,bundle.companion),{dereference:true});
+  for (const name of bundle.release)
+    await cp(resolve(tools,name),resolve(root,name),{dereference:true});
+  const files = (await readdir(root,{recursive:true,withFileTypes:true}))
+    .filter(file=>file.isFile()).map(file=>relative(root,resolve(file.parentPath,file.name))).sort();
+  const env = {HOME:home,PATH:"",TMPDIR:home};
+  const run = action=>execFileSync(command,[action,"hello"],{cwd:home,env,encoding:"utf8"});
+  run("init");
+  run("build");
+  run("test");
+  const page = await readdir(resolve(home,"build/site"));
+  const matching = run("render") === await readFile(resolve(home,"build/site/index.html"),"utf8");
+
+  const project = await readdir(cwd);
+  const preview = await reviewDevelopment(browser,cwd,reviewStarter,{command,env});
+  const receipt = {files,environment:Object.keys(env).sort(),empty_path:env.PATH==="",
+    project,page,matching,...preview};
+  await writeFile(resolve(out,"install.json"),JSON.stringify(receipt)+"\n",{mode:0o600});
+}
+
+async function reviewDevelopment(browser, cwd, review,
+    {command=resolve(cli),env={...process.env,ENTAXIS_HOME:release}}={}) {
   const page = await browser.newPage({viewport:{width:1280,height:850}});
-  const dev = spawn(resolve(cli), ["dev","--ui","--no-open"], {
-    cwd, env:{...process.env,ENTAXIS_HOME:release}, stdio:["ignore","pipe","pipe"]
+  const dev = spawn(command, ["dev","--ui","--no-open"], {
+    cwd, env, stdio:["ignore","pipe","pipe"]
   });
   const closed = once(dev,"exit");
   let diagnostic = "";
@@ -194,7 +227,7 @@ async function reviewDevelopment(browser, cwd, review) {
     const url = chunk.toString().trim();
     assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/site\/index\.html$/);
     await page.goto(url);
-    await review(page, cwd);
+    return await review(page, cwd);
   } finally {
     dev.kill("SIGTERM");
     await closed;
@@ -266,6 +299,18 @@ async function reviewInline(page) {
   await page.selectOption("#review-kind","Inline journeys");
   assert.match(await page.locator("#review-list").innerText(),/list\/add/);
 }
+async function reviewStarter(page,cwd) {
+  const file = resolve(cwd,"index.spec"), source = await readFile(file,"utf8");
+  const heading = page.frameLocator("#application iframe").locator("h1");
+  await heading.filter({hasText:"Hello, world."}).waitFor();
+  const initial = await heading.textContent();
+  await writeFile(file, source.replace("world","Rae"));
+  await heading.filter({hasText:"Hello, Rae."}).waitFor();
+  const edited = await heading.textContent();
+  const {during,after,diagnostic} = await reviewRepair(page,file,source,heading);
+  return {headings:[initial,edited,during,after],diagnostic};
+}
+
 async function reviewReload(page, cwd) {
   const file = resolve(cwd,"index.spec"), source = await readFile(file,"utf8");
   const heading=page.frameLocator("#application iframe").locator("h1");
@@ -319,12 +364,7 @@ async function reviewReload(page, cwd) {
   await page.locator("#run").click();
   await page.locator("#runner[data-state=done]").waitFor();
   assert.match(await page.locator("#state code").textContent(),/Hello, Rae/);
-  await writeFile(file,"package app; broken declaration");
-  await page.locator("#build-error").waitFor();
-  assert.equal(await heading.textContent(),"Hello, Rae.");
-  await writeFile(file, source);
-  await heading.filter({hasText:"Hello, world."}).waitFor();
-  assert.equal(await page.locator("#build-error").isVisible(),false);
+  await reviewRepair(page,file,source,heading);
   assert.equal(await page.locator("#steps button").count(),0);
   // The publisher reuses a single greeting as both the document title and
   // the heading. Each of the three viewports must independently report both.
@@ -362,6 +402,18 @@ async function reviewReload(page, cwd) {
   checks.objectText={samples:3,walk:24,counts:[0,6,0],trend:"improved"};
   checks.hotReload = true;
   console.log("Live edit, refreshed scenario, diagnostic, last working page and recovery passed");
+}
+
+async function reviewRepair(page,file,source,heading) {
+  await writeFile(file,"package app; broken declaration");
+  await page.locator("#build-error").waitFor();
+  const diagnostic = await page.locator("#build-error").isVisible();
+  const during = await heading.textContent();
+  assert.equal(during,"Hello, Rae.");
+  await writeFile(file, source);
+  await heading.filter({hasText:"Hello, world."}).waitFor();
+  assert.equal(await page.locator("#build-error").isVisible(),false);
+  return {during,after:await heading.textContent(),diagnostic};
 }
 
 async function screenshots(page) {
@@ -561,8 +613,7 @@ async function reviewEvolution(page, cwd) {
   console.log("Website search, page screenshots, stylesheet publication and undo passed");
 }
 
-const browser = await chromium.launch({ignoreDefaultArgs:["--hide-scrollbars"]});
-try {
+async function reviewStudio(browser) {
   await review(browser, false);
   await review(browser, true);
   if (failing && starter) await checkFailure(browser);
@@ -601,6 +652,17 @@ try {
   assert.deepEqual(checks.errors, []);
   console.log("Runner passed save, refuse, retry, Run all, exploration, cold reload, step navigation, " +
     checks.screens.length + " layout checks and " + checks.audits.length + " accessibility scans");
+}
+
+const browser = await chromium.launch({ignoreDefaultArgs:["--hide-scrollbars"]});
+try {
+  if (site === "--install") {
+    const home = await mkdtemp(resolve(out,"consumer-"));
+    try { await reviewInstallation(browser,home,...inputs); }
+    finally { await rm(home,{recursive:true}); }
+  } else {
+    await reviewStudio(browser);
+  }
 } finally {
   await browser.close();
 }

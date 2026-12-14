@@ -51,8 +51,9 @@ the packer's public source boundary and interpreter refusal cases.
 ## Check the command planner
 
 [Commands.plan](3-web/entaxis-ui-command.spec) selects the project, publication, test suite
-and engine arguments for a decoded command. The same package
-decides when a staged publication may replace a directory. Only five facts cross that
+and engine arguments for a decoded command. It names the embedded SDK roots and
+selects the fallback theme for a starter. The same package decides when a staged
+publication may replace a directory. Only five facts cross that
 boundary. They describe the destination, the receipt and whether its digest matches.
 The file host retains paths, receipt bytes, parameter values and the preview address.
 
@@ -85,6 +86,38 @@ verifies the compiled program against the linked SHA-256 digest. If either file 
 rebuild the pair. Keep the Entaxis 0.7.0 engines and catalog in the bundle for application
 builds and Studio. A consumer only invokes `entaxis-ui`.
 
+## Check a standalone installation
+
+The [distribution declaration](3-web/entaxis-ui-command/distribution.spec) lists the
+files the Linux starter needs, including notices. Query it with
+
+```sh
+entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec \
+  query @entaxis-ui-command/installation --json
+```
+
+The [browser check](runner/review.mjs) copies just those files into a temporary
+installation. The installed command runs with a fresh home and empty search path.
+It creates a starter, builds it, runs its scenario and renders the page. Studio
+starts with only `index.spec` in the project. Chromium records the heading on
+startup, after an edit, during a syntax error and after repair. Scenario replay
+uses a separate fixture with synthetic review data.
+
+With the native pair built and the [browser tools](#build-the-existing-launcher)
+available, run the browser check and its [Entaxis assertions](ui-install.spec).
+
+```sh
+node runner/review.mjs --install build/runner-proof "$PWD/build/entaxis-ui" "$ENTAXIS_HOME" &&
+  entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec \
+    -w ui-install.spec --closure ui-install test --full
+```
+
+The first command clears the previous `build/runner-proof/install.json` and writes
+a new one after recovery. The second requires that file.
+It checks the installed files and environment, compares rendered and published HTML
+and verifies the last good page survives a failed edit. The proof covers the Linux
+starter. The release archive and the optional full catalog have separate checks.
+
 ## Build the existing launcher
 
 For a development build, omit the digest. The launcher runs the same operations through
@@ -103,6 +136,7 @@ To verify a built executable instead of re-entering the test binary, set `UI_CLI
 The child processes that exercise it run with an empty PATH. To run the optional browser checks,
 set `UI_BROWSER=1` and provide Node, Playwright with its matching Chromium and axe-core. Set
 `NODE_PATH` to their node_modules directory. `UI_ARTIFACTS=build` keeps the resulting reports.
+The native installation check above takes the path to the command as a separate argument.
 
 ## Reproduce the tutorial comparison
 
