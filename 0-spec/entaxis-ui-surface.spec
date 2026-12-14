@@ -202,6 +202,35 @@ struct RecordPrecondition {
     input: Map<String, Any>,
 }
 
+/// A filter group occupies one position even if several of its fields are bound. Search, pinned
+/// fields and reset stay outside the disclosure.
+struct FilterLayout {
+    limit: Int,
+    keep: Int,
+}
+
+/// A row editor, a toggle or an upload keeps its native interaction. Only secondary commands belong
+/// in a menu.
+enum RowPart { primary, secondary, field }
+
+/// Movement among enabled commands, with wrapping at either end.
+enum MenuKey { up, down, home, end }
+
+/// The target resolves the destination against the current list of enabled items.
+enum MenuMove { first, last, previous, next }
+
+/// Project all finite control decisions once. The host supplies the available space, the rendered
+/// controls and the state of their bindings.
+struct DisclosurePolicy {
+    compact_max_width: Int,
+    compact: FilterLayout,
+    wide: FilterLayout,
+    menu: Map<String, Bool>,
+    edge: Map<String, MenuMove>,
+    inside: Map<String, MenuMove>,
+    changes: Map<String, Map<String, Map<String, PanelChange>>>,
+}
+
 /// A duplicate refusal names a control only when exactly one submitted value can explain it. An
 /// empty field asks the application for form-level feedback. No eligible value returns null.
 fn duplicate_feedback(policy: InputPolicy, input: Map<String, Any>) -> Any {
@@ -690,6 +719,81 @@ fn panel_transitions() -> Map<String, Map<String, PanelChange>> {
     let modes: List<PanelMode> = decl("type:entaxis-ui-surface/PanelMode").enum;
     let events: List<PanelEvent> = decl("type:entaxis-ui-surface/PanelEvent").enum;
     from_entries(map(modes, |m| [m, from_entries(map(events, |e| [e, panel_change(m, e)]))]))
+}
+
+/// Wide bars retain their first three unpinned fields when a fifth needs more space.
+fn filter_layout(compact: Bool) -> FilterLayout {
+    if compact { {limit: 0, keep: 0} } else { {limit: 4, keep: 3} }
+}
+
+/// Where a command lives is independent of its enabled state and its confirmation.
+fn row_in_menu(part: RowPart) -> Bool {
+    part == "secondary"
+}
+
+/// Use the edge in the direction of travel.
+fn menu_move(key: MenuKey, at_edge: Bool) -> MenuMove {
+    if key == "home" || key == "down" && at_edge {
+        "first"
+    } else if key == "end" || key == "up" && at_edge {
+        "last"
+    } else if key == "down" {
+        "next"
+    } else {
+        "previous"
+    }
+}
+
+/// Resizing must transfer focus before hiding its current owner. Leaving a menu after Tab or a
+/// pointer dismissal must respect the new destination.
+fn disclosure_change(mode: PanelMode, event: PanelEvent, current: PanelFocus) -> PanelChange {
+    let next = panel_change(mode, event);
+    if event == "compact" && next.mode == "closed" && current == "panel" {
+        {mode: next.mode, focus: "trigger"}
+    } else if next.mode == "docked" && current == "trigger" {
+        {mode: next.mode, focus: "panel"}
+    } else {
+        next
+    }
+}
+
+examples disclosure_change {
+    case("docked", "compact", "panel") => {mode: "closed", focus: "trigger"};
+    case("closed", "dock", "trigger") => {mode: "docked", focus: "panel"};
+    case("opened", "compact", "panel") => {mode: "opened", focus: "keep"};
+    case("opened", "escape", "panel") => {mode: "closed", focus: "trigger"};
+    case("opened", "leave", "panel") => {mode: "closed", focus: "keep"};
+}
+
+/// Derive each table from the same enum used for model exploration.
+fn disclosure_policy() -> DisclosurePolicy {
+    let modes: List<PanelMode> = decl("type:entaxis-ui-surface/PanelMode").enum;
+    let events: List<PanelEvent> = decl("type:entaxis-ui-surface/PanelEvent").enum;
+    let focus: List<PanelFocus> = decl("type:entaxis-ui-surface/PanelFocus").enum;
+    let keys: List<MenuKey> = decl("type:entaxis-ui-surface/MenuKey").enum;
+    let parts: List<RowPart> = decl("type:entaxis-ui-surface/RowPart").enum;
+    {
+        compact_max_width: 600,
+        compact: filter_layout(true),
+        wide: filter_layout(false),
+        menu: from_entries(map(parts, |p| [p, row_in_menu(p)])),
+        edge: from_entries(map(keys, |k| [k, menu_move(k, true)])),
+        inside: from_entries(map(keys, |k| [k, menu_move(k, false)])),
+        changes: from_entries(
+            map(
+                modes,
+                |m| [
+                    m,
+                    from_entries(
+                        map(
+                            events,
+                            |e| [e, from_entries(map(focus, |f| [f, disclosure_change(m, e, f)]))],
+                        ),
+                    ),
+                ],
+            ),
+        ),
+    }
 }
 
 /// Restrict names that can be resolved by a target.

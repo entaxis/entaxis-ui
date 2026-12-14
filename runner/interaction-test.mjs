@@ -13,6 +13,18 @@ const write = (name,data)=>{
   writeFileSync(path,JSON.stringify(data))
   return path
 }
+// Exercise the same derived routes through a real secondary menu. No
+// additional operation or journey is declared for that presentation.
+const [controls]=JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
+  "--no-stdlib","-w","0-spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
+  "query","package entaxis-ui-surface-web | select controls_module()","--json"
+]))
+const rowMenus=`<script type="module">${controls}
+  for (const group of document.querySelectorAll("[data-example-actions]")) {
+    bindRowActions(group)
+  }
+</script>`
+
 const profile = JSON.parse(readFileSync(new URL("./edits/profile.json",import.meta.url)))
 const {trials,evidence} = checkEditor({home,profile,output:join(base,"editor")})
 assert.equal(trials.length,27)
@@ -420,8 +432,8 @@ fn input_policies() -> Any { {} }
       unexpected++
       return route.abort()
     }
-    const row=(key,onClick,disabled=false)=>`<span data-ui-path="${list}/rows/${key}/row_actions/manage">
-      <button ${disabled?"disabled":""} onclick="${onClick}">private-label</button></span>`
+    const row=(key,onClick,disabled=false)=>`<div data-example-actions><button>Primary</button><span data-ui-path="${list}/rows/${key}/row_actions/manage">
+      <button ${disabled?"disabled":""} onclick="${onClick}">private-label</button></span></div>`
     const candidate=row("private-key","editBox.open||editBox.showModal()",fault==="disabled")
     const other=row("other","fetch('/unexpected',{method:'POST'}).catch(()=>{})")
     const second=++visits>1
@@ -434,7 +446,9 @@ fn input_policies() -> Any { {} }
       submit:"document.getElementById('post').submit();"
     }
     return route.fulfill({contentType:"text/html",body:`
-      ${rows}<form id="post" target="_blank" method="post" action="/other"></form>
+      ${rows}${["reordered","replaced","unbound"].includes(fault)?rowMenus:""}
+      ${fault==="unbound"?'<script type="module">document.querySelector("[data-ui-trigger]").removeAttribute("aria-controls")</script>':""}
+      <form id="post" target="_blank" method="post" action="/other"></form>
       <dialog id="editBox" data-ui-path="${edit}" ${fault==="stale"?"open":""}>
         <button role="tab" aria-controls="panel" onclick="panel.hidden=false;this.setAttribute('aria-selected','true')">Labels</button>
         <section id="panel" hidden data-ui-path="${tab}">${fault==="tab"?"</section>":""}
@@ -484,7 +498,7 @@ fn input_policies() -> Any { {} }
   }
   fault="stale"
   await assert.rejects(run,/already open/)
-  for (fault of ["tab","duplicate"]) {
+  for (fault of ["tab","duplicate","unbound"]) {
     await assert.rejects(run,e=>/opening control/.test(e.message) && !/private-(key|label)/.test(e.message))
   }
   const repeat=()=>verifyRequiredForms({page,origin,owner:requiredOwner,
@@ -602,9 +616,10 @@ fn input_policies() -> Any { {} }
         </form></dialog>
       <table data-ui-path="${list}"><tr><td>Original</td></tr>
         ${fresh?`<tr data-ui-path="${list}/rows/fresh"><td>${fresh.title}</td>
-          <td><button data-ui-path="${list}/rows/fresh/row_actions/discard"
+          <td data-example-actions><button>Edit</button><button data-ui-path="${list}/rows/fresh/row_actions/discard"
             onclick="confirmation.showModal()">Discard</button></td></tr>`:""}
       </table>
+      ${multiple?rowMenus:""}
       <dialog id="confirmation" data-ui-path="${confirm}">
         <button onclick="keep()">Keep</button><button onclick="removeRow()">Discard</button></dialog>
       <script>
@@ -807,8 +822,9 @@ fn input_policies() -> Any { ${JSON.stringify(policies)} }
     if (find(path)) return route.fulfill({json:find(path)})
     return route.fulfill({contentType:"text/html",body:`
       <table data-ui-path="${list}">${items.map(row=>`<tr data-ui-path="${list}/rows/${row.code}">
-        <td>${row.title}</td><td><button data-ui-path="${list}/rows/${row.code}/row_actions/edit"
+        <td>${row.title}</td><td data-example-actions><button>Read</button><button data-ui-path="${list}/rows/${row.code}/row_actions/edit"
           onclick="openRow('${row.code}')"><span aria-hidden="true">+</span></button></td></tr>`).join("")}</table>
+      ${fault?"":rowMenus}
       <dialog id="editor" data-ui-path="${edit}"><form style="display:grid;row-gap:16px" onsubmit="event.preventDefault();save()">
         <label data-ui-path="${edit}/fields/title">Title<input id="heading"></label>
         ${fault==="private"?'<label>Title<input value="private-marker"></label>':""}

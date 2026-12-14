@@ -521,142 +521,6 @@ fn requirement_module() -> String {
         + "\n"
 }
 
-/// Translate layout, keyboard and focus events for the portable panel.
-fn drawer_events() -> String {
-    join_with(
-        [
-            "// A stable view instance retains the open groups and the focused item on redraw.",
-            "// Changing views starts fresh. The host chooses the breakpoint by showing the \
-                trigger.",
-            "let navId = 0",
-            "const captures = new WeakMap()",
-            "export function bindDrawer(root, button, panel, view = root) {",
-            "  const doc = root.ownerDocument",
-            "  const stop = new doc.defaultView.AbortController()",
-            "  const options = {signal:stop.signal}",
-            "  let prior = captures.get(view)?.()",
-            "  if (!panel.id) {",
-            "    if (prior) panel.id = prior.id",
-            "    else do { panel.id = 'ui-panel-' + ++navId } while \
-                (doc.getElementById(panel.id))",
-            "  }",
-            "  panel.dataset.uiDrawer = ''",
-            "  button.setAttribute('aria-controls', panel.id)",
-            "  button.setAttribute('aria-expanded','false')",
-            "  const search = panel.querySelector('input[type=search]')",
-            "  const first = search ?? panel.querySelector('summary,a[href],button')",
-            "  const groups = [...panel.querySelectorAll('details[data-section]')]",
-            "  let mode = 'closed', focus",
-            "  function apply(event) {",
-            "    const next = policy[mode][event]",
-            "    const hidePanel = next.mode === 'closed' && focus === 'panel'",
-            "    const hideButton = next.mode === 'docked' && focus === 'trigger'",
-            "    mode = next.mode",
-            "    panel.toggleAttribute('data-ui-open', mode === 'opened')",
-            "    button.setAttribute('aria-expanded', String(mode !== 'closed'))",
-            "    if (next.focus === 'trigger' || hidePanel) button.focus({preventScroll:true})",
-            "    if (next.focus === 'panel' || hideButton) first?.focus()",
-            "  }",
-            "  const compact = () => button.getClientRects().length > 0",
-            "  function layout() {",
-            "    if (compact() === (mode === 'docked')) apply(mode === 'docked' ? 'compact' : \
-                'dock')",
-            "  }",
-        ],
-        "\n",
-    )
-}
-
-/// Observe the mounted view and release document listeners when it goes away.
-fn drawer_listeners() -> String {
-    join_with(
-        [
-            "  button.addEventListener('click', () => {",
-            "    if (!connected) connect()",
-            "    layout()",
-            "    apply('activate')",
-            "  },options)",
-            "  const escape = e => {",
-            "    if (root.isConnected && e.key === 'Escape' && !e.defaultPrevented && mode === \
-                'opened') {",
-            "      e.preventDefault()",
-            "      apply('escape')",
-            "    }",
-            "  }",
-            "  function track(e) {",
-            "    focus = button.contains(e.target) ? 'trigger' : panel.contains(e.target) ? \
-                'panel' : null",
-            "    if (!focus && mode === 'opened') apply('leave')",
-            "  }",
-            "  let connected = false",
-            "  function connect() {",
-            "    connected = true",
-            "    doc.addEventListener('keydown',escape,options)",
-            "    doc.addEventListener('focusin',track,options)",
-            "    doc.addEventListener('pointerdown',track,options)",
-            "  }",
-            "  const dispose = () => { monitor.disconnect(); stop.abort(); captures.delete(view) \
-                }",
-        ],
-        "\n",
-    )
-}
-
-/// Preserve selection on a refresh of the same view. A new view carries no prior data.
-fn drawer_refresh() -> String {
-    join_with(
-        [
-            "  captures.set(view, () => {",
-            "    if (!connected && prior) { dispose(); return prior }",
-            "    const current = doc.activeElement",
-            "    const saved = \
-                {id:panel.id,mode,focus,scroll:panel.scrollTop,query:search?.value,",
-            "      start:search?.selectionStart,end:search?.selectionEnd,",
-            "      open:new Map(groups.filter(g=>!g.hidden).map(g=>[g.dataset.section,",
-            "        {open:g.open,current:g.classList.contains('current')}])),",
-            "      section:current?.closest('details')?.dataset.section, \
-                href:current?.getAttribute('href')}",
-            "    dispose()",
-            "    return saved",
-            "  })",
-            "  const monitor = new doc.defaultView.ResizeObserver(() => {",
-            "    if (!root.isConnected) return dispose()",
-            "    if (!connected) connect()",
-            "    layout()",
-            "    if (prior) { restore(); prior = null }",
-            "  })",
-            "  function restore() {",
-            "    if (prior.mode === 'opened' && mode === 'closed') apply('activate')",
-            "    if (search && prior.query) {",
-            "      search.value = prior.query",
-            "      search.dispatchEvent(new doc.defaultView.Event('input'))",
-            "      search.setSelectionRange(prior.start,prior.end)",
-            "    }",
-            "    for (const group of groups) {",
-            "      const was = prior.open.get(group.dataset.section)",
-            "      if (was && was.current === group.classList.contains('current')) group.open = \
-                was.open",
-            "    }",
-            "    const group = groups.find(g=>g.dataset.section === prior.section)",
-            "    const item = prior.href ? [...(group?.querySelectorAll('a') ?? [])]",
-            "      .find(a=>a.getAttribute('href') === prior.href) : \
-                group?.querySelector('summary')",
-            "    if (prior.focus === 'panel' || prior.focus === 'trigger') {",
-            "      const trigger = mode === 'closed' || (mode === 'opened' && prior.focus === \
-                'trigger')",
-            "      const target = trigger ? button : item?.getClientRects().length ? item : first",
-            "      target?.focus({preventScroll:true})",
-            "    }",
-            "    panel.scrollTop = prior.scroll",
-            "  }",
-            "  monitor.observe(root)",
-            "  monitor.observe(button)",
-            "}",
-        ],
-        "\n",
-    )
-}
-
 /// Native disclosure groups and filtering retain link order and accessible names.
 fn navigation_controls() -> String {
     join_with(
@@ -714,9 +578,7 @@ fn navigation_module() -> String {
     join_with(
         [
             "const policy = " + to_json(panel_transitions()),
-            drawer_events(),
-            drawer_listeners(),
-            drawer_refresh(),
+            trim(decl("embedded-code:entaxis-ui-surface-web/drawer").text),
             navigation_controls(),
         ],
         "\n",
@@ -740,4 +602,343 @@ fn navigation_css() -> String {
         ],
         "\n",
     )
+}
+
+/// Include once in a surface host. Targets receive a finite table and the native bindings.
+fn controls_module() -> String {
+    join_with(
+        [
+            "const controlRules = " + to_json(disclosure_policy()),
+            decl("embedded-code:entaxis-ui-surface-web/filters").text,
+            decl("embedded-code:entaxis-ui-surface-web/rowActions").text,
+        ],
+        "\n",
+    )
+}
+
+/// Keep the drawer, its refresh and the lifetime of its listeners in one binding.
+code js drawer {
+    // A stable view instance retains the open groups and the focused item on redraw.
+    // Changing views starts fresh. The host chooses the breakpoint by showing the trigger.
+    let navId = 0
+    const captures = new WeakMap()
+    export function bindDrawer(root, button, panel, view = root) {
+      const doc = root.ownerDocument
+      const stop = new doc.defaultView.AbortController()
+      const options = {signal:stop.signal}
+      let prior = captures.get(view)?.()
+      if (!panel.id) {
+        if (prior) panel.id = prior.id
+        else do { panel.id = 'ui-panel-' + ++navId } while (doc.getElementById(panel.id))
+      }
+      panel.dataset.uiDrawer = ''
+      button.setAttribute('aria-controls', panel.id)
+      button.setAttribute('aria-expanded','false')
+      const search = panel.querySelector('input[type=search]')
+      const first = search ?? panel.querySelector('summary,a[href],button')
+      const groups = [...panel.querySelectorAll('details[data-section]')]
+      let mode = 'closed', focus
+      function apply(event) {
+        const next = policy[mode][event]
+        const hidePanel = next.mode === 'closed' && focus === 'panel'
+        const hideButton = next.mode === 'docked' && focus === 'trigger'
+        mode = next.mode
+        panel.toggleAttribute('data-ui-open', mode === 'opened')
+        button.setAttribute('aria-expanded', String(mode !== 'closed'))
+        if (next.focus === 'trigger' || hidePanel) button.focus({preventScroll:true})
+        if (next.focus === 'panel' || hideButton) first?.focus()
+      }
+      const compact = () => button.getClientRects().length > 0
+      function layout() {
+        if (compact() === (mode === 'docked')) apply(mode === 'docked' ? 'compact' : 'dock')
+      }
+      button.addEventListener('click', () => {
+        if (!connected) connect()
+        layout()
+        apply('activate')
+      },options)
+      const escape = e => {
+        if (root.isConnected && e.key === 'Escape' && !e.defaultPrevented && mode === 'opened') {
+          e.preventDefault()
+          apply('escape')
+        }
+      }
+      function track(e) {
+        focus = button.contains(e.target) ? 'trigger' : panel.contains(e.target) ? 'panel' : null
+        if (!focus && mode === 'opened') apply('leave')
+      }
+      let connected = false
+      function connect() {
+        connected = true
+        doc.addEventListener('keydown',escape,options)
+        doc.addEventListener('focusin',track,options)
+        doc.addEventListener('pointerdown',track,options)
+      }
+      const dispose = () => { monitor.disconnect(); stop.abort(); captures.delete(view) }
+      captures.set(view, () => {
+        if (!connected && prior) { dispose(); return prior }
+        const current = doc.activeElement
+        const saved = {id:panel.id,mode,focus,scroll:panel.scrollTop,query:search?.value,
+          start:search?.selectionStart,end:search?.selectionEnd,
+          open:new Map(groups.filter(g=>!g.hidden).map(g=>[g.dataset.section,
+            {open:g.open,current:g.classList.contains('current')}])),
+          section:current?.closest('details')?.dataset.section, href:current?.getAttribute('href')}
+        dispose()
+        return saved
+      })
+      const monitor = new doc.defaultView.ResizeObserver(() => {
+        if (!root.isConnected) return dispose()
+        if (!connected) connect()
+        layout()
+        if (prior) { restore(); prior = null }
+      })
+      function restore() {
+        if (prior.mode === 'opened' && mode === 'closed') apply('activate')
+        if (search && prior.query) {
+          search.value = prior.query
+          search.dispatchEvent(new doc.defaultView.Event('input'))
+          search.setSelectionRange(prior.start,prior.end)
+        }
+        for (const group of groups) {
+          const was = prior.open.get(group.dataset.section)
+          if (was && was.current === group.classList.contains('current')) group.open = was.open
+        }
+        const group = groups.find(g=>g.dataset.section === prior.section)
+        const item = prior.href ? [...(group?.querySelectorAll('a') ?? [])]
+          .find(a=>a.getAttribute('href') === prior.href) : group?.querySelector('summary')
+        if (prior.focus === 'panel' || prior.focus === 'trigger') {
+          const trigger = mode === 'closed' || (mode === 'opened' && prior.focus === 'trigger')
+          const target = trigger ? button : item?.getClientRects().length ? item : first
+          target?.focus({preventScroll:true})
+        }
+        panel.scrollTop = prior.scroll
+      }
+      monitor.observe(root)
+      monitor.observe(button)
+    }
+}
+
+/// Attach the disclosure to the original bound fields. Only the host writes state and history.
+code js filters {
+    let controlId = 0
+    function identify(node) {
+      if (!node.id) {
+        let id
+        do { id = 'ui-control-' + ++controlId } while (node.ownerDocument.getElementById(id))
+        node.id = id
+      }
+      return node.id
+    }
+    function triggerFor(parent, label) {
+      const button = parent.ownerDocument.createElement('button')
+      button.type = 'button'
+      button.textContent = label
+      button.setAttribute('aria-expanded', 'false')
+      button.dataset.uiTrigger = ''
+      return button
+    }
+    function hasValue(value) {
+      if (Array.isArray(value)) return value.length > 0
+      if (typeof value === 'string') return value.trim().length > 0
+      return value != null && value !== false
+    }
+    export function bindFilters(bar, fields, {get, memory}, key, {
+      maxWidth = controlRules.compact_max_width, label = 'Filters', active = n => n + ' active'
+    } = {}) {
+      const doc = bar.ownerDocument
+      const prior = doc.activeElement
+      const restore = prior?.closest('[data-ui-filters]')?.dataset.uiFilters === key
+      const caret = restore && prior.selectionStart != null && [prior.selectionStart, prior.selectionEnd]
+      const candidates = fields.filter(f => !f.pinned)
+      bar.dataset.uiFilters = key
+      const trigger = triggerFor(bar, label)
+      trigger.dataset.bind = key
+      trigger.hidden = true
+      for (const field of fields) {
+        if (field === candidates[0]) bar.append(trigger)
+        bar.append(field.node)
+      }
+      let mode = memory.get(key) ? 'opened' : 'closed', folded = []
+      const contains = node => folded.some(f => f.node.contains(node))
+      function update() {
+        const bindings = new Set(folded.flatMap(f => f.binds).filter(Boolean))
+        const count = [...bindings].filter(k => hasValue(get(k))).length
+        trigger.textContent = count ? label + ' (' + active(count) + ')' : label
+      }
+      function apply(event) {
+        const here = doc.activeElement
+        const focus = here === trigger ? 'trigger' : contains(here) ? 'panel' : 'keep'
+        const next = controlRules.changes[mode][event][focus]
+        mode = next.mode
+        trigger.hidden = mode === 'docked'
+        trigger.setAttribute('aria-expanded', String(mode === 'opened'))
+        if (mode === 'opened') memory.set(key, true)
+        else memory.delete(key)
+        for (const field of candidates) {
+          field.node.hidden = mode === 'closed' && folded.includes(field)
+        }
+        if (next.focus === 'trigger') trigger.focus()
+        if (next.focus === 'panel') {
+          const first = [...bar.querySelectorAll('input,select,button,textarea,a[href],[tabindex]')]
+            .find(n => (mode === 'docked' ? candidates.some(f => f.node.contains(n)) : contains(n)) &&
+              !n.matches(':disabled') && n.getClientRects().length)
+          first?.focus()
+        }
+      }
+      function layout() {
+        const width = bar.clientWidth || doc.defaultView.innerWidth
+        const rule = width <= maxWidth ? controlRules.compact : controlRules.wide
+        folded = candidates.length > rule.limit ? candidates.slice(rule.keep) : []
+        if (folded.length) trigger.setAttribute('aria-controls', folded.map(f => identify(f.node)).join(' '))
+        else trigger.removeAttribute('aria-controls')
+        apply(folded.length ? 'compact' : 'dock')
+        update()
+      }
+      trigger.addEventListener('click', () => apply('activate'))
+      bar.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || e.defaultPrevented || mode !== 'opened') return
+        if (e.target !== trigger && !contains(e.target)) return
+        e.preventDefault()
+        e.stopPropagation()
+        apply('escape')
+      })
+      bar.addEventListener('change', () => queueMicrotask(update))
+      const resize = new doc.defaultView.ResizeObserver(() => {
+        if (bar.isConnected) layout()
+        else resize.disconnect()
+      })
+      resize.observe(bar)
+      queueMicrotask(() => {
+        if (!bar.isConnected) return
+        layout()
+        if (!restore || doc.activeElement !== doc.body) return
+        const field = [...bar.querySelectorAll('[data-bind]')].find(n => n.dataset.bind === prior.dataset.bind)
+        const target = field?.getClientRects().length ? field : trigger
+        target.focus({preventScroll:true})
+        if (caret && target === field) field.setSelectionRange(...caret)
+      })
+      return trigger
+    }
+}
+
+/// Keep secondary commands in their row. The original handler owns confirmation and dispatch.
+code js rowActions {
+    export function bindRowActions(group, {primary, label = 'More actions'} = {}) {
+      const doc = group.ownerDocument
+      const row = group.closest('[data-ui-path]') ?? group
+      const path = row.dataset.uiPath
+      const command = 'button:not([role],[aria-pressed],[aria-checked],[aria-expanded],[aria-haspopup])'
+      const nodes = [...group.children].map(node => ({
+        node, button:node.matches(command) ? node : node.querySelector(':scope > '+command+':only-child')
+      })).filter(p => !p.node.hidden && !p.button?.hidden)
+      if (!nodes.some(p => p.button && p.button === primary)) primary = nodes.find(p => p.button)?.button
+      const items = nodes.filter(({button}) =>
+        controlRules.menu[!button ? 'field' : button === primary ? 'primary' : 'secondary'])
+      if (!items.length) return
+      const trigger = triggerFor(group, label)
+      const menu = doc.createElement('div')
+      if (!menu.showPopover) return
+      menu.setAttribute('role','menu')
+      menu.setAttribute('aria-labelledby',identify(trigger))
+      menu.popover = 'auto'
+      menu.dataset.uiRowActions = ''
+      trigger.setAttribute('aria-haspopup','menu')
+      trigger.setAttribute('aria-controls',identify(menu))
+      trigger.popoverTargetElement = menu
+      const enabled = () => items.map(p => p.button)
+        .filter(b => !b.disabled && b.getAttribute('aria-disabled') !== 'true')
+      const stack = doc.createElement('div')
+      stack.style.display = 'grid'
+      menu.append(stack)
+      for (const {node,button} of items) {
+        button.setAttribute('role','menuitem')
+        button.tabIndex = -1
+        stack.append(node)
+      }
+      group.append(trigger,menu)
+      // A native popover stays outside scroll clips. The trigger is its implicit anchor.
+      if (doc.defaultView.CSS.supports('position-area: bottom')) {
+        Object.assign(menu.style, {
+          positionArea:'bottom span-left',positionTryFallbacks:'flip-block, flip-inline, flip-block flip-inline',
+          inset:'auto',margin:'0',boxSizing:'border-box',overflowWrap:'anywhere',
+          maxHeight:'calc((100dvh - anchor-size(height)) / 2)',
+          maxWidth:'calc((100dvw + anchor-size(width)) / 2)'
+        })
+      }
+      let mode = 'closed'
+      const move = key => {
+        const list = enabled(), i = list.indexOf(doc.activeElement)
+        const edge = key === 'up' ? i <= 0 : i < 0 || i === list.length - 1
+        const to = (edge ? controlRules.edge : controlRules.inside)[key]
+        const destination = {first:0,last:list.length-1,previous:i-1,next:i+1}[to]
+        list[destination]?.focus()
+      }
+      const apply = event => {
+        const next = controlRules.changes[mode][event].panel
+        mode = next.mode
+        trigger.setAttribute('aria-expanded',String(mode === 'opened'))
+        if (next.focus === 'trigger') trigger.focus({preventScroll:true})
+      }
+      menu.addEventListener('beforetoggle', e => {
+        if (e.newState === 'closed') {
+          if (mode === 'opened') apply('leave')
+        } else if (enabled().length) apply('activate')
+        else e.preventDefault()
+      })
+      function open(key) {
+        if (!menu.matches(':popover-open')) menu.showPopover({source:trigger})
+        if (mode !== 'opened') return
+        move(key)
+      }
+      function close() {
+        apply('escape')
+        menu.hidePopover()
+      }
+      trigger.disabled = !enabled().length
+      trigger.addEventListener('focusout', e => {
+        const dialog = e.relatedTarget?.closest('dialog[open]')
+        if (!dialog || !path) return
+        dialog.addEventListener('close', () => {
+          if (trigger.isConnected || dialog.open) return
+          if (doc.activeElement !== doc.body && !dialog.contains(doc.activeElement)) return
+          const matches = doc.querySelectorAll('[data-ui-path="'+doc.defaultView.CSS.escape(path)+'"]')
+          if (matches.length === 1) matches[0].querySelector('[data-ui-trigger][aria-haspopup]')?.focus()
+        }, {once:true})
+      })
+      trigger.addEventListener('click', e => {
+        e.preventDefault()
+        if (mode === 'opened') close()
+        else open('home')
+      })
+      trigger.addEventListener('keydown', e => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+        e.preventDefault()
+        open(e.key === 'ArrowUp' ? 'end' : 'home')
+      })
+      menu.addEventListener('keydown', e => {
+        const key = {ArrowDown:'down', ArrowUp:'up', Home:'home', End:'end'}[e.key]
+        if (e.defaultPrevented || !key && !['Escape','Tab'].includes(e.key)) return
+        if (e.key !== 'Tab') e.preventDefault()
+        e.stopPropagation()
+        if (key) move(key)
+        else close()
+      })
+      menu.addEventListener('click', e => {
+        const button = e.target.closest('[role=menuitem]')
+        if (!button) return
+        const ready = mode === 'opened' && enabled().includes(button)
+        // Focus the visible owner before the actual handler disables its button or opens a dialog.
+        if (ready) close()
+        if (!ready || !row.isConnected || row.dataset.uiPath !== path ||
+            !row.contains(group) || !group.contains(menu) || !menu.contains(button)) {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+        }
+      },true)
+      menu.addEventListener('focusout', e => {
+        if (e.relatedTarget && e.relatedTarget !== trigger && !menu.contains(e.relatedTarget) &&
+            mode === 'opened') menu.hidePopover()
+      })
+      return trigger
+    }
 }

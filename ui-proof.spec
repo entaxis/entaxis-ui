@@ -7,7 +7,7 @@ use entaxis-ui-command, entaxis-ui-compose, entaxis-ui-starter, entaxis-ui-place
     entaxis-layout-web, entaxis-ui-runner, entaxis-ui-journeys, entaxis-ui-edits,
     entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model, entaxis-ui-history,
     entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing, entaxis-ui-offline,
-    ui-markup-checks;
+    ui-markup-checks, ui-action-checks, entaxis-ui-surface;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
@@ -256,6 +256,81 @@ system Boundary {
             ui_import_problems("entaxis-ui-headless", ["entaxis-ui-web"]) == ["entaxis-ui-web"];
             ui_import_problems("entaxis-ui-evolve", ["html", "missing"]) == ["html", "missing"];
         }
+    }
+}
+
+/// The same table drives the filters and each row's own action menu. Let Core cross every layout
+/// and user event with every possible starting focus.
+#[domain(boundaries)]
+system Contract {
+    state {
+        mode: entaxis-ui-surface::PanelMode = "docked";
+        focus: entaxis-ui-surface::PanelFocus = "keep";
+    }
+
+    let rules = disclosure_policy();
+
+    invariant state.focus != "panel" || state.mode != "closed";
+    invariant state.focus != "trigger" || state.mode == "closed";
+
+    operation present(event: entaxis-ui-surface::PanelEvent,
+        current: entaxis-ui-surface::PanelFocus) {
+        let next = let.rules.changes[state.mode][event][current];
+        update {
+            mode: next.mode,
+            focus: next.focus,
+        }
+    }
+
+    scenario filter-disclosure {
+        step present(event: "compact", current: "panel") expect {
+            state.mode == "closed" && state.focus == "trigger";
+        };
+        step present(event: "activate", current: "trigger") expect {
+            state.mode == "opened" && state.focus == "panel";
+        };
+        step present(event: "compact", current: "panel") expect {
+            state.mode == "opened" && state.focus == "keep";
+        };
+        step present(event: "escape", current: "panel") expect {
+            state.mode == "closed" && state.focus == "trigger";
+        };
+        step present(event: "dock", current: "trigger") expect {
+            state.mode == "docked" && state.focus == "panel";
+        };
+        expect {
+            let.rules.compact == {limit: 0, keep: 0};
+            let.rules.wide == {limit: 4, keep: 3};
+        }
+    }
+
+    scenario row-action-menu {
+        step present(event: "compact", current: "keep");
+        step present(event: "activate", current: "trigger") expect {
+            state.mode == "opened" && state.focus == "panel";
+        };
+        step present(event: "leave", current: "panel") expect {
+            state.mode == "closed" && state.focus == "keep";
+        };
+        step present(event: "activate", current: "trigger");
+        step present(event: "escape", current: "panel") expect {
+            state.mode == "closed" && state.focus == "trigger";
+        };
+        expect {
+            let.rules.menu == {primary: false, secondary: true, field: false};
+            let.rules.edge == {up: "last", down: "first", home: "first", end: "last"};
+            let.rules.inside == {up: "previous", down: "next", home: "first", end: "last"};
+            books_sites() == ["pages/books/confirm", "pages/books/list/remove"];
+        }
+    }
+
+    property safe {
+        formula: "AG invariants";
+    }
+
+    explore {
+        depth: 6;
+        seed: 104729;
     }
 }
 

@@ -76,6 +76,65 @@ return. The page tree shows keyboard evidence only for tested visits.
 History counts those visits separately from visible controls, maximum reach,
 page scroll and scroll regions. An expanded visit skips the keyboard probe.
 
+## Compact filters and row actions
+
+The [Books fixture](../fixtures/action-inventory.spec) gives a `FilterBar` and
+a `Collection` one JSX page. The same row command and its confirmation are
+discoverable in every layout. [Contract](../ui-proof.spec) checks the finite
+focus and layout policy. The [browser checks](../targets/web/navigation-test.mjs)
+exercise the emitted module at 375, 768 and 1280 pixels.
+
+Emit `controls_module()` from
+[the Web target](../targets/web/entaxis-ui-surface-web.spec) once per renderer.
+The following two bindings belong at the control construction sites in the
+renderer. Application pages keep their existing declarations.
+
+### FilterBar
+
+Append search and the always visible controls first. Call
+`bindFilters(bar, fields, {get, memory}, key)` in place of the old folding
+loop. Append Clear and other actions as usual.
+
+- Each field has `{node, binds, pinned?}`. Pass the original element and its
+  list of binding paths. A pinned field stays visible. A group folds as one
+  unit. The summary counts distinct active bindings among the folded fields.
+  A nonempty array counts once. Blank text, an empty array, false and absent
+  values are inactive. Zero is active.
+- `get(path)` reads the current value. `memory` is the view's map. Use the
+  same stable `key` across redraws. Clear removes the key when it resets the
+  host's bindings. Keep the existing `data-bind` keys on inputs and Clear
+  for focus restoration. The host owns history and redraws after navigation.
+- The fifth argument accepts `{maxWidth, label, active}`. The default folds
+  all unpinned controls up to a bar width of 600 pixels. A wider bar shows
+  up to four. With more than four it keeps the first three inline. Supply
+  a localized label and `active(count)` for the text inside the parentheses.
+
+### Collection
+
+Call `bindRowActions(group, {primary, label})` once after adding the row actions
+and before any expansion toggle. Put the stable `data-ui-path` on the row.
+Supply the primary button when it differs from the first ordinary button.
+The optional label defaults to “More actions”.
+
+Only secondary buttons go into the native popover. A button can be a direct
+child or the sole child of its action marker. Choices, toggles, uploads and
+the primary command stay inline. Existing handlers still own confirmation,
+the command and its result. Browsers without popover support retain inline
+buttons. Use the theme's `[data-ui-trigger]` and `[role=menuitem]` selectors
+to style the affordances.
+
+Enter, Space or an arrow opens the menu. Up and Down wrap among enabled
+commands. Home and End go to the ends. Escape returns to the trigger. Tab and
+outside clicks can leave. The visible trigger receives focus before a command
+opens its dialog. If a redraw replaced that trigger, closing the dialog can
+restore focus only to a unique matching row.
+
+[Studio's driver](../targets/web/web-driver.mjs) follows the original action
+path to its owning popover. It verifies the trigger association before acting.
+The [integrated checks](../runner/interaction-test.mjs) exercise a reordered
+row, a missing row, a record edit and confirmed removal. The extra disclosure
+does not add an owner command or a new operation site.
+
 ## Served catalog apps
 
 Use a **disposable local service**. A run can write data. Keep inputs in a

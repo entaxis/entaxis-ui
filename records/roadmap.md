@@ -105,7 +105,9 @@ until the command, publication, development and zero-Go checks have evidence.
    Keep the isolated owner and session fixture opt-in. Never replay a write
    against a developer's open application.
 4. **Extend measurement coverage.** [Compact drawers](interactions.md#responsive-navigation)
-   now check entry and focus return. Extend this to arbitrary disclosures and
+   check entry and focus return. [Filters and secondary row actions](interactions.md#compact-filters-and-row-actions)
+   check resizing, history, keyboard navigation and focus after a confirmed or
+   cancelled action. Extend measurement to arbitrary disclosures and
    keyboard scrolling in named overflow regions. Record first usable interaction, component
    render intervals, lazy content readiness and focus reachability after scroll.
    Retain viewport, target, units, direction, sample count and missing values.

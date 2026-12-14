@@ -164,13 +164,13 @@
 /// 2-headless -w 3-web -w studio -w runner -w targets -w fixtures -w website/hello/index.spec -w
 /// ui-proof.spec -w systems-ui.spec -w roadmap.spec. Select the closures ui-proof, systems-ui,
 /// ui-composition-checks, ui-action-checks and entaxis-ui-plan. Test ui-proof/Boundary,
-/// entaxis-ui-offline/Runtime, ui-composition-checks/Library, ui-action-checks/Inventory and
-/// entaxis-ui-plan/UiPlan. Inspect query @ui-proof/inventory. For systems-ui/Inventory and query
-/// @systems-ui/map-ui use the complete systems checkout with -w <checkout>/specs -w systems-ui.spec
-/// and no closure. Read frontier --plan entaxis-ui-plan/UiPlan --gaps
-/// <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same five closures.
-/// Keep current catalog evidence separate from the release pin. These plans and checks are
-/// independent of application publications.
+/// ui-proof/Contract, entaxis-ui-offline/Runtime, ui-composition-checks/Library,
+/// ui-action-checks/Inventory and entaxis-ui-plan/UiPlan. Inspect query @ui-proof/inventory. For
+/// systems-ui/Inventory and query @systems-ui/map-ui use the complete systems checkout with -w
+/// <checkout>/specs -w systems-ui.spec and no closure. Read frontier --plan entaxis-ui-plan/UiPlan
+/// --gaps <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same five
+/// closures. Keep current catalog evidence separate from the release pin. These plans and checks
+/// are independent of application publications.
 package entaxis-ui-plan;
 layer world;
 use planning;

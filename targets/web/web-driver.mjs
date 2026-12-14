@@ -701,6 +701,25 @@ async function privateControl(path,run) {
   catch { throw Error("Cannot verify opening control at "+path) }
 }
 
+// A row path always identifies the original command. Open only its own SDK
+// popover. The trigger may redraw the list, so check the same path again.
+async function rowButton(page,marker,inline) {
+  const menu=marker.locator('xpath=ancestor::*[@data-ui-row-actions][1]')
+  if (!await menu.count()) return inline
+  const command=page.getByRole("menuitem",{includeHidden:true})
+  const button=marker.and(command).or(marker.getByRole("menuitem",{includeHidden:true}))
+  if (!await button.isEnabled()) return button
+  const trigger=menu.locator('xpath=../button[@data-ui-trigger and @aria-haspopup="menu"]')
+  const paired=()=>menu.evaluate(m=>{
+    const b=m.previousElementSibling
+    return b?.popoverTargetElement===m && b.getAttribute("aria-controls")===m.id
+  })
+  ensure(await trigger.count()===1 && await paired(),"Unbound row menu")
+  if (!await menu.isVisible()) await act(trigger,"press")
+  ensure(await menu.isVisible() && await button.isVisible() && await paired(),"Row menu changed")
+  return button
+}
+
 async function openingButton(page,scope,step,selected,settled) {
   const {action,row,tab,conditional}=step
   if (tab) {
@@ -736,7 +755,7 @@ async function openingButton(page,scope,step,selected,settled) {
   // Repeat omissions against the same fixture row, even when the owner reorders it.
   for (const path of paths) {
     if (selected.has(action) && selected.get(action)!==path) continue
-    const button=locate(path)
+    const button=await rowButton(page,scope.locator(byPath(path)),locate(path))
     if (!await available(button)) continue
     selected.set(action,path)
     return button
@@ -1001,7 +1020,11 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
         case "request_removal": {
           ensure(id && isDeepStrictEqual(await load(),created),"Unverified deletion target")
           const path=pair.list+"/rows/"+id+pair.removal.slice(pair.list.length)
-          await act(row.locator("[data-ui-path="+JSON.stringify(path)+"]"),"press")
+          const marker=row.locator(byPath(path))
+          const button=await rowButton(page,marker,marker)
+          guard()
+          quiet()
+          await act(button,"press")
           await dialog.waitFor()
           ensure(await dialog.getAttribute("data-ui-path")===pair.dialog.path,"Wrong confirmation")
           break
@@ -1329,7 +1352,7 @@ function recordEditor(page,origin,entry,profile,owner) {
       const path=row+profile.opener.slice(profile.list.length)
       const marker=page.locator(byPath(row)).locator(byPath(path))
       const button=marker.and(page.getByRole("button")).or(marker.getByRole("button"))
-      await privateControl(profile.opener,()=>act(button,"press"))
+      await privateControl(profile.opener,async()=>act(await rowButton(page,marker,button),"press"))
     },
     patch(changed,outcome,stored) {
       return Object.fromEntries(changed.map(f=>{

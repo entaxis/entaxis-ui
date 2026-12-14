@@ -219,6 +219,76 @@ fn edit_eligible(dynamic: Bool, automatic: Bool) -> Bool {
     contract.site.unresolved == dynamic && fields == (if dynamic { 0 } else { 1 })
 }
 
+/// Bind the ordinary controls once. Presentation may rearrange the controls, but it must not add
+/// another action to either the page or its confirmation.
+fn books_surface() -> entaxis-ui-surface::Surface {
+    let hosts = ["FilterBar", "Collection", "Choice", "Overlay", "Confirm"];
+    let remove = {
+        name: "delete",
+        label: "Delete",
+        does: "library.Remove",
+        "data-ui-path": "pages/books/list/remove",
+        confirm: {
+            kind: "Overlay",
+            props: {"data-ui-path": "pages/books/confirm"},
+            children: [{kind: "Confirm", props: {does: "library.Remove"}, children: []}],
+        },
+    };
+    let view = {
+        name: "Books",
+        page: jsx_project(
+            [decl("component:ui-action-checks/Books")],
+            "Books",
+            {},
+            {layouts: [], hosts: hosts, includes: {}},
+        ),
+        nodes: {
+            filters: {
+                props: {
+                    "data-ui-path": "pages/books/filters",
+                    search: {binds: "state.q", label: "Search"},
+                    choices: map(
+                        ["genre", "author"],
+                        |name| {
+                            kind: "Choice",
+                            props: {binds: "state." + name, label: name},
+                            children: [],
+                        },
+                    ),
+                    binds: ["state.q", "state.genre", "state.author"],
+                    reset: {label: "Clear"},
+                },
+            },
+            list: {
+                props: {
+                    "data-ui-path": "pages/books/list",
+                    columns: [{name: "title", field: "title", label: "Book", sortable: true}],
+                    rowActions: [{name: "edit", opens: "edit", label: "Edit"}, remove],
+                },
+            },
+        },
+    };
+    jsx_surface(
+        {area: "pages", id: "books", name: "Books", main: "Books", views: []},
+        [view],
+        {controls: hosts + ["Column"], bindings: {}},
+    ).unit
+}
+
+/// Read both the action and the confirmation without dropping duplicate commands.
+fn books_sites() -> List<String> {
+    let report = edit_inventory([books_surface()], ["library.Remove"], {});
+    let sites = pluck(report.contracts, "site");
+    if report.missing == [] && all(
+        sites,
+        |s| !s.unresolved && !s.form && s.command == "library.Remove",
+    ) {
+        sorted(pluck(sites, "path"))
+    } else {
+        []
+    }
+}
+
 /// Reuse the public projection, including the importer's structural list representation.
 #[domain(actions)]
 system Inventory {
@@ -595,5 +665,13 @@ component Editor() {
       <Host id="list" name="Collection" />
       <Host id="graph" name="GraphEditorView" />
       <Host id="form" name="Form" />
+    </Column>
+}
+
+/// The browser fixture and the command inventory read the same two hosts.
+component Books() {
+    <Column id="page">
+      <Host id="filters" name="FilterBar" />
+      <Host id="list" name="Collection" />
     </Column>
 }

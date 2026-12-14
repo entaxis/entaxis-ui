@@ -128,7 +128,231 @@ try {
   assert(await active(page.locator("#outside")))
   await trigger.evaluate(t=>t.removeAttribute("aria-controls"))
   await assert.rejects(observePage(page,{trigger:"#toggle",region:"aside"}),/Drawer trigger mismatch/)
+  await checkControls(page,frame,resize,active)
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()
+}
+
+// Attach the original fields and handlers from the checked JSX page. The host owns
+// history, a disposable confirmation dialog and the command receipt.
+function booksHost(view) {
+  const page=surfaceProjection(view)
+  const [filters,collection]=page.children.map(child=>child.props)
+  const key=filters["data-ui-path"], memory=new Map()
+  const main=document.querySelector("main"), dialog=document.querySelector("dialog")
+  const log=window.receipt={asks:[],sends:[]}
+  const query=()=>new URLSearchParams(location.search)
+  const get=path=>query().get(path.split(".").at(-1))
+  const rows=["b","a"]
+  function draw() {
+    const bar=document.createElement("section")
+    function field({binds,label},tag) {
+      const field=document.createElement(tag)
+      field.dataset.bind=binds
+      field.setAttribute("aria-label",label)
+      if (tag==="select") for (const v of ["","A","B"]) field.add(new Option(v,v))
+      else field.type="search"
+      field.value=get(binds)??""
+      field.onchange=()=>{
+        const params=query()
+        params.set(binds.split(".").at(-1),field.value)
+        history.pushState(null,"","?"+params)
+        draw()
+      }
+      return field
+    }
+    bar.append(field(filters.search,"input"))
+    bindFilters(bar,filters.choices.map(({props})=>({
+      node:field(props,"select"),binds:[props.binds]
+    })),{memory,get},key)
+    const reset=document.createElement("button")
+    reset.textContent=filters.reset.label
+    reset.dataset.bind=key+"/reset"
+    reset.onclick=()=>{memory.delete(key);history.pushState(null,"","/");draw()}
+    bar.append(reset)
+    const list=document.createElement("table")
+    for (const id of rows) {
+      const tr=list.insertRow(), group=tr.insertCell()
+      tr.dataset.uiPath=collection["data-ui-path"]+"/rows/"+id
+      for (const a of collection.rowActions) {
+        const node=document.createElement("button")
+        node.textContent=a.label
+        if (a.confirm) node.onclick=()=>{
+          log.asks.push(id)
+          node.disabled=true
+          dialog.returnValue=""
+          dialog.onclose=()=>{
+            node.disabled=false
+            if (dialog.returnValue==="yes") log.sends.push([a.does,id])
+          }
+          dialog.showModal()
+        }
+        group.append(node)
+      }
+      bindRowActions(group)
+    }
+    main.replaceChildren(bar,list)
+  }
+  window.addEventListener("popstate",draw)
+  window.sortBooks=()=>{rows.reverse();draw()}
+  window.bindFilters=bindFilters
+  window.bindRowActions=bindRowActions
+  draw()
+}
+
+async function checkControls(page, frame, resize, active) {
+  const run=args=>JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),["--no-stdlib",...args,"--json"]))[0]
+  const {js,project}=run(["-w","0-spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
+    "--closure","entaxis-ui-surface-web","query",
+    "package entaxis-ui-surface-web | select {js:controls_module(),project:surface_module()}"])
+  const view=run(["-w","0-spec","-w","studio/analysis/entaxis-ui-edits.spec","-w","fixtures/action-inventory.spec",
+    "--closure","ui-action-checks","query","package ui-action-checks | select books_surface().views[0]"])
+  await page.route("https://books.test/**",r=>r.fulfill({contentType:"text/html",body:`<!doctype html>
+    <title>Books</title><style>body{margin:0}button,input,select{min-height:44px}
+    input{width:7rem}section{display:flex;flex-wrap:wrap}#outside{margin-top:14rem}</style>
+    <main></main><dialog aria-label="Remove"><form method="dialog">
+    <button value="no">Cancel</button><button value="yes">Confirm</button></form></dialog>
+    <button id="outside">Continue</button>`}))
+  await resize(375)
+  await page.goto("https://books.test/?q=read&genre=A")
+  await page.addScriptTag({type:"module",content:project+"\n"+js+"\n;("+booksHost+")("+JSON.stringify(view)+")"})
+  const key=k=>page.keyboard.press(k)
+  const button=name=>page.getByRole("button",{name,exact:true})
+  const filters=page.locator("section [aria-expanded]")
+  const search=page.getByRole("searchbox"),clear=button("Clear")
+  const genre=page.locator('[data-bind="state.genre"]'),author=page.locator('[data-bind="state.author"]')
+  const original=page.url()
+  await filters.waitFor()
+  assert.equal(await filters.textContent(),"Filters (1 active)")
+  assert.equal(await search.inputValue(),"read")
+  assert.equal(await page.getByRole("combobox").count(),0)
+  assert.equal(await filters.evaluate(b=>b.getAttribute("aria-controls").split(" ").filter(id=>document.getElementById(id)).length),2)
+  await filters.focus()
+  await key("Enter")
+  assert(await active(genre))
+  assert.equal(await genre.inputValue(),"A")
+  await key("Tab")
+  assert(await active(author))
+  await author.selectOption("B")
+  assert(await active(author))
+  const both=page.url()
+  assert.equal(new URL(both).search,"?q=read&genre=A&author=B")
+  assert.equal(await filters.textContent(),"Filters (2 active)")
+  await key("Escape")
+  assert(await active(filters))
+  await resize(768)
+  assert(await active(genre))
+  assert.equal(await filters.isVisible(),false)
+  await resize(1280)
+  assert.equal(await author.inputValue(),"B")
+  await resize(375)
+  assert(await active(filters))
+  assert.equal(page.url(),both)
+  await filters.click()
+  await resize(768)
+  await resize(375)
+  await page.evaluate(()=>window.sortBooks())
+  assert.equal(await genre.isVisible(),false,"Redraw must not reopen an old disclosure")
+  await clear.click()
+  assert(await active(clear))
+  assert.equal(new URL(page.url()).search,"")
+  assert.equal(await filters.textContent(),"Filters")
+  await page.goBack()
+  await frame()
+  assert.equal(page.url(),both)
+  assert.equal(await author.inputValue(),"B")
+  assert.equal(await filters.textContent(),"Filters (2 active)")
+  await page.goBack()
+  await frame()
+  assert.equal(page.url(),original)
+  assert.equal(await filters.textContent(),"Filters (1 active)")
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)
+
+  const row=id=>page.locator('tr[data-ui-path$="/'+id+'"]')
+  const more=id=>row(id).getByRole("button",{name:"More actions"})
+  const remove=page.getByRole("menuitem",{name:"Delete"})
+  const log=()=>page.evaluate(()=>window.receipt)
+  assert.equal(await button("Edit").count(),2)
+  assert.equal(await button("Delete").count(),0)
+  await more("b").focus()
+  await key("Enter")
+  assert(await active(remove))
+  await key("Escape")
+  assert(await active(more("b")))
+  await more("a").click()
+  await remove.click()
+  await key("Escape")
+  await frame()
+  assert(await active(more("a")))
+  await page.evaluate(()=>window.sortBooks())
+  assert.equal(await page.locator("tr").first().getAttribute("data-ui-path"),"pages/books/list/rows/b")
+  await more("b").focus()
+  await key("ArrowDown")
+  await key("Enter")
+  await page.evaluate(()=>window.sortBooks())
+  await button("Cancel").click()
+  await frame()
+  assert(await active(more("b")),"Restore the same row after replacement")
+  assert.deepEqual(await log(),{asks:["a","b"],sends:[]})
+  await more("b").click()
+  await remove.click()
+  await button("Confirm").click()
+  await frame()
+  assert.deepEqual(await log(),{asks:["a","b","b"],sends:[["library.Remove","b"]]})
+  await more("a").click()
+  await more("a").evaluate(t=>t.addEventListener("focus",()=>window.sortBooks(),{once:true}))
+  await remove.click()
+  assert.equal(await page.locator("dialog").isVisible(),false,"A detached row must not dispatch")
+  assert.equal((await log()).asks.length,3)
+  await page.evaluate(()=>{
+    const bar=document.createElement("section")
+    document.querySelector("main").replaceChildren(bar)
+    const values=[0,false,["a","b"],[],"   ",true]
+    const fields=values.map((_,i)=>({node:document.createElement("input"),binds:["p"+i],pinned:i===5}))
+    const get=path=>values[Number(path.slice(1))]
+    bindFilters(bar,fields,{get,memory:new Map()},"facets")
+  })
+  assert.equal(await filters.textContent(),"Filters (2 active)")
+  assert.equal(await page.getByRole("textbox").count(),1)
+  await resize(1280)
+  assert.equal(await filters.textContent(),"Filters")
+  assert.equal(await page.getByRole("textbox").count(),4)
+  await resize(375)
+  await checkMenu(page,key,active)
+}
+
+async function checkMenu(page,key,active) {
+  await page.evaluate(()=>{
+    const group=document.createElement("div")
+    group.id="items"
+    group.innerHTML='<button>Edit</button><button aria-pressed="true">Pinned</button>'+
+      '<button>Copy</button><button disabled>Print</button><button>Remove</button>'
+    window.bindRowActions(group)
+    document.querySelector("main").replaceChildren(group)
+  })
+  const trigger=page.locator("#items [aria-haspopup]")
+  const choice=name=>page.getByRole("menuitem",{name})
+  assert(await page.getByRole("button",{name:"Pinned"}).isVisible())
+  await trigger.focus()
+  for (const [k,name] of [["ArrowUp","Remove"],["ArrowDown","Copy"],["ArrowDown","Remove"],
+    ["ArrowUp","Copy"],["ArrowUp","Remove"],["Home","Copy"],["End","Remove"]]) {
+    await key(k)
+    assert(await active(choice(name)),k+" should select "+name)
+  }
+  await key("Tab")
+  assert(await active(page.locator("#outside")))
+  await page.locator("#items").evaluate(n=>Object.assign(n.style,{position:"fixed",right:0,bottom:"12px"}))
+  await trigger.click()
+  const box=await page.getByRole("menu").boundingBox()
+  assert(box && box.x>=0 && box.x+box.width<=375 && box.y>=0 && box.y+box.height<=720)
+  assert(box.height>=44)
+  await key("Escape")
+  await page.locator("#items").evaluate(n=>n.removeAttribute("style"))
+  await trigger.focus()
+  await key("Space")
+  assert(await active(choice("Copy")))
+  await page.locator("#outside").click()
+  assert(await active(page.locator("#outside")))
+  assert.equal(await page.getByRole("menu").count(),0)
 }
