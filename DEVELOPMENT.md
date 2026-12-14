@@ -131,7 +131,7 @@ starts with only `index.spec` in the project. Chromium records the heading on
 startup, after an edit, during a syntax error and after repair. Scenario replay
 uses a separate fixture with synthetic review data.
 
-With the native pair built and the [browser tools](#build-the-existing-launcher)
+With the native pair built and the [browser tools](#run-the-studio-browser-checks)
 available, run the browser check and its [Entaxis assertions](ui-install.spec).
 
 ```sh
@@ -159,12 +159,70 @@ build/entaxis-ui test website
 go test -count=1 -v .
 ```
 
-The last command checks the authoring profiles, compiler, starter, form and grid search.
-To verify a built executable instead of re-entering the test binary, set `UI_CLI` to its path.
-The child processes that exercise it run with an empty PATH. To run the optional browser checks,
-set `UI_BROWSER=1` and provide Node, Playwright with its matching Chromium and axe-core. Set
-`NODE_PATH` to their node_modules directory. `UI_ARTIFACTS=build` keeps the resulting reports.
-The native installation check above takes the path to the command as a separate argument.
+The last command checks the file host, standalone page, project styles, gallery,
+runtime integrity and source confinement. Set `UI_CLI` to an absolute path to
+exercise a built pair. The browser and model checks below run through Core.
+
+## Exercise the installed command
+
+Run from the root of the checkout after [building the pair](#build-the-native-linux-command).
+The [command plan](ui-exercise.spec) checks the source suites and records the model and layout
+commands. Use a fresh workspace for every run. The empty `PATH` keeps the
+workstation tools out of the launched commands. Stop at the first error so old
+reports cannot count as a successful run.
+
+```sh
+workspace="$(mktemp -d "$PWD/build/command-home.XXXXXXXX")"
+engine="$ENTAXIS_HOME/bin/entaxis-systems"
+env -i HOME="$workspace" TMPDIR="$workspace" PATH= ENTAXIS_RUN_HOME="$workspace" \
+  ENTAXIS_HOME="$ENTAXIS_HOME" "$engine" --no-stdlib -w ui-exercise.spec \
+  observe ui-exercise/Installed -p "workspace=$workspace" -p "release=$ENTAXIS_HOME" \
+  --out "$workspace/source.json" &&
+"$engine" --no-stdlib -w ui-exercise.spec plan --from "$workspace/source.json" \
+  --to ui-exercise/Captured --checked --out "$workspace/plan.json" &&
+env -i HOME="$workspace" TMPDIR="$workspace" PATH= ENTAXIS_RUN_HOME="$workspace" \
+  ENTAXIS_HOME="$ENTAXIS_HOME" "$engine" --no-stdlib -w ui-exercise.spec \
+  run "$workspace/plan.json" --execute --out "$workspace/run.json" &&
+"$engine" --no-stdlib -w 0-spec -w ui-results.spec --closure ui-results \
+  test --except 0-spec --full
+```
+
+[The result checks](ui-results.spec) read the actual CLI output. They compare three
+form outcomes, distinct derived witnesses, the random walk and three pairs of grid
+and hill-climb results. Each climb must agree with the typed model at every step.
+`build/commands` holds the reports, `build/form-model.json` holds the safety check.
+
+## Run the Studio browser checks
+
+The [Studio plan](ui-studio.spec) rebuilds the site, starter and form on every execution.
+Run on Linux with Node, Playwright, its matching Chromium and axe-core. Set
+`NODE_PATH` to their node_modules directory. The Linux proof uses GNU `cp` to copy
+both fixtures and `stat` for directory modes. They are test dependencies. Only the
+synthetic fixtures belong here. Keep the work directory private because the Core
+record can contain files read during the run.
+
+```sh
+workspace="$(mktemp -d "$PWD/build/studio-home.XXXXXXXX")"
+engine="$ENTAXIS_HOME/bin/entaxis-systems"
+catalog="$ENTAXIS_HOME/systems/specs"
+browsers="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+"$engine" --no-stdlib -w ui-studio.spec -w "$catalog" --closure ui-studio \
+  observe ui-studio/Workspace -p "workspace=$workspace" -p "release=$ENTAXIS_HOME" \
+  -p "node=$(command -v node)" -p "browsers=$browsers" -p "modules=$NODE_PATH" \
+  --out "$workspace/source.json" &&
+"$engine" --no-stdlib -w ui-studio.spec -w "$catalog" --closure ui-studio \
+  plan --from "$workspace/source.json" --to ui-studio/Protected --checked \
+  --out "$workspace/plan.json" &&
+env -i HOME="$workspace" TMPDIR="$workspace" PATH= ENTAXIS_RUN_HOME="$workspace" \
+  ENTAXIS_HOME="$ENTAXIS_HOME" "$engine" --no-stdlib -w ui-studio.spec -w "$catalog" \
+  --closure ui-studio run "$workspace/plan.json" --execute --out "$workspace/run.json"
+```
+
+The intermediate target `ui-studio/Ready` checks the publications, directory mode,
+boundaries between private and public files and automatic suite selection without
+opening Chromium. The full target also checks that a manual edit survives a refused
+rebuild. The browser reports are in `build/runner-proof` and `build/site-proof`.
+The [standalone installation check](#check-a-standalone-installation) remains separate.
 
 ## Reproduce the tutorial comparison
 

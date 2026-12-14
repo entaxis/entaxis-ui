@@ -226,6 +226,39 @@ tasks:
           grep -q "$digest" records/layout.jsonl
         done
 
+  commands:
+    desc: Run the installed CLI and check its reports with Entaxis
+    vars:
+      WORKSPACE:
+        sh: 'mktemp -d "$PWD/build/command-home.XXXXXXXX"'
+      EXERCISE: 'env -i PATH= HOME="{{.WORKSPACE}}" TMPDIR="{{.WORKSPACE}}" ENTAXIS_RUN_HOME="{{.WORKSPACE}}" ENTAXIS_HOME="{{.RELEASE}}" {{.ES}} --no-stdlib -w ui-exercise.spec'
+    cmds:
+      - '{{.ES}} fmt --check ui-exercise.spec ui-results.spec'
+      - '{{.EXERCISE}} check'
+      - '{{.EXERCISE}} observe ui-exercise/Installed -p "release={{.RELEASE}}" -p "workspace={{.WORKSPACE}}" --out build/commands/source.json'
+      - '{{.EXERCISE}} plan --from build/commands/source.json --to ui-exercise/Captured --checked --out build/commands/plan.json'
+      - '{{.EXERCISE}} run build/commands/plan.json --execute --out build/commands/run.json'
+      - '{{.ES}} --no-stdlib -w 0-spec -w ui-results.spec --closure ui-results test --except 0-spec --full'
+
+  studio:
+    desc: Verify the generated reviews, signed form and website in a fresh private workspace
+    vars:
+      WORKSPACE:
+        sh: 'mktemp -d "$PWD/build/studio-home.XXXXXXXX"'
+      NODE:
+        sh: command -v node
+      STUDIO: 'env -i PATH= HOME="{{.WORKSPACE}}" TMPDIR="{{.WORKSPACE}}" ENTAXIS_RUN_HOME="{{.WORKSPACE}}" ENTAXIS_HOME="{{.RELEASE}}" {{.ES}} --no-stdlib -w ui-studio.spec -w "{{.CATALOG}}" --closure ui-studio'
+    cmds:
+      - '{{.ES}} fmt --check ui-studio.spec'
+      - '{{.STUDIO}} check'
+      - |
+        {{.STUDIO}} observe ui-studio/Workspace -p "workspace={{.WORKSPACE}}" -p "release={{.RELEASE}}" \
+          -p "node={{.NODE}}" -p "browsers={{.PLAYWRIGHT_BROWSERS_PATH | default (print .HOME "/.cache/ms-playwright")}}" \
+          -p "modules={{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}" \
+          --out "{{.WORKSPACE}}/source.json"
+      - '{{.STUDIO}} plan --from "{{.WORKSPACE}}/source.json" --to ui-studio/Protected --checked --out "{{.WORKSPACE}}/plan.json"'
+      - '{{.STUDIO}} run "{{.WORKSPACE}}/plan.json" --execute --out "{{.WORKSPACE}}/run.json"'
+
   check:
     desc: Run the conformance suite
     cmds:
@@ -241,9 +274,9 @@ tasks:
       - install -m 644 CLI.txt build/pair/entaxis-ui-host
       - '! ENTAXIS_HOME="{{.RELEASE}}" build/pair/entaxis-ui info website/hello > build/pair/message 2>&1'
       - grep -Fq "entaxis-ui-host checksum mismatch" build/pair/message
-      - |
-        ENTAXIS_HOME="{{.RELEASE}}" UI_CLI="$PWD/build/entaxis-ui" UI_BROWSER=1 UI_ARTIFACTS=build \
-        NODE_PATH="{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}" go test -count=1 -v .
+      - task: commands
+      - 'ENTAXIS_HOME="{{.RELEASE}}" UI_CLI="$PWD/build/entaxis-ui" go test -count=1 -v .'
+      - task: studio
       - |
         NODE_PATH="{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}" \
         node runner/review.mjs --install build/runner-proof "$PWD/build/entaxis-ui" "{{.RELEASE}}"

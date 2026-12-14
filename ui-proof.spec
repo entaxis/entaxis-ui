@@ -209,6 +209,17 @@ system Boundary {
     #[better(lower)]
     measure go_bytes = sum(pluck(filter(let.files, |f| f.ext == "go"), "bytes"));
 
+    /// Shrinking the test harness must never pay for adding code to the installed launcher.
+    #[better(lower)]
+    measure go_host_bytes = sum(
+            pluck(filter(let.files, |f| f.ext == "go" && !endswith(f.path, "_test.go")), "bytes"),
+        );
+
+    #[better(lower)]
+    measure go_test_bytes = sum(
+            pluck(filter(let.files, |f| endswith(f.path, "_test.go")), "bytes"),
+        );
+
     #[better(lower)]
     measure foreign_strings = sum(map(let.packages, |p| len(foreign_code(p))));
 
@@ -221,9 +232,12 @@ system Boundary {
             measures.unplaced == 0;
             measures.bad_imports == 0;
             measures.static_driver_files <= 3;
-            measures.foreign_files <= 50 + measures.static_driver_files;
-            measures.go_files <= 9;
-            measures.go_bytes <= 57503;
+            measures.foreign_files <= 49 + measures.static_driver_files;
+            measures.go_files <= 8;
+            measures.go_bytes <= 45700;
+            measures.go_host_bytes <= 31744;
+            measures.go_test_bytes <= 13956;
+            measures.go_bytes == measures.go_host_bytes + measures.go_test_bytes;
             measures.foreign_strings <= 21;
             all(
                 let.packages,
@@ -547,7 +561,6 @@ file-set studio {
     kind: "ui-owner";
     paths: [
         "runner.go",
-        "runner_test.go",
         "runner_sources.go",
         "runner_sources_test.go",
         "runner/edits/profile.json",
@@ -656,6 +669,9 @@ file-set project {
         "roadmap.spec",
         "ui-proof.spec",
         "ui-install.spec",
+        "ui-exercise.spec",
+        "ui-results.spec",
+        "ui-studio.spec",
         "ui-preview.spec",
         "ui-screen.spec",
         "systems-ui.spec",

@@ -24,7 +24,7 @@ func testRelease(t *testing.T) string {
 	t.Helper()
 	root := os.Getenv("ENTAXIS_HOME")
 	if root == "" {
-		if os.Getenv("UI_BROWSER") == "1" || os.Getenv("UI_CLI") != "" {
+		if os.Getenv("UI_CLI") != "" {
 			t.Fatal("set ENTAXIS_HOME for integration tests")
 		}
 		t.Skip("set ENTAXIS_HOME to an unpacked Entaxis release")
@@ -68,23 +68,6 @@ func read(t *testing.T, file string) string {
 		t.Fatal(err)
 	}
 	return string(data)
-}
-
-func TestReadmeTabs(t *testing.T) {
-	ui := driver(t)
-	_, block, found := strings.Cut(read(t, "README.md"), "```jsx\n")
-	source, _, closed := strings.Cut(block, "\n```")
-	if !found || !closed {
-		t.Fatal("missing README JSX example")
-	}
-	app := t.TempDir()
-	if err := os.WriteFile(filepath.Join(app, "index.spec"), []byte(source+"\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	output := ui(true, "render", app)
-	if strings.Count(output, `type="radio"`) != 2 || strings.Count(output, " checked") != 1 || strings.Contains(output, "<script") {
-		t.Fatal(output)
-	}
 }
 
 func TestIndependentPage(t *testing.T) {
@@ -153,80 +136,6 @@ func TestIndependentPage(t *testing.T) {
 	ui(false, "build", app, "--out", site)
 	if read(t, html) != "edited" {
 		t.Fatal("overwrote a manual edit")
-	}
-}
-
-func TestFormModel(t *testing.T) {
-	ui := driver(t)
-	for _, sample := range []struct {
-		name, value string
-		revision    int
-	}{{"save", "Mira", 2}, {"refuse", "Ada", 2}, {"retry", "Lee", 4}} {
-		data := ui(true, "simulate", "examples/form", "--scenario", sample.name)
-		var result struct {
-			Ok    bool
-			State struct {
-				Value    string
-				Revision int
-			}
-		}
-		if json.Unmarshal([]byte(data), &result) != nil || !result.Ok || result.State.Value != sample.value || result.State.Revision != sample.revision {
-			t.Fatal(sample.name)
-		}
-	}
-	cases := ui(true, "derive", "examples/form")
-	if !strings.Contains(cases, "scenarios:") || strings.Count(cases, "- name:") != 17 {
-		t.Fatal("missing derived cases")
-	}
-	data := ui(true, "random-walk", "examples/form", "--walks", "100")
-	var result struct {
-		Ok        bool
-		Walks     int
-		Truncated bool
-	}
-	if json.Unmarshal([]byte(data), &result) != nil || !result.Ok || result.Walks != 100 || result.Truncated {
-		t.Fatal(data)
-	}
-}
-
-func TestBreakpoints(t *testing.T) {
-	ui := driver(t)
-	for _, c := range []struct {
-		card  string
-		score int
-	}{{"320", 10766}, {"360", 11406}, {"385", 0}} {
-		param := "min_card=" + c.card
-		grid := ui(true, "optimize", "--param", param)
-		climb := ui(true, "hill-climb", "--param", param)
-		var all struct {
-			Candidates int
-			Best       *struct{ Value float64 }
-		}
-		var path struct {
-			Best struct {
-				Feasible bool
-				Score    int
-			}
-			Layout *struct{ Name string }
-			Trace  []struct{ Score int }
-		}
-		if json.Unmarshal([]byte(grid), &all) != nil || json.Unmarshal([]byte(climb), &path) != nil || all.Candidates != 42 {
-			t.Fatal(param)
-		}
-		if c.score == 0 {
-			if all.Best != nil || path.Best.Feasible || path.Layout != nil {
-				t.Fatal("applied infeasible grid")
-			}
-			continue
-		}
-		if all.Best == nil || all.Best.Value != float64(c.score) || path.Best.Score != c.score || !path.Best.Feasible || path.Layout == nil || path.Layout.Name != "tiles" {
-			t.Fatal(param)
-		}
-		for i, step := range path.Trace {
-			if i > 0 && step.Score >= path.Trace[i-1].Score {
-				t.Fatal("non-improving step")
-			}
-		}
 	}
 }
 

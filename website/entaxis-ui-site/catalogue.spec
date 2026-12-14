@@ -1,5 +1,11 @@
 part entaxis-ui-site;
 
+/// Source that a reader can compile in a project containing just this example.
+struct GalleryProject {
+    name: String,
+    source: String,
+}
+
 /// Keep the printed usage examples tied to the same calls bound by jsx_project.
 fn gallery_examples() -> List<String> {
     let view = site_source(spec_source("entaxis-ui-gallery").text, "Gallery");
@@ -14,6 +20,19 @@ fn gallery_examples() -> List<String> {
 fn gallery_name(call: String) -> String {
     let tag = split(call, " ")[0];
     slice(tag, 1, len(tag))
+}
+
+/// Bind the same JSX as the displayed call, without access to the site or sibling examples.
+fn gallery_projects() -> List<GalleryProject> {
+    let header = "/// One example.\npackage app;\nuse entaxis-ui-kit;\n\n";
+    let index = "/// Example page.\ncomponent Index() {\n    ";
+    map(
+        gallery_examples(),
+        |call| {
+            name: gallery_name(call),
+            source: header + index + replace(call, "\n", "\n    ") + "\n}\n",
+        },
+    )
 }
 
 /// A Tab or Option can only be used inside its required parent.

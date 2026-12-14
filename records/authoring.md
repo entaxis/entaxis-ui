@@ -168,7 +168,7 @@ for examples of both cases.
   Entaxis searches 42 pairs of breakpoints. The release lacks a native climb option, so a
   bounded Entaxis scenario also tries neighboring breakpoints and keeps strictly better
   feasible moves. With a minimum card width of 320 both searches reach 736 and 1088.
-  The climb lowers the score from 11790 to 10766 in four moves. The [CLI tests](../main_test.go)
+  The climb lowers the score from 11790 to 10766 in four moves. The [CLI tests](../ui-results.spec)
   check wider cards and infeasibility too. These results concern this layout and cost model.
   The tool does not rewrite a layout automatically.
 

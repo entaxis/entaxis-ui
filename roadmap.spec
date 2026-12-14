@@ -112,12 +112,18 @@
 ///
 /// The Studio command plan names the build and serve arguments and required SDK files. The Go
 /// launcher still handles file and process access, publication, development host startup and
-/// browser script framing. The Entaxis suite query owns scenario metadata, import traversal and
-/// selection and logical naming of the project sources. Runtime.pack owns interpreter integrity,
+/// browser script framing. Entaxis selects the default suite and the scenario, traverses imports
+/// and assigns logical names to the project sources. Runtime.pack owns interpreter integrity,
 /// playground source selection and live inspection policies. Its world uses trusted SDK sources.
 /// Studio keeps consumer file access confined to checked roots. Exercise each path before removing
 /// its host code. Track all Go files and bytes, including tests, toward zero. Keep sample
 /// operations in fixtures.
+///
+/// The repository checks use Core observers and checked adapter plans. ui-exercise runs the
+/// installed command on public inputs. ui-results compares the outputs with the expected form
+/// outcomes and the fit model. ui-studio runs the browser tests and checks private output, access
+/// modes and refusal to overwrite a changed file. Only the Linux checks invoke cp and stat. Core
+/// 0.7.0 fs_stat does not report permission bits. Track launcher and test bytes independently.
 ///
 /// On Linux x86_64 the unchanged website at 8f0fe55 produced 24 identical files totaling 3,276,683
 /// bytes in three new output directories. With the 0.6.2 toolchain and a prebuilt CLI, elapsed
@@ -170,7 +176,8 @@
 /// ui-action-checks/Inventory and entaxis-ui-plan/UiPlan. After the isolated browser run, add -w
 /// ui-install.spec and --closure ui-install to include the checked receipt in the plan. Run test
 /// --system ui-install/Install --full. After the Books browser run include -w ui-preview.spec -w
-/// ui-screen.spec --closure ui-screen and test ui-screen/Screen. Keep these inputs for the
+/// ui-screen.spec --closure ui-screen and test ui-screen/Screen. After the command checks add -w
+/// ui-results.spec --closure ui-results and test ui-results/Commands. Keep these inputs for the
 /// frontier. Inspect query @ui-proof/inventory. For systems-ui/Inventory and query
 /// @systems-ui/map-ui use the complete systems checkout with -w <checkout>/specs -w systems-ui.spec
 /// and no closure. Read frontier --plan entaxis-ui-plan/UiPlan --gaps
@@ -406,6 +413,10 @@ system UiPlan {
                     "entaxis-ui-command/Commands#manifest",
                     "entaxis-ui-command/Commands#refusals",
                     "entaxis-ui-command/Commands#publication",
+                    "ui-results/Commands#readme",
+                    "ui-results/Commands#examples",
+                    "ui-results/Commands#exploration",
+                    "ui-results/Commands#layouts",
                     "ui-proof/Install#commands",
                     "ui-proof/Install#safe-publication",
                     "ui-proof/Install#development",

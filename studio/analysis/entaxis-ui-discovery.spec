@@ -9,6 +9,13 @@ struct SourceFile {
     path: String,
 }
 
+/// A bare model directory supplies a default only when it has a single scenario suite. The host can
+/// report the problem without giving its working path to the model.
+struct SuiteChoice {
+    system: String,
+    problem: String,
+}
+
 /// Resolve transitive imports in the checked world. A provided dependency belongs to the caller and
 /// ends traversal, such as the editor's replacement for the sample app.
 fn source_closure(roots: List<String>, provided: List<String>) -> List<String> {
@@ -88,11 +95,46 @@ fn suite_files(system: String, archive: Bool) -> json {
     }
 }
 
-/// Resolve a directory with one or more suites without requiring a second manifest.
+/// Present ambiguous choices in the same order across search roots.
+fn choose_suite(systems: List<String>) -> SuiteChoice {
+    if len(systems) == 1 {
+        {system: systems[0], problem: ""}
+    } else if len(systems) == 0 {
+        {system: "", problem: "no scenario suite, select one with --system package/System"}
+    } else {
+        {
+            system: "",
+            problem: "multiple scenario suites, use --system with one of "
+                + join_with(sorted(systems), ", "),
+        }
+    }
+}
+
+examples choose_suite {
+    case([]) => {system: "", problem: "no scenario suite, select one with --system package/System"};
+    case(["books/Library"]) => {system: "books/Library", problem: ""};
+    case(
+        ["books/Shelf", "books/Library"],
+    ) => {
+             system: "",
+             problem: "multiple scenario suites, use --system with one of books/Library, \
+                 books/Shelf",
+         };
+}
+
+/// Preserve the list query for readers that offer a picker.
 query suites {
     systems
     | where len(default(it.scenarios, [])) > 0
     | select it._key
+}
+
+/// A single answer also covers a source tree without any scenario.
+query automatic {
+    systems
+    | where len(default(it.scenarios, [])) > 0
+    | select it._key
+    | answer choose_suite(rows)
 }
 
 /// An absent row means an unknown system. A present row with no scenarios is a known system.

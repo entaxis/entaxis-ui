@@ -36,24 +36,20 @@ func isolatedSystems(root, work string, args ...string) *exec.Cmd {
 // A plain model directory needs no UI configuration if it offers one scenario suite.
 func runnerDefault(root, work, dir string) (string, error) {
 	cmd := isolatedSystems(root, work, "-w", dir,
-		"-w", filepath.Join(work, discovery), "query", "@entaxis-ui-discovery/suites", "--json")
+		"-w", filepath.Join(work, discovery), "query", "@entaxis-ui-discovery/automatic", "--lines")
 	cmd.Stderr = os.Stderr
 	b, err := cmd.Output()
 	if err != nil {
 		return "", err
 	}
-	var systems []string
-	if err = json.Unmarshal(b, &systems); err != nil {
+	var choice struct{ System, Problem string }
+	if err = json.Unmarshal(b, &choice); err != nil {
 		return "", err
 	}
-	switch len(systems) {
-	case 0:
-		return "", fmt.Errorf("no scenario suite in %s, select one with --system package/System", dir)
-	case 1:
-		return systems[0], nil
-	default:
-		return "", fmt.Errorf("select one with --system from %s", strings.Join(systems, ", "))
+	if choice.Problem != "" {
+		return "", fmt.Errorf("%s: %s", dir, choice.Problem)
 	}
+	return choice.System, nil
 }
 
 func runnerSources(root, work string, world []string, system, preferred string, explicit bool) (map[string]string, *runnerSuite, error) {

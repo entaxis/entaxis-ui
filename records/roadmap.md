@@ -43,12 +43,15 @@ projection supports design experiments. Recheck any selected change against
 the complete browser plan before adoption.
 
 The static publication review from `eb57c23` adds two browser adapters and
-one fixture to the 50 tracked host files. The [boundary check](../ui-proof.spec)
-counts all 53 and limits the three imports separately. The policy runs in
+one fixture. The [boundary check](../ui-proof.spec) counts all 52 tracked host files
+after retiring the Go Studio test and limits the three imports separately. The policy runs in
 [Studio analysis](../studio/analysis/entaxis-ui-static.spec). The v0.1.0 release
 had nine Go files totaling 58,259 bytes. Moving SDK and starter path selection
 into Entaxis reduced the limit to 58,146 bytes. The Studio plan and logical
-source archive now lower the ceiling to 57,503 bytes across nine files.
+source archive lowered the ceiling to 57,503 bytes across nine files. The checked
+command and Studio plans reduce that to 45,700 bytes across eight files. The
+launcher accounts for 31,744 bytes in five files and the remaining tests for
+13,956 bytes in three. The source gate caps both separately.
 
 Use [KPI history](interactions.md#kpi-history) to establish a baseline and
 test a proposed change on matching samples. Report the affected scopes,
@@ -79,11 +82,27 @@ closure for a publisher in a different package. Offline reviews return no
 server arguments. Project metadata and local directories stay in the launcher.
 
 [Studio discovery](../studio/analysis/entaxis-ui-discovery.spec) selects a suite and its
-package closure. With `archive=true`, discovery assigns the browser's logical
+package closure. The `automatic` query accepts only one eligible suite. A model
+with no suite or multiple choices gets an explicit diagnostic. The `suites`
+query remains available to pickers. With `archive=true`, discovery assigns the browser's logical
 filenames in declaration order. The host checks for duplicate names and authorizes
 each read under its permitted roots. The [offline packer](../studio/web/entaxis-ui-offline.spec) checks the
 interpreter, follows the starter and listing imports and selects live policies. Go still
 launches the tools, checks filesystem access, frames local script files and publishes outputs.
+The [command checks](../ui-exercise.spec) use a Core observation, a checked plan and a
+real execution with an empty PATH. [Result scenarios](../ui-results.spec) check
+the reports independently. [Studio verification](../ui-studio.spec) checks
+the private output and the browser on the same fixtures, including an independent
+read after refusal. It runs the existing target tests. No browser code moved into
+the portable packages. See [the reproduction steps](../DEVELOPMENT.md#exercise-the-installed-command).
+
+The 0.7.0 Linux host can obtain raw arguments via `boundary::args` in a quiet
+process. Named CLI bindings still refuse flags both in the interpreter and in
+native lowering. The file host needs exclusive creation, mode selection,
+link checks, directory replacement and rollback. `machine-sys` refuses
+`spawn` with ES503. Keeping the existing flag decoder and process lifecycle
+avoids a second command grammar or an unverified replacement for those operations.
+
 [The source gate](../ui-proof.spec) measures all remaining Go files and bytes, including
 tests. The `spec-host` item in the plan orders their replacement and blocks Web delivery
 until the command, publication, development and zero-Go checks have evidence.

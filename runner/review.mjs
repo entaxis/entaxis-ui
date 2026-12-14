@@ -642,8 +642,8 @@ async function reviewStudio(browser) {
     await reviewDevelopment(browser, app, reviewReload);
     for (const [source,review] of [["examples/form",reviewSearch],["website",reviewEvolution]]) {
       const copy = await mkdtemp(resolve(app,"../tuning-"));
-      // Train on the original project. TestSite independently checks the
-      // published stylesheet with scripts on at the held-out viewports.
+      // Train on the original project. The website review checks the published
+      // stylesheet with scripts on at the held-out viewports.
       await cp(source,copy,{recursive:true,filter:f=>!f.endsWith("/entaxis.ui.css")});
       await reviewDevelopment(browser, copy, review);
     }
