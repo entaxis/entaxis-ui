@@ -1,16 +1,20 @@
 part entaxis-ui-author;
 
+/// The caller binds each name to a field value, a record or a collection. Both supported compiler
+/// versions expose these bindings as a heterogeneous map.
+type JsxScope = Map<String, Any>;
+
 /// A layout receives checked children together with the caller's data. Repetition keys already
 /// belong to the enclosing work item.
 struct JsxBody {
-    nodes: List<json>,
-    data: Map<String, json>,
+    call: JsxTag,
+    data: JsxScope,
 }
 
 /// A work item carries the value environment in effect at its call site.
 struct JsxFrame {
     item: Any,
-    data: Any,
+    data: JsxScope,
     prefix: String,
     path: String,
     body: JsxBody?,
@@ -110,16 +114,16 @@ fn jsx_bad(f: JsxFrame, code: String) -> JsxStep {
 }
 
 /// Path records source order. The resolved key prefix records identity.
-fn jsx_children(f: JsxFrame, children: List<json>) -> List<JsxFrame> {
+fn jsx_children(f: JsxFrame, children: List<Any>) -> List<JsxFrame> {
     map(range(len(children)), |i| merge(f, {path: f.path + "/" + str(i), item: children[i]}))
 }
 
 /// Splice the caller's elements in order. The insertion path keeps their positions distinct from
 /// the layout's own siblings. Only the inserted elements switch to the caller's data.
-fn jsx_insert(f: JsxFrame, children: List<json>) -> List<JsxFrame> {
+fn jsx_insert(f: JsxFrame, layout: JsxTag) -> List<JsxFrame> {
     flatten(
         map(
-            jsx_children(f, children),
+            jsx_children(f, layout.children),
             |child| if child.item == "{children}" {
                 let caller = {
                     path: child.path,
@@ -127,7 +131,7 @@ fn jsx_insert(f: JsxFrame, children: List<json>) -> List<JsxFrame> {
                     data: f.body.data,
                     prefix: f.prefix,
                 };
-                jsx_children(caller, f.body.nodes)
+                jsx_children(caller, f.body.call.children)
             } else {
                 [child]
             },
@@ -223,7 +227,7 @@ fn jsx_element(f: JsxFrame, t: JsxTag, a: Map<String, String>) -> JsxStep {
             children: if leaf {
                 []
             } else if has(f, "body") && jsx_container(t) {
-                jsx_insert(f, t.children)
+                jsx_insert(f, t)
             } else {
                 jsx_children(f, t.children)
             },
@@ -233,7 +237,8 @@ fn jsx_element(f: JsxFrame, t: JsxTag, a: Map<String, String>) -> JsxStep {
 
 /// A container binds its layout attributes locally. Its children keep the original data and key
 /// prefix. A denied branch never evaluates their bindings.
-fn jsx_forward(f: JsxFrame, t: JsxTag, root: json, args: Map<String, json>) -> JsxStep {
+fn jsx_forward(f: JsxFrame, t: JsxTag, c: JsxDeclaration, args: JsxScope) -> JsxStep {
+    let root = c.template[0];
     let guarded = has(root, "if");
     let show = if guarded { jsx_field(args, root["if"]) } else { true };
     if type_of(show) != "bool" {
@@ -251,7 +256,7 @@ fn jsx_forward(f: JsxFrame, t: JsxTag, root: json, args: Map<String, json>) -> J
             item: f.item,
             prefix: f.prefix,
             data: args,
-            body: {nodes: t.children, data: f.data},
+            body: {call: t, data: f.data},
         };
         jsx_element(frame, group, attrs)
     }
@@ -259,9 +264,9 @@ fn jsx_forward(f: JsxFrame, t: JsxTag, root: json, args: Map<String, json>) -> J
 
 /// After static checking, only structural wrappers have a nonempty element body. Bind text once in
 /// the caller's scope. Braces and angle brackets in a value remain text.
-fn jsx_call(f: JsxFrame, t: JsxTag, c: JsxDeclaration, attrs: Map<String, json>) -> JsxStep {
+fn jsx_call(f: JsxFrame, t: JsxTag, c: JsxDeclaration, attrs: JsxScope) -> JsxStep {
     if type_of(default(t.children[0], null)) == "map" {
-        jsx_forward(f, t, c.template[0], attrs)
+        jsx_forward(f, t, c, attrs)
     } else {
         let body = if len(t.children) > 0 { jsx_value(f.data, t.children[0]) } else { "" };
         if type_of(body) != "string" {
@@ -421,7 +426,7 @@ fn jsx_project(components: List<JsxDeclaration>, entry: String, data: Any,
 }
 
 /// All nodes are validated again after component and host expansion.
-fn jsx_bind(defs: Map<String, JsxDeclaration>, entry: String, data: Any,
+fn jsx_bind(defs: Map<String, JsxDeclaration>, entry: String, data: JsxScope,
     target: JsxTarget) -> JsxResult {
     let root = {item: defs[entry].template[0], data: data, path: entry, prefix: ""};
     let w = fold(
