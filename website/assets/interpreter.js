@@ -1,7 +1,7 @@
 // Keep the Entaxis page ABI in one place. A worker owns the module and its checked worlds.
 // The self-contained worker source and embedded gzip also work from a file URL.
-globalThis.entaxisWorker = function entaxisWorker(body) {
-  function interpreter() {
+// The standalone browser driver uses the same interpreter without a DOM worker.
+globalThis.entaxisInterpreter = function interpreter() {
     const encoder = new TextEncoder(), decoder = new TextDecoder();
     let module;
     async function load(base64) {
@@ -30,9 +30,10 @@ globalThis.entaxisWorker = function entaxisWorker(body) {
       }
     }
     return { load, instance, evaluate };
-  }
+};
 
-  const source = "(" + body.toString() + ")((" + interpreter.toString() + ")())";
+globalThis.entaxisWorker = function entaxisWorker(body) {
+  const source = "(" + body.toString() + ")((" + globalThis.entaxisInterpreter.toString() + ")())";
   const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   try { return new Worker(url); }
   finally { URL.revokeObjectURL(url); }

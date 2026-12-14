@@ -7,7 +7,8 @@ use entaxis-ui-appearance, entaxis-ui-command, entaxis-ui-compose, entaxis-ui-st
     entaxis-ui-swiftui, entaxis-layout-web, entaxis-ui-runner, entaxis-ui-journeys,
     entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model,
     entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing,
-    entaxis-ui-offline, ui-markup-checks, ui-action-checks, entaxis-ui-surface, entaxis-ui-http-web;
+    entaxis-ui-offline, ui-markup-checks, ui-action-checks, entaxis-ui-surface, entaxis-ui-http-web,
+    entaxis-ui-static;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
@@ -41,7 +42,7 @@ layering {
     entry [entaxis-ui-command] uses assembler, portable;
     /// Studio operations can execute without a renderer.
     analysis [entaxis-ui-discovery, entaxis-ui-tools, entaxis-ui-edits, entaxis-ui-evolve,
-        entaxis-ui-spacing, entaxis-ui-observations, entaxis-ui-history] uses portable;
+        entaxis-ui-spacing, entaxis-ui-observations, entaxis-ui-history, entaxis-ui-static] uses portable;
     /// The runner supplies a per-session profile to these isolated models.
     models [entaxis-ui-collection-model, entaxis-ui-edit-model, entaxis-ui-autosave,
         entaxis-ui-inline] uses [];
@@ -193,6 +194,13 @@ system Boundary {
             filter(let.files, |f| contains(["go", "js", "mjs", "css", "cpp", "hpp"], f.ext)),
         );
 
+    /// The separately developed static browser review brings two existing adapters and one test.
+    /// Retiring any of these files must leave the ceiling on the other projects unchanged.
+    #[better(lower)]
+    measure static_driver_files = len(
+            filter(let.files, |f| ui_owners(f.path) == ["ui-proof/static_driver"]),
+        );
+
     /// Count all remaining Go, including integration tests, wherever it lives.
     #[better(lower)]
     measure go_files = len(filter(let.files, |f| f.ext == "go"));
@@ -211,7 +219,8 @@ system Boundary {
             measures.unowned == 0;
             measures.unplaced == 0;
             measures.bad_imports == 0;
-            measures.foreign_files <= 50;
+            measures.static_driver_files <= 3;
+            measures.foreign_files <= 50 + measures.static_driver_files;
             measures.go_files <= 9;
             measures.go_bytes <= 58259;
             measures.foreign_strings <= 21;
@@ -485,6 +494,16 @@ file-set models {
         "runner/autosave/entaxis-ui-autosave.spec",
         "runner/edits/entaxis-ui-edit-model.spec",
         "runner/inline/entaxis-ui-inline.spec",
+    ];
+}
+
+/// Existing static publication browser adapter and its isolated end-to-end fixture.
+file-set static_driver {
+    kind: "ui-owner";
+    paths: [
+        "targets/web/static-evidence.mjs",
+        "targets/web/static-review.mjs",
+        "runner/static-test.mjs",
     ];
 }
 

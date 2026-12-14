@@ -32,7 +32,7 @@ globalThis.auditApp=async function auditApp(pages) {
       for(const field of ["row-gap","padding-top","padding-bottom","padding-block-start","padding-block-end",
           "margin-top","margin-bottom","margin-block-start","margin-block-end","min-height","min-block-size"]) {
         const val=style.getPropertyValue(field);
-        if (!/^(?:\d*\.?\d+(?:px|rem)|var\(--kit-space\)|clamp\([\d., %a-z]+\))$/.test(val)) continue;
+        if (!/^(?:\d*\.?\d+(?:px|rem)|var\(--[\w-]+\)|clamp\([\d., %a-z]+\))$/.test(val)) continue;
         const floor=field.startsWith("min") ? 44 : 8;
         if (parseFloat(val)*(val.endsWith("rem")?16:1)<=floor) continue;
         props.push({field,val,floor});

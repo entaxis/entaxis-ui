@@ -176,6 +176,11 @@
       const defects=sum(measured,n=>n);
       kpis.push([title.object_text,measured.length?number(defects):null,
         "↓ · "+measured.length+" / "+rows.length+" samples",defects>0]);
+      if(review.staticReview) {
+        const {inactive,scroll,actionable,activated}=review.staticReview;
+        kpis.push(["Proven inactive",number(inactive)],["Keyboard scroll",number(scroll)],
+          ["Additional findings",number(activated),"Activated states"],["Actionable",number(actionable),"↓",actionable>0]);
+      }
       if(clean) kpis.push(["Clean build",clean,"↓ · CLI at startup"]);
       for(const [name,value] of Object.entries(files.measures||{})) kpis.push([name,
         typeof value==="number"?value:JSON.stringify(value),"Publisher"]);

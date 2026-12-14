@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createRequire } from "node:module";
 import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -567,6 +567,21 @@ try {
   await review(browser, true);
   if (failing && starter) await checkFailure(browser);
   if (cli) {
+    const generated = execFileSync(process.execPath, [
+      fileURLToPath(new URL("./static-test.mjs",import.meta.url)),
+      await mkdtemp(resolve(app,"../static-"))
+    ], {encoding:"utf8"}).trim();
+    await reviewDevelopment(browser,generated,async page=>{
+      await page.locator("#ui-evolve:enabled").waitFor();
+      assert.deepEqual(await page.locator("#live-page option").allTextContents(),["guide/index.html"]);
+      await page.locator("#ui-evolve").click();
+      await page.locator("#ui-tuning[data-state=proposed]").waitFor();
+      assert.match(await page.locator("#ui-result").textContent(),/Total page height\s+(\d+) → (\d+) px/);
+      assert.match(await page.locator("#ui-result pre").textContent(),/data-entaxis-page/);
+      await page.locator("#ui-toggle").click();
+      assert.equal(await page.locator("#ui-toggle").textContent(),"Show current");
+      console.log("Generated publication and local spacing comparison passed");
+    });
     await reviewDevelopment(browser, inline, reviewInline);
     await reviewDevelopment(browser, inline, async page=>{
       await page.locator("#history-plot strong").waitFor();

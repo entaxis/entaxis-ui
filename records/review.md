@@ -37,7 +37,7 @@ A changed timestamp alone is irrelevant to a definition digest.
 
 ### Direct browser HTTP
 
-The [HTTP contract](../3-web/entaxis-ui-http.spec) validate a screen's request fields against
+The [HTTP contract](../3-web/entaxis-ui-http.spec) validates a screen's request fields against
 its service declarations. The [web target](../targets/web/entaxis-ui-http-web.spec) is opt-in.
 An application writer checks `http_app_problems(app, opening)` before emitting
 `http_app_script(app, opening)`. An empty opening disables the initial command. A declared

@@ -232,6 +232,17 @@ try {
   assert(projected.removed)
   assert.equal(projected.sample.components[0].measures.object_text,2)
   assert.doesNotMatch(JSON.stringify(projected),/\[object Object\]|Icon|Books/)
+  const svgSnapshot=await page.evaluate(async()=>{
+    globalThis.entaxisProject={live:{system:"entaxis-ui-static/Review"}}
+    const mount=document.createElement("section")
+    document.body.append(mount)
+    const source='<title>Books · [object Object]</title>'+
+      '<svg style="display:none"><title>Hidden [object Object]</title></svg>'+
+      '<svg data-ui-path="icon" width="30" height="30"><title>Icon [object Object]</title></svg>'
+    const frame=await renderProjection(mount,{"index.html":source},"index.html",null)
+    return readObservation(frame.contentDocument).components.map(c=>[c.key,c.measures.object_text])
+  })
+  assert.deepEqual(svgSnapshot,[["$",1],["icon",1]])
   console.log("Web observer passed object text, visibility, identity, clipping, occlusion, nested reach and iframe checks")
 } finally {
   await browser.close()

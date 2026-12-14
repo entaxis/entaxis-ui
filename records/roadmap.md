@@ -35,6 +35,19 @@ record what existing callers need to keep working.
 
 ## Evidence of progress
 
+The [static publication review](interactions.md#static-publications) measures
+generated files at declared viewports. [The browser fixture](../runner/static-test.mjs)
+checks hidden controls after activation, keyboard scrolling, clipping, occlusion,
+responsive alternatives and an independent stylesheet trial. The local Evolve
+projection supports design experiments. Recheck any selected change against
+the complete browser plan before adoption.
+
+The static publication review from `eb57c23` adds two browser adapters and
+one fixture to the 50 tracked host files. The [boundary check](../ui-proof.spec)
+counts all 53 and limits the three imports separately. The policy runs in
+[Studio analysis](../studio/analysis/entaxis-ui-static.spec). The integration
+keeps the existing nine Go files at 58,259 bytes.
+
 Use [KPI history](interactions.md#kpi-history) to establish a baseline and
 test a proposed change on matching samples. Report the affected scopes,
 unchanged measures, regressions and missing coverage along with the gains.

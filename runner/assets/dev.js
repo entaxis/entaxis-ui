@@ -55,6 +55,30 @@
     candidate=null;
     show();
   });
+
+  // Only projects produced by the standalone static reviewer opt in. Keep large
+  // generated pages outside the model and the interpreter's result size limit.
+  async function staticPages() {
+    if (publisher.system!=="entaxis-ui-static/Review" || publisher.scenario) return {};
+    const report=await fetch("/api/store/read?path=build/ui-review.json",{cache:"no-store"});
+    if(!report.ok)throw Error("Missing static review.");
+    const rows=(await report.json()).staticReview?.projection || [];
+    const pages=Object.create(null);
+    for (const {key,hash,text} of rows) {
+      if(!/^[\w][\w./-]*$/.test(key) || key.includes("..") || !/^[0-9a-f]{64}$/.test(hash))
+        throw Error("Invalid preview reference.");
+      const location=text?"/api/store/read?path=build/ui-static/"+hash+".json":"app/"+key;
+      const response=await fetch(location,{cache:"no-store"});
+      if(!response.ok)throw Error("Missing static preview file.");
+      const value=text?await response.json():await response.arrayBuffer();
+      const bytes=text?new TextEncoder().encode(value):value;
+      const check=await crypto.subtle.digest("SHA-256",bytes);
+      if(hash!==Array.from(new Uint8Array(check),n=>n.toString(16).padStart(2,"0")).join(""))
+        throw Error("Changed static preview file.");
+      if(text)pages[key]=value;
+    }
+    return pages;
+  }
   selector.onchange = show;
   window.addEventListener("message",event=>{
     if (remote) return;
@@ -118,6 +142,7 @@
         task.terminate();
         try {
           data.css=await projectStyles();
+          if(!Object.keys(data.pages).length)data.pages=await staticPages();
           if (id!==generation) return;
           data.pages=withStyles(data.pages,data.css);
         } catch (error) { return fail(error.message); }

@@ -34,6 +34,12 @@ globalThis.readObservation = function readObservation(source=document) {
   const collapsedTrigger=source.trigger && doc.querySelector(source.trigger)
   const view=doc.defaultView, root=doc.documentElement, scroller=doc.scrollingElement || root
   const components=[], names=new Map(), slots=new Map()
+  // An owner can aggregate many leaves. Static reviews verify every contributing
+  // element on the original page. Never export its text, attributes or selector.
+  const findings=source.trace ? [] : null
+  const shownPositions=[]
+  let position=-1
+  const flag=(owner,measure,value=1)=>findings?.push({key:owner.key,measure,value,position})
   function publicPath(raw) {
     let path="", repeat=false
     for (const part of raw.split("/")) {
@@ -84,6 +90,16 @@ globalThis.readObservation = function readObservation(source=document) {
     }
     return labels.get(id)
   }
+  // A leaf can expose several bad labels and text nodes. Retain its count and
+  // position for the static proof, without copying any of those strings.
+  function traceText(state,count) {
+    if (!findings || !count) return
+    if (!state.textFinding) {
+      state.textFinding={key:state.owner.key,measure:"object_text",value:0,position:state.position}
+      findings.push(state.textFinding)
+    }
+    state.textFinding.value+=count
+  }
   function inspectFields(el,m) {
     for (const name of captions) if (bad(el.getAttribute(name))) m.object_text++
     for (const name of references) {
@@ -120,8 +136,10 @@ globalThis.readObservation = function readObservation(source=document) {
     }
   }
   inspectFields(root,page.measures)
+  traceText({owner:page,position},page.measures.object_text)
   const dx=Math.max(0,scroller.scrollWidth-width), dy=Math.max(0,scroller.scrollHeight-height)
   Object.assign(page.measures,{width,height:height+dy,visible:1,overflow:dx,scroll:dy})
+  if(dx>1)flag(page,"overflow",dx)
   const closed=mode=>mode==="hidden" || mode==="clip"
   const rootStyle=view.getComputedStyle(root), bodyStyle=view.getComputedStyle(doc.body)
   const viewportMode=axis=>closed(rootStyle[axis]) ||
@@ -187,6 +205,7 @@ globalThis.readObservation = function readObservation(source=document) {
     "[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=textbox],[role=searchbox],"+
     "[role=slider],[role=spinbutton],[role=listbox]"
   for (const el of doc.querySelectorAll("body,body *")) {
+    position++
     const parent=states.get(el.parentElement)
     if (!parent || el.matches("style,script,noscript,template,option,optgroup,source,meta,link,title")) continue
     const control=el.matches(interactive)
@@ -195,7 +214,7 @@ globalThis.readObservation = function readObservation(source=document) {
     const owner=own?component(el,parent.owner):parent.owner
     if (own && region?.contains(el)) regionKeys.push(owner.key)
     const m=owner.measures
-    const state={owner,port:parent.port,inactive:parent.inactive || el===collapsedTrigger ||
+    const state={owner,position,port:parent.port,inactive:parent.inactive || el===collapsedTrigger ||
       el.matches("[hidden],[inert],[aria-hidden=true],input[type=hidden],dialog:not([open])") ||
       (el.parentElement.matches("details:not([open])") && !el.matches("summary:first-of-type"))}
     states.set(el,state)
@@ -204,7 +223,9 @@ globalThis.readObservation = function readObservation(source=document) {
     // belong to the live control, never to its initial text or its machine key.
     const style=view.getComputedStyle(el), box=el.getBoundingClientRect()
     if (style.visibility==="visible" && (style.display==="contents" || box.width || box.height)) {
+      const before=m.object_text
       inspectFields(el,m)
+      traceText(state,m.object_text-before)
       if (!el.matches("select,textarea,datalist")) {
         state.flow=control || !["inline","contents"].includes(style.display) ? el : parent.flow || el
       }
@@ -234,14 +255,21 @@ globalThis.readObservation = function readObservation(source=document) {
       (box.width>0 && box.height>0 && (el.checkVisibility?.({opacityProperty:true}) ?? true)))
     if (own) m.visible=Number(shown)
     if (!shown) {
-      if (content && (own || m.visible)) m.hidden++
+      if (content && (own || m.visible)) {
+        m.hidden++
+        flag(owner,"hidden")
+      }
       continue
     }
+    if(findings)shownPositions.push(position)
     if (style.position==="fixed") state.port=fixed
     let clip=false
     const port=el!==doc.body && (style.overflowX!=="visible" || style.overflowY!=="visible")
     const across=el.clientWidth ? Math.max(0,el.scrollWidth-el.clientWidth) : 0
-    if (owner!==page && (own || content || port)) m.overflow=Math.max(m.overflow,across)
+    if (owner!==page && (own || content || port)) {
+      m.overflow=Math.max(m.overflow,across)
+      if(across>1)flag(owner,"overflow",across)
+    }
     if (port) {
       const left=box.left+el.clientLeft, top=box.top+el.clientTop
       const x=style.overflowX, y=style.overflowY
@@ -262,7 +290,10 @@ globalThis.readObservation = function readObservation(source=document) {
       }
       if (!(el.matches("a[href]") && style.display==="inline") && Math.min(hit.width,hit.height)<44) m.small++
     }
+    const clipped=m.clipped, occluded=m.occluded
     inspect(el,box,style.position==="fixed"?fixed:parent.port,control,m,clip)
+    if(m.clipped>clipped)flag(owner,"clipped")
+    if(m.occluded>occluded)flag(owner,"occluded")
   }
   // Read each rendered text node once in document order. Carry at most a marker's
   // prefix across inline spans, without joining unrelated paragraphs or controls.
@@ -272,9 +303,13 @@ globalThis.readObservation = function readObservation(source=document) {
     const state=states.get(text.parentElement)
     if (!state?.flow) continue
     const value=(flow===state.flow ? tail : "")+text.data
-    if (bad(value)) state.owner.measures.object_text++
+    if (bad(value)) {
+      state.owner.measures.object_text++
+      traceText(state,1)
+    }
     flow=state.flow
     tail=value.slice(1-marker.length)
   }
+  if(findings)return {components,findings,shown:shownPositions}
   return region ? {components,regionKeys} : {components}
 }
