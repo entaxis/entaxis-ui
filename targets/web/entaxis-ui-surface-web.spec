@@ -760,6 +760,9 @@ code js filters {
       }
       let mode = memory.get(key) ? 'opened' : 'closed', folded = []
       const contains = node => folded.some(f => f.node.contains(node))
+      const available = () => [...bar.querySelectorAll('input,select,button,textarea,a[href],[tabindex]')]
+        .filter(n => n.tabIndex >= 0 && !n.matches(':disabled') && !n.closest('[inert]') &&
+          n.checkVisibility({visibilityProperty:true,opacityProperty:true}))
       function update() {
         const bindings = new Set(folded.flatMap(f => f.binds).filter(Boolean))
         const count = [...bindings].filter(k => hasValue(get(k))).length
@@ -779,9 +782,8 @@ code js filters {
         }
         if (next.focus === 'trigger') trigger.focus()
         if (next.focus === 'panel') {
-          const first = [...bar.querySelectorAll('input,select,button,textarea,a[href],[tabindex]')]
-            .find(n => (mode === 'docked' ? candidates.some(f => f.node.contains(n)) : contains(n)) &&
-              !n.matches(':disabled') && n.getClientRects().length)
+          const first = available().find(n => mode === 'docked' ?
+            candidates.some(f => f.node.contains(n)) : contains(n))
           first?.focus()
         }
       }
@@ -812,10 +814,12 @@ code js filters {
         if (!bar.isConnected) return
         layout()
         if (!restore || doc.activeElement !== doc.body) return
-        const field = [...bar.querySelectorAll('[data-bind]')].find(n => n.dataset.bind === prior.dataset.bind)
-        const target = field?.getClientRects().length ? field : trigger
-        target.focus({preventScroll:true})
-        if (caret && target === field) field.setSelectionRange(...caret)
+        const controls = available()
+        const field = controls.find(n => n.dataset.bind && n.dataset.bind === prior.dataset.bind)
+        const target = field ?? controls.find(n => n === trigger) ??
+          controls.find(n => n.type === 'search') ?? controls[0]
+        target?.focus({preventScroll:true})
+        if (caret && field && target === field) field.setSelectionRange(...caret)
       })
       return trigger
     }

@@ -103,7 +103,9 @@ loop. Append Clear and other actions as usual.
 - `get(path)` reads the current value. `memory` is the view's map. Use the
   same stable `key` across redraws. Clear removes the key when it resets the
   host's bindings. Keep the existing `data-bind` keys on inputs and Clear
-  for focus restoration. The host owns history and redraws after navigation.
+  for focus restoration. If Clear disappears on reset, focus moves to the
+  visible disclosure, search or the first available control, in that order.
+  The host owns history and redraws after navigation.
 - The fifth argument accepts `{maxWidth, label, active}`. The default folds
   all unpinned controls up to a bar width of 600 pixels. A wider bar shows
   up to four. With more than four it keeps the first three inline. Supply

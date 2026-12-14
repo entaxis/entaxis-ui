@@ -170,7 +170,7 @@ function booksHost(view) {
     reset.textContent=filters.reset.label
     reset.dataset.bind=key+"/reset"
     reset.onclick=()=>{memory.delete(key);history.pushState(null,"","/");draw()}
-    bar.append(reset)
+    if (!window.conditionalClear || filters.binds.some(get)) bar.append(reset)
     const list=document.createElement("table")
     for (const id of rows) {
       const tr=list.insertRow(), group=tr.insertCell()
@@ -305,6 +305,20 @@ async function checkControls(page, frame, resize, active) {
   await remove.click()
   assert.equal(await page.locator("dialog").isVisible(),false,"A detached row must not dispatch")
   assert.equal((await log()).asks.length,3)
+  for (const width of [375,768,1280,1440]) {
+    await resize(width)
+    await page.evaluate(()=>{
+      window.conditionalClear=true
+      history.replaceState(null,"","?q=read")
+      window.sortBooks()
+    })
+    await clear.focus()
+    await key("Enter")
+    assert.equal(await clear.count(),0)
+    assert.equal(new URL(page.url()).search,"")
+    assert(await active(width===375 ? filters : search),"Reset must retain focus at "+width)
+  }
+  await resize(375)
   await page.evaluate(()=>{
     const bar=document.createElement("section")
     document.querySelector("main").replaceChildren(bar)
