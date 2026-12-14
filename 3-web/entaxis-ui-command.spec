@@ -1,0 +1,418 @@
+/// Choose the project, entry point and Entaxis invocation before opening a consumer world.
+package entaxis-ui-command;
+layer world;
+
+/// The command host supplies facts about the project and decoded options.
+domain commands;
+
+/// The file host keeps project paths, the preview address and parameter values private.
+struct Request {
+    configured: Bool,
+    index: Bool,
+    owner_set: Bool,
+    owner: String,
+    publication_set: Bool,
+    publication: String,
+    flow: String,
+    journey: String,
+    system: String,
+    scenario: String,
+    ui: Bool,
+    no_open: Bool,
+    port: Int,
+    output: Bool,
+    parameters: Bool,
+    objective: String,
+    depth: Int,
+    walks: Int,
+}
+
+/// The launcher resolves symbolic source roots and performs the selected effect.
+struct Plan {
+    source: String,
+    starter: Bool,
+    system: String,
+    scenario: String,
+    preview_system: String,
+    preview_scenario: String,
+    open: Bool,
+    effect: String,
+    args: List<String>,
+    forward: Bool,
+}
+
+/// Choose a renderer output or a model command. Each argument remains a separate value.
+fn arguments(action: String, r: Request, system: String, scenario: String,
+    studio: Bool) -> List<String> {
+    if studio {
+        []
+    } else if action == "info" {
+        ["query", "package | select it.name", "--lines"]
+    } else if action == "test" {
+        ["test", "--system", system, "--scenario", scenario]
+    } else if action == "simulate" {
+        ["simulate", system, scenario, "--trace"]
+    } else if action == "derive" {
+        ["derive-suite", system, "--depth", str(r.depth)]
+    } else if action == "random-walk" {
+        ["explore", system, "--depth", str(r.depth), "--random", str(r.walks)]
+    } else if action == "optimize" {
+        ["optimize", system, r.objective]
+    } else {
+        let field = if action == "tree" {
+            "trees"
+        } else if action == "hill-climb" {
+            "report"
+        } else {
+            "files"
+        };
+        ["simulate", "--system", system, "--scenario", scenario, "--field", field, "--as", "json"]
+    }
+}
+
+/// A flow can own the scenarios while the publication still owns the live preview.
+fn project_plan(action: String, r: Request) -> Plan {
+    let starter = "entaxis-ui-starter/Site";
+    let studio = action == "dev" || r.ui;
+    let fitting = contains(["optimize", "hill-climb"], action) && r.system == "";
+    let model = studio && r.system != "" && r.system != starter;
+    let source = if fitting {
+        "none"
+    } else if r.configured || model {
+        "project"
+    } else if studio && r.system == "" && !r.index {
+        "discover"
+    } else {
+        "index"
+    };
+    let owner = if fitting {
+        "entaxis-ui-fitting/Fit"
+    } else if !r.owner_set {
+        starter
+    } else {
+        r.owner
+    };
+    let publication = if fitting {
+        "climb"
+    } else if !r.publication_set {
+        "publish"
+    } else {
+        r.publication
+    };
+    let flow = (studio || contains(["simulate", "derive", "random-walk"], action)) && r.flow != "";
+    let base = if flow { r.flow } else { owner };
+    let system = if source == "discover" { "" } else if r.system != "" { r.system } else { base };
+    let scenario = if r.scenario != "" || studio && system != base {
+        r.scenario
+    } else if flow {
+        r.journey
+    } else {
+        publication
+    };
+    let standalone = owner == starter && system != starter;
+    let effect = if studio {
+        "studio"
+    } else if contains(["build", "render", "tree", "hill-climb"], action) {
+        action
+    } else {
+        "systems"
+    };
+    {
+        source: source,
+        starter: startswith(system, "entaxis-ui-starter/"),
+        system: system,
+        scenario: scenario,
+        preview_system: if standalone { system } else { owner },
+        preview_scenario: if standalone { "" } else { publication },
+        open: r.ui && !r.no_open,
+        effect: effect,
+        args: arguments(action, r, system, scenario, studio),
+        forward: !studio && !contains(["info", "derive", "random-walk"], action),
+    }
+}
+
+/// Plan one invocation without evaluating application declarations or touching its files.
+#[domain(commands)]
+system Commands {
+    operation plan(action: String, configured: Bool?, index: Bool?, owner_set: Bool?,
+        owner: String?, publication_set: Bool?, publication: String?, flow: String?,
+        journey: String?, system: String?, scenario: String?, ui: Bool?, no_open: Bool?, port: Int?,
+        output: Bool?, parameters: Bool?, objective: String?, depth: Int?, walks: Int?) {
+        let r = {
+            configured: default(configured, false),
+            index: default(index, true),
+            owner_set: default(owner_set, owner != null),
+            owner: default(owner, ""),
+            publication_set: default(publication_set, publication != null),
+            publication: default(publication, ""),
+            flow: default(flow, ""),
+            journey: default(journey, ""),
+            system: default(system, ""),
+            scenario: default(scenario, ""),
+            ui: default(ui, false),
+            no_open: default(no_open, false),
+            port: default(port, 0),
+            output: default(output, false),
+            parameters: default(parameters, false),
+            objective: default(objective, "compact"),
+            depth: default(depth, 4),
+            walks: default(walks, 20),
+        };
+        require contains(
+                    [
+                        "build",
+                        "render",
+                        "tree",
+                        "info",
+                        "test",
+                        "dev",
+                        "simulate",
+                        "derive",
+                        "random-walk",
+                        "optimize",
+                        "hill-climb",
+                    ],
+                    action,
+                ) else unknown-command;
+        require action != "dev"
+                    || r.port >= 0 && r.port <= 65535 && !r.output else invalid-dev-options;
+        require action == "dev"
+                    || r.port == 0 && (!r.ui || action == "test")
+                        && (!r.no_open || r.ui) else invalid-studio-options;
+        require !(action == "dev" || r.ui) || !r.parameters else studio-uses-scenario-parameters;
+        require !contains(["derive", "random-walk"], action)
+                    || r.depth >= 1 && r.depth <= 32
+                        && r.walks >= 1
+                        && r.walks <= 10000 else invalid-exploration-bounds;
+        returns to_json(project_plan(action, r));
+        update {}
+    }
+
+    /// Keep publication separate from its optional model, even in a project with an index.
+    scenario commands {
+        step plan(action: "build") expect {
+            parse_document(result).source == "index";
+            parse_document(result).starter;
+            parse_document(result).system == "entaxis-ui-starter/Site";
+            parse_document(result).args == [
+                "simulate",
+                "--system",
+                "entaxis-ui-starter/Site",
+                "--scenario",
+                "publish",
+                "--field",
+                "files",
+                "--as",
+                "json",
+            ];
+        };
+        step plan(
+            action: "render",
+            configured: true,
+            owner: "catalog/Site",
+            publication: "write",
+            flow: "list/Model",
+        ) expect {
+            parse_document(result).source == "project";
+            parse_document(result).effect == "render";
+            parse_document(result).system == "catalog/Site";
+            parse_document(result).scenario == "write";
+        };
+        step plan(action: "tree") expect { parse_document(result).args[6] == "trees"; };
+        step plan(action: "info") expect {
+            parse_document(result).args == ["query", "package | select it.name", "--lines"];
+        };
+        step plan(
+            action: "test",
+            configured: true,
+            owner: "catalog/Site",
+            flow: "list/Model",
+            journey: "add",
+        ) expect {
+            parse_document(result).args == [
+                "test",
+                "--system",
+                "catalog/Site",
+                "--scenario",
+                "publish",
+            ];
+        };
+    }
+
+    /// The flow runs independently from the publisher. Overrides win for individual commands.
+    scenario model {
+        step plan(
+            action: "simulate",
+            configured: true,
+            owner: "catalog/Site",
+            flow: "list/Model",
+            journey: "add",
+        ) expect {
+            parse_document(result).args == ["simulate", "list/Model", "add", "--trace"];
+            parse_document(result).forward;
+        };
+        step plan(action: "derive", system: "edit/Model", depth: 32) expect {
+            parse_document(result).args == ["derive-suite", "edit/Model", "--depth", "32"];
+        };
+        step plan(
+            action: "random-walk",
+            configured: true,
+            flow: "list/Model",
+            walks: 10000,
+            depth: 1,
+        ) expect {
+            parse_document(result).args == [
+                "explore",
+                "list/Model",
+                "--depth",
+                "1",
+                "--random",
+                "10000",
+            ];
+            !parse_document(result).forward;
+        };
+        step plan(action: "optimize", objective: "size") expect {
+            parse_document(result).source == "none";
+            parse_document(result).args == ["optimize", "entaxis-ui-fitting/Fit", "size"];
+        };
+        step plan(action: "hill-climb") expect {
+            parse_document(result).scenario == "climb";
+            parse_document(result).args[6] == "report";
+        };
+        step plan(
+            action: "hill-climb",
+            configured: true,
+            system: "grid/Grid",
+            scenario: "search",
+        ) expect {
+            parse_document(result).source == "project";
+            parse_document(result).system == "grid/Grid";
+            parse_document(result).scenario == "search";
+        };
+    }
+
+    /// A preview can publish the site while running a separate suite. Plain models need no
+    /// manifest.
+    scenario studio {
+        step plan(
+            action: "dev",
+            ui: true,
+            configured: true,
+            owner: "catalog/Site",
+            flow: "list/Model",
+            journey: "add",
+            port: 65535,
+        ) expect {
+            parse_document(result).effect == "studio";
+            parse_document(result).system == "list/Model";
+            parse_document(result).scenario == "add";
+            parse_document(result).preview_system == "catalog/Site";
+            parse_document(result).preview_scenario == "publish";
+            parse_document(result).open;
+            parse_document(result).args == [];
+        };
+        step plan(action: "dev", index: false) expect {
+            parse_document(result).source == "discover";
+            parse_document(result).scenario == "";
+            !parse_document(result).open;
+        };
+        step plan(action: "test", ui: true, no_open: true, index: false, scenario: "one") expect {
+            parse_document(result).source == "discover";
+            parse_document(result).scenario == "one";
+            !parse_document(result).open;
+        };
+        step plan(action: "dev", system: "other/Suite") expect {
+            parse_document(result).source == "project";
+            parse_document(result).preview_system == "other/Suite";
+            parse_document(result).preview_scenario == "";
+            parse_document(result).scenario == "";
+        };
+        step plan(
+            action: "test",
+            ui: true,
+            configured: true,
+            owner: "catalog/Site",
+            flow: "list/Model",
+            journey: "add",
+            system: "other/Suite",
+        ) expect {
+            parse_document(result).scenario == "";
+        };
+    }
+
+    /// An empty publication makes a model check-only. Empty and absent values differ even when the
+    /// default CLI binding supplies the same positional string for both.
+    scenario manifest {
+        step plan(
+            action: "dev",
+            configured: true,
+            owner: "counter/Counter",
+            publication: "",
+        ) expect {
+            parse_document(result).preview_system == "counter/Counter";
+            parse_document(result).preview_scenario == "";
+            parse_document(result).scenario == "";
+        };
+        step plan(
+            action: "dev",
+            configured: true,
+            owner_set: false,
+            owner: "",
+            publication_set: false,
+            publication: "",
+        ) expect {
+            parse_document(result).preview_system == "entaxis-ui-starter/Site";
+            parse_document(result).preview_scenario == "publish";
+        };
+        step plan(action: "build", configured: true, owner_set: true, owner: "") expect {
+            parse_document(result).system == "";
+            !parse_document(result).starter;
+        };
+    }
+
+    /// Refuse invalid combinations before launching a server or touching an output directory.
+    scenario refusals {
+        step plan(action: "unknown") refused(unknown-command);
+        step plan(action: "dev", port: -1) refused(invalid-dev-options);
+        step plan(action: "dev", port: 65536) refused(invalid-dev-options);
+        step plan(action: "dev", output: true) refused(invalid-dev-options);
+        step plan(action: "test", port: 8000) refused(invalid-studio-options);
+        step plan(action: "build", ui: true) refused(invalid-studio-options);
+        step plan(action: "test", no_open: true) refused(invalid-studio-options);
+        step plan(action: "dev", parameters: true) refused(studio-uses-scenario-parameters);
+        step plan(
+            action: "test",
+            ui: true,
+            parameters: true,
+        ) refused(studio-uses-scenario-parameters);
+        step plan(action: "derive", depth: 33) refused(invalid-exploration-bounds);
+        step plan(action: "derive", depth: 0) refused(invalid-exploration-bounds);
+        step plan(action: "random-walk", walks: 0) refused(invalid-exploration-bounds);
+        step plan(action: "random-walk", walks: 10001) refused(invalid-exploration-bounds);
+    }
+
+    explore {
+        inputs: {
+            plan: {
+                action: [
+                    "build",
+                    "render",
+                    "tree",
+                    "test",
+                    "info",
+                    "simulate",
+                    "dev",
+                    "derive",
+                    "random-walk",
+                    "optimize",
+                    "hill-climb",
+                    "unknown",
+                ],
+                ui: [false, true],
+                parameters: [false, true],
+                output: [false, true],
+                depth: [4, 0],
+            },
+        };
+    }
+}

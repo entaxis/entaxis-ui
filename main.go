@@ -67,12 +67,11 @@ Use ENTAXIS_HOME to select an unpacked Entaxis 0.7.0 release.
 `
 
 type project struct {
-	System     string
-	Scenario   string
-	Flow       string
-	Journey    string
-	Preview    string
-	Playground bool
+	System, Scenario, Source, Effect   string
+	PreviewSystem                      string `json:"preview_system"`
+	PreviewScenario                    string `json:"preview_scenario"`
+	Starter, Open, Forward, Playground bool
+	Args                               []string
 }
 
 type parameters []string
@@ -107,6 +106,13 @@ func release() (string, error) {
 		return "", err
 	}
 	return filepath.Dir(filepath.Dir(tool)), nil
+}
+
+func manifestValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func run(args []string) error {
@@ -156,66 +162,11 @@ func run(args []string) error {
 		return err
 	}
 	if action == "dev" {
-		if *port < 0 || *port > 65535 || *out != "" {
-			return errors.New("usage: dev [PROJECT] --ui [--port 0..65535] [--no-open]")
-		}
 		// The native server scopes its source store to its working directory.
 		if err := os.Chdir(dir); err != nil {
 			return err
 		}
 		dir = "."
-		*noOpen = *noOpen || !*ui
-		*ui = true
-	} else if *ui && action != "test" || *noOpen && !*ui || *port != 0 {
-		return errors.New("use dev --ui or test . --ui [--no-open]")
-	}
-	if *ui && len(params) != 0 {
-		return errors.New("the runner uses the parameters in each scenario's given block")
-	}
-	if !*ui && *out == "" {
-		*out = "build/site"
-	}
-	standalone := false
-	p := project{System: "entaxis-ui-starter/Site", Scenario: "publish"}
-	source := filepath.Join(dir, "index.spec")
-	fit := action == "optimize" || action == "hill-climb"
-	if fit && *system == "" {
-		p.System, p.Scenario, source = "entaxis-ui-fitting/Fit", "climb", ""
-	} else {
-		conf, err := os.ReadFile(filepath.Join(dir, "entaxis.ui.json"))
-		if err == nil {
-			if err = json.Unmarshal(conf, &p); err != nil {
-				return err
-			}
-			source = dir
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if *ui && *system != "" && *system != "entaxis-ui-starter/Site" {
-			source = dir
-		}
-		if _, err = os.Stat(source); err != nil {
-			if !*ui || *system != "" || !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-			standalone, source = true, dir
-		}
-	}
-	var live *liveProject
-	if action == "dev" {
-		live = &liveProject{System: p.System, Scenario: p.Scenario, Preview: p.Preview, Port: *port}
-	}
-	if (*ui || action == "simulate" || action == "derive" || action == "random-walk") && p.Flow != "" {
-		p.System, p.Scenario = p.Flow, p.Journey
-	}
-	if *system != "" {
-		if *ui && *system != p.System {
-			p.Scenario = ""
-		}
-		p.System = *system
-	}
-	if *scenario != "" {
-		p.Scenario = *scenario
 	}
 	work, err := os.MkdirTemp("", "entaxis-ui-")
 	if err != nil {
@@ -230,22 +181,70 @@ func run(args []string) error {
 	if err = os.CopyFS(sdk, library); err != nil {
 		return err
 	}
-	if standalone {
+	var app struct {
+		System, Scenario       *string
+		Flow, Journey, Preview string
+		Playground             bool
+	}
+	configured := false
+	if *system != "" || action != "optimize" && action != "hill-climb" {
+		conf, err := os.ReadFile(filepath.Join(dir, "entaxis.ui.json"))
+		if err == nil {
+			if err = json.Unmarshal(conf, &app); err != nil {
+				return err
+			}
+			configured = true
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	_, indexErr := os.Stat(filepath.Join(dir, "index.spec"))
+	// The default Entaxis entry takes the operation's fields in declaration order.
+	argv := []string{"-w", filepath.Join(sdk, "3-web/entaxis-ui-command.spec"),
+		"run", "--system", "entaxis-ui-command/Commands", "--entry", "plan", "--execute"}
+	for _, v := range []any{action, configured, !errors.Is(indexErr, fs.ErrNotExist),
+		app.System != nil, manifestValue(app.System), app.Scenario != nil, manifestValue(app.Scenario),
+		app.Flow, app.Journey, *system, *scenario,
+		*ui, *noOpen, *port, *out != "", len(params) > 0, *objective, *depth, *walks} {
+		argv = append(argv, "--arg="+fmt.Sprint(v))
+	}
+	cmd := isolatedSystems(root, work, argv...)
+	data, err := cmd.Output()
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok && len(exit.Stderr) > 0 {
+			return errors.New(strings.TrimPrefix(strings.TrimSpace(string(exit.Stderr)), "plan: "))
+		}
+		return err
+	}
+	p := project{Playground: app.Playground}
+	if err = json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	source := dir
+	switch p.Source {
+	case "index":
+		if indexErr != nil {
+			return indexErr
+		}
+		source = filepath.Join(dir, "index.spec")
+	case "discover":
 		p.System, err = runnerDefault(root, work, dir)
 		if err != nil {
 			return err
 		}
-		p.Scenario = *scenario
-	}
-	if live != nil && (standalone || (live.System == "entaxis-ui-starter/Site" && p.System != live.System)) {
-		live.System, live.Scenario = p.System, ""
+		p.PreviewSystem = p.System
+	case "none":
+		source = ""
+	case "project":
+	default:
+		return errors.New("invalid project source")
 	}
 	pkg, _, ok := strings.Cut(p.System, "/")
 	if !ok || pkg == "" {
 		return fmt.Errorf("expected package/System, got %q", p.System)
 	}
 	world := worldPaths(sdk, "0-spec", "1-kit", "2-web", "targets/web", "3-web/entaxis-ui-publication.spec")
-	if pkg == "entaxis-ui-starter" {
+	if p.Starter {
 		theme := filepath.Join(dir, "theme.spec")
 		if _, err := os.Stat(theme); errors.Is(err, fs.ErrNotExist) {
 			theme = filepath.Join(sdk, "3-web", "defaults", "theme.spec")
@@ -268,65 +267,52 @@ func run(args []string) error {
 		}
 		return cmd.Run()
 	}
-	sim := func(field string) ([]byte, error) {
-		dest := filepath.Join(work, "output.json")
-		argv := []string{"simulate", "--system", p.System, "--scenario", p.Scenario, "--field", field, "--as", "json", "--out", dest}
-		if err := invoke("realize", append(argv, params...)...); err != nil {
-			return nil, err
+	if p.Effect == "studio" {
+		var live *liveProject
+		if action == "dev" {
+			live = &liveProject{System: p.PreviewSystem, Scenario: p.PreviewScenario, Preview: app.Preview, Port: *port}
 		}
-		return os.ReadFile(dest)
+		return runUI(root, work, dir, *out, world, p, *scenario != "", p.Open, live)
 	}
-	switch action {
-	case "info":
-		fmt.Println(p.System, p.Scenario)
-		return invoke("systems", "query", "package | select it.name", "--lines")
-	case "test", "dev":
-		if *ui {
-			return runUI(root, work, dir, *out, world, p, *scenario != "", !*noOpen, live)
+	if p.Forward {
+		p.Args = append(p.Args, params...)
+	}
+	if p.Effect == "systems" {
+		if action == "info" {
+			fmt.Println(p.System, p.Scenario)
 		}
-		return invoke("systems", append([]string{"test", "--system", p.System, "--scenario", p.Scenario}, params...)...)
-	case "simulate":
-		return invoke("systems", append([]string{"simulate", p.System, p.Scenario, "--trace"}, params...)...)
-	case "derive", "random-walk":
-		if *depth < 1 || *depth > 32 || *walks < 1 || *walks > 10000 {
-			return errors.New("use depth 1..32 and walks 1..10000")
-		}
-		if action == "derive" {
-			return invoke("systems", "derive-suite", p.System, "--depth", fmt.Sprint(*depth))
-		}
-		return invoke("systems", "explore", p.System, "--depth", fmt.Sprint(*depth), "--random", fmt.Sprint(*walks))
-	case "optimize":
-		return invoke("systems", append([]string{"optimize", p.System, *objective}, params...)...)
+		return invoke("systems", p.Args...)
+	}
+	dest := filepath.Join(work, "output.json")
+	if err := invoke("realize", append(p.Args, "--out", dest)...); err != nil {
+		return err
+	}
+	data, err = os.ReadFile(dest)
+	if err != nil {
+		return err
+	}
+	switch p.Effect {
 	case "hill-climb":
-		data, err := sim("report")
-		if err != nil {
-			return err
-		}
 		_, err = os.Stdout.Write(data)
 		return err
 	case "render", "tree", "build":
-		field := "files"
-		if action == "tree" {
-			field = "trees"
-		}
-		data, err := sim(field)
-		if err != nil {
-			return err
-		}
 		var files map[string]json.RawMessage
 		if err = json.Unmarshal(data, &files); err != nil {
 			return err
 		}
-		if action != "tree" {
+		if p.Effect != "tree" {
 			if err := projectStyles(dir, files); err != nil {
 				return err
 			}
 		}
-		if action == "build" {
+		if p.Effect == "build" {
 			if p.Playground {
 				if err := runtimeFiles(root, work, interpreter, nil, nil, files); err != nil {
 					return err
 				}
+			}
+			if *out == "" {
+				*out = "build/site"
 			}
 			return publish(*out, dir, files)
 		}
@@ -334,7 +320,7 @@ func run(args []string) error {
 		if !ok {
 			return fmt.Errorf("unknown page %q", *page)
 		}
-		if action == "tree" {
+		if p.Effect == "tree" {
 			_, err = os.Stdout.Write(value)
 			return err
 		}

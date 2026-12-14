@@ -48,6 +48,29 @@ and the host language budgets. The test reads the working contents of Git-tracke
 Stage new files before running it. Use `test --system entaxis-ui-offline/Runtime --full` for
 the packer's public source boundary and interpreter refusal cases.
 
+## Check the command planner
+
+[Commands.plan](3-web/entaxis-ui-command.spec) selects the project, publication, test suite
+and engine arguments for a decoded command. The launcher calls `run --entry plan` in a
+separate world before loading consumer declarations. Project paths, parameter values and
+the preview address stay with the host.
+
+```sh
+entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec test --full
+entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec check-model entaxis-ui-command/Commands
+```
+
+On Linux x86_64, compile the same entry and compare its output with the interpreter.
+The arguments after `--` supply `action` followed by all fields of `Request` in declaration order.
+This example selects a suite with an explicit override and keeps the configured publisher.
+
+```sh
+entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec \
+  -w "$ENTAXIS_HOME/systems/specs" --closure entaxis-ui-command --closure boundary \
+  realize entaxis-ui-command/Commands --entry plan --mode machine-sys --conform \
+  --out build/command -- dev true true true catalog/Site true write list/Model add other/Suite one true false 8080 false false compact 4 20
+```
+
 ## Build the existing launcher
 
 The [Entaxis UI bundle](README.md) includes prebuilt commands. The following launcher

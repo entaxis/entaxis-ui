@@ -1,12 +1,13 @@
 /// UI project ownership. Run this package on the repository, outside the application build.
 package ui-proof;
 layer world;
-use entaxis-ui-compose, entaxis-ui-starter, entaxis-ui-placement, entaxis-ui-fitting,
-    entaxis-ui-forms, entaxis-ui-tools, entaxis-ui-headless, entaxis-ui-page-check,
-    entaxis-ui-document, entaxis-ui-web, entaxis-ui-swiftui, entaxis-layout-web, entaxis-ui-runner,
-    entaxis-ui-journeys, entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave,
-    entaxis-ui-edit-model, entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline,
-    entaxis-ui-spacing, entaxis-ui-offline, ui-markup-checks;
+use entaxis-ui-command, entaxis-ui-compose, entaxis-ui-starter, entaxis-ui-placement,
+    entaxis-ui-fitting, entaxis-ui-forms, entaxis-ui-tools, entaxis-ui-headless,
+    entaxis-ui-page-check, entaxis-ui-document, entaxis-ui-web, entaxis-ui-swiftui,
+    entaxis-layout-web, entaxis-ui-runner, entaxis-ui-journeys, entaxis-ui-edits,
+    entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model, entaxis-ui-history,
+    entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing, entaxis-ui-offline,
+    ui-markup-checks;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
@@ -30,6 +31,9 @@ layering {
     sample [app] uses kit;
     composition [app-theme, entaxis-ui-publication] uses kit, portable;
     assembler [entaxis-ui-starter] uses portable, sample, composition, browser, styles, skin;
+    /// The plan names the starter and optimizer as default destinations. These references count as
+    /// dependencies in a complete world. The command package itself must load in isolation.
+    entry [entaxis-ui-command] uses assembler, portable;
     /// Studio operations can execute without a renderer.
     analysis [entaxis-ui-discovery, entaxis-ui-tools, entaxis-ui-edits, entaxis-ui-evolve,
         entaxis-ui-spacing, entaxis-ui-observations, entaxis-ui-history] uses portable;
@@ -68,7 +72,7 @@ examples ui_owners {
 fn ui_import_problems(source: String, imports: List<String>) -> List<String> {
     let placement = layering("ui-proof");
     let own = placement.packages[source];
-    let allowed = [own] + placement.allow[own];
+    let allowed = if own == "entry" { [] } else { [own] + placement.allow[own] };
     filter(imports, |target| !contains(allowed, default(placement.packages[target], "")))
 }
 
@@ -91,7 +95,7 @@ fn ui_bound_source(path: String) -> Bool {
 fn ui_location(layer: String, path: String) -> Bool {
     let owner = if layer == "sample" {
         "site"
-    } else if layer == "assembler" {
+    } else if layer == "assembler" || layer == "entry" {
         "composition"
     } else if layer == "exporter" || layer == "listing" {
         "inspector"
@@ -199,7 +203,7 @@ system Boundary {
             measures.bad_imports == 0;
             measures.foreign_files <= 50;
             measures.go_files <= 9;
-            measures.go_bytes <= 59647;
+            measures.go_bytes <= 58942;
             measures.foreign_strings <= 21;
             all(
                 let.packages,
@@ -216,6 +220,12 @@ system Boundary {
             ui_location("kit", "1-kit/entaxis-ui-kit/forms.spec");
             !ui_location("kit", "0-spec/entaxis-ui-kit/forms.spec");
             !ui_location("analysis", "studio/web/entaxis-ui-history.spec");
+            ui_location("entry", "3-web/entaxis-ui-command.spec");
+            ui_import_problems(
+                "entaxis-ui-command",
+                ["app", "html", "entaxis-ui-kit", "entaxis-ui-starter", "entaxis-ui-fitting"],
+            )
+                == ["app", "html", "entaxis-ui-kit", "entaxis-ui-starter", "entaxis-ui-fitting"];
             ui_import_problems("entaxis-ui-document", ["entaxis-ui", "html"]) == [];
             ui_import_problems("entaxis-ui-document", ["entaxis-ui-kit", "entaxis-ui-styles"])
                 == ["entaxis-ui-kit", "entaxis-ui-styles"];

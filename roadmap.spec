@@ -93,13 +93,19 @@
 /// the HTML expected by the escaping test to fixtures accounts for one fewer measured literal. No
 /// target implementation was retired by this move.
 ///
-/// The Go launcher still handles flags, file and process access, publication, development host
-/// startup, and browser script framing. The Entaxis suite query owns scenario metadata, import
-/// traversal and selection of the project sources. Runtime.pack owns interpreter integrity,
-/// playground source selection and live inspection policies. Its world uses trusted SDK sources.
-/// Studio keeps consumer file access confined to checked roots. Exercise each path before removing
-/// its host code. Track all Go files and bytes, including tests, toward zero. Keep sample
-/// operations in fixtures.
+/// Commands.plan in 3-web selects a project, model, publication and invocation independently of
+/// consumer declarations. The launcher passes typed arguments to run --entry plan. Realize can
+/// compile this entry with machine-sys. A CLI binding with a named flag still fails on 0.7.0. Both
+/// run and native lowering reject the flag. Keep decoding flag syntax in the existing host until
+/// the same command line executes through Entaxis.
+///
+/// The Go launcher still handles file and process access, publication, development host startup and
+/// browser script framing. The Entaxis suite query owns scenario metadata, import traversal and
+/// selection of the project sources. Runtime.pack owns interpreter integrity, playground source
+/// selection and live inspection policies. Its world uses trusted SDK sources. Studio keeps
+/// consumer file access confined to checked roots. Exercise each path before removing its host
+/// code. Track all Go files and bytes, including tests, toward zero. Keep sample operations in
+/// fixtures.
 ///
 /// On Linux x86_64 the unchanged website at 8f0fe55 produced 24 identical files totaling 3,276,683
 /// bytes in three new output directories. With the 0.6.2 toolchain and a prebuilt CLI, elapsed
@@ -378,6 +384,11 @@ system UiPlan {
                     PATH. Keep missing host operations explicit. The SDK and its tests must \
                     reach zero Go source.",
                 scenarios: [
+                    "entaxis-ui-command/Commands#commands",
+                    "entaxis-ui-command/Commands#model",
+                    "entaxis-ui-command/Commands#studio",
+                    "entaxis-ui-command/Commands#manifest",
+                    "entaxis-ui-command/Commands#refusals",
                     "ui-proof/Install#commands",
                     "ui-proof/Install#safe-publication",
                     "ui-proof/Install#development",
