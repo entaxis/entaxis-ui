@@ -1,13 +1,13 @@
 /// UI project ownership. Run this package on the repository, outside the application build.
 package ui-proof;
 layer world;
-use entaxis-ui-command, entaxis-ui-compose, entaxis-ui-starter, entaxis-ui-placement,
-    entaxis-ui-fitting, entaxis-ui-forms, entaxis-ui-tools, entaxis-ui-headless,
-    entaxis-ui-page-check, entaxis-ui-document, entaxis-ui-web, entaxis-ui-swiftui,
-    entaxis-layout-web, entaxis-ui-runner, entaxis-ui-journeys, entaxis-ui-edits,
-    entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model, entaxis-ui-history,
-    entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing, entaxis-ui-offline,
-    ui-markup-checks, ui-action-checks, entaxis-ui-surface;
+use entaxis-ui-appearance, entaxis-ui-command, entaxis-ui-compose, entaxis-ui-starter,
+    entaxis-ui-placement, entaxis-ui-fitting, entaxis-ui-forms, entaxis-ui-tools,
+    entaxis-ui-headless, entaxis-ui-page-check, entaxis-ui-document, entaxis-ui-web,
+    entaxis-ui-swiftui, entaxis-layout-web, entaxis-ui-runner, entaxis-ui-journeys,
+    entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model,
+    entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing,
+    entaxis-ui-offline, ui-markup-checks, ui-action-checks, entaxis-ui-surface;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
@@ -18,7 +18,7 @@ layering {
     portable [entaxis-ui-compose, entaxis-ui, entaxis-ui-engine, entaxis-ui-jsx, entaxis-ui-author,
         entaxis-ui-fitting, entaxis-ui-surface, entaxis-ui-layout, entaxis-ui-placement] uses [];
     /// Reusable controls at 1-kit.
-    kit [entaxis-ui-kit, entaxis-ui-forms] uses portable;
+    kit [entaxis-ui-kit, entaxis-ui-forms, entaxis-ui-appearance] uses portable;
     /// Each placement is independent of every other placement.
     headless [entaxis-ui-headless, entaxis-ui-page-check] uses portable;
     swift [entaxis-ui-swiftui] uses portable;

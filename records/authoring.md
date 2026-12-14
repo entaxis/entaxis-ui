@@ -145,3 +145,44 @@ for examples of both cases.
   The climb lowers the score from 11790 to 10766 in four moves. The [CLI tests](../main_test.go)
   check wider cards and infeasibility too. These results concern this layout and cost model.
   The tool does not rewrite a layout automatically.
+
+## Theme search
+
+A [design brief](../1-kit/entaxis-ui-appearance.spec) supplies an identity,
+product settings and one to three task profiles. Start with the [Books
+fixture](../fixtures/books.spec). The first profile supplies the current
+theme. Other profiles and approved recipes supply the alternatives.
+
+The kit reads search coordinates from the
+[ThemeSearch model](../1-kit/entaxis-ui-appearance/search.spec). It checks
+four rhythms, three changes to the accent and two choices of frame per
+profile. The first rhythm intentionally exercises a refusal. Each trial
+checks a pair of bright and dark themes. The pair keeps the same geometry
+across modes. `theme_score(pair)` is the minimum of 13 foreground and
+background contrast ratios in each mode. The normal floor is 4.5.
+
+- `theme_trials(brief, 16, 4.5)` retains decisions and rejection reasons.
+  A structurally valid brief can be explored even when a seed fails.
+- `theme_offers(brief, 16, 4.5)` keeps one valid proposal per design.
+  `theme_candidates` returns the designs and `theme_recipes` gives their
+  coordinates in the same order. Keep reviewed recipes under stable IDs.
+- [`theme_collection(brief, choices, 12, 16, 4.5)`](../1-kit/entaxis-ui-appearance/selection.spec)
+  returns `current` and exactly 12 `alternatives` on success. With three
+  profiles, supply ten approved choices. A nonempty `code` means the entire
+  publication was refused. The stricter bounds supplied to this function
+  apply to every alternative. The current theme must pass the base checks.
+- Persist a `ThemePreference` such as `{family:"desk", mode:"sys"}`.
+  `theme_resolve(collection, preference, systemDark)` returns a concrete
+  token key for the device. It returns an empty key for an unknown family
+  or a refused collection. Explicit `bright` and `dark` ignore device changes.
+
+Run the fixture and the bounded model from the SDK checkout.
+
+```sh
+entaxis-systems --no-stdlib -w 0-spec -w 1-kit -w fixtures/books.spec --closure books test --full
+entaxis-systems --no-stdlib -w 0-spec -w 1-kit --closure entaxis-ui-appearance check-model entaxis-ui-appearance/ThemeSearch --no-reduce
+```
+
+The application decides which designs to keep and where to save them.
+The renderer applies the resolved tokens. Actual text, clipping, focus and
+device appearance changes still need review on the target.

@@ -450,7 +450,10 @@ system UiPlan {
                     stable IDs, bindings, definition spans and instance paths. Lower the same \
                     kit form, dialog and collection to that contract. Reject unsupported actions \
                     when selecting a target. Define form, action and tab semantics independently \
-                    of appearance tokens. Changing a theme must leave their behavior intact. \
+                    of appearance tokens. Changing a theme must leave their behavior intact. The \
+                    kit owns bounded theme exploration and checks both color modes, geometry, \
+                    contrast and uniqueness before accepting a complete collection. Applications \
+                    own the brief, approved recipes, stored preferences and revision history. \
                     Preserve choices nested in form fields, columns and row actions as \
                     independently measurable controls. Preserve the unique fields operand used \
                     by form composition. Let a deferred view consume a typed command receipt and \
@@ -474,6 +477,9 @@ system UiPlan {
                     "ui-proof/Contract#pending-operation",
                     "ui-proof/Contract#filter-disclosure",
                     "ui-proof/Contract#row-action-menu",
+                    "entaxis-ui-appearance/ThemeSearch#alternative",
+                    "entaxis-ui-appearance/ThemeSearch#compact-only",
+                    "entaxis-ui-appearance/ThemeSearch#high-contrast-only",
                 ],
             },
             {

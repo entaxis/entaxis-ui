@@ -113,7 +113,10 @@ until the command, publication, development and zero-Go checks have evidence.
    Retain viewport, target, units, direction, sample count and missing values.
    Distinguish a walk over measured states from visiting a running application.
    Use bounded, reproducible action walks on disposable hosts as the next step.
-5. **Improve proposals.** Compare all matching nodes and viewport samples.
+5. **Improve proposals.** [Theme search](authoring.md#theme-search) now explores
+   the kit's finite choices. It checks token contrast and layout constraints.
+   The target still needs to measure the rendered components and compare
+   all matching nodes and viewport samples.
    Reject lost controls and new violations before ranking a change. Include
    the failing trace, affected screenshot, source diff and reversible acceptance.
    Recheck after application. Track handwritten consumer files as a lower-is-better
