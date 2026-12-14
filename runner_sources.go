@@ -22,10 +22,7 @@ type runnerCase struct {
 type runnerSuite struct {
 	Selected  string
 	Scenarios []runnerCase
-	Packages  []struct {
-		Name, File string
-		Parts      []string
-	}
+	Sources   []struct{ Key, Path string }
 }
 
 const discovery = "sdk/studio/analysis/entaxis-ui-discovery.spec"
@@ -127,7 +124,8 @@ func runnerSources(root, work string, world []string, system, preferred string, 
 	}
 	world = append(world, "-w", filepath.Join(work, discovery), "--closure", "entaxis-ui-discovery")
 	var systems []runnerSuite
-	if err := run(&systems, "query", "@entaxis-ui-discovery/suite", "--json", "--set", "system="+system,
+	if err := run(&systems, "query", "@entaxis-ui-discovery/suite", "--json", "--set", "archive=true",
+		"--set", "system="+system,
 		"--set", "preferred="+preferred, "--set", fmt.Sprintf("explicit=%t", explicit)); err != nil {
 		return nil, nil, err
 	}
@@ -140,26 +138,20 @@ func runnerSources(root, work string, world []string, system, preferred string, 
 	if systems[0].Selected == "" {
 		return nil, nil, fmt.Errorf("unknown scenario %q of %s", preferred, system)
 	}
-	// Logical names preserve root/part structure without publishing host paths.
+	// Discovery assigns logical names. Authorize every file before copying its contents.
 	files := make(map[string]string)
-	for _, p := range systems[0].Packages {
-		if !fs.ValidPath(p.Name) || p.Name == "." || strings.ContainsAny(p.Name, "/\\:") {
-			return nil, nil, fmt.Errorf("invalid runner package name %q", p.Name)
+	for _, f := range systems[0].Sources {
+		if !fs.ValidPath(f.Key) || strings.ContainsAny(f.Key, "\\:") || filepath.Ext(f.Key) != ".spec" {
+			return nil, nil, fmt.Errorf("invalid runner key %q", f.Key)
 		}
-		for i, path := range append([]string{p.File}, p.Parts...) {
-			key := p.Name + ".spec"
-			if i != 0 {
-				key = fmt.Sprintf("%s/%06d.spec", p.Name, i)
-			}
-			if _, found := files[key]; found {
-				return nil, nil, fmt.Errorf("duplicate runner source %q", key)
-			}
-			source, err := runnerReadSpec(path, roots)
-			if err != nil {
-				return nil, nil, fmt.Errorf("read %s: %w", key, err)
-			}
-			files[key] = source
+		if _, found := files[f.Key]; found {
+			return nil, nil, fmt.Errorf("duplicate runner source %q", f.Key)
 		}
+		source, err := runnerReadSpec(f.Path, roots)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read %s: %w", f.Key, err)
+		}
+		files[f.Key] = source
 	}
 	if _, found := files[pkg+".spec"]; !found {
 		return nil, nil, fmt.Errorf("missing source package %q", pkg)

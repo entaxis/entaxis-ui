@@ -46,8 +46,9 @@ The static publication review from `eb57c23` adds two browser adapters and
 one fixture to the 50 tracked host files. The [boundary check](../ui-proof.spec)
 counts all 53 and limits the three imports separately. The policy runs in
 [Studio analysis](../studio/analysis/entaxis-ui-static.spec). The v0.1.0 release
-had nine Go files totaling 58,259 bytes. The SDK and starter path selection
-now lives in Entaxis. The new ceiling is 58,146 bytes across nine files.
+had nine Go files totaling 58,259 bytes. Moving SDK and starter path selection
+into Entaxis reduced the limit to 58,146 bytes. The Studio plan and logical
+source archive now lower the ceiling to 57,503 bytes across nine files.
 
 Use [KPI history](interactions.md#kpi-history) to establish a baseline and
 test a proposed change on matching samples. Report the affected scopes,
@@ -78,7 +79,9 @@ closure for a publisher in a different package. Offline reviews return no
 server arguments. Project metadata and local directories stay in the launcher.
 
 [Studio discovery](../studio/analysis/entaxis-ui-discovery.spec) selects a suite and its
-package closure. The [offline packer](../studio/web/entaxis-ui-offline.spec) checks the
+package closure. With `archive=true`, discovery assigns the browser's logical
+filenames in declaration order. The host checks for duplicate names and authorizes
+each read under its permitted roots. The [offline packer](../studio/web/entaxis-ui-offline.spec) checks the
 interpreter, follows the starter and listing imports and selects live policies. Go still
 launches the tools, checks filesystem access, frames local script files and publishes outputs.
 [The source gate](../ui-proof.spec) measures all remaining Go files and bytes, including

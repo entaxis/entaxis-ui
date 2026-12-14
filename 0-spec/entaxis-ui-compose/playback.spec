@@ -14,9 +14,11 @@ struct Frame {
     moves: List<Move>,
 }
 
-/// No output may be published on a refusal.
+/// Keep the source and derived frames together. Refusals have no source. A target that serializes
+/// frames must select public values explicitly and keep the source private.
 struct Playback {
     code: String,
+    screen: Screen?,
     first: Int,
     frames: List<Frame>,
 }
@@ -194,7 +196,7 @@ fn screen_frames(screen: Screen, g: json) -> Playback {
         if contains(frames, null) || !all(frames, |frame| available_moves(frame, screen.sites)) {
             {code: "invalid-frame", first: 0, frames: []}
         } else {
-            {code: "", first: g.states.init[0], frames: frames}
+            {code: "", screen: screen, first: g.states.init[0], frames: frames}
         }
     }
 }
@@ -257,13 +259,23 @@ fn finite_screen(view: BoundView, system: String) -> Screen {
     }
 }
 
+/// A successful verdict about some other property cannot stand in for the owner's checks.
+fn screen_properties(system: String, verdicts: List<json>) -> Bool {
+    let properties = default(decl("system:" + system).properties, []);
+    len(properties) == len(verdicts) && all(
+        properties,
+        |p| count(verdicts, |v| v.property == p.name && v.formula == p.formula) == 1,
+    )
+}
+
 /// The graph must come from the selected owner. Refuse truncation and reduced projections.
-fn screen_playback(screen: Screen, system: String, file: json) -> Playback {
+fn screen_playback(screen: Screen, file: json) -> Playback {
     if screen.code != "" || file.format != "entaxis:systems-mcgraph/1" || !file.ok
-        || default(screen.system, "") != system
-        || file.system != system
+        || !has(screen, "system")
+        || file.system != screen.system
         || len(file.graphs) != 1
-        || !complete_graph(file.graphs[0]) {
+        || !complete_graph(file.graphs[0])
+        || !screen_properties(screen.system, file.graphs[0].verdicts) {
         {code: "invalid-graph", first: 0, frames: []}
     } else {
         screen_frames(screen, file.graphs[0])

@@ -110,13 +110,14 @@
 /// same-filesystem staging and rollback of the directory and receipt require file operations beyond
 /// the 0.7.0 boundary. Keep those guarantees when migrating the remaining file host.
 ///
-/// The Go launcher still handles file and process access, publication, development host startup and
+/// The Studio command plan names the build and serve arguments and required SDK files. The Go
+/// launcher still handles file and process access, publication, development host startup and
 /// browser script framing. The Entaxis suite query owns scenario metadata, import traversal and
-/// selection of the project sources. Runtime.pack owns interpreter integrity, playground source
-/// selection and live inspection policies. Its world uses trusted SDK sources. Studio keeps
-/// consumer file access confined to checked roots. Exercise each path before removing its host
-/// code. Track all Go files and bytes, including tests, toward zero. Keep sample operations in
-/// fixtures.
+/// selection and logical naming of the project sources. Runtime.pack owns interpreter integrity,
+/// playground source selection and live inspection policies. Its world uses trusted SDK sources.
+/// Studio keeps consumer file access confined to checked roots. Exercise each path before removing
+/// its host code. Track all Go files and bytes, including tests, toward zero. Keep sample
+/// operations in fixtures.
 ///
 /// On Linux x86_64 the unchanged website at 8f0fe55 produced 24 identical files totaling 3,276,683
 /// bytes in three new output directories. With the 0.6.2 toolchain and a prebuilt CLI, elapsed
@@ -168,9 +169,11 @@
 /// ui-proof/Contract, entaxis-ui-offline/Runtime, ui-composition-checks/Library,
 /// ui-action-checks/Inventory and entaxis-ui-plan/UiPlan. After the isolated browser run, add -w
 /// ui-install.spec and --closure ui-install to include the checked receipt in the plan. Run test
-/// --system ui-install/Install --full. Inspect query @ui-proof/inventory. For systems-ui/Inventory
-/// and query @systems-ui/map-ui use the complete systems checkout with -w <checkout>/specs -w
-/// systems-ui.spec and no closure. Read frontier --plan entaxis-ui-plan/UiPlan --gaps
+/// --system ui-install/Install --full. After the Books browser run include -w ui-preview.spec -w
+/// ui-screen.spec --closure ui-screen and test ui-screen/Screen. Keep these inputs for the
+/// frontier. Inspect query @ui-proof/inventory. For systems-ui/Inventory and query
+/// @systems-ui/map-ui use the complete systems checkout with -w <checkout>/specs -w systems-ui.spec
+/// and no closure. Read frontier --plan entaxis-ui-plan/UiPlan --gaps
 /// <release>/systems/docs/gaps.yaml with --run <run-home>/.entaxis-run and the same closures. Keep
 /// current catalog evidence separate from the release pin. These plans and checks are independent
 /// of application publications.

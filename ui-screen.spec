@@ -30,14 +30,13 @@ struct Trial {
 }
 
 /// Compare every display against the model and reject omissions, repeats and broken invariants.
-fn matches_screen(screen: entaxis-ui-compose::Screen, model: entaxis-ui-compose::Playback,
-    run: Run) -> Bool {
+fn matches_screen(model: entaxis-ui-compose::Playback, run: Run) -> Bool {
     let count = len(model.frames);
-    sorted(pluck(run.views, "state")) == range(count)
+    model.code == "" && count > 0 && sorted(pluck(run.views, "state")) == range(count)
         && all(
             run.views,
             |v| {
-                let results = screen_inspect(screen, v.nodes, []);
+                let results = screen_inspect(model.screen, v.nodes, []);
                 v.values == model.frames[v.state].values && len(results) > 0
                     && all(results, |r| r.tested >= 5 && len(r.violations) == 0)
             },
@@ -59,6 +58,8 @@ fn rejects_damage(file: json) -> Bool {
         put(g, "edges", [0, 0, 0, 0, 0, 1] + slice(g.edges, 6, len(g.edges))),
         put(g, "symmetry", {kind: "normal"}),
         put(g, "cut", [0]),
+        put(g, "verdicts", [put(g.verdicts[0], "property", "different")]),
+        put(g, "verdicts", [put(g.verdicts[0], "formula", "AG true")]),
     ];
     all(examples, |broken| books_preview(put(file, "graphs", [broken])) == {})
 }
@@ -68,8 +69,9 @@ fn rejects_damage(file: json) -> Bool {
 system Screen {
     let source = books_screen();
     let graph = compiled();
-    let model = screen_playback(let.source, "ui-books/Library", let.graph);
+    let model = screen_playback(let.source, let.graph);
     let paths = headless_paths(let.model);
+    let visits = books_visits(let.model);
     let runs = measured();
     let variants = candidates();
 
@@ -86,11 +88,23 @@ system Screen {
     scenario same-outcomes {
         expect {
             let.model.code == "";
+            let.model.screen == let.source;
             measures.components == 20 && measures.states == 20 && measures.transitions == 88;
             len(screen_definitions(let.source)) == len(set(pluck(let.source.sites, "definition")));
-            pluck(books_visits(let.graph), "accepted")
-                == [true, false, true, true, true, true, true, true, true, true, true];
-            pluck(pluck(books_visits(let.graph), "values"), "north")
+            pluck(let.visits, "accepted") == [
+                true,
+                false,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+            ];
+            pluck(pluck(let.visits, "values"), "north")
                 == [
                     "Available",
                     "Available",
@@ -104,7 +118,7 @@ system Screen {
                     "On loan",
                     "On loan",
                 ];
-            last(books_visits(let.graph)).values.south == "On loan";
+            last(let.visits).values.south == "On loan";
             all(
                 let.runs,
                 |r| r.paths == measures.transitions
@@ -117,7 +131,7 @@ system Screen {
         expect {
             pluck(let.runs, "width") == [320, 375, 768, 1280];
             measures.observations == 80;
-            all(let.runs, |r| matches_screen(let.source, let.model, r));
+            all(let.runs, |r| matches_screen(let.model, r));
         }
     }
 
@@ -132,12 +146,20 @@ system Screen {
 
     scenario reject-incomplete {
         expect {
-            screen_playback(let.source, "other/Library", let.graph).frames == [];
-            screen_playback(let.source, "ui-books/Library", put(let.graph, "graphs", [])).frames
-                == [];
+            screen_playback(let.source, put(let.graph, "system", "other/Library")).frames == [];
+            screen_playback(let.source, put(let.graph, "graphs", [])).frames == [];
             rejects_damage(let.graph);
-            !matches_screen(let.source, let.model, put(let.runs[0], "views", []));
+            !matches_screen(let.model, put(let.runs[0], "views", []));
             screen_inspect(let.source, [let.runs[0].views[0].nodes[0]], []) == [];
+            screen_inspect(
+                let.source,
+                map(
+                    let.runs[0].views[0].nodes,
+                    |n| if n.key == "#editNorth" { put(n, "parent", "#books") } else { n },
+                ),
+                [],
+            )
+                == [];
         }
     }
 }

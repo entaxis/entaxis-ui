@@ -3,6 +3,12 @@
 package entaxis-ui-discovery;
 layer world;
 
+/// Preserve the logical names of the source archive independently of the host filesystem.
+struct SourceFile {
+    key: String,
+    path: String,
+}
+
 /// Resolve transitive imports in the checked world. A provided dependency belongs to the caller and
 /// ends traversal, such as the editor's replacement for the sample app.
 fn source_closure(roots: List<String>, provided: List<String>) -> List<String> {
@@ -35,6 +41,53 @@ examples initial_scenario {
     case([], "", false) => "";
 }
 
+/// A root keeps its package name. Each part uses its one-based order in Core's declaration. Do not
+/// truncate larger indices or expose host filenames in the logical keys.
+fn source_file(name: String, index: Int, path: String) -> SourceFile {
+    let digits = str(index);
+    let prefix = if len(digits) >= 6 { "" } else { slice("000000", 0, 6 - len(digits)) };
+    let stem = if index == 0 { name } else { name + "/" + prefix + digits };
+    let invalid = contains(["", ".", ".."], name) || any(
+        ["/", "\\", ":"],
+        |symbol| contains(name, symbol),
+    );
+    {key: if invalid { "" } else { stem + ".spec" }, path: path}
+}
+
+examples source_file {
+    case("other/books", 1, "fields.spec") => {key: "", path: "fields.spec"};
+    case("books", 0, "root.spec") => {key: "books.spec", path: "root.spec"};
+    case("books", 1, "fields.spec") => {key: "books/000001.spec", path: "fields.spec"};
+    case("books", 1000000, "last.spec") => {key: "books/1000000.spec", path: "last.spec"};
+}
+
+/// Select either the package inventory or the host's ordered reads. Only the host can authorize
+/// each resolved path. The browser receives a logical key and checked text, never the source path.
+fn suite_files(system: String, archive: Bool) -> json {
+    let packages = map(
+        source_closure([first(split(system, "/"))], []),
+        |name| {
+            let p = decl("package:" + name);
+            {name: name, file: p.file, parts: default(p.parts, [])}
+        },
+    );
+    if archive {
+        {
+            sources: flatten(
+                map(
+                    packages,
+                    |p| {
+                        let paths = [p.file] + p.parts;
+                        map(range(len(paths)), |i| source_file(p.name, i, paths[i]))
+                    },
+                ),
+            ),
+        }
+    } else {
+        {packages: packages}
+    }
+}
+
 /// Resolve a directory with one or more suites without requiring a second manifest.
 query suites {
     systems
@@ -52,30 +105,28 @@ query suite(
     preferred,
     /// The caller explicitly requested this scenario.
     explicit,
+    /// Ask for logical browser archive entries in place of package metadata.
+    archive,
 ) {
     systems
     | where it._key == args.system
-    | select {
-        selected: initial_scenario(
-            pluck(default(it.scenarios, []), "name"),
-            default(args.preferred, ""),
-            default(args.explicit, false),
-        ),
-        scenarios: map(
-            default(it.scenarios, []),
-            |s| {
-                name: s.name,
-                summary: default(s.summary, ""),
-                steps: len(default(s.steps, [])),
-                explore: has(it, "explore"),
-            },
-        ),
-        packages: map(
-            source_closure([first(split(args.system, "/"))], []),
-            |p| {
-                let package_info = decl("package:" + p);
-                {name: p, file: package_info.file, parts: default(package_info.parts, [])}
-            },
-        ),
-    }
+    | select merge(
+        {
+            selected: initial_scenario(
+                pluck(default(it.scenarios, []), "name"),
+                default(args.preferred, ""),
+                default(args.explicit, false),
+            ),
+            scenarios: map(
+                default(it.scenarios, []),
+                |s| {
+                    name: s.name,
+                    summary: default(s.summary, ""),
+                    steps: len(default(s.steps, [])),
+                    explore: has(it, "explore"),
+                },
+            ),
+        },
+        suite_files(args.system, default(args.archive, false)),
+    )
 }

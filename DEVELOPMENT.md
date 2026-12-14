@@ -168,8 +168,11 @@ The native installation check above takes the path to the command as a separate 
 
 ## Reproduce the tutorial comparison
 
-The [private layout](examples/pages/index.spec) uses the [same page vocabulary](0-spec/entaxis-ui/page.spec)
-as [the tutorial](https://github.com/entaxis/tutorial/tree/62f684aad1b2c7af6b49b6d3d103f7353752e14d).
+The [private layout](examples/pages/index.spec) uses the [page vocabulary](0-spec/entaxis-ui/page.spec)
+in a copy of [the tutorial](https://github.com/entaxis/tutorial/tree/62f684aad1b2c7af6b49b6d3d103f7353752e14d).
+The patch adds the optional control field and its structural check. The comparison
+requires the patched page types to match this checkout and the exported pages to
+keep their original digest.
 This comparison uses the pinned archive, its older language release, Bash,
 Git, tar and patch. The standalone command does not need these inputs for a normal site.
 
@@ -188,6 +191,8 @@ book=build/tutorial-preview
 mkdir -p "$book"
 git -C "$TUTORIAL" archive 62f684aad1b2c7af6b49b6d3d103f7353752e14d | tar -x -C "$book"
 patch --batch --fuzz=0 -p1 -d "$book" < examples/pages/tutorial.patch
+cmp 0-spec/entaxis-ui/page.spec "$book/spec/entaxis-ui/page.spec"
+cp 0-spec/entaxis-ui/controls.spec "$book/spec/entaxis-ui/"
 cp examples/pages/index.spec "$book/spec/tutorial/"
 cp -R 0-spec/entaxis-ui-jsx.spec 0-spec/entaxis-ui-author.spec 0-spec/entaxis-ui-author "$book/spec/"
 cd "$book"

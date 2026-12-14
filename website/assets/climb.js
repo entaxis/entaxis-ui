@@ -179,11 +179,11 @@
     try {
       if (!worker) {
         const runtime = globalThis.entaxisPlayground;
-        // Only the two PageNode files and the two fitting declarations enter this world.
+        // Load the complete portable package and only the two fitting declarations.
         message.module = runtime.module;
         message.files = {
-          "entaxis-ui.spec":runtime.files["entaxis-ui.spec"],
-          "entaxis-ui/page.spec":runtime.files["entaxis-ui/page.spec"],
+          ...Object.fromEntries(Object.entries(runtime.files).filter(([name]) =>
+            name === "entaxis-ui.spec" || name.startsWith("entaxis-ui/"))),
           "fit.spec":get("fit-source").textContent,
           "watch.spec":get("watch-source").textContent
         };

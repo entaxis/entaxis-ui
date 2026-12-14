@@ -33,8 +33,9 @@ tasks:
         mkdir -p "$dir"
         tar -xf "$dir.tar" -C "$dir"
         rm "$dir.tar"
-        cmp 0-spec/entaxis-ui/page.spec "$dir/spec/entaxis-ui/page.spec"
         patch --batch --fuzz=0 -p1 -d "$dir" < examples/pages/tutorial.patch
+        cmp 0-spec/entaxis-ui/page.spec "$dir/spec/entaxis-ui/page.spec"
+        cp 0-spec/entaxis-ui/controls.spec "$dir/spec/entaxis-ui/"
         cp examples/pages/index.spec "$dir/spec/tutorial/"
         cp -R 0-spec/entaxis-ui-jsx.spec 0-spec/entaxis-ui-author.spec 0-spec/entaxis-ui-author "$dir/spec/"
         if [ '{{.SAMPLE}}' = probe ]; then

@@ -86,8 +86,9 @@ fn screen_definitions(screen: entaxis-ui-compose::Screen) -> List<Definition> {
 }
 
 /// The native form owns submission. Option transitions live on the owning choice.
-fn site_coverage(site: entaxis-ui-compose::Site, sites: List<entaxis-ui-compose::Site>,
+fn site_coverage(site: entaxis-ui-compose::Site,
     model: entaxis-ui-compose::Playback) -> SiteCoverage {
+    let sites = model.screen.sites;
     let path = site.path;
     let id = site.key;
     let form = find(sites, |s| s.control == "Form" && slice(path, 0, len(s.path)) == s.path);

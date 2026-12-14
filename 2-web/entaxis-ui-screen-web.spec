@@ -3,15 +3,17 @@ package entaxis-ui-screen-web;
 use entaxis-ui-compose, entaxis-ui-document, html;
 
 /// Refuse an incomplete graph or a target that cannot render the whole document.
-fn screen_html(title: String, screen: entaxis-ui-compose::Screen,
-    playback: entaxis-ui-compose::Playback) -> String {
-    if screen.code != "" || playback.code != "" || !document_supported(screen.tree)
+fn screen_html(title: String, playback: entaxis-ui-compose::Playback) -> String {
+    let screen = playback.screen;
+    if playback.code != "" || screen == null || !document_supported(screen.tree)
         || len(playback.frames) == 0
         || !contains(range(len(playback.frames)), playback.first) {
         ""
     } else {
         let controls = from_entries(map(screen.sites, |s| [s.key, s.control]));
-        let data = to_json({controls: controls, playback: playback});
+        let data = to_json(
+            {controls: controls, playback: {first: playback.first, frames: playback.frames}},
+        );
         SimulationPage(title, screen, data)
     }
 }

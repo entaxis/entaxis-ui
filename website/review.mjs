@@ -40,7 +40,8 @@ async function reviewClimb(browser) {
   async function expectState(state, condition = "") {
     await page.locator('#search:is([data-state="' + state + '"]' + condition + ',[data-state="error"])').waitFor();
     const seen = await snapshot();
-    assert.equal(seen.state, state, JSON.stringify(seen));
+    assert.equal(seen.state, state, seen.state === "error"
+      ? await page.locator("#explanation").innerText() : JSON.stringify(seen));
     return seen;
   }
   async function fits(width, height) {

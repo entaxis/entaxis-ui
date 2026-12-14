@@ -32,7 +32,9 @@ Core owns the state, guards and finite choice domains. The [preview](../ui-previ
 uses one successful, unreduced graph with one initial state, at most 1,024 states
 and 16,384 edges. Missing reads, unbound operations, ambiguous gestures, unreachable
 states and incomplete graphs fail the build. Only public display values and enabled
-gestures belong in a preview. The graph and source locations stay in the review.
+gestures belong in a preview. Both targets take the same checked playback with
+its originating screen. The Web adapter serializes only the public controls,
+initial index and frames. The graph and source locations stay in the review.
 Use the service runner for persistence, identity and independent owner readback.
 
 [Headless](../2-headless/entaxis-ui-screen-headless.spec) takes a shortest path to

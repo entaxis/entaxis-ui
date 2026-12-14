@@ -38,13 +38,12 @@ fn headless_visits(model: entaxis-ui-compose::Playback, steps: List<Gesture>) ->
 }
 
 /// The public observation links each gesture and display to the same checked component identity.
-fn headless_screen(screen: entaxis-ui-compose::Screen,
-    model: entaxis-ui-compose::Playback) -> List<json> {
-    if screen.code != "" || model.code != "" {
+fn headless_screen(model: entaxis-ui-compose::Playback) -> List<json> {
+    if model.code != "" || !has(model, "screen") {
         []
     } else {
         map(
-            screen.sites,
+            model.screen.sites,
             |s| {
                 let id = s.key;
                 {

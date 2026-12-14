@@ -46,6 +46,7 @@ tasks:
       - '{{.HTTP}} check > build/http-check.log 2>&1 || { cat build/http-check.log; exit 1; }'
       - '{{.HTTP}} test --full --under "{{.TASKFILE_DIR}}"'
       - '{{.ES}} --no-stdlib -w 0-spec --closure entaxis-ui-engine check'
+      - '{{.ES}} --no-stdlib -w studio/analysis/entaxis-ui-discovery.spec test --full'
       - '{{.UI}} check > build/check.log 2>&1 || { cat build/check.log; exit 1; }'
       - head -1 build/check.log
       - '{{.UI}} test --full'

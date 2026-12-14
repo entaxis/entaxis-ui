@@ -663,8 +663,9 @@ async function reviewScreen(browser) {
   const plan = await read("coverage.json");
   assert(plan.paths.length && plan.observed.length);
   const files = {};
-  for (const name of ["index.html","theme.css","simulation.js"])
-    files[name] = await readFile(resolve(out,"site",name),"utf8");
+  const assets = ["index.html","theme.css","simulation.js"];
+  if ((await readdir(resolve(out,"site"))).includes("entaxis.ui.css")) assets.push("entaxis.ui.css");
+  for (const name of assets) files[name] = await readFile(resolve(out,"site",name),"utf8");
   const page = await browser.newPage();
   const origin = "https://screen.invalid/";
   page.on("pageerror",error=>checks.errors.push(error.message));
@@ -687,6 +688,12 @@ async function reviewScreen(browser) {
       const views = new Map(), controls = new Map(observed.map(s=>[s.path.at(-1),s]));
       let attempts = 0;
       function check(doc,index) {
+        if (!views.size) {
+          const data = JSON.parse(doc.querySelector("main[data-preview]").dataset.preview);
+          if (Object.keys(data).sort().join()!=="controls,playback" ||
+              Object.keys(data.playback).sort().join()!=="first,frames")
+            throw Error("Unexpected preview data");
+        }
         const values = {};
         for(const [id,site] of controls) {
           const el = doc.getElementById(id);
@@ -698,6 +705,12 @@ async function reviewScreen(browser) {
           if(expected!==null && value!==expected) throw Error("Readback "+id+" in "+index);
           if(["ActionButton","Choice"].includes(site.control) && el.disabled===!!site.actions[index].length)
             throw Error("Guard "+id+" in "+index);
+          if (site.control==="Choice") for (const option of el.options) {
+            if (option.disabled===site.actions[index].some(m=>m.value===option.value))
+              throw Error("Option guard "+option.id+" in "+index);
+          }
+          if (site.control==="SubmitButton" && el.disabled===!!controls.get(el.form.id).actions[index].length)
+            throw Error("Submit guard "+id+" in "+index);
         }
         if(!views.has(index)) views.set(index,{values,nodes:readObservation(doc).components});
       }

@@ -12,9 +12,8 @@ fn books_screen() -> entaxis-ui-compose::Screen {
 
 /// Compile only public examples. Never publish the raw graph.
 fn books_preview(graph: json) -> Map<String, String> {
-    let screen = books_screen();
-    let model = screen_playback(screen, "ui-books/Library", graph);
-    let html = screen_html("Books", screen, model);
+    let model = screen_playback(books_screen(), graph);
+    let html = screen_html("Books", model);
     if html == "" {
         {}
     } else {
@@ -27,9 +26,7 @@ fn books_preview(graph: json) -> Map<String, String> {
 }
 
 /// An attempt before opening is refused. Leaving via Cancel must not change the stored value.
-fn books_visits(graph: json) -> List<entaxis-ui-screen-headless::Visit> {
-    let screen = books_screen();
-    let model = screen_playback(screen, "ui-books/Library", graph);
+fn books_visits(model: entaxis-ui-compose::Playback) -> List<entaxis-ui-screen-headless::Visit> {
     headless_visits(
         model,
         [
@@ -178,15 +175,19 @@ fn semantic_books() -> Bool {
 
 /// Private Studio metadata stays separate from the public, data-minimal Web artifact.
 fn books_review(graph: json) -> json {
-    let screen = books_screen();
-    let model = screen_playback(screen, "ui-books/Library", graph);
-    {
-        definitions: screen_definitions(screen),
-        components: map(screen.sites, |s| site_coverage(s, screen.sites, model)),
-        tuning: screen_tuning(screen),
-        observed: headless_screen(screen, model),
-        first: model.first,
-        paths: headless_paths(model),
-        steps: books_visits(graph),
+    let model = screen_playback(books_screen(), graph);
+    let screen = model.screen;
+    if model.code != "" {
+        {}
+    } else {
+        {
+            definitions: screen_definitions(screen),
+            components: map(screen.sites, |s| site_coverage(s, model)),
+            tuning: screen_tuning(screen),
+            observed: headless_screen(model),
+            first: model.first,
+            paths: headless_paths(model),
+            steps: books_visits(model),
+        }
     }
 }

@@ -211,3 +211,9 @@
 @@ -501 +461 @@
 -    book.schema == "entaxis:pages/1" && len(set(names)) == len(names)
 +    book.schema == "entaxis:pages/1" && len(book.pages) > 0 && len(set(names)) == len(names)
+--- a/spec/entaxis-ui/page.spec
++++ b/spec/entaxis-ui/page.spec
+@@ -7,0 +8 @@ struct PageNode {
++    control: UiControl?,
+@@ -142,0 +144 @@ fn valid_page(root: PageNode, layouts: List<String>, slots: List<String>) -> Boo
++        && valid_controls(walk.nodes)

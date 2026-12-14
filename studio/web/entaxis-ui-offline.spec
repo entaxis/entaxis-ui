@@ -60,6 +60,7 @@ fn public_sources(files: Map<String, String>) -> Bool {
         [
             "theme.spec",
             "entaxis-ui/page.spec",
+            "entaxis-ui/controls.spec",
             "entaxis-ui-starter.spec",
             "entaxis-ui-output.spec",
         ],
@@ -111,6 +112,11 @@ system Runtime {
         step pack(mode: "playground", checksum: runtime_digest()) expect {
             keys(result) == ["files"];
             public_sources(result.files);
+            !public_sources(
+                from_entries(
+                    filter(entries(result.files), |entry| entry.key != "entaxis-ui/controls.spec"),
+                ),
+            );
             !public_sources(put(result.files, "entaxis-ui-history.spec", "private"));
             !public_sources(put(result.files, "app.spec", "private"));
         };
