@@ -123,10 +123,30 @@ struct Opening {
     tab: String,
 }
 
-/// A control can supply an action, a literal list, or separate operands in a structural list.
+/// A control can supply an action, a literal list, or separate operands in a structural list. A
+/// nonempty slot names the member containing an embedded control.
 struct ActionOperand {
     term: Int,
     multiple: Bool,
+    slot: String,
+}
+
+/// Keep the source term and the path of a command inside a literal or structural operand.
+struct ActionSite {
+    term: Int,
+    item: Map<String, json>,
+    path: String,
+    named: Bool,
+    direct: Bool,
+    uncertain: Bool,
+}
+
+/// A command inherits its declaring path, the risk of a spread replacing it, and whether it belongs
+/// to metadata. A control term nested in a record obeys the same rules as a literal.
+struct SiteScope {
+    path: String,
+    uncertain: Bool,
+    metadata: Bool,
 }
 
 /// Derive invalid equivalence classes without requiring examples or reading owner data.
@@ -191,14 +211,33 @@ fn structure(c: entaxis-ui-surface::Component) -> List<Any> {
     )
 }
 
-/// Propagate declared paths from each owning control to its arguments.
-fn scopes(c: entaxis-ui-surface::Component, values: List<Any>) -> Map<String, String> {
+/// Walk backwards once so all structural arguments inherit the scope of their parent.
+fn scopes(c: entaxis-ui-surface::Component, values: List<json>) -> Map<String, SiteScope> {
+    let root = {path: "", uncertain: false, metadata: false};
     fold(
         reverse(range(len(c.terms))),
         {},
         |paths, i| {
-            let here = default(pick(values[i], "data-ui-path"), default(pick(paths, str(i)), ""));
-            fold(c.terms[i].args, put(paths, str(i), here), |result, j| put(result, str(j), here))
+            let outer = default(paths[str(i)], root);
+            let here = {
+                path: default(pick(values[i], "data-ui-path"), outer.path),
+                uncertain: outer.uncertain || pick(values[i], "$unknownSpread") == true,
+                metadata: outer.metadata,
+            };
+            let t = c.terms[i];
+            fold(
+                range(len(t.args)),
+                put(paths, str(i), here),
+                |result, k| put(
+                    result,
+                    str(t.args[k]),
+                    if default(t.keys[k], "") == "metadata" {
+                        put(here, "metadata", true)
+                    } else {
+                        here
+                    },
+                ),
+            )
         },
     )
 }
@@ -284,9 +323,17 @@ fn action_operands(c: entaxis-ui-surface::Component) -> List<ActionOperand> {
             |t| map(
                 filter(
                     range(len(t.keys)),
-                    |k| contains(["action", "actions", "rowActions"], t.keys[k]),
+                    |k| contains(["action", "actions", "rowActions"], t.keys[k])
+                        || t.symbol == "Collection"
+                            && contains(["bulkActions", "items"], t.keys[k])
+                        || t.symbol == "GraphEditorView" && t.keys[k] == "nodeActions"
+                        || t.symbol == "Form" && t.keys[k] == "tabs",
                 ),
-                |k| {term: t.args[k], multiple: t.keys[k] != "action"},
+                |k| {
+                    term: t.args[k],
+                    multiple: t.keys[k] != "action",
+                    slot: default({items: "node", tabs: "content"}[t.keys[k]], ""),
+                },
             ),
         ),
     );
@@ -296,7 +343,7 @@ fn action_operands(c: entaxis-ui-surface::Component) -> List<ActionOperand> {
             |r| {
                 let t = c.terms[r.term];
                 if r.multiple && t.op == "list" {
-                    map(t.args, |i| {term: i, multiple: false})
+                    map(t.args, |i| {term: i, multiple: false, slot: r.slot})
                 } else {
                     [r]
                 }
@@ -310,25 +357,173 @@ fn action_operands(c: entaxis-ui-surface::Component) -> List<ActionOperand> {
 }
 
 /// Structural arguments inside an action contribute to its final value. Counting them separately
-/// would include intermediate commands that were overwritten by a spread.
+/// would include intermediate commands that were overwritten by a spread. When a tab or item
+/// spreads another record, follow its control slot without claiming the rest of the record.
 fn action_terms(c: entaxis-ui-surface::Component, roots: List<ActionOperand>) -> List<Int> {
-    let records = filter(pluck(roots, "term"), |i| c.terms[i].op == "record");
+    let records = filter(roots, |r| c.terms[r.term].op == "record");
     if len(records) == 0 {
         []
     } else {
-        fold(
+        let members = fold(
             reverse(range(len(c.terms))),
-            records,
+            from_entries(map(records, |r| [str(r.term), r.slot])),
             |seen, i| {
                 let t = c.terms[i];
-                if contains(["record", "list"], t.op) && contains(seen, i) {
-                    seen + t.args
+                let slot = default(seen[str(i)], null);
+                if slot != null && contains(["record", "list"], t.op) {
+                    fold(
+                        range(len(t.args)),
+                        seen,
+                        |next, k| {
+                            let key = default(t.keys[k], "");
+                            let target = str(t.args[k]);
+                            if slot == "" || key == slot {
+                                put(next, target, "")
+                            } else if key == "" {
+                                put(next, target, slot)
+                            } else {
+                                next
+                            }
+                        },
+                    )
                 } else {
                     seen
                 }
             },
-        )
+        );
+        filter(range(len(c.terms)), |i| default(members[str(i)], null) == "")
     }
+}
+
+/// A named action keeps its declared identity. A dynamic spread in any containing record can
+/// replace the selected action, so its projected site cannot be used for execution.
+fn embedded_action(term: Int, item: json, path: String, named: Bool,
+    uncertain: Bool) -> ActionSite {
+    let own = pick(item, "data-ui-path");
+    {
+        term: term,
+        item: if contains(["record", "map"], type_of(item)) { item } else { {} },
+        path: default(own, path),
+        named: named || own != null,
+        direct: false,
+        uncertain: uncertain || pick(item, "$unknownSpread") == true,
+    }
+}
+
+/// A collection item exposes its toggle through node.props.action. Other item data is opaque.
+fn toggle_actions(term: Int, items: List<json>, path: String, uncertain: Bool) -> List<ActionSite> {
+    map(
+        filter(items, |item| pick(pick(item, "node"), "kind") == "Toggle"),
+        |item| {
+            let node = item.node;
+            let props = pick(node, "props");
+            let parent = default(pick(item, "data-ui-path"), path);
+            embedded_action(
+                term,
+                pick(props, "action"),
+                default(pick(props, "data-ui-path"), parent),
+                false,
+                uncertain || any([item, node, props], |v| pick(v, "$unknownSpread") == true),
+            )
+        },
+    )
+}
+
+/// A tab can hold a literal collection. Computed controls have their own terms.
+fn tab_actions(term: Int, tabs: List<json>, path: String) -> List<ActionSite> {
+    flatten(
+        map(
+            filter(tabs, |tab| pick(pick(tab, "content"), "kind") == "Collection"),
+            |tab| {
+                let node = tab.content;
+                let props = pick(node, "props");
+                let parent = default(pick(tab, "data-ui-path"), path);
+                let owner = default(pick(props, "data-ui-path"), parent);
+                let uncertain = any([tab, node, props], |v| pick(v, "$unknownSpread") == true);
+                let actions = many(props, "rowActions") + many(props, "bulkActions");
+                map(actions, |a| embedded_action(term, a, owner, false, uncertain))
+                    + toggle_actions(term, many(props, "items"), owner, uncertain)
+            },
+        ),
+    )
+}
+
+/// Visit only the declared slot of an item or tab. Ignore commands inside its metadata.
+fn operand_actions(source: ActionOperand, value: json, path: String) -> List<ActionSite> {
+    let records = if source.multiple {
+        if type_of(value) == "list" { value } else { [] }
+    } else {
+        [value]
+    };
+    if source.slot == "node" {
+        toggle_actions(source.term, records, path, false)
+    } else if source.slot == "content" {
+        tab_actions(source.term, records, path)
+    } else {
+        map(records, |a| embedded_action(source.term, a, path, false, false))
+    }
+}
+
+/// A confirmation is a separate command site under its overlay, even for the same operation.
+fn action_confirmations(action: ActionSite) -> List<ActionSite> {
+    let dialog = pick(action.item, "confirm");
+    if pick(dialog, "kind") == "Overlay" {
+        let path = pick(pick(dialog, "props"), "data-ui-path");
+        map(
+            filter(many(dialog, "children"), |child| pick(child, "kind") == "Confirm"),
+            |child| embedded_action(
+                action.term,
+                pick(child, "props"),
+                default(path, action.path),
+                path != null,
+                action.uncertain || any(
+                    [dialog, pick(dialog, "props"), child],
+                    |v| pick(v, "$unknownSpread") == true,
+                ),
+            ),
+        )
+    } else {
+        []
+    }
+}
+
+/// Ignore dynamic commands and non-command controls. Keep the term of a separate upload operand.
+fn action_commands(c: entaxis-ui-surface::Component,
+    actions: List<ActionSite>) -> List<ActionSite> {
+    let uploads = map(
+        actions,
+        |a| {
+            let upload = pick(a.item, "upload");
+            let t = c.terms[a.term];
+            let k = index_of(t.keys, "upload");
+            embedded_action(
+                if k < 0 { a.term } else { t.args[k] },
+                upload,
+                a.path,
+                a.named,
+                a.uncertain,
+            )
+        },
+    );
+    filter(
+        actions + uploads + flatten(map(actions, |a| action_confirmations(a))),
+        |a| {
+            let command = pick(a.item, "does");
+            type_of(command) == "string" && trim(command) != ""
+        },
+    )
+}
+
+/// Include form controls and commands owned directly by a term. Nested operands are resolved from
+/// the final action value separately, after applying record spreads.
+fn direct_commands(c: entaxis-ui-surface::Component, sources: List<ActionOperand>) -> List<Int> {
+    let members = action_terms(c, sources);
+    filter(
+        range(len(c.terms)),
+        |i| c.terms[i].symbol == "Form"
+            || contains(c.terms[i].keys, "does")
+                && (c.terms[i].op == "control" || !contains(members, i)),
+    )
 }
 
 /// Include forms without submit bindings. Preserve one site per declaration even when the same
@@ -337,13 +532,7 @@ fn action_terms(c: entaxis-ui-surface::Component, roots: List<ActionOperand>) ->
 /// declarations that the browser must reject.
 fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> List<Site> {
     let sources = action_operands(c);
-    let members = action_terms(c, sources);
-    let selected = filter(
-        range(len(c.terms)),
-        |i| c.terms[i].symbol == "Form"
-            || contains(c.terms[i].keys, "does")
-                && (c.terms[i].op == "control" || !contains(members, i)),
-    );
+    let selected = direct_commands(c, sources);
     if len(selected) == 0 && len(sources) == 0 {
         []
     } else {
@@ -351,86 +540,61 @@ fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> Lis
         let paths = scopes(c, values);
         let direct = map(
             selected,
-            |i| {term: i, item: values[i], path: paths[str(i)], direct: true, named: true},
+            |i| {
+                term: i,
+                item: values[i],
+                path: paths[str(i)].path,
+                direct: true,
+                named: true,
+                uncertain: false,
+            },
         );
         let actions = flatten(
-            map(
-                sources,
-                |source| {
-                    let value = values[source.term];
-                    let records = if source.multiple {
-                        if type_of(value) == "list" { value } else { [] }
-                    } else {
-                        [value]
-                    };
-                    map(
-                        records,
-                        |a| {
-                            term: source.term,
-                            item: a,
-                            path: default(pick(a, "data-ui-path"), paths[str(source.term)]),
-                            named: pick(a, "data-ui-path") != null,
-                            direct: false,
-                        },
-                    )
-                },
-            ),
+            map(sources, |r| operand_actions(r, values[r.term], paths[str(r.term)].path)),
         );
-        let uploads = map(
-            actions,
-            |a| {
-                let upload = pick(a.item, "upload");
-                let t = c.terms[a.term];
-                let k = index_of(t.keys, "upload");
-                {
-                    term: if k < 0 { a.term } else { t.args[k] },
-                    item: upload,
-                    path: default(pick(upload, "data-ui-path"), a.path),
-                    named: a.named || pick(upload, "data-ui-path") != null,
-                    direct: false,
-                }
-            },
+        let visible = filter(
+            direct + action_commands(c, actions),
+            |s| !paths[str(s.term)].metadata,
         );
-        let embedded = filter(
-            actions + uploads,
-            |a| {
-                let command = pick(a.item, "does");
-                type_of(command) == "string" && trim(command) != ""
-            },
-        );
-        let sites = sort_by(direct + embedded, |s| s.term);
-        let shared = pluck(filter(group_by(sites, |s| s.path), |g| len(g.rows) > 1), "key");
-        map(
-            range(len(sites)),
-            |index| {
-                let site = sites[index];
-                let i = site.term;
-                let item = site.item;
-                let ambiguous = !site.named && contains(shared, site.path);
-                {
-                    area: area,
-                    page: page,
-                    component: c.name,
-                    term: i,
-                    path: if ambiguous {
-                        site.path + "/@actions/" + c.name + "/" + str(index)
-                    } else {
-                        site.path
-                    },
-                    command: default(pick(item, "does"), ""),
-                    form: c.terms[i].symbol == "Form",
-                    loads: default(pick(pick(item, "loads"), "view"), ""),
-                    unresolved: ambiguous || has(item, "$unknownSpread")
-                        || site.direct && contains(c.terms[i].keys, "")
-                        || has(item, "loads")
-                            && type_of(pick(pick(item, "loads"), "view")) != "string",
-                    autosave: fixed_autosave(item),
-                    params: pick(pick(item, "loads"), "params"),
-                    fields: controls(item),
-                }
-            },
-        )
+        let sites = sort_by(visible, |s| s.term);
+        resolved_sites(area, page, c, paths, sites)
     }
+}
+
+/// Distinguish anonymous siblings and carry unresolved owners through the final site projection.
+fn resolved_sites(area: String, page: String, c: entaxis-ui-surface::Component,
+    paths: Map<String, SiteScope>, sites: List<ActionSite>) -> List<Site> {
+    let shared = pluck(filter(group_by(sites, |s| s.path), |g| len(g.rows) > 1), "key");
+    map(
+        range(len(sites)),
+        |index| {
+            let site = sites[index];
+            let i = site.term;
+            let item = site.item;
+            let ambiguous = !site.named && contains(shared, site.path);
+            {
+                area: area,
+                page: page,
+                component: c.name,
+                term: i,
+                path: if ambiguous {
+                    site.path + "/@actions/" + c.name + "/" + str(index)
+                } else {
+                    site.path
+                },
+                command: default(pick(item, "does"), ""),
+                form: c.terms[i].symbol == "Form",
+                loads: default(pick(pick(item, "loads"), "view"), ""),
+                unresolved: ambiguous || site.uncertain || paths[str(i)].uncertain
+                    || site.direct && contains(c.terms[i].keys, "")
+                    || has(item, "loads")
+                        && type_of(pick(pick(item, "loads"), "view")) != "string",
+                autosave: fixed_autosave(item),
+                params: pick(pick(item, "loads"), "params"),
+                fields: controls(item),
+            }
+        },
+    )
 }
 
 /// Derive the inventory from the same declarations that produced the browser files.
@@ -447,13 +611,14 @@ fn editable(site: Site) -> List<Control> {
 /// binding cannot identify which collection should change.
 fn collection_parts(c: entaxis-ui-surface::Component) -> Any {
     let values = structure(c);
-    let indices = range(len(c.terms));
     let paths = scopes(c, values);
+    let declared = filter(range(len(c.terms)), |i| !paths[str(i)].metadata);
+    let indices = filter(declared, |i| !paths[str(i)].uncertain);
     let reads = filter(
-        indices,
+        declared,
         |i| c.terms[i].op == "binding" && c.terms[i].symbol == "read" && len(c.terms[i].args) > 0,
     );
-    let view = if len(reads) == 1 {
+    let view = if len(reads) == 1 && !paths[str(reads[0])].uncertain {
         pick(values[c.terms[reads[0]].args[0]], "view")
     } else {
         null
@@ -466,16 +631,20 @@ fn collection_parts(c: entaxis-ui-surface::Component) -> Any {
                     && !contains(c.terms[i].keys, "tabs")
                     && !contains(c.terms[i].keys, "groups"),
             ),
-            |i| paths[str(i)],
+            |i| paths[str(i)].path,
         ),
         openers: map(
-            filter(indices, |i| c.terms[i].symbol == "ActionControl"),
+            filter(
+                indices,
+                |i| c.terms[i].symbol == "ActionControl"
+                    && pick(pick(values[i], "action"), "$unknownSpread") != true,
+            ),
             |i| pick(values[i], "action"),
         ),
         confirmations: map(
             filter(indices, |i| c.terms[i].symbol == "Confirm"),
             |i| {
-                path: paths[str(i)],
+                path: paths[str(i)].path,
                 label: pick(values[i], "confirmLabel"),
                 cancel: default(pick(values[i], "cancelLabel"), "Cancel"),
             },
@@ -483,7 +652,7 @@ fn collection_parts(c: entaxis-ui-surface::Component) -> Any {
         lists: map(
             filter(indices, |i| c.terms[i].symbol == "Collection"),
             |i| {
-                path: paths[str(i)],
+                path: paths[str(i)].path,
                 view: view,
                 columns: many(values[i], "columns"),
                 actions: many(values[i], "rowActions"),
@@ -509,7 +678,7 @@ fn opening_actions(c: entaxis-ui-surface::Component) -> List<Any> {
         let owners = scopes(c, values);
         flatten(
             map(
-                controls,
+                filter(controls, |i| !owners[str(i)].metadata),
                 |i| {
                     let v = values[i];
                     let single = contains(["ActionControl", "Button"], c.terms[i].symbol);
@@ -520,9 +689,9 @@ fn opening_actions(c: entaxis-ui-surface::Component) -> List<Any> {
                         []
                     };
                     let scope = {
-                        owner: owners[str(i)],
+                        owner: owners[str(i)].path,
                         form: c.terms[i].symbol == "Form",
-                        fixed: !has(v, "$unknownSpread") && !contains(c.terms[i].keys, ""),
+                        fixed: !owners[str(i)].uncertain && !contains(c.terms[i].keys, ""),
                     };
                     map(direct, |a| merge(scope, {action: a, row: false}))
                         + map(rows, |a| merge(scope, {action: a, row: true}))
@@ -677,7 +846,8 @@ fn required_forms(units: List<entaxis-ui-surface::Surface>,
 /// Only flat unbound, unconditionally visible controls can be filled from this profile.
 fn simple_creation(form: Site) -> Bool {
     let fields = editable(form);
-    form.form && form.loads == "" && len(fields) > 0 && len(fields) == len(form.fields)
+    form.form && !form.unresolved && form.loads == "" && len(fields) > 0
+        && len(fields) == len(form.fields)
         && len(set(pluck(fields, "key"))) == len(fields)
         && all(
             fields,
@@ -885,7 +1055,7 @@ fn row_profile(units: List<entaxis-ui-surface::Surface>, sites: List<Site>, site
         let rules = policies[site.command].fields;
         let creates = filter(
             sites,
-            |s| s.page == site.page && s.area == site.area && !s.unresolved && simple_creation(s)
+            |s| s.page == site.page && s.area == site.area && simple_creation(s)
                 && pluck(s.fields, "key") == pluck(fields, "key")
                 && pluck(s.fields, "kind") == pluck(fields, "kind")
                 && pick(pick(policies, s.command), "fields") == rules
