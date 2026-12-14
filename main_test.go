@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -68,99 +67,6 @@ func read(t *testing.T, file string) string {
 		t.Fatal(err)
 	}
 	return string(data)
-}
-
-func TestIndependentPage(t *testing.T) {
-	ui := driver(t)
-	root := t.TempDir()
-	app := filepath.Join(root, "my first project")
-	site := filepath.Join(root, "site")
-	spec := filepath.Join(app, "index.spec")
-	html := filepath.Join(site, "index.html")
-	ui(true, "init", app)
-	ui(false, "init", app)
-	ui(true, "build", app, "--out", site)
-	source := read(t, spec)
-	if source != read(t, "website/hello/index.spec") || strings.Contains(source, "decl(") || strings.Contains(source, "jsx_project") {
-		t.Fatal("unexpected scaffolding")
-	}
-	if files, err := os.ReadDir(site); err != nil || len(files) != 2 || files[0].Name() != "index.html" || files[1].Name() != "theme.css" {
-		t.Fatalf("starter should contain just the document and its theme, got %v, %v", files, err)
-	}
-	got := read(t, html)
-	if got != ui(true, "render", app) || !strings.Contains(got, "Hello, world.") || strings.Contains(got, "<script") {
-		t.Fatal(got)
-	}
-	tree := ui(true, "tree", app)
-	if !json.Valid([]byte(tree)) || !strings.Contains(tree, "Hello, world.") || strings.Contains(tree, "<h1") {
-		t.Fatal(tree)
-	}
-	ui(true, "test", app)
-	if !strings.Contains(got, "<title>Hello, world.</title>") {
-		t.Fatal("heading did not supply the title")
-	}
-	ui(false, "render", app, "--page", "missing.html")
-	edit := func(b string) {
-		if err := os.WriteFile(spec, []byte(b), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	edit(strings.Replace(source, "use entaxis-ui-kit;", "use entaxis-ui-kit, storage;", 1))
-	ui(false, "test", app)
-	ui(false, "render", app)
-	ui(false, "test", app, "--ui", "--no-open", "--out", filepath.Join(root, "offline"))
-	edit(source)
-	theme := filepath.Join(app, "theme.spec")
-	palette := read(t, "website/hello/theme.spec")
-	if err := os.WriteFile(theme, []byte(strings.Replace(palette, "[13, 77, 145]", "[255, 255, 255]", 1)), 0644); err != nil {
-		t.Fatal(err)
-	}
-	ui(false, "build", app, "--out", site)
-	if read(t, html) != got {
-		t.Fatal("failed build changed published site")
-	}
-	if err := os.WriteFile(theme, []byte(palette), 0644); err != nil {
-		t.Fatal(err)
-	}
-	edit(strings.Replace(source, "world", "<b>A & B</b>", 1))
-	ui(true, "build", app, "--out", site)
-	if !strings.Contains(read(t, filepath.Join(site, "theme.css")), "rgb(13,77,145)") {
-		t.Fatal("theme.spec was ignored")
-	}
-	if !strings.Contains(read(t, html), "&lt;b&gt;A &amp; B&lt;/b&gt;") {
-		t.Fatal("unescaped text")
-	}
-	if err := os.WriteFile(html, []byte("edited"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	ui(false, "build", app, "--out", site)
-	if read(t, html) != "edited" {
-		t.Fatal("overwrote a manual edit")
-	}
-}
-
-func TestProjectStyles(t *testing.T) {
-	ui, app, out := driver(t), t.TempDir(), filepath.Join(t.TempDir(), "site")
-	ui(true, "init", app)
-	page, tree := ui(true, "render", app), ui(true, "tree", app)
-	const css = `#title::after { content: "¶ </style>" }`
-	const link = `<link rel="stylesheet" href="entaxis.ui.css">`
-	if err := writeNew(filepath.Join(app, "entaxis.ui.css"), []byte(css)); err != nil {
-		t.Fatal(err)
-	}
-	ui(true, "build", app, "--out", out)
-	want := strings.Replace(page, "</head>", link+"</head>", 1)
-	want = strings.Replace(want, "<body", `<body data-entaxis-page="index.html"`, 1)
-	if ui(true, "render", app) != want || read(t, filepath.Join(out, "index.html")) != want ||
-		read(t, filepath.Join(out, "entaxis.ui.css")) != css || ui(true, "tree", app) != tree {
-		t.Fatal("expected a final external stylesheet and an unchanged tree")
-	}
-	dir := t.TempDir()
-	ui(true, "init", dir)
-	if err := os.Symlink(filepath.Join(app, "entaxis.ui.css"), filepath.Join(dir, "entaxis.ui.css")); err != nil {
-		t.Fatal(err)
-	}
-	ui(false, "render", dir)
 }
 
 func testHost(t *testing.T) commandHost {

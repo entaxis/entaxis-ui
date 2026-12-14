@@ -159,37 +159,45 @@ build/entaxis-ui test website
 go test -count=1 -v .
 ```
 
-The last command checks the file host, standalone page, project styles, gallery,
-runtime integrity and source confinement. Set `UI_CLI` to an absolute path to
+The last command checks the file host, gallery, runtime integrity
+and source confinement. Set `UI_CLI` to an absolute path to
 exercise a built pair. The browser and model checks below run through Core.
 
 ## Exercise the installed command
 
 Run from the root of the checkout after [building the pair](#build-the-native-linux-command).
-The [command plan](ui-exercise.spec) checks the source suites and records the model and layout
-commands. Use a fresh workspace for every run. The empty `PATH` keeps the
-workstation tools out of the launched commands. Stop at the first error so old
-reports cannot count as a successful run.
+The [command plan](ui-exercise.spec) exercises the installed pair, checks the source
+suites and collects the reports. [Page checks](ui-exercise/page.spec) use a fresh
+project with a space in its path. They verify the initial build, import boundaries,
+a failed theme change, repair, protection of manual edits and a local stylesheet.
+The Linux checks use `cp`, `cmp` and `ln` under `/usr/bin` to take copies, compare
+bytes and create a symbolic link. The application runs with an empty `PATH`.
+Use a fresh workspace for each run. Stop on failure to exclude old reports.
 
 ```sh
-workspace="$(mktemp -d "$PWD/build/command-home.XXXXXXXX")"
+(
+workspace="$(mktemp -d "$PWD/build/command-home.XXXXXXXX")" || exit 1
 engine="$ENTAXIS_HOME/bin/entaxis-systems"
+set -- --no-stdlib -w ui-exercise.spec -w 0-spec -w 1-kit -w website/hello \
+  -w "$ENTAXIS_HOME/systems/specs" --closure ui-exercise
 env -i HOME="$workspace" TMPDIR="$workspace" PATH= ENTAXIS_RUN_HOME="$workspace" \
-  ENTAXIS_HOME="$ENTAXIS_HOME" "$engine" --no-stdlib -w ui-exercise.spec \
+  ENTAXIS_HOME="$ENTAXIS_HOME" "$engine" "$@" \
   observe ui-exercise/Installed -p "workspace=$workspace" -p "release=$ENTAXIS_HOME" \
   --out "$workspace/source.json" &&
-"$engine" --no-stdlib -w ui-exercise.spec plan --from "$workspace/source.json" \
+"$engine" "$@" plan --from "$workspace/source.json" \
   --to ui-exercise/Captured --checked --out "$workspace/plan.json" &&
 env -i HOME="$workspace" TMPDIR="$workspace" PATH= ENTAXIS_RUN_HOME="$workspace" \
-  ENTAXIS_HOME="$ENTAXIS_HOME" "$engine" --no-stdlib -w ui-exercise.spec \
+  ENTAXIS_HOME="$ENTAXIS_HOME" "$engine" "$@" \
   run "$workspace/plan.json" --execute --out "$workspace/run.json" &&
 "$engine" --no-stdlib -w 0-spec -w ui-results.spec --closure ui-results \
   test --except 0-spec --full
+)
 ```
 
-[The result checks](ui-results.spec) read the actual CLI output. They compare three
-form outcomes, distinct derived witnesses, the random walk and three pairs of grid
-and hill-climb results. Each climb must agree with the typed model at every step.
+[The result checks](ui-results.spec) read the actual CLI output. They compare
+the page title, tree, escaped text, theme and stylesheet. They also verify three form
+outcomes, distinct derived witnesses, the random walk and three pairs of grid and
+hill-climb results. Each climb must agree with the typed model at every step.
 `build/commands` holds the reports, `build/form-model.json` holds the safety check.
 
 ## Run the Studio browser checks

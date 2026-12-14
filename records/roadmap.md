@@ -49,9 +49,10 @@ after retiring the Go Studio test and limits the three imports separately. The p
 had nine Go files totaling 58,259 bytes. Moving SDK and starter path selection
 into Entaxis reduced the limit to 58,146 bytes. The Studio plan and logical
 source archive lowered the ceiling to 57,503 bytes across nine files. The checked
-command and Studio plans reduce that to 45,700 bytes across eight files. The
-launcher accounts for 31,744 bytes in five files and the remaining tests for
-13,956 bytes in three. The source gate caps both separately.
+command and Studio plans reduced that to 45,700 bytes across eight files.
+The [standalone page checks](../ui-exercise/page.spec) bring it to 42,051 bytes.
+The launcher accounts for 31,744 bytes in five files and the remaining tests for
+10,307 bytes in three. The source gate caps both separately.
 
 Use [KPI history](interactions.md#kpi-history) to establish a baseline and
 test a proposed change on matching samples. Report the affected scopes,

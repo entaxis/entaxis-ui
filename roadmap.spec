@@ -120,10 +120,11 @@
 /// operations in fixtures.
 ///
 /// The repository checks use Core observers and checked adapter plans. ui-exercise runs the
-/// installed command on public inputs. ui-results compares the outputs with the expected form
-/// outcomes and the fit model. ui-studio runs the browser tests and checks private output, access
-/// modes and refusal to overwrite a changed file. Only the Linux checks invoke cp and stat. Core
-/// 0.7.0 fs_stat does not report permission bits. Track launcher and test bytes independently.
+/// installed command on public inputs, including a new project, failed imports, theme repair,
+/// external styles and preservation of manual edits. ui-results checks the published files, form
+/// outcomes and fit model. ui-studio runs the browser tests and checks private output, access modes
+/// and refusal to replace a changed file. The Linux tests use cp, cmp, ln and stat. Core 0.7.0
+/// fs_stat does not report permission bits. Track launcher and test bytes independently.
 ///
 /// On Linux x86_64 the unchanged website at 8f0fe55 produced 24 identical files totaling 3,276,683
 /// bytes in three new output directories. With the 0.6.2 toolchain and a prebuilt CLI, elapsed
@@ -413,6 +414,9 @@ system UiPlan {
                     "entaxis-ui-command/Commands#manifest",
                     "entaxis-ui-command/Commands#refusals",
                     "entaxis-ui-command/Commands#publication",
+                    "ui-results/Commands#starter",
+                    "ui-results/Commands#repair",
+                    "ui-results/Commands#stylesheet",
                     "ui-results/Commands#readme",
                     "ui-results/Commands#examples",
                     "ui-results/Commands#exploration",

@@ -2,6 +2,7 @@
 /// checks. An application needs neither this package nor access to the developer's tools.
 package ui-exercise;
 layer world;
+use app, app-theme, boundary;
 
 /// The observed binary, the source suites and the command outputs read by ui-results.
 domain commands;
@@ -150,12 +151,11 @@ data-input readme {
 
 /// Run each source suite and keep its exit code as separate evidence in the checked plan.
 adapter sources {
-    from: "Installed";
+    from: "Styled";
     to: "Checked";
     effects: ["reads", "spawns", "writes"];
     cost: "1";
     checks: [
-        {name: "help", expr: state.usage == usage_text()},
         {
             name: "format",
             run: ["${params.release}/bin/entaxis-systems", "fmt", "--check", "${formatted()}"],

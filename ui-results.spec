@@ -4,7 +4,7 @@ package ui-results;
 layer world;
 use entaxis-ui-fitting;
 
-/// Observable CLI results for model examples and a fitted web layout.
+/// Observable CLI results for a new page, model examples and a fitted web layout.
 domain results;
 
 /// Only a successful trace from this exact model and scenario counts as evidence.
@@ -58,6 +58,36 @@ fn optimum(width: Int, expected: Int, grid: json, path: entaxis-ui-fitting::FitR
 #[domain(results)]
 system Commands {
     let run = walked();
+
+    scenario starter {
+        expect {
+            contains(page(), "<title>Hello, world.</title>");
+            !contains(page(), "<script");
+            heading().id == "title" && heading().role == "heading";
+            heading().text == "Hello, world." && !contains(to_json(heading()), "<h1");
+        }
+    }
+
+    scenario repair {
+        expect {
+            contains(colors(), "rgb(13,77,145)");
+            repaired() == replace(page(), "world", "&lt;b&gt;A &amp; B&lt;/b&gt;");
+        }
+    }
+
+    scenario stylesheet {
+        expect {
+            styled() == replace(
+                replace(
+                    page(),
+                    "</head>",
+                    "<link rel=\"stylesheet\" href=\"entaxis.ui.css\"></head>",
+                ),
+                "<body",
+                "<body data-entaxis-page=\"index.html\"",
+            );
+        }
+    }
 
     scenario readme {
         expect {
@@ -156,4 +186,29 @@ data-input grid385 {
 data-input climb385 {
     file: "build/commands/path-385.json";
     type: "entaxis-ui-fitting/FitReport";
+}
+
+data-input page {
+    file: "build/commands/page.html";
+    type: "string";
+}
+
+data-input heading {
+    file: "build/commands/page.json";
+    type: "json";
+}
+
+data-input repaired {
+    file: "build/commands/index.html";
+    type: "string";
+}
+
+data-input colors {
+    file: "build/commands/theme.css";
+    type: "string";
+}
+
+data-input styled {
+    file: "build/commands/styled.html";
+    type: "string";
 }

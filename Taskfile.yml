@@ -231,9 +231,9 @@ tasks:
     vars:
       WORKSPACE:
         sh: 'mktemp -d "$PWD/build/command-home.XXXXXXXX"'
-      EXERCISE: 'env -i PATH= HOME="{{.WORKSPACE}}" TMPDIR="{{.WORKSPACE}}" ENTAXIS_RUN_HOME="{{.WORKSPACE}}" ENTAXIS_HOME="{{.RELEASE}}" {{.ES}} --no-stdlib -w ui-exercise.spec'
+      EXERCISE: 'env -i PATH= HOME="{{.WORKSPACE}}" TMPDIR="{{.WORKSPACE}}" ENTAXIS_RUN_HOME="{{.WORKSPACE}}" ENTAXIS_HOME="{{.RELEASE}}" {{.ES}} --no-stdlib -w ui-exercise.spec -w 0-spec -w 1-kit -w website/hello -w "{{.CATALOG}}" --closure ui-exercise'
     cmds:
-      - '{{.ES}} fmt --check ui-exercise.spec ui-results.spec'
+      - '{{.ES}} fmt --check ui-exercise.spec ui-exercise ui-results.spec'
       - '{{.EXERCISE}} check'
       - '{{.EXERCISE}} observe ui-exercise/Installed -p "release={{.RELEASE}}" -p "workspace={{.WORKSPACE}}" --out build/commands/source.json'
       - '{{.EXERCISE}} plan --from build/commands/source.json --to ui-exercise/Captured --checked --out build/commands/plan.json'

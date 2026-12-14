@@ -234,9 +234,9 @@ system Boundary {
             measures.static_driver_files <= 3;
             measures.foreign_files <= 49 + measures.static_driver_files;
             measures.go_files <= 8;
-            measures.go_bytes <= 45700;
+            measures.go_bytes <= 42051;
             measures.go_host_bytes <= 31744;
-            measures.go_test_bytes <= 13956;
+            measures.go_test_bytes <= 10307;
             measures.go_bytes == measures.go_host_bytes + measures.go_test_bytes;
             measures.foreign_strings <= 21;
             all(
@@ -670,6 +670,7 @@ file-set project {
         "ui-proof.spec",
         "ui-install.spec",
         "ui-exercise.spec",
+        "ui-exercise/page.spec",
         "ui-results.spec",
         "ui-studio.spec",
         "ui-preview.spec",
