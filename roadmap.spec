@@ -413,12 +413,13 @@ system UiPlan {
                 depends: ["ownership"],
                 title: "Bind JSX to an existing interactive surface",
                 summary: "Check nested controls, local reads, named children and deferred views \
-                    on the existing runtime contract. Preserve form operands and per-view IDs. \
-                    Count declared actions and uploads once per occurrence in either literal or \
-                    structural values. No second renderer or consumer-authored expression \
-                    indexes.",
+                    on the existing runtime contract. Forward caller elements once through \
+                    nested JSX layouts. Preserve form operands and per-view IDs. Count declared \
+                    actions and uploads once per occurrence in either literal or structural \
+                    values. No second renderer or consumer-authored expression indexes.",
                 scenarios: [
                     "ui-composition-checks/Library#page",
+                    "ui-composition-checks/Library#nested-frame",
                     "ui-composition-checks/Library#invalid",
                     "ui-action-checks/Inventory#static-actions",
                     "ui-action-checks/Inventory#structured-actions",

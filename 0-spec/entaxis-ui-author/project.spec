@@ -1,11 +1,19 @@
 part entaxis-ui-author;
 
+/// A layout receives checked children together with the caller's data. Repetition keys already
+/// belong to the enclosing work item.
+struct JsxBody {
+    nodes: List<json>,
+    data: Map<String, json>,
+}
+
 /// A work item carries the value environment in effect at its call site.
 struct JsxFrame {
     item: Any,
     data: Any,
     prefix: String,
     path: String,
+    body: JsxBody?,
 }
 
 /// A named region, a transparent control or an existing host subtree.
@@ -24,7 +32,32 @@ struct JsxWalk {
     next: List<JsxFrame>,
 }
 
-/// One declaration, with all branches visited before the first field is read.
+/// A structural body must not also be consumed as text. Escaped braces remain literal.
+fn jsx_mixed_body(t: JsxTag) -> Bool {
+    if t.kind == "If" {
+        split(t.attrs.test, ".")[0] == "children"
+    } else if t.kind == "Each" {
+        split(t.attrs.items, ".")[0] == "children"
+    } else {
+        let text = if jsx_container(t) {
+            []
+        } else {
+            filter(t.children, |v| type_of(v) == "string")
+        };
+        any(
+            values(t.attrs) + text,
+            |v| type_of(v) == "string" && contains(v, "children")
+                && any(
+                    jsx_pieces(v),
+                    |piece| startswith(piece, "{") && piece != "{{"
+                        && split(trim(slice(piece, 1, len(piece) - 1)), ".")[0] == "children",
+                ),
+        )
+    }
+}
+
+/// Check all branches before the first field is read. A final step confirms the stop after at most
+/// 32 nonempty levels. Return UI005 if any work remains at that boundary.
 fn jsx_check_component(c: JsxDeclaration, components: Map<String, JsxDeclaration>,
     target: JsxTarget) -> String {
     let bad = has(c, "view") || has(c, "let") || has(c, "state")
@@ -33,24 +66,22 @@ fn jsx_check_component(c: JsxDeclaration, components: Map<String, JsxDeclaration
     if bad {
         "UI001"
     } else {
-        // Only the root group (or its guarded then branch) forwards children.
-        // Another insertion point anywhere in the template must fail the usual checks.
-        let level = if !jsx_forwards(c) { -1 } else if has(c.template[0], "if") { 1 } else { 0 };
-        let w = fold(
-            range(32),
-            {code: "", next: c.template},
-            |a, i| if a.code != "" || len(a.next) == 0 {
+        let forwards = jsx_forwards(c);
+        let w = fixpoint(
+            {code: "", next: c.template, slots: 0, depth: 0},
+            33,
+            |a| if a.code != "" || len(a.next) == 0 || a.depth == 32 {
                 a
             } else if len(a.next) > 512 {
                 {code: "UI005", next: []}
             } else {
                 let ts = map(a.next, |child| jsx_tag(child));
+                let slots = if forwards { len(filter(ts, |t| jsx_container(t))) } else { 0 };
                 let issues = map(
-                    range(len(ts)),
-                    |index| {
-                        let t = ts[index];
-                        let tag = if i == level && index == 0 {
-                            put(t, "children", [])
+                    ts,
+                    |t| {
+                        let tag = if forwards && jsx_container(t) {
+                            put(t, "children", filter(t.children, |child| child != "{children}"))
                         } else {
                             t
                         };
@@ -58,7 +89,13 @@ fn jsx_check_component(c: JsxDeclaration, components: Map<String, JsxDeclaration
                     },
                 );
                 {
-                    code: default(find(issues, |issue| issue != ""), ""),
+                    depth: a.depth + 1,
+                    slots: a.slots + slots,
+                    code: if forwards && (a.slots + slots > 1 || any(ts, |t| jsx_mixed_body(t))) {
+                        "UI001"
+                    } else {
+                        default(find(issues, |issue| issue != ""), "")
+                    },
                     next: filter(flatten(pluck(ts, "children")), |v| type_of(v) != "string"),
                 }
             },
@@ -73,10 +110,28 @@ fn jsx_bad(f: JsxFrame, code: String) -> JsxStep {
 }
 
 /// Path records source order. The resolved key prefix records identity.
-fn jsx_children(f: JsxFrame, children: List<Any>) -> List<JsxFrame> {
-    map(
-        range(len(children)),
-        |i| {path: f.path + "/" + str(i), item: children[i], data: f.data, prefix: f.prefix},
+fn jsx_children(f: JsxFrame, children: List<json>) -> List<JsxFrame> {
+    map(range(len(children)), |i| merge(f, {path: f.path + "/" + str(i), item: children[i]}))
+}
+
+/// Splice the caller's elements in order. The insertion path keeps their positions distinct from
+/// the layout's own siblings. Only the inserted elements switch to the caller's data.
+fn jsx_insert(f: JsxFrame, children: List<json>) -> List<JsxFrame> {
+    flatten(
+        map(
+            jsx_children(f, children),
+            |child| if child.item == "{children}" {
+                let caller = {
+                    path: child.path,
+                    item: child.item,
+                    data: f.body.data,
+                    prefix: f.prefix,
+                };
+                jsx_children(caller, f.body.nodes)
+            } else {
+                [child]
+            },
+        ),
     )
 }
 
@@ -165,14 +220,20 @@ fn jsx_element(f: JsxFrame, t: JsxTag, a: Map<String, String>) -> JsxStep {
                 },
                 from_entries(filter(fields, |e| e.value != null)),
             ),
-            children: if leaf { [] } else { jsx_children(f, t.children) },
+            children: if leaf {
+                []
+            } else if has(f, "body") && jsx_container(t) {
+                jsx_insert(f, t.children)
+            } else {
+                jsx_children(f, t.children)
+            },
         }
     }
 }
 
 /// A container binds its layout attributes locally. Its children keep the original data and key
 /// prefix. A denied branch never evaluates their bindings.
-fn jsx_forward(f: JsxFrame, t: JsxTag, root: Any, args: Any) -> JsxStep {
+fn jsx_forward(f: JsxFrame, t: JsxTag, root: json, args: Map<String, json>) -> JsxStep {
     let guarded = has(root, "if");
     let show = if guarded { jsx_field(args, root["if"]) } else { true };
     if type_of(show) != "bool" {
@@ -185,7 +246,31 @@ fn jsx_forward(f: JsxFrame, t: JsxTag, root: Any, args: Any) -> JsxStep {
         let attrs = from_entries(
             map(entries(group.attrs), |e| {key: e.key, value: jsx_value(args, e.value)}),
         );
-        jsx_element(f, put(group, "children", t.children), attrs)
+        let frame = {
+            path: f.path,
+            item: f.item,
+            prefix: f.prefix,
+            data: args,
+            body: {nodes: t.children, data: f.data},
+        };
+        jsx_element(frame, group, attrs)
+    }
+}
+
+/// After static checking, only structural wrappers have a nonempty element body. Bind text once in
+/// the caller's scope. Braces and angle brackets in a value remain text.
+fn jsx_call(f: JsxFrame, t: JsxTag, c: JsxDeclaration, attrs: Map<String, json>) -> JsxStep {
+    if type_of(default(t.children[0], null)) == "map" {
+        jsx_forward(f, t, c.template[0], attrs)
+    } else {
+        let body = if len(t.children) > 0 { jsx_value(f.data, t.children[0]) } else { "" };
+        if type_of(body) != "string" {
+            jsx_bad(f, "UI004")
+        } else {
+            let args = if len(t.children) > 0 { put(attrs, "children", body) } else { attrs };
+            let sub = {path: f.path, item: f.item, prefix: f.prefix, data: args};
+            {code: "", path: f.path, children: jsx_children(sub, c.template)}
+        }
     }
 }
 
@@ -218,19 +303,8 @@ fn jsx_step(f: JsxFrame, defs: Map<String, JsxDeclaration>, target: JsxTarget) -
             } else {
                 {code: "", path: f.path, children: [], node: target.includes[a.name]}
             }
-        } else if has(defs, t.kind) && jsx_forwards(defs[t.kind]) {
-            jsx_forward(f, t, defs[t.kind].template[0], a)
         } else if has(defs, t.kind) {
-            // Bind once in the caller's scope. The callee sees plain text even if the
-            // value contains braces or angle brackets.
-            let body = if len(t.children) > 0 { jsx_value(f.data, t.children[0]) } else { "" };
-            if type_of(body) != "string" {
-                jsx_bad(f, "UI004")
-            } else {
-                let args = if len(t.children) > 0 { put(a, "children", body) } else { a };
-                let sub = put(f, "data", args);
-                {code: "", path: f.path, children: jsx_children(sub, defs[t.kind].template)}
-            }
+            jsx_call(f, t, defs[t.kind], a)
         } else {
             jsx_element(f, t, a)
         }

@@ -116,6 +116,175 @@ examples author_stop {
     case() => true;
 }
 
+/// Forwarded children see the caller's row. Siblings and the wrapper's attributes see local
+/// arguments. Reordering the rows must preserve the identity of the complete subtree.
+fn author_frames() -> Bool {
+    let source = "component:entaxis-ui-author-tests/";
+    let defs = map(["Catalog", "Panel", "Cell"], |k| decl(source + k));
+    let target = {layouts: [], hosts: [], includes: {}};
+    let rows = [
+        {slug: "a", title: "<a>{title}", href: "a.html"},
+        {slug: "b", title: "B", href: "b.html"},
+    ];
+    let a = jsx_project(defs, "Catalog", {rows: rows}, target);
+    let b = jsx_project(defs, "Catalog", {rows: reverse(rows)}, target);
+    let item = a.root.children[0].children[0];
+    a.code == "" && b.code == "" && a.root.children == reverse(b.root.children)
+        && pluck(item.children, "id") == ["_k1_a_nheader", "_k1_a_nbody", "_k1_a_nfooter"]
+        && item.children[0].text == "Local"
+        && item.children[1].label == "Local"
+        && pluck(item.children[1].children, "id") == [
+            "_k1_a_nbefore",
+            "_k1_a_ncell",
+            "_k1_a_nhint",
+            "_k1_a_nafter",
+        ]
+        && item.children[1].children[0].text == "Local"
+        && item.children[1].children[1].children[0].text == rows[0].title
+        && item.children[1].children[1].children[0].id == "_k1_a_ntitle"
+        && item.children[1].children[2].text == rows[0].slug
+        && item.children[1].children[3].text == "Local"
+        && item.children[2].text == "End"
+}
+
+examples author_frames {
+    case() => true;
+}
+
+/// A guard must not resolve the caller's unbound field on a denied branch. Both branches remain
+/// subject to static checks. Data and repeated declarations cannot supply markup.
+fn guarded_frames() -> Bool {
+    let source = "component:entaxis-ui-author-tests/";
+    let frame = decl(source + "Gate");
+    let page = decl(source + "GatedPage");
+    let target = {layouts: [], hosts: [], includes: {}};
+    let denied = jsx_project([frame, page], "GatedPage", {allowed: false, value: null}, target);
+    let shown = jsx_project([frame, page], "GatedPage", {allowed: true, value: "Hello"}, target);
+    let invalid = jsx_project([frame, page], "GatedPage", {allowed: true, value: null}, target);
+    let injection = jsx_project([frame], "Gate", {allowed: true, children: []}, target);
+    denied.code == "" && denied.root.text == "Denied" && shown.code == ""
+        && shown.root.children[0].children[0].text == "Hello"
+        && invalid.code == "UI004"
+        && !has(invalid, "root")
+        && injection.code == "UI004"
+        && !has(injection, "root")
+}
+
+examples guarded_frames {
+    case() => true;
+}
+
+/// A body cannot be inserted twice, captured in a loop, or read as a scalar in a layout.
+fn bad_frames() -> Bool {
+    let target = {layouts: [], hosts: [], includes: {}};
+    let slot = {Column: {id: "inside", children: ["{children}"]}};
+    let label = {Text: {id: "hint", children: ["{children}"]}};
+    let loop = {
+        each: "data",
+        as: "item",
+        children: [{Row: {id: "row", key: "{item}", children: [slot]}}],
+    };
+    let shapes = [
+        [slot, slot],
+        ["{children}", "{children}"],
+        [slot, label],
+        [loop],
+        [slot, {if: "show", then: [slot]}],
+        [slot, {if: "children", then: [{Row: {id: "label"}}]}],
+        [slot, {if: "children.value", then: []}],
+        [slot, {each: "children", as: "row", children: [{Row: {id: "row", key: "{row.id}"}}]}],
+        [slot, {Text: {id: "hint", children: ["{\tchildren\t}"]}}],
+    ];
+    all(
+        shapes,
+        |kids| {
+            let c = {
+                name: "Example",
+                args: {children: "html"},
+                template: [{Grid: {id: "root", children: kids}}],
+            };
+            jsx_check_component(c, {}, target) == "UI001"
+        },
+    )
+}
+
+examples bad_frames {
+    case() => true;
+}
+
+/// The same bounds apply to wrappers and standalone declarations.
+fn frame_limits() -> Bool {
+    let target = {layouts: [], hosts: [], includes: {}};
+    let slot = {Row: {id: "slot", children: ["{children}"]}};
+    let at = fold(range(31), slot, |node, i| {Column: {id: "level" + str(i), children: [node]}});
+    let frame = {name: "Frame", args: {children: "html"}, template: [at]};
+    let beyond = put(frame, "template", [{Grid: {id: "extra", children: [at]}}]);
+    let row = map(range(511), |i| {Text: {id: "n" + str(i), children: ["{{children}}"]}});
+    let wide = {Column: {id: "wide", children: row + [slot]}};
+    let over = {Column: {id: "over", children: row + [slot, {Row: {id: "extra"}}]}};
+    jsx_check_component(frame, {}, target) == ""
+        && jsx_check_component(beyond, {}, target) == "UI005"
+        && jsx_check_component(put(frame, "template", [wide]), {}, target) == ""
+        && jsx_check_component(put(frame, "template", [over]), {}, target) == "UI005"
+}
+
+examples frame_limits {
+    case() => true;
+}
+
+/// Repeated instances of the same layout carry their caller's key.
+component Catalog(rows: List<Entry>) {
+    <Column id="root">
+      <Each of={rows} as="row">
+        <Column id="record" key={row.slug}>
+          <Panel title="Local">
+            <Cell>
+              <Text id="title">{row.title}</Text>
+            </Cell>
+            <Text id="hint">{row.slug}</Text>
+          </Panel>
+        </Column>
+      </Each>
+    </Column>
+}
+
+/// Static siblings flank a single insertion point.
+component Panel(title: String, children: html) {
+    <Column id="panel">
+      <Text id="header">{title}</Text>
+      <Grid id="body" label={title}>
+        <Text id="before">{title}</Text>
+        {children}
+        <Text id="after">{title}</Text>
+      </Grid>
+      <Text id="footer">End</Text>
+    </Column>
+}
+
+/// A second layout is itself a child of the first.
+component Cell(children: html) {
+    <Row id="cell">{children}</Row>
+}
+
+/// A denied branch does not evaluate the forwarded body.
+component Gate(allowed: Bool, children: html) {
+    <If test={allowed}>
+      <Column id="scope">
+        <Row id="body">{children}</Row>
+      </Column>
+      <Else>
+        <Text id="denied">Denied</Text>
+      </Else>
+    </If>
+}
+
+/// An unselected value can be missing at runtime.
+component GatedPage(allowed: Bool, value: String) {
+    <Gate allowed={allowed}>
+      <Text id="message">{value}</Text>
+    </Gate>
+}
+
 /// Deliberately use a second component to check argument binding.
 component BookTitle(title: String) {
     <Text id="title" role="heading">Read {title}!</Text>

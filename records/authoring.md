@@ -78,17 +78,27 @@ Each label selects a panel with native radio controls. IDs, labels and panel
 contents are checked before the [web target](../2-web/entaxis-ui-document/tabs.spec)
 renders a group. Arrow keys move the selection. Static pages need no browser script.
 
-For a custom container, put a single `{children}` in a Column, Row or Grid.
-The layout uses the wrapper's arguments. Nested elements retain the caller's fields
-and instance keys. The compiler checks both branches of a guard. It evaluates
-the nested bindings only if that branch is selected.
+For a custom container, put one `{children}` in a Column, Row or Grid. These layouts
+can nest. Siblings use the wrapper's arguments. The inserted elements stay in source
+order and retain the caller's fields and instance keys.
 
 ```jsx
 /// A panel with user-supplied content.
-component Panel(id: String, children: html) {
-    <Column id={id} role="group" variant="kit-card">{children}</Column>
+component Panel(id: String, title: String, children: html) {
+    <Column id={id} role="group" variant="kit-card">
+      <Column id="body">
+        <Text id="heading">{title}</Text>
+        {children}
+      </Column>
+    </Column>
 }
 ```
+
+A root `If` may guard this layout. The compiler checks both branches and evaluates
+the caller's elements only on the allowed branch. The insertion point cannot be
+inside a loop. A structural body cannot also supply text or a condition.
+See [BooksFrame and FramedBooks](../fixtures/composition.spec) for a shared frame
+around a page with actions and a collection.
 
 The [form kit](../1-kit/entaxis-ui-kit/forms.spec) includes Form, TextField, Checkbox,
 SubmitButton, ActionButton and AccessNotice. Put the field label in `label` and the

@@ -70,18 +70,27 @@ fn jsx_piece(scope: Any, part: String) -> Any {
     }
 }
 
+/// Plain text needs no binding work. Even a lone closing brace still goes through the parser.
+fn jsx_literal(text: String) -> Bool {
+    !contains(text, "{") && !contains(text, "}")
+}
+
 /// Resolve once. Braces that arrived in the value cannot become another binding.
 fn jsx_value(scope: Any, text: String) -> Any {
-    let parts = jsx_pieces(text);
-    let values = map(parts, |p| jsx_piece(scope, p));
-    if join_with(parts, "") != text {
-        null
-    } else if len(values) == 1 {
-        values[0]
-    } else if all(values, |v| type_of(v) == "string") {
-        join_with(values, "")
+    if jsx_literal(text) {
+        text
     } else {
-        null
+        let parts = jsx_pieces(text);
+        let values = map(parts, |p| jsx_piece(scope, p));
+        if join_with(parts, "") != text {
+            null
+        } else if len(values) == 1 {
+            values[0]
+        } else if all(values, |v| type_of(v) == "string") {
+            join_with(values, "")
+        } else {
+            null
+        }
     }
 }
 
@@ -94,6 +103,9 @@ examples jsx_value {
     case({}, "{unavailable}") => null;
     case({}, "{some_call()}") => null;
     case({}, "") => "";
+    case({}, "A & B") => "A & B";
+    case({}, "x}") => null;
+    case({}, "{x") => null;
 }
 
 /// Keep control flow in the checked definition. Select it during projection.
@@ -167,28 +179,66 @@ fn jsx_path_ok(p: String) -> Bool {
 
 /// Every expression must be a field. Literal braces use the host's doubled encoding.
 fn jsx_syntax(text: String) -> Bool {
-    let ps = jsx_pieces(text);
-    join_with(ps, "") == text && all(
-        ps,
-        |s| !startswith(s, "{") || s == "{{" || jsx_path_ok(trim(slice(s, 1, len(s) - 1))),
-    )
+    if jsx_literal(text) {
+        true
+    } else {
+        let ps = jsx_pieces(text);
+        join_with(ps, "") == text && all(
+            ps,
+            |s| !startswith(s, "{") || s == "{{" || jsx_path_ok(trim(slice(s, 1, len(s) - 1))),
+        )
+    }
 }
 
 /// A container may forward checked elements into one layout, optionally behind a guard. Only the
 /// declaration supplies this insertion point. Data cannot introduce markup.
 fn jsx_container(t: JsxTag) -> Bool {
-    contains(["Column", "Row", "Grid"], t.kind) && t.children == ["{children}"]
+    contains(["Column", "Row", "Grid"], t.kind)
+        && len(filter(t.children, |child| child == "{children}")) == 1
 }
 
-/// All other children arguments retain the single escaped text run contract.
+/// A slot may be nested inside layouts, alongside ordinary siblings. Stop at calls, loops and
+/// independent control flow. They own their respective bindings. Apply the same expansion limits as
+/// the declaration check.
+fn jsx_layout_body(group: JsxTag) -> Bool {
+    if jsx_container(group) {
+        true
+    } else if contains(["Column", "Row", "Grid"], group.kind) {
+        let w = fixpoint(
+            {found: false, next: group.children, depth: 1},
+            32,
+            |a| if a.found || len(a.next) == 0 || len(a.next) > 512 || a.depth == 32 {
+                a
+            } else {
+                let layouts = filter(
+                    map(a.next, |child| jsx_tag(child)),
+                    |t| contains(["Column", "Row", "Grid"], t.kind),
+                );
+                {
+                    depth: a.depth + 1,
+                    found: any(layouts, |t| jsx_container(t)),
+                    next: flatten(pluck(layouts, "children")),
+                }
+            },
+        );
+        w.found
+    } else {
+        false
+    }
+}
+
+/// A guarded wrapper forwards only on its allowed branch. Other HTML arguments bind text.
 fn jsx_forwards(c: JsxDeclaration) -> Bool {
     if default(c.args.children, "") != "html" || len(default(c.template, [])) != 1 {
         false
     } else {
         let root = c.template[0];
         let t = jsx_tag(root);
-        jsx_container(t)
-            || t.kind == "If" && len(root.then) == 1 && jsx_container(jsx_tag(root.then[0]))
+        if t.kind == "If" {
+            len(root.then) == 1 && jsx_layout_body(jsx_tag(root.then[0]))
+        } else {
+            jsx_layout_body(t)
+        }
     }
 }
 

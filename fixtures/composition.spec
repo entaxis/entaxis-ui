@@ -199,6 +199,16 @@ system Library {
         }
     }
 
+    /// A shared frame preserves every binding, including the deferred editor and named actions.
+    scenario nested-frame {
+        expect {
+            book_page("FramedBooks").code == "";
+            book_page("FramedBooks").root == book_page("Books").root;
+            book_projection(put(book_list(), "page", book_page("FramedBooks")))
+                == book_projection(book_list());
+        }
+    }
+
     scenario invalid {
         expect {
             book_refuses({scope: {control: "Scope", into: "nowhere"}}, "invalid-tree");
@@ -243,6 +253,33 @@ component Books() {
         </Column>
       </Column>
     </Column>
+}
+
+/// Reusable page structure, independent of the controls selected by the caller.
+component BooksFrame(children: html) {
+    <Column id="scope">
+      <Column id="registry">
+        <Column id="dialogs">
+          <Column id="page">{children}</Column>
+        </Column>
+      </Column>
+    </Column>
+}
+
+/// The page supplies the header and collection together in their original order.
+component FramedBooks() {
+    <BooksFrame>
+      <Row id="top">
+        <Column id="actions">
+          <Host id="edit" name="ActionControl" role="action" />
+        </Column>
+      </Row>
+      <Column id="content">
+        <Column id="list">
+          <Host id="items" name="Collection" role="collection" />
+        </Column>
+      </Column>
+    </BooksFrame>
 }
 
 /// The same element name can be used as a host and inside the kit.
