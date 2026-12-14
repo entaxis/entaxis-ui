@@ -137,20 +137,28 @@ async function exercise(page,nodes,step,control,baseline) {
   const before=new Map(baseline.findings.map(f=>[f.position+"/"+f.measure,f.value]))
   const checked=async focus=>{
     await settled(page)
-    await verifyIdentity(nodes)
-    const obs=await page.evaluate(globalThis.readObservation,{trace:true})
+    // Let a disclosure finish announcing its contents before sampling or closing.
+    // Check element identity in the same browser turn as the measurements.
+    const panel=!focus && kind==="disclosure" ? target : -1
+    if(panel>=0) {
+      await page.waitForFunction(({all,i})=>!all[i].matches('[aria-busy="true"],:has([aria-busy="true"])'),
+        {all:nodes,i:panel})
+      await settled(page)
+    }
+    const obs=await page.evaluate(globalThis.readObservation,
+      {trace:true,initial:nodes,panel,interactiveAt:baseline.interactiveAt})
     const within=focus?trigger:expected
     for(const pos of obs.shown)if(within.has(pos))proof.shown.push(pos)
     if(focus && !obs.shown.includes(site))proof.violations++
     for (const f of obs.findings) {
       const {measure,position}=f
-      if(position!==-1 && !within.has(position))continue
+      if(position>=0 && !within.has(position))continue
       // Arrival flags have their own obligations. Inspect every new or worse
       // occurrence, including text only exposed while the trigger has focus.
       if(before.get(position+"/"+measure)>=f.value)continue
       if(measure==="hidden" && role==="summary" && trigger.has(position) &&
         shown.has(position) && position!==site && obs.shown.some(i=>trigger.has(i) && !shown.has(i)))continue
-      proof.flags.push(f)
+      proof.flags.push(position < -1 ? {...f,position:site+"/"+position} : f)
       if(measure==="overflow" && await keyboard(page,nodes,position))proof.scrolled.push(position)
       else proof.violations++
     }

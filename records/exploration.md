@@ -52,7 +52,11 @@ at a fresh arrival in its own browser context and requires the same document str
 Checks focus the trigger directly and send Enter for activations. A disclosure
 closes with Enter when focus remains on the trigger or with Escape when focus
 moves into the panel. Its original visibility and trigger focus must return.
-The driver checks again after closure. Each observation covers
+The driver checks again after closure. A disclosure can mark its panel
+or a descendant `aria-busy="true"` while loading text. The check waits for
+that signal to clear, then inspects the new content. The original elements
+must remain in order. New controls, new component identities and changes to
+the element list outside that panel stop the review. Each observation covers
 the trigger, its bound region and document overflow. A newly hidden, clipped,
 covered or malformed label remains a failure. A horizontal scrollport must
 demonstrate keyboard scrolling. A candidate stylesheet runs against fresh

@@ -122,6 +122,33 @@ assert.equal(exploration.failed,0)
 for(const row of exploration.rows)assert.deepEqual(row.steps.map(s=>s.kind),
   ["fragment","tab","disclosure","focus","disclosure"])
 const auto={derive:true,pages:[{name:"guide",path}],viewports:["390x844"]}
+// A labelled list is populated asynchronously. A later trigger keeps its original
+// index, and a label that only exists after loading still fails the check.
+const lazy=body=>'<main><details><summary>Read</summary><ol></ol></details>'+
+  '<details><summary>Next</summary>More</details></main><script>'+
+  'const list=document.querySelector("ol");list.parentElement.ontoggle=()=>{'+
+  'if(!list.parentElement.open)return;list.ariaBusy="true";let frames=5;'+
+  'requestAnimationFrame(function finish(){if(--frames)return requestAnimationFrame(finish);'+
+  body+';list.ariaBusy="false"})}</script>'
+const line='const li=document.createElement("li");list.append(li);li.textContent='
+put(fixture,lazy(line+'"Chapter"'))
+const loaded=await run("loaded",auto,put(candidate,"li{padding:1px}"))
+assert(loaded.passed && loaded.totals.exploration.checked===2)
+put(fixture,lazy(line+'"[object Object]"'))
+const malformed=await run("loaded-label",auto)
+assert(!malformed.passed && malformed.totals.exploration.failed===1)
+assert(malformed.samples[0].findings.some(f=>f.source==="activation" && f.measure==="object_text"))
+for(const [id,body] of [
+  ["replaced",'list.replaceWith(document.createElement("ol"))'],
+  ["outside",'document.body.append(document.createElement("p"))'],
+  ["new-control",'list.append(document.createElement("button"))'],
+  ["new-player",'list.insertAdjacentHTML("beforeend","<video controls></video>")'],
+  ["new-role",'list.role="button";list.tabIndex=0']
+]) {
+  put(fixture,lazy(body))
+  await assert.rejects(run(id,auto),/during static review/)
+}
+put(fixture,derived)
 const compact=await run("smaller",auto,put(candidate,"details[open] button{height:20px}"))
 assert(!compact.passed && compact.totals.actionable===0 && compact.totals.regressions>0)
 const vanished=await run("removed",auto,put(candidate,"details{display:none}"))

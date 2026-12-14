@@ -277,7 +277,7 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
     const groups=trace(o,proof.active)
     const meta={page:name,path,...viewport,components:o.components.length,
       heightPx:o.components[0].measures.height,scrollPx:o.components[0].measures.scroll}
-    const strip=obs=>{delete obs.shown;delete obs.findings;delete obs.componentAt}
+    const strip=obs=>{delete obs.shown;delete obs.findings;delete obs.componentAt;delete obs.interactiveAt}
     strip(o)
     if(o.trial)strip(o.trial)
     assert.equal(errors.size,0,"Page or resource failed")

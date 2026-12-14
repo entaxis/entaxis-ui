@@ -39,8 +39,15 @@ globalThis.readObservation = function readObservation(source=document) {
   // element on the original page. Never export its text, attributes or selector.
   const findings=source.trace ? [] : null
   const componentAt=source.trace ? {} : null
+  const interactiveAt=source.trace ? {} : null
   const shownPositions=[]
-  let position=-1
+  let position=-1, cursor=0, inserted=0
+  // Keep the arrival ordinals of all original elements during a disclosure.
+  // Newly loaded text is local to this gesture and cannot prove an arrival finding.
+  const initial=source.trace && source.initial
+  const panel=initial?.[source.panel]
+  if(panel?.matches('[aria-busy="true"],:has([aria-busy="true"])'))
+    throw Error("Disclosure still busy during static review")
   const flag=(owner,measure,value=1)=>findings?.push({key:owner.key,measure,value,position})
   function publicPath(raw) {
     let path="", repeat=false
@@ -211,13 +218,25 @@ globalThis.readObservation = function readObservation(source=document) {
     "[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=textbox],[role=searchbox],"+
     "[role=slider],[role=spinbutton],[role=listbox]"
   for (const el of doc.querySelectorAll("body,body *")) {
-    position++
+    if (!initial || initial[cursor]===el) position=cursor++
+    else {
+      if (!panel?.contains(el) || initial.includes(el))
+        throw Error("DOM changed during static review")
+      position=-2-inserted++
+    }
     const parent=states.get(el.parentElement)
     if (!parent || el.matches("style,script,noscript,template,option,optgroup,source,meta,link,title")) continue
     const restoredLink=doc!==document && globalThis.renderProjection?.links?.has(el)
     const control=restoredLink || el.matches(interactive)
     // Allocate before testing visibility. A hidden sibling still owns its position.
     const own=control || el.matches("[data-ui-path],[data-ui-id],[data-eui-id],[data-element],[id],[tabindex][aria-describedby]")
+    if(interactiveAt) {
+      const active=control || el.tabIndex>=0 || el.isContentEditable ||
+        el.matches("[tabindex],audio[controls],video[controls],iframe,embed,object")
+      if(initial && ((own && position < -1) || (active && !source.interactiveAt[position])))
+        throw Error("New control or component during static review")
+      if(active)interactiveAt[position]=true
+    }
     const owner=own?component(el,parent.owner):parent.owner
     if(componentAt && own)componentAt[position]=components.length-1
     if (own && region?.contains(el)) regionKeys.push(owner.key)
@@ -324,7 +343,8 @@ globalThis.readObservation = function readObservation(source=document) {
     flow=state.flow
     tail=value.slice(1-marker.length)
   }
-  if(findings)return {components,findings,shown:shownPositions,componentAt}
+  if(initial && cursor!==initial.length)throw Error("DOM changed during static review")
+  if(findings)return {components,findings,shown:shownPositions,componentAt,interactiveAt}
   if(sites)return {components,sites}
   return region ? {components,regionKeys} : {components}
 }
