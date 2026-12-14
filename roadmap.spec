@@ -435,6 +435,8 @@ system UiPlan {
                     "ui-action-checks/Inventory#tab-controls",
                     "ui-action-checks/Inventory#tab-spread",
                     "ui-action-checks/Inventory#collection-spread",
+                    "ui-action-checks/Inventory#tab-replaced",
+                    "ui-action-checks/Inventory#edit-spread",
                 ],
             },
             {

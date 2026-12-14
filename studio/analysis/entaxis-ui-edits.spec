@@ -141,12 +141,13 @@ struct ActionSite {
     uncertain: Bool,
 }
 
-/// A command inherits its declaring path, the risk of a spread replacing it, and whether it belongs
-/// to metadata. A control term nested in a record obeys the same rules as a literal.
+/// A command inherits its declaring path and any unresolved spread. Skip metadata and keys replaced
+/// by later arguments. A nested control obeys the same rules as a literal.
 struct SiteScope {
     path: String,
     uncertain: Bool,
-    metadata: Bool,
+    ignored: Bool,
+    overwritten: List<String>,
 }
 
 /// Derive invalid equivalence classes without requiring examples or reading owner data.
@@ -211,9 +212,42 @@ fn structure(c: entaxis-ui-surface::Component) -> List<Any> {
     )
 }
 
+/// Resolve named arguments from right to left. A spread supplies only keys that remain after later
+/// assignments. A child control never inherits its parent's replaced keys.
+fn argument_scopes(t: entaxis-ui-surface::Term, values: List<json>, here: SiteScope,
+    paths: Map<String, SiteScope>) -> Map<String, SiteScope> {
+    let spread = contains(t.keys, "");
+    let start = {assigned: here.overwritten, paths: paths};
+    let result = fold(
+        reverse(range(len(t.args))),
+        start,
+        |state, k| {
+            let key = default(t.keys[k], null);
+            let arg = t.args[k];
+            let child = {
+                path: here.path,
+                uncertain: here.uncertain,
+                ignored: here.ignored || key == "metadata" || contains(state.assigned, key),
+                overwritten: if key == "" { state.assigned } else { [] },
+            };
+            let assigned = if !spread || key == null {
+                state.assigned
+            } else if key != "" {
+                append(state.assigned, key)
+            } else if contains(["record", "map"], type_of(values[arg])) {
+                state.assigned + keys(values[arg])
+            } else {
+                state.assigned
+            };
+            {assigned: assigned, paths: put(state.paths, str(arg), child)}
+        },
+    );
+    result.paths
+}
+
 /// Walk backwards once so all structural arguments inherit the scope of their parent.
 fn scopes(c: entaxis-ui-surface::Component, values: List<json>) -> Map<String, SiteScope> {
-    let root = {path: "", uncertain: false, metadata: false};
+    let root = {path: "", uncertain: false, ignored: false, overwritten: []};
     fold(
         reverse(range(len(c.terms))),
         {},
@@ -222,22 +256,10 @@ fn scopes(c: entaxis-ui-surface::Component, values: List<json>) -> Map<String, S
             let here = {
                 path: default(pick(values[i], "data-ui-path"), outer.path),
                 uncertain: outer.uncertain || pick(values[i], "$unknownSpread") == true,
-                metadata: outer.metadata,
+                ignored: outer.ignored,
+                overwritten: outer.overwritten,
             };
-            let t = c.terms[i];
-            fold(
-                range(len(t.args)),
-                put(paths, str(i), here),
-                |result, k| put(
-                    result,
-                    str(t.args[k]),
-                    if default(t.keys[k], "") == "metadata" {
-                        put(here, "metadata", true)
-                    } else {
-                        here
-                    },
-                ),
-            )
+            argument_scopes(c.terms[i], values, here, put(paths, str(i), here))
         },
     )
 }
@@ -554,7 +576,7 @@ fn sites_in(area: String, page: String, c: entaxis-ui-surface::Component) -> Lis
         );
         let visible = filter(
             direct + action_commands(c, actions),
-            |s| !paths[str(s.term)].metadata,
+            |s| !paths[str(s.term)].ignored,
         );
         let sites = sort_by(visible, |s| s.term);
         resolved_sites(area, page, c, paths, sites)
@@ -612,7 +634,7 @@ fn editable(site: Site) -> List<Control> {
 fn collection_parts(c: entaxis-ui-surface::Component) -> Any {
     let values = structure(c);
     let paths = scopes(c, values);
-    let declared = filter(range(len(c.terms)), |i| !paths[str(i)].metadata);
+    let declared = filter(range(len(c.terms)), |i| !paths[str(i)].ignored);
     let indices = filter(declared, |i| !paths[str(i)].uncertain);
     let reads = filter(
         declared,
@@ -678,7 +700,7 @@ fn opening_actions(c: entaxis-ui-surface::Component) -> List<Any> {
         let owners = scopes(c, values);
         flatten(
             map(
-                filter(controls, |i| !owners[str(i)].metadata),
+                filter(controls, |i| !owners[str(i)].ignored),
                 |i| {
                     let v = values[i];
                     let single = contains(["ActionControl", "Button"], c.terms[i].symbol);
@@ -1115,7 +1137,8 @@ fn row_profile(units: List<entaxis-ui-surface::Surface>, sites: List<Site>, site
 fn autosave_fields(s: Site) -> List<String> {
     let fields = editable(s);
     let names = pluck(fields, "key");
-    if s.form && s.autosave && s.loads != "" && len(fields) == len(s.fields) && len(fields) <= 10
+    if s.form && !s.unresolved && s.autosave && s.loads != "" && len(fields) == len(s.fields)
+        && len(fields) <= 10
         && len(set(names)) == len(fields)
         && len(set(pluck(fields, "path"))) == len(fields)
         && !contains(names, "new")
@@ -1157,7 +1180,8 @@ fn edit_inventory(units: List<entaxis-ui-surface::Surface>, commands: List<Strin
             |s| {
                 let rules = policies[s.command].fields;
                 let fields = editable(s);
-                let valid = s.loads != "" && len(fields) > 0 && len(fields) == len(keys(rules))
+                let valid = !s.unresolved && s.loads != "" && len(fields) > 0
+                    && len(fields) == len(keys(rules))
                     && len(set(pluck(fields, "key"))) == len(fields)
                     && len(set(pluck(fields, "path"))) == len(fields)
                     && all(fields, |f| f.key != "" && f.path != "" && has(rules, f.key));

@@ -188,6 +188,37 @@ fn collection_ready(uncertain: String) -> Bool {
         != null
 }
 
+/// Keep every form in the inventory. Only a fixed control may supply an executable profile.
+fn edit_eligible(dynamic: Bool, automatic: Bool) -> Bool {
+    let common = {name: "title", field: "title", "data-ui-path": "fields/title"};
+    let field = if automatic { put(common, "as", "toggle") } else { common };
+    let form = ui_apply(
+        "control",
+        "Form",
+        ["does", "loads", "fields", "data-ui-path", "save"],
+        [
+            ui_const("library.Edit"),
+            ui_const({view: "library.Book"}),
+            ui_const([field]),
+            ui_const("form"),
+            ui_const(if automatic { "on_change" } else { "explicit" }),
+        ],
+    );
+    let holder = if dynamic {
+        ui_apply("record", "", ["content", ""], [form, ui_call("availableActions", [])])
+    } else {
+        ui_record({content: form})
+    };
+    let terms = ui_apply("control", "Column", ["item"], [holder]).terms;
+    let view = {name: "Catalog", root: len(terms) - 1, bindings: [], terms: terms};
+    let app = {area: "pages", id: "books", name: "Catalog", main: "Catalog", views: [view]};
+    let policies = {"library.Edit": {partial: !automatic, fields: {title: {max: 10}}}};
+    let report = edit_inventory([app], ["library.Edit"], policies);
+    let contract = report.contracts[0];
+    let fields = if automatic { len(contract.automatic) } else { len(report.profiles[0].fields) };
+    contract.site.unresolved == dynamic && fields == (if dynamic { 0 } else { 1 })
+}
+
 /// Reuse the public projection, including the importer's structural list representation.
 #[domain(actions)]
 system Inventory {
@@ -344,6 +375,33 @@ system Inventory {
         [let.collection, ui_call("availableActions", [])],
     );
     let meta_control = ui_record({metadata: let.collection});
+    let replaced_tab = ui_apply(
+        "record",
+        "",
+        ["content", ""],
+        [let.collection, ui_const({content: {kind: "Text", props: {}, children: []}})],
+    );
+    let replaced_props = ui_apply(
+        "record",
+        "",
+        ["", "content"],
+        [ui_record({content: let.collection}), ui_const({kind: "Text", props: {}, children: []})],
+    );
+    let relabeled = ui_apply(
+        "record",
+        "",
+        ["", "label"],
+        [ui_record({content: let.collection}), ui_const("Books")],
+    );
+
+    scenario edit-spread {
+        expect {
+            edit_eligible(false, false);
+            edit_eligible(true, false);
+            edit_eligible(false, true);
+            edit_eligible(true, true);
+        }
+    }
 
     scenario collection-spread {
         expect {
@@ -361,6 +419,15 @@ system Inventory {
                 == ["pages/books/tab/flag", "pages/books/tab/toggle"];
             sorted(pluck(nested_sites(let.inner), "path"))
                 == ["pages/books/tab/flag", "pages/books/tab/toggle"];
+        }
+    }
+
+    scenario tab-replaced {
+        expect {
+            nested_sites(ui_apply("list", "", [], [let.replaced_tab])) == [];
+            nested_sites(ui_apply("list", "", [], [let.replaced_props])) == [];
+            pluck(nested_sites(ui_apply("list", "", [], [let.relabeled])), "path")
+                == ["pages/books/tab/remove"];
         }
     }
 
