@@ -21,6 +21,10 @@
 /// command outcomes stay with the application and its service owners. A generic Field knows how to
 /// display a validation failure. The owner decides whether a particular value is acceptable.
 ///
+/// The optional browser phone places its controls and phase model in 3-web and its media and
+/// signalling bindings in targets/web. Application owners supply the authenticated lease and
+/// directory. Browser-only evidence cannot certify network reach, registration or audio delivery.
+///
 /// Project boundaries inside entaxis-ui
 ///
 /// 0-spec/ defines typed components, layout, state, actions, read and command ports, accessibility

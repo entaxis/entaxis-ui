@@ -71,6 +71,13 @@ simulated history restoration and two-tab logout. Unavailable query names appear
 `data-unavailable` on the app root. The browser and transport templates
 stay as readable raw parts. Authorization, storage and replay require separate service evidence.
 
+### Browser phone
+
+The [phone contract and actions](../3-web/entaxis-ui-phone.spec) are opt-in. The
+[browser target](../targets/web/phone.mjs) owns device permission, transport, playback
+and disposal. Application code supplies a lease, authorized directory, authenticated
+gateway and logout policy. See [the phone profile](phone.md) for wire and test details.
+
 ### SwiftUI evidence
 
 The [SwiftUI emitter](../targets/swiftui/README.md) produces a package, chapter navigation, native lending session and XCTest sources. Linux checks source generation and byte stability. **Pending** covers compilation, test execution, actual navigation, live service integration, keyboard and VoiceOver, larger text, RTL, dismissal and focus on macOS. The macOS CLI has a separate installation check. No Compose or terminal target is claimed.

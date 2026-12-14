@@ -8,7 +8,7 @@ use entaxis-ui-appearance, entaxis-ui-command, entaxis-ui-compose, entaxis-ui-st
     entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model,
     entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing,
     entaxis-ui-offline, entaxis-ui-sandbox, ui-markup-checks, ui-action-checks, entaxis-ui-surface,
-    entaxis-ui-http-web, entaxis-ui-static, entaxis-ui-graph, ui-book-checks;
+    entaxis-ui-http-web, entaxis-ui-static, entaxis-ui-graph, ui-book-checks, entaxis-ui-phone;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
@@ -36,7 +36,7 @@ layering {
     composition [app-theme, entaxis-ui-publication] uses kit, portable;
     assembler [entaxis-ui-starter] uses portable, sample, composition, browser, styles, skin;
     /// The web contract is self-contained. Only its client imports the catalog application.
-    transport [entaxis-ui-http] uses [];
+    transport [entaxis-ui-http, entaxis-ui-phone] uses [];
     client [entaxis-ui-http-web] uses transport, application;
     /// Studio operations can execute without a renderer.
     analysis [entaxis-ui-discovery, entaxis-ui-tools, entaxis-ui-edits, entaxis-ui-evolve,
@@ -205,6 +205,12 @@ system Boundary {
             filter(let.files, |f| ui_owners(f.path) == ["ui-proof/static_driver"]),
         );
 
+    /// Two isolated browser bindings for media devices and transport, including the test.
+    #[better(lower)]
+    measure phone_driver_files = len(
+            filter(let.files, |f| ui_owners(f.path) == ["ui-proof/phone_driver"]),
+        );
+
     /// Count all remaining Go, including integration tests, wherever it lives.
     #[better(lower)]
     measure go_files = len(filter(let.files, |f| f.ext == "go"));
@@ -235,7 +241,9 @@ system Boundary {
             measures.unplaced == 0;
             measures.bad_imports == 0;
             measures.static_driver_files <= 3;
-            measures.foreign_files <= 49 + measures.static_driver_files;
+            measures.phone_driver_files <= 2;
+            measures.foreign_files
+                <= 49 + measures.static_driver_files + measures.phone_driver_files;
             measures.go_files <= 8;
             measures.go_bytes <= 39897;
             measures.go_host_bytes <= 31744;
@@ -472,6 +480,12 @@ file-set adapters {
         "targets/web/inline-review.mjs",
         "targets/web/navigation-test.mjs",
     ];
+}
+
+/// The opt-in microphone and WebSocket host and its isolated browser test.
+file-set phone_driver {
+    kind: "ui-owner";
+    paths: ["targets/web/phone.mjs", "targets/web/phone-test.mjs"];
 }
 
 /// Existing shared style templates, including the code styles used by the inspector.

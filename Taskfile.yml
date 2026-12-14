@@ -19,6 +19,7 @@ vars:
   LIBRARY: '{{.ES}} --no-stdlib -w 0-spec -w 1-kit -w fixtures/books-app.spec --closure ui-books'
   BOOKS: '--no-stdlib -w 0-spec -w 1-kit -w 2-web -w 2-headless -w targets/web -w "{{.CATALOG}}/std/html.spec" -w "{{.CATALOG}}/pillars/information.spec" -w "{{.CATALOG}}/pillars/logic.spec" -w studio/analysis -w fixtures/books-app.spec -w fixtures/books-targets.spec -w ui-preview.spec --closure ui-preview'
   HTTP: '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-http.spec -w targets/web/entaxis-ui-http-web.spec -w fixtures/http -w "{{.CATALOG}}" --closure entaxis-ui-http-fixtures'
+  PHONE: '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-phone.spec --closure entaxis-ui-phone'
 
 env:
   ENTAXIS_RUN_HOME: '{{.TASKFILE_DIR}}/build/run'
@@ -89,6 +90,32 @@ tasks:
       - '{{.ES}} {{.BOOKS}} query ''input | select books_review(it)'' --in build/books/graph.json --lines --exit-status > build/books/coverage.json'
       - node runner/review.mjs --screen build/books
       - '{{.ES}} {{.BOOKS}} -w ui-screen.spec --closure ui-screen test --system ui-screen/Screen --full'
+
+  phone:
+    desc: Produce an optional browser phone module from its checked controls
+    cmds:
+      - mkdir -p build
+      - '{{.PHONE}} check'
+      - '{{.PHONE}} test --full'
+      - '{{.ES}} fmt --check 3-web/entaxis-ui-phone.spec'
+      - |
+        set -eu
+        out=$(mktemp build/phone-XXXXXXXX.mjs)
+        printf 'const view = ' > "$out"
+        {{.PHONE}} query 'package entaxis-ui-phone | select phone_view()' --lines --exit-status >> "$out"
+        cat targets/web/phone.mjs >> "$out"
+        node --check "$out"
+        chmod 644 "$out"
+        mv "$out" build/phone.mjs
+
+  phone-browser:
+    desc: Exercise registration, call setup, audio and teardown with isolated browser doubles
+    env:
+      NODE_PATH: '{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}'
+      PHONE_COMPILER: '{{.BIN}}/entaxis-systems'
+    cmds:
+      - task: phone
+      - timeout 60s node targets/web/phone-test.mjs
 
   http-browser:
     desc: Check a generated direct HTTP page with intercepted browser requests
@@ -271,6 +298,7 @@ tasks:
     cmds:
       - task: build
       - task: http-browser
+      - task: phone-browser
       - task: books
       - task: layout:check
       - task: tutorial:check
