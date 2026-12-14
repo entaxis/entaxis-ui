@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -30,7 +31,7 @@ type runnerSuite struct {
 const discovery = "sdk/studio/analysis/entaxis-ui-discovery.spec"
 
 func isolatedSystems(root, work string, args ...string) *exec.Cmd {
-	cmd := exec.Command(filepath.Join(root, "bin", "entaxis-systems"), args...)
+	cmd := engine(context.Background(), root, work, "systems", args)
 	cmd.Env = []string{"HOME=" + work, "TMPDIR=" + work, "ENTAXIS_RUN_HOME=" + filepath.Join(work, "run")}
 	return cmd
 }

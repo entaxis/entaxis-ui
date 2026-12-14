@@ -16,7 +16,7 @@ A responsive entry couples an inclusive minimum or maximum offered width to a la
 
 ## Verify
 
-From the repository root, set `ENTAXIS_HOME` to the unpacked [Entaxis 0.6.2 release](../README.md).
+From the repository root, set `ENTAXIS_HOME` to the unpacked [Entaxis 0.7.0 release](../README.md).
 Run the analytic checks and render the [gallery](../targets/layout/entaxis-layout-gallery.spec).
 
 ```sh

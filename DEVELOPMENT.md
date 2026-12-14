@@ -2,9 +2,14 @@
 
 ## Run the projects with Entaxis
 
-Set `ENTAXIS_HOME` to the absolute path of the unpacked Entaxis 0.6.2 release.
+Set `ENTAXIS_HOME` to the absolute path of the unpacked Entaxis 0.7.0 release.
 Put its `bin` on PATH. The following commands need only Entaxis. Start at the repository root.
 Use a fresh destination for the generated site. The starter uses its default theme.
+The [project manifest](entaxis.world.yaml) disables the automatic standard library for
+the portable checks. The web build selects the release catalog explicitly.
+The [standalone Studio fixture](testdata/studio/counter.spec) lives outside the
+passing suite. Its `one` scenario passes and `needs-two` fails on purpose so the
+browser can verify both outcomes.
 
 ```sh
 entaxis-systems check
@@ -68,7 +73,7 @@ as [the tutorial](https://github.com/entaxis/tutorial/tree/62f684aad1b2c7af6b49b
 This comparison uses the pinned archive, its older language release, Bash,
 Git, tar and patch. The standalone command does not need these inputs for a normal site.
 
-- `ENTAXIS_HOME` points at the [0.6.2 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.6.2%2Bzigcore.69c78ee6.zigrealize.534686b4.systems.7a7f6539). The Linux archive has SHA-256 `07922f64ff5c68c628863c37aff5906e9aec646dea526fa23b5cc818c8543bb3`.
+- `ENTAXIS_HOME` points at the [0.7.0 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.7.0%2Bzigcore.0b0651e7.zigrealize.afc57a4c.systems.06aeef67). The Linux archive has SHA-256 `f8ad51ea0e0a17a8782551acf7767d1b8146ee35aa485eb7ce8b1d88a649f31d`.
 - `LEGACY` points at the [0.3.0 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.3.0%2Bcore.f02aa549.systems.6928f15d). The Linux archive has SHA-256 `13d00b9610517e5333a7cb04fb45c2dae6d61cc36f5497021c121bf73370c7cf`.
 
 Set `TUTORIAL` to an absolute path to a clone of the tutorial containing the linked commit.

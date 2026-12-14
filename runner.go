@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/json"
@@ -72,14 +73,12 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 		return err
 	}
 	dest := filepath.Join(work, "runner.json")
-	args := []string{"-w", filepath.Join(tool, "studio/web"), "-w", filepath.Join(work, "sdk", "2-web/entaxis-ui-code-web.spec"),
-		"-w", filepath.Join(work, "sdk", "targets/web/entaxis-ui-styles.spec"),
-		"-w", filepath.Join(work, "sdk", "targets/web/entaxis-ui-surface-web.spec"),
-		"-w", filepath.Join(work, "sdk", "0-spec/entaxis-ui-surface.spec")}
+	args := worldPaths(tool, "studio/web")
+	args = append(args, worldPaths(filepath.Join(work, "sdk"), "2-web/entaxis-ui-code-web.spec",
+		"targets/web/entaxis-ui-styles.spec", "targets/web/entaxis-ui-surface-web.spec", "0-spec/entaxis-ui-surface.spec")...)
 	args = append(args, catalogPaths(root)...)
 	args = append(args, "--closure", "entaxis-ui-runner", "simulate", "--system", "entaxis-ui-runner/App", "--scenario", "build", "--param", "project="+string(meta), "--field", "files", "--as", "json", "--out", dest)
-	cmd := exec.Command(filepath.Join(root, "bin", "entaxis-realize"), args...)
-	cmd.Env = append(os.Environ(), "ENTAXIS_RUN_HOME="+filepath.Join(work, "run"))
+	cmd := engine(context.Background(), root, work, "realize", args)
 	cmd.Stderr = os.Stderr
 	if err = cmd.Run(); err != nil {
 		return fmt.Errorf("build scenario runner: %w", err)

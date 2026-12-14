@@ -2,9 +2,6 @@ version: "3"
 
 vars:
   UI_SPEC: '{{.UI_SPEC | default "0-spec"}}'
-  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
-  BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
-  CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   LIBWORLD: '-w "{{.UI_SPEC}}" -w examples/library -w targets/interactive -w "{{.CATALOG}}" --closure entaxis-ui-interactive'
   LIBES: '"{{.BIN}}/entaxis-systems" {{.LIBWORLD}}'
   LIBOUT: build/library

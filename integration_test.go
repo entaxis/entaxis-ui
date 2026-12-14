@@ -100,11 +100,9 @@ func TestSite(t *testing.T) {
 	ui := driver(t)
 	site := filepath.Join(out, "site")
 	ui(true, "build", "website", "--out", site)
-	catalog := filepath.Join(root, "systems", "specs")
-	world := []string{"-w", "0-spec", "-w", "1-kit", "-w", "2-web", "-w", "website", "-w", "targets/web",
-		"-w", filepath.Join(catalog, "std/html.spec"),
-		"-w", filepath.Join(catalog, "pillars/information.spec"),
-		"-w", filepath.Join(catalog, "pillars/logic.spec"), "--closure", "entaxis-ui-site"}
+	world := []string{"--no-stdlib", "-w", "0-spec", "-w", "1-kit", "-w", "2-web", "-w", "website", "-w", "targets/web"}
+	world = append(world, catalogPaths(root)...)
+	world = append(world, "--closure", "entaxis-ui-site")
 	systems(t, append(world, "check")...)
 	systems(t, "fmt", "--check", "website", "examples/form", "3-web", "targets/web/entaxis-ui-styles.spec",
 		"2-web/entaxis-ui-document.spec", "2-web/entaxis-ui-document", "2-web/entaxis-ui-code-web.spec")

@@ -106,6 +106,11 @@
 /// times including scheduling were 267, 279 and 273 ms. These are local observations, unsuitable as
 /// portable limits.
 ///
+/// With the 0.7.0 release, the browser interpreter comes from the same distribution as both
+/// commands. Compare ordinary and playground builds separately. The starter remains HTML and CSS
+/// only. The optional compressed interpreter grew from 2,011,021 to 4,135,795 bytes. Track its
+/// weight and the clean build time separately from the rendered pages.
+///
 /// Where the direction and evidence live
 ///
 /// entaxis/org owns the mission in spec/purpose.spec and cross-project constraints in
@@ -136,7 +141,7 @@
 /// place. Migrate each caller from a clean comparison, including consumers outside the catalog. No
 /// import count authorizes retirement. Avoid a dependency from systems into the development tools.
 ///
-/// How to inspect progress with Entaxis 0.6.2
+/// How to inspect progress with Entaxis 0.7.0
 ///
 /// Use the same run home for each invocation. Start at the repository root with staged paths.
 /// Select the release catalog with -w <release>/systems/specs. Add -w 0-spec -w 1-kit -w 2-web -w

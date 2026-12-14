@@ -21,7 +21,10 @@ The [migration plan](roadmap.spec) tracks the remaining Go host and [platform ad
 ## Build a page
 
 From the Entaxis UI bundle, run `bin/entaxis-ui` directly or add the bundle's `bin` to PATH.
-It includes the Entaxis tools and the catalog files used by these examples.
+The CLI uses the same three catalog packages for builds, tests and Studio.
+These are `html`, `information` and `logic`. It loads them from the selected release.
+Use `entaxis-ui info` to see which packages your project uses.
+The CLI disables automatic imports from the rest of the system catalog.
 
 ```sh
 entaxis-ui init hello
@@ -42,7 +45,7 @@ entaxis-ui render hello
 ```
 
 From source, use Go 1.23 or newer to build the command once. Point `ENTAXIS_HOME` at the
-unpacked [Entaxis 0.6.2 release](https://github.com/entaxis/entaxis/releases/tag/v0.6.2%2Bzigcore.69c78ee6.zigrealize.534686b4.systems.7a7f6539).
+unpacked [Entaxis 0.7.0 release](https://github.com/entaxis/entaxis/releases/tag/v0.7.0%2Bzigcore.0b0651e7.zigrealize.afc57a4c.systems.06aeef67).
 Alternatively, put the release's `bin` on PATH. The Go adapter has no third-party dependencies.
 
 ```sh

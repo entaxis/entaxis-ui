@@ -199,7 +199,7 @@ system Boundary {
             measures.bad_imports == 0;
             measures.foreign_files <= 50;
             measures.go_files <= 9;
-            measures.go_bytes <= 60520;
+            measures.go_bytes <= 59647;
             measures.foreign_strings <= 21;
             all(
                 let.packages,
@@ -427,6 +427,7 @@ file-set demonstrations {
     kind: "ui-owner";
     paths: [
         "fixtures/**.spec",
+        "testdata/studio/counter.spec",
         "examples/**.spec",
         "examples/*/README.md",
         "examples/form/assets/editor.js",

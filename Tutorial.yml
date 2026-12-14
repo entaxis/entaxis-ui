@@ -4,9 +4,6 @@ vars:
   TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
   TUTORIAL_PIN: 8228cd133f7d1648acb6614101492634c59996da
   LEGACY: '{{.LEGACY | default (print .HOME "/entaxis/entaxis/dist/entaxis-0.3.0-x86_64-unknown-linux-gnu")}}'
-  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
-  BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
-  CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   UX_TOOL: '{{.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")}}'
   DRIVER: '"{{.BIN}}/entaxis-systems" -w "{{.CATALOG}}" -w vendors --closure tutorial-browser --run-home ../../build/tutorial/run'
   EDITION: '{{.EDITION | default "portable"}}'

@@ -5,9 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -30,8 +28,7 @@ func (live liveProject) serve(root, work, site string, world []string, open bool
 		world = append(world, "--closure", pkg)
 	}
 	args := append(world, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(live.Port), "--site", site)
-	cmd := exec.CommandContext(ctx, filepath.Join(root, "bin", "entaxis-systems"), args...)
-	cmd.Env = append(os.Environ(), "ENTAXIS_RUN_HOME="+filepath.Join(work, "run"))
+	cmd := engine(ctx, root, work, "systems", args)
 	log, err := cmd.StderrPipe()
 	if err != nil {
 		return err

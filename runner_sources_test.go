@@ -10,10 +10,7 @@ import (
 )
 
 func TestRunnerSources(t *testing.T) {
-	root := os.Getenv("ENTAXIS_HOME")
-	if root == "" {
-		t.Skip("set ENTAXIS_HOME to an unpacked Entaxis release")
-	}
+	root := testRelease(t)
 	work := t.TempDir()
 	if err := os.CopyFS(filepath.Join(work, "sdk"), library); err != nil {
 		t.Fatal(err)
@@ -21,18 +18,11 @@ func TestRunnerSources(t *testing.T) {
 	catalog := filepath.Join(root, "systems", "specs")
 	world := func(pkg string, sources ...string) []string {
 		args := []string{"-w", "0-spec", "-w", "1-kit", "-w", "2-web", "-w", "targets/web", "-w", "3-web/entaxis-ui-publication.spec"}
-		for _, path := range append(sources, filepath.Join(catalog, "std/html.spec"),
-			filepath.Join(catalog, "pillars/information.spec"), filepath.Join(catalog, "pillars/logic.spec")) {
+		for _, path := range sources {
 			args = append(args, "-w", path)
 		}
+		args = append(args, catalogPaths(root)...)
 		return append(args, "--closure", pkg)
-	}
-	spec := func(file string) string {
-		b, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
 	}
 
 	flow := "entaxis-ui-form/ProfileForm"
@@ -43,7 +33,7 @@ func TestRunnerSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(form, original) || len(files) != 1 || files["entaxis-ui-form.spec"] != spec("examples/form/entaxis-ui-form.spec") {
+	if !slices.Equal(form, original) || len(files) != 1 || files["entaxis-ui-form.spec"] != read(t, "examples/form/entaxis-ui-form.spec") {
 		t.Fatal("form discovery changed its inputs or included unrelated files")
 	}
 	cases := suite.Scenarios
@@ -69,7 +59,7 @@ func TestRunnerSources(t *testing.T) {
 		"entaxis-ui-document/000002.spec": "2-web/entaxis-ui-document/tabs.spec",
 		"html.spec":                       filepath.Join(catalog, "std/html.spec"),
 	} {
-		if files[name] != spec(path) {
+		if files[name] != read(t, path) {
 			t.Errorf("missing or incorrect source %q", name)
 		}
 	}
@@ -95,6 +85,7 @@ func TestRunnerSources(t *testing.T) {
 	}{
 		{"entaxis-ui-form/Missing", form, "unknown system"},
 		{flow, site, "closure"},
+		{"html/Missing", []string{"-w", filepath.Join(catalog, "std/html.spec"), "--closure", "html"}, "ES201"},
 		{"entaxis-ui-form-site/Site", broken, "ES201"},
 	} {
 		files, cases, err := runnerSources(root, work, tc.world, tc.system, "", false)

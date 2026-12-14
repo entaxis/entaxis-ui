@@ -1,3 +1,4 @@
 format: entaxis:systems-world/1
+stdlib: false
 roots: [0-spec, 1-kit, 2-headless, studio/analysis]
 run_home: build/run

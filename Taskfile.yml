@@ -7,7 +7,7 @@ includes:
   pages: ./Pages.yml
 
 vars:
-  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
+  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.7.0-x86_64-unknown-linux-gnu")}}'
   BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
   CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
@@ -28,21 +28,24 @@ tasks:
   pins:
     desc: Check the release and catalog before reading any inputs
     cmds:
-      - '{{.ES}} --version | grep -F "0.6.2 (commit 69c78ee6c9d5f0239f060c2245d7b6ae8d44c612 clean, zigrealize 534686b457cb4324e79225b126b8476e9939f64c clean"'
-      - 'grep -Fq "7a7f6539f726a5f821bcb0fb10e4d07b522a14db" "{{.CATALOG}}/../../release.json"'
+      - '{{.ES}} --version | grep -F "0.7.0 (commit 0b0651e7d39b86a558978e2fc8b474d75eaf82ee clean, zigrealize afc57a4cfed2072d0571e9babf1fecc1456b9315 clean"'
+      - '"{{.BIN}}/entaxis-realize" --version | grep -F "0.7.0 (commit afc57a4cfed2072d0571e9babf1fecc1456b9315 clean, zigcore 0b0651e7d39b86a558978e2fc8b474d75eaf82ee clean"'
+      - 'grep -Fq "06aeef673ba67fdc14e33fd649723986e46244bb" "{{.CATALOG}}/../../release.json"'
+      - 'printf "%s  %s\n" 31f0d8bdb3b88841e049a9d232c8a9e09f4d3cdacf5e0b9997060cfd1cfa629a "{{.RELEASE}}/lib/entaxis_systems.wasm" | sha256sum --check -'
+      - 'gzip -dc website/runtime/entaxis_systems.wasm.gz | cmp - "{{.RELEASE}}/lib/entaxis_systems.wasm"'
 
   portable:
     desc: Check the model alone, then the targets and independent fixtures
     deps: [pins]
     cmds:
       - mkdir -p build
-      - '{{.ES}} -w 0-spec --closure entaxis-ui-engine check'
+      - '{{.ES}} --no-stdlib -w 0-spec --closure entaxis-ui-engine check'
       - '{{.UI}} check > build/check.log 2>&1 || { cat build/check.log; exit 1; }'
       - head -1 build/check.log
       - '{{.UI}} test --full'
       - '{{.PROOF}} test --system ui-proof/Boundary --full'
-      - '{{.ES}} -w studio/analysis/entaxis-ui-discovery.spec test --full'
-      - '{{.ES}} -w 0-spec -w 1-kit -w 2-web -w 3-web -w studio -w targets/web -w website/hello/index.spec -w "{{.CATALOG}}/std/html.spec" -w "{{.CATALOG}}/pillars/information.spec" -w "{{.CATALOG}}/pillars/logic.spec" --closure entaxis-ui-offline test --system entaxis-ui-offline/Runtime --full'
+      - '{{.ES}} --no-stdlib -w studio/analysis/entaxis-ui-discovery.spec test --full'
+      - '{{.ES}} --no-stdlib -w 0-spec -w 1-kit -w 2-web -w 3-web -w studio -w targets/web -w website/hello/index.spec -w "{{.CATALOG}}/std/html.spec" -w "{{.CATALOG}}/pillars/information.spec" -w "{{.CATALOG}}/pillars/logic.spec" --closure entaxis-ui-offline test --system entaxis-ui-offline/Runtime --full'
       - '{{.ES}} fmt --check 0-spec/entaxis-ui.spec 0-spec/entaxis-ui/page.spec 0-spec/entaxis-ui-engine.spec 0-spec/entaxis-ui-engine studio/analysis/entaxis-ui-tools.spec targets/web 2-headless targets/swiftui/entaxis-ui-swiftui.spec fixtures/portable.spec fixtures/delivery.spec fixtures/appearance.spec'
 
   source:

@@ -43,19 +43,17 @@ starting layout with the chosen layout. The demo leaves the tutorial files uncha
 
 ## Reproducing the module
 
-The browser target arrived after the Entaxis 0.6.2 command-line release. The module
-comes from [Entaxis Core at 699156e](https://github.com/entaxis/entaxis-core/tree/699156e28e242f8d1415a85f696dd1f8f24c5e23).
-It exports the page interpreter with no host imports. Its Apache 2.0 license and
-the distribution notices ship alongside the generated playground. Build it from
-that revision with Zig 0.16.0 and gzip.
+Use the same unpacked [Entaxis 0.7.0 release](../../README.md) as the command line.
+It includes the interpreter with no host imports in `lib/entaxis_systems.wasm`.
+Its Apache 2.0 license and distribution notices ship with the generated playground.
+From this directory, compress that release file using GNU gzip.
 
 ```sh
-zig build interpreter-module -Doptimize=ReleaseSmall
-gzip -n -9 -c zig-out/lib/entaxis_systems.wasm > entaxis_systems.wasm.gz
-sha256sum zig-out/lib/entaxis_systems.wasm entaxis_systems.wasm.gz
+gzip -n -9 -c "$ENTAXIS_HOME/lib/entaxis_systems.wasm" > entaxis_systems.wasm.gz
+sha256sum "$ENTAXIS_HOME/lib/entaxis_systems.wasm" entaxis_systems.wasm.gz
 ```
 
-The raw SHA-256 is `14bccc0bd01f1800d0515a34584d507ffd373c1322fd859162d1e074477ac808`.
-The distributed gzip SHA-256 is `5607638626307ccf620a35c3b69196752e76068e3042911221e9f240a8c1bbc1`.
+The raw SHA-256 is `31f0d8bdb3b88841e049a9d232c8a9e09f4d3cdacf5e0b9997060cfd1cfa629a`.
+The distributed gzip SHA-256 is `27c98fdb60b3b899a19125d77476690b566aaf6ae73b06f4aa45e75803d7b2ff`.
 The [browser tests](../review.mjs) compare the generated starter HTML and tree with
-the 0.6.2 CLI and run both edits from Get started.
+the 0.7.0 CLI and run both edits from Get started.

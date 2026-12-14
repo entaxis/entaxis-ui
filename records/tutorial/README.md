@@ -9,6 +9,9 @@ The [original run](https://github.com/entaxis/entaxis-ui/blob/40b297af613947f0ae
 keeps the recorded inputs for the measurements below. On 13 December 2026 both site
 trees matched that run byte for byte after the tutorial build and driver were renamed.
 The source digests in the local matrix identify the current reproduction inputs.
+The [browser driver](../../Tutorial.yml) now uses the shared Entaxis 0.7.0 release.
+The matrix keeps the driver version and timings from the original observations.
+Both tutorial editions still build with 0.3.0.
 
 ## Production
 

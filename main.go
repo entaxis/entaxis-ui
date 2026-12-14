@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -22,9 +23,23 @@ import (
 //go:embed studio/analysis/entaxis-ui-discovery.spec studio/analysis/entaxis-ui-evolve.spec studio/analysis/entaxis-ui-history.spec studio/analysis/entaxis-ui-observations.spec
 var library embed.FS
 
+// Use the same explicit roots for publication, discovery and serving.
+func engine(ctx context.Context, root, work, tool string, args []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, filepath.Join(root, "bin", "entaxis-"+tool), append([]string{"--no-stdlib"}, args...)...)
+	cmd.Env = append(os.Environ(), "ENTAXIS_RUN_HOME="+filepath.Join(work, "run"))
+	return cmd
+}
+
+func worldPaths(dir string, names ...string) []string {
+	var args []string
+	for _, name := range names {
+		args = append(args, "-w", filepath.Join(dir, name))
+	}
+	return args
+}
+
 func catalogPaths(root string) []string {
-	dir := filepath.Join(root, "systems/specs")
-	return []string{"-w", filepath.Join(dir, "std/html.spec"), "-w", filepath.Join(dir, "pillars/information.spec"), "-w", filepath.Join(dir, "pillars/logic.spec")}
+	return worldPaths(filepath.Join(root, "systems/specs"), "std/html.spec", "pillars/information.spec", "pillars/logic.spec")
 }
 
 const help = `entaxis-ui COMMAND [PROJECT] [OPTIONS]
@@ -48,7 +63,7 @@ const help = `entaxis-ui COMMAND [PROJECT] [OPTIONS]
 
 PROJECT defaults to the current directory. Use --system and --scenario to select
 another entry point, --param key=value for simulation and layout experiments.
-Use ENTAXIS_HOME to select an unpacked Entaxis 0.6.2 release.
+Use ENTAXIS_HOME to select an unpacked Entaxis 0.7.0 release.
 `
 
 type project struct {
@@ -85,7 +100,7 @@ func release() (string, error) {
 	}
 	tool, err := exec.LookPath("entaxis-realize")
 	if err != nil {
-		return "", errors.New("set ENTAXIS_HOME to an unpacked Entaxis 0.6.2 release")
+		return "", errors.New("set ENTAXIS_HOME to an unpacked Entaxis 0.7.0 release")
 	}
 	tool, err = filepath.EvalSymlinks(tool)
 	if err != nil {
@@ -229,9 +244,7 @@ func run(args []string) error {
 	if !ok || pkg == "" {
 		return fmt.Errorf("expected package/System, got %q", p.System)
 	}
-	world := []string{"-w", filepath.Join(sdk, "0-spec"), "-w", filepath.Join(sdk, "1-kit"),
-		"-w", filepath.Join(sdk, "2-web"), "-w", filepath.Join(sdk, "targets", "web"),
-		"-w", filepath.Join(sdk, "3-web", "entaxis-ui-publication.spec")}
+	world := worldPaths(sdk, "0-spec", "1-kit", "2-web", "targets/web", "3-web/entaxis-ui-publication.spec")
 	if pkg == "entaxis-ui-starter" {
 		theme := filepath.Join(dir, "theme.spec")
 		if _, err := os.Stat(theme); errors.Is(err, fs.ErrNotExist) {
@@ -247,13 +260,12 @@ func run(args []string) error {
 	world = append(world, catalogPaths(root)...)
 	world = append(world, "--closure", pkg)
 	invoke := func(tool string, args ...string) error {
-		cmd := exec.Command(filepath.Join(root, "bin", "entaxis-"+tool), append(world, args...)...)
+		cmd := engine(context.Background(), root, work, tool, append(world, args...))
 		cmd.Stderr = os.Stderr
 		// Realize writes the artifact to --out and a separate status object to stdout.
 		if tool == "systems" {
 			cmd.Stdout = os.Stdout
 		}
-		cmd.Env = append(os.Environ(), "ENTAXIS_RUN_HOME="+filepath.Join(work, "run"))
 		return cmd.Run()
 	}
 	sim := func(field string) ([]byte, error) {

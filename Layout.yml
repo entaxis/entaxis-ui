@@ -1,9 +1,6 @@
 version: "3"
 
 vars:
-  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.6.2-x86_64-unknown-linux-gnu")}}'
-  BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
-  CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   LAYOUT_ES: '"{{.BIN}}/entaxis-systems" --run-home build/layout/run'
   LAYOUT_WORLD: '{{.LAYOUT_ES}} -w 0-spec -w fixtures/layout -w targets/layout'
   LAYOUT_STATIC: '{{.LAYOUT_WORLD}} --closure entaxis-layout-gallery --closure entaxis-placement-cases --closure entaxis-layout-edges'

@@ -7,35 +7,6 @@ import (
 	"testing"
 )
 
-const failingSuite = `/// An intentional failure for the developer tool.
-package counter;
-layer world;
-
-/// One press of a button.
-domain counting;
-
-/// Count clicks.
-#[domain(counting)]
-system Counter {
-    state {
-        clicks: Int = 0;
-    }
-    measure actions = state.clicks;
-    operation press() {
-        update { clicks: state.clicks + 1 }
-    }
-    /// Two clicks would be required.
-    scenario needs-two {
-        step press();
-        expect { state.clicks == 2; }
-    }
-    /// One click suffices.
-    scenario one {
-        step press();
-        expect { state.clicks == 1; }
-    }
-}`
-
 func TestScenarioRunner(t *testing.T) {
 	ui := driver(t)
 	base := t.TempDir()
@@ -87,10 +58,7 @@ func TestScenarioRunner(t *testing.T) {
 		t.Fatal("no starter runner")
 	}
 	plain := filepath.Join(base, "single")
-	if err := os.Mkdir(plain, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(plain, "counter.spec"), []byte(failingSuite), 0600); err != nil {
+	if err := os.CopyFS(plain, os.DirFS("testdata/studio")); err != nil {
 		t.Fatal(err)
 	}
 	failed := strings.TrimSpace(ui(true, "test", plain, "--ui", "--no-open", "--scenario", "needs-two"))

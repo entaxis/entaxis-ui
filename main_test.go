@@ -122,6 +122,11 @@ func TestIndependentPage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	edit(strings.Replace(source, "use entaxis-ui-kit;", "use entaxis-ui-kit, storage;", 1))
+	ui(false, "test", app)
+	ui(false, "render", app)
+	ui(false, "test", app, "--ui", "--no-open", "--out", filepath.Join(root, "offline"))
+	edit(source)
 	theme := filepath.Join(app, "theme.spec")
 	palette := read(t, "website/hello/theme.spec")
 	if err := os.WriteFile(theme, []byte(strings.Replace(palette, "[13, 77, 145]", "[255, 255, 255]", 1)), 0644); err != nil {
