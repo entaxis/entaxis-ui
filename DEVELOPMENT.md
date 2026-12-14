@@ -51,30 +51,45 @@ the packer's public source boundary and interpreter refusal cases.
 ## Check the command planner
 
 [Commands.plan](3-web/entaxis-ui-command.spec) selects the project, publication, test suite
-and engine arguments for a decoded command. The launcher calls `run --entry plan` in a
-separate world before loading consumer declarations. Project paths, parameter values and
-the preview address stay with the host.
+and engine arguments for a decoded command. The same package
+decides when a staged publication may replace a directory. Only five facts cross that
+boundary. They describe the destination, the receipt and whether its digest matches.
+The file host retains paths, receipt bytes, parameter values and the preview address.
 
 ```sh
-entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec test --full
+entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec test --full --derived
 entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec check-model entaxis-ui-command/Commands
 ```
 
-On Linux x86_64, compile the same entry and compare its output with the interpreter.
-The arguments after `--` supply `action` followed by all fields of `Request` in declaration order.
-This example selects a suite with an explicit override and keeps the configured publisher.
+## Build the native Linux command
+
+On Linux x86_64, compile both operations into one program. The conformance input
+after `-- plan` supplies `action` followed by the fields of `Request`. This example selects
+a suite with an explicit override and keeps the configured publisher. The launcher needs
+Go 1.23 or newer at build time.
 
 ```sh
 entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec \
   -w "$ENTAXIS_HOME/systems/specs" --closure entaxis-ui-command --closure boundary \
-  realize entaxis-ui-command/Commands --entry plan --mode machine-sys --conform \
-  --out build/command -- dev true true true catalog/Site true write list/Model add other/Suite one true false 8080 false false compact 4 20
+  realize entaxis-ui-command/Commands --entry cli --mode machine-sys --conform \
+  --out build/command -- plan dev true true true catalog/Site true write list/Model add other/Suite one true false 8080 false false compact 4 20
+install -m 755 build/command/machine-sys/program build/entaxis-ui-host
+digest="$(sha256sum build/entaxis-ui-host)"
+go build -trimpath -ldflags "-X=main.hostDigest=${digest%% *}" -o build/entaxis-ui .
+build/entaxis-ui --help
+UI_CLI="$PWD/build/entaxis-ui" go test -count=1 .
 ```
+
+Install both programs next to each other in the bundle's `bin` directory. The launcher
+verifies the compiled program against the linked SHA-256 digest. If either file changes,
+rebuild the pair. Keep the Entaxis 0.7.0 engines and catalog in the bundle for application
+builds and Studio. A consumer only invokes `entaxis-ui`.
 
 ## Build the existing launcher
 
-The [Entaxis UI bundle](README.md) includes prebuilt commands. The following launcher
-and its integration tests still use Go 1.23 or newer.
+For a development build, omit the digest. The launcher runs the same operations through
+`entaxis-systems run --entry` with the embedded specification. Use this path when editing
+the command package or targeting a platform without a verified native build.
 
 ```sh
 go build -trimpath -o build/entaxis-ui .

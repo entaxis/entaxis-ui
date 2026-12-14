@@ -1,0 +1,22 @@
+entaxis-ui COMMAND [PROJECT] [OPTIONS]
+
+  init DIR                 Create an editable index.spec
+  build                    Compile HTML, CSS and assets into --out DIR (default build/site)
+  render                   Print HTML for --page (default index.html)
+  tree                     Print the checked page tree for --page
+  info                     List the entry point and packages it requires
+  test                     Test the publication scenario only
+  dev --ui                 Open the app and scenario tools with live .spec reload
+                           Use --port N for a fixed loopback port
+  test . --ui              Open the offline scenario runner for the project's flow
+                           Add --no-open to print the path without opening a browser
+                           --out DIR writes a private copy including the model
+  simulate                 Run the project's scenario and print its trace
+  derive                   Derive scenarios from the declared model
+  random-walk              Explore transitions and run --walks random walks
+  optimize                 Search the grid objective with Entaxis
+  hill-climb               Print the grid search trace and chosen layout
+
+PROJECT defaults to the current directory. Use --system and --scenario to select
+another entry point, --param key=value for simulation and layout experiments.
+Use ENTAXIS_HOME to select an unpacked Entaxis 0.7.0 release.

@@ -7,7 +7,7 @@ Write a page in Entaxis JSX, bind public data and compile it to static HTML. Ins
 page as a typed tree. The [tutorial](examples/pages/index.spec) uses that tree for its website
 and a [Qt 6 reader](targets/linux/README.md).
 
-[Start with an example](website/hello/index.spec) · [Component kit](1-kit/entaxis-ui-kit.spec) · [Forms and access control](examples/form/README.md) · [Website source](website/entaxis-ui-landing.spec)
+[CLI reference](CLI.txt) · [Start with an example](website/hello/index.spec) · [Component kit](1-kit/entaxis-ui-kit.spec) · [Forms and access control](examples/form/README.md) · [Website source](website/entaxis-ui-landing.spec)
 
 ## Where the code lives
 
@@ -21,6 +21,8 @@ The [migration plan](roadmap.spec) tracks the remaining Go host and [platform ad
 ## Build a page
 
 From the Entaxis UI bundle, run `bin/entaxis-ui` directly or add the bundle's `bin` to PATH.
+The [native Linux build](DEVELOPMENT.md#build-the-native-linux-command) keeps the compiled
+`entaxis-ui-host` beside the launcher. Install the entire bundle together.
 The CLI uses the same three catalog packages for builds, tests and Studio.
 These are `html`, `information` and `logic`. It loads them from the selected release.
 Use `entaxis-ui info` to see which packages your project uses.
@@ -44,7 +46,7 @@ entaxis-ui tree hello
 entaxis-ui render hello
 ```
 
-From source, use Go 1.23 or newer to build the command once. Point `ENTAXIS_HOME` at the
+For an interpreted development build, use Go 1.23 or newer. Point `ENTAXIS_HOME` at the
 unpacked [Entaxis 0.7.0 release](https://github.com/entaxis/entaxis/releases/tag/v0.7.0%2Bzigcore.0b0651e7.zigrealize.afc57a4c.systems.06aeef67).
 Alternatively, put the release's `bin` on PATH. The Go adapter has no third-party dependencies.
 

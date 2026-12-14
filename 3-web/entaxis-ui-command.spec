@@ -134,16 +134,42 @@ fn project_plan(action: String, r: Request) -> Plan {
 /// Plan one invocation without evaluating application declarations or touching its files.
 #[domain(commands)]
 system Commands {
-    operation plan(action: String, configured: Bool?, index: Bool?, owner_set: Bool?,
-        owner: String?, publication_set: Bool?, publication: String?, flow: String?,
-        journey: String?, system: String?, scenario: String?, ui: Bool?, no_open: Bool?, port: Int?,
-        output: Bool?, parameters: Bool?, objective: String?, depth: Int?, walks: Int?) {
+    #[cli({
+        program: "entaxis-ui-host",
+        path: ["plan"],
+        args: [
+            {field: "action", positional: 1},
+            {field: "configured", positional: 2},
+            {field: "index", positional: 3},
+            {field: "owner_set", positional: 4},
+            {field: "owner", positional: 5},
+            {field: "publication_set", positional: 6},
+            {field: "publication", positional: 7},
+            {field: "flow", positional: 8},
+            {field: "journey", positional: 9},
+            {field: "system", positional: 10},
+            {field: "scenario", positional: 11},
+            {field: "ui", positional: 12},
+            {field: "no_open", positional: 13},
+            {field: "port", positional: 14},
+            {field: "output", positional: 15},
+            {field: "parameters", positional: 16},
+            {field: "objective", positional: 17},
+            {field: "depth", positional: 18},
+            {field: "walks", positional: 19},
+        ],
+        exit: {ok: 0, guard: 2},
+    })]
+    operation plan(action: String, configured: Bool, index: Bool, owner_set: Bool, owner: String,
+        publication_set: Bool, publication: String, flow: String, journey: String, system: String,
+        scenario: String, ui: Bool, no_open: Bool, port: Int, output: Bool, parameters: Bool,
+        objective: String, depth: Int, walks: Int) {
         let r = {
             configured: default(configured, false),
             index: default(index, true),
-            owner_set: default(owner_set, owner != null),
+            owner_set: default(owner_set, default(owner != null, false)),
             owner: default(owner, ""),
-            publication_set: default(publication_set, publication != null),
+            publication_set: default(publication_set, default(publication != null, false)),
             publication: default(publication, ""),
             flow: default(flow, ""),
             journey: default(journey, ""),
@@ -185,6 +211,33 @@ system Commands {
                         && r.walks >= 1
                         && r.walks <= 10000 else invalid-exploration-bounds;
         returns to_json(project_plan(action, r));
+        update {}
+    }
+
+    /// Decide whether the host may install its staged tree. Paths, contents and receipt bytes stay
+    /// with the host. A new publication must acquire its receipt exclusively, while a replacement
+    /// must have an unmodified directory and the correct regular receipt.
+    #[cli({
+        program: "entaxis-ui-host",
+        path: ["publish"],
+        args: [
+            {field: "exists", positional: 1},
+            {field: "directory", positional: 2},
+            {field: "receipt", positional: 3},
+            {field: "regular", positional: 4},
+            {field: "matches", positional: 5},
+        ],
+        exit: {ok: 0, guard: 2},
+    })]
+    operation publish(exists: Bool, directory: Bool, receipt: Bool, regular: Bool, matches: Bool) {
+        require exists || !directory else invalid-output;
+        require receipt || !regular else invalid-receipt;
+        require !matches || directory && regular else invalid-proof;
+        require !exists || directory else invalid-output;
+        require exists || !receipt else occupied-receipt;
+        require !exists || regular else missing-receipt;
+        require !exists || matches else modified-output;
+        returns if exists { "replace" } else { "create" };
         update {}
     }
 
@@ -391,9 +444,108 @@ system Commands {
         step plan(action: "random-walk", walks: 10001) refused(invalid-exploration-bounds);
     }
 
+    /// Only a new destination or an unchanged publication may be installed.
+    scenario publication {
+        step publish(
+            exists: false,
+            directory: false,
+            receipt: false,
+            regular: false,
+            matches: false,
+        ) expect {
+            result == "create";
+        };
+        step publish(
+            exists: true,
+            directory: true,
+            receipt: true,
+            regular: true,
+            matches: true,
+        ) expect {
+            result == "replace";
+        };
+        step publish(
+            exists: true,
+            directory: false,
+            receipt: true,
+            regular: true,
+            matches: false,
+        ) refused(invalid-output);
+        step publish(
+            exists: false,
+            directory: true,
+            receipt: false,
+            regular: false,
+            matches: false,
+        ) refused(invalid-output);
+        step publish(
+            exists: false,
+            directory: false,
+            receipt: false,
+            regular: true,
+            matches: false,
+        ) refused(invalid-receipt);
+        step publish(
+            exists: false,
+            directory: false,
+            receipt: true,
+            regular: true,
+            matches: true,
+        ) refused(invalid-proof);
+        step publish(
+            exists: false,
+            directory: false,
+            receipt: true,
+            regular: true,
+            matches: false,
+        ) refused(occupied-receipt);
+        step publish(
+            exists: true,
+            directory: true,
+            receipt: false,
+            regular: false,
+            matches: false,
+        ) refused(missing-receipt);
+        step publish(
+            exists: true,
+            directory: true,
+            receipt: true,
+            regular: false,
+            matches: false,
+        ) refused(missing-receipt);
+        step publish(
+            exists: true,
+            directory: true,
+            receipt: true,
+            regular: true,
+            matches: false,
+        ) refused(modified-output);
+    }
+
     explore {
         inputs: {
+            publish: {
+                exists: [false, true],
+                directory: [false, true],
+                receipt: [false, true],
+                regular: [false, true],
+                matches: [false, true],
+            },
             plan: {
+                configured: [false],
+                index: [true],
+                owner_set: [false],
+                owner: [""],
+                publication_set: [false],
+                publication: [""],
+                flow: [""],
+                journey: [""],
+                system: [""],
+                scenario: [""],
+                no_open: [false],
+                port: [0],
+                objective: ["compact"],
+                walks: [20],
                 action: [
                     "build",
                     "render",

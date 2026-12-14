@@ -4,11 +4,13 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -42,29 +44,56 @@ func catalogPaths(root string) []string {
 	return worldPaths(filepath.Join(root, "systems/specs"), "std/html.spec", "pillars/information.spec", "pillars/logic.spec")
 }
 
-const help = `entaxis-ui COMMAND [PROJECT] [OPTIONS]
+//go:embed CLI.txt
+var help string
 
-  init DIR                 Create an editable index.spec
-  build                    Compile HTML, CSS and assets into --out DIR (default build/site)
-  render                   Print HTML for --page (default index.html)
-  tree                     Print the checked page tree for --page
-  info                     List the entry point and packages it requires
-  test                     Test the publication scenario only
-  dev --ui                 Open the app and scenario tools with live .spec reload
-                           Use --port N for a fixed loopback port
-  test . --ui              Open the offline scenario runner for the project's flow
-                           Add --no-open to print the path without opening a browser
-                           --out DIR writes a private copy including the model
-  simulate                 Run the project's scenario and print its trace
-  derive                   Derive scenarios from the declared model
-  random-walk              Explore transitions and run --walks random walks
-  optimize                 Search the grid objective with Entaxis
-  hill-climb               Print the grid search trace and chosen layout
+// The packaged launcher pins its adjacent, precompiled Entaxis program.
+// A source build runs the same entries straight from the embedded specification.
+var hostDigest string
 
-PROJECT defaults to the current directory. Use --system and --scenario to select
-another entry point, --param key=value for simulation and layout experiments.
-Use ENTAXIS_HOME to select an unpacked Entaxis 0.7.0 release.
-`
+type commandHost struct{ root, work string }
+
+func (h commandHost) call(entry string, inputs ...any) ([]byte, error) {
+	var cmd *exec.Cmd
+	prefix := ""
+	if hostDigest == "" {
+		cmd = isolatedSystems(h.root, h.work, "-w", filepath.Join(h.work, "sdk/3-web/entaxis-ui-command.spec"),
+			"run", "--system", "entaxis-ui-command/Commands", "--entry", entry, "--execute")
+		prefix = "--arg="
+	} else {
+		self, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		path := filepath.Join(filepath.Dir(self), "entaxis-ui-host")
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		hash := sha256.New()
+		if _, err := io.Copy(hash, file); err != nil {
+			return nil, err
+		}
+		if fmt.Sprintf("%x", hash.Sum(nil)) != hostDigest {
+			return nil, errors.New("entaxis-ui-host checksum mismatch")
+		}
+		// An upgrade may replace the pathname between verification and exec.
+		cmd = exec.Command("/proc/self/fd/3", entry)
+		cmd.ExtraFiles = []*os.File{file}
+		cmd.Env = []string{}
+	}
+	for _, v := range inputs {
+		cmd.Args = append(cmd.Args, prefix+fmt.Sprint(v))
+	}
+	data, err := cmd.Output()
+	if exit, ok := err.(*exec.ExitError); ok && len(exit.Stderr) > 0 {
+		reason := strings.TrimSpace(string(exit.Stderr))
+		reason = strings.TrimPrefix(reason, "entaxis-ui-host "+entry+": ")
+		return nil, errors.New(strings.TrimPrefix(reason, "entaxis-ui-host: "))
+	}
+	return data, err
+}
 
 type project struct {
 	System, Scenario, Source, Effect   string
@@ -72,17 +101,6 @@ type project struct {
 	PreviewScenario                    string `json:"preview_scenario"`
 	Starter, Open, Forward, Playground bool
 	Args                               []string
-}
-
-type parameters []string
-
-func (p *parameters) String() string { return strings.Join(*p, " ") }
-func (p *parameters) Set(v string) error {
-	if k, _, ok := strings.Cut(v, "="); !ok || k == "" {
-		return errors.New("expected key=value")
-	}
-	*p = append(*p, "--param", v)
-	return nil
 }
 
 func release() (string, error) {
@@ -149,8 +167,14 @@ func run(args []string) error {
 	walks := flags.Int("walks", 20, "random walks")
 	depth := flags.Int("depth", 4, "exploration depth")
 	objective := flags.String("objective", "compact", "objective name")
-	var params parameters
-	flags.Var(&params, "param", "key=value")
+	var params []string
+	flags.Func("param", "key=value", func(s string) error {
+		if k, _, ok := strings.Cut(s, "="); !ok || k == "" {
+			return errors.New("expected key=value")
+		}
+		params = append(params, "--param", s)
+		return nil
+	})
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -181,6 +205,7 @@ func run(args []string) error {
 	if err = os.CopyFS(sdk, library); err != nil {
 		return err
 	}
+	host := commandHost{root, work}
 	var app struct {
 		System, Scenario       *string
 		Flow, Journey, Preview string
@@ -199,21 +224,11 @@ func run(args []string) error {
 		}
 	}
 	_, indexErr := os.Stat(filepath.Join(dir, "index.spec"))
-	// The default Entaxis entry takes the operation's fields in declaration order.
-	argv := []string{"-w", filepath.Join(sdk, "3-web/entaxis-ui-command.spec"),
-		"run", "--system", "entaxis-ui-command/Commands", "--entry", "plan", "--execute"}
-	for _, v := range []any{action, configured, !errors.Is(indexErr, fs.ErrNotExist),
+	data, err := host.call("plan", action, configured, !errors.Is(indexErr, fs.ErrNotExist),
 		app.System != nil, manifestValue(app.System), app.Scenario != nil, manifestValue(app.Scenario),
 		app.Flow, app.Journey, *system, *scenario,
-		*ui, *noOpen, *port, *out != "", len(params) > 0, *objective, *depth, *walks} {
-		argv = append(argv, "--arg="+fmt.Sprint(v))
-	}
-	cmd := isolatedSystems(root, work, argv...)
-	data, err := cmd.Output()
+		*ui, *noOpen, *port, *out != "", len(params) > 0, *objective, *depth, *walks)
 	if err != nil {
-		if exit, ok := err.(*exec.ExitError); ok && len(exit.Stderr) > 0 {
-			return errors.New(strings.TrimPrefix(strings.TrimSpace(string(exit.Stderr)), "plan: "))
-		}
 		return err
 	}
 	p := project{Playground: app.Playground}
@@ -301,7 +316,7 @@ func run(args []string) error {
 			return err
 		}
 		if p.Effect != "tree" {
-			if err := projectStyles(dir, files); err != nil {
+			if err := host.projectStyles(dir, dest, files); err != nil {
 				return err
 			}
 		}
@@ -314,7 +329,7 @@ func run(args []string) error {
 			if *out == "" {
 				*out = "build/site"
 			}
-			return publish(*out, dir, files)
+			return host.publish(*out, dir, files)
 		}
 		value, ok := files[*page]
 		if !ok {

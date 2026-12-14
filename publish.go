@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	stdhtml "html"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -60,7 +59,7 @@ func fileContent(name string, raw json.RawMessage) (string, error) {
 }
 
 // Keep accepted styles external and last in the cascade for each published page.
-func projectStyles(project string, files map[string]json.RawMessage) error {
+func (h commandHost) projectStyles(project, source string, files map[string]json.RawMessage) error {
 	const sheet = "entaxis.ui.css"
 	path := filepath.Join(project, sheet)
 	info, err := os.Lstat(path)
@@ -73,8 +72,7 @@ func projectStyles(project string, files map[string]json.RawMessage) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("%s must be a regular file", sheet)
 	}
-	_, duplicate := files[sheet]
-	if _, err := os.Lstat(filepath.Join(project, "assets", sheet)); err == nil || duplicate {
+	if _, err := os.Lstat(filepath.Join(project, "assets", sheet)); err == nil {
 		return fmt.Errorf("duplicate publication path %q", sheet)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -86,32 +84,21 @@ func projectStyles(project string, files map[string]json.RawMessage) error {
 	if !utf8.Valid(css) {
 		return fmt.Errorf("%s must be UTF-8", sheet)
 	}
-	for name, raw := range files {
-		if !strings.HasSuffix(name, ".html") {
-			continue
-		}
-		html, err := fileContent(name, raw)
-		if err != nil {
-			return err
-		}
-		before, after, found := strings.Cut(html, "</head>")
-		href := strings.Repeat("../", strings.Count(name, "/")) + sheet
-		if !found || strings.Count(before, "<head>") != 1 || strings.Contains(after, "</head>") ||
-			strings.Contains(before, "<body") || strings.Contains(before, `href="`+href+`"`) {
-			return fmt.Errorf("cannot link %s in %q", sheet, name)
-		}
-		if !strings.Contains(after, "<body") || strings.Contains(after, "data-entaxis-page=") {
-			return fmt.Errorf("cannot scope %s in %q", sheet, name)
-		}
-		after = strings.Replace(after, "<body", `<body data-entaxis-page="`+stdhtml.EscapeString(name)+`"`, 1)
-		files[name], _ = json.Marshal(before + `<link rel="stylesheet" href="` + href + `"></head>` + after)
+	args := append(catalogPaths(h.root), "-w", filepath.Join(h.work, "sdk/2-web/entaxis-ui-sheet.spec"),
+		"--closure", "entaxis-ui-sheet", "query", "@entaxis-ui-sheet/link", "--in", source, "--lines", "--exit-status")
+	linked, err := isolatedSystems(h.root, h.work, args...).Output()
+	if err != nil {
+		return fmt.Errorf("cannot link %s: %w", sheet, err)
+	}
+	if err = json.Unmarshal(linked, &files); err != nil {
+		return err
 	}
 	files[sheet], _ = json.Marshal(string(css))
 	return nil
 }
 
-func publish(out, project string, files map[string]json.RawMessage) error {
-	if err := publishDirectory(out, project, files, ".entaxis-ui", 0755); err != nil {
+func (h commandHost) publish(out, project string, files map[string]json.RawMessage) error {
+	if err := h.publishDirectory(out, project, files, ".entaxis-ui", 0755); err != nil {
 		return err
 	}
 	fmt.Println(filepath.Join(out, "index.html"))
@@ -120,7 +107,7 @@ func publish(out, project string, files map[string]json.RawMessage) error {
 
 // The test UI contains private model sources. It has a separate receipt so a
 // developer tool can never replace a previously published application.
-func publishDirectory(out, project string, files map[string]json.RawMessage, suffix string, mode fs.FileMode) error {
+func (h commandHost) publishDirectory(out, project string, files map[string]json.RawMessage, suffix string, mode fs.FileMode) error {
 	if _, ok := files["index.html"]; !ok {
 		return errors.New("publication has no index.html")
 	}
@@ -214,32 +201,58 @@ func publishDirectory(out, project string, files map[string]json.RawMessage, suf
 	}
 	backup := filepath.Join(scratch, "previous")
 	info, err := os.Lstat(out)
-	existed := err == nil
-	if existed {
-		if !info.IsDir() {
-			return fmt.Errorf("%s is not a directory", out)
-		}
-		if marker, err := os.Lstat(receipt); err != nil || !marker.Mode().IsRegular() {
-			return fmt.Errorf("missing or invalid receipt for %s", out)
-		}
-		prior, err := os.ReadFile(receipt)
-		actual, e := fingerprint(out)
-		if err != nil || e != nil || !bytes.Equal(prior, actual) {
-			return fmt.Errorf("unmanaged or modified directory %s, choose a new --out", out)
-		}
-		if err = os.Rename(out, backup); err != nil {
-			return err
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if !existed {
-		// Exclusive creation refuses a pre-existing file, directory or symlink.
-		if err = writeNew(receipt, digest); err != nil {
+	marker, err := os.Lstat(receipt)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	directory := info != nil && info.IsDir()
+	regular := marker != nil && marker.Mode().IsRegular()
+	var prior []byte
+	if directory && regular {
+		prior, err = os.ReadFile(receipt)
+		if err != nil {
 			return err
 		}
 	}
-	err = os.Rename(stage, out)
+	// The host may be scheduled out while Entaxis decides. Check the same
+	// receipt and the moved directory again before installing the staged tree.
+	unchanged := func(dir string) bool {
+		d, _ := os.Lstat(dir)
+		m, _ := os.Lstat(receipt)
+		if !directory || !regular || !os.SameFile(info, d) || !os.SameFile(marker, m) {
+			return false
+		}
+		data, err := os.ReadFile(receipt)
+		if err != nil || !bytes.Equal(data, prior) {
+			return false
+		}
+		actual, err := fingerprint(dir)
+		return err == nil && bytes.Equal(prior, actual)
+	}
+	decision, err := h.call("publish", info != nil, directory, marker != nil, regular, unchanged(out))
+	if err != nil {
+		return fmt.Errorf("%s: %w", out, err)
+	}
+	existed := string(decision) == "replace"
+	switch string(decision) {
+	case "replace":
+		err = os.Rename(out, backup)
+	case "create":
+		err = writeNew(receipt, digest)
+	default:
+		return errors.New("invalid publication decision")
+	}
+	if err != nil {
+		return err
+	}
+	if existed && !unchanged(backup) {
+		err = fmt.Errorf("%s changed during publication", out)
+	} else {
+		err = os.Rename(stage, out)
+	}
 	if err != nil && !existed {
 		os.Remove(receipt)
 	}

@@ -246,35 +246,24 @@ func TestProjectStyles(t *testing.T) {
 		read(t, filepath.Join(out, "entaxis.ui.css")) != css || ui(true, "tree", app) != tree {
 		t.Fatal("expected a final external stylesheet and an unchanged tree")
 	}
+	dir := t.TempDir()
+	ui(true, "init", dir)
+	if err := os.Symlink(filepath.Join(app, "entaxis.ui.css"), filepath.Join(dir, "entaxis.ui.css")); err != nil {
+		t.Fatal(err)
+	}
+	ui(false, "render", dir)
 }
 
-func TestProjectStylePaths(t *testing.T) {
-	root := t.TempDir()
-	path := filepath.Join(root, "entaxis.ui.css")
-	if err := writeNew(path, []byte("body{}")); err != nil {
+func testHost(t *testing.T) commandHost {
+	h := commandHost{testRelease(t), t.TempDir()}
+	if err := os.CopyFS(filepath.Join(h.work, "sdk"), library); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]json.RawMessage{"a/b/index.html": []byte(`"<head></head><body></body>"`)}
-	if err := projectStyles(root, files); err != nil {
-		t.Fatal(err)
-	}
-	if html, _ := fileContent("a/b/index.html", files["a/b/index.html"]); !strings.Contains(html, `href="../../entaxis.ui.css"`) ||
-		!strings.Contains(html, `data-entaxis-page="a/b/index.html"`) {
-		t.Fatal(html)
-	}
-	if projectStyles(root, files) == nil || projectStyles(root, map[string]json.RawMessage{"index.html": []byte(`"<head>"`)}) == nil {
-		t.Fatal("accepted a collision or malformed page")
-	}
-	dir := t.TempDir()
-	if err := os.Symlink(path, filepath.Join(dir, "entaxis.ui.css")); err != nil {
-		t.Fatal(err)
-	}
-	if projectStyles(dir, map[string]json.RawMessage{}) == nil {
-		t.Fatal("accepted linked stylesheet")
-	}
+	return h
 }
 
 func TestOutputProtection(t *testing.T) {
+	h := testHost(t)
 	root := t.TempDir()
 	output := filepath.Join(root, "site")
 	marker := filepath.Join(root, ".site.entaxis-ui")
@@ -282,13 +271,13 @@ func TestOutputProtection(t *testing.T) {
 	if err := writeNew(marker, []byte("mine")); err != nil {
 		t.Fatal(err)
 	}
-	if publish(output, root, files) == nil || read(t, marker) != "mine" {
+	if h.publish(output, root, files) == nil || read(t, marker) != "mine" {
 		t.Fatal("overwrote a sibling")
 	}
 	if _, err := os.Stat(output); !os.IsNotExist(err) {
 		t.Fatal("published despite failure")
 	}
-	if err := publish(filepath.Join(root, "assets", "site"), root, files); err == nil {
+	if err := h.publish(filepath.Join(root, "assets", "site"), root, files); err == nil {
 		t.Fatal("recursive output")
 	}
 	for _, bad := range []string{"null", `" "`, "false"} {
@@ -299,10 +288,11 @@ func TestOutputProtection(t *testing.T) {
 }
 
 func TestPublicationPaths(t *testing.T) {
+	h := testHost(t)
 	root := t.TempDir()
 	out := filepath.Join(root, "site")
 	for _, path := range []string{"../escaped", "/abs", "./index.html", "a//b", "a/../b", "."} {
-		if err := publish(out, root, map[string]json.RawMessage{"index.html": []byte(`"site"`), path: []byte(`"test"`)}); err == nil {
+		if err := h.publish(out, root, map[string]json.RawMessage{"index.html": []byte(`"site"`), path: []byte(`"test"`)}); err == nil {
 			t.Fatal(path)
 		}
 	}
@@ -312,7 +302,7 @@ func TestPublicationPaths(t *testing.T) {
 	if err := os.Symlink(root, filepath.Join(root, "assets", "link")); err != nil {
 		t.Fatal(err)
 	}
-	if err := publish(out, root, map[string]json.RawMessage{"index.html": []byte(`"site"`)}); err == nil {
+	if err := h.publish(out, root, map[string]json.RawMessage{"index.html": []byte(`"site"`)}); err == nil {
 		t.Fatal("copied symlink")
 	}
 }

@@ -93,11 +93,21 @@
 /// the HTML expected by the escaping test to fixtures accounts for one fewer measured literal. No
 /// target implementation was retired by this move.
 ///
-/// Commands.plan in 3-web selects a project, model, publication and invocation independently of
-/// consumer declarations. The launcher passes typed arguments to run --entry plan. Realize can
-/// compile this entry with machine-sys. A CLI binding with a named flag still fails on 0.7.0. Both
-/// run and native lowering reject the flag. Keep decoding flag syntax in the existing host until
-/// the same command line executes through Entaxis.
+/// The Commands system in 3-web selects the project, model, publication and invocation before
+/// loading any consumer declarations. The Linux package compiles plan and publish into one Entaxis
+/// executable. A source build can run those entries through the interpreter. Both receive typed
+/// arguments. The launcher checks its pinned companion and cannot silently switch implementations.
+/// Core 0.7.0 rejects a named flag in run and native lowering despite decision B898. Keep flag
+/// decoding in the launcher until the same command line executes through Entaxis. The embedded
+/// CLI.txt reference makes help available before the release or a writable working directory is
+/// available. The 2-web entaxis-ui-sheet package scopes pages and links an optional project
+/// stylesheet.
+///
+/// Commands.publish accepts only an unoccupied destination and receipt, or an unchanged managed
+/// directory with its regular receipt. Keep the public and Studio receipts separate. The host
+/// observes file types without following links and verifies the fingerprint. Exclusive creation,
+/// same-filesystem staging and rollback of the directory and receipt require file operations beyond
+/// the 0.7.0 boundary. Keep those guarantees when migrating the remaining file host.
 ///
 /// The Go launcher still handles file and process access, publication, development host startup and
 /// browser script framing. The Entaxis suite query owns scenario metadata, import traversal and
@@ -389,6 +399,7 @@ system UiPlan {
                     "entaxis-ui-command/Commands#studio",
                     "entaxis-ui-command/Commands#manifest",
                     "entaxis-ui-command/Commands#refusals",
+                    "entaxis-ui-command/Commands#publication",
                     "ui-proof/Install#commands",
                     "ui-proof/Install#safe-publication",
                     "ui-proof/Install#development",
@@ -417,6 +428,13 @@ system UiPlan {
                     "ui-action-checks/Inventory#action-spreads",
                     "ui-action-checks/Inventory#unknown-actions",
                     "ui-action-checks/Inventory#inherit-path",
+                    "ui-action-checks/Inventory#nested-spread",
+                    "ui-action-checks/Inventory#nested-actions",
+                    "ui-action-checks/Inventory#computed-controls",
+                    "ui-action-checks/Inventory#row-confirmation",
+                    "ui-action-checks/Inventory#tab-controls",
+                    "ui-action-checks/Inventory#tab-spread",
+                    "ui-action-checks/Inventory#collection-spread",
                 ],
             },
             {

@@ -22,7 +22,7 @@ layering {
     /// Each placement is independent of every other placement.
     headless [entaxis-ui-headless, entaxis-ui-page-check] uses portable;
     swift [entaxis-ui-swiftui] uses portable;
-    browser [entaxis-ui-code-web, entaxis-ui-document] uses portable, markup;
+    browser [entaxis-ui-code-web, entaxis-ui-document, entaxis-ui-sheet] uses portable, markup;
     /// Existing host adapters are downstream of rendering. No new target may require them.
     adapters [entaxis-ui-web, entaxis-ui-surface-web, entaxis-layout-web] uses portable, markup;
     styles [entaxis-ui-styles] uses [];
@@ -203,7 +203,7 @@ system Boundary {
             measures.bad_imports == 0;
             measures.foreign_files <= 50;
             measures.go_files <= 9;
-            measures.go_bytes <= 58942;
+            measures.go_bytes <= 58259;
             measures.foreign_strings <= 21;
             all(
                 let.packages,
@@ -244,6 +244,7 @@ system Boundary {
             )
                 == 0;
             form_escaping();
+            sheet_links();
         }
     }
 
@@ -363,6 +364,7 @@ file-set composition {
     kind: "ui-owner";
     paths: [
         "3-web/**.spec",
+        "CLI.txt",
         "dev.go",
         "go.mod",
         "main.go",

@@ -105,7 +105,7 @@ func runUI(root, work, dir, out string, world []string, p project, explicit, ope
 			return err
 		}
 	}
-	if err = publishDirectory(out, filepath.Join(tool, "runner"), files, ".entaxis-ui-runner", 0700); err != nil {
+	if err = (commandHost{root, work}).publishDirectory(out, filepath.Join(tool, "runner"), files, ".entaxis-ui-runner", 0700); err != nil {
 		return err
 	}
 	if live != nil {
