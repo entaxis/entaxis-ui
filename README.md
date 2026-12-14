@@ -28,37 +28,38 @@ and see [how the comparison works](records/interactions.md#one-screen-on-web-and
 
 ## Build a page
 
-Download the Linux x86-64 archive and `SHA256SUMS` from the
-[private v0.2.0 release](https://github.com/entaxis/entaxis-ui/releases/tag/v0.2.0).
-It includes the Entaxis 0.7.0 engines, the UI command, Studio and the SDK sources.
+Install [Entaxis 0.7.0](https://github.com/entaxis/entaxis/releases/tag/v0.7.0%2Bzigcore.0b0651e7.zigrealize.afc57a4c.systems.06aeef67)
+and download the matching [Entaxis UI 0.3.0 add-on](https://github.com/entaxis/entaxis/releases/tag/ui-v0.3.0%2Bentaxis.0.7.0)
+and its `.sha256` file. Both downloads must have the same target. Linux and
+macOS each have builds for Arm64 and x86-64. The add-on contains the UI
+command and Studio. You can build your first page without a source checkout.
+
+Put the two add-on files in the extracted Entaxis directory and open a
+terminal there. This example uses Linux x86-64. For a different platform
+replace the target with `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`
+or `x86_64-apple-darwin`. On macOS use `shasum -a 256 -c` for the checksum.
 
 ```sh
-sha256sum --check SHA256SUMS
-tar -xzf entaxis-ui-v0.2.0-linux-x86_64.tar.gz
-cd entaxis-ui-v0.2.0-linux-x86_64
+target=x86_64-unknown-linux-gnu
+archive="entaxis-ui-0.3.0-$target.tar.gz"
+sha256sum -c "$archive.sha256"
+tar -xzf "$archive"
 export ENTAXIS_HOME="$PWD"
 export PATH="$ENTAXIS_HOME/bin:$PATH"
+cd ..
 ```
 
-Open `demo/books/index.html` to edit the sample books offline. Open
-`demo/site/components.html` to browse the component library alongside the JSX.
-Both pages are included in the archive. To rebuild Books, use the
-[build instructions](DEVELOPMENT.md#build-books-from-source) from this directory.
-
-From the Entaxis UI bundle, run `bin/entaxis-ui` directly or use the command on PATH.
-The [native Linux build](DEVELOPMENT.md#build-the-native-linux-command) keeps the compiled
-`entaxis-ui-host` beside the launcher. Install the entire bundle together.
+Keep the installed files together. The [Linux x86-64 build](DEVELOPMENT.md#build-the-native-linux-command)
+uses a compiled command planner beside the launcher. The other targets use
+the installed Entaxis engine to run the same planner. All builds embed the
+library definitions and browser assets. Those resources are readable.
 The CLI uses the same three catalog packages for builds, tests and Studio.
 These are `html`, `information` and `logic`. It loads them from the selected release.
 Use `entaxis-ui info` to see which packages your project uses.
 The CLI disables automatic imports from the rest of the system catalog.
-`VERSION` and `REVISION` identify this UI release. The bundled `release.json`
-describes the upstream Entaxis toolchain. The UI archive contains only the
-engines and catalog files needed for the starter, Studio and Books.
-
-The [optional HTTP writer](records/review.md#direct-browser-http) uses `browser-app`
-from the full Entaxis 0.7.0 catalog. The [browser checks](records/interactions.md)
-run from source with the development tools listed in [Development](DEVELOPMENT.md).
+`entaxis-ui/release.json` identifies the add-on. The top-level `release.json`
+describes the Entaxis toolchain. For the examples below that use this
+repository, open a [matching source checkout](https://github.com/entaxis/entaxis-ui/tree/v0.3.0).
 
 ```sh
 entaxis-ui init hello
@@ -70,6 +71,12 @@ The compiler starts with `Index()` and finds the other components in package `ap
 For a custom theme, add [theme.spec](website/hello/theme.spec) beside `index.spec`.
 Use another output directory for another project. The tool refuses to replace an unknown
 directory or overwrite changes to generated files.
+
+In the source checkout, `entaxis-ui build website` publishes the [component gallery](website/entaxis-ui-gallery.spec)
+at `build/site/components.html`. Use a separate output directory if you have already
+published a different project there. The [optional HTTP writer](records/review.md#direct-browser-http)
+uses `browser-app` from the Entaxis catalog. [Browser checks](records/interactions.md)
+use the tools listed in [Development](DEVELOPMENT.md).
 
 ```sh
 entaxis-ui info hello

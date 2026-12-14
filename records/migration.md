@@ -1,6 +1,6 @@
 # Integration decisions and migration
 
-This is the replacement path for UI authoring. Existing callers stay on their present implementations while each consumer is tested. The tutorial [page change](https://github.com/entaxis/tutorial/pull/1) has its own public review. The [Linux target and page comparison](pages.md) remain private.
+This is the replacement path for UI authoring. Existing callers stay on their present implementations while each consumer is tested. The tutorial [page change](https://github.com/entaxis/tutorial/pull/1) has its own review. The [Linux target and page comparison](pages.md) use the pinned tutorial edition.
 
 ## Host investigation
 

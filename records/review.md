@@ -73,7 +73,7 @@ stay as readable raw parts. Authorization, storage and replay require separate s
 
 ### SwiftUI evidence
 
-The [SwiftUI emitter](../targets/swiftui/README.md) produces a package, chapter navigation, native lending session and XCTest sources. Linux checks source generation and byte stability. **Pending** covers compilation, test execution, actual navigation, live service integration, keyboard and VoiceOver, larger text, RTL, dismissal and focus on macOS. Keep the macOS run deferred while private. No Compose or terminal target is claimed.
+The [SwiftUI emitter](../targets/swiftui/README.md) produces a package, chapter navigation, native lending session and XCTest sources. Linux checks source generation and byte stability. **Pending** covers compilation, test execution, actual navigation, live service integration, keyboard and VoiceOver, larger text, RTL, dismissal and focus on macOS. The macOS CLI has a separate installation check. No Compose or terminal target is claimed.
 
 ## Ownership and compatibility
 

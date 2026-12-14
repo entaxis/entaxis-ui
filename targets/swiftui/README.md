@@ -2,11 +2,11 @@
 
 The [Entaxis emitter](entaxis-ui-swiftui.spec) builds a Swift package with a macOS 14 deployment target. It takes the projected chapter and a registry keyed by chapter ID. A missing destination produces UI202 and no files. The payload includes the actual chapter and its library excerpt. It enters Swift through base64-encoded JSON. Templates live in [the package parts](entaxis-ui-swiftui/).
 
-The root build checks the inputs and regenerates the sources on Linux. Native compilation, execution and accessibility inspection remain pending. Keep macOS runners off while the repository is private.
+The root build checks the inputs and regenerates the sources on Linux. Native compilation, execution and accessibility inspection remain pending. Testing the macOS command alone does not exercise the generated SwiftUI application.
 
 ## Public verification procedure
 
-Once public, transfer the generated package from a verified build to a Mac with Swift 5.9 or later. Compare its four source digests to the [manifest](../../records/chapter/manifest.json) before testing. In the generated package run `swift test`. Record the actual SDK, OS, compiler, hardware scale, locale and fonts.
+Transfer the generated package from a verified build to a Mac with Swift 5.9 or later. Compare its four source digests to the [manifest](../../records/chapter/manifest.json) before testing. In the generated package run `swift test`. Record the actual SDK, OS, compiler, hardware scale, locale and fonts.
 
 The three XCTest cases check the ordered chapter fields and action, a dropped acknowledgement followed by a failed receipt read, and a second reader activating a stale offer. The actor in these tests supplies deterministic transport outcomes. The real host still needs a native integration run.
 
