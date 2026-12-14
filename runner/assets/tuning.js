@@ -415,15 +415,27 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     get("shots").hidden=get("ranked").hidden=true;
     status("ready","Page changed. Search again to check this page.");
   });
-  window.addEventListener("model-changing",()=>{
+  function invalidate() {
     capture=null;
     worker?.terminate();
     worker=null;
     clearTimeout(deadline);
     clearPreview();
-    status("loading","Checking the current source…");
     get("result").textContent="";
     get("shots").hidden=get("ranked").hidden=true;
+  }
+  window.addEventListener("model-changing",()=>{
+    invalidate();
+    status("loading","Checking the current source…");
+  });
+  // Color scheme can change native control sizes as well as paint. Discard
+  // proposals scored in the other scheme, while retaining the last undo.
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{
+    if (!source || panel.hidden || pending || panel.dataset.state==="loading") return;
+    invalidate();
+    review=null;
+    scan(source);
+    status("ready","Theme changed. Measuring layouts with the new colors.");
   });
   return data=>{
     source=data;

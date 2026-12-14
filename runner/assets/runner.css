@@ -235,7 +235,7 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 .review-stats,.library-filters {display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
 .review-stats {font-size:.92rem;color:var(--muted);margin:1rem 0}
 .review-stats span:empty {display:none}
-#runner [aria-expanded=true]:is(#open-library,#open-derived,#open-metrics),#library-list button[aria-pressed=true] {background:var(--accent);color:white;border-color:transparent}
+#runner [aria-expanded=true]:is(#open-library,#open-derived,#open-metrics),#library-list button[aria-pressed=true] {background:var(--accent);color:var(--paper);border-color:transparent}
 #runner:is([data-view=library],[data-view=derived],[data-view=metrics]) > :is(.head,.workspace,#explorer,#sandbox) {display:none}
 #runner :is(#app-library,#app-derived,#app-metrics) {overflow-wrap:anywhere;min-width:0}
 .library-work {display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2fr);gap:1.2rem;margin-top:1.4rem}

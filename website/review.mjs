@@ -216,9 +216,16 @@ async function reviewStudio(browser) {
     await page.frameLocator("#application iframe").locator("#install").waitFor();
     assert.equal(await page.inputValue("#live-page"),"guide.html");
     await page.selectOption("#live-page","index.html");
+    await page.emulateMedia({colorScheme:"dark"});
+    await page.locator("#ui-search-status").filter({hasText:"Theme changed"}).waitFor();
+    await ready();
+    await page.addScriptTag({content:axe});
+    const contrast=async()=>assert.deepEqual(await page.evaluate(async ()=>
+      (await axe.run(document,{runOnly:["color-contrast"]})).violations.flatMap(v=>v.nodes.map(n=>n.target))),[]);
     await page.tap("#open-library");
     await page.fill("#library-query","Overview");
     assert.match(await page.innerText("#library-detail"),/Used in .*1[\s\S]*Site/);
+    await contrast();
     await page.tap("#back-live");
     await page.tap("#quick-run");
     await page.locator("#status").filter({hasText:"Passed"}).waitFor();
@@ -226,11 +233,14 @@ async function reviewStudio(browser) {
       await page.tap("#open-metrics");
       await page.locator("#history-status").filter({hasText:n+" recorded run"}).waitFor();
       assert.match(await page.innerText("#tree-progress"),/21 distinct samples .* 0 violations/);
+      if(n===1)await contrast();
       await page.tap("#back-metrics");
     };
     await check(1);
     await page.tap("#ui-evolve");
-    await page.locator("#ui-tuning[data-state=proposed]").waitFor({timeout:100000});
+    const tuning=page.locator("#ui-tuning");
+    await page.locator("#ui-tuning:is([data-state=proposed],[data-state=failed],[data-state=unchanged])").waitFor({timeout:100000});
+    assert.equal(await tuning.getAttribute("data-state"),"proposed",await page.innerText("#ui-search-status"));
     assert.match(await page.innerText("#ui-scope"),/in this tab/);
     await page.tap("#ui-accept");
     await page.locator("#ui-tuning[data-state=accepted]").waitFor();

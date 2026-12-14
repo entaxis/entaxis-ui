@@ -107,7 +107,7 @@ system Site {
         }
     }
 
-    /// Only the editor and grid search run Entaxis in the browser.
+    /// Build all seven documentation pages and check their links, components and runtime assets.
     scenario publish {
         step build();
         expect {
