@@ -802,6 +802,42 @@ for fixed and sticky obstruction. It can miss partial coverage. Layout
 inspection duration measures the observer, not component rendering.
 A missing paint or ready time stays unavailable.
 
+### Scalar display text
+
+A shared rendering invariant requires `object_text` to be zero. Select a
+display field such as `book.label` for text and keep `book.id` for identity.
+Passing the whole book to a string property can expose `[object Object]`
+even inside a longer message. Correct the binding at its source. Hiding
+the element or dumping the record can conceal the error or expose data.
+
+[Compose](../0-spec/entaxis-ui-compose.spec) supplies two operands for
+dynamic data. `ui_nonempty_text(value)` preserves a nonblank string or yields
+a missing value. Use that result in a guard before editing. For a display
+caption use `ui_text_or(ui_field(ui_ref("book"), "name"), "Edit book")`.
+When a service supplies either a code or a record, use a fallback between
+two guarded operands. The [Books editor](../fixtures/composition.spec)
+selects `category.code` and then `category`. It never guesses an identity.
+
+Web controls reject structured labels, placeholders, status text and stale
+optional choice values. A filter host can call
+`bindFilterSelection(node, raw, label, clear)` before building selected chips.
+The result preserves scalar keys including `0` and `false`. On malformed
+input the binding exposes a recovery button and returns `null`. Only the user
+can invoke the supplied Clear action.
+
+The [Web observer](../runner/assets/observation.js) checks rendered text,
+the document title, native choice captions, displayed form values, hints,
+alternative text and accessible labels and descriptions. The receipt gives
+each structural component a count. Only numbers leave the page for this
+check. A component with multiple defective fields fails one limit. The
+subtree and site totals count the defective fields. A new or larger failure
+blocks an improvement on the affected component.
+
+The observer examines the captured document at the instant of measurement.
+Closed panels need their own open sample. Passwords, hidden form values,
+machine keys and scripts are outside this check. Earlier geometry-only
+samples show an unavailable check. Recapture them for text comparisons.
+
 A publisher can return optional state fields alongside `files`. For example,
 the following values supply a component measurement, impose a limit on it
 and prohibit any offscreen controls in that component's subtree.

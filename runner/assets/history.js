@@ -49,9 +49,9 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
   }
   const routeId=row=>sha([row.name,row.route?.path,row.route?.page,row.route?.expected,row.width,row.height]);
   const total=(rows,f)=>rows.reduce((n,row)=>n+f(row),0);
-  const hard=["hidden","clipped","occluded","overflow"];
+  const hard=["hidden","clipped","occluded","overflow","object_text"];
   const low=new Set([...hard,"violations","reach","scroll","small","offscreen","scrolling","subtree_reach",
-    "subtree_small","subtree_offscreen","subtree_hidden","screen_ready_ms","load_ms","first_paint_ms","projection_ms"]);
+    "subtree_small","subtree_offscreen","subtree_hidden","subtree_object_text","screen_ready_ms","load_ms","first_paint_ms","projection_ms"]);
   const numeric=value=>typeof value==="number" && Number.isFinite(value);
   // Compare coverage only for the same declaration set. Layout KPIs retain their
   // own scope even when a command was added, removed or assigned different fields.
@@ -93,7 +93,10 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
       await ready;
       if(!live())return;
       const core=(await read("/api/history")).findLast(point=>point.version===data.version);
-      const policy=await sha(data.rules||[]),css=await sha(data.css);
+      // A geometry-only capture cannot establish a text baseline.
+      const checked=rows.filter(r=>Object.hasOwn(r.nodes[0].measures,"object_text")).length;
+      if(checked && checked!==rows.length)throw Error("Text check coverage differs. Recapture all pages.");
+      const policy=await sha(checked?[hard,data.rules||[]]:data.rules||[]),css=await sha(data.css);
       const captured=!!rows[0].route;
       const at=captured?Date.parse(report.at):core?.t;
       if(!Number.isSafeInteger(at))throw Error("Missing observation time");
@@ -126,6 +129,7 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
         if(numeric(value))site[key]=[value,direction];
       };
       put("Violations",total(rows,r=>r.check.measures.failures),"lower");
+      if(checked)put("Unprojected object text",total(rows,r=>r.nodes[0].result.kpis.subtree_object_text),"lower");
       put("Small targets",total(rows,r=>r.nodes[0].result.kpis.subtree_small),"lower");
       put("Outside viewport",total(rows,r=>r.nodes[0].result.kpis.subtree_offscreen),"lower");
       put("Maximum reach · px",Math.max(...rows.map(r=>r.nodes[0].result.kpis.subtree_reach)),"lower");

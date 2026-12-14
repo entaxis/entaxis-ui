@@ -16,7 +16,7 @@ globalThis.componentMeasures = function componentMeasures(nodes,values={}) {
     const row=values[n.key]
     if(!row || Array.isArray(row) || typeof row!=="object" ||
         Object.entries(row).some(([k,v])=>!k.trim() || k.startsWith("subtree_") ||
-          ["violations","screen_ready_ms","load_ms","first_paint_ms","projection_ms"].includes(k) ||
+          ["violations","object_text","screen_ready_ms","load_ms","first_paint_ms","projection_ms"].includes(k) ||
           Object.hasOwn(n.measures,k) || !Number.isSafeInteger(v) || v<0))
       throw Error("Invalid or conflicting measurement for "+n.key)
     return {...n,measures:{...n.measures,...row}}
@@ -59,13 +59,67 @@ globalThis.readObservation = function readObservation(source=document) {
     names.set(base,index)
     const key=index===1 && (path || authored || !owner) ? base : base+"["+index+"]"
     const measures={width:0,height:0,controls:0,visible:0,inactive:0,hidden:0,clipped:0,
-      offscreen:0,overflow:0,scroll:0,small:0,occluded:0,reach:0,scrolling:0}
+      offscreen:0,overflow:0,scroll:0,small:0,occluded:0,object_text:0,reach:0,scrolling:0}
     const row={key,parent:owner?.key || "",tag,measures}
     components.push(row)
     return row
   }
 
+  // Count exposed fields in the page. Only the integer crosses the observation boundary.
+  const marker="[object Object]"
+  const bad=value=>typeof value==="string" && value.includes(marker)
+  const captions=["title","alt","placeholder","aria-placeholder","aria-label","aria-description",
+    "aria-valuetext","aria-roledescription","aria-braillelabel","aria-brailleroledescription"]
+  const references=["aria-labelledby","aria-describedby","aria-errormessage"]
+  const labels=new Map()
+  function reference(id) {
+    if (!labels.has(id)) {
+      const label=doc.getElementById(id)
+      if (!label) return ""
+      const text=doc.createTreeWalker(label,4), words=[]
+      for (let node=text.nextNode();node;node=text.nextNode()) {
+        if (!node.parentElement.closest("script,style,template,noscript")) words.push(node.data)
+      }
+      labels.set(id,words.join("").trim())
+    }
+    return labels.get(id)
+  }
+  function inspectFields(el,m) {
+    for (const name of captions) if (bad(el.getAttribute(name))) m.object_text++
+    for (const name of references) {
+      const ids=el.getAttribute(name)
+      if (ids && bad(ids.trim().split(/\s+/).map(reference).join(" "))) m.object_text++
+    }
+    if (el.localName==="textarea" || (el.localName==="input" &&
+      !["hidden","checkbox","radio","password","file","image"].includes(el.type))) {
+      if (bad(el.value)) m.object_text++
+    }
+    const suggestions=el.localName==="input" && el.list
+    const list=el.localName==="select" ? el : suggestions
+    if (list) {
+      for (const item of list.querySelectorAll("option,optgroup")) {
+        if (item.closest("[hidden]")) continue
+        if (bad(item.label) || (suggestions && bad(item.value))) m.object_text++
+        if (bad(item.getAttribute("aria-label")) || bad(item.title)) m.object_text++
+      }
+    }
+    if (el.localName==="svg") {
+      for (const item of el.querySelectorAll(":scope > title,:scope > desc")) {
+        if (bad(item.textContent)) m.object_text++
+      }
+    }
+  }
+
   const page=component(root,null), width=scroller.clientWidth, height=scroller.clientHeight
+  if (bad(doc.title)) page.measures.object_text++
+  // Static projections remove active media. Inspect their inert captions on the
+  // parent side without putting SVG, scripts or external links into the frame.
+  if (doc!==document) {
+    for (const caption of globalThis.renderProjection?.captions?.get(doc) || []) {
+      if (bad(caption)) page.measures.object_text++
+    }
+  }
+  inspectFields(root,page.measures)
   const dx=Math.max(0,scroller.scrollWidth-width), dy=Math.max(0,scroller.scrollHeight-height)
   Object.assign(page.measures,{width,height:height+dy,visible:1,overflow:dx,scroll:dy})
   const closed=mode=>mode==="hidden" || mode==="clip"
@@ -145,11 +199,20 @@ globalThis.readObservation = function readObservation(source=document) {
       el.matches("[hidden],[inert],[aria-hidden=true],input[type=hidden],dialog:not([open])") ||
       (el.parentElement.matches("details:not([open])") && !el.matches("summary:first-of-type"))}
     states.set(el,state)
+    // aria-hidden and inert can still expose visible strings. Text and keyboard
+    // eligibility therefore have different boundaries. Options and textarea values
+    // belong to the live control, never to its initial text or its machine key.
+    const style=view.getComputedStyle(el), box=el.getBoundingClientRect()
+    if (style.visibility==="visible" && (style.display==="contents" || box.width || box.height)) {
+      inspectFields(el,m)
+      if (!el.matches("select,textarea,datalist")) {
+        state.flow=control || !["inline","contents"].includes(style.display) ? el : parent.flow || el
+      }
+    }
     if (state.inactive) {
       if (own) m.inactive=1
       continue
     }
-    const style=view.getComputedStyle(el), box=el.getBoundingClientRect()
     const choice=el.matches("input[type=checkbox],input[type=radio]") && el.labels?.length
     if ((box.width && box.height && Math.min(box.width,box.height)<=1 &&
         (style.clipPath!=="none" || style.clip!=="auto" || choice)) ||
@@ -200,6 +263,18 @@ globalThis.readObservation = function readObservation(source=document) {
       if (!(el.matches("a[href]") && style.display==="inline") && Math.min(hit.width,hit.height)<44) m.small++
     }
     inspect(el,box,style.position==="fixed"?fixed:parent.port,control,m,clip)
+  }
+  // Read each rendered text node once in document order. Carry at most a marker's
+  // prefix across inline spans, without joining unrelated paragraphs or controls.
+  const texts=doc.createTreeWalker(doc.body,4)
+  let tail="", flow
+  for (let text=texts.nextNode();text;text=texts.nextNode()) {
+    const state=states.get(text.parentElement)
+    if (!state?.flow) continue
+    const value=(flow===state.flow ? tail : "")+text.data
+    if (bad(value)) state.owner.measures.object_text++
+    flow=state.flow
+    tail=value.slice(1-marker.length)
   }
   return region ? {components,regionKeys} : {components}
 }

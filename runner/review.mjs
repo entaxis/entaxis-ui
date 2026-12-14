@@ -237,7 +237,8 @@ async function measurements(page, count) {
   await trace.first().click();
   await page.locator("#metric-detail .metric-values").first().waitFor();
   await page.locator("#history-status").filter({hasText:"×"}).waitFor();
-  await page.selectOption("#history-metric","subtree_controls");
+  for (const metric of ["object_text","subtree_object_text","subtree_controls"])
+    await page.selectOption("#history-metric",metric);
   await page.locator("#history-plot strong").waitFor();
   await page.locator("#metric-detail summary").first().click();
   await page.locator("#metric-detail .rule-form select").first().selectOption("height");
@@ -291,6 +292,7 @@ async function reviewReload(page, cwd) {
   await measurements(page,3);
   assert.match(await page.locator("#file-budget").innerText(),/^4 authored files/);
   const names=await page.locator("#history-metric option").allTextContents();
+  assert(names.includes("Unprojected object text"));
   assert(names.includes("units/progress · total · pages"));
   assert(names.includes("units/progress · authored · files"));
   assert(!names.includes("total files"));
@@ -324,6 +326,26 @@ async function reviewReload(page, cwd) {
   await heading.filter({hasText:"Hello, world."}).waitFor();
   assert.equal(await page.locator("#build-error").isVisible(),false);
   assert.equal(await page.locator("#steps button").count(),0);
+  // Introduce a faulty display string in the disposable publisher. The same
+  // component should fail in every sample, walk visit and lower-directed trend.
+  await writeFile(file, source.replace("world","[object Object]"));
+  await heading.filter({hasText:"Hello, [object Object]."}).waitFor();
+  await page.click("#open-metrics");
+  await page.locator("#tree-progress").filter({hasText:"3 violations"}).waitFor();
+  await page.locator("#stop-tree").waitFor({state:"hidden"});
+  await page.selectOption("#history-metric","Unprojected object text");
+  await page.locator("#history-plot strong[data-change=regressed]").waitFor();
+  await page.click("#walk-tree");
+  await page.locator("#stop-tree").waitFor({state:"hidden"});
+  const bad=page.locator("#tree-trace button").filter({hasText:"object_text"});
+  assert.equal(await bad.count(),24);
+  await bad.first().click();
+  await page.locator("#metric-detail [data-bad=true]").filter({hasText:"Unprojected object text"}).waitFor();
+  assert.doesNotMatch(await page.locator("#metric-detail").innerText(),/\[object Object\]/);
+  await page.click("#back-metrics");
+  await writeFile(file, source);
+  await heading.filter({hasText:"Hello, world."}).waitFor();
+  checks.objectText={samples:3,walk:24,trend:"regressed"};
   checks.hotReload = true;
   console.log("Live edit, refreshed scenario, diagnostic, last working page and recovery passed");
 }

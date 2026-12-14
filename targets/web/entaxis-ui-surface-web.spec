@@ -16,27 +16,7 @@ struct RecordRoute {
 /// An application supplies only its registered bindings and field accessor. The result is a tree of
 /// control descriptors. Rendering and state changes remain with their declared owners.
 fn surface_module() -> String {
-    "export function surfaceProjection(view,bind,field){\n  const locals=Object.create(null);\
-        \n  function term(index,env=locals){\n    const \
-        {op,symbol:s,args,keys,value}=view.terms[index];\n    const at=i=>term(args[i],env);\
-        \n    switch(op){\n      case \"literal\":return value;\n      case \"missing\":return \
-        undefined;\n      case \"reference\":return env[s];\n      case \"field\":return \
-        field(at(0),s);\n      case \"slot\":return arg=>term(args[0],s?{...env,[s]:arg}:env);\
-        \n      case \"list\":return args.map((_,i)=>at(i));\n      case \"if\":return \
-        at(0)?at(1):at(2);\n      case \"not\":return !at(0);\n      case \"different\":return \
-        at(0)!==at(1);\n      case \"fallback\":return at(0)??at(1);\n      case \"or\":return \
-        at(0)||at(1);\n      case \"binding\":return bind(s,args.map((_,i)=>at(i)));\n      case \
-        \"record\":case \"control\":{\n        const props={};\n        keys.forEach((name,i)=>\
-        {\n          const input=at(i);\n          const \
-        entries=name?[[name,input]]:Object.entries(input??{});\n          for(const [key,item] \
-        of entries){\n            if([\"__proto__\",\"prototype\",\"constructor\"].includes(key\
-        ))throw Error(\"Unsafe surface property\");\n            props[key]=item;\n          }\
-        \n        });\n        if(op===\"record\")return props;\n        const \
-        children=args.slice(keys.length).map(x=>term(x,env));\n        return \
-        {kind:s,props,children};\n      }\n      default:throw Error(\"Unsupported surface \
-        expression \"+op);\n    }\n  }\n  for(const b of view.bindings){\n    const \
-        result=term(b.source);\n    b.names.forEach((name,i)=>locals[name]=b.names.length>1?res\
-        ult[i]:result);\n  }\n  return term(view.root);\n}"
+    trim(decl("embedded-code:entaxis-ui-surface-web/projection").text)
 }
 
 /// Reject ambiguous segments, unknown placeholders and unscoped nested records.
@@ -327,9 +307,9 @@ fn input_module() -> String {
         (rule.prefix??'')+(rule.remove ? value.replace(new RegExp(rule.remove,'gu'),'') : \
         value)\n}\nexport function bindInput(input,rule) {\n  if (rule.required) \
         input.setAttribute('aria-required','true')\n  if (rule.example) \
-        input.placeholder=rule.example\n  if (rule.mode) input.inputMode=rule.mode\n  if \
-        (rule.mode==='tel') input.type='tel'\n  if (rule.component) \
-        input.dataset.component=rule.component\n}\n"
+        input.placeholder=inputDisplay.text(rule.example)\n  if (rule.mode) \
+        input.inputMode=rule.mode\n  if (rule.mode==='tel') input.type='tel'\n  if \
+        (rule.component) input.dataset.component=rule.component\n}\n"
         + join_with(
             [
                 "export function duplicateFeedback(policy,input) {",
@@ -347,8 +327,8 @@ fn input_module() -> String {
         + integer_module()
         + requirement_module()
         + "\nexport function reportFormMessage(node,message,error=false) {\n  node.setAttribute\
-            ('role',error?'alert':'status')\n  node.textContent=message\n  if(error && message \
-            && node.isConnected) \
+            ('role',error?'alert':'status')\n  node.textContent=inputDisplay.text(message??'')\
+            \n  if(error && message && node.isConnected) \
             node.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})\n}\n"
 }
 
@@ -406,118 +386,9 @@ fn integer_module() -> String {
 
 /// Web form controls consume the same required flags as other targets.
 fn requirement_module() -> String {
-    join_with(
-        [
-            "// Restore values without promoting a stale selection to a valid required option.",
-            "export function bindChoice(input, offered, {required, placeholder, read, change}) {",
-            "  const values = new Map()",
-            "  const labels = new Map()",
-            "  const ambiguous = new Set()",
-            "  function selected() {",
-            "    const current = read()",
-            "    if (!required) return [current].flat().filter(v => v != null).map(String)",
-            "    const key = String(current)",
-            "    return values.has(key) && values.get(key) === current ? [key] : []",
-            "  }",
-            "  for (const {value, label, disabled} of offered) {",
-            "    if (required && (disabled || !(typeof value === 'boolean' || \
-                Number.isFinite(value)",
-            "        || typeof value === 'string' && value.trim()))) continue",
-            "    const key = String(value)",
-            "    if (values.has(key)) {",
-            "      if (required && values.get(key) !== value) ambiguous.add(key)",
-            "      continue",
-            "    }",
-            "    values.set(key, value)",
-            "    labels.set(key, label ?? key)",
-            "  }",
-            "  for (const key of ambiguous) values.delete(key)",
-            "  if (!required) for (const key of selected()) {",
-            "    if (!values.has(key)) values.set(key, key)",
-            "  }",
-            "  input.replaceChildren()",
-            "  const Option = input.ownerDocument.defaultView.Option",
-            "  if (!input.multiple) input.append(new Option(placeholder ?? 'Select…', ''))",
-            "  for (const key of values.keys()) input.append(new Option(labels.get(key) ?? key, \
-                key))",
-            "  function restore() {",
-            "    const keys = selected()",
-            "    for (const option of input.options) option.selected = \
-                keys.includes(option.value)",
-            "    if (!input.multiple && !values.has(keys[0])) input.selectedIndex = 0",
-            "  }",
-            "  restore()",
-            "  input.onchange = () => {",
-            "    const picked = [...input.selectedOptions].map(o => values.get(o.value))",
-            "    change(input.multiple ? picked : picked[0] ?? null, restore)",
-            "  }",
-            "  return values.size > 0",
-            "}",
-            "",
-            "// A disabled select would silently bypass constraint validation.",
-            "let requirementId = 0",
-            "const unbindRequirement = new WeakMap()",
-            "export function bindRequirement(input, field, {optionsReady, note} = {}) {",
-            "  unbindRequirement.get(input)?.()",
-            "  unbindRequirement.delete(input)",
-            "  if (!field.required || input.type === 'checkbox' || input.multiple) return",
-            "  const previous = input.required",
-            "  const clear = []",
-            "  unbindRequirement.set(input, () => {",
-            "    input.required = previous",
-            "    for (const reset of clear) reset()",
-            "  })",
-            "  input.required = true",
-            "  if (input.tagName === 'SELECT' && optionsReady === false) {",
-            "    const problem = 'No options are available. Refresh and try again.'",
-            "    const invalid = input.getAttribute('aria-invalid')",
-            "    function restore(name, value) {",
-            "      if (value == null) input.removeAttribute(name)",
-            "      else input.setAttribute(name, value)",
-            "    }",
-            "    clear.push(() => {",
-            "      if (input.validationMessage === problem) input.setCustomValidity('')",
-            "      if (input.getAttribute('aria-invalid') === 'true') restore('aria-invalid', \
-                invalid)",
-            "    })",
-            "    input.setCustomValidity(problem)",
-            "    input.setAttribute('aria-invalid', 'true')",
-            "    if (note) {",
-            "      note.id ||= input.id ? input.id + '-options' : 'ui-options-' + ++requirementId",
-            "      const prior = input.getAttribute('aria-describedby')",
-            "      const before = note.textContent",
-            "      note.textContent = problem",
-            "      const ids = new Set((prior ?? '').split(/\\s+/).filter(Boolean))",
-            "      if (!ids.has(note.id)) {",
-            "        ids.add(note.id)",
-            "        input.setAttribute('aria-describedby', [...ids].join(' '))",
-            "        clear.push(() => {",
-            "          const links = input.getAttribute('aria-describedby') ?? ''",
-            "          restore('aria-describedby', links.split(/\\s+/).filter(id => id && id !== \
-                note.id).join(' ') || null)",
-            "        })",
-            "      }",
-            "      clear.push(() => { if (note.textContent === problem) note.textContent = \
-                before })",
-            "    }",
-            "  } else if (['text', 'search', 'tel', 'email', 'url'].includes(input.type)) {",
-            "    const message = 'Enter a value.'",
-            "    function validate() {",
-            "      if (!input.validity.customError || input.validationMessage === message) {",
-            "        input.setCustomValidity(input.value && !input.value.trim() ? message : '')",
-            "      }",
-            "    }",
-            "    input.addEventListener('input', validate)",
-            "    clear.push(() => {",
-            "      input.removeEventListener('input', validate)",
-            "      if (input.validationMessage === message) input.setCustomValidity('')",
-            "    })",
-            "    validate()",
-            "  }",
-            "}",
-        ],
-        "\n",
-    )
+    "\nconst inputDisplay = " + trim(decl("embedded-code:entaxis-ui-surface-web/display").text)
+        + "\n"
+        + decl("embedded-code:entaxis-ui-surface-web/requirements").text
         + "\n"
 }
 
@@ -525,15 +396,17 @@ fn requirement_module() -> String {
 fn navigation_controls() -> String {
     join_with(
         [
+            "const navDisplay = " + trim(decl("embedded-code:entaxis-ui-surface-web/display").text),
             "export function navigationSection({label, name, links}, link) {",
             "  const group = document.createElement('details')",
             "  group.dataset.section = name",
             "  const title = document.createElement('summary')",
-            "  title.textContent = label",
+            "  title.textContent = navDisplay.text(label)",
             "  const list = document.createElement('div')",
             "  list.dataset.uiNavLinks = ''",
             "  group.append(title, list)",
             "  for (const item of links) {",
+            "    navDisplay.text(item.label)",
             "    const a = link(item)",
             "    if (!a) continue",
             "    a.dataset.lookup = [item.label,...(item.synonyms ?? [])].join(' ').toLowerCase()",
@@ -548,10 +421,10 @@ fn navigation_controls() -> String {
             "",
             "export function navigation(groups, label, prompt) {",
             "  const nav = document.createElement('nav')",
-            "  nav.setAttribute('aria-label', label)",
+            "  nav.setAttribute('aria-label', navDisplay.text(label))",
             "  const search = document.createElement('input')",
             "  search.type = 'search'",
-            "  search.placeholder = prompt",
+            "  search.placeholder = navDisplay.text(prompt)",
             "  search.setAttribute('aria-label', prompt)",
             "  nav.append(search, groups)",
             "  search.addEventListener('input', () => {",
@@ -609,11 +482,186 @@ fn controls_module() -> String {
     join_with(
         [
             "const controlRules = " + to_json(disclosure_policy()),
-            decl("embedded-code:entaxis-ui-surface-web/filters").text,
-            decl("embedded-code:entaxis-ui-surface-web/rowActions").text,
+            "const controlDisplay = " + trim(decl("embedded-code:entaxis-ui-surface-web/display").text),
+            decl("embedded-code:entaxis-ui-surface-web/disclosures").text,
         ],
         "\n",
     )
+}
+
+/// Evaluate each guarded operand once. A failed text guard takes the same path as a missing field.
+code js projection {
+    export function surfaceProjection(view,bind,field){
+      const locals=Object.create(null);
+      function term(index,env=locals){
+        const {op,symbol:s,args,keys,value}=view.terms[index];
+        const at=i=>term(args[i],env);
+        switch(op){
+          case "literal":return value;
+          case "missing":return undefined;
+          case "reference":return env[s];
+          case "field":return field(at(0),s);
+          case "nonempty_text":{
+            const text=at(0);
+            return typeof text==="string" && text.trim() && !text.includes("[object Object]") ? text : undefined;
+          }
+          case "slot":return arg=>term(args[0],s?{...env,[s]:arg}:env);
+          case "list":return args.map((_,i)=>at(i));
+          case "if":return at(0)?at(1):at(2);
+          case "not":return !at(0);
+          case "different":return at(0)!==at(1);
+          case "fallback":return at(0)??at(1);
+          case "or":return at(0)||at(1);
+          case "binding":return bind(s,args.map((_,i)=>at(i)));
+          case "record":case "control":{
+            const props={};
+            keys.forEach((name,i)=>{
+              const input=at(i);
+              const entries=name?[[name,input]]:Object.entries(input??{});
+              for(const [key,item] of entries){
+                if(["__proto__","prototype","constructor"].includes(key))throw Error("Unsafe surface property");
+                props[key]=item;
+              }
+            });
+            if(op==="record")return props;
+            const children=args.slice(keys.length).map(x=>term(x,env));
+            return {kind:s,props,children};
+          }
+          default:throw Error("Unsupported surface expression "+op);
+        }
+      }
+      for(const b of view.bindings){
+        const result=term(b.source);
+        b.names.forEach((name,i)=>locals[name]=b.names.length>1?result[i]:result);
+      }
+      return term(view.root);
+    }
+}
+
+/// Reject invalid captions at the point where a dynamic value enters a browser control. A binding
+/// must select its own display field. Never log the input.
+code js display {
+    ({
+      accepts(value) {
+        return (typeof value === 'string' && !value.includes('[object Object]')) ||
+          typeof value === 'boolean' || Number.isFinite(value)
+      },
+      text(value) {
+        if (!this.accepts(value)) throw new TypeError('Expected a scalar display field')
+        return String(value)
+      }
+    })
+}
+
+/// Keep original choice identities and offer required controls native validation.
+code js requirements {
+    // On any refusal the previous options and their callback have already been detached.
+    export function bindChoice(input, offered, {required, placeholder, read, change}) {
+      input.onchange = null
+      input.replaceChildren()
+      const values = new Map(), labels = new Map(), ambiguous = new Set()
+      for (const {value, label, disabled} of offered) {
+        if (required && (disabled || !inputDisplay.accepts(value) || !String(value).trim())) continue
+        const key = inputDisplay.text(value)
+        if (values.has(key)) {
+          if (values.get(key) !== value) ambiguous.add(key)
+          continue
+        }
+        values.set(key, value)
+        labels.set(key, inputDisplay.text(label ?? key))
+      }
+      if (!required && ambiguous.size) throw new TypeError('Ambiguous choice key')
+      for (const key of ambiguous) values.delete(key)
+
+      function selected(keepStale) {
+        const current = read()
+        if (required) {
+          if (!inputDisplay.accepts(current)) return []
+          const key = String(current)
+          return values.get(key) === current ? [key] : []
+        }
+        const items = Array.isArray(current) ? current : current == null || current === '' ? [] : [current]
+        return items.map(value => {
+          const key = inputDisplay.text(value)
+          if (values.has(key) && values.get(key) !== value) throw new TypeError('Ambiguous choice key')
+          if (keepStale) values.set(key, value)
+          return key
+        })
+      }
+      const initial = selected(true)
+      const Option = input.ownerDocument.defaultView.Option
+      if (!input.multiple) input.append(new Option(inputDisplay.text(placeholder ?? 'Select…'), ''))
+      for (const key of values.keys()) input.append(new Option(labels.get(key) ?? key, key))
+      function restore(keys) {
+        for (const option of input.options) option.selected = keys.includes(option.value)
+        if (!input.multiple && !values.has(keys[0])) input.selectedIndex = 0
+      }
+      restore(initial)
+      input.onchange = () => {
+        const picked = [...input.selectedOptions].map(o => values.get(o.value))
+        change(input.multiple ? picked : picked[0] ?? null, () => restore(selected(false)))
+      }
+      return values.size > 0
+    }
+
+    // A disabled select would silently bypass constraint validation.
+    let requirementId = 0
+    const unbindRequirement = new WeakMap()
+    export function bindRequirement(input, field, {optionsReady, note} = {}) {
+      unbindRequirement.get(input)?.()
+      unbindRequirement.delete(input)
+      if (!field.required || input.type === 'checkbox' || input.multiple) return
+      const previous = input.required
+      const clear = []
+      unbindRequirement.set(input, () => {
+        input.required = previous
+        for (const reset of clear) reset()
+      })
+      input.required = true
+      if (input.tagName === 'SELECT' && optionsReady === false) {
+        const problem = 'No options are available. Refresh and try again.'
+        const invalid = input.getAttribute('aria-invalid')
+        function restore(name, value) {
+          if (value == null) input.removeAttribute(name)
+          else input.setAttribute(name, value)
+        }
+        clear.push(() => {
+          if (input.validationMessage === problem) input.setCustomValidity('')
+          if (input.getAttribute('aria-invalid') === 'true') restore('aria-invalid', invalid)
+        })
+        input.setCustomValidity(problem)
+        input.setAttribute('aria-invalid', 'true')
+        if (note) {
+          note.id ||= input.id ? input.id + '-options' : 'ui-options-' + ++requirementId
+          const prior = input.getAttribute('aria-describedby')
+          const before = note.textContent
+          note.textContent = problem
+          const ids = new Set((prior ?? '').split(/\s+/).filter(Boolean))
+          if (!ids.has(note.id)) {
+            ids.add(note.id)
+            input.setAttribute('aria-describedby', [...ids].join(' '))
+            clear.push(() => {
+              const links = input.getAttribute('aria-describedby') ?? ''
+              restore('aria-describedby', links.split(/\s+/).filter(id => id && id !== note.id).join(' ') || null)
+            })
+          }
+          clear.push(() => { if (note.textContent === problem) note.textContent = before })
+        }
+      } else if (['text', 'search', 'tel', 'email', 'url'].includes(input.type)) {
+        const message = 'Enter a value.'
+        function validate() {
+          if (!input.validity.customError || input.validationMessage === message) {
+            input.setCustomValidity(input.value && !input.value.trim() ? message : '')
+          }
+        }
+        input.addEventListener('input', validate)
+        clear.push(() => {
+          input.removeEventListener('input', validate)
+          if (input.validationMessage === message) input.setCustomValidity('')
+        })
+        validate()
+      }
+    }
 }
 
 /// Keep the drawer, its refresh and the lifetime of its listeners in one binding.
@@ -718,8 +766,9 @@ code js drawer {
     }
 }
 
-/// Attach the disclosure to the original bound fields. Only the host writes state and history.
-code js filters {
+/// Filter panels and row menus share trigger identity and focus within one document. Only the host
+/// writes state and history or dispatches the original action.
+code js disclosures {
     let controlId = 0
     function identify(node) {
       if (!node.id) {
@@ -732,7 +781,7 @@ code js filters {
     function triggerFor(parent, label) {
       const button = parent.ownerDocument.createElement('button')
       button.type = 'button'
-      button.textContent = label
+      button.textContent = controlDisplay.text(label)
       button.setAttribute('aria-expanded', 'false')
       button.dataset.uiTrigger = ''
       return button
@@ -741,6 +790,18 @@ code js filters {
       if (Array.isArray(value)) return value.length > 0
       if (typeof value === 'string') return value.trim().length > 0
       return value != null && value !== false
+    }
+    // A malformed restored selection cannot be presented as a member or silently
+    // dropped. Recovery uses the same clear action as a valid filter.
+    export function bindFilterSelection(node, raw, label, clear) {
+      const items = Array.isArray(raw) ? raw : raw == null || raw === '' ? [] : [raw]
+      if (items.every(value => controlDisplay.accepts(value) && value !== '')) return items
+      const reset = node.ownerDocument.createElement('button')
+      reset.type = 'button'
+      reset.textContent = 'Clear invalid selection for ' + controlDisplay.text(label)
+      reset.addEventListener('click', clear)
+      node.replaceChildren(reset)
+      return null
     }
     export function bindFilters(bar, fields, {get, memory}, key, {
       maxWidth = controlRules.compact_max_width, label = 'Filters', active = n => n + ' active'
@@ -766,7 +827,7 @@ code js filters {
       function update() {
         const bindings = new Set(folded.flatMap(f => f.binds).filter(Boolean))
         const count = [...bindings].filter(k => hasValue(get(k))).length
-        trigger.textContent = count ? label + ' (' + active(count) + ')' : label
+        trigger.textContent = count ? label + ' (' + controlDisplay.text(active(count)) + ')' : label
       }
       function apply(event) {
         const here = doc.activeElement
@@ -823,10 +884,8 @@ code js filters {
       })
       return trigger
     }
-}
 
-/// Keep secondary commands in their row. The original handler owns confirmation and dispatch.
-code js rowActions {
+    // Keep secondary commands in their row. The original handler owns confirmation.
     export function bindRowActions(group, {primary, label = 'More actions'} = {}) {
       const doc = group.ownerDocument
       const row = group.closest('[data-ui-path]') ?? group

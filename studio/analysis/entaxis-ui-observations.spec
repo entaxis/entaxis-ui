@@ -67,10 +67,17 @@ fn intrinsic_measures() -> List<String> {
     ]
 }
 
+/// Older captures have geometry alone. The root declares which columns every node reports. Never
+/// count an unavailable text check as passed.
+fn observed_columns(root: Observation) -> List<String> {
+    let geometry = intrinsic_measures();
+    if has(root.measures, "object_text") { append(geometry, "object_text") } else { geometry }
+}
+
 /// Never accept missing measurements, a second root, a cycle, or an unknown parent. Keep subtree
 /// sums within the exact integer range of the JSON consumer.
 fn valid_tree(nodes: List<Observation>, positions: Map<String, Int>) -> Bool {
-    let required = intrinsic_measures();
+    let required = observed_columns(nodes[0]);
     let largest = idiv(9007199254740991, max(1, len(nodes)));
     len(positions) == len(nodes) && nodes[0].key == "$" && nodes[0].parent == ""
         && all(
@@ -80,6 +87,7 @@ fn valid_tree(nodes: List<Observation>, positions: Map<String, Int>) -> Bool {
                 n.key != "" && n.key != "*" && n.tag != ""
                     && (i == 0 || default(positions[n.parent], i) < i)
                     && all(required, |m| has(n.measures, m))
+                    && has(n.measures, "object_text") == has(nodes[0].measures, "object_text")
                     && n.measures.visible <= 1
                     && n.measures.inactive <= 1
                     && n.measures.visible + n.measures.inactive <= 1
@@ -90,7 +98,7 @@ fn valid_tree(nodes: List<Observation>, positions: Map<String, Int>) -> Bool {
 
 /// Common and key-specific rules share one namespace at the selected component.
 fn valid_rules(rules: List<Rule>, positions: Map<String, Int>, nodes: List<Observation>) -> Bool {
-    let measures = intrinsic_measures();
+    let measures = observed_columns(nodes[0]);
     let common = pluck(filter(rules, |r| r.key == "*"), "name");
     all(
         rules,
@@ -105,6 +113,7 @@ fn valid_rules(rules: List<Rule>, positions: Map<String, Int>, nodes: List<Obser
                     "clipped",
                     "occluded",
                     "overflow",
+                    "object_text",
                     "violations",
                     "screen_ready_ms",
                     "load_ms",
@@ -145,8 +154,9 @@ fn assess(n: Observation, rules: List<Rule>, tree: Totals) -> Result {
         subtree_hidden: tree.sums.hidden,
         subtree_reach: tree.peaks.reach,
     };
+    let text = has(m, "object_text");
     let kpis = merge(
-        base,
+        if text { put(base, "subtree_object_text", tree.sums.object_text) } else { base },
         from_entries(
             map(
                 rules,
@@ -163,17 +173,16 @@ fn assess(n: Observation, rules: List<Rule>, tree: Totals) -> Result {
             ),
         ),
     );
-    let fixed = filter(
-        ["hidden", "clipped", "occluded", "overflow"],
-        |k| m[k] > (if k == "overflow" { 1 } else { 0 }),
-    );
+    let geometry = ["hidden", "clipped", "occluded", "overflow"];
+    let automatic = if text { append(geometry, "object_text") } else { geometry };
+    let fixed = filter(automatic, |k| m[k] > (if k == "overflow" { 1 } else { 0 }));
     let checks = filter(rules, |r| r.limit != null);
     let broken = filter(
         checks,
         |r| if r.better == "lower" { kpis[r.name] > r.limit } else { kpis[r.name] < r.limit },
     );
     let failures = flatten([fixed, pluck(broken, "name")]);
-    let tested = 4 + len(checks);
+    let tested = len(automatic) + len(checks);
     {
         key: n.key,
         kpis: kpis,
@@ -192,6 +201,18 @@ fn assess(n: Observation, rules: List<Rule>, tree: Totals) -> Result {
     }
 }
 
+/// Only sum intrinsic measures collected in this capture and columns requested by rules.
+fn subtotal_columns(root: Observation, rules: List<Rule>) -> List<String> {
+    let common = ["controls", "small", "offscreen", "hidden"];
+    let columns = if has(root.measures, "object_text") {
+        append(common, "object_text")
+    } else {
+        common
+    };
+    let requested = pluck(filter(rules, |r| r.aggregate == "sum"), "measure");
+    set(flatten([columns, requested]))
+}
+
 /// A reverse pass works for preorder and breadth-first input alike. Each child contributes once to
 /// its direct parent. A child limit stays local even if an ancestor meets its own.
 fn inspect_components(nodes: List<Observation>, rules: List<Rule>) -> List<Result> {
@@ -208,14 +229,7 @@ fn inspect_components(nodes: List<Observation>, rules: List<Rule>) -> List<Resul
     } else {
         let groups = from_entries(map(group_by(rules, |r| r.key), |g| [g.key, g.rows]));
         let every = default(groups["*"], []);
-        let sums = set(
-            flatten(
-                [
-                    ["controls", "small", "offscreen", "hidden"],
-                    pluck(filter(rules, |r| r.aggregate == "sum"), "measure"),
-                ],
-            ),
-        );
+        let sums = subtotal_columns(nodes[0], rules);
         let peaks = set(
             append(pluck(filter(rules, |r| r.aggregate == "max"), "measure"), "reach"),
         );
@@ -381,6 +395,7 @@ system Inspector {
                     scroll: 0,
                     small: 0,
                     occluded: 0,
+                    object_text: 0,
                     reach: 0,
                     scrolling: 0,
                 },
@@ -412,7 +427,11 @@ system Inspector {
         let limits = default(rules, params.rules);
         let xs = inspect_components(params.nodes, limits);
         let base = inspect_components(params.baseline, limits);
-        require len(xs) > 0 && (len(params.baseline) == 0 || len(base) > 0) else invalid;
+        require len(xs) > 0
+                    && (len(params.baseline) == 0
+                        || len(base) > 0
+                            && observed_columns(params.nodes[0])
+                                == observed_columns(params.baseline[0])) else invalid;
         update {
             results: xs,
             regressions: if len(base) == 0 {
@@ -741,6 +760,34 @@ system Inspector {
         }
     }
 
+    /// One limit per component. Preserve the count so a second defect is a regression.
+    scenario exposed-text {
+        expect {
+            {
+                let root = params.nodes[0];
+                let label = merge(root, {key: "label", parent: "$"});
+                let broken = merge(label, {measures: put(label.measures, "object_text", 2)});
+                let legacy = merge(root, {measures: remove(root.measures, "object_text")});
+                let clean = inspect_components([root, label], []);
+                let bad = inspect_components([root, broken], []);
+                let old = inspect_components([legacy], []);
+                clean[1].passed == 5 && clean[1].tested == 5
+                    && bad[0].kpis.subtree_object_text == 2
+                    && bad[0].descendants == 1
+                    && bad[1].violations == ["object_text"]
+                    && bad[1].excess.object_text == 2
+                    && regressed_components([root, label], [root, broken], clean, bad)
+                        == ["label"]
+                    && regressed_components([root, broken], [root, label], bad, clean) == []
+                    && old[0].tested == 4
+                    && !has(old[0].kpis, "subtree_object_text")
+                    && inspect_components([legacy, label], []) == []
+                    && inspect_components([root, merge(legacy, {key: "label", parent: "$"})], [])
+                        == []
+            };
+        }
+    }
+
     /// A target-size win cannot offset a regression on another component.
     scenario tradeoffs {
         expect {
@@ -798,6 +845,7 @@ system Inspector {
                     && all(
                         [
                             {name: "hidden"},
+                            {name: "object_text"},
                             {measure: "unknown"},
                             {aggregate: "foo"},
                             {better: "foo"},

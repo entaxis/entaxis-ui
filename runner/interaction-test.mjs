@@ -103,6 +103,35 @@ async function reviewFields(browser) {
   },{fields,rows,current})
   await page.evaluate(field=>window.bindings.bindRequirement(document.querySelector("input"),field),fields[0])
   const empty={optionsReady:false,count:1,invalid:true,value:""}
+  const book={id:"b1",label:"One"}
+  await assert.rejects(mount([{value:book.id,label:book}]),/Expected a scalar display field/)
+  await assert.rejects(mount([{value:book.id,label:"Book "+book}]),/Expected a scalar display field/)
+  await assert.rejects(page.evaluate(book=>{
+    const input=document.createElement("select")
+    window.bindings.bindChoice(input,[],{required:false,read:()=>book})
+  },book),/Expected a scalar display field/)
+  await mount([{value:book.id,label:book.label}],book.id)
+  assert.equal(await page.locator("select option:checked").textContent(),"One")
+  assert.equal(await page.locator("select").inputValue(),book.id)
+  await assert.rejects(mount([{value:book.id,label:book}]),/Expected a scalar display field/)
+  assert(await page.locator("select").evaluate(input=>!input.options.length && input.onchange===null))
+  const optional=current=>page.evaluate(current=>{
+    const input=document.createElement("select")
+    input.multiple=true
+    let changed
+    window.bindings.bindChoice(input,[{value:"added"}],{
+      required:false,read:()=>current,change:next=>changed=next
+    })
+    input.options[0].selected=true
+    input.dispatchEvent(new Event("change"))
+    return changed
+  },current)
+  assert.deepEqual(await optional(""),["added"])
+  assert.deepEqual(await optional([0,false]),["added",0,false])
+  await assert.rejects(optional([0,"0"]),/Ambiguous choice key/)
+  await assert.rejects(page.evaluate(()=>{
+    window.bindings.bindChoice(document.createElement("select"),[{value:0}],{read:()=>"0"})
+  }),/Ambiguous choice key/)
   assert.deepEqual(await mount([]),empty)
   assert.deepEqual(await mount([{value:false,disabled:true},{value:" "},{value:null}]),empty)
   assert.deepEqual(await mount([{value:1},{value:"1"}]),empty)

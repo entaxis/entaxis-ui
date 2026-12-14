@@ -46,10 +46,10 @@
 
   const get=id=>document.getElementById(id);
   const el=(tag,text="")=>{const n=document.createElement(tag); n.textContent=text; return n};
-  const fixed={hidden:0,clipped:0,occluded:0,overflow:1};
+  const fixed={hidden:0,clipped:0,occluded:0,object_text:0,overflow:1};
   const title={width:"Width",height:"Height",controls:"Controls",visible:"Visible",inactive:"Inactive",
     hidden:"Hidden",clipped:"Clipped",occluded:"Covered",overflow:"Horizontal overflow",scroll:"Vertical scroll",
-    reach:"Reach",scrolling:"Scroll regions",small:"Small targets",offscreen:"Outside viewport"};
+    object_text:"Unprojected object text",reach:"Reach",scrolling:"Scroll regions",small:"Small targets",offscreen:"Outside viewport"};
   const unit=k=>["width","height","overflow","scroll","reach"].includes(k)?" px":"";
   const label=r=>r.width+" × "+r.height;
   const phone=[[360,800],[768,1024],[1440,900]];
@@ -170,6 +170,11 @@
         ["Components",number(sum(rows,r=>r.count||0)),"Instances across samples"],
         ["Invariant checks",number(sum(done,r=>r.check.measures.tested))],
         ["Violations",number(sum(done,r=>r.check.measures.failures)),"↓",done.some(r=>r.check.measures.failures)]];
+      const text=done.map(row=>row.nodes[0].result.kpis.subtree_object_text);
+      const measured=text.filter(Number.isInteger);
+      const defects=sum(measured,n=>n);
+      kpis.push([title.object_text,measured.length?number(defects):null,
+        "↓ · "+measured.length+" / "+rows.length+" samples",defects>0]);
       if(clean) kpis.push(["Clean build",clean,"↓ · CLI at startup"]);
       for(const [name,value] of Object.entries(files.measures||{})) kpis.push([name,
         typeof value==="number"?value:JSON.stringify(value),"Publisher"]);
@@ -327,6 +332,7 @@
       });
       detail.replaceChildren(el("small",row.name+" · "+label(row)),el("h2",n.key==="$"?"Page":n.key),
         el("p",result.passed+" / "+result.tested+" checks passed · "+result.descendants+" violations below"));
+      if(!Object.hasOwn(m,"object_text")) detail.append(el("p","Text check unavailable. Recapture this page."));
       if(row.sample.opened?.includes(n.key)) detail.append(el("p","Measured with the disclosure open."));
       if(row.sample.keyboard?.focusReturned && (n.key==="$" || row.sample.opened?.includes(n.key)))
         detail.append(el("p","Enter opened the drawer and moved focus inside. Escape returned focus to its button."));

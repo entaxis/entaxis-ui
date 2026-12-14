@@ -164,6 +164,34 @@ fn book_structure(p: entaxis-ui-compose::Projection) -> Bool {
         && v.terms[deferred.args[0]].symbol == "EditBook"
 }
 
+/// Book details may carry a code or a nested category. Only the owner knows these paths.
+fn guarded_editor() -> entaxis-ui-compose::Projection {
+    let source = book_editor();
+    let category = ui_field(ui_ref("book"), "category");
+    let inputs = {
+        title: ui_text_or(ui_field(ui_ref("book"), "name"), "Edit book"),
+        selected: ui_apply(
+            "fallback",
+            "",
+            [],
+            [ui_nonempty_text(ui_field(category, "code")), ui_nonempty_text(category)],
+        ),
+    };
+    let editor = put(source.nodes.editor, "inputs", inputs);
+    let view = merge(
+        source,
+        {
+            nodes: put(source.nodes, "editor", editor),
+            locals: [{names: ["book"], source: ui_call("scope", [])}],
+        },
+    );
+    jsx_surface(
+        {area: "pages", id: "books", name: "Library", main: "EditBook", views: []},
+        [view],
+        book_profile(),
+    )
+}
+
 /// The real form composer requires a unique literal operand and preserved hidden identity.
 fn book_form(p: entaxis-ui-compose::Projection) -> Bool {
     let store = {
@@ -206,6 +234,22 @@ system Library {
             book_page("FramedBooks").root == book_page("Books").root;
             book_projection(put(book_list(), "page", book_page("FramedBooks")))
                 == book_projection(book_list());
+        }
+    }
+
+    scenario guarded-text {
+        expect {
+            guarded_editor().code == "";
+            surface_valid(guarded_editor().unit, book_profile());
+            book_refuses(
+                {
+                    list: {
+                        control: "Section",
+                        inputs: {label: ui_apply("nonempty_text", "", [], [])},
+                    },
+                },
+                "invalid-surface",
+            );
         }
     }
 

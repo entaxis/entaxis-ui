@@ -107,6 +107,22 @@ fn ui_field(value: Operand, name: String) -> Operand {
     ui_apply("field", name, [], [value])
 }
 
+/// Project a dynamic String or yield a missing operand for a guard or fallback. The caller selects
+/// the field. No property of a record is guessed.
+fn ui_nonempty_text(value: Operand) -> Operand {
+    ui_apply("nonempty_text", "", [], [value])
+}
+
+/// Keep a static caption when the dynamic label is unavailable.
+fn ui_text_or(value: Operand, caption: String) -> Operand {
+    ui_apply(
+        "fallback",
+        "",
+        [],
+        [ui_nonempty_text(value), ui_const(surface_nonempty_text(caption))],
+    )
+}
+
 /// Invoke a binding advertised by the target profile.
 fn ui_call(name: String, args: List<Operand>) -> Operand {
     ui_apply("binding", name, [], args)

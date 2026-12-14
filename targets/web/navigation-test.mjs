@@ -53,7 +53,11 @@ try {
       main.replaceWith(shell)
     }
     window.draw()
+    window.section = navigationSection
   `})
+  await page.waitForFunction(()=>window.section)
+  await assert.rejects(page.evaluate(()=>window.section({label:{label:"One"},links:[]},()=>{})),
+    /Expected a scalar display field/)
   const trigger=page.locator("#toggle"),panel=page.locator("aside"),search=panel.getByRole("searchbox")
   const active=locator=>locator.evaluate(n=>n===document.activeElement)
   const frame=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
@@ -137,6 +141,8 @@ try {
 // Attach the original fields and handlers from the checked JSX page. The host owns
 // history, a disposable confirmation dialog and the command receipt.
 function booksHost(view) {
+  window.surfaceProjection=surfaceProjection
+  window.bindFilterSelection=bindFilterSelection
   const page=surfaceProjection(view)
   const [filters,collection]=page.children.map(child=>child.props)
   const key=filters["data-ui-path"], memory=new Map()
@@ -203,9 +209,9 @@ function booksHost(view) {
 
 async function checkControls(page, frame, resize, active) {
   const run=args=>JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),["--no-stdlib",...args,"--json"]))[0]
-  const {js,project}=run(["-w","0-spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
+  const {js,project,fields}=run(["-w","0-spec/entaxis-ui-surface.spec","-w","targets/web/entaxis-ui-surface-web.spec",
     "--closure","entaxis-ui-surface-web","query",
-    "package entaxis-ui-surface-web | select {js:controls_module(),project:surface_module()}"])
+    "package entaxis-ui-surface-web | select {js:controls_module(),project:surface_module(),fields:input_module()}"])
   const view=run(["-w","0-spec","-w","studio/analysis/entaxis-ui-edits.spec","-w","fixtures/action-inventory.spec",
     "--closure","ui-action-checks","query","package ui-action-checks | select books_surface().views[0]"])
   await page.route("https://books.test/**",r=>r.fulfill({contentType:"text/html",body:`<!doctype html>
@@ -216,7 +222,7 @@ async function checkControls(page, frame, resize, active) {
     <button id="outside">Continue</button>`}))
   await resize(375)
   await page.goto("https://books.test/?q=read&genre=A")
-  await page.addScriptTag({type:"module",content:project+"\n"+js+"\n;("+booksHost+")("+JSON.stringify(view)+")"})
+  await page.addScriptTag({type:"module",content:[project,fields,assets.js,js].join("\n")+"\n;("+booksHost+")("+JSON.stringify(view)+")"})
   const key=k=>page.keyboard.press(k)
   const button=name=>page.getByRole("button",{name,exact:true})
   const filters=page.locator("section [aria-expanded]")
@@ -224,6 +230,33 @@ async function checkControls(page, frame, resize, active) {
   const genre=page.locator('[data-bind="state.genre"]'),author=page.locator('[data-bind="state.author"]')
   const original=page.url()
   await filters.waitFor()
+  const editor=run(["-w","0-spec","-w","1-kit","-w","fixtures/composition.spec",
+    "--closure","ui-composition-checks","query",
+    "package ui-composition-checks | select guarded_editor().unit.views[0]"])
+  const projected=await page.evaluate(editor=>[
+    {name:"One",category:{code:"history"}},{name:{label:"One"},category:"history"},
+    {name:"  ",category:{code:{x:1}}},{name:"Book [object Object]",category:[1]},{}
+  ].map(book=>{
+    const {props}=surfaceProjection(editor,()=>book,(owner,key)=>owner?.[key])
+    return [props.title,props.selected??null]
+  }),editor)
+  assert.deepEqual(projected,[["One","history"],["Edit book","history"],["Edit book",null],
+    ["Edit book",null],["Edit book",null]])
+  const invalid=await page.evaluate(()=>{
+    const group=document.createElement("section")
+    const raw=JSON.parse(new URLSearchParams("?genreIds=%5B%7B%7D%5D").get("genreIds"))
+    let cleared=0
+    const read=items=>bindFilterSelection(group,items,"Genres",()=>cleared++)
+    const valid=read([false,0,"history"])
+    const mixed=read([null,"valid"])
+    const bad=read(raw)
+    const reset=group.querySelector("button")
+    const before=cleared
+    reset.click()
+    return {valid,mixed,bad,before,cleared,label:reset.textContent}
+  })
+  assert.deepEqual(invalid,{valid:[false,0,"history"],mixed:null,bad:null,before:0,cleared:1,
+    label:"Clear invalid selection for Genres"})
   assert.equal(await filters.textContent(),"Filters (1 active)")
   assert.equal(await search.inputValue(),"read")
   assert.equal(await page.getByRole("combobox").count(),0)
@@ -333,6 +366,11 @@ async function checkControls(page, frame, resize, active) {
   assert.equal(await filters.textContent(),"Filters")
   assert.equal(await page.getByRole("textbox").count(),4)
   await resize(375)
+  await assert.rejects(page.evaluate(()=>{
+    const group=document.createElement("div")
+    group.innerHTML="<button>Edit</button><button>Remove</button>"
+    window.bindRowActions(group,{label:{label:"Actions"}})
+  }),/Expected a scalar display field/)
   await checkMenu(page,key,active)
 }
 

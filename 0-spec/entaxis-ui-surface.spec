@@ -802,6 +802,27 @@ fn surface_symbol(name: String) -> Bool {
         && !contains(["__proto__", "constructor", "prototype"], name)
 }
 
+/// A display or identity field must be a nonblank string. Preserve the original value, including
+/// whitespace, to avoid changing the identity. Never stringify a missing field.
+fn surface_nonempty_text(value: Any) -> String? {
+    if type_of(value) == "string" && trim(value) != "" && !contains(value, "[object Object]") {
+        value
+    } else {
+        null
+    }
+}
+
+examples surface_nonempty_text {
+    case(" history ") => " history ";
+    case("   ") => null;
+    case(null) => null;
+    case(false) => null;
+    case(0) => null;
+    case({label: "One"}) => null;
+    case(["One"]) => null;
+    case("Selected [object Object] today") => null;
+}
+
 /// Validate the operand count and named capabilities before evaluation.
 fn surface_arity(term: Term, profile: Profile) -> Bool {
     let n = len(term.args);
@@ -816,6 +837,8 @@ fn surface_arity(term: Term, profile: Profile) -> Bool {
         len(term.keys) == n && len(set(fields)) == len(fields)
     } else if op == "list" {
         true
+    } else if op == "nonempty_text" {
+        n == 1 && term.symbol == "" && term.keys == []
     } else if op == "field" {
         n == 1 && surface_symbol(term.symbol)
     } else if op == "slot" {

@@ -497,7 +497,10 @@ system UiPlan {
                     Cancel must restore keyboard focus to the invoker without a command. Consume \
                     a navigation hint once on valid submit even after refusal, retaining the \
                     retry destination. When a form switch hides its trigger, move focus to the \
-                    incoming form title or first control.",
+                    incoming form title or first control. Let a status readout share a cell with \
+                    its choice control while preserving both paths, reading order, sort and one \
+                    dispatch. Map statuses to declared tones with a neutral fallback. Never put \
+                    raw values into style names.",
                 scenarios: [
                     "ui-proof/Screen#same-outcomes",
                     "ui-proof/Screen#browser-evidence",
@@ -506,6 +509,7 @@ system UiPlan {
                     "ui-proof/Screen#cancel-focus",
                     "ui-proof/Screen#submit-attempt",
                     "ui-proof/Screen#switch-focus",
+                    "ui-proof/Screen#status-choice",
                 ],
             },
             {
@@ -528,9 +532,15 @@ system UiPlan {
                 title: "Make the same observation contract readable by Studio and IDE",
                 summary: "Show used and available components, page and instance trees, source, \
                     inherited and local KPIs. Separate app load, render, layout, accessibility, \
-                    flow and build measurements. Unsupported observations have a reason. The IDE \
-                    opens a run and resolves a source location without loading the CLI.",
-                scenarios: ["ui-proof/Observe#same-run", "ui-proof/Observe#unsupported"],
+                    flow and build measurements. Reject unprojected object text on exposed \
+                    controls and labels. Store counts only. Unsupported observations have a \
+                    reason. The IDE opens a run and resolves a source location without loading \
+                    the CLI.",
+                scenarios: [
+                    "ui-proof/Observe#same-run",
+                    "ui-proof/Observe#unsupported",
+                    "entaxis-ui-observations/Inspector#exposed-text",
+                ],
             },
             {
                 id: "explore",

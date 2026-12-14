@@ -4,7 +4,7 @@ import {fileURLToPath} from "node:url"
 import "./assets/observation.js"
 import {observePage} from "../targets/web/web-driver.mjs"
 
-for (const name of ["violations","load_ms","projection_ms","first_paint_ms","screen_ready_ms"])
+for (const name of ["violations","object_text","load_ms","projection_ms","first_paint_ms","screen_ready_ms"])
   assert.throws(()=>componentMeasures([{key:"$",measures:{}}],{"$":{[name]:1}}),/conflicting/)
 
 const {chromium}=createRequire(import.meta.url)("playwright")
@@ -74,6 +74,69 @@ try {
   assert.deepEqual([...changed.keys()],[...base.keys()])
   expect(changed,panel+"::input[1]",{hidden:1,visible:0,inactive:0})
   expect(changed,"pages/catalog::button[6]",{visible:1,inactive:0,controls:1})
+
+  // A label must project a scalar. Try the same object on visible and accessible
+  // surfaces, then correct the projection without changing a single component key.
+  await html(`<title>Books</title>
+    <main data-ui-path="books">
+      <h1 data-ui-path="heading"></h1><p role="status" data-ui-path="status"></p>
+      <span data-ui-path="quiet" aria-hidden="true"></span>
+      <input data-ui-path="query"><textarea data-ui-path="notes">[object Object]</textarea>
+      <select data-ui-path="choice"><option>Pick</option><option>Second</option></select>
+      <img width="40" height="40" data-ui-path="cover">
+      <button data-ui-path="action">Save</button>
+      <span hidden id="private-name"></span>
+      <input data-ui-path="named" aria-labelledby="private-name">
+      <span data-ui-path="phrase">Found <b>[object</b> Object] today</span>
+      <span data-ui-path="tooltip">Hover</span>
+      <svg data-ui-path="icon" width="30" height="30"><title>One</title></svg>
+      <div data-ui-path="decoys" data-record="[object Object]">
+        <script type="application/json">"[object Object]"</script>
+        <span hidden>[object Object]</span><dialog>[object Object]</dialog>
+        <input type="hidden" value="[object Object]">
+        <input type="checkbox" value="[object Object]">
+        <select><option value="[object Object]">One</option></select>
+      </div>
+    </main>`)
+  const project=good=>page.evaluate(good=>{
+    const book={id:"private-book",label:"One"}, caption=good?book.label:book
+    const node=key=>document.querySelector('[data-ui-path="'+key+'"]')
+    document.title="Books · "+caption
+    node("heading").textContent=caption
+    node("status").textContent="Saved "+caption+" today"
+    node("quiet").textContent=caption
+    node("query").value=caption
+    node("query").placeholder="Find "+caption
+    node("notes").value=caption
+    node("choice").options[1].label=caption
+    node("cover").alt="Cover of "+caption
+    node("action").setAttribute("aria-label","Edit "+caption)
+    document.getElementById("private-name").textContent="Private name "+caption
+    node("tooltip").title="Preview "+caption
+    node("icon").querySelector("title").textContent=caption
+    if (good) node("phrase").textContent="Found "+caption+" today"
+  },good)
+  await project(false)
+  const exposed=await observe()
+  for (const key of ["$","heading","status","quiet","notes","choice","cover","action",
+      "named","phrase","tooltip","icon"]) expect(exposed,key,{object_text:1})
+  expect(exposed,"query",{object_text:2})
+  assert.equal([...exposed.values()].reduce((s,n)=>s+n.measures.object_text,0),14)
+  assert.doesNotMatch(JSON.stringify([...exposed.values()]),/private|\[object Object\]|Saved|Preview/i)
+  await project(true)
+  const corrected=await observe()
+  assert.deepEqual([...corrected.keys()],[...exposed.keys()])
+  for (const key of corrected.keys()) expect(corrected,key,{object_text:0})
+
+  await html(`<form data-ui-path="draft">
+      <input name="list" list="suggestions" data-ui-path="search">
+      <input name="list" data-ui-path="other" aria-describedby="hint">
+      <datalist id="suggestions"><option label="One" value="[object Object]"></datalist>
+      <span hidden id="hint">One<script type="application/json">"[object Object]"</script></span>
+    </form>`)
+  const suggestions=await observe()
+  expect(suggestions,"search",{object_text:1})
+  expect(suggestions,"other",{object_text:0})
 
   await html(`<section data-ui-path="card">
     <div style="width:60px;overflow:hidden"><button>Wide</button></div>
@@ -148,12 +211,28 @@ try {
   assert.equal(wide.components[4].measures.hidden,1)
   assert.throws(()=>componentMeasures(wide.components,{"$":{hidden:0}}),/conflicting/)
   assert.equal(componentMeasures(wide.components,{nav:{hits:7}})[2].measures.hits,7)
+  const origin="http://127.0.0.1:1234/inspector"
+  await page.route(origin,r=>r.fulfill({contentType:"text/html",body:"<!doctype html><body></body>"}))
+  await page.goto(origin)
   await html(`<iframe style="border:0" width="200" height="120" srcdoc="<!doctype html><button data-ui-path='local'>Test</button>"></iframe>`)
   await page.addScriptTag({path:fileURLToPath(new URL("./assets/observation.js",import.meta.url))})
   const frame=await page.evaluate(()=>readObservation(document.querySelector("iframe").contentDocument))
   assert.equal(frame.components[0].measures.width,200)
   assert.equal(frame.components[1].key,"local")
-  console.log("Geometry observer passed visibility, identity, clipping, occlusion, nested reach and iframe checks")
+  await page.addScriptTag({path:fileURLToPath(new URL("./assets/preview.js",import.meta.url))})
+  const projected=await page.evaluate(async()=>{
+    const mount=document.createElement("section")
+    document.body.append(mount)
+    const source='<title>Books · [object Object]</title><svg><title>Icon [object Object]</title></svg>'+
+      '<script>throw new Error("[object Object]")</script><button>Open</button>'
+    const frame=await renderProjection(mount,{"index.html":source},"index.html",null)
+    const doc=frame.contentDocument
+    return {sample:readObservation(doc),removed:!doc.querySelector("script,svg,title")}
+  })
+  assert(projected.removed)
+  assert.equal(projected.sample.components[0].measures.object_text,2)
+  assert.doesNotMatch(JSON.stringify(projected),/\[object Object\]|Icon|Books/)
+  console.log("Web observer passed object text, visibility, identity, clipping, occlusion, nested reach and iframe checks")
 } finally {
   await browser.close()
 }

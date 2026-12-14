@@ -18,6 +18,15 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
   // A fragment parser would otherwise discard the document's theme and language.
   template.innerHTML = files[name].replace(/<(\/?)(html|body)(?=[\s>])/gi,"<$1doc-$2");
   const content = template.content;
+  // Only inspection needs the captions discarded by the sanitizer. Keep them
+  // with the ephemeral projection, never in the markup of an executable frame.
+  const captions=[];
+  if (inspecting) {
+    for (const node of content.querySelectorAll("title,svg desc,svg text,svg[aria-label]")) {
+      if (node.closest("[hidden]")) continue;
+      captions.push(node.localName==="svg"?node.getAttribute("aria-label"):node.textContent);
+    }
+  }
   content.querySelectorAll("title,meta,base,iframe,object,embed,svg,template,noscript").forEach(el => el.remove());
   for (const script of content.querySelectorAll("script")) {
     if (!live || !asset(script.getAttribute("src") || "")) script.remove();
@@ -105,8 +114,11 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
   const page=inspecting || typeof files["entaxis.ui.css"]==="string" ? ` data-entaxis-page="${name.replaceAll("&","&amp;").replaceAll('"',"&quot;")}"` : "";
   frame.srcdoc = "<!doctype html><html><head>" + policy + sheets + navigation + "</head><body" + page + ">" + markup + "</body></html>";
   mount.replaceChildren(frame);
-  return loaded;
+  await loaded;
+  if (captions.length) renderProjection.captions.set(frame.contentDocument,captions);
+  return frame;
 };
+renderProjection.captions = new WeakMap();
 
 // Fractional page zoom can turn a 768px iframe into a 767px viewport and
 // change the media queries being tested. Snap hidden frames to device pixels.
