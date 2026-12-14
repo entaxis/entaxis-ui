@@ -7,6 +7,11 @@ use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-landing, entaxis-u
 /// Publication of the static UI reference.
 domain ui-guide;
 
+/// Web-only leaves, including the installation link outside the documentation site.
+fn site_hosts() -> List<String> {
+    ["layers", "editor", "example", "theme", "listing", "climb", "installation"]
+}
+
 /// The shared layout receives one set of booleans per route.
 fn site_view(page: String) -> entaxis-ui-author::JsxResult {
     let components = jsx_components("entaxis-ui-landing");
@@ -22,11 +27,7 @@ fn site_view(page: String) -> entaxis-ui-author::JsxResult {
             climb: page == "climb.html",
             listings: guide_listings(),
         },
-        {
-            layouts: [],
-            hosts: ["layers", "editor", "example", "theme", "listing", "climb"],
-            includes: {},
-        },
+        {layouts: [], hosts: site_hosts(), includes: {}},
     )
 }
 
@@ -54,10 +55,7 @@ fn site_supported(n: entaxis-ui::PageNode) -> Bool {
     } else if n.kind == "Link" {
         len(default(n.children, [])) == 0
     } else {
-        n.kind == "Slot" && contains(
-            ["layers", "editor", "example", "theme", "listing", "climb"],
-            n.slot,
-        )
+        n.kind == "Slot" && contains(site_hosts(), n.slot)
     }
 }
 
@@ -117,6 +115,10 @@ system Site {
             len(keys(state.trees)) == 7;
             contains(state.files["index.html"], "Get started");
             contains(state.files["guide.html"], "Welcome")
+                && contains(
+                    state.files["guide.html"],
+                    "https://github.com/entaxis/entaxis-ui#build-a-page",
+                )
                 && contains(state.files["guide.html"], "hello/index.spec")
                 && !contains(state.files["guide.html"], "jsx_project");
             contains(state.files["reference.html"], "Tooling")

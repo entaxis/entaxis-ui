@@ -655,6 +655,7 @@ file-set evidence {
 file-set project {
     kind: "ui-owner";
     paths: [
+        ".github/workflows/site.yml",
         ".gitignore",
         "AGENTS.md",
         "CLAUDE.md",

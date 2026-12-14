@@ -1,5 +1,7 @@
 # Entaxis UI
 
+[Documentation](https://entaxis.github.io/entaxis-ui/) · [Get started](https://entaxis.github.io/entaxis-ui/guide.html) · [Component gallery](https://entaxis.github.io/entaxis-ui/components.html) · [Playground](https://entaxis.github.io/entaxis-ui/playground.html)
+
 The [roadmap](roadmap.spec) tracks Entaxis UI, Entaxis Web and UI Studio in this repository.
 The [implementation notes](records/roadmap.md) describe the checks available today.
 

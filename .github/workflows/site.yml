@@ -1,0 +1,63 @@
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Fetch and verify the Entaxis runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v0.7.0+zigcore.0b0651e7.zigrealize.afc57a4c.systems.06aeef67
+          SHA256: f8ad51ea0e0a17a8782551acf7767d1b8146ee35aa485eb7ce8b1d88a649f31d
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          runtime=entaxis-0.7.0-x86_64-unknown-linux-gnu
+          gh release download "$TAG" --repo entaxis/entaxis --pattern "$runtime.tar.gz"
+          echo "$SHA256  $runtime.tar.gz" | sha256sum -c -
+          tar -xzf "$runtime.tar.gz"
+          echo "ENTAXIS_HOME=$RUNNER_TEMP/$runtime" >> "$GITHUB_ENV"
+      - name: Test the publication and compile the documentation
+        run: |
+          set -euo pipefail
+          go build -trimpath -o build/entaxis-ui .
+          build/entaxis-ui test website
+          build/entaxis-ui build website
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy
