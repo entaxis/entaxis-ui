@@ -20,13 +20,28 @@ The [migration plan](roadmap.spec) tracks the remaining Go host and [platform ad
 
 ## Build a page
 
-From the Entaxis UI bundle, run `bin/entaxis-ui` directly or add the bundle's `bin` to PATH.
+Download the Linux x86-64 archive and `SHA256SUMS` from the
+[private v0.1.0 release](https://github.com/entaxis/entaxis-ui/releases/tag/v0.1.0).
+It includes Entaxis 0.7.0, the UI command and Studio.
+
+```sh
+sha256sum --check SHA256SUMS
+tar -xzf entaxis-ui-v0.1.0-linux-x86_64.tar.gz
+cd entaxis-ui-v0.1.0-linux-x86_64
+export PATH="$PWD/bin:$PATH"
+```
+
+From the Entaxis UI bundle, run `bin/entaxis-ui` directly or use the command on PATH.
 The [native Linux build](DEVELOPMENT.md#build-the-native-linux-command) keeps the compiled
 `entaxis-ui-host` beside the launcher. Install the entire bundle together.
 The CLI uses the same three catalog packages for builds, tests and Studio.
 These are `html`, `information` and `logic`. It loads them from the selected release.
 Use `entaxis-ui info` to see which packages your project uses.
 The CLI disables automatic imports from the rest of the system catalog.
+
+The [optional HTTP writer](records/review.md#direct-browser-http) uses `browser-app`
+from the full Entaxis 0.7.0 catalog. The [browser checks](records/interactions.md)
+run from source with the development tools listed in [Development](DEVELOPMENT.md).
 
 ```sh
 entaxis-ui init hello
