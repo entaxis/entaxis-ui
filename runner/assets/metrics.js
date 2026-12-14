@@ -55,6 +55,7 @@
   const phone=[[360,800],[768,1024],[1440,900]];
   const sum=(rows,f)=>rows.reduce((n,r)=>n+f(r),0);
   const number=n=>n.toLocaleString("en-US");
+  const counted=(n,noun)=>number(n)+" "+noun+(n===1?"":"s");
   const button=(name,action)=>{
     const b=el("button",name);b.type="button";b.onclick=action;return b;
   };
@@ -152,7 +153,7 @@
       status.textContent=(fresh?"":"Source changed · Previous samples excluded · ")+source;
       const sizes=Array.from(new Set(rows.map(label))).sort((a,b)=>parseInt(a)-parseInt(b));
       viewport.replaceChildren(new Option("All viewports",""),...sizes.map(s=>new Option(s,s)));
-      get("open-metrics").textContent="Measurements"+(rows.length?" · "+new Set(rows.map(r=>r.name)).size+" pages":"");
+      get("open-metrics").textContent="Measurements"+(rows.length?" · "+counted(new Set(rows.map(r=>r.name)).size,"page"):"");
       buttons(false);
       home();
       if(!get("app-metrics").hidden)open();
@@ -211,7 +212,7 @@
         if(bad)b.dataset.bad="true";
         items.push(b);
       };
-      entry("Site",pageCount+" pages",0,!active,home);
+      entry("Site",counted(pageCount,"page"),0,!active,home);
       const pages=new Map();
       for(const row of rows.filter(relevant)) {
         const broken=row.check?.measures.failures;
@@ -331,7 +332,7 @@
         return [Object.hasOwn(title,name)?title[name]:name,value+unit(rule?.measure||name),description,result.violations.includes(name)];
       });
       detail.replaceChildren(el("small",row.name+" · "+label(row)),el("h2",n.key==="$"?"Page":n.key),
-        el("p",result.passed+" / "+result.tested+" checks passed · "+result.descendants+" violations below"));
+        el("p",result.passed+" / "+result.tested+" checks passed · "+counted(result.descendants,"violation")+" below"));
       if(!Object.hasOwn(m,"object_text")) detail.append(el("p","Text check unavailable. Recapture this page."));
       if(row.sample.opened?.includes(n.key)) detail.append(el("p","Measured with the disclosure open."));
       if(row.sample.keyboard?.focusReturned && (n.key==="$" || row.sample.opened?.includes(n.key)))

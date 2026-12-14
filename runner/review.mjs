@@ -326,12 +326,13 @@ async function reviewReload(page, cwd) {
   await heading.filter({hasText:"Hello, world."}).waitFor();
   assert.equal(await page.locator("#build-error").isVisible(),false);
   assert.equal(await page.locator("#steps button").count(),0);
-  // Introduce a faulty display string in the disposable publisher. The same
-  // component should fail in every sample, walk visit and lower-directed trend.
+  // The publisher reuses a single greeting as both the document title and
+  // the heading. Each of the three viewports must independently report both.
   await writeFile(file, source.replace("world","[object Object]"));
   await heading.filter({hasText:"Hello, [object Object]."}).waitFor();
   await page.click("#open-metrics");
-  await page.locator("#tree-progress").filter({hasText:"3 violations"}).waitFor();
+  await page.locator("#tree-progress").filter({hasText:/distinct samples|Incomplete/}).waitFor();
+  assert.match(await page.locator("#tree-progress").innerText(),/3 distinct samples .* 6 violations$/);
   await page.locator("#stop-tree").waitFor({state:"hidden"});
   await page.selectOption("#history-metric","Unprojected object text");
   await page.locator("#history-plot strong[data-change=regressed]").waitFor();
@@ -340,12 +341,25 @@ async function reviewReload(page, cwd) {
   const bad=page.locator("#tree-trace button").filter({hasText:"object_text"});
   assert.equal(await bad.count(),24);
   await bad.first().click();
+  await page.locator("#metric-detail p").filter({hasText:"1 violation below"}).waitFor();
+  await page.locator("#page-tree button").filter({hasText:"#title"}).first().click();
   await page.locator("#metric-detail [data-bad=true]").filter({hasText:"Unprojected object text"}).waitFor();
   assert.doesNotMatch(await page.locator("#metric-detail").innerText(),/\[object Object\]/);
   await page.click("#back-metrics");
+  await writeFile(file, source.replace("world","reader"));
+  await heading.filter({hasText:"Hello, reader."}).waitFor();
+  await page.click("#open-metrics");
+  await page.locator("#tree-progress").filter({hasText:/distinct samples|Incomplete/}).waitFor();
+  assert.match(await page.locator("#tree-progress").innerText(),/3 distinct samples .* 0 violations$/);
+  await page.locator("#stop-tree").waitFor({state:"hidden"});
+  await page.selectOption("#history-metric","Unprojected object text");
+  const points=await page.locator("#history-base option").count();
+  await page.locator("#history-base").selectOption({index:points-2});
+  await page.locator("#history-plot strong[data-change=improved]").waitFor();
+  await page.click("#back-metrics");
   await writeFile(file, source);
   await heading.filter({hasText:"Hello, world."}).waitFor();
-  checks.objectText={samples:3,walk:24,trend:"regressed"};
+  checks.objectText={samples:3,walk:24,counts:[0,6,0],trend:"improved"};
   checks.hotReload = true;
   console.log("Live edit, refreshed scenario, diagnostic, last working page and recovery passed");
 }
