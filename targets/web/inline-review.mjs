@@ -20,6 +20,7 @@ function anonymous(observation,keys) {
 }
 
 const [file,url,output] = process.argv.slice(2)
+const digests=process.env.ENTAXIS_INLINE_DIGESTS==="1"
 const arrivals=[], journeys=[]
 const viewports=[{width:390,height:844},{width:768,height:1024},{width:1280,height:720}]
 const {origin,hostname,protocol,username,password} = new URL(url)
@@ -41,27 +42,32 @@ if (output) {
 const {chromium} = createRequire(import.meta.url)("playwright")
 const browser = await chromium.launch()
 try {
-  const page = await browser.newPage({serviceWorkers:"block",viewport:viewports.at(-1)})
-  page.setDefaultTimeout(7500)
-  let observing=false, blocked=false
-  await page.route("**/*",route=>{
-    const request = route.request()
-    if (observing && !["GET","HEAD","OPTIONS"].includes(request.method())) {
-      blocked=true
-      return route.abort()
-    }
-    return [origin,api].includes(new URL(request.url()).origin) ? route.continue() : route.abort()
-  })
+  const context = await browser.newContext({serviceWorkers:"block",viewport:viewports.at(-1)})
+  context.setDefaultTimeout(7500)
   for (const {site,readback} of checks) {
+    // Keep cookies and owner state. An observed document stays read-only until it closes.
+    // The following document can then run its own session opener.
+    const page = await context.newPage()
+    let observing=false, blocked=false
+    await page.route("**/*",route=>{
+      const request = route.request()
+      if (observing && !["GET","HEAD","OPTIONS"].includes(request.method())) {
+        blocked=true
+        return route.abort()
+      }
+      return [origin,api].includes(new URL(request.url()).origin) ? route.continue() : route.abort()
+    })
     await page.goto(url)
     await page.locator('body[data-done="ok"]').waitFor()
-    observing=false
     const open = screen=>page.evaluate(id=>{
       if (document.body.dataset.screen!==id) location.hash=encodeURIComponent(id)
     },screen)
-    const result = await runInline({page,origin,sites,site,bindings,readback,open,session,base})
+    const result = await runInline({page,origin,sites,site,bindings,readback,open,session,base,digests})
     process.stdout.write(JSON.stringify({screen:site.screen,element:site.element,...result})+"\n")
-    if (!output) continue
+    if (!output) {
+      await page.close()
+      continue
+    }
     // Sample the verified result in place. Resizing must never submit the form a second time.
     observing=true
     const {screen,element,steps} = site
@@ -77,6 +83,8 @@ try {
         throw new Error("Unexpected write or screen change during observation")
       arrivals.push({name,page:screen,expected:screen,path:name,width:viewport.width,observation})
     }
+    await page.close()
+    if (blocked) throw new Error("Unexpected write during observation")
   }
   if (output) {
     const model = "entaxis-ui-inline.spec"

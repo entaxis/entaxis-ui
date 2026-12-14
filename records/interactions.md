@@ -157,11 +157,16 @@ the table query element `count`.
 ```
 
 `input_policies()` is a map keyed by operation. For a complete inline
-submission use `partial: false` and one field per entry. A field supplies
+submission use `partial: false` and one field per entry or choice. A field supplies
 `max`, `message` and `samples` with `initial`, `change`, `canonical` and optional
 `invalid` and `conflict`. Keep the expected stored value independent from
 the normalizer. Only `change` and `canonical` participate in this inline check.
 Use `public_inputs` to omit the test samples from any browser payload.
+
+Optional text entries take explicit string samples. A choice uses a distinct
+list of string options. Its `change` and `canonical` must name the same option.
+Select an operation without editable controls with `{partial:false,fields:{}}`
+and an explicit result assertion. The absence of a policy leaves it pending.
 
 Use Node with Playwright and its Chromium installation for this development
 check. Set `ENTAXIS_HOME` to the unpacked release and make Playwright available
@@ -178,14 +183,58 @@ distinct new row, one expected POST, the displayed result, a fresh browser
 GET and an independent GET. It checks declared session preconditions and
 session fields on the returned records when configured.
 
+Set `ENTAXIS_INLINE_DIGESTS=1` to bind each private stdout receipt to the
+complete JSON answers used by that submission. Its `proof` has four digests.
+`viewer` uses the browser's checked session response immediately before
+submission, or JSON `null` without a session check. `before` and `fresh` use
+the independent query before and after the write. `browser` uses the
+post-write query in the browser. The option makes no additional requests.
+
+Each digest is lowercase SHA-256 of compact UTF-8 JSON with no final newline.
+Sort object keys recursively in JavaScript string order, including numeric
+keys, and retain array order. Encode keys and scalar values with
+`JSON.stringify`. Numbers must be finite and integer values must be safe
+JavaScript integers. Keep stdout private. The review and component trees
+omit these digests. The caller must compare them with independent evidence
+for this run. Equal content alone cannot distinguish repeated runs.
+
 - Omit `rows` for a bare list or map. Use `rows` for a named collection.
 - For a map, `key` names the form field represented by the map key.
   `fields` maps remaining form field names to row properties.
-- The inline adapter currently handles sampled string entries and literal
-  route arguments. Unselected operations stay pending. Set
+- For a projected result use `expect.fields` instead of input mappings.
+  Supply a nonempty object of literal field values, including any expected
+  state or counts. With `expect.key`, the checker selects that exact key in
+  the named collection. Without it, fields belong to the response itself
+  or its member named by `rows`. The initial independent read must differ.
+  The panel must display the new key or a changed scalar value. The browser
+  read after the successful POST and an independent fresh read must each
+  match every declared field. The POST still includes all bound inputs and
+  the configured identity assertion.
+- Use a top-level `order` for operations that depend on each other. Include
+  each readback ID exactly once. Otherwise the checker sorts IDs. Each
+  operation opens a fresh page in the same disposable browser context.
+  The previous page stays read-only throughout its inspection until close.
+- Row and context arguments still require a bound fixture. Unselected
+  operations stay pending. Set
   `ENTAXIS_REQUIRE_COMPLETE=1` to fail on pending operations.
 - The driver never visits external links automatically. A visible control
   alone does not establish an expected business result.
+
+For example, a form creates a named entry and a second button confirms it.
+Both queries belong to the same screen as their respective controls.
+
+```spec
+{
+    order: ["shelf/create", "shelf/confirm"],
+    readback: {
+        "shelf/create": {
+            element: "books", rows: "items",
+            expect: {key: "book-1", fields: {title: "Ink", edition: 1}},
+        },
+        "shelf/confirm": {element: "result", expect: {fields: {state: "confirmed"}}},
+    },
+}
+```
 
 ## JSX form components
 

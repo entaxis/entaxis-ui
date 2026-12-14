@@ -30,12 +30,14 @@ session:{read:"viewer",input:{},identity:["member"],precondition:"expected",read
 readback:{"list/add":{element:"rows",rows:"items"}}}))
 
 let rows=[],posts=0,reads=0,attempt=false
+let scenario
 const app=createServer(async(req,res)=>{
   const json=value=>{
     res.setHeader("Content-Type","application/json")
     res.end(JSON.stringify(value))
   }
-  if(req.url==="/private-viewer")return json(identity)
+  if(req.url==="/private-viewer")return json(scenario ? {...identity,read:++scenario.viewers} : identity)
+  if(scenario)return serveChain(req,res,json)
   if(req.method==="POST"){
     posts++
     let data=""
@@ -76,7 +78,8 @@ await once(app,"listening")
 try {
   const url="http://127.0.0.1:"+app.address().port+"/private-app"
   const driver=fileURLToPath(new URL("../targets/web/inline-review.mjs",import.meta.url))
-  const review=(...args)=>execute(process.execPath,[driver,file,url,...args],{env:{...process.env,ENTAXIS_HOME:home}})
+  const review=(...args)=>execute(process.execPath,[driver,file,url,...args],
+    {env:{...process.env,ENTAXIS_HOME:home,ENTAXIS_INLINE_DIGESTS:scenario?.digests?"1":""}})
   const strict=join(work,"strict"),complete=readFileSync(file,"utf8")
   const partial=JSON.parse(complete)
   partial.model.screens[0].elements.push({id:"next",kind:"operation",name:"create",input:{title:{from:"entry",type:"string"}}})
@@ -141,9 +144,154 @@ try {
   rows=[]
   assert.equal((await review()).stdout,stdout)
   assert.equal(posts,3)
+  await checkChain(review)
   console.log(process.argv[3] ? output : "Standalone inline review passed")
 } finally {
   app.close()
   rmSync(file)
   if(!process.argv[3])rmSync(work,{recursive:true})
+}
+
+// Each document opens a session. The two forms share a record and use distinct oracles.
+async function serveChain(req,res,json) {
+  const {fault,items,log}=scenario
+  if(req.method==="POST") {
+    log.push(req.url)
+    if(req.url==="/open")return json({})
+    if(req.url==="/submit") {
+      let raw=""
+      for await(const part of req)raw+=part
+      const {mode,note}=JSON.parse(raw)
+      items.PrivateKey={mode,note,count:1}
+    } else if(req.url==="/accept" && items.PrivateKey)scenario.state="PrivateReady"
+    return json({})
+  }
+  if(req.url==="/summary") {
+    scenario.reads++
+    const snapshot={items,state:scenario.state,expected:identity}
+    if(fault==="unsafe")snapshot.number=Number.MAX_SAFE_INTEGER+1
+    if(scenario.digests)snapshot.detail={"2":scenario.reads,"10":[1.125,null,"Private\nÅ",false]}
+    if(scenario.reads===3 && fault==="changed")return json({...snapshot,expected:{member:"other"}})
+    if(scenario.reads===3 && fault==="missing")return json({...snapshot,items:{PrivateKey:{mode:"PrivateMode"}}})
+    return json(snapshot)
+  }
+  res.setHeader("Content-Type","text/html")
+  res.end(`<!doctype html><body data-screen="panel">
+    <main data-screen="panel">
+      <span class="bapp-op">
+        <input name="note">
+        <select name="mode"><option>Other</option><option>PrivateMode</option></select>
+        <button data-element="submit" onclick="save(true)">Submit</button>
+      </span>
+      <button data-element="accept" onclick="save(false)">Accept</button>
+      <div id="result" data-element="result">Empty</div>
+    </main>
+    <script>
+      fetch("/open",{method:"POST"}).then(r=>{if(r.ok)document.body.dataset.done="ok"})
+      async function save(create) {
+        const {member}=await(await fetch("/private-viewer")).json()
+        const expected={member}
+        const data=create?{mode:document.querySelector("select").value,note:document.querySelector("input").value,
+          flag:${fault==="body"},expected}:{expected}
+        const read=()=>fetch("/summary").then(r=>r.json())
+        if(${fault==="early"})await read()
+        const sent=await fetch(create?"/submit":"/accept",{method:"POST",body:JSON.stringify(data)})
+        if(!sent.ok)return
+        if(!${fault==="early"})await read()
+        document.querySelector("#result").textContent=create?"PrivateKey":"PrivateReady"
+      }
+    </script>`)
+}
+
+async function checkChain(review) {
+  const sample=change=>({samples:{change,canonical:change}})
+  const call=(name,input)=>({name,id:name,kind:"operation",input})
+  const binding=(name,body)=>({route:{name,path:"/"+name,method:body?"POST":"GET",body:body??[]}})
+  const plan={
+    model:{format:"entaxis:systems-browser-app/1",screens:[{id:"panel",elements:[
+      {id:"result",name:"summary",kind:"query",input:{}},call("accept",{}),
+      call("submit",{mode:{from:"choice",values:["Other","PrivateMode"]},
+        flag:{from:"literal",value:false},note:{from:"entry",type:"string?"}})
+    ]}]},
+    bindings:[binding("submit",["note","flag","mode","expected"]),binding("accept",["expected"]),
+      binding("summary"),binding("private-viewer"),binding("open",[])],
+    policies:{submit:{fields:{note:sample("PrivateNote"),mode:sample("PrivateMode")}},
+      accept:{fields:{},partial:false}},
+    session:{read:"private-viewer",input:{},identity:["member"],precondition:"expected",readback:"expected"},
+    order:["panel/submit","panel/accept"],
+    readback:{
+      "panel/accept":{element:"result",expect:{fields:{state:"PrivateReady"}}},
+      "panel/submit":{element:"result",rows:"items",expect:{key:"PrivateKey",fields:{mode:"PrivateMode",note:"PrivateNote",count:1}}}
+    }
+  }
+  const setup=(fault="",input=plan)=>{
+    scenario={items:{},state:"idle",log:[],reads:0,viewers:0,fault}
+    writeFileSync(file,JSON.stringify(input))
+  }
+  for(const order of [[],["panel/submit","panel/submit"],["panel/submit","panel/unknown"]]){
+    setup("",{...plan,order})
+    await assert.rejects(review(),/Invalid inline submission order/)
+    assert.deepEqual(scenario.log,[])
+  }
+  const malformed=structuredClone(plan)
+  malformed.readback["panel/accept"].expect.fields={}
+  setup("",malformed)
+  await assert.rejects(review(),/Invalid inline expectation/)
+  assert.deepEqual(scenario.log,[])
+  for(const fault of ["body","early","changed","missing","stale"]){
+    setup(fault)
+    if(fault==="stale")scenario.items.PrivateKey={mode:"PrivateMode",note:"PrivateNote",count:1}
+    await assert.rejects(review(),e=>/step 5 failed|distinct fixture/.test(e.message) &&
+      !/PrivateNote|PrivateMode|PrivateMember/.test(e.message))
+    assert.deepEqual(scenario.log,fault==="stale"?["/open"]:["/open","/submit"])
+  }
+  setup()
+  const out=join(work,"ordered")
+  const {stdout}=await review(out)
+  assert.deepEqual(stdout.trim().split("\n").map(line=>JSON.parse(line)),[
+    {screen:"panel",element:"submit",passed:true,steps:6},
+    {screen:"panel",element:"accept",passed:true,steps:4},{submissions:2,pending:0}
+  ])
+  assert.deepEqual(scenario.log,["/open","/submit","/open","/accept"])
+  assert.equal(scenario.reads,6)
+  const report=JSON.parse(readFileSync(join(out,"build/ui-review.json")))
+  assert.deepEqual(report.journeys.map(j=>j.name),plan.order)
+  assert.equal(report.journeys[0].steps.filter(s=>s.how==="choose").length,1)
+  assert.equal(report.routes.length,6)
+  for(const path of readdirSync(out,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()))
+    assert.doesNotMatch(readFileSync(join(path.parentPath,path.name),"utf8"),/PrivateKey|PrivateNote|PrivateMode|PrivateReady|PrivateMember/)
+
+  // Distinct counters ensure the receipt uses the browser viewer and the right three query answers.
+  setup()
+  scenario.digests=true
+  const local=join(work,"proof")
+  const result=await review(local)
+  assert.equal(scenario.viewers,4)
+  assert.equal(scenario.reads,6)
+  assert.doesNotMatch(result.stdout+result.stderr,/Private|member|detail/i)
+  const hash=s=>createHash("sha256").update(s).digest("hex")
+  const viewer=n=>hash('{"member":"PrivateMember","read":'+n+'}')
+  const answer=n=>hash('{"detail":{"10":[1.125,null,"Private\\nÅ",false],"2":'+n+'},'+
+    '"expected":{"member":"PrivateMember"},"items":'+(n===1?'{}':
+      '{"PrivateKey":{"count":1,"mode":"PrivateMode","note":"PrivateNote"}}')+
+    ',"state":"'+(n>4?"PrivateReady":"idle")+'"}')
+  const receipts=result.stdout.trim().split("\n").map(line=>JSON.parse(line))
+  assert.deepEqual(receipts,[
+    {screen:"panel",element:"submit",passed:true,steps:6,
+      proof:{viewer:viewer(2),before:answer(1),browser:answer(2),fresh:answer(3)}},
+    {screen:"panel",element:"accept",passed:true,steps:4,
+      proof:{viewer:viewer(4),before:answer(4),browser:answer(5),fresh:answer(6)}},
+    {submissions:2,pending:0}
+  ])
+  for(const path of readdirSync(local,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())){
+    const text=readFileSync(join(path.parentPath,path.name),"utf8")
+    assert.doesNotMatch(text,/Private|member|detail|"proof"/i)
+    for(const row of receipts.slice(0,2))for(const digest of Object.values(row.proof))
+      assert(!text.includes(digest))
+  }
+  setup("unsafe")
+  scenario.digests=true
+  await assert.rejects(review(),e=>e.stdout==="" && /Unsupported inline answer value/.test(e.stderr)
+    && !/PrivateMember|PrivateNote|9007199254740992/.test(e.stderr))
+  assert.deepEqual(scenario.log,["/open"])
 }
