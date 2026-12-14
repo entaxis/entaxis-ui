@@ -14,7 +14,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     search.disabled=["searching","saving","loading"].includes(state);
     get("evolve").disabled=search.disabled || panel.hidden;
     get("objective").disabled=search.disabled;
-    accept.hidden=toggle.hidden=state!=="proposed";
+    accept.hidden=toggle.hidden=get("discard").hidden=state!=="proposed";
     undo.hidden=!restore || search.disabled || state==="proposed";
   }
 
@@ -86,6 +86,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
   // on every page containing it. An unmatched rule must never silently pass.
   async function approved(job,original,candidate,css="",values=source.values) {
     if (worker!==job) return false;
+    const readings=[];
     const rules=source.rules ?? [], unmatched=new Set(rules.map(rule=>rule.key));
     const before=original.read("",readObservation), after=candidate.read(css,readObservation);
     if (!before.length || before.length!==after.length) throw Error("Page coverage changed.");
@@ -96,27 +97,52 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       const keys=new Set(["*",...baseline.map(n=>n.key),...nodes.map(n=>n.key)]);
       const selected=rules.filter(rule=>keys.has(rule.key));
       for (const rule of selected) unmatched.delete(rule.key);
-      const {regressions}=await inspectUI({nodes,baseline,rules:selected});
+      const {regressions,comparisons}=await inspectUI({nodes,baseline,rules:selected,compare:true});
       if (worker!==job) return false;
       if (regressions.length) {
         status("unchanged","Inspector rejected "+name+" at "+w+" × "+h+" · "+
           "Regression on "+regressions[0]+". Nothing saved.");
         return false;
       }
+      const pairs=new Map();
+      for (const [id,key] of base.sites) {
+        if (after[i].sites.get(id)===key && Object.hasOwn(comparisons,key))
+          pairs.set(id,comparisons[key]);
+      }
+      if (!pairs.has("")) throw Error("Missing page comparison.");
+      readings.push({name,w,h,pairs});
     }
     if (unmatched.size) throw Error("No matching component for a UI rule.");
-    return true;
+    return readings;
   }
   let capture;
   async function pictures(change,target=source.target,width) {
     const name=route(), id=capture={};
-    const [before,after]=await Promise.all([captureProjection(source.pages,name),captureProjection(change.pages,name)]);
+    const [before,after]=await Promise.all([source.pages,change.pages].map(p=>captureProjection(p,name,source.sizes)));
     if (name!==route() || review!==change || id!==capture) return;
-    compareShots(before,after,target,width);
+    const selector=get("route"), live=document.getElementById("live-page");
+    selector.replaceChildren(...Array.from(live.options,o=>new Option(o.text,o.value)));
+    selector.value=name;
+    selector.onchange=()=>{
+      live.value=selector.value;
+      live.dispatchEvent(new Event("change"));
+    };
+    get("scope").textContent=source.staticReview ?
+      "Static preview · Accept saves "+change.file+" in this review only. Replay the browser checks before publishing." :
+      "Accept writes "+change.file+" to this project. Undo restores the previous version.";
+    if (source.staticReview) {
+      const {actionable,exploration}=source.staticReview;
+      const evidence=document.createElement("strong");
+      evidence.textContent="Original browser run · "+actionable+" actionable"+
+        (exploration?" · "+exploration.checked+" / "+exploration.planned+" steps · "+
+          exploration.failed+" failed · "+exploration.unsupported+" unsupported":"");
+      get("scope").append(evidence);
+    }
+    compareShots(before,after,target,width,change.readings.filter(r=>r.name===name),source.rules??[]);
     if (width) get("shots").scrollIntoView({block:"start"});
   }
   function inspect(name,id,w) {
-    if (!review?.css || panel.dataset.state!=="proposed") return;
+    if (!review || panel.dataset.state!=="proposed") return;
     const select=document.getElementById("live-page");
     select.value=name;
     select.onchange();
@@ -187,9 +213,10 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       const {passed}=await simulate({params:{pages,improved}});
       if(worker!==job) return;
       if (!passed) return status("unchanged","Combined changes rejected · "+regressions(combined.page)+" regressions. Nothing saved.");
-      if (!await approved(job,a,a,rules)) return;
+      const readings=await approved(job,a,a,rules);
+      if (!readings || worker!==job) return;
       const css=(source.css||"")+"\n/* Entaxis UI · measured spacing */\n"+rules+"\n";
-      const change=review={file:"entaxis.ui.css",text:css,original:source.css,css:true,pages:withStyles(source.pages,css)};
+      const change=review={file:"entaxis.ui.css",text:css,original:source.css,css:true,readings,pages:withStyles(source.pages,css)};
       get("result").textContent=improved+" smaller components · "+selected.size+" adjusted directly\n"+
         "Total page height  "+pages[0].height+" → "+pages[1].height+" px · "+Math.round(performance.now()-start)+" ms search\n"+
         "Scroll  "+pages[0].scroll+" → "+pages[1].scroll+" px · Offscreen controls  "+pages[0].offscreen+" → "+pages[1].offscreen+"\n"+
@@ -201,7 +228,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       if(worker!==job) return;
       componentReport(a,combined,selected,inspect);
       get("ranked").open=false;
-      status("proposed",choices.length+" passes · "+combined.page.observations+" views each · Combined checks passed.");
+      status("proposed",choices.length+" passes · "+combined.page.observations+" views each · No new layout violations in the preview.");
     } catch (e) {
       if(worker===job) status("failed",e.message);
     } finally {
@@ -213,7 +240,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     scanError=null;
     get("summary").textContent="Measuring published pages…";
     audit?.then(previous=>previous?.close());
-    const now=auditApp(data.pages).then(a=>{
+    const now=auditApp(data.pages,data.sizes).then(a=>{
       if (audit!==now) {a.close();return null;}
       a.display();
       componentReport(a);
@@ -259,27 +286,25 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       }));
       get("ranked").hidden=!r.ranking.length;
       if (!change) return status("unchanged",stats+" · No eligible improvement.");
-      const name=document.getElementById("live-page").value;
-      status("searching",stats+" · Checking all pages at three widths…");
+      status("searching",stats+" · Checking all pages and viewports…");
       try {
         change.pages=withStyles(change.pages,source.css);
-        const baseline=await audit, proposed=await auditApp(change.pages);
+        const baseline=await audit, proposed=await auditApp(change.pages,source.sizes);
         try {
           if (!baseline || proposed.original.length!==baseline.original.length ||
               failures(baseline.assess(proposed.original).page)) throw Error("A page regressed at a tested width.");
           if(change.rules && JSON.stringify(change.rules)!==JSON.stringify(source.rules??[]))
             throw Error("The proposal changes the rules used to evaluate it.");
-          if (!await approved(job,baseline,proposed,"",change.values??{})) return;
+          change.readings=await approved(job,baseline,proposed,"",change.values??{});
+          if (!change.readings || worker!==job) return;
         } finally { proposed.close(); }
-        const [before,after]=await Promise.all([captureProjection(source.pages,name),captureProjection(change.pages,name)]);
+        review={...change,original:entaxisProject.files[change.file]};
+        await pictures(review);
         if (worker!==job) return;
-        compareShots(before,after,source.target);
         const diff=Object.entries(r.best.params).filter(([k,v])=>source.params[k]!==v)
           .map(([k,v])=>k+"  "+source.params[k]+" → "+v).join("   ·   ");
-        const readings=[390,768,1280].map((w,i)=>w+" wide   "+before[i].height+" → "+after[i].height).join("   ·   ");
         get("result").textContent=label(change.metric)+"   "+change.from+" → "+r.best.value+unit(change.metric)+
-          "\n"+change.file+"   "+diff+"\n"+name+" height in px   ·   "+readings;
-        review={...change,original:entaxisProject.files[change.file]};
+          "\n"+change.file+"   "+diff;
         status("proposed",stats+" · Scenarios passed. Review before saving.");
       } catch (error) { fail(error.message); }
     };
@@ -332,7 +357,9 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         get("result").textContent="";
         get("shots").hidden=get("ranked").hidden=true;
         scan(source);
-        status(reverse?"ready":"accepted",reverse?"Original layout restored.":"Accepted · entaxis.ui.css applied across the app.");
+        status(reverse?"ready":"accepted",reverse?"Original layout restored.":source.staticReview?
+          "Saved entaxis.ui.css in this review only. Replay it against the original publication.":
+          "Accepted · entaxis.ui.css applied across the app.");
         return;
       }
       setTimeout(async()=>{
@@ -348,9 +375,20 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
   }
   accept.onclick=()=>save(false);
   undo.onclick=()=>save(true);
+  get("discard").onclick=async()=>{
+    if (!review || panel.dataset.state!=="proposed") return;
+    clearPreview();
+    capture=review=null;
+    get("result").replaceChildren();
+    get("shots").hidden=get("ranked").hidden=true;
+    status("ready","Proposal discarded. No files changed.");
+    search.focus();
+    const current=audit, baseline=await current;
+    if (current===audit && baseline && panel.dataset.state==="ready") componentReport(baseline);
+  };
 
   document.getElementById("live-page").addEventListener("change",()=>{
-    if (review?.css && panel.dataset.state==="proposed") {
+    if (review && panel.dataset.state==="proposed") {
       get("shots").hidden=true;
       pictures(review).catch(error=>status("failed",error.message));
       return;
@@ -365,6 +403,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     status("ready","Page changed. Search again to check this page.");
   });
   window.addEventListener("model-changing",()=>{
+    capture=null;
     worker?.terminate();
     worker=null;
     clearTimeout(deadline);

@@ -8,7 +8,7 @@ use entaxis-ui-appearance, entaxis-ui-command, entaxis-ui-compose, entaxis-ui-st
     entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model,
     entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing,
     entaxis-ui-offline, ui-markup-checks, ui-action-checks, entaxis-ui-surface, entaxis-ui-http-web,
-    entaxis-ui-static, ui-book-checks;
+    entaxis-ui-static, entaxis-ui-graph, ui-book-checks;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
@@ -19,7 +19,8 @@ layering {
     application [browser-app] uses markup;
     /// Values and behavior at 0-spec.
     portable [entaxis-ui-compose, entaxis-ui, entaxis-ui-engine, entaxis-ui-jsx, entaxis-ui-author,
-        entaxis-ui-fitting, entaxis-ui-surface, entaxis-ui-layout, entaxis-ui-placement] uses [];
+        entaxis-ui-fitting, entaxis-ui-graph, entaxis-ui-surface, entaxis-ui-layout,
+        entaxis-ui-placement] uses [];
     /// Reusable controls at 1-kit.
     kit [entaxis-ui-kit, entaxis-ui-forms, entaxis-ui-appearance] uses portable;
     /// Each placement is independent of every other placement.

@@ -1,7 +1,7 @@
 // Disposable browser inputs. Nothing comes from an application or generated golden file.
 import {strict as assert} from "node:assert"
 import {join} from "node:path"
-import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
+import {mkdirSync,readFileSync,symlinkSync,writeFileSync} from "node:fs"
 import {review} from "../targets/web/static-review.mjs"
 
 const root=process.argv[2],site=join(root,"site")
@@ -40,6 +40,7 @@ for(const route of published.routes) {
 }
 await assert.rejects(run("first"),/exist/)
 await assert.rejects(run("invalid",{...plan,pages:[]}),/Empty review/)
+await assert.rejects(run("invalid-derive",{...plan,derive:"yes"}),/Invalid derivation mode/)
 await assert.rejects(run("external",{...plan,pages:[{...page,path:"https://example.invalid/"}]}),/Invalid page/)
 await assert.rejects(run("except",{...plan,pages:[{...page,ignore:["hidden"]}]}),/Unknown review/)
 await assert.rejects(run("bad-tab",{...plan,pages:[{...page,tabs:".missing"}]}),/Invalid tab/)
@@ -82,7 +83,66 @@ put(fixture,html.replace("</article>",
   '<button style="display:none">Lost</button></article>'))
 assert(!(await run("missing")).passed)
 put(fixture,html)
-const local=await run("local",{...plan,preview:true})
+const local=await run("local",{...plan,preview:true,derive:true})
 assert(local.passed)
+assert.equal(local.totals.exploration.checked,6)
 assert(JSON.parse(readFileSync(join(root,"local/build/ui-review.json"))).staticReview.projection.some(p=>p.key==="layout.css"))
+
+// No control selectors or route list. The only reachable targets are on this
+// page. A form, a download and an external tab must never receive Enter.
+const derived='<!doctype html><style>#extra,.tip{display:none}#extra:target,button:focus+.tip{display:block}'+
+  'button{width:128px;height:50px}</style><main><a href="#intro">Intro</a><h1 id="intro">Heading</h1>'+
+  '<a role="tab" href="#extra" aria-controls="extra">Tab</a>'+
+  '<div id="extra"><button>Action</button></div>'+
+  '<details><summary>Books</summary><button id="sensitive-id">Private content</button>'+
+  '<div id="rail" tabindex="0" aria-label="Shelf" style="overflow:auto;width:125px">'+
+  '<div style="width:250px;height:40px">Books</div></div></details>'+
+  '<button aria-describedby="hint">Hint</button><span class="tip" id="hint" role="tooltip">Help</span>'+
+  '<button aria-controls="panel" aria-expanded="false" type="button" '+
+  'onclick="panel.hidden=!panel.hidden;this.ariaExpanded=String(!panel.hidden)">More</button>'+
+  '<section id="panel" hidden>Panel</section>'+
+  '<form method="post"><button role="tab" aria-controls="extra">Submit</button></form>'+
+  '<a href="#extra" download>Download</a><a href="https://example.invalid/" role="tab">External</a></main>'
+put(fixture,derived)
+symlinkSync(fixture,join(site,"skipped.html"))
+const all=await review("auto",site,join(root,"derived"))
+assert(all.passed)
+assert.equal(all.totals.pages,1)
+assert.equal(all.totals.samples,4)
+assert.equal(all.totals.scroll,4)
+const report=readFileSync(join(root,"derived/build/ui-review.json"),"utf8")
+assert(!/sensitive-id|Private content|example.invalid/.test(report))
+const {exploration}=JSON.parse(report).staticReview
+assert.equal(JSON.parse(report).staticReview.passed,true)
+assert.deepEqual(exploration.rows,all.samples.map(r=>r.exploration))
+assert.equal(exploration.planned,20)
+assert.equal(exploration.checked,20)
+assert.equal(exploration.unsupported,12)
+assert.equal(exploration.failed,0)
+for(const row of exploration.rows)assert.deepEqual(row.steps.map(s=>s.kind),
+  ["fragment","tab","disclosure","focus","disclosure"])
+const auto={derive:true,pages:[{name:"guide",path}],viewports:["390x844"]}
+const compact=await run("smaller",auto,put(candidate,"details[open] button{height:20px}"))
+assert(!compact.passed && compact.totals.actionable===0 && compact.totals.regressions>0)
+const vanished=await run("removed",auto,put(candidate,"details{display:none}"))
+assert(!vanished.passed && vanished.samples[0].candidate.exploration.checked===4 && vanished.totals.regressions>0)
+put(fixture,derived.replace(">Action<",">Action [object Object]<"))
+const exposed=await run("after-open",auto)
+assert(!exposed.passed && exposed.samples[0].findings.some(f=>f.source==="activation" && f.measure==="object_text"))
+assert.equal(exposed.totals.exploration.failed,1)
+// An attribute alone does not close a panel. No driver refocus can hide a
+// lost trigger, and labels first exposed on closure still count.
+for(const [id,body] of [
+  ["stuck","panel.hidden=false"],
+  ["lost","panel.hidden=true;this.blur()"],
+  ["caption","panel.hidden=true;this.title='Broken [object Object]'"]
+]) {
+  put(fixture,'<main><button type="button" aria-controls="panel" aria-expanded="false" '+
+    'onclick="if(panel.hidden){this.ariaExpanded=true;panel.hidden=false}else{this.ariaExpanded=false;'+
+    body+'}">Open</button><div id="panel" hidden>Panel</div></main>')
+  const result=await run(id,auto)
+  assert(!result.passed && result.totals.exploration.failed===1,id)
+  assert.equal(JSON.parse(readFileSync(join(root,id,"build/ui-review.json"))).staticReview.passed,false)
+}
+put(fixture,html)
 console.log(join(root,"local"))

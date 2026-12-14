@@ -177,7 +177,21 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 #ui-result pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:15rem; overflow:auto }
 #ui-result details { margin-top:.5rem }
 #ui-ranked summary { display:list-item; padding-block:.7rem; color:var(--accent) }
+#ui-shots { border-block:1px solid var(--rule); padding-block:1.15rem; margin-block:1rem; scroll-margin-block:1rem }
 #ui-shots .live-tools { justify-content:flex-start; margin-block:1rem }
+#ui-shots .live-tools>div { display:flex; flex:1 1 13rem; align-items:center }
+#ui-shots select { min-width:0 }
+#ui-scope { color:var(--muted); font-size:.91rem; margin-block:.55rem }
+#ui-scope strong { display:block; margin-top:.4rem }
+#ui-deltas dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.75rem),1fr)); gap:.55rem; margin:0 }
+#ui-deltas dl div { background:var(--card); padding:.75rem; border-radius:.6rem; border:1px solid var(--rule) }
+#ui-deltas dt { font-size:.85rem; color:var(--muted) }
+#ui-deltas dd { font-weight:650; font-variant-numeric:tabular-nums; margin:0 }
+#ui-deltas small { display:inline-block; margin-inline-start:.5rem; color:var(--accent) }
+#ui-deltas [data-changed] { border-color:var(--accent) }
+#ui-shots .pair { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start }
+#ui-shots .pair>div { min-width:0; border-top:2px solid var(--rule); padding-top:.7rem }
+#ui-shots #ui-proposed { border-color:var(--accent) }
 #ui-shots a { display:block; font-size:.9rem; font-weight:600; color:var(--accent) }
 #ui-shots img { display:block; max-width:100%; margin-top:.5rem; border-radius:.3rem; outline:1px solid var(--rule) }
 @media (max-width:38rem) { .live-tools>div { display:flex; flex:1 1 11rem; align-items:center } .live-tools select { min-width:0 } }

@@ -62,7 +62,8 @@
     if (publisher.system!=="entaxis-ui-static/Review" || publisher.scenario) return {};
     const report=await fetch("/api/store/read?path=build/ui-review.json",{cache:"no-store"});
     if(!report.ok)throw Error("Missing static review.");
-    const rows=(await report.json()).staticReview?.projection || [];
+    const {routes,staticReview}=await report.json();
+    const rows=staticReview?.projection || [];
     const pages=Object.create(null);
     for (const {key,hash,text} of rows) {
       if(!/^[\w][\w./-]*$/.test(key) || key.includes("..") || !/^[0-9a-f]{64}$/.test(hash))
@@ -77,7 +78,16 @@
         throw Error("Changed static preview file.");
       if(text)pages[key]=value;
     }
-    return pages;
+    // The local review already names the exact viewports, including narrow phones.
+    // Never silently substitute Studio's default sizes for a requested check.
+    const sizes=new Map();
+    for (const {width,height} of routes) {
+      if (![width,height].every(x=>Number.isSafeInteger(x) && x>=10 && x<=9999))
+        throw Error("Invalid static review viewport.");
+      sizes.set(width+"x"+height,[width,height]);
+    }
+    if (rows.length && !sizes.size) throw Error("No static review viewports.");
+    return {pages,sizes:[...sizes.values()],staticReview};
   }
   selector.onchange = show;
   window.addEventListener("message",event=>{
@@ -142,7 +152,7 @@
         task.terminate();
         try {
           data.css=await projectStyles();
-          if(!Object.keys(data.pages).length)data.pages=await staticPages();
+          if(!Object.keys(data.pages).length)Object.assign(data,await staticPages());
           if (id!==generation) return;
           data.pages=withStyles(data.pages,data.css);
         } catch (error) { return fail(error.message); }

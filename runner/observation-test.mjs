@@ -30,6 +30,12 @@ const html=content=>page.setContent(`<!doctype html><style>
   *{box-sizing:border-box}body{margin:0}button,input{display:block;width:90px;height:44px}
 </style>${content}`)
 try {
+  await html('<details><summary>More</summary><button data-eui-id="private-note">[object Object]</button></details>')
+  const folded=await observe()
+  expect(folded,"$::button[1]",{inactive:1,object_text:0})
+  assert.doesNotMatch(JSON.stringify([...folded.values()]),/private-note/)
+  await page.locator("summary").press("Enter")
+  expect(await observe(),"$::button[1]",{inactive:0,object_text:1})
   await html(`<style>@media(max-width:350px){[data-ui-id]{display:none}}</style>
     <main data-ui-path="pages/catalog">
       <section data-ui-id="private-panel">

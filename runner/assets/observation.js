@@ -34,9 +34,11 @@ globalThis.readObservation = function readObservation(source=document) {
   const collapsedTrigger=source.trigger && doc.querySelector(source.trigger)
   const view=doc.defaultView, root=doc.documentElement, scroller=doc.scrollingElement || root
   const components=[], names=new Map(), slots=new Map()
+  const sites=source.documentElement && source!==document ? new Map([["","$"]]) : null
   // An owner can aggregate many leaves. Static reviews verify every contributing
   // element on the original page. Never export its text, attributes or selector.
   const findings=source.trace ? [] : null
+  const componentAt=source.trace ? {} : null
   const shownPositions=[]
   let position=-1
   const flag=(owner,measure,value=1)=>findings?.push({key:owner.key,measure,value,position})
@@ -59,11 +61,12 @@ globalThis.readObservation = function readObservation(source=document) {
     const tag=el.localName
     const path=owner && (el.getAttribute("data-ui-path") || el.getAttribute("data-element"))
     // Only the inert, locally authored projection may use public JSX IDs.
-    const authored=owner && source.documentElement && source!==document && el.id
-    const base=path ? publicPath(path) : authored ? "#"+el.id : owner ? owner.key+"::"+tag : "$"
+    const authored=owner && source.documentElement && source!==document && globalThis.projectionSite?.(el)?.label
+    const base=path ? publicPath(path) : authored || (owner ? owner.key+"::"+tag : "$")
     const index=(names.get(base) || 0)+1
     names.set(base,index)
     const key=index===1 && (path || authored || !owner) ? base : base+"["+index+"]"
+    if(authored)sites.set(projectionSite(el).id,key)
     const measures={width:0,height:0,controls:0,visible:0,inactive:0,hidden:0,clipped:0,
       offscreen:0,overflow:0,scroll:0,small:0,occluded:0,object_text:0,reach:0,scrolling:0}
     const row={key,parent:owner?.key || "",tag,measures}
@@ -211,17 +214,24 @@ globalThis.readObservation = function readObservation(source=document) {
     position++
     const parent=states.get(el.parentElement)
     if (!parent || el.matches("style,script,noscript,template,option,optgroup,source,meta,link,title")) continue
-    const control=el.matches(interactive)
+    const restoredLink=doc!==document && globalThis.renderProjection?.links?.has(el)
+    const control=restoredLink || el.matches(interactive)
     // Allocate before testing visibility. A hidden sibling still owns its position.
-    const own=control || el.matches("[data-ui-path],[data-ui-id],[data-element],[id]")
+    const own=control || el.matches("[data-ui-path],[data-ui-id],[data-eui-id],[data-element],[id],[tabindex][aria-describedby]")
     const owner=own?component(el,parent.owner):parent.owner
+    if(componentAt && own)componentAt[position]=components.length-1
     if (own && region?.contains(el)) regionKeys.push(owner.key)
     const m=owner.measures
     const behind=modal && !modal.contains(el) && !el.contains(modal)
-    const state={owner,position,port:parent.port,inactive:behind || parent.inactive || el===collapsedTrigger ||
-      el.matches("[hidden],[inert],[aria-hidden=true],input[type=hidden],dialog:not([open])") ||
-      (el.parentElement.matches("details:not([open])") && !el.matches("summary:first-of-type"))}
+    // Closed details can retain layout boxes even though only their summary is exposed.
+    const folded=parent.folded || (el.parentElement.matches("details:not([open])") && !el.matches("summary:first-of-type"))
+    const state={owner,position,port:parent.port,folded,inactive:folded || behind || parent.inactive || el===collapsedTrigger ||
+      el.matches("[hidden],[inert],[aria-hidden=true],input[type=hidden],dialog:not([open])")}
     states.set(el,state)
+    if (folded) {
+      if (own) m.inactive=1
+      continue
+    }
     // aria-hidden and inert can still expose visible strings. Text and keyboard
     // eligibility therefore have different boundaries. Options and textarea values
     // belong to the live control, never to its initial text or its machine key.
@@ -292,7 +302,7 @@ globalThis.readObservation = function readObservation(source=document) {
         const area=label.getBoundingClientRect()
         if (Math.min(area.width,area.height)>Math.min(hit.width,hit.height)) hit=area
       }
-      if (!(el.matches("a[href]") && style.display==="inline") && Math.min(hit.width,hit.height)<44) m.small++
+      if (!((restoredLink || el.matches("a[href]")) && style.display==="inline") && Math.min(hit.width,hit.height)<44) m.small++
     }
     const clipped=m.clipped, occluded=m.occluded
     inspect(el,box,style.position==="fixed"?fixed:parent.port,control,m,clip)
@@ -314,6 +324,7 @@ globalThis.readObservation = function readObservation(source=document) {
     flow=state.flow
     tail=value.slice(1-marker.length)
   }
-  if(findings)return {components,findings,shown:shownPositions}
+  if(findings)return {components,findings,shown:shownPositions,componentAt}
+  if(sites)return {components,sites}
   return region ? {components,regionKeys} : {components}
 }

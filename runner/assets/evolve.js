@@ -14,7 +14,7 @@ globalThis.withStyles=(files,css)=>{
   return pages;
 };
 
-globalThis.auditApp=async function auditApp(pages) {
+globalThis.auditApp=async function auditApp(pages,sizes=projectionSizes) {
   const views=[], rules=[], components=new Map();
   const names=Object.keys(pages).filter(k=>k.endsWith(".html"));
   const text=(tag,s)=>{const el=document.createElement(tag);el.textContent=s;return el;};
@@ -40,8 +40,9 @@ globalThis.auditApp=async function auditApp(pages) {
       if (!props.length) continue;
       const targets=[];
       for (const el of doc.body.querySelectorAll(sel)) {
-        if (!el.id || el.matches("pre,code,textarea,img,svg")) continue;
-        const k=key(name,el.id);
+        const site=projectionSite(el);
+        if (!site || !doc.body.contains(el) || el===doc.body || el.matches("pre,code,textarea,img,svg")) continue;
+        const k=key(name,site.id);
         targets.push(k);
         for (const {field} of props) components.get(k).fields.add(field);
       }
@@ -63,7 +64,7 @@ globalThis.auditApp=async function auditApp(pages) {
         if (!values.length) continue;
         const body=values.join(";");
         if (!groups.has(body)) groups.set(body,[]);
-        groups.get(body).push("#"+CSS.escape(components.get(k).id));
+        groups.get(body).push(components.get(k).selector);
       }
       for(const [body,ids] of groups) {
         const scope='[data-entaxis-page="'+CSS.escape(name)+'"]';
@@ -89,11 +90,12 @@ globalThis.auditApp=async function auditApp(pages) {
       const doc=frame.contentDocument;
       await doc.fonts.ready;
       const load=performance.now()-start;
-      for (const el of doc.body.querySelectorAll("[id]")) {
-        if (!el.id) continue;
-        const k=key(name,el.id);
-        if (components.has(k)) throw Error("Duplicate #"+el.id+" on "+name);
-        components.set(k,{name,id:el.id,fields:new Set(),views:[]});
+      for (const el of doc.body.querySelectorAll("[id],[data-eui-id]")) {
+        const site=projectionSite(el);
+        if (!site) continue;
+        const k=key(name,site.id);
+        if (components.has(k)) throw Error("Ambiguous component "+site.label+" on "+name);
+        components.set(k,{name,...site,fields:new Set(),views:[]});
       }
       for(const sheet of doc.styleSheets) if (!sheet.ownerNode.hasAttribute("data-accepted"))
         discover(sheet.cssRules,doc,name);
@@ -107,7 +109,7 @@ globalThis.auditApp=async function auditApp(pages) {
       const results=[];
       for (const {name,frame,doc,style,load} of views) {
         style.textContent=css;
-        for(const [w,h] of [[390,844],[768,1024],[1280,800]]){
+        for(const [w,h] of sizes){
           const start=performance.now();
           sizeProjection(frame,w,h);
           const layout=performance.now()-start;
@@ -117,8 +119,8 @@ globalThis.auditApp=async function auditApp(pages) {
       return results;
     }
     const original=read();
-    for (const {name,w,components:boxes} of original) for (const [id,box] of boxes)
-      components.get(key(name,id)).views.push({w,...box});
+    for (const {name,w,h,components:boxes} of original) for (const [id,box] of boxes)
+      components.get(key(name,id)).views.push({w,h,...box});
     function display() {
       const sum=k=>original.reduce((n,x)=>n+x[k],0);
       document.getElementById("ui-summary").textContent=names.length+" pages · "+original.length+" viewport checks · "+
@@ -144,7 +146,7 @@ globalThis.auditApp=async function auditApp(pages) {
       for (const k of components.keys()) scores.set(k,empty());
       for(const [i,x] of observed.entries()){
         const base=original[i];
-        if (!base || base.name!==x.name || base.w!==x.w) throw Error("Page coverage changed.");
+        if (!base || base.name!==x.name || base.w!==x.w || base.h!==x.h) throw Error("Page coverage changed.");
         page.observations++;
         page.height+=x.height;
         page.scroll+=x.vertical;
@@ -152,7 +154,8 @@ globalThis.auditApp=async function auditApp(pages) {
           if (control.reach) page.offscreen++;
           const old=base.targets.get(id);
           if (!old) continue;
-          const score=id.startsWith("#") && scores.get(key(x.name,id.slice(1)));
+          const score=id.startsWith("#") ? scores.get(key(x.name,id.slice(1))) :
+            id.startsWith("@") && scores.get(key(x.name,id));
           if (control.width<old.width || control.height<old.height) {
             page.smaller++;
             if (score) score.smaller++;

@@ -10,8 +10,9 @@ globalThis.readLayout = function readLayout(doc,fields) {
   let index=0;
   for (const el of doc.body.querySelectorAll("*")) {
     index++;
-    const component=el.id && {id:el.id,tag:el.localName,status:"inactive",issues:[]};
-    if (component) result.components.set(el.id,component);
+    const site=projectionSite(el);
+    const component=site && {id:site.id,tag:el.localName,status:"inactive",issues:[]};
+    if (component) result.components.set(site.id,component);
     // Missing boxes include inactive tabs and collapsed responsive regions.
     if (!el.getClientRects().length || el.closest('[hidden],[aria-hidden=true],details:not([open]) > :not(summary)')) continue;
     const style=doc.defaultView.getComputedStyle(el), box=el.getBoundingClientRect();
@@ -29,14 +30,14 @@ globalThis.readLayout = function readLayout(doc,fields) {
       (style.position==="fixed" && box.top>=root.clientHeight) ? "off canvas" : "";
     if (reason) {
       if (component) component.status=reason;
-      if (content && el.id && !choice) result.hidden.push("#"+el.id+" ("+reason+")");
+      if (content && site && !choice) result.hidden.push(site.label+" ("+reason+")");
       continue;
     }
-    const key=el.id ? "#"+el.id : el.localName+"["+index+"]";
+    const key=site ? site.label : el.localName+"["+index+"]";
     if (component) {
       const margin=Math.max(0,parseFloat(style.marginTop)||0)+Math.max(0,parseFloat(style.marginBottom)||0);
       component.lengths={};
-      for (const field of fields?.(el.id) || []) {
+      for (const field of fields?.(site.id) || []) {
         const value=parseFloat(style.getPropertyValue(field));
         if (Number.isFinite(value)) component.lengths[field]=value;
       }

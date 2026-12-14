@@ -23,14 +23,14 @@ globalThis.componentReport=function componentReport(a,after,selected,inspect) {
     block.dataset.page=name;
     block.dataset.id=id;
     const score=before.observations ? before.height+(now ? " → "+now.height : "")+" px" : "Inactive";
-    title.append(text("strong","#"+id),text("span",name),text("b",score),text("em",saved ? "−"+saved+" px" : "·"));
+    title.append(text("strong",c.label),text("span",name),text("b",score),text("em",saved ? "−"+saved+" px" : "·"));
     block.append(title);
     let at;
     for (const x of views) {
-      const y=after?.observed.find(v=>v.name===name && v.w===x.w).components.get(id);
+      const y=after?.observed.find(v=>v.name===name && v.w===x.w && v.h===x.h).components.get(id);
       const size=v=>v.width+" × "+v.height+" · "+v.footprint+" px";
-      if (x.status==="visible" && (!at || (y && x.footprint>y.footprint))) at=x.w;
-      block.append(text("p",x.w+" · "+(x.status==="visible" ? size(x)+(y ? " → "+size(y) : "") : x.status)+
+      if (x.status==="visible" && (!at || (y && x.footprint>y.footprint))) at=x;
+      block.append(text("p",x.w+" × "+x.h+" · "+(x.status==="visible" ? size(x)+(y ? " → "+size(y) : "") : x.status)+
         (x.target ? " · Scroll to reach "+x.target.reach+(y ? " → "+y.target.reach : "")+" px" : "")+
         (x.issues.length ? " · "+x.issues.join(", ") : "")));
     }
@@ -39,7 +39,7 @@ globalThis.componentReport=function componentReport(a,after,selected,inspect) {
       .filter(([,by])=>by).map(([field,by])=>field+" −"+by+" px").join(" · ");
     block.append(text("p",edits || (fields ? "Adjustable · "+fields : "No direct spacing adjustment")));
     if (at && inspect) {
-      const button=text("button","Compare #"+id);
+      const button=text("button","Compare "+c.label);
       button.type="button";
       button.onclick=()=>inspect(name,id,at);
       block.append(button);
@@ -49,7 +49,7 @@ globalThis.componentReport=function componentReport(a,after,selected,inspect) {
   let limit;
   function show() {
     const match=query.value.trim().toLowerCase();
-    const items=rows.filter(x=>(!changed.checked || x.saved>0) && (x.name+" #"+x.id).toLowerCase().includes(match));
+    const items=rows.filter(x=>(!changed.checked || x.saved>0) && (x.name+" "+x.label).toLowerCase().includes(match));
     list.replaceChildren(...items.slice(0,limit).map(row));
     if (!items.length) list.append(text("p","No matching components."));
     more.hidden=limit>=items.length;

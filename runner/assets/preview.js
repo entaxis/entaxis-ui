@@ -73,6 +73,8 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
     style.textContent=files["entaxis.ui.css"].replace(/<\/style/ig,"<\\/style");
     content.append(style);
   }
+  // Retain which anchors are controls without retaining any navigable URL.
+  const links=inspecting ? Array.from(content.querySelectorAll("a"),a=>a.hasAttribute("href")) : [];
   for (const element of content.querySelectorAll("*")) {
     if (live && element.id) element.setAttribute("elementtiming","#"+element.id);
     for (const attr of element.getAttributeNames()) {
@@ -133,10 +135,23 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
   frame.srcdoc = "<!doctype html><html><head>" + policy + sheets + navigation + "</head><body" + page + ">" + markup + "</body></html>";
   mount.replaceChildren(frame);
   await loaded;
+  if (links.length) frame.contentDocument.querySelectorAll("a").forEach((a,i)=>{
+    if (links[i]) renderProjection.links.add(a);
+  });
   if (captions.length) renderProjection.captions.set(frame.contentDocument,captions);
   return frame;
 };
 renderProjection.captions = new WeakMap();
+renderProjection.links = new WeakSet();
+
+// Keep native IDs and the portable page renderer's IDs in separate namespaces.
+// In particular, adding id attributes would change fragments and the measured cascade.
+globalThis.projectionSite = el => {
+  if (el.id) return {id:el.id,label:"#"+el.id,selector:"#"+CSS.escape(el.id)};
+  const name=el.getAttribute("data-eui-id");
+  if (name) return {id:"@"+name,label:"@"+name,selector:'[data-eui-id="'+CSS.escape(name)+'"]:not([id])'};
+};
+globalThis.projectionSizes = [[390,844],[768,1024],[1280,800]];
 
 // Fractional page zoom can turn a 768px iframe into a 767px viewport and
 // change the media queries being tested. Snap hidden frames to device pixels.

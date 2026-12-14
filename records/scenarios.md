@@ -64,7 +64,9 @@ covers the forced reflow after setting its width and height. In browsers with
 Element Timing the live preview also records the first presentation of
 eligible text and images. That timestamp cannot isolate a component's CPU time.
 
-A component is identified by its published page and element ID. Its default KPI
+A component is identified by its published page and element ID. A native
+`id` appears as `#name`. A portable `data-eui-id` on an element without a
+native ID appears as `@name`. Duplicate identities fail the search. Its default KPI
 is its border box height plus positive top and bottom margins, rounded to CSS
 pixels and summed over the visible samples. Margins can collapse and children
 can sit inside parents, so adding every component score would overcount space.
@@ -77,7 +79,8 @@ media queries and scopes edits to each page and ID. Components without a
 supported length retain their styles and still participate in the checks.
 The [Entaxis search](../studio/analysis/entaxis-ui-evolve.spec) supplies six choices
 including the baseline. Each pass measures all instances together at 390 × 844,
-768 × 1024 and 1280 × 800. Each instance gets its own winning choice. Shared
+768 × 1024 and 1280 × 800. A [static review](exploration.md) uses its own
+recorded viewports instead. Each instance gets its own winning choice. Shared
 passes avoid rendering the site separately for each component. They also mean
 that a change in a parent can influence a child's trial.
 
@@ -119,8 +122,14 @@ selected scenario suites. The browser checks all published static pages at
 It reports body height at each width. Scripts stay off in these comparisons.
 The browser captures components at one CSS pixel per image pixel and scales
 captures taller or wider than 16,000 px to fit the canvas.
-**Screenshot** selects the page or an ID visible in both versions. **Width**
-switches both images together. Each image links to its PNG. These captures
+In **Review changes**, **Page** and **Component** select the full page or
+an ID visible in both versions. **Viewport** switches both images and their
+measurements together. Each image links to its PNG. The [Inspector](../studio/analysis/entaxis-ui-observations.spec)
+pairs readings by key on the same trees that it checked for regressions.
+Height and vertical scrolling describe the selected box. Maximum reach,
+controls, small targets and violations cover its subtree. A nonzero count
+can persist when a proposal introduces no further violations. **Discard**
+restores the preview without a write. These captures
 exclude live user input, script-driven state and external resources.
 The named optimizer ranks by the declared measure. Its authored ranges can
 change control sizes within the form's declared limits and the target checks. A smaller allocation alone cannot

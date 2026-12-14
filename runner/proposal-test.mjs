@@ -15,13 +15,36 @@ try {
     ? route.fulfill({contentType:"text/html",body:"<!doctype html><body></body>"})
     : route.abort())
   await page.goto(url)
-  for (const asset of ["preview","geometry","observation","evolve","tuning"]) {
+  for (const asset of ["preview","geometry","observation","evolve","screenshots","tuning"]) {
     await page.addScriptTag({path:fileURLToPath(new URL("./assets/"+asset+".js",import.meta.url))})
   }
+  // The actual raster must include pixels below the fold. A large transparent PNG
+  // with the right dimensions is not a full-page screenshot.
+  const picture=await page.evaluate(async()=>{
+    const source='<style>body{margin:0}section{height:760px;background:#a00}'+
+      'section:last-child{height:60px;background:#0a0;padding-block:24px}</style>'+
+      '<section id="end">Above</section><section data-eui-id="end"><a href="#end">Below</a></section>';
+    const pages={"index.html":source},sizes=[[320,720],[320,844]];
+    const samples=await captureProjection(pages,"index.html",sizes);
+    const a=await auditApp(pages,sizes);
+    try {
+      const current=a.read("",readObservation);
+      const css=a.changes(new Map(a.tunable.map(k=>[k,{gap:0,padding:4}])));
+      const next=a.read(css);
+      return samples.map(({image,targets},i)=>{
+        const ctx=document.createElement("canvas").getContext("2d");
+        ctx.drawImage(image,0,-799);
+        const link=current[i].components.find(c=>c.tag==="a");
+        return {pixel:Array.from(ctx.getImageData(70,0,1,1).data),ids:[...targets.keys()],
+          heights:[...next[i].components.values()].map(c=>c.height),link:link.measures.controls};
+      });
+    } finally {a.close()}
+  })
+  assert.deepEqual(picture,Array(2).fill({pixel:[0,170,0,255],ids:["","end","@end"],heights:[760,100],link:1}))
   await page.evaluate(()=>{
     document.body.innerHTML='<select id="live-page"><option>first.html</option></select><p id="system">Example</p>'
     for (const id of ["tuning","search","accept","undo","toggle","objective","evolve","ranking",
-        "ranked","shots","search-status","kpis","summary","pages","result"]) {
+        "ranked","shots","search-status","kpis","summary","pages","result","discard","scope","route"]) {
       const el=document.createElement(["search","objective","accept"].includes(id)?"button":"div")
       el.id="ui-"+id
       document.body.append(el)
@@ -44,12 +67,13 @@ try {
         queueMicrotask(()=>this.onmessage({data}))
       }
     })
-    globalThis.inspectUI=async({baseline,nodes,rules})=>{
+    globalThis.inspectUI=async({baseline,nodes,rules,compare})=>{
+      if(!compare)throw Error("Missing Inspector evidence")
       const name=nodes[1].key, width=nodes[0].measures.width
       run.seen.push([name,width,baseline[1].measures.height,nodes[1].measures.height,rules.map(r=>r.key)])
       const lost=baseline[2].measures.controls && !nodes[2].measures.controls
       const veto=rules.some(r=>r.key==="second") && width===768
-      return {regressions:lost ? ["action"] : veto ? ["second"] : []}
+      return {comparisons:{"$":{}},regressions:lost ? ["action"] : veto ? ["second"] : []}
     }
     const publish=setupTuning(()=>{},()=>{})
     globalThis.begin=({key,role})=>{

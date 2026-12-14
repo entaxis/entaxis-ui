@@ -883,7 +883,15 @@ uses the packaged Core WebAssembly interpreter and reads the Playwright package 
 Node's normal lookup or `NODE_PATH`. It respects `PLAYWRIGHT_BROWSERS_PATH` and an
 optional `CHROME` executable. No live application, account or browser profile is required.
 
-Write a JSON plan naming the relative pages and every desired viewport.
+Use [automatic interaction discovery](exploration.md) to visit the publication and
+exercise supported local controls without writing a plan.
+
+```sh
+node targets/web/static-review.mjs auto public run
+```
+
+Or write a JSON plan naming the relative pages and every desired viewport.
+Add `"derive": true` to combine automatic discovery with these settings.
 
 ```json
 {
@@ -946,8 +954,9 @@ command and open `entaxis-ui dev run --ui`. This saves local copies of the
 selected pages, styles, fonts and images. Keep this directory private.
 Use per-page `preview: false` on large documents to exclude them from Evolve
 while retaining all browser measurements. **Evolve UI** measures static projections
-at its three built-in widths, with scripts and animations disabled. Inspect the
-proposed changes, before and after images and control checks. Accept writes
+at the recorded viewport sizes with scripts and animations disabled. In
+**Review changes** choose a page, component and viewport to compare both PNGs and
+the corresponding KPIs. **Discard** cancels the proposal. **Accept** writes
 `entaxis.ui.css` only in the review project. Pass the file to the second command
 to validate the proposal on the original pages, including activated states.
 The source publisher owns any subsequent change. The static driver supports

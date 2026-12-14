@@ -47,6 +47,13 @@ struct Totals {
     failures: Int,
 }
 
+/// A review pairs like-for-like readings from the two trees used for the veto. A component's height
+/// and scroll are local. Violations and the subtree KPIs include all descendants.
+struct Comparison {
+    current: Map<String, Int>,
+    proposed: Map<String, Int>,
+}
+
 /// The target must distinguish a measured zero from a missing observation.
 fn intrinsic_measures() -> List<String> {
     [
@@ -294,6 +301,38 @@ fn regressed_components(before: List<Observation>, after: List<Observation>, bas
     set(flatten([pluck(impaired, "key"), pluck(broken, "key")]))
 }
 
+/// Add geometry and failure totals to the same component KPIs that the inspector checked.
+fn review_readings(nodes: List<Observation>,
+    results: List<Result>) -> Map<String, Map<String, Int>> {
+    from_entries(
+        map(
+            range(len(nodes)),
+            |i| {
+                let r = results[i];
+                let m = nodes[i].measures;
+                [
+                    r.key,
+                    merge(
+                        r.kpis,
+                        {
+                            height: m.height,
+                            overflow: m.overflow,
+                            violations: r.descendants + len(r.violations),
+                        },
+                    ),
+                ]
+            },
+        ),
+    )
+}
+
+/// Never pair siblings by position or substitute a zero for a missing reading.
+fn pair_readings(before: Map<String, Map<String, Int>>,
+    after: Map<String, Map<String, Int>>) -> Map<String, Comparison> {
+    let shared = filter(keys(before), |key| has(after, key));
+    from_entries(map(shared, |k| [k, {current: before[k], proposed: after[k]}]))
+}
+
 /// Index captures by one dimension. Keep input order to replay an identical seeded walk.
 fn capture_groups(labels: List<String>) -> Map<String, List<Int>> {
     from_entries(map(group_by(range(len(labels)), |i| labels[i]), |g| [g.key, g.rows]))
@@ -403,11 +442,13 @@ system Inspector {
         ];
         rules: List<Rule> = [];
         baseline: List<Observation> = [];
+        compare: Bool = false;
     }
 
     state {
         results: List<Result> = [];
         regressions: List<String> = [];
+        comparisons: Map<String, Comparison> = {};
     }
 
     invariant len(state.results) == 0 || len(state.results) == len(params.nodes);
@@ -427,6 +468,7 @@ system Inspector {
         let limits = default(rules, params.rules);
         let xs = inspect_components(params.nodes, limits);
         let base = inspect_components(params.baseline, limits);
+        require !params.compare || len(base) > 0 else invalid;
         require len(xs) > 0
                     && (len(params.baseline) == 0
                         || len(base) > 0
@@ -434,6 +476,14 @@ system Inspector {
                                 == observed_columns(params.baseline[0])) else invalid;
         update {
             results: xs,
+            comparisons: if params.compare {
+                pair_readings(
+                    review_readings(params.baseline, base),
+                    review_readings(params.nodes, xs),
+                )
+            } else {
+                {}
+            },
             regressions: if len(base) == 0 {
                 []
             } else {
@@ -620,6 +670,7 @@ system Inspector {
     scenario preservation {
         given {
             params: {
+                compare: true,
                 baseline: [
                     {
                         key: "$",
@@ -755,6 +806,11 @@ system Inspector {
         step simulate();
         expect {
             state.regressions == ["add", "edit", "send"];
+            len(state.comparisons) == 2 && has(state.comparisons, "edit");
+            state.comparisons.edit.current.visible == 1;
+            state.comparisons.edit.proposed.visible == 0;
+            state.comparisons["$"].current.subtree_controls == 2;
+            state.comparisons["$"].proposed.violations == measures.failures;
             measures.regressions == 3 && measures.failures == 2;
             regressed_components(params.nodes, params.nodes, state.results, state.results) == [];
         }

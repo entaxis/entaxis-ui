@@ -46,6 +46,13 @@ tasks:
       - '{{.HTTP}} check > build/http-check.log 2>&1 || { cat build/http-check.log; exit 1; }'
       - '{{.HTTP}} test --full --under "{{.TASKFILE_DIR}}"'
       - '{{.ES}} --no-stdlib -w 0-spec --closure entaxis-ui-engine check'
+      - '{{.ES}} fmt --check 0-spec/entaxis-ui-graph.spec'
+      - '{{.ES}} --no-stdlib -w 0-spec --closure entaxis-ui-graph test --full'
+      - '{{.ES}} --no-stdlib -w 0-spec --closure entaxis-ui-graph check-model entaxis-ui-graph/GraphSearch --no-reduce'
+      - for: &graphWidths ["278", "333", "348", "428", "496"]
+        cmd: '{{.ES}} --no-stdlib -w 0-spec --closure entaxis-ui-graph optimize entaxis-ui-graph/GraphSearch readable --param width={{.ITEM}} > build/graph-{{.ITEM}}.json'
+      - for: *graphWidths
+        cmd: '{{.ES}} --no-stdlib -w 0-spec --closure entaxis-ui-graph query ''input | select it.candidates == 348 && it.best.feasible && it.best.value == it.best.measures.selected'' --in build/graph-{{.ITEM}}.json --exit-status'
       - '{{.ES}} --no-stdlib -w studio/analysis/entaxis-ui-discovery.spec test --full'
       - '{{.UI}} check > build/check.log 2>&1 || { cat build/check.log; exit 1; }'
       - head -1 build/check.log

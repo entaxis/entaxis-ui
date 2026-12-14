@@ -5,6 +5,32 @@ layer world;
 /// State-dependent observations in a published site.
 domain static-review;
 
+/// One available interaction site. Only the ordinal crosses the observation boundary.
+struct Control {
+    site: Int,
+    role: String,
+    local: Bool,
+    bound: Bool,
+}
+
+/// One keyboard gesture from a fresh arrival. Unsupported controls are coverage gaps.
+enum Gesture { tab, disclosure, focus, fragment, unsupported }
+
+/// The browser resolves the ordinal again on the same document structure.
+struct Interaction {
+    site: Int,
+    kind: Gesture,
+}
+
+/// One full review, aggregated over every requested page and viewport.
+struct Coverage {
+    planned: Int,
+    checked: Int,
+    failed: Int,
+    actionable: Int,
+    regressions: Int,
+}
+
 /// A finding is actionable until every contributing leaf has independent evidence.
 struct Evidence {
     measure: String,
@@ -12,6 +38,53 @@ struct Evidence {
     leaves: Int,
     revealed: Int,
     scrolled: Int,
+}
+
+/// Missing witnesses, failed steps and unproved findings all block a proposal.
+fn review_satisfied(c: Coverage) -> Bool {
+    c.checked >= 0 && c.checked == c.planned && c.failed == 0 && c.actionable == 0
+        && c.regressions == 0
+}
+
+examples review_satisfied {
+    case({planned: 65, checked: 64, failed: 0, actionable: 0, regressions: 0}) => false;
+    case({planned: 5, checked: 5, failed: 1, actionable: 0, regressions: 0}) => false;
+    case({planned: 5, checked: 5, failed: 0, actionable: 1, regressions: 0}) => false;
+    case({planned: 5, checked: 5, failed: 0, actionable: 0, regressions: 1}) => false;
+    case({planned: 5, checked: 5, failed: 0, actionable: 0, regressions: 0}) => true;
+}
+
+/// An action needs a local, unambiguous target and a known read-only interaction.
+fn gesture(site: Control) -> Gesture {
+    if site.site < 0 || !site.local || !site.bound {
+        "unsupported"
+    } else if site.role == "tab" {
+        "tab"
+    } else if site.role == "summary" || site.role == "expand" {
+        "disclosure"
+    } else if site.role == "tooltip" {
+        "focus"
+    } else if site.role == "anchor" {
+        "fragment"
+    } else {
+        "unsupported"
+    }
+}
+
+examples gesture {
+    case({site: 1, role: "tab", local: false, bound: true}) => "unsupported";
+    case({site: 2, role: "tab", local: true, bound: true}) => "tab";
+    case({site: 3, role: "expand", local: true, bound: false}) => "unsupported";
+    case({site: 4, role: "expand", local: true, bound: true}) => "disclosure";
+    case({site: 5, role: "tooltip", local: true, bound: true}) => "focus";
+    case({site: 6, role: "anchor", local: true, bound: true}) => "fragment";
+    case({site: 7, role: "submit", local: true, bound: true}) => "unsupported";
+}
+
+/// Deterministic document order. Count every supported site before applying the limit.
+fn interactions(sites: List<Control>) -> List<Interaction> {
+    let rows = map(sites, |s| {site: s.site, kind: gesture(s)});
+    filter(rows, |r| r.kind != "unsupported")
 }
 
 /// Keyboard evidence can explain horizontal scrolling but never clipping or occlusion.
@@ -44,10 +117,26 @@ examples classify {
 system Review {
     params {
         evidence: List<Evidence> = [];
+        controls: List<Control> = [];
+        coverage: Coverage = {planned: 0, checked: 0, failed: 0, actionable: 0, regressions: 0};
     }
 
     state {
         dispositions: List<String> = [];
+        steps: List<Interaction> = [];
+        planned: Int = 0;
+        unsupported: Int = 0;
+        limit: Int = 64;
+        passed: Bool = false;
+    }
+
+    operation discover() {
+        let rows = interactions(params.controls);
+        update {
+            steps: slice(rows, 0, min([len(rows), state.limit])),
+            planned: len(rows),
+            unsupported: len(params.controls) - len(rows),
+        }
     }
 
     operation inspect() {
@@ -56,10 +145,61 @@ system Review {
         }
     }
 
+    operation decide() {
+        update {
+            passed: review_satisfied(params.coverage),
+        }
+    }
+
+    scenario verdict {
+        step decide();
+        expect {
+            state.passed == review_satisfied(params.coverage);
+        }
+    }
+
+    scenario truncated {
+        given {
+            params: {
+                coverage: {planned: 65, checked: 64, failed: 0, actionable: 0, regressions: 0},
+            },
+        }
+        step decide();
+        expect {
+            !state.passed;
+        }
+    }
+
     scenario run {
         step inspect();
         expect {
             len(state.dispositions) == len(params.evidence);
+        }
+    }
+
+    scenario derive {
+        step discover();
+        expect {
+            state.planned + state.unsupported == len(params.controls);
+            len(state.steps) == min([state.limit, state.planned]);
+        }
+    }
+
+    scenario supported {
+        given {
+            params: {
+                controls: [
+                    {site: 1, role: "summary", local: true, bound: true},
+                    {site: 2, role: "tab", local: false, bound: true},
+                    {site: 6, role: "anchor", local: true, bound: true},
+                ],
+            },
+        }
+        step discover();
+        expect {
+            state.steps == [{site: 1, kind: "disclosure"}, {site: 6, kind: "fragment"}];
+            state.unsupported == 1;
+            state.planned == 2;
         }
     }
 

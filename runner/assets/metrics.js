@@ -56,6 +56,12 @@
   const sum=(rows,f)=>rows.reduce((n,r)=>n+f(r),0);
   const number=n=>n.toLocaleString("en-US");
   const counted=(n,noun)=>number(n)+" "+noun+(n===1?"":"s");
+  function coverage(run,label) {
+    const pending=run.planned-run.checked;
+    return [[label,number(run.checked)+" / "+number(run.planned),"Derived · "+run.limit+" max per viewport",pending>0],
+      ["Failed steps",number(run.failed),"↓ · Browser checks",run.failed>0],
+      ["Unsupported",number(run.unsupported),"Outside derived coverage",run.unsupported>0]];
+  }
   const button=(name,action)=>{
     const b=el("button",name);b.type="button";b.onclick=action;return b;
   };
@@ -145,6 +151,10 @@
       const names=Object.keys(data.pages).filter(name=>name.endsWith(".html"));
       rows=recorded.length?recorded.map(r=>({name:r.name,route:r,width:r.width,height:r.height,count:r.count})):
         data.remote?[]:names.flatMap(name=>phone.map(([width,height])=>({name,width,height})));
+      for (const row of rows) {
+        row.interactions=review.staticReview?.exploration?.rows.find(r=>
+          r.page===row.name && r.width===row.width && r.height===row.height);
+      }
       current=fresh || (!data.remote && names.length>0);
       rules=files.rules||[];
       history.load(files,review);
@@ -177,9 +187,13 @@
       kpis.push([title.object_text,measured.length?number(defects):null,
         "↓ · "+measured.length+" / "+rows.length+" samples",defects>0]);
       if(review.staticReview) {
-        const {inactive,scroll,actionable,activated}=review.staticReview;
+        const {inactive,scroll,actionable,activated,exploration,candidateExploration}=review.staticReview;
         kpis.push(["Proven inactive",number(inactive)],["Keyboard scroll",number(scroll)],
           ["Additional findings",number(activated),"Activated states"],["Actionable",number(actionable),"↓",actionable>0]);
+        for(const [measure,n] of Object.entries(review.staticReview.unresolved??{}))
+          kpis.push([title[measure],number(n),"↓ · Still unresolved",true]);
+        if(exploration)kpis.push(...coverage(exploration,"Interaction checks"));
+        if(candidateExploration)kpis.push(...coverage(candidateExploration,"Candidate replay"));
       }
       if(clean) kpis.push(["Clean build",clean,"↓ · CLI at startup"]);
       for(const [name,value] of Object.entries(files.measures||{})) kpis.push([name,
@@ -208,6 +222,7 @@
     }
     function renderTree() {
       const term=query.value.trim().toLowerCase(),items=[];
+      const stepFailures=row=>row.interactions?.failed??0;
       const pageCount=new Set(rows.map(r=>r.name)).size;
       const entry=(caption,summary,depth,selected,action,bad)=>{
         const b=button("",action);
@@ -220,7 +235,7 @@
       entry("Site",counted(pageCount,"page"),0,!active,home);
       const pages=new Map();
       for(const row of rows.filter(relevant)) {
-        const broken=row.check?.measures.failures;
+        const broken=row.check?.measures.failures || stepFailures(row);
         if(scope.value==="failed" && !broken || scope.value==="untested" && row.check) continue;
         const pageMatch=row.name.toLowerCase().includes(term);
         const matches=n=>(pageMatch || (n.key+" "+n.tag).toLowerCase().includes(term)) &&
@@ -232,15 +247,17 @@
       for(const [name,group] of pages) {
         const expanded=group.some(g=>g.row===active) || term || viewport.value;
         const failed=sum(group,g=>g.row.check?.measures.failures||0);
+        const gestures=sum(group,g=>stepFailures(g.row));
         const checked=group.filter(g=>g.row.check).length;
-        entry(name,failed?failed+" failed":checked+" / "+group.length,1,false,
-          ()=>select(group[0].row,"$"),failed);
+        entry(name,gestures?counted(gestures,"failed step"):failed?failed+" failed":checked+" / "+group.length,1,false,
+          ()=>select(group[0].row,"$"),failed||gestures);
         if(!expanded)continue;
         for(const {row,matches} of group) {
           const failed=row.check?.measures.failures;
           const suffix=group.some(other=>other.row!==row && label(other.row)===label(row))?" · "+row.route.path:"";
-          entry(label(row)+suffix,failed?failed+" failed":row.check?"Passed":"Unchecked",2,
-            row===active && key==="$",()=>select(row,"$"),failed);
+          const errors=stepFailures(row);
+          entry(label(row)+suffix,errors?counted(errors,"failed step"):failed?failed+" failed":row.check?"Passed":"Unchecked",2,
+            row===active && key==="$",()=>select(row,"$"),failed||errors);
           if(row!==active && !term || !row.nodes) continue;
           for(const n of row.nodes.slice(1).filter(matches)) {
             const count=n.result.violations.length+n.result.descendants;
@@ -343,11 +360,34 @@
       if(row.sample.keyboard?.focusReturned && (n.key==="$" || row.sample.opened?.includes(n.key)))
         detail.append(el("p","Enter opened the drawer and moved focus inside. Escape returned focus to its button."));
       if(n.key==="$") {
+        const replay=review.staticReview?.candidateExploration?.rows.find(r=>
+          r.page===row.name && r.width===row.width && r.height===row.height);
+        for(const [caption,sample] of [["Interaction checks",row.interactions],["Candidate replay",replay]]) {
+          if(!sample)continue;
+          detail.append(values(coverage(sample,caption)));
+          if(sample.steps.length) {
+            const group=el("details"), list=el("ol");
+            group.append(el("summary",caption+" · "+label(row)),list);
+            for(const step of sample.steps) {
+              const info=step.kind+" · Site "+step.site+" · "+
+                (step.violations?counted(step.violations,"violation"):"Passed");
+              const item=el("li"), owner=row.nodes[step.component];
+              if(owner) item.append(button(info,()=>jump(row,owner.key)));
+              else item.textContent=info;
+              list.append(item);
+            }
+            detail.append(group);
+          }
+        }
         const t=row.route;
         const timing=t?[["Screen ready",t.elapsedMs,"Journey"],["Document load",t.loadMs,"Navigation"],
           ["First contentful paint",t.firstPaintMs,"Browser"],["Inspection",t.inspectionMs,"Observer"]]:
           [["Static projection",row.sample.projectionMs,"Inert frame"]];
         detail.append(values(timing.map(([k,v,s])=>[k,v!=null?v+" ms":null,"↓ · "+s])));
+      }
+      for (const step of row.interactions?.steps??[]) {
+        if(row.nodes[step.component]===n) detail.append(el("p","Derived "+step.kind+
+          " · "+(step.violations?counted(step.violations,"violation"):"Passed")));
       }
       if(result.violations.length)detail.append(el("p","Failed · "+result.violations.join(", ")));
       detail.append(values(cells));
@@ -481,8 +521,14 @@
           if(unmatched.size)throw Error("Unmatched rules · "+[...unmatched].map(rule=>rule.name).join(", "));
           const trial=chosen[0].sample.trial;
           const regressed=blocked.length;
-          const verdict=regressed?"Rejected":to<from?"Improvement":"No improvement";
-          progress.textContent=verdict+" · "+trial.name+" · "+n+" samples · "+from+" → "+to+" small targets · "+regressed+" component regression"+(regressed===1?"":"s");
+          // A filtered view cannot override a failed browser replay elsewhere in the publication.
+          const receipt=review.staticReview;
+          const paired=receipt && Object.hasOwn(receipt,"candidateActionable");
+          const refused=paired && receipt.passed!==true;
+          const verdict=regressed || refused?"Rejected":to<from?"Improvement":"No improvement";
+          progress.textContent=verdict+" · "+trial.name+" · "+n+" samples · "+from+" → "+to+" small targets · "+regressed+" component regression"+(regressed===1?"":"s")+
+            (paired?" · Browser review "+(refused?"failed or incomplete":"passed")+" · "+
+              receipt.candidateActionable+" candidate findings · "+receipt.regressions+" regressions across all samples":"");
           trace.append(el("code",trial.css));
         }
         if(mode==="check" && chosen.length===rows.length && !extra.length && !unmatched.size)

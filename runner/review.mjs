@@ -449,14 +449,18 @@ async function reviewSearch(page, cwd) {
   await fit(page, mobile, "proposal", true);
   await fit(page, [[1280,850]], "proposal");
   assert.equal(await page.inputValue("#ui-target"),"editor");
+  assert.match(await page.innerText("#ui-deltas"),/Max reach/);
+  assert.match(await page.innerText("#ui-deltas"),/Rule violations/);
   const [before,after]=await screenshots(page);
   assert(before[2]>after[2]);
+  assert((await page.innerText("#ui-deltas")).includes(before[2]+" → "+after[2]+" px"));
   await page.selectOption("#size","390");
   assert.equal(before[1],await page.frameLocator("#application iframe").locator("#editor").evaluate(el=>el.offsetWidth));
   await page.locator("#ui-tuning").screenshot({path:out+"/proposal.png"});
   await page.selectOption("#ui-target","submit");
   const [button,next]=await screenshots(page);
   assert(button[1]<before[1] && next[2]<button[2]);
+  assert((await page.innerText("#ui-deltas")).includes(button[2]+" → "+next[2]+" px"));
   await page.selectOption("#ui-target",{label:"Full page"});
   for (const width of ["390","768","1280"]) {
     await page.selectOption("#ui-width",width);
@@ -551,8 +555,9 @@ async function reviewEvolution(page, cwd) {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"component report overflows at "+width);
   }
   await page.selectOption("#ui-target",{label:"Full page"});
-  await page.selectOption("#live-page","guide.html");
+  await page.selectOption("#ui-route","guide.html");
   const guide = await screenshots(page);
+  assert.equal(await page.inputValue("#live-page"),"guide.html");
   assert.notDeepEqual(guide,home);
   await page.locator("#ui-tuning").screenshot({path:out+"/website-proposal.png"});
   const css = await page.locator("#ui-result pre").textContent();
@@ -625,13 +630,35 @@ async function reviewStudio(browser) {
     await reviewDevelopment(browser,generated,async page=>{
       await page.locator("#ui-evolve:enabled").waitFor();
       assert.deepEqual(await page.locator("#live-page option").allTextContents(),["guide/index.html"]);
+      await page.locator("#open-metrics").click();
+      await page.locator("#metric-detail").filter({hasText:"Interaction checks"}).waitFor();
+      assert.match(await page.innerText("#metric-detail"),/6 \/ 6/);
+      await page.locator("#page-tree button").filter({hasText:"guide"}).first().click();
+      await page.locator("#metric-detail summary").filter({hasText:"Interaction checks"}).click();
+      await page.locator("#metric-detail button").filter({hasText:"disclosure"}).click();
+      await page.locator("#metric-detail p").filter({hasText:"Derived disclosure · Passed"}).waitFor();
+      await page.locator("#back-metrics").click();
       await page.locator("#ui-evolve").click();
       await page.locator("#ui-tuning[data-state=proposed]").waitFor();
+      assert.deepEqual(await page.locator("#ui-width option").allTextContents(),["390 × 844","960 × 640"]);
+      await page.selectOption("#ui-width","960");
+      assert.deepEqual((await screenshots(page)).map(s=>s[1]),[960,960]);
       assert.match(await page.locator("#ui-result").textContent(),/Total page height\s+(\d+) → (\d+) px/);
       assert.match(await page.locator("#ui-result pre").textContent(),/data-entaxis-page/);
       await page.locator("#ui-toggle").click();
       assert.equal(await page.locator("#ui-toggle").textContent(),"Show current");
+      await page.locator("#ui-discard").click();
+      await page.locator("#ui-tuning[data-state=ready]").waitFor();
+      assert(await page.locator("#ui-shots").isHidden());
+      assert(await page.locator("#ui-accept").isHidden());
+      await assert.rejects(readFile(resolve(generated,"entaxis.ui.css")),{code:"ENOENT"});
       console.log("Generated publication and local spacing comparison passed");
+    });
+    await reviewDevelopment(browser,resolve(generated,"../smaller"),async page=>{
+      await page.locator("#open-metrics").click();
+      await page.locator("#compare-tree:enabled").click();
+      await page.locator("#tree-progress").filter({hasText:/Browser review/}).waitFor();
+      assert.match(await page.innerText("#tree-progress"),/^Rejected .*Browser review failed.*[1-9]\d* regressions/);
     });
     await reviewDevelopment(browser, inline, reviewInline);
     await reviewDevelopment(browser, inline, async page=>{

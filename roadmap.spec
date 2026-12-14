@@ -576,7 +576,12 @@ system UiPlan {
                     walks. Project state-dependent choices in UI. Record refusal traces, bounds, \
                     missing inputs and pending interactions. Replay failures across viewport and \
                     input profiles. Keep unexecuted sites in the denominator.",
-                scenarios: ["ui-proof/Explore#bounded", "ui-proof/Explore#refused"],
+                scenarios: [
+                    "entaxis-ui-static/Review#derive",
+                    "entaxis-ui-static/Review#supported",
+                    "ui-proof/Explore#bounded",
+                    "ui-proof/Explore#refused",
+                ],
             },
             {
                 id: "studio",
@@ -589,7 +594,13 @@ system UiPlan {
                     before and after captures, distributions and tradeoffs. Apply only an \
                     approved diff to its original revision. Recheck on held-out profiles, \
                     preserve KPI history and rehearse rollback.",
-                scenarios: ["ui-proof/Studio#replay", "ui-proof/Studio#regression-refused"],
+                scenarios: [
+                    "entaxis-ui-graph/GraphSearch#resize",
+                    "entaxis-ui-graph/GraphSearch#measured-labels",
+                    "entaxis-ui-observations/Inspector#preservation",
+                    "ui-proof/Studio#replay",
+                    "ui-proof/Studio#regression-refused",
+                ],
             },
             {
                 id: "migration",

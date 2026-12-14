@@ -299,8 +299,6 @@ component LivePage() {
           <div class="buttons">
             <button type="button" id="ui-search">Search variants</button>
             <button type="button" id="ui-objective" hidden="true">Run objective</button>
-            <button type="button" id="ui-toggle" hidden="true">Preview change</button>
-            <button type="button" id="ui-accept" hidden="true">Accept</button>
             <button type="button" id="ui-undo" hidden="true">Undo</button>
           </div>
         </div>
@@ -314,6 +312,36 @@ component LivePage() {
         <div id="ui-kpis" />
         <p id="ui-search-status" role="status" />
         <div id="ui-result" />
+        <section id="ui-shots" hidden="true" aria-labelledby="ui-proposal">
+          <div class="selected">
+            <h3 id="ui-proposal">Review changes</h3>
+            <div class="buttons">
+              <button type="button" id="ui-toggle" hidden="true">Preview change</button>
+              <button type="button" id="ui-discard" hidden="true">Discard</button>
+              <button type="button" id="ui-accept" hidden="true">Accept</button>
+            </div>
+          </div>
+          <p id="ui-scope" />
+          <div class="live-tools">
+            <div>
+              <label for="ui-route">Page</label>
+              <select id="ui-route" />
+            </div>
+            <div>
+              <label for="ui-target">Component</label>
+              <select id="ui-target" />
+            </div>
+            <div>
+              <label for="ui-width">Viewport</label>
+              <select id="ui-width" />
+            </div>
+          </div>
+          <div id="ui-deltas" aria-live="polite" />
+          <div class="pair">
+            <div id="ui-current" />
+            <div id="ui-proposed" />
+          </div>
+        </section>
         <details id="ui-components">
           <summary id="ui-count">Component KPIs</summary>
           <p>Each score adds the component height and positive vertical margins at each visible width. Lower is better. Nested scores overlap. Open any row for measurements.</p>
@@ -328,26 +356,6 @@ component LivePage() {
           <div id="ui-list" />
           <button type="button" id="ui-more">Show more</button>
         </details>
-        <div id="ui-shots" hidden="true">
-          <div class="live-tools">
-            <div>
-              <label for="ui-target">Screenshot</label>
-              <select id="ui-target" />
-            </div>
-            <div>
-              <label for="ui-width">Width</label>
-              <select id="ui-width">
-                <option value="390">Mobile · 390</option>
-                <option value="768">Tablet · 768</option>
-                <option value="1280">Desktop · 1280</option>
-              </select>
-            </div>
-          </div>
-          <div class="pair">
-            <div id="ui-current" />
-            <div id="ui-proposed" />
-          </div>
-        </div>
         <details id="ui-ranked" hidden="true">
           <summary>Search passes</summary>
           <ol id="ui-ranking" />

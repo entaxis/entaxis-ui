@@ -172,6 +172,11 @@ repeatable sequence of measured page and viewport changes. **Compare layouts**
 checks a larger control size against the same samples. The clean build KPI times
 a fresh publication at dev startup. Lower is better.
 
+For a local HTML directory, [automatic exploration](records/exploration.md)
+discovers pages, runs keyboard interactions at four viewport sizes and
+checks the activated components. Studio lists the steps, failures and
+unsupported controls under each measured page and viewport.
+
 **KPI history** records a baseline on the first complete check. Select a page,
 viewport or component to compare it over time. Choose a metric and a baseline
 to see the change. The records stay with the project through a restart.
@@ -187,7 +192,9 @@ a comparison without running another search. The website ships its accepted
 layout. See the [paired website results](records/website-study.md) for what
 changed and how to repeat the comparison.
 
-**Preview change** keeps the files untouched. **Accept** saves the combined
+**Review changes** pairs screenshots and KPIs at the same viewport for
+the selected page or component. **Preview change** keeps the files untouched.
+**Discard** closes the proposal. **Accept** saves the combined
 proposal in `entaxis.ui.css`, which build and render include automatically.
 **Undo** restores the previous file while the session and source still match.
 The [form publisher](examples/form/entaxis-ui-form-site.spec) also offers
@@ -231,6 +238,11 @@ the project's layout.
 entaxis-ui optimize --param min_card=320
 entaxis-ui hill-climb --param min_card=320
 ```
+
+For diagrams, [graph layout](records/graph-layout.md) fits a labelled grid to
+the width available inside its frame. It keeps the original node and text
+sizes. Use `graph_fit` at render time and `GraphSearch` to check the choice
+against all 348 candidates with Core.
 
 ## Implementation and evidence
 

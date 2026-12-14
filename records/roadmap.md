@@ -164,13 +164,20 @@ until the command, publication, development and zero-Go checks have evidence.
 4. **Extend measurement coverage.** [Compact drawers](interactions.md#responsive-navigation)
    check entry and focus return. [Filters and secondary row actions](interactions.md#compact-filters-and-row-actions)
    check resizing, history, keyboard navigation and focus after a confirmed or
-   cancelled action. Extend measurement to arbitrary disclosures and
-   keyboard scrolling in named overflow regions. Record first usable interaction, component
+   cancelled action. [Static discovery](exploration.md) now checks individual
+   disclosures, tabs, local fragments and described tooltips. Extend this to
+   multi-step activation paths, dynamically replaced nodes and more input
+   modes. Record first usable interaction, component
    render intervals, lazy content readiness and focus reachability after scroll.
    Retain viewport, target, units, direction, sample count and missing values.
    Distinguish a walk over measured states from visiting a running application.
    Use bounded, reproducible action walks on disposable hosts as the next step.
-5. **Improve proposals.** [Theme search](authoring.md#theme-search) now explores
+5. **Improve proposals.** [Graph search](graph-layout.md) fits a labelled grid
+   to an available width. [Studio](scenarios.md#tunable-layouts-and-components)
+   compares approved component measurements and images for each viewport.
+   The offline browser driver replays proposed CSS against the source publication.
+   Connecting that independent run to a one-click review remains open.
+   [Theme search](authoring.md#theme-search) explores
    the kit's finite choices. It checks token contrast and layout constraints.
    The target still needs to measure the rendered components and compare
    all matching nodes and viewport samples.
