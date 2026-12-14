@@ -34,6 +34,13 @@ record what existing callers need to keep working.
 
 ## Evidence of progress
 
+The [static publication review](interactions.md#static-publications) measures
+generated files at declared viewports. [The browser fixture](../runner/static-test.mjs)
+checks hidden controls after activation, keyboard scrolling, clipping, occlusion,
+responsive alternatives and an independent stylesheet trial. The local Evolve
+projection supports design experiments. Recheck any selected change against
+the complete browser plan before adoption.
+
 Use [KPI history](interactions.md#kpi-history) to establish a baseline and
 test a proposed change on matching samples. Report the affected scopes,
 unchanged measures, regressions and missing coverage along with the gains.

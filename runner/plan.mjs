@@ -470,15 +470,10 @@ function checkCreationReview(plan,edits) {
   }
 }
 
-export function publishReview({project,source,plan,edits={},budget,spacing,arrivals=[],journeys=[]}) {
-  const {sources,hash} = manifest(source)
-  if (plan && hash !== plan.inputs.hash || hash !== manifest(project).hash)
-    throw new Error("Review inputs have changed")
-  const autosaveInventory=transitionInventory(plan,edits)
-  checkCreationReview(plan,edits)
+// Stage large immutable browser samples as they arrive. A staged tree alone
+// is not a review. Only publishReview can commit the checked manifest.
+export function stageArrival(project,{name,path,width,page,expected,elapsedMs,observation:o}) {
   const dir = join(project,"build")
-  mkdirSync(dir,{recursive:true})
-  const routes = arrivals.map(({name,path,width,page,expected,elapsedMs,observation:o})=>{
     const route = {name,path,width,page,expected,elapsedMs}
     if (!o) return route
     if (o.width!==width || !o.components?.length || !o.height) throw Error("Incomplete observation")
@@ -494,7 +489,17 @@ export function publishReview({project,source,plan,edits={},budget,spacing,arriv
     renameSync(tmp,dest)
     return {...route,height:o.height,digest,count:o.components.length,loadMs:o.loadMs,
       firstPaintMs:o.firstPaintMs,inspectionMs:o.inspectionMs}
-  })
+}
+
+export function publishReview({project,source,plan,edits={},budget,spacing,arrivals=[],journeys=[],stagedRoutes=[]}) {
+  const {sources,hash} = manifest(source)
+  if (plan && hash !== plan.inputs.hash || hash !== manifest(project).hash)
+    throw new Error("Review inputs have changed")
+  const autosaveInventory=transitionInventory(plan,edits)
+  checkCreationReview(plan,edits)
+  const dir = join(project,"build")
+  mkdirSync(dir,{recursive:true})
+  const routes = [...stagedRoutes,...arrivals.map(row=>stageArrival(project,row))]
   const scores = budget?.scores.map(({metaspec,measures,score,rating})=>({metaspec,measures,score,rating}))
   const metrics = scores?.flatMap(s=>s.measures
     .filter(m=>m.unit==="files" && m.better==="lower" && typeof m.value === "number")

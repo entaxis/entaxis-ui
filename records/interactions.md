@@ -721,6 +721,82 @@ readback and viewport observation. Derived scenarios exercise that model.
 Only the original service check executes the application journey. Keep
 the review private. It needs no deployment or second site publisher.
 
+## Static publications
+
+The [static browser driver](../targets/web/static-review.mjs) measures an existing local
+HTML directory. Use Node 22 or newer and install Playwright with Chromium. The driver
+uses the packaged Core WebAssembly interpreter and reads the Playwright package through
+Node's normal lookup or `NODE_PATH`. It respects `PLAYWRIGHT_BROWSERS_PATH` and an
+optional `CHROME` executable. No live application, account or browser profile is required.
+
+Write a JSON plan naming the relative pages and every desired viewport.
+
+```json
+{
+  "viewports": ["390x844", "1280x800"],
+  "pages": [
+    {"name": "start", "path": "/index.html"},
+    {"name": "guide", "path": "/guide/index.html", "ready": "main",
+     "tabs": "nav.tabs a[href^='#']",
+     "responsive": [{"narrow": ".compact", "wide": ".expanded"}]}
+  ]
+}
+```
+
+```sh
+node targets/web/static-review.mjs plan.json public run
+node targets/web/static-review.mjs plan.json public comparison candidate.css
+```
+
+Each run needs a fresh output directory. The browser resolves requests from the
+local files, blocks network access and uses a separate context per arrival.
+Missing input or evidence, inaccessible resources and unexpected navigation stop
+the run. Each requested sample gets a private measurement tree under `build/ui-tree`.
+The shared inspector reads `build/ui-review.json`. Read `build/static-review.json`
+for the gate result and per-viewport findings. The driver returns a nonzero exit
+code for an actionable finding or an incomplete check. Treat a missing report
+or a report with `passed` other than true as a failed review.
+
+The default readiness check waits for one visible `main`. Additional per-page
+settings describe interactions. They do not suppress a selector.
+
+- `tabs` discovers keyboard controls by fragment or `aria-controls`. Use
+  `states: [{"trigger": "#open", "region": "#panel"}]` for explicit pairs.
+  Each activation must reveal its target. The observer checks actual descendants
+  and records additional defects that appear after activation.
+- Each `responsive` pair identifies matching alternatives in document order.
+  Select widths that exercise both. A hidden element requires a visible instance
+  at the same structural position in the same document. For a native closed
+  `details` alternative the driver opens its summary with Enter.
+- `disclosures: [{"trigger":"details > summary","closed":".show","open":".back"}]`
+  checks each native control before, during and after activation. For focus-driven
+  overlays use `focus: [{"trigger":".hint","region":".tooltip"}]`.
+- A horizontal scrollport must be focusable, have an accessible name and move
+  in response to an arrow key. Page overflow, clipping and occlusion remain
+  actionable. [The policy](../runner/static/entaxis-ui-static.spec) requires proof
+  for every contributing element before accepting a component measurement.
+
+`raw` counts component and rule pairs observed on arrival. `activated` counts
+additional pairs. The sum equals `inactive + scroll + actionable`. Keep the
+raw inspector failures and proved findings separate. A fourth CSS argument
+reruns the same checks from fresh pages with the stylesheet applied throughout.
+The comparison also rejects missing controls, shrinking hit areas and increased
+reach or scrolling. Each sample includes `heightPx`, `scrollPx` and paired
+`candidate` readings. The test only covers named pages, states and dimensions.
+
+For private layout experiments, set top-level `preview: true`, run the first
+command and open `entaxis-ui dev run --ui`. This saves local copies of the
+selected pages, styles, fonts and images. Keep this directory private.
+Use per-page `preview: false` on large documents to exclude them from Evolve
+while retaining all browser measurements. **Evolve UI** measures static projections
+at its three built-in widths, with scripts and animations disabled. Inspect the
+proposed changes, before and after images and control checks. Accept writes
+`entaxis.ui.css` only in the review project. Pass the file to the second command
+to validate the proposal on the original pages, including activated states.
+The source publisher owns any subsequent change. The static driver supports
+fixed DOM structure and local assets. It does not check writes, dynamic node
+replacement, arbitrary routes, or full accessibility conformance.
+
 ## Component measurements
 
 The [portable inspector](../runner/entaxis-ui-observations.spec) consumes a

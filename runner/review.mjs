@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const axe = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
-const [site, out, failing, starter, cli, release, app, inline] = process.argv.slice(2);
+const [site, out, failing, starter, cli, release, app, inline, generated] = process.argv.slice(2);
 await mkdir(out, { recursive:true });
 const url = pathToFileURL(resolve(site,"index.html")).href;
 const checks = { screens:[], runs:[], audits:[], errors:[] };
@@ -531,6 +531,17 @@ try {
   await review(browser, true);
   if (failing && starter) await checkFailure(browser);
   if (cli) {
+    if (generated) await reviewDevelopment(browser,generated,async page=>{
+      await page.locator("#ui-evolve:enabled").waitFor();
+      assert.deepEqual(await page.locator("#live-page option").allTextContents(),["guide/index.html"]);
+      await page.locator("#ui-evolve").click();
+      await page.locator("#ui-tuning[data-state=proposed]").waitFor();
+      assert.match(await page.locator("#ui-result").textContent(),/Total page height\s+(\d+) → (\d+) px/);
+      assert.match(await page.locator("#ui-result pre").textContent(),/data-entaxis-page/);
+      await page.locator("#ui-toggle").click();
+      assert.equal(await page.locator("#ui-toggle").textContent(),"Show current");
+      console.log("Generated publication and local spacing comparison passed");
+    });
     await reviewDevelopment(browser, inline, reviewInline);
     await reviewDevelopment(browser, inline, async page=>{
       await page.locator("#history-plot strong").waitFor();

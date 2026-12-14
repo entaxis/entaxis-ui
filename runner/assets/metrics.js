@@ -170,6 +170,11 @@
         ["Components",number(sum(rows,r=>r.count||0)),"Instances across samples"],
         ["Invariant checks",number(sum(done,r=>r.check.measures.tested))],
         ["Violations",number(sum(done,r=>r.check.measures.failures)),"↓",done.some(r=>r.check.measures.failures)]];
+      if(review.staticReview) {
+        const {inactive,scroll,actionable,activated}=review.staticReview;
+        kpis.push(["Proven inactive",number(inactive)],["Keyboard scroll",number(scroll)],
+          ["Additional findings",number(activated),"Activated states"],["Actionable",number(actionable),"↓",actionable>0]);
+      }
       if(clean) kpis.push(["Clean build",clean,"↓ · CLI at startup"]);
       for(const [name,value] of Object.entries(files.measures||{})) kpis.push([name,
         typeof value==="number"?value:JSON.stringify(value),"Publisher"]);

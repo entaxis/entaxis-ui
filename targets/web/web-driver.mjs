@@ -6,7 +6,7 @@ import {validateCreation,validateCreationReceipts} from "../../runner/plan.mjs"
 
 // Apply a reversible, target-only trial in a disposable browser. Keep the two measurements
 // paired. A route, focus or control change must never count as a successful optimization.
-export async function observePage(page,disclosure) {
+export async function observePage(page,disclosure,{trace=false,trial=globalThis.uiTrial}={}) {
   await page.evaluate(async()=>{ await document.fonts.ready })
   const {width,height} = page.viewportSize()
   const url=page.url()
@@ -16,7 +16,8 @@ export async function observePage(page,disclosure) {
     const button=trigger && page.locator(trigger), panel=region && page.locator(region)
     const expanded=panel && await panel.isVisible()
     const alt=expanded && !await button.isVisible() ? {trigger} : undefined
-    const {components}=await page.evaluate(globalThis.readObservation,alt)
+    if(trace && disclosure)throw Error("Trace each disclosure state independently")
+    const {components,...evidence}=await page.evaluate(globalThis.readObservation,trace?{trace}:alt)
     let opened,keyboard
     if(panel && !expanded && await button.isVisible()) {
       // Only a declared fixture action can open a disclosure. Replace its own subtree
@@ -71,7 +72,7 @@ export async function observePage(page,disclosure) {
       } finally { await position.dispose() }
     }
     ensure(page.url()===url,"Observation changed the route")
-    return {components,opened,keyboard,inspectionMs:Math.round(performance.now()-start)}
+    return {components,...evidence,opened,keyboard,inspectionMs:Math.round(performance.now()-start)}
   }
   const baseline = await capture()
   const timing = await page.evaluate(()=>{
@@ -80,7 +81,8 @@ export async function observePage(page,disclosure) {
     return {loadMs:nav?.loadEventEnd ? Math.round(nav.loadEventEnd) : null,
       firstPaintMs:paint ? Math.round(paint.startTime) : null}
   })
-  const {name,css} = globalThis.uiTrial
+  if(trial===null)return {width,height,...timing,...baseline}
+  const {name,css} = trial
   const style = await page.addStyleTag({content:css})
   try {
     const candidate = await capture()
@@ -163,14 +165,14 @@ export async function runJourney({page,steps,root=page,open,screen,resolve,secre
   return {passed:true,steps:steps.length}
 }
 
-export async function runArrival({page,journey,expected=journey.page,disclosure,...host}) {
+export async function runArrival({page,journey,expected=journey.page,disclosure,capture,...host}) {
   const {width,height,steps} = journey
   const viewport = page.viewportSize()
   if (viewport?.width !== width || viewport?.height !== height) await page.setViewportSize({width,height})
   const start = performance.now()
   const result = await runJourney({page,...host,steps:steps.map(s=>
     s.verb==="expect" && s.how==="screen" && s.screen===journey.page ? {...s,screen:expected} : s)})
-  return {...result,elapsedMs:Math.round(performance.now()-start),observation:await observePage(page,disclosure)}
+  return {...result,elapsedMs:Math.round(performance.now()-start),observation:await observePage(page,disclosure,capture)}
 }
 
 // Observe all writes from the first interaction until readback and dismissal. A caller may
