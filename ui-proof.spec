@@ -7,8 +7,8 @@ use entaxis-ui-appearance, entaxis-ui-command, entaxis-ui-compose, entaxis-ui-st
     entaxis-ui-swiftui, entaxis-layout-web, entaxis-ui-runner, entaxis-ui-journeys,
     entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model,
     entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing,
-    entaxis-ui-offline, ui-markup-checks, ui-action-checks, entaxis-ui-surface, entaxis-ui-http-web,
-    entaxis-ui-static, entaxis-ui-graph, ui-book-checks;
+    entaxis-ui-offline, entaxis-ui-sandbox, ui-markup-checks, ui-action-checks, entaxis-ui-surface,
+    entaxis-ui-http-web, entaxis-ui-static, entaxis-ui-graph, ui-book-checks;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
@@ -53,6 +53,8 @@ layering {
     listing [entaxis-ui-output] uses browser;
     /// The Studio packer reads a trusted installation, including the sample and listing packages.
     exporter [entaxis-ui-offline] uses assembler, listing, analysis;
+    /// Only an explicit publication may combine a source archive with the live inspector.
+    sandbox [entaxis-ui-sandbox] uses exporter, inspector, analysis, portable;
 }
 
 /// Ownership and import direction of the SDK and its tools.
@@ -107,7 +109,7 @@ fn ui_location(layer: String, path: String) -> Bool {
         "composition"
     } else if layer == "client" {
         "adapters"
-    } else if layer == "exporter" || layer == "listing" {
+    } else if contains(["exporter", "listing", "sandbox"], layer) {
         "inspector"
     } else {
         layer

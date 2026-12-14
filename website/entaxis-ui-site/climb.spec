@@ -70,10 +70,10 @@ component GridPreview(id: String, title: String) {
 component GridSearch() {
     let xs = map(range(6), |i| 544 + 64 * i);
     let ys = map(range(7), |i| 1280 - 64 * i);
-    <div id="search">
-      <noscript>
-        <p>Enable JavaScript to step through the model locally. You can also run the search from the command line.</p>
-      </noscript>
+    <noscript>
+      <p>Enable JavaScript to step through the model locally. You can also run the search from the command line.</p>
+    </noscript>
+    <div id="search" hidden="true">
       <SearchControls />
       <div class="search-progress" role="status" aria-live="polite" aria-atomic="true">
         <span id="run-state">Loading</span>

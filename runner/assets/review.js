@@ -242,6 +242,10 @@ globalThis.setupReview = function setupReview(metrics) {
     });
   }
   async function load(files,valid) {
+    if(globalThis.entaxisProject?.sandbox) {
+      if(valid()) metrics.load(files);
+      return;
+    }
     const path="build/ui-review.json";
     const exists=await fetch("/api/store/digest?path="+path,{cache:"no-store"});
     if(!exists.ok || !await exists.json()) {

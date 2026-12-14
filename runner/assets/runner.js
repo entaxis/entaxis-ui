@@ -91,7 +91,8 @@
     channel.onerror = event => {
       if (worker === channel) disconnect(event.message || "The interpreter stopped.");
     };
-    await request({project:globalThis.entaxisProject});
+    const {module,files}=globalThis.entaxisProject;
+    await request({project:{module,files}});
     write("boot-time",duration(performance.now()-start));
   }
 
@@ -239,6 +240,7 @@
 
   function controls(active) {
     busy = active;
+    if (get("quick-run")) get("quick-run").disabled = active;
     write("run",active ? "Stop" : "Run");
     get("run-all").disabled = active;
     if (get("explore-run")) get("explore-run").disabled = active;
@@ -337,6 +339,13 @@
   get("next").onclick = () => inspect(position+1);
   get("run").onclick = () => busy ? stop("Run stopped.") : execute([selected]);
   get("run-all").onclick = () => execute(cases);
+  const quick=get("quick-run");
+  if (quick) quick.onclick=()=>{
+    if (busy || get("run").disabled) return;
+    get("run").focus({preventScroll:true});
+    get("scenarios-run").scrollIntoView();
+    get("run").click();
+  };
   choose(cases.find(b => b.value === get("scenario").textContent) || cases[0]);
   if (get("live")) {
     const template = cases[0].cloneNode(true);
@@ -345,6 +354,7 @@
       disconnect("Source changed.");
       controls(false);
       get("run").disabled = get("run-all").disabled = true;
+      if (quick) quick.disabled=true;
       if (get("explore-run")) get("explore-run").disabled = true;
     };
     lock();
@@ -364,6 +374,7 @@
         cases = [];
         get("cases").replaceChildren();
         get("run").disabled = get("run-all").disabled = true;
+        if (quick) quick.disabled=true;
         display(null);
         host.dataset.state = "empty";
         delete host.dataset.scenario;

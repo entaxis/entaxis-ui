@@ -39,6 +39,7 @@ component Site(home: Bool, guide: Bool, library: Bool, reference: Bool, playgrou
           <Link id="read" href="guide.html">Get started</Link>
           <Link id="reference-link" href="reference.html">Reference</Link>
           <Link id="demo" href="playground.html">Playground</Link>
+          <Host id="try-studio" name="studio" />
         </Row>
       </Row>
       <Column id="content" role="main">

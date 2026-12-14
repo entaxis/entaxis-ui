@@ -3,13 +3,14 @@
 (() => {
   "use strict";
   const get = id=>document.getElementById(id);
-  const publisher = globalThis.entaxisProject.live;
+  const sandbox = get("sandbox");
+  let publisher = globalThis.entaxisProject?.live;
   const selector = get("live-page"), canvas = get("canvas"), app = get("application");
   const status = get("build-status"), issue = get("build-error");
   let candidate,publication;
   let version, generation = 0, pages, task, deadline;
 
-  const remote = publisher.preview && new URL(publisher.preview);
+  const remote = publisher?.preview && new URL(publisher.preview);
   if (remote && (!["127.0.0.1","localhost","[::1]"].includes(remote.hostname) ||
     !["http:","https:"].includes(remote.protocol) || remote.origin===location.origin || remote.username || remote.password))
     throw Error("Use a separate loopback preview origin.");
@@ -119,8 +120,7 @@
       } catch (error) { self.postMessage({error:error.message}); }
     };
   }
-  async function rebuild(event) {
-    const next = JSON.parse(event.data).version;
+  async function rebuild(next, sources) {
     if (version === next) return;
     version = next;
     const id = ++generation, start = performance.now();
@@ -138,9 +138,12 @@
       issue.hidden = false;
     }
     try {
-      const response = await fetch("/api/files",{cache:"no-store"});
-      if (!response.ok) throw Error("Cannot read the Entaxis world.");
-      const files = await response.json();
+      let files = sources;
+      if (!files) {
+        const response = await fetch("/api/files",{cache:"no-store"});
+        if (!response.ok) throw Error("Cannot read the Entaxis world.");
+        files = await response.json();
+      }
       if (id !== generation) return;
       task = entaxisWorker(publish);
       deadline = setTimeout(()=>fail("Publication timed out."),30000);
@@ -176,7 +179,7 @@
         selector.disabled = get("size").disabled = !pages;
         candidate = null;
         if (pages) show();
-        status.textContent = (pages ? "Live" : "Model ready") + " · Build " +
+        status.textContent = (sandbox ? "In this tab" : pages ? "Live" : "Model ready") + " · Build " +
           (performance.now()-start).toFixed(1) + " ms";
         globalThis.entaxisProject.files = files;
         if (!remote) tuning(data);
@@ -186,8 +189,33 @@
       task.postMessage({files,live:publisher,module:globalThis.entaxisProject.module,owner:get("system").textContent});
     } catch (error) { fail(error.message); }
   }
+  // Only a published page can select this host. Never fall back to a server API
+  // when a browser session is missing, damaged or still downloading.
+  async function startSandbox() {
+    status.textContent="Loading the documentation project…";
+    canvas.hidden=true;
+    selector.disabled=get("size").disabled=true;
+    try {
+      const [session,sheet]=await Promise.all([fetch("session.json"),fetch("entaxis.ui.css")]);
+      if (!session.ok || !sheet.ok || !globalThis.entaxisPlayground?.module)
+        throw Error("The project or its interpreter is unavailable.");
+      const {files,version,live,components,inspection,policy}=await session.json();
+      if (!files || !Object.keys(files).length || !version || !live?.scenario ||
+        live.system!==get("system").textContent || !components?.length || !inspection || !policy)
+        throw Error("The published project is incomplete.");
+      publisher=live;
+      globalThis.entaxisProject={module:entaxisPlayground.module,live,inspection,policy,
+        sandbox:{css:await sheet.text(),components,runs:[]}};
+      await rebuild(version,files);
+    } catch (error) {
+      status.textContent="Could not start Studio. Reload to try again.";
+      issue.textContent=error.message;
+      issue.hidden=false;
+    }
+  }
+  if (sandbox) return void startSandbox();
   const stream = new EventSource("/api/events");
-  for (const kind of ["hello","world"]) stream.addEventListener(kind,rebuild);
+  for (const kind of ["hello","world"]) stream.addEventListener(kind,event=>rebuild(JSON.parse(event.data).version));
   stream.onerror = () => {
     version = null;
     generation++;

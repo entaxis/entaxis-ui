@@ -69,6 +69,11 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
   }
   async function load(data,report) {
     files=data;review=report;
+    if(entaxisProject.sandbox) {
+      runs=entaxisProject.sandbox.runs;
+      ready=refresh();
+      return;
+    }
     const generation=epoch;
     const {system,scenario}=entaxisProject.live;
     const dir=".entaxis-run/ui-history/v1/"+await sha([system,scenario]);
@@ -92,13 +97,14 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
     try {
       await ready;
       if(!live())return;
-      const core=(await read("/api/history")).findLast(point=>point.version===data.version);
+      const session=entaxisProject.sandbox;
+      const core=session ? undefined : (await read("/api/history")).findLast(point=>point.version===data.version);
       // A geometry-only capture cannot establish a text baseline.
       const checked=rows.filter(r=>Object.hasOwn(r.nodes[0].measures,"object_text")).length;
       if(checked && checked!==rows.length)throw Error("Text check coverage differs. Recapture all pages.");
       const policy=await sha(checked?[hard,data.rules||[]]:data.rules||[]),css=await sha(data.css);
       const captured=!!rows[0].route;
-      const at=captured?Date.parse(report.at):core?.t;
+      const at=captured?Date.parse(report.at):session?Date.now():core?.t;
       if(!Number.isSafeInteger(at))throw Error("Missing observation time");
       const ids=await Promise.all(rows.map(routeId));
       if(new Set(ids).size!==ids.length)throw Error("Ambiguous viewport sample");
@@ -108,7 +114,7 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
       if(storageError)throw storageError;
       if(!live() || runs.some(s=>s.id===id))return;
       if(runs.some(s=>s.at===at))throw Error("Ambiguous observation time");
-      const definitions=new Map(await query(uiMeasureQuery));
+      const definitions=new Map(core?.scores?await query(uiMeasureQuery):[]);
       const site={};
       let interactions,inventory,autosaves,autosaveInventory;
       if(captured && report.sites?.length && report.total>0 && Array.isArray(report.gaps) &&
@@ -173,9 +179,10 @@ globalThis.setupHistory=function setupHistory(compare,query,inspectCoverage) {
         version:data.version,revision:core?.revision,commit:core?.commit,css,tree:await pack(tree)};
       if(!live())return;
       // Use the immutable sample id as a second check when two tabs review concurrently.
-      const saved=await write(group+"/"+at+"-"+id+".json",snapshot);
+      const saved=session?snapshot:await write(group+"/"+at+"-"+id+".json",snapshot);
       if(!live())return;
       runs=[...runs.filter(s=>s.id!==id && s.at!==at),saved].sort((a,b)=>a.at-b.at).slice(-30);
+      if(session)session.runs=runs;
       await refresh();
     } catch(error) {
       if(live())status.textContent="History unavailable · "+error.message;

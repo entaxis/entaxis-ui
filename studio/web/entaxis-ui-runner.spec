@@ -1,4 +1,4 @@
-/// The private test application. Only its scenario catalog is needed for the initial page.
+/// Studio renders local projects and explicitly published browser examples.
 package entaxis-ui-runner;
 use entaxis-ui-code-web, entaxis-ui-styles, entaxis-ui-surface-web, html;
 
@@ -16,6 +16,7 @@ struct Entry {
 /// The initial selection comes from the command line or the project's journey.
 struct Catalog {
     live: Bool,
+    sandbox: Bool?,
     clean_build_ms: Int?,
     owner: String,
     selected: String,
@@ -364,15 +365,21 @@ component LivePage() {
     </section>
 }
 
-/// A local tool, with no route from an ordinary application.
+/// A hosted example borrows the parent publication's verified interpreter and public assets.
 component Runner(project: Catalog) {
-    let title = if project.live {
+    let sandbox = default(project.sandbox, false);
+    let title = if sandbox {
+        "Try Studio · Entaxis UI"
+    } else if project.live {
         "Development · Entaxis UI"
     } else {
         "Scenario runner · Entaxis UI"
     };
     let mode = if project.live { "Development" } else { "Local session" };
-    let hint = if project.live {
+    let hint = if sandbox {
+        "Reload to reset this session. Run entaxis-ui dev website --ui in the repository to edit \
+            files."
+    } else if project.live {
         "Watching the project’s Entaxis source files."
     } else {
         "Private test files include project source. Rebuild after edits."
@@ -390,7 +397,12 @@ component Runner(project: Catalog) {
         <link rel="stylesheet" href="runner.css" />
         <script src="interpreter.js" defer="true" />
         <If test={project.live}>
-          <script src="project.js" defer="true" />
+          <If test={let.sandbox}>
+            <script src="playground-runtime.js" defer="true" />
+            <Else>
+              <script src="project.js" defer="true" />
+            </Else>
+          </If>
           <script src="preview.js" defer="true" />
           <script src="screenshots.js" defer="true" />
           <script src="geometry.js" defer="true" />
@@ -413,7 +425,15 @@ component Runner(project: Catalog) {
             <div class="identity">
               <img src="mark.svg" alt="" width="34" height="34" />
               <span>entaxis</span>
-              <small>UI</small>
+              <small>
+                UI
+                <If test={let.sandbox}>
+                  {" Studio"}
+                </If>
+              </small>
+              <If test={let.sandbox}>
+                <a id="back-docs" href="index.html">Back to docs</a>
+              </If>
             </div>
             <If test={project.live}>
               <div class="buttons">
@@ -426,6 +446,13 @@ component Runner(project: Catalog) {
               </Else>
             </If>
           </header>
+          <If test={let.sandbox}>
+            <aside id="sandbox" aria-label="Try Studio">
+              <strong>Explore this site</strong>
+              <span>Pick a page, check its layout or run a scenario. Changes stay in this tab.</span>
+              <button id="quick-run" type="button" disabled="true">Run scenario</button>
+            </aside>
+          </If>
           <If test={project.live}>
             <div class="review-stats">
               <If test={default(project.clean_build_ms, -1) >= 0}>
@@ -465,7 +492,7 @@ component Runner(project: Catalog) {
             <ComponentLibrary />
             <LivePage />
           </If>
-          <div class="head">
+          <div class="head" id="scenarios-run">
             <div>
               <h1>Scenario runner</h1>
               <p id="system">{project.owner}</p>

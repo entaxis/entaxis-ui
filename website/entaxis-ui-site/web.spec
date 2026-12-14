@@ -50,6 +50,9 @@ component Wording(n: entaxis-ui::PageNode) {
 
 /// Host controls and assets are explicit capabilities of this website.
 component SiteHost(n: entaxis-ui::PageNode) {
+    <If test={n.slot == "studio"}>
+      <a id={n.id} href="https://entaxis.github.io/entaxis-ui/try.html" title="Open these docs in UI Studio">Try it</a>
+    </If>
     <If test={n.slot == "installation"}>
       <a id={n.id} class="inline" href="https://github.com/entaxis/entaxis-ui#build-a-page">Installation and downloads</a>
     </If>

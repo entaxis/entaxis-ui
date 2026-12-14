@@ -9,7 +9,7 @@ domain ui-guide;
 
 /// Web-only leaves, including the installation link outside the documentation site.
 fn site_hosts() -> List<String> {
-    ["layers", "editor", "example", "theme", "listing", "climb", "installation"]
+    ["layers", "editor", "example", "theme", "listing", "climb", "installation", "studio"]
 }
 
 /// The shared layout receives one set of booleans per route.
@@ -114,6 +114,13 @@ system Site {
             len(keys(state.files)) == 10;
             len(keys(state.trees)) == 7;
             contains(state.files["index.html"], "Get started");
+            all(
+                keys(state.trees),
+                |name| contains(
+                    state.files[name],
+                    "https://entaxis.github.io/entaxis-ui/try.html",
+                ),
+            );
             contains(state.files["guide.html"], "Welcome")
                 && contains(
                     state.files["guide.html"],

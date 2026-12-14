@@ -35,6 +35,7 @@ globalThis.readObservation = function readObservation(source=document) {
   const view=doc.defaultView, root=doc.documentElement, scroller=doc.scrollingElement || root
   const components=[], names=new Map(), slots=new Map()
   const sites=source.documentElement && source!==document ? new Map([["","$"]]) : null
+  const alternatives=sites && globalThis.renderProjection?.alternatives?.(doc)
   // An owner can aggregate many leaves. Static reviews verify every contributing
   // element on the original page. Never export its text, attributes or selector.
   const findings=source.trace ? [] : null
@@ -288,6 +289,10 @@ globalThis.readObservation = function readObservation(source=document) {
       (box.width>0 && box.height>0 && (el.checkVisibility?.({opacityProperty:true}) ?? true)))
     if (own) m.visible=Number(shown)
     if (!shown) {
+      if (alternatives?.has(el)) {
+        if (own) {m.controls=0;m.inactive=1}
+        continue
+      }
       if (content && (own || m.visible)) {
         m.hidden++
         flag(owner,"hidden")

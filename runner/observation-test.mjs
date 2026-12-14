@@ -239,6 +239,25 @@ try {
   assert.deepEqual(projected.sample.components.map(c=>[c.key,c.parent]),[["$",""],["#book","$"],["@book","#book"]])
   assert.equal(projected.sample.components[0].measures.object_text,2)
   assert.doesNotMatch(JSON.stringify(projected),/\[object Object\]|Icon|Books/)
+  const alternatives=await page.evaluate(async()=>{
+    const mount=document.createElement("section")
+    document.body.append(mount)
+    const source='<style>details:not([open])+nav,input:not(:checked)+label+.kit-panel{display:none}</style>'+
+      '<details><summary aria-controls="books">Menu</summary></details>'+
+      '<nav id="books"><a id="open" href="book.html">Open</a><button id="lost" style="display:none">Lost</button></nav>'+
+      '<fieldset class="kit-tabs"><input name="view" type="radio" checked id="one"><label for="one">One</label>'+
+      '<input name="view" type="radio" id="two"><label for="two">Two</label>'+
+      '<div class="kit-panel"><p id="later">Book</p><p id="missing" style="opacity:0">Missing</p></div></fieldset>'
+    const frame=await renderProjection(mount,{"index.html":source},"index.html",null)
+    const doc=frame.contentDocument
+    const rows=readObservation(doc).components
+    return {selected:doc.querySelector(":checked").id,expanded:doc.querySelector("details").open,
+      flags:Object.fromEntries(rows.map(({key,measures:m})=>[key,[m.inactive,m.hidden]]))}
+  })
+  assert.equal(alternatives.selected,"one")
+  assert(!alternatives.expanded)
+  for(const name of ["#open","#later"])assert.deepEqual(alternatives.flags[name],[1,0])
+  for(const name of ["#lost","#missing"])assert.deepEqual(alternatives.flags[name],[0,1])
   const svgSnapshot=await page.evaluate(async()=>{
     globalThis.entaxisProject={live:{system:"entaxis-ui-static/Review"}}
     const mount=document.createElement("section")

@@ -3,8 +3,9 @@
 globalThis.renderProjection = async function renderProjection(mount, files, name, timing, live = false) {
   const request = mount.request = {};
   const inspecting = !live && timing === null;
-  const styles = live || inspecting || location.protocol==="http:";
-  const base = styles ? new URL("app/",location.href).href : "";
+  const sandbox = globalThis.entaxisProject?.sandbox;
+  const styles = live || inspecting || sandbox || location.protocol==="http:";
+  const base = styles ? new URL(sandbox ? "./" : "app/",location.href).href : "";
   const asset = key => styles && /^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(key) && !key.includes("..");
   const local=(path,from=name)=>{
     if(!base || !path || path.startsWith("#"))return path;
@@ -12,14 +13,22 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
     if(!url || !url.href.startsWith(base))return "";
     return url.href.slice(base.length).split(/[?#]/)[0];
   };
-  const inline=async path=>{
+  // Share even concurrent reads between views of the same published snapshot.
+  // A local development build may change these files between checks.
+  const cached=(path,load)=>{
+    if (!sandbox) return load();
+    const cache=renderProjection.assets;
+    if (!cache.has(path)) cache.set(path,load().catch(error=>{cache.delete(path);throw error}));
+    return cache.get(path);
+  };
+  const inline=path=>cached("data:"+path,async()=>{
     const response=await fetch(base+path);
     if (!response.ok) return "";
     const reader=new FileReader();
     const encoded=new Promise(resolve=>{reader.onloadend=()=>resolve(reader.result);});
     reader.readAsDataURL(await response.blob());
     return encoded;
-  };
+  });
   const template = document.createElement("template");
   // A fragment parser would otherwise discard the document's theme and language.
   template.innerHTML = files[name].replace(/<(\/?)(html|body)(?=[\s>])/gi,"<$1doc-$2");
@@ -46,8 +55,11 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
     let css = Object.hasOwn(files,key) ? files[key] : null;
     if (styles && link.rel === "stylesheet" && !css && asset(key || "")) {
       // The opaque frame cannot request a font with the parent's origin.
-      const sheet = await fetch(base+key);
-      if (sheet.ok) css = await sheet.text();
+      css = await cached("css:"+key,async()=>{
+        const sheet = await fetch(base+key);
+        if (!sheet.ok && sandbox) throw Error("Missing stylesheet: "+key);
+        return sheet.ok ? sheet.text() : null;
+      });
     }
     if (link.rel === "stylesheet" && typeof css === "string") {
       if (styles) for (const [url,path] of css.matchAll(/url\(["']?([\w./-]+\.woff2?)["']?\)/gi)) {
@@ -86,6 +98,10 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
         }
         const target = URL.parse(path,new URL(name,base));
         if (!target) { element.removeAttribute(attr); continue; }
+        if (sandbox && target.origin===location.origin && target.pathname===location.pathname) {
+          element.setAttribute("aria-current","page");
+          element.setAttribute("title","Studio is already open");
+        }
         const key = target.href.split(/[?#]/)[0].slice(base.length);
         if (target.href.startsWith(base) && Object.hasOwn(files,key) && key.endsWith(".html")) {
           element.dataset.page = key;
@@ -138,11 +154,51 @@ globalThis.renderProjection = async function renderProjection(mount, files, name
   if (links.length) frame.contentDocument.querySelectorAll("a").forEach((a,i)=>{
     if (links[i]) renderProjection.links.add(a);
   });
-  if (captions.length) renderProjection.captions.set(frame.contentDocument,captions);
+  if (inspecting) renderProjection.captions.set(frame.contentDocument,captions);
   return frame;
 };
 renderProjection.captions = new WeakMap();
 renderProjection.links = new WeakSet();
+renderProjection.assets = new Map();
+
+// Prove a CSS disclosure or an alternate tab on the script-free measurement
+// copy. Only nodes that actually appear qualify. A hidden child stays a finding.
+renderProjection.alternatives = doc => {
+  const inactive=new Set();
+  if (!renderProjection.captions.has(doc)) return inactive;
+  const shown=el=>el.getClientRects().length && el.checkVisibility({opacityProperty:true,visibilityProperty:true});
+  const remember=region=>{
+    for (const el of [region,...region.querySelectorAll("*")]) if (shown(el)) inactive.add(el);
+  };
+  for (const toggle of doc.querySelectorAll("details:not([open]):not([name]) > summary[aria-controls]")) {
+    const region=doc.getElementById(toggle.getAttribute("aria-controls"));
+    if (!region || toggle.parentElement.contains(region)) continue;
+    if (shown(toggle) && !shown(region)) {
+      const details=toggle.parentElement;
+      try {
+        details.open=true;
+        if (shown(region)) remember(region);
+      } finally { details.open=false }
+    } else if (shown(region) && !toggle.parentElement.getClientRects().length) {
+      inactive.add(toggle.parentElement);
+      inactive.add(toggle);
+    }
+  }
+  for (const group of doc.querySelectorAll("fieldset.kit-tabs")) {
+    const selected=group.querySelector(":scope > input[type=radio]:checked");
+    if (!selected) continue;
+    for (const panel of group.querySelectorAll(":scope > input[type=radio]:not(:checked) + label + .kit-panel")) {
+      const label=panel.previousElementSibling, radio=label.previousElementSibling;
+      if (shown(panel) || !shown(label) || label.control!==radio || radio.disabled ||
+          !radio.name || radio.name!==selected.name) continue;
+      try {
+        radio.checked=true;
+        if (shown(panel)) remember(panel);
+      } finally { selected.checked=true }
+    }
+  }
+  return inactive;
+};
 
 // Keep native IDs and the portable page renderer's IDs in separate namespaces.
 // In particular, adding id attributes would change fragments and the measured cascade.

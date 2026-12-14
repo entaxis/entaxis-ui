@@ -6,7 +6,7 @@
 #climb-title { font-size:clamp(2rem,4vw,3rem); margin:0 }
 #climb-intro { color:var(--muted); margin:.6rem 0 1.25rem; font-size:1.04rem }
 #search { font-variant-numeric:tabular-nums }
-#search [hidden],#search:not([data-state])>:not(noscript) { display:none }
+#search [hidden] { display:none }
 .search-tools,.search-actions,.search-settings,.search-progress,.chart-heading,.chart-legend {
   display:flex; flex-wrap:wrap; align-items:center; gap:.625rem;
 }

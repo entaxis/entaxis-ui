@@ -19,6 +19,34 @@
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.625rem;
 }
 .mast { min-height:5rem; border-bottom:1px solid var(--rule); padding-block:.8rem }
+#back-docs {
+  display:inline-flex; align-items:center; min-height:44px;
+  color:var(--accent); font:.92rem/1.5 Inter,system-ui,sans-serif;
+  letter-spacing:0; text-underline-offset:.2em;
+}
+#sandbox {
+  display:flex; flex-wrap:wrap; align-items:center; gap:0 1rem;
+  padding:.5rem 1rem; background:var(--panel); border-radius:.7rem;
+  margin-top:1rem; color:var(--muted); font-size:.94rem;
+}
+#sandbox strong { color:var(--ink) }
+#runner #quick-run { margin-left:auto; color:var(--accent); font-weight:600 }
+#runner:has(#sandbox) .review-stats { display:none }
+#runner:has(#sandbox) #live:not(:has(iframe)) #build-status { padding:1rem 0 }
+#runner:has(#sandbox) .live-tools { margin-top:.85rem }
+#runner:has(#sandbox) #live-page { min-width:0 }
+#scenarios-run { scroll-margin-block:1.5rem }
+@media(max-width:44rem) {
+  #runner:has(#sandbox) .mast .buttons { flex:1 0 100%; display:grid; grid-template-columns:1fr 1fr; gap:.4rem; align-items:stretch }
+  #runner:has(#sandbox) .mast button { font-size:.88rem; padding:.45rem; line-height:1.35 }
+  #runner:has(#sandbox) .mast #ui-evolve { grid-column:1/-1 }
+  #runner:has(#sandbox) #live .live-tools h1 { width:100% }
+  #runner:has(#sandbox) .identity { width:100% }
+  #back-docs { margin-left:auto }
+  #sandbox { display:grid; grid-template-columns:1fr auto; margin-top:.7rem; font-size:.9rem; padding:.5rem .7rem; gap:.25rem }
+  #runner #quick-run { padding:.3rem .6rem; font-size:.9rem; grid-row:1; grid-column:2 }
+  #sandbox span { grid-column:1/-1 }
+}
 .identity { justify-content:flex-start; font-size:1.55rem; font-weight:710; letter-spacing:-.04em }
 .identity small { font-size:.88rem; font-weight:650; letter-spacing:0; color:var(--accent); background:var(--soft); border-radius:.32rem; padding:.12rem .42rem }
 .mast p { font-size:.92rem; color:var(--muted) }
@@ -144,7 +172,7 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 #runner #ui-tuning button { min-inline-size:46px; max-inline-size:100% }
 @media (max-width:38rem) { #ui-tuning .buttons { width:100% } #ui-tuning .buttons button { flex:1 1 9rem } }
 #runner #ui-tuning h2 { font-size:1.25rem }
-#runner #ui-accept,#runner #ui-evolve { background:var(--accent); color:white }
+#runner #ui-accept,#runner #ui-evolve { background:var(--accent); color:var(--paper) }
 #ui-tuning { scroll-margin-block:1.6rem }
 #ui-summary { font-weight:600; margin-block:.6rem }
 #ui-pages { margin-block:.8rem }
@@ -208,7 +236,7 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 .review-stats {font-size:.92rem;color:var(--muted);margin:1rem 0}
 .review-stats span:empty {display:none}
 #runner [aria-expanded=true]:is(#open-library,#open-derived,#open-metrics),#library-list button[aria-pressed=true] {background:var(--accent);color:white;border-color:transparent}
-#runner:is([data-view=library],[data-view=derived],[data-view=metrics]) > :is(.head,.workspace,#explorer) {display:none}
+#runner:is([data-view=library],[data-view=derived],[data-view=metrics]) > :is(.head,.workspace,#explorer,#sandbox) {display:none}
 #runner :is(#app-library,#app-derived,#app-metrics) {overflow-wrap:anywhere;min-width:0}
 .library-work {display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2fr);gap:1.2rem;margin-top:1.4rem}
 .library-tools,#library-detail {min-width:0}

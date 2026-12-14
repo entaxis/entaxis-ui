@@ -127,7 +127,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       live.value=selector.value;
       live.dispatchEvent(new Event("change"));
     };
-    get("scope").textContent=source.staticReview ?
+    get("scope").textContent=entaxisProject.sandbox ?
+      "Accept changes the preview in this tab. Undo restores the previous layout." : source.staticReview ?
       "Static preview · Accept saves "+change.file+" in this review only. Replay the browser checks before publishing." :
       "Accept writes "+change.file+" to this project. Undo restores the previous version.";
     if (source.staticReview) {
@@ -176,7 +177,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         worker=null;
         status("failed","Search timed out.");
       },90000);
-      const [a,{choices}]=await Promise.all([audit,simulate({...entaxisProject,owner:document.getElementById("system").textContent})]);
+      const {module,files,policy,live}=entaxisProject;
+      const [a,{choices}]=await Promise.all([audit,simulate({module,files,policy,live,owner:document.getElementById("system").textContent})]);
       if(worker!==job) return;
       if(!a) throw scanError || Error("Page measurements unavailable. Retry the search.");
       componentReport(a);
@@ -220,7 +222,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       get("result").textContent=improved+" smaller components · "+selected.size+" adjusted directly\n"+
         "Total page height  "+pages[0].height+" → "+pages[1].height+" px · "+Math.round(performance.now()-start)+" ms search\n"+
         "Scroll  "+pages[0].scroll+" → "+pages[1].scroll+" px · Offscreen controls  "+pages[0].offscreen+" → "+pages[1].offscreen+"\n"+
-        "No smaller targets or extra scrolling to reach a control. Accept saves entaxis.ui.css.";
+        "No smaller targets or extra scrolling to reach a control."+(entaxisProject.sandbox?"":" Accept saves entaxis.ui.css.");
       const details=document.createElement("details"), summary=document.createElement("summary"), code=document.createElement("pre");
       summary.textContent="Proposed stylesheet";code.textContent=css;
       details.append(summary,code);get("result").append(details);
@@ -335,11 +337,19 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         if (pending===edit) pending=null;
         return;
       }
-      const response=await fetch("/api/store/write",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({path:file.replace(/^\.\//,""),...(edit.after===null?{remove:true}:{text:edit.after}),base,by:"entaxis-ui"})});
-      const job=await response.json();
-      if (!response.ok || !job.id) throw Error(job.error || "Edit refused.");
-      if (selected.css) {
+      const session=entaxisProject.sandbox;
+      let job;
+      if (session) {
+        if (!selected.css || file!=="entaxis.ui.css" || session.css!==edit.before)
+          throw Error("Only the reviewed stylesheet can change in this tab.");
+        session.css=edit.after;
+      } else {
+        const response=await fetch("/api/store/write",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({path:file.replace(/^\.\//,""),...(edit.after===null?{remove:true}:{text:edit.after}),base,by:"entaxis-ui"})});
+        job=await response.json();
+        if (!response.ok || !job.id) throw Error(job.error || "Edit refused.");
+      }
+      if (selected.css && !session) {
         const end=performance.now()+8000;
         let receipt;
         do {
@@ -348,6 +358,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
           if (receipt.status==="refused") throw Error(receipt.reason);
         } while (receipt.status!=="accepted" && performance.now()<end);
         if (receipt.status!=="accepted" || await projectStyles()!==edit.after) throw Error("Could not verify the saved stylesheet.");
+      }
+      if (selected.css) {
         if (pending!==edit) return;
         apply(edit.after);
         source.css=edit.after;
@@ -357,7 +369,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         get("result").textContent="";
         get("shots").hidden=get("ranked").hidden=true;
         scan(source);
-        status(reverse?"ready":"accepted",reverse?"Original layout restored.":source.staticReview?
+        status(reverse?"ready":"accepted",reverse?"Original layout restored.":session?
+          "Applied in this tab. Undo or reload to restore the original layout.":source.staticReview?
           "Saved entaxis.ui.css in this review only. Replay it against the original publication.":
           "Accepted · entaxis.ui.css applied across the app.");
         return;

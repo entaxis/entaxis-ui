@@ -1,5 +1,6 @@
 // Measure the complete publication. The selected route only controls the comparison.
 globalThis.projectStyles=async()=>{
+  if(globalThis.entaxisProject?.sandbox)return entaxisProject.sandbox.css;
   const digest=await fetch("/api/store/digest?path=entaxis.ui.css",{cache:"no-store"});
   if (!digest.ok) throw Error("Cannot check the project stylesheet.");
   if (await digest.json()===null) return null;

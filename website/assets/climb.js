@@ -39,6 +39,7 @@
   let frame, settings;
 
   function controls(state) {
+    search.hidden = false;
     search.dataset.state = state;
     write("run-state", names[state]);
     start.textContent = running ? "Pause" : state === "paused" ? "Resume" : state === "done" ? "Run again" : "Run";

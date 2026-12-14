@@ -55,6 +55,11 @@ a:hover { color: var(--accent) }
 }
 #menu-toggle { display:none }
 .nav { display:flex; flex-wrap:wrap; gap:.3rem clamp(1.5rem,3.2vw,3rem) }
+#try-studio {
+  color:var(--accent); background:var(--soft); border-radius:.65rem;
+  padding-inline:1rem; font-weight:650;
+}
+#try-studio:hover { text-decoration:underline; text-underline-offset:.25em }
 .nav a,.foot>a:not(.brand) {
   font-size: .96rem; font-weight: 550; text-decoration: none;
   min-height: 44px; display: inline-flex; align-items: center;
@@ -103,7 +108,7 @@ h3 { font-size: 1.55rem; letter-spacing: -.022em }
 .primary:hover { color: var(--paper); background: var(--accent) }
 .secondary { border-color: #9fafab }
 .secondary:hover { border-color: var(--accent); background: var(--panel) }
-#figure { margin: 0 -3% 0 -1% }
+#figure { margin: 0 0 0 -1% }
 #figure img { width: 100%; height: auto; display: block }
 .inline {
   display: inline-flex; gap: .65rem; align-items: center;
@@ -123,6 +128,8 @@ pre,code { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywh
 .article .summary,.manual .summary { max-width: 62ch; margin-top: 1.2rem }
 .article p:not(.eyebrow) { font-size: clamp(1.05rem,2vw,1.15rem) }
 .article .code-panel { margin-block: 1.55rem; scroll-margin-block-start: 1rem }
+.source-listing .code-panel { overflow:visible }
+.source-listing .code-heading { border-radius:.85rem .85rem 0 0 }
 .article .inline { margin-top: .8rem }
 .article p + p { margin-top: 1rem }
 #ref-layout {

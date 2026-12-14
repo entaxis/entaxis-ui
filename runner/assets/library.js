@@ -132,7 +132,8 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
   async function catalog(id,files) {
     const component="components | select {name:it.name,owner:it.package,description:default(it.summary,\"\"),params:keys(default(it.args,{})),template:it.template}";
     const fields='functions | where it.returns == "entaxis-ui-surface/InputRule" | select {name:it.name,owner:it.package,params:keys(it.params),description:it.summary}';
-    const [jsx,custom]=await Promise.all([query(component),query(fields)]);
+    const snapshot=globalThis.entaxisProject?.sandbox;
+    const [jsx,custom]=snapshot ? [snapshot.components,[]] : await Promise.all([query(component),query(fields)]);
     const items=new Map();
     function add(kind,scope,name,owner,info={}) {
       const key=scope+"/"+name;
@@ -163,19 +164,23 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
         }
       }
     }
-    // Walk structured JSX nodes only. Never infer a call from source text, examples or labels.
+    // Both hosts resolve structured JSX calls, including both branches of a condition.
     for (const c of jsx) {
+      function record(key) {
+        const group=calls.get(key);
+        const target=group?.find(x=>x.owner===c.owner) || (group?.length===1 && group[0]);
+        if (target) target.uses.push({source:c.name,page:c.owner});
+      }
       function visit(value) {
         if (Array.isArray(value)) return value.forEach(visit);
         if (!value || typeof value!=="object") return;
         for (const [key,body] of Object.entries(value)) {
-          const group=calls.get(key);
-          const target=group?.find(x=>x.owner===c.owner) || (group?.length===1 && group[0]);
-          if (target) target.uses.push({source:c.name,page:c.owner});
+          record(key);
           visit(body);
         }
       }
-      visit(c.template);
+      if (snapshot) c.calls.forEach(record);
+      else visit(c.template);
     }
     if (id!==revision) return;
     all=[...items.values()];

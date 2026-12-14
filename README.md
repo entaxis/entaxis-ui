@@ -1,6 +1,6 @@
 # Entaxis UI
 
-[Documentation](https://entaxis.github.io/entaxis-ui/) · [Get started](https://entaxis.github.io/entaxis-ui/guide.html) · [Component gallery](https://entaxis.github.io/entaxis-ui/components.html) · [Playground](https://entaxis.github.io/entaxis-ui/playground.html)
+[Documentation](https://entaxis.github.io/entaxis-ui/) · [Get started](https://entaxis.github.io/entaxis-ui/guide.html) · [Component gallery](https://entaxis.github.io/entaxis-ui/components.html) · [Playground](https://entaxis.github.io/entaxis-ui/playground.html) · [Try it](https://entaxis.github.io/entaxis-ui/try.html)
 
 The [roadmap](roadmap.spec) tracks Entaxis UI, Entaxis Web and UI Studio in this repository.
 The [implementation notes](records/roadmap.md) describe the checks available today.
@@ -155,6 +155,17 @@ entaxis-ui random-walk examples/form --walks 100
 ```
 
 ### Develop with a live preview
+
+[Try Studio on this documentation site](https://entaxis.github.io/entaxis-ui/try.html)
+without installing anything. Pick a page and a width. **Run scenario** builds
+the docs from their published Entaxis sources. **Measurements** checks every
+page at three widths. Use **Evolve UI** to compare layouts, accept a proposal
+and check the measurements again. Reload to clear the changes and KPI history.
+
+The [browser session](website/entaxis-ui-try.spec) uses the same Studio view
+as `entaxis-ui dev website --ui`. Run the local command from this checkout for
+source editing, automatic rebuilds and persistent changes. For the form example
+use the following commands.
 
 ```sh
 cd examples/form

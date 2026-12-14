@@ -25,6 +25,23 @@ per file and a 4 MiB interpreter response. A build stops after ten seconds. Thes
 limits apply to the editor. It has no project filesystem, HTTP service or login.
 Use the command for custom projects, live form hosts, scenarios and layout searches.
 
+## Open the docs in Studio
+
+The [Pages workflow](../../.github/workflows/site.yml) builds the documentation
+first. A [separate publication](../entaxis-ui-try.spec) creates `try.html`
+and `session.json`. Its allowed packages must match the transitive imports of
+the site's publisher. The [exporter](../../studio/web/entaxis-ui-sandbox.spec)
+reads checked declarations and logical source names. It includes the layout
+and measurement policies. It never reads a developer's working directory,
+history or API responses. Only use it for code intended to be public.
+
+The [Studio host](../../runner/assets/dev.js) shares the site's WebAssembly
+interpreter. The worker executes the publisher and the scenario on demand.
+The component catalog comes from the same revision at build time. Live
+previews allow scripts in a frame with an opaque origin. Layout measurements
+use script-free copies. The browser keeps proposals and KPI history in memory.
+The hosted session never calls a local developer server.
+
 ## Watch one search
 
 Open `climb.html`. The [worker](../assets/climb.js) loads the [fitting model](../../0-spec/entaxis-ui-fitting.spec),

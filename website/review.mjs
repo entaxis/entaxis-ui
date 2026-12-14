@@ -171,6 +171,81 @@ async function reviewClimb(browser) {
   }
 }
 
+// Serve the precise public tree at the Pages prefix, with no server API, writes or outside requests.
+async function reviewStudio(browser) {
+  const root="https://entaxis.github.io/entaxis-ui/";
+  const files=new Map();
+  for(const [dir,allowed] of [[site,()=>true],[resolve(site,"../try"),name=>["try.html","session.json"].includes(name)],
+    ["runner/assets",name=>/\.(js|css)$/.test(name)]]) {
+    for (const name of await readdir(dir)) if(allowed(name)) {
+      assert(!files.has(name),name);
+      files.set(name,resolve(dir,name));
+    }
+  }
+  const page=await browser.newPage({viewport:{width:375,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+  page.setDefaultTimeout(30000);
+  const errors=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  await page.route(/^https?:/,route=>{
+    const request=route.request(),url=request.url(),name=url.slice(root.length)||"index.html";
+    if(request.method()==="GET" && url.startsWith(root) && files.has(name)) return route.fulfill({path:files.get(name)});
+    errors.push(request.method()+" "+url);
+    return route.abort();
+  });
+  try {
+    await page.goto(root);
+    await page.tap("#menu-toggle summary");
+    await page.tap("#try-studio");
+    await page.waitForURL(root+"try.html");
+    const ready=()=>page.locator("#ui-summary").filter({hasText:/7 pages .* 21 viewport checks/}).waitFor();
+    await ready();
+    const original=await page.evaluate(()=>entaxisProject.sandbox.css);
+    assert.equal(await page.locator("#live-page option").count(),7);
+    assert.equal(await page.locator("#application iframe").getAttribute("sandbox"),"allow-scripts");
+    for(const width of [320,375,768,1280]) {
+      await page.setViewportSize({width,height:844});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Studio overflow at "+width);
+      if(width===375 || width===1280) for (const colorScheme of ["dark","light"]) {
+        await page.emulateMedia({colorScheme});
+        await page.screenshot({path:out+"/studio-"+width+"-"+colorScheme+".png"});
+      }
+    }
+    await page.selectOption("#size","390");
+    await page.frameLocator("#application iframe").locator("#menu-toggle summary").tap();
+    await page.frameLocator("#application iframe").locator("#read").tap();
+    await page.frameLocator("#application iframe").locator("#install").waitFor();
+    assert.equal(await page.inputValue("#live-page"),"guide.html");
+    await page.selectOption("#live-page","index.html");
+    await page.tap("#open-library");
+    await page.fill("#library-query","Overview");
+    assert.match(await page.innerText("#library-detail"),/Used in .*1[\s\S]*Site/);
+    await page.tap("#back-live");
+    await page.tap("#quick-run");
+    await page.locator("#status").filter({hasText:"Passed"}).waitFor();
+    const check=async n=>{
+      await page.tap("#open-metrics");
+      await page.locator("#history-status").filter({hasText:n+" recorded run"}).waitFor();
+      assert.match(await page.innerText("#tree-progress"),/21 distinct samples .* 0 violations/);
+      await page.tap("#back-metrics");
+    };
+    await check(1);
+    await page.tap("#ui-evolve");
+    await page.locator("#ui-tuning[data-state=proposed]").waitFor({timeout:100000});
+    assert.match(await page.innerText("#ui-scope"),/in this tab/);
+    await page.tap("#ui-accept");
+    await page.locator("#ui-tuning[data-state=accepted]").waitFor();
+    assert.notEqual(await page.evaluate(()=>entaxisProject.sandbox.css),original);
+    await check(2);
+    await page.tap("#ui-undo");
+    await ready();
+    assert.equal(await page.evaluate(()=>entaxisProject.sandbox.css),original);
+    await page.tap("#back-docs");
+    await page.waitForURL(root+"index.html");
+    assert.deepEqual(errors,[]);
+    console.log("Try it opened the docs, ran the scenario, compared two measurements and restored the layout");
+  } finally {await page.close()}
+}
+
 const browser = await chromium.launch({ ignoreDefaultArgs:["--hide-scrollbars"] });
 try {
   const page = await browser.newPage({ javaScriptEnabled: false });
@@ -184,7 +259,7 @@ try {
     await page.goto(url(file));
     assert.deepEqual(await page.locator("script").evaluateAll(nodes=>nodes.map(e=>e.getAttribute("src"))),
       scripts[file] || []);
-    assert.deepEqual(await page.locator("#menu a").allTextContents(), ["Get started", "Reference", "Playground"]);
+    assert.deepEqual(await page.locator("#menu a").allTextContents(), ["Get started", "Reference", "Playground", "Try it"]);
     assert.equal(await page.locator("#brand").getAttribute("href"), "index.html");
     assert.equal(await page.locator("#menu [aria-current]").count(), file === "index.html" ? 0 : 1);
     if (file === "playground.html") assert(await page.locator("#offline-example").isVisible());
@@ -200,6 +275,10 @@ try {
     assert.equal(new Set(ids).size, ids.length, "Duplicate ID " + file);
     for (const a of await page.locator("a").all()) {
       const href = await a.getAttribute("href");
+      if (await a.getAttribute("id") === "try-studio") {
+        assert.equal(href, "https://entaxis.github.io/entaxis-ui/try.html");
+        continue;
+      }
       if (file === "guide.html" && await a.getAttribute("id") === "install") {
         assert.equal(href, "https://github.com/entaxis/entaxis-ui#build-a-page");
         continue;
@@ -497,6 +576,7 @@ try {
   await touch.screenshot({path:out+"/playground-touch.png",fullPage:true});
   await touch.close();
   await reviewClimb(browser);
+  await reviewStudio(browser);
   assert.deepEqual(checks.errors, []);
   const audit = await browser.newPage({ reducedMotion:"reduce" });
   for (const file of html) {
