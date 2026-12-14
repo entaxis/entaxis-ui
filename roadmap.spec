@@ -457,13 +457,23 @@ system UiPlan {
                     resume a pending operation. Entaxis Web delivers the receipt. The \
                     application owns the status read, identity, polling bounds and completion \
                     criteria. Test acceptance followed by reload, progress, failure and \
-                    independently observed completion.",
+                    independently observed completion. At 375px keep FilterBar search visible \
+                    and group even two choices behind a Filters disclosure with an active count. \
+                    On a book list, opening, closing and resizing must preserve the genre, \
+                    author, query and URL. Check Clear, browser history and keyboard focus. Let \
+                    Collection keep Edit visible and offer Delete in a keyboard-operated \
+                    secondary menu. Keep the row key through sorting and confirmation. Escape or \
+                    Cancel restores focus to the visible trigger without sending a command. \
+                    Confirm sends once for the selected row. Reuse the declared controls and \
+                    verify identical action and confirmation inventories across layouts.",
                 scenarios: [
                     "ui-proof/Contract#one-tree",
                     "ui-proof/Contract#unknown-capability",
                     "ui-proof/Contract#nested-choice",
                     "ui-proof/Contract#semantic-controls",
                     "ui-proof/Contract#pending-operation",
+                    "ui-proof/Contract#filter-disclosure",
+                    "ui-proof/Contract#row-action-menu",
                 ],
             },
             {
