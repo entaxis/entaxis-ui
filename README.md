@@ -29,15 +29,21 @@ and see [how the comparison works](records/interactions.md#one-screen-on-web-and
 ## Build a page
 
 Download the Linux x86-64 archive and `SHA256SUMS` from the
-[private v0.1.0 release](https://github.com/entaxis/entaxis-ui/releases/tag/v0.1.0).
-It includes Entaxis 0.7.0, the UI command and Studio.
+[private v0.2.0 release](https://github.com/entaxis/entaxis-ui/releases/tag/v0.2.0).
+It includes the Entaxis 0.7.0 engines, the UI command, Studio and the SDK sources.
 
 ```sh
 sha256sum --check SHA256SUMS
-tar -xzf entaxis-ui-v0.1.0-linux-x86_64.tar.gz
-cd entaxis-ui-v0.1.0-linux-x86_64
-export PATH="$PWD/bin:$PATH"
+tar -xzf entaxis-ui-v0.2.0-linux-x86_64.tar.gz
+cd entaxis-ui-v0.2.0-linux-x86_64
+export ENTAXIS_HOME="$PWD"
+export PATH="$ENTAXIS_HOME/bin:$PATH"
 ```
+
+Open `demo/books/index.html` to edit the sample books offline. Open
+`demo/site/components.html` to browse the component library alongside the JSX.
+Both pages are included in the archive. To rebuild Books, use the
+[build instructions](DEVELOPMENT.md#build-books-from-source) from this directory.
 
 From the Entaxis UI bundle, run `bin/entaxis-ui` directly or use the command on PATH.
 The [native Linux build](DEVELOPMENT.md#build-the-native-linux-command) keeps the compiled
@@ -46,6 +52,9 @@ The CLI uses the same three catalog packages for builds, tests and Studio.
 These are `html`, `information` and `logic`. It loads them from the selected release.
 Use `entaxis-ui info` to see which packages your project uses.
 The CLI disables automatic imports from the rest of the system catalog.
+`VERSION` and `REVISION` identify this UI release. The bundled `release.json`
+describes the upstream Entaxis toolchain. The UI archive contains only the
+engines and catalog files needed for the starter, Studio and Books.
 
 The [optional HTTP writer](records/review.md#direct-browser-http) uses `browser-app`
 from the full Entaxis 0.7.0 catalog. The [browser checks](records/interactions.md)

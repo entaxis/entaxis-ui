@@ -50,8 +50,10 @@ the packer's public source boundary and interpreter refusal cases.
 
 ## Build Books from source
 
-Use the checkout and Entaxis 0.7.0. The first command checks the Library system.
-The second compiles its finite graph and the original JSX to local files.
+Use a checkout with Entaxis 0.7.0 or the extracted Linux UI archive.
+For the archive, set `ENTAXIS_HOME` to its root and put its `bin` on PATH as
+shown in [setup](README.md#build-a-page). Core checks the Library system.
+Realize compiles its finite graph and the JSX to local files.
 
 ```sh
 mkdir -p build/books
