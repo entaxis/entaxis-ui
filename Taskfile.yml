@@ -231,9 +231,9 @@ tasks:
     vars:
       WORKSPACE:
         sh: 'mktemp -d "$PWD/build/command-home.XXXXXXXX"'
-      EXERCISE: 'env -i PATH= HOME="{{.WORKSPACE}}" TMPDIR="{{.WORKSPACE}}" ENTAXIS_RUN_HOME="{{.WORKSPACE}}" ENTAXIS_HOME="{{.RELEASE}}" {{.ES}} --no-stdlib -w ui-exercise.spec -w 0-spec -w 1-kit -w website/hello -w "{{.CATALOG}}" --closure ui-exercise'
+      EXERCISE: 'env -i PATH= HOME="{{.WORKSPACE}}" TMPDIR="{{.WORKSPACE}}" ENTAXIS_RUN_HOME="{{.WORKSPACE}}" ENTAXIS_HOME="{{.RELEASE}}" {{.ES}} --no-stdlib -w ui-exercise.spec -w 0-spec -w 1-kit -w 2-web -w targets/web -w website -w "{{.CATALOG}}" --closure ui-exercise'
     cmds:
-      - '{{.ES}} fmt --check ui-exercise.spec ui-exercise ui-results.spec'
+      - '{{.ES}} fmt --check ui-exercise.spec ui-exercise ui-results.spec ui-gallery.spec'
       - '{{.EXERCISE}} check'
       - '{{.EXERCISE}} observe ui-exercise/Installed -p "release={{.RELEASE}}" -p "workspace={{.WORKSPACE}}" --out build/commands/source.json'
       - '{{.EXERCISE}} plan --from build/commands/source.json --to ui-exercise/Captured --checked --out build/commands/plan.json'
@@ -275,7 +275,7 @@ tasks:
       - '! ENTAXIS_HOME="{{.RELEASE}}" build/pair/entaxis-ui info website/hello > build/pair/message 2>&1'
       - grep -Fq "entaxis-ui-host checksum mismatch" build/pair/message
       - task: commands
-      - 'ENTAXIS_HOME="{{.RELEASE}}" UI_CLI="$PWD/build/entaxis-ui" go test -count=1 -v .'
+      - 'ENTAXIS_HOME="{{.RELEASE}}" go test -count=1 -v .'
       - task: studio
       - |
         NODE_PATH="{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}" \

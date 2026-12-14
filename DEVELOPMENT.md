@@ -106,7 +106,7 @@ install -m 755 build/command/machine-sys/program build/entaxis-ui-host
 digest="$(sha256sum build/entaxis-ui-host)"
 go build -trimpath -ldflags "-X=main.hostDigest=${digest%% *}" -o build/entaxis-ui .
 build/entaxis-ui --help
-UI_CLI="$PWD/build/entaxis-ui" go test -count=1 .
+go test -count=1 .
 ```
 
 Install both programs next to each other in the bundle's `bin` directory. The launcher
@@ -159,9 +159,8 @@ build/entaxis-ui test website
 go test -count=1 -v .
 ```
 
-The last command checks the file host, gallery, runtime integrity
-and source confinement. Set `UI_CLI` to an absolute path to
-exercise a built pair. The browser and model checks below run through Core.
+The Go tests check the file host, runtime integrity and source confinement.
+Core runs the gallery, browser and model checks below.
 
 ## Exercise the installed command
 
@@ -172,14 +171,19 @@ project with a space in its path. They verify the initial build, import boundari
 a failed theme change, repair, protection of manual edits and a local stylesheet.
 The Linux checks use `cp`, `cmp` and `ln` under `/usr/bin` to take copies, compare
 bytes and create a symbolic link. The application runs with an empty `PATH`.
-Use a fresh workspace for each run. Stop on failure to exclude old reports.
+The [gallery gate](ui-gallery.spec) renders each published example as a standalone
+project with its own home and temporary directory. Look in `build/commands/gallery.log`
+for the result of each render and in `$workspace/gallery/<name>/render.json` for
+its output digest. Use a fresh workspace for each run. Run one command plan at
+a time per checkout, since the reports in `build/commands` are shared. Stop on
+failure to exclude old reports.
 
 ```sh
 (
 workspace="$(mktemp -d "$PWD/build/command-home.XXXXXXXX")" || exit 1
 engine="$ENTAXIS_HOME/bin/entaxis-systems"
-set -- --no-stdlib -w ui-exercise.spec -w 0-spec -w 1-kit -w website/hello \
-  -w "$ENTAXIS_HOME/systems/specs" --closure ui-exercise
+set -- --no-stdlib -w ui-exercise.spec -w 0-spec -w 1-kit -w 2-web \
+  -w targets/web -w website -w "$ENTAXIS_HOME/systems/specs" --closure ui-exercise
 env -i HOME="$workspace" TMPDIR="$workspace" PATH= ENTAXIS_RUN_HOME="$workspace" \
   ENTAXIS_HOME="$ENTAXIS_HOME" "$engine" "$@" \
   observe ui-exercise/Installed -p "workspace=$workspace" -p "release=$ENTAXIS_HOME" \

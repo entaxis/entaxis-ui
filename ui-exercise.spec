@@ -2,7 +2,7 @@
 /// checks. An application needs neither this package nor access to the developer's tools.
 package ui-exercise;
 layer world;
-use app, app-theme, boundary;
+use app, app-theme, boundary, entaxis-ui-site;
 
 /// The observed binary, the source suites and the command outputs read by ui-results.
 domain commands;
@@ -11,6 +11,11 @@ domain commands;
 /// validation and testing. An unrelated application cannot supply a missing package.
 fn roots(paths: List<String>, packages: List<String>) -> List<String> {
     flatten(map(paths, |path| ["-w", path])) + flatten(map(packages, |name| ["--closure", name]))
+}
+
+/// Stage the reference examples as standalone projects. Validate the paths before any writes.
+fn gallery_files() -> Map<String, String> {
+    from_entries(map(gallery_projects(), |p| {key: p.name + "/app/index.spec", value: p.source}))
 }
 
 /// Compile the checks against the paths of the same installed release.
@@ -47,6 +52,7 @@ fn suites(release: String) -> Map<String, List<String>> {
             ["entaxis-ui-kit-tests"],
         ),
         fit: compiler + roots(["0-spec"], ["entaxis-ui-fitting"]),
+        gallery: compiler + ["--no-stdlib"] + roots(["ui-gallery.spec", catalog], ["ui-gallery"]),
         form: compiler + roots(["examples/form/entaxis-ui-form.spec"], ["entaxis-ui-form"]),
         site: compiler + ["--no-stdlib"] + roots(site + standard, ["entaxis-ui-site"]),
         fields: compiler + roots(["0-spec", "1-kit", "fixtures/fields.spec"], ["form-fixtures"]),
@@ -248,6 +254,11 @@ adapter examples {
     to: "Captured";
     effects: ["reads", "spawns", "writes"];
     cost: "1";
+    when: [
+        gallery_complete(),
+        len(gallery_projects()) > 0,
+        all(gallery_projects(), |p| matches_regex(p.name, "^[a-zA-Z][a-zA-Z0-9_]*$")),
+    ];
     action: {
         writes: [
             {
@@ -255,10 +266,32 @@ adapter examples {
                 as: "text",
                 value: readme_page(readme()),
             },
+            {path: "${params.workspace}/gallery", as: "tree", value: gallery_files()},
+            {
+                path: "build/commands/gallery.json",
+                value: {
+                    root: params.workspace + "/gallery",
+                    catalog: params.release + "/systems/specs",
+                    names: pluck(gallery_projects(), "name"),
+                },
+            },
         ],
         run: ["build/entaxis-ui", "render", "${params.workspace}/readme"],
         stdout_file: "build/commands/readme.html",
         then: [
+            {
+                run: [
+                    "${suites(params.release).gallery}",
+                    "test",
+                    "--except",
+                    "${params.release}/systems/specs",
+                    "--full",
+                ],
+            },
+            {
+                run: ["${suites(params.release).gallery}", "gate", "run", "ui-gallery/Examples"],
+                stdout_file: "build/commands/gallery.log",
+            },
             {
                 run: [
                     "${suites(params.release).form}",

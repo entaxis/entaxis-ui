@@ -1,63 +1,19 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
-
-// An installed executable is optional. Re-enter main in an isolated child
-// when running the tests from source.
-func TestMain(m *testing.M) {
-	if os.Getenv("GO_WANT_UI_CLI") == "1" {
-		main()
-		return
-	}
-	os.Exit(m.Run())
-}
 
 func testRelease(t *testing.T) string {
 	t.Helper()
 	root := os.Getenv("ENTAXIS_HOME")
 	if root == "" {
-		if os.Getenv("UI_CLI") != "" {
-			t.Fatal("set ENTAXIS_HOME for integration tests")
-		}
 		t.Skip("set ENTAXIS_HOME to an unpacked Entaxis release")
 	}
 	return root
-}
-
-// Exercise the compiled program the way a reader does. No shell, tool scheduler,
-// build system, Go toolchain, Node, or sibling checkout is visible on the PATH.
-func driver(t *testing.T) func(bool, ...string) string {
-	t.Helper()
-	home := t.TempDir()
-	env := []string{"PATH=", "HOME=" + home, "TMPDIR=" + home, "ENTAXIS_HOME=" + testRelease(t)}
-	bin := os.Getenv("UI_CLI")
-	if bin == "" {
-		var err error
-		bin, err = os.Executable()
-		if err != nil {
-			t.Fatal(err)
-		}
-		env = append(env, "GO_WANT_UI_CLI=1")
-	}
-	return func(ok bool, args ...string) string {
-		t.Helper()
-		cmd := exec.Command(bin, args...)
-		cmd.Env = env
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		data, err := cmd.Output()
-		if (err == nil) != ok {
-			t.Fatalf("%v: %v\n%s\n%s", args, err, data, stderr.String())
-		}
-		return string(data)
-	}
 }
 
 func read(t *testing.T, file string) string {
