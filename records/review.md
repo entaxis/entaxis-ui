@@ -35,6 +35,42 @@ A changed timestamp alone is irrelevant to a definition digest.
 - The [host model](../examples/library/entaxis-ui-library.spec) checks one loan and reachability for both members. The [client model](../targets/interactive/entaxis-ui-interactive.spec) checks a single flight. The bounded runs derived 15 host scenarios and 13 client scenarios, with zero targets unreached in each suite. The tests killed 20 host and 21 client mutants. [Run the library checks](../examples/library/README.md#run-the-checks) to generate the individual reports under `build/library/`.
 - The isolated issuer exists only for this test. Each run creates a fresh signing key. The public verification key is supplied at startup. No private predicate, bearer, signing key or note belongs in generated artifacts or logs. A process restart resets the single-copy fixture. Production receipt persistence, key distribution and session policy remain application responsibilities.
 
+### Direct browser HTTP
+
+The [HTTP contract](../3-web/entaxis-ui-http.spec) validate a screen's request fields against
+its service declarations. The [web target](../targets/web/entaxis-ui-http-web.spec) is opt-in.
+An application writer checks `http_app_problems(app, opening)` before emitting
+`http_app_script(app, opening)`. An empty opening disables the initial command. A declared
+`refresh_link` identifies an existing same-page link that asks for current data. No catalog
+writer changes its default transport.
+
+An app may name a screen query in `session_read` and distinct required string fields in
+`session_identity`. All uses of that query must have the same literal inputs. The client
+compares its answer before writes, on refresh and after returning to a tab. An unavailable
+or changed identity clears the form and answers. The optional `logout_link` broadcasts
+a sign-out across same-origin tabs of the app. A successful identity read and a command
+are separate requests. The server authorizes each command using its current credentials.
+
+`session_precondition` names an optional closed record in every submitted command body.
+The transport fills it from the verified identity fields. The service must compare it to
+the authenticated caller before writing and return 412 on a mismatch. A 412 clears the
+session without retrying. Without `session_readback`, this opt-in also checks identity
+after the last screen query. It cannot detect a change that reverts between two checks.
+
+`session_readback` names a required identity record on every successful data query
+except the session query itself. The service derives it from the caller used for the read.
+The client checks and removes that record before display, without an extra identity query.
+A missing or mismatched record clears the session even if the cookie has switched back.
+
+The HTTP suite passed 25 examples and 25 intercepted Chromium cases. Reproduce with
+`task portable http-browser`. The [browser fixture](../fixtures/http/entaxis-ui-http-fixtures/browser.spec)
+checks single submission, response loss, refusals, session expiry, invalid JSON, a failed
+read after an accepted write, unexpected header input, path traversal, refresh, draft
+retention, cookie swaps during a read or a write, a supplied precondition, missing readback,
+simulated history restoration and two-tab logout. Unavailable query names appear in
+`data-unavailable` on the app root. The browser and transport templates
+stay as readable raw parts. Authorization, storage and replay require separate service evidence.
+
 ### SwiftUI evidence
 
 The [SwiftUI emitter](../targets/swiftui/README.md) produces a package, chapter navigation, native lending session and XCTest sources. Linux checks source generation and byte stability. **Pending** covers compilation, test execution, actual navigation, live service integration, keyboard and VoiceOver, larger text, RTL, dismissal and focus on macOS. Keep the macOS run deferred while private. No Compose or terminal target is claimed.

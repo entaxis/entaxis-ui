@@ -7,13 +7,15 @@ use entaxis-ui-appearance, entaxis-ui-command, entaxis-ui-compose, entaxis-ui-st
     entaxis-ui-swiftui, entaxis-layout-web, entaxis-ui-runner, entaxis-ui-journeys,
     entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model,
     entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing,
-    entaxis-ui-offline, ui-markup-checks, ui-action-checks, entaxis-ui-surface;
+    entaxis-ui-offline, ui-markup-checks, ui-action-checks, entaxis-ui-surface, entaxis-ui-http-web;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
     markup [html] uses [];
     /// Existing scenario dialect in the release catalog.
     journeys [ui-journey] uses [];
+    /// The catalog supplies the signed application's page and operation declarations.
+    application [browser-app] uses markup;
     /// Values and behavior at 0-spec.
     portable [entaxis-ui-compose, entaxis-ui, entaxis-ui-engine, entaxis-ui-jsx, entaxis-ui-author,
         entaxis-ui-fitting, entaxis-ui-surface, entaxis-ui-layout, entaxis-ui-placement] uses [];
@@ -31,6 +33,9 @@ layering {
     sample [app] uses kit;
     composition [app-theme, entaxis-ui-publication] uses kit, portable;
     assembler [entaxis-ui-starter] uses portable, sample, composition, browser, styles, skin;
+    /// The web contract is self-contained. Only its client imports the catalog application.
+    transport [entaxis-ui-http] uses [];
+    client [entaxis-ui-http-web] uses transport, application;
     /// The plan names the starter and optimizer as default destinations. These references count as
     /// dependencies in a complete world. The command package itself must load in isolation.
     entry [entaxis-ui-command] uses assembler, portable;
@@ -95,8 +100,10 @@ fn ui_bound_source(path: String) -> Bool {
 fn ui_location(layer: String, path: String) -> Bool {
     let owner = if layer == "sample" {
         "site"
-    } else if layer == "assembler" || layer == "entry" {
+    } else if layer == "assembler" || layer == "entry" || layer == "transport" {
         "composition"
+    } else if layer == "client" {
+        "adapters"
     } else if layer == "exporter" || layer == "listing" {
         "inspector"
     } else {
@@ -129,7 +136,10 @@ fn ui_misplaced(name: String, paths: List<String>) -> List<String> {
 
 /// All placement records come from the same package graph as the checker.
 fn ui_packages() -> List<String> {
-    filter(keys(layering("ui-proof").packages), |p| !contains(["html", "ui-journey"], p))
+    filter(
+        keys(layering("ui-proof").packages),
+        |p| !contains(["html", "ui-journey", "browser-app"], p),
+    )
 }
 
 /// Existing target templates only. The new projects have zero allowance. The CSS for the static
@@ -144,10 +154,10 @@ fn ui_literal_budget(p: String, paths: List<String>) -> Int {
     } else if p == "entaxis-ui-kit-web" {
         1
     } else if p == "entaxis-ui-surface-web" {
-        11
+        10
     } else if p == "entaxis-ui-swiftui" {
         2
-    } else if p == "entaxis-ui-web" {
+    } else if p == "entaxis-ui-web" || p == "entaxis-ui-http-web" {
         1
     } else {
         0
@@ -254,6 +264,9 @@ system Boundary {
             ui_import_problems("entaxis-ui-kit", ["entaxis-ui"]) == [];
             ui_import_problems("entaxis-ui", ["entaxis-ui-kit"]) == ["entaxis-ui-kit"];
             ui_import_problems("entaxis-ui-headless", ["entaxis-ui-web"]) == ["entaxis-ui-web"];
+            ui_import_problems("entaxis-ui-http", ["browser-app"]) == ["browser-app"];
+            ui_import_problems("entaxis-ui-http-web", ["entaxis-ui-http", "browser-app"]) == [];
+            ui_import_problems("entaxis-ui", ["entaxis-ui-http"]) == ["entaxis-ui-http"];
             ui_import_problems("entaxis-ui-evolve", ["html", "missing"]) == ["html", "missing"];
         }
     }
@@ -391,6 +404,8 @@ file-set adapters {
     paths: [
         "targets/layout/entaxis-layout-web.spec",
         "targets/web/entaxis-ui-web.spec",
+        "targets/web/entaxis-ui-http-web.spec",
+        "targets/web/entaxis-ui-http-web/binding.spec",
         "targets/web/entaxis-ui-surface-web.spec",
         "targets/web/web-driver.mjs",
         "targets/web/inline-review.mjs",
