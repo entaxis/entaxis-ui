@@ -129,7 +129,7 @@ component Guide(listings: Listings) {
       <Text id="first" role="heading">Your first page</Text>
       <Text id="intro" variant="summary">Build a greeting, add a badge and change its color. You can open the finished page directly in a browser.</Text>
       <Text id="create" role="subheading">1. Build the starter</Text>
-      <Text id="prepare">Install Entaxis 0.7.0 and the matching UI add-on for Linux or macOS. Put the bin directory on your PATH, then run these commands in your project directory.</Text>
+      <Text id="prepare">Install Entaxis 0.7.2 and the matching UI add-on for Linux or macOS. Put the bin directory on your PATH, then run these commands in your project directory.</Text>
       <Host id="install" name="installation" />
       <Code id="build" filename="Terminal" language="Shell">{listings.build}</Code>
       <Text id="setup">Open build/site/index.html. You should see “Hello, world.” The entire page comes from this file.</Text>
@@ -205,7 +205,7 @@ component Reference(listings: Listings) {
           <Text id="runner-dev">Save a change to an existing .spec file and watch the live preview rebuild. Switch widths to check a compact screen. Explore states shows how far each search reaches and adds random walks at the last depth.</Text>
           <Text id="runner-guide">Select Run all, then choose retry. Inspect each submit and resolve step. The final measures show two resolved edits. A refused operation can be the expected outcome.</Text>
           <Text id="runner-tuning">Evolve UI compares layouts at three widths. Open a component’s source, inspect the screenshots and check the KPI changes. Try it shows the published keyboard checks at four widths. In local Studio, Verify change replays both versions before you can save a proposal. Undo restores the previous layout.</Text>
-          <Text id="verify-guide">For local checks, follow the browser setup in records/exploration.md in the source checkout. The driver uses Chromium and Playwright.</Text>
+          <Text id="verify-guide">Studio includes a browser driver. For local keyboard checks, install Node.js 22, Playwright and Chromium. Open Browser evidence and choose Run keyboard checks.</Text>
           <Text id="runner-files">For a private offline copy, run entaxis-ui test . --ui. The files include the model source. Run again to pick up edits.</Text>
           <Text id="paths">Derive generates cases for accepted edits, refusals and guards. Random walks exercise transitions in the form model. Both accept --depth to limit exploration.</Text>
           <Code id="derive" filename="Terminal · bundle root" language="Shell">{listings.derive}</Code>

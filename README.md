@@ -30,8 +30,8 @@ and see [how the comparison works](records/interactions.md#one-screen-on-web-and
 
 ## Build a page
 
-Install [Entaxis 0.7.0](https://github.com/entaxis/entaxis/releases/tag/v0.7.0%2Bzigcore.0b0651e7.zigrealize.afc57a4c.systems.06aeef67)
-and download the matching [Entaxis UI 0.3.0 add-on](https://github.com/entaxis/entaxis/releases/tag/ui-v0.3.0%2Bentaxis.0.7.0)
+Install [Entaxis 0.7.2](https://github.com/entaxis/entaxis/releases/tag/v0.7.2%2Bzigcore.87d59f20.zigrealize.188aba3a.systems.5375fcfb)
+and download the matching [Entaxis UI 0.4.0 add-on](https://github.com/entaxis/entaxis/releases/tag/ui-v0.4.0%2Bentaxis.0.7.2)
 and its `.sha256` file. Both downloads must have the same target. Linux and
 macOS each have builds for Arm64 and x86-64. The add-on contains the UI
 command and Studio. You can build your first page without a source checkout.
@@ -43,7 +43,7 @@ or `x86_64-apple-darwin`. On macOS use `shasum -a 256 -c` for the checksum.
 
 ```sh
 target=x86_64-unknown-linux-gnu
-archive="entaxis-ui-0.3.0-$target.tar.gz"
+archive="entaxis-ui-0.4.0-$target.tar.gz"
 sha256sum -c "$archive.sha256"
 tar -xzf "$archive"
 export ENTAXIS_HOME="$PWD"
@@ -57,11 +57,14 @@ the installed Entaxis engine to run the same planner. All builds embed the
 library definitions and browser assets. Those resources are readable.
 The CLI uses the same three catalog packages for builds, tests and Studio.
 These are `html`, `information` and `logic`. It loads them from the selected release.
+The [optional browser checks](records/exploration.md) use the included
+`entaxis-ui-browser` driver with Node.js, Playwright and Chromium.
+Building pages and opening Studio work without those tools.
 Use `entaxis-ui info` to see which packages your project uses.
 The CLI disables automatic imports from the rest of the system catalog.
 `entaxis-ui/release.json` identifies the add-on. The top-level `release.json`
 describes the Entaxis toolchain. For the examples below that use this
-repository, open a [matching source checkout](https://github.com/entaxis/entaxis-ui/tree/v0.3.0).
+repository, open a [matching source checkout](https://github.com/entaxis/entaxis-ui/tree/v0.4.0).
 
 ```sh
 entaxis-ui init hello
@@ -88,7 +91,7 @@ entaxis-ui render hello
 ```
 
 For an interpreted development build, use Go 1.23 or newer. Point `ENTAXIS_HOME` at the
-unpacked [Entaxis 0.7.0 release](https://github.com/entaxis/entaxis/releases/tag/v0.7.0%2Bzigcore.0b0651e7.zigrealize.afc57a4c.systems.06aeef67).
+unpacked [Entaxis 0.7.2 release](https://github.com/entaxis/entaxis/releases/tag/v0.7.2%2Bzigcore.87d59f20.zigrealize.188aba3a.systems.5375fcfb).
 Alternatively, put the release's `bin` on PATH. The Go adapter has no third-party dependencies.
 
 ```sh

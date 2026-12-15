@@ -60,7 +60,7 @@ starting layout with the chosen layout. The demo leaves the tutorial files uncha
 
 ## Reproducing the module
 
-Use the same unpacked [Entaxis 0.7.0 release](../../README.md) as the command line.
+Use the same unpacked [Entaxis 0.7.2 release](../../README.md) as the command line.
 It includes the interpreter with no host imports in `lib/entaxis_systems.wasm`.
 Its Apache 2.0 license and distribution notices ship with the generated playground.
 From this directory, compress that release file using GNU gzip.
@@ -70,7 +70,7 @@ gzip -n -9 -c "$ENTAXIS_HOME/lib/entaxis_systems.wasm" > entaxis_systems.wasm.gz
 sha256sum "$ENTAXIS_HOME/lib/entaxis_systems.wasm" entaxis_systems.wasm.gz
 ```
 
-The raw SHA-256 is `31f0d8bdb3b88841e049a9d232c8a9e09f4d3cdacf5e0b9997060cfd1cfa629a`.
-The distributed gzip SHA-256 is `27c98fdb60b3b899a19125d77476690b566aaf6ae73b06f4aa45e75803d7b2ff`.
+The raw SHA-256 is `843dc9d3cb747810a824ea51c9beeeb97efd7ca96d898c46a7b79ac6f824e2e4`.
+The distributed gzip SHA-256 is `02b13e36846dbc77b03e163e0349dc6238b90685096424a65ada770dd64d1895`.
 The [browser tests](../review.mjs) compare the generated starter HTML and tree with
-the 0.7.0 CLI and run both edits from Get started.
+the 0.7.2 CLI and run both edits from Get started.

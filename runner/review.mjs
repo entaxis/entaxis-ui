@@ -709,7 +709,16 @@ async function reviewStudio(browser) {
     const bin=await mkdtemp(resolve(app,"../observer-"));
     await symlink(process.execPath,resolve(bin,"node"));
     await symlink(resolve(cli),resolve(bin,"entaxis-ui"));
-    await symlink(resolve("targets/web/static-review.mjs"),resolve(bin,"entaxis-ui-browser"));
+    const files=JSON.parse(execFileSync(resolve(release,"bin/entaxis-systems"), [
+      "--no-stdlib","-w","3-web/entaxis-ui-command.spec","query","@entaxis-ui-command/observer","--json"
+    ]));
+    const observer=resolve(bin,"../entaxis-ui/browser");
+    assert(files.length>0 && files.includes("targets/web/static-review.mjs"));
+    for (const file of files) {
+      assert(!file.startsWith("/") && !file.split("/").includes(".."));
+      await cp(file,resolve(observer,file));
+    }
+    await symlink(resolve(observer,"targets/web/static-review.mjs"),resolve(bin,"entaxis-ui-browser"));
     const driver={env:{...process.env,PATH:bin,ENTAXIS_HOME:release}};
     const fixture=await mkdtemp(resolve(app,"../optimization-"));
     await cp("fixtures/optimization.spec",resolve(fixture,"optimization.spec"));

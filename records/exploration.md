@@ -2,19 +2,21 @@
 
 ## Verify a change in Studio
 
-Use the current source checkout for this workflow. The released 0.3 CLI predates
-browser verification. The local driver needs Node 22, Playwright and its Chromium
-browser. These are development tools. Projects and published pages have no added
-runtime dependency. Start at the repository root with [Entaxis configured](../DEVELOPMENT.md).
+The [0.4.0 add-on](../README.md) includes `entaxis-ui-browser`. For local browser
+checks install Node.js 22 or newer and the optional tools below. They stay in the
+development environment. The published application needs none of them.
+Run these commands from a trusted project with the add-on's `bin` on PATH.
 
 ```sh
-go build -trimpath -o build/entaxis-ui .
-npm install --prefix build/browser --no-save --ignore-scripts playwright@1.65.0
-build/browser/node_modules/.bin/playwright install chromium-headless-shell
-ln -sfn "$PWD/targets/web/static-review.mjs" build/entaxis-ui-browser
-export PATH="$PWD/build:$PATH" NODE_PATH="$PWD/build/browser/node_modules"
-entaxis-ui dev website --ui
+tools="$ENTAXIS_HOME/entaxis-ui/browser"
+npm install --prefix "$tools" --no-save --ignore-scripts playwright@1.65.0
+"$tools/node_modules/.bin/playwright" install chromium-headless-shell
+entaxis-ui dev . --ui
 ```
+
+For a source build, [build the CLI](../DEVELOPMENT.md), link
+`targets/web/static-review.mjs` as `entaxis-ui-browser` beside the CLI and
+set `NODE_PATH` to the directory containing the Playwright package.
 
 1. Select **Run keyboard checks** under **Browser evidence**. Inspect the
    keyboard checks, coverage gaps and source locations for each page and size.

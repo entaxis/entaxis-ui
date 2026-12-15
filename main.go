@@ -118,7 +118,7 @@ func release() (string, error) {
 	}
 	tool, err := exec.LookPath("entaxis-realize")
 	if err != nil {
-		return "", errors.New("set ENTAXIS_HOME to an unpacked Entaxis 0.7.0 release")
+		return "", errors.New("set ENTAXIS_HOME to an unpacked Entaxis 0.7.2 release")
 	}
 	tool, err = filepath.EvalSymlinks(tool)
 	if err != nil {

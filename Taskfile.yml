@@ -7,7 +7,7 @@ includes:
   pages: ./Pages.yml
 
 vars:
-  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.7.0-x86_64-unknown-linux-gnu")}}'
+  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.7.2-x86_64-unknown-linux-gnu")}}'
   BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
   CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
@@ -31,10 +31,10 @@ tasks:
   pins:
     desc: Check the release and catalog before reading any inputs
     cmds:
-      - '{{.ES}} --version | grep -F "0.7.0 (commit 0b0651e7d39b86a558978e2fc8b474d75eaf82ee clean, zigrealize afc57a4cfed2072d0571e9babf1fecc1456b9315 clean"'
-      - '"{{.BIN}}/entaxis-realize" --version | grep -F "0.7.0 (commit afc57a4cfed2072d0571e9babf1fecc1456b9315 clean, zigcore 0b0651e7d39b86a558978e2fc8b474d75eaf82ee clean"'
-      - 'grep -Fq "06aeef673ba67fdc14e33fd649723986e46244bb" "{{.CATALOG}}/../../release.json"'
-      - 'printf "%s  %s\n" 31f0d8bdb3b88841e049a9d232c8a9e09f4d3cdacf5e0b9997060cfd1cfa629a "{{.RELEASE}}/lib/entaxis_systems.wasm" | sha256sum --check -'
+      - '{{.ES}} --version | grep -F "0.7.2 (commit 87d59f202b159cf82bea07c141c48bd4f0425dfa clean, zigrealize 188aba3a8f3d9590cbfad4926e03947b31330fd6 clean"'
+      - '"{{.BIN}}/entaxis-realize" --version | grep -F "0.7.2 (commit 188aba3a8f3d9590cbfad4926e03947b31330fd6 clean, zigcore 87d59f202b159cf82bea07c141c48bd4f0425dfa clean"'
+      - 'grep -Fq "5375fcfb419753ae05ea291f1e3aec24ba667ae5" "{{.CATALOG}}/../../release.json"'
+      - 'printf "%s  %s\n" 843dc9d3cb747810a824ea51c9beeeb97efd7ca96d898c46a7b79ac6f824e2e4 "{{.RELEASE}}/lib/entaxis_systems.wasm" | sha256sum --check -'
       - 'gzip -dc website/runtime/entaxis_systems.wasm.gz | cmp - "{{.RELEASE}}/lib/entaxis_systems.wasm"'
 
   portable:

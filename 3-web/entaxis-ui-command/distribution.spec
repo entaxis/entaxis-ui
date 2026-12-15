@@ -77,8 +77,30 @@ fn distribution() -> Distribution {
     }
 }
 
+/// Keep the optional browser observer separate from the standalone starter. The same relative paths
+/// are installed under entaxis-ui/browser and checked in isolation.
+fn browser_package() -> List<String> {
+    [
+        "targets/web/static-review.mjs",
+        "targets/web/static-evidence.mjs",
+        "targets/web/web-driver.mjs",
+        "runner/plan.mjs",
+        "runner/assets/observation.js",
+        "website/assets/interpreter.js",
+        "website/runtime/entaxis_systems.wasm.gz",
+        "studio/analysis/entaxis-ui-static.spec",
+        "2-web/entaxis-ui-sheet.spec",
+    ]
+}
+
 /// The same inputs stage a fresh local installation and describe the minimum package.
 query installation {
     package entaxis-ui-command
     | answer distribution()
+}
+
+/// Stage the verified browser driver in the development add-on.
+query observer {
+    package entaxis-ui-command
+    | answer browser_package()
 }

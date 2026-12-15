@@ -2,7 +2,7 @@
 
 ## Run the projects with Entaxis
 
-Set `ENTAXIS_HOME` to the absolute path of the unpacked Entaxis 0.7.0 release.
+Set `ENTAXIS_HOME` to the absolute path of the unpacked Entaxis 0.7.2 release.
 Put its `bin` on PATH. The following commands need only Entaxis. Start at the repository root.
 Use a fresh destination for the generated site. The starter uses its default theme.
 The [project manifest](entaxis.world.yaml) disables the automatic standard library for
@@ -50,7 +50,7 @@ the packer's public source boundary and interpreter refusal cases.
 
 ## Build Books from source
 
-Run these commands from the UI source checkout with Entaxis 0.7.0.
+Run these commands from the UI source checkout with Entaxis 0.7.2.
 Set `ENTAXIS_HOME` to the Entaxis installation and put its `bin` on PATH
 as shown in [setup](README.md#build-a-page). Core checks the Library system.
 Realize compiles its finite graph and the JSX to local files.
@@ -113,7 +113,7 @@ go test -count=1 .
 
 Install both programs next to each other in the bundle's `bin` directory. The launcher
 verifies the compiled program against the linked SHA-256 digest. If either file changes,
-rebuild the pair. Keep the Entaxis 0.7.0 engines and catalog in the bundle for application
+rebuild the pair. Keep the Entaxis 0.7.2 engines and catalog in the bundle for application
 builds and Studio. A consumer only invokes `entaxis-ui`.
 
 ## Check a standalone installation
@@ -248,7 +248,7 @@ keep their original digest.
 This comparison uses the pinned archive, its older language release, Bash,
 Git, tar and patch. The standalone command does not need these inputs for a normal site.
 
-- `ENTAXIS_HOME` points at the [0.7.0 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.7.0%2Bzigcore.0b0651e7.zigrealize.afc57a4c.systems.06aeef67). The Linux archive has SHA-256 `f8ad51ea0e0a17a8782551acf7767d1b8146ee35aa485eb7ce8b1d88a649f31d`.
+- `ENTAXIS_HOME` points at the [0.7.2 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.7.2%2Bzigcore.87d59f20.zigrealize.188aba3a.systems.5375fcfb). The Linux archive has SHA-256 `efe0bb9b2fc399f981b44f11a5133f9c504d21185a596b4c5bfc04b50de55473`.
 - `LEGACY` points at the [0.3.0 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.3.0%2Bcore.f02aa549.systems.6928f15d). The Linux archive has SHA-256 `13d00b9610517e5333a7cb04fb45c2dae6d61cc36f5497021c121bf73370c7cf`.
 
 Set `TUTORIAL` to an absolute path to a clone of the tutorial containing the linked commit.
