@@ -42,7 +42,7 @@ The [controls](../0-spec/entaxis-ui/controls.spec) declare semantics on the
 existing page node. A new style cannot make ordinary text submit a form.
 [Dialog, Choice and Option](../1-kit/entaxis-ui-kit/forms.spec) and
 [Collection](../1-kit/entaxis-ui-kit/layout.spec) compose like the other kit elements.
-The [Books source](../fixtures/books-app.spec) defines the JSX once.
+The [Books source](../examples/books/books-app.spec) defines the JSX once.
 `library_view()` associates public reads and commands with the element IDs.
 For example, the form owns Save and the dialog owns Escape. A button can
 share that dismissal operation. The owner system guards the operations.

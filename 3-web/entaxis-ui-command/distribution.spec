@@ -6,6 +6,7 @@ struct Distribution {
     launcher: String,
     companion: String,
     release: List<String>,
+    examples: List<String>,
 }
 
 /// Run a trusted helper against the installed catalog and one SDK root. Application packages and
@@ -130,6 +131,7 @@ fn distribution() -> Distribution {
         companion: "bin/entaxis-ui-host",
         release: ["bin/entaxis-systems", "bin/entaxis-realize"] + catalog_files()
             + runtime_notices(),
+        examples: ["examples/books/books-app.spec", "examples/books/entaxis.ui.json"],
     }
 }
 

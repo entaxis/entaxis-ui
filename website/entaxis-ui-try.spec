@@ -52,6 +52,7 @@ system Studio {
         step build(allowed: public_packages());
         expect {
             contains(state.files["try.html"], "id=\"sandbox\"");
+            contains(state.files["try.html"], "href=\"reference.html#runner-stateful\"");
             !contains(state.files["try.html"], "src=\"project.js\"");
             contains(state.files["session.json"], "entaxis-ui-site.spec");
             !contains(state.files["session.json"], "package entaxis-ui-try;");

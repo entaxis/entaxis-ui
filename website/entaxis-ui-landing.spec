@@ -9,7 +9,9 @@ struct Listings {
     verify: String,
     inspect: String,
     derive: String,
+    browser: String,
     books: String,
+    shelf: String,
     grid: String,
 }
 
@@ -22,8 +24,12 @@ fn guide_listings() -> Listings {
         verify: "entaxis-ui test hello\nentaxis-ui tree hello",
         inspect: "entaxis-ui info hello\nentaxis-ui render hello\nentaxis-ui build website --out \
             build/docs\nentaxis-ui tree website --page guide.html",
-        books: "node runner/review.mjs --examples build/books\nentaxis-ui dev \
-            build/books/project --ui",
+        browser: "tools=\"$ENTAXIS_HOME/entaxis-ui/browser\"\nnpm install --prefix \"$tools\" \
+            --no-save --ignore-scripts playwright@1.65.0\n\"$tools/node_modules/.bin/playwright\" \
+            install chromium-headless-shell",
+        books: "cp -R \"$ENTAXIS_HOME/entaxis-ui/examples/books\" ./books\nentaxis-ui dev books --ui",
+        shelf: "node runner/review.mjs --examples build/books\nentaxis-ui dev \
+            build/books/served --ui",
         derive: "entaxis-ui derive examples/form\nentaxis-ui random-walk examples/form --walks \
             100 --depth 5",
         grid: "entaxis-ui optimize --param min_card=320\nentaxis-ui hill-climb --param \
@@ -132,7 +138,7 @@ component Guide(listings: Listings) {
       <Text id="first" role="heading">Your first page</Text>
       <Text id="intro" variant="summary">Build a greeting, add a badge and change its color. You can open the finished page directly in a browser.</Text>
       <Text id="create" role="subheading">1. Build the starter</Text>
-      <Text id="prepare">Install Entaxis 0.7.3 and Entaxis UI 0.5.1 for Linux or macOS. Put the bin directory on your PATH, then run these commands in your project directory.</Text>
+      <Text id="prepare">Install Entaxis 0.7.3 and Entaxis UI 0.5.0 for Linux or macOS. Put the bin directory on your PATH, then run these commands in your project directory.</Text>
       <Host id="install" name="installation" />
       <Code id="build" filename="Terminal" language="Shell">{listings.build}</Code>
       <Text id="setup">Open build/site/index.html. You should see “Hello, world.” The entire page comes from this file.</Text>
@@ -208,12 +214,21 @@ component Reference(listings: Listings) {
           <Text id="runner-dev">Save a change to an existing .spec file and watch the live preview rebuild. Switch widths to check a compact screen. Explore states shows how far each search reaches and adds random walks at the last depth.</Text>
           <Text id="runner-guide">Select Run all, then choose retry. Inspect each submit and resolve step. The final measures show two resolved edits. A refused operation can be the expected outcome.</Text>
           <Text id="runner-tuning">Evolve UI compares layouts at three widths. Open a component’s source, inspect the screenshots and check the KPI changes. Try it shows the published keyboard checks at four widths. In local Studio, Verify change replays both versions before you can save a proposal. Undo restores the previous layout.</Text>
-          <Text id="verify-guide">Studio includes a browser driver. For local keyboard checks, install Node.js 22, Playwright and Chromium. Open Browser evidence and choose Run keyboard checks.</Text>
-          <Text id="runner-stateful" role="subheading">Run and replay an application</Text>
-          <Text id="runner-proof">From a matching source checkout, open Books in local Studio. Choose Run interactions to try each keyboard path. Open a result to inspect the JSX. Replay repeats the checks in a fresh browser.</Text>
-          <Code id="books-demo" filename="Terminal · source checkout" language="Shell">{listings.books}</Code>
-          <Text id="runner-owner">Stop the first session and open the served example. Shelf refuses a changed session and a duplicate title. Studio checks the corrected write again after restarting the temporary service.</Text>
-          <Code id="shelf-demo" filename="Terminal · source checkout" language="Shell">entaxis-ui dev build/books/served --ui</Code>
+          <Text id="verify-guide">For local checks of a published site, open Browser evidence and choose Run keyboard checks. Use the same browser tools as Books.</Text>
+          <Text id="runner-stateful" role="subheading">Run Books locally</Text>
+          <Text id="runner-proof">Try it replays the published docs. Books lets you check a working editor on your computer. When the dialog closes, keyboard focus should return to the Edit button that opened it.</Text>
+          <Text id="books-tools" role="title">1. Set up browser checks</Text>
+          <Text id="books-install">Use an Entaxis UI add-on that includes the Books example. Set ENTAXIS_HOME to your Entaxis installation and add its bin directory to PATH. For browser checks, use Node.js 22 or newer and install Playwright and Chromium once.</Text>
+          <Code id="browser-tools" filename="Terminal · optional browser tools" language="Shell">{listings.browser}</Code>
+          <Text id="books-start" role="title">2. Open your copy in Studio</Text>
+          <Text id="books-copy">Start in a writable directory with no existing books folder. Copy the example and open the local address printed by the command.</Text>
+          <Code id="books-demo" filename="Terminal · project directory" language="Shell">{listings.books}</Code>
+          <Text id="books-check" role="title">3. Follow a keyboard walk</Text>
+          <Text id="books-walk">Under Stateful interactions, choose Run interactions. Expand browser walks for a screen size. The heading shows seed 104729. Open a walk to see the controls and states in order. A blocked walk names the first failed step.</Text>
+          <Text id="books-replay">Choose Source to open the JSX in books-app.spec. Replay repeats the sequence in a fresh browser. If you change the source or color scheme, choose Run interactions again.</Text>
+          <Text id="shelf" role="subheading">Shelf from source</Text>
+          <Text id="runner-owner">Shelf requires a matching Entaxis UI source checkout. Stop Books and run these commands from the repository root. Shelf refuses a changed session and a duplicate title. Studio checks the corrected write again after restarting the temporary service.</Text>
+          <Code id="shelf-demo" filename="Terminal · source checkout" language="Shell">{listings.shelf}</Code>
           <Text id="runner-inventory">For a connected application, compare discovered actions with model, browser and independent readback counts. A preview grants no write access. Actions without a disposable owner stay pending.</Text>
           <Text id="runner-files">For a private offline copy, run entaxis-ui test . --ui. The files include the model source. Run again to pick up edits.</Text>
           <Text id="paths">Derive generates cases for accepted edits, refusals and guards. Random walks exercise transitions in the form model. Both accept --depth to limit exploration.</Text>

@@ -59,6 +59,11 @@ system Install {
 
     scenario standalone-files {
         expect {
+            distribution().examples == [
+                "examples/books/books-app.spec",
+                "examples/books/entaxis.ui.json",
+            ];
+            all(distribution().examples, |file| !contains(let.files, file));
             len(let.files) == 9 && all(
                 let.files,
                 |path| len(filter(let.files, |p| p == path)) == 1,

@@ -22,16 +22,21 @@ The [migration plan](roadmap.spec) tracks the remaining Go host and [platform ad
 
 ## Try an interactive page
 
-[Books](fixtures/books-app.spec) has one JSX layout and one system. Edit a book,
+[Books](examples/books/books-app.spec) has one JSX layout and one system. Edit a book,
 change its status and choose Save or Cancel. The Web target uses a native dialog.
 Headless replays the same model without a browser. The example runs offline and
 resets on reload. [Build it from source](DEVELOPMENT.md#build-books-from-source)
 and see [how the comparison works](records/interactions.md#one-screen-on-web-and-headless).
 
+With an add-on that includes `entaxis-ui/examples/books`, follow the
+[local Books walkthrough](records/interactions.md#run-and-replay-stateful-interactions-in-studio)
+to run and replay keyboard walks in Studio. The [hosted Studio](https://entaxis.github.io/entaxis-ui/try.html)
+uses the documentation site as its project.
+
 ## Build a page
 
 Install [Entaxis 0.7.3](https://github.com/entaxis/entaxis/releases/tag/v0.7.3%2Bzigcore.deb06b0c.zigrealize.31137c16.systems.52ace167)
-and download the matching [Entaxis UI 0.5.1 add-on](https://github.com/entaxis/entaxis/releases/tag/ui-v0.5.1%2Bentaxis.0.7.3)
+and download the matching [Entaxis UI 0.5.0 add-on](https://github.com/entaxis/entaxis/releases/tag/ui-v0.5.0%2Bentaxis.0.7.3)
 and its `.sha256` file. Both downloads must have the same target. Linux and
 macOS each have builds for Arm64 and x86-64. The add-on contains the UI
 command and Studio. You can build your first page without a source checkout.
@@ -43,7 +48,7 @@ or `x86_64-apple-darwin`. On macOS use `shasum -a 256 -c` for the checksum.
 
 ```sh
 target=x86_64-unknown-linux-gnu
-archive="entaxis-ui-0.5.1-$target.tar.gz"
+archive="entaxis-ui-0.5.0-$target.tar.gz"
 sha256sum -c "$archive.sha256"
 tar -xzf "$archive"
 export ENTAXIS_HOME="$PWD"
@@ -64,7 +69,7 @@ Use `entaxis-ui info` to see which packages your project uses.
 The CLI disables automatic imports from the rest of the system catalog.
 `entaxis-ui/release.json` identifies the add-on. The top-level `release.json`
 describes the Entaxis toolchain. For the examples below that use this
-repository, open a [matching source checkout](https://github.com/entaxis/entaxis-ui/tree/v0.5.1).
+repository, open a [matching source checkout](https://github.com/entaxis/entaxis-ui/tree/v0.5.0).
 
 ```sh
 entaxis-ui init hello

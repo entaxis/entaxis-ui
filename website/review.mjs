@@ -176,7 +176,7 @@ async function reviewClimb(browser) {
 // Use the checked inventory instead of copying a directory into the deployment.
 async function publication() {
   const roots=[resolve(home,"systems/specs"),"0-spec","1-kit","2-web","2-headless","3-web","studio",
-    "runner","targets","fixtures","website/hello/index.spec","ui-proof.spec"];
+    "runner","targets","fixtures","examples/books","website/hello/index.spec","ui-proof.spec"];
   const assets=JSON.parse(execFileSync(resolve(home,"bin/entaxis-systems"),[
     "--no-stdlib",...roots.flatMap(path=>["-w",path]),"--closure","ui-proof","query","@ui-proof/public_assets","--json"
   ]));
@@ -246,7 +246,8 @@ async function reviewStudio(browser) {
     errors.push(request.method()+" "+url);
     return route.abort();
   };
-  await page.route(/^https?:/,serve);
+  // The local walkthrough opens alongside the in-memory session. Serve both tabs from this build.
+  await page.context().route(/^https?:/,serve);
   try {
     await page.goto(root);
     await page.tap("#menu-toggle summary");
@@ -257,6 +258,21 @@ async function reviewStudio(browser) {
     const original=await page.evaluate(()=>entaxisProject.sandbox.css);
     await page.locator('#ui-evidence[data-origin="published"]').waitFor();
     assert.deepEqual(await page.evaluate(()=>entaxisProject.sandbox.proof),proof);
+    assert(await page.isHidden("#ui-stateful"));
+    const [books]=await Promise.all([
+      page.waitForEvent("popup"),
+      page.getByRole("link",{name:/Run Books locally/}).tap()
+    ]);
+    try {
+      await books.waitForURL(root+"reference.html#runner-stateful");
+      assert.equal(await books.locator("h2:target").innerText(),"Run Books locally");
+      assert.match(await books.locator("#browser-tools code").textContent(),/playwright.*\n.*install chromium-headless-shell/);
+      assert.equal((await books.locator("#books-demo code").textContent()).trim(),
+        'cp -R "$ENTAXIS_HOME/entaxis-ui/examples/books" ./books\nentaxis-ui dev books --ui');
+      assert.match(await books.locator("#shelf-demo code").textContent(),
+        /node runner\/review\.mjs --examples build\/books\nentaxis-ui dev build\/books\/served --ui/);
+    } finally {await books.close()}
+    assert.equal(page.url(),root+"try.html");
     // Every authored action and native field needs its own successful
     // keyboard witness at every size, including initially busy buttons.
     for (const file of html) {
@@ -281,6 +297,11 @@ async function reviewStudio(browser) {
     for(const width of [320,375,768,1280]) {
       await page.setViewportSize({width,height:844});
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Studio overflow at "+width);
+      for (const control of ["#sandbox a","#quick-run"]) {
+        const box=await page.locator(control).boundingBox();
+        assert(box && box.x>=0 && box.x+box.width<=width && box.height>=44,
+          control+" must remain usable at "+width);
+      }
       if(width===375 || width===1280) for (const colorScheme of ["dark","light"]) {
         await page.emulateMedia({colorScheme});
         await page.screenshot({path:out+"/studio-"+width+"-"+colorScheme+".png"});

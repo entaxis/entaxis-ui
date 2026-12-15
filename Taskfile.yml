@@ -15,9 +15,9 @@ vars:
   WORLD: '-w 0-spec -w studio/analysis/entaxis-ui-tools.spec -w targets/web -w 2-headless -w targets/swiftui -w fixtures/portable.spec -w fixtures/delivery.spec -w fixtures/appearance.spec -w "{{.CATALOG}}" --closure entaxis-ui-delivery'
   ES: '"{{.BIN}}/entaxis-systems"'
   UI: '{{.ES}} {{.WORLD}}'
-  PROOF: '{{.ES}} -w "{{.CATALOG}}" -w 0-spec -w 1-kit -w 2-web -w 2-headless -w 3-web -w studio -w runner -w targets -w fixtures -w website/hello/index.spec -w ui-proof.spec --closure ui-proof'
-  LIBRARY: '{{.ES}} --no-stdlib -w 0-spec -w 1-kit -w fixtures/books-app.spec --closure ui-books'
-  BOOKS: '--no-stdlib -w 0-spec -w 1-kit -w 2-web -w 2-headless -w targets/web -w "{{.CATALOG}}/std/html.spec" -w "{{.CATALOG}}/pillars/information.spec" -w "{{.CATALOG}}/pillars/logic.spec" -w studio/analysis -w fixtures/books-app.spec -w fixtures/books-targets.spec -w ui-preview.spec --closure ui-preview'
+  PROOF: '{{.ES}} -w "{{.CATALOG}}" -w 0-spec -w 1-kit -w 2-web -w 2-headless -w 3-web -w studio -w runner -w targets -w fixtures -w examples/books -w website/hello/index.spec -w ui-proof.spec --closure ui-proof'
+  LIBRARY: '{{.ES}} --no-stdlib -w 0-spec -w 1-kit -w examples/books/books-app.spec --closure ui-books'
+  BOOKS: '--no-stdlib -w 0-spec -w 1-kit -w 2-web -w 2-headless -w targets/web -w "{{.CATALOG}}/std/html.spec" -w "{{.CATALOG}}/pillars/information.spec" -w "{{.CATALOG}}/pillars/logic.spec" -w studio/analysis -w examples/books/books-app.spec -w fixtures/books-targets.spec -w ui-preview.spec --closure ui-preview'
   HTTP: '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-http.spec -w targets/web/entaxis-ui-http-web.spec -w fixtures/http -w "{{.CATALOG}}" --closure entaxis-ui-http-fixtures'
 
 env:
@@ -84,7 +84,7 @@ tasks:
     env:
       NODE_PATH: '{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}'
     cmds:
-      - '{{.ES}} fmt --check 0-spec/entaxis-ui/controls.spec 0-spec/entaxis-ui-compose.spec 0-spec/entaxis-ui-compose 2-web/entaxis-ui-screen-web.spec studio/analysis/entaxis-ui-screen-tools.spec fixtures/books-app.spec fixtures/books-targets.spec ui-preview.spec ui-screen.spec'
+      - '{{.ES}} fmt --check 0-spec/entaxis-ui/controls.spec 0-spec/entaxis-ui-compose.spec 0-spec/entaxis-ui-compose 2-web/entaxis-ui-screen-web.spec studio/analysis/entaxis-ui-screen-tools.spec examples/books/books-app.spec fixtures/books-targets.spec ui-preview.spec ui-screen.spec'
       - mkdir -p build/books
       - '{{.LIBRARY}} test --system ui-books/Library --full'
       - '{{.LIBRARY}} check-model ui-books/Library --no-reduce --graph build/books/graph.json'

@@ -39,7 +39,7 @@ layer, source files, imports and embedded code count for each registered package
 ```sh
 entaxis-systems -w "$ENTAXIS_HOME/systems/specs" -w 0-spec -w 1-kit \
   -w 2-headless -w 2-web -w 3-web -w studio -w runner -w targets \
-  -w fixtures -w website/hello/index.spec -w ui-proof.spec --closure ui-proof \
+  -w fixtures -w examples/books -w website/hello/index.spec -w ui-proof.spec --closure ui-proof \
   query @ui-proof/projects --json
 ```
 
@@ -57,14 +57,19 @@ Realize compiles its finite graph and the JSX to local files.
 
 ```sh
 mkdir -p build/books
-entaxis-systems --no-stdlib -w 0-spec -w 1-kit -w fixtures/books-app.spec \
+entaxis-systems --no-stdlib -w 0-spec -w 1-kit -w examples/books/books-app.spec \
   --closure ui-books check-model ui-books/Library --no-reduce --graph build/books/graph.json
 entaxis-realize --no-stdlib -w "$ENTAXIS_HOME/systems/specs" -w 0-spec -w 1-kit \
   -w 2-web -w 2-headless -w targets/web -w studio/analysis \
-  -w fixtures/books-app.spec -w fixtures/books-targets.spec -w ui-preview.spec \
+  -w examples/books/books-app.spec -w fixtures/books-targets.spec -w ui-preview.spec \
   --closure ui-preview simulate --system ui-preview/Preview --scenario publish \
   --field files --as tree --no-mark --out build/books/site
 ```
+
+The [project directory](examples/books) is also the source of the installed
+example. Its manifest selects the Library system and the change journey.
+Use [Studio](records/interactions.md#run-and-replay-stateful-interactions-in-studio)
+to run keyboard walks against a writable copy.
 
 Open `build/books/site/index.html`. Try Enter on **Edit Northanger Abbey**,
 change **Status** to **On loan** and save. Reopen the dialog, change the choice
@@ -126,8 +131,11 @@ entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec \
   query @entaxis-ui-command/installation --json
 ```
 
-The [browser check](runner/review.mjs) copies just those files into a temporary
-installation. The installed command runs with a fresh home and empty search path.
+The `examples` list names the files copied to the same relative paths inside
+the add-on's `entaxis-ui/` directory. The [browser check](runner/review.mjs)
+stages these separately from the starter and compares the walk sequence at
+every width on replay. The standalone command runs with a fresh home and empty
+search path.
 It creates a starter, builds it, runs its scenario and renders the page. Studio
 starts with only `index.spec` in the project. Chromium records the heading on
 startup, after an edit, during a syntax error and after repair. Scenario replay

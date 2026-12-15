@@ -117,7 +117,7 @@ until the command, publication, development and zero-Go checks have evidence.
 
 ## Studio jobs
 
-Use Entaxis UI 0.5.1 on Entaxis 0.7.3 with the
+Use the [published UI add-on](../README.md#build-a-page) on Entaxis 0.7.3 with the
 [matching driver](exploration.md#verify-a-change-in-studio).
 [Finite screens and disposable services](interactions.md#run-and-replay-stateful-interactions-in-studio)
 share the local job protocol with publication checks. The browser verifies
@@ -148,7 +148,7 @@ Publication jobs report clean output build time, maximum page load time,
 scrolling and body height. Clean build time covers one CLI build into a
 fresh directory. Tool binaries and filesystem caches can be warm.
 Stateful jobs report the observed controls, states, submissions and refusals.
-The development branch also reports finite-screen walk and step counts
+Studio builds with Books also report finite-screen walk and step counts
 across viewports, blocked walks and maximum reach in pixels. A missing
 reading suppresses the peak. Repeated visits stay separate from the
 distinct keyboard paths. The detailed trace stays in Studio.
@@ -157,9 +157,12 @@ workspace-relative `.spec` locations. An unlocated failure has an empty name
 and line zero. Values, credentials, screenshots and browser logs stay out
 of the summary. Only Studio can approve a proposal.
 
-To check the installed interface from a source build, run
-`node runner/review.mjs --stateful build/studio-test "$PWD/build/entaxis-ui"`
-with the browser dependencies available. This covers the Studio controls,
+To check the unpacked add-on, set `ENTAXIS_HOME` to the matching runtime
+and run `node runner/review.mjs --stateful build/studio-test` in the matching
+UI checkout with the browser dependencies available. This uses the installed
+commands, browser driver and sample files. For a source build, append
+`"$PWD/build/entaxis-ui"` to stage the SDK from the checkout instead.
+This covers the Studio controls,
 the IDE job interface, stale and competing requests, interruption, two
 refusals and independent readback after restart. The screen target requires
 a finite model. The served test uses the packaged Shelf owner exclusively.

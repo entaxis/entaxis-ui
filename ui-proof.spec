@@ -623,6 +623,7 @@ file-set demonstrations {
         "testdata/studio/counter.spec",
         "testdata/publication/site.spec",
         "examples/**.spec",
+        "examples/books/entaxis.ui.json",
         "examples/*/README.md",
         "examples/form/assets/editor.js",
         "examples/form/entaxis.ui.json",

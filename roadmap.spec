@@ -173,10 +173,10 @@
 ///
 /// Use the same run home for each invocation. Start at the repository root with staged paths.
 /// Select the release catalog with -w <release>/systems/specs. Add -w 0-spec -w 1-kit -w 2-web -w
-/// 2-headless -w 3-web -w studio -w runner -w targets -w fixtures -w website/hello/index.spec -w
-/// ui-proof.spec -w systems-ui.spec -w roadmap.spec. Select the closures ui-proof, systems-ui,
-/// ui-composition-checks, ui-action-checks and entaxis-ui-plan. Test ui-proof/Boundary,
-/// ui-proof/Contract, entaxis-ui-offline/Runtime, ui-composition-checks/Library,
+/// 2-headless -w 3-web -w studio -w runner -w targets -w fixtures -w examples/books -w
+/// website/hello/index.spec -w ui-proof.spec -w systems-ui.spec -w roadmap.spec. Select the
+/// closures ui-proof, systems-ui, ui-composition-checks, ui-action-checks and entaxis-ui-plan.
+/// Test ui-proof/Boundary, ui-proof/Contract, entaxis-ui-offline/Runtime, ui-composition-checks/Library,
 /// ui-action-checks/Inventory and entaxis-ui-plan/UiPlan. After the isolated browser run, add -w
 /// ui-install.spec and --closure ui-install to include the checked receipt in the plan. Run test
 /// --system ui-install/Install --full. After the Books browser run include -w ui-preview.spec -w

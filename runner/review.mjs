@@ -189,12 +189,15 @@ async function checkFailure(browser) {
   } finally { await page.close(); }
 }
 
-// Stage only the distribution selected by Entaxis. The parent runs the browser and the
-// checker. The installed command has its own home, temporary files and empty search path.
-async function reviewInstallation(browser,home,binary,tools) {
-  const [bundle] = JSON.parse(execFileSync(resolve(tools,"bin/entaxis-systems"), [
-    "--no-stdlib","-w","3-web/entaxis-ui-command.spec","query","@entaxis-ui-command/installation","--json"
+function packageFiles(tools,query) {
+  return JSON.parse(execFileSync(resolve(tools,"bin/entaxis-systems"), [
+    "--no-stdlib","-w","3-web/entaxis-ui-command.spec","query","@entaxis-ui-command/"+query,"--json"
   ], {encoding:"utf8"}));
+}
+
+// Keep the starter independent of the optional browser driver and example projects.
+async function reviewInstallation(browser,home,binary,tools) {
+  const [bundle] = packageFiles(tools,"installation");
   const companion = resolve(dirname(await realpath(binary)),basename(bundle.companion));
   const root = resolve(home,"installation"), cwd = resolve(home,"hello");
   const command = resolve(root,bundle.launcher);
@@ -708,14 +711,9 @@ async function reviewEvolution(page, cwd) {
   console.log("Website search, page screenshots, stylesheet publication and undo passed");
 }
 
-async function localDriver(root,command,home) {
-  const bin=await mkdtemp(resolve(root,"observer-"));
-  await symlink(process.execPath,resolve(bin,"node"));
-  await symlink(resolve(command),resolve(bin,"entaxis-ui"));
-  const files=JSON.parse(execFileSync(resolve(home,"bin/entaxis-systems"), [
-    "--no-stdlib","-w","3-web/entaxis-ui-command.spec","query","@entaxis-ui-command/observer","--json"
-  ]));
-  const observer=resolve(bin,"../entaxis-ui/browser");
+async function stageDriver(sdk,home) {
+  const files=packageFiles(home,"observer");
+  const observer=resolve(sdk,"browser");
   assert(files.includes("targets/web/static-review.mjs"));
   for (const file of files) {
     assert(!file.startsWith("/") && !file.split("/").includes(".."));
@@ -727,8 +725,27 @@ async function localDriver(root,command,home) {
       }
     } else await cp(file,resolve(observer,file));
   }
-  await symlink(resolve(observer,"targets/web/static-review.mjs"),resolve(bin,"entaxis-ui-browser"));
-  return {command:resolve(command),env:{...process.env,PATH:bin,ENTAXIS_HOME:home}};
+  const [bundle]=packageFiles(home,"installation");
+  for (const file of bundle.examples) {
+    assert.match(file,/^examples\/[a-z-]+\/[a-z-]+\.(spec|ui\.json)$/);
+    await cp(file,resolve(sdk,file));
+  }
+}
+
+// A release check uses the two installed commands and the installed SDK as-is.
+// Only the source-build path stages files from the checkout.
+async function localDriver(root,command,home) {
+  const bin=await mkdtemp(resolve(root,"observer-"));
+  const sdk=resolve(command ? dirname(bin) : home,"entaxis-ui");
+  if (command) await stageDriver(sdk,home);
+  const cli=command ? resolve(command) : resolve(home,"bin/entaxis-ui");
+  const browser=command ? resolve(sdk,"browser/targets/web/static-review.mjs") : resolve(home,"bin/entaxis-ui-browser");
+  await symlink(process.execPath,resolve(bin,"node"));
+  await symlink(cli,resolve(bin,"entaxis-ui"));
+  await symlink(browser,resolve(bin,"entaxis-ui-browser"));
+  const books=resolve(sdk,"examples/books");
+  assert.deepEqual((await readdir(books)).sort(),["books-app.spec","entaxis.ui.json"]);
+  return {command:cli,books,observer:resolve(sdk,"browser"),env:{...process.env,PATH:bin,ENTAXIS_HOME:home}};
 }
 
 // Exercise the installed protocol as an independent IDE process. Receipt renames
@@ -864,11 +881,11 @@ async function reviewStudio(browser) {
     checks.screens.length + " layout checks and " + checks.audits.length + " accessibility scans");
 }
 
-async function stageStateful(root) {
+async function stageStateful(root,{books="examples/books",observer="."}={}) {
   const write=async (name,spec,manifest)=>{
     const dir=resolve(root,name)
     await mkdir(dir,{recursive:true})
-    for (const [file,body] of [[basename(spec),await readFile(spec,"utf8")],["entaxis.ui.json",JSON.stringify(manifest,null,2)+"\n"]]) {
+    for (const [file,body] of [[basename(spec),await readFile(spec,"utf8")],["entaxis.ui.json",manifest]]) {
       const path=resolve(dir,file)
       try { await writeFile(path,body,{flag:"wx"}) }
       catch (error) {
@@ -877,16 +894,16 @@ async function stageStateful(root) {
     }
     return dir
   }
-  const screen=await write("project","fixtures/books-app.spec",
-    {flow:"ui-books/Library",journey:"change"})
-  const served=await write("served","runner/inline/entaxis-ui-inline.spec",
-    {flow:"entaxis-ui-inline/Review",journey:"run",stateful:{fixture:"shelf"}})
+  const screen=await write("project",resolve(books,"books-app.spec"),
+    await readFile(resolve(books,"entaxis.ui.json"),"utf8"))
+  const served=await write("served",resolve(observer,"runner/inline/entaxis-ui-inline.spec"),
+    JSON.stringify({flow:"entaxis-ui-inline/Review",journey:"run",stateful:{fixture:"shelf"}},null,2)+"\n")
   return {screen,served}
 }
 
 async function reviewStateful(browser,driver) {
   const root=await mkdtemp(resolve(out,"stateful-"));
-  const projects=await stageStateful(root);
+  const projects=await stageStateful(root,driver);
   for (const [target,project] of Object.entries(projects)) {
     const screen=target==="screen";
     await reviewDevelopment(browser,project,async page=>{
@@ -910,13 +927,21 @@ async function reviewStateful(browser,driver) {
           assert.match(summary,/88 paths per viewport · 72 keyboard paths/);
           assert.equal(await panel.locator(".state-checks").count(),4);
           assert.equal(await panel.locator(".state-checks li").count(),80);
-          assert.equal(await panel.locator(".walk-evidence").count(),4);
-          assert.match(summary,/16 browser walks · 192 steps · 0 failed walks · Seed 104729/);
-          assert.equal(await panel.locator(".walk-evidence li").count(),768);
-          const route=panel.locator(".walk-evidence").first();
-          const sequence=await route.locator("li").allTextContents();
-          if (trace) assert.deepEqual(sequence,trace,"Replay must follow the same seeded gestures");
+          const routes=panel.locator(".walk-evidence");
+          const sequence=await routes.evaluateAll(views=>views.map(view=>({
+            viewport:view.querySelector(":scope > summary").textContent,
+            walks:Array.from(view.querySelectorAll(":scope > details"),walk=>
+              Array.from(walk.querySelectorAll("ol > li"),item=>item.textContent))
+          })));
+          assert.deepEqual(sequence.map(s=>s.viewport),["320 × 568","375 × 700","768 × 1024","1280 × 800"]
+            .map(size=>size+" · 16 browser walks · 192 steps · 0 failed walks · Seed 104729"));
+          for (const {walks} of sequence) {
+            assert.equal(walks.length,16);
+            for (const steps of walks) assert.equal(steps.length,12);
+          }
+          if (trace) assert.deepEqual(sequence,trace,"Replay must preserve every walk at every viewport");
           trace=sequence;
+          const route=routes.first();
           await route.locator("summary").first().press("Enter");
           await route.locator(":scope > details > summary").first().press("Enter");
           assert.equal(await route.locator("li:visible").count(),12);
@@ -937,7 +962,7 @@ async function reviewStateful(browser,driver) {
       console.log("Studio run + replay passed",target);
     },driver);
   }
-  const {runStateful}=await import("../targets/web/static-review.mjs");
+  const {runStateful}=await import(pathToFileURL(resolve(driver.observer,"targets/web/static-review.mjs")));
   const project=projects.screen;
   await writeFile(resolve(project,"entaxis.ui.json"),"null");
   assert.equal(await runStateful({project}),undefined);
@@ -1085,7 +1110,7 @@ try {
   } else if (site === "--stateful") {
     const driver=await localDriver(out,inputs[0],process.env.ENTAXIS_HOME);
     await reviewStateful(browser,driver);
-    const {screen,served}=await stageStateful(await mkdtemp(resolve(out,"jobs-")));
+    const {screen,served}=await stageStateful(await mkdtemp(resolve(out,"jobs-")),driver);
     const books=await reviewJobs(driver.env.PATH,screen,driver);
     assert.equal(books.checked,4*72);
     const values=Object.fromEntries(books.kpis.map(k=>[k.name,k.value]));

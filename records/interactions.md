@@ -82,10 +82,21 @@ redraw. Restoration respects a user who has already moved elsewhere.
 
 ## Run and replay stateful interactions in Studio
 
-Use [the local browser setup](exploration.md#verify-a-change-in-studio) and
-the matching Entaxis installation. From the UI source checkout, generate the two
-sample projects. The staging command preserves existing files and refuses
-conflicting content.
+The [hosted example](https://entaxis.github.io/entaxis-ui/try.html) replays the
+documentation site. To exercise a stateful editor, use the
+[local browser setup](exploration.md#verify-a-change-in-studio). With an add-on
+that includes Books, start in a writable directory with no existing `books`
+folder. Keep the installed example intact by working on a copy.
+
+```sh
+cp -R "$ENTAXIS_HOME/entaxis-ui/examples/books" ./books
+entaxis-ui dev books --ui
+```
+
+In a source checkout, `entaxis-ui dev examples/books --ui` opens the same
+project. To prepare both Books and the disposable Shelf service, use the
+commands below. Staging preserves matching files and refuses conflicting
+content.
 
 ```sh
 node runner/review.mjs --examples build/books
@@ -116,6 +127,22 @@ focus and resulting state, then measures the controls at the next animation
 frame. A missing reading blocks approval and leaves peak reach unavailable.
 These browser walks sample finite screens independently of Core's model
 walks. They do not issue commands against a running service.
+
+Try a focus regression in the writable copy. In a new `entaxis.ui.css` file
+beside `books-app.spec`, make the Edit button shrink on keyboard focus.
+
+```css
+#editNorth:focus-visible {
+  min-height: 0 !important;
+  height: 20px !important;
+  padding: 0 !important;
+}
+```
+
+Run interactions again. With seed 104729, the first walk detects the small
+target when the dialog returns focus at step 5. Open **Source** to see
+the component, then **Replay** to repeat the failure. Remove the test rule
+and start a new run to confirm recovery.
 
 Studio discovers zero-argument functions returning a checked `BoundView` in
 the package that owns the flow. Books uses its existing `entaxis.ui.json`.

@@ -132,6 +132,8 @@ system Site {
                 && contains(state.files["guide.html"], "hello/index.spec")
                 && !contains(state.files["guide.html"], "jsx_project");
             contains(state.files["reference.html"], "Tooling")
+                && contains(state.files["reference.html"], "id=\"runner-stateful\"")
+                && contains(state.files["reference.html"], "Run Books locally")
                 && contains(state.files["reference.html"], "href=\"climb.html\"");
             contains(state.files["source.html"], "Overview");
             contains(state.files["components.html"], "InfoCard");

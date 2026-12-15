@@ -48,7 +48,7 @@
   padding:.5rem 1rem; background:var(--panel); border-radius:.7rem;
   margin-top:var(--panel-space); color:var(--muted); font-size:.94rem;
 }
-#sandbox>div { display:flex; flex-wrap:wrap; gap:0 1rem }
+#sandbox>div { display:flex; flex-wrap:wrap; align-items:center; gap:0 1rem }
 #sandbox strong { color:var(--ink) }
 #runner #quick-run { margin-left:auto; color:var(--accent); font-weight:600 }
 #runner:has(#sandbox) .review-stats { display:none }
@@ -64,7 +64,7 @@
   #back-docs { margin-left:auto }
   #sandbox { display:grid; grid-template-columns:1fr auto; font-size:.9rem; padding:.5rem .7rem; gap:.5rem }
   #runner #quick-run { padding:.3rem .6rem; font-size:.9rem; grid-row:1; grid-column:2 }
-  #sandbox>div { display:block }
+  #sandbox>div { display:grid; justify-items:start }
   #sandbox strong { display:block }
 }
 .identity { justify-content:flex-start; font-size:1.55rem; font-weight:710; letter-spacing:-.04em }

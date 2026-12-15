@@ -492,6 +492,7 @@ component Runner(project: Catalog) {
               <div>
                 <strong>Explore the docs</strong>
                 <span>Changes stay in this tab.</span>
+                <a class="inline" href="reference.html#runner-stateful" target="_blank" rel="noopener" aria-label="Run Books locally (opens a new tab)">Run Books locally</a>
               </div>
               <button id="quick-run" type="button" disabled="true">Run scenario</button>
             </aside>
