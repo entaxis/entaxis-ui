@@ -59,21 +59,27 @@ fn project_sources(starter: Bool) -> List<String> {
     if starter { common + ["3-web/starter"] } else { common }
 }
 
-/// The CLI and native companion are one pair. Only three standard library sources are needed
-/// alongside the engines and their notices.
+/// The starter, stylesheet reader and Studio all resolve the same narrow catalog.
+fn catalog_files() -> List<String> {
+    [
+        "systems/specs/std/html.spec",
+        "systems/specs/pillars/information.spec",
+        "systems/specs/pillars/logic.spec",
+    ]
+}
+
+/// Distribute both notices with the interpreter and the installed command.
+fn runtime_notices() -> List<String> {
+    ["LICENSE", "THIRD-PARTY-NOTICES"]
+}
+
+/// Both the installed archive and every invocation use these relative paths.
 fn distribution() -> Distribution {
     {
         launcher: "bin/entaxis-ui",
         companion: "bin/entaxis-ui-host",
-        release: [
-            "bin/entaxis-systems",
-            "bin/entaxis-realize",
-            "systems/specs/std/html.spec",
-            "systems/specs/pillars/information.spec",
-            "systems/specs/pillars/logic.spec",
-            "LICENSE",
-            "THIRD-PARTY-NOTICES",
-        ],
+        release: ["bin/entaxis-systems", "bin/entaxis-realize"] + catalog_files()
+            + runtime_notices(),
     }
 }
 

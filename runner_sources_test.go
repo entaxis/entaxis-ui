@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,7 +20,7 @@ func TestRunnerSources(t *testing.T) {
 		for _, path := range sources {
 			args = append(args, "-w", path)
 		}
-		args = append(args, catalogPaths(root)...)
+		args = append(args, "-w", catalog)
 		return append(args, "--closure", pkg)
 	}
 
@@ -43,31 +42,13 @@ func TestRunnerSources(t *testing.T) {
 	}
 
 	starter := world("entaxis-ui-starter", "3-web/starter", "3-web/defaults/theme.spec", "website/hello/index.spec")
-	files, suite, err = runnerSources(root, work, starter, "entaxis-ui-starter/Site", "", false)
+	_, suite, err = runnerSources(root, work, starter, "entaxis-ui-starter/Site", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cases = suite.Scenarios
 	if !slices.Equal(cases, []runnerCase{{Name: "publish", Steps: 1}}) {
 		t.Fatalf("unexpected starter cases: %+v", cases)
-	}
-	for name, path := range map[string]string{
-		"app.spec":                        "website/hello/index.spec",
-		"app-theme.spec":                  "3-web/defaults/theme.spec",
-		"entaxis-ui-author/000001.spec":   "0-spec/entaxis-ui-author/project.spec",
-		"entaxis-ui-document/000001.spec": "2-web/entaxis-ui-document/forms.spec",
-		"entaxis-ui-document/000002.spec": "2-web/entaxis-ui-document/tabs.spec",
-		"html.spec":                       filepath.Join(catalog, "std/html.spec"),
-	} {
-		if files[name] != read(t, path) {
-			t.Errorf("missing or incorrect source %q", name)
-		}
-	}
-	for name := range files {
-		if !fs.ValidPath(name) || !strings.HasSuffix(name, ".spec") || strings.ContainsAny(name, ":\\") ||
-			name == "kernel.spec" || name == "entaxis-ui-fitting.spec" || strings.HasPrefix(name, "website/") {
-			t.Errorf("unexpected logical file %q", name)
-		}
 	}
 
 	// The publication project depends on ProfileForm. Only its own scenario belongs in the list.

@@ -59,7 +59,7 @@ func fileContent(name string, raw json.RawMessage) (string, error) {
 }
 
 // Keep accepted styles external and last in the cascade for each published page.
-func (h commandHost) projectStyles(project, source string, files map[string]json.RawMessage) error {
+func (h commandHost) projectStyles(project, source string, catalog []string, files map[string]json.RawMessage) error {
 	const sheet = "entaxis.ui.css"
 	path := filepath.Join(project, sheet)
 	info, err := os.Lstat(path)
@@ -84,7 +84,7 @@ func (h commandHost) projectStyles(project, source string, files map[string]json
 	if !utf8.Valid(css) {
 		return fmt.Errorf("%s must be UTF-8", sheet)
 	}
-	args := append(catalogPaths(h.root), "-w", filepath.Join(h.work, "sdk/2-web/entaxis-ui-sheet.spec"),
+	args := append(worldPaths(h.root, catalog...), "-w", filepath.Join(h.work, "sdk/2-web/entaxis-ui-sheet.spec"),
 		"--closure", "entaxis-ui-sheet", "query", "@entaxis-ui-sheet/link", "--in", source, "--lines", "--exit-status")
 	linked, err := isolatedSystems(h.root, h.work, args...).Output()
 	if err != nil {

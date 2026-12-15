@@ -40,10 +40,6 @@ func worldPaths(dir string, names ...string) []string {
 	return args
 }
 
-func catalogPaths(root string) []string {
-	return worldPaths(filepath.Join(root, "systems/specs"), "std/html.spec", "pillars/information.spec", "pillars/logic.spec")
-}
-
 //go:embed CLI.txt
 var help string
 
@@ -100,7 +96,7 @@ type project struct {
 	PreviewSystem                           string `json:"preview_system"`
 	PreviewScenario                         string `json:"preview_scenario"`
 	Open, Forward, Playground               bool
-	Args, SDK                               []string
+	Args, SDK, Catalog, Notices             []string
 	Studio                                  struct{ SDK, Assets, Build, Serve []string }
 }
 
@@ -272,7 +268,7 @@ func run(args []string) error {
 	if source != "" {
 		world = append(world, "-w", source)
 	}
-	world = append(world, catalogPaths(root)...)
+	world = append(world, worldPaths(root, p.Catalog...)...)
 	world = append(world, "--closure", pkg)
 	invoke := func(tool string, args ...string) error {
 		cmd := engine(context.Background(), root, work, tool, append(world, args...))
@@ -317,13 +313,13 @@ func run(args []string) error {
 			return err
 		}
 		if p.Effect != "tree" {
-			if err := host.projectStyles(dir, dest, files); err != nil {
+			if err := host.projectStyles(dir, dest, p.Catalog, files); err != nil {
 				return err
 			}
 		}
 		if p.Effect == "build" {
 			if p.Playground {
-				if err := runtimeFiles(root, work, interpreter, nil, nil, files); err != nil {
+				if err := runtimeFiles(root, work, p, nil, nil, files); err != nil {
 					return err
 				}
 			}

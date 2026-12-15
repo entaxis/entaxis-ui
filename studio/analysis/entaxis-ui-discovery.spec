@@ -16,6 +16,20 @@ struct SuiteChoice {
     problem: String,
 }
 
+/// Metadata needed before the browser loads a simulation.
+struct ScenarioEntry {
+    name: String,
+    summary: String,
+    steps: Int,
+    explore: Bool,
+}
+
+/// A selection taken from one system, independent of how files are delivered.
+struct Suite {
+    selected: String,
+    scenarios: List<ScenarioEntry>,
+}
+
 /// Resolve transitive imports in the checked world. A provided dependency belongs to the caller and
 /// ends traversal, such as the editor's replacement for the sample app.
 fn source_closure(roots: List<String>, provided: List<String>) -> List<String> {
@@ -122,6 +136,71 @@ examples choose_suite {
          };
 }
 
+/// The picker and the launcher read the same ordered scenario metadata.
+fn describe_suite(owner: json, preferred: String, explicit: Bool) -> Suite {
+    let scenarios = default(owner.scenarios, []);
+    {
+        selected: initial_scenario(pluck(scenarios, "name"), preferred, explicit),
+        scenarios: map(
+            scenarios,
+            |s| {
+                name: s.name,
+                summary: default(s.summary, ""),
+                steps: len(default(s.steps, [])),
+                explore: has(owner, "explore"),
+            },
+        ),
+    }
+}
+
+examples describe_suite {
+    case(
+        {
+            scenarios: [
+                {name: "one", steps: [{}], summary: "First"},
+                {name: "two", steps: [{}, {}]},
+            ],
+            explore: {},
+        },
+        "two",
+        true,
+    ) => {
+             selected: "two",
+             scenarios: [
+                 {name: "one", steps: 1, summary: "First", explore: true},
+                 {name: "two", steps: 2, summary: "", explore: true},
+             ],
+         };
+}
+
+/// Reject an unavailable selection before resolving any source path. A refused answer has no list
+/// of files for the launcher to read.
+fn checked_suite(rows: List<Suite>, system: String, preferred: String) -> json {
+    if len(rows) != 1 {
+        {problem: "unknown system " + to_json(system)}
+    } else if len(rows[0].scenarios) == 0 {
+        {problem: "system " + to_json(system) + " has no scenarios"}
+    } else if rows[0].selected == "" {
+        {problem: "unknown scenario " + to_json(preferred) + " of " + system}
+    } else {
+        merge(rows[0], suite_files(system, true))
+    }
+}
+
+examples checked_suite {
+    case([], "books/Shelf", "") => {problem: "unknown system \"books/Shelf\""};
+    case(
+        [{selected: "", scenarios: []}],
+        "books/Shelf",
+        "",
+    ) => {problem: "system \"books/Shelf\" has no scenarios"};
+    case(
+        [{selected: "", scenarios: [{name: "open", summary: "", steps: 1, explore: false}]}],
+        "books/Shelf",
+        "save",
+    ) => {problem: "unknown scenario \"save\" of books/Shelf"};
+}
+
 /// Preserve the list query for readers that offer a picker.
 query suites {
     systems
@@ -137,8 +216,8 @@ query automatic {
     | answer choose_suite(rows)
 }
 
-/// An absent row means an unknown system. A present row with no scenarios is a known system.
-/// Inspections own no part of the application and never appear in its browser archive.
+/// Preserve picker semantics. An absent row means an unknown system. A present row with no
+/// scenarios is a known system.
 #[command(ui-suite)]
 query suite(
     /// Qualified package and system to inspect.
@@ -153,22 +232,23 @@ query suite(
     systems
     | where it._key == args.system
     | select merge(
-        {
-            selected: initial_scenario(
-                pluck(default(it.scenarios, []), "name"),
-                default(args.preferred, ""),
-                default(args.explicit, false),
-            ),
-            scenarios: map(
-                default(it.scenarios, []),
-                |s| {
-                    name: s.name,
-                    summary: default(s.summary, ""),
-                    steps: len(default(s.steps, [])),
-                    explore: has(it, "explore"),
-                },
-            ),
-        },
+        describe_suite(it, default(args.preferred, ""), default(args.explicit, false)),
         suite_files(args.system, default(args.archive, false)),
     )
+}
+
+/// The launcher requires a selected scenario before building a review.
+#[command(ui-archive)]
+query archive(
+    /// Qualified package and system to inspect.
+    system,
+    /// Preferred scenario from the application or command.
+    preferred,
+    /// Reject a missing explicit selection.
+    explicit,
+) {
+    systems
+    | where it._key == args.system
+    | select describe_suite(it, default(args.preferred, ""), default(args.explicit, false))
+    | answer checked_suite(rows, args.system, default(args.preferred, ""))
 }

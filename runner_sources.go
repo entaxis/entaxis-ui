@@ -20,6 +20,7 @@ type runnerCase struct {
 }
 
 type runnerSuite struct {
+	Problem   string
 	Selected  string
 	Scenarios []runnerCase
 	Sources   []struct{ Key, Path string }
@@ -119,24 +120,18 @@ func runnerSources(root, work string, world []string, system, preferred string, 
 		return nil, nil, err
 	}
 	world = append(world, "-w", filepath.Join(work, discovery), "--closure", "entaxis-ui-discovery")
-	var systems []runnerSuite
-	if err := run(&systems, "query", "@entaxis-ui-discovery/suite", "--json", "--set", "archive=true",
+	var suite runnerSuite
+	if err := run(&suite, "query", "@entaxis-ui-discovery/archive", "--lines",
 		"--set", "system="+system,
 		"--set", "preferred="+preferred, "--set", fmt.Sprintf("explicit=%t", explicit)); err != nil {
 		return nil, nil, err
 	}
-	if len(systems) != 1 {
-		return nil, nil, fmt.Errorf("unknown system %q", system)
-	}
-	if len(systems[0].Scenarios) == 0 {
-		return nil, nil, fmt.Errorf("system %q has no scenarios", system)
-	}
-	if systems[0].Selected == "" {
-		return nil, nil, fmt.Errorf("unknown scenario %q of %s", preferred, system)
+	if suite.Problem != "" {
+		return nil, nil, fmt.Errorf("%s", suite.Problem)
 	}
 	// Discovery assigns logical names. Authorize every file before copying its contents.
 	files := make(map[string]string)
-	for _, f := range systems[0].Sources {
+	for _, f := range suite.Sources {
 		if !fs.ValidPath(f.Key) || strings.ContainsAny(f.Key, "\\:") || filepath.Ext(f.Key) != ".spec" {
 			return nil, nil, fmt.Errorf("invalid runner key %q", f.Key)
 		}
@@ -152,7 +147,7 @@ func runnerSources(root, work string, world []string, system, preferred string, 
 	if _, found := files[pkg+".spec"]; !found {
 		return nil, nil, fmt.Errorf("missing source package %q", pkg)
 	}
-	return files, &systems[0], nil
+	return files, &suite, nil
 }
 
 func runnerReadSpec(path string, roots []string) (string, error) {

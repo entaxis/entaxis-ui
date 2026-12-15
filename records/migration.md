@@ -10,6 +10,40 @@ This is the replacement path for UI authoring. Existing callers stay on their pr
 - [Developer tools](https://github.com/entaxis/entaxis-dev-tools/blob/864fc7b/plugin/skills/ui/SKILL.md) leave translation and design with the application. Entaxis UI supplies a typed vocabulary and target adapters. The tutorial keeps its site design. `inspect`, `preview` and `apply` use the compiler's `spec_source`, `spec_tokens` and `spec_lower`. A developer-tool integration can call these same functions. It must not infer ownership by searching a rendered page.
 - [The website](https://github.com/entaxis/website/blob/088271d08fc4a7d3ccdf8b764a881f58c178edf3/AGENTS.md) has two different producers. Keep `website-front/Publisher` in charge of the front page and guides, and `website/Site` in charge of the field guide, feature IDs and bookmarks. Preserve the comparison with `dialects/rendered/` for the two companion dialects. A future trial can replace one inner fragment under its own production switch. The website has no dependency on this repository.
 
+## Command host on Entaxis 0.7.2
+
+The [source gate](../ui-proof.spec) now caps Go at 37,620 bytes across seven files,
+down from 39,897 bytes across eight. Five launcher files account for 31,284 bytes.
+Two host test files account for 6,336. The gate checks both ceilings independently.
+
+- [Commands.plan](../3-web/entaxis-ui-command.spec) gives the launcher the same catalog
+  paths and interpreter notices used to [stage a distribution](../3-web/entaxis-ui-command/distribution.spec).
+- [Studio discovery](../studio/analysis/entaxis-ui-discovery.spec) chooses the scenario
+  and refuses unknown systems, empty suites and unavailable explicit requests before
+  returning any source paths. The file host still authorizes each read.
+- [Runtime.bundle](../studio/web/entaxis-ui-offline.spec) takes the public compressed
+  interpreter on standard input as base64. It checks SHA-256, chooses the public,
+  archived or live payload and returns its script name and binding. Only the local
+  launcher can attach the private project. The checksum-only `pack` entry remains
+  available to existing callers.
+- [The installed Studio checks](../ui-studio.spec) read the public website output and
+  the starter archive produced by the real command. They compare archived source text
+  with six SDK and catalog inputs, validate every logical path and require a corrupt
+  interpreter to exit 5 with empty output. A valid full interpreter is exercised here.
+  The bounded Runtime model supplies small damaged modules and checks the manifest
+  separately. It cannot witness a valid module or corrupt a trusted package.
+
+On Linux x86_64 the 0.7.2 interpreter and `machine-sys` agree on positional CLI
+arguments, including spaces. Both reject declared flags, repeated options and
+trailing arguments. Raw `boundary::args` does not supply their parsing rules.
+The native reports refuse `spawn`, `spawn_wait` and `kill` with ES503. The
+`machine-host` target emits code for those operations, but that result alone
+does not verify a portable installed process lifecycle. Neither target accepts
+`fs_list` or `fs_read_octets` in the tested ABI. The file boundary rejects a
+mode on `fs_write` and exposes no mode on `fs_stat`. Retain the launcher for flag
+decoding, process supervision, exclusive file creation, permissions, symlink
+checks and publication with rollback until those guarantees are available.
+
 ## Catalog inventory
 
 The [catalog snapshot inspected](https://github.com/entaxis/systems/tree/e490cbcdc8a3bbfc971975de54e1d05de2a98d95/specs) differs from the release catalog in the [build manifest](chapter/manifest.json). Paths below are relative to its `specs/`. The dependency direction here is from a caller toward its current provider.

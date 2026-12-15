@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -75,7 +77,7 @@ func runUI(root, work, dir, out string, world []string, p project, explicit bool
 	dest := filepath.Join(work, "runner.json")
 	args := worldPaths(tool, "studio/web")
 	args = append(args, worldPaths(filepath.Join(work, "sdk"), p.Studio.SDK...)...)
-	args = append(args, catalogPaths(root)...)
+	args = append(args, worldPaths(root, p.Catalog...)...)
 	args = append(args, p.Studio.Build...)
 	args = append(args, "project="+string(meta), "--out", dest)
 	cmd := engine(context.Background(), root, work, "realize", args)
@@ -92,7 +94,7 @@ func runUI(root, work, dir, out string, world []string, p project, explicit bool
 		return err
 	}
 
-	if err = runtimeFiles(root, work, interpreter, sources, live, files); err != nil {
+	if err = runtimeFiles(root, work, p, sources, live, files); err != nil {
 		return err
 	}
 	assets := filepath.Join(tool, "runner", "assets")
@@ -112,7 +114,7 @@ func runUI(root, work, dir, out string, world []string, p project, explicit bool
 		// Serve only the application's public assets, never its project directory.
 		scripts := make(map[string]json.RawMessage)
 		if p.Playground {
-			if err := runtimeFiles(root, work, interpreter, nil, nil, scripts); err != nil {
+			if err := runtimeFiles(root, work, p, nil, nil, scripts); err != nil {
 				return err
 			}
 		}
@@ -143,32 +145,28 @@ func runUI(root, work, dir, out string, world []string, p project, explicit bool
 
 // Entaxis checks the interpreter and selects the SDK sources in a world that
 // excludes the consumer. Only private Studio output receives project data.
-func runtimeFiles(root, work string, module []byte, sources map[string]string, live *liveProject, out map[string]json.RawMessage) error {
-	mode, script, prefix := "playground", "playground-runtime.js", "globalThis.entaxisPlayground = "
-	if live != nil || sources != nil {
-		mode, script, prefix = "offline", "project.js", "globalThis.entaxisProject = "
-		if live != nil {
-			mode = "live"
-		}
-	}
-	args := append(catalogPaths(root), "-w", filepath.Join(work, "sdk"), "--closure", "entaxis-ui-offline",
-		"run", "--system", "entaxis-ui-offline/Runtime", "--entry", "pack", "--execute",
-		"--arg", mode, "--arg", fmt.Sprintf("%x", sha256.Sum256(module)))
+func runtimeFiles(root, work string, p project, sources map[string]string, live *liveProject, out map[string]json.RawMessage) error {
+	args := append(worldPaths(root, p.Catalog...), "-w", filepath.Join(work, "sdk"), "--closure", "entaxis-ui-offline",
+		"run", "--system", "entaxis-ui-offline/Runtime", "--entry", "bundle", "--execute",
+		"--arg", fmt.Sprint(sources != nil), "--arg", fmt.Sprint(live != nil))
 	cmd := isolatedSystems(root, work, args...)
+	cmd.Stdin = strings.NewReader(base64.StdEncoding.EncodeToString(interpreter))
 	cmd.Stderr = os.Stderr
 	body, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("package %s runtime: %w", mode, err)
+		return fmt.Errorf("package runtime: %w", err)
 	}
-	var data map[string]any
-	if err = json.Unmarshal(body, &data); err != nil {
+	var bundle struct {
+		Script, Binding string
+		Data            map[string]any
+	}
+	if err = json.Unmarshal(body, &bundle); err != nil {
 		return err
 	}
-	data["module"] = module
-	if mode != "playground" {
-		data["files"], data["live"] = sources, live
+	if live != nil || sources != nil {
+		bundle.Data["files"], bundle.Data["live"] = sources, live
 	}
-	payload, err := json.Marshal(data)
+	payload, err := json.Marshal(bundle.Data)
 	if err != nil {
 		return err
 	}
@@ -182,7 +180,7 @@ func runtimeFiles(root, work string, module []byte, sources map[string]string, l
 		}
 		return err
 	}
-	for _, name := range []string{"LICENSE", "THIRD-PARTY-NOTICES"} {
+	for _, name := range p.Notices {
 		b, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil {
 			return err
@@ -191,7 +189,7 @@ func runtimeFiles(root, work string, module []byte, sources map[string]string, l
 			return err
 		}
 	}
-	return add(script, prefix+string(payload)+";\n")
+	return add(bundle.Script, "globalThis."+bundle.Binding+" = "+string(payload)+";\n")
 }
 
 func openRunner(link string) {

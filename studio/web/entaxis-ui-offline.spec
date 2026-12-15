@@ -8,6 +8,13 @@ use entaxis-ui-discovery, entaxis-ui-starter, entaxis-ui-output, entaxis-ui-evol
 /// Publish the minimum inputs for each browser tool.
 domain offline;
 
+/// Browser delivery names are determined in the same world as the packaged runtime.
+struct RuntimeTarget {
+    mode: String,
+    script: String,
+    binding: String,
+}
+
 /// The editor supplies app at run time. Do not follow its imports. Reach only the packages that the
 /// starter and listing renderer use, even in a larger development world.
 fn playground_packages() -> List<String> {
@@ -83,8 +90,57 @@ fn public_sources(files: Map<String, String>) -> Bool {
         )
 }
 
-/// Choose the manifest for the bytes the file host measured. The caller must transmit the same
-/// buffer it hashed. Neither interpreter bytes nor private application sources enter this world.
+/// Browser output belongs to either a private Studio session or the public playground. The file
+/// host adds private fields only after this trusted world has finished.
+fn runtime_data(mode: String, files: Map<String, String>) -> json {
+    if mode == "playground" {
+        {files: files}
+    } else if mode == "live" {
+        {
+            inspection: live_policies(),
+            policy: spec_source("entaxis-ui-evolve").text,
+            verification: spec_source("entaxis-ui-browser").file,
+        }
+    } else {
+        {}
+    }
+}
+
+/// A live server reads the current project. An archive carries a snapshot. Neither supplies sources
+/// to the public playground.
+fn runtime_target(archive: Bool, live: Bool) -> RuntimeTarget {
+    if archive || live {
+        {
+            mode: if live { "live" } else { "offline" },
+            script: "project.js",
+            binding: "entaxisProject",
+        }
+    } else {
+        {mode: "playground", script: "playground-runtime.js", binding: "entaxisPlayground"}
+    }
+}
+
+examples runtime_target {
+    case(
+        false,
+        false,
+    ) => {mode: "playground", script: "playground-runtime.js", binding: "entaxisPlayground"};
+    case(true, false) => {mode: "offline", script: "project.js", binding: "entaxisProject"};
+    case(false, true) => {mode: "live", script: "project.js", binding: "entaxisProject"};
+}
+
+/// Verify the same encoded interpreter that goes to the browser. The process receives only this
+/// public buffer on standard input, keeping it off the command line.
+fn module_digest(encoded: String) -> String {
+    octets_text(digest("SHA-256", octets(encoded, "base64")), "hex")
+}
+
+examples module_digest {
+    case("YWJj") => "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+}
+
+/// The manifest operation keeps the checksum API for tools. The launcher asks for a full bundle and
+/// supplies the module itself. Consumer sources never enter this world.
 #[domain(offline)]
 system Runtime {
     #[cli({
@@ -98,16 +154,30 @@ system Runtime {
         require contains(["playground", "live", "offline"], mode) else unsupported;
         require checksum == runtime_digest() else integrity;
         require mode != "playground" || public_sources(files) else sources;
-        returns if mode == "playground" {
-                    {files: files}
-                } else if mode == "live" {
-                    {
-                        inspection: live_policies(),
-                        policy: spec_source("entaxis-ui-evolve").text,
-                        verification: spec_source("entaxis-ui-browser").file,
-                    }
-                } else {
-                    {}
+        returns runtime_data(mode, files);
+        update {}
+    }
+
+    #[cli({
+        program: "entaxis-web",
+        path: ["bundle"],
+        args: [
+            {field: "archive", positional: 1},
+            {field: "live", positional: 2},
+            {field: "encoded", stdin: true},
+        ],
+        exit: {ok: 0, guard: 2, unsupported: 3, integrity: 5, sources: 6},
+    })]
+    operation bundle(archive: Bool, live: Bool, encoded: String) {
+        let target = runtime_target(archive, live);
+        let files = if target.mode == "playground" { playground_files() } else { {} };
+        require !(archive && live) else unsupported;
+        require module_digest(encoded) == runtime_digest() else integrity;
+        require target.mode != "playground" || public_sources(files) else sources;
+        returns {
+                    script: target.script,
+                    binding: target.binding,
+                    data: merge(runtime_data(target.mode, files), {module: encoded}),
                 };
         update {}
     }
@@ -137,6 +207,10 @@ system Runtime {
     }
 
     scenario invalid-runtime {
+        step bundle(archive: false, live: false, encoded: "YWJj") refused(integrity);
+        step bundle(archive: true, live: false, encoded: "") refused(integrity);
+        step bundle(archive: false, live: true, encoded: "YQ==") refused(integrity);
+        step bundle(archive: true, live: true, encoded: "YQ==") refused(unsupported);
         step pack(mode: "playground", checksum: "") refused(integrity);
         step pack(mode: "offline", checksum: "damaged") refused(integrity);
         step pack(mode: "live", checksum: "damaged") refused(integrity);
@@ -145,6 +219,7 @@ system Runtime {
 
     explore {
         inputs: {
+            bundle: {archive: [true, false], live: [true, false], encoded: ["YQ=="]},
             pack: {
                 mode: ["live", "offline", "playground", "other"],
                 checksum: [

@@ -31,6 +31,8 @@ struct Request {
 struct Plan {
     source: String,
     sdk: List<String>,
+    catalog: List<String>,
+    notices: List<String>,
     theme: String,
     starter: Bool,
     system: String,
@@ -125,6 +127,8 @@ fn project_plan(action: String, r: Request) -> Plan {
     {
         source: source,
         sdk: project_sources(assemble),
+        catalog: catalog_files(),
+        notices: runtime_notices(),
         theme: if assemble { "3-web/defaults/theme.spec" } else { "" },
         starter: assemble,
         system: system,
@@ -254,6 +258,15 @@ system Commands {
         step plan(action: "build") expect {
             parse_document(result).source == "index";
             parse_document(result).studio == null;
+            parse_document(result).catalog == [
+                "systems/specs/std/html.spec",
+                "systems/specs/pillars/information.spec",
+                "systems/specs/pillars/logic.spec",
+            ];
+            parse_document(result).notices == ["LICENSE", "THIRD-PARTY-NOTICES"];
+            ["bin/entaxis-systems", "bin/entaxis-realize"] + parse_document(result).catalog
+                + parse_document(result).notices
+                == distribution().release;
             parse_document(result).sdk == [
                 "0-spec",
                 "1-kit",

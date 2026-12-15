@@ -33,6 +33,50 @@ fn directory(path: String) -> String {
     slice(path, 0, len(path) - len("/index.html"))
 }
 
+/// Load the installed catalog and the same trusted starter sources used by the offline publisher.
+/// The test reads the finished review as a document. None of its contents enter the checked world.
+fn sdk_check(release: String, args: List<String>) -> List<String> {
+    let roots = [
+        "0-spec",
+        "1-kit",
+        "2-web",
+        "3-web",
+        "studio",
+        "targets/web",
+        "website/hello/index.spec",
+        "ui-studio.spec",
+        release + "/systems/specs",
+    ];
+    [release + "/bin/entaxis-systems", "--no-stdlib"] + flatten(map(roots, |path| ["-w", path]))
+        + ["--closure", "entaxis-ui-offline", "--closure", "ui-studio"]
+        + args
+}
+
+/// Check independently selected roots and ordered parts, including the default theme and catalog.
+/// Every archive key must stay local. Keep kernel, unrelated models and physical paths out.
+fn starter_sources(files: Map<String, String>) -> Bool {
+    let author = spec_source("entaxis-ui-author").parts;
+    let document = spec_source("entaxis-ui-document").parts;
+    let expected = {
+        "app.spec": spec_source("app").text,
+        "app-theme.spec": spec_source("app-theme").text,
+        "entaxis-ui-author/000001.spec": author[0].text,
+        "entaxis-ui-document/000001.spec": document[0].text,
+        "entaxis-ui-document/000002.spec": document[1].text,
+        "html.spec": spec_source("html").text,
+    };
+    endswith(author[0].file, "project.spec") && endswith(document[0].file, "forms.spec")
+        && endswith(document[1].file, "tabs.spec")
+        && all(entries(expected), |e| len(e.value) > 0 && files[e.key] == e.value)
+        && all(
+            keys(files),
+            |key| endswith(key, ".spec") && !contains(key, "\\") && !contains(key, ":")
+                && !startswith(key, "website/")
+                && !contains(["kernel.spec", "entaxis-ui-fitting.spec"], key)
+                && !any(split(key, "/"), |s| contains(["", ".", ".."], s)),
+        )
+}
+
 /// One private working directory per run. Paths to the browser dependencies belong to the test.
 #[abstract(true), domain(reviews)]
 system Environment {
@@ -45,7 +89,7 @@ system Environment {
     }
 }
 
-/// A fresh directory under the build root. Core 0.7.0 fs_stat supplies no permission bits.
+/// A fresh directory under the build root. Core 0.7.2 fs_stat supplies no permission bits.
 #[extends(Environment), domain(reviews)]
 system Workspace {
     state {
@@ -90,6 +134,14 @@ system Separate {}
 /// path, and the check must read the printed file instead of calculating a cache key.
 #[extends(Environment), domain(reviews)]
 system Starter {
+    state {
+        page: String;
+    }
+}
+
+/// The real website build emitted a checked playground runtime.
+#[extends(Inspected), domain(reviews)]
+system Playground {
     state {
         page: String;
     }
@@ -151,6 +203,17 @@ system Modified {}
 /// Both the refusal and the recorded bytes must agree.
 #[extends(Inspected), domain(reviews)]
 system Protected {}
+
+/// The archive is a single assignment. Decode its JSON value without running browser code.
+query starter {
+    input
+    | where len(it) == 1
+    | select it[0]
+    | where startswith(it, "globalThis.entaxisProject = ") && endswith(it, ";")
+    | select parse_document(slice(it, len("globalThis.entaxisProject = "), len(it) - 1))
+    | where it.live == null && starter_sources(it.files)
+    | select "ok"
+}
 
 /// Start outside examples so no directory name implies the package layer. Copy the full unmodified
 /// fixtures. Ask the platform for the actual mode after the CLI has finished.
@@ -325,18 +388,60 @@ adapter starter {
     checks: [{name: "starter-path", expr: local_page(params.workspace, next.page)}];
 }
 
+/// Read what the installed command packaged. A corrupt module at the same entry point must refuse
+/// with the integrity code before producing any bytes.
+adapter playground {
+    from: "Starter";
+    to: "Playground";
+    effects: ["reads", "spawns"];
+    cost: "1";
+    preserves: ["page"];
+    action: {
+        via: {primitive: "boundary/fs_read", input: {path: "'build/site/playground-runtime.js'"}},
+        outputs: {
+            ok: result.found && contains(result.content, "entaxis-ui-starter.spec")
+                && contains(result.content, "entaxis-ui-output.spec")
+                && !contains(result.content, "entaxis-ui-fitting")
+                && !contains(result.content, "entaxis-ui-form-site"),
+        },
+    };
+    checks: [
+        {name: "public-sources", expr: next.ok},
+        {
+            name: "damaged-module",
+            run: [
+                "${sdk_check(params.release, ['run', '--system', 'entaxis-ui-offline/Runtime', \
+                    '--entry', 'bundle', '--execute', '--arg', 'false', '--arg', 'false'])}",
+            ],
+            stdin: "YWJj",
+            expect: 5,
+            stdout: "",
+        },
+    ];
+}
+
 /// Check the identity in the printed file.
 adapter read_starter {
-    from: "Starter";
+    from: "Playground";
     to: "DefaultPage";
-    effects: ["reads"];
+    effects: ["reads", "spawns"];
     cost: "1";
     preserves: ["page"];
     action: {
         via: {primitive: "boundary/fs_read", input: {path: state.page}},
         outputs: {ok: result.found && contains(result.content, "entaxis-ui-starter/Site")},
     };
-    checks: [{name: "starter", expr: next.ok}];
+    checks: [
+        {name: "starter", expr: next.ok},
+        {
+            name: "source-archive",
+            run: [
+                "${sdk_check(params.release, ['query', '@ui-studio/starter', '--raw', '--in', \
+                    directory(state.page) + '/project.js', '--lines', '--exit-status'])}",
+            ],
+            stdout: "ok\n",
+        },
+    ];
 }
 
 /// The standalone model has no UI manifest. Discovery must find its suite automatically.

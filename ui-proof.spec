@@ -236,11 +236,11 @@ system Boundary {
             measures.unplaced == 0;
             measures.bad_imports == 0;
             measures.static_driver_files <= 3;
-            measures.foreign_files <= 49 + measures.static_driver_files;
-            measures.go_files <= 8;
-            measures.go_bytes <= 39897;
-            measures.go_host_bytes <= 31744;
-            measures.go_test_bytes <= 8153;
+            measures.foreign_files <= 48 + measures.static_driver_files;
+            measures.go_files <= 7;
+            measures.go_bytes <= 37620;
+            measures.go_host_bytes <= 31284;
+            measures.go_test_bytes <= 6336;
             measures.go_bytes == measures.go_host_bytes + measures.go_test_bytes;
             measures.foreign_strings <= 21;
             all(
@@ -521,7 +521,6 @@ file-set composition {
         "go.mod",
         "main.go",
         "main_test.go",
-        "integration_test.go",
         "publish.go",
     ];
 }
