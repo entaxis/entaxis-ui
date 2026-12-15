@@ -52,8 +52,8 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
       catch { return; }
     };
   }
-  function sourceButton(c) {
-    const link=el("button","Source · "+c.name);
+  function sourceButton(c,container=false) {
+    const link=el("button",(container?"Container":"Source")+" · "+c.name);
     link.type="button";
     link.className="source-link";
     link.dataset.source=c.id;
@@ -103,18 +103,40 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     dialog.scrollTop=0;
     close.focus();
   }
+  // Target renderers can insert their own controls inside a JSX node. Index only
+  // unique IDs in the published markup. A containing declaration is useful context,
+  // but must never contribute an extra authored instance to the library.
+  const sourceLinks=new Map();
+  function indexPage(page,html,owners) {
+    const template=document.createElement("template"), nodes=new Map(), links=new Map();
+    template.innerHTML=html;
+    for (const node of template.content.querySelectorAll("[id],[data-eui-id]")) {
+      const id=projectionSite(node)?.id;
+      if (id) nodes.set(id,nodes.has(id)?null:node);
+    }
+    for (const [id,node] of nodes) {
+      for (let ancestor=node;ancestor;ancestor=ancestor.parentElement) {
+        const key=projectionSite(ancestor)?.id;
+        if (!key || !Object.hasOwn(owners,key)) continue;
+        if (nodes.get(key)===ancestor && typeof owners[key]==="string")
+          links.set(id,{name:owners[key],container:ancestor!==node});
+        break;
+      }
+    }
+    sourceLinks.set(page,links);
+  }
   // Page-local identifiers are resolved only against this publication. A measurement
   // may arrive before the catalog query, or be replaced while it is still in flight.
   globalThis.appendSourceLink=(parent,page,key)=>{
-    const owners=definitions?.[page];
-    if (!owners || !key || typeof key!=="string") return;
+    if (!key || typeof key!=="string") return;
     const id=key.startsWith("#")?key.slice(1):key;
-    if (!Object.hasOwn(owners,id) || typeof owners[id]!=="string") return;
+    const location=sourceLinks.get(page)?.get(id);
+    if (!location) return;
     const marker=document.createComment("source"), current=revision;
     parent.append(marker);
     catalogReady.then(()=>{
-      const c=declarations.get(owners[id]);
-      if (current===revision && c?.source) marker.replaceWith(sourceButton(c));
+      const c=declarations.get(location.name);
+      if (current===revision && c?.source) marker.replaceWith(sourceButton(c,location.container));
       else marker.remove();
     });
   };
@@ -294,6 +316,7 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
   function reset() {
     revision++;
     definitions=null;
+    sourceLinks.clear();
     declarations.clear();
     get("component-source")?.close();
     get("component-source")?.remove();
@@ -314,6 +337,10 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     const id=revision;
     get("library-count").textContent="Reading declarations…";
     definitions=files.definitions;
+    for (const [page,owners] of Object.entries(definitions??{})) {
+      if (owners && Object.hasOwn(files.pages,page) && typeof files.pages[page]==="string")
+        indexPage(page,files.pages[page],owners);
+    }
     catalogReady=catalog(id,files).catch(e=>{if(id===revision)get("library-count").textContent=e.message});
     review.load(files,()=>id===revision).then(standalone=>{
       if(standalone && !location.hash) show("metrics");

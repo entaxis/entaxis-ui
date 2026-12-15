@@ -235,6 +235,24 @@ async function reviewStudio(browser) {
     await page.frameLocator("#application iframe").locator("#install").waitFor();
     assert.equal(await page.inputValue("#live-page"),"guide.html");
     await page.selectOption("#live-page","index.html");
+    // Framework controls have their own HTML IDs. Show the closest declared
+    // container separately from a link to a directly authored node.
+    await page.tap("#ui-coverage");
+    for (const sample of proof.samples) {
+      const view=sample.path.slice(1)+"@"+sample.width;
+      await page.selectOption("#ui-evidence-sample",view);
+      assert.equal(await page.locator("#ui-witnesses li > button[data-source]").count(),
+        sample.steps.length+sample.gaps.length,view);
+    }
+    await page.selectOption("#ui-evidence-sample","climb.html@390");
+    const sourceFor=id=>page.locator("#ui-witnesses li").filter({hasText:id}).locator("button");
+    assert.match(await sourceFor("#skip").innerText(),/^Source · Site/);
+    assert.match(await sourceFor("#menu-toggle").innerText(),/^Container · Site/);
+    assert.match(await sourceFor("#start").innerText(),/^Container · ClimbPage/);
+    await sourceFor("#start").tap();
+    assert.match(await page.textContent("#component-source code"),/^component ClimbPage\(/);
+    await page.tap("#component-source-close");
+    await page.tap("#ui-coverage");
     // Replay the real page in its own frame. Open the compact menu without
     // touching the sandbox preview or the application selected there.
     await page.selectOption("#ui-evidence-sample","guide.html@390");

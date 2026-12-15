@@ -18,6 +18,10 @@ entaxis-ui dev website --ui
 
 1. Select **Run keyboard checks** under **Browser evidence**. Inspect the
    keyboard checks, coverage gaps and source locations for each page and size.
+   **Source** opens the component that declares the node. **Container** opens
+   the nearest declared ancestor of a control added by a renderer. These links
+   use unique IDs from the published page. A container link adds no extra
+   component instance to the library.
 2. Select **Evolve UI** and review the proposed stylesheet diff. The search
    first measures static projections. **Verify change** publishes both versions
    to fresh private directories and replays their keyboard checks with scripts on.
