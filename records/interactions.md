@@ -52,8 +52,8 @@ separate.
 - DOM replay covers 88 paths per width, including 16 selections of the current
   option. A native select emits no change event for that selection.
 - Keyboard replay covers the other 72 paths per width, reaching all 20 states.
-  Playwright uses Tab to reach controls, arrows to change the selection, Enter
-  to open, save or cancel, and Escape to dismiss. The driver checks modal focus
+  Playwright uses Tab to reach controls, A or O to choose Available or On loan,
+  Enter to open, save or cancel, and Escape to dismiss. The driver checks modal focus
   and return to the opener. It records trusted events for comparison with each
   Headless path. Accessibility scans cover the closed and open dialog.
 - Core derives 14 witnesses including four explicit refusals. Headless checks
@@ -72,6 +72,12 @@ of at least 44 pixels. Use `screen_inspect` to add application rules. Each site'
 adjustment. Trials require a matching style rule and use the Studio scorer.
 Recommendations leave the sources untouched.
 
+For an adjacent choice, Studio types the initial if it is an ASCII letter or
+digit unique among enabled options. For repeated changes with these keys,
+Studio tabs away and back and checks focus before typing again. Other initials
+use arrow keys, which can open the native picker on macOS. A selection that
+fails to change as expected blocks the walk.
+
 For a pager that redraws on navigation, pass the new pager, the previously
 focused part and the new `{previous, next, size}` elements to
 `restorePagerFocus` from [controls_module](../targets/web/entaxis-ui-surface-web.spec).
@@ -83,10 +89,10 @@ redraw. Restoration respects a user who has already moved elsewhere.
 ## Run and replay stateful interactions in Studio
 
 The [hosted example](https://entaxis.github.io/entaxis-ui/try.html) replays the
-documentation site. To exercise a stateful editor, use the
-[local browser setup](exploration.md#verify-a-change-in-studio). With an add-on
-that includes Books, start in a writable directory with no existing `books`
-folder. Keep the installed example intact by working on a copy.
+documentation site. [Install the UI add-on](../README.md#build-a-page) and the
+[optional browser tools](exploration.md#verify-a-change-in-studio). Start in a
+writable directory with no existing `books` folder. Work on a copy of the
+included editor so you can reset it from the installed example.
 
 ```sh
 cp -R "$ENTAXIS_HOME/entaxis-ui/examples/books" ./books

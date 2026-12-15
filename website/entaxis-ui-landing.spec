@@ -140,7 +140,7 @@ component Guide(listings: Listings) {
       <Text id="first" role="heading">Your first page</Text>
       <Text id="intro" variant="summary">Build a greeting, add a badge and change its color. You can open the finished page directly in a browser.</Text>
       <Text id="create" role="subheading">1. Build the starter</Text>
-      <Text id="prepare">Install Entaxis 0.7.3 and Entaxis UI 0.5.0 for Linux or macOS. Put the bin directory on your PATH, then run these commands in your project directory.</Text>
+      <Text id="prepare">Install Entaxis 0.7.3 and Entaxis UI 0.6.0 for the same Linux or macOS target. The Apple silicon build has not been verified on a Mac. Add the bin directory to PATH, then run these commands in your project directory.</Text>
       <Host id="install" name="installation" />
       <Code id="build" filename="Terminal" language="Shell">{listings.build}</Code>
       <Text id="setup">Open build/site/index.html. You should see “Hello, world.” The entire page comes from this file.</Text>
@@ -220,7 +220,7 @@ component Reference(listings: Listings) {
           <Text id="runner-stateful" role="subheading">Run Books locally</Text>
           <Text id="runner-proof">Try it replays the published docs. Books lets you check a working editor on your computer. When the dialog closes, keyboard focus should return to the Edit button that opened it.</Text>
           <Text id="books-tools" role="title">1. Set up browser checks</Text>
-          <Text id="books-install">Use an Entaxis UI add-on that includes the Books example. Set ENTAXIS_HOME to your Entaxis installation and add its bin directory to PATH. For browser checks, use Node.js 22 or newer and install Playwright and Chromium once.</Text>
+          <Text id="books-install">The UI add-on includes Books. Set ENTAXIS_HOME to your Entaxis installation and add its bin directory to PATH. For browser checks, use Node.js 22 or newer and install Playwright and Chromium once.</Text>
           <Code id="browser-tools" filename="Terminal · optional browser tools" language="Shell">{listings.browser}</Code>
           <Text id="books-start" role="title">2. Open your copy in Studio</Text>
           <Text id="books-copy">Start in a writable directory with no existing books folder. Copy the example and open the local address printed by the command.</Text>

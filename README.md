@@ -28,18 +28,21 @@ Headless replays the same model without a browser. The example runs offline and
 resets on reload. [Build it from source](DEVELOPMENT.md#build-books-from-source)
 and see [how the comparison works](records/interactions.md#one-screen-on-web-and-headless).
 
-With an add-on that includes `entaxis-ui/examples/books`, follow the
+The [UI add-on](#build-a-page) includes Books. Follow the
 [local Books walkthrough](records/interactions.md#run-and-replay-stateful-interactions-in-studio)
-to run and replay keyboard walks in Studio. The [hosted Studio](https://entaxis.github.io/entaxis-ui/try.html)
-uses the documentation site as its project.
+to run and replay keyboard walks at four screen widths. The
+[hosted Studio](https://entaxis.github.io/entaxis-ui/try.html) uses the documentation site.
 
 ## Build a page
 
-Install [Entaxis 0.7.3](https://github.com/entaxis/entaxis/releases/tag/v0.7.3%2Bzigcore.deb06b0c.zigrealize.31137c16.systems.52ace167)
-and download the matching [Entaxis UI 0.5.0 add-on](https://github.com/entaxis/entaxis/releases/tag/ui-v0.5.0%2Bentaxis.0.7.3)
-and its `.sha256` file. Both downloads must have the same target. Linux and
-macOS each have builds for Arm64 and x86-64. The add-on contains the UI
-command and Studio. You can build your first page without a source checkout.
+Extract [Entaxis 0.7.3](https://github.com/entaxis/entaxis/releases/tag/v0.7.3%2Bzigcore.deb06b0c.zigrealize.31137c16.systems.52ace167)
+into a fresh directory. Download the [Entaxis UI 0.6.0 add-on](https://github.com/entaxis/entaxis/releases/tag/ui-v0.6.0%2Bentaxis.0.7.3)
+for the same target and its `.sha256` file. The add-on includes the CLI, Studio
+and Books. You can build your first page without a source checkout.
+
+The installed checks passed on Linux x86-64, Linux Arm64 and Intel macOS.
+The Apple silicon archive is available, but its native signature and Studio
+checks remain unverified for this release.
 
 Put the two add-on files in the extracted Entaxis directory and open a
 terminal there. This example uses Linux x86-64. For a different platform
@@ -48,8 +51,8 @@ or `x86_64-apple-darwin`. On macOS use `shasum -a 256 -c` for the checksum.
 
 ```sh
 target=x86_64-unknown-linux-gnu
-archive="entaxis-ui-0.5.0-$target.tar.gz"
-sha256sum -c "$archive.sha256"
+archive="entaxis-ui-0.6.0-$target.tar.gz"
+sha256sum -c "$archive.sha256" &&
 tar -xzf "$archive"
 export ENTAXIS_HOME="$PWD"
 export PATH="$ENTAXIS_HOME/bin:$PATH"
@@ -69,7 +72,7 @@ Use `entaxis-ui info` to see which packages your project uses.
 The CLI disables automatic imports from the rest of the system catalog.
 `entaxis-ui/release.json` identifies the add-on. The top-level `release.json`
 describes the Entaxis toolchain. For the examples below that use this
-repository, open a [matching source checkout](https://github.com/entaxis/entaxis-ui/tree/v0.5.0).
+repository, open a [matching source checkout](https://github.com/entaxis/entaxis-ui/tree/v0.6.0).
 
 ```sh
 entaxis-ui init hello
