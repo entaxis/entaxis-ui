@@ -116,7 +116,7 @@ until the command, publication, development and zero-Go checks have evidence.
 
 ## Studio jobs
 
-Use Entaxis UI 0.5.0 on Entaxis 0.7.3 with the
+Use Entaxis UI 0.5.1 on Entaxis 0.7.3 with the
 [matching driver](exploration.md#verify-a-change-in-studio).
 [Finite screens and disposable services](interactions.md#run-and-replay-stateful-interactions-in-studio)
 share the local job protocol with publication checks. The browser verifies
