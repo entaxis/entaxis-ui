@@ -274,6 +274,12 @@ tasks:
   check:
     desc: Run the conformance suite
     cmds:
+      - task: check:build
+      - task: check:studio
+
+  check:build:
+    desc: Check model, targets and CLI and build the pair used by Studio
+    cmds:
       - task: build
       - task: http-browser
       - task: books
@@ -288,6 +294,10 @@ tasks:
       - grep -Fq "entaxis-ui-host checksum mismatch" build/pair/message
       - task: commands
       - 'ENTAXIS_HOME="{{.RELEASE}}" go test -count=1 -v .'
+
+  check:studio:
+    desc: Check Studio and the installation against the pair from check:build
+    cmds:
       - task: studio
       - |
         NODE_PATH="{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}" \
