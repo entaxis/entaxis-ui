@@ -317,7 +317,15 @@ adapter examples {
                 stdout_file: "build/commands/derived.yaml",
             },
             {
-                run: ["build/entaxis-ui", "random-walk", "examples/form", "--walks", "100"],
+                run: [
+                    "build/entaxis-ui",
+                    "random-walk",
+                    "examples/form",
+                    "--walks",
+                    "100",
+                    "--depth",
+                    "5",
+                ],
                 stdout_file: "build/commands/walks.json",
             },
             {

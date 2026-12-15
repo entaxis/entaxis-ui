@@ -111,6 +111,8 @@ system Commands {
             witnesses(derived());
             let.run.system == "entaxis-ui-form/ProfileForm" && let.run.ok;
             let.run.walks == 100 && !let.run.truncated && let.run.errors == [];
+            let.run.skipped == [] && let.run.states == 7;
+            all(checked().properties, |p| p.checked && p.states == let.run.states && p.cut == 0);
         }
     }
 
