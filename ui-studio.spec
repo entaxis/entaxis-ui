@@ -478,7 +478,7 @@ adapter interact {
                 stdout_file: "build/runner-proof/navigation.log",
             },
             {
-                run: ["${params.node}", "runner/proposal-test.mjs"],
+                run: ["${params.node}", "runner/proposal-test.mjs", "${params.release}"],
                 stdout_file: "build/runner-proof/proposals.log",
             },
             {

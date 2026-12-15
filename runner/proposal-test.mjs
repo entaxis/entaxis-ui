@@ -3,6 +3,15 @@
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 import {fileURLToPath} from "node:url"
+import {execFileSync} from "node:child_process"
+import {join} from "node:path"
+const home=process.argv[2]??process.env.ENTAXIS_HOME
+const catalog=join(home,"systems/specs")
+const live=execFileSync(join(home,"bin/entaxis-systems"),["--no-stdlib",
+  ...["0-spec","2-web","targets/web","studio/web/entaxis-ui-runner.spec",join(catalog,"std/html.spec"),
+    join(catalog,"pillars/information.spec"),join(catalog,"pillars/logic.spec")].flatMap(root=>["-w",root]),
+  "--closure","entaxis-ui-runner","query","package entaxis-ui-runner | select LivePage()","--lines","--exit-status"
+],{encoding:"utf8"})
 const {chromium}=createRequire(import.meta.url)("playwright")
 const browser=await chromium.launch()
 const context=await browser.newContext({offline:true,serviceWorkers:"block"})
@@ -41,14 +50,9 @@ try {
     } finally {a.close()}
   })
   assert.deepEqual(picture,Array(2).fill({pixel:[0,170,0,255],ids:["","end","@end"],heights:[760,100],link:1}))
-  await page.evaluate(()=>{
-    document.body.innerHTML='<select id="live-page"><option>first.html</option></select><p id="system">Example</p>'
-    for (const id of ["tuning","search","accept","undo","toggle","objective","evolve","ranking",
-        "ranked","shots","search-status","kpis","summary","pages","result","discard","scope","route"]) {
-      const el=document.createElement(["search","objective","accept"].includes(id)?"button":"div")
-      el.id="ui-"+id
-      document.body.append(el)
-    }
+  await page.evaluate(live=>{
+    document.body.innerHTML=live+'<p id="system">Example</p><button id="ui-evolve">Evolve</button>'
+    document.getElementById("live-page").append(new Option("first.html"))
     const pages=(gap,role="menuitem")=>Object.fromEntries(["first","second"].map(name=>[name+".html",
       '<style>section{min-height:'+gap+'px}</style><section id="card" data-ui-path="'+name+'">Label</section>'+
       '<div role="'+role+'" data-element="action">Open</div>']))
@@ -82,7 +86,7 @@ try {
         better:"higher",limit:59})) : undefined
       publish({pages:pages(60),params:{gap:60},css:null,objective:"height",rules})
     }
-  })
+  },live)
   async function search(action,options={}) {
     await page.evaluate(o=>begin(o),options)
     await page.click("#ui-"+action)
@@ -91,6 +95,7 @@ try {
       ...run,state:document.getElementById("ui-tuning").dataset.state,
       status:document.getElementById("ui-search-status").textContent,
       offered:!document.getElementById("ui-accept").hidden,
+      locked:document.getElementById("ui-accept").disabled,
       frames:document.querySelectorAll("iframe").length
     }))
     assert.equal(result.frames,2,"Only the original page frames should remain")
@@ -101,6 +106,7 @@ try {
     assert.equal(ok.state,"proposed",ok.status)
     assert.equal(ok.shots,1)
     assert.equal(ok.offered,true)
+    assert.equal(ok.locked,true,"A preview alone must never authorize a source edit")
     assert.deepEqual(ok.seen,["first","second"].flatMap(name=>[390,768,1280].map(w=>[name,w,60,56,[]])))
     const refused=await search(action,{key:"second"})
     assert.equal(refused.state,"unchanged",refused.status)
