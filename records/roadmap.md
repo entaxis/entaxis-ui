@@ -131,7 +131,7 @@ and keep the same CLI and driver on PATH across invocations.
 | `status` | `{}` | Latest status, including stale or interrupted work |
 | `replay` | `{"revision":"…","id":"…"}` | A fresh run of the last matching terminal job |
 
-[LocalJob](../studio/analysis/entaxis-ui-static.spec) decides when to start,
+[LocalJob](../studio/analysis/entaxis-ui-jobs.spec) decides when to start,
 when a result is incomplete and which KPI units and directions apply.
 The [Web host](../targets/web/static-review.mjs) owns process launch, browser
 access and private local receipts. An atomic claim prevents two workers

@@ -17,6 +17,8 @@ import {collect,explore,identity,settled} from "./static-evidence.mjs"
 const model="entaxis-ui-static.spec",system="entaxis-ui-static/Review"
 const read=path=>readFileSync(path,"utf8")
 const source=read(new URL("../../studio/analysis/"+model,import.meta.url))
+const jobs="entaxis-ui-jobs.spec"
+const jobSource=read(new URL("../../studio/analysis/"+jobs,import.meta.url))
 const digest=value=>createHash("sha256").update(value).digest("hex")
 const origin="http://127.0.0.1"
 const write=(path,data)=>writeFileSync(path,data,{mode:0o600,flag:"wx"})
@@ -84,7 +86,7 @@ function planOf(input,root) {
 
 const interpreter=globalThis.entaxisInterpreter()
 let compiled
-async function policy() {
+async function scenarioRunner(system,model,source) {
   const wasm=readFileSync(new URL("../../website/runtime/entaxis_systems.wasm.gz",import.meta.url))
   assert.equal(digest(wasm),"02b13e36846dbc77b03e163e0349dc6238b90685096424a65ada770dd64d1895","Runtime mismatch")
   // Only immutable code is shared. Each review has its own checked world.
@@ -92,11 +94,15 @@ async function policy() {
   await (compiled??=load(wasm.toString("base64")))
   const files={[model]:source},api=instance()
   assert(evaluate({op:"test",system,files},api).ok,"Static policy checks failed")
-  const simulate=(scenario,params)=>{
+  return (scenario,params)=>{
     const result=evaluate({op:"simulate",system,scenario,params},api)
     assert(result.ok,"Evidence rejected")
     return result.state
   }
+}
+
+async function policy() {
+  const simulate=await scenarioRunner(system,model,source)
   const judge=evidence=>{
     const decisions=[]
     for(let i=0;i<evidence.length;i+=1000) {
@@ -109,12 +115,7 @@ async function policy() {
     const {planned,checked,failed}=exploration??{planned:0,checked:0,failed:0}
     return simulate("verdict",{coverage:{planned,checked,failed,actionable,regressions,unverified},replay})
   }
-  const job=params=>{
-    const result=evaluate({op:"simulate",system:"entaxis-ui-static/LocalJob",scenario:"request",files,params},api)
-    assert(result.ok,"Studio job policy rejected the request")
-    return result.state
-  }
-  return {judge,derive:controls=>simulate("derive",{controls}),verdict,job}
+  return {judge,derive:controls=>simulate("derive",{controls}),verdict}
 }
 
 function measured(measure,leaves) {
@@ -709,7 +710,7 @@ const revisionKey=/^[a-f0-9]{64}$/
 function workspaceRevision() {
   const inputs=manifest(".",true)
   assert(inputs.some(([name])=>name.endsWith(".spec")))
-  return digest(JSON.stringify([digest(source),inputs]))
+  return digest(JSON.stringify([digest(source),digest(jobSource),inputs]))
 }
 
 // One private, immutable claim per predecessor serializes competing requests.
@@ -803,7 +804,8 @@ async function localJob(action,input,worker) {
   }
   const current=revision===last.revision
   const matches=(!submit || input.revision===revision) && (action!=="replay" || input.id===last.id)
-  const {job}=await policy()
+  const simulate=await scenarioRunner("entaxis-ui-jobs/LocalJob",jobs,jobSource)
+  const job=params=>simulate("request",params)
   const {start,status}=job({action,previous:last.status,current,alive,matches})
   if(!start) {
     if(status==="idle")return notice(status,revision)

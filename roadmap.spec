@@ -567,11 +567,11 @@ system UiPlan {
                     reason. The IDE inspects, runs and replays local jobs through the installed \
                     observer. Keep edits and approvals in Studio. Refuse stale revisions.",
                 scenarios: [
-                    "entaxis-ui-static/LocalJob#request",
-                    "entaxis-ui-static/LocalJob#duplicate",
-                    "entaxis-ui-static/LocalJob#retry",
-                    "entaxis-ui-static/LocalJob#incomplete",
-                    "entaxis-ui-static/LocalJob#measured",
+                    "entaxis-ui-jobs/LocalJob#request",
+                    "entaxis-ui-jobs/LocalJob#duplicate",
+                    "entaxis-ui-jobs/LocalJob#retry",
+                    "entaxis-ui-jobs/LocalJob#incomplete",
+                    "entaxis-ui-jobs/LocalJob#measured",
                     "ui-proof/Observe#same-run",
                     "ui-proof/Observe#unsupported",
                     "entaxis-ui-observations/Inspector#exposed-text",

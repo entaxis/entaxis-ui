@@ -67,7 +67,7 @@ tasks:
       - '{{.ES}} --no-stdlib -w 0-spec -w studio/analysis/entaxis-ui-edits.spec -w fixtures/action-inventory.spec --closure ui-action-checks test --system ui-action-checks/Inventory --full'
       - '{{.ES}} --no-stdlib -w 0-spec -w 1-kit -w fixtures/composition.spec --closure ui-composition-checks test --system ui-composition-checks/Library --full'
       - '{{.ES}} --no-stdlib -w studio/analysis/entaxis-ui-discovery.spec test --full'
-      - '{{.ES}} --no-stdlib -w studio/analysis/entaxis-ui-static.spec test --full'
+      - '{{.ES}} --no-stdlib -w studio/analysis/entaxis-ui-static.spec -w studio/analysis/entaxis-ui-jobs.spec test --full'
       - '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-command.spec test --full --derived'
       - '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-command.spec -w "{{.CATALOG}}" --closure entaxis-ui-command --closure boundary realize entaxis-ui-command/Commands --entry cli --mode machine-sys --conform --out build/command -- plan dev true true true catalog/Site true write list/Model add other/Suite one true false 8080 false false compact 4 20'
       - 'grep -Fq ''"ok": true'' build/command/machine-sys/conform.json'
