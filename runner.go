@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
@@ -24,7 +23,8 @@ var runner embed.FS
 //go:embed website/runtime/entaxis_systems.wasm.gz
 var interpreter []byte
 
-func runUI(root, work, dir, out string, world []string, p project) error {
+func (h commandHost) runUI(dir, out string, world []string, p project) error {
+	root, work := h.root, h.work
 	live := p.Live
 	sources, suite, err := runnerSources(root, work, world, p.System, p.Scenario, p.Explicit)
 	if err != nil {
@@ -77,22 +77,16 @@ func runUI(root, work, dir, out string, world []string, p project) error {
 	args = append(args, worldPaths(filepath.Join(work, "sdk"), p.Studio.SDK...)...)
 	args = append(args, worldPaths(root, p.Catalog...)...)
 	args = append(args, p.Studio.Build...)
-	args = append(args, "project="+string(meta), "--out", dest)
-	cmd := engine(context.Background(), root, work, "realize", args)
-	cmd.Stderr = os.Stderr
-	if err = cmd.Run(); err != nil {
-		return fmt.Errorf("build scenario runner: %w", err)
-	}
-	data, err := os.ReadFile(dest)
+	data, err := h.realize(dest, append(args, "project="+string(meta)))
 	if err != nil {
-		return err
+		return fmt.Errorf("build scenario runner: %w", err)
 	}
 	var files map[string]json.RawMessage
 	if err = json.Unmarshal(data, &files); err != nil {
 		return err
 	}
 
-	if err = runtimeFiles(root, work, p, sources, live, files); err != nil {
+	if err = h.runtimeFiles(p, sources, live, files); err != nil {
 		return err
 	}
 	assets := filepath.Join(tool, "runner", "assets")
@@ -105,15 +99,13 @@ func runUI(root, work, dir, out string, world []string, p project) error {
 			return err
 		}
 	}
-	if err = (commandHost{root, work}).publishDirectory(out, dir, assets, files); err != nil {
+	if err = h.publishDirectory(out, dir, assets, files); err != nil {
 		return err
 	}
 	if live != nil {
 		scripts := make(map[string]json.RawMessage)
-		if p.Playground {
-			if err := runtimeFiles(root, work, p, nil, nil, scripts); err != nil {
-				return err
-			}
+		if err := h.runtimeFiles(p, nil, nil, scripts); err != nil {
+			return err
 		}
 		app := filepath.Join(out, "app")
 		if err := copyAssets(filepath.Join(dir, "assets"), app); err != nil {
@@ -134,11 +126,16 @@ func runUI(root, work, dir, out string, world []string, p project) error {
 
 // Entaxis checks the interpreter and selects the SDK sources in a world that
 // excludes the consumer. Only private Studio output receives project data.
-func runtimeFiles(root, work string, p project, sources map[string]string, live *liveProject, out map[string]json.RawMessage) error {
-	args := append(worldPaths(root, p.Catalog...), "-w", filepath.Join(work, "sdk"), "--closure", "entaxis-ui-offline",
-		"run", "--system", "entaxis-ui-offline/Runtime", "--entry", "bundle", "--execute",
-		"--arg", fmt.Sprint(sources != nil), "--arg", fmt.Sprint(live != nil))
-	cmd := isolatedSystems(root, work, args...)
+func (h commandHost) runtimeFiles(p project, sources map[string]string, live *liveProject, out map[string]json.RawMessage) error {
+	private := live != nil || sources != nil
+	tool := p.Runtime
+	if private {
+		tool = &p.Studio.Runtime
+	}
+	if tool == nil {
+		return nil
+	}
+	cmd := h.helper(p, tool)
 	cmd.Stdin = strings.NewReader(base64.StdEncoding.EncodeToString(interpreter))
 	cmd.Stderr = os.Stderr
 	body, err := cmd.Output()
@@ -152,7 +149,7 @@ func runtimeFiles(root, work string, p project, sources map[string]string, live 
 	if err = json.Unmarshal(body, &bundle); err != nil {
 		return err
 	}
-	if live != nil || sources != nil {
+	if private {
 		bundle.Data["files"], bundle.Data["live"] = sources, live
 	}
 	payload, err := json.Marshal(bundle.Data)
@@ -170,7 +167,7 @@ func runtimeFiles(root, work string, p project, sources map[string]string, live 
 		return err
 	}
 	for _, name := range p.Notices {
-		b, err := os.ReadFile(filepath.Join(root, name))
+		b, err := os.ReadFile(filepath.Join(h.root, name))
 		if err != nil {
 			return err
 		}

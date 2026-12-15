@@ -12,9 +12,17 @@ This is the replacement path for UI authoring. Existing callers stay on their pr
 
 ## Command host on Entaxis 0.7.3
 
-The [source gate](../ui-proof.spec) caps Go at 35,348 bytes across six files,
-down 2,272 bytes and one file. Five launcher files account for 30,766 bytes.
+The [source gate](../ui-proof.spec) caps Go at 35,032 bytes across six files,
+down 2,588 bytes and one file since the 0.7.2 migration. Five launcher files account for 30,450 bytes.
 The remaining host test file accounts for 4,582.
+
+The planner selects [the SDK commands](../3-web/entaxis-ui-command/distribution.spec)
+for stylesheet linking and interpreter packaging. Only build and render can link a
+project stylesheet. A live review of a playground receives two independent commands.
+The public runtime carries the starter sources. Studio receives live inspection
+policies, while an offline review takes an archived source snapshot. The launcher
+resolves these commands within the installed SDK, supplies the renderer output
+path or interpreter bytes and attaches application data only to the private review.
 
 [The command planner](../3-web/entaxis-ui-command.spec) reads a
 [typed manifest](../3-web/entaxis-ui-command/manifest.spec). The file host validates

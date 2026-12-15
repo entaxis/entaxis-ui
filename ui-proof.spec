@@ -48,12 +48,12 @@ layering {
         entaxis-ui-inline] uses [];
     /// Only the web view imports markup, adapters and the shared journey dialect.
     inspector [entaxis-ui-runner, entaxis-ui-journeys] uses analysis, journeys, browser, adapters, styles, markup;
-    /// Command plans name the starter, optimizer and development inspector as destinations. Core
-    /// counts these command arguments as references. The command package imports none of them.
-    entry [entaxis-ui-command] uses assembler, portable, inspector;
     listing [entaxis-ui-output] uses browser;
     /// The Studio packer reads a trusted installation, including the sample and listing packages.
     exporter [entaxis-ui-offline] uses assembler, listing, analysis, composition;
+    /// Core counts destinations in command arguments as references. The planner names the starter,
+    /// optimizer, inspector, stylesheet linker and packer. It cannot import any of them.
+    entry [entaxis-ui-command] uses assembler, portable, inspector, browser, exporter;
     /// Only an explicit publication may combine a source archive with the live inspector.
     sandbox [entaxis-ui-sandbox] uses exporter, inspector, analysis, portable;
 }
@@ -258,8 +258,8 @@ system Boundary {
             measures.static_driver_files <= 3;
             measures.foreign_files <= 47 + measures.static_driver_files;
             measures.go_files <= 6;
-            measures.go_bytes <= 35348;
-            measures.go_host_bytes <= 30766;
+            measures.go_bytes <= 35032;
+            measures.go_host_bytes <= 30450;
             measures.go_test_bytes <= 4582;
             measures.go_bytes == measures.go_host_bytes + measures.go_test_bytes;
             measures.foreign_strings <= 21;
@@ -284,8 +284,11 @@ system Boundary {
                 ["app", "html", "entaxis-ui-kit", "entaxis-ui-starter", "entaxis-ui-fitting"],
             )
                 == ["app", "html", "entaxis-ui-kit", "entaxis-ui-starter", "entaxis-ui-fitting"];
-            ui_import_problems("entaxis-ui-command", ["entaxis-ui-runner"])
-                == ["entaxis-ui-runner"];
+            ui_import_problems(
+                "entaxis-ui-command",
+                ["entaxis-ui-runner", "entaxis-ui-sheet", "entaxis-ui-offline"],
+            )
+                == ["entaxis-ui-runner", "entaxis-ui-sheet", "entaxis-ui-offline"];
             ui_import_problems("entaxis-ui-document", ["entaxis-ui", "html"]) == [];
             ui_import_problems("entaxis-ui-document", ["entaxis-ui-kit", "entaxis-ui-styles"])
                 == ["entaxis-ui-kit", "entaxis-ui-styles"];

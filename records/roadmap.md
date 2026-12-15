@@ -55,7 +55,8 @@ The [gallery gate](../ui-gallery.spec) brought it to 39,897 bytes.
 The [command host changes](migration.md#command-host-on-entaxis-072) reduced it
 to 37,620 bytes in seven files. Moving [manifest handling](migration.md#command-host-on-entaxis-073)
 and installed publication cases into Entaxis lowered that to 35,348 bytes
-in six files. Five launcher files use 30,766 bytes and one test uses 4,582.
+in six files. The [stylesheet and runtime commands](../3-web/entaxis-ui-command/distribution.spec)
+lowered that ceiling to 35,032 bytes. Five launcher files use 30,450 bytes and one test uses 4,582.
 The source gate caps both separately.
 
 Use [KPI history](interactions.md#kpi-history) to establish a baseline and

@@ -93,13 +93,38 @@ func (h commandHost) call(entry string, stdin io.Reader, inputs ...any) ([]byte,
 	return data, err
 }
 
+// A trusted plan supplies only SDK roots and fixed tool arguments.
+type sdkCommand struct {
+	Source string
+	Args   []string
+}
+
+func (h commandHost) helper(p project, tool *sdkCommand, extra ...string) *exec.Cmd {
+	args := append(worldPaths(h.root, p.Catalog...), "-w", filepath.Join(h.work, "sdk", tool.Source))
+	return isolatedSystems(h.root, h.work, append(append(args, tool.Args...), extra...)...)
+}
+
+// Realize returns the artifact in a file and a separate status object on stdout.
+func (h commandHost) realize(dest string, args []string) ([]byte, error) {
+	cmd := engine(context.Background(), h.root, h.work, "realize", append(args, "--out", dest))
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(dest)
+}
+
 type project struct {
 	System, Scenario, Source, Effect, Theme string
 	Directory, Heading                      string
 	Live                                    *liveProject
-	Open, Forward, Playground, Explicit     bool
+	Open, Forward, Explicit                 bool
 	Args, SDK, Catalog, Notices             []string
-	Studio                                  struct{ SDK, Assets, Build, Serve []string }
+	Sheet, Runtime                          *sdkCommand
+	Studio                                  struct {
+		SDK, Assets, Build, Serve []string
+		Runtime                   sdkCommand
+	}
 }
 
 func release() (string, error) {
@@ -257,32 +282,23 @@ func run(args []string) error {
 	}
 	world = append(world, worldPaths(root, p.Catalog...)...)
 	world = append(world, "--closure", pkg)
-	invoke := func(tool string, args ...string) error {
-		cmd := engine(context.Background(), root, work, tool, append(world, args...))
-		cmd.Stderr = os.Stderr
-		// Realize writes the artifact to --out and a separate status object to stdout.
-		if tool == "systems" {
-			cmd.Stdout = os.Stdout
-		}
-		return cmd.Run()
-	}
 	if p.Effect == "studio" {
-		return runUI(root, work, dir, *out, world, p)
+		return host.runUI(dir, *out, world, p)
 	}
 	if p.Forward {
 		p.Args = append(p.Args, params...)
 	}
+	args = append(world, p.Args...)
 	if p.Effect == "systems" {
 		if p.Heading != "" {
 			fmt.Println(p.Heading)
 		}
-		return invoke("systems", p.Args...)
+		cmd := engine(context.Background(), root, work, "systems", args)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		return cmd.Run()
 	}
 	dest := filepath.Join(work, "output.json")
-	if err := invoke("realize", append(p.Args, "--out", dest)...); err != nil {
-		return err
-	}
-	data, err = os.ReadFile(dest)
+	data, err = host.realize(dest, args)
 	if err != nil {
 		return err
 	}
@@ -295,16 +311,14 @@ func run(args []string) error {
 		if err = json.Unmarshal(data, &files); err != nil {
 			return err
 		}
-		if p.Effect != "tree" {
-			if err := host.projectStyles(dir, dest, p.Catalog, files); err != nil {
+		if p.Sheet != nil {
+			if err := host.projectStyles(dir, dest, p, files); err != nil {
 				return err
 			}
 		}
 		if p.Effect == "build" {
-			if p.Playground {
-				if err := runtimeFiles(root, work, p, nil, nil, files); err != nil {
-					return err
-				}
+			if err := host.runtimeFiles(p, nil, nil, files); err != nil {
+				return err
 			}
 			if *out == "" {
 				*out = p.Directory

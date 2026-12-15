@@ -8,6 +8,16 @@ struct Distribution {
     release: List<String>,
 }
 
+/// Run a trusted helper against the installed catalog and one SDK root. Application packages and
+/// private paths never contribute to these arguments.
+struct SdkCommand {
+    source: String,
+    args: List<String>,
+}
+
+/// Studio can embed a snapshot or read a running project. The playground receives neither.
+enum RuntimeMode { playground, archive, live }
+
 /// Build Studio in its own closure. Only the file host supplies the project metadata, output
 /// directory and site path. An offline review has no server command.
 struct StudioPlan {
@@ -15,6 +25,45 @@ struct StudioPlan {
     assets: List<String>,
     build: List<String>,
     serve: List<String>,
+    runtime: SdkCommand,
+}
+
+/// The launcher appends the renderer's output path only when the project has a stylesheet.
+fn stylesheet_command() -> SdkCommand {
+    {
+        source: "2-web/entaxis-ui-sheet.spec",
+        args: [
+            "--closure",
+            "entaxis-ui-sheet",
+            "query",
+            "@entaxis-ui-sheet/link",
+            "--lines",
+            "--exit-status",
+            "--in",
+        ],
+    }
+}
+
+/// The interpreter arrives on stdin. The public playground and private reviews use separate
+/// invocations, including when a live review serves the playground as its application.
+fn bundle_command(mode: RuntimeMode) -> SdkCommand {
+    {
+        source: ".",
+        args: [
+            "--closure",
+            "entaxis-ui-offline",
+            "run",
+            "--system",
+            "entaxis-ui-offline/Runtime",
+            "--entry",
+            "bundle",
+            "--execute",
+            "--arg",
+            str(mode == "archive"),
+            "--arg",
+            str(mode == "live"),
+        ],
+    }
 }
 
 /// A separate preview package belongs only to the live server. Loading the two systems from the
@@ -49,6 +98,7 @@ fn studio_plan(live: Bool, suite: String, preview: String, port: Int) -> StudioP
         } else {
             []
         },
+        runtime: bundle_command(if live { "live" } else { "archive" }),
     }
 }
 

@@ -44,6 +44,8 @@ struct Plan {
     heading: String,
     directory: String,
     playground: Bool,
+    sheet: SdkCommand?,
+    runtime: SdkCommand?,
     open: Bool,
     effect: String,
     args: List<String>,
@@ -111,6 +113,7 @@ fn project_plan(action: String, r: Request) -> Plan {
     let standalone = owner == starter && system != starter;
     let preview = if standalone { system } else { owner };
     let assemble = startswith(system, "entaxis-ui-starter/");
+    let playground = r.app.playground && contains(["dev", "build"], action);
     let effect = if studio {
         "studio"
     } else if contains(["build", "render", "tree", "hill-climb"], action) {
@@ -139,7 +142,9 @@ fn project_plan(action: String, r: Request) -> Plan {
         explicit: r.scenario != "",
         heading: if action == "info" { system + " " + scenario } else { "" },
         directory: if action == "build" && !r.output { "build/site" } else { "" },
-        playground: r.app.playground && contains(["dev", "build"], action),
+        playground: playground,
+        sheet: if contains(["build", "render"], action) { stylesheet_command() } else { null },
+        runtime: if playground { bundle_command("playground") } else { null },
         open: r.ui && !r.no_open,
         effect: effect,
         args: arguments(action, r, system, scenario, studio),
@@ -316,6 +321,65 @@ system Commands {
                 "--scenario",
                 "publish",
             ];
+        };
+    }
+
+    /// Only rendered pages may link project styles. A live review of a playground needs two
+    /// independent bundles. Unrecognized manifest keys cannot replace these trusted commands.
+    scenario helpers {
+        step plan(action: "render", manifest: to_json({playground: true})) expect {
+            parse_document(result).sheet.source == "2-web/entaxis-ui-sheet.spec";
+            parse_document(result).sheet.args == [
+                "--closure",
+                "entaxis-ui-sheet",
+                "query",
+                "@entaxis-ui-sheet/link",
+                "--lines",
+                "--exit-status",
+                "--in",
+            ];
+            parse_document(result).runtime == null;
+        };
+        step plan(action: "tree", manifest: to_json({playground: true})) expect {
+            parse_document(result).sheet == null;
+            parse_document(result).runtime == null;
+        };
+        step plan(action: "build") expect {
+            parse_document(result).sheet == stylesheet_command();
+            parse_document(result).runtime == null;
+        };
+        step plan(
+            action: "build",
+            manifest: to_json({playground: true, runtime: {source: "app"}, sheet: null}),
+        ) expect {
+            parse_document(result).sheet == stylesheet_command();
+            parse_document(result).runtime.source == ".";
+            parse_document(result).runtime.args == [
+                "--closure",
+                "entaxis-ui-offline",
+                "run",
+                "--system",
+                "entaxis-ui-offline/Runtime",
+                "--entry",
+                "bundle",
+                "--execute",
+                "--arg",
+                "false",
+                "--arg",
+                "false",
+            ];
+        };
+        step plan(action: "dev", manifest: to_json({playground: true})) expect {
+            parse_document(result).sheet == null;
+            parse_document(result).runtime == bundle_command("playground");
+            slice(parse_document(result).studio.runtime.args, 8, 12)
+                == ["--arg", "false", "--arg", "true"];
+        };
+        step plan(action: "test", ui: true, manifest: to_json({playground: true})) expect {
+            parse_document(result).sheet == null;
+            parse_document(result).runtime == null;
+            slice(parse_document(result).studio.runtime.args, 8, 12)
+                == ["--arg", "true", "--arg", "false"];
         };
     }
 
