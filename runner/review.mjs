@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
-import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -431,8 +431,6 @@ async function reviewSearch(page, cwd) {
   const file = resolve(cwd,"entaxis-ui-form-site.spec");
   const source = await readFile(file,"utf8");
   const gap = "layout_gap: Int = 16";
-  const winner = source.replace(gap,"layout_gap: Int = 12")
-    .replace("control_height: Int = 52","control_height: Int = 44");
   const kpi = value => page.locator("#ui-kpis").filter({hasText:String(value)}).waitFor();
   const styles = () => page.frameLocator("#application iframe").locator("#editor").evaluate(form =>
     [getComputedStyle(form).rowGap, getComputedStyle(form.querySelector("#handle")).minBlockSize]);
@@ -472,15 +470,12 @@ async function reviewSearch(page, cwd) {
   await page.locator("#ui-toggle").click();
   await page.locator('#application iframe[sandbox="allow-scripts"]').waitFor();
   assert.deepEqual(await styles(),["16px","52px"]);
-  await page.locator("#ui-accept").click();
-  await kpi(148);
-  assert.equal(await readFile(file,"utf8"),winner);
-  assert.deepEqual(await styles(),["12px","44px"]);
-  await page.locator("#ui-objective").click();
-  await page.locator("#ui-tuning[data-state=unchanged]").waitFor();
-  assert.equal(await page.locator("#ui-accept:visible").count(),0);
-  await page.locator("#ui-undo").click();
-  await kpi(184);
+  // The model's compact winner depends on an unavailable service. A successful
+  // model simulation cannot authorize a change to the actual profile editor.
+  assert(await page.isDisabled("#ui-accept"));
+  await page.click("#ui-verify");
+  await page.locator("#ui-verdict").filter({hasText:/unavailable/}).waitFor();
+  assert(await page.isDisabled("#ui-accept"));
   assert.equal(await readFile(file,"utf8"),source);
   assert.deepEqual(await styles(),["16px","52px"]);
   await search();
@@ -489,8 +484,35 @@ async function reviewSearch(page, cwd) {
   await kpi(179);
   assert.equal(await page.locator("#ui-accept:visible:enabled").count(),0);
   assert.equal(await readFile(file,"utf8"),edited);
-  checks.tuning = {before:184,accepted:148,undone:184,external:179};
-  console.log("Search, accept, undo and stale proposal invalidation passed");
+  checks.tuning = {before:184,unverified:148,external:179};
+  console.log("Blocked unavailable service and invalidated stale proposal");
+}
+
+async function reviewVerifiedSource(page,cwd) {
+  const file=resolve(cwd,"optimization.spec"), original=await readFile(file,"utf8");
+  const kpi=value=>page.locator("#ui-kpis").filter({hasText:String(value)}).waitFor();
+  await kpi(48);
+  await page.click("#ui-objective");
+  await page.locator("#ui-tuning[data-state=proposed]").waitFor();
+  assert(await page.isDisabled("#ui-accept"));
+  await page.click("#ui-verify");
+  await page.locator('#ui-evidence[data-origin="proposal"][data-passed="true"]').waitFor();
+  assert.match(await page.innerText("#ui-verdict"),/4\/4 keyboard checks/);
+  assert.equal(await readFile(file,"utf8"),original);
+  await page.click("#ui-accept");
+  await page.locator("#ui-tuning[data-state=accepted]").waitFor();
+  assert.match(await page.innerText("#ui-kpi-pair"),/\d+ → \d+ px/);
+  await kpi(24);
+  assert.equal(await page.getAttribute("#ui-evidence","data-origin"),"saved");
+  assert.equal(await readFile(file,"utf8"),original.replace("inset: Int = 24","inset: Int = 12"));
+  await page.click("#ui-objective");
+  await page.locator("#ui-tuning[data-state=unchanged]").waitFor();
+  assert.equal(await page.locator("#ui-accept:visible").count(),0);
+  await page.click("#ui-undo");
+  await kpi(48);
+  assert.equal(await readFile(file,"utf8"),original);
+  checks.verifiedSource={before:48,accepted:24,undone:48};
+  console.log("Verified an integer default, replayed the saved page and restored its source");
 }
 
 async function reviewEvolution(page, cwd) {
@@ -542,7 +564,11 @@ async function reviewEvolution(page, cwd) {
   assert(Number(await top.getAttribute("data-saved"))>0);
   await top.locator("summary").click();
   assert.match(await top.innerText(),/390 .*768 .*1280 /s);
-  await top.locator("button").click();
+  await top.locator("button[data-source]").click();
+  await page.locator("#component-source[open]").waitFor();
+  assert.match(await page.innerText("#component-source-location"),/\.spec:\d+/);
+  await page.keyboard.press("Escape");
+  await top.getByRole("button",{name:/^Compare /}).click();
   const component=await screenshots(page);
   assert.equal(await page.inputValue("#ui-target"),id);
   assert.equal(await page.inputValue("#live-page"),name);
@@ -560,11 +586,23 @@ async function reviewEvolution(page, cwd) {
   assert.equal(await page.inputValue("#live-page"),"guide.html");
   assert.notDeepEqual(guide,home);
   await page.locator("#ui-tuning").screenshot({path:out+"/website-proposal.png"});
-  const css = await page.locator("#ui-result pre").textContent();
+  assert(await page.isDisabled("#ui-accept"));
+  await page.click("#ui-verify");
+  const complete=async()=>page.locator('#ui-evidence[data-origin="proposal"][data-passed]').waitFor({timeout:300000});
+  await complete();
+  assert(await page.isDisabled("#ui-accept"));
+  assert.match(await page.innerText("#ui-verdict"),/Blocked.*[1-9]\d* changed without a check/);
+  await assert.rejects(readFile(sheet),{code:"ENOENT"});
+  await page.click("#ui-refine");
+  await complete();
+  assert.equal(await page.getAttribute("#ui-evidence","data-passed"),"true",await page.innerText("#ui-verdict"));
+  assert.equal(await page.locator("#ui-evidence-sample option").count(),28);
+  const css = await page.locator("#ui-result pre").first().textContent();
   assert(css.includes("data-entaxis-page"));
   await assert.rejects(readFile(sheet),{code:"ENOENT"});
   await page.locator("#ui-accept").click();
-  await page.locator("#ui-tuning[data-state=accepted]").waitFor();
+  await page.locator("#ui-tuning[data-state=accepted]").waitFor({timeout:180000});
+  assert.equal(await page.getAttribute("#ui-evidence","data-origin"),"saved");
   assert.equal(await readFile(sheet,"utf8"),css);
   execFileSync(resolve(cli),["build","--out",dest],{cwd,env:{...process.env,ENTAXIS_HOME:release}});
   assert.equal(await readFile(resolve(dest,"entaxis.ui.css"),"utf8"),css);
@@ -644,7 +682,7 @@ async function reviewStudio(browser) {
       await page.selectOption("#ui-width","960");
       assert.deepEqual((await screenshots(page)).map(s=>s[1]),[960,960]);
       assert.match(await page.locator("#ui-result").textContent(),/Total page height\s+(\d+) → (\d+) px/);
-      assert.match(await page.locator("#ui-result pre").textContent(),/data-entaxis-page/);
+      assert.match(await page.locator("#ui-result pre").first().textContent(),/data-entaxis-page/);
       await page.locator("#ui-toggle").click();
       assert.equal(await page.locator("#ui-toggle").textContent(),"Show current");
       await page.locator("#ui-discard").click();
@@ -667,18 +705,62 @@ async function reviewStudio(browser) {
       assert.equal(await page.locator("#history-base option").count(),1,"Restart duplicated the browser run");
     });
     await reviewDevelopment(browser, app, reviewReload);
+    // Keep the installed command and ordinary Studio tests independent of the optional driver.
+    const bin=await mkdtemp(resolve(app,"../observer-"));
+    await symlink(process.execPath,resolve(bin,"node"));
+    await symlink(resolve(cli),resolve(bin,"entaxis-ui"));
+    await symlink(resolve("targets/web/static-review.mjs"),resolve(bin,"entaxis-ui-browser"));
+    const driver={env:{...process.env,PATH:bin,ENTAXIS_HOME:release}};
+    const fixture=await mkdtemp(resolve(app,"../optimization-"));
+    await cp("fixtures/optimization.spec",resolve(fixture,"optimization.spec"));
+    await writeFile(resolve(fixture,"entaxis.ui.json"),JSON.stringify({system:"ui-optimization/Site"}));
+    await reviewDevelopment(browser,fixture,reviewVerifiedSource,driver);
     for (const [source,review] of [["examples/form",reviewSearch],["website",reviewEvolution]]) {
       const copy = await mkdtemp(resolve(app,"../tuning-"));
       // Train on the original project. The website review checks the published
       // stylesheet with scripts on at the held-out viewports.
       await cp(source,copy,{recursive:true,filter:f=>!f.endsWith("/entaxis.ui.css")});
-      await reviewDevelopment(browser, copy, review);
+      await reviewDevelopment(browser, copy, review,driver);
     }
   }
   await writeFile(out+"/browser.json", JSON.stringify(checks,null,2)+"\n");
   assert.deepEqual(checks.errors, []);
   console.log("Runner passed save, refuse, retry, Run all, exploration, cold reload, step navigation, " +
     checks.screens.length + " layout checks and " + checks.audits.length + " accessibility scans");
+}
+
+// Replay from a fresh page with Playwright's keyboard. No focus or value assignment.
+// Selecting an already selected option cannot produce a native change event.
+async function keyboardPaths(page,child,url,plan) {
+  const controls = new Map(plan.observed.map(s=>[s.path.at(-1),s]));
+  const paths = [];
+  for (const [index,path] of plan.paths.entries()) {
+    const last = path.at(-1);
+    const site = controls.get(last.id);
+    if (site.control==="Choice" && last.to===(path.at(-2)?.to ?? plan.first) &&
+        last.value===site.values[last.to]) continue;
+    await child.goto(url);
+    await page.evaluate(()=>screenKeys.start());
+    for (const move of path) {
+      const {id,key} = await page.evaluate(move=>screenKeys.target(move),move);
+      if (id) {
+        const seen = new Set();
+        for (;;) {
+          const current = await child.evaluate(()=>document.activeElement.id);
+          if (current===id) break;
+          assert(!seen.has(current) && seen.size<=controls.size,"Cannot reach "+id+" from the keyboard");
+          seen.add(current);
+          await page.keyboard.press("Tab");
+        }
+      }
+      await page.keyboard.press(key);
+      if (key==="Escape") await child.locator("dialog[open]").waitFor({state:"detached"});
+      await page.evaluate(move=>screenKeys.check(move),move);
+    }
+    const events = await page.evaluate(()=>screenKeys.events);
+    paths.push({index,events});
+  }
+  return paths;
 }
 
 // Exercise a public, finite preview. Gestures and expected outcomes come from the Headless
@@ -766,6 +848,48 @@ async function reviewScreen(browser) {
           check(doc,to);
         }
       }
+      // Use the same readback and guard assertions on the independent keyboard run.
+      globalThis.screenKeys = {
+        start() {
+          const doc = frame.contentDocument;
+          check(doc,first);
+          this.events=[];
+          this.invoker=null;
+          for(const type of ["click","submit","change","cancel"]) doc.addEventListener(type,event=>{
+            const el=event.target;
+            if(type==="click" && el.type==="submit") return;
+            if(!event.isTrusted) throw Error("Synthetic "+type);
+            this.events.push({id:el.id,value:type==="change" ? el.value : ""});
+          },true);
+        },
+        target({id,value}) {
+          const el = frame.contentDocument.getElementById(id);
+          const dialog=el.closest("dialog");
+          switch(controls.get(id).control) {
+            case "Dialog": return {key:"Escape"};
+            case "Form": return {id:el.querySelector('button[type="submit"]').id,key:"Enter"};
+            case "Choice": {
+              const next=Array.from(el.options).findIndex(o=>o.value===value);
+              if(next<0 || Math.abs(next-el.selectedIndex)!==1) throw Error("Unsupported keyboard selection");
+              return {id,key:next>el.selectedIndex ? "ArrowDown" : "ArrowUp"};
+            }
+            case "ActionButton":
+              if(!dialog) this.invoker=el;
+              return {id,key:"Enter"};
+            default: throw Error("Missing keyboard gesture "+id);
+          }
+        },
+        check({to}) {
+          const doc=frame.contentDocument;
+          check(doc,to);
+          const modal=doc.querySelector("dialog:modal");
+          if(modal && !modal.contains(doc.activeElement)) throw Error("Focus escaped the dialog");
+          if(!modal && this.invoker) {
+            if(doc.activeElement!==this.invoker) throw Error("Focus did not return to the opener");
+            this.invoker=null;
+          }
+        }
+      };
       return {attempts,paths:paths.length,views:[...views].map(([state,view])=>({state,...view}))};
     },plan);
     assert.equal(result.views.length,plan.observed[0].values.length);
@@ -790,6 +914,7 @@ async function reviewScreen(browser) {
     }));
     await child.locator("dialog[open]").press("Escape");
     assert(await trigger.evaluate(el=>document.activeElement===el));
+    result.keyboard = await keyboardPaths(page,child,origin+"index.html",plan);
     await page.evaluate(()=>document.querySelector("iframe").remove());
     results.push({width,height,...result});
   }
@@ -814,7 +939,9 @@ async function reviewScreen(browser) {
   await page.close();
   await writeFile(resolve(out,"trials.json"),JSON.stringify(trials)+"\n");
   await writeFile(receipt,JSON.stringify(results)+"\n");
-  console.log(results.map(({width,attempts,paths,views})=>({width,attempts,paths,states:views.length})));
+  console.log(results.map(({width,attempts,paths,views,keyboard})=>({
+    width,attempts,paths,states:views.length,keyboard:keyboard.length
+  })));
 }
 
 const browser = await chromium.launch({ignoreDefaultArgs:["--hide-scrollbars"]});

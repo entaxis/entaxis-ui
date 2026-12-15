@@ -112,7 +112,6 @@
 .search-preview { border:1px solid var(--rule); background:var(--card); display:flex; flex-direction:column; gap:1.05rem }
 .pair { display:grid; flex:1; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem }
 .preview-side { text-align:center; min-width:0; display:flex; flex-direction:column; gap:.6rem }
-[data-phase=start] .preview-side:first-child,[data-phase=impossible] .preview-side:first-child { display:none }
 :is([data-phase=start],[data-phase=impossible]) .preview-side:last-child { grid-column:1 / -1 }
 .grid-label { font-weight:600 }
 .grid-caption { font-size:.88rem; color:var(--muted) }

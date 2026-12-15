@@ -412,6 +412,8 @@ adapter website {
                     "-w",
                     "3-web/entaxis-ui-publication.spec",
                     "-w",
+                    "3-web/entaxis-ui-browser.spec",
+                    "-w",
                     "targets/web",
                     "-w",
                     "studio",

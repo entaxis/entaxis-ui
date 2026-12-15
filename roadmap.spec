@@ -1,4 +1,4 @@
-/// Entaxis UI | architecture and delivery plan | 2026-12-14
+/// Entaxis UI | architecture and delivery plan | 2026-12-15
 ///
 /// The entaxis-ui repository holds a portable UI library, independent targets, a web framework and
 /// a development tool. A directory can have its own package, public contract and tests long before
@@ -441,6 +441,7 @@ system UiPlan {
                 scenarios: [
                     "ui-composition-checks/Library#page",
                     "ui-composition-checks/Library#nested-frame",
+                    "ui-composition-checks/Library#included-sources",
                     "ui-composition-checks/Library#invalid",
                     "ui-action-checks/Inventory#static-actions",
                     "ui-action-checks/Inventory#structured-actions",
@@ -527,6 +528,8 @@ system UiPlan {
                     "ui-screen/Screen#same-outcomes",
                     "ui-screen/Screen#browser-evidence",
                     "ui-screen/Screen#component-search",
+                    "ui-screen/Screen#keyboard",
+                    "ui-screen/Screen#exploration",
                     "ui-proof/Contract#pager-focus",
                     "ui-proof/Screen#live-after-server-sort",
                     "ui-proof/Screen#collection-width",
@@ -579,6 +582,8 @@ system UiPlan {
                 scenarios: [
                     "entaxis-ui-static/Review#derive",
                     "entaxis-ui-static/Review#supported",
+                    "entaxis-ui-static/Review#responsive",
+                    "entaxis-ui-static/Review#truncated",
                     "ui-proof/Explore#bounded",
                     "ui-proof/Explore#refused",
                 ],
@@ -598,6 +603,10 @@ system UiPlan {
                     "entaxis-ui-graph/GraphSearch#resize",
                     "entaxis-ui-graph/GraphSearch#measured-labels",
                     "entaxis-ui-observations/Inspector#preservation",
+                    "entaxis-ui-static/Review#affected-gap",
+                    "entaxis-ui-static/Review#missing-impact",
+                    "entaxis-ui-static/Review#shifted-cost",
+                    "ui-optimization/Site#publish",
                     "ui-proof/Studio#replay",
                     "ui-proof/Studio#regression-refused",
                 ],

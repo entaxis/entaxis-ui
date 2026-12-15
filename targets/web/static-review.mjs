@@ -1,11 +1,14 @@
+#!/usr/bin/env node
 // Read-only capture of an existing local publication. The browser never has
 // network access. Only the optional, private preview keeps document content.
 import {strict as assert} from "node:assert"
 import {createHash} from "node:crypto"
-import {mkdirSync,readdirSync,readFileSync,realpathSync,statSync,writeFileSync} from "node:fs"
+import {execFileSync} from "node:child_process"
+import {cpSync,existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,realpathSync,rmSync,statSync,writeFileSync} from "node:fs"
+import {tmpdir} from "node:os"
 import {createRequire} from "node:module"
 import {dirname,join,relative,sep} from "node:path"
-import {pathToFileURL} from "node:url"
+import {fileURLToPath,pathToFileURL} from "node:url"
 import "../../website/assets/interpreter.js"
 import {publishReview,stageArrival} from "../../runner/plan.mjs"
 import {runArrival} from "./web-driver.mjs"
@@ -102,9 +105,9 @@ async function policy() {
     assert.equal(decisions.length,evidence.length)
     return decisions
   }
-  const verdict=(actionable,exploration,regressions=0)=>{
+  const verdict=(actionable,exploration,regressions=0,unverified=0,replay)=>{
     const {planned,checked,failed}=exploration??{planned:0,checked:0,failed:0}
-    return simulate("verdict",{coverage:{planned,checked,failed,actionable,regressions}}).passed
+    return simulate("verdict",{coverage:{planned,checked,failed,actionable,regressions,unverified},replay})
   }
   return {judge,derive:controls=>simulate("derive",{controls}),verdict}
 }
@@ -165,17 +168,21 @@ function classify(capture,others,judge) {
   })
   const verdicts=judge(evidence)
   const findings=groups.map((g,i)=>({key:g.key,...evidence[i],disposition:verdicts[i],
+    owner:capture.owners?.[g.leaves.keys().next().value]??undefined,
     source:g.value===undefined?"activation":"arrival"}))
   const count=kind=>findings.filter(f=>f.disposition===kind).length
   let exploration
   if(proof.automatic) {
-    const {planned,unsupported,limit,results}=proof.automatic
-    const steps=results.map(({kind,site,component,violations})=>({kind,site,component,violations}))
+    const {planned,unsupported,unsupportedSites,limit,results}=proof.automatic
+    const steps=results.map(({kind,site,key,component,violations,owner})=>({
+      kind,site,key,component,violations,...owner===undefined?{}:{owner}
+    }))
     const {page,width,height}=meta
-    exploration={page,width,height,planned,checked:steps.length,unsupported,limit,
+    exploration={page,width,height,planned,checked:steps.length,unsupported,unsupportedSites,limit,
       failed:steps.filter(s=>s.violations).length,steps}
   }
-  return {...meta,exploration,raw:findings.filter(f=>f.source==="arrival").length,activated:findings.filter(f=>f.source==="activation").length,
+  return {...meta,elapsedMs:capture.elapsedMs,exploration,
+    raw:findings.filter(f=>f.source==="arrival").length,activated:findings.filter(f=>f.source==="activation").length,
     inactive:count("inactive"),scroll:count("scroll"),actionable:count("actionable"),proofs:proof.proofs,findings}
 }
 
@@ -211,12 +218,14 @@ function savePreview(assets,project,projection) {
   }
 }
 
-async function capture(browser,route,viewport,root,project,projection,trial,css,derive) {
+async function capture(browser,route,viewport,root,project,projection,trial,css,derive,hooks) {
   const {name,path,ready="main"}=route
+  const context={name,viewport,trial:Boolean(css) || root===hooks.candidateRoot}
   const errors=new Set(),assets=new Map()
   // Keep storage, history, focus and disclosure state independent for each gesture.
   async function visit(run) {
-    const page=await browser.newPage({viewport,offline:true,serviceWorkers:"block",reducedMotion:"reduce"})
+    const page=await browser.newPage({viewport,offline:true,serviceWorkers:"block",reducedMotion:"reduce",
+      colorScheme:hooks.colorScheme??"light"})
     page.setDefaultTimeout(7500)
     page.on("pageerror",()=>errors.add("page"))
     page.on("popup",other=>{errors.add("popup");other.close()})
@@ -236,8 +245,11 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
       const open=async dest=>{
         const response=await page.goto(origin+dest)
         assert(response.ok() && page.url()===origin+dest)
-        await page.locator(ready).waitFor({state:"visible"})
-        if(css) {
+        // Bound both the visible shell and its asynchronous publication.
+        // A visible main alone cannot establish the interaction inventory.
+        await page.locator(ready).and(page.locator(':not([aria-busy="true"],:has([aria-busy="true"]))'))
+          .waitFor({state:"visible"})
+        if(css && !hooks.candidateRoot) {
           await page.evaluate(key=>{document.body.dataset.entaxisPage=key},path.slice(1))
           await page.addStyleTag({content:css})
         }
@@ -263,27 +275,59 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
     const result=await runArrival({page,journey,capture:{trace:true,trial},
       open:async dest=>{elements=await open(dest)},screen:()=>page.url()===origin+path?name:null})
     const o=result.observation
+    const bodyPx=await page.evaluate(()=>Math.ceil(document.body.getBoundingClientRect().height))
+    // Playwright's default caret masking leaves empty style attributes on inputs.
+    const screen=hooks.compare?digest(await page.screenshot({caret:"initial"})):undefined
+    // Bind only unique author IDs that occur in the original document. The
+    // browser receives ordinals into its own source, never captured text or IDs.
+    const owners=hooks.sources?await elements.evaluate((nodes,html)=>{
+      const template=document.createElement("template")
+      template.innerHTML=html
+      const names=new Map()
+      const key=el=>el.id || (el.dataset.euiId?"@"+el.dataset.euiId:null)
+      const selector="[id],[data-eui-id]"
+      for (const [i,el] of template.content.querySelectorAll(selector).entries()) {
+        const name=key(el)
+        if(name)names.set(name,names.has(name)?null:i)
+      }
+      return nodes.map(el=>{
+        const owner=el.closest(selector)
+        return owner?names.get(key(owner))??null:null
+      })
+    },read(join(root,path))):null
+    const components=o.componentAt
+    const at=site=>({...siteRef(site,components,o.components),...owners?{owner:owners[site]}:{}})
+    await hooks.onArrival?.({...context,page})
     const structure=derive || route.responsive?.length ? await signature(elements) : ""
     const automatic=derive && await explore(elements,derive,run=>visit(async(fresh,load)=>{
       const nodes=await load(path)
       assert(await signature(nodes)===structure,"Structure changed between interaction replays")
       return run(fresh,nodes)
-    }),o)
+    }),o,(page,step)=>hooks.onAction?.({...context,page,step:{...step,...at(step.site)}}),hooks.compare)
     const proof=await collect(page,elements,route,o,automatic)
-    for (const step of automatic?.results??[]) {
-      step.component=o.componentAt[step.site]
-      assert(Number.isInteger(step.component) && o.components[step.component],"Unmeasured interaction site")
+    if(automatic) {
+      for (const step of automatic.results)Object.assign(step,at(step.site))
+      automatic.unsupportedSites=automatic.unsupportedSites.map(at)
     }
     const groups=trace(o,proof.active)
-    const meta={page:name,path,...viewport,components:o.components.length,
+    const meta={page:name,path,...viewport,bodyPx,loadMs:o.loadMs,firstPaintMs:o.firstPaintMs,screen,components:o.components.length,
       heightPx:o.components[0].measures.height,scrollPx:o.components[0].measures.scroll}
     const strip=obs=>{delete obs.shown;delete obs.findings;delete obs.componentAt;delete obs.interactiveAt}
     strip(o)
     if(o.trial)strip(o.trial)
     assert.equal(errors.size,0,"Page or resource failed")
     if(projection && route.preview!==false)savePreview(assets,project,projection)
-    return {meta,proof,groups,structure,observation:o,elapsedMs:result.elapsedMs}
+    await hooks.onProgress?.(context)
+    return {meta,proof,groups,structure,components,owners,observation:o,elapsedMs:result.elapsedMs}
   })
+}
+
+// A position refers to an anonymous node in this observation. Ignore any
+// application-provided path when publishing an interaction identifier.
+function siteRef(site,positions,components) {
+  const component=positions[site],key=components[component]?.key
+  assert(Number.isInteger(component) && key,"Unmeasured interaction site")
+  return {site,key:key.startsWith("$")?key:"node-"+component,component}
 }
 
 // Re-run every activation under the proposed stylesheet. A changed label or
@@ -305,15 +349,38 @@ function compareNodes(a,b) {
 function compare(before,after) {
   const impaired=compareNodes(before.observation.components,after.observation.components)
   const a=before.proof.automatic,b=after.proof.automatic
-  if(!a)return impaired
+  if(!a)return {regressions:impaired,affected:[]}
+  const changed=new Set(),verified=new Set()
+  function inspect(left,right) {
+    for(const site of new Set([...left.keys(),...right.keys()])) {
+      const from=left.get(site),to=right.get(site)
+      // Vertical compaction alone is allowed. The independent geometry
+      // comparison still checks reach, clipping and scrolling in every state.
+      if(!from || !to || from.signature!==to.signature ||
+          to.positions.some((pos,i)=>pos>from.positions[i]+0.5))changed.add(site)
+    }
+  }
+  inspect(a.arrival,b.arrival)
   const visited=new Map(b.results.map(s=>[s.site,s]))
   for(const step of a.results) {
     const next=visited.get(step.site)
-    if(!next || next.kind!==step.kind || next.target!==step.target || next.violations>step.violations ||
-        step.controls.length!==next.controls.length)impaired.push(step.kind+"-"+step.site)
-    else impaired.push(...compareNodes(step.controls,next.controls))
+    if(!next || next.kind!==step.kind || next.target!==step.target) {
+      impaired.push(step.kind+"-"+step.site)
+      continue
+    }
+    for(const [i,state] of step.appearances.entries())if(next.appearances[i])inspect(state,next.appearances[i])
+    if(next.violations>step.violations || step.appearances.length!==next.appearances.length ||
+        step.controls.length!==next.controls.length) {
+      impaired.push(step.kind+"-"+step.site)
+      continue
+    }
+    impaired.push(...compareNodes(step.controls,next.controls))
+    if(!step.violations && !next.violations)verified.add(step.site)
   }
-  return [...new Set(impaired)]
+  const affected=[...changed].sort((a,b)=>a-b).map(site=>({
+    ...siteRef(site,before.components,before.observation.components),supported:verified.has(site),owner:before.owners?.[site]??undefined
+  }))
+  return {regressions:[...new Set(impaired)],affected}
 }
 
 function summary(rows) {
@@ -323,12 +390,15 @@ function summary(rows) {
   return report
 }
 
-export async function review(file,directory,project,candidate) {
+export async function review(file,directory,project,candidate,hooks={}) {
   const root=realpathSync(directory)
   const plan=planOf(file==="auto"?{derive:true}:JSON.parse(read(file)),root)
   const {judge,derive,verdict}=await policy()
   const discover=plan.derive?derive:undefined
-  const trial=candidate?{name:"Proposed layout",css:read(candidate)}:globalThis.uiTrial
+  const trial=candidate?{name:"Proposed layout",css:read(candidate)}:
+    hooks.candidateRoot?{name:"Proposed model"}:globalThis.uiTrial
+  const options={...hooks,compare:Boolean(candidate || hooks.candidateRoot)}
+  if(hooks.candidateRoot)assert.deepEqual(publications(hooks.candidateRoot),publications(root),"Page coverage changed")
   assert(!candidate || trial.css.trim(),"Missing proposal")
   mkdirSync(project,{mode:0o700})
   write(join(project,model),source)
@@ -339,10 +409,10 @@ export async function review(file,directory,project,candidate) {
     for(const route of plan.pages) {
       const captures=[],proposals=[]
       for(const viewport of plan.viewports) {
-        const c=await capture(browser,route,viewport,root,project,projection,candidate?null:trial,null,discover)
-        if(candidate) {
-          const next=await capture(browser,route,viewport,root,project,projection,null,trial.css,discover)
-          next.regressions=compare(c,next)
+        const c=await capture(browser,route,viewport,root,project,projection,options.compare?null:trial,null,discover,options)
+        if(options.compare) {
+          const next=await capture(browser,route,viewport,options.candidateRoot??root,project,projection,null,trial.css,discover,options)
+          next.comparison=compare(c,next)
           c.observation.trial={...trial,...next.observation}
           delete next.observation
           proposals.push(next)
@@ -354,7 +424,7 @@ export async function review(file,directory,project,candidate) {
       }
       for (const [i,c] of captures.entries()) {
         const sample=classify(c,captures,judge)
-        if(candidate)sample.candidate={...classify(proposals[i],proposals,judge),regressions:proposals[i].regressions}
+        if(options.compare)sample.candidate={...classify(proposals[i],proposals,judge),...proposals[i].comparison}
         samples.push(sample)
       }
     }
@@ -366,18 +436,27 @@ export async function review(file,directory,project,candidate) {
   for(const sample of samples)for(const {measure,disposition} of sample.findings)
     if(disposition==="actionable")unresolved[measure]=(unresolved[measure]??0)+1
   totals.unresolved=unresolved
-  if(candidate) {
+  if(options.compare) {
     totals.candidateActionable=samples.reduce((n,r)=>n+r.candidate.actionable,0)
     totals.regressions=samples.reduce((n,r)=>n+r.candidate.regressions.length,0)
+    totals.unverified=samples.reduce((n,r)=>n+r.candidate.affected.filter(s=>!s.supported).length,0)
   }
   const exploration=plan.derive?summary(samples.map(row=>row.exploration)):undefined
-  const candidateExploration=plan.derive && candidate?summary(samples.map(row=>row.candidate.exploration)):undefined
+  const candidateExploration=plan.derive && options.compare?summary(samples.map(row=>row.candidate.exploration)):undefined
   if(exploration) {
     const {rows,...counts}=exploration
     totals.exploration=counts
   }
-  const passed=verdict(totals.actionable,exploration) &&
-    (!candidate || verdict(totals.candidateActionable,candidateExploration,totals.regressions))
+  const replay=hooks.requireImprovement?samples.map(row=>({before:row.bodyPx,after:row.candidate.bodyPx,
+    scroll_before:row.scrollPx,scroll_after:row.candidate.scrollPx})):undefined
+  const baseline=verdict(totals.actionable,exploration)
+  const trialDecision=options.compare && verdict(totals.candidateActionable,candidateExploration,totals.regressions,totals.unverified,replay)
+  if(replay)for(const [i,sample] of samples.entries())sample.candidate.layoutLoss=trialDecision.losses[i]
+  if(candidateExploration) {
+    const {rows,...counts}=candidateExploration
+    totals.candidateExploration=counts
+  }
+  const passed=baseline.passed && (!options.compare || trialDecision.passed)
   const report={format:"entaxis-ui/static-review/1",passed,totals,samples}
   json(join(project,"build/static-review.json"),report)
   publishReview({project,source:project,stagedRoutes,edits:{staticReview:{...totals,passed,exploration,candidateExploration,
@@ -385,10 +464,114 @@ export async function review(file,directory,project,candidate) {
   return report
 }
 
-if(import.meta.url===pathToFileURL(process.argv[1]).href) {
+// A snapshot covers all the files delivered by the CLI. Check it again before writing
+// and on the rebuilt site. The private publisher receipt itself is not a page asset.
+function manifest(root) {
+  const files=[]
+  function collect(dir) {
+    for(const entry of readdirSync(dir,{withFileTypes:true})) {
+      if(entry.name===".entaxis-ui" && dir===root)continue
+      const path=join(dir,entry.name)
+      if(entry.isDirectory())collect(path)
+      else {
+        assert(entry.isFile(),"Non-regular publication asset")
+        files.push([relative(root,path),digest(readFileSync(path))])
+      }
+    }
+  }
+  collect(root)
+  return files.sort(([a],[b])=>a<b?-1:a>b?1:0)
+}
+const snapshot=root=>digest(JSON.stringify(manifest(root)))
+
+// Keep the checked page, ordinal, type of gesture and measurements. Never return
+// a screenshot, DOM text, field value or local filename from the observer.
+async function observe(directory,work,{colorScheme="light",candidateRoot}={}) {
+  const {passed,totals,samples}=await review("auto",directory,join(work,"review"),null,
+    {candidateRoot,colorScheme,sources:true,requireImprovement:!!candidateRoot})
+  const measures=({heightPx,bodyPx,scrollPx,elapsedMs,loadMs,firstPaintMs,screen,actionable,exploration,regressions,affected,layoutLoss,findings})=>({
+    heightPx,bodyPx,scrollPx,elapsedMs,loadMs,firstPaintMs,screen,actionable,regressions,affected,layoutLoss,steps:exploration.steps,
+    findings:findings.filter(f=>f.disposition==="actionable").map(({owner,measure,value})=>({owner,measure,value})),
+    planned:exploration.planned,gaps:exploration.unsupportedSites
+  })
+  return {format:"entaxis-ui/browser-proof/1",colorScheme,passed,totals,
+    samples:samples.map(row=>({path:row.path,width:row.width,height:row.height,...measures(row),
+      candidate:row.candidate && measures(row.candidate)}))}
+}
+
+// Bind the receipt to the published source archive and each delivered asset.
+export async function prove(directory,sessionFile) {
+  const session=JSON.parse(read(sessionFile))
+  const work=mkdtempSync(join(tmpdir(),"eui-docs-"))
+  try {
+    const build=snapshot(directory)
+    const proof=await observe(directory,work)
+    assert(proof.passed && build===snapshot(directory),"Documentation verification failed")
+    const sheet=digest(read(join(directory,"entaxis.ui.css")))
+    assert.equal("sha256:"+digest(JSON.stringify(session.files)),session.version)
+    session.proof={...proof,version:session.version,build,sheet,assets:manifest(directory)}
+    writeFileSync(sessionFile,JSON.stringify(session))
+    return proof
+  } finally {rmSync(work,{recursive:true,force:true})}
+}
+
+// For a project's first edit, use exactly the same HTML linker as the CLI.
+function linkStyles(directory,work) {
+  const home=process.env.ENTAXIS_HOME,source=join(work,"pages.json")
+  const catalog=join(home,"systems/specs"),linker=fileURLToPath(new URL("../../2-web/entaxis-ui-sheet.spec",import.meta.url))
+  json(source,Object.fromEntries(publications(directory).map(({path})=>[path.slice(1),read(join(directory,path))])))
+  const linked=execFileSync(join(home,"bin/entaxis-systems"),["--no-stdlib",
+    ...["std/html.spec","pillars/information.spec","pillars/logic.spec"].flatMap(file=>["-w",join(catalog,file)]),
+    "-w",linker,"--closure","entaxis-ui-sheet","query","@entaxis-ui-sheet/link","--in",source,"--lines","--exit-status"],
+    {maxBuffer:32*1024*1024,env:{...process.env,ENTAXIS_RUN_HOME:work}})
+  for(const [key,html] of Object.entries(JSON.parse(linked)))writeFileSync(join(directory,key),html)
+}
+
+// Invoked through the local Entaxis queue. The request never chooses paths or commands.
+async function verify({colorScheme,delta,params,base,inspect}) {
+  assert(["dark","light"].includes(colorScheme))
+  const work=mkdtempSync(join(tmpdir(),"eui-verify-"))
+  try {
+    const current=join(work,"current")
+    execFileSync("entaxis-ui",["build",".","--out",current],{timeout:90000})
+    const build=snapshot(current)
+    if(inspect)return {build}
+    const sheet=join(current,"entaxis.ui.css")
+    const original=existsSync(sheet)?read(sheet):null
+    assert.equal(base,original===null?null:digest(original),"Reload the changed stylesheet")
+    let candidateRoot,proposed
+    if(params) {
+      assert(delta===undefined && Object.keys(params).length)
+      const options=Object.entries(params).flatMap(([name,value])=>{
+        assert(/^[a-zA-Z_][\w-]*$/.test(name) && Number.isSafeInteger(value) && value>=0)
+        return ["--param",name+"="+value]
+      })
+      candidateRoot=join(work,"proposed")
+      execFileSync("entaxis-ui",["build",".","--out",candidateRoot,...options],{timeout:90000})
+      proposed=snapshot(candidateRoot)
+    } else if(delta!==undefined) {
+      assert(typeof delta==="string" && delta.trim())
+      candidateRoot=join(work,"proposed")
+      cpSync(current,candidateRoot,{recursive:true})
+      if(original===null)linkStyles(candidateRoot,work)
+      writeFileSync(join(candidateRoot,"entaxis.ui.css"),(original??"")+delta)
+      proposed=snapshot(candidateRoot)
+    }
+    const proof=await observe(current,work,{colorScheme,candidateRoot})
+    return {...proof,build,proposed}
+  } finally {rmSync(work,{recursive:true,force:true})}
+}
+
+if(process.argv[1] && existsSync(process.argv[1]) && import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href) {
   const args=process.argv.slice(2)
-  assert(args.length===3 || args.length===4,"Usage: static-review.mjs PLAN|auto PUBLIC_DIR NEW_REVIEW_DIR [CANDIDATE.css]")
-  const {passed,totals}=await review(...args)
-  console.log(JSON.stringify({passed,totals}))
-  if(!passed)process.exitCode=1
+  if(args[0]==="verify" && args.length===2) {
+    console.log(JSON.stringify(await verify(JSON.parse(args[1]))))
+  } else if(args[0]==="proof" && args.length===3) {
+    console.log(JSON.stringify((await prove(args[1],args[2])).totals))
+  } else {
+    assert(args.length===3 || args.length===4,"Usage: static-review.mjs PLAN|auto PUBLIC_DIR NEW_REVIEW_DIR [CANDIDATE.css]")
+    const {passed,totals}=await review(...args)
+    console.log(JSON.stringify({passed,totals}))
+    if(!passed)process.exitCode=1
+  }
 }

@@ -5,13 +5,20 @@ layer world;
 use entaxis-ui-runner, entaxis-ui-discovery, entaxis-ui-offline, entaxis-ui-evolve,
     entaxis-ui-author;
 
-/// The inventory needs neither source locations nor full templates.
+/// Only logical archive keys enter the public session.
+struct BrowserLocation {
+    file: String,
+    span: entaxis-ui-author::JsxSpan,
+}
+
+/// Refer to the checked declaration in the same archive used to build the preview.
 struct BrowserComponent {
     owner: String,
     name: String,
     description: String,
     params: List<String>,
     calls: List<String>,
+    location: BrowserLocation?,
 }
 
 /// Keep source order and logical names identical to the CLI archive.
@@ -57,20 +64,27 @@ examples sandbox_calls {
 /// Core supplies declarations during publication. Restrict the browser catalog to the application
 /// world and exclude local filenames and Studio's own components.
 fn sandbox_components(packages: List<String>) -> List<BrowserComponent> {
-    flatten(
+    let components = flatten(map(packages, |name| jsx_components(name)));
+    let sources = jsx_sources(pluck(components, "qualified"));
+    let locations = from_entries(
         map(
-            packages,
-            |name| map(
-                jsx_components(name),
-                |c| {
-                    owner: name,
-                    name: c.name,
-                    description: default(decl("component:" + c.qualified).summary, ""),
-                    params: keys(default(c.args, {})),
-                    calls: sandbox_calls(c.template),
-                },
-            ),
+            sources,
+            |s| [
+                s.name,
+                {file: source_file(first(split(s.name, "/")), s.part, "").key, span: s.span},
+            ],
         ),
+    );
+    map(
+        components,
+        |c| {
+            owner: first(split(c.qualified, "/")),
+            name: c.name,
+            description: default(decl("component:" + c.qualified).summary, ""),
+            params: keys(default(c.args, {})),
+            calls: sandbox_calls(c.template),
+            location: default(locations[c.qualified], null),
+        },
     )
 }
 

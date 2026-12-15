@@ -133,10 +133,14 @@ globalThis.auditApp=async function auditApp(pages,sizes=projectionSizes) {
       for (const {name,load} of views) {
         const block=document.createElement("section");
         block.append(text("strong",name+" · Load "+load.toFixed(1)+" ms"));
-        for (const x of original.filter(y=>y.name===name))
-          block.append(text("p",x.w+" × "+x.h+" · Layout "+x.layout.toFixed(1)+" ms · Scroll ↓ "+x.vertical+
+        for (const x of original.filter(y=>y.name===name)) {
+          const sample=text("p",x.w+" × "+x.h+" · Layout "+x.layout.toFixed(1)+" ms · Scroll ↓ "+x.vertical+
             " px → "+x.overflow+" px · "+x.scrolling+" nested · "+x.clipped+" clipped · "+x.small+
-            " small targets · "+x.hidden.length+" hidden "+[...x.hidden,...x.issues].join(", ")));
+            " small targets · "+x.hidden.length+" hidden "+[...x.hidden,...x.issues].join(", "));
+          if (x.issues.length || x.hidden.length) for (const [id,c] of x.components)
+            if (c.hidden || c.issues.length) appendSourceLink(sample,name,id);
+          block.append(sample);
+        }
         report.append(block);
       }
     }

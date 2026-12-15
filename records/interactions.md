@@ -45,10 +45,21 @@ discard it. These are distinct UI gestures for the same operation.
 
 [Web](../2-web/entaxis-ui-screen-web.spec) renders the same tree. The
 [review](../runner/review.mjs) starts each path in a fresh document at 320, 375,
-768 and 1280 CSS pixels. It compares DOM values and guards after every gesture.
-It also checks an actual keyboard open and Escape, return focus and accessibility
-with the dialog both open and closed. The path replay uses DOM events. It does
-not claim a keyboard test of every path.
+768 and 1280 CSS pixels. It compares values and disabled controls after every
+gesture. The [Screen checks](../ui-screen.spec) keep three kinds of evidence
+separate.
+
+- DOM replay covers 88 paths per width, including 16 selections of the current
+  option. A native select emits no change event for that selection.
+- Keyboard replay covers the other 72 paths per width, reaching all 20 states.
+  Playwright uses Tab to reach controls, arrows to change the selection, Enter
+  to open, save or cancel, and Escape to dismiss. The driver checks modal focus
+  and return to the opener. It records trusted events for comparison with each
+  Headless path. Accessibility scans cover the closed and open dialog.
+- Core derives 14 witnesses including four explicit refusals. Headless checks
+  each step against the bound controls. Core also explores the model with 16
+  random walks, depth bound 12 and seed 104729. These runs exercise the finite
+  example. Persistent storage requires independent owner readback.
 
 [Studio analysis](../studio/analysis/entaxis-ui-screen-tools.spec) associates
 a component instance with its declaration, enabled states, transitions and value

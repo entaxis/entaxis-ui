@@ -8,6 +8,7 @@ struct JsxTarget {
     layouts: List<String>,
     hosts: List<String>,
     includes: Map<String, entaxis-ui::PageNode>,
+    checked_includes: Map<String, JsxResult>?,
 }
 
 /// A failed projection has no publishable fragment.
@@ -22,6 +23,7 @@ struct JsxResult {
 struct JsxDeclaration {
     name: String,
     qualified: String?,
+    file: String?,
     args: Map<String, String>,
     template: List<Any>,
 }

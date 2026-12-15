@@ -29,6 +29,15 @@ struct Coverage {
     failed: Int,
     actionable: Int,
     regressions: Int,
+    unverified: Int?,
+}
+
+/// One page at one size. Timing is sampled separately and never used as a single-run threshold.
+struct Replay {
+    before: Int,
+    after: Int,
+    scroll_before: Int,
+    scroll_after: Int,
 }
 
 /// A finding is actionable until every contributing leaf has independent evidence.
@@ -40,10 +49,31 @@ struct Evidence {
     scrolled: Int,
 }
 
+/// A width that gets worse disqualifies its page from the next combination.
+fn preserved(r: Replay) -> Bool {
+    r.after > 0 && r.after <= r.before && r.scroll_after >= 0 && r.scroll_after <= r.scroll_before
+}
+
+/// Spacing proposals must improve real pages without shifting the cost to another viewport.
+fn improves_layout(rows: List<Replay>) -> Bool {
+    all(rows, |r| preserved(r)) && any(
+        rows,
+        |r| r.after < r.before || r.scroll_after < r.scroll_before,
+    )
+}
+
+examples improves_layout {
+    case([]) => false;
+    case([{before: 40, after: 40, scroll_before: 0, scroll_after: 0}]) => false;
+    case([{before: 40, after: 39, scroll_before: 0, scroll_after: 1}]) => false;
+    case([{before: 40, after: 39, scroll_before: 0, scroll_after: 0}]) => true;
+}
+
 /// Missing witnesses, failed steps and unproved findings all block a proposal.
 fn review_satisfied(c: Coverage) -> Bool {
     c.checked >= 0 && c.checked == c.planned && c.failed == 0 && c.actionable == 0
         && c.regressions == 0
+        && default(c.unverified, 0) == 0
 }
 
 examples review_satisfied {
@@ -51,6 +81,9 @@ examples review_satisfied {
     case({planned: 5, checked: 5, failed: 1, actionable: 0, regressions: 0}) => false;
     case({planned: 5, checked: 5, failed: 0, actionable: 1, regressions: 0}) => false;
     case({planned: 5, checked: 5, failed: 0, actionable: 0, regressions: 1}) => false;
+    case(
+        {planned: 5, checked: 5, failed: 0, actionable: 0, regressions: 0, unverified: 1},
+    ) => false;
     case({planned: 5, checked: 5, failed: 0, actionable: 0, regressions: 0}) => true;
 }
 
@@ -58,9 +91,9 @@ examples review_satisfied {
 fn gesture(site: Control) -> Gesture {
     if site.site < 0 || !site.local || !site.bound {
         "unsupported"
-    } else if site.role == "tab" {
+    } else if site.role == "tab" || site.role == "radio-tab" {
         "tab"
-    } else if site.role == "summary" || site.role == "expand" {
+    } else if contains(["summary", "controlled-summary", "expand"], site.role) {
         "disclosure"
     } else if site.role == "tooltip" {
         "focus"
@@ -79,6 +112,9 @@ examples gesture {
     case({site: 5, role: "tooltip", local: true, bound: true}) => "focus";
     case({site: 6, role: "anchor", local: true, bound: true}) => "fragment";
     case({site: 7, role: "submit", local: true, bound: true}) => "unsupported";
+    case({site: 8, role: "controlled-summary", local: true, bound: true}) => "disclosure";
+    case({site: 9, role: "radio-tab", local: true, bound: true}) => "tab";
+    case({site: 10, role: "radio-tab", local: true, bound: false}) => "unsupported";
 }
 
 /// Deterministic document order. Count every supported site before applying the limit.
@@ -118,12 +154,15 @@ system Review {
     params {
         evidence: List<Evidence> = [];
         controls: List<Control> = [];
+        replay: List<Replay>? = null;
         coverage: Coverage = {planned: 0, checked: 0, failed: 0, actionable: 0, regressions: 0};
     }
 
     state {
+        losses: List<Bool> = [];
         dispositions: List<String> = [];
         steps: List<Interaction> = [];
+        unsupported_sites: List<Int> = [];
         planned: Int = 0;
         unsupported: Int = 0;
         limit: Int = 64;
@@ -132,10 +171,12 @@ system Review {
 
     operation discover() {
         let rows = interactions(params.controls);
+        let gaps = filter(params.controls, |s| gesture(s) == "unsupported");
         update {
             steps: slice(rows, 0, min([len(rows), state.limit])),
             planned: len(rows),
-            unsupported: len(params.controls) - len(rows),
+            unsupported: len(gaps),
+            unsupported_sites: pluck(gaps, "site"),
         }
     }
 
@@ -147,14 +188,20 @@ system Review {
 
     operation decide() {
         update {
-            passed: review_satisfied(params.coverage),
+            losses: map(default(params.replay, []), |row| !preserved(row)),
+            passed: review_satisfied(params.coverage)
+                && (params.replay == null
+                    || params.coverage.unverified == 0 && improves_layout(params.replay)),
         }
     }
 
     scenario verdict {
         step decide();
         expect {
-            state.passed == review_satisfied(params.coverage);
+            state.passed
+                == (review_satisfied(params.coverage)
+                    && (params.replay == null
+                        || params.coverage.unverified == 0 && improves_layout(params.replay)));
         }
     }
 
@@ -170,6 +217,57 @@ system Review {
         }
     }
 
+    scenario affected-gap {
+        given {
+            params: {
+                coverage: {
+                    planned: 2,
+                    checked: 2,
+                    failed: 0,
+                    actionable: 0,
+                    regressions: 0,
+                    unverified: 1,
+                },
+            },
+        }
+        step decide();
+        expect {
+            !state.passed;
+        }
+    }
+
+    scenario missing-impact {
+        given { params: {replay: [{before: 800, after: 700, scroll_before: 40, scroll_after: 0}]} }
+        step decide();
+        expect {
+            !state.passed;
+        }
+    }
+
+    scenario shifted-cost {
+        given {
+            params: {
+                coverage: {
+                    planned: 1,
+                    checked: 1,
+                    failed: 0,
+                    actionable: 0,
+                    regressions: 0,
+                    unverified: 0,
+                },
+                replay: [
+                    {before: 800, after: 700, scroll_before: 40, scroll_after: 0},
+                    {before: 600, after: 610, scroll_before: 0, scroll_after: 0},
+                ],
+            },
+        }
+        step decide();
+        expect {
+            !state.passed;
+            state.losses == [false, true];
+        }
+    }
+
     scenario run {
         step inspect();
         expect {
@@ -181,6 +279,7 @@ system Review {
         step discover();
         expect {
             state.planned + state.unsupported == len(params.controls);
+            len(state.unsupported_sites) == state.unsupported;
             len(state.steps) == min([state.limit, state.planned]);
         }
     }
@@ -199,7 +298,27 @@ system Review {
         expect {
             state.steps == [{site: 1, kind: "disclosure"}, {site: 6, kind: "fragment"}];
             state.unsupported == 1;
+            state.unsupported_sites == [2];
             state.planned == 2;
+        }
+    }
+
+    scenario responsive {
+        given {
+            params: {
+                controls: [
+                    {site: 4, role: "controlled-summary", local: true, bound: true},
+                    {site: 9, role: "radio-tab", local: true, bound: true},
+                    {site: 12, role: "radio-tab", local: true, bound: false},
+                    {site: 14, role: "other", local: false, bound: false},
+                ],
+            },
+        }
+        step discover();
+        expect {
+            state.steps == [{site: 4, kind: "disclosure"}, {site: 9, kind: "tab"}];
+            state.unsupported_sites == [12, 14];
+            state.unsupported == 2 && state.planned == 2;
         }
     }
 

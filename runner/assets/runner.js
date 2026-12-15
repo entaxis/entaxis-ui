@@ -112,25 +112,27 @@
     pending = null;
   }
 
-  function decorate(listings) {
-    const styles = {string:"literal",number:"number",keyword:"keyword"};
-    for (const [id,tokens] of Object.entries(listings)) {
-      const node = get(id).querySelector("code"), text = node.textContent;
-      const parts = document.createDocumentFragment();
-      let offset = 0;
-      for (let i=0;i<tokens.length;i++) {
-        const t = tokens[i], start = text.indexOf(t.text,offset);
-        if (start < 0) break;
-        parts.append(text.slice(offset,start));
-        const span = document.createElement("span");
-        span.className = tokens[i+1]?.text === ":" ? "prop" : styles[t.class] || "";
-        span.textContent = t.text;
-        parts.append(span);
-        offset = start+t.text.length;
-      }
-      parts.append(text.slice(offset));
-      if (parts.textContent === text) node.replaceChildren(parts);
+  globalThis.decorateCode=function decorateCode(node,tokens) {
+    const styles = {string:"literal",number:"number",keyword:"keyword",type:"type",comment:"comment"};
+    const text = node.textContent;
+    const parts = document.createDocumentFragment();
+    let offset = 0;
+    for (let i=0;i<tokens.length;i++) {
+      const t = tokens[i], start = text.indexOf(t.text,offset);
+      if (start < 0) break;
+      parts.append(text.slice(offset,start));
+      const span = document.createElement("span");
+      span.className = tokens[i+1]?.text === ":" ? "prop" : styles[t.class] || "";
+      span.textContent = t.text;
+      parts.append(span);
+      offset = start+t.text.length;
     }
+    parts.append(text.slice(offset));
+    if (parts.textContent === text) node.replaceChildren(parts);
+  };
+
+  function decorate(listings) {
+    for (const [id,tokens] of Object.entries(listings)) decorateCode(get(id).querySelector("code"),tokens);
   }
 
   function inspect(index) {

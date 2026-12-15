@@ -87,7 +87,6 @@
   .lab-example select { flex:1 1 8rem; min-width:0; max-width:100% }
   .lab-actions button { flex:1 1 auto }
   .lab-controls { gap:min(.5rem,2.4vw) }
-  #shortcut { display:none }
   .lab-output .kit-panel { height:clamp(15rem,42svh,23rem) }
 }
 @media (max-width:40rem) {

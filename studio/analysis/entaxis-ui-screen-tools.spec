@@ -1,8 +1,8 @@
 /// Join a portable screen to declaration locations, model coverage and actual target observations.
 package entaxis-ui-screen-tools;
 layer world;
-use entaxis-ui-compose, entaxis-ui-tools, entaxis-ui-engine, entaxis-ui-observations,
-    entaxis-ui-evolve;
+use entaxis-ui-compose, entaxis-ui-author, entaxis-ui-tools, entaxis-ui-engine,
+    entaxis-ui-observations, entaxis-ui-evolve;
 
 /// A declaration may be in a package part. Never put source text or machine paths into a preview.
 struct Definition {
@@ -22,66 +22,17 @@ struct SiteCoverage {
     values: Int,
 }
 
-/// Use Core's byte positions, including in files containing non-ASCII text. The component body
-/// itself is one opaque region in the token stream.
+/// Existing screen clients use the same byte ranges as checked JSX owners.
 fn component_span(tokens: List<entaxis-ui-tools::Token>,
     name: String) -> entaxis-ui-engine::UiSpan? {
-    let heads = filter(
-        range(len(tokens)),
-        |i| i > 0 && tokens[i - 1].text == "component" && tokens[i - 1].class == "ident"
-            && tokens[i].depth == 0
-            && tokens[i].text == name,
-    );
-    if len(heads) != 1 {
-        null
-    } else {
-        let start = tokens[heads[0] - 1];
-        let body = find(tokens, |t| t.start > start.start && t.depth == 0 && t.text == "{");
-        if body == null || !has(body, "close") {
-            null
-        } else {
-            {line: start.line, column: start.col, start: start.start, end: body.close + 1}
-        }
-    }
+    jsx_component_span(tokens, name)
 }
 
-/// Tokenize a file once, regardless of how many instances bind to each component.
+/// A checked instance points to its original declaration, including across nested layouts.
 fn screen_definitions(screen: entaxis-ui-compose::Screen) -> List<Definition> {
-    let names = set(pluck(screen.sites, "definition"));
-    let packages = group_by(filter(names, |n| contains(n, "/")), |n| first(split(n, "/")));
-    flatten(
-        map(
-            packages,
-            |group| {
-                let root = spec_source(group.key);
-                let files = if root == null { [] } else { [root] + default(root.parts, []) };
-                flatten(
-                    map(
-                        files,
-                        |file| {
-                            let tokens = spec_tokens(file.text);
-                            let uses = filter(
-                                group.rows,
-                                |id| default(decl("component:" + id).file, root.file) == file.file,
-                            );
-                            let spans = map(
-                                uses,
-                                |id| {
-                                    name: id,
-                                    file: file.file,
-                                    span: if has(tokens, "error") {
-                                        null
-                                    } else {
-                                        component_span(tokens, last(split(id, "/")))
-                                    },
-                                },
-                            );
-                            filter(spans, |s| s.span != null)
-                        },
-                    ),
-                )
-            },
-        ),
+    map(
+        jsx_sources(pluck(screen.sites, "definition")),
+        |s| {name: s.name, file: s.file, span: s.span},
     )
 }
 

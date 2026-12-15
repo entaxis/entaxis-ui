@@ -3,7 +3,7 @@
 package entaxis-ui-offline;
 layer world;
 use entaxis-ui-discovery, entaxis-ui-starter, entaxis-ui-output, entaxis-ui-evolve,
-    entaxis-ui-observations, entaxis-ui-history;
+    entaxis-ui-observations, entaxis-ui-history, entaxis-ui-browser;
 
 /// Publish the minimum inputs for each browser tool.
 domain offline;
@@ -101,7 +101,11 @@ system Runtime {
         returns if mode == "playground" {
                     {files: files}
                 } else if mode == "live" {
-                    {inspection: live_policies(), policy: spec_source("entaxis-ui-evolve").text}
+                    {
+                        inspection: live_policies(),
+                        policy: spec_source("entaxis-ui-evolve").text,
+                        verification: spec_source("entaxis-ui-browser").file,
+                    }
                 } else {
                     {}
                 };
@@ -124,7 +128,8 @@ system Runtime {
 
     scenario private-sources {
         step pack(mode: "live", checksum: runtime_digest()) expect {
-            sorted(keys(result)) == ["inspection", "policy"];
+            sorted(keys(result)) == ["inspection", "policy", "verification"];
+            last(split(result.verification, "/")) == "entaxis-ui-browser.spec";
             len(keys(result.inspection)) == 2;
             len(result.policy) > 0;
         };

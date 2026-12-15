@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { compareLayouts } from "./campaign.mjs";
+import { prove } from "../targets/web/static-review.mjs";
 import { createRequire } from "node:module";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -182,6 +183,22 @@ async function reviewStudio(browser) {
       files.set(name,resolve(dir,name));
     }
   }
+  // Use the same evidence as Pages. A stale or failing proof must never be
+  // silently replaced when testing a previously prepared publication.
+  const sessionFile=files.get("session.json");
+  const readSession=async()=>JSON.parse(await readFile(sessionFile,"utf8"));
+  let session=await readSession();
+  if(!Object.hasOwn(session,"proof")) {
+    await prove(site,sessionFile);
+    session=await readSession();
+  }
+  const {proof,version}=session;
+  assert.equal(proof.version,version);
+  assert.equal(proof.passed,true);
+  const targets=html.flatMap(file=>[320,390,768,1280].map(width=>"/"+file+"@"+width));
+  assert.deepEqual(proof.samples.map(s=>s.path+"@"+s.width).sort(),targets.sort());
+  assert(proof.samples.every(s=>s.height>0 && s.heightPx>0 && s.elapsedMs>=0 && s.scrollPx>=0 &&
+    s.actionable===0 && s.steps.length===s.planned && s.steps.every(step=>!step.violations)));
   const page=await browser.newPage({viewport:{width:375,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
   page.setDefaultTimeout(30000);
   const errors=[];
@@ -200,6 +217,8 @@ async function reviewStudio(browser) {
     const ready=()=>page.locator("#ui-summary").filter({hasText:/7 pages .* 21 viewport checks/}).waitFor();
     await ready();
     const original=await page.evaluate(()=>entaxisProject.sandbox.css);
+    await page.locator('#ui-evidence[data-origin="published"]').waitFor();
+    assert.deepEqual(await page.evaluate(()=>entaxisProject.sandbox.proof),proof);
     assert.equal(await page.locator("#live-page option").count(),7);
     assert.equal(await page.locator("#application iframe").getAttribute("sandbox"),"allow-scripts");
     for(const width of [320,375,768,1280]) {
@@ -216,6 +235,22 @@ async function reviewStudio(browser) {
     await page.frameLocator("#application iframe").locator("#install").waitFor();
     assert.equal(await page.inputValue("#live-page"),"guide.html");
     await page.selectOption("#live-page","index.html");
+    // Replay the real page in its own frame. Open the compact menu without
+    // touching the sandbox preview or the application selected there.
+    await page.selectOption("#ui-evidence-sample","guide.html@390");
+    await page.tap("#ui-replay");
+    const frame=page.locator("#ui-browser-frame");
+    await frame.waitFor();
+    assert.equal(await frame.getAttribute("sandbox"),"allow-scripts allow-same-origin");
+    assert.equal(await frame.evaluate(node=>node.src),root+"guide.html");
+    const guide=page.frameLocator("#ui-browser-frame");
+    await guide.locator("#install").waitFor();
+    assert(await guide.locator("#menu #reference-link").isHidden());
+    await guide.locator("#menu-toggle summary").press("Enter");
+    await guide.locator("#menu #reference-link").waitFor();
+    await page.tap("#ui-replay-close");
+    await frame.waitFor({state:"hidden"});
+    assert.equal(await page.inputValue("#live-page"),"index.html");
     await page.emulateMedia({colorScheme:"dark"});
     await page.locator("#ui-search-status").filter({hasText:"Theme changed"}).waitFor();
     await ready();
@@ -225,6 +260,16 @@ async function reviewStudio(browser) {
     await page.tap("#open-library");
     await page.fill("#library-query","Overview");
     assert.match(await page.innerText("#library-detail"),/Used in .*1[\s\S]*Site/);
+    await page.tap("#library-detail > [data-source]");
+    await page.locator("dialog#component-source[open]").waitFor();
+    const source=await readFile("website/entaxis-ui-landing.spec","utf8");
+    const declaration=source.match(/^component Overview\(\) \{[\s\S]*?^\}/m);
+    assert(declaration,"Missing Overview component");
+    const line=source.slice(0,declaration.index).split("\n").length;
+    assert((await page.innerText("#component-source-location")).endsWith("entaxis-ui-landing.spec:"+line));
+    assert.equal((await page.textContent("#component-source code")).trim(),declaration[0]);
+    await page.tap("#component-source-close");
+    await page.locator("#component-source").waitFor({state:"hidden"});
     await contrast();
     await page.tap("#back-live");
     await page.tap("#quick-run");
@@ -245,14 +290,23 @@ async function reviewStudio(browser) {
     await page.tap("#ui-accept");
     await page.locator("#ui-tuning[data-state=accepted]").waitFor();
     assert.notEqual(await page.evaluate(()=>entaxisProject.sandbox.css),original);
+    await page.locator('#ui-evidence[data-origin="mismatch"]').waitFor();
+    assert(await page.isHidden("#ui-measured"));
     await check(2);
     await page.tap("#ui-undo");
     await ready();
     assert.equal(await page.evaluate(()=>entaxisProject.sandbox.css),original);
+    await page.locator('#ui-evidence[data-origin="published"]').waitFor();
+    // Same project token and stylesheet, different published bytes.
+    await page.route(root+"guide.html",route=>route.fulfill({body:"<main>A newer build</main>",contentType:"text/html"}));
+    await page.selectOption("#ui-evidence-sample","guide.html@390");
+    await page.tap("#ui-replay");
+    await page.locator('#ui-evidence[data-origin="mismatch"]').waitFor();
+    assert(await page.isHidden("#ui-replay-dialog"));
     await page.tap("#back-docs");
     await page.waitForURL(root+"index.html");
     assert.deepEqual(errors,[]);
-    console.log("Try it opened the docs, ran the scenario, compared two measurements and restored the layout");
+    console.log("Try it replayed the docs, opened the JSX source, ran the scenario, compared two measurements and restored the layout");
   } finally {await page.close()}
 }
 

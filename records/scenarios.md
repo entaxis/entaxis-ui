@@ -135,8 +135,15 @@ The named optimizer ranks by the declared measure. Its authored ranges can
 change control sizes within the form's declared limits and the target checks. A smaller allocation alone cannot
 establish that a person will finish the task sooner.
 
+Use [Verify change](exploration.md#verify-a-change-in-studio) to build the
+proposed parameter values through the CLI and replay the real pages. The
+profile model can rank a candidate while the unavailable profile API blocks
+the offline browser check. The [reading list](../fixtures/optimization.spec)
+exercises a complete local edit with a keyboard disclosure and a numeric inset.
+
 Only **Accept** submits an edit. The Entaxis store compares the digest of the
-reviewed file before writing. A successful reload confirms the saved text.
+reviewed file before writing. Studio checks both the saved source and the
+resulting publication against the proposal and runs the browser checks again.
 **Undo** uses the accepted text as its own base. Editing elsewhere or closing
 the page can end that opportunity. Review accepted changes in version control.
 

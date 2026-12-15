@@ -113,7 +113,7 @@
         const run = data.live.scenario ? evaluate({op:"simulate",system:data.live.system,
           scenario:data.live.scenario,files:data.files},api) : evaluate({op:"check",files:data.files},api);
         if (!run.ok) throw Error(run.error || run.failures?.[0] || "The publication failed.");
-        self.postMessage({pages:run.state?.files || {},objective:run.state?.ui_search,
+        self.postMessage({pages:run.state?.files || {},definitions:run.state?.definitions,objective:run.state?.ui_search,
           rules:run.state?.ui_rules ?? [],values:run.state?.ui_measurements ?? {},
           target:run.state?.ui_target,measures:run.measures,params:run.params,
           names:evaluate({op:"scenarios",system:data.owner},api).scenarios});
@@ -199,13 +199,13 @@
       const [session,sheet]=await Promise.all([fetch("session.json"),fetch("entaxis.ui.css")]);
       if (!session.ok || !sheet.ok || !globalThis.entaxisPlayground?.module)
         throw Error("The project or its interpreter is unavailable.");
-      const {files,version,live,components,inspection,policy}=await session.json();
+      const {files,version,live,components,inspection,policy,proof}=await session.json();
       if (!files || !Object.keys(files).length || !version || !live?.scenario ||
         live.system!==get("system").textContent || !components?.length || !inspection || !policy)
         throw Error("The published project is incomplete.");
       publisher=live;
       globalThis.entaxisProject={module:entaxisPlayground.module,live,inspection,policy,
-        sandbox:{css:await sheet.text(),components,runs:[]}};
+        sandbox:{css:await sheet.text(),components,version,proof,runs:[]}};
       await rebuild(version,files);
     } catch (error) {
       status.textContent="Could not start Studio. Reload to try again.";

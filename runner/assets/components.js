@@ -44,6 +44,7 @@ globalThis.componentReport=function componentReport(a,after,selected,inspect) {
       button.onclick=()=>inspect(name,id,at);
       block.append(button);
     }
+    globalThis.appendSourceLink?.(block,name,id);
     return block;
   }
   let limit;

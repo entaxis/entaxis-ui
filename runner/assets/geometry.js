@@ -30,7 +30,10 @@ globalThis.readLayout = function readLayout(doc,fields) {
       (style.position==="fixed" && box.top>=root.clientHeight) ? "off canvas" : "";
     if (reason) {
       if (component) component.status=reason;
-      if (content && site && !choice) result.hidden.push(site.label+" ("+reason+")");
+      if (content && site && !choice) {
+        component.hidden=true;
+        result.hidden.push(site.label+" ("+reason+")");
+      }
       continue;
     }
     const key=site ? site.label : el.localName+"["+index+"]";

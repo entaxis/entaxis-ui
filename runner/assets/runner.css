@@ -4,6 +4,19 @@
   margin:auto; padding-bottom:2rem;
 }
 #runner [hidden] { display:none }
+#ui-evidence { border-block:1px solid var(--rule); padding-block:1rem; margin-block:1rem }
+#ui-evidence :is(h3,p) { margin:.4rem 0 }
+#ui-evidence select { max-width:100%; min-width:0; min-height:46px; font:inherit; border:1px solid var(--rule); color:var(--ink); background:var(--card); padding:.55rem; border-radius:.5rem }
+#ui-evidence[data-passed=false] #ui-verdict { color:var(--bad) }
+#ui-kpi-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:.55rem; margin-block:.9rem; font-variant-numeric:tabular-nums }
+#ui-kpi-pair div { padding:.65rem; background:var(--card); border:1px solid var(--rule); border-radius:.55rem }
+#ui-kpi-pair strong { display:block }
+#ui-witnesses { padding-inline-start:1.55rem }
+#ui-witnesses li { margin-block:.45rem }
+#ui-replay-dialog { margin:auto; padding:1rem; background:var(--panel); color:var(--ink); max-width:95vw; max-height:94dvh; border:1px solid var(--rule); border-radius:.8rem }
+#ui-replay-dialog::backdrop { background:rgb(10 20 34 / .62) }
+#ui-replay-host { overflow:auto; max-height:65dvh; max-width:85vw; border:1px solid var(--rule) }
+#ui-browser-frame { border:0; display:block; max-width:none }
 #runner :is(button,summary) {
   font:570 .95rem/1.35 Inter,system-ui,sans-serif;
   color:var(--ink); cursor:pointer; min-width:0; min-height:46px;
@@ -319,3 +332,24 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 #history-plot [data-change=regressed] {color:var(--bad)}
 #history-plot svg {display:block;width:100%;max-height:7rem;stroke:var(--accent);stroke-width:2;fill:var(--card)}
 #runner #history-plot summary {min-height:0;padding:.5rem 0}
+
+#runner button.source-link {display:inline-grid;gap:.1rem;text-align:left;color:var(--accent);max-width:100%;margin-block:.35rem}
+#runner .source-link small {font:500 .8rem/1.45 var(--mono);color:var(--muted);overflow-wrap:anywhere;white-space:normal}
+.library-ref:has(.source-link) {grid-template-columns:repeat(2,minmax(0,1fr))}
+#component-source {
+  color:var(--ink);background:var(--card);border:1px solid var(--rule);border-radius:1rem;
+  width:min(52rem,100% - 1.5rem);max-height:88dvh;box-sizing:border-box;overflow-wrap:anywhere;
+  padding:0 clamp(1rem,3vw,1.75rem) 1.5rem;overscroll-behavior:contain;
+}
+#component-source::backdrop {background:rgb(8 24 30 / .62)}
+#component-source header {position:sticky;top:0;background:var(--card);display:flex;align-items:center;gap:.75rem;padding-block:1rem}
+#component-source h2 {min-width:0;flex:1;font-size:clamp(1.05rem,3vw,1.4rem);margin:0;letter-spacing:normal}
+#component-source #component-source-close {flex:none}
+#component-source-location {min-width:0}
+#component-source .code-panel {overflow:clip}
+#component-source-uses {display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+#component-source-uses span {background:var(--panel);padding:.5rem .75rem;border-radius:.5rem;font-size:.92rem}
+@media (max-width:32rem) {
+  .library-ref:has(.source-link) {grid-template-columns:minmax(0,1fr)}
+  .library-ref .source-link {grid-column:1;grid-row:auto;justify-self:start}
+}

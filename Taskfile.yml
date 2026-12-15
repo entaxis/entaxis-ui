@@ -85,6 +85,8 @@ tasks:
       - mkdir -p build/books
       - '{{.LIBRARY}} test --system ui-books/Library --full'
       - '{{.LIBRARY}} check-model ui-books/Library --no-reduce --graph build/books/graph.json'
+      - '{{.LIBRARY}} derive-suite ui-books/Library --depth 12 --out build/books/derived.yaml'
+      - '{{.LIBRARY}} explore ui-books/Library --random 16 --depth 12 > build/books/walks.json'
       - '"{{.BIN}}/entaxis-realize" {{.BOOKS}} simulate --system ui-preview/Preview --scenario publish --field files --as tree --no-mark --out build/books/site'
       - '{{.ES}} {{.BOOKS}} query ''input | select books_review(it)'' --in build/books/graph.json --lines --exit-status > build/books/coverage.json'
       - node runner/review.mjs --screen build/books

@@ -7,6 +7,11 @@
       try {
         ready??=load(wasm).then(()=>({api:instance(),files:source}));
         const core=await ready;
+        if (system==="tokens") {
+          const result=evaluate({op:"tokens",text:params},core.api);
+          self.postMessage({id,output:result.tokens});
+          return;
+        }
         const owner=["Trend","Coverage"].includes(system)?"entaxis-ui-history":"entaxis-ui-observations";
         const result=evaluate({op:"simulate",system:owner+"/"+system,
           scenario:"run",files:core.files,params},core.api);
@@ -355,6 +360,7 @@
       });
       detail.replaceChildren(el("small",row.name+" · "+label(row)),el("h2",n.key==="$"?"Page":n.key),
         el("p",result.passed+" / "+result.tested+" checks passed · "+counted(result.descendants,"violation")+" below"));
+      appendSourceLink(detail,row.name,n.key);
       if(!Object.hasOwn(m,"object_text")) detail.append(el("p","Text check unavailable. Recapture this page."));
       if(row.sample.opened?.includes(n.key)) detail.append(el("p","Measured with the disclosure open."));
       if(row.sample.keyboard?.focusReturned && (n.key==="$" || row.sample.opened?.includes(n.key)))
@@ -372,7 +378,10 @@
               const info=step.kind+" · Site "+step.site+" · "+
                 (step.violations?counted(step.violations,"violation"):"Passed");
               const item=el("li"), owner=row.nodes[step.component];
-              if(owner) item.append(button(info,()=>jump(row,owner.key)));
+              if(owner) {
+                item.append(button(info,()=>jump(row,owner.key)));
+                appendSourceLink(item,row.name,owner.key);
+              }
               else item.textContent=info;
               list.append(item);
             }
@@ -403,7 +412,12 @@
         const branch=new Set([n.key]);
         for(const child of row.nodes)if(branch.has(child.parent)) {
           branch.add(child.key);
-          if(child.result.violations.length) detail.append(button(child.key+" · "+child.result.violations.join(", "),()=>select(row,child.key)));
+          if(child.result.violations.length) {
+            const finding=el("div");
+            finding.append(button(child.key+" · "+child.result.violations.join(", "),()=>select(row,child.key)));
+            appendSourceLink(finding,row.name,child.key);
+            detail.append(finding);
+          }
         }
       }
     }
@@ -451,6 +465,7 @@
           const b=button((shown+1)+" · "+row.name+" · "+label(row)+" · "+why,()=>jump(row,key));
           if(mode==="blocked" || key!=="$")b.dataset.bad="true";
           entries.append(b);
+          appendSourceLink(entries,row.name,key);
         }
         if(shown<steps.length)entries.append(more);
       }
@@ -551,6 +566,6 @@
       const selected=new Set(routes);
       run("check",rows.filter(row=>selected.has(row.route)));
     }
-    return {load,check,reset,open};
+    return {load,check,reset,open,tokens:text=>compute("tokens",text)};
   };
 })();

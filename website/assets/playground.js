@@ -59,6 +59,7 @@
 
   function status(state, message, error = "") {
     get("studio").dataset.state = state;
+    get("studio").setAttribute("aria-busy", String(state === "building" || state === "loading"));
     get("status").textContent = message;
     get("diagnostic").hidden = !error;
     get("diagnostic").textContent = error;
@@ -70,14 +71,16 @@
     tokens.scrollLeft = editor.scrollLeft;
   }
   editor.addEventListener("scroll", sync);
-  function highlight() {
+  function highlight(immediate = false) {
     editor.parentElement.classList.remove("colored");
     // Lay out all lines, including a trailing empty line, during input and file changes.
     tokens.textContent = editor.value + "\n";
     const id = ++paint;
     clearTimeout(inkTimer);
     if (!ready || editor.value.length > maxLength) return;
-    inkTimer = setTimeout(() => worker.postMessage({ action: "tokens", id, text: editor.value }), 90);
+    const request = () => worker.postMessage({ action: "tokens", id, text: editor.value });
+    if (immediate) request();
+    else inkTimer = setTimeout(request, 90);
   }
   function colorize(parts) {
     if (!parts) return;
@@ -170,6 +173,7 @@
     }
   }
   function start() {
+    status("loading", "Loading Entaxis…");
     clearTimeout(timer);
     clearTimeout(inkTimer);
     pending = null;
@@ -195,7 +199,8 @@
           if (data.error) { unavailable(data.error); return; }
           get("run").disabled = false;
           ready = true;
-          highlight();
+          // Finish token rendering before the first ready signal.
+          highlight(true);
           run();
         } else if (data.action === "tokens") {
           if (data.id === paint) colorize(data.tokens);

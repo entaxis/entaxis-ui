@@ -75,18 +75,59 @@ function inventory(nodes) {
   const ids=new Map()
   for(const node of document.querySelectorAll("[id]"))if(node.id)
     ids.set(node.id,ids.has(node.id)?null:node)
-  const controls=[]
+  const controls=[],wide=[]
+  const shown=el=>el?.getClientRects().length && el.checkVisibility({opacityProperty:true,visibilityProperty:true})
+  // The kit renders native radios with an adjacent label and panel. A radio
+  // group editing a form or sharing a single editor has no such tab contract.
+  const tabs=new Map()
+  for(const group of document.querySelectorAll("fieldset.kit-tabs")) {
+    const buttons=[...group.querySelectorAll(":scope > input[type=radio]")]
+    if(buttons.length<2 || buttons.length>64)continue
+    const initial=buttons.findIndex(b=>b.checked)
+    if(initial<0)continue
+    const first=buttons[initial]
+    if(!first.name || first.form || [...document.querySelectorAll("input[type=radio]")].some(
+      b=>!b.form && b.name===first.name && !buttons.includes(b)))continue
+    const entries=buttons.map(b=>{
+      const label=b.nextElementSibling,panel=label?.nextElementSibling
+      if(b.name!==first.name || b.form || b.matches(":disabled") || label?.control!==b ||
+          !shown(label) || !panel?.matches(".kit-panel") || !!shown(panel)!==b.checked)return null
+      return {site:indexes.get(b),label:indexes.get(label),target:indexes.get(panel)}
+    })
+    if(entries.every(Boolean)) {
+      // Include a full cycle back to the selected tab. A cancelled key must
+      // not pass merely because the requested tab was already selected.
+      const cycle=[...entries.slice(initial+1),...entries.slice(0,initial+1)]
+      const moves=[]
+      for(const entry of cycle) {
+        moves.push(entry.site)
+        tabs.set(entry.site,{...entry,start:entries[initial].site,moves:[...moves]})
+      }
+    }
+  }
   for(const [site,el] of nodes.entries()) {
     if(!el.matches("summary,button,input,textarea,select,[role=button],[role=tab],a[href^='#'],[tabindex][aria-describedby]") ||
-      el.closest("[hidden],[inert],[aria-hidden=true]") || el.matches(":disabled,[aria-disabled=true]") ||
-      !el.getClientRects().length || !el.checkVisibility({visibilityProperty:true}))continue
+      el.closest("[hidden],[inert],[aria-hidden=true]") || el.matches(":disabled,[aria-disabled=true]"))continue
     let target,local=false,role="other"
     const ref=ids.get(el.getAttribute("aria-controls"))
     const tip=ids.get(el.getAttribute("aria-describedby"))
     const button=el.matches("button[type=button]")
-    if(el.matches("details:not([open]) > summary:first-of-type")) {
-      role="summary"
-      target=el.parentElement
+    const summary=el.matches("details:not([open]) > summary:first-of-type")
+    if(!el.getClientRects().length || !el.checkVisibility({visibilityProperty:true})) {
+      // Only a matching narrow-mode keyboard witness can prove that this
+      // collapsed trigger has an independently reachable wide layout.
+      if(summary && !el.parentElement.getClientRects().length && shown(ref) &&
+          !el.parentElement.contains(ref))wide.push(site)
+      continue
+    }
+    if(tabs.has(site)) {
+      controls.push({...tabs.get(site),role:"radio-tab",local:true,bound:true})
+      continue
+    }
+    if(summary) {
+      const controlled=el.hasAttribute("aria-controls")
+      role=controlled?"controlled-summary":"summary"
+      target=controlled?ref:el.parentElement
       local=true
     } else if(el instanceof HTMLAnchorElement && el.matches("a[href^='#']")) {
       role=el.matches("[role=tab]")?"tab":"anchor"
@@ -111,27 +152,54 @@ function inventory(nodes) {
     const bound=target!==el && indexes.has(target)
     controls.push({site,role,local,bound,target:bound?indexes.get(target):-1})
   }
-  return controls
+  return {controls,wide}
+}
+
+// CSS can change an unsupported control without changing its bounding box.
+// Compare resolved properties (including the label of a native choice) and
+// the document position. Only transient hashes leave the page. A changed
+// custom property counts only through properties actually using that value.
+async function appearance(nodes,interactiveAt) {
+  const signatures=await nodes.evaluate((all,sites)=>{
+    const encoder=new TextEncoder()
+    const record=async site=>{
+      const el=all[site]
+      const elements=[el,...(el.labels??[])]
+      const parts=[],positions=[]
+      for(const node of elements) {
+        const box=node.getBoundingClientRect(),style=getComputedStyle(node)
+        const properties=[...style].filter(k=>!k.startsWith("--")).map(k=>style.getPropertyValue(k))
+        parts.push([box.left+scrollX,box.width,box.height,properties])
+        positions.push(box.top+scrollY)
+      }
+      const hash=await crypto.subtle.digest("SHA-256",encoder.encode(JSON.stringify(parts)))
+      return [site,{signature:[...new Uint8Array(hash)].join(","),positions}]
+    }
+    // Include visible controls which are unsafe to activate, even ordinary outbound links.
+    return Promise.all(sites.filter(site=>all[site].getClientRects().length).map(record))
+  },Object.keys(interactiveAt).map(Number))
+  return new Map(signatures)
 }
 
 // Each supported witness starts in an independent document. Focus must actually
 // land on the trigger before a key is sent, even for a focus-only anchor.
-async function exercise(page,nodes,step,control,baseline) {
+async function exercise(page,nodes,step,control,baseline,onAction,compare) {
   const {site,kind}=step
   const {target,role}=control
-  const locator=await nodes.evaluateHandle((all,i)=>all[i],site)
+  const radio=role==="radio-tab"
+  const locator=await nodes.evaluateHandle((all,i)=>all[i],control.start??site)
   const original=page.url()
-  const proof={...step,target,violations:0,shown:[],scrolled:[],flags:[],controls:[]}
-  const scope=await nodes.evaluate((all,{site,target})=>{
+  const proof={...step,target,violations:0,shown:[],scrolled:[],flags:[],controls:[],appearances:[]}
+  const scope=await nodes.evaluate((all,{site,target,label})=>{
     const trigger=[],region=[]
     all.forEach((n,i)=>{
-      if(all[site].contains(n))trigger.push(i)
+      if(all[site].contains(n) || all[label]?.contains(n))trigger.push(i)
       if(all[target].contains(n))region.push(i)
     })
     const panel=all[target]
     return {trigger,region,visible:!!panel.getClientRects().length &&
       panel.checkVisibility({opacityProperty:true,visibilityProperty:true})}
-  },{site,target})
+  },control)
   const shown=new Set(baseline.shown),trigger=new Set(scope.trigger)
   const expected=new Set([...scope.trigger,...scope.region])
   const before=new Map(baseline.findings.map(f=>[f.position+"/"+f.measure,f.value]))
@@ -147,9 +215,10 @@ async function exercise(page,nodes,step,control,baseline) {
     }
     const obs=await page.evaluate(globalThis.readObservation,
       {trace:true,initial:nodes,panel,interactiveAt:baseline.interactiveAt})
+    if(compare)proof.appearances.push(await appearance(nodes,baseline.interactiveAt))
     const within=focus?trigger:expected
     for(const pos of obs.shown)if(within.has(pos))proof.shown.push(pos)
-    if(focus && !obs.shown.includes(site))proof.violations++
+    if(focus && !obs.shown.includes(control.label??site))proof.violations++
     for (const f of obs.findings) {
       const {measure,position}=f
       if(position>=0 && !within.has(position))continue
@@ -176,20 +245,32 @@ async function exercise(page,nodes,step,control,baseline) {
       proof.violations++
       return proof
     }
-    await page.keyboard.press("Enter")
+    if(radio) {
+      for(const move of control.moves) {
+        await page.keyboard.press("ArrowDown")
+        if(!await nodes.evaluate((all,i)=>document.activeElement===all[i] && all[i].checked,move)) {
+          proof.violations++
+          break
+        }
+      }
+    } else await page.keyboard.press("Enter")
   }
   await checked(false)
   const valid=await nodes.evaluate((all,{site,target,role})=>{
     const el=all[site],panel=all[target]
     if(!panel.getClientRects().length || !panel.checkVisibility({opacityProperty:true,visibilityProperty:true}))return false
     if(el.matches("a") && location.hash!==el.hash)return false
+    if(role==="radio-tab")return document.activeElement===el && el.checked &&
+      [...el.parentElement.querySelectorAll(":scope > .kit-panel")].every(n=>n===panel || !n.getClientRects().length)
     if(role==="tab" && el.hasAttribute("aria-selected"))return el.getAttribute("aria-selected")==="true"
     if(role==="summary")return panel.open
+    if(role==="controlled-summary")return el.parentElement.open
     if(role==="expand")return el.getAttribute("aria-expanded")==="true"
     if(role==="tooltip")return document.activeElement===el
     return true
   },control)
   if(!valid)proof.violations++
+  await onAction?.(page,step)
   if(valid && kind==="disclosure") {
     // ElementHandle.press would restore lost focus before sending the key.
     // A disclosure retains focus on its trigger or moves it into the panel.
@@ -202,31 +283,35 @@ async function exercise(page,nodes,step,control,baseline) {
       const el=all[site],panel=all[target]
       if(document.activeElement!==el)return false
       if(role==="summary")return !panel.open
-      return el.getAttribute("aria-expanded")==="false" && (!panel.getClientRects().length ||
+      const collapsed=role==="controlled-summary"?!el.parentElement.open:el.getAttribute("aria-expanded")==="false"
+      return collapsed && (!panel.getClientRects().length ||
         !panel.checkVisibility({opacityProperty:true,visibilityProperty:true}))
     },control)
     const now=new Set(restored.shown)
-    if(!close || !closed || role==="expand" && scope.visible ||
+    if(!close || !closed || role!=="summary" && scope.visible ||
         scope.region.some(i=>shown.has(i)!==now.has(i)))proof.violations++
+    if(!proof.violations && role==="controlled-summary")proof.narrow=true
   }
   assert(page.url().split("#")[0]===original,"Interaction changed the route")
   return proof
 }
 
-export async function explore(elements,derive,visit,baseline) {
-  const controls=await elements.evaluate(inventory)
-  const {steps,planned,unsupported,limit}=derive(controls.map(({target,...facts})=>facts))
+export async function explore(elements,derive,visit,baseline,onAction,compare) {
+  const {controls,wide}=await elements.evaluate(inventory)
+  const arrival=compare?await appearance(elements,baseline.interactiveAt):null
+  const {steps,planned,unsupported,unsupported_sites,limit}=derive(controls.map(
+    ({site,role,local,bound})=>({site,role,local,bound})))
   const run=step=>visit(async(page,nodes)=>{
     const index=controls.findIndex(control=>control.site===step.site)
     assert(index>=0 && controls[index].local && controls[index].bound,"Unknown interaction")
-    assert.deepEqual((await nodes.evaluate(inventory))[index],controls[index],"Interaction target changed")
-    return exercise(page,nodes,step,controls[index],baseline)
+    assert.deepEqual((await nodes.evaluate(inventory)).controls[index],controls[index],"Interaction target changed")
+    return exercise(page,nodes,step,controls[index],baseline,onAction,compare)
   })
   // Two isolated contexts at a time, retaining plan order regardless of timing.
   const results=[]
   for(let i=0;i<steps.length;i+=2)
     results.push(...await Promise.all(steps.slice(i,i+2).map(run)))
-  return {planned,unsupported,limit,results}
+  return {planned,unsupported,unsupportedSites:unsupported_sites,limit,results,wide,arrival}
 }
 
 // Capture proof only within the named active region. A still-hidden child
@@ -375,7 +460,9 @@ export async function collect(page,elements,route,baseline,automatic) {
     proofs.push({kind:"activation",activated:1,revealed:shown.length})
   }
   await verifyIdentity(elements)
+  for(const i of automatic?.wide??[])responsive.add(i)
   for(const step of automatic?.results??[]) {
+    if(step.narrow)responsive.add(step.site)
     mark(step.shown,step.kind)
     for(const pos of step.scrolled)scrolled.add(pos)
     active.push(...step.flags)

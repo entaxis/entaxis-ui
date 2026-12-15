@@ -8,13 +8,244 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
   const label = key=>key.replace(/_px$/,"").replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
   const unit = key=>key.endsWith("_px") ? " px" : "";
   const format = values=>Object.entries(values).map(([k,v])=>label(k)+" "+v+unit(k)).join(" · ");
+  const replay=document.createElement("dialog");
+  replay.id="ui-replay-dialog";
+  replay.setAttribute("aria-labelledby","ui-replay-title");
+  replay.append(...get("replay-controls").children);
+  get("replay-controls").replaceWith(replay);
+  const evidence=get("evidence"), verify=get("verify"), verdict=get("verdict"), sample=get("evidence-sample");
+  const theme=()=>matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";
+  const paired=()=>review && !source.staticReview && !entaxisProject.sandbox;
+  const digest=async text=>{
+    if (text===null) return null;
+    const bytes=await crypto.subtle.digest("SHA-256",typeof text==="string"?new TextEncoder().encode(text):text);
+    return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
+  };
+  let check, published;
+  const gesture={tab:"Switch tab with the arrow keys",focus:"Focus the control and check its description",
+    disclosure:"Press Enter to open and close the disclosure",fragment:"Press Enter and check the destination"};
+
+  // The host runs the pinned observer through Core. Only a completed observation
+  // can unlock a write. Subscribe before checking the job to cover a fast exit.
+  async function observe(request) {
+    const body=JSON.stringify({...request,colorScheme:theme()});
+    const args=["--no-stdlib","-w",entaxisProject.verification,"observe","entaxis-ui-browser/Verify",
+      "--param","request="+JSON.stringify(body)];
+    const response=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({by:"entaxis-ui",args})});
+    if (!response.ok) throw Error("The project queue refused the browser check.");
+    const {id}=await response.json();
+    if (!id) throw Error("Missing browser job.");
+    const events=new EventSource("/api/events");
+    let timer;
+    try {
+      return await new Promise((resolve,reject)=>{
+        timer=setTimeout(()=>reject(Error("Browser check expired. No approval was issued.")),600000);
+        const finish=async()=>{
+          try {
+            const job=await fetch("/api/jobs/"+encodeURIComponent(id),{cache:"no-store"}).then(r=>r.json());
+            if (["queued","running"].includes(job.status)) {
+              if (!request.inspect && ["checking","saving"].includes(panel.dataset.state))
+                verdict.textContent=job.status==="queued"?"Browser run queued…":
+                  "Chromium is replaying "+(request.params || request.delta?"both builds":"the build")+
+                  " at four sizes · "+Math.round(job.run_ms/1000)+" s elapsed";
+              return;
+            }
+            if (job.status!=="done") throw Error("Browser check unavailable. Check entaxis-ui-browser, Playwright and the project build. See job "+id+".");
+            const receipt=JSON.parse(job.out);
+            if (receipt.params.request!==body || receipt.system!=="entaxis-ui-browser/Verify") throw Error("Unrelated job.");
+            resolve(JSON.parse(receipt.state.report));
+          } catch (error) { reject(error); }
+        };
+        events.addEventListener("hello",finish);
+        events.addEventListener("activity",e=>{
+          const event=JSON.parse(e.data);
+          if (event.job===id && event.event==="end") finish();
+        });
+        events.addEventListener("heartbeat",finish);
+      });
+    } finally { clearTimeout(timer); events.close(); }
+  }
+
+  const problems=s=>s.actionable || s.steps.length!==s.planned || s.steps.some(a=>a.violations) ||
+    s.regressions?.length || s.affected?.some(a=>!a.supported) || s.layoutLoss;
+  const blocked=s=>problems(s) || s.candidate && problems(s.candidate);
+  function showEvidence(proof,origin) {
+    const {totals,samples}=proof;
+    const report=(row,actionable)=>row.checked+"/"+row.planned+" keyboard checks · "+row.failed+
+      " failed · "+row.unsupported+" unsupported · "+actionable+" actionable";
+    const both=samples.some(row=>row.candidate);
+    const heading={published:"Published build",local:"Current build",saved:"Saved and replayed",proposal:"Before and after"}[origin];
+    evidence.dataset.origin=origin;
+    evidence.dataset.passed=proof.passed;
+    verdict.textContent=heading+" · "+(proof.passed?"Passed":"Blocked")+" · "+samples.length+" views · "+
+      report(totals.exploration,totals.actionable)+
+      (both?" → "+report(totals.candidateExploration,totals.candidateActionable)+
+        " · "+totals.regressions+" regressions · "+totals.unverified+" changed without a check":"")+
+      " · "+proof.colorScheme+" · "+proof.build.slice(0,10);
+    const omitted=new Set(samples.filter(blocked).map(s=>s.path.slice(1)));
+    const refine=get("refine");
+    refine.hidden=origin!=="proposal" || !review?.css || proof.passed || !omitted.size ||
+      samples.every(s=>omitted.has(s.path.slice(1))) || samples.some(problems);
+    refine.textContent="Retry without edits to "+[...omitted].join(", ");
+    refine.onclick=()=>propose(new Set([...review.omitted,...omitted]));
+    const selected=sample.value;
+    sample.replaceChildren(...samples.map(s=>{
+      const folio=s.path.slice(1);
+      return new Option((blocked(s)?"⚠ ":"")+folio+" · "+s.width+" × "+s.height,folio+"@"+s.width);
+    }));
+    if (Array.from(sample.options).some(o=>o.value===selected)) sample.value=selected;
+    else if (!proof.passed) sample.selectedIndex=Math.max(0,Array.from(sample.options).findIndex(o=>o.text.startsWith("⚠")));
+    get("replay").hidden=origin!=="published";
+    sample.onchange=()=>{
+      const s=samples[sample.selectedIndex], after=s.candidate, page=s.path.slice(1);
+      const cards=get("kpi-pair");
+      cards.replaceChildren();
+      for (const [label,key,unit] of [["Body height","bodyPx","px"],["Scroll","scrollPx","px"],
+        ["Arrival (one run)","elapsedMs","ms"],["Load","loadMs","ms"],["First paint","firstPaintMs","ms"],["Actionable","actionable",""]]) {
+        const card=document.createElement("div"),value=document.createElement("strong");
+        value.textContent=(s[key]??"—")+(after?" → "+(after[key]??"—"):"")+" "+unit;
+        card.append(label,value);cards.append(card);
+      }
+      if (after?.screen) {
+        const card=document.createElement("div"),value=document.createElement("strong");
+        value.textContent=s.screen===after.screen?"Unchanged":"Changed";
+        card.append("Viewport pixels",value);cards.append(card);
+      }
+      const template=document.createElement("template");
+      template.innerHTML=source.pages[page];
+      const nodes=template.content.querySelectorAll("[id],[data-eui-id]");
+      const locate=(line,i)=>{
+        const site=nodes[i] && projectionSite(nodes[i]);
+        if (!site) return;
+        line.append(" · "+site.label+" ");
+        appendSourceLink(line,page,site.id);
+      };
+      const list=get("witnesses");
+      get("coverage").textContent=s.steps.length+" keyboard checks · "+s.gaps.length+" unsupported · "+
+        (s.planned-s.steps.length)+" unvisited";
+      list.replaceChildren();
+      const before=[...s.steps,...s.gaps], sites=new Map(before.map(step=>[step.site,step]));
+      for (const step of [...after?.steps??[],...after?.gaps??[],...after?.affected??[]])
+        if (!sites.has(step.site)) sites.set(step.site,step);
+      for (const step of sites.values()) {
+        const line=document.createElement("li"), next=after?.steps.find(a=>a.site===step.site && a.kind===step.kind);
+        const missing=after?.affected.some(a=>a.site===step.site && !a.supported);
+        line.textContent="Control "+step.site+" · "+(gesture[step.kind]||"Unsupported")+
+          (missing?" · Changed without a check":!step.kind?"":step.violations || (after && (!next || next.violations))?
+          " · Failed":after && before.includes(step)?" · Passed twice":" · Passed");
+        locate(line,step.owner);
+        list.append(line);
+      }
+      for (const [stage,rows] of [["Original",s.findings],["Proposed",after?.findings]]) for (const item of rows??[]) {
+        const row=document.createElement("li");
+        row.textContent=stage+" · "+item.measure+" "+item.value;
+        locate(row,item.owner);
+        list.append(row);
+      }
+      if (after) for (const key of after.regressions) {
+        const row=document.createElement("li");
+        row.textContent="Regression · "+key;
+        list.append(row);
+      }
+      get("replay").onclick=async()=>{
+        if (!await matches(proof) || evidence.dataset.origin!=="published") return resetEvidence();
+        const frame=document.createElement("iframe");
+        frame.id="ui-browser-frame";
+        frame.title="Replay "+page;
+        frame.setAttribute("sandbox","allow-scripts allow-same-origin");
+        frame.width=s.width;frame.height=s.height;
+        frame.src=page;
+        get("replay-host").replaceChildren(frame);
+        get("guidance").textContent=page+" · "+s.width+" × "+s.height+" · "+
+          ([...new Set(s.steps.map(step=>gesture[step.kind]))].join(". ")||"Inspect this page manually")+
+          ". Manual replay does not change the recorded result.";
+        get("replay-dialog").showModal();
+      };
+    };
+    sample.onchange();
+    get("measured").hidden=false;
+  }
+  get("replay-close").onclick=()=>get("replay-dialog").close();
+  get("replay-dialog").onclose=()=>get("replay-host").replaceChildren();
+
+  async function matches(proof) {
+    try {
+      if (!Array.isArray(proof.assets) || proof.build!==await digest(JSON.stringify(proof.assets)) ||
+        proof.version!=="sha256:"+await digest(JSON.stringify(entaxisProject.files)) ||
+        proof.sheet!==await digest(entaxisProject.sandbox.css)) return false;
+      const assets=new Map(proof.assets);
+      if (!proof.samples.every(s=>assets.has(s.path.slice(1)))) return false;
+      return (await Promise.all(proof.assets.map(async ([name,hash])=>{
+        if (!/^[\w.-]+$/.test(name) || name.startsWith(".")) return false;
+        const file=await fetch(name,{cache:"no-cache"});
+        return file.ok && await digest(await file.arrayBuffer())===hash;
+      }))).every(Boolean);
+    } catch { return false; }
+  }
+  function resetEvidence() {
+    check=null;
+    published=null;
+    get("refine").hidden=true;
+    const session=entaxisProject.sandbox;
+    evidence.hidden=!!source.staticReview || (!session && !entaxisProject.verification);
+    verify.hidden=!!session;
+    get("measured").hidden=true;
+    delete evidence.dataset.origin;
+    delete evidence.dataset.passed;
+    const proof=session?.proof;
+    if (session) {
+      verdict.textContent="This preview has no matching published evidence.";
+      if (proof?.version && proof.version===session.version && proof.format==="entaxis-ui/browser-proof/1" &&
+          proof.samples?.length && proof.samples.every(s=>/^\/[\w.-]+\.html$/.test(s.path) && Object.hasOwn(source.pages,s.path.slice(1)))) {
+        const key=published={};
+        matches(proof).then(ok=>{
+          if (published!==key) return;
+          if (ok) showEvidence(proof,"published");
+          else evidence.dataset.origin="mismatch";
+        });
+      }
+    } else {
+      verdict.textContent="Replay keyboard actions in Chromium at 320, 390, 768 and 1280 px.";
+    }
+  }
+
+  verify.onclick=async()=>{
+    if (check || pending || search.disabled) return;
+    const change=paired()?review:null, key=check={};
+    if (change) delete change.proof;
+    get("refine").hidden=true;
+    get("measured").hidden=true;
+    delete evidence.dataset.passed;
+    status("checking",change?"Replaying current and proposed pages…":"Replaying the published pages…");
+    verdict.textContent="Checking every page at four sizes in an isolated browser…";
+    try {
+      const proof=await observe({base:await digest(source.css),params:change?.params,
+        delta:change?.css?change.text.slice(source.css?.length||0):undefined});
+      if (key!==check) return;
+      if (proof.format!=="entaxis-ui/browser-proof/1" || !proof.samples?.length || proof.colorScheme!==theme() ||
+          (change && !proof.proposed)) throw Error("Incomplete browser evidence.");
+      showEvidence(proof,change?"proposal":"local");
+      if (proof.passed && change) change.proof=proof;
+      status(change?"proposed":"ready",proof.passed?(change?"Verified · Review the diff before saving.":"Browser checks passed."):
+        "Checks blocked this run. Review the affected pages.");
+    } catch (error) {
+      if (key!==check) return;
+      verdict.textContent=error.message;
+      status(change?"proposed":"ready","No browser approval issued.");
+    } finally { if (key===check) check=null; }
+  };
   function status(state,message) {
     panel.dataset.state=state;
     get("search-status").textContent=message;
-    search.disabled=["searching","saving","loading"].includes(state);
+    search.disabled=["searching","saving","loading","checking"].includes(state);
     get("evolve").disabled=search.disabled || panel.hidden;
     get("objective").disabled=search.disabled;
     accept.hidden=toggle.hidden=get("discard").hidden=state!=="proposed";
+    verify.disabled=search.disabled || (state==="proposed" && !paired());
+    verify.textContent=state==="proposed" && paired()?"Verify change":"Run keyboard checks";
+    accept.disabled=!!paired() && !review.proof?.passed;
+    accept.textContent=entaxisProject.sandbox?"Try in this tab":source?.staticReview?"Save draft":"Accept";
     undo.hidden=!restore || search.disabled || state==="proposed";
   }
 
@@ -67,7 +298,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
           const tests=evaluate({op:"test",system:name},check);
           if (!tests.ok || !tests.scenarios) throw Error("Scenario checks failed in "+name+".");
         }
-        self.postMessage({result,change:{file,text,pages:run.state.files,values:run.state.ui_measurements,rules:run.state.ui_rules??[],metric,from}});
+        const chosen=Object.fromEntries(changes.map(s=>[s.key,best.params[s.key]]));
+        self.postMessage({result,change:{file,text,params:chosen,pages:run.state.files,values:run.state.ui_measurements,rules:run.state.ui_rules??[],metric,from}});
       } catch(error) { self.postMessage({error:error.message}); }
     };
   }
@@ -128,9 +360,9 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       live.dispatchEvent(new Event("change"));
     };
     get("scope").textContent=entaxisProject.sandbox ?
-      "Accept changes the preview in this tab. Undo restores the previous layout." : source.staticReview ?
-      "Static preview · Accept saves "+change.file+" in this review only. Replay the browser checks before publishing." :
-      "Accept writes "+change.file+" to this project. Undo restores the previous version.";
+      "Try a local preview in this tab. The published evidence covers the original only." : source.staticReview ?
+      "Save a draft in this review only. Replay the browser checks before publishing." :
+      "Verify this change first. Accept writes "+change.file+". Undo restores the previous version.";
     if (source.staticReview) {
       const {actionable,exploration}=source.staticReview;
       const evidence=document.createElement("strong");
@@ -154,9 +386,11 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     panel.scrollIntoView({block:"start"});
     search.click();
   };
-  search.onclick=async()=>{
+  search.onclick=()=>propose(new Set());
+  async function propose(omitted) {
     clearPreview();
     review=null;
+    resetEvidence();
     get("result").textContent="";
     get("shots").hidden=true;
     get("ranking").replaceChildren();
@@ -206,7 +440,9 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       const {winners}=await simulate({params:{components:groups}});
       if(worker!==job) return;
       const selected=new Map();
-      winners.forEach((n,j)=>{if(n) selected.set(a.tunable[j],choices[n]);});
+      winners.forEach((n,j)=>{
+        if(n && !omitted.has(a.tunable[j].split("\n")[0])) selected.set(a.tunable[j],choices[n]);
+      });
       if(!selected.size) return status("unchanged","No further reduction passed the component checks.");
       status("searching","Checking the combined changes across all pages…");
       const rules=a.changes(selected), combined=a.assess(a.read(rules),selected);
@@ -218,19 +454,25 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       const readings=await approved(job,a,a,rules);
       if (!readings || worker!==job) return;
       const css=(source.css||"")+"\n/* Entaxis UI · measured spacing */\n"+rules+"\n";
-      const change=review={file:"entaxis.ui.css",text:css,original:source.css,css:true,readings,pages:withStyles(source.pages,css)};
+      const change=review={file:"entaxis.ui.css",text:css,original:source.css,css:true,readings,omitted,pages:withStyles(source.pages,css)};
       get("result").textContent=improved+" smaller components · "+selected.size+" adjusted directly\n"+
         "Total page height  "+pages[0].height+" → "+pages[1].height+" px · "+Math.round(performance.now()-start)+" ms search\n"+
         "Scroll  "+pages[0].scroll+" → "+pages[1].scroll+" px · Offscreen controls  "+pages[0].offscreen+" → "+pages[1].offscreen+"\n"+
-        "No smaller targets or extra scrolling to reach a control."+(entaxisProject.sandbox?"":" Accept saves entaxis.ui.css.");
+        "No smaller targets or extra scrolling in the preview."+
+        (omitted.size?"\nUnchanged pages · "+[...omitted].join(", "):"");
       const details=document.createElement("details"), summary=document.createElement("summary"), code=document.createElement("pre");
       summary.textContent="Proposed stylesheet";code.textContent=css;
       details.append(summary,code);get("result").append(details);
+      const diff=document.createElement("details"), heading=document.createElement("summary"), lines=document.createElement("pre");
+      heading.textContent="Diff · "+change.file;
+      lines.textContent=css.slice(change.original?.length||0).trimEnd().split("\n").map(line=>"+ "+line).join("\n");
+      diff.append(heading,lines);get("result").append(diff);
       await pictures(change);
       if(worker!==job) return;
       componentReport(a,combined,selected,inspect);
       get("ranked").open=false;
       status("proposed",choices.length+" passes · "+combined.page.observations+" views each · No new layout violations in the preview.");
+      if (omitted.size) verify.click();
     } catch (e) {
       if(worker===job) status("failed",e.message);
     } finally {
@@ -323,9 +565,29 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
 
   // A queue receipt alone is not a successful edit. Confirm the exact text
   // on the next checked publication. Both directions use the reviewed base.
+  async function recheck(edit,expected) {
+    status("saving","Saved. Rebuilding and replaying the saved pages…");
+    const proof=await observe({base:await digest(source.css)});
+    if (pending!==edit || panel.dataset.state!=="saving") return false;
+    const evidenceKey=s=>JSON.stringify([s.bodyPx,s.scrollPx,s.planned,
+      s.steps.map(step=>[step.site,step.kind]),s.gaps.map(gap=>gap.site)]);
+    const matches=proof.samples.length===expected.samples.length && proof.samples.every((row,i)=>{
+      const prior=expected.samples[i];
+      return row.path===prior.path && row.width===prior.width && row.height===prior.height &&
+        evidenceKey(row)===evidenceKey(prior.candidate);
+    });
+    if (!proof.passed || !matches || proof.build!==expected.proposed || proof.colorScheme!==expected.colorScheme) {
+      showEvidence({...proof,passed:false},"saved");
+      throw Error("The saved build did not match the proposal. Undo is available.");
+    }
+    showEvidence({...expected,build:proof.build,samples:expected.samples.map((row,i)=>({
+      ...row,candidate:{...row.candidate,...proof.samples[i],screen:row.candidate.screen}
+    }))},"saved");
+    return true;
+  }
   async function save(reverse) {
     const selected=reverse ? restore : review;
-    if (!selected || pending || search.disabled) return;
+    if (!selected || pending || search.disabled || (!reverse && accept.disabled)) return;
     const {file,text,original}=selected;
     const edit=pending={file,reverse,before:reverse?text:original,after:reverse?original:text};
     clearPreview();
@@ -338,6 +600,12 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         return;
       }
       const session=entaxisProject.sandbox;
+      if (!reverse && paired()) {
+        const fresh=await observe({inspect:true});
+        if (pending!==edit || panel.dataset.state!=="saving") return;
+        if (fresh.build!==selected.proof.build || theme()!==selected.proof.colorScheme)
+          throw Error("The project changed. Search and verify again.");
+      }
       let job;
       if (session) {
         if (!selected.css || file!=="entaxis.ui.css" || session.css!==edit.before)
@@ -364,11 +632,13 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         apply(edit.after);
         source.css=edit.after;
         source.pages=withStyles(source.pages,edit.after);
-        pending=null;
         restore=reverse ? null : selected;
         get("result").textContent="";
         get("shots").hidden=get("ranked").hidden=true;
         scan(source);
+        resetEvidence();
+        if (!reverse && selected.proof && !await recheck(edit,selected.proof)) return;
+        pending=null;
         status(reverse?"ready":"accepted",reverse?"Original layout restored.":session?
           "Applied in this tab. Undo or reload to restore the original layout.":source.staticReview?
           "Saved entaxis.ui.css in this review only. Replay it against the original publication.":
@@ -376,9 +646,9 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         return;
       }
       setTimeout(async()=>{
-        if (pending!==edit) return;
+        if (pending!==edit || edit.rebuilt) return;
         const receipt=await fetch("/api/jobs/"+encodeURIComponent(job.id)).then(r=>r.json()).catch(()=>null);
-        if (pending!==edit) return;
+        if (pending!==edit || edit.rebuilt) return;
         pending=null;
         status("failed",receipt?.reason || "Reload to verify the queued edit.");
       },8000);
@@ -392,6 +662,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     if (!review || panel.dataset.state!=="proposed") return;
     clearPreview();
     capture=review=null;
+    resetEvidence();
     get("result").replaceChildren();
     get("shots").hidden=get("ranked").hidden=true;
     status("ready","Proposal discarded. No files changed.");
@@ -416,6 +687,9 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     status("ready","Page changed. Search again to check this page.");
   });
   function invalidate() {
+    check=null;
+    published=null;
+    get("measured").hidden=true;
     capture=null;
     worker?.terminate();
     worker=null;
@@ -435,21 +709,31 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     invalidate();
     review=null;
     scan(source);
+    resetEvidence();
     status("ready","Theme changed. Measuring layouts with the new colors.");
   });
-  return data=>{
+  return async data=>{
     source=data;
+    resetEvidence();
     panel.hidden=!Object.keys(data.pages).some(key=>key.endsWith(".html"));
     get("objective").hidden=!data.objective;
     get("objective").textContent="Optimize "+(data.objective||"");
     if (!panel.hidden) scan(data);
     get("kpis").textContent=format(data.measures || {});
     const edit=pending;
-    pending=null;
-    if (edit && entaxisProject.files[edit.file]===edit.after && !edit.reverse) {
+    if (edit && !edit.rebuilt && entaxisProject.files[edit.file]===edit.after && !edit.reverse) {
+      edit.rebuilt=true;
       restore=review;
+      try {
+        if (!await recheck(edit,review.proof)) return;
+      } catch (error) {
+        if (pending===edit) {pending=null;status("failed",error.message);}
+        return;
+      }
+      pending=null;
       status("accepted","Accepted · "+edit.file+" rebuilt from the tested source.");
     } else {
+      pending=null;
       review=restore=null;
       status("ready",edit ? (entaxisProject.files[edit.file]===edit.after ? "Original settings restored." : "Source changed. Search again.") :
         "Evolve UI measures all components together. No selection needed.");

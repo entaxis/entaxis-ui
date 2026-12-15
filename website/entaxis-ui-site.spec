@@ -77,6 +77,7 @@ system Site {
     state {
         files: Map<String, String> = {};
         trees: Map<String, entaxis-ui::PageNode> = {};
+        definitions: Map<String, Map<String, String>> = {};
     }
 
     /// Check every projected page before rendering any of them.
@@ -96,6 +97,7 @@ system Site {
         require all(views, |p| site_complete(p.view.root)) else unsupported-web-role;
         update {
             trees: from_entries(map(views, |p| {key: p.path, value: p.view.root})),
+            definitions: from_entries(map(views, |p| [p.path, p.view.definitions])),
             files: from_entries(
                 map(views, |p| {key: p.path, value: SiteDocument(p.title, p.view.root, p.path)})
                     + [
@@ -113,6 +115,7 @@ system Site {
         expect {
             len(keys(state.files)) == 10;
             len(keys(state.trees)) == 7;
+            state.definitions["index.html"]["read"] == "entaxis-ui-landing/Site";
             contains(state.files["index.html"], "Get started");
             all(
                 keys(state.trees),

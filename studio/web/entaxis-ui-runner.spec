@@ -313,6 +313,34 @@ component LivePage() {
         <div id="ui-kpis" />
         <p id="ui-search-status" role="status" />
         <div id="ui-result" />
+        <section id="ui-evidence" hidden="true" aria-labelledby="ui-evidence-title">
+          <div class="selected">
+            <h3 id="ui-evidence-title">Browser evidence</h3>
+            <button type="button" id="ui-verify" hidden="true">Run keyboard checks</button>
+          </div>
+          <p id="ui-verdict" role="status" />
+          <button type="button" id="ui-refine" hidden="true">Retry without blocked changes</button>
+          <div id="ui-measured" hidden="true">
+            <div class="selected">
+              <label for="ui-evidence-sample">Page and viewport</label>
+              <select id="ui-evidence-sample" />
+              <button type="button" id="ui-replay" hidden="true">Try these steps</button>
+            </div>
+            <div id="ui-kpi-pair" />
+            <details>
+              <summary id="ui-coverage" />
+              <ol id="ui-witnesses" />
+            </details>
+          </div>
+          <div id="ui-replay-controls" hidden="true">
+            <div class="selected">
+              <h3 id="ui-replay-title">Manual replay</h3>
+              <button type="button" id="ui-replay-close">Close</button>
+            </div>
+            <p id="ui-guidance" />
+            <div id="ui-replay-host" />
+          </div>
+        </section>
         <section id="ui-shots" hidden="true" aria-labelledby="ui-proposal">
           <div class="selected">
             <h3 id="ui-proposal">Review changes</h3>

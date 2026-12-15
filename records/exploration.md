@@ -1,5 +1,50 @@
 # Derive keyboard checks from a publication
 
+## Verify a change in Studio
+
+Use the current source checkout for this workflow. The released 0.3 CLI predates
+browser verification. The local driver needs Node 22, Playwright and its Chromium
+browser. These are development tools. Projects and published pages have no added
+runtime dependency. Start at the repository root with [Entaxis configured](../DEVELOPMENT.md).
+
+```sh
+go build -trimpath -o build/entaxis-ui .
+npm install --prefix build/browser --no-save --ignore-scripts playwright@1.65.0
+build/browser/node_modules/.bin/playwright install chromium-headless-shell
+ln -sfn "$PWD/targets/web/static-review.mjs" build/entaxis-ui-browser
+export PATH="$PWD/build:$PATH" NODE_PATH="$PWD/build/browser/node_modules"
+entaxis-ui dev website --ui
+```
+
+1. Select **Run keyboard checks** under **Browser evidence**. Inspect the
+   keyboard checks, coverage gaps and source locations for each page and size.
+2. Select **Evolve UI** and review the proposed stylesheet diff. The search
+   first measures static projections. **Verify change** publishes both versions
+   to fresh private directories and replays their keyboard checks with scripts on.
+   The fourth width, 320 px, stays outside the spacing search.
+3. Compare body height, scrolling, arrival, load and first paint. Timings are
+   individual observations and can vary between runs. Viewport image hashes
+   indicate changed pixels. The detailed component images show static projections.
+4. A proposal must shorten the rendered content or reduce scrolling somewhere
+   without increasing either at another size. Lost checks, worse focus or reach,
+   an unresolved finding and affected controls without witnesses block approval.
+   **Retry without edits** keeps rejected pages unchanged. Every page runs again.
+5. **Accept** compares a fresh digest of the publication, checks the file's
+   original bytes, writes through the Entaxis store and replays the saved build.
+   **Undo** restores the original if the reviewed edit is still present.
+
+The [observer](../3-web/entaxis-ui-browser.spec) uses the local Core queue.
+Keep the project and job log private. Browser requests are restricted to the
+built files. A required service, an unavailable observer or a failed build keeps
+approval locked. A static review can only save a draft in its own directory.
+
+On [Try it](https://entaxis.github.io/entaxis-ui/try.html), **Browser evidence**
+comes from the documentation build. Studio checks the source archive, stylesheet
+and published assets before showing the result and before manual replay. A
+manual replay or a change in the tab cannot certify a new version.
+
+## Check a directory
+
 Run the [static reviewer](../targets/web/static-review.mjs) on a local directory
 containing only the files of the publication. Use Node 22 or newer and Playwright
 with Chromium. The driver uses the bundled Entaxis interpreter. Each run needs
@@ -41,6 +86,10 @@ The host runs checks in pairs and records them in plan order. Each check starts
 at a fresh arrival in its own browser context and requires the same document structure.
 
 - A closed native `details` opens from its first `summary` and closes again.
+  A summary can also control a separate navigation panel through `aria-controls`.
+  A hidden wide-screen trigger requires the matching narrow-screen interaction.
+- A native radio tab group uses arrow keys. The driver checks the selected
+  input and the visible panel after every key, including wrapping.
 - A `button type="button"` with `aria-expanded="false"` and one
   `aria-controls` target must expand, expose its target and collapse again.
 - A same-document fragment link activates its destination. A tab uses this
@@ -87,8 +136,10 @@ values or fragment URLs. Use non-sensitive page names. Private preview
   The original arrival findings remain separate and can still fail the run.
 - `unsupported` counts available controls outside these bindings. This can
   include submit controls, inputs, downloads and ambiguous references. Ordinary
-  links to other pages are outside the interaction inventory. A passing result
-  covers the selected checks. It does not certify unsupported controls.
+  links to other pages stay outside the activation inventory. Their presentation
+  is still compared. A change to an unsupported control's styling, dimensions
+  or reach blocks a paired run. Moving up alone is allowed when all other
+  checks hold. Unchanged unsupported controls remain coverage gaps.
 
 The driver serves local GET requests in an offline context. Only inspect
 trusted publications. Their scripts still run. The scope is one gesture from

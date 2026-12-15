@@ -13,6 +13,7 @@ system Site {
     state {
         files: Map<String, String> = {};
         trees: Map<String, entaxis-ui::PageNode> = {};
+        definitions: Map<String, Map<String, String>> = {};
     }
 
     operation build() {
@@ -30,6 +31,7 @@ system Site {
         require style.code == "" else invalid-theme;
         update {
             trees: {"index.html": d.view.root},
+            definitions: {"index.html": d.view.definitions},
             files: {
                 "index.html": DocumentPage(if title == "" { d.title } else { title }, d.view.root),
                 "theme.css": style.css + document_layout(),

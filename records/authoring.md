@@ -77,6 +77,21 @@ uses typed records at the page boundary. Core reports ES311 warnings for those d
 Only active branches bind data or resolve supplied Include subtrees. Static template checks
 also visit inactive branches.
 
+For `<Include name="editor" />`, pass the editor's complete `jsx_project` result to
+the parent target as `checked_includes: {editor: editor}`. The [composition example](../fixtures/composition.spec)
+shows that the frame and the included controls keep their original qualified declarations.
+The result must have succeeded and name one loaded component for each node. A missing
+or extra owner fails at the inclusion path. A repeated include's key, name and root ID
+must agree. You can still supply an unowned `PageNode` through `includes`. Give each
+selected name to only one of the two maps. Pass the original projection. The check verifies
+coverage and declaration resolution and trusts the producer's attribution.
+
+For a successful projection, `jsx_sources(values(result.definitions))` resolves each
+qualified owner once. The result gives the declaration's original file, part number,
+line, column and byte range `[start, end)`. Part zero denotes the package root. Other
+parts follow Core's `spec_source(...).parts` order, starting at one. An unresolved
+owner has no entry. Keep local file names private when exporting links.
+
 The one-page target accepts local fragment links and `index.html`. The application-specific
 targets own wider navigation and host capabilities. The [chapter adapter](../fixtures/entaxis-ui-chapter-jsx.spec)
 retains field references in a UiDefinition before projection. Its [parity tests](../fixtures/author-chapter.spec)

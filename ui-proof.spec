@@ -33,7 +33,7 @@ layering {
     skin [entaxis-ui-kit-web] uses kit;
     /// The starter selects a page, a theme and one renderer.
     sample [app] uses kit;
-    composition [app-theme, entaxis-ui-publication] uses kit, portable;
+    composition [app-theme, entaxis-ui-publication, entaxis-ui-browser] uses kit, portable;
     assembler [entaxis-ui-starter] uses portable, sample, composition, browser, styles, skin;
     /// The web contract is self-contained. Only its client imports the catalog application.
     transport [entaxis-ui-http] uses [];
@@ -52,7 +52,7 @@ layering {
     entry [entaxis-ui-command] uses assembler, portable, inspector;
     listing [entaxis-ui-output] uses browser;
     /// The Studio packer reads a trusted installation, including the sample and listing packages.
-    exporter [entaxis-ui-offline] uses assembler, listing, analysis;
+    exporter [entaxis-ui-offline] uses assembler, listing, analysis, composition;
     /// Only an explicit publication may combine a source archive with the live inspector.
     sandbox [entaxis-ui-sandbox] uses exporter, inspector, analysis, portable;
 }

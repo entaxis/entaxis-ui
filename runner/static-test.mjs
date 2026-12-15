@@ -119,8 +119,13 @@ assert.equal(exploration.planned,20)
 assert.equal(exploration.checked,20)
 assert.equal(exploration.unsupported,12)
 assert.equal(exploration.failed,0)
-for(const row of exploration.rows)assert.deepEqual(row.steps.map(s=>s.kind),
-  ["fragment","tab","disclosure","focus","disclosure"])
+for(const row of exploration.rows) {
+  assert.deepEqual(row.steps.map(s=>s.kind),["fragment","tab","disclosure","focus","disclosure"])
+  assert.equal(row.unsupportedSites.length,3)
+  const controls=[...row.steps,...row.unsupportedSites]
+  assert.equal(new Set(controls.map(c=>c.site)).size,8)
+  assert(controls.every(c=>c.key && Number.isInteger(c.component)))
+}
 const auto={derive:true,pages:[{name:"guide",path}],viewports:["390x844"]}
 // A labelled list is populated asynchronously. A later trigger keeps its original
 // index, and a label that only exists after loading still fails the check.
@@ -171,5 +176,57 @@ for(const [id,body] of [
   assert(!result.passed && result.totals.exploration.failed===1,id)
   assert.equal(JSON.parse(readFileSync(join(root,id,"build/ui-review.json"))).staticReview.passed,false)
 }
+
+// Responsive navigation and native keyboard tabs become ready asynchronously.
+// The wide trigger needs its narrow counterpart, and both panels need real
+// arrow-key transitions. No application selector is passed to the review.
+const controls='<!doctype html><style>details,.kit-panel{display:none}'+
+  '@media(max-width:600px){details{display:block}details:not([open])+nav{display:none}}'+
+  'input:checked+label+.kit-panel{display:block}.space{padding-top:20px}</style>'+
+  '<main><details><summary aria-controls="sections">Menu</summary></details>'+
+  '<nav id="sections"><a href="other.html">Browse</a></nav>'+
+  '<fieldset class="kit-tabs"><legend>Books</legend>'+
+  '<input id="a" type="radio" name="tabs" checked><label for="a">One</label><div class="kit-panel">First</div>'+
+  '<input id="b" type="radio" name="tabs"><label for="b">Two</label><div class="kit-panel">'+
+  '<button id="sensitive-id">Private content</button></div></fieldset>'+
+  '<div class="space" aria-busy="true"></div></main><script>'+
+  'const space=document.querySelector(".space");let frames=6;'+
+  'requestAnimationFrame(function finish(){if(--frames)return requestAnimationFrame(finish);'+
+  'space.append(document.createElement("button"));space.firstChild.textContent="Edit";space.ariaBusy="false"})</script>'
+put(fixture,controls)
+const paired={...auto,viewports:plan.viewports}
+let arrivals=0,actions=0,completed=0
+const revised=await review(put(file,JSON.stringify(paired)),site,join(root,"paired"),
+  put(candidate,".space{padding-top:0}summary{color:purple}"),{
+    colorScheme:"dark",
+    onArrival:async({page})=>{
+      assert(await page.evaluate(()=>matchMedia("(prefers-color-scheme: dark)").matches &&
+        !!document.querySelector('.space[aria-busy="false"] button')))
+      arrivals++
+    },
+    onAction:async({page,step})=>{
+      assert(step.key)
+      assert(await page.evaluate(kind=>kind==="tab" ?
+        document.activeElement.matches('input[type="radio"]:checked') : !!document.querySelector("details[open]"),step.kind))
+      actions++
+    },
+    onProgress:()=>{completed++}
+  })
+assert.deepEqual([arrivals,actions,completed],[4,10,4])
+assert(revised.passed && revised.totals.inactive>0 && revised.totals.unverified===0)
+assert.deepEqual(revised.samples[0].candidate.affected.map(s=>s.supported),[true])
+assert.equal(revised.samples[1].candidate.affected.length,0)
+const unsupported=await run("unsupported",auto,put(candidate,"button{color:purple}"))
+assert(!unsupported.passed && unsupported.totals.unverified===2)
+assert.equal(unsupported.samples[0].exploration.unsupportedSites.length,1)
+assert.deepEqual(unsupported.samples[0].candidate.affected.map(s=>s.supported),[false,false])
+assert(!/sensitive-id|Private content/.test(JSON.stringify(unsupported)))
+const outbound=await run("outbound",paired,put(candidate,"nav a{color:purple}"))
+assert(!outbound.passed && outbound.totals.unverified>0)
+const desktop=await run("unpaired",{...auto,viewports:["960x640"]})
+assert(!desktop.passed && desktop.totals.actionable>0)
+put(fixture,controls+'<script>document.onkeydown=event=>event.preventDefault()</script>')
+const cancelled=await run("blocked-controls",paired)
+assert(!cancelled.passed && cancelled.totals.exploration.failed===5)
 put(fixture,html)
 console.log(join(root,"local"))

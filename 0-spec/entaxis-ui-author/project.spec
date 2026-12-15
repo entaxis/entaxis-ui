@@ -28,7 +28,7 @@ struct JsxStep {
     code: String,
     children: List<JsxFrame>,
     node: entaxis-ui::PageNode?,
-    owner: String?,
+    definitions: Map<String, String>?,
 }
 
 /// Expansion is bounded independently of data size or a component cycle.
@@ -37,6 +37,108 @@ struct JsxWalk {
     code: String,
     done: List<JsxStep>,
     next: List<JsxFrame>,
+}
+
+/// Fields of a Core lexical token used by the source index.
+struct JsxToken {
+    class: String,
+    text: String,
+    line: Int,
+    col: Int,
+    start: Int,
+    end: Int,
+    depth: Int,
+    close: Int?,
+}
+
+/// Core lines and columns with an exclusive end offset in bytes.
+struct JsxSpan {
+    line: Int,
+    column: Int,
+    start: Int,
+    end: Int,
+}
+
+/// The root has part zero. Later files follow spec_source().parts in declaration order. File names
+/// are local. A publisher must project them to its own public source namespace.
+struct JsxSource {
+    name: String,
+    file: String,
+    part: Int,
+    span: JsxSpan,
+}
+
+/// Use Core's byte positions, including in files containing non-ASCII text. The component body
+/// itself is one opaque region in the token stream.
+fn jsx_component_span(tokens: List<JsxToken>, name: String) -> JsxSpan? {
+    let heads = filter(
+        range(len(tokens)),
+        |i| i > 0 && tokens[i - 1].text == "component" && tokens[i - 1].class == "ident"
+            && tokens[i].depth == 0
+            && tokens[i].text == name,
+    );
+    if len(heads) != 1 {
+        null
+    } else {
+        let start = tokens[heads[0] - 1];
+        let body = find(tokens, |t| t.start > start.start && t.depth == 0 && t.text == "{");
+        if body == null || !has(body, "close") {
+            null
+        } else {
+            {line: start.line, column: start.col, start: start.start, end: body.close + 1}
+        }
+    }
+}
+
+/// Tokenize each relevant file once, including when many sites use the same component.
+fn jsx_file_sources(file: String, part: Int, text: String,
+    local: List<JsxDeclaration>) -> List<JsxSource> {
+    let tokens = spec_tokens(text);
+    if has(tokens, "error") {
+        []
+    } else {
+        let spans = map(
+            local,
+            |c| {
+                name: c.qualified,
+                file: file,
+                part: part,
+                span: jsx_component_span(tokens, c.name),
+            },
+        );
+        filter(spans, |s| s.span != null)
+    }
+}
+
+/// Match qualified declarations to Core's original package and part metadata.
+fn jsx_package_sources(package_name: String, names: List<String>) -> List<JsxSource> {
+    let root = default(spec_source(package_name), null);
+    if root == null {
+        []
+    } else {
+        let files = [root] + default(root.parts, []);
+        let components = filter(jsx_components(package_name), |c| contains(names, c.qualified));
+        flatten(
+            map(
+                range(len(files)),
+                |part| {
+                    let file = files[part];
+                    let local = filter(components, |c| default(c.file, root.file) == file.file);
+                    if len(local) == 0 {
+                        []
+                    } else {
+                        jsx_file_sources(file.file, part, file.text, local)
+                    }
+                },
+            ),
+        )
+    }
+}
+
+/// Resolve each qualified owner at most once. Unavailable or ambiguous sources have no entry.
+fn jsx_sources(names: List<String>) -> List<JsxSource> {
+    let packages = group_by(filter(set(names), |n| contains(n, "/")), |n| first(split(n, "/")));
+    flatten(map(packages, |group| jsx_package_sources(group.key, group.rows)))
 }
 
 /// A structural body must not also be consumed as text. Escaped braces remain literal.
@@ -220,15 +322,13 @@ fn jsx_element(f: JsxFrame, t: JsxTag, a: Map<String, String>) -> JsxStep {
                 {key: "text", value: text},
             ]
         };
+        let id = if f.prefix == "" { a.id } else { f.prefix + "_n" + a.id };
         {
             code: "",
             path: f.path,
-            owner: f.owner,
+            definitions: from_entries([[id, f.owner]]),
             node: merge(
-                {
-                    id: if f.prefix == "" { a.id } else { f.prefix + "_n" + a.id },
-                    kind: if t.kind == "Host" { "Slot" } else { t.kind },
-                },
+                {id: id, kind: if t.kind == "Host" { "Slot" } else { t.kind }},
                 from_entries(filter(fields, |e| e.value != null)),
             ),
             children: if leaf {
@@ -294,6 +394,49 @@ fn jsx_call(f: JsxFrame, t: JsxTag, c: JsxDeclaration, attrs: JsxScope) -> JsxSt
     }
 }
 
+/// A checked include can assign owners only to its own nodes. Verify each qualified declaration
+/// against the loaded world, including declarations outside the enclosing layout's catalog.
+fn jsx_owned(result: JsxResult) -> Bool {
+    if result.code != "" || result.path == "" || default(result.root, null) == null
+        || default(result.definitions, null) == null {
+        false
+    } else {
+        let walk = page_walk(result.root);
+        len(walk.frontier) == 0
+            && sorted(keys(result.definitions)) == sorted(pluck(walk.nodes, "id"))
+            && all(
+                set(values(result.definitions)),
+                |name| name != "" && default(decl("component:" + name).qualified, "") == name,
+            )
+    }
+}
+
+/// Keep prebuilt identities intact. A selected name must have exactly one supplier.
+fn jsx_include(f: JsxFrame, a: Map<String, String>, target: JsxTarget) -> JsxStep {
+    let checked = default(target.checked_includes, {});
+    let name = a.name;
+    if type_of(name) != "string" || has(checked, name) == has(target.includes, name) {
+        jsx_bad(f, "UI401")
+    } else if has(checked, name) && !jsx_owned(checked[name]) {
+        jsx_bad(f, "UI001")
+    } else {
+        let owned = has(checked, name);
+        let node = if owned { checked[name].root } else { target.includes[name] };
+        if (f.prefix != "" || has(a, "key"))
+            && (default(a.key, "") != name || node.id != name || f.prefix != jsx_key("", name)) {
+            jsx_bad(f, "UI012")
+        } else {
+            {
+                code: "",
+                path: f.path,
+                children: [],
+                node: node,
+                definitions: if owned { checked[name].definitions } else { {} },
+            }
+        }
+    }
+}
+
 /// Only the chosen conditional branch receives a value environment.
 fn jsx_step(f: JsxFrame, defs: Map<String, JsxDeclaration>, target: JsxTarget) -> JsxStep {
     let t = jsx_tag(f.item);
@@ -314,15 +457,7 @@ fn jsx_step(f: JsxFrame, defs: Map<String, JsxDeclaration>, target: JsxTarget) -
         if any(entries(a), |e| e.value == null) {
             jsx_bad(f, "UI004")
         } else if t.kind == "Include" {
-            if type_of(a.name) != "string" || !has(target.includes, a.name) {
-                jsx_bad(f, "UI401")
-            } else if (f.prefix != "" || has(a, "key"))
-                && (default(a.key, "") != a.name || target.includes[a.name].id != a.name
-                    || f.prefix != jsx_key("", a.name)) {
-                jsx_bad(f, "UI012")
-            } else {
-                {code: "", path: f.path, children: [], node: target.includes[a.name]}
-            }
+            jsx_include(f, a, target)
         } else if has(defs, t.kind) {
             jsx_call(f, t, defs[t.kind], a)
         } else {
@@ -462,12 +597,12 @@ fn jsx_bind(defs: Map<String, JsxDeclaration>, entry: String, data: JsxScope,
     } else {
         let roots = jsx_assemble(w.done, entry);
         if len(roots) == 1 && valid_page(roots[0], target.layouts, target.hosts) {
-            let declared = filter(w.done, |s| has(s, "owner"));
+            let declared = filter(w.done, |s| has(s, "definitions"));
             {
                 code: "",
                 path: entry,
                 root: roots[0],
-                definitions: from_entries(map(declared, |s| [s.node.id, s.owner])),
+                definitions: from_entries(flatten(map(declared, |s| entries(s.definitions)))),
             }
         } else {
             {code: "UI001", path: entry}

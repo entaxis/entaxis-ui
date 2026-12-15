@@ -1,7 +1,7 @@
 /// Evidence for the four-width comparison. Build the public graph and exercise the browser first.
 package ui-screen;
 layer world;
-use ui-preview, ui-book-checks, entaxis-ui-compose, entaxis-ui-screen-headless,
+use ui-preview, ui-book-checks, entaxis-ui, entaxis-ui-compose, entaxis-ui-screen-headless,
     entaxis-ui-screen-tools, entaxis-ui-observations, entaxis-ui-evolve;
 
 /// Cross-target acceptance of a public, finite interaction.
@@ -14,6 +14,12 @@ struct Capture {
     nodes: List<entaxis-ui-observations::Observation>,
 }
 
+/// One path index and the trusted events Chromium delivered, in order.
+struct KeyboardPath {
+    index: Int,
+    events: List<entaxis-ui-screen-headless::Gesture>,
+}
+
 /// Each viewport replays every state and gesture from a fresh page.
 struct Run {
     width: Int,
@@ -21,12 +27,63 @@ struct Run {
     attempts: Int,
     paths: Int,
     views: List<Capture>,
+    keyboard: List<KeyboardPath>,
 }
 
 /// Candidate zero is the untouched layout.
 struct Trial {
     id: String,
     samples: List<entaxis-ui-evolve::Sample>,
+}
+
+/// A shortest prefix never contains a self-loop. A final same-option choice changes nothing and
+/// cannot produce a native change event. Keep it in the separate DOM replay.
+fn keyboard_paths(model: entaxis-ui-compose::Playback,
+    paths: List<List<entaxis-ui-compose::Move>>) -> List<KeyboardPath> {
+    let choices = pluck(filter(model.screen.sites, |s| s.control == "Choice"), "key");
+    let indices = filter(
+        range(len(paths)),
+        |i| {
+            let p = paths[i];
+            let from = if len(p) > 1 { p[len(p) - 2].to } else { model.first };
+            !contains(choices, last(p).id) || last(p).to != from
+                || model.frames[from].values[last(p).id] != last(p).value
+        },
+    );
+    map(indices, |i| {index: i, events: map(paths[i], |m| {id: m.id, value: m.value})})
+}
+
+/// Core derives the shortest refusal witness. The rejected operation has no graph edge.
+fn refusal_witnesses(suite: json) -> List<String> {
+    let ends = map(suite.scenarios, |s| last(s.steps));
+    sorted(
+        map(
+            filter(ends, |step| default(step.refused, false)),
+            |step| step["do"] + "/" + step.reason,
+        ),
+    )
+}
+
+/// Bind Core's steps using the same operation and argument checks as the preview. When two controls
+/// issue the same command, either can witness it. The gesture paths check both.
+fn replay_witnesses(model: entaxis-ui-compose::Playback, suite: json) -> Bool {
+    let actions = filter(model.screen.sites, |s| has(s, "intent"));
+    let nodes = from_entries(map(page_walk(model.screen.tree).nodes, |n| [n.id, n]));
+    len(suite.scenarios) > 0 && all(
+        suite.scenarios,
+        |s| {
+            let gestures = map(
+                s.steps,
+                |op| find(map(actions, |site| match_move(site, op, 0, nodes)), |m| m != null),
+            );
+            len(gestures) > 0 && !contains(gestures, null)
+                && pluck(
+                    headless_visits(model, map(gestures, |m| {id: m.id, value: m.value})),
+                    "accepted",
+                )
+                    == [true] + map(s.steps, |op| !default(op.refused, false))
+        },
+    )
 }
 
 /// Compare every display against the model and reject omissions, repeats and broken invariants.
@@ -74,12 +131,23 @@ system Screen {
     let visits = books_visits(let.model);
     let runs = measured();
     let variants = candidates();
+    let keyboard = keyboard_paths(let.model, let.paths);
+    let suite = derived_books();
+    let exploration = walks();
 
     measure states = len(let.model.frames);
 
     measure components = len(let.source.sites);
 
     measure transitions = len(let.paths);
+
+    measure keyboard_paths = len(let.keyboard);
+
+    measure witnesses = len(let.suite.scenarios);
+
+    measure refusal_witnesses = len(refusal_witnesses(let.suite));
+
+    measure random_walks = let.exploration.walks;
 
     measure observations = sum(map(let.runs, |r| len(r.views)));
 
@@ -135,6 +203,35 @@ system Screen {
         }
     }
 
+    scenario keyboard {
+        expect {
+            measures.keyboard_paths == 72 && measures.transitions - measures.keyboard_paths == 16;
+            set(map(let.keyboard, |k| last(let.paths[k.index]).to)) == set(range(measures.states));
+            pluck(let.runs, "width") == [320, 375, 768, 1280];
+            all(let.runs, |r| r.keyboard == let.keyboard);
+        }
+    }
+
+    scenario exploration {
+        expect {
+            measures.witnesses == 14;
+            len(set(pluck(let.suite.scenarios, "name"))) == measures.witnesses;
+            measures.refusal_witnesses == 4;
+            refusal_witnesses(let.suite) == [
+                "cancel/closed",
+                "choose/closed",
+                "edit/busy",
+                "save/closed",
+            ];
+            replay_witnesses(let.model, let.suite);
+            decl("system:ui-books/Library").explore == {seed: 104729, depth: 12};
+            let.exploration.system == "ui-books/Library" && let.exploration.ok;
+            let.exploration.states == measures.states && !let.exploration.truncated;
+            let.exploration.skipped == [] && let.exploration.errors == [];
+            measures.random_walks == 16 && let.exploration.refused > 0;
+        }
+    }
+
     scenario component-search {
         expect {
             measures.trials == 22;
@@ -150,6 +247,9 @@ system Screen {
             screen_playback(let.source, put(let.graph, "graphs", [])).frames == [];
             rejects_damage(let.graph);
             !matches_screen(let.model, put(let.runs[0], "views", []));
+            !replay_witnesses(let.model, {scenarios: []});
+            !replay_witnesses(let.model, {scenarios: [{steps: [{do: "save"}]}]});
+            !replay_witnesses(let.model, {scenarios: [{steps: [{do: "missing", refused: true}]}]});
             screen_inspect(let.source, [let.runs[0].views[0].nodes[0]], []) == [];
             screen_inspect(
                 let.source,
@@ -174,4 +274,16 @@ data-input measured {
 data-input candidates {
     file: "build/books/trials.json";
     type: "List<Trial>";
+}
+
+/// Core reruns the derived witnesses, including named refusals.
+data-input derived_books {
+    file: "build/books/derived.yaml";
+    type: "json";
+}
+
+/// Bounded exploration with the seed declared on the owning system.
+data-input walks {
+    file: "build/books/walks.json";
+    type: "json";
 }

@@ -29,13 +29,99 @@ fn book_profile() -> entaxis-ui-surface::Profile {
 }
 
 /// Project only the entry's own catalog, so unrelated hosts cannot leak in.
+fn book_part(name: String, data: entaxis-ui-author::JsxScope,
+    target: entaxis-ui-author::JsxTarget) -> entaxis-ui-author::JsxResult {
+    jsx_project(jsx_catalog(jsx_components("ui-composition-checks"), name), name, data, target)
+}
+
+/// The book pages share one list of allowed host controls.
+fn book_target() -> entaxis-ui-author::JsxTarget {
+    {layouts: [], hosts: ["ActionControl", "Collection", "BookEditor"], includes: {}}
+}
+
+/// Bind ordinary pages without prebuilt content.
 fn book_page(name: String) -> entaxis-ui-author::JsxResult {
-    jsx_project(
-        jsx_catalog(jsx_components("ui-composition-checks"), name),
-        name,
-        {},
-        {layouts: [], hosts: ["ActionControl", "Collection", "BookEditor"], includes: {}},
+    book_part(name, {}, book_target())
+}
+
+/// Inclusion and forwarding must link the same nested nodes to the same declarations.
+fn book_sources() -> Bool {
+    let editor = book_page("EditBook");
+    let target = put(book_target(), "checked_includes", {editor: editor});
+    let included = book_part("Included", {}, target);
+    let forwarded = book_page("Forwarded");
+    let raw = put(book_target(), "includes", {editor: editor.root});
+    let legacy = book_part("Included", {}, raw);
+    let ambiguous = book_part("Included", {}, merge(target, raw));
+    included.code == "" && included.root == forwarded.root
+        && included.definitions == forwarded.definitions
+        && included.definitions.page == "ui-composition-checks/BooksFrame"
+        && included.definitions.editor == "ui-composition-checks/EditBook"
+        && included.definitions.form == "ui-composition-checks/EditBook"
+        && legacy.root == included.root
+        && !has(legacy.definitions, "editor")
+        && ambiguous.code == "UI401"
+        && !has(ambiguous, "root")
+}
+
+/// A repeated owner resolves once, whether it belongs to a package root or a named part.
+fn book_locations() -> Bool {
+    let owner = "ui-composition-checks/EditBook";
+    let card = "entaxis-ui-kit/Card";
+    let index = jsx_sources(
+        [owner, card, owner, "EditBook", "missing/Books", "entaxis-ui-kit/Unknown"],
+    );
+    let editor = find(index, |s| s.name == owner);
+    let layout = find(index, |s| s.name == card);
+    len(index) == 2 && editor != null && layout != null && editor.part == 0
+        && editor.file == spec_source("ui-composition-checks").file
+        && layout.part > 0
+        && layout.file == spec_source("entaxis-ui-kit").parts[layout.part - 1].file
+        && layout.file == decl("component:" + card).file
+        && all(index, |s| s.span.line > 0 && s.span.column == 1 && s.span.end > s.span.start)
+}
+
+/// An included result cannot attach an owner to a sibling or lose a descendant's source.
+fn refuses_bad_sources() -> Bool {
+    let editor = book_page("EditBook");
+    let owners = editor.definitions;
+    let invalid = [
+        book_page("Unknown"),
+        put(editor, "code", "UI001"),
+        put(editor, "path", ""),
+        put(editor, "root", null),
+        put(editor, "definitions", null),
+        put(editor, "definitions", {editor: owners.editor}),
+        put(editor, "definitions", put(owners, "page", owners.editor)),
+        put(editor, "definitions", put(owners, "form", "ui-composition-checks/Missing")),
+    ];
+    all(
+        invalid,
+        |part| {
+            let target = put(book_target(), "checked_includes", {editor: part});
+            let result = book_part("Included", {}, target);
+            result.code == "UI001" && result.path == "Included/0/0/0/0/0" && !has(result, "root")
+                && !has(result, "definitions")
+        },
     )
+}
+
+/// Keyed imports survive reordering, with no renaming or collisions with the parent.
+fn book_labels() -> Bool {
+    let a = book_part("BookLabel", {id: "a"}, book_target());
+    let b = book_part("BookLabel", {id: "b"}, book_target());
+    let target = put(book_target(), "checked_includes", {a: a, b: b, wrong: b});
+    let ab = book_part("Labels", {ids: ["a", "b"]}, target);
+    let ba = book_part("Labels", {ids: ["b", "a"]}, target);
+    let list = book_part("BookLabel", {id: "list"}, book_target());
+    let collision = put(book_target(), "checked_includes", {list: list});
+    ab.code == "" && ba.code == "" && ab.definitions == ba.definitions
+        && ab.definitions.a == "ui-composition-checks/BookLabel"
+        && ab.definitions.b == ab.definitions.a
+        && pluck(ba.root.children, "id") == ["b", "a"]
+        && book_part("Labels", {ids: ["a", "a"]}, target).code == "UI012"
+        && book_part("Labels", {ids: ["wrong"]}, target).code == "UI012"
+        && book_part("Labels", {ids: ["list"]}, collision).code == "UI001"
 }
 
 /// Give each activated list one scoped read.
@@ -237,6 +323,15 @@ system Library {
         }
     }
 
+    scenario included-sources {
+        expect {
+            book_sources();
+            book_locations();
+            refuses_bad_sources();
+            book_labels();
+        }
+    }
+
     scenario guarded-text {
         expect {
             guarded_editor().code == "";
@@ -330,6 +425,34 @@ component FramedBooks() {
 component EditBook() {
     <Column id="editor">
       <Host id="form" name="BookEditor" />
+    </Column>
+}
+
+/// Mount the checked editor in a reusable page.
+component Included() {
+    <BooksFrame>
+      <Include name="editor" />
+    </BooksFrame>
+}
+
+/// The editor can also be projected directly as the page body.
+component Forwarded() {
+    <BooksFrame>
+      <EditBook />
+    </BooksFrame>
+}
+
+/// A prebuilt label has the same stable identity as its row.
+component BookLabel(id: String) {
+    <Text id={id}>{id}</Text>
+}
+
+/// Refer to a checked label by key, independent of the current list order.
+component Labels(ids: List<String>) {
+    <Column id="list">
+      <Each of={ids} as="key">
+        <Include name={key} key={key} />
+      </Each>
     </Column>
 }
 

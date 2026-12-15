@@ -34,11 +34,95 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
 
   const search=get("library-query"), kind=get("library-kind"), use=get("library-use");
   const list=get("library-list"), detail=get("library-detail");
-  let all=[],selected,revision=0;
+  let all=[],selected,revision=0,catalogReady,definitions;
+  const declarations=new Map();
+  // Decode the original UTF-8 bytes. Core spans are not JavaScript string indices.
+  function sourceIndex(files) {
+    const bytes=new Map(), format=new TextDecoder("utf-8",{fatal:true});
+    return location=>{
+      if (!location?.span) return;
+      const {file,span:{line,start,end}}=location;
+      if (!Object.hasOwn(files,file) || typeof files[file]!=="string" ||
+          ![line,start,end].every(Number.isSafeInteger) || line<1 || start<0 || end<=start) return;
+      if (!bytes.has(file)) bytes.set(file,new TextEncoder().encode(files[file]));
+      const data=bytes.get(file);
+      if (end>data.length) return;
+      const path=/^(?:[A-Za-z]:|[/\\]|\.\.[/\\])/.test(file)?file.split(/[/\\]/).pop():file.replace(/^\.\//,"");
+      try { return {at:path+":"+line,text:format.decode(data.subarray(start,end))}; }
+      catch { return; }
+    };
+  }
+  function sourceButton(c) {
+    const link=el("button","Source · "+c.name);
+    link.type="button";
+    link.className="source-link";
+    link.dataset.source=c.id;
+    link.setAttribute("aria-haspopup","dialog");
+    link.append(el("small",c.source.at));
+    link.onclick=()=>openSource(c);
+    return link;
+  }
+  function openSource(c) {
+    const dialog=get("component-source") || el("dialog","");
+    dialog.id="component-source";
+    dialog.setAttribute("aria-labelledby","component-source-title");
+    const header=el("header",""), title=el("h2",c.name), close=el("button","Close");
+    title.id="component-source-title";
+    close.id="component-source-close";
+    close.type="button";
+    close.onclick=()=>dialog.close();
+    header.append(title,close);
+    const at=el("span",c.source.at), block=el("pre",""), uses=el("div","");
+    at.id="component-source-location";
+    dialog.setAttribute("aria-describedby",at.id);
+    const panel=el("div",""), caption=el("div",""), code=el("code",c.source.text), language=el("span","Entaxis JSX");
+    panel.className="code-panel";
+    caption.className="code-heading";
+    at.className="code-file";
+    language.className="code-lang";
+    block.className="code";
+    caption.append(at,language);
+    block.append(code);
+    panel.append(caption,block);
+    if (c.source.text.length<=24576) metrics.tokens(c.source.text).then(tokens=>{
+      if (code.isConnected && tokens) decorateCode(code,tokens);
+    }).catch(()=>{language.textContent="Plain text"});
+    uses.id="component-source-uses";
+    for (const id of new Set(c.uses.map(u=>u.declaration).filter(Boolean))) {
+      const caller=declarations.get(id);
+      uses.append(caller?.source?sourceButton(caller):el("span",id));
+    }
+    for (const [page,count] of c.instances)
+      uses.append(el("span",page+" · "+count+" node"+(count===1?"":"s")));
+    dialog.replaceChildren(header,panel);
+    if (uses.childElementCount) dialog.append(el("h3","Used in"),uses);
+    if (!dialog.open) {
+      get("runner").append(dialog);
+      dialog.showModal();
+    }
+    dialog.scrollTop=0;
+    close.focus();
+  }
+  // Page-local identifiers are resolved only against this publication. A measurement
+  // may arrive before the catalog query, or be replaced while it is still in flight.
+  globalThis.appendSourceLink=(parent,page,key)=>{
+    const owners=definitions?.[page];
+    if (!owners || !key || typeof key!=="string") return;
+    const id=key.startsWith("#")?key.slice(1):key;
+    if (!Object.hasOwn(owners,id) || typeof owners[id]!=="string") return;
+    const marker=document.createComment("source"), current=revision;
+    parent.append(marker);
+    catalogReady.then(()=>{
+      const c=declarations.get(owners[id]);
+      if (current===revision && c?.source) marker.replaceWith(sourceButton(c));
+      else marker.remove();
+    });
+  };
   function select(c) {
     selected=c;
     for (const b of list.children) b.setAttribute("aria-pressed",String(b.value===c.id));
     detail.replaceChildren(el("small",c.kind+" · "+c.owner),el("h2",c.name));
+    if (c.source) detail.append(sourceButton(c));
     if (c.description) detail.append(el("p",c.description));
     if (c.params?.length) detail.append(el("code",c.params.join(" · ")));
     if (c.layout) {
@@ -105,6 +189,8 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
       const row=el("div",""), caption=s.source+(s.field?" · "+s.field:"");
       row.className="library-ref";
       row.append(el("strong",caption),el("small",[s.page,s.command].filter(Boolean).join(" · ")));
+      const caller=declarations.get(s.declaration);
+      if (caller?.source) row.append(sourceButton(caller));
       if (s.page?.startsWith("pages/") && openPage(s.page,true)) {
         const b=el("button","Open page");
         b.onclick=()=>{show("");openPage(s.page)};
@@ -129,11 +215,16 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
   }
   search.oninput=kind.onchange=use.onchange=filter;
 
-  async function catalog(id,files) {
+  async function catalog(id,publication) {
+    const files=publication.pages;
     const component="components | select {name:it.name,owner:it.package,description:default(it.summary,\"\"),params:keys(default(it.args,{})),template:it.template}";
     const fields='functions | where it.returns == "entaxis-ui-surface/InputRule" | select {name:it.name,owner:it.package,params:keys(it.params),description:it.summary}';
     const snapshot=globalThis.entaxisProject?.sandbox;
-    const [jsx,custom]=snapshot ? [snapshot.components,[]] : await Promise.all([query(component),query(fields)]);
+    const locations='package | where it.name == "entaxis-ui-author" | select jsx_sources(flatten(map(decl("world").packages, |p| pluck(jsx_components(p),"qualified"))))';
+    const [jsx,custom,[spans=[]]]=snapshot ? [snapshot.components,[],[]] :
+      await Promise.all([query(component),query(fields),query(locations)]);
+    if (id!==revision) return;
+    const index=new Map(spans.map(s=>[s.name,s])), source=sourceIndex(publication.sources);
     const items=new Map();
     function add(kind,scope,name,owner,info={}) {
       const key=scope+"/"+name;
@@ -145,6 +236,8 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     const calls=new Map();
     for (const c of jsx) {
       const item=add("Component",c.owner,c.name,c.owner,c);
+      item.source=source(snapshot?c.location:index.get(item.id));
+      item.instances=new Map();
       const group=calls.get(c.name) || [];
       group.push(item);calls.set(c.name,group);
     }
@@ -169,7 +262,7 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
       function record(key) {
         const group=calls.get(key);
         const target=group?.find(x=>x.owner===c.owner) || (group?.length===1 && group[0]);
-        if (target) target.uses.push({source:c.name,page:c.owner});
+        if (target) target.uses.push({source:c.name,page:c.owner,declaration:c.owner+"/"+c.name});
       }
       function visit(value) {
         if (Array.isArray(value)) return value.forEach(visit);
@@ -184,6 +277,14 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     }
     if (id!==revision) return;
     all=[...items.values()];
+    for (const c of all) if (c.kind==="Component") declarations.set(c.id,c);
+    for (const [page,owners] of Object.entries(definitions??{})) {
+      if (!Object.hasOwn(files,page) || !owners) continue;
+      for (const id of Object.values(owners)) {
+        const c=declarations.get(id);
+        if (c) c.instances.set(page,(c.instances.get(page)??0)+1);
+      }
+    }
     for (const c of all) c.index=JSON.stringify([c.name,c.owner,c.uses]).toLowerCase();
     const used=all.filter(c=>c.uses.length).length;
     get("library-count").textContent=all.length+" available · "+used+" used · "+(all.length-used)+" without declared uses";
@@ -192,6 +293,11 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
   }
   function reset() {
     revision++;
+    definitions=null;
+    declarations.clear();
+    get("component-source")?.close();
+    get("component-source")?.remove();
+    for (const link of get("runner").querySelectorAll("button.source-link")) link.remove();
     all=[];
     selected=null;
     list.replaceChildren();
@@ -207,7 +313,8 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     reset();
     const id=revision;
     get("library-count").textContent="Reading declarations…";
-    catalog(id,files.pages).catch(e=>{if(id===revision)get("library-count").textContent=e.message});
+    definitions=files.definitions;
+    catalogReady=catalog(id,files).catch(e=>{if(id===revision)get("library-count").textContent=e.message});
     review.load(files,()=>id===revision).then(standalone=>{
       if(standalone && !location.hash) show("metrics");
     }).catch(e=>{if(id===revision)get("file-budget").textContent="Review unavailable · "+e.message});

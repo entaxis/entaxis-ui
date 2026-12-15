@@ -41,6 +41,7 @@
   function controls(state) {
     search.hidden = false;
     search.dataset.state = state;
+    search.setAttribute("aria-busy", String(pending));
     write("run-state", names[state]);
     start.textContent = running ? "Pause" : state === "paused" ? "Resume" : state === "done" ? "Run again" : "Run";
     start.disabled = state === "loading" || (!running && (pending || !["ready","paused","done"].includes(state)));
@@ -134,7 +135,10 @@
     write("explanation",text);
     write("constraint","Narrowest card " + focus.min_width + " px · " + settings.min_card + " px required");
     path(next);
-    tiles("before",groups,view.before,view.rows_before,phase === "done" ? "Start" : phase === "keep" ? "Previous" : "Current");
+    // The first state has no prior layout to compare.
+    const prior = get("before").parentElement;
+    prior.hidden = phase === "start" || phase === "impossible";
+    if (!prior.hidden) tiles("before",groups,view.before,view.rows_before,phase === "done" ? "Start" : phase === "keep" ? "Previous" : "Current");
     tiles("cards",groups,view.after,view.rows_after,phase === "start" ? "Starting layout" : phase === "done" ? "Best" : label);
     const item = element("li","");
     item.dataset.outcome = search.dataset.outcome;
@@ -218,6 +222,8 @@
       n.removeAttribute("title");
     }
     get("before").replaceChildren();
+    get("before").parentElement.hidden = true;
+    write("before-label","");
     get("cards").replaceChildren();
     if (!minimum.checkValidity() || !gap.checkValidity()) {
       controls("invalid");

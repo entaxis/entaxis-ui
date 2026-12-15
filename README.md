@@ -159,8 +159,10 @@ entaxis-ui random-walk examples/form --walks 100
 [Try Studio on this documentation site](https://entaxis.github.io/entaxis-ui/try.html)
 without installing anything. Pick a page and a width. **Run scenario** builds
 the docs from their published Entaxis sources. **Measurements** checks every
-page at three widths. Use **Evolve UI** to compare layouts, accept a proposal
-and check the measurements again. Reload to clear the changes and KPI history.
+page at three widths. **Browser evidence** shows the independent Chromium run
+at four widths. Choose **Try these steps** to open the actual page at that size.
+**Evolve UI** compares layouts. **Try in this tab** changes the preview and
+withdraws the published result until you undo. Reload to reset the session.
 
 The [browser session](website/entaxis-ui-try.spec) uses the same Studio view
 as `entaxis-ui dev website --ui`. Run the local command from this checkout for
@@ -179,7 +181,10 @@ Restart after changing the project configuration or external assets.
 **Explore states** checks progressively deeper bounds, then runs the requested
 random walks. The runner shows the selected scenario’s own measures.
 
-**Components** lists declarations and their uses. **Declared scenarios** runs the selected
+**Components** lists declarations and their uses. **Source** opens the original
+JSX declaration at its file and line. Published page owners also link the
+component tree, affected controls and comparisons to their declarations.
+**Declared scenarios** runs the selected
 system. With a [browser review](records/interactions.md), **Scenarios** runs one
 derived witness, all matching cases or every state and command pair in Core.
 Refusals include the rejecting guard and a replayable trace. Browser writes stay
@@ -214,8 +219,12 @@ changed and how to repeat the comparison.
 
 **Review changes** pairs screenshots and KPIs at the same viewport for
 the selected page or component. **Preview change** keeps the files untouched.
-**Discard** closes the proposal. **Accept** saves the combined
-proposal in `entaxis.ui.css`, which build and render include automatically.
+**Discard** closes the proposal. With the [local browser driver](records/exploration.md#verify-a-change-in-studio),
+**Verify change** rebuilds and replays both versions in Chromium. A regression or
+a changed control without a matching check blocks **Accept**. Retry can leave
+affected pages unchanged and rerun the comparison on the whole application.
+**Accept** saves the verified spacing proposal in `entaxis.ui.css`, which build
+and render include automatically. Studio rebuilds the saved project and checks it again.
 **Undo** restores the previous file while the session and source still match.
 The [form publisher](examples/form/entaxis-ui-form-site.spec) also offers
 **Optimize compact** for a named objective that edits its parameter defaults.
