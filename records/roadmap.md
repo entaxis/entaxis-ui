@@ -148,6 +148,10 @@ Publication jobs report clean output build time, maximum page load time,
 scrolling and body height. Clean build time covers one CLI build into a
 fresh directory. Tool binaries and filesystem caches can be warm.
 Stateful jobs report the observed controls, states, submissions and refusals.
+The development branch also reports finite-screen walk and step counts
+across viewports, blocked walks and maximum reach in pixels. A missing
+reading suppresses the peak. Repeated visits stay separate from the
+distinct keyboard paths. The detailed trace stays in Studio.
 The IDE can compare counts and numeric measurements and open reported
 workspace-relative `.spec` locations. An unlocated failure has an empty name
 and line zero. Values, credentials, screenshots and browser logs stay out
@@ -220,7 +224,10 @@ a finite model. The served test uses the packaged Shelf owner exclusively.
    render intervals, lazy content readiness and focus reachability after scroll.
    Retain viewport, target, units, direction, sample count and missing values.
    Distinguish a walk over measured states from visiting a running application.
-   Use bounded, reproducible action walks on disposable hosts as the next step.
+   [Finite screens](interactions.md#run-and-replay-stateful-interactions-in-studio)
+   now replay seeded keyboard walks in the browser and compare each visit.
+   Extend this to disposable service fixtures with a reset between walks,
+   verified writes and an independent read after each accepted change.
 5. **Improve proposals.** [Graph search](graph-layout.md) fits a labelled grid
    to an available width. [Studio](scenarios.md#tunable-layouts-and-components)
    compares approved component measurements and images for each viewport.

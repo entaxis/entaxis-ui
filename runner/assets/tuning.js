@@ -104,8 +104,11 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       results.append(row);
       return row;
     }
-    for (const {component,reason,file,line:at} of failures)
-      line(component+" · "+reason+" · "+file+":"+at);
+    for (const {component,reason,file,line:at,owner} of failures) {
+      const label=reason==="undersized-target"?"Increase the target to at least 44 × 44 px":reason.replaceAll("-"," ");
+      const problem=line(component+" · "+label+" · "+file+":"+at);
+      if (owner) appendOwnerLink(problem,owner);
+    }
     const coverage=receipt.coverage;
     if (coverage) line(coverage.discovered+" sites · "+coverage.modeled+" modeled · "+
       coverage.exercised+" exercised · "+coverage.verified+" independently verified · "+coverage.pending+" pending");
@@ -140,22 +143,49 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       line("Disposable service · "+keyboard+" keyboard submissions · "+refused+" refused · "+
         receipt.accepted+" accepted"+(receipt.readback && receipt.restarted?" · Fresh read matched after restart":""));
     }
+    const reach=v=>v.reach==null?"unavailable":(v.before==null?"":v.before+" → ")+v.reach+" px";
     for (const s of samples) {
-      const title=s.width+" × "+s.height+" · "+s.checked+(screen?" keyboard paths":" components")+
-        " · "+s.failed+(screen?" failed states":" failed");
+      const model=receipt.screens?.[s.screen]??receipt;
+      const title=(receipt.screens?"Screen "+(s.screen+1)+" · ":"")+s.width+" × "+s.height+
+        " · "+s.checked+(s.states?" keyboard paths":" components")+" · "+s.failed+(s.states?" failed states":" failed");
       if (!s.states) {line(title);continue;}
       const detail=document.createElement("details"),summary=document.createElement("summary"),list=document.createElement("ul");
+      detail.className="state-checks";
       summary.textContent=title+" · "+s.states.length+" states";
       detail.open=s.failed>0;
       for (const v of s.states) {
         const item=document.createElement("li");
         item.textContent="State "+v.state+" · "+(v.passed?"Passed":"Blocked")+" · "+v.tested+
-          " checks · Reach "+(v.before==null?"":v.before+" → ")+v.reach+" px"+
+          " checks · "+v.visits+" visits · Peak reach "+reach(v)+
           (v.regressions?" · "+v.regressions+" regressions":"");
         list.append(item);
       }
       detail.append(summary,list);
       results.append(detail);
+      if (!s.walks?.length || !model.walkTrace) continue;
+      const walks=document.createElement("details"),heading=document.createElement("summary");
+      walks.className="walk-evidence";
+      const count=s.walks.reduce((n,w)=>n+w.steps,0);
+      const failures=s.walks.filter(w=>!w.passed).length;
+      heading.textContent=s.width+" × "+s.height+" · "+s.walks.length+" browser walks · "+count+
+        " steps · "+failures+" failed walks · Seed "+model.seed;
+      walks.open=failures>0;
+      walks.append(heading);
+      for (const [i,w] of s.walks.entries()) {
+        const path=document.createElement("details"),label=document.createElement("summary");
+        const trace=document.createElement("ol");
+        label.textContent="Walk "+(i+1)+" · "+(w.passed?"Passed":"Blocked at step "+(w.failed[0]+1))+
+          " · "+w.states+" states · "+w.tested+" checks · Peak reach "+reach(w);
+        path.open=!w.passed;
+        for (const [j,step] of model.walkTrace[i].entries()) {
+          const item=document.createElement("li");
+          item.textContent=step.kind+" "+(step.at+1)+" → State "+step.state+(w.failed.includes(j)?" · Failed":"");
+          trace.append(item);
+        }
+        path.append(label,trace);
+        walks.append(path);
+      }
+      results.append(walks);
     }
   }
   async function runStateful(again) {

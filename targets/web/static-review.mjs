@@ -585,40 +585,74 @@ async function screenProof(browser,model,project,candidateRoot,colorScheme) {
     const sheet=join(root,"entaxis.ui.css")
     const assets={...files}
     if(existsSync(sheet))assets["theme.css"]+="\n"+read(sheet)
-    const {results}=await replayScreen(browser,assets,plan,{colorScheme})
-    const nodes=results.flatMap(r=>r.views.map(v=>v.nodes))
-    return {results,nodes}
+    return (await replayScreen(browser,assets,plan,{colorScheme})).results
   }
   const current=await capture(project)
   const proposed=candidateRoot && await capture(candidateRoot)
-  const {results,nodes}=proposed || current
-  const before=reading(current.nodes)
-  assert(before.length===current.nodes.length && before.length>0)
-  const rows=proposed?reading(nodes,current.nodes):before
-  assert.equal(rows.length,before.length)
+  // Only identical pairs can reuse a reading. Keep every visit in the ordered evidence.
+  const unique=new Map(),observations=[],baseline=[],groups=[]
+  const group=visits=>{
+    assert(visits.length)
+    return groups.push({states:visits.map(v=>v.state),rows:visits.map(v=>v.row)})-1
+  }
+  const indexes=(proposed||current).map(({width,height,views,visits,keyboard},i)=>{
+    const prior=current[i]
+    assert(width===prior.width && height===prior.height)
+    const index=(row,before)=>{
+      assert.equal(row.state,before.state)
+      const signature=JSON.stringify(proposed?[row.nodes,before.nodes]:row.nodes)
+      if(!unique.has(signature)){
+        unique.set(signature,observations.length)
+        observations.push(row.nodes)
+        if(proposed)baseline.push(before.nodes)
+      }
+      return {state:row.state,row:unique.get(signature)}
+    }
+    const byState=new Map(views.map((v,j)=>[v.state,[index(v,prior.views[j])]]))
+    const sequence=visits.map((v,j)=>index(v,prior.visits[j]))
+    for(const visit of sequence)byState.get(visit.state).push(visit)
+    let offset=0
+    const walks=plan.walk.trace.map(path=>{
+      const start=offset
+      offset+=path.length
+      return group(sequence.slice(start,offset))
+    })
+    assert.equal(offset,sequence.length)
+    const states=Array.from(byState,([state,rows])=>({state,index:group(rows)}))
+    return {width,height,checked:keyboard.length,states,walks}
+  })
+  const {readings,summaries}=reading(observations,baseline,groups)
+  assert.equal(readings.length,observations.length)
+  assert.equal(summaries.length,groups.length)
+  assert(summaries.every((s,i)=>s.steps===groups[i].states.length))
   const failures=new Map()
   const fail=(key,reason)=>{
     const site=plan.observed.find(s=>"#"+s.path.at(-1)===key)
     const component=site?.control??"Screen"
-    const where=sources.get(site?.definition)??source
-    failures.set([where.file,component,reason].join("/"),{...where,component,reason})
+    const owner=sources.has(site?.definition)?site.definition:sources.keys().next().value
+    const where=sources.get(owner)
+    failures.set([where.file,where.line,component,reason].join("/"),
+      {...where,component,reason,owner})
   }
-  let at=0
-  const samples=results.map(({width,height,views,keyboard})=>{
-    const states=views.map(({state})=>{
-      const prior=before[at],row=rows[at++]
-      if(!row.passed) {
-        for(const key of row.failed)fail(key,"invariant")
-        for(const key of row.regressions)fail(key,"regression")
-        if(!row.failed.length && !row.regressions.length)fail(null,"missing-observation")
-      }
-      return {state,passed:row.passed,tested:row.tested,reach:row.reach,
-        before:proposed?prior.reach:undefined,regressions:row.regressions.length}
+  for(const row of readings)if(!row.passed) {
+    for(const key of row.failed) {
+      const rules=row.violations[key]
+      if (!rules.length)fail(key,"invariant")
+      for (const rule of rules) fail(key,rule.replaceAll("_","-"))
+    }
+    for(const key of row.regressions)fail(key,"regression")
+    if(!row.failed.length && !row.regressions.length)fail(null,"missing-observation")
+  }
+  const samples=indexes.map(sample=>{
+    const states=sample.states.map(({state,index})=>{
+      const {passed,tested,reach,before,regressions,steps}=summaries[index]
+      return {state,passed,tested,reach,before,regressions,visits:steps}
     })
-    return {width,height,checked:keyboard.length,failed:states.filter(s=>!s.passed).length,states}
+    return {...sample,walks:sample.walks.map(i=>summaries[i]),failed:states.filter(s=>!s.passed).length,states}
   })
   return {states:evidence.states,paths:plan.paths.length,keyboard:plan.keyboard.length,trace:plan.trace,
     refused:plan.refused.length,pending:evidence.unreached.length,seed,walks:evidence.exploration.walks,
+    walkTrace:plan.walk.trace,walkDepth:plan.walk.depth,
     bounds:evidence.bounds,witnesses:evidence.scenarios.length,owner:sources.keys().next().value,source,samples,failures:[...failures.values()]}
 }
 
@@ -673,7 +707,7 @@ function surfaceProof(project,system,output) {
 
 function screenGroup(proofs) {
   const sum=k=>proofs.reduce((n,p)=>n+p[k],0)
-  const samples=proofs.flatMap(p=>p.samples)
+  const samples=proofs.flatMap((p,screen)=>p.samples.map(s=>({...s,screen})))
   const coverage=reviewPlan(proofs.map((p,i)=>({key:"screen-"+i,kind:"screen",
     modeled:true,exercised:p.keyboard>0,readback:false,
     failed:!!(p.failures.length || p.pending || p.samples.some(s=>s.failed))})))
@@ -882,7 +916,8 @@ function jobResult(report,proof,job) {
   const {summary}=job({evidence:{passed:proof.passed,checked,failed,findings:failures.length,
     pending:proof.pending ?? (counts?counts.planned-checked:proof.coverage?.pending??0),unsupported:counts?.unsupported ?? 0,
     scroll:peak("scrollPx"),body:peak("bodyPx"),load:peak("loadMs"),clean_build:proof.cleanBuildMs??null,states:proof.states??null,
-    refused:proof.refused??null,submitted:proof.target==="served"?proof.keyboard:null,accepted:proof.accepted??null}})
+    refused:proof.refused??null,submitted:proof.target==="served"?proof.keyboard:null,accepted:proof.accepted??null,
+    walks:rows.flatMap(r=>(r.walks??[]).map(({passed,steps,reach})=>({passed,steps,reach})))}})
   assert(summary)
   return {...report,...summary,failures}
 }

@@ -1843,11 +1843,12 @@ export async function measureForm({page,dialog},sizes=[[320,568],[568,320],[390,
 
 // Replay from a fresh page with Playwright's keyboard. No focus or value assignment.
 // Selecting an already selected option cannot produce a native change event.
-async function keyboardPaths(page,child,url,plan) {
+async function keyboardPaths(page,child,url,plan,walking=false) {
   const controls = new Map(plan.observed.map(s=>[s.path.at(-1),s]));
+  const sequence = walking ? plan.walk : plan;
   const paths = [];
-  for (const {index} of plan.keyboard) {
-    const path = plan.paths[index];
+  for (const {index} of sequence.keyboard) {
+    const path = sequence.paths[index];
     await child.goto(url);
     await page.evaluate(()=>screenKeys.start());
     for (const move of path) {
@@ -1864,7 +1865,7 @@ async function keyboardPaths(page,child,url,plan) {
       }
       await page.keyboard.press(key);
       if (key==="Escape") await child.locator("dialog[open]").waitFor({state:"detached"});
-      await page.evaluate(move=>screenKeys.check(move),move);
+      await page.evaluate(({move,walking})=>screenKeys.check(move,walking),{move,walking});
     }
     const events = await page.evaluate(()=>screenKeys.events);
     paths.push({index,events});
@@ -1953,22 +1954,25 @@ export async function replayScreen(browser,files,plan,{audit,probe,colorScheme="
           }
         }
         // Use the same readback and guard assertions on the independent keyboard run.
+        const snapshots=new Map();
         globalThis.screenKeys = {
           start() {
             const doc = frame.contentDocument;
             check(doc,first);
             this.events=[];
-            this.invoker=null;
+            this.invokers=new Map();
+            this.modal=doc.querySelector("dialog:modal");
+            this.trigger=null;
             for(const type of ["click","submit","change","cancel"]) doc.addEventListener(type,event=>{
               const el=event.target;
               if(type==="click" && el.type==="submit") return;
               if(!event.isTrusted) throw Error("Synthetic "+type);
+              this.trigger=doc.activeElement;
               this.events.push({id:el.id,value:type==="change" ? el.value : ""});
             },true);
           },
           target({id,value}) {
             const el = frame.contentDocument.getElementById(id);
-            const dialog=el.closest("dialog");
             switch(controls.get(id).control) {
               case "Dialog": return {key:"Escape"};
               case "Form": return {id:el.querySelector('button[type="submit"]').id,key:"Enter"};
@@ -1977,20 +1981,31 @@ export async function replayScreen(browser,files,plan,{audit,probe,colorScheme="
                 if(next<0 || Math.abs(next-el.selectedIndex)!==1) throw Error("Unsupported keyboard selection");
                 return {id,key:next>el.selectedIndex ? "ArrowDown" : "ArrowUp"};
               }
-              case "ActionButton":
-                if(!dialog) this.invoker=el;
-                return {id,key:"Enter"};
+              case "ActionButton": return {id,key:"Enter"};
               default: throw Error("Missing keyboard gesture "+id);
             }
           },
-          check({to}) {
+          visits:[],snapshots:[],
+          async check({to},walking) {
             const doc=frame.contentDocument;
+            if (walking) await new Promise(resolve=>frame.contentWindow.requestAnimationFrame(resolve));
             check(doc,to);
             const modal=doc.querySelector("dialog:modal");
             if(modal && !modal.contains(doc.activeElement)) throw Error("Focus escaped the dialog");
-            if(!modal && this.invoker) {
-              if(doc.activeElement!==this.invoker) throw Error("Focus did not return to the opener");
-              this.invoker=null;
+            if(this.modal && !this.modal.open) {
+              const opener=this.invokers.get(this.modal);
+              if(opener && doc.activeElement!==opener) throw Error("Focus did not return to the opener");
+              this.invokers.delete(this.modal);
+            }
+            if(modal && modal!==this.modal && !this.invokers.has(modal)) this.invokers.set(modal,this.trigger);
+            this.modal=modal;
+            this.trigger=null;
+            // A second visit to the same model state may have different layout or focus.
+            if (walking) {
+              const nodes=readObservation(doc).components;
+              const signature=JSON.stringify(nodes);
+              if(!snapshots.has(signature)) snapshots.set(signature,this.snapshots.push(nodes)-1);
+              this.visits.push({state:to,index:snapshots.get(signature)});
             }
           }
         };
@@ -2001,6 +2016,14 @@ export async function replayScreen(browser,files,plan,{audit,probe,colorScheme="
       if(audit)await audit(page,child,origin);
       result.keyboard = await keyboardPaths(page,child,origin+"index.html",plan);
       assert.deepEqual(result.keyboard,plan.keyboard,"Unexpected keyboard sequence");
+      if (plan.walk) {
+        const walked=await keyboardPaths(page,child,origin+"index.html",plan,true);
+        assert.deepEqual(walked,plan.walk.keyboard,"Unexpected walk events");
+        const {visits,snapshots}=await page.evaluate(()=>({visits:screenKeys.visits,snapshots:screenKeys.snapshots}));
+        result.visits=visits.map(({state,index})=>({state,nodes:snapshots[index]}));
+        assert.deepEqual(result.visits.map(v=>v.state),plan.walk.paths.flat().map(m=>m.to),
+          "Walk did not visit its planned states");
+      }
       await page.evaluate(()=>document.querySelector("iframe").remove());
       results.push({width,height,...result});
     }

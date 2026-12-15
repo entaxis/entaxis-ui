@@ -896,6 +896,7 @@ async function reviewStateful(browser,driver) {
       const run=page.locator("#ui-run-stateful"),repeat=page.locator("#ui-replay-stateful");
       await run.waitFor();
       assert(await repeat.isDisabled());
+      let trace;
       for (const button of [run,repeat]) {
         await button.press("Enter");
         await page.locator("#ui-stateful:is([data-state=passed],[data-state=blocked])").waitFor({timeout:180000});
@@ -906,8 +907,19 @@ async function reviewStateful(browser,driver) {
         if(screen) {
           assert.match(summary,/20 states · 14 derived scenarios/);
           assert.match(summary,/88 paths per viewport · 72 keyboard paths/);
-          assert.equal(await panel.locator("details:not(.keyboard-trace)").count(),4);
-          assert.equal(await panel.locator("details:not(.keyboard-trace) li").count(),80);
+          assert.equal(await panel.locator(".state-checks").count(),4);
+          assert.equal(await panel.locator(".state-checks li").count(),80);
+          assert.equal(await panel.locator(".walk-evidence").count(),4);
+          assert.match(summary,/16 browser walks · 192 steps · 0 failed walks · Seed 104729/);
+          assert.equal(await panel.locator(".walk-evidence li").count(),768);
+          const route=panel.locator(".walk-evidence").first();
+          const sequence=await route.locator("li").allTextContents();
+          if (trace) assert.deepEqual(sequence,trace,"Replay must follow the same seeded gestures");
+          trace=sequence;
+          await route.locator("summary").first().press("Enter");
+          await route.locator(":scope > details > summary").first().press("Enter");
+          assert.equal(await route.locator("li:visible").count(),12);
+          if (button===run) await panel.screenshot({path:out+"/browser-walks.png"});
           assert.equal(await panel.locator(".keyboard-trace li").count(),72);
           assert.doesNotMatch(await panel.textContent(),/\b(abc|Blue|Green|reader|Northanger|member|loaned)\b|http:\/\//);
           await panel.locator(".source-link").first().click();
@@ -931,10 +943,18 @@ async function reviewStateful(browser,driver) {
   await writeFile(resolve(project,"entaxis.ui.json"),JSON.stringify({Flow:"ui-books/Library",Journey:"change"}));
   await assert.rejects(runStateful({project,replay:"0".repeat(64)}),/Stale/);
   const candidateRoot=await mkdtemp(resolve(root,"changed-"));
-  await writeFile(resolve(candidateRoot,"entaxis.ui.css"),"#editNorth{min-height:0!important;height:20px!important;padding:0!important}");
+  // The target has its normal size on arrival. It shrinks only when keyboard focus returns.
+  await writeFile(resolve(candidateRoot,"entaxis.ui.css"),"#editNorth:focus-visible{min-height:0!important;height:20px!important;padding:0!important}");
   const proof=await runStateful({project,candidateRoot});
   assert.equal(proof.passed,false);
+  assert(proof.failures.some(f=>f.component==="ActionButton" && f.reason==="undersized-target"));
   assert(proof.failures.some(f=>f.component==="ActionButton" && f.reason==="regression" && f.file==="books-app.spec"));
+  assert.equal(proof.samples.length,4);
+  for (const sample of proof.samples) {
+    assert(sample.walks.some(w=>w.passed));
+    assert(sample.walks.some(w=>!w.passed && w.failed[0]>0 && w.regressions>0));
+    assert(sample.states.some(v=>!v.passed && v.visits>1));
+  }
   await writeFile(resolve(project,"entaxis.ui.json"),JSON.stringify({stateful:{fixture:"shelf",origin:"https://example.test"}}));
   await assert.rejects(runStateful({project}),/Unsupported/);
   const external=resolve(root,"owner.spec");
@@ -1003,6 +1023,29 @@ async function reviewScreen(browser) {
     }));
     await child.locator("dialog[open]").press("Escape");
     assert(await trigger.evaluate(el=>document.activeElement===el));
+    // Earlier actions must never claim a dialog opened by a select or a native form.
+    await child.setContent('<main data-preview><button id="prior">Next</button>'+
+      '<select id="choice"><option>a</option><option>b</option></select>'+
+      '<form id="form"><button id="send" type="submit">Show</button></form>'+
+      '<dialog id="detail"><button>Inside</button></dialog></main>');
+    await child.evaluate(()=>{
+      const controls={prior:"ActionButton",choice:"Choice",form:"Form",send:"SubmitButton",detail:"Dialog"};
+      const closed={values:{detail:"closed",choice:"a"},moves:[
+        {id:"prior",value:"",to:0},{id:"choice",value:"a",to:0},
+        {id:"choice",value:"b",to:1},{id:"form",value:"",to:1}
+      ]};
+      const open={values:{detail:"open"},moves:[{id:"detail",value:"",to:0}]};
+      document.querySelector("main").dataset.preview=JSON.stringify({controls,playback:{first:0,frames:[closed,open]}});
+    });
+    await child.addScriptTag({url:origin+"simulation.js"});
+    for (const [id,key] of [["choice","ArrowDown"],["send","Enter"]]) {
+      await child.locator("#prior").press("Enter");
+      await child.locator("#"+id).press(key);
+      assert(await child.locator("dialog").isVisible());
+      await page.keyboard.press("Escape");
+      await child.locator("dialog").waitFor({state:"hidden"});
+      assert.equal(await child.evaluate(()=>document.activeElement.id),id);
+    }
   }
   async function inspectTrials(page) {
     // Probe only tunable declarations with a matching rule in Studio's actual stylesheet.
@@ -1044,6 +1087,12 @@ try {
     const {screen,served}=await stageStateful(await mkdtemp(resolve(out,"jobs-")));
     const books=await reviewJobs(driver.env.PATH,screen,driver);
     assert.equal(books.checked,4*72);
+    const values=Object.fromEntries(books.kpis.map(k=>[k.name,k.value]));
+    assert.equal(values["Browser walks"],4*16);
+    assert.equal(values["Walk steps"],4*16*12);
+    assert.equal(values["Blocked walks"],0);
+    assert(Number.isInteger(values["Maximum walk reach"]));
+    assert(!JSON.stringify(books).includes("walkTrace"));
     const shelf=await reviewJobs(driver.env.PATH,served,driver);
     assert.equal(shelf.kpis.find(k=>k.name==="Accepted writes").value,1);
     assert.equal(shelf.kpis.find(k=>k.name==="Refusal checks").value,2);

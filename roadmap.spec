@@ -575,6 +575,8 @@ system UiPlan {
                     "entaxis-ui-jobs/LocalJob#retry",
                     "entaxis-ui-jobs/LocalJob#incomplete",
                     "entaxis-ui-jobs/LocalJob#measured",
+                    "entaxis-ui-jobs/LocalJob#walk-samples",
+                    "entaxis-ui-jobs/LocalJob#missing-walk-reading",
                     "ui-proof/Observe#same-run",
                     "ui-proof/Observe#unsupported",
                     "entaxis-ui-observations/Inspector#exposed-text",

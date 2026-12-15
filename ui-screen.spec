@@ -144,6 +144,7 @@ system Screen {
             pluck(let.runs, "width") == [320, 375, 768, 1280];
             measures.observations == 80;
             !first(screen_readings(let.source, [[]], [])).passed;
+            first(screen_readings(let.source, [[]], [])).reach == null;
             screen_readings(let.source, [[]], [[], []]) == [];
             first(screen_readings(let.source, [let.runs[0].views[0].nodes], [])).passed;
             all(let.runs, |r| matches_screen(let.model, r));
@@ -178,6 +179,20 @@ system Screen {
             let.exploration.states == measures.states && !let.exploration.truncated;
             let.exploration.skipped == [] && let.exploration.errors == [];
             measures.random_walks == 16 && let.exploration.refused > 0;
+            len(keyboard_walks(let.model, 104729, 16, 12)) == 16;
+            all(
+                keyboard_walks(let.model, 104729, 16, 12),
+                |path| len(path) == 12 && all(
+                    headless_visits(let.model, map(path, |m| {id: m.id, value: m.value})),
+                    |v| v.accepted,
+                ),
+            );
+            keyboard_walks(let.model, 104729, 1, 12)
+                == [first(keyboard_walks(let.model, 104729, 2, 12))];
+            keyboard_walks(let.model, 104729, 2, 12) != keyboard_walks(let.model, 104730, 2, 12);
+            keyboard_walks(let.model, 104729, 17, 12) == [];
+            keyboard_walks(let.model, 104729, 16, 13) == [];
+            keyboard_walks(let.model, -1, 16, 12) == [];
         }
     }
 

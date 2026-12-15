@@ -549,9 +549,9 @@ code js projection {
       const entries = Object.entries(controls).map(([id, kind]) => [byId(id), kind])
       if (playback.code || entries.some(([node]) => !node)) throw Error("Incomplete screen")
       let frame = playback.frames[playback.first]
-      let invoker
+      const invokers = new Map()
       const enabled = id => frame.moves.some(m => m.id === id)
-      function draw() {
+      function draw(trigger) {
         for (const [node,kind] of entries) {
           const value = frame.values[node.id]
           if (kind === "Choice") {
@@ -570,28 +570,30 @@ code js projection {
         for (const [node,kind] of entries) {
           if (kind !== "Dialog") continue
           const show = frame.values[node.id] === "open"
-          if (show && !node.open) node.showModal()
+          if (show && !node.open) {
+            if (trigger) invokers.set(node,trigger)
+            node.showModal()
+          }
           if (!show && node.open) {
             node.close()
-            invoker?.focus({preventScroll:true})
-            invoker = undefined
+            invokers.get(node)?.focus({preventScroll:true})
+            invokers.delete(node)
           }
         }
       }
-      function dispatch(node,kind) {
+      function dispatch(node,kind,trigger) {
         const value = kind === "Choice" ? node.value : ""
         const move = frame.moves.find(m => m.id === node.id && m.value === value)
         if (!move) return draw()
-        if (kind === "ActionButton" && !node.closest("dialog")) invoker = node
         frame = playback.frames[move.to]
-        draw()
+        draw(trigger)
       }
       const events = {Form:"submit", Dialog:"cancel", Choice:"change", ActionButton:"click"}
       for (const [node,kind] of entries) {
         if (Object.hasOwn(events,kind)) node.addEventListener(events[kind], event => {
           if (event.target !== node) return
           event.preventDefault()
-          dispatch(node,kind)
+          dispatch(node,kind,event.submitter || node)
         })
       }
       draw()

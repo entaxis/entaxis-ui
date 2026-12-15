@@ -101,6 +101,22 @@ Changing either invalidates the run. Books exercises every path and keyboard
 witness listed above. The 16 selections with no native event count only in
 the DOM run.
 
+Expand **Browser walks** for a viewport to follow a sequence of real
+keystrokes. Each walk starts in a fresh document. Books runs 16 walks of
+12 steps at each of four sizes, for 768 additional visits. These visits
+can repeat a state. They do not increase the count of distinct witnesses.
+The first failed step, its destination and the source of the affected
+component help locate a failure that only occurs on a return visit.
+
+Core supplies the reachable graph, witnesses, seed and exploration bounds.
+[Headless](../2-headless/entaxis-ui-screen-headless.spec) uses the seed
+to sample enabled keyboard moves on that graph. A walk ends at its depth
+limit or when no keyboard move is available. The browser checks the event,
+focus and resulting state, then measures the controls at the next animation
+frame. A missing reading blocks approval and leaves peak reach unavailable.
+These browser walks sample finite screens independently of Core's model
+walks. They do not issue commands against a running service.
+
 Studio discovers zero-argument functions returning a checked `BoundView` in
 the package that owns the flow. Books uses its existing `entaxis.ui.json`.
 
@@ -122,8 +138,9 @@ control bindings on every run. Only use finite, public examples whose choices
 fit this target. The target expects one select step per keyboard move. The
 bound is 16 random walks at depth 12. A missing witness, state, observation
 or control blocks approval. Paired stylesheet checks replay the original
-screen and the candidate. A smaller active control, worse reach or a new
-invariant violation blocks acceptance. Parameterized publication changes
+screen and the candidate at the same steps and viewport sizes. A smaller
+active control, worse reach or a new invariant violation blocks acceptance.
+Parameterized publication changes
 have no mapping to this screen profile.
 
 For the served example, stop the first server and run

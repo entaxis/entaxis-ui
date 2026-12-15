@@ -208,6 +208,8 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 #ui-stateful-results summary { cursor:pointer; padding-block:.7rem; font-weight:600 }
 #ui-stateful-results details { border-top:1px solid var(--rule) }
 #ui-stateful-results ul { padding-inline-start:1.55rem }
+#ui-stateful-results .walk-evidence details { padding-inline-start:1rem }
+#ui-stateful-results .walk-evidence ol { padding-inline-start:1.8rem }
 #runner #ui-accept,#runner #ui-evolve { background:var(--accent); color:var(--paper) }
 #ui-tuning { scroll-margin-block:1.6rem }
 #ui-summary { font-weight:600; margin-block:.6rem }

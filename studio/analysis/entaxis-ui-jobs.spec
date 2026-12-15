@@ -9,6 +9,13 @@ domain studio-jobs;
 /// lost worker never causes a second submission automatically.
 enum JobState { idle, queued, running, passed, failed, interrupted, stale, unavailable }
 
+/// One keyboard walk at one viewport. Detailed traces stay in the local Studio.
+struct WalkOutcome {
+    passed: Bool,
+    steps: Int,
+    reach: Int?,
+}
+
 /// Aggregates only. A refusal is an expected result when its independent readback is unchanged.
 struct JobEvidence {
     passed: Bool,
@@ -25,6 +32,7 @@ struct JobEvidence {
     refused: Int?,
     submitted: Int?,
     accepted: Int?,
+    walks: List<WalkOutcome>?,
 }
 
 /// Only matching units and directions are comparable across runs.
@@ -68,7 +76,30 @@ examples job_measure {
 /// A complete keyboard run is independent of model size. Incomplete evidence blocks a pass.
 fn job_summary(e: JobEvidence) -> JobSummary {
     let incomplete = e.pending != 0 || e.unsupported != 0;
-    let ok = e.passed && !incomplete && e.failed == 0 && e.findings == 0;
+    let walks = default(e.walks, []);
+    let missing = any(walks, |w| w.reach == null || w.steps < 1);
+    let blocked = len(filter(walks, |w| !w.passed || w.reach == null || w.steps < 1));
+    let failures = if e.failed > 0 {
+        e.failed
+    } else if e.findings > 0 {
+        e.findings
+    } else {
+        blocked
+    };
+    let ok = e.passed && !incomplete && failures == 0;
+    let measured = if len(walks) == 0 {
+        []
+    } else {
+        job_measure("Browser walks", len(walks), "count", "neutral")
+            + job_measure("Walk steps", sum(pluck(walks, "steps")), "count", "neutral")
+            + job_measure("Blocked walks", blocked, "count", "lower")
+            + job_measure(
+                "Maximum walk reach",
+                if missing { null } else { max(pluck(walks, "reach")) },
+                "px",
+                "lower",
+            )
+    };
     let label = if e.submitted != null {
         "Component checks"
     } else if e.states != null {
@@ -79,7 +110,7 @@ fn job_summary(e: JobEvidence) -> JobSummary {
     {
         status: if ok { "passed" } else { "failed" },
         checked: e.checked,
-        failed: if e.failed == 0 { e.findings } else { e.failed },
+        failed: failures,
         unsupported: e.unsupported,
         pending: e.pending,
         detail: if incomplete { "Coverage incomplete" } else { "" },
@@ -91,7 +122,8 @@ fn job_summary(e: JobEvidence) -> JobSummary {
             + job_measure("Reachable states", e.states, "count", "neutral")
             + job_measure("Keyboard submissions", e.submitted, "count", "neutral")
             + job_measure("Refusal checks", e.refused, "count", "neutral")
-            + job_measure("Accepted writes", e.accepted, "count", "neutral"),
+            + job_measure("Accepted writes", e.accepted, "count", "neutral")
+            + measured,
     }
 }
 
@@ -239,6 +271,55 @@ system LocalJob {
             len(state.summary.kpis) == 5;
             state.summary.kpis[4].direction == "lower";
             state.summary.kpis[1].value == 0;
+        };
+    }
+
+    scenario walk-samples {
+        given {
+            params: {
+                evidence: {
+                    passed: true,
+                    checked: 5,
+                    failed: 0,
+                    findings: 0,
+                    pending: 0,
+                    unsupported: 0,
+                    states: 3,
+                    walks: [
+                        {passed: true, steps: 4, reach: 20},
+                        {passed: true, steps: 2, reach: 0},
+                    ],
+                },
+            },
+        }
+        step decide() expect {
+            state.summary.status == "passed" && state.summary.checked == 5;
+            pluck(state.summary.kpis, "value") == [5, 3, 2, 6, 0, 20];
+            state.summary.kpis[5].direction == "lower";
+        };
+    }
+
+    scenario missing-walk-reading {
+        given {
+            params: {
+                evidence: {
+                    passed: true,
+                    checked: 5,
+                    failed: 0,
+                    findings: 0,
+                    pending: 0,
+                    unsupported: 0,
+                    states: 3,
+                    walks: [
+                        {passed: true, steps: 4, reach: null},
+                        {passed: true, steps: 2, reach: 0},
+                    ],
+                },
+            },
+        }
+        step decide() expect {
+            state.summary.status == "failed" && state.summary.failed == 1;
+            pluck(state.summary.kpis, "value") == [5, 3, 2, 6, 1];
         };
     }
 

@@ -106,8 +106,36 @@ fn headless_paths(model: entaxis-ui-compose::Playback) -> List<List<entaxis-ui-c
     }
 }
 
-/// A shortest prefix never contains a self-loop. A final same-option choice changes nothing and
-/// cannot produce a native change event. Keep it in the separate DOM replay.
+/// Selecting the current option has no native change event. Keep these edges in the DOM replay.
+fn keyboard_move(frame: entaxis-ui-compose::Frame, move: entaxis-ui-compose::Move,
+    choices: List<String>) -> Bool {
+    !contains(choices, move.id) || frame.values[move.id] != move.value
+}
+
+/// A state change on reselect would require a synthetic event. Reject the whole projection, even if
+/// another control reaches the same destination or this edge occurs inside a prefix.
+fn keyboard_possible(frames: List<entaxis-ui-compose::Frame>, choices: List<String>) -> Bool {
+    all(
+        range(len(frames)),
+        |i| all(frames[i].moves, |m| m.to == i || keyboard_move(frames[i], m, choices)),
+    )
+}
+
+examples keyboard_possible {
+    case([{values: {size: "a"}, moves: [{id: "size", value: "a", to: 0}]}], ["size"]) => true;
+    case(
+        [
+            {
+                values: {size: "a"},
+                moves: [{id: "size", value: "a", to: 1}, {id: "go", value: "", to: 1}],
+            },
+            {values: {size: "a"}, moves: []},
+        ],
+        ["size"],
+    ) => false;
+}
+
+/// A shortest prefix never contains a self-loop.
 fn keyboard_paths(model: entaxis-ui-compose::Playback,
     paths: List<List<entaxis-ui-compose::Move>>) -> List<KeyboardPath> {
     let choices = pluck(filter(model.screen.sites, |s| s.control == "Choice"), "key");
@@ -116,11 +144,70 @@ fn keyboard_paths(model: entaxis-ui-compose::Playback,
         |i| {
             let p = paths[i];
             let from = if len(p) > 1 { p[len(p) - 2].to } else { model.first };
-            !contains(choices, last(p).id) || last(p).to != from
-                || model.frames[from].values[last(p).id] != last(p).value
+            keyboard_move(model.frames[from], last(p), choices)
         },
     );
-    map(indices, |i| {index: i, events: map(paths[i], |m| {id: m.id, value: m.value})})
+    if keyboard_possible(model.frames, choices) {
+        map(indices, |i| {index: i, events: map(paths[i], |m| {id: m.id, value: m.value})})
+    } else {
+        []
+    }
+}
+
+/// Draw only enabled keyboard gestures from Core's checked graph. A terminal frame ends its walk.
+/// The same seed and gesture order give every target the same sequence, including revisits.
+fn keyboard_walks(model: entaxis-ui-compose::Playback, seed: Int, count: Int,
+    depth: Int) -> List<List<entaxis-ui-compose::Move>> {
+    if model.code != "" || !contains(range(len(model.frames)), model.first) || seed < 0
+        || count < 1
+        || count > 16
+        || depth < 1
+        || depth > 12 {
+        []
+    } else {
+        let choices = pluck(filter(model.screen.sites, |s| s.control == "Choice"), "key");
+        let enabled = map(model.frames, |f| filter(f.moves, |m| keyboard_move(f, m, choices)));
+        map(
+            range(count),
+            |i| fold(
+                range(depth),
+                [],
+                |path, j| {
+                    let state = if len(path) == 0 { model.first } else { last(path).to };
+                    let moves = enabled[state];
+                    if len(moves) == 0 {
+                        path
+                    } else {
+                        let pick = floor(uniform(seed, i * depth + j) * len(moves));
+                        path + [moves[pick]]
+                    }
+                },
+            ),
+        )
+    }
+}
+
+/// One shared numbering for keyboard witnesses and seeded walks. No IDs or values leave the host.
+fn control_positions(model: entaxis-ui-compose::Playback) -> Map<String, json> {
+    let sites = model.screen.sites;
+    from_entries(map(range(len(sites)), |i| [sites[i].key, {at: i, kind: sites[i].control}]))
+}
+
+/// Keep the replay operands private. The public trace uses positions and control kinds only.
+fn walk_plan(model: entaxis-ui-compose::Playback, seed: Int, count: Int, depth: Int) -> json {
+    let paths = keyboard_walks(model, seed, count, depth);
+    if len(paths) == 0 || any(paths, |p| len(p) == 0) {
+        {}
+    } else {
+        let controls = control_positions(model);
+        {
+            seed: seed,
+            depth: depth,
+            paths: paths,
+            keyboard: keyboard_paths(model, paths),
+            trace: map(paths, |path| map(path, |m| put(controls[m.id], "state", m.to))),
+        }
+    }
 }
 
 /// Core derives the shortest refusal witness. The rejected operation has no graph edge.
@@ -164,10 +251,7 @@ fn playback_plan(model: entaxis-ui-compose::Playback, suite: json) -> json {
         {}
     } else {
         let keyboard = keyboard_paths(model, paths);
-        let sites = model.screen.sites;
-        let controls = from_entries(
-            map(range(len(sites)), |i| [sites[i].key, {at: i, kind: sites[i].control}]),
-        );
+        let controls = control_positions(model);
         {
             first: model.first,
             observed: headless_screen(model),

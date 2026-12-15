@@ -231,15 +231,19 @@ export function screenPlan({project,output,system,view,home=process.env.ENTAXIS_
     "entaxis-ui-screen-web","entaxis-ui-screen-tools","entaxis-ui-kit-web","entaxis-ui-styles",
     "entaxis-ui-surface-web"],output)
   const input=join(output,"replay.json")
-  write(input,{graph:read(graph),suite:{scenarios:evidence.scenarios}})
+  const seed=JSON.parse(run("query","system "+system+" | select it.explore.seed","--lines").stdout)??0
+  write(input,{graph:read(graph),suite:{scenarios:evidence.scenarios},seed,
+    walks:evidence.exploration.walks,depth:evidence.bounds.depth})
   const screen="finite_screen("+view+"(),"+JSON.stringify(system)+")"
   const playback="screen_playback("+screen+",it.graph)"
   const select=expr=>JSON.parse(inspect("query","input | select "+expr,"--in",input,"--lines","--exit-status").stdout)
-  const {plan,definitions,html,css,script}=select("{plan:playback_plan("+playback+",it.suite),"+
+  const {plan,walk,definitions,html,css,script}=select("{plan:playback_plan("+playback+",it.suite),"+
+    "walk:walk_plan("+playback+",it.seed,it.walks,it.depth),"+
     "definitions:jsx_sources(["+JSON.stringify(owner+"/")+" + "+view+"().name]) + screen_definitions("+screen+"),"+
     "html:screen_html("+view+"().name,"+playback+"),"+
     "css:kit_css(kit_theme()).css + document_layout(),script:simulation_module()}")
-  if(!plan.paths?.length || !plan.keyboard?.length || !html || !script || !css)
+  if(!plan.paths?.length || !plan.keyboard?.length || !walk.paths?.length ||
+      walk.keyboard.length!==walk.paths.length || !html || !script || !css)
     throw Error("No complete screen playback")
   const sources=new Map()
   for(const d of definitions) {
@@ -247,13 +251,12 @@ export function screenPlan({project,output,system,view,home=process.env.ENTAXIS_
     if(/^[\w-]+(?:\/[\w-]+)*\.spec$/.test(file) && Number.isSafeInteger(d.span.line) && d.span.line>0)
       sources.set(d.name,{file,line:d.span.line})
   }
-  const reading=(views,baseline=[])=>{
-    write(input,{views,baseline})
-    return select("screen_readings("+screen+",it.views,it.baseline)")
+  const reading=(views,baseline,groups)=>{
+    write(input,{views,baseline,groups})
+    return select("screen_visits("+screen+",it.views,it.baseline,it.groups)")
   }
-  const seed=JSON.parse(run("query","system "+system+" | select it.explore.seed","--lines").stdout)
   return {files:{"index.html":html,"simulation.js":script,"theme.css":css},
-    plan,sources,reading,seed,evidence}
+    plan:{...plan,walk},sources,reading,seed,evidence}
 }
 
 // An operator selects a trusted fixture outside the application. The application

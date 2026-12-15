@@ -130,11 +130,99 @@ fn screen_readings(screen: entaxis-ui-compose::Screen,
                         && (len(baseline) == 0 || len(base) > 0),
                     tested: sum(pluck(results, "tested")),
                     failed: pluck(failed, "key"),
+                    violations: from_entries(map(failed, |r| [r.key, r.violations])),
                     regressions: lost,
-                    reach: if len(results) > 0 { results[0].kpis.maximum_reach } else { 0 },
+                    reach: if len(results) > 0 { results[0].kpis.maximum_reach } else { null },
                 }
             },
         )
+    }
+}
+
+/// An incomplete series cannot establish a peak, even if its other visits passed.
+fn visit_peak(readings: List<json>) -> json {
+    if len(readings) == 0 || any(readings, |r| r.reach == null) {
+        null
+    } else {
+        max(pluck(readings, "reach"))
+    }
+}
+
+examples visit_peak {
+    case([]) => null;
+    case([{reach: 30}, {reach: null}]) => null;
+    case([{reach: 0}]) => 0;
+}
+
+/// Every occurrence counts. In particular a clean arrival must not hide a failure on return. The
+/// two runs share a trace. Compare only observations at the same step and size.
+fn visit_summary(states: List<Int>, readings: List<json>, baseline: List<json>) -> json {
+    let n = len(states);
+    if n == 0 || len(readings) != n || len(baseline) != 0 && len(baseline) != n {
+        {}
+    } else {
+        let failed = filter(range(n), |i| !readings[i].passed);
+        {
+            passed: len(failed) == 0,
+            failed: failed,
+            steps: n,
+            states: len(set(states)),
+            tested: sum(pluck(readings, "tested")),
+            reach: visit_peak(readings),
+            before: visit_peak(baseline),
+            regressions: sum(map(readings, |row| len(row.regressions))),
+        }
+    }
+}
+
+examples visit_summary {
+    case([], [], []) => {};
+    case([1], [], []) => {};
+    case([1], [{passed: true}], [{}, {}]) => {};
+    case(
+        [1, 0, 1],
+        [
+            {passed: true, reach: 30, tested: 6, regressions: []},
+            {passed: true, reach: 20, tested: 5, regressions: []},
+            {passed: false, reach: 40, tested: 6, regressions: ["#title"]},
+        ],
+        [{reach: 30}, {reach: 20}, {reach: 30}],
+    ) => {
+             passed: false,
+             failed: [2],
+             steps: 3,
+             states: 2,
+             tested: 17,
+             reach: 40,
+             before: 30,
+             regressions: 1,
+         };
+}
+
+/// Reuse measurements for identical snapshots without collapsing their positions in the walk. Each
+/// group holds indexes into paired observations for a single viewport.
+fn screen_visits(screen: entaxis-ui-compose::Screen,
+    views: List<List<entaxis-ui-observations::Observation>>,
+    baseline: List<List<entaxis-ui-observations::Observation>>, groups: List<json>) -> json {
+    let before = if len(baseline) == 0 { [] } else { screen_readings(screen, baseline, []) };
+    let readings = screen_readings(screen, views, baseline);
+    if len(readings) == 0 || any(
+        groups,
+        |g| len(g.states) != len(g.rows) || any(g.rows, |i| i < 0 || i >= len(readings)),
+    ) {
+        {}
+    } else {
+        {
+            readings: readings,
+            summaries: map(
+                groups,
+                |g| visit_summary(
+                    g.states,
+                    map(g.rows, |i| readings[i]),
+                    if len(before) > 0 { map(g.rows, |i| before[i]) } else { [] },
+                ),
+            ),
+        }
     }
 }
 
