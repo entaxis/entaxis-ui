@@ -110,7 +110,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       if (owner) appendOwnerLink(problem,owner);
     }
     const coverage=receipt.coverage;
-    if (coverage) line(coverage.discovered+" sites · "+coverage.modeled+" modeled · "+
+    if (coverage) line(coverage.discovered+(coverage.discovered===1?" site":" sites")+" · "+coverage.modeled+" modeled · "+
       coverage.exercised+" exercised · "+coverage.verified+" independently verified · "+coverage.pending+" pending");
     if (receipt.target==="application") {
       line(receipt.forms+" forms · "+paths+" trials planned · "+witnesses+" derived scenarios");

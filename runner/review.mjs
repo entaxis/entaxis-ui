@@ -905,6 +905,7 @@ async function reviewStateful(browser,driver) {
         const summary=await panel.innerText();
         assert.doesNotMatch(summary,/\b(abc|Blue|Green|reader|Northanger|member|loaned)\b|http:\/\//);
         if(screen) {
+          assert.match(summary,/1 site · 1 modeled · 1 exercised/);
           assert.match(summary,/20 states · 14 derived scenarios/);
           assert.match(summary,/88 paths per viewport · 72 keyboard paths/);
           assert.equal(await panel.locator(".state-checks").count(),4);
