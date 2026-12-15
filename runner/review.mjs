@@ -1028,7 +1028,16 @@ async function reviewScreen(browser) {
   const assets = ["index.html","theme.css","simulation.js"];
   if ((await readdir(resolve(out,"site"))).includes("entaxis.ui.css")) assets.push("entaxis.ui.css");
   for (const name of assets) files[name] = await readFile(resolve(out,"site",name),"utf8");
+  let pickerGuard;
   async function auditDialog(page,child,origin) {
+    // On macOS an arrow opens the native picker without committing a choice.
+    // Exercise that constraint on every runner, including rapid reversals.
+    pickerGuard ??= await page.addInitScript(()=>{
+      document.addEventListener("keydown",event=>{
+        if (event.target instanceof HTMLSelectElement && ["ArrowUp","ArrowDown"].includes(event.key))
+          event.preventDefault();
+      });
+    });
     await child.goto(origin+"index.html");
     await child.addScriptTag({content:axe});
     const audit = async()=>assert.deepEqual(await child.evaluate(async()=>(await axe.run()).violations.map(v=>v.id)),[]);
@@ -1064,7 +1073,7 @@ async function reviewScreen(browser) {
       document.querySelector("main").dataset.preview=JSON.stringify({controls,playback:{first:0,frames:[closed,open]}});
     });
     await child.addScriptTag({url:origin+"simulation.js"});
-    for (const [id,key] of [["choice","ArrowDown"],["send","Enter"]]) {
+    for (const [id,key] of [["choice","b"],["send","Enter"]]) {
       await child.locator("#prior").press("Enter");
       await child.locator("#"+id).press(key);
       assert(await child.locator("dialog").isVisible());

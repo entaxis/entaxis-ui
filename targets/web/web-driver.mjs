@@ -1852,7 +1852,14 @@ async function keyboardPaths(page,child,url,plan,walking=false) {
     await child.goto(url);
     await page.evaluate(()=>screenKeys.start());
     for (const move of path) {
-      const {id,key} = await page.evaluate(move=>screenKeys.target(move),move);
+      const {id,key,resetSearch} = await page.evaluate(move=>screenKeys.target(move),move);
+      // Consecutive letters form one search until the native select loses focus.
+      if (resetSearch) {
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Shift+Tab");
+        assert(await child.evaluate(id=>document.activeElement===document.getElementById(id),id),
+          "Focus did not return to the choice");
+      }
       if (id) {
         const seen = new Set();
         for (;;) {
@@ -1977,8 +1984,16 @@ export async function replayScreen(browser,files,plan,{audit,probe,colorScheme="
               case "Dialog": return {key:"Escape"};
               case "Form": return {id:el.querySelector('button[type="submit"]').id,key:"Enter"};
               case "Choice": {
-                const next=Array.from(el.options).findIndex(o=>o.value===value);
+                const options=Array.from(el.options);
+                const next=options.findIndex(o=>o.value===value);
                 if(next<0 || Math.abs(next-el.selectedIndex)!==1) throw Error("Unsupported keyboard selection");
+                // macOS opens the picker on arrows. Prefer one unambiguous native
+                // typeahead key so each model move still emits just one change.
+                const initial=option=>option.label.trimStart().toLowerCase().charAt(0);
+                const key=initial(options[next]);
+                if (/^[a-z0-9]$/.test(key) && !options.some((o,i)=>
+                  i!==next && o.matches(":enabled") && initial(o)===key))
+                  return {id,key,resetSearch:this.events.at(-1)?.id===id};
                 return {id,key:next>el.selectedIndex ? "ArrowDown" : "ArrowUp"};
               }
               case "ActionButton": return {id,key:"Enter"};
