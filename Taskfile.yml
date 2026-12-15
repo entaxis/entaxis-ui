@@ -7,7 +7,7 @@ includes:
   pages: ./Pages.yml
 
 vars:
-  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.7.2-x86_64-unknown-linux-gnu")}}'
+  RELEASE: '{{.RELEASE | default (print .HOME "/.cache/entaxis-ui/entaxis-0.7.3-x86_64-unknown-linux-gnu")}}'
   BIN: '{{.BIN | default (print .RELEASE "/bin")}}'
   CATALOG: '{{.CATALOG | default (print .RELEASE "/systems/specs")}}'
   TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
@@ -31,10 +31,10 @@ tasks:
   pins:
     desc: Check the release and catalog before reading any inputs
     cmds:
-      - '{{.ES}} --version | grep -F "0.7.2 (commit 87d59f202b159cf82bea07c141c48bd4f0425dfa clean, zigrealize 188aba3a8f3d9590cbfad4926e03947b31330fd6 clean"'
-      - '"{{.BIN}}/entaxis-realize" --version | grep -F "0.7.2 (commit 188aba3a8f3d9590cbfad4926e03947b31330fd6 clean, zigcore 87d59f202b159cf82bea07c141c48bd4f0425dfa clean"'
-      - 'grep -Fq "5375fcfb419753ae05ea291f1e3aec24ba667ae5" "{{.CATALOG}}/../../release.json"'
-      - 'printf "%s  %s\n" 843dc9d3cb747810a824ea51c9beeeb97efd7ca96d898c46a7b79ac6f824e2e4 "{{.RELEASE}}/lib/entaxis_systems.wasm" | sha256sum --check -'
+      - '{{.ES}} --version | grep -F "0.7.3 (commit deb06b0c99d20b867dcd755718854c1b371f309c clean, zigrealize 31137c16cd82429bc76ccd834f0bda68386b875f clean"'
+      - '"{{.BIN}}/entaxis-realize" --version | grep -F "0.7.3 (commit 31137c16cd82429bc76ccd834f0bda68386b875f clean, zigcore deb06b0c99d20b867dcd755718854c1b371f309c clean"'
+      - 'grep -Fq "52ace167a72c78342847400aedd2edc65ef59ea3" "{{.CATALOG}}/../../release.json"'
+      - 'printf "%s  %s\n" 9f9fdee237b4eaedb36fe7205fa0a1f9162d4efb4bfab15531f544120537311e "{{.RELEASE}}/lib/entaxis_systems.wasm" | sha256sum --check -'
       - 'gzip -dc website/runtime/entaxis_systems.wasm.gz | cmp - "{{.RELEASE}}/lib/entaxis_systems.wasm"'
 
   portable:
@@ -69,7 +69,7 @@ tasks:
       - '{{.ES}} --no-stdlib -w studio/analysis/entaxis-ui-discovery.spec test --full'
       - '{{.ES}} --no-stdlib -w studio/analysis/entaxis-ui-static.spec -w studio/analysis/entaxis-ui-jobs.spec test --full'
       - '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-command.spec test --full --derived'
-      - '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-command.spec -w "{{.CATALOG}}" --closure entaxis-ui-command --closure boundary realize entaxis-ui-command/Commands --entry cli --mode machine-sys --conform --out build/command -- plan dev true true true catalog/Site true write list/Model add other/Suite one true false 8080 false false compact 4 20'
+      - '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-command.spec -w "{{.CATALOG}}" --closure entaxis-ui-command --closure boundary realize entaxis-ui-command/Commands --entry cli --mode machine-sys --conform --out build/command -- publish false false false false false'
       - 'grep -Fq ''"ok": true'' build/command/machine-sys/conform.json'
       - 'grep -Fq ''"exit": 0'' build/command/machine-sys/conform.json'
       - '{{.ES}} --no-stdlib -w 0-spec -w 1-kit -w 2-web -w 3-web -w studio -w targets/web -w website/hello/index.spec -w "{{.CATALOG}}/std/html.spec" -w "{{.CATALOG}}/pillars/information.spec" -w "{{.CATALOG}}/pillars/logic.spec" --closure entaxis-ui-offline test --system entaxis-ui-offline/Runtime --full'

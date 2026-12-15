@@ -232,7 +232,7 @@ func (h commandHost) publishDirectory(out, project string, files map[string]json
 		actual, err := fingerprint(dir)
 		return err == nil && bytes.Equal(prior, actual)
 	}
-	decision, err := h.call("publish", info != nil, directory, marker != nil, regular, unchanged(out))
+	decision, err := h.call("publish", nil, info != nil, directory, marker != nil, regular, unchanged(out))
 	if err != nil {
 		return fmt.Errorf("%s: %w", out, err)
 	}

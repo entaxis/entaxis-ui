@@ -88,7 +88,7 @@ const interpreter=globalThis.entaxisInterpreter()
 let compiled
 async function scenarioRunner(system,model,source) {
   const wasm=readFileSync(new URL("../../website/runtime/entaxis_systems.wasm.gz",import.meta.url))
-  assert.equal(digest(wasm),"02b13e36846dbc77b03e163e0349dc6238b90685096424a65ada770dd64d1895","Runtime mismatch")
+  assert.equal(digest(wasm),"6490dac2b7ebd84e16407b8cdb285b64dd7e65bbcb1654fe3a631ba88d31ece0","Runtime mismatch")
   // Only immutable code is shared. Each review has its own checked world.
   const {load,instance,evaluate}=interpreter
   await (compiled??=load(wasm.toString("base64")))

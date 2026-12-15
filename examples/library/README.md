@@ -6,7 +6,7 @@ losing a draft.
 
 ## Run the fixture
 
-From the repository root, set `ENTAXIS_HOME` to the unpacked [Entaxis 0.7.2 release](../../README.md).
+From the repository root, set `ENTAXIS_HOME` to the unpacked [Entaxis 0.7.3 release](../../README.md).
 Use Node with Playwright and its matching Chromium. If Playwright is installed with the
 tutorial, export `NODE_PATH` pointing to its `ux/tool/node_modules` directory.
 The demo needs a full Chromium browser and a display. The automated test also works

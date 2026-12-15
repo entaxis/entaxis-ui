@@ -32,7 +32,7 @@ await self.onmessage({data:workerData})
 const url=new URL("data:text/javascript;base64,"+Buffer.from(wrapper).toString("base64"))
 const moduleBytes=readFileSync(new URL("../website/runtime/entaxis_systems.wasm.gz",import.meta.url))
 assert.equal(createHash("sha256").update(moduleBytes).digest("hex"),
-  "02b13e36846dbc77b03e163e0349dc6238b90685096424a65ada770dd64d1895")
+  "6490dac2b7ebd84e16407b8cdb285b64dd7e65bbcb1654fe3a631ba88d31ece0")
 
 async function replay(data) {
   const started=performance.now(), progress=[]

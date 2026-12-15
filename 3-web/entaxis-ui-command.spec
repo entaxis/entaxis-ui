@@ -5,16 +5,11 @@ layer world;
 /// The command host supplies facts about the project and decoded options.
 domain commands;
 
-/// The file host keeps project paths, the preview address and parameter values private.
+/// The file host keeps project paths and parameter values private.
 struct Request {
     configured: Bool,
     index: Bool,
-    owner_set: Bool,
-    owner: String,
-    publication_set: Bool,
-    publication: String,
-    flow: String,
-    journey: String,
+    app: Manifest,
     system: String,
     scenario: String,
     ui: Bool,
@@ -27,6 +22,13 @@ struct Request {
     walks: Int,
 }
 
+/// Only a live development session may receive the project's preview settings.
+struct LiveProject {
+    system: String,
+    scenario: String,
+    preview: String,
+}
+
 /// The launcher resolves symbolic source roots and performs the selected effect.
 struct Plan {
     source: String,
@@ -37,8 +39,11 @@ struct Plan {
     starter: Bool,
     system: String,
     scenario: String,
-    preview_system: String,
-    preview_scenario: String,
+    live: LiveProject?,
+    explicit: Bool,
+    heading: String,
+    directory: String,
+    playground: Bool,
     open: Bool,
     effect: String,
     args: List<String>,
@@ -77,7 +82,7 @@ fn arguments(action: String, r: Request, system: String, scenario: String,
 
 /// A flow can own the scenarios while the publication still owns the live preview.
 fn project_plan(action: String, r: Request) -> Plan {
-    let starter = "entaxis-ui-starter/Site";
+    let starter = starter_system();
     let studio = action == "dev" || r.ui;
     let fitting = contains(["optimize", "hill-climb"], action) && r.system == "";
     let model = studio && r.system != "" && r.system != starter;
@@ -90,27 +95,16 @@ fn project_plan(action: String, r: Request) -> Plan {
     } else {
         "index"
     };
-    let owner = if fitting {
-        "entaxis-ui-fitting/Fit"
-    } else if !r.owner_set {
-        starter
-    } else {
-        r.owner
-    };
-    let publication = if fitting {
-        "climb"
-    } else if !r.publication_set {
-        "publish"
-    } else {
-        r.publication
-    };
-    let flow = (studio || contains(["simulate", "derive", "random-walk"], action)) && r.flow != "";
-    let base = if flow { r.flow } else { owner };
+    let owner = if fitting { "entaxis-ui-fitting/Fit" } else { r.app.system };
+    let publication = if fitting { "climb" } else { r.app.scenario };
+    let flow = (studio || contains(["simulate", "derive", "random-walk"], action))
+        && r.app.flow != "";
+    let base = if flow { r.app.flow } else { owner };
     let system = if source == "discover" { "" } else if r.system != "" { r.system } else { base };
     let scenario = if r.scenario != "" || studio && system != base {
         r.scenario
     } else if flow {
-        r.journey
+        r.app.journey
     } else {
         publication
     };
@@ -133,8 +127,19 @@ fn project_plan(action: String, r: Request) -> Plan {
         starter: assemble,
         system: system,
         scenario: scenario,
-        preview_system: preview,
-        preview_scenario: if standalone { "" } else { publication },
+        live: if action == "dev" {
+            {
+                system: preview,
+                scenario: if standalone { "" } else { publication },
+                preview: r.app.preview,
+            }
+        } else {
+            null
+        },
+        explicit: r.scenario != "",
+        heading: if action == "info" { system + " " + scenario } else { "" },
+        directory: if action == "build" && !r.output { "build/site" } else { "" },
+        playground: r.app.playground && contains(["dev", "build"], action),
         open: r.ui && !r.no_open,
         effect: effect,
         args: arguments(action, r, system, scenario, studio),
@@ -151,40 +156,30 @@ system Commands {
         path: ["plan"],
         args: [
             {field: "action", positional: 1},
-            {field: "configured", positional: 2},
-            {field: "index", positional: 3},
-            {field: "owner_set", positional: 4},
-            {field: "owner", positional: 5},
-            {field: "publication_set", positional: 6},
-            {field: "publication", positional: 7},
-            {field: "flow", positional: 8},
-            {field: "journey", positional: 9},
-            {field: "system", positional: 10},
-            {field: "scenario", positional: 11},
-            {field: "ui", positional: 12},
-            {field: "no_open", positional: 13},
-            {field: "port", positional: 14},
-            {field: "output", positional: 15},
-            {field: "parameters", positional: 16},
-            {field: "objective", positional: 17},
-            {field: "depth", positional: 18},
-            {field: "walks", positional: 19},
+            {field: "index", positional: 2},
+            {field: "system", positional: 3},
+            {field: "scenario", positional: 4},
+            {field: "ui", positional: 5},
+            {field: "no_open", positional: 6},
+            {field: "port", positional: 7},
+            {field: "output", positional: 8},
+            {field: "parameters", positional: 9},
+            {field: "objective", positional: 10},
+            {field: "depth", positional: 11},
+            {field: "walks", positional: 12},
+            {field: "manifest", stdin: true, line: true},
         ],
         exit: {ok: 0, guard: 2},
     })]
-    operation plan(action: String, configured: Bool, index: Bool, owner_set: Bool, owner: String,
-        publication_set: Bool, publication: String, flow: String, journey: String, system: String,
-        scenario: String, ui: Bool, no_open: Bool, port: Int, output: Bool, parameters: Bool,
-        objective: String, depth: Int, walks: Int) {
+    operation plan(action: String, manifest: String, index: Bool, system: String, scenario: String,
+        ui: Bool, no_open: Bool, port: Int, output: Bool, parameters: Bool, objective: String,
+        depth: Int, walks: Int) {
+        let text = default(manifest, "");
+        let app = project_manifest(text);
         let r = {
-            configured: default(configured, false),
+            configured: text != "",
             index: default(index, true),
-            owner_set: default(owner_set, default(owner != null, false)),
-            owner: default(owner, ""),
-            publication_set: default(publication_set, default(publication != null, false)),
-            publication: default(publication, ""),
-            flow: default(flow, ""),
-            journey: default(journey, ""),
+            app: app,
             system: default(system, ""),
             scenario: default(scenario, ""),
             ui: default(ui, false),
@@ -196,6 +191,7 @@ system Commands {
             depth: default(depth, 4),
             walks: default(walks, 20),
         };
+        require app != null else invalid-manifest;
         require contains(
                     [
                         "build",
@@ -258,6 +254,7 @@ system Commands {
         step plan(action: "build") expect {
             parse_document(result).source == "index";
             parse_document(result).studio == null;
+            parse_document(result).directory == "build/site";
             parse_document(result).catalog == [
                 "systems/specs/std/html.spec",
                 "systems/specs/pillars/information.spec",
@@ -292,10 +289,7 @@ system Commands {
         };
         step plan(
             action: "render",
-            configured: true,
-            owner: "catalog/Site",
-            publication: "write",
-            flow: "list/Model",
+            manifest: to_json({system: "catalog/Site", scenario: "write", flow: "list/Model"}),
         ) expect {
             parse_document(result).source == "project";
             parse_document(result).effect == "render";
@@ -304,14 +298,16 @@ system Commands {
         };
         step plan(action: "tree") expect { parse_document(result).args[6] == "trees"; };
         step plan(action: "info") expect {
+            parse_document(result).heading == "entaxis-ui-starter/Site publish";
             parse_document(result).args == ["query", "package | select it.name", "--lines"];
+        };
+        step plan(action: "build", output: true) expect {
+            parse_document(result).directory == "";
+            parse_document(result).heading == "";
         };
         step plan(
             action: "test",
-            configured: true,
-            owner: "catalog/Site",
-            flow: "list/Model",
-            journey: "add",
+            manifest: to_json({system: "catalog/Site", flow: "list/Model", journey: "add"}),
         ) expect {
             parse_document(result).args == [
                 "test",
@@ -327,10 +323,7 @@ system Commands {
     scenario model {
         step plan(
             action: "simulate",
-            configured: true,
-            owner: "catalog/Site",
-            flow: "list/Model",
-            journey: "add",
+            manifest: to_json({system: "catalog/Site", flow: "list/Model", journey: "add"}),
         ) expect {
             parse_document(result).args == ["simulate", "list/Model", "add", "--trace"];
             parse_document(result).forward;
@@ -340,10 +333,9 @@ system Commands {
         };
         step plan(
             action: "random-walk",
-            configured: true,
-            flow: "list/Model",
             walks: 10000,
             depth: 1,
+            manifest: to_json({flow: "list/Model"}),
         ) expect {
             parse_document(result).args == [
                 "explore",
@@ -365,7 +357,7 @@ system Commands {
         };
         step plan(
             action: "hill-climb",
-            configured: true,
+            manifest: "{}",
             system: "grid/Grid",
             scenario: "search",
         ) expect {
@@ -383,17 +375,15 @@ system Commands {
         step plan(
             action: "dev",
             ui: true,
-            configured: true,
-            owner: "catalog/Site",
-            flow: "list/Model",
-            journey: "add",
             port: 65535,
+            manifest: to_json({system: "catalog/Site", flow: "list/Model", journey: "add"}),
         ) expect {
             parse_document(result).effect == "studio";
             parse_document(result).system == "list/Model";
             parse_document(result).scenario == "add";
-            parse_document(result).preview_system == "catalog/Site";
-            parse_document(result).preview_scenario == "publish";
+            parse_document(result).live.system == "catalog/Site";
+            parse_document(result).live.scenario == "publish";
+            !parse_document(result).explicit;
             parse_document(result).open;
             parse_document(result).args == [];
             parse_document(result).studio.serve == [
@@ -407,9 +397,7 @@ system Commands {
         };
         step plan(
             action: "dev",
-            configured: true,
-            owner: "catalog/Site",
-            flow: "catalog/Model",
+            manifest: to_json({system: "catalog/Site", flow: "catalog/Model"}),
         ) expect {
             parse_document(result).studio.serve == ["serve", "--addr", "127.0.0.1:0", "--site"];
         };
@@ -422,6 +410,8 @@ system Commands {
         step plan(action: "test", ui: true, no_open: true, index: false, scenario: "one") expect {
             parse_document(result).source == "discover";
             parse_document(result).scenario == "one";
+            parse_document(result).explicit;
+            parse_document(result).live == null;
             !parse_document(result).open;
             parse_document(result).studio.serve == [];
             parse_document(result).studio.build == [
@@ -441,51 +431,116 @@ system Commands {
         };
         step plan(action: "dev", system: "other/Suite") expect {
             parse_document(result).source == "project";
-            parse_document(result).preview_system == "other/Suite";
-            parse_document(result).preview_scenario == "";
+            parse_document(result).live.system == "other/Suite";
+            parse_document(result).live.scenario == "";
             parse_document(result).scenario == "";
         };
         step plan(
             action: "test",
             ui: true,
-            configured: true,
-            owner: "catalog/Site",
-            flow: "list/Model",
-            journey: "add",
             system: "other/Suite",
+            manifest: to_json({system: "catalog/Site", flow: "list/Model", journey: "add"}),
         ) expect {
             parse_document(result).scenario == "";
         };
     }
 
-    /// An empty publication makes a model check-only. Empty and absent values differ even when the
-    /// default CLI binding supplies the same positional string for both.
+    /// An explicitly empty publication makes a model check-only. Missing and null values inherit
+    /// defaults even when another property is configured.
     scenario manifest {
         step plan(
             action: "dev",
-            configured: true,
-            owner: "counter/Counter",
-            publication: "",
+            manifest: to_json({system: "counter/Counter", scenario: ""}),
         ) expect {
-            parse_document(result).preview_system == "counter/Counter";
-            parse_document(result).preview_scenario == "";
+            parse_document(result).live.system == "counter/Counter";
+            parse_document(result).live.scenario == "";
             parse_document(result).scenario == "";
+        };
+        step plan(action: "dev", manifest: "{}") expect {
+            parse_document(result).source == "project";
+            parse_document(result).live.system == "entaxis-ui-starter/Site";
+            parse_document(result).live.scenario == "publish";
+        };
+        step plan(action: "dev", manifest: "null") expect {
+            parse_document(result).source == "project";
+            parse_document(result).scenario == "publish";
         };
         step plan(
             action: "dev",
-            configured: true,
-            owner_set: false,
-            owner: "",
-            publication_set: false,
-            publication: "",
+            manifest: to_json({system: null, scenario: null, playground: null}),
         ) expect {
-            parse_document(result).preview_system == "entaxis-ui-starter/Site";
-            parse_document(result).preview_scenario == "publish";
+            parse_document(result).system == starter_system();
+            parse_document(result).scenario == "publish";
+            !parse_document(result).playground;
         };
-        step plan(action: "build", configured: true, owner_set: true, owner: "") expect {
+        step plan(action: "build", manifest: to_json({system: ""})) expect {
             parse_document(result).system == "";
             !parse_document(result).starter;
         };
+        step plan(
+            action: "dev",
+            ui: true,
+            manifest: to_json(
+                {
+                    System: "library/Books",
+                    journey: "read",
+                    flow: "library/Shelf",
+                    preview: "catalog.html",
+                    playground: true,
+                    stateful: {screen: "books"},
+                    other: [true, 42],
+                },
+            ),
+        ) expect {
+            parse_document(result).system == "library/Shelf";
+            parse_document(result).scenario == "read";
+            parse_document(result).live.system == "library/Books";
+            parse_document(result).live.preview == "catalog.html";
+            parse_document(result).playground;
+            !contains(result, "stateful");
+            !contains(result, "other");
+        };
+        step plan(
+            action: "build",
+            manifest: to_json({preview: "catalog.html", playground: true}),
+        ) expect {
+            parse_document(result).playground;
+            parse_document(result).live == null;
+        };
+        step plan(
+            action: "test",
+            ui: true,
+            manifest: to_json({preview: "catalog.html", playground: true}),
+        ) expect {
+            !parse_document(result).playground;
+            parse_document(result).live == null;
+        };
+        step plan(action: "dev", manifest: "[1]") refused(invalid-manifest);
+        step plan(
+            action: "dev",
+            manifest: to_json({scenario: "", Scenario: "publish"}),
+        ) refused(invalid-manifest);
+        step plan(
+            action: "build",
+            manifest: to_json({system: false}),
+        ) refused(invalid-manifest);
+        step plan(
+            action: "test",
+            manifest: to_json({scenario: 3}),
+        ) refused(invalid-manifest);
+        step plan(action: "test", manifest: to_json({flow: []})) refused(invalid-manifest);
+        step plan(
+            action: "dev",
+            manifest: to_json({journey: false}),
+        ) refused(invalid-manifest);
+        step plan(
+            action: "dev",
+            manifest: to_json({preview: {}}),
+        ) refused(invalid-manifest);
+        step plan(
+            action: "dev",
+            manifest: to_json({playground: "true"}),
+        ) refused(invalid-manifest);
     }
 
     /// Refuse invalid combinations before launching a server or touching an output directory.
@@ -597,14 +652,8 @@ system Commands {
                 matches: [false, true],
             },
             plan: {
-                configured: [false],
+                manifest: ["", "[]"],
                 index: [true],
-                owner_set: [false],
-                owner: [""],
-                publication_set: [false],
-                publication: [""],
-                flow: [""],
-                journey: [""],
                 system: [""],
                 scenario: [""],
                 no_open: [false],

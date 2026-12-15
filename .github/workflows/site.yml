@@ -32,12 +32,12 @@ jobs:
       - name: Fetch and verify the Entaxis runtime
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v0.7.2+zigcore.87d59f20.zigrealize.188aba3a.systems.5375fcfb
-          SHA256: efe0bb9b2fc399f981b44f11a5133f9c504d21185a596b4c5bfc04b50de55473
+          TAG: v0.7.3+zigcore.deb06b0c.zigrealize.31137c16.systems.52ace167
+          SHA256: 415402c8af64b255f90133d4f9da12ea89a2ff98bfd09da57d041a28a594e96b
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          runtime=entaxis-0.7.2-x86_64-unknown-linux-gnu
+          runtime=entaxis-0.7.3-x86_64-unknown-linux-gnu
           gh release download "$TAG" --repo entaxis/entaxis --pattern "$runtime.tar.gz"
           echo "$SHA256  $runtime.tar.gz" | sha256sum -c -
           tar -xzf "$runtime.tar.gz"

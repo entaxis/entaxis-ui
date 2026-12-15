@@ -24,8 +24,9 @@ var runner embed.FS
 //go:embed website/runtime/entaxis_systems.wasm.gz
 var interpreter []byte
 
-func runUI(root, work, dir, out string, world []string, p project, explicit bool, live *liveProject) error {
-	sources, suite, err := runnerSources(root, work, world, p.System, p.Scenario, explicit)
+func runUI(root, work, dir, out string, world []string, p project) error {
+	live := p.Live
+	sources, suite, err := runnerSources(root, work, world, p.System, p.Scenario, p.Explicit)
 	if err != nil {
 		return err
 	}

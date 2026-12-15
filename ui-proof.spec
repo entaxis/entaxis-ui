@@ -236,11 +236,11 @@ system Boundary {
             measures.unplaced == 0;
             measures.bad_imports == 0;
             measures.static_driver_files <= 3;
-            measures.foreign_files <= 48 + measures.static_driver_files;
-            measures.go_files <= 7;
-            measures.go_bytes <= 37620;
-            measures.go_host_bytes <= 31284;
-            measures.go_test_bytes <= 6336;
+            measures.foreign_files <= 47 + measures.static_driver_files;
+            measures.go_files <= 6;
+            measures.go_bytes <= 35348;
+            measures.go_host_bytes <= 30766;
+            measures.go_test_bytes <= 4582;
             measures.go_bytes == measures.go_host_bytes + measures.go_test_bytes;
             measures.foreign_strings <= 21;
             all(
@@ -514,15 +514,7 @@ file-set terminal {
 /// Web composition and packaging, including the current command entry points.
 file-set composition {
     kind: "ui-owner";
-    paths: [
-        "3-web/**.spec",
-        "CLI.txt",
-        "dev.go",
-        "go.mod",
-        "main.go",
-        "main_test.go",
-        "publish.go",
-    ];
+    paths: ["3-web/**.spec", "CLI.txt", "dev.go", "go.mod", "main.go", "publish.go"];
 }
 
 /// Inspection and experiments shared by standalone and IDE tools.
@@ -600,6 +592,7 @@ file-set demonstrations {
     paths: [
         "fixtures/**.spec",
         "testdata/studio/counter.spec",
+        "testdata/publication/site.spec",
         "examples/**.spec",
         "examples/*/README.md",
         "examples/form/assets/editor.js",
@@ -675,6 +668,7 @@ file-set project {
         "ui-install.spec",
         "ui-exercise.spec",
         "ui-exercise/page.spec",
+        "ui-exercise/publication.spec",
         "ui-gallery.spec",
         "ui-results.spec",
         "ui-studio.spec",

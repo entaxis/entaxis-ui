@@ -129,7 +129,7 @@ component Guide(listings: Listings) {
       <Text id="first" role="heading">Your first page</Text>
       <Text id="intro" variant="summary">Build a greeting, add a badge and change its color. You can open the finished page directly in a browser.</Text>
       <Text id="create" role="subheading">1. Build the starter</Text>
-      <Text id="prepare">Install Entaxis 0.7.2 and the matching UI add-on for Linux or macOS. Put the bin directory on your PATH, then run these commands in your project directory.</Text>
+      <Text id="prepare">Install Entaxis 0.7.3 and the matching UI add-on for Linux or macOS. Put the bin directory on your PATH, then run these commands in your project directory.</Text>
       <Host id="install" name="installation" />
       <Code id="build" filename="Terminal" language="Shell">{listings.build}</Code>
       <Text id="setup">Open build/site/index.html. You should see “Hello, world.” The entire page comes from this file.</Text>

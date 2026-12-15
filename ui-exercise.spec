@@ -157,7 +157,7 @@ data-input readme {
 
 /// Run each source suite and keep its exit code as separate evidence in the checked plan.
 adapter sources {
-    from: "Styled";
+    from: "Protected";
     to: "Checked";
     effects: ["reads", "spawns", "writes"];
     cost: "1";

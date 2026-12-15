@@ -86,9 +86,9 @@ fn fixture_manifest(chapter: List<String>) -> Manifest {
         theme: sha256(
             to_json(map(["light", "dark"], |mode| eui_palette(fixture_styles(), mode, false))),
         ),
-        core: "87d59f202b159cf82bea07c141c48bd4f0425dfa",
-        realize: "188aba3a8f3d9590cbfad4926e03947b31330fd6",
-        systems: "5375fcfb419753ae05ea291f1e3aec24ba667ae5",
+        core: "deb06b0c99d20b867dcd755718854c1b371f309c",
+        realize: "31137c16cd82429bc76ccd834f0bda68386b875f",
+        systems: "52ace167a72c78342847400aedd2edc65ef59ea3",
         tutorial: "8228cd133f7d1648acb6614101492634c59996da",
     };
     let assets = merge(
@@ -109,7 +109,7 @@ fn fixture_manifest(chapter: List<String>) -> Manifest {
     {
         schema: "entaxis:ui/1",
         evidence: "ui-evidence/1",
-        compiler: "entaxis-systems 0.7.2",
+        compiler: "entaxis-systems 0.7.3",
         dependencies: deps,
         profiles: targets,
         definitions: defs,

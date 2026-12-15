@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -49,7 +50,7 @@ var hostDigest string
 
 type commandHost struct{ root, work string }
 
-func (h commandHost) call(entry string, inputs ...any) ([]byte, error) {
+func (h commandHost) call(entry string, stdin io.Reader, inputs ...any) ([]byte, error) {
 	var cmd *exec.Cmd
 	prefix := ""
 	if hostDigest == "" {
@@ -79,6 +80,7 @@ func (h commandHost) call(entry string, inputs ...any) ([]byte, error) {
 		cmd.ExtraFiles = []*os.File{file}
 		cmd.Env = []string{}
 	}
+	cmd.Stdin = stdin
 	for _, v := range inputs {
 		cmd.Args = append(cmd.Args, prefix+fmt.Sprint(v))
 	}
@@ -93,9 +95,9 @@ func (h commandHost) call(entry string, inputs ...any) ([]byte, error) {
 
 type project struct {
 	System, Scenario, Source, Effect, Theme string
-	PreviewSystem                           string `json:"preview_system"`
-	PreviewScenario                         string `json:"preview_scenario"`
-	Open, Forward, Playground               bool
+	Directory, Heading                      string
+	Live                                    *liveProject
+	Open, Forward, Playground, Explicit     bool
 	Args, SDK, Catalog, Notices             []string
 	Studio                                  struct{ SDK, Assets, Build, Serve []string }
 }
@@ -114,20 +116,13 @@ func release() (string, error) {
 	}
 	tool, err := exec.LookPath("entaxis-realize")
 	if err != nil {
-		return "", errors.New("set ENTAXIS_HOME to an unpacked Entaxis 0.7.2 release")
+		return "", errors.New("set ENTAXIS_HOME to an unpacked Entaxis 0.7.3 release")
 	}
 	tool, err = filepath.EvalSymlinks(tool)
 	if err != nil {
 		return "", err
 	}
 	return filepath.Dir(filepath.Dir(tool)), nil
-}
-
-func manifestValue(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }
 
 func run(args []string) error {
@@ -203,32 +198,25 @@ func run(args []string) error {
 		return err
 	}
 	host := commandHost{root, work}
-	var app struct {
-		System, Scenario       *string
-		Flow, Journey, Preview string
-		Playground             bool
-	}
-	configured := false
+	var manifest bytes.Buffer
 	if *system != "" || action != "optimize" && action != "hill-climb" {
-		conf, err := os.ReadFile(filepath.Join(dir, "entaxis.ui.json"))
+		raw, err := os.ReadFile(filepath.Join(dir, "entaxis.ui.json"))
 		if err == nil {
-			if err = json.Unmarshal(conf, &app); err != nil {
+			if err = json.Compact(&manifest, raw); err != nil {
 				return err
 			}
-			configured = true
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
+	manifest.WriteByte('\n')
 	_, indexErr := os.Stat(filepath.Join(dir, "index.spec"))
-	data, err := host.call("plan", action, configured, !errors.Is(indexErr, fs.ErrNotExist),
-		app.System != nil, manifestValue(app.System), app.Scenario != nil, manifestValue(app.Scenario),
-		app.Flow, app.Journey, *system, *scenario,
+	data, err := host.call("plan", &manifest, action, !errors.Is(indexErr, fs.ErrNotExist), *system, *scenario,
 		*ui, *noOpen, *port, *out != "", len(params) > 0, *objective, *depth, *walks)
 	if err != nil {
 		return err
 	}
-	p := project{Playground: app.Playground}
+	var p project
 	if err = json.Unmarshal(data, &p); err != nil {
 		return err
 	}
@@ -244,7 +232,9 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		p.PreviewSystem = p.System
+		if p.Live != nil {
+			p.Live.System = p.System
+		}
 	case "none":
 		source = ""
 	case "project":
@@ -280,18 +270,14 @@ func run(args []string) error {
 		return cmd.Run()
 	}
 	if p.Effect == "studio" {
-		var live *liveProject
-		if len(p.Studio.Serve) > 0 {
-			live = &liveProject{System: p.PreviewSystem, Scenario: p.PreviewScenario, Preview: app.Preview}
-		}
-		return runUI(root, work, dir, *out, world, p, *scenario != "", live)
+		return runUI(root, work, dir, *out, world, p)
 	}
 	if p.Forward {
 		p.Args = append(p.Args, params...)
 	}
 	if p.Effect == "systems" {
-		if action == "info" {
-			fmt.Println(p.System, p.Scenario)
+		if p.Heading != "" {
+			fmt.Println(p.Heading)
 		}
 		return invoke("systems", p.Args...)
 	}
@@ -324,7 +310,7 @@ func run(args []string) error {
 				}
 			}
 			if *out == "" {
-				*out = "build/site"
+				*out = p.Directory
 			}
 			return host.publish(*out, dir, files)
 		}

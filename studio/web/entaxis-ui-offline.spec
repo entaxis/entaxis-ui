@@ -58,7 +58,7 @@ fn live_policies() -> Map<String, String> {
 
 /// Only the installed interpreter is eligible for distribution.
 fn runtime_digest() -> String {
-    "02b13e36846dbc77b03e163e0349dc6238b90685096424a65ada770dd64d1895"
+    "6490dac2b7ebd84e16407b8cdb285b64dd7e65bbcb1654fe3a631ba88d31ece0"
 }
 
 /// The public file set must stay independent of the installed application and Studio.
@@ -224,7 +224,7 @@ system Runtime {
                 mode: ["live", "offline", "playground", "other"],
                 checksum: [
                     "damaged",
-                    "02b13e36846dbc77b03e163e0349dc6238b90685096424a65ada770dd64d1895",
+                    "6490dac2b7ebd84e16407b8cdb285b64dd7e65bbcb1654fe3a631ba88d31ece0",
                 ],
             },
         };

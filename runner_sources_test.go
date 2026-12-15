@@ -8,6 +8,24 @@ import (
 	"testing"
 )
 
+func testRelease(t *testing.T) string {
+	t.Helper()
+	root := os.Getenv("ENTAXIS_HOME")
+	if root == "" {
+		t.Skip("set ENTAXIS_HOME to an unpacked Entaxis release")
+	}
+	return root
+}
+
+func read(t *testing.T, file string) string {
+	t.Helper()
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func TestRunnerSources(t *testing.T) {
 	root := testRelease(t)
 	work := t.TempDir()

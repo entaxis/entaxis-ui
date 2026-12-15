@@ -2,7 +2,7 @@
 
 ## Run the projects with Entaxis
 
-Set `ENTAXIS_HOME` to the absolute path of the unpacked Entaxis 0.7.2 release.
+Set `ENTAXIS_HOME` to the absolute path of the unpacked Entaxis 0.7.3 release.
 Put its `bin` on PATH. The following commands need only Entaxis. Start at the repository root.
 Use a fresh destination for the generated site. The starter uses its default theme.
 The [project manifest](entaxis.world.yaml) disables the automatic standard library for
@@ -50,7 +50,7 @@ the packer's public source boundary and interpreter refusal cases.
 
 ## Build Books from source
 
-Run these commands from the UI source checkout with Entaxis 0.7.2.
+Run these commands from the UI source checkout with Entaxis 0.7.3.
 Set `ENTAXIS_HOME` to the Entaxis installation and put its `bin` on PATH
 as shown in [setup](README.md#build-a-page). Core checks the Library system.
 Realize compiles its finite graph and the JSX to local files.
@@ -94,16 +94,16 @@ entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec check-model entaxis
 
 ## Build the native Linux command
 
-On Linux x86_64, compile both operations into one program. The conformance input
-after `-- plan` supplies `action` followed by the fields of `Request`. This example selects
-a suite with an explicit override and keeps the configured publisher. The launcher needs
-Go 1.23 or newer at build time.
+On Linux x86_64, compile both operations into one program. This example verifies
+publication to a new directory. The launcher needs Go 1.23 or newer at build time.
+Its internal planning call uses `plan action index system scenario ui no_open port output parameters objective depth walks`.
+It sends the compact manifest on one line of standard input, blank when absent.
 
 ```sh
 entaxis-systems --no-stdlib -w 3-web/entaxis-ui-command.spec \
   -w "$ENTAXIS_HOME/systems/specs" --closure entaxis-ui-command --closure boundary \
   realize entaxis-ui-command/Commands --entry cli --mode machine-sys --conform \
-  --out build/command -- plan dev true true true catalog/Site true write list/Model add other/Suite one true false 8080 false false compact 4 20
+  --out build/command -- publish false false false false false
 install -m 755 build/command/machine-sys/program build/entaxis-ui-host
 digest="$(sha256sum build/entaxis-ui-host)"
 go build -trimpath -ldflags "-X=main.hostDigest=${digest%% *}" -o build/entaxis-ui .
@@ -113,7 +113,7 @@ go test -count=1 .
 
 Install both programs next to each other in the bundle's `bin` directory. The launcher
 verifies the compiled program against the linked SHA-256 digest. If either file changes,
-rebuild the pair. Keep the Entaxis 0.7.2 engines and catalog in the bundle for application
+rebuild the pair. Keep the Entaxis 0.7.3 engines and catalog in the bundle for application
 builds and Studio. A consumer only invokes `entaxis-ui`.
 
 ## Check a standalone installation
@@ -254,7 +254,7 @@ keep their original digest.
 This comparison uses the pinned archive, its older language release, Bash,
 Git, tar and patch. The standalone command does not need these inputs for a normal site.
 
-- `ENTAXIS_HOME` points at the [0.7.2 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.7.2%2Bzigcore.87d59f20.zigrealize.188aba3a.systems.5375fcfb). The Linux archive has SHA-256 `efe0bb9b2fc399f981b44f11a5133f9c504d21185a596b4c5bfc04b50de55473`.
+- `ENTAXIS_HOME` points at the [0.7.3 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.7.3%2Bzigcore.deb06b0c.zigrealize.31137c16.systems.52ace167). The Linux archive has SHA-256 `415402c8af64b255f90133d4f9da12ea89a2ff98bfd09da57d041a28a594e96b`.
 - `LEGACY` points at the [0.3.0 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.3.0%2Bcore.f02aa549.systems.6928f15d). The Linux archive has SHA-256 `13d00b9610517e5333a7cb04fb45c2dae6d61cc36f5497021c121bf73370c7cf`.
 
 Set `TUTORIAL` to an absolute path to a clone of the tutorial containing the linked commit.

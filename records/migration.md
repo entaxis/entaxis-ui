@@ -10,9 +10,39 @@ This is the replacement path for UI authoring. Existing callers stay on their pr
 - [Developer tools](https://github.com/entaxis/entaxis-dev-tools/blob/864fc7b/plugin/skills/ui/SKILL.md) leave translation and design with the application. Entaxis UI supplies a typed vocabulary and target adapters. The tutorial keeps its site design. `inspect`, `preview` and `apply` use the compiler's `spec_source`, `spec_tokens` and `spec_lower`. A developer-tool integration can call these same functions. It must not infer ownership by searching a rendered page.
 - [The website](https://github.com/entaxis/website/blob/088271d08fc4a7d3ccdf8b764a881f58c178edf3/AGENTS.md) has two different producers. Keep `website-front/Publisher` in charge of the front page and guides, and `website/Site` in charge of the field guide, feature IDs and bookmarks. Preserve the comparison with `dialects/rendered/` for the two companion dialects. A future trial can replace one inner fragment under its own production switch. The website has no dependency on this repository.
 
+## Command host on Entaxis 0.7.3
+
+The [source gate](../ui-proof.spec) caps Go at 35,348 bytes across six files,
+down 2,272 bytes and one file. Five launcher files account for 30,766 bytes.
+The remaining host test file accounts for 4,582.
+
+[The command planner](../3-web/entaxis-ui-command.spec) reads a
+[typed manifest](../3-web/entaxis-ui-command/manifest.spec). The file host validates
+JSON syntax and sends one compact line on standard input. A blank line means the
+file was absent. A present null document or empty object selects a project. Missing
+or null fields inherit defaults. An explicitly empty scenario leaves the model
+without a publisher. The planner selects the live preview, explicit scenario
+policy, public playground, information heading and default build directory.
+Preview settings travel only to a live session. Unknown fields, including
+`stateful`, stay with their owning tools.
+
+The launcher still accepts case-insensitive keys. Conflicting spellings of a known
+key, such as `scenario` and `Scenario` with different values, now refuse the plan.
+The 0.7.3 interpreter iterates document keys in input order and the native target
+iterates them alphabetically. Choosing the last entry would select different
+journeys. The file host keeps strict JSON framing because the document parser
+also accepts YAML and the native ABI supports line input but refuses whole stdin.
+
+[Installed command checks](../ui-exercise/publication.spec) use a
+[parameterized publisher](../testdata/publication/site.spec). They exercise
+six unsafe paths, three invalid page values, a reserved receipt, recursive output
+and a linked asset. Successful builds before and after the refusals check that
+the original output remains usable. Native and interpreted commands produced
+byte-identical website files and offline reviews for the form and counter.
+
 ## Command host on Entaxis 0.7.2
 
-The [source gate](../ui-proof.spec) now caps Go at 37,620 bytes across seven files,
+The [source gate](../ui-proof.spec) capped Go at 37,620 bytes across seven files,
 down from 39,897 bytes across eight. Five launcher files account for 31,284 bytes.
 Two host test files account for 6,336. The gate checks both ceilings independently.
 

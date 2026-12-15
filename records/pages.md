@@ -31,7 +31,7 @@ Use `entaxis-systems test --system tutorial/Production --scenario publish` to ch
 
 Follow the [development notes](../DEVELOPMENT.md) to export the pinned tutorial with
 Entaxis 0.3.0 and [compile the Linux reader](../targets/linux/README.md).
-From the repository root, set `ENTAXIS_HOME` to the unpacked Entaxis 0.7.2 release.
+From the repository root, set `ENTAXIS_HOME` to the unpacked Entaxis 0.7.3 release.
 Use its [observer](../2-headless/entaxis-ui-page-check.spec) to check the native controls.
 
 ```sh
