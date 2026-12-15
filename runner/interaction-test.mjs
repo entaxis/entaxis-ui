@@ -5,10 +5,11 @@ import {createRequire} from "node:module"
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {execFileSync} from "node:child_process"
-import {browserPlan,checkEditor,deriveEdits,observeForms,publishReview,routeJourneys} from "./plan.mjs"
+import {browserPlan,checkEditor,deriveEdits,editCoverage,observeForms,publishReview,routeJourneys} from "./plan.mjs"
 import {exploreEdits,requireComplete,requireSelected,runArrival,runInline,runJourney,verifyRequiredForms} from "../targets/web/web-driver.mjs"
 
 const [home,base] = process.argv.slice(2)
+process.env.ENTAXIS_HOME=home
 const write = (name,data)=>{
   const path=join(base,name)
   writeFileSync(path,JSON.stringify(data))
@@ -697,6 +698,12 @@ fn input_policies() -> Any { {} }
   requireSelected(result)
   assert.equal(result.remaining,1)
   assert.equal(result.total,3)
+  const verified=collections=>editCoverage(plan,{...result,collections},home).verified
+  assert.equal(verified(result.collections),2)
+  const [submitted]=result.collections
+  for (const mismatch of [{removal:"other"},{model:"other"},{witness:"other"},{kept:false}])
+    assert.equal(verified([{...submitted,...mismatch}]),0)
+  assert.equal(verified([submitted,submitted]),0)
   assert.equal(deletes,1)
   assert.equal(posts,1)
   assert.throws(()=>requireComplete(result),/outstanding/)
@@ -754,6 +761,23 @@ fn input_policies() -> Any { {} }
 // The owner supplies a disposable store. The runner must derive the row, action and
 // patches from the published surface, even when the key and route parameter differ.
 async function reviewRecordEdits(browser) {
+  const actions=join(base,"actions")
+  mkdirSync(actions)
+  writeFileSync(join(actions,"catalog.spec"),`/// Two actions and no editors.
+package inventory-only;
+use ui-action-checks, entaxis-ui-surface;
+/// Composed book list.
+fn surfaces() -> List<entaxis-ui-surface::Surface> { [books_surface()] }
+/// One command, used twice.
+fn transport() -> Any { {commands: {"library.Remove": []}} }
+/// No editable inputs.
+fn input_policies() -> Any { {} }
+`)
+  const pending=deriveEdits({project:actions,output:join(base,"inventory"),home,
+    packageName:"inventory-only",world:["fixtures/action-inventory.spec"]})
+  assert.equal(pending.coverage.pending,2)
+  assert.equal(pending.coverage.modeled,0)
+  assert(!pending.coverage.complete)
   const project=join(base,"books"),output=join(base,"books-results")
   mkdirSync(project)
   const root="pages/catalog",list=root+"/sections/books",edit=root+"/overlays/edit"
@@ -799,7 +823,11 @@ fn transport() -> Any { ${JSON.stringify(transport)} }
 /// A title is unique across this catalog.
 fn input_policies() -> Any { ${JSON.stringify(policies)} }
 `)
-  const plan=deriveEdits({project,output,home,packageName:"books"})
+  const plan=deriveEdits({project,output,home,packageName:"books",editCommands:["update"]})
+  assert.throws(()=>deriveEdits({project,output,home,packageName:"books",editCommands:["insert"]}),/edit command/)
+  const unselected=deriveEdits({project,output:join(base,"none"),home,packageName:"books",editCommands:[]})
+  assert.deepEqual(unselected.contracts,plan.contracts)
+  assert.equal(unselected.models.length+unselected.records.length,0)
   assert.deepEqual(plan.models.map(m=>m.path),[edit])
   assert.equal(plan.trials.length,20)
   const page=await browser.newPage({serviceWorkers:"block"})
@@ -898,6 +926,7 @@ fn input_policies() -> Any { ${JSON.stringify(policies)} }
   const run=async error=>{
     fault=error
     items=[{...prior}]
+    if(fault==="occupied")items[0].title="INDEX"
     posts=updates=attempts=rogue=duplicates=0
     const registry=structuredClone(transport)
     if (fault==="missing") delete registry.commands.insert
@@ -906,7 +935,7 @@ fn input_policies() -> Any { ${JSON.stringify(policies)} }
     await visit()
     const review=fault==="dropped"?{...plan,records:[...plan.records,{...plan.records[0],path:"lost"}]}:plan
     return exploreEdits({page,origin,plan:review,observe:fault?undefined:observe,
-      recordOwner:{transport:registry,visit,settled:async()=>{},
+      recordOwner:{transport:registry,visit,settled:async()=>{},uniqueKey:(_,field,value)=>value.toLowerCase(),
       simulation:fault!=="real",read,write,conflicts:[400],refusal:async r=>(await r.json()).reason==="duplicate"}})
   }
   const observe=observeForms(join(output,"spacing"),home)
@@ -914,14 +943,29 @@ fn input_policies() -> Any { ${JSON.stringify(policies)} }
   requireSelected(result)
   assert.deepEqual(observe.results.map(r=>r.path),[edit])
   assert.deepEqual(result.recordPaths,[edit])
+  const publish=receipts=>publishReview({project,source:project,plan,edits:{...result,receipts}})
+  publish(result.receipts)
+  assert.throws(()=>publish(result.receipts.map(()=>result.receipts[0])),/Action evidence/)
+  const broken=result.receipts.map(t=>({...t,retry:null}))
+  assert.throws(()=>publish(broken),/Action evidence/)
+  assert.throws(()=>publishReview({project,source:project,plan,
+    edits:{...result,receipts:broken,recordPaths:[]}}),/Action evidence/)
+  assert.throws(()=>requireSelected({...result,receipts:result.receipts.map(r=>({...r,retry:null}))}),/Incomplete record/)
   assert.throws(()=>requireSelected({...result,receipts:result.receipts.map(r=>({...r,readback:false}))}),/Incomplete record/)
   assert.equal(result.passed,plan.trials.length)
+  assert.equal(result.coverage.verified,1)
+  assert.equal(result.coverage.pending,1)
+  assert(result.receipts.filter(r=>r.outcome==="conflict").every(r=>r.retry===200 && r.restored))
   assert.equal(posts,2)
   assert.equal(duplicates,plan.trials.filter(t=>t.outcome==="conflict").length)
   assert(duplicates>0 && attempts>duplicates)
   assert.deepEqual(items[0],prior)
   assert(items.slice(1).every(row=>row.stock===0))
   assert.doesNotMatch(JSON.stringify(result),/Atlas|Index|generated-|Original/)
+  requireSelected(await run("occupied"))
+  assert.equal(posts,1)
+  assert.equal(duplicates,plan.trials.filter(t=>t.outcome==="conflict").length)
+  assert.deepEqual(items[0],{...prior,title:"INDEX"})
   for (const [error,reason] of Object.entries({real:/disposable record/,missing:/fixture route/,
     ambiguous:/fixture route/,dropped:/Missing record model/,reuse:/duplicate row identity/,
     identity:/fixture detail/,sibling:/Owner identity/,other:/collection changed/,merged:/readback mismatch/,

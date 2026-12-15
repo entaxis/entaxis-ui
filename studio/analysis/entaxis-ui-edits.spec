@@ -1153,6 +1153,29 @@ fn autosave_fields(s: Site) -> List<String> {
     }
 }
 
+/// A session may grant a subset of editors. Keep every command and every field in the denominator.
+/// A repeated or unknown grant must not silently narrow a review.
+fn authorized_edits(inventory: json, commands: List<String>) -> json {
+    let paths = pluck(inventory.profiles, "path");
+    let available = filter(pluck(inventory.contracts, "site"), |s| contains(paths, s.path));
+    let selected = filter(available, |s| contains(commands, s.command));
+    let allowed = pluck(selected, "path");
+    if len(set(commands)) != len(commands) || len(selected) != len(commands)
+        || len(set(pluck(selected, "command"))) != len(commands)
+        || len(available) != len(paths)
+        || len(set(paths)) != len(paths) {
+        null
+    } else {
+        merge(
+            inventory,
+            {
+                profiles: filter(inventory.profiles, |p| contains(allowed, p.path)),
+                records: filter(inventory.records, |p| contains(allowed, p.path)),
+            },
+        )
+    }
+}
+
 /// A missing owner or unavailable field stays visible in the denominator. The kernel explores each
 /// selected profile. The inventory needs only the number of possible change sets.
 fn edit_inventory(units: List<entaxis-ui-surface::Surface>, commands: List<String>,

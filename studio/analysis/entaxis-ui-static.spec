@@ -140,6 +140,16 @@ fn interactions(sites: List<Control>) -> List<Interaction> {
     filter(rows, |r| r.kind != "unsupported")
 }
 
+/// The same control positions must remain visible after applying the per-view execution bound.
+fn pending_interactions(rows: List<Interaction>, limit: Int) -> List<Int> {
+    pluck(slice(rows, min([len(rows), limit]), len(rows)), "site")
+}
+
+examples pending_interactions {
+    case([{site: 63, kind: "tab"}, {site: 64, kind: "focus"}], 1) => [64];
+    case([{site: 0, kind: "tab"}], 64) => [];
+}
+
 /// Keyboard evidence can explain horizontal scrolling but never clipping or occlusion.
 fn classify(row: Evidence) -> String {
     if row.measure == "hidden" && row.leaves > 0 && row.value == row.leaves
@@ -180,6 +190,7 @@ system Review {
         dispositions: List<String> = [];
         steps: List<Interaction> = [];
         unsupported_sites: List<Int> = [];
+        pending_sites: List<Int> = [];
         planned: Int = 0;
         unsupported: Int = 0;
         limit: Int = 64;
@@ -194,6 +205,7 @@ system Review {
             planned: len(rows),
             unsupported: len(gaps),
             unsupported_sites: pluck(gaps, "site"),
+            pending_sites: pending_interactions(rows, state.limit),
         }
     }
 
@@ -297,6 +309,7 @@ system Review {
         expect {
             state.planned + state.unsupported == len(params.controls);
             len(state.unsupported_sites) == state.unsupported;
+            len(state.pending_sites) + len(state.steps) == state.planned;
             len(state.steps) == min([state.limit, state.planned]);
         }
     }

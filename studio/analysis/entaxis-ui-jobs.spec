@@ -20,6 +20,7 @@ struct JobEvidence {
     scroll: Int?,
     body: Int?,
     load: Int?,
+    clean_build: Int?,
     states: Int?,
     refused: Int?,
     submitted: Int?,
@@ -86,6 +87,7 @@ fn job_summary(e: JobEvidence) -> JobSummary {
             + job_measure("Maximum scroll", e.scroll, "px", "lower")
             + job_measure("Maximum body height", e.body, "px", "lower")
             + job_measure("Maximum load", e.load, "ms", "lower")
+            + job_measure("Clean build", e.clean_build, "ms", "lower")
             + job_measure("Reachable states", e.states, "count", "neutral")
             + job_measure("Keyboard submissions", e.submitted, "count", "neutral")
             + job_measure("Refusal checks", e.refused, "count", "neutral")
@@ -228,12 +230,14 @@ system LocalJob {
                     scroll: 0,
                     body: 500,
                     load: 7,
+                    clean_build: 15,
                 },
             },
         }
         step decide() expect {
             state.summary.status == "passed";
-            len(state.summary.kpis) == 4;
+            len(state.summary.kpis) == 5;
+            state.summary.kpis[4].direction == "lower";
             state.summary.kpis[1].value == 0;
         };
     }

@@ -279,6 +279,11 @@ globalThis.setupReview = function setupReview(metrics) {
     get("file-budget").textContent=(current && budget || []).map(m=>m.value+" "+m.name+" files ↓").join(" · ");
     get("review-result").textContent=(current?"Source matches":"Source changed · Previous run")+" · "+new Date(data.at).toLocaleString();
     const facts=[];
+    if(data.coverage) {
+      const {discovered,modeled,exercised,verified,pending,failed}=data.coverage;
+      facts.push(discovered+" actions · "+modeled+" modeled · "+exercised+" exercised · "+
+        verified+" with owner readback · "+pending+" pending · "+failed+" failed");
+    }
     if(journeys.length)facts.push(journeys.length+" verified inline submissions · "+(data.pending??"Unknown")+" operation sites pending");
     if(models.length) facts.push(count("states")+" states · "+count("transitions")+" accepted transitions");
     if(planned) facts.push(passed+" of "+planned+" browser cases passed");
@@ -322,6 +327,9 @@ globalThis.setupReview = function setupReview(metrics) {
       (climb.best==null?"no safe step":climb.best+" px")+" · Full search "+(grid==null?"no safe result":grid+" px"));
     get("review-kpis").replaceChildren(...facts.map(x=>el("p",x)));
     sets={};
+    if(data.coverage?.sites?.length)sets["Action evidence"]=data.coverage.sites.map(s=>({
+      name:s.key,value:s.kind+" · "+s.status,info:s.complete?"Verified":"Incomplete"
+    }));
     if(models.length) {
       sets["Core witnesses"]=models.flatMap(model=>model.scenarios.map((s,index)=>({name:s.name,
         value:s.steps.length+" steps · "+model.path,info:s.steps.map(v=>command(v)+(v.refused?" ("+v.reason+")":"")).join(" → ")||"Initial state",

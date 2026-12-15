@@ -9,7 +9,7 @@ import {join} from "node:path"
 import {fileURLToPath} from "node:url"
 import {createHash} from "node:crypto"
 import {isDeepStrictEqual} from "node:util"
-import {inlineExpectation,validateCreation,validateCreationReceipts} from "../../runner/plan.mjs"
+import {editCoverage,inlineCoverage,inlineExpectation,trialKey,verifiedRecord,validateCreation,validateCreationReceipts} from "../../runner/plan.mjs"
 
 // Apply a reversible, target-only trial in a disposable browser. Keep the two measurements
 // paired. A route, focus or control change must never count as a successful optimization.
@@ -285,6 +285,12 @@ async function guardReads(page,owners,run,onBlocked) {
   }
 }
 
+function inlineField(page,screen,site,step) {
+  const button=page.locator("button[data-element="+JSON.stringify(site.element)+"]")
+  const tag=step.how==="choose"?"select":"input"
+  return screen.locator(".bapp-op").filter({has:button}).locator(tag+"[name="+JSON.stringify(step.target.name)+"]")
+}
+
 // Bind a catalog operation to one checked HTTP route. Literal path arguments come from
 // bapp_model, the request shape comes from #[http], and the gateway owns credentials.
 function endpoint(bindings,site,method,origin) {
@@ -431,9 +437,7 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
           guard()
           quiet()
           if (s.how==="press") { verified=undefined; return button }
-          const tag=s.how==="choose" ? "select" : "input"
-          return screen.locator(".bapp-op").filter({has:page.locator("button[data-element="+escape(site.element)+"]")})
-            .locator(tag+"[name="+escape(s.target.name)+"]")
+          return inlineField(page,screen,site,s)
         },
         ran:async assertion=>{
           ensure(assertion.operation===site.operation && assertion.times===1,"Unexpected operation assertion")
@@ -533,7 +537,6 @@ const pendingOpening=step=>step?.row ? "No matching row action" :
   step?.conditional ? "Opening condition not met" : null
 const requiredKey=r=>JSON.stringify(["required",r.path,r.fields,r.steps??[],r.blockedAt==null?r.reason??"":""])
 const boundaryKey=b=>JSON.stringify(["integer",b.path,b.component,b.reason])
-const trialKey=t=>JSON.stringify(t.setup==="autosave" ? [t.path,t.state,t.edge] : [t.path,t.state])
 const collectionKey=t=>JSON.stringify(t.state==null ? [t.path,t.removal] :
   [t.path,t.removal,t.state,t.fields,t.outcome])
 
@@ -595,10 +598,7 @@ export function requireSelected(report) {
   const expected = new Set(report.expected)
   for (const path of report.recordPaths??[]) {
     const runs=receipts.filter(t=>t.path===path)
-    ensure(runs.length>0 && runs.every(t=>t.simulation && t.readback &&
-      (t.outcome==="saved" ? t.status>=200 && t.status<300 && t.restored :
-        t.outcome==="conflict" ? t.status>=400 && t.status<500 && t.refused : t.status===null)),
-      "Incomplete record evidence at "+path)
+    ensure(runs.length>0 && runs.every(verifiedRecord),"Incomplete record evidence at "+path)
   }
   const received = [...receipts.map(trialKey),
     ...collections.map(collectionKey),...requirements.map(requiredKey),
@@ -1406,7 +1406,25 @@ function recordEditor(page,origin,entry,profile,owner) {
           before=after
           return key
         }
-        if (unique.length) await create(values(profile.reserved))
+        if (unique.length) {
+          // A disposable fixture may already contain the conflicting value. That row
+          // is evidence only. The edited identity must still come from a fresh POST.
+          const reserved=values(profile.reserved)
+          const occupied=unique.filter(field=>{
+            const key=value=>{
+              const v=owner.uniqueKey?owner.uniqueKey(site.command,field,value):value
+              ensure(typeof v==="string" && v.length>0,"Invalid unique field projection")
+              return v
+            }
+            const wanted=key(reserved[field])
+            const matches=[...before.values()].filter(row=>row[field]!=null && row[field]!=="" &&
+              key(row[field])===wanted)
+            ensure(matches.length<=1,"Ambiguous occupied fixture")
+            return matches.length===1
+          })
+          ensure(!occupied.length || occupied.length===unique.length,"Partially occupied fixture")
+          if(!occupied.length)await create(reserved)
+        }
         id=await create(expected)
         const initial=await read(route(detail))
         ensure(initial?.[store.key]===id,"Unexpected fixture detail")
@@ -1496,12 +1514,15 @@ export function rowEditor({page,transport,owner,request,visit,settled}) {
 export async function exploreEdits(options) {
   const {page,owners={},collectionOwner,autosaveOwner,requiredOwner,recordOwner,report={}}=options
   const sources=[collectionOwner,autosaveOwner,requiredOwner,recordOwner,...Object.values(owners)]
-  const reset=()=>Object.assign(report,{complete:false,models:[],receipts:[],collections:[],requirements:[],passed:0})
+  const reset=()=>{
+    for(const key of Object.keys(report))delete report[key]
+    Object.assign(report,{complete:false,models:[],receipts:[],collections:[],requirements:[],passed:0})
+  }
   reset()
   return guardReads(page,sources,()=>reviewEdits({...options,report}),reset)
 }
 
-async function reviewEdits({page,plan,owners={},origin,report,observe,collectionOwner,autosaveOwner,requiredOwner,recordOwner}) {
+async function reviewEdits({page,plan,owners={},origin,report,observe,collectionOwner,autosaveOwner,requiredOwner,recordOwner,home}) {
   localOrigin(origin)
   const guard = () => ensure(new URL(page.url()).origin === origin, "Review origin changed")
   const {sites,groups} = partition(plan)
@@ -1659,11 +1680,24 @@ async function reviewEdits({page,plan,owners={},origin,report,observe,collection
         receipt.status = await submit(t.outcome,t.expected)
         compare(await owner.read(site,t.expected),t.expected,"Stored record")
         if (permit) Object.assign(receipt,{simulation:true,readback:true,refused:t.outcome==="conflict"})
+        let saved=t.outcome==="saved" ? t.expected : null
         if (t.outcome === "invalid" || t.outcome === "conflict") {
           compare(await values(fields),t.draft,"Rejected draft")
-          await close()
-        } else if (t.outcome === "saved") {
-          await open(t.expected)
+          if (t.outcome==="conflict" && permit) {
+            // Correct the draft in the same dialog using a valid Core witness for
+            // exactly this field set. Never infer replacement values from the DOM.
+            const retry=trials.find(x=>x.outcome==="saved" && fields.every(f=>
+              (x.inputs[f.key]!=="keep") === (t.inputs[f.key]!=="keep")) &&
+              changed.every(f=>x.inputs[f.key]==="change"))
+            ensure(retry,"Missing correction witness")
+            await change(changed,retry.draft)
+            receipt.retry=await submit("saved",retry.expected)
+            compare(await owner.read(site,retry.expected),retry.expected,"Corrected record")
+            saved=retry.expected
+          } else await close()
+        }
+        if (saved) {
+          await open(saved)
           await change(changed,baseline)
           await submit("saved",baseline)
           compare(await owner.read(site,baseline),baseline,"Restored record")
@@ -1692,6 +1726,7 @@ async function reviewEdits({page,plan,owners={},origin,report,observe,collection
     .map(({site,count,covered}) => ({path:site.path,command:site.command,remaining:count-covered.size}))
   requireSelected(report)
   report.complete = report.remaining === 0 && report.requirements.every(r=>r.passed && r.checked.length===r.fields.length)
+  if(plan.coverage)report.coverage=editCoverage(plan,report,home)
   return report
 }
 
@@ -2003,14 +2038,40 @@ async function withService(home,work,args,visit) {
   }
 }
 
-// A fixed session fixture acts as a local gateway. Browser requests use the real
-// application transport, including its session precondition and independent readback.
+// Only a declared refusal witness permits a session switch and conflicting draft.
+async function refusalWitness(page,site,fixture,query,read,gate) {
+  const keys=Object.keys(site.expected)
+  ensure(keys.length===1 && fixture.peer && fixture.peer!==fixture.principal &&
+    fixture.conflict && fixture.challenge===412 && fixture.duplicate===409,"Invalid refusal witness")
+  const before=await read(query)
+  const screen=page.locator("main[data-screen="+JSON.stringify(site.screen)+"]")
+  const button=screen.locator("button[data-element="+JSON.stringify(site.element)+"]")
+  const field=screen.locator("input[name="+JSON.stringify(keys[0])+"]")
+  const submit=async(value,status,switched)=>{
+    await field.fill(value)
+    gate.peer=switched
+    gate.remaining=1
+    const [response]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==="POST" && r.url()===gate.target),
+      keyboardSubmit(page,button)
+    ])
+    gate.peer=false
+    ensure(!gate.remaining && response.status()===status,"Unexpected refusal")
+    ensure(isDeepStrictEqual(before,await read(query)),"Refusal changed the owner")
+  }
+  await submit(site.expected[keys[0]],fixture.challenge,true)
+  await page.locator("body[data-screen="+JSON.stringify(fixture.away)+"]").waitFor()
+  ensure(!await field.count(),"Stale session retained a draft")
+  await gate.open()
+  await submit(fixture.conflict,fixture.duplicate,false)
+  await screen.locator("[data-element="+JSON.stringify(fixture.refused)+"]").waitFor()
+  ensure(await field.isEditable() && await button.isEnabled(),"Conflict blocked recovery")
+}
+
+// Reuse the catalog binding and independent readback for every operation in owner order.
+// Each viewport observes the same post-submit state. A replay has its own empty journal.
 export async function replayServed(browser,{args,config,fixture},home,work,colorScheme) {
   const {sites,bindings,checks,session,base}=config
-  const [{site,readback}]=checks
-  const lookup=sites.find(s=>s.screen===site.screen && s.element===readback.element && s.kind==="query")
-  const keys=Object.keys(site.expected)
-  ensure(keys.length===1 && !base,"Expected one isolated input")
   const context=await browser.newContext({colorScheme,serviceWorkers:"block",viewport:{width:1280,height:800}})
   context.setDefaultTimeout(7500)
   const read=async(origin,path)=>{
@@ -2019,76 +2080,76 @@ export async function replayServed(browser,{args,config,fixture},home,work,color
     ensure(response.ok(),"Independent query failed")
     return response.json()
   }
-  let saved
-  const samples=[]
+  const saved=new Map(),verified=new Set(),failedSites=new Set(),samples=[]
+  let refused=0
   try {
     await withService(home,work,args,async origin=>{
-      const target=endpoint(bindings,site,"POST",origin).path
-      const query=endpoint(bindings,lookup,"GET",origin).path
-      const page=await context.newPage()
-      let switched=false,blocked=false,writes=0
-      page.on("pageerror",()=>{blocked=true})
-      await context.route("**/*",route=>{
-        const request=route.request()
-        const url=new URL(request.url())
-        if(url.origin!==origin || request.headers().authorization) {
-          blocked=true
-          return route.abort()
+      const get=path=>read(origin,path)
+      for(const {site,readback} of checks) {
+        const key=site.screen+"/"+site.element
+        const lookup=sites.find(s=>s.screen===site.screen && s.element===readback.element && s.kind==="query")
+        const query=endpoint(bindings,lookup,"GET",origin).path
+        const page=await context.newPage()
+        const screen=page.locator("main[data-screen="+JSON.stringify(site.screen)+"]")
+        const button=screen.locator("button[data-element="+JSON.stringify(site.element)+"]")
+        const gate={target:origin+endpoint(bindings,site,"POST",origin).path,remaining:0,peer:false,
+          open:async()=>{
+            await page.goto(origin+"/index.html")
+            await page.locator('body[data-done="ok"]').waitFor()
+            await page.evaluate(id=>{if(document.body.dataset.screen!==id) location.hash=encodeURIComponent(id)},site.screen)
+            await button.waitFor()
+          }}
+        let blocked=false
+        page.on("pageerror",()=>{blocked=true})
+        const connect=bindings.find(b=>b.route?.name===fixture.opening)
+        await page.route("**/*",route=>{
+          const request=route.request(),url=new URL(request.url())
+          const method=request.method()
+          const write=request.url()===gate.target && method==="POST"
+          const opening=method==="POST" && connect && connect.route.path===url.pathname && !url.search
+          if(url.origin!==origin || request.headers().authorization ||
+             (write ? gate.remaining!==1 : method!=="GET" && !opening)) {
+            blocked=true
+            return route.abort()
+          }
+          if(write)gate.remaining--
+          const authorization=write && gate.peer?fixture.peer:fixture.principal
+          return route.continue({headers:{...request.headers(),authorization}})
+        })
+        await gate.open()
+        if(fixture.site===key) {
+          await refusalWitness(page,site,fixture,query,get,gate)
+          refused+=2
         }
-        const write=url.pathname===target && request.method()==="POST"
-        if(write)writes++
-        const authorization=switched && write ? fixture.peer : fixture.principal
-        return route.continue({headers:{...request.headers(),authorization}})
-      })
-      const before=await read(origin,query)
-      const screen=page.locator("main[data-screen="+JSON.stringify(site.screen)+"]")
-      const button=screen.locator("button[data-element="+JSON.stringify(site.element)+"]")
-      const field=screen.locator("input[name="+JSON.stringify(keys[0])+"]")
-      const open=async()=>{
-        await page.goto(origin+"/index.html")
-        await page.locator('body[data-done="ok"]').waitFor()
-        await button.waitFor()
+        gate.remaining=1
+        const result=await runInline({page,origin,sites,site,bindings,readback,session,base,keyboard:true,
+          open:()=>screen.waitFor(),read:get})
+        ensure(result.passed && !gate.remaining && !blocked,"Unconfirmed submission")
+        saved.set(query,await get(query))
+        const entries=site.steps.filter(s=>s.how==="choose" || s.how==="enter")
+          .map(s=>inlineField(page,screen,site,s))
+        for(const [width,height] of [[390,844],[768,1024],[1280,800],[320,720]]) {
+          await page.setViewportSize({width,height})
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+          const {components}=await observePage(page,null,{trace:true})
+          const visible=await button.isVisible() && await screen.isVisible() &&
+            (await Promise.all(entries.map(field=>field.isVisible()))).every(Boolean)
+          const failed=components.filter(n=>n.measures.object_text || n.measures.controls &&
+            (n.measures.hidden || n.measures.occluded || n.measures.clipped)).length
+          if(failed || !visible)failedSites.add(key)
+          samples.push({width,height,checked:components.length,failed:failed+Number(!visible)})
+        }
+        await page.close()
+        ensure(!blocked,"Unexpected request")
+        verified.add(key)
       }
-      const refuse=async(value,status)=>{
-        await field.fill(value)
-        const [response]=await Promise.all([
-          page.waitForResponse(r=>r.request().method()==="POST" && r.url()===origin+target),
-          keyboardSubmit(page,button)
-        ])
-        ensure(response.status()===status,"Unexpected refusal")
-        ensure(isDeepStrictEqual(before,await read(origin,query)),"Refusal changed the owner")
-      }
-      await open()
-      switched=true
-      await refuse(site.expected[keys[0]],fixture.challenge)
-      await page.locator("body[data-screen="+JSON.stringify(fixture.away)+"]").waitFor()
-      ensure(!await field.count() && writes===1,"Stale session retained a draft")
-      switched=false
-      await open()
-      await refuse(fixture.conflict,fixture.duplicate)
-      await screen.locator("[data-element="+JSON.stringify(fixture.refused)+"]").waitFor()
-      ensure(await field.isEditable() && await button.isEnabled() && writes===2,"Conflict blocked recovery")
-      const result=await runInline({page,origin,sites,site,bindings,readback,session,base,keyboard:true,
-        open:()=>screen.waitFor(),read:path=>read(origin,path)})
-      ensure(result.passed && writes===3,"Missing recovery")
-      saved=await read(origin,query)
-      for(const [width,height] of [[390,844],[768,1024],[1280,800]]) {
-        await page.setViewportSize({width,height})
-        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
-        const {components}=await observePage(page,null,{trace:true})
-        const visible=await button.isVisible() && await field.isVisible() && await screen.isVisible()
-        const failed=components.filter(n=>n.measures.object_text || n.measures.controls &&
-          (n.measures.hidden || n.measures.occluded || n.measures.clipped)).length
-        samples.push({width,height,checked:components.length,failed:failed+Number(!visible)})
-      }
-      await page.close()
-      ensure(!blocked && writes===3,"Unexpected request")
     })
     await withService(home,work,args,async origin=>{
-      const query=endpoint(bindings,lookup,"GET",origin).path
-      ensure(isDeepStrictEqual(saved,await read(origin,query)),"Restart lost a confirmed change")
+      for(const [query,value] of saved)
+        ensure(isDeepStrictEqual(value,await read(origin,query)),"Restart lost a confirmed change")
     })
-    return {samples,paths:3,keyboard:3,refused:2,accepted:1,readback:true,restarted:true,
-      pending:sites.filter(s=>s.kind==="operation" && !checks.some(c=>c.site===s)).length}
+    const coverage=inlineCoverage(config,verified,home,failedSites)
+    return {samples,paths:verified.size+refused,keyboard:verified.size+refused,refused,accepted:verified.size,
+      readback:true,restarted:true,pending:coverage.pending,coverage}
   } finally {await context.close()}
 }

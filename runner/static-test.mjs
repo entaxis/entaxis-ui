@@ -229,6 +229,69 @@ put(fixture,controls+'<script>document.onkeydown=event=>event.preventDefault()</
 const cancelled=await run("blocked-controls",paired)
 assert(!cancelled.passed && cancelled.totals.exploration.failed===5)
 
+// An otherwise smaller page must preserve the target between focus and
+// activation. A changed descendant or generated icon also affects its control.
+put(fixture,'<!doctype html><style>a,button{display:inline-block;width:120px;height:60px}main{padding:24px}</style>'+
+  '<main><a id="link" href="#intro">Intro</a><h1 id="intro" tabindex="-1">Title</h1>'+
+  '<button id="sensitive-id"><span>Private label</span></button></main>')
+const four={derive:true,pages:auto.pages}, hooks={sources:true,requireImprovement:true}
+const spacing="main{padding-block:14px}"
+const holdout=await run("focus-size",four,put(candidate,spacing+
+  "@media(max-width:320px){body:not(:has(:target)) a:focus{height:20px}}"),hooks)
+assert(!holdout.passed && holdout.totals.regressions===1)
+assert.deepEqual(holdout.samples.map(s=>s.width),[320,390,768,1280])
+assert(holdout.samples.every(s=>s.candidate.bodyPx<s.bodyPx && !s.candidate.layoutLoss))
+assert(holdout.samples.slice(1).every(s=>s.candidate.affected.length===0))
+const [focusChange]=holdout.samples[0].candidate.affected
+assert.equal(focusChange.stage,"focus")
+assert.deepEqual([focusChange.before,focusChange.after],[[120,60],[120,20]])
+for (const [id,style,stage] of [
+  ["child",":target+button span{color:purple}","interaction"],
+  ["icon",'button::before{content:"Private icon"}',"arrival"]
+]) {
+  const report=await run("unsupported-"+id,auto,put(candidate,spacing+style),hooks)
+  assert(!report.passed && report.totals.unverified===1)
+  const [change]=report.samples[0].candidate.affected
+  assert.equal(change.stage,stage)
+  assert.equal(change.owner,2)
+  assert(!change.supported)
+  assert.doesNotMatch(JSON.stringify(report),/Private|sensitive-id|data:image|signature|base64/)
+}
+// A gesture added by the candidate has no matching baseline, even if the
+// new destination passes and the text and target size remain identical.
+const candidateRoot=join(root,"replacement")
+mkdirSync(join(candidateRoot,"guide"),{recursive:true})
+const anchor=(href,padding)=>'<main style="padding-block:'+padding+'px"><a href="'+href+'">Intro</a>'+
+  '<h1 id="intro">Title</h1></main>'
+put(fixture,anchor("/elsewhere",24))
+put(join(candidateRoot,"guide/index.html"),anchor("#intro",12))
+const changedPlan=await run("new-gesture",auto,null,{...hooks,candidateRoot})
+assert(!changedPlan.passed && changedPlan.totals.regressions===2)
+assert(changedPlan.samples[0].candidate.regressions.some(id=>String(id).startsWith("fragment-")))
+assert.equal(changedPlan.totals.exploration.checked,0)
+assert.equal(changedPlan.totals.candidateExploration.checked,1)
+
+// Geometry alone cannot identify the command, label or navigation target.
+const fixed=(padding,text="Delete",label="Private label",href="/first")=>
+  '<main style="padding:'+padding+'px"><button aria-label="'+label+'" style="width:160px;height:60px">'+
+  text+'</button><a href="'+href+'">Help</a></main>'
+put(fixture,fixed(24))
+for(const [kind,body] of [["text",fixed(12,"Cancel")],["name",fixed(12,undefined,"Changed label")],
+    ["link",fixed(12,undefined,undefined,"/other")]]) {
+  put(join(candidateRoot,"guide/index.html"),body)
+  const report=await run("meaning-"+kind,auto,null,{...hooks,candidateRoot})
+  assert(!report.passed && report.samples[0].candidate.regressions.some(id=>String(id).startsWith("meaning-")))
+  assert.doesNotMatch(JSON.stringify(report),/Private label|Changed label|Delete|Cancel|\/other|\/first|signature/)
+}
+
+const choice=(padding,action,selected)=>'<main style="padding:'+padding+'px">'+
+  '<input type="submit" value="'+action+'"><select aria-label="Style"><option>One</option>'+
+  '<option '+selected+'>Two</option></select></main>'
+put(fixture,choice(24,"Save",""))
+put(join(candidateRoot,"guide/index.html"),choice(12,"Delete","selected"))
+const selection=await run("choice-meaning",auto,null,{...hooks,candidateRoot})
+assert(!selection.passed && selection.samples[0].candidate.regressions.filter(id=>String(id).startsWith("meaning-")).length===2)
+
 // A panel-less file switch is a radio choice. Each witness must really type
 // and change the selected value, including a full cycle to the original radio.
 const switcher=(name,panel="")=>'<fieldset class="kit-tabs"><legend>Files</legend>'+

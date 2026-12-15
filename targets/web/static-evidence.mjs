@@ -203,24 +203,46 @@ function inventory(nodes) {
 }
 
 // CSS can change an unsupported control without changing its bounding box.
-// Compare resolved properties (including the label of a native choice) and
-// the document position. Only transient hashes leave the page. A changed
-// custom property counts only through properties actually using that value.
+// Compare the rendered label, icons and native labels as part of the target.
+// Only geometry and transient hashes leave the page. A changed custom property
+// counts only through properties actually using that value.
 async function appearance(nodes,interactiveAt) {
   const signatures=await nodes.evaluate((all,sites)=>{
     const encoder=new TextEncoder()
+    const resolved=style=>[...style].filter(k=>!k.startsWith("--")).map(k=>style.getPropertyValue(k))
+    const fingerprint=async parts=>{
+      const hash=await crypto.subtle.digest("SHA-256",encoder.encode(JSON.stringify(parts)))
+      return [...new Uint8Array(hash)].join(",")
+    }
     const record=async site=>{
       const el=all[site]
-      const elements=[el,...(el.labels??[])]
-      const parts=[],positions=[]
-      for(const node of elements) {
-        const box=node.getBoundingClientRect(),style=getComputedStyle(node)
-        const properties=[...style].filter(k=>!k.startsWith("--")).map(k=>style.getPropertyValue(k))
-        parts.push([box.left+scrollX,box.width,box.height,properties])
-        positions.push(box.top+scrollY)
+      const bounds=el.getBoundingClientRect()
+      const parts=[],positions=[],meaning=[]
+      const referenced=id=>document.getElementById(id)?.textContent
+      for(const root of [el,...(el.labels??[])]) {
+        const labels=(root.getAttribute("aria-labelledby")||"").split(/\s+/).filter(Boolean)
+        meaning.push([root.textContent,root.getAttribute("aria-label"),labels.map(referenced),
+          root.title,root.alt,root.placeholder,root.href,root.target,root.form?.action,root.formAction,
+          root.type,root.getAttribute("role"),root.getAttribute("aria-controls")])
+        if(root instanceof HTMLInputElement && ["submit","button","reset"].includes(root.type))
+          meaning.push(root.value)
+        if(root instanceof HTMLSelectElement)
+          meaning.push([...root.options].map(o=>[o.label,o.selected,o.disabled,o.value]))
+        const top=root.getBoundingClientRect().top
+        positions.push(top+scrollY)
+        for(const node of [root,...root.querySelectorAll("*")]) {
+          if(node!==root && !node.getClientRects().length)continue
+          const box=node.getBoundingClientRect(),style=getComputedStyle(node)
+          parts.push([box.left+scrollX,box.top-top,box.width,box.height,resolved(style)])
+          if(node!==root)meaning.push([node.alt,node.getAttribute("aria-label"),node.title])
+          for(const pseudo of ["::before","::after"]) {
+            const generated=getComputedStyle(node,pseudo)
+            if(generated.content!=="none" && generated.content!=="normal")parts.push([pseudo,resolved(generated)])
+          }
+        }
       }
-      const hash=await crypto.subtle.digest("SHA-256",encoder.encode(JSON.stringify(parts)))
-      return [site,{signature:[...new Uint8Array(hash)].join(","),positions}]
+      return [site,{signature:await fingerprint(parts),meaning:await fingerprint(meaning),positions,
+        size:[Math.round(bounds.width),Math.round(bounds.height)]}]
     }
     // Include visible controls which are unsafe to activate, even ordinary outbound links.
     return Promise.all(sites.filter(site=>all[site].getClientRects().length).map(record))
@@ -381,7 +403,7 @@ async function exercise(page,nodes,step,control,baseline,onAction,compare) {
   const local=!["tab","fragment","focus","disclosure"].includes(kind)
   const locator=await nodes.evaluateHandle((all,i)=>all[i],control.start??site)
   const original=page.url()
-  const proof={...step,target,violations:0,shown:[],scrolled:[],flags:[],controls:[],appearances:[]}
+  const proof={...step,target,violations:0,shown:[],scrolled:[],flags:[],appearances:[]}
   const scope=await nodes.evaluate((all,{site,target,label,local})=>{
     const trigger=[],region=[],outputs=[]
     const root=local?all[site].closest("[aria-busy]"):null
@@ -412,7 +434,10 @@ async function exercise(page,nodes,step,control,baseline,onAction,compare) {
     }
     const obs=await page.evaluate(globalThis.readObservation,
       {trace:true,initial:nodes,panel,outputs:focus?[]:scope.outputs,interactiveAt:baseline.interactiveAt})
-    if(compare)proof.appearances.push(await appearance(nodes,baseline.interactiveAt))
+    // Keep each state separate. An activation can restore the original size
+    // immediately after focus has made a target too small.
+    if(compare)proof.appearances.push({stage:focus || kind==="focus"?"focus":"interaction",
+      targets:await appearance(nodes,baseline.interactiveAt),controls:obs.components.filter(n=>n.measures.controls)})
     const within=focus?trigger:expected
     for(const pos of obs.shown)if(within.has(pos))proof.shown.push(pos)
     if(focus && !obs.shown.includes(control.label??site))proof.violations++
@@ -428,7 +453,6 @@ async function exercise(page,nodes,step,control,baseline,onAction,compare) {
       if(measure==="overflow" && await keyboard(page,nodes,position))proof.scrolled.push(position)
       else proof.violations++
     }
-    if(!focus)proof.controls.push(...obs.components.filter(n=>n.measures.controls))
     return obs
   }
   await locator.evaluate(el=>el.focus({preventScroll:true}))
@@ -501,7 +525,7 @@ async function exercise(page,nodes,step,control,baseline,onAction,compare) {
 export async function explore(elements,derive,visit,baseline,onAction,compare) {
   const {controls,wide}=await elements.evaluate(inventory)
   const arrival=compare?await appearance(elements,baseline.interactiveAt):null
-  const {steps,planned,unsupported,unsupported_sites,limit}=derive(controls.map(
+  const {steps,planned,unsupported,unsupported_sites,pending_sites,limit}=derive(controls.map(
     ({site,role,local,bound})=>({site,role,local,bound})))
   const run=step=>visit(async(page,nodes)=>{
     const index=controls.findIndex(control=>control.site===step.site)
@@ -513,7 +537,7 @@ export async function explore(elements,derive,visit,baseline,onAction,compare) {
   const results=[]
   for(let i=0;i<steps.length;i+=2)
     results.push(...await Promise.all(steps.slice(i,i+2).map(run)))
-  return {planned,unsupported,unsupportedSites:unsupported_sites,limit,results,wide,arrival}
+  return {planned,unsupported,unsupportedSites:unsupported_sites,pendingSites:pending_sites,limit,results,wide,arrival}
 }
 
 // Capture proof only within the named active region. A still-hidden child

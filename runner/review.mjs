@@ -425,6 +425,7 @@ async function reviewRepair(page,file,source,heading) {
 
 async function screenshots(page) {
   await page.locator("#ui-shots").waitFor();
+  assert.match(await page.innerText("#ui-scope"),/script-free layout preview/);
   const shots=await page.locator("#ui-shots img").evaluateAll(nodes=>Promise.all(nodes.map(async img=>{
     await img.decode();
     return [img.currentSrc.startsWith("data:image/png"),img.naturalWidth,img.naturalHeight];
@@ -512,6 +513,10 @@ async function reviewVerifiedSource(page,cwd) {
   await kpi(24);
   assert.equal(await page.getAttribute("#ui-evidence","data-origin"),"saved");
   assert.equal(await readFile(file,"utf8"),original.replace("inset: Int = 24","inset: Int = 12"));
+  // The next run owns the rebuilt source, without the previous proposal.
+  await page.click("#ui-verify");
+  await page.locator('#ui-evidence[data-origin="local"][data-passed="true"]').waitFor();
+  assert.doesNotMatch(await page.innerText("#ui-kpi-pair"),/→/);
   await page.click("#ui-objective");
   await page.locator("#ui-tuning[data-state=unchanged]").waitFor();
   assert.equal(await page.locator("#ui-accept:visible").count(),0);
@@ -599,17 +604,41 @@ async function reviewEvolution(page, cwd) {
   await complete();
   assert(await page.isDisabled("#ui-accept"));
   assert.match(await page.innerText("#ui-verdict"),/Blocked.*[1-9]\d* changed without a check/);
+  assert.match(await page.textContent("#ui-witnesses"),/Changed without a check · Changed .*? px/);
   await assert.rejects(readFile(sheet),{code:"ENOENT"});
   await page.click("#ui-refine");
   await complete();
   assert.equal(await page.getAttribute("#ui-evidence","data-passed"),"true",await page.innerText("#ui-verdict"));
-  assert.equal(await page.locator("#ui-evidence-sample option").count(),28);
+  assert.match(await page.innerText("#ui-scope"),/Browser checks passed/);
+  // Read every displayed pair, including the width never used to pick spacing.
+  const comparisons=()=>page.locator("#ui-evidence-sample").evaluate(select=>
+    Array.from(select.options,(option,i)=>{
+      select.selectedIndex=i;
+      select.dispatchEvent(new Event("change"));
+      const pair=label=>{
+        const card=Array.from(document.querySelectorAll("#ui-kpi-pair > div"))
+          .find(el=>el.firstChild.textContent===label);
+        return card.querySelector("strong").textContent.match(/\d+/g).map(Number);
+      };
+      return {view:option.value,heldOut:option.text.includes("Held out of search"),
+        height:pair("Body height"),scroll:pair("Scroll")};
+    }));
+  const reviewed=await comparisons();
+  assert.deepEqual(reviewed.map(row=>row.view).sort(),
+    pages.flatMap(name=>[320,390,768,1280].map(width=>name+"@"+width)).sort());
+  for(const row of reviewed) {
+    assert.equal(row.heldOut,row.view.endsWith("@320"));
+    for (const [before,after] of [row.height,row.scroll]) assert(after<=before,row.view);
+  }
+  assert(reviewed.some(row=>row.heldOut && row.height[1]<row.height[0]));
   const css = await page.locator("#ui-result pre").first().textContent();
   assert(css.includes("data-entaxis-page"));
   await assert.rejects(readFile(sheet),{code:"ENOENT"});
   await page.locator("#ui-accept").click();
   await page.locator("#ui-tuning[data-state=accepted]").waitFor({timeout:180000});
   assert.equal(await page.getAttribute("#ui-evidence","data-origin"),"saved");
+  assert.deepEqual(await comparisons(),reviewed);
+  checks.comparisons=reviewed;
   assert.equal(await readFile(sheet,"utf8"),css);
   execFileSync(resolve(cli),["build","--out",dest],{cwd,env:{...process.env,ENTAXIS_HOME:release}});
   assert.equal(await readFile(resolve(dest,"entaxis.ui.css"),"utf8"),css);
@@ -631,6 +660,7 @@ async function reviewEvolution(page, cwd) {
   await page.locator("#ui-undo").click();
   await page.locator("#ui-tuning[data-state=ready]").waitFor();
   await assert.rejects(readFile(sheet),{code:"ENOENT"});
+  assert(await page.locator("#ui-measured").isHidden());
   // A shared ID can have different winners. The final check rejects a missing control.
   const independent=await page.evaluate(async()=>{
     const sheet=height=>'<style>div,button{min-height:'+height+'px;width:60px}</style>'+
@@ -833,7 +863,7 @@ async function stageStateful(root) {
     return dir
   }
   const screen=await write("project","fixtures/books-app.spec",
-    {flow:"ui-books/Library",journey:"change",stateful:{screen:"library_view"}})
+    {flow:"ui-books/Library",journey:"change"})
   const served=await write("served","runner/inline/entaxis-ui-inline.spec",
     {flow:"entaxis-ui-inline/Review",journey:"run",stateful:{fixture:"shelf"}})
   return {screen,served}
@@ -881,6 +911,9 @@ async function reviewStateful(browser,driver) {
   }
   const {runStateful}=await import("../targets/web/static-review.mjs");
   const project=projects.screen;
+  await writeFile(resolve(project,"entaxis.ui.json"),"null");
+  assert.equal(await runStateful({project}),undefined);
+  await writeFile(resolve(project,"entaxis.ui.json"),JSON.stringify({Flow:"ui-books/Library",Journey:"change"}));
   await assert.rejects(runStateful({project,replay:"0".repeat(64)}),/Stale/);
   const candidateRoot=await mkdtemp(resolve(root,"changed-"));
   await writeFile(resolve(candidateRoot,"entaxis.ui.css"),"#editNorth{min-height:0!important;height:20px!important;padding:0!important}");
@@ -889,7 +922,39 @@ async function reviewStateful(browser,driver) {
   assert(proof.failures.some(f=>f.component==="ActionButton" && f.reason==="regression" && f.file==="books-app.spec"));
   await writeFile(resolve(project,"entaxis.ui.json"),JSON.stringify({stateful:{fixture:"shelf",origin:"https://example.test"}}));
   await assert.rejects(runStateful({project}),/Unsupported/);
-  console.log("Refused stale replay, a degraded control and an untrusted owner");
+  const external=resolve(root,"owner.spec");
+  const source=(await readFile("fixtures/http/entaxis-ui-http-fixtures.spec","utf8"))
+    .replaceAll("entaxis-ui-http-fixtures","test-library");
+  const previous=process.env.ENTAXIS_UI_FIXTURE;
+  try {
+    const project=projects.served;
+    const link=owner=>writeFile(resolve(project,"entaxis.ui.json"),JSON.stringify({
+      flow:"entaxis-ui-inline/Review",journey:"run",stateful:{owner}
+    }));
+    await link("test-library/Desk");
+    delete process.env.ENTAXIS_UI_FIXTURE;
+    await assert.rejects(runStateful({project}),/trusted external/);
+    await writeFile(external,source);
+    await mkdir(resolve(root,"owner"));
+    await writeFile(resolve(root,"owner/extra.spec"),"Unread sibling");
+    process.env.ENTAXIS_UI_FIXTURE=await realpath(external);
+    const review=await runStateful({project});
+    assert(review.passed && review.restarted && review.coverage.verified===1,JSON.stringify(review.failures));
+    const inspect=()=>JSON.parse(execFileSync(resolve(driver.env.PATH,"entaxis-ui-browser"),["studio","inspect"],{
+      cwd:project,input:"{}",env:{...driver.env,XDG_STATE_HOME:root,ENTAXIS_UI_FIXTURE:process.env.ENTAXIS_UI_FIXTURE}
+    })).revision;
+    const revision=inspect();
+    await writeFile(external,source+"\n");
+    assert.notEqual(inspect(),revision);
+    await assert.rejects(runStateful({project,replay:review.build}),/Stale/);
+    await link("test-library/Other");
+    const wrong=await runStateful({project});
+    assert(!wrong.passed && !wrong.keyboard && wrong.failures[0].reason==="model");
+  } finally {
+    if (previous===undefined) delete process.env.ENTAXIS_UI_FIXTURE;
+    else process.env.ENTAXIS_UI_FIXTURE=previous;
+  }
+  console.log("Verified a separate owner. Refused stale replay, a degraded control and an untrusted owner");
 }
 
 async function reviewScreen(browser) {

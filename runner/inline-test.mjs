@@ -8,10 +8,15 @@ import {createServer} from "node:http"
 import {join} from "node:path"
 import {fileURLToPath} from "node:url"
 import {promisify} from "node:util"
+import {reviewPlan} from "./plan.mjs"
 
 const execute=promisify(execFile)
 const home=process.argv[2] ?? process.env.ENTAXIS_HOME
 const build=process.argv[3] ?? fileURLToPath(new URL("../build/",import.meta.url))
+const siteProof={key:"site",kind:"screen",modeled:true,exercised:true,readback:false,failed:false}
+for(const bad of [{kind:"typo"},{kind:null},{kind:""},{key:1},{exercised:"yes"},{modeled:null}])
+  assert.throws(()=>reviewPlan([{...siteProof,...bad}],home))
+assert(reviewPlan([siteProof],home).complete)
 mkdirSync(build,{recursive:true})
 const work=mkdtempSync(join(build,"inline-"))
 const file=join(work,"private.json"), output=join(work,"review")
@@ -125,6 +130,9 @@ try {
     }
   }
   const files=readdirSync(output,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())
+  assert.equal(report.coverage.verified,1)
+  assert.equal(report.coverage.pending,0)
+  assert.equal(report.coverage.complete,true)
   assert.equal(files.length,5)
   for(const path of files)assert.doesNotMatch(readFileSync(join(path.parentPath,path.name),"utf8"),
     /private|127\.0\.0\.1|https?:|viewer|session|member|title/i)

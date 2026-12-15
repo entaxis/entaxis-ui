@@ -2,7 +2,7 @@
 import {constants,copyFileSync,mkdirSync} from "node:fs"
 import {createRequire} from "node:module"
 import {join} from "node:path"
-import {browserPlan,checkInline,publishReview} from "../../runner/plan.mjs"
+import {browserPlan,checkInline,inlineCoverage,publishReview} from "../../runner/plan.mjs"
 import {apiOrigin,observePage,runInline} from "./web-driver.mjs"
 
 // Keep baseline and trial keys aligned without exporting row identities or DOM paths.
@@ -90,7 +90,8 @@ try {
     const model = "entaxis-ui-inline.spec"
     copyFileSync(new URL("../../runner/inline/"+model,import.meta.url),join(output,model),constants.COPYFILE_EXCL)
     const models=[checkInline({project:output})]
-    publishReview({project:output,source:output,arrivals,journeys,edits:{models,pending}})
+    const coverage=inlineCoverage({sites,checks},new Set(journeys.filter(j=>j.passed).map(j=>j.name)))
+    publishReview({project:output,source:output,arrivals,journeys,coverage,edits:{models,pending}})
   }
   process.stdout.write(JSON.stringify({submissions:checks.length,pending})+"\n")
 } finally {

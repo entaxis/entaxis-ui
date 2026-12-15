@@ -91,12 +91,22 @@
     return {pages,sizes:[...sizes.values()],staticReview};
   }
   async function statefulReview() {
-    if (sandbox || remote || !entaxisProject.verification) return false;
+    if (sandbox || !entaxisProject.verification) return false;
     const digest=await fetch("/api/store/digest?path=entaxis.ui.json",{cache:"no-store"});
     if (!digest.ok || await digest.json()===null) return false;
     const file=await fetch("/api/store/read?path=entaxis.ui.json",{cache:"no-store"});
     if (!file.ok) throw Error("Cannot read the project manifest.");
-    return Object.hasOwn(await file.json(),"stateful");
+    if (Object.hasOwn(await file.json()??{},"stateful")) return true;
+    // The launcher already resolved flow, system and aliases for this session.
+    const owner=get("system").textContent.split("/")[0];
+    if (!/^[a-zA-Z][\w-]*$/.test(owner)) return false;
+    const q='functions | where it.package == "'+owner+'" && len(it.params) == 0 | select {name:it.name,result:it.returns}';
+    const result=await fetch("/api/query?"+new URLSearchParams({q}),{cache:"no-store"});
+    if (!result.ok) throw Error("Cannot inspect the application.");
+    const {rows}=await result.json();
+    return rows.some(f=>f.result==="entaxis-ui-compose/BoundView") ||
+      rows.some(f=>f.name==="surfaces" && f.result==="list<entaxis-ui-surface/Surface>") &&
+        rows.some(f=>f.name==="transport");
   }
   selector.onchange = show;
   window.addEventListener("message",event=>{
@@ -191,8 +201,7 @@
         status.textContent = (sandbox ? "" : pages ? "Live · " : "Model ready · ") + "Build " +
           (performance.now()-start).toFixed(1) + " ms";
         globalThis.entaxisProject.files = files;
-        if (!remote) tuning(data);
-        else get("ui-evolve").hidden=true;
+        tuning(remote?{...data,pages:{}}:data);
         window.dispatchEvent(new CustomEvent("model-ready",{detail:data.names}));
       };
       task.postMessage({files,live:publisher,module:globalThis.entaxisProject.module,owner:get("system").textContent});

@@ -10,7 +10,7 @@ import {createRequire} from "node:module"
 import {dirname,join,relative,sep} from "node:path"
 import {fileURLToPath,pathToFileURL} from "node:url"
 import "../../website/assets/interpreter.js"
-import {publishReview,stageArrival,checkInline,screenPlan,servedPlan} from "../../runner/plan.mjs"
+import {publishReview,stageArrival,checkInline,screenPlan,servedPlan,deriveEdits,discoverReview,reviewPlan} from "../../runner/plan.mjs"
 import {runArrival,replayScreen,replayServed} from "./web-driver.mjs"
 import {collect,explore,identity,settled} from "./static-evidence.mjs"
 
@@ -179,12 +179,12 @@ function classify(capture,others,judge) {
   const count=kind=>findings.filter(f=>f.disposition===kind).length
   let exploration
   if(proof.automatic) {
-    const {planned,unsupported,unsupportedSites,limit,results}=proof.automatic
-    const steps=results.map(({kind,site,key,component,violations,owner})=>({
-      kind,site,key,component,violations,...owner===undefined?{}:{owner}
+    const {planned,unsupported,unsupportedSites,pendingSites,limit,results}=proof.automatic
+    const steps=results.map(({kind,site,key,component,violations,owner,target})=>({
+      kind,site,key,component,violations,...owner===undefined?{}:{owner,target}
     }))
     const {page,width,height}=meta
-    exploration={page,width,height,planned,checked:steps.length,unsupported,unsupportedSites,limit,
+    exploration={page,width,height,planned,checked:steps.length,unsupported,unsupportedSites,pendingSites,limit,
       failed:steps.filter(s=>s.violations).length,steps}
   }
   return {...meta,elapsedMs:capture.elapsedMs,exploration,
@@ -318,6 +318,7 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
     if(automatic) {
       for (const step of automatic.results)Object.assign(step,at(step.site))
       automatic.unsupportedSites=automatic.unsupportedSites.map(at)
+      automatic.pendingSites=automatic.pendingSites.map(at)
     }
     const groups=trace(o,proof.active)
     const meta={page:name,path,...viewport,bodyPx,loadMs:o.loadMs,firstPaintMs:o.firstPaintMs,screen,components:o.components.length,
@@ -360,35 +361,45 @@ function compare(before,after) {
   const impaired=compareNodes(before.observation.components,after.observation.components)
   const a=before.proof.automatic,b=after.proof.automatic
   if(!a)return {regressions:impaired,affected:[]}
-  const changed=new Set(),verified=new Set()
-  function inspect(left,right) {
+  const changed=new Map(),verified=new Set()
+  function inspect(left,right,stage,trigger) {
     for(const site of new Set([...left.keys(),...right.keys()])) {
       const from=left.get(site),to=right.get(site)
       // Vertical compaction alone is allowed. The independent geometry
       // comparison still checks reach, clipping and scrolling in every state.
-      if(!from || !to || from.signature!==to.signature ||
-          to.positions.some((pos,i)=>pos>from.positions[i]+0.5))changed.add(site)
+      const same=from && to && from.meaning===to.meaning
+      if(from && to && !same)impaired.push("meaning-"+site)
+      if(same && from.signature===to.signature &&
+          !to.positions.some((pos,i)=>pos>from.positions[i]+0.5))continue
+      // Show the first changed rendering, prioritising a shrunken target
+      // over a cosmetic difference on arrival. No image or style is retained.
+      if(!changed.has(site) || from && (!to || to.size.some((n,i)=>n<from.size[i])))
+        changed.set(site,{stage,trigger,before:from?.size,after:to?.size})
     }
   }
-  inspect(a.arrival,b.arrival)
+  inspect(a.arrival,b.arrival,"arrival")
   const visited=new Map(b.results.map(s=>[s.site,s]))
   for(const step of a.results) {
     const next=visited.get(step.site)
-    if(!next || next.kind!==step.kind || next.target!==step.target) {
+    visited.delete(step.site)
+    if(!next || next.kind!==step.kind || next.target!==step.target ||
+        next.violations>step.violations || step.appearances.length!==next.appearances.length) {
       impaired.push(step.kind+"-"+step.site)
       continue
     }
-    for(const [i,state] of step.appearances.entries())if(next.appearances[i])inspect(state,next.appearances[i])
-    if(next.violations>step.violations || step.appearances.length!==next.appearances.length ||
-        step.controls.length!==next.controls.length) {
-      impaired.push(step.kind+"-"+step.site)
-      continue
+    for(const [i,state] of step.appearances.entries()) {
+      const trial=next.appearances[i]
+      inspect(state.targets,trial.targets,state.stage,step.site)
+      if(state.stage!==trial.stage || state.controls.length!==trial.controls.length)
+        impaired.push(step.kind+"-"+step.site)
+      else impaired.push(...compareNodes(state.controls,trial.controls))
     }
-    impaired.push(...compareNodes(step.controls,next.controls))
     if(!step.violations && !next.violations)verified.add(step.site)
   }
-  const affected=[...changed].sort((a,b)=>a-b).map(site=>({
-    ...siteRef(site,before.components,before.observation.components),supported:verified.has(site),owner:before.owners?.[site]??undefined
+  for(const step of visited.values())impaired.push(step.kind+"-"+step.site)
+  const affected=[...changed.keys()].sort((a,b)=>a-b).map(site=>({
+    ...siteRef(site,before.components,before.observation.components),...changed.get(site),
+    supported:verified.has(site),owner:before.owners?.[site]??undefined
   }))
   return {regressions:[...new Set(impaired)],affected}
 }
@@ -503,9 +514,24 @@ async function observe(directory,work,{colorScheme="light",candidateRoot}={}) {
   const measures=({heightPx,bodyPx,scrollPx,elapsedMs,loadMs,firstPaintMs,screen,actionable,exploration,regressions,affected,layoutLoss,findings})=>({
     heightPx,bodyPx,scrollPx,elapsedMs,loadMs,firstPaintMs,screen,actionable,regressions,affected,layoutLoss,steps:exploration.steps,
     findings:findings.filter(f=>f.disposition==="actionable").map(({owner,measure,value})=>({owner,measure,value})),
-    planned:exploration.planned,gaps:exploration.unsupportedSites
+    planned:exploration.planned,gaps:exploration.unsupportedSites,pending:exploration.pendingSites
   })
-  return {format:"entaxis-ui/browser-proof/1",colorScheme,passed,totals,
+  // A control can have different permissions at different widths. Compare the
+  // same positions before and after each trial, retaining untested positions.
+  const key=(i,n)=>"view-"+i+"-"+n
+  const rows=trial=>samples.flatMap((sample,i)=>{
+    const {steps,unsupportedSites,pendingSites}=trial?sample.candidate.exploration:sample.exploration
+    return [{key:key(i,"arrival"),kind:"publication",modeled:false,exercised:true,readback:false,failed:false},
+      ...[...steps,...unsupportedSites,...pendingSites].sort((a,b)=>a.site-b.site).map(s=>({
+        key:key(i,s.site),kind:"publication",modeled:false,exercised:s.violations!==undefined,
+        readback:false,failed:s.violations>0
+      }))]
+  })
+  const before=rows(false),after=candidateRoot?rows(true):before
+  const coverage=reviewPlan(after)
+  const affected=candidateRoot?samples.flatMap((s,i)=>[key(i,"arrival"),...s.candidate.affected.map(a=>key(i,a.site))]):[]
+  const eligible=!candidateRoot || reviewPlan(after,process.env.ENTAXIS_HOME,{before,affected})
+  return {format:"entaxis-ui/browser-proof/1",colorScheme,passed:passed && eligible,totals,coverage,
     samples:samples.map(row=>({path:row.path,width:row.width,height:row.height,...measures(row),
       candidate:row.candidate && measures(row.candidate)}))}
 }
@@ -596,57 +622,123 @@ async function screenProof(browser,model,project,candidateRoot,colorScheme) {
     bounds:evidence.bounds,witnesses:evidence.scenarios.length,owner:sources.keys().next().value,source,samples,failures:[...failures.values()]}
 }
 
+function trustedFixture(project) {
+  const file=process.env.ENTAXIS_UI_FIXTURE
+  assert(file?.startsWith("/") && file.endsWith(".spec") &&
+    realpathSync(file)===file && statSync(file).isFile() &&
+    !file.startsWith(realpathSync(project)+sep),"Expected a trusted external fixture")
+  return file
+}
+
 function statefulPlan(project,colorScheme) {
   const file=join(project,"entaxis.ui.json")
   if(!existsSync(file))return
   let manifest
-  try {manifest=JSON.parse(read(file))}catch{throw Error("Invalid application manifest")}
-  if(!Object.hasOwn(manifest,"stateful"))return
-  const input=manifest.stateful
-  assert(input && typeof input==="object" && Object.keys(input).length===1 &&
-    (typeof input.screen==="string" || input.fixture==="shelf"),"Unsupported stateful review")
+  const text=read(file)
+  try {manifest=JSON.parse(text)??{}}catch{throw Error("Invalid application manifest")}
+  const planner=fileURLToPath(new URL("../../3-web/entaxis-ui-command.spec",import.meta.url))
+  const settings=JSON.parse(execFileSync(join(process.env.ENTAXIS_HOME,"bin/entaxis-systems"),
+    ["--no-stdlib","-w",planner,"query","input | select project_manifest(it.text)","--in","-","--lines"],
+    {input:JSON.stringify({text}),stdio:["pipe","pipe","ignore"]}))
+  assert(settings,"Invalid application manifest")
+  const system=settings.flow||settings.system
+  let input
+  if(Object.hasOwn(manifest,"stateful")) {
+    const hint=manifest.stateful
+    assert(hint && typeof hint==="object" && Object.keys(hint).length===1 &&
+      (typeof hint.screen==="string" || hint.fixture==="shelf" ||
+        typeof hint.owner==="string" && /^[\w-]+\/[\w-]+$/.test(hint.owner)),"Unsupported stateful review")
+    input=hint.screen!==undefined?{screens:[hint.screen]}:hint
+  } else if(system!=="entaxis-ui-starter/Site")input=discoverReview(project,system)
+  if(!input)return
   assert(["dark","light"].includes(colorScheme))
-  return {manifest,input,build:statefulBuild(project,colorScheme)}
+  const fixtureFile=input.owner && trustedFixture(project)
+  const fingerprint=root=>{
+    const snapshot=statefulBuild(project,colorScheme,root)
+    return fixtureFile?digest(snapshot+digest(readFileSync(fixtureFile))):snapshot
+  }
+  return {system,input,fixtureFile,fingerprint,build:fingerprint()}
+}
+
+// Discovery never attaches to a preview. The owner supplies a separate isolated
+// session for editor writes. Missing permissions leave those sites pending.
+function surfaceProof(project,system,output) {
+  const plan=deriveEdits({project,packageName:system.split("/")[0],output,
+    world:[fileURLToPath(new URL("./entaxis-ui-surface-web.spec",import.meta.url))]})
+  return {coverage:plan.coverage,states:plan.models.reduce((n,m)=>n+m.states,0),
+    witnesses:plan.models.reduce((n,m)=>n+m.scenarios.length,0),paths:plan.trials.length,
+    forms:plan.contracts.filter(c=>c.site.form).length,pending:plan.coverage.pending,
+    keyboard:0,refused:0,samples:[],failures:[]}
+}
+
+function screenGroup(proofs) {
+  const sum=k=>proofs.reduce((n,p)=>n+p[k],0)
+  const samples=proofs.flatMap(p=>p.samples)
+  const coverage=reviewPlan(proofs.map((p,i)=>({key:"screen-"+i,kind:"screen",
+    modeled:true,exercised:p.keyboard>0,readback:false,
+    failed:!!(p.failures.length || p.pending || p.samples.some(s=>s.failed))})))
+  if(proofs.length===1)return {...proofs[0],coverage}
+  return {screens:proofs,states:sum("states"),witnesses:sum("witnesses"),keyboard:sum("keyboard"),
+    paths:sum("paths"),pending:sum("pending"),refused:sum("refused"),samples,
+    failures:proofs.flatMap(p=>p.failures),coverage}
 }
 
 export async function runStateful({project=process.cwd(),colorScheme="light",replay,candidateRoot}={}) {
   const request=statefulPlan(project,colorScheme)
   if(!request)return
-  const {manifest,input,build}=request
+  const {system,input,build,fixtureFile,fingerprint}=request
   if(replay!==undefined && replay!==build)throw Error("Stale stateful review")
-  const target=input.fixture?"served":"screen",home=process.env.ENTAXIS_HOME
-  const proposed=candidateRoot && statefulBuild(project,colorScheme,candidateRoot)
+  const target=input.surfaces?"application":input.screens?"screen":"served"
+  const home=process.env.ENTAXIS_HOME,proposed=candidateRoot && fingerprint(candidateRoot)
   const receipt={format:"entaxis-ui/stateful/1",target,build,colorScheme,proposed}
   const work=mkdtempSync(join(tmpdir(),"eui-stateful-"))
   let browser,source={file:"entaxis.ui.json",line:1},reason="model"
   try {
-    let model,evidence
-    if(target==="screen") {
-      model=screenPlan({project,output:work,system:manifest.flow||manifest.system,view:input.screen})
-      source=model.sources.values().next().value??source
-    } else {
+    let proof
+    if(target==="application") {
+      proof=surfaceProof(project,system,work)
+    }
+    if(target==="served" || input.screens?.length) {
+      const {chromium}=createRequire(import.meta.url)("playwright")
+      browser=await chromium.launch({executablePath:process.env.CHROME || undefined,ignoreDefaultArgs:["--hide-scrollbars"]})
+    }
+    if(input.screens?.length) {
+      const screens=[]
+      for(const view of input.screens) {
+        const output=mkdtempSync(join(work,"view-"))
+        reason="model"
+        const model=screenPlan({project,output,system,view})
+        source=model.sources.values().next().value??source
+        reason="keyboard-readback"
+        screens.push(await screenProof(browser,model,project,candidateRoot,colorScheme))
+      }
+      const group=screenGroup(screens)
+      if(!proof)proof=group
+      else {
+        proof.screens=screens
+        proof.samples=group.samples
+        proof.failures=group.failures
+        proof.pending+=group.pending
+      }
+    } else if(target==="served") {
       assert(!candidateRoot,"A served fixture cannot verify a publication")
       const name="entaxis-ui-inline.spec"
       const trusted=read(new URL("../../runner/inline/"+name,import.meta.url))
-      assert(manifest.flow==="entaxis-ui-inline/Review" && read(join(project,name))===trusted)
+      assert(system==="entaxis-ui-inline/Review" && read(join(project,name))===trusted)
       write(join(work,name),trusted)
-      evidence=checkInline({project:work})
-      model=servedPlan({output:work})
-    }
-    reason="browser"
-    const {chromium}=createRequire(import.meta.url)("playwright")
-    browser=await chromium.launch({executablePath:process.env.CHROME || undefined,ignoreDefaultArgs:["--hide-scrollbars"]})
-    reason=target==="screen"?"keyboard-readback":"service-readback"
-    const proof=target==="screen"?await screenProof(browser,model,project,candidateRoot,colorScheme):
-      {states:evidence.states,witnesses:evidence.scenarios.length,bounds:evidence.bounds,failures:[],
+      const evidence=checkInline({project:work})
+      const model=servedPlan({output:work,owner:input.owner,fixtureFile})
+      reason="service-readback"
+      proof={states:evidence.states,witnesses:evidence.scenarios.length,bounds:evidence.bounds,failures:[],
         ...await replayServed(browser,model,home,work,colorScheme)}
+    }
     reason="stale"
-    assert.equal(statefulBuild(project,colorScheme),build)
-    if(candidateRoot)assert.equal(statefulBuild(project,colorScheme,candidateRoot),proposed)
+    assert.equal(fingerprint(),build)
+    if(candidateRoot)assert.equal(fingerprint(candidateRoot),proposed)
     if(proof.pending)proof.failures.push({...source,component:target,reason:"pending"})
     if(!proof.failures.length && proof.samples.some(s=>!s.checked || s.failed))
       proof.failures.push({...source,component:target,reason:"invariant"})
-    return {...receipt,...proof,passed:proof.samples.length>0 && !proof.failures.length}
+    return {...receipt,...proof,passed:proof.coverage.complete && proof.samples.length>0 && !proof.failures.length}
   } catch {
     return {...receipt,passed:false,states:0,paths:0,keyboard:0,pending:1,refused:0,samples:[],
       failures:[{...source,component:target,reason}]}
@@ -666,7 +758,9 @@ async function verify({colorScheme,delta,params,base,inspect,stateful,replay}) {
   const work=mkdtempSync(join(tmpdir(),"eui-verify-"))
   try {
     const current=join(work,"current")
+    const started=performance.now()
     execFileSync("entaxis-ui",["build",".","--out",current],{timeout:90000})
+    const cleanBuildMs=Math.ceil(performance.now()-started)
     const build=snapshot(current)
     if(inspect)return {build,stateful:statefulPlan(process.cwd(),colorScheme)?.build}
     const sheet=join(current,"entaxis.ui.css")
@@ -699,7 +793,7 @@ async function verify({colorScheme,delta,params,base,inspect,stateful,replay}) {
       proof.stateful=interactions
       if(!interactions.passed)proof.passed=false
     }
-    return {...proof,build,proposed}
+    return {...proof,build,proposed,cleanBuildMs}
   } finally {rmSync(work,{recursive:true,force:true})}
 }
 
@@ -710,7 +804,13 @@ const revisionKey=/^[a-f0-9]{64}$/
 function workspaceRevision() {
   const inputs=manifest(".",true)
   assert(inputs.some(([name])=>name.endsWith(".spec")))
-  return digest(JSON.stringify([digest(source),digest(jobSource),inputs]))
+  const config=inputs.some(([file])=>file==="entaxis.ui.json")?JSON.parse(read("entaxis.ui.json")):null
+  let fixture=null
+  if(config?.stateful?.owner) {
+    try { fixture=digest(readFileSync(trustedFixture("."))) }
+    catch { fixture="unavailable" }
+  }
+  return digest(JSON.stringify([digest(source),digest(jobSource),inputs,fixture]))
 }
 
 // One private, immutable claim per predecessor serializes competing requests.
@@ -780,8 +880,8 @@ function jobResult(report,proof,job) {
   const peak=key=>rows.length && rows.every(r=>Number.isFinite(r[key]))
     ? Math.ceil(Math.max(...rows.map(r=>r[key]))) : null
   const {summary}=job({evidence:{passed:proof.passed,checked,failed,findings:failures.length,
-    pending:proof.pending ?? counts.planned-checked,unsupported:counts?.unsupported ?? 0,
-    scroll:peak("scrollPx"),body:peak("bodyPx"),load:peak("loadMs"),states:proof.states??null,
+    pending:proof.pending ?? (counts?counts.planned-checked:proof.coverage?.pending??0),unsupported:counts?.unsupported ?? 0,
+    scroll:peak("scrollPx"),body:peak("bodyPx"),load:peak("loadMs"),clean_build:proof.cleanBuildMs??null,states:proof.states??null,
     refused:proof.refused??null,submitted:proof.target==="served"?proof.keyboard:null,accepted:proof.accepted??null}})
   assert(summary)
   return {...report,...summary,failures}
@@ -829,7 +929,7 @@ async function localJob(action,input,worker) {
   process.send(report)
   store.save({...report,status:"running"},process.pid)
   try {
-    const stateful=existsSync("entaxis.ui.json") && Object.hasOwn(JSON.parse(read("entaxis.ui.json")),"stateful")
+    const stateful=statefulPlan(process.cwd(),"light")
     const proof=stateful
       ? await runStateful({project:process.cwd(),colorScheme:"light",replay:action==="replay"?previous.build || undefined:undefined})
       : await verify({colorScheme:"light",base:existsSync("entaxis.ui.css")?digest(read("entaxis.ui.css")):null})

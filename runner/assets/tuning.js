@@ -106,11 +106,23 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     }
     for (const {component,reason,file,line:at} of failures)
       line(component+" · "+reason+" · "+file+":"+at);
+    const coverage=receipt.coverage;
+    if (coverage) line(coverage.discovered+" sites · "+coverage.modeled+" modeled · "+
+      coverage.exercised+" exercised · "+coverage.verified+" independently verified · "+coverage.pending+" pending");
+    if (receipt.target==="application") {
+      line(receipt.forms+" forms · "+paths+" trials planned · "+witnesses+" derived scenarios");
+      line("Writes require a disposable owner. This run never submits to the preview.");
+      for (const site of coverage?.sites??[]) line(site.key+" · "+site.kind+" · "+site.status);
+    }
+    if (receipt.screens) {
+      for (const [i,view] of receipt.screens.entries())
+        line("Screen "+(i+1)+" · "+view.states+" states · "+view.witnesses+" derived scenarios · "+view.keyboard+" keyboard paths");
+    }
     if (!samples.length) return;
-    line((screen?"Screen model":"Inline submission model")+" · "+states+" states · "+witnesses+
+    if (!receipt.screens) line((screen?"Screen model":"Inline submission model")+" · "+states+" states · "+witnesses+
       " derived scenarios · depth "+bounds.depth+
       (screen?" · "+receipt.walks+" walks · seed "+receipt.seed:""));
-    if (screen) {
+    if (screen && !receipt.screens) {
       const row=line(paths+" paths per viewport · "+keyboard+" keyboard paths · "+(paths-keyboard)+
         " unchanged selections with no keyboard event · "+refused+" model refusals ");
       if (receipt.owner) appendOwnerLink(row,receipt.owner);
@@ -124,7 +136,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       }
       trace.append(summary,list);
       results.append(trace);
-    } else {
+    } else if (receipt.target==="served") {
       line("Disposable service · "+keyboard+" keyboard submissions · "+refused+" refused · "+
         receipt.accepted+" accepted"+(receipt.readback && receipt.restarted?" · Fresh read matched after restart":""));
     }
@@ -193,6 +205,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       report(totals.exploration,totals.actionable)+
       (both?" → "+report(totals.candidateExploration,totals.candidateActionable)+
         " · "+totals.regressions+" regressions · "+totals.unverified+" changed without a check":"")+
+      (proof.cleanBuildMs!==undefined?" · Clean build "+proof.cleanBuildMs+" ms":"")+
       " · "+proof.colorScheme+" · "+proof.build.slice(0,10);
     const omitted=new Set(samples.filter(blocked).map(s=>s.path.slice(1)));
     const refine=get("refine");
@@ -203,10 +216,13 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     const selected=sample.value;
     sample.replaceChildren(...samples.map(s=>{
       const folio=s.path.slice(1);
-      return new Option((blocked(s)?"⚠ ":"")+folio+" · "+s.width+" × "+s.height,folio+"@"+s.width);
+      const heldOut=both && !(source.sizes??projectionSizes).some(([w,h])=>w===s.width && h===s.height);
+      return new Option((blocked(s)?"⚠ ":"")+folio+" · "+s.width+" × "+s.height+
+        (heldOut?" · Held out of search":""),folio+"@"+s.width);
     }));
     if (Array.from(sample.options).some(o=>o.value===selected)) sample.value=selected;
-    else if (!proof.passed) sample.selectedIndex=Math.max(0,Array.from(sample.options).findIndex(o=>o.text.startsWith("⚠")));
+    if (!proof.passed && !blocked(samples[sample.selectedIndex]))
+      sample.selectedIndex=Math.max(0,samples.findIndex(blocked));
     get("replay").hidden=origin!=="published";
     sample.onchange=()=>{
       const s=samples[sample.selectedIndex], after=s.candidate, page=s.path.slice(1);
@@ -221,7 +237,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       if (after?.screen) {
         const card=document.createElement("div"),value=document.createElement("strong");
         value.textContent=s.screen===after.screen?"Unchanged":"Changed";
-        card.append("Viewport pixels",value);cards.append(card);
+        card.append(origin==="saved"?"Viewport pixels at proposal":"Viewport pixels",value);cards.append(card);
       }
       const template=document.createElement("template");
       template.innerHTML=source.pages[page];
@@ -234,17 +250,23 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       };
       const list=get("witnesses");
       get("coverage").textContent=s.steps.length+" keyboard checks · "+s.gaps.length+" unsupported · "+
-        (s.planned-s.steps.length)+" unvisited";
+        (s.planned-s.steps.length)+" unvisited"+(after?" · "+after.affected.length+" changed controls":"");
       list.replaceChildren();
       const before=[...s.steps,...s.gaps], sites=new Map(before.map(step=>[step.site,step]));
       for (const step of [...after?.steps??[],...after?.gaps??[],...after?.affected??[]])
         if (!sites.has(step.site)) sites.set(step.site,step);
       for (const step of sites.values()) {
         const line=document.createElement("li"), next=after?.steps.find(a=>a.site===step.site && a.kind===step.kind);
-        const missing=after?.affected.some(a=>a.site===step.site && !a.supported);
+        const change=after?.affected.find(a=>a.site===step.site);
         line.textContent="Control "+step.site+" · "+(gesture[step.kind]||"Unsupported")+
-          (missing?" · Changed without a check":!step.kind?"":step.violations || (after && (!next || next.violations))?
+          (change && !change.supported?" · Changed without a check":!step.kind?"":step.violations || (after && (!next || next.violations))?
           " · Failed":after && before.includes(step)?" · Passed twice":" · Passed");
+        if (change?.stage) {
+          const size=box=>box?box.join(" × ")+" px":"No box";
+          line.append(" · "+(change.stage==="arrival"?"Changed on arrival":
+            (change.stage==="focus"?"Changed on focus at control ":"Changed during replay of control ")+change.trigger)+
+            " · "+size(change.before)+" → "+size(change.after));
+        }
         locate(line,step.owner);
         list.append(line);
       }
@@ -324,7 +346,10 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
   verify.onclick=async()=>{
     if (check || pending || search.disabled) return;
     const change=paired()?review:null, key=check={};
-    if (change) delete change.proof;
+    if (change) {
+      delete change.proof;
+      describePreview(change);
+    }
     get("refine").hidden=true;
     get("measured").hidden=true;
     delete evidence.dataset.passed;
@@ -338,6 +363,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
           (change && !proof.proposed)) throw Error("Incomplete browser evidence.");
       showEvidence(proof,change?"proposal":"local");
       if (proof.passed && change) change.proof=proof;
+      if (change?.proof) describePreview(change);
       status(change?"proposed":"ready",proof.passed?(change?"Verified · Review the diff before saving.":"Browser checks passed."):
         "Checks blocked this run. Review the affected pages.");
     } catch (error) {
@@ -458,6 +484,22 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     if (unmatched.size) throw Error("No matching component for a UI rule.");
     return readings;
   }
+  function describePreview(change) {
+    const action=entaxisProject.sandbox ?
+      "Try a local preview in this tab. The published evidence covers the original only." : source.staticReview ?
+      "Save a draft in this review only. Replay the browser checks before publishing." :
+      (change.proof?.passed?"Browser checks passed. ":"Verify this change first. ")+
+      "Accept writes "+change.file+". Undo restores the previous version.";
+    get("scope").textContent="These images show a script-free layout preview. Browser evidence covers live interactions. "+action;
+    if (source.staticReview) {
+      const {actionable,exploration}=source.staticReview;
+      const evidence=document.createElement("strong");
+      evidence.textContent="Original browser run · "+actionable+" actionable"+
+        (exploration?" · "+exploration.checked+" / "+exploration.planned+" steps · "+
+          exploration.failed+" failed · "+exploration.unsupported+" unsupported":"");
+      get("scope").append(evidence);
+    }
+  }
   let capture;
   async function pictures(change,target=source.target,width) {
     const name=route(), id=capture={};
@@ -470,18 +512,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       live.value=selector.value;
       live.dispatchEvent(new Event("change"));
     };
-    get("scope").textContent=entaxisProject.sandbox ?
-      "Try a local preview in this tab. The published evidence covers the original only." : source.staticReview ?
-      "Save a draft in this review only. Replay the browser checks before publishing." :
-      "Verify this change first. Accept writes "+change.file+". Undo restores the previous version.";
-    if (source.staticReview) {
-      const {actionable,exploration}=source.staticReview;
-      const evidence=document.createElement("strong");
-      evidence.textContent="Original browser run · "+actionable+" actionable"+
-        (exploration?" · "+exploration.checked+" / "+exploration.planned+" steps · "+
-          exploration.failed+" failed · "+exploration.unsupported+" unsupported":"");
-      get("scope").append(evidence);
-    }
+    describePreview(change);
     compareShots(before,after,target,width,change.readings.filter(r=>r.name===name),source.rules??[]);
     if (width) get("shots").scrollIntoView({block:"start"});
   }
@@ -613,6 +644,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
   get("objective").onclick=()=>{
     clearPreview();
     review=null;
+    resetEvidence();
     get("result").textContent="";
     get("shots").hidden=get("ranked").hidden=true;
     audit?.then(a=>{if(a) componentReport(a);});
@@ -680,8 +712,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     status("saving","Saved. Rebuilding and replaying the saved pages…");
     const proof=await observe({base:await digest(source.css)});
     if (pending!==edit || panel.dataset.state!=="saving") return false;
-    const evidenceKey=s=>JSON.stringify([s.bodyPx,s.scrollPx,s.planned,
-      s.steps.map(step=>[step.site,step.kind]),s.gaps.map(gap=>gap.site)]);
+    const witness=step=>[step.site,step.component,step.owner,step.kind,step.target,step.violations];
+    const evidenceKey=s=>JSON.stringify([s.bodyPx,s.scrollPx,s.planned,s.steps.map(witness),s.gaps.map(witness)]);
     const matches=proof.samples.length===expected.samples.length && proof.samples.every((row,i)=>{
       const prior=expected.samples[i];
       return row.path===prior.path && row.width===prior.width && row.height===prior.height &&
@@ -746,6 +778,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         source.css=edit.after;
         source.pages=withStyles(source.pages,edit.after);
         restore=reverse ? null : selected;
+        review=null;
         get("result").textContent="";
         get("shots").hidden=get("ranked").hidden=true;
         scan(source);
@@ -840,8 +873,9 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     if (edit && !edit.rebuilt && entaxisProject.files[edit.file]===edit.after && !edit.reverse) {
       edit.rebuilt=true;
       restore=review;
+      review=null;
       try {
-        if (!await recheck(edit,review.proof)) return;
+        if (!await recheck(edit,restore.proof)) return;
       } catch (error) {
         if (pending===edit) {pending=null;status("failed",error.message);}
         return;

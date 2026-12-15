@@ -79,7 +79,7 @@ examples http_fixture_script {
 
 /// The synthetic application supplies the only data for the disposable service. Neither the browser
 /// report nor the IDE has access to the supplied values or identity material.
-fn http_fixture_plan() -> json {
+fn studio_fixture() -> json {
     let desk = "entaxis-ui-http-fixtures/Desk";
     let placement = "entaxis-ui-http-fixtures/Shelf";
     let calls = http_app_uses(desk, "connect");
@@ -102,6 +102,8 @@ fn http_fixture_plan() -> json {
         },
         readback: {"shelf/add": {element: "count", rows: "books"}},
         fixture: {
+            site: "shelf/add",
+            opening: "connect",
             principal: change.principal,
             away: bapp_param(decl(desk), "signed_out"),
             peer: switched.input.principal,

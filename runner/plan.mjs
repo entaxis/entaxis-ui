@@ -4,6 +4,7 @@ import {createHash,randomUUID} from "node:crypto"
 import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {join,relative} from "node:path"
+import {tmpdir} from "node:os"
 import {isDeepStrictEqual} from "node:util"
 import "./assets/observation.js"
 
@@ -11,6 +12,69 @@ const local = path => fileURLToPath(new URL(path,import.meta.url))
 const read = file => JSON.parse(readFileSync(file,"utf8"))
 const write = (file,data) => writeFileSync(file,JSON.stringify(data)+"\n",{mode:0o600})
 const system = "entaxis-ui-edit-model/Editor"
+
+// Only structural keys and observations enter the shared policy. No owner data,
+// request bodies or executable expressions may travel in the query argument.
+export function reviewPlan(rows,home=process.env.ENTAXIS_HOME,change) {
+  const expression=change?"review_change(review_plan(it.before),review_plan(it.rows),it.affected)":"review_plan(it.rows)"
+  const result=spawnSync(join(home,"bin/entaxis-systems"),["--no-stdlib",
+    "-w",local("../studio/analysis/entaxis-ui-review.spec"),
+    "query","input | select "+expression,"--in","-","--lines"],{
+    input:JSON.stringify({rows,...change}),encoding:"utf8",maxBuffer:16*1024*1024})
+  if(result.status!==0)throw Error("Review policy unavailable")
+  const value=JSON.parse(result.stdout)
+  if(value==null)throw Error("Missing or ambiguous review site")
+  return value
+}
+
+// A query and a command may share a name on different screens. Retain every operation.
+export function inlineCoverage(config,verified,home,failures=new Set()) {
+  const {sites,checks}=config
+  return reviewPlan(sites.filter(site=>site.kind==="operation").map(site=>{
+    const key=site.screen+"/"+site.element
+    const bound=checks.some(c=>c.site===site)
+    const complete=bound && verified.has(key)
+    return {key,kind:bound?"inline":"unbound",modeled:bound,exercised:complete,readback:complete,failed:failures.has(key)}
+  }),home)
+}
+
+export const trialKey=t=>JSON.stringify(t.setup==="autosave" ? [t.path,t.state,t.edge] : [t.path,t.state])
+
+export function verifiedRecord(t) {
+  return t.simulation===true && t.readback===true &&
+    (t.outcome==="saved" ? t.status>=200 && t.status<300 && t.restored :
+      t.outcome==="conflict" ? t.status>=400 && t.status<500 && t.refused &&
+        t.retry>=200 && t.retry<300 && t.restored : t.status===null)
+}
+
+export function editCoverage(plan,report,home) {
+  const pairs=plan.collection?.pairs??[]
+  const sites=plan.contracts.map(({site},i)=>{
+    const model=plan.models.find(m=>m.path===site.path)
+    const pair=pairs.find(p=>p.path===site.path || p.removal===site.path)
+    const kind=pair?"collection":site.autosave?"autosave":site.form?"editor":"unbound"
+    const trials=plan.trials.filter(t=>t.path===site.path)
+    const runs=pair ? report?.collections?.filter(t=>t.path===pair.path) :
+      report?.receipts?.filter(t=>t.path===site.path)
+    const exercised=!!runs?.length
+    const records=report?.recordPaths?.includes(site.path) || plan.records?.some(r=>r.path===site.path) &&
+      runs?.some(t=>t.readback===true)
+    const expected=new Map(trials.map(t=>[trialKey(t),t.outcome]))
+    const failed=exercised && (runs.some(t=>t.passed!==true) || !pair && (
+      expected.size!==trials.length || runs.some(t=>{
+        const key=trialKey(t)
+        return expected.get(key)!==t.outcome || !expected.delete(key) || records && !verifiedRecord(t)
+      })))
+    const readback=exercised && !failed && (pair ?
+      runs.length===(pair.creation?.trials.length??1) && runs.every(t=>t.removal===pair.removal &&
+        t.model===plan.collection.evidence?.path && (t.outcome==="blocked" ||
+        t.kept && t.witness===plan.collection.witness && t.created>=200 && t.created<300 &&
+        t.deleted>=200 && t.deleted<300 && t.restored)) && runs.some(t=>t.restored) :
+      runs.length===trials.length && runs.every(t=>t.readback===true))
+    return {key:"action-"+i,kind,modeled:!!(model || pair),exercised,readback,failed}
+  })
+  return reviewPlan(sites,home)
+}
 
 function core(home,roots,packages=[],privateRun) {
   const cmd = join(home,"bin/entaxis-systems")
@@ -131,6 +195,28 @@ function checkModel({system,run,output,files,depth,walks,own=false}) {
   return {evidence,query,graph,suite}
 }
 
+// Core resolves declarations in the project package. Only functions with checked
+// signatures are eligible. No source scanning, preview URLs or runtime page selectors.
+export function discoverReview(project,system,home=process.env.ENTAXIS_HOME) {
+  if(!system)return
+  if(!/^[a-zA-Z][\w-]*\/[a-zA-Z][\w-]*$/.test(system))throw Error("Invalid application system")
+  const owner=system.split("/")[0]
+  const sdk=["0-spec","1-kit","2-web","3-web/entaxis-ui-publication.spec","targets/web"].map(p=>local("../"+p))
+  const catalog=["std/html.spec","pillars/information.spec","pillars/logic.spec"].map(p=>join(home,"systems/specs",p))
+  const run=mkdtempSync(join(tmpdir(),"eui-discovery-"))
+  const declarations=core(home,[project,...sdk,...catalog],[owner],run)
+  const q='functions | where it.package == "'+owner+'" && len(it.params) == 0 | select {name:it.name,result:it.returns}'
+  let rows
+  try { rows=JSON.parse(declarations("query",q,"--json").stdout) }
+  finally { rmSync(run,{recursive:true,force:true}) }
+  // A composed app owns the binding of its views. Its policy functions can be
+  // imported. Evaluate them in the owner's scope when deriving the inventory.
+  if(rows.some(f=>f.name==="surfaces" && f.result==="list<entaxis-ui-surface/Surface>") &&
+     rows.some(f=>f.name==="transport"))return {surfaces:true}
+  const screens=rows.filter(f=>f.result==="entaxis-ui-compose/BoundView").map(f=>f.name)
+  if(screens.length)return {screens}
+}
+
 // Bind a checked owner to its existing JSX view. Only public, finite screens are eligible.
 // Core owns the graph, witnesses and seeds. No user-provided function body or query is accepted.
 export function screenPlan({project,output,system,view,home=process.env.ENTAXIS_HOME}) {
@@ -170,16 +256,26 @@ export function screenPlan({project,output,system,view,home=process.env.ENTAXIS_
     plan,sources,reading,seed,evidence}
 }
 
-// Only the bundled, synthetic owner may start a service. An app cannot select a server,
-// credentials, fixture inputs, paths or executable through its manifest.
-export function servedPlan({output,home=process.env.ENTAXIS_HOME}) {
+// An operator selects a trusted fixture outside the application. The application
+// can name its catalog declaration, never an address, executable or credential.
+export function servedPlan({output,home=process.env.ENTAXIS_HOME,owner,fixtureFile}) {
+  const name=owner?.split("/")[0]??"entaxis-ui-http-fixtures"
+  if(owner!==undefined && (!/^[a-zA-Z][\w-]*\/[a-zA-Z][\w-]*$/.test(owner) || !fixtureFile))
+    throw Error("Missing isolated owner")
+  // Only the bytes bound to the fixture revision may supply the application.
+  // Loading the original path directly would also import untracked sibling parts.
+  const source=owner?join(output,"owner.spec"):local("../fixtures/http")
+  if(owner)writeFileSync(source,readFileSync(fixtureFile),{flag:"wx",mode:0o600})
   const sources=[local("../3-web/entaxis-ui-http.spec"),local("../targets/web/entaxis-ui-http-web.spec"),
-    local("../fixtures/http"),join(home,"systems/specs")]
-  const run=core(home,sources,["entaxis-ui-http-fixtures"],output)
-  const data=JSON.parse(run("query","package entaxis-ui-http-fixtures | select http_fixture_plan()",
+    source,join(home,"systems/specs")]
+  const run=core(home,sources,[name],output)
+  run("check")
+  const data=JSON.parse(run("query","package "+name+" | select studio_fixture()",
     "--lines","--exit-status").stdout)
   const {app,script,fixture,...plan}=data
-  const world=["--no-stdlib",...sources.flatMap(p=>["-w",p]),"--closure","entaxis-ui-http-fixtures"]
+  if((owner && app!==owner) || !/^[a-zA-Z][\w-]*\/[a-zA-Z][\w-]*$/.test(app))
+    throw Error("Owner mismatch")
+  const world=["--no-stdlib",...sources.flatMap(p=>["-w",p]),"--closure",name]
   const site=join(output,"site")
   // The catalog owns the page, assets and theme. Replace only the declared session binding.
   const page=spawnSync(join(home,"bin/entaxis-realize"),[...world,"simulate","--system","browser-app/AppProgram",
@@ -189,7 +285,10 @@ export function servedPlan({output,home=process.env.ENTAXIS_HOME}) {
   const model=read(join(site,"app.json")),path=join(output,"served.json")
   write(path,{model,...plan})
   const config=browserPlan(path,home)
-  if(model.app!==app || config.checks.length!==1 || !script)throw Error("Invalid disposable review")
+  if(model.app!==app || model.placement?.split("/")[0]!==name || config.base ||
+     typeof fixture?.principal!=="string" || !fixture.principal || !script ||
+     fixture.site && !config.checks.some(c=>c.site.screen+"/"+c.site.element===fixture.site))
+    throw Error("Invalid disposable review")
   writeFileSync(join(site,"app.js"),script,{mode:0o600})
   const args=[...world,"serve","--system",model.placement,"--host","127.0.0.1","--port","0","--workers","2",
     "--store","dir:"+join(output,"store"),"--files",site]
@@ -395,7 +494,7 @@ function checkAutosave({site,automatic:fields,count},coverage,output,home,walks=
   return {evidence,trials}
 }
 
-export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks,
+export function deriveEdits({project,world=[],packageName,output,home=process.env.ENTAXIS_HOME,walks,editCommands,
     collections={},collectionCoverage="full",autosave=[],autosaveCoverage="states"}) {
   if (!/^[a-zA-Z][\w-]*$/.test(packageName)) throw new Error("Expected an application package")
   if (!["states","transitions"].includes(autosaveCoverage)) throw Error("Unknown autosave coverage")
@@ -412,9 +511,14 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
   const inventory = pairs.length ?
     "interaction_inventory(surfaces(),keys(transport().commands),input_policies(),from_entries("+JSON.stringify(pairs)+"))" :
     "edit_inventory(surfaces(),keys(transport().commands),input_policies())"
-  const rows = JSON.parse(run("query","package "+packageName+" | select "+inventory,"--json").stdout)
+  if(editCommands!==undefined && (!Array.isArray(editCommands) ||
+      editCommands.some(k=>typeof k!=="string" || !/^[A-Za-z_][\w.-]*$/.test(k))))
+    throw Error("Invalid edit commands")
+  const selection=editCommands===undefined?inventory:"authorized_edits("+inventory+","+JSON.stringify(editCommands)+")"
+  const rows = JSON.parse(run("query","package "+packageName+" | select "+selection,"--json").stdout)
+  if(!rows[0])throw Error("Unknown, ambiguous or repeated edit command")
   if (rows.length !== 1 || rows[0].missing.length ||
-    (!rows[0].profiles.length && !pairs.length && !autosave.length && !rows[0].requirements.length))
+    (!rows[0].contracts.length && !rows[0].requirements.length))
     throw new Error("Incomplete application edit inventory")
   if (pairs.length && (rows[0].collections.length!==pairs.length || rows[0].collections.some(c=>!c)))
     throw Error("Missing, ambiguous or unsupported collection pair")
@@ -443,6 +547,7 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
     }
   }
   mkdirSync(output,{recursive:true})
+  plan.coverage=editCoverage(plan,null,home)
   write(join(output,"plan.json"),plan)
   return plan
 }
@@ -609,7 +714,7 @@ export function stageArrival(project,{name,path,width,page,expected,elapsedMs,ob
       firstPaintMs:o.firstPaintMs,inspectionMs:o.inspectionMs}
 }
 
-export function publishReview({project,source,plan,edits={},budget,spacing,arrivals=[],journeys=[],stagedRoutes=[]}) {
+export function publishReview({project,source,plan,edits={},budget,spacing,arrivals=[],journeys=[],stagedRoutes=[],coverage,home}) {
   const {sources,hash} = manifest(source)
   if (plan && hash !== plan.inputs.hash || hash !== manifest(project).hash)
     throw new Error("Review inputs have changed")
@@ -624,8 +729,12 @@ export function publishReview({project,source,plan,edits={},budget,spacing,arriv
     .map(m=>({name:m.measure,value:m.value})))
   const sites = (plan?.contracts??[]).map(({site,count}) => ({path:site.path,page:site.page,command:site.command,count,
     fields:site.fields.filter(f=>!f.bound && !f.hidden).map(f=>f.key)}))
+  const actions=plan?.coverage?editCoverage(plan,edits,home):coverage
+  if(edits.coverage && !isDeepStrictEqual(actions,edits.coverage))
+    throw new Error("Action evidence does not match the current receipts")
   const staged = join(dir,".review-"+randomUUID())
   write(staged,{format:"entaxis-ui/review/1",at:new Date().toISOString(),sources,
-    hash,routes,metrics,scores,journeys,spacing,sites,...edits,autosaveInventory})
+    hash,routes,metrics,scores,journeys,spacing,sites,...edits,autosaveInventory,
+    coverage:actions})
   renameSync(staged,join(dir,"ui-review.json"))
 }
