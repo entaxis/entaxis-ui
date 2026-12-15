@@ -87,10 +87,25 @@ states. The separate keyboard run builds both publications from source.
 The 60 gaps at `0fb0e90` were 15 controls at four widths. The
 [local action checks](exploration.md#local-actions) cover six controls
 on the hill climbing page, seven on Playground and two theme choices in
-Components. The four widths now have 50, 50, 43 and 43 checks respectively.
+Components. Before the product links, the four widths had 50, 50, 43 and 43 checks.
 Each page must have a successful witness for each authored action and
 enabled native field at each width. Ordinary outbound links, including
 the installation link, remain outside this activation inventory.
+
+## Building apps and improving layouts
+
+The [overview](https://entaxis.github.io/entaxis-ui/#products) adds five links
+to sections on UI, Kit, Web, Studio and the SDK. Studio derived five more
+keyboard checks per width. The revised site passed 55 at 320 px, 55 at 390 px,
+48 at 768 px and 48 at 1280 px. All 206 ran with no unsupported actions.
+
+The [Chromium comparison](../website/campaign.mjs) on the revised pages
+measured a median reduction of 92 CSS px across 126 pairs, including a median
+of 96 CSS px across the 84 held-out pairs. On the overview alone, the
+reduction ranged from 44 to 102 CSS px across 18 pairs. Each pair compares
+the same content with the measured spacing disabled and enabled. These
+numbers isolate the effect of spacing on the new pages. They do not compare
+the lengths of the old and new copy.
 
 ## Studio layout
 
