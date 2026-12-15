@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { compareLayouts, compareStudio } from "./campaign.mjs";
 import { prove } from "../targets/web/static-review.mjs";
 import { createRequire } from "node:module";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
@@ -172,17 +173,41 @@ async function reviewClimb(browser) {
   }
 }
 
+// Use the checked inventory instead of copying a directory into the deployment.
+async function publication() {
+  const roots=[resolve(home,"systems/specs"),"0-spec","1-kit","2-web","2-headless","3-web","studio",
+    "runner","targets","fixtures","website/hello/index.spec","ui-proof.spec"];
+  const assets=JSON.parse(execFileSync(resolve(home,"bin/entaxis-systems"),[
+    "--no-stdlib",...roots.flatMap(path=>["-w",path]),"--closure","ui-proof","query","@ui-proof/public_assets","--json"
+  ]));
+  const generated=[...html,"code.css","controls.css","components.css","playground-runtime.js","LICENSE","THIRD-PARTY-NOTICES"];
+  const files=new Map(generated.map(name=>[name,resolve(site,name)]));
+  const studio=resolve(site,"../try");
+  const inputs=[site,studio,"runner/assets"];
+  for (const dir of [...inputs,"website/assets"]) {
+    assert((await lstat(dir)).isDirectory(),"Invalid publication directory");
+  }
+  for (const name of ["try.html","session.json"]) files.set(name,resolve(studio,name));
+  for (const source of assets) {
+    const name=basename(source);
+    assert(!files.has(name),"Duplicate public asset");
+    const file=source.startsWith("runner/")?resolve(source):resolve(site,name);
+    assert((await lstat(source)).isFile() && (await lstat(file)).isFile(),"Invalid public asset");
+    assert((await readFile(source)).equals(await readFile(file)),"Published asset differs from the checked source");
+    files.set(name,file);
+  }
+  for (const dir of inputs) {
+    for (const entry of await readdir(dir,{withFileTypes:true})) {
+      assert(entry.isFile() && files.get(entry.name)===resolve(dir,entry.name),"Unexpected publication input");
+    }
+  }
+  return files;
+}
+
 // Serve the precise public tree at the Pages prefix, with no server API, writes or outside requests.
 async function reviewStudio(browser) {
   const root="https://entaxis.github.io/entaxis-ui/";
-  const files=new Map();
-  for(const [dir,allowed] of [[site,()=>true],[resolve(site,"../try"),name=>["try.html","session.json"].includes(name)],
-    ["runner/assets",name=>/\.(js|css)$/.test(name)]]) {
-    for (const name of await readdir(dir)) if(allowed(name)) {
-      assert(!files.has(name),name);
-      files.set(name,resolve(dir,name));
-    }
-  }
+  const files=await publication();
   // Use the same evidence as Pages. A stale or failing proof must never be
   // silently replaced when testing a previously prepared publication.
   const sessionFile=files.get("session.json");
@@ -198,6 +223,17 @@ async function reviewStudio(browser) {
   const targets=html.flatMap(file=>[320,390,768,1280].map(width=>"/"+file+"@"+width));
   assert.deepEqual(proof.samples.map(s=>s.path+"@"+s.width).sort(),targets.sort());
   assert.equal(proof.totals.exploration.unsupported,0,"Missing keyboard bindings in the docs");
+  const stage=process.argv[6];
+  if(stage) await mkdir(stage);
+  for (const [name,file] of files) {
+    const bytes=await readFile(file);
+    assert(!bytes.includes("globalThis.entaxisProject = {"),"Private Studio output in the publication");
+    if(stage) {
+      const target=resolve(stage,name);
+      await writeFile(target,bytes,{flag:"wx"});
+      files.set(name,target);
+    }
+  }
   assert(proof.samples.every(s=>s.height>0 && s.heightPx>0 && s.elapsedMs>=0 && s.scrollPx>=0 &&
     s.actionable===0 && s.steps.length===s.planned && s.steps.every(step=>!step.violations)));
   const page=await browser.newPage({viewport:{width:375,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});

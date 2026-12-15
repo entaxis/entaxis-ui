@@ -64,11 +64,10 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts --no-audit --no-fund playwright@1.65.0 axe-core@4.14.0
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
           "$NODE_PATH/.bin/playwright" install chromium-headless-shell
-          node website/review.mjs build/site build/site-proof "$ENTAXIS_HOME" --studio
-          cp build/try/{try.html,session.json} runner/assets/*.{js,css} build/site/
+          node website/review.mjs build/site build/site-proof "$ENTAXIS_HOME" --studio build/pages
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: build/site
+          path: build/pages
 
   publish:
     needs: build

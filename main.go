@@ -139,9 +139,6 @@ func run(args []string) error {
 		if len(args) > 0 {
 			return errors.New("usage: entaxis-ui init DIR")
 		}
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			return err
-		}
 		data, err := library.ReadFile("website/hello/index.spec")
 		if err != nil {
 			return err
@@ -312,7 +309,10 @@ func run(args []string) error {
 			if *out == "" {
 				*out = p.Directory
 			}
-			return host.publish(*out, dir, files)
+			if err = host.publishDirectory(*out, dir, "", files); err == nil {
+				fmt.Println(filepath.Join(*out, "index.html"))
+			}
+			return err
 		}
 		value, ok := files[*page]
 		if !ok {

@@ -10,9 +10,26 @@ fn publish_files(home: String, directory: String) -> List<String> {
     ["build/entaxis-ui", "build", home + "/publication", "--out", home + "/" + directory]
 }
 
+/// Run the installed offline reviewer with the real publication fixture.
+fn review_files(home: String, destination: String) -> List<String> {
+    [
+        "build/entaxis-ui",
+        "test",
+        home + "/publication",
+        "--ui",
+        "--no-open",
+        "--out",
+        home + "/" + destination,
+    ]
+}
+
 /// The real command has published the fixture and refused invalid changes to it.
 #[extends(Toolchain), domain(commands)]
 system Published {}
+
+/// The application and its private review have independent output paths.
+#[extends(Toolchain), domain(commands)]
+system Separated {}
 
 /// A linked asset must also leave the original page intact.
 #[extends(Toolchain), domain(commands)]
@@ -184,9 +201,78 @@ adapter publish {
     ];
 }
 
+/// Check the destination through a directory alias as well as directly. Also simulate an old review
+/// copied into the assets under a new name without its receipt.
+adapter separate {
+    from: "Published";
+    to: "Separated";
+    effects: ["reads", "writes", "spawns"];
+    cost: "1";
+    action: {
+        run: ["${review_files(params.workspace, 'offline')}"],
+        then: [
+            {
+                run: [
+                    "/usr/bin/ln",
+                    "-s",
+                    "${params.workspace}/publication/assets",
+                    "${params.workspace}/asset-link",
+                ],
+            },
+            {
+                run: [
+                    "/usr/bin/cp",
+                    "-R",
+                    "${params.workspace}/publication",
+                    "${params.workspace}/copy",
+                ],
+            },
+            {
+                run: [
+                    "/usr/bin/cp",
+                    "${params.workspace}/offline/project.js",
+                    "${params.workspace}/copy/assets/renamed.js",
+                ],
+            },
+        ],
+    };
+    checks: [
+        {
+            name: "private-output",
+            run: ["${review_files(params.workspace, 'publication/assets/sub/review')}"],
+            expect: 1,
+        },
+        {name: "alias-is-a-link", run: ["/usr/bin/test", "-L", "${params.workspace}/asset-link"]},
+        {
+            name: "aliased-output",
+            run: ["${review_files(params.workspace, 'asset-link/sub/review')}"],
+            expect: 1,
+        },
+        {
+            name: "no-new-directory",
+            run: ["/usr/bin/test", "!", "-e", "${params.workspace}/publication/assets/sub"],
+        },
+        {
+            name: "private-input",
+            run: [
+                "build/entaxis-ui",
+                "build",
+                "${params.workspace}/copy",
+                "--out",
+                "${params.workspace}/published",
+            ],
+            expect: 1,
+        },
+        {
+            name: "nothing-copied",
+            run: ["/usr/bin/test", "!", "-e", "${params.workspace}/published/renamed.js"],
+        },
+    ];
+}
+
 /// A clean repeat proves the receipt still works before introducing the symlink.
 adapter link {
-    from: "Published";
+    from: "Separated";
     to: "Protected";
     effects: ["reads", "writes", "spawns"];
     cost: "1";

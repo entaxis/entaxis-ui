@@ -78,6 +78,26 @@ examples ui_owners {
     case("2-qt/binding.cpp") => [];
 }
 
+/// Only named, owned assets can join the generated documentation. New files in a workspace or in
+/// the Studio cache do not extend the public archive.
+fn ui_public_asset(path: String) -> Bool {
+    let owners = ui_owners(path);
+    path == "website/entaxis.ui.css" && owners == ["ui-proof/site"]
+        || startswith(path, "website/assets/")
+            && (owners == ["ui-proof/site"] || owners == ["ui-proof/assets"])
+        || startswith(path, "runner/assets/") && owners == ["ui-proof/studio"]
+}
+
+examples ui_public_asset {
+    case("website/assets/site.css") => true;
+    case("website/assets/inter-deck.woff2") => true;
+    case("runner/assets/runner.js") => true;
+    case("website/assets/review/project.js") => false;
+    case("runner/assets/extra.js") => false;
+    case("runner/assets/.env") => false;
+    case("website/entaxis.ui.json") => false;
+}
+
 /// Every import of a project package must resolve to a named layer. This also catches an unused
 /// import that declaration-level dependency checking cannot see.
 fn ui_import_problems(source: String, imports: List<String>) -> List<String> {
@@ -428,6 +448,12 @@ query projects {
 query inventory {
     package ui-proof
     | answer map(ui_files(), |f| {path: f.path, owners: ui_owners(f.path), bytes: f.bytes})
+}
+
+/// Derive publication inputs from the same Git inventory as the source gate.
+query public_assets {
+    package ui-proof
+    | answer filter(pluck(ui_files(), "path"), |path| ui_public_asset(path))
 }
 
 /// The sources actually tracked by Git, including handwritten and recorded evidence.

@@ -14,6 +14,9 @@ import (
 )
 
 func writeNew(path string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0644)
 	if err != nil {
 		return err
@@ -25,17 +28,14 @@ func writeNew(path string, b []byte) error {
 	return f.Close()
 }
 
-// The sibling receipt keeps the published directory free of build metadata.
-// Refuse to replace an unknown tree or erase someone's edits on rebuild.
-func fingerprint(dir string) ([]byte, error) {
-	sum := sha256.New()
-	err := fs.WalkDir(os.DirFS(dir), ".", func(path string, d fs.DirEntry, err error) error {
+// Receipt hashing and asset copying both reject links and special files.
+func walk(dir string, visit func(string, bool, []byte) error) error {
+	return fs.WalkDir(os.DirFS(dir), ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			fmt.Fprintf(sum, "dir %q\n", path)
-			return nil
+			return visit(path, true, nil)
 		}
 		if !d.Type().IsRegular() {
 			return fmt.Errorf("unexpected file %s", path)
@@ -44,10 +44,56 @@ func fingerprint(dir string) ([]byte, error) {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(sum, "%x %q\n", sha256.Sum256(b), path)
+		return visit(path, false, b)
+	})
+}
+
+func fingerprint(dir string) ([]byte, error) {
+	sum := sha256.New()
+	err := walk(dir, func(path string, directory bool, b []byte) error {
+		if directory {
+			fmt.Fprintf(sum, "dir %q\n", path)
+		} else {
+			fmt.Fprintf(sum, "%x %q\n", sha256.Sum256(b), path)
+		}
 		return nil
 	})
 	return sum.Sum(nil), err
+}
+
+func copyAssets(dir, dest string) error {
+	info, err := os.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !info.IsDir() {
+		return errors.New("assets must be a directory")
+	}
+	return walk(dir, func(path string, directory bool, b []byte) error {
+		if directory {
+			return nil
+		}
+		if strings.HasSuffix(path, ".entaxis-ui-runner") || bytes.Contains(b, []byte("globalThis.entaxisProject = {")) {
+			return errors.New("private Studio review in assets")
+		}
+		return writeNew(filepath.Join(dest, path), b)
+	})
+}
+
+func writeFiles(stage string, files map[string]json.RawMessage) error {
+	for name, raw := range files {
+		if !fs.ValidPath(name) || name == "." || strings.Contains(name, "\\") {
+			return fmt.Errorf("invalid output path %q", name)
+		}
+		data, err := fileContent(name, raw)
+		if err != nil {
+			return err
+		}
+		if err = writeNew(filepath.Join(stage, name), []byte(data)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func fileContent(name string, raw json.RawMessage) (string, error) {
@@ -97,44 +143,50 @@ func (h commandHost) projectStyles(project, source string, catalog []string, fil
 	return nil
 }
 
-func (h commandHost) publish(out, project string, files map[string]json.RawMessage) error {
-	if err := h.publishDirectory(out, project, files, ".entaxis-ui", 0755); err != nil {
-		return err
+// Resolve aliases before creating output, even when the last components are new.
+func destination(path string) (string, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
 	}
-	fmt.Println(filepath.Join(out, "index.html"))
-	return nil
+	real, err := filepath.EvalSymlinks(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return real, err
+	}
+	parent, err := destination(filepath.Dir(path))
+	return filepath.Join(parent, filepath.Base(path)), err
 }
 
-// The test UI contains private model sources. It has a separate receipt so a
-// developer tool can never replace a previously published application.
-func (h commandHost) publishDirectory(out, project string, files map[string]json.RawMessage, suffix string, mode fs.FileMode) error {
+// Only the runner supplies its own assets. Protect the application's asset
+// directory in both modes and keep the two kinds of receipt separate.
+func (h commandHost) publishDirectory(out, project, assets string, files map[string]json.RawMessage) error {
 	if _, ok := files["index.html"]; !ok {
 		return errors.New("publication has no index.html")
 	}
 	out = filepath.Clean(out)
-	parent := filepath.Dir(out)
-	receipt := filepath.Join(parent, "."+filepath.Base(out)+suffix)
-	if err := os.MkdirAll(parent, 0755); err != nil {
+	source := filepath.Join(project, "assets")
+	root, err := destination(source)
+	if err != nil {
 		return err
 	}
-	assets := filepath.Join(project, "assets")
-	if dir, e := filepath.EvalSymlinks(assets); e == nil {
-		root, err := filepath.Abs(dir)
-		if err != nil {
-			return err
-		}
-		resolved, err := filepath.EvalSymlinks(parent)
-		if err != nil {
-			return err
-		}
-		base, err := filepath.Abs(resolved)
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(root, filepath.Join(base, filepath.Base(out)))
-		if err != nil || rel == "." || filepath.IsLocal(rel) {
-			return errors.New("output must be outside project assets")
-		}
+	target, err := destination(out)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(strings.ToLower(root), strings.ToLower(target))
+	if err != nil || filepath.IsLocal(rel) {
+		return errors.New("output must be outside project assets")
+	}
+	suffix, mode := ".entaxis-ui", fs.FileMode(0755)
+	if assets == "" {
+		assets = source
+	} else {
+		suffix, mode = ".entaxis-ui-runner", 0700
+	}
+	parent := filepath.Dir(out)
+	receipt := filepath.Join(parent, "."+filepath.Base(out)+suffix)
+	if err = os.MkdirAll(parent, 0755); err != nil {
+		return err
 	}
 	scratch, err := os.MkdirTemp(parent, ".publish-")
 	if err != nil {
@@ -149,47 +201,11 @@ func (h commandHost) publishDirectory(out, project string, files map[string]json
 	if err = os.Mkdir(stage, mode); err != nil {
 		return err
 	}
-	add := func(name string, b []byte) error {
-		if !fs.ValidPath(name) || name == "." || strings.Contains(name, "\\") {
-			return fmt.Errorf("invalid output path %q", name)
-		}
-		dest := filepath.Join(stage, name)
-		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
-			return err
-		}
-		return writeNew(dest, b)
+	if err = writeFiles(stage, files); err != nil {
+		return err
 	}
-	for path, raw := range files {
-		data, err := fileContent(path, raw)
-		if err != nil {
-			return err
-		}
-		if err = add(path, []byte(data)); err != nil {
-			return err
-		}
-	}
-	if info, e := os.Lstat(assets); e == nil {
-		if !info.IsDir() {
-			return errors.New("assets must be a directory")
-		}
-		err = fs.WalkDir(os.DirFS(assets), ".", func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return err
-			}
-			if !d.Type().IsRegular() {
-				return fmt.Errorf("non-file asset %s", path)
-			}
-			b, err := os.ReadFile(filepath.Join(assets, path))
-			if err != nil {
-				return err
-			}
-			return add(path, b)
-		})
-		if err != nil {
-			return err
-		}
-	} else if !errors.Is(e, fs.ErrNotExist) {
-		return e
+	if err = copyAssets(assets, stage); err != nil {
+		return err
 	}
 	digest, err := fingerprint(stage)
 	if err != nil {

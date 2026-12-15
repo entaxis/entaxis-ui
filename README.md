@@ -262,8 +262,10 @@ from its own initial state. Previous and Next inspect its recorded trace.
 The offline [runner](studio/web/entaxis-ui-runner.spec) opens from the local cache.
 `--no-open` prints its path. Use `--system package/System` and `--scenario name`
 to select a different system or starting scenario. The page loads the interpreter and
-the system's sources on the first run. Keep this folder private. Run the command
-again after editing the project. Application builds omit the runner.
+the system's sources on the first run. Keep the review in the private cache or
+set `--out` to a directory outside your site and its `assets/` folder. Studio
+rejects output inside project assets. A build also refuses copied Studio
+reviews there. Run the command again after editing the project.
 
 Runner load and trace render times describe the tool itself. Expand **Page preview**
 when a scenario produces HTML to measure the static page separately. Simulation

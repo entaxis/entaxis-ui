@@ -32,8 +32,7 @@ func runUI(root, work, dir, out string, world []string, p project) error {
 	}
 	if live != nil {
 		out = filepath.Join(work, "live")
-		// serve owns the current source files, including changes after startup.
-		sources = nil
+		sources = nil // The server owns live edits.
 	}
 	if out == "" {
 		cache, err := os.UserCacheDir()
@@ -52,11 +51,9 @@ func runUI(root, work, dir, out string, world []string, p project) error {
 		return err
 	}
 
-	// Compile the runner itself in its own closure. It receives scenario metadata,
-	// never declarations from the project being tested.
+	// Compile Studio separately with only scenario metadata.
 	catalog := map[string]any{"owner": p.System, "selected": suite.Selected, "scenarios": suite.Scenarios, "live": live != nil}
-	// Measure one full publication including asset writes in a fresh directory.
-	// Model-only projects have no publisher. A failed publication must still allow repair in dev.
+	// Time a clean build. Keep dev available for repairs if publication fails.
 	if live != nil && live.Scenario != "" {
 		if self, e := os.Executable(); e == nil {
 			build := exec.Command(self, "build", dir, "--out", filepath.Join(work, "clean"))
@@ -100,7 +97,7 @@ func runUI(root, work, dir, out string, world []string, p project) error {
 	}
 	assets := filepath.Join(tool, "runner", "assets")
 	for _, name := range p.Studio.Assets {
-		b, err := os.ReadFile(filepath.Join(tool, "website", "assets", name))
+		b, err := runner.ReadFile("website/assets/" + name)
 		if err != nil {
 			return err
 		}
@@ -108,11 +105,10 @@ func runUI(root, work, dir, out string, world []string, p project) error {
 			return err
 		}
 	}
-	if err = (commandHost{root, work}).publishDirectory(out, filepath.Join(tool, "runner"), files, ".entaxis-ui-runner", 0700); err != nil {
+	if err = (commandHost{root, work}).publishDirectory(out, dir, assets, files); err != nil {
 		return err
 	}
 	if live != nil {
-		// Serve only the application's public assets, never its project directory.
 		scripts := make(map[string]json.RawMessage)
 		if p.Playground {
 			if err := runtimeFiles(root, work, p, nil, nil, scripts); err != nil {
@@ -120,19 +116,11 @@ func runUI(root, work, dir, out string, world []string, p project) error {
 			}
 		}
 		app := filepath.Join(out, "app")
-		if info, e := os.Lstat(filepath.Join(dir, "assets")); e == nil && info.IsDir() {
-			if err := os.CopyFS(app, os.DirFS(filepath.Join(dir, "assets"))); err != nil {
-				return err
-			}
+		if err := copyAssets(filepath.Join(dir, "assets"), app); err != nil {
+			return err
 		}
-		for name, value := range scripts {
-			text, err := fileContent(name, value)
-			if err != nil {
-				return err
-			}
-			if err = writeNew(filepath.Join(app, name), []byte(text)); err != nil {
-				return err
-			}
+		if err = writeFiles(app, scripts); err != nil {
+			return err
 		}
 		return serve(root, work, append(append(world, p.Studio.Serve...), out), p.Open)
 	}
