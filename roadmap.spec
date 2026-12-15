@@ -134,10 +134,10 @@
 /// With the 0.7.2 release, the browser interpreter comes from the same distribution as both
 /// commands. Compare ordinary and playground builds separately. The starter remains HTML and CSS
 /// only. The optional compressed interpreter grew from 4,135,795 to 4,142,594 bytes. Track its
-/// weight and the clean build time separately from the rendered pages. The 0.7.3 interpreter
-/// weighs 4,175,593 bytes. Local publication jobs now measure a fresh output build in ms.
-/// ReviewPlan records each application site separately. A composed surface can have a checked
-/// editor while other actions still need owner grants. Keep the pending count in every comparison.
+/// weight and the clean build time separately from the rendered pages. The 0.7.3 interpreter weighs
+/// 4,175,593 bytes. Local publication jobs now measure a fresh output build in ms. ReviewPlan
+/// records each application site separately. A composed surface can have a checked editor while
+/// other actions still need owner grants. Keep the pending count in every comparison.
 ///
 /// Where the direction and evidence live
 ///
