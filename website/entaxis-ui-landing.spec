@@ -25,11 +25,13 @@ fn guide_listings() -> Listings {
         inspect: "entaxis-ui info hello\nentaxis-ui render hello\nentaxis-ui build website --out \
             build/docs\nentaxis-ui tree website --page guide.html",
         browser: "tools=\"$ENTAXIS_HOME/entaxis-ui/browser\"\nnpm install --prefix \"$tools\" \
-            --no-save --ignore-scripts playwright@1.65.0\n\"$tools/node_modules/.bin/playwright\" \
-            install chromium-headless-shell",
-        books: "cp -R \"$ENTAXIS_HOME/entaxis-ui/examples/books\" ./books\nentaxis-ui dev books --ui",
-        shelf: "node runner/review.mjs --examples build/books\nentaxis-ui dev \
-            build/books/served --ui",
+            --no-save --ignore-scripts \
+            playwright@1.65.0\n\"$tools/node_modules/.bin/playwright\" install \
+            chromium-headless-shell",
+        books: "cp -R \"$ENTAXIS_HOME/entaxis-ui/examples/books\" ./books\nentaxis-ui dev books \
+            --ui",
+        shelf: "node runner/review.mjs --examples build/books\nentaxis-ui dev build/books/served \
+            --ui",
         derive: "entaxis-ui derive examples/form\nentaxis-ui random-walk examples/form --walks \
             100 --depth 5",
         grid: "entaxis-ui optimize --param min_card=320\nentaxis-ui hill-climb --param \
