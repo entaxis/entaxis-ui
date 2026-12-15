@@ -81,10 +81,27 @@ For `<Include name="editor" />`, pass the editor's complete `jsx_project` result
 the parent target as `checked_includes: {editor: editor}`. The [composition example](../fixtures/composition.spec)
 shows that the frame and the included controls keep their original qualified declarations.
 The result must have succeeded and name one loaded component for each node. A missing
-or extra owner fails at the inclusion path. A repeated include's key, name and root ID
-must agree. You can still supply an unowned `PageNode` through `includes`. Give each
-selected name to only one of the two maps. Pass the original projection. The check verifies
-coverage and declaration resolution and trusts the producer's attribution.
+or extra owner fails at the inclusion path. You can still supply an unowned
+`PageNode` through `includes`. Give each selected name to only one of the two maps.
+Pass the original projection. The check verifies coverage and declaration resolution
+and trusts the producer's attribution.
+
+To share one checked subtree across rows, put the key on the parent and use an
+unkeyed `Include` inside it. Each copy inherits the row key. The nested keys, IDs
+and declaration links match a direct component call, even after reordering.
+See [Shelves](../fixtures/composition.spec) for both forms.
+
+```jsx
+<Each of={ids} as="shelf">
+  <Column id="shelf" key={shelf}>
+    <Include name="editors" />
+  </Column>
+</Each>
+```
+
+For a separate prebuilt subtree per row, use a keyed `Include` directly inside
+`Each`. Its key, name and root ID must agree. That form preserves the supplied IDs
+for both checked and raw subtrees.
 
 For a successful projection, `jsx_sources(values(result.definitions))` resolves each
 qualified owner once. The result gives the declaration's original file, part number,

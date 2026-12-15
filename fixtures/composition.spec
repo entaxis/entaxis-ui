@@ -124,6 +124,58 @@ fn book_labels() -> Bool {
         && book_part("Labels", {ids: ["list"]}, collision).code == "UI001"
 }
 
+/// A prebuilt group inside a keyed shelf has the same instance paths as its component call.
+fn shelf_editors() -> Bool {
+    let rows = ["a_b", "b"];
+    let editors = book_part("BookEditors", {ids: rows}, book_target());
+    let target = put(book_target(), "checked_includes", {editors: editors});
+    let args = {ids: ["a", "a_b"], rows: rows, included: true};
+    let direct = book_part("Shelves", put(args, "included", false), book_target());
+    let included = book_part("Shelves", args, target);
+    let reversed = book_part("Shelves", put(args, "ids", reverse(args.ids)), target);
+    let profile = {controls: ["Column", "Row", "BookEditor"], bindings: {}};
+    let screen = ui_screen({name: "Shelves", page: included}, {profile: profile, operations: []});
+    let sources = jsx_sources(pluck(screen.sites, "definition"));
+    let form = find(screen.sites, |s| s.key == "_k1_a_k3_a_b_nform");
+    direct.code == "" && included.code == "" && reversed.code == ""
+        && included.root == direct.root
+        && included.definitions == direct.definitions
+        && reversed.definitions == direct.definitions
+        && reversed.root.children == reverse(direct.root.children)
+        && included.definitions["_k1_a_neditors"] == "ui-composition-checks/BookEditors"
+        && included.definitions["_k3_a_b_k1_b_nrow"] == "ui-composition-checks/BookEditors"
+        && screen.code == ""
+        && form != null
+        && form.control == "BookEditor"
+        && form.parent == "_k1_a_k3_a_b_neditor"
+        && form.definition == "ui-composition-checks/EditBook"
+        && len(sources) == 3
+        && any(sources, |s| s.name == form.definition && s.span.line > 0)
+}
+
+/// Reusing a projection grants no new host capabilities and consumes the normal expansion bound.
+fn shelf_refusals() -> Bool {
+    let rows = map(range(24), |i| str(i));
+    let group = book_part("BookEditors", {ids: rows}, book_target());
+    let args = {ids: ["a"], rows: rows, included: true};
+    let target = put(book_target(), "checked_includes", {editors: group});
+    let raw = put(book_target(), "includes", {editors: group.root});
+    let restricted = {
+        layouts: [],
+        hosts: ["BookEditor"],
+        includes: {},
+        checked_includes: {editors: book_page("Books")},
+    };
+    let denied = book_part("Shelves", args, restricted);
+    let large = book_part("Shelves", put(args, "ids", map(range(16), |i| str(i))), target);
+    book_part("Shelves", args, raw).code == "UI012" && denied.code == "UI001"
+        && !has(denied, "root")
+        && !has(denied, "definitions")
+        && large.code == "UI005"
+        && !has(large, "root")
+        && !has(large, "definitions")
+}
+
 /// Give each activated list one scoped read.
 fn book_list() -> entaxis-ui-compose::BoundView {
     let source = {view: "library.Books", paging: "server", params: {page: "state.page"}};
@@ -332,6 +384,13 @@ system Library {
         }
     }
 
+    scenario reused-editors {
+        expect {
+            shelf_editors();
+            shelf_refusals();
+        }
+    }
+
     scenario guarded-text {
         expect {
             guarded_editor().code == "";
@@ -452,6 +511,33 @@ component Labels(ids: List<String>) {
     <Column id="list">
       <Each of={ids} as="key">
         <Include name={key} key={key} />
+      </Each>
+    </Column>
+}
+
+/// Keep the key of each editor when this group is reused in another list.
+component BookEditors(ids: List<String>) {
+    <Column id="editors">
+      <Each of={ids} as="id">
+        <Row id="row" key={id}>
+          <EditBook />
+        </Row>
+      </Each>
+    </Column>
+}
+
+/// A shelf can host a prebuilt group or call the original component.
+component Shelves(ids: List<String>, rows: List<String>, included: Bool) {
+    <Column id="library">
+      <Each of={ids} as="shelf">
+        <Column id="shelf" key={shelf}>
+          <If test={included}>
+            <Include name="editors" />
+            <Else>
+              <BookEditors ids={rows} />
+            </Else>
+          </If>
+        </Column>
       </Each>
     </Column>
 }

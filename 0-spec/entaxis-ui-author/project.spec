@@ -20,6 +20,7 @@ struct JsxFrame {
     path: String,
     body: JsxBody?,
     owner: String,
+    included: Map<String, String>?,
 }
 
 /// A named region, a transparent control or an existing host subtree.
@@ -255,6 +256,17 @@ examples jsx_key {
     case("_k1_a", "b-c") => "_k1_a_k3_b-c";
 }
 
+/// An existing inner key extends the new path. Only a local ID needs the node separator.
+fn jsx_instance(prefix: String, id: String) -> String {
+    if prefix == "" {
+        id
+    } else if startswith(id, "_k") {
+        prefix + id
+    } else {
+        prefix + "_n" + id
+    }
+}
+
 /// Each repeats one keyed subtree. The key must be unique before any child is published.
 fn jsx_repeat(f: JsxFrame, tag: JsxTag) -> JsxStep {
     let xs = jsx_field(f.data, tag.attrs.items);
@@ -322,7 +334,7 @@ fn jsx_element(f: JsxFrame, t: JsxTag, a: Map<String, String>) -> JsxStep {
                 {key: "text", value: text},
             ]
         };
-        let id = if f.prefix == "" { a.id } else { f.prefix + "_n" + a.id };
+        let id = jsx_instance(f.prefix, a.id);
         {
             code: "",
             path: f.path,
@@ -411,7 +423,21 @@ fn jsx_owned(result: JsxResult) -> Bool {
     }
 }
 
-/// Keep prebuilt identities intact. A selected name must have exactly one supplier.
+/// Expand a checked group within the same work bound as a direct call. Its resolved values stay
+/// literal. Only instance IDs change to inherit the enclosing row's key.
+fn jsx_repeated_include(f: JsxFrame) -> JsxStep {
+    let node = f.item;
+    let id = jsx_instance(f.prefix, node.id);
+    {
+        code: "",
+        path: f.path,
+        children: jsx_children(f, default(node.children, [])),
+        node: put(node, "id", id),
+        definitions: from_entries([[id, f.included[node.id]]]),
+    }
+}
+
+/// A selected name must have exactly one supplier. Explicitly keyed includes retain their own IDs.
 fn jsx_include(f: JsxFrame, a: Map<String, String>, target: JsxTarget) -> JsxStep {
     let checked = default(target.checked_includes, {});
     let name = a.name;
@@ -419,6 +445,10 @@ fn jsx_include(f: JsxFrame, a: Map<String, String>, target: JsxTarget) -> JsxSte
         jsx_bad(f, "UI401")
     } else if has(checked, name) && !jsx_owned(checked[name]) {
         jsx_bad(f, "UI001")
+    } else if has(checked, name) && f.prefix != "" && !has(a, "key") {
+        jsx_repeated_include(
+            merge(f, {item: checked[name].root, included: checked[name].definitions}),
+        )
     } else {
         let owned = has(checked, name);
         let node = if owned { checked[name].root } else { target.includes[name] };
@@ -479,7 +509,11 @@ fn jsx_level(w: JsxWalk, defs: Map<String, JsxDeclaration>, target: JsxTarget) -
             |z, f| if z.code != "" {
                 z
             } else {
-                let step = jsx_step(f, defs, target);
+                let step = if has(f, "included") {
+                    jsx_repeated_include(f)
+                } else {
+                    jsx_step(f, defs, target)
+                };
                 if step.code != "" || len(z.next) + len(step.children) > 1024 {
                     {
                         code: if step.code == "" { "UI005" } else { step.code },
@@ -504,8 +538,9 @@ fn jsx_assemble(steps: List<JsxStep>, entry: String) -> List<entaxis-ui::PageNod
             let kids = flatten(map(step.children, |child| by_path[child.path]));
             let nodes = if !has(step, "node") {
                 kids
-            } else if contains(["Column", "Row", "Grid"], step.node.kind)
-                && !has(step.node, "children") {
+            } else if len(step.children) > 0
+                || contains(["Column", "Row", "Grid"], step.node.kind)
+                    && !has(step.node, "children") {
                 [put(step.node, "children", kids)]
             } else {
                 [step.node]
