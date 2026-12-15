@@ -235,7 +235,8 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
       b.onclick=()=>select(c);
       list.append(b);
     }
-    if (matches.length) select(matches.find(c=>c.id===selected?.id)||matches[0]);
+    const exact=matches.filter(c=>c.name.toLowerCase()===term);
+    if (matches.length) select(exact.length===1 ? exact[0] : matches.find(c=>c.id===selected?.id)||matches[0]);
     else detail.replaceChildren(el("p","No matching components."));
   }
   search.oninput=kind.onchange=use.onchange=filter;

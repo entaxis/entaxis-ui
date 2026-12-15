@@ -355,7 +355,11 @@ async function reviewStudio(browser) {
     const contrast=async()=>assert.deepEqual(await page.evaluate(async ()=>
       (await axe.run(document,{runOnly:["color-contrast"]})).violations.flatMap(v=>v.nodes.map(n=>n.target))),[]);
     await page.tap("#open-library");
-    await page.fill("#library-query","Overview");
+    await page.fill("#library-query","AppGuide");
+    assert.equal(await page.innerText("#library-detail h2"),"AppGuide");
+    await page.fill("#library-query"," overview ");
+    assert.equal(await page.locator("#library-list").getByText("AppGuide",{exact:true}).count(),1);
+    assert.equal(await page.innerText("#library-list [aria-pressed=true] strong"),"Overview");
     assert.match(await page.innerText("#library-detail"),/Used in .*1[\s\S]*Site/);
     await page.tap("#library-detail > [data-source]");
     await page.locator("dialog#component-source[open]").waitFor();
