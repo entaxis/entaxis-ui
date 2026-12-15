@@ -39,7 +39,7 @@ tasks:
   measure:
     internal: true
     cmds:
-      - 'PATH="{{.BIN}}:$PATH" {{.LAYOUT_BROWSER}} run --execute --system entaxis-layout-browser/Browser --scenario geometry -p live=true -p platform="$(uname -sm)" -p home=.entaxis-run/layout -p width={{.WIDTH}} -p height={{.HEIGHT}} -p scheme={{.MODE}}'
+      - 'PATH="{{.BIN}}:$PATH" {{.LAYOUT_BROWSER}} run --execute --system entaxis-layout-browser/Browser --scenario geometry -p live=true -p platform="$(uname -sm)" -p home=.entaxis-run/layout -p width={{.WIDTH}} -p height={{.HEIGHT}} -p scheme={{.MODE}} {{if .LOCAL_CDP}}-p ''dirs=[".entaxis-run/browser"]''{{end}}'
       - '{{.LAYOUT_BROWSER}} query "input | select layout_record(it)" --lines --in {{.LAYOUT_RUN}} > "build/layout/{{.WIDTH}}-{{.MODE}}.json"'
       - 'grep -q "\"format\":\"ui-evidence/1\"" "build/layout/{{.WIDTH}}-{{.MODE}}.json"'
       - |

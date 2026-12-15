@@ -97,7 +97,7 @@ tasks:
         {{.DRIVER}} test --system tutorial-browser/Browser --full
         for i in $(seq 0 31); do
           out=.entaxis-run/tutorial/$i
-          {{.DRIVER}} run --execute --system tutorial-browser/Browser --scenario card -p live=true -p sample="$i" -p home="$out"
+          {{.DRIVER}} run --execute --system tutorial-browser/Browser --scenario card -p live=true -p sample="$i" -p home="$out" {{if .LOCAL_CDP}}-p 'dirs=[".entaxis-run/browser"]'{{end}}
           cp "$out/observed.json" "$dst/evidence/$i.json"
           if [ -d "$out/shots" ]; then cp "$out"/shots/*.png "$dst/evidence/"; fi
         done

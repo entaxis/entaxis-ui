@@ -208,6 +208,12 @@ hill-climb results. Each climb must agree with the typed model at every step.
 
 ## Run the Studio browser checks
 
+The layout and tutorial comparisons require the browser release pinned in the
+catalog. On a build host without a system installation, stage a trusted copy
+in `.entaxis-run/browser` under the repository root and under `examples/tutorial`.
+Put its absolute directory on PATH and set `LOCAL_CDP=1` for the checks.
+This changes discovery only. The driver still refuses a different release.
+
 The [Studio plan](ui-studio.spec) rebuilds the site, starter and form on every execution.
 Run on Linux with Node, Playwright, its matching Chromium and axe-core. Set
 `NODE_PATH` to their node_modules directory. The Linux proof uses GNU `cp` to copy
