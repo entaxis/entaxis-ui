@@ -2,7 +2,7 @@
 
 ## Verify a change in Studio
 
-The [0.4.0 add-on](../README.md) includes `entaxis-ui-browser`. For local browser
+The [0.5.0 add-on](../README.md) includes `entaxis-ui-browser`. For local browser
 checks install Node.js 22 or newer and the optional tools below. They stay in the
 development environment. The published application needs none of them.
 Run these commands from a trusted project with the add-on's `bin` on PATH.

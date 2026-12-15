@@ -101,17 +101,21 @@ Changing either invalidates the run. Books exercises every path and keyboard
 witness listed above. The 16 selections with no native event count only in
 the DOM run.
 
-For a new finite screen, use the application's existing Core flow, its example
-scenario and the name of the zero-argument function returning a
-`BoundView`. In Books these are the only review settings in `entaxis.ui.json`.
+Studio discovers zero-argument functions returning a checked `BoundView` in
+the package that owns the flow. Books uses its existing `entaxis.ui.json`.
 
 ```json
 {
   "flow": "ui-books/Library",
-  "journey": "change",
-  "stateful": {"screen": "library_view"}
+  "journey": "change"
 }
 ```
+
+If you need to narrow the run to one finite screen, add
+`"stateful": {"screen": "library_view"}`. An application with `surfaces()`
+and `transport()` instead uses the composed controls. A view used to build
+a dialog or header does not become an independent application. Its owner
+can import `input_policies()` from the application's component library.
 
 The [planner](../runner/plan.mjs) derives the graph, witnesses, walks and
 control bindings on every run. Only use finite, public examples whose choices
@@ -136,13 +140,46 @@ browser check covers one declared submission site.
   that the stored rows are unchanged. The form remains available for a retry.
 - A corrected submission must produce one accepted write, fresh browser data,
   an independent matching GET and the same result after a service restart.
-  The form is measured at 390, 768 and 1280 pixels without repeating the write.
+  The form is measured at 390, 768, 1280 and 320 pixels without repeating the write.
 
 **Replay** uses a fresh service. The observer never accepts an external origin
 or credentials from Studio. Only identifiers, bounds, counts, source locations
 and measurements enter the receipt. The synthetic review cannot approve a
 change to another application. Use [served catalog apps](#served-catalog-apps)
 for a separate disposable application fixture.
+
+### Use another disposable owner
+
+Keep the checked inline project. Replace the Shelf setting in its manifest
+with `"stateful": {"owner": "example/Desk"}`. Set `ENTAXIS_UI_FIXTURE` on
+the local driver to the absolute path of a trusted, regular `.spec` file
+outside that project. The manifest cannot supply the path. The file declares
+a catalog app, its placement and a zero-argument `studio_fixture()`. See
+[Desk](../fixtures/http/entaxis-ui-http-fixtures.spec) for the complete example.
+
+The owner supplies synthetic inputs, gateway identity, readback and optional
+refusal examples. The driver builds the app from the declaration, starts the
+placement on a loopback port and verifies the matching reads after reopening
+its journal. A different owner or changed fixture invalidates replay.
+[The reply model](../fixtures/http/entaxis-ui-replies.spec) exercises bounded
+success, conflict, identity change, timeout and stale read choices through
+Core's `explore.host`. Browser results come from the disposable service.
+
+### Read the application inventory
+
+[ReviewPlan](../studio/analysis/entaxis-ui-review.spec) keeps one decision per
+site. Repeated uses of the same operation remain separate. The plan distinguishes
+unbound actions, model witnesses, browser interactions, independent reads and
+failures. A partial application remains incomplete even if every authorized
+write passed. The related **Action evidence** view lists these decisions.
+
+For composed surfaces, **Run interactions** discovers forms and derives model
+trials without attaching to a browser preview. To exercise writes, pass a
+disposable owner to the [edit driver](../targets/web/web-driver.mjs).
+`deriveEdits({project, packageName, world, output, editCommands})` limits
+editor trials to the named commands. Unknown, repeated or ambiguous grants
+fail the plan. Unselected commands remain in the count. Autosaves and collection
+pairs use their own grants. Store only stripped results in the Studio project.
 
 ## Route and control checks
 
@@ -711,7 +748,12 @@ separate collection journey needs explicit authorization to remove a row.
 - Declare the statuses and machine reason for a uniqueness refusal. A
   formatted conflict sample uses `samples.conflict` for the draft and
   `samples.conflictCanonical` for its wire value. The driver creates a
-  second, occupied record only when needed. The web target's
+  second, occupied record only when needed. Supply
+  `uniqueKey(command, field, value)` when the service compares a canonical
+  value. Mixed or ambiguous matches refuse setup. A duplicate must keep the
+  dialog open. The next valid witness corrects those same fields. The driver
+  reads the saved record, reopens it and restores the baseline.
+  The web target's
   `duplicateFeedback(policy, input)` implements `duplicate_feedback`.
   One eligible field receives its message. Multiple candidates require
   form-level feedback. A null result leaves the refusal with the owner.

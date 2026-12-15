@@ -53,8 +53,10 @@ command and Studio plans reduced that to 45,700 bytes across eight files.
 The [standalone page checks](../ui-exercise/page.spec) reduced it to 42,051 bytes.
 The [gallery gate](../ui-gallery.spec) brought it to 39,897 bytes.
 The [command host changes](migration.md#command-host-on-entaxis-072) reduced it
-to 37,620 bytes in seven files. The launcher accounts for 31,284 bytes in five
-files and the remaining tests for 6,336 bytes in two. The source gate caps both separately.
+to 37,620 bytes in seven files. Moving [manifest handling](migration.md#command-host-on-entaxis-073)
+and installed publication cases into Entaxis lowered that to 35,348 bytes
+in six files. Five launcher files use 30,766 bytes and one test uses 4,582.
+The source gate caps both separately.
 
 Use [KPI history](interactions.md#kpi-history) to establish a baseline and
 test a proposed change on matching samples. Report the affected scopes,
@@ -114,10 +116,12 @@ until the command, publication, development and zero-Go checks have evidence.
 
 ## Studio jobs
 
-The development branch adds [finite screens and a disposable service](interactions.md#run-and-replay-stateful-interactions-in-studio)
-after the 0.4.0 browser checks. Use [the source build](../DEVELOPMENT.md) with
-Entaxis 0.7.2 and [the matching driver](exploration.md#verify-a-change-in-studio).
-The 0.4.0 add-on does not expose the job protocol.
+Use Entaxis UI 0.5.0 on Entaxis 0.7.3 with the
+[matching driver](exploration.md#verify-a-change-in-studio).
+[Finite screens and disposable services](interactions.md#run-and-replay-stateful-interactions-in-studio)
+share the local job protocol with publication checks. The browser verifies
+proposals across the searched sizes and an independent 320 px viewport.
+The application inventory keeps unsupported controls and bounded gaps visible.
 
 A local IDE can start `entaxis-ui-browser studio ACTION` in the trusted
 project directory. Send one JSON object on standard input. Each invocation
@@ -139,6 +143,10 @@ from starting on the same previous job. The worker survives a client restart.
 A lost worker requires explicit retry. A source change requires inspection
 and a new run. Replay uses a fresh browser and, for Shelf, a new empty journal.
 
+Publication jobs report clean output build time, maximum page load time,
+scrolling and body height. Clean build time covers one CLI build into a
+fresh directory. Tool binaries and filesystem caches can be warm.
+Stateful jobs report the observed controls, states, submissions and refusals.
 The IDE can compare counts and numeric measurements and open reported
 workspace-relative `.spec` locations. An unlocated failure has an empty name
 and line zero. Values, credentials, screenshots and browser logs stay out
