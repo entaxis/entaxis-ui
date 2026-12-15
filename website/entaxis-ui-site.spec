@@ -9,7 +9,17 @@ domain ui-guide;
 
 /// Web-only leaves, including the approved links outside the offline site.
 fn site_hosts() -> List<String> {
-    ["layers", "editor", "example", "theme", "listing", "climb", "installation", "studio", "study"]
+    [
+        "layers",
+        "editor",
+        "example",
+        "theme",
+        "listing",
+        "climb",
+        "installation",
+        "studio",
+        "study",
+    ]
 }
 
 /// The shared layout receives one set of booleans per route.
