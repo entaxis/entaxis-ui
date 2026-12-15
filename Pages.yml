@@ -33,7 +33,7 @@ tasks:
         mkdir -p "$dir"
         tar -xf "$dir.tar" -C "$dir"
         rm "$dir.tar"
-        patch --batch --fuzz=0 -p1 -d "$dir" < examples/pages/tutorial.patch
+        git apply --no-index --unidiff-zero --directory="$dir" examples/pages/tutorial.patch
         cmp 0-spec/entaxis-ui/page.spec "$dir/spec/entaxis-ui/page.spec"
         cp 0-spec/entaxis-ui/controls.spec "$dir/spec/entaxis-ui/"
         cp examples/pages/index.spec "$dir/spec/tutorial/"

@@ -268,7 +268,7 @@ set -eo pipefail
 book=build/tutorial-preview
 mkdir -p "$book"
 git -C "$TUTORIAL" archive 62f684aad1b2c7af6b49b6d3d103f7353752e14d | tar -x -C "$book"
-patch --batch --fuzz=0 -p1 -d "$book" < examples/pages/tutorial.patch
+git apply --no-index --unidiff-zero --directory="$book" examples/pages/tutorial.patch
 cmp 0-spec/entaxis-ui/page.spec "$book/spec/entaxis-ui/page.spec"
 cp 0-spec/entaxis-ui/controls.spec "$book/spec/entaxis-ui/"
 cp examples/pages/index.spec "$book/spec/tutorial/"

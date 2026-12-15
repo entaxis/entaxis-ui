@@ -17,8 +17,9 @@
     "0-spec/entaxis-ui.spec": "sha256:9e37b6543d6ad7229b3fb37cc63c5ae0f16fa77d0c6e0b2a52eb3e76be430baf",
     "targets/web/entaxis-ui-web.spec": "sha256:b43777b9f309c4630de51f92c3e11c6e440fc98250c6ba7a953791fa75bbe6ed",
     "examples/tutorial/vendors/tutorial-browser.spec": "sha256:dd5341079ac7429180712cbb3a2e991d86d44940ebdab511ff7e4ca264ce43ef",
-    "Tutorial.yml": "sha256:b8380acd000611e2152981ffb1421eda1e2b809ae7abfe075a98bcd15abd4fd1"
+    "Tutorial.yml": "sha256:9bdeb523ee66c9a8cf6fdb32490ee3211264ef76511c5928e2eb17858725c685"
   },
+  "originalDriver": "sha256:b8380acd000611e2152981ffb1421eda1e2b809ae7abfe075a98bcd15abd4fd1",
   "build": {
     "toolchain": "v0.3.0+core.f02aa549.systems.6928f15d",
     "baseline.sha256": "sha256:d1e14bd5886fffb606eba56dbc9ce8f7c43384aa0a1736b5739be3c35efeb363",
