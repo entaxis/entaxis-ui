@@ -68,6 +68,9 @@ a:hover { color: var(--accent) }
   color: var(--accent); text-decoration: underline;
   text-decoration-thickness: .14em; text-underline-offset: .5em;
 }
+#products { gap: .25rem; padding: .25rem; background: var(--panel); border-radius: .75rem; margin-bottom: 1.5rem }
+#products a { flex: 1 1 3rem; min-width: 44px; justify-content: center; color: var(--accent); border-radius: .5rem }
+#products a:is(:hover, :focus-visible) { background: var(--card); text-decoration: underline }
 .button::after,.inline::after {
   content:""; flex: 0 0 1.05rem; width:1.05rem; height:1.05rem; background:currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3 10h14m-6-6 6 6-6 6' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
@@ -118,7 +121,8 @@ pre,code { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywh
 .workflow,.article,.manual { padding-block: clamp(2.4rem,5vw,5.25rem) }
 .workflow { border-top: 1px solid var(--rule) }
 .steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3rem; margin-block: 3rem 1.5rem }
-.steps>div { border-top: 1px solid var(--rule); padding-top: 1.45rem }
+.steps>div { display: flex; flex-direction: column; border-top: 1px solid var(--rule); padding-top: 1.45rem }
+.steps .inline { align-self: flex-start; margin-top: auto; max-width: 100% }
 .steps h3 { margin-block: 1rem .75rem }
 .steps p:not(.eyebrow),.article>p:not(.eyebrow) { color: var(--muted); line-height: 1.65 }
 .article { max-width: 51rem; min-width: 0 }

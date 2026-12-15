@@ -444,15 +444,15 @@ async function reviewDocs(browser) {
     assert.equal(new Set(ids).size, ids.length, "Duplicate ID " + file);
     for (const a of await page.locator("a").all()) {
       const href = await a.getAttribute("href");
-      if (await a.getAttribute("id") === "try-studio") {
+      const id = await a.getAttribute("id");
+      if (id === "try-studio" || (file === "index.html" && id === "open-studio"))
         assert.equal(href, "https://entaxis.github.io/entaxis-ui/try.html");
-        continue;
-      }
-      if (file === "guide.html" && await a.getAttribute("id") === "install") {
+      else if (file === "guide.html" && id === "install")
         assert.equal(href, "https://github.com/entaxis/entaxis-ui#build-a-page");
-        continue;
-      }
-      assert(href.startsWith("#") ? ids.includes(href.slice(1)) : html.includes(href.split("?")[0]), file + " " + href);
+      else if (file === "index.html" && id === "read-study")
+        assert.equal(href, "https://github.com/entaxis/entaxis-ui/blob/main/records/website-study.md");
+      else
+        assert(href.startsWith("#") ? ids.includes(href.slice(1)) : html.includes(href.split("?")[0]), file + " " + href);
     }
     await page.evaluate(() => document.fonts.ready);
     assert(await page.evaluate(() => [...document.images].every(i => i.complete && i.naturalWidth)));

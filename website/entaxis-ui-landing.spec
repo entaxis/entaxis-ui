@@ -15,7 +15,7 @@ struct Listings {
     grid: String,
 }
 
-/// Commands run from the bundle root with its bin directory on PATH.
+/// The SDK supplies the command. The website, form and Shelf examples use the source checkout.
 fn guide_listings() -> Listings {
     {
         build: "entaxis-ui init hello\nentaxis-ui build hello",
@@ -94,42 +94,91 @@ component Site(home: Bool, guide: Bool, library: Bool, reference: Bool, playgrou
     </Column>
 }
 
-/// Overview of the shared page model and its targets.
+/// Build an app, try a visible layout search and inspect this site's own results.
 component Overview() {
     <Column id="home">
       <Row id="hero" variant="wrap hero">
         <Column id="pitch">
           <Text id="label" variant="eyebrow">ENTAXIS UI</Text>
-          <Text id="headline" role="heading">One view. Web and native.</Text>
-          <Text id="summary" variant="summary">Write your interface in Entaxis JSX. Build static HTML and a native app layout from the same checked view.</Text>
+          <Text id="headline" role="heading">Build an app. Evolve its UI.</Text>
+          <Text id="summary" variant="summary">Write screens in Entaxis JSX. Studio tries new layouts, measures scrolling and replays user actions.</Text>
           <Row id="actions" variant="actions">
             <Link id="learn" href="guide.html" variant="button primary">Get started</Link>
-            <Link id="try" href="playground.html" variant="button secondary">Open playground</Link>
+            <Link id="watch" href="climb.html" variant="button secondary">Watch a grid evolve</Link>
           </Row>
         </Column>
         <Host id="figure" name="layers" />
       </Row>
-      <Column id="workflow" role="section" variant="wrap workflow">
-        <Text id="flow-title" role="subheading">From source to screen</Text>
-        <Row id="steps" variant="steps">
-          <Column id="write">
-            <Text id="one" variant="eyebrow">01 / AUTHOR</Text>
-            <Text id="write-title" role="title">Describe the view</Text>
-            <Text id="write-info">Compose rows, columns, text and links. Keep the words and routes in your application.</Text>
-          </Column>
-          <Column id="check">
-            <Text id="two" variant="eyebrow">02 / CHECK</Text>
-            <Text id="check-title" role="title">Bind the data</Text>
-            <Text id="check-info">Entaxis checks the component. Missing fields, duplicate keys and unsupported elements stop the build.</Text>
-          </Column>
-          <Column id="render">
-            <Text id="three" variant="eyebrow">03 / RENDER</Text>
-            <Text id="render-title" role="title">Choose a target</Text>
-            <Text id="render-info">Serve a static page, inspect its tree in a test or open the tutorial with native Linux controls.</Text>
-          </Column>
-        </Row>
-        <Link id="workflow-guide" href="guide.html" variant="inline">Build your first view</Link>
+      <Row id="products" role="navigation" label="Explore Entaxis UI" variant="wrap nav">
+        <Link id="ui-link" href="#ui">UI</Link>
+        <Link id="kit-link" href="#kit">Kit</Link>
+        <Link id="web-link" href="#web">Web</Link>
+        <Link id="studio-link" href="#studio">Studio</Link>
+        <Link id="sdk-link" href="#sdk">SDK</Link>
+      </Row>
+      <AppGuide />
+      <StudioGuide />
+      <Column id="installation" role="section" variant="wrap workflow">
+        <Text id="sdk" role="subheading">Entaxis UI SDK</Text>
+        <Text id="sdk-tools" variant="summary">Install the libraries, the entaxis-ui command, Studio and the Books editor in one add-on. Build your first page without a source checkout.</Text>
+        <Link id="workflow-guide" href="guide.html" variant="inline">Install the SDK and build a page</Link>
       </Column>
+    </Column>
+}
+
+/// Keep the portable model, reusable controls and browser integration distinct.
+component AppGuide() {
+    <Column id="workflow" role="section" variant="wrap workflow">
+      <Text id="flow-title" role="subheading">From JSX to a working app</Text>
+      <Row id="steps" variant="steps">
+        <Column id="write">
+          <Text id="ui" variant="eyebrow">ENTAXIS UI</Text>
+          <Text id="write-title" role="title">Model the screen</Text>
+          <Text id="write-info">Bind JSX controls to state and actions in an Entaxis system. The Books editor uses one model for the browser and headless tests.</Text>
+          <Link id="try" href="playground.html" variant="inline">Edit JSX in the playground</Link>
+        </Column>
+        <Column id="check">
+          <Text id="kit" variant="eyebrow">UI KIT</Text>
+          <Text id="check-title" role="title">Compose the editor</Text>
+          <Text id="check-info">Put a choice inside a form and open it in a dialog. Reuse those controls and a shared theme across screens.</Text>
+          <Link id="open-kit" href="components.html" variant="inline">Browse the component kit</Link>
+        </Column>
+        <Column id="render">
+          <Text id="web" variant="eyebrow">ENTAXIS WEB</Text>
+          <Text id="render-title" role="title">Connect a service</Text>
+          <Text id="render-info">Publish HTML or bind a form to HTTP operations. In Shelf, Studio adds a book and checks that it survives a service restart.</Text>
+          <Link id="open-web" href="reference.html" variant="inline">Explore app bindings</Link>
+        </Column>
+      </Row>
+    </Column>
+}
+
+/// A measured example and the limits of the hosted, read-only review.
+component StudioGuide() {
+    <Column id="improvement" role="section" variant="wrap workflow">
+      <Text id="studio" variant="eyebrow">UI STUDIO</Text>
+      <Text id="study-title" role="subheading">Less scrolling, same button sizes</Text>
+      <Text id="study" variant="summary">In our first study of this site, Studio cut scrollable height by a median of 92 pixels across 126 layout comparisons.</Text>
+      <Host id="read-study" name="study" />
+      <Row id="studio-steps" variant="steps">
+        <Column id="measure">
+          <Text id="baseline" variant="eyebrow">01 / MEASURE</Text>
+          <Text id="measure-title" role="title">Set the goal</Text>
+          <Text id="measure-info">We wanted shorter pages. Studio measured the distance to each control at phone, tablet and desktop widths.</Text>
+        </Column>
+        <Column id="search-layouts">
+          <Text id="search-label" variant="eyebrow">02 / SEARCH</Text>
+          <Text id="search-title" role="title">Keep controls usable</Text>
+          <Text id="search-info">The first proposal shrank four links from 52 to 48 pixels. We kept the original sizes and let Studio try other spacing.</Text>
+        </Column>
+        <Column id="verify-layouts">
+          <Text id="verify-label" variant="eyebrow">03 / VERIFY</Text>
+          <Text id="verify-title" role="title">Review the change</Text>
+          <Text id="verify-info">Compare screenshots and measurements. Local Studio replays keyboard checks on both versions. A regression blocks acceptance. You decide what to save.</Text>
+        </Column>
+      </Row>
+      <Text id="studio-invite">Choose Evolve UI to try a change to this site. The preview stays in your tab.</Text>
+      <Host id="open-studio" name="studio" variant="inline" label="Open this site in Studio" />
     </Column>
 }
 
@@ -140,7 +189,7 @@ component Guide(listings: Listings) {
       <Text id="first" role="heading">Your first page</Text>
       <Text id="intro" variant="summary">Build a greeting, add a badge and change its color. You can open the finished page directly in a browser.</Text>
       <Text id="create" role="subheading">1. Build the starter</Text>
-      <Text id="prepare">Install Entaxis 0.7.3 and Entaxis UI 0.6.0 for the same Linux or macOS target. The Apple silicon build has not been verified on a Mac. Add the bin directory to PATH, then run these commands in your project directory.</Text>
+      <Text id="prepare">Install Entaxis 0.7.3 and the Entaxis UI 0.6.0 SDK for the same Linux or macOS target. The Apple silicon build has not been verified on a Mac. Add the bin directory to PATH, then run these commands in your project directory.</Text>
       <Host id="install" name="installation" />
       <Code id="build" filename="Terminal" language="Shell">{listings.build}</Code>
       <Text id="setup">Open build/site/index.html. You should see “Hello, world.” The entire page comes from this file.</Text>
@@ -158,6 +207,11 @@ component Guide(listings: Listings) {
       <Host id="change" name="theme" />
       <Text id="checks">Test runs the publish scenario. Tree prints the page before HTML rendering. Look for the heading and badge in the same order as in your browser.</Text>
       <Code id="verify" filename="Terminal" language="Shell">{listings.verify}</Code>
+      <Text id="build-app" role="subheading">5. Run a working editor</Text>
+      <Text id="editor-guide">The SDK includes a working app called Books. In a directory with no books folder, copy the example and start Studio. Open the local address the command prints.</Text>
+      <Code id="open-books" filename="Terminal" language="Shell">{listings.books}</Code>
+      <Text id="editor-experiment">In Live preview, select Edit Northanger Abbey. Choose On loan and press Escape. The book should still be Available, with focus back on the edit button. Repeat the change and choose Save. This time the list should show On loan.</Text>
+      <Text id="editor-automation">To check this automatically, follow Run Books locally in Reference. Studio derives keyboard paths from the model and reports where the browser disagrees.</Text>
       <Row id="continue" variant="actions">
         <Link id="next" href="reference.html" variant="button primary">Read the reference</Link>
         <Link id="edit" href="playground.html" variant="button secondary">Open playground</Link>
@@ -171,13 +225,13 @@ component Reference(listings: Listings) {
       <Column id="ref-head">
         <Text id="reference-label" variant="eyebrow">ENTAXIS UI</Text>
         <Text id="reference-title" role="heading">Reference</Text>
-        <Text id="reference-intro" variant="summary">Look up JSX conventions, command output and the contracts behind the examples.</Text>
+        <Text id="reference-intro" variant="summary">Build screens with UI Kit, connect an app with Entaxis Web and use Studio to check behavior and compare layouts.</Text>
       </Column>
       <Row id="ref-layout">
         <Column id="contents" role="navigation" label="On this page">
           <Link id="components-nav" href="#components">Components</Link>
           <Link id="tools-nav" href="#tools">Tooling</Link>
-          <Link id="data-nav" href="#data">Data and bindings</Link>
+          <Link id="data-nav" href="#data">Web and data</Link>
           <Link id="forms-nav" href="#forms">Forms and access</Link>
           <Link id="explore-nav" href="#explore">Scenarios</Link>
           <Link id="fit-nav" href="#fit">Layout search</Link>
@@ -193,12 +247,14 @@ component Reference(listings: Listings) {
           <Text id="theme-options" role="title">Themes</Text>
           <Text id="tokens">In theme.spec, return a KitTheme from page_theme() in package app-theme. Start with kit_theme() or kit_dark_theme(). Background, surface, ink, accent and on_accent use RGB triples. Space and radius accept integers from 0 to 64. The build checks color ranges and contrast before writing theme.css.</Text>
           <Text id="tools" role="subheading">Tooling</Text>
-          <Text id="commands">Run entaxis-ui followed by a command and project directory. These examples use the hello project from Get started and the website included in the bundle.</Text>
-          <Code id="inspect" filename="Terminal · bundle root" language="Shell">{listings.inspect}</Code>
+          <Text id="commands">The SDK provides entaxis-ui. Run info and render beside the hello project from Get started. The last two commands use the website directory in the matching source checkout.</Text>
+          <Code id="inspect" filename="Terminal" language="Shell">{listings.inspect}</Code>
           <Text id="inputs">Info lists the entry point and packages. Render prints HTML. Tree prints JSON. Both default to index.html and accept --page for another page.</Text>
           <Text id="outputs">Build writes the site to build/site or the directory named by --out. Put public files in assets/. Use a separate output directory per project. If you edit generated files, the next build refuses to replace them.</Text>
           <Text id="tests">Test runs the selected scenario, which defaults to publish. Use --system and --scenario to choose another system and scenario.</Text>
-          <Text id="data" role="subheading">Data and bindings</Text>
+          <Text id="data" role="subheading">Entaxis Web and data bindings</Text>
+          <Text id="web-target">The Web renderer turns a checked UI tree into HTML. Entaxis Web assembles pages, assets and themes. Its optional HTTP bindings connect screens to service operations. A separate web framework package is still planned.</Text>
+          <Text id="web-example">For a connected form, declare the read and write operations on the service. Bind fields to the request and check the saved result with a fresh read. Shelf from source demonstrates this with a disposable service.</Text>
           <Text id="bindings">Define typed component arguments. Bind a field or a path such as reader.name inside braces. Compute values in Entaxis functions before passing them to a view. Bound text is escaped and its contents are never evaluated again.</Text>
           <Text id="loops">If reads a boolean field. Each iterates over a list and takes one child with a stable key. Keys must be unique strings within the list. Use letters, digits, underscores or hyphens. To repeat a kit component, wrap it in a keyed Column.</Text>
           <Text id="forms" role="subheading">Forms and access</Text>
@@ -210,7 +266,7 @@ component Reference(listings: Listings) {
           <Text id="storage">The demo uses test identities and memory. When reading from a store or an API, give the view an authorized snapshot. Keep the revision check and write together in the store. Keep credentials and raw replies out of the page and its logs.</Text>
           <Text id="explore" role="subheading">Scenarios</Text>
           <Text id="simulation">Simulate prints a trace of a single run. In the form example, try save, refuse or retry. Traces can include internal state. Keep them private.</Text>
-          <Code id="save" filename="Terminal · bundle root" language="Shell">entaxis-ui simulate examples/form --scenario save</Code>
+          <Code id="save" filename="Terminal · source checkout" language="Shell">entaxis-ui simulate examples/form --scenario save</Code>
           <Text id="scenario-tool" role="subheading">Scenario runner</Text>
           <Code id="test-ui" filename="Terminal · examples/form" language="Shell">entaxis-ui dev --ui</Code>
           <Text id="runner-dev">Save a change to an existing .spec file and watch the live preview rebuild. Switch widths to check a compact screen. Explore states shows how far each search reaches and adds random walks at the last depth.</Text>
@@ -234,8 +290,13 @@ component Reference(listings: Listings) {
           <Text id="runner-inventory">For a connected application, compare discovered actions with model, browser and independent readback counts. A preview grants no write access. Actions without a disposable owner stay pending.</Text>
           <Text id="runner-files">For a private offline copy, run entaxis-ui test . --ui. The files include the model source. Run again to pick up edits.</Text>
           <Text id="paths">Derive generates cases for accepted edits, refusals and guards. Random walks exercise transitions in the form model. Both accept --depth to limit exploration.</Text>
-          <Code id="derive" filename="Terminal · bundle root" language="Shell">{listings.derive}</Code>
+          <Code id="derive" filename="Terminal · source checkout" language="Shell">{listings.derive}</Code>
           <Text id="fit" role="subheading">Layout search</Text>
+          <Text id="studio-search" role="title">Improve a published site</Text>
+          <Text id="studio-goal">Run entaxis-ui dev website --ui in the source checkout. Choose Evolve UI. Studio tries spacing changes across the site at three widths. Review changes shows screenshots and measurements for each page and component.</Text>
+          <Text id="studio-approval">With the browser tools installed, choose Verify change. Studio rebuilds both versions and replays keyboard actions at four widths. A smaller control, a longer reach or a missing check can block a shorter layout. Accept saves the verified stylesheet. Undo restores the previous one.</Text>
+          <Text id="studio-history">Use KPI history to compare a component with an earlier measurement at the same width. Hosted Studio lets you try changes in the tab. Use local Studio to keep changes and history.</Text>
+          <Text id="model-search" role="title">Watch a grid search</Text>
           <Text id="search-intro">The tutorial layout model counts rows at viewport widths from 320 to 1440 pixels. Set min_card to the minimum width of each card in a multi-column layout.</Text>
           <Code id="grid" filename="Terminal" language="Shell">{listings.grid}</Code>
           <Text id="trace">Optimize checks all 42 pairs of breakpoints. Hill climbing starts with the existing layout and keeps changes that reduce the row count. The commands report results without changing your layout.</Text>
@@ -283,7 +344,7 @@ component PlaygroundPage() {
 component ClimbPage() {
     <Column id="climb" variant="wrap">
       <Text id="climb-title" role="heading">Grid hill climb</Text>
-      <Text id="climb-intro">Watch each trial move a breakpoint and test the card width.</Text>
+      <Text id="climb-intro">Choose Run to watch Entaxis reduce the number of rows while keeping cards wide enough. Choose Step to inspect one trial at a time.</Text>
       <Host id="search" name="climb" />
     </Column>
 }

@@ -51,10 +51,13 @@ component Wording(n: entaxis-ui::PageNode) {
 /// Host controls and assets are explicit capabilities of this website.
 component SiteHost(n: entaxis-ui::PageNode) {
     <If test={n.slot == "studio"}>
-      <a id={n.id} href="https://entaxis.github.io/entaxis-ui/try.html" title="Open these docs in UI Studio">Try it</a>
+      <a id={n.id} class={default(n.style, null)} href="https://entaxis.github.io/entaxis-ui/try.html" title="Open these docs in UI Studio">{default(n.label, "Try it")}</a>
     </If>
     <If test={n.slot == "installation"}>
       <a id={n.id} class="inline" href="https://github.com/entaxis/entaxis-ui#build-a-page">Installation and downloads</a>
+    </If>
+    <If test={n.slot == "study"}>
+      <a id={n.id} class="inline" href="https://github.com/entaxis/entaxis-ui/blob/main/records/website-study.md">See the measurements</a>
     </If>
     <If test={n.slot == "climb"}>
       <GridSearch />
@@ -168,7 +171,7 @@ component SiteDocument(title: String, root: entaxis-ui::PageNode, page: String) 
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="description" content="Build a checked view in Entaxis JSX and render it as a static website or native Linux page." />
+        <meta name="description" content="Build interactive apps in Entaxis JSX. Use UI Studio to explore states, search for better layouts and replay keyboard interactions before you approve a change." />
         <title>{title}</title>
         <link rel="icon" type="image/svg+xml" href="mark.svg" />
         <link rel="stylesheet" href="site.css" />

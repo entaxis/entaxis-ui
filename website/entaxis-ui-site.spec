@@ -7,9 +7,9 @@ use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-landing, entaxis-u
 /// Publication of the static UI reference.
 domain ui-guide;
 
-/// Web-only leaves, including the installation link outside the documentation site.
+/// Web-only leaves, including the approved links outside the offline site.
 fn site_hosts() -> List<String> {
-    ["layers", "editor", "example", "theme", "listing", "climb", "installation", "studio"]
+    ["layers", "editor", "example", "theme", "listing", "climb", "installation", "studio", "study"]
 }
 
 /// The shared layout receives one set of booleans per route.
@@ -83,7 +83,7 @@ system Site {
     /// Check every projected page before rendering any of them.
     operation build() {
         let pages = [
-            {path: "index.html", title: "Entaxis UI · One view for web and native"},
+            {path: "index.html", title: "Entaxis UI · Build an app. Evolve its UI."},
             {path: "guide.html", title: "Get started · Entaxis UI"},
             {path: "reference.html", title: "Reference · Entaxis UI"},
             {path: "playground.html", title: "Playground · Entaxis UI"},
@@ -118,6 +118,17 @@ system Site {
             state.definitions["index.html"]["read"] == "entaxis-ui-landing/Site";
             contains(state.files["index.html"], "Get started");
             all(
+                ["ui", "kit", "web", "studio", "sdk"],
+                |id| contains(state.files["index.html"], "href=\"#" + id + "\"")
+                    && contains(state.files["index.html"], "id=\"" + id + "\""),
+            );
+            state.definitions["index.html"]["watch"] == "entaxis-ui-landing/Overview";
+            state.definitions["index.html"]["open-studio"] == "entaxis-ui-landing/StudioGuide";
+            contains(state.files["index.html"], "href=\"climb.html\"")
+                && contains(state.files["index.html"], "Open this site in Studio")
+                && contains(state.files["index.html"], "records/website-study.md")
+                && contains(state.files["index.html"], "href=\"playground.html\"");
+            all(
                 keys(state.trees),
                 |name| contains(
                     state.files[name],
@@ -130,7 +141,12 @@ system Site {
                     "https://github.com/entaxis/entaxis-ui#build-a-page",
                 )
                 && contains(state.files["guide.html"], "hello/index.spec")
+                && contains(state.files["guide.html"], "id=\"open-books\"")
                 && !contains(state.files["guide.html"], "jsx_project");
+            any(
+                page_walk(state.trees["guide.html"]).nodes,
+                |n| n.id == "open-books" && n.text == guide_listings().books,
+            );
             contains(state.files["reference.html"], "Tooling")
                 && contains(state.files["reference.html"], "id=\"runner-stateful\"")
                 && contains(state.files["reference.html"], "Run Books locally")

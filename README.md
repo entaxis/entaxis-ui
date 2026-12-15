@@ -2,23 +2,30 @@
 
 [Documentation](https://entaxis.github.io/entaxis-ui/) · [Get started](https://entaxis.github.io/entaxis-ui/guide.html) · [Component gallery](https://entaxis.github.io/entaxis-ui/components.html) · [Playground](https://entaxis.github.io/entaxis-ui/playground.html) · [Try it](https://entaxis.github.io/entaxis-ui/try.html)
 
-The [roadmap](roadmap.spec) tracks Entaxis UI, Entaxis Web and UI Studio in this repository.
-The [implementation notes](records/roadmap.md) describe the checks available today.
+Build a working app in Entaxis JSX. Describe the screens, actions and rules once.
+Studio derives interactions from the model, measures the rendered controls and
+searches for layouts that reduce scrolling. Review the screenshots and measurements
+before accepting a change.
 
-Write a page in Entaxis JSX, bind public data and compile it to static HTML. Inspect the same
-page as a typed tree. The [tutorial](examples/pages/index.spec) uses that tree for its website
-and a [Qt 6 reader](targets/linux/README.md).
+[Watch a layout evolve](https://entaxis.github.io/entaxis-ui/climb.html) or open
+[this site in Studio](https://entaxis.github.io/entaxis-ui/try.html) and choose **Evolve UI**.
+In our [first layout study](records/website-study.md#recorded-observations-in-brave),
+the median reduction in scrollable height was 92 CSS pixels across 126 comparisons.
+We rejected a tighter layout that shrank four links.
 
 [CLI reference](CLI.txt) · [Start with an example](website/hello/index.spec) · [Component kit](1-kit/entaxis-ui-kit.spec) · [Forms and access control](examples/form/README.md) · [Website source](website/entaxis-ui-landing.spec)
 
-## Where the code lives
+## How the products fit together
 
-- [Entaxis UI](0-spec/) defines the portable tree and JSX. The [kit](1-kit/) supplies components and themes.
-- [Headless](2-headless/) and [web](2-web/) each read that tree. [Entaxis Web](3-web/) assembles a site.
-- [UI Studio](studio/) discovers suites, measures components, searches variants and renders the inspector.
+- [Entaxis UI](0-spec/) defines portable screens and actions. [Headless](2-headless/) and the [Web renderer](2-web/) read the same checked tree.
+- [UI Kit](1-kit/) supplies reusable [components](https://entaxis.github.io/entaxis-ui/components.html), forms, dialogs and themes.
+- [Entaxis Web](3-web/) builds sites and provides [HTTP bindings](records/review.md#direct-browser-http) for apps. The standalone web framework package is [planned](roadmap.spec).
+- [UI Studio](studio/) explores states, runs keyboard walks and [verifies proposed changes](records/exploration.md#verify-a-change-in-studio). You control what gets saved.
+- The [Entaxis UI SDK](#build-a-page) ships the libraries, CLI, Studio and Books together in one add-on.
 
-[Run the starter directly with Entaxis](DEVELOPMENT.md#run-the-projects-with-entaxis) or use the existing CLI below.
-The [migration plan](roadmap.spec) tracks the remaining Go host and [platform adapters](targets/).
+The [tutorial](examples/pages/index.spec) uses one page tree for static HTML and a
+[Qt 6 reader](targets/linux/README.md). See the [implementation notes](records/roadmap.md)
+for current limits or [run the starter directly with Entaxis](DEVELOPMENT.md#run-the-projects-with-entaxis).
 
 ## Try an interactive page
 
@@ -255,8 +262,8 @@ Use trusted projects on a private workstation. The local API serves source files
 
 ### Run scenarios offline
 
-The private Linux bundle includes `bin/entaxis` as a second name for the UI tool.
-Add its `bin` directory to PATH or run the same command with `entaxis-ui`.
+From the [matching source checkout](#build-a-page), open the form example
+with the installed SDK.
 
 ```sh
 entaxis-ui test examples/form --ui
