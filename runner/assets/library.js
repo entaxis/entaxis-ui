@@ -10,6 +10,7 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
   };
   const metrics=setupMetrics(query), review=setupReview(metrics);
   const views={library:get("app-library"),derived:get("app-derived"),metrics:get("app-metrics")};
+  const preview=get("runner").querySelectorAll(":scope > :is(#sandbox,#live,#scenarios-run,.workspace,#explore)");
   const anchors={library:"#components",derived:"#scenarios",metrics:"#metrics"};
   const show = (name,update=true)=>{
     if (update) history.replaceState(null,"",location.pathname+location.search+(anchors[name]||""));
@@ -18,7 +19,7 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
       get("open-"+k).setAttribute("aria-expanded",String(!v.hidden));
     }
     get("runner").dataset.view=name;
-    get("live").hidden=!!name;
+    for (const section of preview) section.hidden=!!name;
     if(name==="metrics")metrics.open();
     if (name) get(({library:"library-query",metrics:"metric-query",derived:"review-query"})[name]).focus();
     else get("live-page").focus();

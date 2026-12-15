@@ -59,7 +59,7 @@ fn suites(release: String) -> Map<String, List<String>> {
         navigation: compiler + roots([surface, "fixtures/navigation.spec"], []),
         journeys: compiler + roots(
             studio + [catalog],
-            ["entaxis-ui-edits", "entaxis-ui-spacing", "entaxis-ui-journeys"],
+            ["entaxis-ui-edits", "entaxis-ui-layout-search", "entaxis-ui-journeys"],
         ),
         observations: compiler + roots(["studio/analysis/entaxis-ui-observations.spec"], []),
         history: compiler + roots(["studio/analysis/entaxis-ui-history.spec"], []),

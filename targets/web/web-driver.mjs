@@ -1680,6 +1680,55 @@ async function reviewEdits({page,plan,owners={},origin,report,observe,collection
   return report
 }
 
+// One ready screen state, one declared spacing property. Capture the full component
+// tree on each pass. Do not retain any control values or change the project's files.
+export async function measureLayout({page,element,property},sizes,gaps) {
+  ensure(/^--[a-z][a-z0-9-]*$/.test(property) && gaps.length && gaps.every(n=>Number.isSafeInteger(n) && n>=0),
+    "Invalid spacing trial")
+  const viewport=page.viewportSize(), rows=[]
+  ensure(viewport && sizes.length && sizes.every(([w,h])=>[w,h].every(n=>Number.isSafeInteger(n) && n>0)),
+    "Expected viewport dimensions")
+  ensure(await element.evaluate((node,p)=>getComputedStyle(node).getPropertyValue(p).trim()!=="",property),
+    "Undeclared spacing property")
+  const target=await element.elementHandle()
+  const original=await target.getAttribute("style")
+  const start=await page.evaluate(()=>[location.href,scrollX,scrollY])
+  try {
+    for (const [width,height] of sizes) {
+      await page.setViewportSize({width,height})
+      await page.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}))
+      const variants=[]
+      for (const gap of gaps) {
+        const gutter=await target.evaluate(async (node,{property,gap,width,height})=>{
+          node.style.setProperty(property,gap+"px")
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+          if (!node.isConnected || innerWidth!==width || innerHeight!==height ||
+              getComputedStyle(node).getPropertyValue(property).trim()!==gap+"px") return -1
+          return innerWidth-document.documentElement.clientWidth
+        },{property,gap,width,height})
+        ensure(gutter>=0 && page.url()===start[0],"Layout trial did not reach the requested state")
+        const {components}=await observePage(page,null,{trial:null})
+        variants.push({gap,gutter,nodes:components})
+      }
+      rows.push({width,height,variants})
+    }
+    return rows
+  } finally {
+    try {
+      await target.evaluate((node,value)=>{
+        // Reading the attribute synchronizes pending CSSOM changes before removal.
+        if (node.getAttribute("style")===value) return
+        if (value===null) node.removeAttribute("style")
+        else node.setAttribute("style",value)
+      },original)
+    } finally {
+      await target.dispose()
+      await page.setViewportSize(viewport)
+      await page.evaluate(([,left,top])=>window.scrollTo({left,top,behavior:"instant"}),start)
+    }
+  }
+}
+
 // Observe a dialog in isolation. Keep all geometry relative to its own scrollport and restore
 // the original inline style and viewport before entering any draft.
 export async function measureForm({page,dialog},sizes=[[320,568],[568,320],[390,844],[768,1024],[1280,840]]) {

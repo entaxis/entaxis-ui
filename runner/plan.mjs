@@ -382,20 +382,45 @@ export function deriveEdits({project,world=[],packageName,output,home=process.en
   return plan
 }
 
-/// Compare the complete Core sweep with a strict neighbor climb on the same observations.
-export function optimizeForm(rows,output,home=process.env.ENTAXIS_HOME) {
-  const run = core(home,[local("../studio/analysis/entaxis-ui-evolve.spec"),local("../studio/analysis/entaxis-ui-spacing.spec")])
+function spacingModel(home,layout) {
+  const packages=["evolve","spacing"]
+  if(layout)packages.push("observations","layout-search")
+  return core(home,packages.map(name=>local("../studio/analysis/entaxis-ui-"+name+".spec")))
+}
+
+export function spacingGaps(home=process.env.ENTAXIS_HOME) {
+  return JSON.parse(spacingModel(home,false)("query","package entaxis-ui-spacing | select spacing_gaps()","--lines").stdout)
+}
+
+// Both kinds of observation feed the same objective. With a held-out set, only
+// evaluate the supplied choice. It must not be reselected from those measurements.
+function optimizeSpacing(rows,output,home,layout,held) {
+  const run = spacingModel(home,layout)
   mkdirSync(output,{recursive:true})
   const raw = join(output,"observations.json"), samples = join(output,"samples.json")
   write(raw,rows)
   const project = (input,fn) => JSON.parse(run("query","input | select "+fn+"(it)","--in",input,"--lines").stdout)
-  const measured = project(raw,"spacing_samples")
+  const measured = project(raw,layout?"layout_samples":"spacing_samples")
   if (!measured.length) throw new Error("Missing or incomplete viewport data")
   write(samples,measured)
+  if(held!==undefined) {
+    const index=spacingGaps(home).indexOf(held)
+    if(index<0)throw Error("Unknown spacing choice")
+    const passed=JSON.parse(run("query","input | select spacing_allowed(it,"+index+")","--in",samples,"--lines").stdout)
+    return {measured,passed}
+  }
   const climb = project(samples,"spacing_climb")
   const search = JSON.parse(run("optimize","entaxis-ui-spacing/Spacing","compact","--all","-p","samples=@"+samples).stdout)
   write(join(output,"search.json"),search)
   return {measured,climb,grid:search.best?.params.gap ?? null}
+}
+
+export function optimizeForm(rows,output,home=process.env.ENTAXIS_HOME) {
+  return optimizeSpacing(rows,output,home,false)
+}
+
+export function optimizeLayout(rows,output,{home=process.env.ENTAXIS_HOME,held}={}) {
+  return optimizeSpacing(rows,output,home,true,held)
 }
 
 // Keep one independent Core search per declaration. Never use a path from an application

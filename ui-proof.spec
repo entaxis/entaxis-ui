@@ -7,8 +7,9 @@ use entaxis-ui-appearance, entaxis-ui-command, entaxis-ui-compose, entaxis-ui-st
     entaxis-ui-swiftui, entaxis-layout-web, entaxis-ui-runner, entaxis-ui-journeys,
     entaxis-ui-edits, entaxis-ui-collection-model, entaxis-ui-autosave, entaxis-ui-edit-model,
     entaxis-ui-history, entaxis-ui-observations, entaxis-ui-inline, entaxis-ui-spacing,
-    entaxis-ui-offline, entaxis-ui-sandbox, ui-markup-checks, ui-action-checks, entaxis-ui-surface,
-    entaxis-ui-http-web, entaxis-ui-static, entaxis-ui-graph, ui-book-checks;
+    entaxis-ui-layout-search, entaxis-ui-offline, entaxis-ui-sandbox, ui-markup-checks,
+    ui-action-checks, entaxis-ui-surface, entaxis-ui-http-web, entaxis-ui-static, entaxis-ui-graph,
+    ui-book-checks;
 
 layering {
     /// Existing vocabulary of HTML elements in the release catalog.
@@ -41,7 +42,7 @@ layering {
     /// Studio operations can execute without a renderer.
     analysis [entaxis-ui-discovery, entaxis-ui-tools, entaxis-ui-edits, entaxis-ui-evolve,
         entaxis-ui-spacing, entaxis-ui-observations, entaxis-ui-history, entaxis-ui-static,
-        entaxis-ui-screen-tools] uses portable;
+        entaxis-ui-layout-search, entaxis-ui-screen-tools] uses portable;
     /// The runner supplies a per-session profile to these isolated models.
     models [entaxis-ui-collection-model, entaxis-ui-edit-model, entaxis-ui-autosave,
         entaxis-ui-inline] uses [];

@@ -11,7 +11,8 @@ struct Choice {
     padding: Int,
 }
 
-/// Measured height and regressions relative to the same widths of the original.
+/// Measured height and regressions relative to the same widths of the original. Full screen
+/// captures also report the number of sites that failed the Inspector or regressed locally.
 struct Sample {
     observations: Int,
     height: Int,
@@ -26,6 +27,7 @@ struct Sample {
     farther: Int,
     offscreen: Int,
     scroll: Int,
+    unsafe_sites: Int?,
 }
 
 /// One component's baseline followed by the trials in choice order.
@@ -42,6 +44,7 @@ fn safe(s: Sample, count: Int) -> Bool {
         && s.outside == 0
         && s.smaller == 0
         && s.farther == 0
+        && (!has(s, "unsafe_sites") || s.unsafe_sites == 0)
 }
 
 /// Index zero is always the measured baseline. Studio and native reviews share these deltas.
@@ -58,7 +61,9 @@ fn component_choices() -> List<Choice> {
 
 /// A candidate must preserve control sizes and never make an action harder to reach.
 fn preserves(a: Sample, b: Sample) -> Bool {
-    safe(b, a.observations) && b.scroll <= a.scroll && b.offscreen <= a.offscreen
+    has(a, "unsafe_sites") == has(b, "unsafe_sites") && safe(b, a.observations)
+        && b.scroll <= a.scroll
+        && b.offscreen <= a.offscreen
 }
 
 /// A tie keeps the earlier choice. Missing observations keep the baseline.
@@ -137,6 +142,7 @@ system Search {
     scenario independent-choices {
         given {
             params: {
+                components: [{samples: []}],
                 pages: [
                     {
                         observations: 3,
@@ -175,8 +181,17 @@ system Search {
         step compare();
         expect {
             state.passed && measures.saved == 20 && measures.improved == 2;
+            state.winners == [0];
             pick(params.pages, 2) == 1;
             pick(params.pages, 3) == 0;
+            preserves(
+                put(params.pages[0], "unsafe_sites", 0),
+                put(params.pages[1], "unsafe_sites", 0),
+            );
+            !preserves(
+                put(params.pages[0], "unsafe_sites", 0),
+                put(params.pages[1], "unsafe_sites", 1),
+            );
             pick([params.pages[0], params.pages[0], params.pages[1]], 3) == 2;
             all(
                 [
@@ -190,6 +205,7 @@ system Search {
                     {growth: 1},
                     {overflow: 1},
                     {clipped: 1},
+                    {unsafe_sites: 1},
                     {small: 1},
                     {missing: 1},
                 ],

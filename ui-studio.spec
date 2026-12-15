@@ -442,7 +442,13 @@ adapter website {
                 ],
             },
             {
-                run: ["${params.node}", "website/review.mjs", "build/site", "build/site-proof"],
+                run: [
+                    "${params.node}",
+                    "website/review.mjs",
+                    "build/site",
+                    "build/site-proof",
+                    "${params.release}",
+                ],
                 stdout_file: "build/runner-proof/site.log",
             },
         ],

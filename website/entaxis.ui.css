@@ -121,3 +121,8 @@ h1:where([data-entaxis-page="source\.html"] :is(#source-title)){margin-top:max(8
 @media (max-width: 44rem){.foot:where([data-entaxis-page="source\.html"] :is(#bottom)){row-gap:max(8px,calc(0.65rem - 4px))}}
 @media (max-height: 32rem) and (orientation: landscape){.bar:where([data-entaxis-page="source\.html"] :is(#top)){min-height:max(44px,calc(4rem - 4px))}}
 @media (max-height: 32rem) and (orientation: landscape){.article:where([data-entaxis-page="source\.html"] :is(#listing)),.manual:where([data-entaxis-page="source\.html"] :is(#listing)),.catalogue:where([data-entaxis-page="source\.html"] :is(#listing)),#playground:where([data-entaxis-page="source\.html"] :is(#listing)){padding-block-start:max(8px,calc(1.4rem - 4px));padding-block-end:max(8px,calc(2rem - 4px))}}
+
+/* Entaxis UI · measured spacing */
+.article p + p:where([data-entaxis-page="reference\.html"] :is(#verify-guide)){margin-top:max(8px,calc(1rem - 4px))}
+.kit-entry:where([data-entaxis-page="components\.html"] :is(#demo-Choice,#demo-Collection,#demo-Dialog)){padding-top:max(8px,calc(2.2rem - 4px));padding-bottom:max(8px,calc(2.7rem - 4px))}
+@media (max-width: 58rem){.kit-entry:where([data-entaxis-page="components\.html"] :is(#demo-Choice,#demo-Collection,#demo-Dialog)){padding-block-start:max(8px,calc(1.5rem - 4px));padding-block-end:max(8px,calc(1.5rem - 4px))}}

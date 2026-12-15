@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { compareLayouts } from "./campaign.mjs";
+import { compareLayouts, compareStudio } from "./campaign.mjs";
 import { prove } from "../targets/web/static-review.mjs";
 import { createRequire } from "node:module";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const axe = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
-const [site, out] = process.argv.slice(2);
+const [site, out, home=process.env.ENTAXIS_HOME] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
 const html = (await readdir(site)).filter(file => file.endsWith(".html")).sort();
 assert.deepEqual(html, ["climb.html", "components.html", "guide.html", "index.html", "playground.html", "reference.html", "source.html"]);
@@ -203,18 +203,19 @@ async function reviewStudio(browser) {
   page.setDefaultTimeout(30000);
   const errors=[];
   page.on("pageerror",error=>errors.push(error.message));
-  await page.route(/^https?:/,route=>{
+  const serve=route=>{
     const request=route.request(),url=request.url(),name=url.slice(root.length)||"index.html";
     if(request.method()==="GET" && url.startsWith(root) && files.has(name)) return route.fulfill({path:files.get(name)});
     errors.push(request.method()+" "+url);
     return route.abort();
-  });
+  };
+  await page.route(/^https?:/,serve);
   try {
     await page.goto(root);
     await page.tap("#menu-toggle summary");
     await page.tap("#try-studio");
     await page.waitForURL(root+"try.html");
-    const ready=()=>page.locator("#ui-summary").filter({hasText:/7 pages .* 21 viewport checks/}).waitFor();
+    const ready=(target=page)=>target.locator("#ui-summary").filter({hasText:/7 pages .* 21 viewport checks/}).waitFor();
     await ready();
     const original=await page.evaluate(()=>entaxisProject.sandbox.css);
     await page.locator('#ui-evidence[data-origin="published"]').waitFor();
@@ -323,13 +324,21 @@ async function reviewStudio(browser) {
     assert(await page.isHidden("#ui-replay-dialog"));
     await page.tap("#back-docs");
     await page.waitForURL(root+"index.html");
+    const trial=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:"reduce"});
+    trial.on("pageerror",error=>errors.push(error.message));
+    try {
+      await trial.route(/^https?:/,serve);
+      await trial.goto(root+"try.html");
+      await ready(trial);
+      await trial.locator('#ui-evidence[data-origin="published"]').waitFor();
+      checks.studioLayouts=await compareStudio(trial,home,out);
+    } finally {await trial.close()}
     assert.deepEqual(errors,[]);
     console.log("Try it replayed the docs, opened the JSX source, ran the scenario, compared two measurements and restored the layout");
   } finally {await page.close()}
 }
 
-const browser = await chromium.launch({ ignoreDefaultArgs:["--hide-scrollbars"] });
-try {
+async function reviewDocs(browser) {
   const page = await browser.newPage({ javaScriptEnabled: false });
   page.setDefaultTimeout(4500);
   page.on("pageerror", e => checks.errors.push(e.message));
@@ -658,7 +667,6 @@ try {
   await touch.screenshot({path:out+"/playground-touch.png",fullPage:true});
   await touch.close();
   await reviewClimb(browser);
-  await reviewStudio(browser);
   assert.deepEqual(checks.errors, []);
   const audit = await browser.newPage({ reducedMotion:"reduce" });
   for (const file of html) {
@@ -675,11 +683,17 @@ try {
       if (theme === "dark") await audit.screenshot({path:out+"/"+file+"-dark.png",fullPage:true});
     }
   }
+  assert.deepEqual(checks.errors, []);
+  console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, " + kit.length + " kit components, " + checks.climbs.length + " completed climbs, touch, keyboard and 14 accessibility scans passed");
+}
+
+const browser = await chromium.launch({ ignoreDefaultArgs:["--hide-scrollbars"] });
+try {
+  if (process.argv[5]!=="--studio") await reviewDocs(browser);
+  await reviewStudio(browser);
   checks.layoutPairs=await compareLayouts(browser,html,url);
   console.log(checks.layoutPairs.length+" paired layouts · "+checks.layoutPairs.filter(x=>x.heldOut).length+" held out");
   await writeFile(out + "/browser.json", JSON.stringify(checks, null, 2));
-  assert.deepEqual(checks.errors, []);
-  console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, " + kit.length + " kit components, " + checks.climbs.length + " completed climbs, touch, keyboard and 14 accessibility scans passed");
 } finally {
   await browser.close();
 }

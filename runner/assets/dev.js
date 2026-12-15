@@ -179,7 +179,7 @@
         selector.disabled = get("size").disabled = !pages;
         candidate = null;
         if (pages) show();
-        status.textContent = (sandbox ? "In this tab" : pages ? "Live" : "Model ready") + " · Build " +
+        status.textContent = (sandbox ? "" : pages ? "Live · " : "Model ready · ") + "Build " +
           (performance.now()-start).toFixed(1) + " ms";
         globalThis.entaxisProject.files = files;
         if (!remote) tuning(data);

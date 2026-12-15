@@ -212,7 +212,7 @@ component MeasurementTree() {
               <option value="untested">Unchecked</option>
             </select>
           </div>
-          <nav id="page-tree" aria-label="Site, pages and components" />
+          <nav id="page-tree" aria-label="Site, pages and components" data-scroll="y" />
         </div>
         <div class="metric-column">
           <section id="metric-history" aria-labelledby="history-title">
@@ -262,7 +262,7 @@ component ComponentLibrary() {
               <option value="unused">Unused</option>
             </select>
           </div>
-          <div id="library-list" />
+          <div id="library-list" role="region" aria-label="Component results" data-scroll="y" />
         </div>
         <section id="library-detail" aria-label="Component details" />
       </div>
@@ -273,7 +273,10 @@ component ComponentLibrary() {
 component LivePage() {
     <section id="live">
       <div class="live-tools">
-        <h1>Live preview</h1>
+        <header>
+          <h1>Live preview</h1>
+          <p id="build-status" role="status">Connecting to Entaxis…</p>
+        </header>
         <div>
           <label for="live-page">Page</label>
           <select id="live-page" />
@@ -288,7 +291,6 @@ component LivePage() {
           </select>
         </div>
       </div>
-      <p id="build-status" role="status">Connecting to Entaxis…</p>
       <p id="build-error" role="alert" hidden="true" />
       <div id="canvas">
         <div id="application" />
@@ -476,8 +478,10 @@ component Runner(project: Catalog) {
           </header>
           <If test={let.sandbox}>
             <aside id="sandbox" aria-label="Try Studio">
-              <strong>Explore this site</strong>
-              <span>Pick a page, check its layout or run a scenario. Changes stay in this tab.</span>
+              <div>
+                <strong>Explore the docs</strong>
+                <span>Changes stay in this tab.</span>
+              </div>
               <button id="quick-run" type="button" disabled="true">Run scenario</button>
             </aside>
           </If>

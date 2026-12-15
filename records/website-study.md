@@ -22,7 +22,7 @@ combined layout. Repeating the search found no further gain in this space.
 Shared passes couple parents and children, so individual deltas cannot
 be added together or attributed to a single edit.
 
-## Live comparison
+## Original comparison
 
 The [browser comparison](../website/campaign.mjs) measures the same loaded
 DOM with the final stylesheet disabled and enabled. Scripts run, fonts load
@@ -65,10 +65,64 @@ They do not represent independent users. No page load, completion time or
 conversion improvement is claimed. The additional stylesheet costs 21,122
 bytes before compression.
 
+## Incremental docs change
+
+Starting from `217616d`, **Verify change** could not replay an affected
+installation link on Get started at any of the four verification widths.
+**Retry without edits** left that page alone. The verified stylesheet adds
+571 bytes. The browser reran all seven pages at 320, 390, 768 and 1280 px.
+The 126 derived keyboard checks passed on each side. The report still lists
+60 unsupported occurrences across the 28 samples. The saved build matched
+the verified candidate, and Undo restored the previous stylesheet.
+
+The [layout comparison](../website/campaign.mjs) now also loads the rules
+preceding the last saved block. This distinguishes the latest edit from the
+cumulative change. In Chromium, each of the nine sizes in both themes saved
+24 CSS px of scrolling on Components and 4 on Reference. The other five pages
+had zero change. These measurements cover the same DOM in three stylesheet
+states. The separate keyboard run builds both publications from source.
+
+## Studio layout
+
+The [Web driver](../targets/web/web-driver.mjs) measures a named spacing
+property on a ready screen. It restores the original style, viewport and
+document scroll position. [Layout search](../studio/analysis/entaxis-ui-layout-search.spec)
+pairs each component with the same key, parent, tag and control status at
+that size. It checks observed width including the scrollbar gutter and
+counts scroll in the page and its nested regions. A missing control, a
+smaller target, a harder reach or a local invariant failure vetoes the
+trial. The [Core search](../studio/analysis/entaxis-ui-spacing.spec) and
+neighbor climb receive the same samples.
+
+For Studio, both searches chose a 12 px reduction on each of four screens
+from the ordered trials 0, 4, 8 and 12. The three selection sizes match
+the docs study. The six other sizes plus 375 × 844 check the chosen setting
+without fitting again. The browser report stores these sums in
+`studioLayouts`. Both sides use the revised layout with only `--studio-trim`
+varied. This isolates the spacing change from the other layout edits.
+
+| Screen | Scroll at 0 px across seven held-out sizes | Scroll at 12 px |
+| --- | ---: | ---: |
+| Preview | 12,486 | 11,955 |
+| Components | 20,632 | 20,436 |
+| Measurements | 8,418 | 8,184 |
+| Proposal | 31,401 | 30,567 |
+
+Separately, comparing the Studio shell at `217616d` with the revised shell
+on identical docs, the visible preview grew from 313 to 422 px at 390 × 844
+and from 400 to 488 px at 1280 × 800. The suite checks **Get started** inside
+the frame against both viewport edges. It fits on arrival at all eight test
+sizes at least 768 px tall. The two shorter screens still require scrolling.
+The last result in both scrollable lists must be reachable by keyboard on
+mobile and desktop.
+
 ## Reproduction
 
 Run `entaxis-ui dev website --ui` to inspect the shipped layout. In a separate
 copy of `website` without `entaxis.ui.css`, use **Evolve UI** and **Accept**
-to reproduce the search. Use `entaxis-ui build website` to include the saved
-stylesheet. The website review checks the built pages with Playwright and
-axe-core in the repository's browser tests. The shipped pages require neither.
+to reproduce the original search. To repeat the incremental run, start with
+the stylesheet at `217616d` and follow the [verification steps](exploration.md).
+Use `entaxis-ui build website` to include the saved stylesheet. The website
+review checks the built pages with Playwright and axe-core. Pages runs the
+Studio interactions and both layout comparisons before deployment. The
+shipped pages require neither browser testing dependency.

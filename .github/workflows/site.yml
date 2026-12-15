@@ -58,13 +58,13 @@ jobs:
             -w "$catalog/pillars/information.spec" -w "$catalog/pillars/logic.spec" \
             --closure entaxis-ui-try simulate --system entaxis-ui-try/Studio --scenario publish \
             --field files --as tree --no-mark --out build/try
-      - name: Verify the published pages in Chromium and attach the evidence
+      - name: Verify the docs and Studio in Chromium and attach the evidence
         run: |
           set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts --no-audit --no-fund playwright@1.65.0
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts --no-audit --no-fund playwright@1.65.0 axe-core@4.14.0
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
           "$NODE_PATH/.bin/playwright" install chromium-headless-shell
-          node targets/web/static-review.mjs proof build/site build/try/session.json
+          node website/review.mjs build/site build/site-proof "$ENTAXIS_HOME" --studio
           cp build/try/{try.html,session.json} runner/assets/*.{js,css} build/site/
       - uses: actions/upload-pages-artifact@v3
         with:
