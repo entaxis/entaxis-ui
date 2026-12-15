@@ -605,15 +605,24 @@ async function reviewEvolution(page, cwd) {
   await page.locator("#ui-tuning").screenshot({path:out+"/website-proposal.png"});
   assert(await page.isDisabled("#ui-accept"));
   await page.click("#ui-verify");
-  const complete=async()=>page.locator('#ui-evidence[data-origin="proposal"][data-passed]').waitFor({timeout:300000});
-  await complete();
+  // The observer has ten minutes to finish. Allow the UI to report its own deadline
+  // and stop immediately on an error, even when it leaves no evidence panel.
+  const browserJob={timeout:610000};
+  const complete=async expected=>{
+    const outcome=page.locator('#ui-evidence[data-origin="proposal"][data-passed]');
+    const stopped=page.locator('#ui-tuning[data-state="failed"], #ui-search-status:text-is("No browser approval issued.")');
+    await outcome.or(stopped).first().waitFor(browserJob);
+    assert(await outcome.isVisible(),await page.innerText("#ui-search-status")+" "+await page.innerText("#ui-verdict"));
+    assert.equal(await outcome.getAttribute("data-passed"),String(expected),await page.innerText("#ui-verdict"));
+    console.log("Website comparison",expected?"verified":"blocked");
+  };
+  await complete(false);
   assert(await page.isDisabled("#ui-accept"));
   assert.match(await page.innerText("#ui-verdict"),/Blocked.*[1-9]\d* changed without a check/);
   assert.match(await page.textContent("#ui-witnesses"),/Changed without a check · Changed .*? px/);
   await assert.rejects(readFile(sheet),{code:"ENOENT"});
   await page.click("#ui-refine");
-  await complete();
-  assert.equal(await page.getAttribute("#ui-evidence","data-passed"),"true",await page.innerText("#ui-verdict"));
+  await complete(true);
   assert.match(await page.innerText("#ui-scope"),/Browser checks passed/);
   // Read every displayed pair, including the width never used to pick spacing.
   const comparisons=()=>page.locator("#ui-evidence-sample").evaluate(select=>
@@ -640,7 +649,8 @@ async function reviewEvolution(page, cwd) {
   assert(css.includes("data-entaxis-page"));
   await assert.rejects(readFile(sheet),{code:"ENOENT"});
   await page.locator("#ui-accept").click();
-  await page.locator("#ui-tuning[data-state=accepted]").waitFor({timeout:180000});
+  await page.locator('#ui-tuning:is([data-state="accepted"],[data-state="failed"])').waitFor(browserJob);
+  assert.equal(await page.getAttribute("#ui-tuning","data-state"),"accepted",await page.innerText("#ui-search-status"));
   assert.equal(await page.getAttribute("#ui-evidence","data-origin"),"saved");
   assert.deepEqual(await comparisons(),reviewed);
   checks.comparisons=reviewed;
