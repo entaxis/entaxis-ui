@@ -300,9 +300,14 @@ async function reviewInline(page) {
   await page.locator("#back-metrics").click();
   await measurements(page,3);
   await page.locator("#open-derived").click();
+  assert.equal(await page.inputValue("#review-kind"),"Core witnesses");
+  assert.ok(await page.isVisible("#run-derived"),"Open the runnable scenarios first");
   await page.locator("#run-derived").click();
   await page.locator("#stop-derived").waitFor({state:"hidden"});
   assert.match(await page.locator("#replay-status").innerText(),/13 passed · 0 failed/);
+  await page.selectOption("#review-kind","Action evidence");
+  assert.match(await page.locator("#review-list").innerText(),/list\/add\s+inline · owner/);
+  assert.equal(await page.isVisible("#run-derived"),false);
   await page.selectOption("#review-kind","Inline journeys");
   assert.match(await page.locator("#review-list").innerText(),/list\/add/);
 }

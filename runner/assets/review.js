@@ -159,6 +159,7 @@ globalThis.setupReview = function setupReview(metrics) {
       ["Browser cases","Collection journeys"].includes(kind.value)?"Run replays a model path in Core. HTTP results come from the last isolated browser run.":
       kind.value==="Change sets"?"Structural combinations. Only cases with a checked model can run.":
       kind.value==="Inline journeys"?"Verified browser receipts. Run the isolated owner fixture again to repeat writes.":
+      kind.value==="Action evidence"?"Each action shows the strongest evidence recorded for it. Incomplete actions still need verification.":
       "Core replay runs locally. Check every command covers each reachable state, including refusals.";
     list.replaceChildren(...rows.map(({name,value,info,job,route})=>{
       const line=el("div",""),row=el("details",""),title=el("summary",name);
@@ -327,9 +328,6 @@ globalThis.setupReview = function setupReview(metrics) {
       (climb.best==null?"no safe step":climb.best+" px")+" · Full search "+(grid==null?"no safe result":grid+" px"));
     get("review-kpis").replaceChildren(...facts.map(x=>el("p",x)));
     sets={};
-    if(data.coverage?.sites?.length)sets["Action evidence"]=data.coverage.sites.map(s=>({
-      name:s.key,value:s.kind+" · "+s.status,info:s.complete?"Verified":"Incomplete"
-    }));
     if(models.length) {
       sets["Core witnesses"]=models.flatMap(model=>model.scenarios.map((s,index)=>({name:s.name,
         value:s.steps.length+" steps · "+model.path,info:s.steps.map(v=>command(v)+(v.refused?" ("+v.reason+")":"")).join(" → ")||"Initial state",
@@ -361,6 +359,9 @@ globalThis.setupReview = function setupReview(metrics) {
       info:route.name+" → "+route.page}));
     if(journeys.length) sets["Inline journeys"]=journeys.map(j=>({name:j.name,value:(j.passed?"Passed":"Failed")+" · "+j.steps.length+" steps",
       info:j.steps.map(s=>[s.verb,s.how].filter(Boolean).join(" ")).join(" → ")}));
+    if(data.coverage?.sites?.length)sets["Action evidence"]=data.coverage.sites.map(s=>({
+      name:s.key,value:s.kind+" · "+s.status,info:s.complete?"Verified":"Incomplete"
+    }));
     options();
     return journeys.length && !files.live?.scenario && !Object.keys(files.pages).length;
   }
