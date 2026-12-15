@@ -1,6 +1,6 @@
 /// Interact with a checked finite preview without a renderer or a service.
 package entaxis-ui-screen-headless;
-use entaxis-ui-compose;
+use entaxis-ui, entaxis-ui-compose;
 
 /// The value is omitted on buttons, dismissal and submission.
 struct Gesture {
@@ -13,6 +13,12 @@ struct Visit {
     accepted: Bool,
     state: Int,
     values: Map<String, String>,
+}
+
+/// One path index and the expected keyboard events in order.
+struct KeyboardPath {
+    index: Int,
+    events: List<Gesture>,
 }
 
 /// Keep every attempt, including a refused interaction. Never advance on a missing transition.
@@ -96,6 +102,90 @@ fn headless_paths(model: entaxis-ui-compose::Playback) -> List<List<entaxis-ui-c
                     |i| map(model.frames[i].moves, |move| reached.paths[str(i)] + [move]),
                 ),
             )
+        }
+    }
+}
+
+/// A shortest prefix never contains a self-loop. A final same-option choice changes nothing and
+/// cannot produce a native change event. Keep it in the separate DOM replay.
+fn keyboard_paths(model: entaxis-ui-compose::Playback,
+    paths: List<List<entaxis-ui-compose::Move>>) -> List<KeyboardPath> {
+    let choices = pluck(filter(model.screen.sites, |s| s.control == "Choice"), "key");
+    let indices = filter(
+        range(len(paths)),
+        |i| {
+            let p = paths[i];
+            let from = if len(p) > 1 { p[len(p) - 2].to } else { model.first };
+            !contains(choices, last(p).id) || last(p).to != from
+                || model.frames[from].values[last(p).id] != last(p).value
+        },
+    );
+    map(indices, |i| {index: i, events: map(paths[i], |m| {id: m.id, value: m.value})})
+}
+
+/// Core derives the shortest refusal witness. The rejected operation has no graph edge.
+fn refusal_witnesses(suite: json) -> List<String> {
+    let ends = map(suite.scenarios, |s| last(s.steps));
+    sorted(
+        map(
+            filter(ends, |step| default(step.refused, false)),
+            |step| step["do"] + "/" + step.reason,
+        ),
+    )
+}
+
+/// Bind Core's steps using the same operation and argument checks as the preview. When two controls
+/// issue the same command, either can witness it. The gesture paths check both.
+fn replay_witnesses(model: entaxis-ui-compose::Playback, suite: json) -> Bool {
+    let actions = filter(model.screen.sites, |s| has(s, "intent"));
+    let nodes = from_entries(map(page_walk(model.screen.tree).nodes, |n| [n.id, n]));
+    len(suite.scenarios) > 0 && all(
+        suite.scenarios,
+        |s| {
+            let gestures = map(
+                s.steps,
+                |op| find(map(actions, |site| match_move(site, op, 0, nodes)), |m| m != null),
+            );
+            len(gestures) > 0 && !contains(gestures, null)
+                && pluck(
+                    headless_visits(model, map(gestures, |m| {id: m.id, value: m.value})),
+                    "accepted",
+                )
+                    == [true] + map(s.steps, |op| !default(op.refused, false))
+        },
+    )
+}
+
+/// A browser checks the declared controls and the externally observable results of each path. The
+/// original graph, command inputs and accepted and refused witnesses remain in Core.
+fn playback_plan(model: entaxis-ui-compose::Playback, suite: json) -> json {
+    let paths = headless_paths(model);
+    if len(paths) == 0 || !replay_witnesses(model, suite) {
+        {}
+    } else {
+        let keyboard = keyboard_paths(model, paths);
+        let sites = model.screen.sites;
+        let controls = from_entries(
+            map(range(len(sites)), |i| [sites[i].key, {at: i, kind: sites[i].control}]),
+        );
+        {
+            first: model.first,
+            observed: headless_screen(model),
+            paths: paths,
+            keyboard: keyboard,
+            // Structural ordinals only. A path can include an edited value or a row key.
+            trace: map(
+                keyboard,
+                |k| {
+                    let path = paths[k.index];
+                    {
+                        index: k.index,
+                        state: last(path).to,
+                        controls: map(path, |step| controls[step.id]),
+                    }
+                },
+            ),
+            refused: refusal_witnesses(suite),
         }
     }
 }

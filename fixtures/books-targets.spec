@@ -177,6 +177,7 @@ fn semantic_books() -> Bool {
 fn books_review(graph: json) -> json {
     let model = screen_playback(books_screen(), graph);
     let screen = model.screen;
+    let paths = headless_paths(model);
     if model.code != "" {
         {}
     } else {
@@ -186,7 +187,8 @@ fn books_review(graph: json) -> json {
             tuning: screen_tuning(screen),
             observed: headless_screen(model),
             first: model.first,
-            paths: headless_paths(model),
+            paths: paths,
+            keyboard: keyboard_paths(model, paths),
             steps: books_visits(model),
         }
     }

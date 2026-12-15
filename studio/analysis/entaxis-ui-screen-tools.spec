@@ -104,6 +104,40 @@ fn screen_inspect(screen: entaxis-ui-compose::Screen,
     }
 }
 
+/// The same component constraints apply at each reachable state. A missing measurement fails
+/// closed, even on an initial view with no previous run for comparison.
+fn screen_readings(screen: entaxis-ui-compose::Screen,
+    views: List<List<entaxis-ui-observations::Observation>>,
+    baseline: List<List<entaxis-ui-observations::Observation>>) -> List<json> {
+    if len(baseline) != 0 && len(baseline) != len(views) {
+        []
+    } else {
+        map(
+            range(len(views)),
+            |i| {
+                let v = views[i];
+                let results = screen_inspect(screen, v, []);
+                let failed = filter(results, |r| r.tested < 5 || len(r.violations) > 0);
+                let before = if len(baseline) > 0 { baseline[i] } else { [] };
+                let base = if len(baseline) > 0 { screen_inspect(screen, before, []) } else { [] };
+                let lost = if len(base) > 0 {
+                    regressed_components(before, v, base, results)
+                } else {
+                    []
+                };
+                {
+                    passed: len(results) > 0 && len(failed) == 0 && len(lost) == 0
+                        && (len(baseline) == 0 || len(base) > 0),
+                    tested: sum(pluck(results, "tested")),
+                    failed: pluck(failed, "key"),
+                    regressions: lost,
+                    reach: if len(results) > 0 { results[0].kpis.maximum_reach } else { 0 },
+                }
+            },
+        )
+    }
+}
+
 /// Components expose eligible reductions only. The target measures feasible changes and Search
 /// checks their consequences together before any layout can be accepted.
 fn screen_tuning(screen: entaxis-ui-compose::Screen) -> Map<String, List<entaxis-ui-evolve::Choice>> {

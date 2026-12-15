@@ -77,9 +77,51 @@ examples http_fixture_script {
     case() => [true, true, true, true, true, true, true, true, true, true];
 }
 
+/// The synthetic application supplies the only data for the disposable service. Neither the browser
+/// report nor the IDE has access to the supplied values or identity material.
+fn http_fixture_plan() -> json {
+    let desk = "entaxis-ui-http-fixtures/Desk";
+    let placement = "entaxis-ui-http-fixtures/Shelf";
+    let calls = http_app_uses(desk, "connect");
+    let owner = decl(placement);
+    let steps = find(owner.scenarios, |s| s.name == "recover").steps;
+    let change = last(steps).input;
+    let switched = find(steps, |s| default(s.reason, "") == "switched");
+    let duplicate = find(steps, |s| default(s.reason, "") == "duplicate");
+    let status = find(owner.operations, |o| o.name == last(steps)["do"]).http.status;
+    {
+        app: desk,
+        bindings: http_app_bindings(placement, pluck(calls, "name")),
+        session: http_app_session(desk),
+        script: http_app_script(desk, "connect"),
+        policies: {
+            add: {
+                partial: false,
+                fields: {title: {samples: {change: change.title, canonical: change.title}}},
+            },
+        },
+        readback: {"shelf/add": {element: "count", rows: "books"}},
+        fixture: {
+            principal: change.principal,
+            away: bapp_param(decl(desk), "signed_out"),
+            peer: switched.input.principal,
+            conflict: duplicate.input.title,
+            refused: "refused",
+            challenge: status[switched.reason],
+            duplicate: status[duplicate.reason],
+        },
+    }
+}
+
 /// Only operations the app actually uses belong to its request plan.
 #[domain(app-demo::app-demo)]
 system Shelf {
+    state {
+        books: List<Book> = [{title: "Blue"}];
+    }
+
+    invariant len(set(pluck(state.books, "title"))) == len(state.books);
+
     /// Establish a session through the gateway.
     #[http({method: "POST", path: "/session", header: {principal: "Authorization"}})]
     operation connect(principal: String) {
@@ -91,14 +133,17 @@ system Shelf {
     #[http({method: "GET", path: "/viewer/{branch}", header: {principal: "Authorization"}})]
     query viewer(branch: String, principal: String) -> Viewer {
         require principal != "" else anonymous;
-        {branch: branch, member: "reader"}
+        {branch: branch, member: principal}
     }
 
     /// Titles on a shelf.
     #[http({method: "GET", path: "/books/{section}", header: {principal: "Authorization"}})]
     query count(section: String, principal: String) -> Selection {
         require principal != "" else anonymous;
-        {books: [{title: "Blue"}], expected: {branch: "central", member: "reader"}}
+        {
+            books: if principal == "reader" && section == "abc" { state.books } else { [] },
+            expected: {branch: "central", member: principal},
+        }
     }
 
     /// Update one book.
@@ -106,18 +151,56 @@ system Shelf {
         method: "POST",
         path: "/books/{section}",
         body: ["title", "subtitle", "expected"],
+        status: {
+            ok: 200,
+            anonymous: 401,
+            switched: 412,
+            denied: 403,
+            invalid: 422,
+            duplicate: 409,
+        },
         header: {principal: "Authorization"},
     })]
     operation add(principal: String, section: String, title: String, subtitle: String?,
         expected: Viewer?) {
         require principal != "" else anonymous;
-        update {}
+        require expected == {branch: "central", member: principal} else switched;
+        require principal == "reader" && section == "abc" else denied;
+        require trim(title) != "" else invalid;
+        require !contains(pluck(state.books, "title"), title) else duplicate;
+        update {
+            books: append(state.books, {title: title}),
+        }
     }
 
     /// No button invokes this command.
     #[http({method: "POST", path: "/unused"})]
     operation unused() {
         update {}
+    }
+
+    /// A stale account cannot consume a draft. A conflicting name is recoverable.
+    scenario recover {
+        step add(
+            principal: "other",
+            section: "abc",
+            title: "Green",
+            expected: {branch: "central", member: "reader"},
+        ) refused(switched);
+        step add(
+            principal: "reader",
+            section: "abc",
+            title: "Blue",
+            expected: {branch: "central", member: "reader"},
+        ) refused(duplicate);
+        step add(
+            principal: "reader",
+            section: "abc",
+            title: "Green",
+            expected: {branch: "central", member: "reader"},
+        ) expect {
+            pluck(state.books, "title") == ["Blue", "Green"];
+        };
     }
 }
 

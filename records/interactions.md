@@ -80,6 +80,70 @@ invoker, falls back to the reverse button at either end and uses the size contro
 when both directions are disabled. The host must capture the invoker before
 redraw. Restoration respects a user who has already moved elsewhere.
 
+## Run and replay stateful interactions in Studio
+
+Use [the local browser setup](exploration.md#verify-a-change-in-studio) and
+the matching Entaxis installation. From the UI source checkout, generate the two
+sample projects. The staging command preserves existing files and refuses
+conflicting content.
+
+```sh
+node runner/review.mjs --examples build/books
+entaxis-ui dev build/books/project --ui
+```
+
+Choose **Run interactions**. Expand **Keyboard paths** for the order of
+controls and each destination state. Control numbers are structural positions,
+so neither field values nor record keys enter the trace. Expand a viewport
+to review state checks and maximum reach in pixels. **Source** opens the declaring JSX in the component
+library. **Replay** uses the same sources and color scheme with a fresh browser.
+Changing either invalidates the run. Books exercises every path and keyboard
+witness listed above. The 16 selections with no native event count only in
+the DOM run.
+
+For a new finite screen, use the application's existing Core flow, its example
+scenario and the name of the zero-argument function returning a
+`BoundView`. In Books these are the only review settings in `entaxis.ui.json`.
+
+```json
+{
+  "flow": "ui-books/Library",
+  "journey": "change",
+  "stateful": {"screen": "library_view"}
+}
+```
+
+The [planner](../runner/plan.mjs) derives the graph, witnesses, walks and
+control bindings on every run. Only use finite, public examples whose choices
+fit this target. The target expects one select step per keyboard move. The
+bound is 16 random walks at depth 12. A missing witness, state, observation
+or control blocks approval. Paired stylesheet checks replay the original
+screen and the candidate. A smaller active control, worse reach or a new
+invariant violation blocks acceptance. Parameterized publication changes
+have no mapping to this screen profile.
+
+For the served example, stop the first server and run
+`entaxis-ui dev build/books/served --ui`. Its `stateful` setting selects
+`{"fixture":"shelf"}`. **Run interactions** starts a temporary loopback
+service with its own empty journal. The 18 states belong to the
+[inline submission model](../runner/inline/entaxis-ui-inline.spec).
+The [Desk and Shelf](../fixtures/http/entaxis-ui-http-fixtures.spec)
+browser check covers one declared submission site.
+
+- A changed session at submission yields HTTP 412. Desk drops the draft and
+  shows the signed-out screen.
+- A duplicate title yields HTTP 409. A fresh query after each refusal confirms
+  that the stored rows are unchanged. The form remains available for a retry.
+- A corrected submission must produce one accepted write, fresh browser data,
+  an independent matching GET and the same result after a service restart.
+  The form is measured at 390, 768 and 1280 pixels without repeating the write.
+
+**Replay** uses a fresh service. The observer never accepts an external origin
+or credentials from Studio. Only identifiers, bounds, counts, source locations
+and measurements enter the receipt. The synthetic review cannot approve a
+change to another application. Use [served catalog apps](#served-catalog-apps)
+for a separate disposable application fixture.
+
 ## Route and control checks
 
 The [planner](../runner/plan.mjs) asks Core to compile route checks through

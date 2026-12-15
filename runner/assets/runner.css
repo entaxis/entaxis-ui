@@ -199,11 +199,15 @@ footer { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--rule) }
 #page-latency { margin-block:.55rem }
 #build-error { white-space:pre-wrap; margin-block:.6rem; color:var(--bad) }
 #live { border-bottom:1px solid var(--rule); padding-bottom:.8rem }
-#ui-tuning { margin-block:var(--section-space); padding:clamp(.65rem,2vw,1.3rem); background:var(--panel); border:1px solid var(--rule); border-radius:.8rem; overflow-wrap:anywhere }
-#ui-tuning .buttons { justify-content:flex-end; max-width:100%; min-width:0 }
-#runner #ui-tuning button { min-inline-size:46px; max-inline-size:100% }
-@media (max-width:38rem) { #ui-tuning .buttons { width:100% } #ui-tuning .buttons button { flex:1 1 9rem } }
-#runner #ui-tuning h2 { font-size:1.25rem }
+:is(#ui-tuning,#ui-stateful) { margin-block:var(--section-space); padding:clamp(.65rem,2vw,1.3rem); background:var(--panel); border:1px solid var(--rule); border-radius:.8rem; overflow-wrap:anywhere }
+:is(#ui-tuning,#ui-stateful) .buttons { justify-content:flex-end; max-width:100%; min-width:0 }
+#runner :is(#ui-tuning,#ui-stateful) button { min-inline-size:46px; max-inline-size:100% }
+@media (max-width:38rem) { :is(#ui-tuning,#ui-stateful) .buttons { width:100% } :is(#ui-tuning,#ui-stateful) .buttons button { flex:1 1 9rem } }
+#runner :is(#ui-tuning,#ui-stateful) h2 { font-size:1.25rem }
+#ui-stateful[data-state=blocked] #ui-stateful-status { color:var(--bad) }
+#ui-stateful-results summary { cursor:pointer; padding-block:.7rem; font-weight:600 }
+#ui-stateful-results details { border-top:1px solid var(--rule) }
+#ui-stateful-results ul { padding-inline-start:1.55rem }
 #runner #ui-accept,#runner #ui-evolve { background:var(--accent); color:var(--paper) }
 #ui-tuning { scroll-margin-block:1.6rem }
 #ui-summary { font-weight:600; margin-block:.6rem }

@@ -296,6 +296,17 @@ component LivePage() {
         <div id="application" />
       </div>
       <p id="page-latency" />
+      <section id="ui-stateful" hidden="true" aria-labelledby="ui-stateful-title">
+        <div class="selected">
+          <h2 id="ui-stateful-title">Stateful interactions</h2>
+          <div class="buttons">
+            <button type="button" id="ui-run-stateful">Run interactions</button>
+            <button type="button" id="ui-replay-stateful" disabled="true">Replay</button>
+          </div>
+        </div>
+        <p id="ui-stateful-status" role="status" />
+        <div id="ui-stateful-results" />
+      </section>
       <section id="ui-tuning" hidden="true">
         <div class="selected">
           <h2>App performance and layout</h2>

@@ -78,7 +78,8 @@ fn distribution() -> Distribution {
 }
 
 /// Keep the optional browser observer separate from the standalone starter. The same relative paths
-/// are installed under entaxis-ui/browser and checked in isolation.
+/// are installed under entaxis-ui/browser and checked in isolation. A trailing slash selects
+/// regular .spec files only, including part files needed for a linked screen or synthetic owner.
 fn browser_package() -> List<String> {
     [
         "targets/web/static-review.mjs",
@@ -88,8 +89,17 @@ fn browser_package() -> List<String> {
         "runner/assets/observation.js",
         "website/assets/interpreter.js",
         "website/runtime/entaxis_systems.wasm.gz",
-        "studio/analysis/entaxis-ui-static.spec",
-        "2-web/entaxis-ui-sheet.spec",
+        "runner/assets/preview.js",
+        "runner/inline/entaxis-ui-inline.spec",
+        "studio/web/entaxis-ui-journeys.spec",
+        "3-web/entaxis-ui-http.spec",
+        "0-spec/",
+        "1-kit/",
+        "2-headless/",
+        "2-web/",
+        "targets/web/",
+        "studio/analysis/",
+        "fixtures/http/",
     ]
 }
 

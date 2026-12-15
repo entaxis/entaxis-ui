@@ -1,6 +1,12 @@
 // Playwright is supplied by the caller. Only this target knows about forms, HTTP and the DOM.
 // The owner provides a disposable fixture and an independent projection of the stored record.
 import "../../runner/assets/observation.js"
+import assert from "node:assert/strict"
+import {spawn} from "node:child_process"
+import {createInterface} from "node:readline"
+import {once} from "node:events"
+import {join} from "node:path"
+import {fileURLToPath} from "node:url"
 import {createHash} from "node:crypto"
 import {isDeepStrictEqual} from "node:util"
 import {inlineExpectation,validateCreation,validateCreationReceipts} from "../../runner/plan.mjs"
@@ -129,7 +135,15 @@ async function act(node,how,value) {
   else throw new Error("Unsupported control action")
 }
 
-export async function runJourney({page,steps,root=page,open,screen,resolve,secret,ran,nowhere,advance}) {
+// Submission must be reachable from the field that was filled. A direct locator
+// press would focus the submit button even if Tab skipped it.
+async function keyboardSubmit(page,button) {
+  await page.keyboard.press("Tab")
+  ensure(await button.evaluate(el=>document.activeElement===el && !el.disabled),"Unreachable submit control")
+  await page.keyboard.press("Enter")
+}
+
+export async function runJourney({page,steps,root=page,open,screen,resolve,secret,ran,nowhere,advance,keyboard=false}) {
   ensure(steps?.length,"Empty journey")
   for (const s of steps) {
     try {
@@ -146,7 +160,8 @@ export async function runJourney({page,steps,root=page,open,screen,resolve,secre
         const node = await (resolve?.(s) ?? locate(root,s.target))
         if (s.verb === "act") {
           if (s.target.value != null) ensure(await node.inputValue() === s.target.value,"Unexpected value")
-          await act(node,s.how,s.secret!=null ? await secret(s.secret) : s.text ?? s.option)
+          if(keyboard && s.how==="press") await keyboardSubmit(page,node)
+          else await act(node,s.how,s.secret!=null ? await secret(s.secret) : s.text ?? s.option)
         } else if (s.verb === "expect" && ["shows","absent","focus"].includes(s.how)) {
           if (s.how === "absent") {
             if (s.target.value == null) await node.waitFor({state:"hidden"})
@@ -362,7 +377,7 @@ function inlineDigest(value) {
 
 // A signed inline form. A fresh query must contain the result after a successful POST.
 // Browser and independent owner reads must agree. Restrict writes to isolated hosts.
-export async function runInline({page,origin,sites,site,bindings,readback,open,read,session,base,digests=false}) {
+export async function runInline({page,origin,sites,site,bindings,readback,open,read,session,base,digests=false,keyboard=false}) {
   const api = apiOrigin(origin,base)
   const guard = ()=>ensure(new URL(page.url()).origin===origin,"Review origin changed")
   guard()
@@ -409,7 +424,7 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
     page.on("request",capture)
     page.on("response",verify)
     try {
-      const result=await runJourney({page,steps:site.steps,
+      const result=await runJourney({page,steps:site.steps,keyboard,
         open:id=>ensure(id===site.screen,"Unexpected screen"),
         screen:()=>screen.getAttribute("data-screen"),
         resolve:s=>{
@@ -1789,4 +1804,291 @@ export async function measureForm({page,dialog},sizes=[[320,568],[568,320],[390,
     await page.setViewportSize(viewport)
   }
   return rows
+}
+
+// Replay from a fresh page with Playwright's keyboard. No focus or value assignment.
+// Selecting an already selected option cannot produce a native change event.
+async function keyboardPaths(page,child,url,plan) {
+  const controls = new Map(plan.observed.map(s=>[s.path.at(-1),s]));
+  const paths = [];
+  for (const {index} of plan.keyboard) {
+    const path = plan.paths[index];
+    await child.goto(url);
+    await page.evaluate(()=>screenKeys.start());
+    for (const move of path) {
+      const {id,key} = await page.evaluate(move=>screenKeys.target(move),move);
+      if (id) {
+        const seen = new Set();
+        for (;;) {
+          const current = await child.evaluate(()=>document.activeElement.id);
+          if (current===id) break;
+          assert(!seen.has(current) && seen.size<=controls.size,"Cannot reach "+id+" from the keyboard");
+          seen.add(current);
+          await page.keyboard.press("Tab");
+        }
+      }
+      await page.keyboard.press(key);
+      if (key==="Escape") await child.locator("dialog[open]").waitFor({state:"detached"});
+      await page.evaluate(move=>screenKeys.check(move),move);
+    }
+    const events = await page.evaluate(()=>screenKeys.events);
+    paths.push({index,events});
+  }
+  return paths;
+}
+
+// Exercise a public, finite preview. Gestures and expected outcomes come from the Headless
+// projection. No application selectors, row values or state transitions are defined here.
+export async function replayScreen(browser,files,plan,{audit,probe,colorScheme="light"}={}) {
+  assert(plan.paths.length && plan.observed.length);
+  const errors = [];
+  const page = await browser.newPage({colorScheme,serviceWorkers:"block"});
+  page.setDefaultTimeout(7500);
+  try {
+    const origin = "https://screen.invalid/";
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.route("**/*",route=>{
+      const url = route.request().url();
+      const file = url.slice(origin.length);
+      if(url===origin) return route.fulfill({contentType:"text/html",body:"<!doctype html><body style='margin:0'></body>"});
+      if(!url.startsWith(origin) || !Object.hasOwn(files,file)) { errors.push("Unknown screen asset"); return route.abort(); }
+      const type = {"js":"text/javascript","css":"text/css","html":"text/html"}[file.split(".").pop()];
+      return route.fulfill({contentType:type,body:files[file]});
+    });
+    await page.goto(origin);
+    for(const name of probe?["preview","observation","geometry","evolve"]:["preview","observation"])
+      await page.addScriptTag({path:fileURLToPath(new URL("../../runner/assets/"+name+".js",import.meta.url))});
+    const results = [];
+    for(const [width,height] of [[320,568],[375,700],[768,1024],[1280,800]]) {
+      await page.setViewportSize({width,height});
+      const result = await page.evaluate(async ({first,paths,observed})=>{
+        const frame = document.createElement("iframe");
+        frame.style.cssText = "border:0;width:100vw;height:100vh;display:block";
+        const views = new Map(), controls = new Map(observed.map(s=>[s.path.at(-1),s]));
+        let attempts = 0;
+        function check(doc,index) {
+          if (!views.size) {
+            const data = JSON.parse(doc.querySelector("main[data-preview]").dataset.preview);
+            if (Object.keys(data).sort().join()!=="controls,playback" ||
+                Object.keys(data.playback).sort().join()!=="first,frames")
+              throw Error("Unexpected preview data");
+          }
+          const values = {};
+          for(const [id,site] of controls) {
+            const el = doc.getElementById(id);
+            if(!el) throw Error("Missing "+id);
+            const expected = site.values[index];
+            const value = el.localName==="dialog" ? (el.open ? "open" : "closed") :
+              el.localName==="select" ? el.value : el.textContent;
+            if(expected!==null) values[id]=value;
+            if(expected!==null && value!==expected) throw Error("Readback "+id+" in "+index);
+            if(["ActionButton","Choice"].includes(site.control) && el.disabled===!!site.actions[index].length)
+              throw Error("Guard "+id+" in "+index);
+            if (site.control==="Choice") for (const option of el.options) {
+              if (option.disabled===site.actions[index].some(m=>m.value===option.value))
+                throw Error("Option guard "+option.id+" in "+index);
+            }
+            if (site.control==="SubmitButton" && el.disabled===!!controls.get(el.form.id).actions[index].length)
+              throw Error("Submit guard "+id+" in "+index);
+          }
+          if(!views.has(index)) views.set(index,{values,nodes:readObservation(doc).components});
+        }
+        // A fresh document for each shortest path prevents one path from seeding the next.
+        for(const path of paths) {
+          const ready = new Promise(resolve=>frame.onload=resolve);
+          frame.src = "index.html";
+          if(!frame.isConnected) document.body.append(frame);
+          await ready;
+          const doc = frame.contentDocument;
+          check(doc,first);
+          for(const {id,value,to} of path) {
+            const el = doc.getElementById(id);
+            switch(controls.get(id).control) {
+              case "Form": el.querySelector('button[type="submit"]').click(); break;
+              case "Choice":
+                el.value=value;
+                el.dispatchEvent(new frame.contentWindow.Event("change",{bubbles:true}));
+                break;
+              case "Dialog": el.requestClose(); break;
+              case "ActionButton": el.focus(); el.click(); break;
+              default: throw Error("Missing gesture "+id);
+            }
+            attempts++;
+            check(doc,to);
+          }
+        }
+        // Use the same readback and guard assertions on the independent keyboard run.
+        globalThis.screenKeys = {
+          start() {
+            const doc = frame.contentDocument;
+            check(doc,first);
+            this.events=[];
+            this.invoker=null;
+            for(const type of ["click","submit","change","cancel"]) doc.addEventListener(type,event=>{
+              const el=event.target;
+              if(type==="click" && el.type==="submit") return;
+              if(!event.isTrusted) throw Error("Synthetic "+type);
+              this.events.push({id:el.id,value:type==="change" ? el.value : ""});
+            },true);
+          },
+          target({id,value}) {
+            const el = frame.contentDocument.getElementById(id);
+            const dialog=el.closest("dialog");
+            switch(controls.get(id).control) {
+              case "Dialog": return {key:"Escape"};
+              case "Form": return {id:el.querySelector('button[type="submit"]').id,key:"Enter"};
+              case "Choice": {
+                const next=Array.from(el.options).findIndex(o=>o.value===value);
+                if(next<0 || Math.abs(next-el.selectedIndex)!==1) throw Error("Unsupported keyboard selection");
+                return {id,key:next>el.selectedIndex ? "ArrowDown" : "ArrowUp"};
+              }
+              case "ActionButton":
+                if(!dialog) this.invoker=el;
+                return {id,key:"Enter"};
+              default: throw Error("Missing keyboard gesture "+id);
+            }
+          },
+          check({to}) {
+            const doc=frame.contentDocument;
+            check(doc,to);
+            const modal=doc.querySelector("dialog:modal");
+            if(modal && !modal.contains(doc.activeElement)) throw Error("Focus escaped the dialog");
+            if(!modal && this.invoker) {
+              if(doc.activeElement!==this.invoker) throw Error("Focus did not return to the opener");
+              this.invoker=null;
+            }
+          }
+        };
+        return {attempts,paths:paths.length,views:[...views].map(([state,view])=>({state,...view}))};
+      },plan);
+      assert.equal(result.views.length,plan.observed[0].values.length);
+      const child = page.frames()[1];
+      if(audit)await audit(page,child,origin);
+      result.keyboard = await keyboardPaths(page,child,origin+"index.html",plan);
+      assert.deepEqual(result.keyboard,plan.keyboard,"Unexpected keyboard sequence");
+      await page.evaluate(()=>document.querySelector("iframe").remove());
+      results.push({width,height,...result});
+    }
+    const trials=probe ? await probe(page) : [];
+    assert.deepEqual(errors,[]);
+    return {results,trials};
+  } finally {await page.close();}
+}
+
+// Host only the packaged disposable service. Restart with the same private journal to
+// distinguish a confirmed write from a screen update or an in-memory change.
+async function withService(home,work,args,visit) {
+  const child=spawn(join(home,"bin/entaxis-realize"),args,{cwd:work,
+    env:{HOME:work,TMPDIR:work,ENTAXIS_RUN_HOME:join(work,"run")},stdio:["ignore","ignore","pipe"]})
+  const lines=createInterface({input:child.stderr})
+  const stopped=once(child,"exit")
+  let timer
+  try {
+    const ready=new Promise((resolve,reject)=>{
+      timer=setTimeout(()=>reject(new Error("Service startup timeout")),30000)
+      lines.on("line",line=>{
+        const bound=line.match(/^serving \S+ on (http:\/\/127\.0\.0\.1:\d+)\b/)
+        if(bound)resolve(bound[1])
+      })
+    })
+    const origin=await Promise.race([ready,stopped.then(()=>{throw Error("Service unavailable")})])
+    clearTimeout(timer)
+    localOrigin(origin)
+    return await visit(origin)
+  } finally {
+    clearTimeout(timer)
+    lines.close()
+    if(child.exitCode===null && child.signalCode===null)child.kill("SIGTERM")
+    await stopped
+  }
+}
+
+// A fixed session fixture acts as a local gateway. Browser requests use the real
+// application transport, including its session precondition and independent readback.
+export async function replayServed(browser,{args,config,fixture},home,work,colorScheme) {
+  const {sites,bindings,checks,session,base}=config
+  const [{site,readback}]=checks
+  const lookup=sites.find(s=>s.screen===site.screen && s.element===readback.element && s.kind==="query")
+  const keys=Object.keys(site.expected)
+  ensure(keys.length===1 && !base,"Expected one isolated input")
+  const context=await browser.newContext({colorScheme,serviceWorkers:"block",viewport:{width:1280,height:800}})
+  context.setDefaultTimeout(7500)
+  const read=async(origin,path)=>{
+    const response=await context.request.get(origin+path,{maxRedirects:0,headers:{
+      authorization:fixture.principal,"cache-control":"no-cache"}})
+    ensure(response.ok(),"Independent query failed")
+    return response.json()
+  }
+  let saved
+  const samples=[]
+  try {
+    await withService(home,work,args,async origin=>{
+      const target=endpoint(bindings,site,"POST",origin).path
+      const query=endpoint(bindings,lookup,"GET",origin).path
+      const page=await context.newPage()
+      let switched=false,blocked=false,writes=0
+      page.on("pageerror",()=>{blocked=true})
+      await context.route("**/*",route=>{
+        const request=route.request()
+        const url=new URL(request.url())
+        if(url.origin!==origin || request.headers().authorization) {
+          blocked=true
+          return route.abort()
+        }
+        const write=url.pathname===target && request.method()==="POST"
+        if(write)writes++
+        const authorization=switched && write ? fixture.peer : fixture.principal
+        return route.continue({headers:{...request.headers(),authorization}})
+      })
+      const before=await read(origin,query)
+      const screen=page.locator("main[data-screen="+JSON.stringify(site.screen)+"]")
+      const button=screen.locator("button[data-element="+JSON.stringify(site.element)+"]")
+      const field=screen.locator("input[name="+JSON.stringify(keys[0])+"]")
+      const open=async()=>{
+        await page.goto(origin+"/index.html")
+        await page.locator('body[data-done="ok"]').waitFor()
+        await button.waitFor()
+      }
+      const refuse=async(value,status)=>{
+        await field.fill(value)
+        const [response]=await Promise.all([
+          page.waitForResponse(r=>r.request().method()==="POST" && r.url()===origin+target),
+          keyboardSubmit(page,button)
+        ])
+        ensure(response.status()===status,"Unexpected refusal")
+        ensure(isDeepStrictEqual(before,await read(origin,query)),"Refusal changed the owner")
+      }
+      await open()
+      switched=true
+      await refuse(site.expected[keys[0]],fixture.challenge)
+      await page.locator("body[data-screen="+JSON.stringify(fixture.away)+"]").waitFor()
+      ensure(!await field.count() && writes===1,"Stale session retained a draft")
+      switched=false
+      await open()
+      await refuse(fixture.conflict,fixture.duplicate)
+      await screen.locator("[data-element="+JSON.stringify(fixture.refused)+"]").waitFor()
+      ensure(await field.isEditable() && await button.isEnabled() && writes===2,"Conflict blocked recovery")
+      const result=await runInline({page,origin,sites,site,bindings,readback,session,base,keyboard:true,
+        open:()=>screen.waitFor(),read:path=>read(origin,path)})
+      ensure(result.passed && writes===3,"Missing recovery")
+      saved=await read(origin,query)
+      for(const [width,height] of [[390,844],[768,1024],[1280,800]]) {
+        await page.setViewportSize({width,height})
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+        const {components}=await observePage(page,null,{trace:true})
+        const visible=await button.isVisible() && await field.isVisible() && await screen.isVisible()
+        const failed=components.filter(n=>n.measures.object_text || n.measures.controls &&
+          (n.measures.hidden || n.measures.occluded || n.measures.clipped)).length
+        samples.push({width,height,checked:components.length,failed:failed+Number(!visible)})
+      }
+      await page.close()
+      ensure(!blocked && writes===3,"Unexpected request")
+    })
+    await withService(home,work,args,async origin=>{
+      const query=endpoint(bindings,lookup,"GET",origin).path
+      ensure(isDeepStrictEqual(saved,await read(origin,query)),"Restart lost a confirmed change")
+    })
+    return {samples,paths:3,keyboard:3,refused:2,accepted:1,readback:true,restarted:true,
+      pending:sites.filter(s=>s.kind==="operation" && !checks.some(c=>c.site===s)).length}
+  } finally {await context.close()}
 }

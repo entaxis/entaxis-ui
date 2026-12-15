@@ -3,7 +3,7 @@ import {spawnSync} from "node:child_process"
 import {createHash,randomUUID} from "node:crypto"
 import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from "node:fs"
 import {fileURLToPath} from "node:url"
-import {join} from "node:path"
+import {join,relative} from "node:path"
 import {isDeepStrictEqual} from "node:util"
 import "./assets/observation.js"
 
@@ -12,9 +12,9 @@ const read = file => JSON.parse(readFileSync(file,"utf8"))
 const write = (file,data) => writeFileSync(file,JSON.stringify(data)+"\n",{mode:0o600})
 const system = "entaxis-ui-edit-model/Editor"
 
-function core(home,roots,packages=[]) {
+function core(home,roots,packages=[],privateRun) {
   const cmd = join(home,"bin/entaxis-systems")
-  const world = [...roots.flatMap(p => ["-w",p]), ...packages.flatMap(p => ["--closure",p])]
+  const world = [...(privateRun?["--no-stdlib","--run-home",privateRun]:[]),...roots.flatMap(p => ["-w",p]), ...packages.flatMap(p => ["--closure",p])]
   return (...args) => {
     const r = spawnSync(cmd,[...world,...args],{encoding:"utf8",maxBuffer:64*1024*1024})
     if (r.error) throw r.error
@@ -98,10 +98,10 @@ export function scoreProject(file,home=process.env.ENTAXIS_HOME) {
 
 // A checked finite model supplies its source explicitly. Only pass framework models or
 // public schemas to the review. Owner files and per-field samples stay with their driver.
-function checkModel({system,run,output,files,depth,walks}) {
+function checkModel({system,run,output,files,depth,walks,own=false}) {
   const graph = join(output,"graph.json"), suite = join(output,"suite.yaml")
   run("check")
-  run("test","--full")
+  run("test",...(own?["--system",system]:[]),"--full")
   run("check-model",system,"--no-reduce","--graph",graph)
   const file = read(graph), g = file.graphs[0]
   if (file.format !== "entaxis:systems-mcgraph/1" || !file.ok || file.graphs.length !== 1 ||
@@ -129,6 +129,71 @@ function checkModel({system,run,output,files,depth,walks}) {
     checks:g.verdicts,exploration,derivation:diagnostic,unreached,audit,
     scenarios}
   return {evidence,query,graph,suite}
+}
+
+// Bind a checked owner to its existing JSX view. Only public, finite screens are eligible.
+// Core owns the graph, witnesses and seeds. No user-provided function body or query is accepted.
+export function screenPlan({project,output,system,view,home=process.env.ENTAXIS_HOME}) {
+  if(!/^[a-zA-Z][\w-]*\/[a-zA-Z][\w-]*$/.test(system)||!/^[a-zA-Z][\w_]*$/.test(view))
+    throw Error("Invalid screen declaration")
+  const owner=system.split("/")[0]
+  const sdk=["0-spec","1-kit","2-web","2-headless","studio/analysis","targets/web"].map(p=>local("../"+p))
+  const catalog=["std/html.spec","pillars/information.spec","pillars/logic.spec"].map(p=>join(home,"systems/specs",p))
+  const run=core(home,[project,...sdk,...catalog],[owner],output)
+  const {graph,evidence}=checkModel({system,run,output,depth:"12",walks:16,own:true})
+  const inspect=core(home,[project,...sdk,...catalog],[owner,"entaxis-ui-screen-headless",
+    "entaxis-ui-screen-web","entaxis-ui-screen-tools","entaxis-ui-kit-web","entaxis-ui-styles",
+    "entaxis-ui-surface-web"],output)
+  const input=join(output,"replay.json")
+  write(input,{graph:read(graph),suite:{scenarios:evidence.scenarios}})
+  const screen="finite_screen("+view+"(),"+JSON.stringify(system)+")"
+  const playback="screen_playback("+screen+",it.graph)"
+  const select=expr=>JSON.parse(inspect("query","input | select "+expr,"--in",input,"--lines","--exit-status").stdout)
+  const {plan,definitions,html,css,script}=select("{plan:playback_plan("+playback+",it.suite),"+
+    "definitions:jsx_sources(["+JSON.stringify(owner+"/")+" + "+view+"().name]) + screen_definitions("+screen+"),"+
+    "html:screen_html("+view+"().name,"+playback+"),"+
+    "css:kit_css(kit_theme()).css + document_layout(),script:simulation_module()}")
+  if(!plan.paths?.length || !plan.keyboard?.length || !html || !script || !css)
+    throw Error("No complete screen playback")
+  const sources=new Map()
+  for(const d of definitions) {
+    const file=relative(project,d.file)
+    if(/^[\w-]+(?:\/[\w-]+)*\.spec$/.test(file) && Number.isSafeInteger(d.span.line) && d.span.line>0)
+      sources.set(d.name,{file,line:d.span.line})
+  }
+  const reading=(views,baseline=[])=>{
+    write(input,{views,baseline})
+    return select("screen_readings("+screen+",it.views,it.baseline)")
+  }
+  const seed=JSON.parse(run("query","system "+system+" | select it.explore.seed","--lines").stdout)
+  return {files:{"index.html":html,"simulation.js":script,"theme.css":css},
+    plan,sources,reading,seed,evidence}
+}
+
+// Only the bundled, synthetic owner may start a service. An app cannot select a server,
+// credentials, fixture inputs, paths or executable through its manifest.
+export function servedPlan({output,home=process.env.ENTAXIS_HOME}) {
+  const sources=[local("../3-web/entaxis-ui-http.spec"),local("../targets/web/entaxis-ui-http-web.spec"),
+    local("../fixtures/http"),join(home,"systems/specs")]
+  const run=core(home,sources,["entaxis-ui-http-fixtures"],output)
+  const data=JSON.parse(run("query","package entaxis-ui-http-fixtures | select http_fixture_plan()",
+    "--lines","--exit-status").stdout)
+  const {app,script,fixture,...plan}=data
+  const world=["--no-stdlib",...sources.flatMap(p=>["-w",p]),"--closure","entaxis-ui-http-fixtures"]
+  const site=join(output,"site")
+  // The catalog owns the page, assets and theme. Replace only the declared session binding.
+  const page=spawnSync(join(home,"bin/entaxis-realize"),[...world,"simulate","--system","browser-app/AppProgram",
+    "--scenario","write","--param","app="+app,"--field","files","--as","tree","--no-mark","--out",site],
+    {cwd:join(home,"systems"),env:{HOME:output,TMPDIR:output,ENTAXIS_RUN_HOME:join(output,"run")}})
+  if(page.status!==0)throw Error("Incomplete catalog review application")
+  const model=read(join(site,"app.json")),path=join(output,"served.json")
+  write(path,{model,...plan})
+  const config=browserPlan(path,home)
+  if(model.app!==app || config.checks.length!==1 || !script)throw Error("Invalid disposable review")
+  writeFileSync(join(site,"app.js"),script,{mode:0o600})
+  const args=[...world,"serve","--system",model.placement,"--host","127.0.0.1","--port","0","--workers","2",
+    "--store","dir:"+join(output,"store"),"--files",site]
+  return {config,fixture,args}
 }
 
 export function checkInline({project,home=process.env.ENTAXIS_HOME}) {

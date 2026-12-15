@@ -10,8 +10,8 @@ import {createRequire} from "node:module"
 import {dirname,join,relative,sep} from "node:path"
 import {fileURLToPath,pathToFileURL} from "node:url"
 import "../../website/assets/interpreter.js"
-import {publishReview,stageArrival} from "../../runner/plan.mjs"
-import {runArrival} from "./web-driver.mjs"
+import {publishReview,stageArrival,checkInline,screenPlan,servedPlan} from "../../runner/plan.mjs"
+import {runArrival,replayScreen,replayServed} from "./web-driver.mjs"
 import {collect,explore,identity,settled} from "./static-evidence.mjs"
 
 const model="entaxis-ui-static.spec",system="entaxis-ui-static/Review"
@@ -28,6 +28,7 @@ function publications(root) {
   function visit(base) {
     for (const entry of readdirSync(join(root,base),{withFileTypes:true})) {
       if(entry.name.startsWith("."))continue
+      if(base===project && candidateRoot && entry.name==="entaxis.ui.css")continue
       const path=join(base,entry.name)
       if(entry.isDirectory())visit(path)
       if(entry.isFile() && path.endsWith(".html"))paths.push(path)
@@ -531,15 +532,148 @@ function linkStyles(directory,work) {
   for(const [key,html] of Object.entries(JSON.parse(linked)))writeFileSync(join(directory,key),html)
 }
 
-// Invoked through the local Entaxis queue. The request never chooses paths or commands.
-async function verify({colorScheme,delta,params,base,inspect}) {
+// Bind each replay to its local sources. The manifest selects one public view or the
+// packaged owner. No absolute file path, identity, raw operation, DOM value or server
+// diagnostic crosses the Studio boundary.
+function statefulBuild(project,colorScheme,candidateRoot) {
+  const files=[]
+  function visit(base) {
+    for(const entry of readdirSync(base,{withFileTypes:true})) {
+      if(entry.name.startsWith(".") || ["build","node_modules"].includes(entry.name))continue
+      const path=join(base,entry.name)
+      if(entry.isDirectory())visit(path)
+      else if(path.endsWith(".spec") || base===project && ["entaxis.ui.json","entaxis.ui.css"].includes(entry.name)) {
+        assert(entry.isFile(),"Non-regular project input")
+        files.push([relative(project,path),digest(readFileSync(path))])
+      }
+    }
+  }
+  visit(project)
+  if(candidateRoot) {
+    const path=join(candidateRoot,"entaxis.ui.css")
+    if(existsSync(path))files.push(["entaxis.ui.css",digest(readFileSync(path))])
+  }
+  return digest(JSON.stringify([colorScheme,files.sort()]))
+}
+
+async function screenProof(browser,model,project,candidateRoot,colorScheme) {
+  const {plan,files,sources,reading,evidence,seed}=model
+  const source=sources.values().next().value
+  assert(source,"Missing application source")
+  const capture=async root=>{
+    const sheet=join(root,"entaxis.ui.css")
+    const assets={...files}
+    if(existsSync(sheet))assets["theme.css"]+="\n"+read(sheet)
+    const {results}=await replayScreen(browser,assets,plan,{colorScheme})
+    const nodes=results.flatMap(r=>r.views.map(v=>v.nodes))
+    return {results,nodes}
+  }
+  const current=await capture(project)
+  const proposed=candidateRoot && await capture(candidateRoot)
+  const {results,nodes}=proposed || current
+  const before=reading(current.nodes)
+  assert(before.length===current.nodes.length && before.length>0)
+  const rows=proposed?reading(nodes,current.nodes):before
+  assert.equal(rows.length,before.length)
+  const failures=new Map()
+  const fail=(key,reason)=>{
+    const site=plan.observed.find(s=>"#"+s.path.at(-1)===key)
+    const component=site?.control??"Screen"
+    const where=sources.get(site?.definition)??source
+    failures.set([where.file,component,reason].join("/"),{...where,component,reason})
+  }
+  let at=0
+  const samples=results.map(({width,height,views,keyboard})=>{
+    const states=views.map(({state})=>{
+      const prior=before[at],row=rows[at++]
+      if(!row.passed) {
+        for(const key of row.failed)fail(key,"invariant")
+        for(const key of row.regressions)fail(key,"regression")
+        if(!row.failed.length && !row.regressions.length)fail(null,"missing-observation")
+      }
+      return {state,passed:row.passed,tested:row.tested,reach:row.reach,
+        before:proposed?prior.reach:undefined,regressions:row.regressions.length}
+    })
+    return {width,height,checked:keyboard.length,failed:states.filter(s=>!s.passed).length,states}
+  })
+  return {states:evidence.states,paths:plan.paths.length,keyboard:plan.keyboard.length,trace:plan.trace,
+    refused:plan.refused.length,pending:evidence.unreached.length,seed,walks:evidence.exploration.walks,
+    bounds:evidence.bounds,witnesses:evidence.scenarios.length,owner:sources.keys().next().value,source,samples,failures:[...failures.values()]}
+}
+
+function statefulPlan(project,colorScheme) {
+  const file=join(project,"entaxis.ui.json")
+  if(!existsSync(file))return
+  let manifest
+  try {manifest=JSON.parse(read(file))}catch{throw Error("Invalid application manifest")}
+  if(!Object.hasOwn(manifest,"stateful"))return
+  const input=manifest.stateful
+  assert(input && typeof input==="object" && Object.keys(input).length===1 &&
+    (typeof input.screen==="string" || input.fixture==="shelf"),"Unsupported stateful review")
   assert(["dark","light"].includes(colorScheme))
+  return {manifest,input,build:statefulBuild(project,colorScheme)}
+}
+
+export async function runStateful({project=process.cwd(),colorScheme="light",replay,candidateRoot}={}) {
+  const request=statefulPlan(project,colorScheme)
+  if(!request)return
+  const {manifest,input,build}=request
+  if(replay!==undefined && replay!==build)throw Error("Stale stateful review")
+  const target=input.fixture?"served":"screen",home=process.env.ENTAXIS_HOME
+  const proposed=candidateRoot && statefulBuild(project,colorScheme,candidateRoot)
+  const receipt={format:"entaxis-ui/stateful/1",target,build,colorScheme,proposed}
+  const work=mkdtempSync(join(tmpdir(),"eui-stateful-"))
+  let browser,source={file:"entaxis.ui.json",line:1},reason="model"
+  try {
+    let model,evidence
+    if(target==="screen") {
+      model=screenPlan({project,output:work,system:manifest.flow||manifest.system,view:input.screen})
+      source=model.sources.values().next().value??source
+    } else {
+      assert(!candidateRoot,"A served fixture cannot verify a publication")
+      const name="entaxis-ui-inline.spec"
+      const trusted=read(new URL("../../runner/inline/"+name,import.meta.url))
+      assert(manifest.flow==="entaxis-ui-inline/Review" && read(join(project,name))===trusted)
+      write(join(work,name),trusted)
+      evidence=checkInline({project:work})
+      model=servedPlan({output:work})
+    }
+    reason="browser"
+    const {chromium}=createRequire(import.meta.url)("playwright")
+    browser=await chromium.launch({executablePath:process.env.CHROME || undefined,ignoreDefaultArgs:["--hide-scrollbars"]})
+    reason=target==="screen"?"keyboard-readback":"service-readback"
+    const proof=target==="screen"?await screenProof(browser,model,project,candidateRoot,colorScheme):
+      {states:evidence.states,witnesses:evidence.scenarios.length,bounds:evidence.bounds,failures:[],
+        ...await replayServed(browser,model,home,work,colorScheme)}
+    reason="stale"
+    assert.equal(statefulBuild(project,colorScheme),build)
+    if(candidateRoot)assert.equal(statefulBuild(project,colorScheme,candidateRoot),proposed)
+    if(proof.pending)proof.failures.push({...source,component:target,reason:"pending"})
+    if(!proof.failures.length && proof.samples.some(s=>!s.checked || s.failed))
+      proof.failures.push({...source,component:target,reason:"invariant"})
+    return {...receipt,...proof,passed:proof.samples.length>0 && !proof.failures.length}
+  } catch {
+    return {...receipt,passed:false,states:0,paths:0,keyboard:0,pending:1,refused:0,samples:[],
+      failures:[{...source,component:target,reason}]}
+  } finally {
+    try {await browser?.close()} finally {rmSync(work,{recursive:true,force:true})}
+  }
+}
+
+// Invoked through the local Entaxis queue. The request never chooses paths or commands.
+async function verify({colorScheme,delta,params,base,inspect,stateful,replay}) {
+  assert(["dark","light"].includes(colorScheme))
+  if(stateful===true) {
+    const result=await runStateful({colorScheme,replay})
+    assert(result,"Missing stateful review")
+    return result
+  }
   const work=mkdtempSync(join(tmpdir(),"eui-verify-"))
   try {
     const current=join(work,"current")
     execFileSync("entaxis-ui",["build",".","--out",current],{timeout:90000})
     const build=snapshot(current)
-    if(inspect)return {build}
+    if(inspect)return {build,stateful:statefulPlan(process.cwd(),colorScheme)?.build}
     const sheet=join(current,"entaxis.ui.css")
     const original=existsSync(sheet)?read(sheet):null
     assert.equal(base,original===null?null:digest(original),"Reload the changed stylesheet")
@@ -562,6 +696,14 @@ async function verify({colorScheme,delta,params,base,inspect}) {
       proposed=snapshot(candidateRoot)
     }
     const proof=await observe(current,work,{colorScheme,candidateRoot})
+    const interactions=await runStateful({colorScheme,candidateRoot})
+    if(interactions) {
+      // The finite view accepts a checked stylesheet. Parameterized publication settings
+      // have no mapping to the app model and therefore cannot be approved here.
+      assert(!params,"No parameter projection for the interactive model")
+      proof.stateful=interactions
+      if(!interactions.passed)proof.passed=false
+    }
     return {...proof,build,proposed}
   } finally {rmSync(work,{recursive:true,force:true})}
 }

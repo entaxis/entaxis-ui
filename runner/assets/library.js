@@ -132,12 +132,14 @@ globalThis.setupLibrary = function setupLibrary(openPage) {
     if (!key || typeof key!=="string") return;
     const id=key.startsWith("#")?key.slice(1):key;
     const location=sourceLinks.get(page)?.get(id);
-    if (!location) return;
+    if (location) appendOwnerLink(parent,location.name,location.container);
+  };
+  globalThis.appendOwnerLink=(parent,name,container=false)=>{
     const marker=document.createComment("source"), current=revision;
     parent.append(marker);
     catalogReady.then(()=>{
-      const c=declarations.get(location.name);
-      if (current===revision && c?.source) marker.replaceWith(sourceButton(c,location.container));
+      const c=declarations.get(name);
+      if (current===revision && c?.source) marker.replaceWith(sourceButton(c,container));
       else marker.remove();
     });
   };

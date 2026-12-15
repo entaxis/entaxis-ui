@@ -90,6 +90,14 @@
     if (rows.length && !sizes.size) throw Error("No static review viewports.");
     return {pages,sizes:[...sizes.values()],staticReview};
   }
+  async function statefulReview() {
+    if (sandbox || remote || !entaxisProject.verification) return false;
+    const digest=await fetch("/api/store/digest?path=entaxis.ui.json",{cache:"no-store"});
+    if (!digest.ok || await digest.json()===null) return false;
+    const file=await fetch("/api/store/read?path=entaxis.ui.json",{cache:"no-store"});
+    if (!file.ok) throw Error("Cannot read the project manifest.");
+    return Object.hasOwn(await file.json(),"stateful");
+  }
   selector.onchange = show;
   window.addEventListener("message",event=>{
     if (remote) return;
@@ -155,6 +163,7 @@
         task.terminate();
         try {
           data.css=await projectStyles();
+          data.stateful=await statefulReview();
           if(!Object.keys(data.pages).length)Object.assign(data,await staticPages());
           if (id!==generation) return;
           data.pages=withStyles(data.pages,data.css);

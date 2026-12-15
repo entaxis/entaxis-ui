@@ -1,4 +1,5 @@
 // Offline developer runner built from examples/form. Only the Run actions need the project.
+import { replayScreen } from "../targets/web/web-driver.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -10,13 +11,18 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const [site, out, ...inputs] = process.argv.slice(2);
 const [failing, starter, cli, release, app, inline] = inputs;
 await mkdir(out, { recursive:true });
+if (site === "--examples") {
+  await stageStateful(out);
+  console.log("Created the Books screen and disposable Shelf projects.");
+  process.exit(0);
+}
 if (site === "--install") await rm(resolve(out,"install.json"),{force:true});
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const axe = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
 const url = pathToFileURL(resolve(site,"index.html")).href;
 const checks = { screens:[], runs:[], audits:[], errors:[] };
-const controls = "#run, #run-all, #cases button, #steps button, #previous, #next, #ui-tuning button";
+const controls = "#run, #run-all, #cases button, #steps button, #previous, #next, #ui-tuning button, #ui-stateful button";
 const mobile = [[257,568], [320,568], [844,390], [390,844]];
 
 async function fit(page, sizes, phase, touch = false) {
@@ -656,6 +662,29 @@ async function reviewEvolution(page, cwd) {
   console.log("Website search, page screenshots, stylesheet publication and undo passed");
 }
 
+async function localDriver(root,command,home) {
+  const bin=await mkdtemp(resolve(root,"observer-"));
+  await symlink(process.execPath,resolve(bin,"node"));
+  await symlink(resolve(command),resolve(bin,"entaxis-ui"));
+  const files=JSON.parse(execFileSync(resolve(home,"bin/entaxis-systems"), [
+    "--no-stdlib","-w","3-web/entaxis-ui-command.spec","query","@entaxis-ui-command/observer","--json"
+  ]));
+  const observer=resolve(bin,"../entaxis-ui/browser");
+  assert(files.includes("targets/web/static-review.mjs"));
+  for (const file of files) {
+    assert(!file.startsWith("/") && !file.split("/").includes(".."));
+    if(file.endsWith("/")) {
+      for (const entry of await readdir(file,{recursive:true,withFileTypes:true})) {
+        if(!entry.isFile() || !entry.name.endsWith(".spec"))continue;
+        const path=resolve(entry.parentPath,entry.name);
+        await cp(path,resolve(observer,relative(".",path)));
+      }
+    } else await cp(file,resolve(observer,file));
+  }
+  await symlink(resolve(observer,"targets/web/static-review.mjs"),resolve(bin,"entaxis-ui-browser"));
+  return {command:resolve(command),env:{...process.env,PATH:bin,ENTAXIS_HOME:home}};
+}
+
 async function reviewStudio(browser) {
   await review(browser, false);
   await review(browser, true);
@@ -706,20 +735,8 @@ async function reviewStudio(browser) {
     });
     await reviewDevelopment(browser, app, reviewReload);
     // Keep the installed command and ordinary Studio tests independent of the optional driver.
-    const bin=await mkdtemp(resolve(app,"../observer-"));
-    await symlink(process.execPath,resolve(bin,"node"));
-    await symlink(resolve(cli),resolve(bin,"entaxis-ui"));
-    const files=JSON.parse(execFileSync(resolve(release,"bin/entaxis-systems"), [
-      "--no-stdlib","-w","3-web/entaxis-ui-command.spec","query","@entaxis-ui-command/observer","--json"
-    ]));
-    const observer=resolve(bin,"../entaxis-ui/browser");
-    assert(files.length>0 && files.includes("targets/web/static-review.mjs"));
-    for (const file of files) {
-      assert(!file.startsWith("/") && !file.split("/").includes(".."));
-      await cp(file,resolve(observer,file));
-    }
-    await symlink(resolve(observer,"targets/web/static-review.mjs"),resolve(bin,"entaxis-ui-browser"));
-    const driver={env:{...process.env,PATH:bin,ENTAXIS_HOME:release}};
+    const driver=await localDriver(resolve(app,".."),cli,release);
+    await reviewStateful(browser,driver);
     const fixture=await mkdtemp(resolve(app,"../optimization-"));
     await cp("fixtures/optimization.spec",resolve(fixture,"optimization.spec"));
     await writeFile(resolve(fixture,"entaxis.ui.json"),JSON.stringify({system:"ui-optimization/Site"}));
@@ -738,42 +755,79 @@ async function reviewStudio(browser) {
     checks.screens.length + " layout checks and " + checks.audits.length + " accessibility scans");
 }
 
-// Replay from a fresh page with Playwright's keyboard. No focus or value assignment.
-// Selecting an already selected option cannot produce a native change event.
-async function keyboardPaths(page,child,url,plan) {
-  const controls = new Map(plan.observed.map(s=>[s.path.at(-1),s]));
-  const paths = [];
-  for (const [index,path] of plan.paths.entries()) {
-    const last = path.at(-1);
-    const site = controls.get(last.id);
-    if (site.control==="Choice" && last.to===(path.at(-2)?.to ?? plan.first) &&
-        last.value===site.values[last.to]) continue;
-    await child.goto(url);
-    await page.evaluate(()=>screenKeys.start());
-    for (const move of path) {
-      const {id,key} = await page.evaluate(move=>screenKeys.target(move),move);
-      if (id) {
-        const seen = new Set();
-        for (;;) {
-          const current = await child.evaluate(()=>document.activeElement.id);
-          if (current===id) break;
-          assert(!seen.has(current) && seen.size<=controls.size,"Cannot reach "+id+" from the keyboard");
-          seen.add(current);
-          await page.keyboard.press("Tab");
-        }
+async function stageStateful(root) {
+  const write=async (name,spec,manifest)=>{
+    const dir=resolve(root,name)
+    await mkdir(dir,{recursive:true})
+    for (const [file,body] of [[basename(spec),await readFile(spec,"utf8")],["entaxis.ui.json",JSON.stringify(manifest,null,2)+"\n"]]) {
+      const path=resolve(dir,file)
+      try { await writeFile(path,body,{flag:"wx"}) }
+      catch (error) {
+        if(error.code!=="EEXIST" || await readFile(path,"utf8")!==body)throw error
       }
-      await page.keyboard.press(key);
-      if (key==="Escape") await child.locator("dialog[open]").waitFor({state:"detached"});
-      await page.evaluate(move=>screenKeys.check(move),move);
     }
-    const events = await page.evaluate(()=>screenKeys.events);
-    paths.push({index,events});
+    return dir
   }
-  return paths;
+  const screen=await write("project","fixtures/books-app.spec",
+    {flow:"ui-books/Library",journey:"change",stateful:{screen:"library_view"}})
+  const served=await write("served","runner/inline/entaxis-ui-inline.spec",
+    {flow:"entaxis-ui-inline/Review",journey:"run",stateful:{fixture:"shelf"}})
+  return {screen,served}
 }
 
-// Exercise a public, finite preview. Gestures and expected outcomes come from the Headless
-// projection. No application selectors, row values or state transitions are defined here.
+async function reviewStateful(browser,driver) {
+  const root=await mkdtemp(resolve(out,"stateful-"));
+  const projects=await stageStateful(root);
+  for (const [target,project] of Object.entries(projects)) {
+    const screen=target==="screen";
+    await reviewDevelopment(browser,project,async page=>{
+      const errors=[];
+      page.on("pageerror",error=>errors.push(error.message));
+      const panel=page.locator("#ui-stateful"),status=panel.locator("[role=status]");
+      const run=page.locator("#ui-run-stateful"),repeat=page.locator("#ui-replay-stateful");
+      await run.waitFor();
+      assert(await repeat.isDisabled());
+      for (const button of [run,repeat]) {
+        await button.press("Enter");
+        await page.locator("#ui-stateful:is([data-state=passed],[data-state=blocked])").waitFor({timeout:180000});
+        const text=await status.innerText();
+        assert.match(text,button===repeat?/^Replay · Passed/:/^Run · Passed/);
+        const summary=await panel.innerText();
+        assert.doesNotMatch(summary,/\b(abc|Blue|Green|reader|Northanger|member|loaned)\b|http:\/\//);
+        if(screen) {
+          assert.match(summary,/20 states · 14 derived scenarios/);
+          assert.match(summary,/88 paths per viewport · 72 keyboard paths/);
+          assert.equal(await panel.locator("details:not(.keyboard-trace)").count(),4);
+          assert.equal(await panel.locator("details:not(.keyboard-trace) li").count(),80);
+          assert.equal(await panel.locator(".keyboard-trace li").count(),72);
+          assert.doesNotMatch(await panel.textContent(),/\b(abc|Blue|Green|reader|Northanger|member|loaned)\b|http:\/\//);
+          await panel.locator(".source-link").first().click();
+          assert.match(await page.locator("#component-source code").innerText(),/component Books\(\)/);
+          await page.keyboard.press("Escape");
+        } else {
+          assert.match(summary,/3 keyboard submissions · 2 refused · 1 accepted · Fresh read matched after restart/);
+          assert.match(summary,/390 × 844 · \d+ components · 0 failed/);
+        }
+      }
+      await fit(page,[[320,568],[1280,800]],"stateful "+target,true);
+      await audit(page,"Stateful "+target,"#ui-stateful");
+      assert.deepEqual(errors,[]);
+      console.log("Studio run + replay passed",target);
+    },driver);
+  }
+  const {runStateful}=await import("../targets/web/static-review.mjs");
+  const project=projects.screen;
+  await assert.rejects(runStateful({project,replay:"0".repeat(64)}),/Stale/);
+  const candidateRoot=await mkdtemp(resolve(root,"changed-"));
+  await writeFile(resolve(candidateRoot,"entaxis.ui.css"),"#editNorth{min-height:0!important;height:20px!important;padding:0!important}");
+  const proof=await runStateful({project,candidateRoot});
+  assert.equal(proof.passed,false);
+  assert(proof.failures.some(f=>f.component==="ActionButton" && f.reason==="regression" && f.file==="books-app.spec"));
+  await writeFile(resolve(project,"entaxis.ui.json"),JSON.stringify({stateful:{fixture:"shelf",origin:"https://example.test"}}));
+  await assert.rejects(runStateful({project}),/Unsupported/);
+  console.log("Refused stale replay, a degraded control and an untrusted owner");
+}
+
 async function reviewScreen(browser) {
   const receipt = resolve(out,"browser.json");
   await rm(receipt,{force:true});
@@ -784,125 +838,7 @@ async function reviewScreen(browser) {
   const assets = ["index.html","theme.css","simulation.js"];
   if ((await readdir(resolve(out,"site"))).includes("entaxis.ui.css")) assets.push("entaxis.ui.css");
   for (const name of assets) files[name] = await readFile(resolve(out,"site",name),"utf8");
-  const page = await browser.newPage();
-  const origin = "https://screen.invalid/";
-  page.on("pageerror",error=>checks.errors.push(error.message));
-  await page.route("**/*",route=>{
-    const url = route.request().url();
-    const file = url.slice(origin.length);
-    if(url===origin) return route.fulfill({contentType:"text/html",body:"<!doctype html><body style='margin:0'></body>"});
-    if(!url.startsWith(origin) || !Object.hasOwn(files,file)) return route.abort();
-    const type = {"js":"text/javascript","css":"text/css","html":"text/html"}[file.split(".").pop()];
-    return route.fulfill({contentType:type,body:files[file]});
-  });
-  await page.goto(origin);
-  for(const name of ["preview","observation","geometry","evolve"])
-    await page.addScriptTag({path:fileURLToPath(new URL("./assets/"+name+".js",import.meta.url))});
-  const results = [];
-  for(const [width,height] of [[320,568],[375,700],[768,1024],[1280,800]]) {
-    await page.setViewportSize({width,height});
-    const result = await page.evaluate(async ({first,paths,observed})=>{
-      const frame = document.createElement("iframe");
-      frame.style.cssText = "border:0;width:100vw;height:100vh;display:block";
-      const views = new Map(), controls = new Map(observed.map(s=>[s.path.at(-1),s]));
-      let attempts = 0;
-      function check(doc,index) {
-        if (!views.size) {
-          const data = JSON.parse(doc.querySelector("main[data-preview]").dataset.preview);
-          if (Object.keys(data).sort().join()!=="controls,playback" ||
-              Object.keys(data.playback).sort().join()!=="first,frames")
-            throw Error("Unexpected preview data");
-        }
-        const values = {};
-        for(const [id,site] of controls) {
-          const el = doc.getElementById(id);
-          if(!el) throw Error("Missing "+id);
-          const expected = site.values[index];
-          const value = el.localName==="dialog" ? (el.open ? "open" : "closed") :
-            el.localName==="select" ? el.value : el.textContent;
-          if(expected!==null) values[id]=value;
-          if(expected!==null && value!==expected) throw Error("Readback "+id+" in "+index);
-          if(["ActionButton","Choice"].includes(site.control) && el.disabled===!!site.actions[index].length)
-            throw Error("Guard "+id+" in "+index);
-          if (site.control==="Choice") for (const option of el.options) {
-            if (option.disabled===site.actions[index].some(m=>m.value===option.value))
-              throw Error("Option guard "+option.id+" in "+index);
-          }
-          if (site.control==="SubmitButton" && el.disabled===!!controls.get(el.form.id).actions[index].length)
-            throw Error("Submit guard "+id+" in "+index);
-        }
-        if(!views.has(index)) views.set(index,{values,nodes:readObservation(doc).components});
-      }
-      // A fresh document for each shortest path prevents one path from seeding the next.
-      for(const path of paths) {
-        const ready = new Promise(resolve=>frame.onload=resolve);
-        frame.src = "index.html";
-        if(!frame.isConnected) document.body.append(frame);
-        await ready;
-        const doc = frame.contentDocument;
-        check(doc,first);
-        for(const {id,value,to} of path) {
-          const el = doc.getElementById(id);
-          switch(controls.get(id).control) {
-            case "Form": el.querySelector('button[type="submit"]').click(); break;
-            case "Choice":
-              el.value=value;
-              el.dispatchEvent(new frame.contentWindow.Event("change",{bubbles:true}));
-              break;
-            case "Dialog": el.requestClose(); break;
-            case "ActionButton": el.focus(); el.click(); break;
-            default: throw Error("Missing gesture "+id);
-          }
-          attempts++;
-          check(doc,to);
-        }
-      }
-      // Use the same readback and guard assertions on the independent keyboard run.
-      globalThis.screenKeys = {
-        start() {
-          const doc = frame.contentDocument;
-          check(doc,first);
-          this.events=[];
-          this.invoker=null;
-          for(const type of ["click","submit","change","cancel"]) doc.addEventListener(type,event=>{
-            const el=event.target;
-            if(type==="click" && el.type==="submit") return;
-            if(!event.isTrusted) throw Error("Synthetic "+type);
-            this.events.push({id:el.id,value:type==="change" ? el.value : ""});
-          },true);
-        },
-        target({id,value}) {
-          const el = frame.contentDocument.getElementById(id);
-          const dialog=el.closest("dialog");
-          switch(controls.get(id).control) {
-            case "Dialog": return {key:"Escape"};
-            case "Form": return {id:el.querySelector('button[type="submit"]').id,key:"Enter"};
-            case "Choice": {
-              const next=Array.from(el.options).findIndex(o=>o.value===value);
-              if(next<0 || Math.abs(next-el.selectedIndex)!==1) throw Error("Unsupported keyboard selection");
-              return {id,key:next>el.selectedIndex ? "ArrowDown" : "ArrowUp"};
-            }
-            case "ActionButton":
-              if(!dialog) this.invoker=el;
-              return {id,key:"Enter"};
-            default: throw Error("Missing keyboard gesture "+id);
-          }
-        },
-        check({to}) {
-          const doc=frame.contentDocument;
-          check(doc,to);
-          const modal=doc.querySelector("dialog:modal");
-          if(modal && !modal.contains(doc.activeElement)) throw Error("Focus escaped the dialog");
-          if(!modal && this.invoker) {
-            if(doc.activeElement!==this.invoker) throw Error("Focus did not return to the opener");
-            this.invoker=null;
-          }
-        }
-      };
-      return {attempts,paths:paths.length,views:[...views].map(([state,view])=>({state,...view}))};
-    },plan);
-    assert.equal(result.views.length,plan.observed[0].values.length);
-    const child = page.frames()[1];
+  async function auditDialog(page,child,origin) {
     await child.goto(origin+"index.html");
     await child.addScriptTag({content:axe});
     const audit = async()=>assert.deepEqual(await child.evaluate(async()=>(await axe.run()).violations.map(v=>v.id)),[]);
@@ -923,31 +859,32 @@ async function reviewScreen(browser) {
     }));
     await child.locator("dialog[open]").press("Escape");
     assert(await trigger.evaluate(el=>document.activeElement===el));
-    result.keyboard = await keyboardPaths(page,child,origin+"index.html",plan);
-    await page.evaluate(()=>document.querySelector("iframe").remove());
-    results.push({width,height,...result});
   }
-  // Probe only tunable declarations with a matching rule in Studio's actual stylesheet.
-  const trials=await page.evaluate(async ({files,tuning})=>{
-    const app=await auditApp(files);
-    try {
-      return app.tunable.flatMap(key=>{
-        const {id}=app.components.get(key);
-        const choices=tuning[id] ?? [];
-        if(!choices.length) return [];
-        const samples=choices.map(choice=>{
-          const selected=new Map([[key,choice]]);
-          return app.assess(app.read(app.changes(selected)),selected).scores.get(key);
+  async function inspectTrials(page) {
+    // Probe only tunable declarations with a matching rule in Studio's actual stylesheet.
+    const trials=await page.evaluate(async ({files,tuning})=>{
+      const app=await auditApp(files);
+      try {
+        return app.tunable.flatMap(key=>{
+          const {id}=app.components.get(key);
+          const choices=tuning[id] ?? [];
+          if(!choices.length) return [];
+          const samples=choices.map(choice=>{
+            const selected=new Map([[key,choice]]);
+            return app.assess(app.read(app.changes(selected)),selected).scores.get(key);
+          });
+          return [{id,samples}];
         });
-        return [{id,samples}];
-      });
-    } finally {app.close();}
-  },{files,tuning:plan.tuning});
-  assert(trials.length);
+      } finally {app.close();}
+    },{files,tuning:plan.tuning});
+    assert(trials.length);
+    return trials;
+  }
+  const {results,trials}=await replayScreen(browser,files,plan,{audit:auditDialog,probe:inspectTrials});
   assert.deepEqual(checks.errors,[]);
-  await page.close();
   await writeFile(resolve(out,"trials.json"),JSON.stringify(trials)+"\n");
   await writeFile(receipt,JSON.stringify(results)+"\n");
+  await stageStateful(out);
   console.log(results.map(({width,attempts,paths,views,keyboard})=>({
     width,attempts,paths,states:views.length,keyboard:keyboard.length
   })));
@@ -957,6 +894,9 @@ const browser = await chromium.launch({ignoreDefaultArgs:["--hide-scrollbars"]})
 try {
   if (site === "--screen") {
     await reviewScreen(browser);
+  } else if (site === "--stateful") {
+    await reviewStateful(browser,await localDriver(out,inputs[0],process.env.ENTAXIS_HOME));
+    assert.deepEqual(checks.errors,[]);
   } else if (site === "--install") {
     const home = await mkdtemp(resolve(out,"consumer-"));
     try { await reviewInstallation(browser,home,...inputs); }

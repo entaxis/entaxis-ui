@@ -79,11 +79,110 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     } finally { clearTimeout(timer); events.close(); }
   }
 
+  const interactions=get("stateful"),runInteractions=get("run-stateful"),repeat=get("replay-stateful");
+  const progress=get("stateful-status"),results=get("stateful-results");
+  let active,last;
+  function resetInteractions(enabled) {
+    active=last=null;
+    interactions.hidden=!enabled;
+    interactions.dataset.state="ready";
+    runInteractions.disabled=false;
+    repeat.disabled=true;
+    progress.textContent="Check model witnesses, keyboard interactions and readback in a fresh browser.";
+    results.replaceChildren();
+  }
+  function showInteractions(receipt,again) {
+    const {samples,failures,build,passed,states,paths,keyboard,refused,witnesses,pending,bounds}=receipt;
+    const screen=receipt.target==="screen";
+    interactions.dataset.state=passed?"passed":"blocked";
+    progress.textContent=(again?"Replay":"Run")+" · "+(passed?"Passed":"Blocked")+" · "+build.slice(0,10)+
+      (pending?" · "+pending+" pending":"");
+    results.replaceChildren();
+    function line(text) {
+      const row=document.createElement("p");
+      row.textContent=text;
+      results.append(row);
+      return row;
+    }
+    for (const {component,reason,file,line:at} of failures)
+      line(component+" · "+reason+" · "+file+":"+at);
+    if (!samples.length) return;
+    line((screen?"Screen model":"Inline submission model")+" · "+states+" states · "+witnesses+
+      " derived scenarios · depth "+bounds.depth+
+      (screen?" · "+receipt.walks+" walks · seed "+receipt.seed:""));
+    if (screen) {
+      const row=line(paths+" paths per viewport · "+keyboard+" keyboard paths · "+(paths-keyboard)+
+        " unchanged selections with no keyboard event · "+refused+" model refusals ");
+      if (receipt.owner) appendOwnerLink(row,receipt.owner);
+      const trace=document.createElement("details"),summary=document.createElement("summary"),list=document.createElement("ul");
+      trace.className="keyboard-trace";
+      summary.textContent="Keyboard paths by control position";
+      for (const {index,state,controls} of receipt.trace) {
+        const item=document.createElement("li");
+        item.textContent="Path "+(index+1)+" · "+controls.map(c=>c.kind+" "+(c.at+1)).join(" → ")+" · State "+state;
+        list.append(item);
+      }
+      trace.append(summary,list);
+      results.append(trace);
+    } else {
+      line("Disposable service · "+keyboard+" keyboard submissions · "+refused+" refused · "+
+        receipt.accepted+" accepted"+(receipt.readback && receipt.restarted?" · Fresh read matched after restart":""));
+    }
+    for (const s of samples) {
+      const title=s.width+" × "+s.height+" · "+s.checked+(screen?" keyboard paths":" components")+
+        " · "+s.failed+(screen?" failed states":" failed");
+      if (!s.states) {line(title);continue;}
+      const detail=document.createElement("details"),summary=document.createElement("summary"),list=document.createElement("ul");
+      summary.textContent=title+" · "+s.states.length+" states";
+      detail.open=s.failed>0;
+      for (const v of s.states) {
+        const item=document.createElement("li");
+        item.textContent="State "+v.state+" · "+(v.passed?"Passed":"Blocked")+" · "+v.tested+
+          " checks · Reach "+(v.before==null?"":v.before+" → ")+v.reach+" px"+
+          (v.regressions?" · "+v.regressions+" regressions":"");
+        list.append(item);
+      }
+      detail.append(summary,list);
+      results.append(detail);
+    }
+  }
+  async function runStateful(again) {
+    if (active || interactions.hidden || (again && !last)) return;
+    const job=active={};
+    runInteractions.disabled=repeat.disabled=true;
+    interactions.dataset.state="running";
+    progress.textContent="Checking the model and replaying interactions in Chromium…";
+    results.replaceChildren();
+    try {
+      const proof=await observe({stateful:true,replay:again?last:undefined});
+      if (job!==active) return;
+      if (proof.format!=="entaxis-ui/stateful/1" || proof.colorScheme!==theme() ||
+          !/^[0-9a-f]{64}$/.test(proof.build) || again && last!==proof.build)
+        throw Error("The project changed. Run interactions again.");
+      last=proof.build;
+      showInteractions(proof,again);
+    } catch (error) {
+      if (job!==active) return;
+      last=null;
+      interactions.dataset.state="blocked";
+      progress.textContent=error.message;
+    } finally {
+      if (job===active) {
+        active=null;
+        runInteractions.disabled=false;
+        repeat.disabled=!last;
+      }
+    }
+  }
+  runInteractions.onclick=()=>runStateful(false);
+  repeat.onclick=()=>runStateful(true);
+
   const problems=s=>s.actionable || s.steps.length!==s.planned || s.steps.some(a=>a.violations) ||
     s.regressions?.length || s.affected?.some(a=>!a.supported) || s.layoutLoss;
   const blocked=s=>problems(s) || s.candidate && problems(s.candidate);
   function showEvidence(proof,origin) {
     const {totals,samples}=proof;
+    if (proof.stateful && !interactions.hidden) showInteractions(proof.stateful,false);
     const report=(row,actionable)=>row.checked+"/"+row.planned+" keyboard checks · "+row.failed+
       " failed · "+row.unsupported+" unsupported · "+actionable+" actionable";
     const both=samples.some(row=>row.candidate);
@@ -588,7 +687,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       return row.path===prior.path && row.width===prior.width && row.height===prior.height &&
         evidenceKey(row)===evidenceKey(prior.candidate);
     });
-    if (!proof.passed || !matches || proof.build!==expected.proposed || proof.colorScheme!==expected.colorScheme) {
+    if (!proof.passed || !matches || proof.build!==expected.proposed || proof.colorScheme!==expected.colorScheme ||
+        proof.stateful?.build!==expected.stateful?.proposed) {
       showEvidence({...proof,passed:false},"saved");
       throw Error("The saved build did not match the proposal. Undo is available.");
     }
@@ -615,7 +715,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
       if (!reverse && paired()) {
         const fresh=await observe({inspect:true});
         if (pending!==edit || panel.dataset.state!=="saving") return;
-        if (fresh.build!==selected.proof.build || theme()!==selected.proof.colorScheme)
+        if (fresh.build!==selected.proof.build || fresh.stateful!==selected.proof.stateful?.build ||
+            theme()!==selected.proof.colorScheme)
           throw Error("The project changed. Search and verify again.");
       }
       let job;
@@ -711,12 +812,14 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     get("shots").hidden=get("ranked").hidden=true;
   }
   window.addEventListener("model-changing",()=>{
+    resetInteractions(false);
     invalidate();
     status("loading","Checking the current source…");
   });
   // Color scheme can change native control sizes as well as paint. Discard
   // proposals scored in the other scheme, while retaining the last undo.
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{
+    if (!interactions.hidden) resetInteractions(true);
     if (!source || panel.hidden || pending || panel.dataset.state==="loading") return;
     invalidate();
     review=null;
@@ -726,6 +829,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
   });
   return async data=>{
     source=data;
+    resetInteractions(data.stateful);
     resetEvidence();
     panel.hidden=!Object.keys(data.pages).some(key=>key.endsWith(".html"));
     get("objective").hidden=!data.objective;
