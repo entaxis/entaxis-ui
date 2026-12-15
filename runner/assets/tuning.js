@@ -22,8 +22,20 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
   };
   let check, published;
-  const gesture={tab:"Switch tab with the arrow keys",focus:"Focus the control and check its description",
-    disclosure:"Press Enter to open and close the disclosure",fragment:"Press Enter and check the destination"};
+  const gesture={
+    tab:"Switch tabs and check the panel",focus:"Focus the control and check its description",
+    disclosure:"Press Enter to open and close the disclosure",fragment:"Press Enter and check the destination",
+    choice:"Select a radio option with the arrow keys and restore the selection",
+    choose:"Change the selection and restore it with the arrow keys",
+    spin:"Adjust the number and restore it with the arrow keys",
+    edit:"Insert a space and delete it with Backspace",
+    play:"Press Enter to play, check progress and pause",
+    advance:"Press Enter and check one step of progress",
+    restart:"Advance one step, restart and check the initial position",
+    refresh:"Press Enter and check that the update finishes",
+    reset:"Edit the field, reset and check the original text",
+    download:"Press Enter and compare the saved file with the editor"
+  };
 
   // The host runs the pinned observer through Core. Only a completed observation
   // can unlock a write. Subscribe before checking the job to cover a fast exit.

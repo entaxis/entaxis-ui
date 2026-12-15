@@ -197,6 +197,7 @@ async function reviewStudio(browser) {
   assert.equal(proof.passed,true);
   const targets=html.flatMap(file=>[320,390,768,1280].map(width=>"/"+file+"@"+width));
   assert.deepEqual(proof.samples.map(s=>s.path+"@"+s.width).sort(),targets.sort());
+  assert.equal(proof.totals.exploration.unsupported,0,"Missing keyboard bindings in the docs");
   assert(proof.samples.every(s=>s.height>0 && s.heightPx>0 && s.elapsedMs>=0 && s.scrollPx>=0 &&
     s.actionable===0 && s.steps.length===s.planned && s.steps.every(step=>!step.violations)));
   const page=await browser.newPage({viewport:{width:375,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
@@ -220,6 +221,25 @@ async function reviewStudio(browser) {
     const original=await page.evaluate(()=>entaxisProject.sandbox.css);
     await page.locator('#ui-evidence[data-origin="published"]').waitFor();
     assert.deepEqual(await page.evaluate(()=>entaxisProject.sandbox.proof),proof);
+    // Every authored action and native field needs its own successful
+    // keyboard witness at every size, including initially busy buttons.
+    for (const file of html) {
+      const expected=await page.evaluate(source=>{
+        const doc=document.createElement("template");
+        doc.innerHTML=source;
+        const owners=[...doc.content.querySelectorAll("[id],[data-eui-id]")];
+        const fields='[data-ui-action],:is(select,textarea,input[type=number],input[type=radio]):enabled';
+        return [...doc.content.querySelectorAll(fields)].map(node=>[owners.indexOf(node),node.dataset.uiAction]);
+      },await readFile(files.get(file),"utf8"));
+      for (const sample of proof.samples.filter(s=>s.path==="/"+file)) {
+        const view=file+" at "+sample.width;
+        assert.deepEqual(sample.gaps,[],view);
+        for (const [owner,action] of expected) {
+          const found=sample.steps.filter(s=>s.owner===owner && (!action || s.kind===action));
+          assert(owner>=0 && found.length===1,view+" missing keyboard check for owner "+owner);
+        }
+      }
+    }
     assert.equal(await page.locator("#live-page option").count(),7);
     assert.equal(await page.locator("#application iframe").getAttribute("sandbox"),"allow-scripts");
     for(const width of [320,375,768,1280]) {
@@ -244,6 +264,7 @@ async function reviewStudio(browser) {
       await page.selectOption("#ui-evidence-sample",view);
       assert.equal(await page.locator("#ui-witnesses li > button[data-source]").count(),
         sample.steps.length+sample.gaps.length,view);
+      assert.equal(await page.locator("#ui-witnesses li").filter({hasText:"Unsupported"}).count(),0,view);
     }
     await page.selectOption("#ui-evidence-sample","climb.html@390");
     const sourceFor=id=>page.locator("#ui-witnesses li").filter({hasText:id}).locator("button");

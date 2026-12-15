@@ -31,14 +31,14 @@ component Playground(n: entaxis-ui::PageNode) {
           <div class="lab-input">
             <TabStrip n={n.children[0]} panels={false} />
             <div class="edit-area">
-              <pre class="code" id="tokens" aria-hidden="true" />
+              <pre class="code" id="tokens" data-ui-output="true" aria-hidden="true" />
               <textarea id="editor" aria-label="Edit index.spec" rows="16" />
             </div>
           </div>
           <div class="lab-controls lab-actions">
-            <button type="button" id="reset">Reset</button>
-            <button type="button" id="download">Save file</button>
-            <button type="button" id="run">Run</button>
+            <button type="button" id="reset" data-ui-action="reset" aria-controls="editor">Reset</button>
+            <button type="button" id="download" data-ui-action="download" aria-controls="editor">Save file</button>
+            <button type="button" id="run" data-ui-action="refresh" aria-controls="studio">Run</button>
           </div>
           <div class="lab-output">
             <DocumentNode n={n.children[1]} />

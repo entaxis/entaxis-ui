@@ -44,9 +44,12 @@
     search.setAttribute("aria-busy", String(pending));
     write("run-state", names[state]);
     start.textContent = running ? "Pause" : state === "paused" ? "Resume" : state === "done" ? "Run again" : "Run";
+    start.setAttribute("aria-pressed", String(running));
     start.disabled = state === "loading" || (!running && (pending || !["ready","paused","done"].includes(state)));
     step.disabled = running || !["ready","paused"].includes(state);
-    restart.disabled = state === "loading" && !frame;
+    // Keep Restart disabled through startup only. It can cancel later requests
+    // without losing keyboard focus while the first turn is recalculated.
+    if (state !== "loading") restart.disabled = false;
   }
 
   // Draw only visited points and their actual direction of arrival.
@@ -212,7 +215,8 @@
   function reset(autoplay = false) {
     cancel();
     frame = null;
-    for (const key of ["turn","score","one","two","phase","outcome"]) delete search.dataset[key];
+    search.dataset.turn = "0";
+    for (const key of ["score","one","two","phase","outcome"]) delete search.dataset[key];
     for (const key of ["best-score","trial-score","saved"]) write(key,"—");
     for (const key of ["turn","constraint","screen-width","cards-caption","before-caption"]) write(key,"");
     write("explanation","Preparing the starting layout…");

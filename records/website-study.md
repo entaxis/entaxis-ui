@@ -71,8 +71,8 @@ Starting from `217616d`, **Verify change** could not replay an affected
 installation link on Get started at any of the four verification widths.
 **Retry without edits** left that page alone. The verified stylesheet adds
 571 bytes. The browser reran all seven pages at 320, 390, 768 and 1280 px.
-The 126 derived keyboard checks passed on each side. The report still lists
-60 unsupported occurrences across the 28 samples. The saved build matched
+The 126 derived keyboard checks passed on each side. That run listed 60
+unsupported occurrences across the 28 samples. The saved build matched
 the verified candidate, and Undo restored the previous stylesheet.
 
 The [layout comparison](../website/campaign.mjs) now also loads the rules
@@ -81,6 +81,16 @@ cumulative change. In Chromium, each of the nine sizes in both themes saved
 24 CSS px of scrolling on Components and 4 on Reference. The other five pages
 had zero change. These measurements cover the same DOM in three stylesheet
 states. The separate keyboard run builds both publications from source.
+
+## Keyboard coverage
+
+The 60 gaps at `0fb0e90` were 15 controls at four widths. The
+[local action checks](exploration.md#local-actions) cover six controls
+on the hill climbing page, seven on Playground and two theme choices in
+Components. The four widths now have 50, 50, 43 and 43 checks respectively.
+Each page must have a successful witness for each authored action and
+enabled native field at each width. Ordinary outbound links, including
+the installation link, remain outside this activation inventory.
 
 ## Studio layout
 

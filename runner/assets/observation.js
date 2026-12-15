@@ -47,6 +47,10 @@ globalThis.readObservation = function readObservation(source=document) {
   // Newly loaded text is local to this gesture and cannot prove an arrival finding.
   const initial=source.trace && source.initial
   const panel=initial?.[source.panel]
+  // A declared output can replace anonymous text runs during a local edit.
+  // Its root and every addressable element retain their arrival identities.
+  const outputs=new Map(initial?source.outputs:[])
+  const regions=new Set([...outputs.keys()].map(i=>initial[i]))
   if(panel?.matches('[aria-busy="true"],:has([aria-busy="true"])'))
     throw Error("Disclosure still busy during static review")
   const flag=(owner,measure,value=1)=>findings?.push({key:owner.key,measure,value,position})
@@ -219,7 +223,14 @@ globalThis.readObservation = function readObservation(source=document) {
     "[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=textbox],[role=searchbox],"+
     "[role=slider],[role=spinbutton],[role=listbox]"
   for (const el of doc.querySelectorAll("body,body *")) {
-    if (!initial || initial[cursor]===el) position=cursor++
+    if (regions.size && regions.has(el.parentElement?.closest('[data-ui-output="true"]'))) {
+      if (!el.matches("span,div,li,em,strong,code") || el.matches("[role],[onclick],[data-ui-output]"))
+        throw Error("Unexpected content during static review")
+      position=-2-inserted++
+    } else if (!initial || initial[cursor]===el) {
+      position=cursor++
+      cursor+=outputs.get(position)??0
+    }
     else {
       if (!panel?.contains(el) || initial.includes(el))
         throw Error("DOM changed during static review")

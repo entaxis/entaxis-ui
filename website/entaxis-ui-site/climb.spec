@@ -31,9 +31,9 @@ examples search_parity {
 component SearchControls() {
     <div class="search-tools">
       <div class="search-actions">
-        <button id="start" type="button" disabled="true">Run</button>
-        <button id="step" type="button" disabled="true">Step</button>
-        <button id="restart" type="button" disabled="true">Restart</button>
+        <button id="start" type="button" data-ui-action="play" aria-controls="search" aria-pressed="false" disabled="true">Run</button>
+        <button id="step" type="button" data-ui-action="advance" aria-controls="search" disabled="true">Step</button>
+        <button id="restart" type="button" data-ui-action="restart" aria-controls="search" disabled="true">Restart</button>
       </div>
       <div class="search-settings">
         <div>
@@ -61,7 +61,7 @@ component SearchControls() {
 component GridPreview(id: String, title: String) {
     <div class="preview-side">
       <p class="grid-label" id={id + "-label"}>{title}</p>
-      <div class="grid-preview" id={id} aria-hidden="true" />
+      <div class="grid-preview" id={id} data-ui-output="true" aria-hidden="true" />
       <p class="grid-caption" id={id + "-caption"} />
     </div>
 }
@@ -73,7 +73,7 @@ component GridSearch() {
     <noscript>
       <p>Enable JavaScript to step through the model locally. You can also run the search from the command line.</p>
     </noscript>
-    <div id="search" hidden="true">
+    <div id="search" hidden="true" data-turn="0" data-state="loading" aria-busy="true">
       <SearchControls />
       <div class="search-progress" role="status" aria-live="polite" aria-atomic="true">
         <span id="run-state">Loading</span>
@@ -145,7 +145,7 @@ component GridSearch() {
           <h2>Decisions</h2>
           <p>Newest first</p>
         </div>
-        <ol id="rounds" />
+        <ol id="rounds" data-ui-output="true" />
       </section>
       <details class="search-notes">
         <summary>How the score works</summary>

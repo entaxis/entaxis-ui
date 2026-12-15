@@ -229,6 +229,8 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
     page.setDefaultTimeout(7500)
     page.on("pageerror",()=>errors.add("page"))
     page.on("popup",other=>{errors.add("popup");other.close()})
+    let downloads=0
+    page.on("download",()=>downloads++)
     await page.context().route("**/*",async intercept=>{
       try {
         const req=intercept.request(),url=new URL(req.url())
@@ -256,7 +258,9 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
         await settled(page)
         return identity(page)
       }
-      return await run(page,open)
+      const result=await run(page,open)
+      assert(!downloads || downloads===1 && result.kind==="download","Unexpected download during static review")
+      return result
     } finally {await page.close()}
   }
   const signature=elements=>elements.evaluate(async nodes=>{

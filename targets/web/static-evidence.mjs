@@ -1,6 +1,7 @@
 // Proof is tied to actual elements. No selector is an exemption. The unchanged page
 // observation remains available for reviewing counts before any interaction.
 import {strict as assert} from "node:assert"
+import {createHash} from "node:crypto"
 
 export async function settled(page) {
   await page.evaluate(async()=>{
@@ -77,22 +78,32 @@ function inventory(nodes) {
     ids.set(node.id,ids.has(node.id)?null:node)
   const controls=[],wide=[]
   const shown=el=>el?.getClientRects().length && el.checkVisibility({opacityProperty:true,visibilityProperty:true})
-  // The kit renders native radios with an adjacent label and panel. A radio
-  // group editing a form or sharing a single editor has no such tab contract.
+  // Keep the native keyboard cycle in document order. A kit tab must also
+  // reveal its own panel. A shared editor has one labelled radio per file.
   const tabs=new Map()
-  for(const group of document.querySelectorAll("fieldset.kit-tabs")) {
-    const buttons=[...group.querySelectorAll(":scope > input[type=radio]")]
+  const groups=new Map()
+  for(const el of document.querySelectorAll("input[type=radio]")) {
+    if(el.form || !el.name)continue
+    if(!groups.has(el.name))groups.set(el.name,[])
+    groups.get(el.name).push(el)
+  }
+  for(const buttons of groups.values()) {
     if(buttons.length<2 || buttons.length>64)continue
     const initial=buttons.findIndex(b=>b.checked)
     if(initial<0)continue
-    const first=buttons[initial]
-    if(!first.name || first.form || [...document.querySelectorAll("input[type=radio]")].some(
-      b=>!b.form && b.name===first.name && !buttons.includes(b)))continue
+    const group=buttons[initial].closest("fieldset.kit-tabs")
+    const panels=group?.querySelectorAll(":scope > .kit-panel").length
+    if(panels && panels!==buttons.length)continue
     const entries=buttons.map(b=>{
-      const label=b.nextElementSibling,panel=label?.nextElementSibling
-      if(b.name!==first.name || b.form || b.matches(":disabled") || label?.control!==b ||
-          !shown(label) || !panel?.matches(".kit-panel") || !!shown(panel)!==b.checked)return null
-      return {site:indexes.get(b),label:indexes.get(label),target:indexes.get(panel)}
+      if(b.closest("fieldset.kit-tabs")!==group || !indexes.has(b) || b.tabIndex<0 ||
+          b.matches(":disabled,[aria-disabled=true],[form],[role],[aria-controls]") ||
+          b.closest("[hidden],[aria-hidden=true],[inert]") || !b.getClientRects().length)return null
+      const label=b.labels.length===1 && b.labels[0],panel=label?.nextElementSibling
+      if(!label || label.control!==b || !shown(label))return null
+      if(panels && (b.parentElement!==group || label!==b.nextElementSibling ||
+          !panel?.matches(".kit-panel") || !!shown(panel)!==b.checked))return null
+      return {site:indexes.get(b),label:indexes.get(label),target:indexes.get(panels?panel:b),
+        role:panels?"radio-tab":"radio-choice"}
     })
     if(entries.every(Boolean)) {
       // Include a full cycle back to the selected tab. A cancelled key must
@@ -121,7 +132,7 @@ function inventory(nodes) {
       continue
     }
     if(tabs.has(site)) {
-      controls.push({...tabs.get(site),role:"radio-tab",local:true,bound:true})
+      controls.push({...tabs.get(site),local:true,bound:true})
       continue
     }
     if(summary) {
@@ -148,6 +159,42 @@ function inventory(nodes) {
       role="tooltip"
       target=tip
       local=true
+    } else if(!el.form && !el.matches("[form],[role],[readonly],[aria-readonly=true]") && el.tabIndex>=0) {
+      // The control itself is the observable target of a reversible native
+      // edit. Never infer a command from a caption or click an unknown button.
+      if(button && ref && ref!==el && shown(ref) && !el.matches("[formaction],[popovertarget],[commandfor]")) {
+        const action=el.getAttribute("data-ui-action")
+        const editor=ref.matches("textarea:not(:disabled,[form],[readonly],[aria-readonly=true])") &&
+          !ref.form && !ref.closest("[hidden],[inert],[aria-hidden=true]") && ref.tabIndex>=0
+        const scope=ref.contains(el) && ref.getAttribute("aria-busy")==="false"
+        const cursor=scope && /^\d+$/.test(ref.dataset.turn) && Number.isSafeInteger(Number(ref.dataset.turn))
+        const advance=cursor && [...ref.querySelectorAll('button[data-ui-action="advance"][type=button]')]
+          .filter(b=>!b.form && !b.matches(":disabled,[form],[role],[aria-disabled=true],[formaction],[popovertarget],[commandfor]") &&
+            !b.closest("[hidden],[inert],[aria-hidden=true]") && b.tabIndex>=0 &&
+            b.getAttribute("aria-controls")===ref.id && shown(b))
+        if(action==="reset" && editor && (ref.maxLength<0 || ref.value.length<ref.maxLength) ||
+            action==="download" && editor ||
+            action==="refresh" && scope && ref.dataset.state==="ready" && ref.querySelector('output,[data-ui-output="true"]') ||
+            action==="play" && cursor && el.getAttribute("aria-pressed")==="false" ||
+            action==="advance" && cursor ||
+            action==="restart" && cursor && advance.length===1) {
+          controls.push({site,role:"local-"+action,target:indexes.get(ref),bound:true,local:true,
+            prepare:action==="restart"?indexes.get(advance[0]):undefined})
+          continue
+        }
+      } else if(!el.hasAttribute("aria-controls")) {
+        if(el.matches("textarea") && (el.maxLength<0 || el.value.length<el.maxLength))role="textarea"
+        if(el.matches("select:not([multiple])") && el.size<=1 && el.selectedIndex>=0 &&
+            el.options[el.selectedIndex].matches(":enabled:not([hidden])") &&
+            el.querySelectorAll("option:enabled:not([hidden])").length>=2)role="select-one"
+        if(el.matches("input[type=number][min][max]") && el.validity.valid &&
+            Number.isFinite(el.valueAsNumber) && el.step!=="any" && el.min && el.max &&
+            Number(el.max)-Number(el.min)>=(Number(el.step)||1))role="number"
+        if(role!=="other") {
+          controls.push({site,role,local:true,bound:true,target:site})
+          continue
+        }
+      }
     }
     const bound=target!==el && indexes.has(target)
     controls.push({site,role,local,bound,target:bound?indexes.get(target):-1})
@@ -181,25 +228,175 @@ async function appearance(nodes,interactiveAt) {
   return new Map(signatures)
 }
 
+// Keep editor contents and native values inside the disposable document.
+// Only the key to press and boolean assertions cross the browser boundary.
+function localState(all,{site,target,kind}) {
+  const el=all[site], result=all[target], root=el.closest("[aria-busy]")??result
+  const position=()=>/^\d+$/.test(result.dataset.turn) && Number.isSafeInteger(Number(result.dataset.turn)) ?
+    Number(result.dataset.turn) : null
+  const text=result.value, turn=position()
+  let forward,reverse,changed,restored
+  if(kind==="choose") {
+    const options=[...el.options].filter(n=>n.matches(":enabled:not([hidden])"))
+    const selected=el.selectedOptions[0], i=options.indexOf(selected)
+    const next=options[i+1]??options[i-1]
+    forward=i+1<options.length?"ArrowDown":"ArrowUp"
+    reverse=forward==="ArrowUp"?"ArrowDown":"ArrowUp"
+    changed=()=>el.selectedOptions[0]===next
+    restored=()=>el.selectedOptions[0]===selected
+  } else if(kind==="spin") {
+    const probe=el.cloneNode(), initial=el.valueAsNumber
+    probe.stepUp()
+    if(probe.valueAsNumber>initial) {
+      forward="ArrowUp";reverse="ArrowDown"
+    } else {
+      probe.stepDown()
+      forward="ArrowDown";reverse="ArrowUp"
+    }
+    changed=()=>el.validity.valid && el.valueAsNumber!==initial && el.valueAsNumber===probe.valueAsNumber
+    restored=()=>el.valueAsNumber===initial
+  } else if(kind==="edit" || kind==="reset") {
+    forward="Space";reverse="Backspace"
+    changed=()=>result.value===text+" "
+    restored=()=>result.value===text
+  }
+  // A refresh may produce identical content. Require actual work followed by
+  // a successful idle state, even if it completes in the same event turn.
+  const ready=root.dataset.state==="ready"
+  let busy=false,updated=false
+  if(kind==="refresh") new MutationObserver(records=>{
+    for (const r of records) {
+      if(r.target===result && r.attributeName==="aria-busy" && r.oldValue==="true")busy=true
+      if(r.type==="childList" && r.target.closest('output,[data-ui-output="true"]'))updated=true
+    }
+  }).observe(result,{subtree:true,childList:true,attributes:true,attributeFilter:["aria-busy"],attributeOldValue:true})
+  const pressed=()=>el.getAttribute("aria-pressed")
+  const recovered=()=>!ready || root.dataset.state==="ready"
+  let stopping
+  return {forward,reverse,changed,restored,
+    focus:i=>{all[i].focus({preventScroll:true});return document.activeElement===all[i]},
+    active:i=>document.activeElement===all[i],
+    selected:i=>document.activeElement===all[i] && all[i].checked,
+    idle:()=>!root.matches('[aria-busy="true"],:has([aria-busy="true"])'),
+    recovered,
+    end:()=>result.setSelectionRange(text.length,text.length),
+    digest:async()=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text)))),
+    download:()=>result.value===text,
+    advance:()=>position()===turn+1,
+    play:()=>position()>turn && pressed()==="true",
+    pause:()=>{stopping=position()},
+    paused:()=>stopping>turn && position()===stopping && pressed()==="false",
+    restart:()=>position()===turn && recovered(),
+    refresh:()=>busy && updated && result.dataset.state==="ready" && result.getAttribute("aria-busy")==="false"}
+}
+
+// Keep only a digest in the harness. A download must be produced in the
+// same document, contain the bound editor bytes and leave no saved file.
+async function saveLocal(page,state) {
+  const expected=await state.evaluate(s=>s.digest())
+  const pending=page.waitForEvent("download",{timeout:2000}).catch(()=>null)
+  await page.keyboard.press("Enter")
+  const file=await pending
+  if(!file)return false
+  try {
+    const url=new URL(file.url())
+    if(url.protocol!=="blob:" || url.origin!==new URL(page.url()).origin || await file.failure())return false
+    const hash=createHash("sha256")
+    for await(const chunk of await file.createReadStream())hash.update(chunk)
+    return hash.digest().equals(Buffer.from(expected))
+  } finally {await file.delete()}
+}
+
+async function exerciseLocal(page,nodes,step,control,inspect,onAction) {
+  const {site,kind}=step
+  const state=await nodes.evaluateHandle(localState,{...control,kind})
+  const active=i=>state.evaluate((s,i)=>s.active(i),i)
+  const press=async(key,i=site)=>{
+    if(!await active(i))return false
+    await page.keyboard.press(key)
+    await page.waitForFunction(s=>s.idle(),state)
+    return active(i)
+  }
+  // A transient selection or a focus that disappears on the next frame
+  // cannot prove either the activation or the return to the initial value.
+  const read=async(effect,i=site)=>{
+    await inspect(false)
+    return state.evaluate((s,{effect,i})=>s.idle() && s.active(i) && s[effect](i),{effect,i})
+  }
+  const witness=async effect=>{
+    if(!await read(effect))return false
+    await onAction?.(page,step)
+    return true
+  }
+  if(kind==="choice") {
+    const order=[control.start,...control.moves]
+    const move=async(key,i)=>{
+      await page.keyboard.press(key)
+      await page.waitForFunction(s=>s.idle(),state)
+      return state.evaluate((s,i)=>s.selected(i),i)
+    }
+    for(const i of control.moves)if(!await move("ArrowDown",i))return false
+    if(!await witness("selected"))return false
+    if(site!==control.start) {
+      for(const i of order.slice(0,-1).reverse())if(!await move("ArrowUp",i))return false
+      return read("selected",control.start)
+    }
+    return true
+  }
+  if(kind==="edit" || kind==="reset") {
+    if(!await state.evaluate((s,i)=>s.focus(i),control.target))return false
+    await state.evaluate(s=>s.end())
+  }
+  if(["choose","spin","edit","reset"].includes(kind)) {
+    const {forward,reverse}=await state.evaluate(({forward,reverse})=>({forward,reverse}))
+    if(!await press(forward,control.target))return false
+    if(kind==="reset") {
+      if(!await read("changed",control.target) || !await state.evaluate((s,i)=>s.focus(i),site) ||
+          !await press("Enter"))return false
+      return await witness("restored") && state.evaluate(s=>s.recovered())
+    }
+    if(!await witness("changed") || kind!=="edit" && !await state.evaluate(s=>s.recovered()))return false
+    if(!await press(reverse) || !await read("restored"))return false
+    return kind==="edit" || state.evaluate(s=>s.recovered())
+  }
+  if(kind==="restart") {
+    const i=control.prepare
+    if(!await state.evaluate((s,i)=>s.focus(i),i) || !await press("Enter",i) ||
+        !await read("advance",i))return false
+    if(!await state.evaluate((s,i)=>s.focus(i),site))return false
+  }
+  if(kind==="download")return await saveLocal(page,state) && witness("download")
+  if(!await press("Enter") || !await witness(kind))return false
+  if(kind!=="play")return true
+  await state.evaluate(s=>s.pause())
+  return await press("Enter") && read("paused")
+}
+
 // Each supported witness starts in an independent document. Focus must actually
 // land on the trigger before a key is sent, even for a focus-only anchor.
 async function exercise(page,nodes,step,control,baseline,onAction,compare) {
   const {site,kind}=step
   const {target,role}=control
   const radio=role==="radio-tab"
+  const local=!["tab","fragment","focus","disclosure"].includes(kind)
   const locator=await nodes.evaluateHandle((all,i)=>all[i],control.start??site)
   const original=page.url()
   const proof={...step,target,violations:0,shown:[],scrolled:[],flags:[],controls:[],appearances:[]}
-  const scope=await nodes.evaluate((all,{site,target,label})=>{
-    const trigger=[],region=[]
+  const scope=await nodes.evaluate((all,{site,target,label,local})=>{
+    const trigger=[],region=[],outputs=[]
+    const root=local?all[site].closest("[aria-busy]"):null
     all.forEach((n,i)=>{
       if(all[site].contains(n) || all[label]?.contains(n))trigger.push(i)
-      if(all[target].contains(n))region.push(i)
+      if(all[target].contains(n) || root?.contains(n))region.push(i)
+      if(root && root.contains(n) && n.matches('[data-ui-output="true"]'))
+        outputs.push([i,n.querySelectorAll("*").length])
     })
     const panel=all[target]
-    return {trigger,region,visible:!!panel.getClientRects().length &&
+    return {trigger,region,outputs,visible:!!panel.getClientRects().length &&
       panel.checkVisibility({opacityProperty:true,visibilityProperty:true})}
-  },control)
+  },{...control,local})
+  for(const [start,count] of scope.outputs)for(let i=start+1;i<=start+count;i++)
+    assert(!baseline.interactiveAt[i] && baseline.componentAt[i]===undefined,"Addressable content in dynamic output")
   const shown=new Set(baseline.shown),trigger=new Set(scope.trigger)
   const expected=new Set([...scope.trigger,...scope.region])
   const before=new Map(baseline.findings.map(f=>[f.position+"/"+f.measure,f.value]))
@@ -214,7 +411,7 @@ async function exercise(page,nodes,step,control,baseline,onAction,compare) {
       await settled(page)
     }
     const obs=await page.evaluate(globalThis.readObservation,
-      {trace:true,initial:nodes,panel,interactiveAt:baseline.interactiveAt})
+      {trace:true,initial:nodes,panel,outputs:focus?[]:scope.outputs,interactiveAt:baseline.interactiveAt})
     if(compare)proof.appearances.push(await appearance(nodes,baseline.interactiveAt))
     const within=focus?trigger:expected
     for(const pos of obs.shown)if(within.has(pos))proof.shown.push(pos)
@@ -243,6 +440,11 @@ async function exercise(page,nodes,step,control,baseline,onAction,compare) {
     await checked(true)
     if(!(await locator.evaluate(el=>document.activeElement===el))) {
       proof.violations++
+      return proof
+    }
+    if(local) {
+      if(!await exerciseLocal(page,nodes,step,control,checked,onAction))proof.violations++
+      assert(page.url()===original,"Interaction changed the route")
       return proof
     }
     if(radio) {

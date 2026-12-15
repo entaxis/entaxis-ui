@@ -25,7 +25,7 @@ const path="/guide/index.html",page={path,name:"guide",tabs:"nav a",
   focus:[{trigger:"button.hint",region:".tip"}],responsive:[{wide:".wide",narrow:".narrow"}]}
 const plan={viewports:["390x844","960x640"],pages:[page]}
 const file=join(root,"plan.json"),candidate=join(root,"test.css")
-const run=(id,input=plan,css)=>review(put(file,JSON.stringify(input)),site,join(root,id),css)
+const run=(id,input=plan,css,hooks)=>review(put(file,JSON.stringify(input)),site,join(root,id),css,hooks)
 const initial=await run("first")
 assert(initial.passed)
 assert.equal(initial.totals.samples,2)
@@ -228,5 +228,117 @@ assert(!desktop.passed && desktop.totals.actionable>0)
 put(fixture,controls+'<script>document.onkeydown=event=>event.preventDefault()</script>')
 const cancelled=await run("blocked-controls",paired)
 assert(!cancelled.passed && cancelled.totals.exploration.failed===5)
+
+// A panel-less file switch is a radio choice. Each witness must really type
+// and change the selected value, including a full cycle to the original radio.
+const switcher=(name,panel="")=>'<fieldset class="kit-tabs"><legend>Files</legend>'+
+  `<input type="radio" name="${name}" id="${name}-1" checked><label for="${name}-1">First</label>`+panel+
+  `<input type="radio" name="${name}" id="${name}-2"><label for="${name}-2">Private file</label></fieldset>`
+const fields=switcher("private-group")+
+  '<select aria-label="Format"><option>Plain</option><option value="private-key">Rich</option></select>'+
+  '<input aria-label="Size" type="number" min="1" max="9" step="2" value="1">'+
+  '<div><textarea aria-label="Draft">private-draft</textarea></div>'
+const native=script=>'<main>'+fields+'</main><script>const keys=[];'+
+  'document.onkeydown=e=>{if(e.isTrusted)keys.push(e.key)};'+
+  'document.oninput=e=>{if(e.isTrusted)e.target.toggleAttribute("data-changed",e.inputType!=="deleteContentBackward")};'+
+  script+'</script>'
+put(fixture,native(""))
+const witnesses=[]
+const typed=await run("native",auto,null,{onAction:async({page,step})=>{
+  const gesture=await page.evaluate(kind=>{
+    const el=document.activeElement
+    const changed={choice:el.checked,choose:el.selectedIndex===1,spin:el.value==="3",edit:el.value==="private-draft "}
+    return changed[kind] && el.hasAttribute("data-changed")?keys:[]
+  },step.kind)
+  witnesses.push([step.kind,...gesture])
+}})
+assert(typed.passed && typed.totals.exploration.checked===5)
+assert.deepEqual(witnesses.sort(),[["choice","ArrowDown"],["choice","ArrowDown","ArrowDown"],
+  ["choose","ArrowDown"],["edit"," "],["spin","ArrowUp"]])
+const receipt=JSON.parse(readFileSync(join(root,"native/build/ui-review.json")))
+const privateField=/private-group|Private file|private-key|private-draft/
+assert(!privateField.test(JSON.stringify([typed,receipt])))
+for(const route of receipt.routes)
+  assert(!privateField.test(readFileSync(join(root,"native/build/ui-tree",route.digest+".json"),"utf8")))
+
+// The proposed CSS clips only the edited state. Restoration must not erase the finding.
+const cropped=await run("native-trial",auto,put(candidate,
+  'div:has(textarea[data-changed]){overflow:hidden;width:22px;height:12px}'))
+assert(!cropped.passed && cropped.totals.actionable===0 && cropped.totals.regressions>0)
+assert(cropped.samples[0].candidate.findings.some(f=>f.source==="activation" && f.measure==="clipped"))
+put(fixture,native('document.oninput=e=>{if(e.target.type==="number")e.target.title="Size [object Object]";'+
+  'if(e.target.matches("select"))e.target.style.opacity="0"}'))
+const concealed=await run("native-defects",auto)
+assert(!concealed.passed && concealed.totals.exploration.failed===2)
+for(const measure of ["hidden","object_text"])
+  assert(concealed.samples[0].findings.some(f=>f.source==="activation" && f.measure===measure))
+for(const [id,condition,failed] of [["blocked","true",5],["restore","keys.length>1 && e.key!==keys[0]",4]]) {
+  put(fixture,native('document.addEventListener("keydown",e=>{if('+condition+')e.preventDefault()})'))
+  const result=await run("native-"+id,auto)
+  assert(!result.passed && result.totals.exploration.failed===failed,id)
+}
+
+// A missing panel must not silently downgrade tabs to choices. Even apparently
+// safe native controls belong to the form when associated outside its subtree.
+put(fixture,'<main><form id="owner">'+fields+'</form><textarea form="owner"></textarea>'+
+  switcher("broken",'<div class="kit-panel">Panel</div>')+
+  switcher("ambiguous")+'<label for="ambiguous-1">Another</label>'+
+  '<label><input type="radio" name="alone" checked>Single</label><button type="button">Unknown</button>'+
+  '<select multiple><option>First</option><option>Last</option></select><textarea readonly></textarea>'+
+  '<select><option>First</option><option disabled>Last</option></select>'+
+  '<input type="number" value="2"><input type="number" min="0" max="9" step="any" value="2"></main>')
+const unsafe=await run("native-unsupported",auto)
+assert.equal(unsafe.totals.exploration.planned,0)
+assert.equal(unsafe.totals.exploration.unsupported,17)
+
+// Local commands must produce their declared effect. The invalid version
+// still handles every click, including a real download of the wrong bytes.
+const command=(action,id="stage",extra="")=>'<button type="button" data-ui-action="'+action+
+  '" aria-controls="'+id+'" '+extra+'>'+action+'</button>'
+const localActions=(broken=false,render='feed.innerHTML="<span>Updated</span>"')=>
+  '<main id="stage" aria-busy="false" data-turn="0" data-state="ready">'+
+  command("play","stage",'aria-pressed="false"')+command("advance")+command("restart")+
+  '<textarea id="draft">private-å</textarea>'+command("reset","draft")+command("refresh")+
+  command("download","draft")+'<output id="feed" data-ui-output="true"><span>Waiting</span></output></main>'+
+  '<script>const broken='+broken+';document.onclick=e=>{if(!e.isTrusted)return;const b=e.target;'+
+  'switch(b.dataset.uiAction){'+
+  'case "advance":stage.dataset.turn++;break;'+
+  'case "restart":if(!broken)stage.dataset.turn=0;break;'+
+  'case "play":b.ariaPressed=String(b.ariaPressed!=="true");if(!broken&&b.ariaPressed==="true")stage.dataset.turn++;break;'+
+  'case "reset":if(!broken)draft.value=draft.defaultValue;break;'+
+  'case "refresh":stage.ariaBusy="true";if(!broken){'+render+'}stage.ariaBusy="false";break;'+
+  'case "download":const a=document.createElement("a");a.download="private.txt";'+
+  'a.href=URL.createObjectURL(new Blob([broken?"wrong":draft.value]));a.click();break;'+
+  '}}</script>'
+put(fixture,localActions())
+const commands=await run("commands",auto)
+assert(commands.passed)
+assert.deepEqual(commands.samples[0].exploration.steps.map(s=>s.kind),
+  ["play","advance","restart","edit","reset","refresh","download"])
+put(fixture,localActions(true))
+const incorrect=await run("wrong-effect",auto)
+assert(!incorrect.passed)
+assert.deepEqual(incorrect.samples[0].exploration.steps.filter(s=>s.violations).map(s=>s.kind),
+  ["play","restart","reset","refresh","download"])
+assert(!/private-å|private.txt|blob:/.test(JSON.stringify([commands,incorrect])))
+// A late redraw can undo a correct keyboard event while retaining focus.
+const redraw=body=>'<script>document.addEventListener("keyup",e=>requestAnimationFrame(()=>{'+body+'}))</script>'
+put(fixture,native("")+redraw('if(e.key==="Backspace")e.target.value="late"'))
+const lost=await run("late-edit",auto)
+assert(!lost.passed && lost.samples[0].exploration.steps.find(s=>s.kind==="edit").violations)
+put(fixture,localActions()+redraw('if(e.target.ariaPressed==="false")stage.dataset.turn++'))
+const drifting=await run("still-playing",auto)
+assert(!drifting.passed && drifting.samples[0].exploration.steps.find(s=>s.kind==="play").violations)
+put(fixture,localActions(false,'feed.innerHTML="<span>[object Object]</span>"'))
+const dirty=await run("local-output",auto)
+assert(!dirty.passed && dirty.samples[0].findings.some(f=>f.source==="activation" && f.measure==="object_text"))
+put(fixture,localActions(false,'feed.innerHTML="<button>New control</button>"'))
+await assert.rejects(run("local-replacement",auto),/during static review/)
+put(fixture,'<main id="stage" aria-busy="false" data-turn="0">'+command("restart")+
+  command("refresh")+command("reset")+command("download")+command("play")+command("advance","absent")+
+  '<form>'+command("advance")+'</form></main>')
+const unbound=await run("unbound-actions",auto)
+assert.equal(unbound.totals.exploration.unsupported,7)
+assert.equal(unbound.totals.exploration.planned,0)
 put(fixture,html)
 console.log(join(root,"local"))

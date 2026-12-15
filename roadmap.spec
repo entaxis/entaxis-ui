@@ -583,6 +583,7 @@ system UiPlan {
                     "entaxis-ui-static/Review#derive",
                     "entaxis-ui-static/Review#supported",
                     "entaxis-ui-static/Review#responsive",
+                    "entaxis-ui-static/Review#local-controls",
                     "entaxis-ui-static/Review#truncated",
                     "ui-proof/Explore#bounded",
                     "ui-proof/Explore#refused",

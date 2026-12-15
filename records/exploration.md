@@ -101,6 +101,14 @@ at a fresh arrival in its own browser context and requires the same document str
   When declared, `aria-selected` must reflect activation.
 - A control with `aria-describedby` pointing to one `role="tooltip"` must
   reveal that tooltip on focus.
+- For a group of labelled radio buttons with no panels, the driver moves
+  with the arrow keys and returns to the initial selection. Checking the
+  initially selected option requires a full cycle through the group.
+- A single select with two or more enabled options changes selection and
+  returns. A valid number input with explicit bounds takes a step and
+  reverses it. A writable textarea receives a space followed by Backspace.
+  The driver checks the value and keyboard focus after rendering settles.
+  These edits apply only outside forms, including external form associations.
 
 Checks focus the trigger directly and send Enter for activations. A disclosure
 closes with Enter when focus remains on the trigger or with Escape when focus
@@ -115,6 +123,32 @@ covered or malformed label remains a failure. A horizontal scrollport must
 demonstrate keyboard scrolling. A candidate stylesheet runs against fresh
 arrivals and activations. The comparison rejects missing witnesses and impaired
 controls, including a target that shrinks only after opening a disclosure.
+
+## Local actions
+
+The browser cannot infer a button's intended effect from its label. For a
+local, read-only action, use a `button` with `type="button"`, `data-ui-action`
+and one unambiguous `aria-controls` reference. Keep it outside forms. The
+[search example](../website/entaxis-ui-site/climb.spec) and
+[editor](../website/entaxis-ui-site/playground.spec) use the same bindings
+as any other publication. The runner sends Enter and checks the resulting
+state in a fresh, offline context.
+
+| Action | Target and required result |
+| --- | --- |
+| `advance` | A containing region with an integer `data-turn` advances exactly one turn. |
+| `play` | In the same kind of region, `aria-pressed` switches from false to true and the turn advances. A second Enter pauses. The turn must stay fixed through the pause observation. |
+| `restart` | The region has one bound Advance button. The driver advances first, then restarts and checks the starting turn. |
+| `refresh` | A containing region starts in `data-state="ready"`, goes busy, updates its output and returns to ready. |
+| `reset` | A local textarea receives a space. Reset must restore its original text. |
+| `download` | A single local Blob download must match the bound textarea's UTF-8 bytes. The browser removes the temporary download. |
+
+Set `aria-busy="false"` on the containing region at rest. Mark pending
+work busy until the rendered result is ready. A region can mark a list
+or syntax highlighter with `data-ui-output="true"` to replace anonymous
+text runs during an action. Its root, the other elements and every control
+keep their identity. Adding controls or replacing addressable nodes fails
+the review. The evidence omits field values, file names and file contents.
 
 ## Reading the result
 
@@ -139,15 +173,15 @@ values or fragment URLs. Use non-sensitive page names. Private preview
 - `failed` counts gestures with a failed action or a new or worse finding.
   The original arrival findings remain separate and can still fail the run.
 - `unsupported` counts available controls outside these bindings. This can
-  include submit controls, inputs, downloads and ambiguous references. Ordinary
+  include submit controls, unbound actions and ambiguous references. Ordinary
   links to other pages stay outside the activation inventory. Their presentation
   is still compared. A change to an unsupported control's styling, dimensions
   or reach blocks a paired run. Moving up alone is allowed when all other
   checks hold. Unchanged unsupported controls remain coverage gaps.
 
 The driver serves local GET requests in an offline context. Only inspect
-trusted publications. Their scripts still run. The scope is one gesture from
-arrival, with restoration for disclosures. Dynamic node replacement, arbitrary
-forms, writes, nested action sequences and keyboard traversal order need
+trusted publications. Their scripts still run. The scope is one bounded
+check per eligible control from arrival. Arbitrary DOM replacement,
+forms, writes, longer action sequences and keyboard traversal order need
 separate evidence. For a finite application model use the
 [Core graph and screen replays](interactions.md#one-screen-on-web-and-headless).

@@ -71,14 +71,25 @@
     tokens.scrollLeft = editor.scrollLeft;
   }
   editor.addEventListener("scroll", sync);
+  function finishHighlight() {
+    clearTimeout(inkTimer);
+    ++paint;
+    tokens.setAttribute("aria-busy", "false");
+  }
   function highlight(immediate = false) {
+    finishHighlight();
     editor.parentElement.classList.remove("colored");
     // Lay out all lines, including a trailing empty line, during input and file changes.
     tokens.textContent = editor.value + "\n";
-    const id = ++paint;
-    clearTimeout(inkTimer);
     if (!ready || editor.value.length > maxLength) return;
-    const request = () => worker.postMessage({ action: "tokens", id, text: editor.value });
+    tokens.setAttribute("aria-busy", "true");
+    const id = paint;
+    const request = () => {
+      // Retain the plain text if the highlighter stalls. A late reply cannot
+      // overwrite a newer edit or clear its busy state.
+      inkTimer = setTimeout(finishHighlight, 10000);
+      worker.postMessage({ action: "tokens", id, text: editor.value });
+    };
     if (immediate) request();
     else inkTimer = setTimeout(request, 90);
   }
@@ -106,6 +117,7 @@
   function listing(id, parts = []) {
     const panel = get(id);
     const code = panel.querySelector("code");
+    code.dataset.uiOutput = "true";
     const content = document.createDocumentFragment();
     for (const { style, text } of parts) {
       if (!style) { content.append(text); continue; }
@@ -122,20 +134,28 @@
 
   // Show the exact build in a separate, opaque-origin document with no script permission.
   function present({ html, css, listings }) {
-    const frame = document.createElement("iframe");
-    frame.id = "frame";
-    frame.title = "Rendered page";
-    frame.setAttribute("sandbox", "");
-    frame.referrerPolicy = "no-referrer";
+    let frame = get("frame");
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.id = "frame";
+      frame.title = "Rendered page";
+      frame.setAttribute("sandbox", "");
+      frame.referrerPolicy = "no-referrer";
+    }
+    // A reused frame can still show the previous document until navigation ends.
+    const revision = change;
+    frame.onload = () => {
+      frame.onload = null;
+      if (revision === change && frame.isConnected) status("ready", "Built locally");
+    };
     const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">';
     frame.srcdoc = html.replace("<head>", "<head>" + policy)
       .replace('<link rel="stylesheet" href="theme.css">', () => "<style>" + css + "</style>")
       .replaceAll('href="index.html"', 'href="#"')
       .replaceAll('href="#', 'href="about:srcdoc#');
-    get("preview-mount").replaceChildren(frame);
+    if (!frame.isConnected) get("preview-mount").append(frame);
     listing("markup", listings.markup);
     listing("json", listings.tree);
-    status("ready", "Built locally");
   }
   function clearOutput() {
     get("preview-mount").replaceChildren();
@@ -143,6 +163,7 @@
     listing("json");
   }
   function fail(error) {
+    finishHighlight();
     clearOutput();
     status("error", "Build failed", error);
   }
@@ -175,7 +196,7 @@
   function start() {
     status("loading", "Loading Entaxis…");
     clearTimeout(timer);
-    clearTimeout(inkTimer);
+    finishHighlight();
     pending = null;
     ready = false;
     get("run").disabled = true;
@@ -191,7 +212,7 @@
       if (!runtime || !window.WebAssembly || !window.DecompressionStream)
         throw Error("Use a browser with WebAssembly and gzip support.");
       worker = entaxisWorker(compiler);
-      worker.onerror = e => unavailable(e.message);
+      worker.onerror = e => { if (e.target === worker) unavailable(e.message); };
       worker.onmessage = ({ data, target }) => {
         if (target !== worker) return;
         if (data.action === "load") {
@@ -203,7 +224,9 @@
           highlight(true);
           run();
         } else if (data.action === "tokens") {
-          if (data.id === paint) colorize(data.tokens);
+          if (data.id !== paint) return;
+          try { colorize(data.tokens); }
+          finally { finishHighlight(); }
         } else if (data.id === pending) {
           pending = null;
           clearTimeout(timer);

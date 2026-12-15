@@ -14,7 +14,8 @@ struct Control {
 }
 
 /// One keyboard gesture from a fresh arrival. Unsupported controls are coverage gaps.
-enum Gesture { tab, disclosure, focus, fragment, unsupported }
+enum Gesture { tab, disclosure, focus, fragment, choice, choose, spin, edit, play, advance, restart,
+    refresh, reset, download, unsupported }
 
 /// The browser resolves the ordinal again on the same document structure.
 struct Interaction {
@@ -91,16 +92,27 @@ examples review_satisfied {
 fn gesture(site: Control) -> Gesture {
     if site.site < 0 || !site.local || !site.bound {
         "unsupported"
-    } else if site.role == "tab" || site.role == "radio-tab" {
-        "tab"
-    } else if contains(["summary", "controlled-summary", "expand"], site.role) {
-        "disclosure"
-    } else if site.role == "tooltip" {
-        "focus"
-    } else if site.role == "anchor" {
-        "fragment"
     } else {
-        "unsupported"
+        let gestures = {
+            tab: "tab",
+            "radio-tab": "tab",
+            summary: "disclosure",
+            "controlled-summary": "disclosure",
+            expand: "disclosure",
+            tooltip: "focus",
+            anchor: "fragment",
+            "radio-choice": "choice",
+            "select-one": "choose",
+            number: "spin",
+            textarea: "edit",
+            "local-play": "play",
+            "local-advance": "advance",
+            "local-restart": "restart",
+            "local-refresh": "refresh",
+            "local-reset": "reset",
+            "local-download": "download",
+        };
+        default(gestures[site.role], "unsupported")
     }
 }
 
@@ -115,6 +127,11 @@ examples gesture {
     case({site: 8, role: "controlled-summary", local: true, bound: true}) => "disclosure";
     case({site: 9, role: "radio-tab", local: true, bound: true}) => "tab";
     case({site: 10, role: "radio-tab", local: true, bound: false}) => "unsupported";
+    case({site: 11, role: "radio-choice", local: true, bound: true}) => "choice";
+    case({site: 12, role: "textarea", local: true, bound: false}) => "unsupported";
+    case({site: 13, role: "local-download", local: true, bound: true}) => "download";
+    case({site: 14, role: "local-download", local: false, bound: true}) => "unsupported";
+    case({site: 15, role: "local-submit", local: true, bound: true}) => "unsupported";
 }
 
 /// Deterministic document order. Count every supported site before applying the limit.
@@ -319,6 +336,53 @@ system Review {
             state.steps == [{site: 4, kind: "disclosure"}, {site: 9, kind: "tab"}];
             state.unsupported_sites == [12, 14];
             state.unsupported == 2 && state.planned == 2;
+        }
+    }
+
+    /// Only known local bindings are eligible. Keep the original site numbers across gaps.
+    scenario local-controls {
+        given {
+            params: {
+                controls: [
+                    {site: 1, role: "radio-choice", local: true, bound: true},
+                    {site: 2, role: "select-one", local: true, bound: true},
+                    {site: 3, role: "number", local: true, bound: true},
+                    {site: 4, role: "textarea", local: true, bound: true},
+                    {site: 5, role: "other", local: true, bound: true},
+                    {site: 6, role: "local-play", local: true, bound: true},
+                    {site: 7, role: "local-advance", local: true, bound: true},
+                    {site: 8, role: "local-restart", local: true, bound: true},
+                    {site: 9, role: "local-refresh", local: true, bound: true},
+                    {site: 10, role: "local-reset", local: true, bound: true},
+                    {site: 11, role: "local-download", local: true, bound: true},
+                    {site: 12, role: "local-download", local: false, bound: true},
+                    {site: 13, role: "select-one", local: true, bound: false},
+                ],
+            },
+        }
+        step discover();
+        expect {
+            state.planned == 10 && state.unsupported == 3;
+            state.unsupported_sites == [5, 12, 13];
+            pluck(state.steps, "site") == [1, 2, 3, 4, 6, 7, 8, 9, 10, 11];
+            pluck(state.steps, "kind") == [
+                "choice",
+                "choose",
+                "spin",
+                "edit",
+                "play",
+                "advance",
+                "restart",
+                "refresh",
+                "reset",
+                "download",
+            ];
+            all(
+                params.controls,
+                |c| gesture(put(c, "local", false)) == "unsupported"
+                    && gesture(put(c, "bound", false)) == "unsupported"
+                    && gesture(put(c, "site", -1)) == "unsupported",
+            );
         }
     }
 
