@@ -98,7 +98,7 @@
 /// in the standalone starter check. Install.one-package checks the live receipt in the integration
 /// suite. The Linux package compiles plan and publish into one Entaxis executable. A source build
 /// can run those entries through the interpreter. Both receive typed arguments. The launcher checks
-/// its pinned companion and cannot silently switch implementations. Core 0.7.0 rejects a named flag
+/// its pinned companion and cannot silently switch implementations. Core 0.7.2 rejects a named flag
 /// in run and native lowering despite decision B898. Keep flag decoding in the launcher until the
 /// same command line executes through Entaxis. The embedded CLI.txt reference makes help available
 /// before the release or a writable working directory is available. The 2-web entaxis-ui-sheet
@@ -108,22 +108,22 @@
 /// directory with its regular receipt. Keep the public and Studio receipts separate. The host
 /// observes file types without following links and verifies the fingerprint. Exclusive creation,
 /// same-filesystem staging and rollback of the directory and receipt require file operations beyond
-/// the 0.7.0 boundary. Keep those guarantees when migrating the remaining file host.
+/// the 0.7.2 boundary. Keep those guarantees when migrating the remaining file host.
 ///
 /// The Studio command plan names the build and serve arguments and required SDK files. The Go
 /// launcher still handles file and process access, publication, development host startup and
 /// browser script framing. Entaxis selects the default suite and the scenario, traverses imports
-/// and assigns logical names to the project sources. Runtime.pack owns interpreter integrity,
-/// playground source selection and live inspection policies. Its world uses trusted SDK sources.
-/// Studio keeps consumer file access confined to checked roots. Exercise each path before removing
-/// its host code. Track all Go files and bytes, including tests, toward zero. Keep sample
+/// and assigns logical names to the project sources. Runtime.bundle checks interpreter integrity,
+/// selects public or private content and names the script and binding. Its world uses trusted SDK
+/// sources. Studio keeps consumer file access confined to checked roots. Exercise each path before
+/// removing its host code. Track all Go files and bytes, including tests, toward zero. Keep sample
 /// operations in fixtures.
 ///
 /// The repository checks use Core observers and checked adapter plans. ui-exercise runs the
 /// installed command on public inputs, including a new project, failed imports, theme repair,
 /// external styles and preservation of manual edits. ui-results checks the published files, form
 /// outcomes and fit model. ui-studio runs the browser tests and checks private output, access modes
-/// and refusal to replace a changed file. The Linux tests use cp, cmp, ln and stat. Core 0.7.0
+/// and refusal to replace a changed file. The Linux tests use cp, cmp, ln and stat. Core 0.7.2
 /// fs_stat does not report permission bits. Track launcher and test bytes independently.
 ///
 /// On Linux x86_64 the unchanged website at 8f0fe55 produced 24 identical files totaling 3,276,683
@@ -131,9 +131,9 @@
 /// times including scheduling were 267, 279 and 273 ms. These are local observations, unsuitable as
 /// portable limits.
 ///
-/// With the 0.7.0 release, the browser interpreter comes from the same distribution as both
+/// With the 0.7.2 release, the browser interpreter comes from the same distribution as both
 /// commands. Compare ordinary and playground builds separately. The starter remains HTML and CSS
-/// only. The optional compressed interpreter grew from 2,011,021 to 4,135,795 bytes. Track its
+/// only. The optional compressed interpreter grew from 4,135,795 to 4,142,594 bytes. Track its
 /// weight and the clean build time separately from the rendered pages.
 ///
 /// Where the direction and evidence live
@@ -166,7 +166,7 @@
 /// place. Migrate each caller from a clean comparison, including consumers outside the catalog. No
 /// import count authorizes retirement. Avoid a dependency from systems into the development tools.
 ///
-/// How to inspect progress with Entaxis 0.7.0
+/// How to inspect progress with Entaxis 0.7.2
 ///
 /// Use the same run home for each invocation. Start at the repository root with staged paths.
 /// Select the release catalog with -w <release>/systems/specs. Add -w 0-spec -w 1-kit -w 2-web -w
@@ -414,6 +414,9 @@ system UiPlan {
                     "entaxis-ui-command/Commands#manifest",
                     "entaxis-ui-command/Commands#refusals",
                     "entaxis-ui-command/Commands#publication",
+                    "entaxis-ui-offline/Runtime#public-sources",
+                    "entaxis-ui-offline/Runtime#private-sources",
+                    "entaxis-ui-offline/Runtime#invalid-runtime",
                     "ui-results/Commands#starter",
                     "ui-results/Commands#repair",
                     "ui-results/Commands#stylesheet",
@@ -561,9 +564,14 @@ system UiPlan {
                     inherited and local KPIs. Separate app load, render, layout, accessibility, \
                     flow and build measurements. Reject unprojected object text on exposed \
                     controls and labels. Store counts only. Unsupported observations have a \
-                    reason. The IDE opens a run and resolves a source location without loading \
-                    the CLI.",
+                    reason. The IDE inspects, runs and replays local jobs through the installed \
+                    observer. Keep edits and approvals in Studio. Refuse stale revisions.",
                 scenarios: [
+                    "entaxis-ui-static/LocalJob#request",
+                    "entaxis-ui-static/LocalJob#duplicate",
+                    "entaxis-ui-static/LocalJob#retry",
+                    "entaxis-ui-static/LocalJob#incomplete",
+                    "entaxis-ui-static/LocalJob#measured",
                     "ui-proof/Observe#same-run",
                     "ui-proof/Observe#unsupported",
                     "entaxis-ui-observations/Inspector#exposed-text",
@@ -585,6 +593,7 @@ system UiPlan {
                     "entaxis-ui-static/Review#responsive",
                     "entaxis-ui-static/Review#local-controls",
                     "entaxis-ui-static/Review#truncated",
+                    "entaxis-ui-http-fixtures/Shelf#recover",
                     "ui-proof/Explore#bounded",
                     "ui-proof/Explore#refused",
                 ],

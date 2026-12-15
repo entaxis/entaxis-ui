@@ -154,10 +154,15 @@ The example models that service with signed test decisions.
 ```sh
 entaxis-ui simulate examples/form --scenario save
 entaxis-ui derive examples/form
-entaxis-ui random-walk examples/form --walks 100
+entaxis-ui random-walk examples/form --walks 100 --depth 5
 ```
 
 ### Develop with a live preview
+
+The development branch also includes [stateful interaction checks](records/interactions.md#run-and-replay-stateful-interactions-in-studio)
+and a [local IDE interface](records/roadmap.md#studio-jobs). These need the CLI
+and browser driver from the same source checkout. The 0.4.0 add-on covers the
+published-page checks below.
 
 [Try Studio on this documentation site](https://entaxis.github.io/entaxis-ui/try.html)
 without installing anything. Pick a page and a width. **Run scenario** builds

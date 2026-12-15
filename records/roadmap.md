@@ -51,9 +51,10 @@ into Entaxis reduced the limit to 58,146 bytes. The Studio plan and logical
 source archive lowered the ceiling to 57,503 bytes across nine files. The checked
 command and Studio plans reduced that to 45,700 bytes across eight files.
 The [standalone page checks](../ui-exercise/page.spec) reduced it to 42,051 bytes.
-The [gallery gate](../ui-gallery.spec) brings it to 39,897 bytes.
-The launcher accounts for 31,744 bytes in five files and the remaining tests for
-8,153 bytes in three. The source gate caps both separately.
+The [gallery gate](../ui-gallery.spec) brought it to 39,897 bytes.
+The [command host changes](migration.md#command-host-on-entaxis-072) reduced it
+to 37,620 bytes in seven files. The launcher accounts for 31,284 bytes in five
+files and the remaining tests for 6,336 bytes in two. The source gate caps both separately.
 
 Use [KPI history](interactions.md#kpi-history) to establish a baseline and
 test a proposed change on matching samples. Report the affected scopes,
@@ -100,7 +101,7 @@ the private output and the browser on the same fixtures, including an independen
 read after refusal. It runs the existing target tests. No browser code moved into
 the portable packages. See [the reproduction steps](../DEVELOPMENT.md#exercise-the-installed-command).
 
-The 0.7.0 Linux host can obtain raw arguments via `boundary::args` in a quiet
+The 0.7.2 Linux host can obtain raw arguments via `boundary::args` in a quiet
 process. Named CLI bindings still refuse flags both in the interpreter and in
 native lowering. The file host needs exclusive creation, mode selection,
 link checks, directory replacement and rollback. `machine-sys` refuses
@@ -110,6 +111,45 @@ avoids a second command grammar or an unverified replacement for those operation
 [The source gate](../ui-proof.spec) measures all remaining Go files and bytes, including
 tests. The `spec-host` item in the plan orders their replacement and blocks Web delivery
 until the command, publication, development and zero-Go checks have evidence.
+
+## Studio jobs
+
+The development branch adds [finite screens and a disposable service](interactions.md#run-and-replay-stateful-interactions-in-studio)
+after the 0.4.0 browser checks. Use [the source build](../DEVELOPMENT.md) with
+Entaxis 0.7.2 and [the matching driver](exploration.md#verify-a-change-in-studio).
+The 0.4.0 add-on does not expose the job protocol.
+
+A local IDE can start `entaxis-ui-browser studio ACTION` in the trusted
+project directory. Send one JSON object on standard input. Each invocation
+returns one `entaxis-ui/studio/1` summary. Set `ENTAXIS_HOME` to the release
+and keep the same CLI and driver on PATH across invocations.
+
+| Action | Request | Result |
+| --- | --- | --- |
+| `inspect` | `{}` | Current revision and any matching job |
+| `run` | `{"revision":"…"}` | A new job or the existing active job |
+| `status` | `{}` | Latest status, including stale or interrupted work |
+| `replay` | `{"revision":"…","id":"…"}` | A fresh run of the last matching terminal job |
+
+[LocalJob](../studio/analysis/entaxis-ui-static.spec) decides when to start,
+when a result is incomplete and which KPI units and directions apply.
+The [Web host](../targets/web/static-review.mjs) owns process launch, browser
+access and private local receipts. An atomic claim prevents two workers
+from starting on the same previous job. The worker survives a client restart.
+A lost worker requires explicit retry. A source change requires inspection
+and a new run. Replay uses a fresh browser and, for Shelf, a new empty journal.
+
+The IDE can compare counts and numeric measurements and open reported
+workspace-relative `.spec` locations. An unlocated failure has an empty name
+and line zero. Values, credentials, screenshots and browser logs stay out
+of the summary. Only Studio can approve a proposal.
+
+To check the installed interface from a source build, run
+`node runner/review.mjs --stateful build/studio-test "$PWD/build/entaxis-ui"`
+with the browser dependencies available. This covers the Studio controls,
+the IDE job interface, stale and competing requests, interruption, two
+refusals and independent readback after restart. The screen target requires
+a finite model. The served test uses the packaged Shelf owner exclusively.
 
 ## Open compatibility checks
 

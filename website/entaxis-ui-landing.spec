@@ -22,7 +22,7 @@ fn guide_listings() -> Listings {
         inspect: "entaxis-ui info hello\nentaxis-ui render hello\nentaxis-ui build website --out \
             build/docs\nentaxis-ui tree website --page guide.html",
         derive: "entaxis-ui derive examples/form\nentaxis-ui random-walk examples/form --walks \
-            100",
+            100 --depth 5",
         grid: "entaxis-ui optimize --param min_card=320\nentaxis-ui hill-climb --param \
             min_card=320",
     }

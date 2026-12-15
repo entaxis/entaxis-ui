@@ -2,10 +2,10 @@
 // Read-only capture of an existing local publication. The browser never has
 // network access. Only the optional, private preview keeps document content.
 import {strict as assert} from "node:assert"
-import {createHash} from "node:crypto"
-import {execFileSync} from "node:child_process"
-import {cpSync,existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,realpathSync,rmSync,statSync,writeFileSync} from "node:fs"
-import {tmpdir} from "node:os"
+import {createHash,randomBytes} from "node:crypto"
+import {execFileSync,fork} from "node:child_process"
+import {cpSync,existsSync,linkSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,realpathSync,renameSync,rmSync,statSync,writeFileSync} from "node:fs"
+import {homedir,tmpdir} from "node:os"
 import {createRequire} from "node:module"
 import {dirname,join,relative,sep} from "node:path"
 import {fileURLToPath,pathToFileURL} from "node:url"
@@ -28,7 +28,6 @@ function publications(root) {
   function visit(base) {
     for (const entry of readdirSync(join(root,base),{withFileTypes:true})) {
       if(entry.name.startsWith("."))continue
-      if(base===project && candidateRoot && entry.name==="entaxis.ui.css")continue
       const path=join(base,entry.name)
       if(entry.isDirectory())visit(path)
       if(entry.isFile() && path.endsWith(".html"))paths.push(path)
@@ -110,7 +109,12 @@ async function policy() {
     const {planned,checked,failed}=exploration??{planned:0,checked:0,failed:0}
     return simulate("verdict",{coverage:{planned,checked,failed,actionable,regressions,unverified},replay})
   }
-  return {judge,derive:controls=>simulate("derive",{controls}),verdict}
+  const job=params=>{
+    const result=evaluate({op:"simulate",system:"entaxis-ui-static/LocalJob",scenario:"request",files,params},api)
+    assert(result.ok,"Studio job policy rejected the request")
+    return result.state
+  }
+  return {judge,derive:controls=>simulate("derive",{controls}),verdict,job}
 }
 
 function measured(measure,leaves) {
@@ -471,11 +475,12 @@ export async function review(file,directory,project,candidate,hooks={}) {
 
 // A snapshot covers all the files delivered by the CLI. Check it again before writing
 // and on the rebuilt site. The private publisher receipt itself is not a page asset.
-function manifest(root) {
+function manifest(root,project=false) {
   const files=[]
   function collect(dir) {
     for(const entry of readdirSync(dir,{withFileTypes:true})) {
-      if(entry.name===".entaxis-ui" && dir===root)continue
+      if(project ? entry.name.startsWith(".") || ["node_modules","build"].includes(entry.name) :
+         entry.name===".entaxis-ui" && dir===root)continue
       const path=join(dir,entry.name)
       if(entry.isDirectory())collect(path)
       else {
@@ -536,19 +541,8 @@ function linkStyles(directory,work) {
 // packaged owner. No absolute file path, identity, raw operation, DOM value or server
 // diagnostic crosses the Studio boundary.
 function statefulBuild(project,colorScheme,candidateRoot) {
-  const files=[]
-  function visit(base) {
-    for(const entry of readdirSync(base,{withFileTypes:true})) {
-      if(entry.name.startsWith(".") || ["build","node_modules"].includes(entry.name))continue
-      const path=join(base,entry.name)
-      if(entry.isDirectory())visit(path)
-      else if(path.endsWith(".spec") || base===project && ["entaxis.ui.json","entaxis.ui.css"].includes(entry.name)) {
-        assert(entry.isFile(),"Non-regular project input")
-        files.push([relative(project,path),digest(readFileSync(path))])
-      }
-    }
-  }
-  visit(project)
+  const files=manifest(project,true).filter(([file])=>file.endsWith(".spec") ||
+    file==="entaxis.ui.json" || file==="entaxis.ui.css" && !candidateRoot)
   if(candidateRoot) {
     const path=join(candidateRoot,"entaxis.ui.css")
     if(existsSync(path))files.push(["entaxis.ui.css",digest(readFileSync(path))])
@@ -708,9 +702,155 @@ async function verify({colorScheme,delta,params,base,inspect,stateful,replay}) {
   } finally {rmSync(work,{recursive:true,force:true})}
 }
 
+// The client chooses an action on its workspace. It cannot supply a path or a command.
+const runId=()=>randomBytes(16).toString("hex")
+const jobKey=/^[a-f0-9]{32}$/
+const revisionKey=/^[a-f0-9]{64}$/
+function workspaceRevision() {
+  const inputs=manifest(".",true)
+  assert(inputs.some(([name])=>name.endsWith(".spec")))
+  return digest(JSON.stringify([digest(source),inputs]))
+}
+
+// One private, immutable claim per predecessor serializes competing requests.
+// A worker may exit at any point after the claim. Its receipt remains replayable.
+function jobStore() {
+  const home=process.env.XDG_STATE_HOME || join(homedir(),".local","state")
+  assert(home.startsWith("/"))
+  const dir=join(home,"entaxis-ui","studio",digest(realpathSync(".")))
+  mkdirSync(dir,{recursive:true,mode:0o700})
+  const mode=statSync(dir)
+  assert(realpathSync(dir)===dir && mode.uid===process.getuid() && !(mode.mode&0o077))
+  const claim=id=>join(dir,(id || "first")+".next")
+  const head=join(dir,"head")
+  const receipt=id=>{assert(jobKey.test(id));return join(dir,id+".json")}
+  function latest(){
+    let id=existsSync(head)?read(head):""
+    if(id)assert(jobKey.test(id))
+    const seen=new Set()
+    while(existsSync(claim(id))) {
+      assert(!seen.has(id))
+      seen.add(id)
+      id=read(claim(id))
+      assert(jobKey.test(id))
+    }
+    if(!id)return null
+    const row=JSON.parse(read(receipt(id)))
+    assert(row.report.id===id && revisionKey.test(row.report.revision))
+    return row
+  }
+  function save(report,pid=0,build="") {
+    const temp=join(dir,runId()+".tmp")
+    json(temp,{pid,report,build})
+    renameSync(temp,receipt(report.id))
+  }
+  function begin(after,report) {
+    const temp=join(dir,runId()+".tmp")
+    save(report,process.pid)
+    write(temp,report.id)
+    try {linkSync(temp,claim(after))}
+    catch(e) {
+      rmSync(temp)
+      rmSync(receipt(report.id))
+      if(e.code==="EEXIST")return false
+      throw e
+    }
+    renameSync(temp,head)
+    return true
+  }
+  return {latest,begin,save}
+}
+
+function notice(status,revision="",id="",detail="") {
+  return {format:"entaxis-ui/studio/1",status,revision,id,checked:0,failed:0,unsupported:0,
+    pending:0,kpis:[],failures:[],detail}
+}
+
+function jobResult(report,proof,job) {
+  const rows=proof.samples
+  const counts=proof.totals?.exploration
+  const checked=counts?.checked ?? rows.reduce((a,r)=>a+r.checked,0)
+  const failed=counts?.failed ?? rows.reduce((a,r)=>a+r.failed,0)
+  const failures=proof.failures?.map(({file,line,component,reason})=>
+    file.endsWith(".spec")?{file,line,component,reason}:{file:"",line:0,component,reason}) ?? rows.flatMap(r=>[
+    ...r.steps.filter(s=>s.violations).map(s=>({component:"Control "+s.site,reason:s.kind})),
+    ...r.findings.map(f=>({component:"Component "+f.owner,reason:f.measure}))
+  ].map(f=>({...f,file:"",line:0,reason:f.reason+" at "+r.width+"px"})))
+  const peak=key=>rows.length && rows.every(r=>Number.isFinite(r[key]))
+    ? Math.ceil(Math.max(...rows.map(r=>r[key]))) : null
+  const {summary}=job({evidence:{passed:proof.passed,checked,failed,findings:failures.length,
+    pending:proof.pending ?? counts.planned-checked,unsupported:counts?.unsupported ?? 0,
+    scroll:peak("scrollPx"),body:peak("bodyPx"),load:peak("loadMs"),states:proof.states??null,
+    refused:proof.refused??null,submitted:proof.target==="served"?proof.keyboard:null,accepted:proof.accepted??null}})
+  assert(summary)
+  return {...report,...summary,failures}
+}
+
+async function localJob(action,input,worker) {
+  const submit=action==="run" || action==="replay"
+  assert(submit || action==="inspect" || action==="status")
+  assert(input && typeof input==="object" && !Array.isArray(input))
+  assert.deepEqual(Object.keys(input).sort(),action==="replay"?["id","revision"]:submit?["revision"]:[])
+  if(submit)assert(typeof input.revision==="string" && revisionKey.test(input.revision))
+  if(action==="replay")assert(typeof input.id==="string" && jobKey.test(input.id))
+  const store=jobStore(),revision=workspaceRevision()
+  const previous=store.latest()
+  const last=previous?.report ?? notice("idle",revision)
+  let alive=false
+  if(previous?.pid>1) {
+    try {process.kill(previous.pid,0);alive=true}
+    catch(err){if(err.code!=="ESRCH")throw err}
+  }
+  const current=revision===last.revision
+  const matches=(!submit || input.revision===revision) && (action!=="replay" || input.id===last.id)
+  const {job}=await policy()
+  const {start,status}=job({action,previous:last.status,current,alive,matches})
+  if(!start) {
+    if(status==="idle")return notice(status,revision)
+    if(status==="stale")return notice(status,revision,last.id,"Inspect the changed project before running again.")
+    if(status==="interrupted")return notice(status,revision,last.id,"The observer stopped. Replay to retry.")
+    if(status==="unavailable")return notice(status,revision,"","No result available for replay.")
+    return {...last,status,detail:submit && alive?"Run already active.":last.detail}
+  }
+  if(!worker) {
+    const child=fork(fileURLToPath(import.meta.url),["studio-worker"],{detached:true,execArgv:[],stdio:["ignore","ignore","ignore","ipc"]})
+    return new Promise((resolve,reject)=>{
+      child.once("error",reject)
+      child.once("exit",()=>reject(Error("Worker stopped before acknowledging the request")))
+      child.once("message",result=>{child.disconnect();child.unref();resolve(result)})
+      child.send({action,input,after:last.id})
+    })
+  }
+  if(worker.after!==last.id)return last
+  const report=notice("queued",revision,runId())
+  if(!store.begin(last.id,report))return store.latest().report
+  process.send(report)
+  store.save({...report,status:"running"},process.pid)
+  try {
+    const stateful=existsSync("entaxis.ui.json") && Object.hasOwn(JSON.parse(read("entaxis.ui.json")),"stateful")
+    const proof=stateful
+      ? await runStateful({project:process.cwd(),colorScheme:"light",replay:action==="replay"?previous.build || undefined:undefined})
+      : await verify({colorScheme:"light",base:existsSync("entaxis.ui.css")?digest(read("entaxis.ui.css")):null})
+    assert(proof && revisionKey.test(proof.build))
+    const unchanged=workspaceRevision()===revision &&
+      !(action==="replay" && previous.build && previous.build!==proof.build)
+    store.save(unchanged?jobResult(report,proof,job):notice("stale",revision,report.id,"Inputs changed during verification."),0,proof.build)
+  } catch {
+    store.save(notice("failed",revision,report.id,"Verification failed. Check the build and browser installation in Studio."))
+  }
+}
+
 if(process.argv[1] && existsSync(process.argv[1]) && import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href) {
   const args=process.argv.slice(2)
-  if(args[0]==="verify" && args.length===2) {
+  if(args[0]==="studio-worker" && process.send) {
+    process.once("message",async request=>{
+      const result=await localJob(request.action,request.input,request)
+      if(result)process.send(result)
+    })
+  } else if(args[0]==="studio" && args.length===2) {
+    try {console.log(JSON.stringify(await localJob(args[1],JSON.parse(readFileSync(0,"utf8")))))}
+    catch {console.log(JSON.stringify(notice("unavailable","","","Could not read the Studio workspace or request.")))}
+  } else if(args[0]==="verify" && args.length===2) {
     console.log(JSON.stringify(await verify(JSON.parse(args[1]))))
   } else if(args[0]==="proof" && args.length===3) {
     console.log(JSON.stringify((await prove(args[1],args[2])).totals))

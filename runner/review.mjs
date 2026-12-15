@@ -3,6 +3,7 @@ import { replayScreen } from "../targets/web/web-driver.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync, watch } from "node:fs";
 import { createRequire } from "node:module";
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, relative, resolve } from "node:path";
@@ -685,6 +686,68 @@ async function localDriver(root,command,home) {
   return {command:resolve(command),env:{...process.env,PATH:bin,ENTAXIS_HOME:home}};
 }
 
+// Exercise the installed protocol as an independent IDE process. Receipt renames
+// wake the test. A slow machine must never turn a second submission into a retry.
+async function reviewJobs(bin,project,driver) {
+  const state=await mkdtemp(resolve(bin,"../job-state-"));
+  const cwd=await mkdtemp(resolve(bin,"../job-source-"));
+  await cp(project,cwd,{recursive:true});
+  const env={...driver.env,XDG_STATE_HOME:state};
+  const command=(action,body={})=>JSON.parse(execFileSync(resolve(bin,"entaxis-ui-browser"),
+    ["studio",action],{env,cwd,input:JSON.stringify(body)}));
+  const initial=command("inspect");
+  assert.equal(initial.status,"idle");
+  const {revision}=initial;
+  assert.match(revision,/^[a-f0-9]{64}$/);
+  assert.equal(command("run",{revision,url:"https://invalid.invalid/"}).status,"unavailable");
+  assert.equal(command("replay",{revision,id:"a".repeat(32)}).status,"stale");
+  const parent=resolve(state,"entaxis-ui/studio");
+  const [key]=await readdir(parent),store=resolve(parent,key);
+  const completed=async id=>{
+    await new Promise((done,fail)=>{
+      const timer=setTimeout(()=>{listener.close();fail(Error("Studio worker did not finish"))},180000);
+      const listener=watch(store,check);
+      function check() {
+        try {
+          if(JSON.parse(readFileSync(resolve(store,id+".json"),"utf8")).pid)return;
+          done();
+        } catch(e) {fail(e)}
+        clearTimeout(timer);
+        listener.close();
+      }
+      check();
+    });
+    const result=command("status");
+    assert.equal(result.id,id);
+    assert.equal(result.status,"passed",JSON.stringify(result));
+    assert(result.kpis.length>0);
+    return result;
+  };
+  const first=command("run",{revision});
+  assert.equal(first.status,"queued");
+  assert.equal(command("run",{revision}).id,first.id);
+  const result=await completed(first.id);
+  const replay=command("replay",{id:first.id,revision});
+  assert.equal(replay.status,"queued");
+  assert.notEqual(replay.id,first.id);
+  assert.equal((await completed(replay.id)).checked,result.checked);
+  const path=resolve(store,replay.id+".json");
+  const row=JSON.parse(await readFile(path,"utf8"));
+  row.report.status="running";
+  await writeFile(path,JSON.stringify(row));
+  assert.equal(command("status").status,"interrupted");
+  await writeFile(resolve(cwd,"entaxis.ui.css"),"/* Revision changed. */");
+  assert.equal(command("status").status,"stale");
+  assert.equal(command("replay",{revision,id:replay.id}).status,"stale");
+  const fresh=command("inspect");
+  assert.equal(fresh.status,"idle");
+  assert.equal(fresh.id,"");
+  assert.notEqual(fresh.revision,revision);
+  assert.doesNotMatch(JSON.stringify(result),/https?:|@|[\\/](home|Users)[\\/]/);
+  console.log("Installed Studio jobs passed duplicate, replay, interruption and revision checks");
+  return result;
+}
+
 async function reviewStudio(browser) {
   await review(browser, false);
   await review(browser, true);
@@ -741,6 +804,7 @@ async function reviewStudio(browser) {
     await cp("fixtures/optimization.spec",resolve(fixture,"optimization.spec"));
     await writeFile(resolve(fixture,"entaxis.ui.json"),JSON.stringify({system:"ui-optimization/Site"}));
     await reviewDevelopment(browser,fixture,reviewVerifiedSource,driver);
+    await reviewJobs(driver.env.PATH,"website/hello",driver);
     for (const [source,review] of [["examples/form",reviewSearch],["website",reviewEvolution]]) {
       const copy = await mkdtemp(resolve(app,"../tuning-"));
       // Train on the original project. The website review checks the published
@@ -895,7 +959,14 @@ try {
   if (site === "--screen") {
     await reviewScreen(browser);
   } else if (site === "--stateful") {
-    await reviewStateful(browser,await localDriver(out,inputs[0],process.env.ENTAXIS_HOME));
+    const driver=await localDriver(out,inputs[0],process.env.ENTAXIS_HOME);
+    await reviewStateful(browser,driver);
+    const {screen,served}=await stageStateful(await mkdtemp(resolve(out,"jobs-")));
+    const books=await reviewJobs(driver.env.PATH,screen,driver);
+    assert.equal(books.checked,4*72);
+    const shelf=await reviewJobs(driver.env.PATH,served,driver);
+    assert.equal(shelf.kpis.find(k=>k.name==="Accepted writes").value,1);
+    assert.equal(shelf.kpis.find(k=>k.name==="Refusal checks").value,2);
     assert.deepEqual(checks.errors,[]);
   } else if (site === "--install") {
     const home = await mkdtemp(resolve(out,"consumer-"));
