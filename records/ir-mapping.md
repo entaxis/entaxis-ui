@@ -2,21 +2,25 @@
 
 Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
 
-Checked with the spec command line at spec main 1a9594c: `spec check .model` reports 0 errors, 0 warnings and 48 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design.
+Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 69 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21.
 
 ## Units
 
 | Unit | Holds |
 |---|---|
 | `.model/.spec` | the manifest: project `entaxis-ui`, sources `.` |
-| `ir.spec` | `Module`, `Component`, `Parameter`, `SlotDecl`, `Body`, `Element`, `Route`, `Destination`, `Argument`, `SlotFill`, `Call`, `TextRuns`, `Run`, `Message`, `Choose`, `Repeat`, `SlotRef`, `Binding`; the resolved `Instance`, `ResolvedRun`, `RouteIntent` |
+| `ir.spec` | `Module`, `Component`, `Parameter`, `SlotDecl`, `Body`, `Element`, `Route`, `Destination`, `ArgumentForm`, `Argument`, `SlotFill`, `Call`, `TextRuns`, `Run`, `Message`, `Choose`, `Repeat`, `SlotRef`, `Query`, `Binding`; the resolved `Instance`, `ResolvedRun`, `RouteIntent` |
 | `layout.spec` | the declared requests of entaxis-ui.md §6: `Size`, `Length`, `Layout`, `Track`, `Frame`, `Variants`. No layout computation. |
 | `appearance.spec` | `Token`, `Color`, `Theme`, `Appearance` |
+| `theme.spec` | the kit's default theme as instances: `kitTheme` (Light), `kitDarkTheme` (Dark) and their ten colors |
 | `semantics.spec` | `Role`, `Control`, `Semantics` |
 | `interaction.spec` | `Action`, `EventBinding`; the machines `Offer`, `Panel`, `Menu`; `PagerFocus`, `FilterLayout`, `DisclosurePolicy` and the 0.6.x policy values as instances |
 | `forms.spec` | input rules, form layouts and record stores of the surface |
 | `surface.spec` | the expression graph of an interactive surface |
 | `http.spec` | the HTTP transport |
+| `live.spec` | the live scopes a screen binds, as machines: `Loaded<T>` of a Query, `FormScope<A>` of a form |
+| `service.spec` | the service view and the service API's values: `ValueKind`, `ServiceField`, `ServiceInput`, `ServiceEvent`, `ServiceTransition`, `ServiceType`, `Service`, `ValueEntry`, `ServiceInstance`, `StepOutcome`, `TraceLine` |
+| `page.spec` | `Page`: a published page |
 | `chapter.spec` | the chapter card `ChapterLink` as 49 instances |
 
 ## Readings
@@ -27,23 +31,24 @@ Checked with the spec command line at spec main 1a9594c: `spec check .model` rep
 - **Paths through `Option`.** A check cannot read through an `Option<T>` field (`unknown-field`). A field optional in 0.6.x stays `Option<T>` (`Element.semantics`, `Length.token`), and a check that reads through it is an open obligation whose comment holds the expression it stands for (org, 2026-12-17: the type is not changed to fit a checker gap).
 - **References, not nested values.** spec 0.1 has no record literal: every record is a named instance and a field refers to it by name. A node table (`UiDefinition.nodes`) becomes the instances reachable from the component's body.
 - **Literal or bound text is `TextRuns`.** An href, an accessible name and a variant may be literal or bound in JSX; each is `TextRuns`.
-- **Representation changes.** `String` is `Text`, `T?` is `Option<T>`, `Map<String, V>` is `Map<Text, V>`. Enum members are capitalized (`docked` is `Docked`). `Int` is `Natural` where 0.6.x refuses or never produces a negative value. A string with a fixed set of values is a closed set (`Term.op`, `BorrowView.available`, the track widths of `PageVariant`).
+- **Representation changes.** `String` is `Text`, `T?` is `Option<T>`, `Map<String, V>` is `Map<Text, V>`. Enum members are capitalized (`docked` is `Docked`). `Int` is `Natural` where 0.6.x refuses or never produces a negative value. A string with a fixed set of values is a closed set (`Term.op`, `BorrowView.available`, the track widths of `PageVariant`, the trace's `outcome` as `StepOutcome`).
+- **Scopes are machines.** A live scope (`Loaded<T>`, `FormScope<A>`) declares its phases as a machine whose events the runtime fires, so `spec sim` runs the protocol of the console design §4.3. `error` is the empty text in every phase but Failed (and Disposed), held by `require`; the other optional values stay `Option`.
 
 ## Spec 0.1 gaps
 
 | Gap | What waits on it |
 |---|---|
-| Collections and quantifiers: `all`, `any`, `map`, `filter`, `fold` over list items | distinct IDs, child shapes, slot and argument matching, control groups, page validity, track and bound rules |
-| Projection of a field over list items (`components.symbol`, spec library gap 7) | distinct symbols, names and keys |
+| Collections and quantifiers: `all`, `any`, `map`, `filter`, `fold` over list items | distinct IDs, child shapes, slot and argument matching, control groups, page validity, track and bound rules; the body members of a route, the commands an HTTP use reloads after, a Query's arguments against its use, the declared members of a service type |
+| Projection of a field over list items (`components.symbol`, spec library gap 7) | distinct symbols, names and keys; distinct inputs, service types and collections |
 | Recursion or loops over a tree | rooted trees, descendants of a page, `PageWalk` |
-| `present` and `absent` at check time | the tagged unions `Body` and `Run`, the kinds that take text, a destination or `enabled`, labels of controls |
-| A built-in that matches a text pattern | safe IDs, local page links, selector names, target symbols, HTTP paths and field names |
+| `present` and `absent` at check time | the tagged unions `Body`, `Run` and `Argument`, the kinds that take text, a destination, `enabled` or a form scope, labels of controls; a resolved form key and option value, a polling query, a machine's state field, a trace line's refusal |
+| A built-in that matches a text pattern | safe IDs, local page links, selector names, target symbols, HTTP paths and field names; page files and collection segments |
 | Signed integers | `IntegerRange.minimum`, `IntegerRange.maximum` |
-| A type for an arbitrary value | `Term.value`, `RecordPrecondition.input` |
+| A type for an arbitrary value | `Term.value`, `RecordPrecondition.input`, `ValueEntry.value`, `FormScope.draft` |
 | Rules over several instances, or over instances of another type | one effect per offer (§8 race fixture), an HTTP use against its binding |
 | Division and powers | the contrast of the theme's color pairs |
-| Unions of record types, or subtype fitting through `refines` | `Body` and `Run` as native sums |
-| Paths through `Option` fields in checks | the role, decoration and control rules of `Element` through `semantics` (5) and the spacing rule of `Length` through `token` (1) |
+| Unions of record types, or subtype fitting through `refines` | `Body`, `Run` and `Argument` as native sums |
+| Paths through `Option` fields in checks | the role, decoration, control, form key, requirement, option value, form scope and event rules of `Element` through `semantics` (10), the spacing rule of `Length` through `token` (1), an action's transport (1), an HTTP use's own route (1) |
 | Scenario arguments of a closed-set type: a step's arguments are texts, naturals, Booleans and lists, and a text never equals a member | driving with `spec sim` the focus overrides of `Panel` (its events' `current`) and the availability an `Offer` response carries; a trial run reproduced the rest of the §8 protocol of `Offer` |
 
 Two readings of the checker also shaped the units: a machine's state field must be an inline enum, so `PanelMode` is the inline enum of `Panel.mode`; and an inline enum of one name is an unknown type, so `Menu` has the states `Closed` and `Open`.
@@ -288,7 +293,7 @@ Each kit component is a `ui::Component`. Its `id` parameter is a `Parameter` tha
 | 0.6.x | New | Status |
 |---|---|---|
 | struct `HttpRoutePlan` | `ui::HttpRoutePlan` | mapped |
-| `HttpRoutePlan.name`, `.method`, `.path`, `.body` | the same fields | mapped, 4 fields |
+| `HttpRoutePlan.name`, `.method`, `.path`, `.body` | the same fields; `path` also takes the relative form of a front end (IR-3) | mapped, 4 fields |
 | struct `HttpBinding` | `ui::HttpBinding` | mapped |
 | `HttpBinding.route`, `.query`, `.fields`, `.required`, `.headers`, `.supported` | the same fields | mapped, 6 fields |
 | struct `HttpUse` | `ui::HttpUse` | mapped |
@@ -296,27 +301,38 @@ Each kit component is a `ui::Component`. Its `id` parameter is a `Parameter` tha
 | struct `HttpSession` | `ui::HttpSession` | mapped |
 | `HttpSession.read`, `.input`, `.identity`, `.logout`, `.precondition`, `.readback` | the same fields | mapped, 6 fields |
 
+## 3-web/entaxis-ui-publication.spec
+
+| 0.6.x | New | Status |
+|---|---|---|
+| struct `Document` | `ui::Page` (IR-7) | mapped |
+| `Document.title` | `Page.title` | mapped |
+| `Document.theme` | `Page.theme` (`ui::Theme`, default `kitTheme`) | mapped |
+| `Document.view` | `Page.entry`: the entry component that `ui_document` projects into `view`; the writer projects it | mapped |
+
+The file a Document is written to is the key of its producer's `files` (`index.html` in `3-web/starter/entaxis-ui-starter.spec` and `examples/form/entaxis-ui-form-site.spec`); it is `Page.file`.
+
 ## Functions of the contract files
 
 The owner's rule names types and fields. Where the functions of these files went:
 
 - **Checks of the new types**, decided where spec 0.1 can and open obligations otherwise: `eui_valid_chapter` (Instance), `valid_layout` (Frame, Variants, Track), `supported_node` and `valid_page` (Instance, Destination, Element), `control_kind` (Element), `control_shape` (Semantics, Instance), `control_group` and `valid_controls` (Instance), `record_fields_valid` and `record_checks` (RecordStore, RecordChecks), `surface_arity`, `surface_term`, `surface_view`, `surface_captured`, `surface_closed`, `surface_valid`, `surface_symbol` (Term, SurfaceView, Surface), `kit_unsigned` and `kit_palette` (Color, Theme), `http_path_ok`, `http_id`, `http_session_problems`, `http_use_problems` (the HTTP types).
 - **Transitions**: `panel_change`, `disclosure_change`, `panel_transitions` (Panel), `menu_move` (Menu), and the §8 protocol behind `eui_borrow` (Offer).
-- **Instances**: `eui_chapter_definition` (`chapter.spec`), `pager_focus` and `pager_policy` (`pagerFromNext`, `pagerFromPrevious`, `pagerFromSize`), `filter_layout`, `row_in_menu` and `disclosure_policy` (`compactFilters`, `wideFilters`, `disclosure`), `frame` (a `Frame` instance). Not written in phase 1, and expressible with these types: `eui_borrow_definition`, the kit components of `kit_components`, the themes of `kit_theme` and `kit_dark_theme`.
+- **Instances**: `eui_chapter_definition` (`chapter.spec`), `pager_focus` and `pager_policy` (`pagerFromNext`, `pagerFromPrevious`, `pagerFromSize`), `filter_layout`, `row_in_menu` and `disclosure_policy` (`compactFilters`, `wideFilters`, `disclosure`), `frame` (a `Frame` instance), `kit_theme` and `kit_dark_theme` (`kitTheme`, `kitDarkTheme` in `theme.spec`, both named `kit`, one per scheme). Not written, and expressible with these types: `eui_borrow_definition`; the kit components of `kit_components`, which the JSX reader writes from the 0.6.x JSX ([IR-8](#ir-8-the-kit-through-the-reader)).
 - **Projections and rules over values**, which need user-defined functions and collections, and for the record rules a type for an arbitrary value: `eui_node`, `eui_route_problem`, `eui_chapter`, `eui_chapter_run`, `eui_borrow`, `page_frame`, `page_walk`, `duplicate_feedback`, `record_content`, `record_input`, `record_identity`, `record_members`, `record_collection_matches`, `record_precondition`, `record_matches`, `surface_nonempty_text`, `requirement_control`, `input_sections`, `form_requirements`, `require_section`, `require_groups`, `form_with_requirements`, `public_inputs`, `valid_labels`, `normalized_input`, `surface_command`, `surface_group`, `group_reference`, `surface_library`, `http_identity_fields`, `http_precondition_ok`, `http_origin_ok`, `http_segments`. Their examples and the check functions `http_precondition_check`, `http_session_check`, `http_binding_check` also wait on project-level tests.
 
 ## Totals
 
 | Item | Count | Mapped | Open |
 |---|--:|--:|--:|
-| Structs | 37 | 36 | 1 |
-| Struct fields | 199 | 193 | 6 |
+| Structs | 38 | 37 | 1 |
+| Struct fields | 202 | 196 | 6 |
 | Enums | 9 | 9 | 0 |
 | Enum members | 40 | 40 | 0 |
 | JSX elements | 8 | 8 | 0 |
 | JSX attributes | 18 | 18 | 0 |
 | Kit components | 25 | 25 | 0 |
-| Total | 336 | 329 | 7 |
+| Total | 340 | 333 | 7 |
 
 Open, and why:
 
@@ -324,7 +340,45 @@ Open, and why:
 - `IntegerRange.minimum`, `IntegerRange.maximum`: signed integers. Natural and Decimal are never negative.
 - `Term.value`, `RecordPrecondition.input`: a type for an arbitrary value. 0.6.x types them `Any`.
 
-The 48 open obligations of `spec check .model` wait on the gaps above: 6 on paths through `Option` in checks, 19 on collections, quantifiers, projections or recursion, 9 on `present` and `absent` at check time (one per type and predicate), 6 on a text pattern built-in, 2 on rules over several instances or over another type's instances, 1 on division and powers, and 5 on several of these.
+The 69 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 25 on collections, quantifiers, projections or recursion, 15 on `present` and `absent` at check time (one per type and predicate), 8 on a text pattern built-in, 2 on rules over several instances or over another type's instances, 1 on division and powers, and 9 on several of these.
+
+## Console IR (IR-1 to IR-9)
+
+The gaps of records/console-design.md §6.1, closed in `.model/` for the generic service console. Where 0.6.x has the concept, the new type maps it; where it has none, the row says so. A field of an arbitrary value stays undeclared, with a comment that names the missing type.
+
+| Gap | Unit | New types and fields | 0.6.x source |
+|---|---|---|---|
+| IR-1 | `service.spec` | `ValueKind` (Text, Natural, Bool, Member, Other); `ServiceField` {name, typeText, kind, scope, derived}; `ServiceInput` {name, typeText, kind, members}; `ServiceEvent` {name, inputs, refusals}; `ServiceTransition` {index, from, to, event, refusal: Option}; `ServiceType` {name, collection, stateField: Option, states, transitions, fields, events, refusals}; `Service` {types}; `ValueEntry` {field}; `ServiceInstance` {id, state, values}; `StepOutcome` (Moved, Refused, Unknown, Ambiguous, Initial); `TraceLine` {step, instance, event, from, to, outcome, refusal: Option, set, violations} | none: 0.6.x screens bind application snapshots (`UiSnapshot`), not a service model. The view is the spec model's `TypeDecl`, `Machine` and `Transition` as the writers' `ui-model` reads them; `TraceLine` is a trace line of spec `docs/contracts.md` §4 |
+| IR-2 | `ir.spec`, `http.spec`, `live.spec` | `BodyForm` member Query and `Body.query`; `Query` {source: HttpUse, arguments, as, body}; `HttpUse.route`, `.answer`, `.refresh`, `.after`; `Loaded<T>` {phase, data: Option<T>, error} with events answered, failed, dispose | a `query` element of a browser-app screen became an `HttpUse` with `query` true (`targets/web/entaxis-ui-http-web.spec` `http_app_uses`), found its route by name among the `HttpBinding`s (`http_use_problems`) and its answer type as the operation's `returns_type`; a reload was the explicit `refresh_link`. A failed read keeps the previous view as `UiUpdate` keeps the previous tree (`0-spec/entaxis-ui-engine/projection.spec`) |
+| IR-3 | `http.spec`, `interaction.spec` | `HttpRoutePlan.path` absolute or relative (`api/{collection}`), never `//` or under `.entaxis`; `HttpRoutePlan.emptyRecords`, `.records`; `HttpUse.timeout`; `Action.transport` | `http_path_ok` (absolute only, against the deployment origin `base`); 0.6.x body members are scalar input fields; the timeout was fixed in each target (`AbortSignal.timeout(30000)` in `targets/web/entaxis-ui-http-web/binding.spec`, 8000 ms in `targets/interactive`) |
+| IR-4 | `interaction.spec`, `ir.spec` | `UiEvent` names its JSX attributes `onPress`, `onSubmit`, `onChange`, each an action call with named arguments; `Element` rule `raisedEvents` (an element binds only the events its kind raises) | corpus row 25: Core binds a view action `onClick={v.approve}` and refuses an event the kind does not raise (ES463); the 0.6.x projection refuses the attribute (UI401) |
+| IR-5 | `ir.spec`, `live.spec` | `Element.as`; `FormScope<A>` {phase, answer: Option<A>, error} with events submit (refused Busy), answered, failed, dispose; `Element` rule `formScope` | the §8 protocol of `Offer` (0.6.x `BorrowView`, `eui_borrow`) for a form: activation, Busy while pending, a timeout with the outcome unknown, refused answers after disposal; the local draft of `targets/interactive` `BorrowSession.draft` |
+| IR-6 | `semantics.spec`, `ir.spec` | `Control` member NaturalField (role Field, on a Text); `Element.field`, `.required`, `.value`; `Instance.field`, `.required`, `.value`; `Element` rules `keyedControl`, `requirableControl`, `optionValue` | `field` is the `name` that `form_controls` (`1-kit/entaxis-ui-forms.spec`) gives a control from `FormControl.key`; `required` is `InputRule.required`; without `value` an Option's value is its ID (`1-kit/entaxis-ui-kit/forms.spec` Choice). 0.6.x has no natural-number control: the surface's input kind `number` is a bounded signed whole number with an `IntegerRange` and a unit, whose limits stay open (signed integers) |
+| IR-7 | `page.spec` | `Page` {file, title, entry: Component, theme: Theme = kitTheme} | `Document` of `3-web/entaxis-ui-publication.spec`, above |
+| IR-8 | `theme.spec` | `kitTheme`, `kitDarkTheme` and their colors. The kit components are not written by hand; the reader writes them ([below](#ir-8-the-kit-through-the-reader)) | `kit_theme`, `kit_dark_theme` of `1-kit/entaxis-ui-kit.spec` |
+| IR-9 | `ir.spec` | `Binding.resultType` is `Option<Text>`; `ArgumentForm` (Literal, Binding) and `Argument` {parameter, form, literal: Option<Text>, value: Option<Binding>} | corpus decision 4 replaces the host token, which joined literal text and `{...}` pieces in one string and doubled literal braces (A:44, A:184). The chapter bindings now state `resultType = "Text"`, the type of the `ChapterCard` fields |
+
+Open, with the missing spec feature:
+
+- `ValueEntry.value` and `FormScope.draft`: a type for an arbitrary value (S-2). The `args` parameter of the console's action still names a host type in `valueType`.
+- The 21 obligations the console IR adds: paths through `Option` (`keyedControl`, `requirableControl`, `optionValue`); `present` and `absent` (`HttpUse`, `Argument` twice, `Instance`, `ServiceType`, `TraceLine`); a text pattern built-in (`pageFile`, `collectionSegment`); collections, quantifiers or projections (`bodyMembers`, `afterCommands`, `queryArgumentsMatch`, `distinctInputs`, `declaredMembers`, `distinctTypes`); several of these (`ownRoute`, `commandTransport`, `formScope`, `raisedEvents`).
+
+### IR-8: the kit through the reader
+
+The kit's 25 components come from the 0.6.x JSX through the JSX reader. Beyond the slice (records/console-design.md §3.2), the next slice extension reads these rows of records/jsx-corpus.md §1:
+
+| Row | Construct | Kit use | IR |
+|---|---|---|---|
+| 67 | `component Name(args) { ... }` in a `.spec` file, beside the `package`, `part`, `use`, `struct` and `fn` items it skips; the `///` comment above it as the summary | all 25, in `1-kit/entaxis-ui-kit.spec` and its parts `forms.spec`, `layout.spec` | Component; a Parameter per typed argument, `String` as Text and `Bool` as Bool |
+| 62 | `children: html` parameter | all 25 | SlotDecl `children`: Block for a Column, Row or Grid body, Inline for a Text or Link body |
+| 61 | `{children}` insertion point of a Column, Row or Grid | Form, Dialog, Choice, Stack, Inline, Tiles, Card, Tabs, Tab, Access, Collection | Body of form SlotRef |
+| 31 | `{children}` as the run of a Text or Link, or as the text body of a call | Code, Heading, Subheading, Paragraph, Badge, TextLink, LinkButton, TextField, Checkbox, SubmitButton, ActionButton, AccessNotice, Option; InfoCard's Paragraph | Run of form SlotRef |
+| 3 | portable kinds Text, Row, Grid and Link (the slice reads Column) | all but the Column roots | Element kind; a Text's body is `Element.text` |
+| 17 | expression attribute on a portable kind: `id={id}`, `label={label}`, `variant={language}`, `href={href}` | all 25 | `Element.anchor`, `Semantics.label`, `Appearance.variant`, `Destination.href`. A bound ID needs a literal local ID beside it, which the extension decides |
+| 12 | the `role` values `code`, `heading`, `subheading`, `paragraph`, `field`, `checkbox`, `button`, `status`, `dialog`, `choice`, `option`, `collection` | all 25 | Role members |
+| 46 | If as the template root | Access | `Component.body` of form Choose |
+
+The controls of IR-6 also need kit source the 0.6.x kit lacks: a `name` on TextField, Checkbox and Choice, `required` on TextField, `value` on Option, and the component NaturalField, written with the portable attributes `name`, `required` and `value` (`Element.field`, `.required`, `.value`). The 0.6.x projection refuses any attribute outside its closed sets (A:166, A:301, UI401), so these cannot join `1-kit/` while 0.6.x users read it; where the extended kit source lives is open for the extension.
 
 ## Layout computation: the features entaxis-spec needs
 

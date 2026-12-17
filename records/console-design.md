@@ -9,6 +9,12 @@ What was checked, with the spec command line at 4d19124 in a scratch directory:
 - An `HttpRoutePlan` with the path `api/{collection}` fails with `check-failed` on `startsWith(path, "/")` (IR-3).
 - The byte ranges of §3.4 were taken from `TypeView.jsx` as listed in §1.2.
 
+Checked after the IR gaps were closed (§6.1), with the spec command line at d871e02 in a scratch directory:
+
+- `.model/`: 0 errors, 0 warnings, 69 open obligations; `spec fmt --check` passes.
+- `console/console.spec` as listed in §1.3, with `.model/` and a unit of reader-shaped instances (the Console component, a Query node, the EventForm root with `as` and `onSubmit`, a NaturalField element, a service type, a trace line): 0 errors. Instances that break the new rules fail with `check-failed`: a path `//elsewhere` or `.entaxis/app`, a command with `after`, `refresh = 0ms`, a Query on a command, a page file `a/b.html`, an input of kind Other, a refused trace line that changes state, a required Checkbox.
+- `spec sim` of a `FormScope` and a `Loaded` instance: an answer before a submission and after disposal is refused, a second submission is refused with Busy, a failed read keeps the data, and a failure without a reason is a violation.
+
 ## 1. Screens
 
 ### 1.1 Components
@@ -25,7 +31,7 @@ Seven components, one `.jsx` file each under `console/screens/` (corpus row 68, 
 | `InputControl` | `input: ui::ServiceInput` | one input as the control of its kind: text, natural, bool, closed set | IR-6 |
 | `TraceLine` | `form: ui::FormScope<ui::TraceLine>` | the answer: the step's move, a refusal by name, another outcome, violations, or the failure | IR-5 |
 
-Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subheading, Card, Inline, Collection, Paragraph, Badge, AccessNotice, TextField, Checkbox, SubmitButton, Choice, Option. Portable kind: Column. Control tags: If, Else, Each. New, each a gap: the control tag `Query` (IR-2), the kit component `NaturalField` and the attributes `name`, `required`, `value` on kit controls (IR-6), `as` and `onSubmit` on a portable kind (IR-4, IR-5).
+Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subheading, Card, Inline, Collection, Paragraph, Badge, AccessNotice, TextField, Checkbox, SubmitButton, Choice, Option. Portable kind: Column. Control tags: If, Else, Each. New, each a closed IR gap (§6.1): the control tag `Query` (IR-2), the kit component `NaturalField` and the attributes `name`, `required`, `value` on kit controls (IR-6, with the kit source of IR-8), `as` and `onSubmit` on a portable kind (IR-4, IR-5).
 
 ### 1.2 Listings
 
@@ -75,7 +81,7 @@ args:
 </Stack>
 ```
 
-`console/screens/TypeView.jsx`: build-time only. States and transitions are lists in declaration order, with no graph geometry.
+`console/screens/TypeView.jsx`: build-time only. States and transitions are lists in declaration order, with no graph geometry. A transition's `refusal` is optional: `move.refusal != ""` is unknown when it is absent, so the Choose takes its else branch (§4.3, step 4).
 
 ```jsx
 ---
@@ -105,10 +111,10 @@ args:
   <Collection id="transitions" label="Transitions">
     <Each of={type.transitions} as="move">
       <Stack id="transition" key={move.index}>
-        <If test={move.refusal == ""}>
-          <Paragraph id="move">{move.from} to {move.to} on {move.event}</Paragraph>
+        <If test={move.refusal != ""}>
+          <Paragraph id="refused">{move.from} to {move.to} on {move.event}, refused {move.refusal}</Paragraph>
           <Else>
-            <Paragraph id="refused">{move.from} to {move.to} on {move.event}, refused {move.refusal}</Paragraph>
+            <Paragraph id="move">{move.from} to {move.to} on {move.event}</Paragraph>
           </Else>
         </If>
       </Stack>
@@ -200,7 +206,7 @@ args:
 </Stack>
 ```
 
-`console/screens/TraceLine.jsx`: a refusal is shown by its member name; outcome `refused` (no transition), `unknown` and `ambiguous` are shown with the state they left.
+`console/screens/TraceLine.jsx`: a refusal is shown by its member name; outcome `refused` (no transition), `unknown` and `ambiguous` are shown with the state they left. The outcome is a member of `ui::StepOutcome`, decoded from the wire's lowercase text.
 
 ```jsx
 ---
@@ -220,7 +226,7 @@ args:
       <If test={form.answer.refusal != ""}>
         <AccessNotice id="refusal">Step {form.answer.step}: refusal {form.answer.refusal}</AccessNotice>
         <Else>
-          <If test={form.answer.outcome == "moved"}>
+          <If test={form.answer.outcome == Moved}>
             <AccessNotice id="moved">Step {form.answer.step}: {form.answer.from} to {form.answer.to}</AccessNotice>
             <Else>
               <AccessNotice id="outcome">Step {form.answer.step}: {form.answer.outcome} in state {form.answer.from}</AccessNotice>
@@ -238,14 +244,13 @@ args:
 
 ### 1.3 Page and transport
 
-`console/console.spec` is library source in spec 0.1, written once for every service; it is not reader output. The lines marked with a gap use proposed fields.
+`console/console.spec` is library source in spec 0.1, written once for every service; it is not reader output. It checks with `.model/` (IR-2, IR-3, IR-7 closed); the page takes the default theme `kitTheme` (IR-8). The route of a use is named as the use, as `http_use_problems` matches them.
 
 ```spec
 spec 0.1
 
 use ui::{Action, HttpRoutePlan, HttpUse, Page, Parameter}
 
-# IR-7
 consolePage : Page {
     file = "index.html"
     title = "Service console"
@@ -253,16 +258,18 @@ consolePage : Page {
 }
 
 listRoute : HttpRoutePlan {
-    name = "list"
+    name = "instances"
     method = "GET"
-    path = "api/{collection}"                        # IR-3: relative
+    path = "api/{collection}"
 }
 
 fireRoute : HttpRoutePlan {
     name = "fire"
     method = "POST"
-    path = "api/{collection}/{id}/{event}"           # IR-3: relative
-    body = ["facts", "args", "out"]                  # IR-3: facts and out are {}
+    path = "api/{collection}/{id}/{event}"
+    body = ["facts", "args", "out"]
+    emptyRecords = ["facts", "out"]
+    records = ["args"]
 }
 
 instances : HttpUse {
@@ -270,10 +277,10 @@ instances : HttpUse {
     query = true
     fields = ["collection"]
     opening = false
-    route = listRoute                                # IR-2
-    answer = "List<ui::ServiceInstance>"             # IR-2
-    refresh = 2s                                     # IR-2
-    after = [fire]                                   # IR-2
+    route = listRoute
+    answer = "List<ui::ServiceInstance>"
+    refresh = 2s
+    after = [fire]
 }
 
 fire : HttpUse {
@@ -281,15 +288,15 @@ fire : HttpUse {
     query = false
     fields = ["collection", "id", "event", "args"]
     opening = false
-    route = fireRoute                                # IR-2
-    answer = "ui::TraceLine"                         # IR-2
-    timeout = 10s                                    # IR-3
+    route = fireRoute
+    answer = "ui::TraceLine"
+    timeout = 10s
 }
 
 fireEvent : Action {
     name = "fireEvent"
     parameters = [collectionInput, idInput, eventInput, argsInput]
-    transport = fire                                 # IR-3
+    transport = fire
 }
 
 collectionInput : Parameter {
@@ -337,100 +344,18 @@ The console's only production input is the entry component's argument `service`.
 | inputs | each signature's parameters; kind `Text`, `Natural`, `Bool`, or `Member` for a closed set or inline enum with its members | `ServiceEvent.inputs` | InputControl |
 | refusals | the members of the closed set a signature `refuses` | `ServiceEvent.refusals`, `ServiceType.refusals` | EventForm list; TypeView transitions |
 
-An input of any other type (Decimal, Duration, List, Map, Option, a record) is refused at build time: `ui-web` answers an error diagnostic `ui-web-unsupported` naming type, event, input and type, and writes nothing (D7). Signature results are not inputs: the console sends `"out":{}` (D8). The proposed types, checked with `.model/` (0 errors):
-
-```spec
-type ValueKind = Text | Natural | Bool | Member | Other
-
-type ServiceField {
-    name : Text
-    typeText : Text
-    kind : ValueKind
-    scope : Bool = false
-    derived : Bool = false
-}
-
-type ServiceInput {
-    name : Text
-    typeText : Text
-    kind : ValueKind
-    members : List<Text> = []
-
-    check kind != Other
-    check kind == Member implies nonempty(members)
-}
-
-type ServiceEvent {
-    name : Text
-    inputs : List<ServiceInput> = []
-    refusals : List<Text> = []
-}
-
-type ServiceTransition {
-    index : Natural
-    from : Text
-    to : Text
-    event : Text
-    refusal : Text = ""
-}
-
-type ServiceType {
-    name : Text
-    collection : Text
-    stateField : Text
-    states : List<Text>
-    transitions : List<ServiceTransition> = []
-    fields : List<ServiceField> = []
-    events : List<ServiceEvent> = []
-    refusals : List<Text> = []
-}
-
-type Service {
-    types : List<ServiceType> = []
-}
-```
+An input of any other type (Decimal, Duration, List, Map, Option, a record) is refused at build time: `ui-web` answers an error diagnostic `ui-web-unsupported` naming type, event, input and type, and writes nothing (D7). Signature results are not inputs: the console sends `"out":{}` (D8). The types are in `.model/service.spec` (IR-1 closed). They differ from the proposal of this design where the model's value is optional: `ServiceTransition.refusal` and `ServiceType.stateField` are `Option<Text>`, and a type without a machine has no states.
 
 ### 2.2 Runtime data
 
-| Data | API call | Scope and type (proposed) |
+| Data | API call | Scope and type |
 |---|---|---|
 | instances | `GET api/<collection>`, every 2 s and after each answer of `fire` | `Query as="list"`: `Loaded<List<ServiceInstance>>` (IR-2) |
 | an instance's id, state, values | the items of that answer (shape: A-1) | `ServiceInstance {id, state, values: List<ValueEntry>}`; `ValueEntry {field, value}` with `value` an arbitrary spec value (S-2), decoded as contracts.md §1 encodes it |
 | the draft of a form | the controls of the form | `FormScope.draft` (IR-5, typed by S-2) |
 | the trace line | the answer of `POST api/<collection>/<id>/<event>` | `FormScope<TraceLine>.answer` (IR-5) |
 
-```spec
-type ServiceInstance {
-    id : Text
-    state : Text
-    values : List<ValueEntry> = []
-}
-
-type TraceLine {
-    step : Natural
-    instance : Text
-    event : Text
-    from : Text
-    to : Text
-    outcome : Text
-    refusal : Text = ""
-    violations : List<Text> = []
-}
-
-type Loaded<T> {
-    phase : Loading | Ready | Failed = Loading
-    data : T
-    error : Text = ""
-}
-
-type FormScope<A> {
-    phase : Idle | Pending | Answered | Failed = Idle
-    answer : Option<A>
-    error : Text = ""
-}
-```
-
-`ValueEntry.value` and `FormScope.draft` are left out of the checked proposal: spec 0.1 has no type for an arbitrary value (S-2). An absent `refusal` or `violations` decodes to its default, so the screens test `refusal != ""` and need no `present`.
+The types are in `.model/service.spec` (`ServiceInstance`, `ValueEntry`, `StepOutcome`, `TraceLine`) and `.model/live.spec` (`Loaded<T>`, `FormScope<A>`). Against the proposal of this design: `TraceLine.refusal` is `Option<Text>`, `outcome` the closed set `StepOutcome` and `set` the trace's updated values (contracts.md §4); `Loaded.data` is absent until the first answer; both scopes are machines that the runtime drives through the steps of §4.3, with a phase Disposed that refuses late answers, and `error` is empty in every phase but Failed. `ValueEntry.value` and `FormScope.draft` stay undeclared: spec 0.1 has no type for an arbitrary value (S-2). An absent `violations` decodes to the empty list; an absent `refusal` makes `refusal != ""` unknown, so a Choose on it takes its else branch.
 
 `GET api/<collection>/<id>` is not used: the instance view is inline in the type screen, and one source per type keeps one truth per instance (D1).
 
@@ -441,7 +366,7 @@ A binding is **live** when its root is a `Query` scope, a form scope (`as`) or t
 | Concern | Stage | IR construct |
 |---|---|---|
 | one tab per type | production | Repeat (`service.types`, item `type`, key `type.name`) over a Call of Tab |
-| fields, states, transitions | production | Repeat over `type.fields`, `type.states`, `type.transitions`; Choose on `field.scope`, `field.derived`, `move.refusal == ""` |
+| fields, states, transitions | production | Repeat over `type.fields`, `type.states`, `type.transitions`; Choose on `field.scope`, `field.derived`, `move.refusal != ""` |
 | refusals of an event | production | Repeat over `event.refusals` |
 | control per input kind | production | Choose chain on `input.kind == Text`, `== Natural`, `== Bool`, else Member; Repeat over `input.members` |
 | instances | live | Query (IR-2) on HttpUse `instances`; Repeat over `list.data` keyed by `instance.id` |
@@ -449,7 +374,7 @@ A binding is **live** when its root is a `Query` scope, a form scope (`as`) or t
 | one form per event | production inside live | Repeat over `type.events` keyed by `event.name`, inside the live instance template |
 | submit | live | `Element.events`: EventBinding {event Submit, action `fireEvent`, arguments `collection` (production), `id` (live), `event` (production), `args` (live draft), concurrency Exclusive} |
 | transport | data | Action `fireEvent` → HttpUse `fire` → HttpRoutePlan `POST api/{collection}/{id}/{event}`; HttpUse `instances` → `GET api/{collection}`, `refresh = 2s`, `after = [fire]` |
-| answer | live | `Element.as` (IR-5) → `FormScope<TraceLine>`; Choose on `form.phase`, `form.answer.refusal != ""`, `form.answer.outcome == "moved"`; Repeat over `form.answer.violations` |
+| answer | live | `Element.as` (IR-5) → `FormScope<TraceLine>`; Choose on `form.phase`, `form.answer.refusal != ""`, `form.answer.outcome == Moved`; Repeat over `form.answer.violations` |
 | texts | both | TextRuns of Literal and Binding runs; a live run inside production text is one hole |
 
 ### 2.4 The four services
@@ -488,7 +413,7 @@ None of the four has a closed-set input, two service types in one model, an inpu
 
 ### 2.6 IR excerpt
 
-What the reader writes into `TypeView.spec` for the root and the fields collection of `TypeView.jsx` (nodes 0 to 8 in preorder), derived by the rules of §3. The kit instance names are fixed by IR-8; the check used stubs named `kitStack`, `kitCollection`, `kitInline`, `kitParagraph`, `kitBadge`. Nodes 5 to 8 (the two Choose nodes) repeat the shape of node 4.
+What the reader writes into `TypeView.spec` for the root and the fields collection of `TypeView.jsx` (nodes 0 to 8 in preorder), derived by the rules of §3. The kit instance names come with the reader's kit extension (IR-8, records/ir-mapping.md); the check used stubs named `kitStack`, `kitCollection`, `kitInline`, `kitParagraph`, `kitBadge`. Nodes 5 to 8 (the two Choose nodes) repeat the shape of node 4.
 
 ```spec
 spec 0.1
@@ -519,11 +444,8 @@ typeView_n0_call : Call {
 
 typeView_n0_a_id : Argument {
     parameter = "id"
-    value = typeView_n0_a_id_v
-}
-
-typeView_n0_a_id_v : Binding {
-    expression = "\"declaration\""
+    form = Literal
+    literal = "declaration"
 }
 
 typeView_n0_children : SlotFill {
@@ -606,13 +528,13 @@ typeView_n5_test : Binding {
 }
 ```
 
-Instances left out above: the label argument of node 1, the Inline call of node 3, the Paragraph call of node 4 and its third run, the Badge calls of nodes 6 and 8, the Choose of node 7. The live part needs the proposed fields; `EventForm.jsx` node 0 reads as:
+Instances left out above: the label argument of node 1, the Inline call of node 3, the Paragraph call of node 4 and its third run, the Badge calls of nodes 6 and 8, the Choose of node 7. A binding outside a test and an `of` has no `resultType` (IR-9). The live part uses the fields of IR-4 and IR-5; `EventForm.jsx` node 0 reads as:
 
 ```spec
 eventForm_n0_el : Element {
     id = "event"
     kind = Column
-    as = "form"                                      # IR-5
+    as = "form"
     appearance = eventForm_n0_app
     semantics = eventForm_n0_sem
     events = [eventForm_n0_submit]
@@ -633,6 +555,7 @@ eventForm_n0_submit : EventBinding {
 
 eventForm_n0_x_id : Argument {
     parameter = "id"
+    form = Binding
     value = eventForm_n0_x_id_v
 }
 
@@ -675,7 +598,7 @@ The screens use 24 rows of corpus §1, three expression forms of §1b and five c
 | 42 | `<If test={path}>` | `field.scope` | Choose |
 | 43 | If with Else | TypeView, InputControl, TraceLine | `Choose.elseBody` |
 | 45 | If directly inside Else | InputControl, TraceLine | nested Choose |
-| 47 | If test other than a field path | `list.phase == Failed`, `move.refusal == ""` | Binding with an operator expression |
+| 47 | If test other than a field path | `list.phase == Failed`, `move.refusal != ""` | Binding with an operator expression |
 | 48 | `<Each of as>` | every list | Repeat |
 | 49 | Each with one keyed child | every list | `Repeat.key`, `Repeat.body` |
 | 56 | component call | kit and console components | Call |
@@ -690,18 +613,18 @@ Expression forms (§1b), all parsed into spec 0.1 expressions and written in can
 | Form | Example | Notes |
 |---|---|---|
 | field path | `type.collection`, `form.answer.refusal` | dependencies: the path |
-| operator expression `==`, `!=` | `input.kind == Natural`, `form.answer.outcome == "moved"` | operands: a field path, a text literal, or a bare name the writer resolves as a member (`Failed`, `Text`) |
+| operator expression `==`, `!=` | `input.kind == Natural`, `form.answer.outcome == Moved` | operands: a field path, a text literal, or a bare name the writer resolves as a member (`Failed`, `Text`) |
 | `true` / `false` | `required={false}` | a component argument |
 
-Not in the corpus or the IR (refused as `unsupported`, reason naming the gap, until the gap is closed):
+Not in the corpus, and in the IR since the gaps were closed (§6.1). The slice maps the first three by §3.3. The last two need the kit source of IR-8: until the kit has NaturalField, a call of it is `jsx-invalid` (no component of that name), and `ui-web` refuses the arguments `name`, `required` and `value` that the kit does not declare (`ui-web-invalid`):
 
 | Construct | Example | Gap |
 |---|---|---|
 | control tag `Query` | `<Query source="instances" collection={type.collection} as="list">` | IR-2 |
 | named arguments in an action call | `fireEvent(collection: type.collection, ...)` | IR-4 |
 | `as` on a portable kind | `as="form"` | IR-5 |
-| kit `NaturalField` | `<NaturalField id="natural" ...>` | IR-6 |
-| `name`, `required`, `value` on kit controls | `name={input.name}`, `value={member}` | IR-6 |
+| kit `NaturalField` | `<NaturalField id="natural" ...>` | IR-6, IR-8 |
+| `name`, `required`, `value` on kit controls | `name={input.name}`, `value={member}` | IR-6, IR-8 |
 
 The reader writes the attributes of a kit call as arguments and does not check them against the kit's parameters (corpus decision 2: the vocabulary check is the checker's). Until the checker decides `argumentsMatch`, `ui-web` refuses an argument the called component does not declare with `ui-web-invalid`.
 
@@ -711,13 +634,13 @@ The reader writes the attributes of a kit call as arguments and does not check t
 |---|---|
 | file `X.jsx` | Component `x` {symbol `X`, parameters, body = the root's Body}; `summary` becomes a `#` comment above it |
 | `args: name: Type` | Parameter {name, valueType `Type`} |
-| portable kind | Body {form Element} and Element {id, kind}; `role`, `control` the Role and Control members (`group` → Group); `label` Semantics.label; `variant` Appearance.variant; `as` Element.as (IR-5); `onSubmit` Element.events |
-| kit or console component | Body {form Call} and Call {component, arguments, slots}; a literal attribute is a Binding of the text literal (IR-9); the body is the SlotFill `children` |
+| portable kind | Body {form Element} and Element {id, kind}; `role`, `control` the Role and Control members (`group` → Group); `label` Semantics.label; `variant` Appearance.variant; `as` Element.as (IR-5); `onSubmit` Element.events (IR-4); `name`, `required`, `value` Element.field, .required, .value (IR-6) |
+| kit or console component | Body {form Call} and Call {component, arguments, slots}; a literal attribute is an Argument of form Literal, an expression attribute one of form Binding (IR-9); the body is the SlotFill `children` |
 | `<If test>` with optional `<Else>` | Body {form Choose} and Choose {predicate, thenBody, elseBody}; one child per branch, else `jsx-unsupported` |
 | `<Each of as>` with one keyed child | Body {form Repeat} and Repeat {collection, item, key, body} |
-| `<Query source as ...>` | Body {form Query} and Query {source, arguments, as, body} (IR-2) |
-| `onSubmit={a(n: e, ...)}` | EventBinding {event Submit, action `a`, arguments [Argument {parameter n, value Binding e}]}, concurrency Exclusive |
-| `{expr}` | Binding {expression, resultType by position: `Bool` for a test, `List` for `of`, `Text` elsewhere (IR-9), dependencies: the field paths} |
+| `<Query source as ...>` | Body {form Query} and Query {source: the HttpUse that `source` names, arguments, as, body} (IR-2) |
+| `onSubmit={a(n: e, ...)}` | EventBinding {event Submit, action `a`, arguments [Argument {parameter n, form Binding, value Binding e}]}, concurrency Exclusive |
+| `{expr}` | Binding {expression, resultType where the position fixes it: `Bool` for a test, `List` for `of`, else absent (IR-9), dependencies: the field paths} |
 | text body | TextRuns of Literal and Binding runs, line endings normalized to LF |
 
 ### 3.4 Spans per node
@@ -731,7 +654,7 @@ Byte ranges are half-open UTF-8 offsets into the input; `spec read` prints them 
 | Body with its Element, Call, Choose, Repeat or Query | from `<` of the start tag to `>` of the end tag or of `/>` |
 | Semantics, Appearance | the start tag |
 | Argument, EventBinding | the attribute, name through the closing quote or brace |
-| Binding | the expression between the braces; for a literal argument, the text between the quotes |
+| Binding | the expression between the braces |
 | TextRuns | the text body, or the attribute value |
 | Run | a Literal run's bytes; a Binding run's `{...}` |
 | SlotFill | from the end of the start tag to the start of the end tag |
@@ -744,7 +667,6 @@ Provenance taken from `TypeView.jsx` as listed in §1.2 (`read.json`, compact):
 {"unit":"TypeView.spec","node":"instance:typeView_p_type","source":{"file":"console/screens/TypeView.jsx","start":91,"end":112}}
 {"unit":"TypeView.spec","node":"instance:typeView_n0","source":{"file":"console/screens/TypeView.jsx","start":117,"end":1209}}
 {"unit":"TypeView.spec","node":"instance:typeView_n0_a_id","source":{"file":"console/screens/TypeView.jsx","start":124,"end":140}}
-{"unit":"TypeView.spec","node":"instance:typeView_n0_a_id_v","source":{"file":"console/screens/TypeView.jsx","start":128,"end":139}}
 {"unit":"TypeView.spec","node":"instance:typeView_n2_of","source":{"file":"console/screens/TypeView.jsx","start":198,"end":209}}
 {"unit":"TypeView.spec","node":"instance:typeView_n4_r0","source":{"file":"console/screens/TypeView.jsx","start":301,"end":313}}
 {"unit":"TypeView.spec","node":"instance:typeView_n4_r0_v","source":{"file":"console/screens/TypeView.jsx","start":302,"end":312}}
@@ -753,7 +675,7 @@ Provenance taken from `TypeView.jsx` as listed in §1.2 (`read.json`, compact):
 {"unit":"TypeView.spec","node":"instance:typeView_n5_test","source":{"file":"console/screens/TypeView.jsx","start":362,"end":373}}
 ```
 
-A literal attribute that lands in a plain field (`Element.id`, `Repeat.item` from `as`, `Query.source`, `Element.as`) has a coverage entry with its range but no provenance of its own: provenance names declarations only (S-3).
+A literal attribute that lands in a plain field (`Element.id`, `Repeat.item` from `as`, `Query.source`, `Element.as`, the `literal` of an Argument of form Literal) has a coverage entry with its range, the text between the quotes, but no provenance of its own: provenance names declarations only (S-3).
 
 ### 3.5 Refusals
 
@@ -853,21 +775,23 @@ The console's JSX and `console/console.spec` are read once and built against eve
 
 ## 6. Gaps
 
-Each goes to entaxis-org for triage. "Blocks" names what cannot be built or checked until it is closed. What can start now: the reader on the rows of §3.2 for `TypeView.jsx`, read with `--with .model`, which needs only IR-8 (kit instances, work of this repository's phase 1).
+Each goes to entaxis-org for triage. "Blocks" names what cannot be built or checked until it is closed. What can start now: the reader slice on the seven screens, read with `--with .model --with console/console.spec`; its units check with kit stubs until the kit extension of IR-8 reads the kit.
 
 ### 6.1 entaxis-ui IR (`.model/`)
 
-| ID | Gap | Blocks |
-|---|---|---|
-| IR-1 | No types for the service view (`Service`, `ServiceType`, `ServiceField`, `ServiceInput`, `ServiceEvent`, `ServiceTransition`, `ValueKind`) or the API's values (`ServiceInstance`, `ValueEntry`, `TraceLine`); proposal §2.1, §2.2 | the writer's type-directed binding of the service view; decoding the API's answers |
-| IR-2 | No live data source: Body form `Query` and its JSX control tag, `HttpUse.route`, `answer`, `refresh`, `after`, the scope type `Loaded<T>` | the instance list, values, polling, the reload after a POST |
-| IR-3 | An action has no transport: `Action.transport`, `HttpUse.timeout`; `HttpRoutePlan` requires an absolute path (`check startsWith(path, "/")` fails on `api/{collection}`); its `body` is a flat list of field names, with no constant `{}` members (`facts`, `out`) and no record member (`args`) | firing events; checking `console/console.spec` |
-| IR-4 | No event attribute in the JSX vocabulary or the kit (corpus row 25 is refused by the 0.6.x projection); the IR's `Element.events` exists. Proposal: `onSubmit={action(name: expr, ...)}` on a portable kind, with named arguments, since the reader sees no action declaration (S-4) | submitting a form |
-| IR-5 | No form scope: `as` on an element (`Element.as`) binding `FormScope<A>` {draft, phase, answer, error}; the draft as an action argument | sending inputs; the answer, refusal, pending and failure displays |
-| IR-6 | No typed form controls: no `name` (the key in `args`) on TextField, Checkbox, Choice; TextField is required by definition, while an empty text is a valid input (EmptyTitle must be reachable); no natural-number control (no Control member, `IntegerRange` limits open); no `value` on Option (the member, not the page ID) | every event form; NaturalField blocks `submit` of expenses and four events of todo-docker |
-| IR-7 | No page: `ui::Page {file, title, entry, theme}` | `ui-web` knowing the entry component and title of `index.html` |
-| IR-8 | The kit components and the default theme are not instances (records/ir-mapping.md: expressible, not written in phase 1) | the reader's units checking without stubs; `ui-web` rendering kit calls and `app.css` |
-| IR-9 | IR fields a reader without a model cannot fill: `Binding.resultType` is required, but only a test (`Bool`) or `of` (`List`) has a type by position; `Argument.value` is a Binding only, so a literal attribute of a call becomes a text-literal expression, against corpus decision 4 | exact result types in the units (the writer types bindings itself); spans of literal call arguments point into an expression |
+Closed on 2026-12-17 except where the status says open; records/ir-mapping.md maps each new type to its 0.6.x source and lists the 21 obligations the types add.
+
+| ID | Gap | Blocks | Status |
+|---|---|---|---|
+| IR-1 | No types for the service view (`Service`, `ServiceType`, `ServiceField`, `ServiceInput`, `ServiceEvent`, `ServiceTransition`, `ValueKind`) or the API's values (`ServiceInstance`, `ValueEntry`, `TraceLine`); proposal §2.1, §2.2 | the writer's type-directed binding of the service view; decoding the API's answers | closed: `service.spec` `ValueKind`, `ServiceField`, `ServiceInput`, `ServiceEvent`, `ServiceTransition`, `ServiceType`, `Service`, `ValueEntry`, `ServiceInstance`, `StepOutcome`, `TraceLine`. Open: `ValueEntry.value` (S-2) |
+| IR-2 | No live data source: Body form `Query` and its JSX control tag, `HttpUse.route`, `answer`, `refresh`, `after`, the scope type `Loaded<T>` | the instance list, values, polling, the reload after a POST | closed: `ir.spec` `BodyForm` Query, `Body.query`, `Query`; `http.spec` `HttpUse.route`, `.answer`, `.refresh`, `.after`; `live.spec` `Loaded<T>`. The control tag is the reader's (§3.3) |
+| IR-3 | An action has no transport: `Action.transport`, `HttpUse.timeout`; `HttpRoutePlan` requires an absolute path (`check startsWith(path, "/")` fails on `api/{collection}`); its `body` is a flat list of field names, with no constant `{}` members (`facts`, `out`) and no record member (`args`) | firing events; checking `console/console.spec` | closed: `interaction.spec` `Action.transport`; `http.spec` `HttpUse.timeout`, `HttpRoutePlan.path` absolute or relative, `HttpRoutePlan.emptyRecords`, `.records`. §1.3 checks |
+| IR-4 | No event attribute in the JSX vocabulary or the kit (corpus row 25 is refused by the 0.6.x projection); the IR's `Element.events` exists. Proposal: `onSubmit={action(name: expr, ...)}` on a portable kind, with named arguments, since the reader sees no action declaration (S-4) | submitting a form | closed: `interaction.spec` `UiEvent` names the attributes `onPress`, `onSubmit`, `onChange` with named arguments into `Element.events`; `ir.spec` `Element` rule `raisedEvents` (an open obligation) |
+| IR-5 | No form scope: `as` on an element (`Element.as`) binding `FormScope<A>` {draft, phase, answer, error}; the draft as an action argument | sending inputs; the answer, refusal, pending and failure displays | closed: `ir.spec` `Element.as` and rule `formScope`; `live.spec` `FormScope<A>`. Open: `FormScope.draft` and the type of the `args` parameter (S-2) |
+| IR-6 | No typed form controls: no `name` (the key in `args`) on TextField, Checkbox, Choice; TextField is required by definition, while an empty text is a valid input (EmptyTitle must be reachable); no natural-number control (no Control member, `IntegerRange` limits open); no `value` on Option (the member, not the page ID) | every event form; NaturalField blocks `submit` of expenses and four events of todo-docker | closed in the IR: `semantics.spec` `Control` member NaturalField; `ir.spec` `Element.field` (JSX `name`), `.required`, `.value` and `Instance.field`, `.required`, `.value`. The kit components that pass them, and NaturalField, come with the kit source of IR-8 |
+| IR-7 | No page: `ui::Page {file, title, entry, theme}` | `ui-web` knowing the entry component and title of `index.html` | closed: `page.spec` `Page` {file, title, entry, theme = `kitTheme`}, the 0.6.x publication `Document` |
+| IR-8 | The kit components and the default theme are not instances (records/ir-mapping.md: expressible, not written in phase 1) | the reader's units checking without stubs; `ui-web` rendering kit calls and `app.css` | theme closed: `theme.spec` `kitTheme`, `kitDarkTheme`. Kit components open by decision: the reader writes them from the 0.6.x JSX in its next slice extension, corpus rows 67, 62, 61, 31, 3, 17, 12 and 46 (records/ir-mapping.md, IR-8: the kit through the reader); where the kit source with the controls of IR-6 lives is open, as `1-kit/` must keep passing the 0.6.x projection |
+| IR-9 | IR fields a reader without a model cannot fill: `Binding.resultType` is required, but only a test (`Bool`) or `of` (`List`) has a type by position; `Argument.value` is a Binding only, so a literal attribute of a call becomes a text-literal expression, against corpus decision 4 | exact result types in the units (the writer types bindings itself); spans of literal call arguments point into an expression | closed: `ir.spec` `Binding.resultType` is `Option<Text>`; `ArgumentForm` and `Argument` {form, literal, value} |
 
 ### 6.2 spec 0.1 (language, model, protocol)
 
