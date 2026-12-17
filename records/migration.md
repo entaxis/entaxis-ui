@@ -126,7 +126,7 @@ UI 0.6.x receives fixes and release maintenance only. Add no package, part, syst
 - **library contract**: the types and vocabulary an application writes against: the IR of `entaxis-ui.md` §5, the JSX elements, the kit components, the surface and the HTTP transport. Each becomes spec 0.1 types with per-instance `require`.
 - **rule**: portable behavior over the contract without a target: projection, composition, form binding, appearance tokens, layout, placement and fitting. Checks become `require`, interactions become events and transitions, and layout computation becomes writer implementation.
 - **realization code**: emits or observes one platform: static HTML and CSS, the browser surface, the HTTP client binding, SwiftUI and the headless observations. Each becomes a writer against spec-plugin/1.
-- **tool**: the command, publication, Studio, the runner's review models, the browser drivers and this repository's own checks. A browser driver becomes a provider with host grants. The repository checks stay with the 0.6.x line until the cut-over.
+- **tool**: the command, publication, Studio, the runner's review models, the browser drivers and this repository's own checks. A browser driver becomes a provider with host grants. Most repository checks stay with the 0.6.x line until the cut-over; `ui-preview`, `ui-screen` and `ui-studio` are replaced with the writer or Studio they check.
 - **record**: data and expectations without behavior shipped to an application: fixtures, examples, website content, test data, the roadmap and the catalog inventory. A fixture is a comparison input of the phase in its row. The website and example screens are JSX the phase 4 reader must accept.
 
 The phase column names the phase that replaces the package or, for a record, the first phase that compares against it. `8` means the package stays with the 0.6.x line until the cut-over. Files and lines include a package's parts and count the tracked files at 8f980f0.
@@ -142,39 +142,41 @@ The phase column names the phase that replaces the package or, for a record, the
 | [`entaxis-ui-engine`](../0-spec/entaxis-ui-engine.spec) | rule | 1 | 4 | 940 |
 | [`entaxis-ui-appearance`](../1-kit/entaxis-ui-appearance.spec) | rule | 1 | 3 | 829 |
 | [`entaxis-ui-forms`](../1-kit/entaxis-ui-forms.spec) | rule | 1 | 1 | 625 |
-| [`entaxis-ui-layout`](../0-spec/entaxis-ui-layout.spec) | rule | 2-3 | 3 | 589 |
-| [`entaxis-ui-placement`](../0-spec/entaxis-ui-placement.spec) | rule | 2-3 | 1 | 255 |
 | [`entaxis-ui-fitting`](../0-spec/entaxis-ui-fitting.spec) | rule | 3 | 1 | 224 |
 | [`entaxis-ui-graph`](../0-spec/entaxis-ui-graph.spec) | rule | 3 | 1 | 446 |
+| [`entaxis-ui-layout`](../0-spec/entaxis-ui-layout.spec) | rule | 3 | 3 | 589 |
+| [`entaxis-ui-placement`](../0-spec/entaxis-ui-placement.spec) | rule | 3 | 1 | 255 |
 | [`entaxis-ui-author`](../0-spec/entaxis-ui-author.spec) | rule | 4 | 2 | 973 |
 | [`entaxis-ui-headless`](../2-headless/entaxis-ui-headless.spec) | realization code | 2 | 1 | 39 |
 | [`entaxis-ui-page-check`](../2-headless/entaxis-ui-page-check.spec) | realization code | 2 | 1 | 142 |
 | [`entaxis-ui-screen-headless`](../2-headless/entaxis-ui-screen-headless.spec) | realization code | 2 | 1 | 275 |
 | [`entaxis-ui-code-web`](../2-web/entaxis-ui-code-web.spec) | realization code | 3 | 1 | 247 |
 | [`entaxis-ui-document`](../2-web/entaxis-ui-document.spec) | realization code | 3 | 3 | 308 |
-| [`entaxis-ui-screen-web`](../2-web/entaxis-ui-screen-web.spec) | realization code | 3 | 1 | 43 |
 | [`entaxis-ui-sheet`](../2-web/entaxis-ui-sheet.spec) | realization code | 3 | 1 | 53 |
 | [`entaxis-layout-gallery`](../targets/layout/entaxis-layout-gallery.spec) | realization code | 3 | 1 | 105 |
 | [`entaxis-layout-web`](../targets/layout/entaxis-layout-web.spec) | realization code | 3 | 1 | 138 |
 | [`entaxis-ui-kit-web`](../targets/web/entaxis-ui-kit-web.spec) | realization code | 3 | 1 | 71 |
 | [`entaxis-ui-styles`](../targets/web/entaxis-ui-styles.spec) | realization code | 3 | 1 | 85 |
 | [`entaxis-ui-web`](../targets/web/entaxis-ui-web.spec) | realization code | 3 | 1 | 53 |
+| [`entaxis-ui-screen-web`](../2-web/entaxis-ui-screen-web.spec) | realization code | 5 | 1 | 43 |
 | [`entaxis-ui-interactive`](../targets/interactive/entaxis-ui-interactive.spec) | realization code | 5 | 4 | 409 |
 | [`entaxis-ui-swiftui`](../targets/swiftui/entaxis-ui-swiftui.spec) | realization code | 5 | 3 | 380 |
 | [`entaxis-ui-http-web`](../targets/web/entaxis-ui-http-web.spec) | realization code | 5 | 2 | 492 |
 | [`entaxis-ui-surface-web`](../targets/web/entaxis-ui-surface-web.spec) | realization code | 5 | 1 | 1084 |
-| [`entaxis-ui-command`](../3-web/entaxis-ui-command.spec) | tool | 3 | 3 | 983 |
-| [`entaxis-ui-publication`](../3-web/entaxis-ui-publication.spec) | tool | 3 | 1 | 18 |
-| [`entaxis-ui-starter`](../3-web/starter/entaxis-ui-starter.spec) | tool | 3 | 1 | 50 |
-| [`tutorial-browser`](../examples/tutorial/vendors/tutorial-browser.spec) | tool | 3 | 1 | 452 |
 | [`entaxis-ui-site`](../website/entaxis-ui-site.spec) | tool | 3 | 5 | 759 |
+| [`entaxis-ui-publication`](../3-web/entaxis-ui-publication.spec) | tool | 4 | 1 | 18 |
+| [`entaxis-ui-starter`](../3-web/starter/entaxis-ui-starter.spec) | tool | 4 | 1 | 50 |
 | [`entaxis-ui-browser`](../3-web/entaxis-ui-browser.spec) | tool | 5 | 1 | 24 |
+| [`tutorial-browser`](../examples/tutorial/vendors/tutorial-browser.spec) | tool | 5 | 1 | 452 |
 | [`entaxis-ui-autosave`](../runner/autosave/entaxis-ui-autosave.spec) | tool | 5 | 1 | 82 |
 | [`entaxis-ui-collection-model`](../runner/collections/entaxis-ui-collection-model.spec) | tool | 5 | 1 | 123 |
 | [`entaxis-ui-creation`](../runner/collections/entaxis-ui-creation.spec) | tool | 5 | 1 | 109 |
 | [`entaxis-ui-edit-model`](../runner/edits/entaxis-ui-edit-model.spec) | tool | 5 | 1 | 256 |
 | [`entaxis-ui-inline`](../runner/inline/entaxis-ui-inline.spec) | tool | 5 | 1 | 83 |
 | [`entaxis-layout-browser`](../targets/layout/vendors/entaxis-layout-browser.spec) | tool | 5 | 1 | 267 |
+| [`ui-preview`](../ui-preview.spec) | tool | 5 | 1 | 36 |
+| [`ui-screen`](../ui-screen.spec) | tool | 5 | 1 | 253 |
+| [`entaxis-ui-climb`](../website/entaxis-ui-climb.spec) | tool | 5 | 1 | 147 |
 | [`entaxis-ui-discovery`](../studio/analysis/entaxis-ui-discovery.spec) | tool | 6 | 1 | 254 |
 | [`entaxis-ui-edits`](../studio/analysis/entaxis-ui-edits.spec) | tool | 6 | 1 | 1222 |
 | [`entaxis-ui-evolve`](../studio/analysis/entaxis-ui-evolve.spec) | tool | 6 | 1 | 269 |
@@ -192,32 +194,28 @@ The phase column names the phase that replaces the package or, for a record, the
 | [`entaxis-ui-output`](../studio/web/entaxis-ui-output.spec) | tool | 6 | 1 | 36 |
 | [`entaxis-ui-runner`](../studio/web/entaxis-ui-runner.spec) | tool | 6 | 1 | 579 |
 | [`entaxis-ui-sandbox`](../studio/web/entaxis-ui-sandbox.spec) | tool | 6 | 1 | 129 |
-| [`entaxis-ui-climb`](../website/entaxis-ui-climb.spec) | tool | 6 | 1 | 147 |
+| [`ui-studio`](../ui-studio.spec) | tool | 6 | 1 | 680 |
 | [`entaxis-ui-try`](../website/entaxis-ui-try.spec) | tool | 6 | 1 | 75 |
+| [`entaxis-ui-command`](../3-web/entaxis-ui-command.spec) | tool | 8 | 3 | 983 |
 | [`ui-exercise`](../ui-exercise.spec) | tool | 8 | 3 | 978 |
 | [`ui-gallery`](../ui-gallery.spec) | tool | 8 | 1 | 89 |
 | [`ui-install`](../ui-install.spec) | tool | 8 | 1 | 107 |
-| [`ui-preview`](../ui-preview.spec) | tool | 8 | 1 | 36 |
 | [`ui-proof`](../ui-proof.spec) | tool | 8 | 1 | 709 |
 | [`ui-results`](../ui-results.spec) | tool | 8 | 1 | 216 |
-| [`ui-screen`](../ui-screen.spec) | tool | 8 | 1 | 253 |
-| [`ui-studio`](../ui-studio.spec) | tool | 8 | 1 | 680 |
 | [`entaxis-ui-plan`](../roadmap.spec) | record | - | 1 | 714 |
 | [`appearance-fixtures`](../fixtures/appearance.spec) | record | 1 | 1 | 75 |
 | [`books`](../fixtures/books.spec) | record | 1 | 1 | 311 |
-| [`entaxis-ui-kit-tests`](../fixtures/kit.spec) | record | 1 | 1 | 243 |
 | [`navigation-fixtures`](../fixtures/navigation.spec) | record | 1 | 1 | 71 |
-| [`portable-fixtures`](../fixtures/portable.spec) | record | 1-2 | 1 | 439 |
+| [`portable-fixtures`](../fixtures/portable.spec) | record | 1 | 1 | 439 |
 | [`ui-books`](../examples/books/books-app.spec) | record | 2 | 1 | 183 |
-| [`ui-book-checks`](../fixtures/books-targets.spec) | record | 2-3 | 1 | 195 |
-| [`entaxis-ui-delivery`](../fixtures/delivery.spec) | record | 2-3 | 1 | 198 |
-| [`entaxis-layout-cases`](../fixtures/layout/entaxis-layout-cases.spec) | record | 2-3 | 1 | 263 |
-| [`entaxis-layout-edges`](../fixtures/layout/entaxis-layout-edges.spec) | record | 2-3 | 1 | 55 |
-| [`entaxis-placement-cases`](../fixtures/layout/entaxis-placement-cases.spec) | record | 2-3 | 1 | 115 |
-| [`app-theme`](../3-web/defaults/theme.spec) | record | 3 | 1 | 8 |
+| [`ui-book-checks`](../fixtures/books-targets.spec) | record | 2 | 1 | 195 |
+| [`entaxis-ui-delivery`](../fixtures/delivery.spec) | record | 2 | 1 | 198 |
+| [`entaxis-ui-kit-tests`](../fixtures/kit.spec) | record | 3 | 1 | 243 |
+| [`entaxis-layout-cases`](../fixtures/layout/entaxis-layout-cases.spec) | record | 3 | 1 | 263 |
+| [`entaxis-layout-edges`](../fixtures/layout/entaxis-layout-edges.spec) | record | 3 | 1 | 55 |
+| [`entaxis-placement-cases`](../fixtures/layout/entaxis-placement-cases.spec) | record | 3 | 1 | 115 |
 | [`ui-markup-checks`](../fixtures/markup.spec) | record | 3 | 1 | 70 |
-| [`app-theme`](../website/hello/theme.spec) | record | 3 | 1 | 8 |
-| [`entaxis-ui-form-site`](../examples/form/entaxis-ui-form-site.spec) | record | 4 | 1 | 127 |
+| [`app-theme`](../3-web/defaults/theme.spec) | record | 4 | 1 | 8 |
 | [`tutorial (part)`](../examples/pages/index.spec) | record | 4 | 1 | 62 |
 | [`author-chapter`](../fixtures/author-chapter.spec) | record | 4 | 1 | 154 |
 | [`entaxis-ui-author-tests`](../fixtures/author.spec) | record | 4 | 1 | 306 |
@@ -228,6 +226,8 @@ The phase column names the phase that replaces the package or, for a record, the
 | [`entaxis-ui-landing`](../website/entaxis-ui-landing.spec) | record | 4 | 1 | 372 |
 | [`entaxis-ui-samples`](../website/entaxis-ui-samples.spec) | record | 4 | 1 | 58 |
 | [`app`](../website/hello/index.spec) | record | 4 | 1 | 13 |
+| [`app-theme`](../website/hello/theme.spec) | record | 4 | 1 | 8 |
+| [`entaxis-ui-form-site`](../examples/form/entaxis-ui-form-site.spec) | record | 5 | 1 | 127 |
 | [`entaxis-ui-form`](../examples/form/entaxis-ui-form.spec) | record | 5 | 1 | 228 |
 | [`entaxis-ui-library`](../examples/library/entaxis-ui-library.spec) | record | 5 | 1 | 254 |
 | [`entaxis-ui-http-fixtures`](../fixtures/http/entaxis-ui-http-fixtures.spec) | record | 5 | 2 | 482 |
@@ -253,6 +253,16 @@ Judgement calls in the table:
 - The packages under `runner/` are the review models of Studio's browser runner. They move with the runner provider in phase 5.
 - `examples/pages/index.spec` is a part of the tutorial's package, which lives in the tutorial repository.
 - Each `app-theme` row is a separate world: the default theme of `3-web` and the starter theme of `website/hello`.
+
+### Second classification
+
+A second classification, made without this table, agreed on the class of 100 of the 104 packages and on class and phase of 73. This table took 19 of its phase changes; after them the two agree on 90 packages. The remaining differences follow the plan:
+
+- `entaxis-ui-compose`, `entaxis-ui-forms` and `entaxis-ui-appearance` stay in phase 1, with the `books` fixture. They are rules outside layout, and the plan turns semantics into `require` and interactions into transitions in the library IR.
+- The website pages, the hello sample and the `fields` fixture stay in phase 4. They are JSX, and phase 3 compares only the tutorial chapter card and org's board.
+- `entaxis-ui-site` stays a tool because it publishes the site. `entaxis-ui-climb` stays a tool because it drives the fitting model in the browser; it moves with interactive web in phase 5.
+- `entaxis-layout-gallery` stays realization code because it emits the gallery's HTML and CSS (`layout_gallery`, `layout_gallery_style`).
+- The default `app-theme` stays a record because it holds theme values only.
 
 ## Parked feature work
 
