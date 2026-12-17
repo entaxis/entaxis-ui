@@ -523,120 +523,225 @@ inputControl_n14_a_input_v : Binding {
 }
 
 inputControl_n15 : Body {
+    form = Choose
+    choose = inputControl_n15_choose
+}
+
+inputControl_n15_choose : Choose {
+    predicate = inputControl_n15_test
+    thenBody = inputControl_n16
+    elseBody = inputControl_n19
+}
+
+inputControl_n15_test : Binding {
+    expression = "input.kind == List"
+    resultType = "Bool"
+    dependencies = ["input.kind"]
+}
+
+inputControl_n16 : Body {
     form = Call
-    call = inputControl_n15_call
+    call = inputControl_n16_call
 }
 
-inputControl_n15_call : Call {
+inputControl_n16_call : Call {
+    component = ui::kit::kitListField
+    arguments = [inputControl_n16_a_id, inputControl_n16_a_name, inputControl_n16_a_label]
+    slots = [inputControl_n16_children]
+}
+
+inputControl_n16_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "list"
+}
+
+inputControl_n16_a_name : Argument {
+    parameter = "name"
+    form = Binding
+    value = inputControl_n16_a_name_v
+}
+
+inputControl_n16_a_name_v : Binding {
+    expression = "input.name"
+    dependencies = ["input.name"]
+}
+
+inputControl_n16_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = inputControl_n16_a_label_v
+}
+
+inputControl_n16_a_label_v : Binding {
+    expression = "input.label"
+    dependencies = ["input.label"]
+}
+
+inputControl_n16_children : SlotFill {
+    slot = "children"
+    content = [inputControl_n17]
+}
+
+inputControl_n17 : Body {
+    form = Repeat
+    repeat = inputControl_n17_repeat
+}
+
+inputControl_n17_repeat : Repeat {
+    collection = inputControl_n17_of
+    item = "part"
+    key = inputControl_n18_key
+    body = inputControl_n18
+}
+
+inputControl_n17_of : Binding {
+    expression = "input.parts"
+    resultType = "List"
+    dependencies = ["input.parts"]
+}
+
+inputControl_n18_key : Binding {
+    expression = "part.name"
+    dependencies = ["part.name"]
+}
+
+inputControl_n18 : Body {
+    form = Call
+    call = inputControl_n18_call
+}
+
+inputControl_n18_call : Call {
+    component = inputControl
+    arguments = [inputControl_n18_a_input]
+}
+
+inputControl_n18_a_input : Argument {
+    parameter = "input"
+    form = Binding
+    value = inputControl_n18_a_input_v
+}
+
+inputControl_n18_a_input_v : Binding {
+    expression = "part"
+    dependencies = ["part"]
+}
+
+inputControl_n19 : Body {
+    form = Call
+    call = inputControl_n19_call
+}
+
+inputControl_n19_call : Call {
     component = ui::kit::kitChoice
-    arguments = [inputControl_n15_a_id, inputControl_n15_a_name, inputControl_n15_a_label]
-    slots = [inputControl_n15_children]
+    arguments = [inputControl_n19_a_id, inputControl_n19_a_name, inputControl_n19_a_label]
+    slots = [inputControl_n19_children]
 }
 
-inputControl_n15_a_id : Argument {
+inputControl_n19_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "member"
 }
 
-inputControl_n15_a_name : Argument {
+inputControl_n19_a_name : Argument {
     parameter = "name"
     form = Binding
-    value = inputControl_n15_a_name_v
+    value = inputControl_n19_a_name_v
 }
 
-inputControl_n15_a_name_v : Binding {
+inputControl_n19_a_name_v : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
 }
 
-inputControl_n15_a_label : Argument {
+inputControl_n19_a_label : Argument {
     parameter = "label"
     form = Binding
-    value = inputControl_n15_a_label_v
+    value = inputControl_n19_a_label_v
 }
 
-inputControl_n15_a_label_v : Binding {
+inputControl_n19_a_label_v : Binding {
     expression = "input.label"
     dependencies = ["input.label"]
 }
 
-inputControl_n15_children : SlotFill {
+inputControl_n19_children : SlotFill {
     slot = "children"
-    content = [inputControl_n16]
+    content = [inputControl_n20]
 }
 
-inputControl_n16 : Body {
+inputControl_n20 : Body {
     form = Repeat
-    repeat = inputControl_n16_repeat
+    repeat = inputControl_n20_repeat
 }
 
-inputControl_n16_repeat : Repeat {
-    collection = inputControl_n16_of
+inputControl_n20_repeat : Repeat {
+    collection = inputControl_n20_of
     item = "member"
-    key = inputControl_n17_key
-    body = inputControl_n17
+    key = inputControl_n21_key
+    body = inputControl_n21
 }
 
-inputControl_n16_of : Binding {
+inputControl_n20_of : Binding {
     expression = "input.members"
     resultType = "List"
     dependencies = ["input.members"]
 }
 
-inputControl_n17_key : Binding {
+inputControl_n21_key : Binding {
     expression = "member"
     dependencies = ["member"]
 }
 
-inputControl_n17 : Body {
+inputControl_n21 : Body {
     form = Call
-    call = inputControl_n17_call
+    call = inputControl_n21_call
 }
 
-inputControl_n17_call : Call {
+inputControl_n21_call : Call {
     component = ui::kit::kitOption
-    arguments = [inputControl_n17_a_id, inputControl_n17_a_value]
-    slots = [inputControl_n17_children]
+    arguments = [inputControl_n21_a_id, inputControl_n21_a_value]
+    slots = [inputControl_n21_children]
 }
 
-inputControl_n17_a_id : Argument {
+inputControl_n21_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "option"
 }
 
-inputControl_n17_a_value : Argument {
+inputControl_n21_a_value : Argument {
     parameter = "value"
     form = Binding
-    value = inputControl_n17_a_value_v
+    value = inputControl_n21_a_value_v
 }
 
-inputControl_n17_a_value_v : Binding {
+inputControl_n21_a_value_v : Binding {
     expression = "member"
     dependencies = ["member"]
 }
 
-inputControl_n17_children : SlotFill {
+inputControl_n21_children : SlotFill {
     slot = "children"
-    content = [inputControl_n17_text]
+    content = [inputControl_n21_text]
 }
 
-inputControl_n17_text : Body {
+inputControl_n21_text : Body {
     form = TextRuns
-    runs = inputControl_n17_runs
+    runs = inputControl_n21_runs
 }
 
-inputControl_n17_runs : TextRuns {
-    runs = [inputControl_n17_r0]
+inputControl_n21_runs : TextRuns {
+    runs = [inputControl_n21_r0]
 }
 
-inputControl_n17_r0 : Run {
+inputControl_n21_r0 : Run {
     form = Binding
-    binding = inputControl_n17_r0_v
+    binding = inputControl_n21_r0_v
 }
 
-inputControl_n17_r0_v : Binding {
+inputControl_n21_r0_v : Binding {
     expression = "member"
     dependencies = ["member"]
 }

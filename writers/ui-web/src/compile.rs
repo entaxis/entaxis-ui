@@ -19,7 +19,8 @@
 //!
 //! - node: `{"el": tag, "id"?: parts, "a"?: {attribute: parts},
 //!   "b"?: {attribute: bool | expr}, "c"?: [node], "scope"?: var,
-//!   "submit"?: action, "press"?: action, "local"?: var, "present"?: var}`,
+//!   "submit"?: action, "press"?: action, "local"?: var, "present"?: var,
+//!   "add"?: var, "remove"?: {"of": var, "key": expr}}`,
 //!   `{"t": parts}`,
 //!   `{"if": expr, "c": [node]}`,
 //!   `{"each": expr, "as": var, "key": expr, "pos"?: var, "c": [node]}`
@@ -35,10 +36,13 @@
 //! - expr: `{"p": [var, field...]}`, `{"v": text | bool}`, `{"n": digits}`,
 //!   `{"m": member}`, `{"none": true}`, `{"eq" | "ne" | "and" | "or": [a, b]}`,
 //!   `{"not": e}`, `{"istrue": e}`.
-//! - local state (records/console-design.md D77): an entry control's element
-//!   binds `local`, a record of the runtime's own whose field `present`
-//!   tells whether an optional value is given; the checkbox of an
-//!   OptionalField binds `present` to set it.
+//! - local state (records/console-design.md D77, D78): an entry control's
+//!   element binds `local`, a record of the runtime's own whose field
+//!   `present` tells whether an optional value is given and `items` lists
+//!   the keys of a list's entries; the checkbox of an OptionalField binds
+//!   `present` to set it, a list's Add button `add` (the local state) to
+//!   append a new key, and an entry's Remove button `remove` (`{"of": var,
+//!   "key": expr}`) to take its key out.
 //! - action: `{"use": name, "args": {parameter: expr}, "exclusive": bool}`.
 //! - use: `{"method", "path": [text | {"f": field}], "query"?: [[name,
 //!   "text" | "nat" | "bool", expr | {"f": field}]], "body": [[member,
@@ -61,9 +65,10 @@ use crate::types;
 /// Calls nest at most this deep; a component that calls itself is refused.
 const MAX_DEPTH: usize = 64;
 
-/// The controls whose children are the template of an entry, which the
-/// page shows while it holds a value (records/console-design.md D77).
-const ENTRIES: [&str; 1] = ["OptionalField"];
+/// The controls whose children are the template of an entry: an option's
+/// one entry, which the page shows while it holds a value, and a list's
+/// entries, one per item (records/console-design.md D77, D78).
+const ENTRIES: [&str; 2] = ["OptionalField", "ListField"];
 
 /// The tag of a heading of level 1 to 6.
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
@@ -176,8 +181,8 @@ struct Place {
 enum Parent {
     /// The tab set; `placed` tells whether its first tab is placed.
     Tabs(Rc<Cell<bool>>),
-    /// The choice: its form key and whether an option is required.
-    Choice { field: Json, required: Json },
+    /// The choice: whether an option is required.
+    Choice { required: Json },
     /// An ordered or unordered list, which holds list items.
     List,
     /// A table, which holds its caption and its rows.
@@ -1571,6 +1576,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "Checkbox"
                     | "Choice"
                     | "OptionalField"
+                    | "ListField"
             )
         {
             return Err(el.invalid("a form key belongs to a control that holds a value"));
@@ -1586,7 +1592,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         let container_control = matches!(
             control,
-            "Form" | "Tabs" | "Tab" | "Dialog" | "Collection" | "Choice" | "OptionalField"
+            "Form"
+                | "Tabs"
+                | "Tab"
+                | "Dialog"
+                | "Collection"
+                | "Choice"
+                | "OptionalField"
+                | "ListField"
         );
         if container_control && !container {
             return Err(el.invalid(format!("the control {control} is declared on a {kind}")));
@@ -1663,6 +1676,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "Tabs"
                     | "Tab"
                     | "OptionalField"
+                    | "ListField"
             ) {
                 Some(format!("the control {control}"))
             } else {
@@ -1715,7 +1729,6 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let parent = match (kind, control) {
             (_, "Tabs") => Some(Parent::Tabs(Rc::new(Cell::new(false)))),
             (_, "Choice") => Some(Parent::Choice {
-                field: need_field("Choice")?,
                 required: required.clone(),
             }),
             ("OrderedList" | "UnorderedList", _) => Some(Parent::List),
@@ -1745,10 +1758,61 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.kids = wrap_items(kids);
             }
             (_, "Choice") => {
+                // The fieldset holds the form key and its radios are one group,
+                // named by the Choice's instance path, so the choices of a
+                // list's entries are groups of their own (D78).
                 node.tag = "fieldset";
                 node.attr("class", class(&[json!(kind), json!("ui-choice")], &variant));
+                node.attr("name", need_field("Choice")?);
+                node.attr("data-value", json!("member"));
                 node.kids = vec![legend(need_label("Choice")?)];
                 node.kids.extend(kids);
+            }
+            (_, "ListField") => {
+                // A list of values (D78): an ordered list of entries, empty at
+                // first, one per key of the writer's local state `items`; Add
+                // appends a new key, an entry's Remove takes its key out, and
+                // the draft reads the part `item` of each entry in their
+                // order. A key is never used again, so an entry's controls
+                // and its instance path stay with it.
+                let var = self.fresh();
+                let item = self.fresh();
+                node.tag = "fieldset";
+                node.attr("class", class(&[json!(kind), json!("ui-list")], &variant));
+                node.attr("name", need_field("ListField")?);
+                node.attr("data-value", json!("list"));
+                let mut remove = El::new("button", Some(json!("remove")));
+                remove.attr("type", json!("button"));
+                remove.kids = vec![json!({ "t": "Remove" })];
+                remove.extra.insert(
+                    "remove".into(),
+                    json!({ "of": var, "key": { "p": [item] } }),
+                );
+                let mut entry = El::new("li", None);
+                entry.attr("class", json!("ui-entry"));
+                entry.attr("data-entry", json!(""));
+                entry.kids = kids;
+                entry.kids.push(remove.json());
+                let mut add = El::new("button", None);
+                add.attr("type", json!("button"));
+                add.attr("id", json!([{ "path": 0, "s": "-add" }]));
+                add.kids = vec![json!({ "t": "Add" })];
+                add.extra.insert("add".into(), json!(var));
+                node.kids = vec![
+                    legend(need_label("ListField")?),
+                    json!({
+                        "el": "ol",
+                        "a": { "class": "ui-entries" },
+                        "c": [{
+                            "each": { "p": [var, "items"] },
+                            "as": item,
+                            "key": { "p": [item] },
+                            "c": [entry.json()],
+                        }],
+                    }),
+                    add.json(),
+                ];
+                node.extra.insert("local".into(), json!(var));
             }
             (_, "OptionalField") => {
                 // An optional value (D77): the checkbox in the legend tells
@@ -1907,19 +1971,20 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.kids.extend(text_nodes());
             }
             ("Text", "Option") => {
-                let Some(Parent::Choice { field, required }) = &place.parent else {
+                let Some(Parent::Choice { required }) = &place.parent else {
                     return Err(el.invalid("an Option is a direct child of a Choice"));
                 };
                 node.tag = "label";
                 node.attr("class", variant_class(&[json!("ui-option")]));
                 let mut input = El::new("input", None);
                 input.attr("type", json!("radio"));
-                input.attr("name", field.clone());
+                // The group of the radios is the Choice: its instance path, the
+                // path of the element around this option (D78).
+                input.attr("name", json!([{ "path": 1 }]));
                 input.attr(
                     "value",
                     value.clone().unwrap_or_else(|| json!([{ "path": 0 }])),
                 );
-                input.attr("data-value", json!("member"));
                 input.bools.insert("required".into(), required.clone());
                 node.kids = vec![input.json()];
                 node.kids.extend(text_nodes());

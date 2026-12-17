@@ -13,9 +13,10 @@ package ui
 # the value is encoded (docs/contracts.md §1 of the spec repository):
 # Decimal as the member named by its canonical numeral, Duration in
 # milliseconds, Optional (an `Option`) as its value when it is given and
-# as no value when it is absent, which `args` leaves out (contracts.md §2).
-# Other is any type a console does not edit (List, Map, Set, a record).
-type ValueKind = Text | Natural | Decimal | Duration | Bool | Member | Optional | Other
+# as no value when it is absent, which `args` leaves out (contracts.md §2),
+# List as the list of its items. Other is any type a console does not edit
+# (Map, Set, a record).
+type ValueKind = Text | Natural | Decimal | Duration | Bool | Member | Optional | List | Other
 
 # A field of a service type other than its machine field and signatures:
 # its name, the canonical text of its type, its kind, and whether it is a
@@ -38,7 +39,8 @@ type ServiceField {
 # A parameter of an event, or a part of one: its name, its label, the
 # canonical text of its type, its kind, for a closed set or an inline enum
 # its members, and its parts, the inputs of the values it holds: an
-# Optional's value is its part `value` (records/console-design.md D77). A
+# Optional's value is its part `value` (records/console-design.md D77), each
+# item of a List its part `item` (D78). A
 # parameter's name is its key in `args` and its label is its name; a part's
 # label is the label of the input that holds it and the part's name
 # (`budget value`). A part is never an Optional: an absent value has no
@@ -59,9 +61,10 @@ type ServiceInput {
     check kind == Member implies nonempty(members)
     check kind != Member implies empty(members)
     check unique(members)
-    check kind == Optional implies length(parts) == 1
+    check kind == Optional or kind == List implies length(parts) == 1
     check all p in parts : kind == Optional implies p.name == "value"
-    check kind != Optional implies empty(parts)
+    check all p in parts : kind == List implies p.name == "item"
+    check kind != Optional and kind != List implies empty(parts)
     check all p in parts : p.kind != Optional
     check unique(parts)
     check unique(parts.name)

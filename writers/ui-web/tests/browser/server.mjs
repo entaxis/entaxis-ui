@@ -9,7 +9,8 @@
 // canonical numeral, a duration in ms, a member of the closed set), and nothing else, or it is
 // answered with bad-input naming the argument (argumentProblem), as the service refuses an
 // argument of another type. A parameter of type {"option": T} may be left out, the absent value of
-// an Option, and else is a value of T (contracts §2, argument-type). The body is read with its naturals exact (parseJson).
+// an Option, and else is a value of T; one of type {"list": T} is a tagged list of values of T
+// (contracts §2, argument-type). The body is read with its naturals exact (parseJson).
 // `failing` turns on the answers of a service in trouble: a GET or POST that fails with 503, a POST
 // whose step stops with the named run error `failing.runError` (500 run-error, run.md rev 5), per
 // instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
@@ -77,6 +78,7 @@ function argumentProblem(v, type) {
 function fits(v, type) {
   if (Array.isArray(type)) return v?.kind === "member" && type.includes(v.name)
   if (Object.hasOwn(type, "option")) return fits(v, type.option)
+  if (Object.hasOwn(type, "list")) return v?.kind === "list" && Array.isArray(v.items) && v.items.every(item => fits(item, type.list))
   return {
     Text: () => v?.kind === "text" && typeof v.value === "string",
     Natural: () => v?.kind === "nat" && natural(v.value),
@@ -90,6 +92,7 @@ function fits(v, type) {
 function typeName(type) {
   if (Array.isArray(type)) return type.join(" | ")
   if (Object.hasOwn(type, "option")) return `Option<${typeName(type.option)}>`
+  if (Object.hasOwn(type, "list")) return `List<${typeName(type.list)}>`
   return type
 }
 

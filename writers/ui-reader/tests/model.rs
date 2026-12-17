@@ -94,7 +94,7 @@ fn a_member_no_closed_set_of_the_other_side_has_is_refused() {
         ),
         (
             "member: `Txt` is no member of ui::ValueKind, the type of `input.kind`: Text, Natural, \
-             Decimal, Duration, Bool, Member, Optional, Other"
+             Decimal, Duration, Bool, Member, Optional, List, Other"
                 .into(),
             "Txt".into()
         )

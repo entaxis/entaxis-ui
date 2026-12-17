@@ -135,7 +135,9 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # control of its value, shown while the person gives one: the control
 # whose `field` is `value` in them gives it, and an absent one gives the
 # draft no value under the OptionalField's key (records/console-design.md
-# D77);
+# D77). A ListField's children are the control of one item, repeated once
+# per item the person adds and gone with each one removed: the control whose
+# `field` is `item` in each gives that item, in their order (D78);
 # `value` is the value an Option gives its Choice, else its resolved ID
 # (0.6.x Choice). `language` names the language of a code block, a Text of
 # role Code (records/console-design.md D57; 0.6.x CodeBlock `language`).
@@ -181,6 +183,7 @@ type Element {
     #   or semantics.control == Tab or semantics.control == Dialog
     #   or semantics.control == Collection or semantics.control == Choice
     #   or semantics.control == OptionalField
+    #   or semantics.control == ListField
     #   implies kind == Column
     check containerControlOnColumn(kind, semantics)
     # semantics.control == TextField or semantics.control == NaturalField
@@ -200,6 +203,7 @@ type Element {
     #   or semantics.control == DurationField
     #   or semantics.control == Checkbox or semantics.control == Choice
     #   or semantics.control == OptionalField
+    #   or semantics.control == ListField
     check keyedControl(semantics, field)
     # present(required) implies semantics.control == TextField
     #   or semantics.control == NaturalField or semantics.control == Choice
@@ -549,7 +553,7 @@ type Instance {
     check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption implies empty(children)
     check kind == Link implies role == Link
     # A control's role, name and content (controls.spec control_shape).
-    check control == Form or control == Tabs or control == Tab or control == OptionalField implies role == Group
+    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField implies role == Group
     check control == Collection implies role == Collection
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
@@ -558,7 +562,7 @@ type Instance {
     check control == Checkbox implies role == Checkbox
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
-    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Choice or control == OptionalField implies kind == Column and trim(name) != "" and nonempty(children)
+    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Choice or control == OptionalField or control == ListField implies kind == Column and trim(name) != "" and nonempty(children)
     check control == Collection implies kind == Column and trim(name) != ""
     check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
     # A form key, a requirement and an option value on the controls that
@@ -568,7 +572,7 @@ type Instance {
     # A heading's level is 1 to 6 (HTML h1 to h6).
     check level >= 1 and level <= 6
     # Open: needs `present` evaluated at check time.
-    check present(field) implies control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Checkbox or control == Choice or control == OptionalField
+    check present(field) implies control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Checkbox or control == Choice or control == OptionalField or control == ListField
     check present(value) implies control == Option
     check present(level) implies role == Heading
     check present(href) implies absent(external)

@@ -630,6 +630,78 @@ test("a given option whose entry is not taken, or holds no value, is refused by 
   )
 })
 
+// Lists (records/console-design.md D78): a list holds one entry per item, its value the part `item`
+// of each entry in their order; a list without an entry is the empty list, sent as such.
+const list = (name, ...entries) => ({name, kind: "list", entries})
+const decimal = value => [{name: "item", kind: "decimal", value}]
+
+test("a list is the items of its entries in their order, the empty list without one, sent as a tagged list", () => {
+  const draft = draftOf([
+    {name: "actor", kind: "text", value: "ann"},
+    list("steps", [{name: "item", kind: "text", value: "cut"}], [{name: "item", kind: "text", value: ""}]),
+    list("costs"),
+    list("levels", [{name: "item", kind: "member", value: "High", checked: true}]),
+  ])
+  assert.deepEqual(draft.steps, ["cut", ""])
+  assert.deepEqual(draft.costs, [])
+  assert.deepEqual(draft.levels, [new Member("High")])
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "plan", args: draft}).body,
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},' +
+      '"steps":{"kind":"list","items":[{"kind":"text","value":"cut"},{"kind":"text","value":""}]},' +
+      '"costs":{"kind":"list","items":[]},"levels":{"kind":"list","items":[{"kind":"member","name":"High"}]}},"out":{}}',
+  )
+})
+
+test("a list of lists of decimals nests tagged lists, each decimal its canonical numeral, empty inner lists kept", () => {
+  const draft = draftOf([
+    list("costs",
+      [list("item", decimal("1.50"), decimal("0"))],
+      [list("item")],
+      [list("item", decimal("9223372036.854775807"))]),
+  ])
+  assert.deepEqual(draft.costs, [
+    [new Tagged({kind: "member", name: "1.5"}), new Tagged({kind: "member", name: "0.0"})],
+    [],
+    [new Tagged({kind: "member", name: "9223372036.854775807"})],
+  ])
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "plan", args: draft}).body,
+    '{"facts":{},"args":{"costs":{"kind":"list","items":[' +
+      '{"kind":"list","items":[{"kind":"member","name":"1.5"},{"kind":"member","name":"0.0"}]},' +
+      '{"kind":"list","items":[]},' +
+      '{"kind":"list","items":[{"kind":"member","name":"9223372036.854775807"}]}]}},"out":{}}',
+  )
+  const durations = draftOf([list("waits", [{name: "item", kind: "duration", value: "9223372036854775807ms"}])])
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "plan", args: durations}).body,
+    '{"facts":{},"args":{"waits":{"kind":"list","items":[{"kind":"duration","ms":9223372036854775807}]}},"out":{}}',
+  )
+})
+
+test("an item that is not taken, or an entry without its item, is refused by the list's label and the item's position", () => {
+  const form = "write digits, optionally a point and digits, such as 12.5"
+  for (const [controls, message] of [
+    [[list("costs", [list("item", decimal("1"), decimal("1.2.3"))])], `costs item 1 item 2: "1.2.3" is no decimal; ${form}`],
+    [[list("costs", [list("item")], [list("item", decimal(""))])], `costs item 2 item 1: no decimal given; ${form}`],
+    [[list("steps", [{name: "item", kind: "nat", value: ""}])], "steps item 1: no value given"],
+    [[list("levels", [{name: "item", kind: "member", value: "Low", checked: false}])], "levels item 1: no value given"],
+    [[list("steps", [], [{name: "other", kind: "text", value: "x"}])], "steps item 1: no value given"],
+  ]) {
+    assert.throws(() => draftOf(controls), e => e instanceof ValueError && e.message === message, message)
+  }
+})
+
+test("the checks before a submit name an item by the list's label and its position, at every depth", () => {
+  const bad = {name: "item", kind: "decimal", value: "-2"}
+  const good = {name: "item", kind: "decimal", value: "2"}
+  assert.deepEqual(entryChecks([list("costs", [list("item", [good])], [list("item", [good], [bad])]), list("steps")]), [
+    {control: good, message: ""},
+    {control: good, message: ""},
+    {control: bad, message: 'costs item 2 item 2: "-2" is negative; a decimal is 0 or more'},
+  ])
+})
+
 test("the checks before a submit name an option's entry by its label, and pass over an absent one", () => {
   const budget = {name: "value", kind: "decimal", value: "-0.5"}
   const cost = {name: "cost", kind: "decimal", value: "1.5"}

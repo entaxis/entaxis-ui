@@ -228,6 +228,91 @@ test("optional values: an absent one is left out of args, a given one is sent as
   expect(await post({remark: {kind: "nat", value: 1}})).toEqual([400, 'args.remark: {"kind":"nat","value":1} is no Option<Text>'])
 })
 
+test("lists: items are added and removed, nested lists and choices hold their own entries, and the posted body is the exact tagged lists", async ({actors: [a], api}) => {
+  const t1 = card(a, "t1")
+  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await expect(state(t1)).toHaveText("Open")
+  const plan = form(t1, "plan")
+  const send = () => plan.getByRole("button", {name: "plan", exact: true}).click()
+  const posts = () => api.log.filter(r => r.method === "POST")
+  const group = (scope, name) => scope.getByRole("group", {name, exact: true})
+  const entries = list => list.locator(":scope > ol > li")
+  const add = list => list.locator(":scope > button").click()
+  const steps = group(plan, "steps")
+  const costs = group(plan, "costs")
+  const levels = group(plan, "levels")
+
+  // Empty lists, sent as such.
+  await expect(entries(steps)).toHaveCount(0)
+  await fill(plan, {actor: "ann"})
+  await send()
+  await expect(plan.getByRole("status")).toHaveText("Step 2: Open to Open")
+  expect(posts()[1].body).toBe(
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"steps":{"kind":"list","items":[]},' +
+      '"costs":{"kind":"list","items":[]},"levels":{"kind":"list","items":[]}},"out":{}}',
+  )
+
+  // Add, fill, remove the first, add again: the items keep their order and values.
+  await add(steps)
+  await add(steps)
+  await entries(steps).nth(0).getByLabel("steps item", {exact: true}).fill("cut")
+  await entries(steps).nth(1).getByLabel("steps item", {exact: true}).fill("glue")
+  await entries(steps).nth(0).getByRole("button", {name: "Remove", exact: true}).click()
+  await add(steps)
+  await entries(steps).nth(1).getByLabel("steps item", {exact: true}).fill("sand")
+  await expect(entries(steps).nth(0).getByLabel("steps item", {exact: true})).toHaveValue("glue")
+
+  // A list of lists of decimals: each outer entry holds an inner list of its own.
+  await add(costs)
+  await add(costs)
+  const first = group(entries(costs).nth(0), "costs item")
+  await add(first)
+  await add(first)
+  await entries(first).nth(0).getByLabel("costs item item", {exact: true}).fill("1.50")
+  await entries(first).nth(1).getByLabel("costs item item", {exact: true}).fill("1.2.3")
+
+  // Choices in entries are groups of their own.
+  await add(levels)
+  await add(levels)
+  await entries(levels).nth(0).getByRole("radio", {name: "High", exact: true}).check()
+  await entries(levels).nth(1).getByRole("radio", {name: "Low", exact: true}).check()
+  await expect(entries(levels).nth(0).getByRole("radio", {name: "High", exact: true})).toBeChecked()
+
+  // Entries, their values and their IDs survive a poll, and every ID stays unique.
+  await a.clock.runFor(2000)
+  await expect(entries(steps).nth(1).getByLabel("steps item", {exact: true})).toHaveValue("sand")
+  const ids = await a.locator("[id]").evaluateAll(els => els.map(e => e.id))
+  expect(new Set(ids).size).toBe(ids.length)
+
+  // A bad decimal deep in a list is named by its label and position, and blocks the POST.
+  const bad = entries(first).nth(1).getByLabel("costs item item", {exact: true})
+  await send()
+  await expect(plan.getByRole("alert")).toHaveText(['costs item 1 item 2: "1.2.3" is no decimal; write digits, optionally a point and digits, such as 12.5'])
+  await expect(bad).toBeFocused()
+  expect(posts()).toHaveLength(2)
+  await bad.fill("2")
+  await expect(plan.getByRole("alert")).toHaveCount(0)
+  await send()
+  await expect(plan.getByRole("status")).toHaveText("Step 3: Open to Open")
+  expect(posts()[2].body).toBe(
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},' +
+      '"steps":{"kind":"list","items":[{"kind":"text","value":"glue"},{"kind":"text","value":"sand"}]},' +
+      '"costs":{"kind":"list","items":[{"kind":"list","items":[{"kind":"member","name":"1.5"},{"kind":"member","name":"2.0"}]},' +
+      '{"kind":"list","items":[]}]},' +
+      '"levels":{"kind":"list","items":[{"kind":"member","name":"High"},{"kind":"member","name":"Low"}]}},"out":{}}',
+  )
+
+  // The server, as the service, refuses a list of another item type.
+  const response = await a.request.post(api.url + "api/tickets/t1/plan", {
+    headers: {"idempotency-key": "1:abcdefghijklmnop"},
+    data: {facts: {}, args: {
+      actor: {kind: "text", value: "ann"}, steps: {kind: "list", items: []}, levels: {kind: "list", items: []},
+      costs: {kind: "list", items: [{kind: "member", name: "1.5"}]},
+    }, out: {}},
+  })
+  expect([response.status(), (await response.json()).error]).toEqual([400, 'args.costs: {"kind":"list","items":[{"kind":"member","name":"1.5"}]} is no List<List<Decimal>>'])
+})
+
 test("an event refused by the machine, a type without a machine and an event without inputs", async ({actors: [a]}) => {
   const open = form(card(a, "t2"), "open")
   await submit(open, "open", {actor: "ann", title: ""})
@@ -473,7 +558,7 @@ test("without JavaScript the page shows its production content and no live part"
   await expect(ticket.getByRole("list", {name: "Fields"}).getByRole("listitem")).toHaveCount(7)
   await expect(ticket.getByText("owners: List<Text>", {exact: true})).toBeVisible()
   await expect(ticket.getByRole("list", {name: "States"}).getByRole("listitem")).toHaveText(["Absent", "Open", "Closed"])
-  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(13)
+  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(15)
   await expect(ticket.getByText("effort: Duration", {exact: true})).toBeVisible()
   await expect(ticket.getByText("Absent to Absent on open, refused EmptyTitle", {exact: true})).toBeVisible()
 

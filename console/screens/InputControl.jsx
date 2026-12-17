@@ -26,11 +26,20 @@ args:
                           </Each>
                         </OptionalField>
                         <Else>
-                          <Choice id="member" name={input.name} label={input.label}>
-                            <Each of={input.members} as="member">
-                              <Option id="option" key={member} value={member}>{member}</Option>
-                            </Each>
-                          </Choice>
+                          <If test={input.kind == List}>
+                            <ListField id="list" name={input.name} label={input.label}>
+                              <Each of={input.parts} as="part">
+                                <InputControl key={part.name} input={part} />
+                              </Each>
+                            </ListField>
+                            <Else>
+                              <Choice id="member" name={input.name} label={input.label}>
+                                <Each of={input.members} as="member">
+                                  <Option id="option" key={member} value={member}>{member}</Option>
+                                </Each>
+                              </Choice>
+                            </Else>
+                          </If>
                         </Else>
                       </If>
                     </Else>

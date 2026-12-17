@@ -11,9 +11,10 @@ type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Co
 # The behavior a control has (0.6.x UiControl, and NaturalField,
 # DecimalField and DurationField, the fields whose value is a natural
 # number, a decimal and a duration; OptionalField, a group whose value the
-# person gives or leaves absent, records/console-design.md D77). Behavior
-# belongs to the portable tree; a theme only changes its presentation.
-type Control = Form | TextField | NaturalField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Collection | Choice | Option | OptionalField
+# person gives or leaves absent, records/console-design.md D77; ListField, a
+# group of the items the person adds and removes, D78). Behavior belongs to
+# the portable tree; a theme only changes its presentation.
+type Control = Form | TextField | NaturalField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Collection | Choice | Option | OptionalField | ListField
 
 # The semantics of an element: its role, control, accessible name, whether
 # it is decorative, and the level of a heading. `level` binds a Natural from
@@ -28,7 +29,7 @@ type Semantics {
     level : Option<Binding>
 
     # The roles of the controls (controls.spec control_shape).
-    check control == Form or control == Tabs or control == Tab or control == OptionalField implies role == Group
+    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField implies role == Group
     check control == Collection implies role == Collection
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
@@ -43,7 +44,7 @@ type Semantics {
     # every control has a role and a localized name). Needs `present` and
     # `absent` evaluated at check time.
     check decorative implies absent(role) and absent(label)
-    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField implies present(label)
+    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField implies present(label)
     # Open: a level belongs to a heading. Needs `present` evaluated at check
     # time.
     check present(level) implies role == Heading

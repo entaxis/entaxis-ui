@@ -948,6 +948,150 @@ fn an_option_input_is_a_fieldset_whose_entry_shows_while_its_checkbox_is_checked
     }
 }
 
+/// A List input is a list field (records/console-design.md D78): a fieldset
+/// keyed by the input's name, whose ordered list holds the template of one
+/// entry per key of the writer's local state `items`, keyed by that key,
+/// each entry the control of an item, keyed `item` and labelled `<input>
+/// item`, and the entry's Remove button, which takes its key out; then the
+/// list's Add button. A list of lists nests the same inside an entry, and a
+/// Choice in an entry is its fieldset, keyed `item`, whose radios are a
+/// group named by the Choice's instance path in that entry, as a Choice's
+/// radios are everywhere. Nothing of an entry is production: a list is
+/// empty until an item is added.
+#[test]
+fn a_list_input_is_a_fieldset_of_entries_added_and_removed_from_its_template() {
+    let files = render_kinds();
+    let index = file(&files, "index.html");
+    let p = live(index);
+    let bindings = p["bindings"].as_array().expect("bindings");
+    // The binding of the last `data-ui` marker in `html`, its digits up to
+    // the closing quote or the end of `html`.
+    let binding = |html: &str| -> &serde_json::Value {
+        let at = html.rfind("data-ui=\"").expect("a binding") + "data-ui=\"".len();
+        let digits: String = html[at..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        &bindings[digits.parse::<usize>().expect("a binding's index")]
+    };
+    let list = |name: &str| -> &str {
+        let open = format!(
+            "<fieldset class=\"Column ui-list kit-list\" data-value=\"list\" name=\"{name}\" \
+             data-ui=\""
+        );
+        let at = index
+            .find(&open)
+            .unwrap_or_else(|| panic!("no list field {name}"));
+        &index[at..]
+    };
+    let set = list("steps");
+    let local = binding(&set[..set.find('>').expect("the tag's end")]);
+    let var = local["local"].as_str().expect("the local state");
+    assert!(
+        local["a"]["id"]
+            .to_string()
+            .ends_with(".steps.input.list\"]"),
+        "{local}"
+    );
+    assert!(set.contains("<legend>steps</legend><ol class=\"ui-entries\"><template data-ui=\""));
+    let each = binding(
+        &set[..set
+            .find("\"><li class=\"ui-entry\" data-entry=\"\">")
+            .expect("the entry")],
+    );
+    let item = each["as"].as_str().expect("the item");
+    assert_eq!(each["each"], serde_json::json!({ "p": [var, "items"] }));
+    assert_eq!(each["key"], serde_json::json!({ "p": [item] }));
+    let path = each["path"].as_array().expect("the item's path");
+    assert!(
+        path[path.len() - 2]
+            .as_str()
+            .is_some_and(|s| s.ends_with(".steps.input.list.")),
+        "{each}"
+    );
+    let entry = between(set, "<li class=\"ui-entry\" data-entry=\"\">", "</li>");
+    assert!(
+        entry.contains(
+            ">steps item</label><input data-value=\"text\" name=\"item\" type=\"text\" data-ui=\""
+        ),
+        "{entry}"
+    );
+    let remove = binding(&entry[..entry.rfind(">Remove</button>").expect("the Remove button")]);
+    assert_eq!(
+        remove["remove"],
+        serde_json::json!({ "of": var, "key": { "p": [item] } })
+    );
+    assert_eq!(
+        remove["a"]["id"],
+        serde_json::json!([{ "x": { "p": [each["at"]] } }, ".remove"])
+    );
+    let after = &set[set.find("</ol>").expect("the list's end")..];
+    assert!(
+        after.starts_with("</ol><button type=\"button\" data-ui=\""),
+        "{after}"
+    );
+    let add = binding(&after[..after.find(">Add</button>").expect("the Add button")]);
+    assert_eq!(add["add"], var);
+    assert!(
+        add["a"]["id"]
+            .to_string()
+            .ends_with(".steps.input.list-add\"]"),
+        "{add}"
+    );
+
+    // A list of lists of decimals: the inner list lies in the outer entry,
+    // its entries' paths below the outer entry's.
+    let costs = list("costs");
+    let outer = binding(&costs[..costs.find("\"><li class=\"ui-entry\"").expect("an entry")]);
+    let inner_open =
+        "<fieldset class=\"Column ui-list kit-list\" data-value=\"list\" name=\"item\" data-ui=\"";
+    let inner = &costs[costs.find(inner_open).expect("the inner list")..];
+    let inner_each = binding(
+        &inner[..inner
+            .find("\"><li class=\"ui-entry\"")
+            .expect("an inner entry")],
+    );
+    assert_eq!(
+        inner_each["path"][0],
+        serde_json::json!({ "x": { "p": [outer["at"]] } })
+    );
+    assert!(
+        inner.contains(
+            ">costs item item</label><input aria-required=\"true\" data-value=\"decimal\""
+        )
+    );
+
+    // A Choice in an entry: its fieldset keyed `item`, its radios named by its path.
+    let levels = list("levels");
+    let choice_open = "<fieldset class=\"Column ui-choice kit-choice\" data-value=\"member\" name=\"item\" data-ui=\"";
+    let choice = &levels[levels.find(choice_open).expect("the entry's choice")..];
+    let choice_id = binding(&choice[..choice.find('>').expect("the tag's end")])["a"]["id"].clone();
+    let radio = &choice[choice
+        .find("<input type=\"radio\" value=\"Low\" required data-ui=\"")
+        .expect("a radio")..];
+    assert_eq!(
+        binding(&radio[..radio.find('>').expect("its end")])["a"]["name"],
+        choice_id
+    );
+    assert!(
+        !production(body(index)).contains("data-entry"),
+        "an entry is production"
+    );
+
+    // The same holds for a Choice outside any list.
+    let top = "<fieldset class=\"Column ui-choice kit-choice\" data-value=\"member\" name=\"priority\" data-ui=\"";
+    let choice = &index[index.find(top).expect("the priority choice")..];
+    let choice_id = binding(&choice[..choice.find('>').expect("the tag's end")])["a"]["id"].clone();
+    for member in ["Low", "High"] {
+        let open = format!("<input type=\"radio\" value=\"{member}\" required data-ui=\"");
+        let radio = &choice[choice.find(&open).expect("a radio")..];
+        assert_eq!(
+            binding(&radio[..radio.find('>').expect("its end")])["a"]["name"],
+            choice_id
+        );
+    }
+}
+
 const NESTED_OPTION: &str = "spec 0.1
 
 type Shelf {
@@ -999,7 +1143,7 @@ fn an_option_of_an_option_or_of_a_record_is_refused_by_its_part() {
                 "`tag`",
                 "Option<Tag>",
                 "its part `value` of type Tag",
-                "D7, D76, D77",
+                "D7, D76 to D78",
             ][..],
         ),
     ] {

@@ -60,14 +60,19 @@
 // empty and a negative one included, is named in the element the field's aria-errormessage names,
 // and the form does not submit; nothing is coerced.
 //
-// Entry controls (records/console-design.md D77). An OptionalField holds the control of its value in
-// an entry, an element marked data-entry that the writer's template shows while the checkbox of its
-// legend is checked; the writer's `local` binding holds that state (`present`) and the checkbox's
-// `present` binding sets it. A form's draft reads its controls structurally (controlsOf): each
-// element with data-value outside the entries of another control, an entry control with the controls
-// of each of its entries, whose parts it reads by name: an option's value is the part `value` of its
-// one entry, and an option without an entry gives no value, so the draft leaves its key out of
-// `args`. A part is named in a message by its control's label (`budget value`).
+// Entry controls (records/console-design.md D77, D78). An OptionalField holds the control of its
+// value in an entry, an element marked data-entry that the writer's template shows while the
+// checkbox of its legend is checked; a ListField holds one entry per item, cloned from its template
+// once per key of its `items`. The writer's `local` binding holds that state (`present`, `items`),
+// the checkbox's `present` binding sets it, a list's Add button (`add`) appends a new key and an
+// entry's Remove button (`remove`) takes its key out; a key is never used again, so an entry keeps
+// its controls and instance path. A form's draft reads its controls structurally (controlsOf): each
+// element with data-value outside the entries of another control (a Choice is its fieldset, the
+// value of its checked radio), an entry control with the controls of each of its entries, whose
+// parts it reads by name: an option's value is the part `value` of its one entry, and an option
+// without an entry gives no value, so the draft leaves its key out of `args`; a list's value is
+// the part `item` of each entry in their order, `[]` without one. A part is named in a message by
+// its control's label and, in a list, its position (`budget value`, `steps item 2`).
 
 export const POLL_MS = 2000
 
@@ -898,7 +903,7 @@ export function durationEntry(text, what) {
 const ENTRIES = {decimal: decimalEntry, duration: durationEntry}
 
 /** The kinds of the entry controls (records/console-design.md D77), whose values are their entries'. */
-const CONTAINERS = new Set(["option"])
+const CONTAINERS = new Set(["option", "list"])
 
 /**
  * The message of a control {name, kind, value} whose entry its kind does not take, as draftOf would
@@ -921,7 +926,8 @@ export function entryProblem(c) {
  * "nat" its digits as a natural (absent when empty), "decimal" its entry as the tagged decimal,
  * "duration" its entry as the tagged duration, "bool" whether it is checked, "member" the value of
  * the checked option; an entry control {name, kind, entries}, each entry the controls in it, kind
- * "option" the part `value` of its one entry, or nothing without one. A control without a name
+ * "option" the part `value` of its one entry, or nothing without one, kind "list" the part `item`
+ * of each entry, in their order. A control without a name
  * gives nothing; a decimal or a duration entry it does not take, an entry without its part, and a
  * control of another kind, is a ValueError named by `labelOf` of the control's name.
  */
@@ -942,6 +948,7 @@ export function draftOf(controls, labelOf = name => name) {
         if (value !== undefined) draft[c.name] = value
         break
       }
+      case "list": draft[c.name] = c.entries.map((entry, i) => partOf(entry, "item", `${what} item ${i + 1}`)); break
       default: throw new ValueError(`the control ${what} holds a value of no kind the draft reads: ${show(c.kind)}`)
     }
   }
@@ -965,7 +972,7 @@ function optionValue(c, what) {
  * The checks of the controls of a form before it submits, each {control, message}, in document
  * order: each decimal and duration field, also in the entries of an entry control, with the message
  * of an entry its kind does not take (entryProblem), "" when it holds; named by `labelOf` of the
- * control's name, a part by its label (`budget value`).
+ * control's name, a part by its label and, in a list, its position (`budget value`, `steps item 2`).
  */
 export function entryChecks(controls, labelOf = name => name) {
   const out = []
@@ -974,6 +981,8 @@ export function entryChecks(controls, labelOf = name => name) {
     const what = labelOf(c.name)
     if (c.kind === "option") {
       for (const entry of c.entries) out.push(...entryChecks(entry, () => `${what} value`))
+    } else if (c.kind === "list") {
+      c.entries.forEach((entry, i) => out.push(...entryChecks(entry, () => `${what} item ${i + 1}`)))
     } else if (Object.hasOwn(ENTRIES, c.kind)) {
       out.push({control: c, message: entryProblem({name: what, kind: c.kind, value: c.value})})
     }
@@ -1218,9 +1227,16 @@ function controlsOf(scope) {
     const name = el.getAttribute("name") ?? ""
     if (kind === null) out.push(...controlsOf(el))
     else if (CONTAINERS.has(kind)) out.push({name, kind, entries: entriesOf(el).map(controlsOf), el})
+    else if (kind === "member") out.push(memberControl(el, name))
     else out.push({name, kind, value: el.value, checked: el.checked, el})
   }
   return out
+}
+
+/** A Choice, its fieldset: the value of its checked radio, checked when one is. */
+function memberControl(el, name) {
+  const radio = [...el.querySelectorAll('input[type="radio"]')].find(r => r.checked)
+  return {name, kind: "member", value: radio?.value ?? "", checked: radio !== undefined, el}
 }
 
 /** The entries an entry control holds: the elements marked data-entry outside another control. */
@@ -1259,10 +1275,13 @@ function checkEntries(form, only = null) {
 // binding puts in scope: the state and the refresh of the control's element.
 const LOCALS = new WeakMap()
 
-/** The local state record of an entry control: `present` tells whether an option's value is given. */
+/**
+ * The local state record of an entry control: `present` tells whether an option's value is given,
+ * `items` lists the keys of a list's entries; the state's `next` is the key the next entry takes.
+ */
 function localRecord(state, refresh) {
   const record = Object.create(null)
-  Object.defineProperty(record, "present", {get: () => state.present, enumerable: true})
+  for (const field of ["present", "items"]) Object.defineProperty(record, field, {get: () => state[field], enumerable: true})
   LOCALS.set(record, {state, refresh})
   return record
 }
@@ -1359,7 +1378,7 @@ function elementView(el, b, env, rt) {
     holder = {state: {phase: new Member("Idle"), answer: undefined, error: "", runError: ""}}
     inner = extend(env, b.scope, scopeRecord(holder, ["phase", "answer", "error", "runError"], () => draftOf(controlsOf(el))))
   }
-  if (b.local) inner = extend(inner, b.local, localRecord({present: false}, () => refresh()))
+  if (b.local) inner = extend(inner, b.local, localRecord({present: false, items: [], next: 0}, () => refresh()))
   function apply() {
     for (const [name, parts] of attributes) {
       let value
@@ -1458,6 +1477,22 @@ function elementView(el, b, env, rt) {
     })
   }
   if (b.press) el.addEventListener("click", () => act(b.press))
+  // A list's Add button appends an entry under a new key; an entry's Remove button takes its key out.
+  if (b.add) {
+    const local = localOf(env, b.add)
+    el.addEventListener("click", () => {
+      local.state.items = [...local.state.items, local.state.next++]
+      local.refresh()
+    })
+  }
+  if (b.remove) {
+    const local = localOf(env, b.remove.of)
+    el.addEventListener("click", () => {
+      const key = evaluate(b.remove.key, env)
+      local.state.items = local.state.items.filter(k => k !== key)
+      local.refresh()
+    })
+  }
   // The checkbox of an OptionalField: checked, its entry shows the control of the value.
   if (b.present) {
     const local = localOf(env, b.present)

@@ -14,7 +14,8 @@
 //! serves no other type, a unit without an `Api`, is refused: the console
 //! would have no API to call. No collection is derived here from a type's
 //! name. An input of a type the page cannot edit refuses the build (D7); an
-//! Option input holds the input of its value as its part (D77).
+//! Option input holds the input of its value as its part (D77), a List input
+//! the input of each item (D78).
 
 use spec_model::TypeRef;
 use ui_model::{FieldView, ServiceType, ServiceView};
@@ -144,15 +145,15 @@ fn field(view: &ServiceView, f: &FieldView) -> PVal {
     ])
 }
 
-/// What the page edits (records/console-design.md D7, D76, D77).
-const EDITS: &str = "the page edits Text, Natural, Decimal, Duration, Bool, closed-set and \
-                     Option inputs only (records/console-design.md D7, D76, D77)";
+/// What the page edits (records/console-design.md D7, D76 to D78).
+const EDITS: &str = "the page edits Text, Natural, Decimal, Duration, Bool, closed-set, Option \
+                     and List inputs only (records/console-design.md D7, D76 to D78)";
 
 /// The `ui::ServiceInput` of an event's parameter, or of a part of one
 /// (`part`), named `name` and labelled `label`, of type `ty`: its kind,
 /// members and parts (`.model/service.spec`); else why the page cannot
-/// edit it. An Option's part is its value, `value`, which is never an
-/// Option: an absent value has no tagged value inside another (contracts.md
+/// edit it. A List's part is the input of each item, `item` (D78); an
+/// Option's part is its value, `value`, which is never an Option: an absent value has no tagged value inside another (contracts.md
 /// §1, absent is no kind), so only a parameter, which `args` leaves out, may
 /// be absent.
 fn input(
@@ -180,14 +181,15 @@ fn input(
                 type_text(ty)
             ));
         }
-        "Optional" => {
+        "Optional" | "List" => {
             let TypeRef::Named { args, .. } = ty else {
-                unreachable!("an Option is a named type");
+                unreachable!("an Option and a List are named types");
             };
+            let part = if kind == "List" { "item" } else { "value" };
             parts.push(input(
                 view,
-                "value",
-                &format!("{label} value"),
+                part,
+                &format!("{label} {part}"),
                 &args[0],
                 true,
             )?);
@@ -215,6 +217,7 @@ fn kind_of(view: &ServiceView, ty: &TypeRef) -> (&'static str, Vec<String>) {
         TypeRef::Named { name, args } if name == "Option" && args.len() == 1 => {
             ("Optional", Vec::new())
         }
+        TypeRef::Named { name, args } if name == "List" && args.len() == 1 => ("List", Vec::new()),
         TypeRef::Named { name, args } if args.is_empty() => match name.as_str() {
             "Text" => ("Text", Vec::new()),
             "Natural" => ("Natural", Vec::new()),
