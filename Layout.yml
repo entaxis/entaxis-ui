@@ -9,13 +9,13 @@ vars:
 
 tasks:
   cir:
-    desc: Read the Rust library writers/layout into cir/1 with cir-read-rust and fail on any function it refuses
+    desc: Read the Rust library writers/layout with its tests into cir/1 with cir-read-rust and fail on any function it refuses
     preconditions:
       - sh: command -v cir-read-rust > /dev/null
         msg: "layout:cir: cir-read-rust is not on PATH: the task reads writers/layout into cir/1 with cir's Rust reader cir-read-rust"
     cmds:
       - rm -rf build/layout-cir
-      - cir-read-rust -out build/layout-cir writers/layout
+      - cir-read-rust -out build/layout-cir -tests writers/layout
       - silent: true
         cmd: |
           node -e '
@@ -35,7 +35,7 @@ tasks:
               refused.push(...(crate.refused ?? []))
             }
             for (const r of refused) console.error(`layout:cir: refused ${r.func} at ${r.pos}: ${r.code}: ${r.reason}`)
-            console.log(`layout:cir: cir-read-rust read ${read} of ${funcs} functions of writers/layout, ${refused.length} refused`)
+            console.log(`layout:cir: cir-read-rust read ${read} of ${funcs} functions of writers/layout including tests, ${refused.length} refused`)
             if (refused.length) process.exit(1)
             if (report.refused !== 0 || read !== funcs) {
               console.error(`layout:cir: ${file} counts ${report.refused} refused and ${funcs - read} unread functions but lists none`)
