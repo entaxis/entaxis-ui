@@ -333,10 +333,26 @@ tasks:
       - npm ci --no-audit --no-fund
       - npx playwright test --workers=2
 
+  spec-cli:
+    desc: Build the spec command line of the spec revision writers/Cargo.lock pins into build/spec-cli
+    run: once
+    cmds:
+      - |
+        set -eu
+        pin=$(sed -n 's|^source = "git+\(https://github.com/entaxis/spec\)?rev=\([0-9a-f]\{40\}\)#\2"$|\1 \2|p' writers/Cargo.lock | sort -u)
+        if [ -z "$pin" ] || [ "$(printf '%s\n' "$pin" | wc -l)" -ne 1 ]; then
+          echo "spec-cli: writers/Cargo.lock pins no single revision of github.com/entaxis/spec: $pin" >&2
+          exit 1
+        fi
+        set -- $pin
+        cargo install --locked --git "$1" --rev "$2" spec-cli --root "{{.ROOT_DIR}}/build/spec-cli" --target-dir "{{.ROOT_DIR}}/build/spec-cli/target"
+        "{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version
+
   writers:service:
-    desc: Build the Go service of writers/fixtures/todo-docker with spec build and test the console in two browser contexts against it
+    desc: Build the Go service of writers/fixtures/todo-docker with the pinned spec command line and test the console in two browser contexts against it
+    deps: [spec-cli]
     vars:
-      SPEC: '{{.SPEC | default "spec"}}'
+      SPEC: '{{.ROOT_DIR}}/build/spec-cli/bin/spec'
       SERVICE: '{{.ROOT_DIR}}/build/writers/todo-docker-service'
     cmds:
       - mkdir -p "{{.SERVICE}}"
@@ -423,6 +439,7 @@ tasks:
 
   check:studio:
     desc: Check Studio and the installation against the pair from check:build
+    deps: [spec-cli, writers:service]
     cmds:
       - task: studio
       - |
