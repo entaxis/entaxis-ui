@@ -28,8 +28,11 @@
 //! site's documents go up as many directories, and its live program holds
 //! that way up as `root` for the links the runtime fills.
 //!
-//! The page calls its service by relative paths under `api/` on the origin
-//! that serves it. Nothing is laid out by the writer: until the layout
+//! The page calls the relative paths its routes name on the origin that
+//! serves it (`routes`, spec docs/routes.md, records/console-design.md D67):
+//! any path of routes.md's grammar but the paths it holds for health, the
+//! dev controls and the front end's own files; a page below the site's root
+//! goes up first. Nothing is laid out by the writer: until the layout
 //! library's built-ins exist (org adr-0040), the page flows in the browser.
 //!
 //! The page's arguments bind its entry's parameters of plain values (Text,
@@ -37,7 +40,8 @@
 //! D47). An entry argument of type `ui::Service` takes the service view of the
 //! model (records/console-design.md §2.1): the types the model gives a
 //! collection (`TypeDecl.collection`, spec batch 2b, S-1) outside the IR's
-//! package `ui`, each served under `api/<collection>`.
+//! package `ui`, each with its collection, which the console's route plan
+//! puts under `api/<collection>` (`console/console.spec`).
 
 mod answer;
 mod compile;
@@ -45,6 +49,7 @@ mod expr;
 mod html;
 mod model;
 mod page;
+mod routes;
 mod service;
 mod types;
 
@@ -181,6 +186,13 @@ fn render_pages(
         known = Some(v.clone());
         Ok(v)
     };
+    // The files ui-web writes, whose paths no call of a page takes (spec
+    // docs/routes.md §3.1, front-end-route).
+    let mut written = vec!["app.css", "app.js"];
+    for p in &pages {
+        written.push(p.req_text("file")?);
+    }
+    let front = routes::FrontEnd::new(written);
     let mut files = Vec::new();
     let mut names = BTreeSet::new();
     let mut theme: Option<&str> = None;
@@ -213,7 +225,7 @@ fn render_pages(
             }
         }
         let title = p.req_text("title")?;
-        let program = compile::Compiler::new(&ir, &root).page(p, &mut cached)?;
+        let program = compile::Compiler::new(&ir, &root, &front).page(p, &mut cached)?;
         let written = html::write(&program.root);
         let mut live = json!({
             "schema": SCHEMA,

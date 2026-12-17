@@ -50,6 +50,7 @@ use crate::Refusal;
 use crate::answer::Answers;
 use crate::expr::{self, Ast, PVal, from_truth};
 use crate::model::{Ir, Obj};
+use crate::routes::{self, FrontEnd, INVALID_ROUTE, Segment, held};
 use crate::types;
 
 /// Calls nest at most this deep; a component that calls itself is refused.
@@ -225,21 +226,27 @@ pub(crate) struct Compiler<'m, 'i> {
     /// The way up from the page's directory to the site's root directory:
     /// `""`, or `../` once per directory (records/console-design.md D58).
     root: String,
+    /// The paths of the front end ui-web writes, which no call takes.
+    front: &'i FrontEnd,
     vars: usize,
     uses: BTreeMap<String, Json>,
+    /// For each use, its route's instance and the segments of its path.
+    paths: BTreeMap<String, (String, Vec<Segment>)>,
     use_names: BTreeMap<String, String>,
     answers: Answers,
 }
 
 impl<'m, 'i> Compiler<'m, 'i> {
     /// A compiler of a page whose file lies `root` below the site's root
-    /// directory.
-    pub(crate) fn new(ir: &'i Ir<'m>, root: &str) -> Self {
+    /// directory, beside the files `front` of the front end.
+    pub(crate) fn new(ir: &'i Ir<'m>, root: &str, front: &'i FrontEnd) -> Self {
         Compiler {
             ir,
             root: root.to_string(),
+            front,
             vars: 0,
             uses: BTreeMap::new(),
+            paths: BTreeMap::new(),
             use_names: BTreeMap::new(),
             answers: Answers::default(),
         }
@@ -1136,6 +1143,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 )));
             }
         }
+        self.call_path(&name, &args, query)?;
         let as_name = query.req_text("as")?;
         let var = self.fresh();
         let loaded = use_obj
@@ -1196,7 +1204,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if query { "query" } else { "command" }
             )));
         }
-        let path = route_path(&route, &fields)?;
+        let (path, segments) = route_path(&route, &fields)?;
+        self.paths
+            .insert(key.clone(), (route.name().to_string(), segments));
         let empty = route.texts("emptyRecords")?;
         let records = route.texts("records")?;
         let mut body = Vec::new();
@@ -1325,8 +1335,60 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 )));
             }
         }
+        self.call_path(&name, &args, binding)?;
         let exclusive = binding.req_member("concurrency")? == "Exclusive";
         Ok(json!({ "use": name, "args": args, "exclusive": exclusive }))
+    }
+
+    /// Holds the path the call `at` of the use `name` sends with `args` to
+    /// the paths spec docs/routes.md §3.1 holds (records/console-design.md
+    /// D67): each placeholder is the value `args` gives it when the page is
+    /// built, or any segment when its value is known only at run time.
+    fn call_path(&self, name: &str, args: &Map<String, Json>, at: &Obj) -> Result<(), Refusal> {
+        let (route, segments) = &self.paths[name];
+        let route = self.ir.obj(route, "ui::HttpRoutePlan")?;
+        let mut call = Vec::new();
+        let mut shown = Vec::new();
+        for segment in segments {
+            match segment {
+                Segment::Name(n) => {
+                    call.push(Some(n.clone()));
+                    shown.push(n.clone());
+                }
+                Segment::Field(f) => {
+                    let known = args.get(f).and_then(|v| {
+                        v.get("v")
+                            .or_else(|| v.get("n"))
+                            .or_else(|| v.get("m"))
+                            .and_then(Json::as_str)
+                    });
+                    match known {
+                        Some("" | "." | "..") => {
+                            return Err(at.invalid(format!(
+                                "the placeholder `{{{f}}}` of the path of `{name}` takes {}, \
+                                 no path segment",
+                                args[f]
+                            )));
+                        }
+                        Some(v) => {
+                            call.push(Some(v.to_string()));
+                            shown.push(v.to_string());
+                        }
+                        None => {
+                            call.push(None);
+                            shown.push(format!("{{{f}}}"));
+                        }
+                    }
+                }
+            }
+        }
+        match held(&call, &shown.join("/"), self.front) {
+            Some((code, reason)) => Err(route.refuse(
+                code,
+                format!("{reason}; called by {} `{}`", at.type_name(), at.name()),
+            )),
+            None => Ok(()),
+        }
     }
 
     // ---- Elements ----------------------------------------------------------
@@ -2212,48 +2274,36 @@ fn wrap_items(nodes: Vec<Json>) -> Vec<Json> {
         .collect()
 }
 
-/// The path of a route as parts: literal text and whole-segment
-/// placeholders, which must be fields of the use.
-fn route_path(route: &Obj, fields: &[&str]) -> Result<Json, Refusal> {
+/// The path of a route as parts, literal text and whole-segment
+/// placeholders, which must be fields of the use, and as its segments
+/// (records/console-design.md D67): any relative path of spec
+/// docs/routes.md §3's grammar, refused by name otherwise.
+fn route_path(route: &Obj, fields: &[&str]) -> Result<(Json, Vec<Segment>), Refusal> {
     let path = route.req_text("path")?;
-    if path.starts_with('/') || path.contains("://") {
-        return Err(route.invalid(format!(
-            "the path `{path}` is absolute: the page calls its service by relative paths on the \
-             origin that serves it"
-        )));
-    }
-    if !path.starts_with("api/") {
-        return Err(route.unsupported(format!(
-            "the path `{path}`: the service API is relative api/<collection>/… (run.md rev 3)"
-        )));
-    }
+    let segments = routes::template(path).map_err(|problem| {
+        route.refuse(
+            INVALID_ROUTE,
+            format!("the path `{path}`: {problem} (spec docs/routes.md §3)"),
+        )
+    })?;
     let mut parts = Vec::new();
-    for (i, segment) in path.split('/').enumerate() {
+    for (i, segment) in segments.iter().enumerate() {
         if i > 0 {
             parts.push(json!("/"));
         }
-        if let Some(field) = segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
-            if !fields.contains(&field) {
-                return Err(route.invalid(format!(
-                    "the placeholder `{segment}` is no field of its use"
-                )));
+        match segment {
+            Segment::Field(field) => {
+                if !fields.contains(&field.as_str()) {
+                    return Err(route.invalid(format!(
+                        "the placeholder `{{{field}}}` is no field of its use"
+                    )));
+                }
+                parts.push(json!({ "f": field }));
             }
-            parts.push(json!({ "f": field }));
-        } else if segment.is_empty()
-            || segment == "."
-            || segment == ".."
-            || !segment
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '-'))
-        {
-            return Err(route.invalid(format!(
-                "`{segment}` is no segment of a path (^[a-zA-Z0-9._~-]+$ or a placeholder)"
-            )));
-        } else {
-            parts.push(json!(segment));
+            Segment::Name(name) => parts.push(json!(name)),
         }
     }
-    Ok(parts_json(parts))
+    Ok((parts_json(parts), segments))
 }
 
 /// The query parameters of a use's route with the values its arguments

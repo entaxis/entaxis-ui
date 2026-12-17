@@ -31,13 +31,17 @@ type HttpRoutePlan {
     check nonempty(queryParameters) implies method == "GET"
     # The query parameters have distinct names.
     check unique(queryParameters.name)
-    # A path is absolute (http_path_ok), or relative to the page of a front
-    # end served on the origin of its API (`api/{collection}`). It never
-    # names another host (`//elsewhere`) and is outside the reserved
-    # .entaxis.
+    # A path is absolute (http_path_ok), or relative to the site's root, on
+    # the origin that serves the front end; any path of spec docs/routes.md
+    # §3's grammar (adr-0046, "Any path"), none assumed under `api/`: the
+    # console's plan puts the service's types under `api/{collection}`, the
+    # studio's under `_/studio` (records/console-design.md D67). It never
+    # names another host (`//elsewhere`). The paths routes.md §3.1 holds,
+    # for health, the dev controls and the front end's files, are the
+    # writer's to refuse: they depend on the origin and on the files it
+    # writes, and a placeholder takes one only through its value.
     check path != ""
     check not startsWith(path, "//")
-    check not startsWith(path, "/.entaxis") and not startsWith(path, ".entaxis")
     check not contains(split(path, "/"), ".") and not contains(split(path, "/"), "..")
     # Every segment, after the leading `/` of an absolute path, is a literal
     # ^[a-zA-Z0-9._~-]+$ other than . and .., or a whole input placeholder

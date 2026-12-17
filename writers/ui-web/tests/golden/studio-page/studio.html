@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio</title>
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="ui-root"><div id="studio" class="Column kit-stack"><h1 id="studio.title" class="kit-heading">Studio</h1><template data-ui="0"><div id="studio.live" class="Column kit-stack"><template data-ui="1"><p id="studio.live.read-error" class="kit-notice" role="status"><!--ui:2--></p></template><ul id="studio.live.types" aria-label="Types" class="Column kit-collection"><template data-ui="3"><li><div class="Column kit-stack" data-ui="4"><p class="kit-paragraph" data-ui="5"><!--ui:6--></p><template data-ui="7"><div class="Column kit-stack" data-ui="8"><template data-ui="9"><p class="kit-notice" role="status" data-ui="10"><!--ui:11--></p></template><template data-ui="12"><p class="kit-paragraph" data-ui="13"><!--ui:14--></p></template></div></template></div></li></template></ul></div></template></div></main>
+<script type="application/json" id="ui-live">{"bindings":[{"args":{},"as":"v1","query":"types"},{"if":{"eq":[{"p":["v1","phase"]},{"m":"Failed"}]}},{"t":["Could not read the types: ",{"x":{"p":["v1","error"]}}]},{"as":"v2","at":"i3","each":{"p":["v1","data"]},"key":{"p":["v2","name"]},"path":["studio.live.types.",{"sx":[{"x":{"p":["v2","name"]}}]}]},{"a":{"id":[{"x":{"p":["i3"]}},".type"]}},{"a":{"id":[{"x":{"p":["i3"]}},".type.name"]}},{"t":[{"x":{"p":["v2","name"]}}]},{"args":{"type":{"p":["v2","name"]}},"as":"v3","query":"sim"},{"a":{"id":[{"x":{"p":["i3"]}},".type.sim"]}},{"if":{"eq":[{"p":["v3","phase"]},{"m":"Failed"}]}},{"a":{"id":[{"x":{"p":["i3"]}},".type.sim.sim-error"]}},{"t":["Could not simulate ",{"x":{"p":["v2","name"]}},": ",{"x":{"p":["v3","error"]}}]},{"if":{"eq":[{"p":["v3","phase"]},{"m":"Ready"}]}},{"a":{"id":[{"x":{"p":["i3"]}},".type.sim.steps"]}},{"t":[{"x":{"p":["v3","data","steps"]}}," steps to ",{"x":{"p":["v3","data","state"]}}]}],"schema":"ui-web/3","types":{"StudioSim":{"fields":[{"default":0,"name":"steps","required":false,"type":{"kind":"named","name":"Natural"}},{"default":"","name":"state","required":false,"type":{"kind":"named","name":"Text"}}]},"StudioType":{"checks":[{"clause":"name != \"\"","test":{"ne":[{"p":["name"]},{"v":""}]}},{"clause":"identity(name)","test":{"identity":{"p":["name"]}}}],"fields":[{"name":"name","required":true,"type":{"kind":"named","name":"Text"}}]}},"uses":{"sim":{"after":[],"answer":"StudioSim","body":[],"method":"GET","path":["_/studio/sim/",{"f":"type"}]},"types":{"after":[],"answer":"List\u003cStudioType>","body":[],"method":"GET","path":"_/studio/types"}}}</script>
+</body>
+</html>

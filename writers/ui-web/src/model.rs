@@ -99,6 +99,11 @@ impl<'m, 'i> Obj<'m, 'i> {
         &self.inst.name
     }
 
+    /// The name of this record's IR type (`ui::Query`).
+    pub(crate) fn type_name(&self) -> &'m str {
+        &self.decl.name
+    }
+
     /// The model this record is read from.
     pub(crate) fn ir(&self) -> &'i Ir<'m> {
         self.ir
@@ -114,6 +119,15 @@ impl<'m, 'i> Obj<'m, 'i> {
             format!("{} `{}`: {}", self.decl.name, self.inst.name, what.as_ref()),
             self.span(),
         )
+    }
+
+    /// A refusal with the code `code` at this record (`dev-route`).
+    pub(crate) fn refuse(&self, code: &'static str, what: impl AsRef<str>) -> Refusal {
+        Refusal {
+            code,
+            message: format!("{} `{}`: {}", self.decl.name, self.inst.name, what.as_ref()),
+            span: self.span(),
+        }
     }
 
     /// A refusal of class `unsupported` at this record.

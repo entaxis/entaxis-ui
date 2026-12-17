@@ -203,6 +203,30 @@ test("a live source sends its query parameters as percent-encoded tagged values,
   await context.close()
 })
 
+// The studio's routes lie under /_/studio, outside api/ (records/console-design.md D67): the page
+// calls the paths its route plans name, GET _/studio/types and GET _/studio/sim/{type}, each type's
+// name one escaped segment, and nothing under api/.
+test("a page whose routes lie under _/studio reads its types and each type's simulation there", async ({browser, api}) => {
+  api.studio.types.push({name: "todo::Task"}, {name: "Gate"})
+  api.studio.sims["todo::Task"] = {steps: 3, state: "Done"}
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = []
+  page.on("pageerror", e => errors.push(e.message))
+  await page.goto(api.url + "studio.html")
+  await expect(page.getByRole("heading", {name: "Studio", level: 1})).toBeVisible()
+  const types = page.getByRole("list", {name: "Types"}).getByRole("listitem")
+  await expect(types).toHaveCount(2)
+  await expect(types.nth(0)).toContainText("todo::Task")
+  await expect(types.nth(0)).toContainText("3 steps to Done")
+  await expect(types.nth(1)).toContainText("Gate")
+  await expect(types.nth(1).getByRole("status")).toHaveText("Could not simulate Gate: HTTP 404: unknown-type: no type Gate")
+  const calls = api.log.filter(r => !r.path.endsWith(".html") && !r.path.startsWith("/app.")).map(r => `${r.method} ${r.path}`)
+  expect(calls.sort()).toEqual(["GET /_/studio/sim/Gate", "GET /_/studio/sim/todo%3A%3ATask", "GET /_/studio/types"])
+  expect(errors).toEqual([])
+  await context.close()
+})
+
 test("run errors: a read names a field in error by name, a step stopped with one shows it by name", async ({actors: [a], api}) => {
   const t1 = card(a, "t1")
   await expect(state(t1)).toHaveText("Absent")

@@ -3,7 +3,8 @@
 //! service view, as the records of `.model/service.spec`.
 //!
 //! A service type is a record type the model gives a collection (D13), the
-//! path segment of its routes `api/<collection>` (spec batch 2b, S-1): the
+//! segment of its routes the console's route plan puts under `api/` (spec
+//! batch 2b, S-1; `console/console.spec`, records/console-design.md D67): the
 //! checker gives one to every type a unit's `std::build::Api` serves
 //! (`TypeDecl.collection`, docs/contracts.md §1, Service collections). The
 //! console's build joins the service with the IR, so the checker gives the

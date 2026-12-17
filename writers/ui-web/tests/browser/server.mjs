@@ -15,7 +15,10 @@
 // last `limit` lines of `trace`, the initial ones only when `initial` is true, after checking each
 // query parameter as the service does (traceQuery). The log keeps each request's query. It also
 // serves the static guide page of writers/fixtures/jsx/document at /docs/guide.html, below the site's
-// root directory (tests/golden/document-page), which calls no API.
+// root directory (tests/golden/document-page), which calls no API, and the synthetic studio page of
+// writers/fixtures/jsx/studio at /studio.html (tests/golden/studio-page), whose routes lie under
+// /_/studio, outside api/ (records/console-design.md D67): GET _/studio/types answers `studio.types`
+// and GET _/studio/sim/<type> the simulation `studio.sims[type]`, 404 for a type it has none of.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical} from "../../runtime/app.js"
@@ -26,6 +29,7 @@ const FILES = {
   "/index.html": ["text/html; charset=utf-8", new URL("index.html", golden)],
   "/trace.html": ["text/html; charset=utf-8", new URL("../golden/trace-page/trace.html", import.meta.url)],
   "/docs/guide.html": ["text/html; charset=utf-8", new URL("../golden/document-page/docs/guide.html", import.meta.url)],
+  "/studio.html": ["text/html; charset=utf-8", new URL("../golden/studio-page/studio.html", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }
@@ -77,6 +81,7 @@ export async function start() {
   const log = []
   const failing = {get: false, post: false, runError: null, runErrors: {}, twice: null, panic: false}
   const trace = []
+  const studio = {types: [], sims: {}}
   let step = 0
 
   /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */
@@ -136,6 +141,15 @@ export async function start() {
         return
       }
       const parts = path.split("/").slice(1).map(decodeURIComponent)
+      if (parts[0] === "_" && parts[1] === "studio") {
+        if (req.method !== "GET") return noRoute(res, 405)
+        if (parts.length === 3 && parts[2] === "types") return answer(res, 200, studio.types)
+        if (parts.length === 4 && parts[2] === "sim") {
+          const sim = studio.sims[parts[3]]
+          return sim ? answer(res, 200, sim) : answer(res, 404, {code: "unknown-type", error: `no type ${parts[3]}`})
+        }
+        return noRoute(res, 404)
+      }
       if (parts[0] !== "api") return noRoute(res, 404)
       if (req.method === "GET" && path === "/api/trace") {
         const query = traceQuery(url.search)
@@ -193,6 +207,7 @@ export async function start() {
     log,
     failing,
     trace,
+    studio,
     close: () => new Promise(resolve => {
       server.close(resolve)
       server.closeAllConnections()

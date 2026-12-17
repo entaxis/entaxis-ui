@@ -453,6 +453,17 @@ test("a request is the use's route with its arguments: segments escaped, the bod
   }
 })
 
+// Any relative path a route plan names (records/console-design.md D67): the studio's routes under
+// _/studio, one with a placeholder, which takes one escaped segment.
+test("a request goes to any relative path of its use, none under api/ assumed", () => {
+  const types = {method: "GET", path: "_/studio/types", body: [], answer: "List<StudioType>", after: []}
+  const sim = {method: "GET", path: ["_/studio/sim/", {f: "type"}], body: [], answer: "StudioSim", after: []}
+  assert.deepEqual(buildRequest(types, {}), {method: "GET", path: "_/studio/types"})
+  assert.deepEqual(buildRequest(sim, {type: "todo::Task"}), {method: "GET", path: "_/studio/sim/todo%3A%3ATask"})
+  assert.equal(buildRequest(sim, {type: "a b/c"}).path, "_/studio/sim/a%20b%2Fc")
+  for (const type of [undefined, "", ".", ".."]) assert.throws(() => buildRequest(sim, {type}), /path segment type/)
+})
+
 // A GET with query parameters (spec batch 2b, A-8): a stepper's trace, the last `limit` lines of an
 // instance, with its initial lines.
 const TRACE_USE = {

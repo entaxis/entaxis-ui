@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
-  HttpError, POLL_MS, ValueError, apiPath, argValue, canonical, client, decodeValue, encodeValue,
+  HttpError, POLL_MS, ValueError, argValue, canonical, client, decodeValue, encodeValue,
   parseJson, poller, readTraceLine, requestBody, send, stringifyJson, traceOutcome, traceText,
 } from "./app.js"
 
@@ -323,15 +323,6 @@ test("a trace line reads as one sentence", () => {
   assert.equal(sentence("set"), 'step 5 r1.attempt: Held -> Held, moved; set holder = "ann", misses = 1')
 })
 
-test("an API path is relative under api/ with escaped segments", () => {
-  assert.equal(apiPath("todos"), "api/todos")
-  assert.equal(apiPath("todos", "milk", "create"), "api/todos/milk/create")
-  assert.equal(apiPath("tasks", "task::milk"), "api/tasks/task%3A%3Amilk")
-  assert.equal(apiPath("a b", "x/y", "a.b"), "api/a%20b/x%2Fy/a.b")
-  assert.throws(() => apiPath(), ValueError)
-  for (const segment of ["", ".", "..", 7]) assert.throws(() => apiPath("todos", segment), /no path segment/)
-})
-
 test("GET reads a relative path uncached and keeps big naturals exact", async () => {
   const {fetch, calls} = fakeFetch([[200, '[{"name":"milk","values":{"n":{"kind":"nat","value":9223372036854775807}}}]']])
   const items = await client(fetch).get("api/todos")
@@ -349,13 +340,26 @@ test("POST sends the body as JSON; an answer other than 2xx is an HttpError", as
     e.body === "no instance toast" && e.message === "GET api/todos/toast: HTTP 404: no instance toast")
 })
 
-test("an absolute or unrooted path is refused before any request", async () => {
+test("a rooted path, another host's or one with a scheme is refused before any request", async () => {
   const {fetch, calls} = fakeFetch([])
   const api = client(fetch)
-  for (const path of ["/api/todos", "http://example.invalid/api/todos", "todos", "//host/api"]) {
-    await assert.rejects(api.get(path), ValueError)
+  for (const path of ["/api/todos", "http://example.invalid/api/todos", "//host/api", "mailto:a@b", "", 7]) {
+    await assert.rejects(api.get(path), /is no relative path/)
   }
   assert.equal(calls.length, 0)
+  for (const root of ["/", "..", "../x/", 7]) assert.throws(() => client(fetch, root), /no way up/)
+})
+
+// The page calls any relative path its uses name, none under api/ assumed (records/console-design.md
+// D67): entaxis-studio's routes lie under _/studio. A page below the site's root goes up first.
+test("any relative path is called, from a page below the site's root up first", async () => {
+  const {fetch, calls} = fakeFetch([[200, "[]"], [200, "{}"], [200, "[]"], [500, '{"code":"x","error":"y"}']])
+  await client(fetch).get("_/studio/types")
+  await client(fetch).get("_/studio/sim/todo%3A%3ATask")
+  await client(fetch).get("todos")
+  await assert.rejects(client(fetch, "../../").get("_/studio/types"),
+    e => e instanceof HttpError && e.path === "../../_/studio/types" && e.status === 500)
+  assert.deepEqual(calls.map(c => c.path), ["_/studio/types", "_/studio/sim/todo%3A%3ATask", "todos", "../../_/studio/types"])
 })
 
 test("the poller loads at start and again every interval after a load ends", async () => {
@@ -459,7 +463,7 @@ test("send answers the trace line and reloads after the POST, also after a faile
   const {fetch, calls} = fakeFetch([[200, LINES.moved], [409, "busy"], [200, '{"status":500}']])
   const api = client(fetch)
   const body = requestBody([{name: "actor", type: TEXT}, {name: "title", type: TEXT}], {actor: "ann", title: "Bread"})
-  const line = await send(api, poll, apiPath("todos", "bread", "create"), body)
+  const line = await send(api, poll, "api/todos/bread/create", body)
   assert.equal(traceText(line), 'step 3 bread.create: Absent -> Active, moved; set title = "Bread"')
   assert.equal(reloads, 1)
   await assert.rejects(send(api, poll, "api/todos/bread/create", body), HttpError)

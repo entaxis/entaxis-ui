@@ -21,11 +21,14 @@
 // Text goes through text nodes and attributes through setAttribute from a closed list; no
 // innerHTML, no eval, no storage.
 //
-// Transport. The page is served at / behind a proxy and calls relative paths under api/ only
-// (apiPath): GET api/C answers a collection's items, each with its values; GET api/C/{id} one
-// item; POST api/C/{id}/{event} takes {"facts":{},"args":{..},"out":{}} (requestBody) and answers
-// one trace line (readTraceLine). There are no server-sent events: a poller reloads every POLL_MS
-// and after every POST (send). The program names each route in its HTTP uses (buildRequest), a GET's
+// Transport. The page calls the relative paths its program's uses name, on the origin that serves
+// it, a page below the site's root going up first (client; spec docs/routes.md §8.4): any path the
+// writer let through, which assumes no api/ (records/console-design.md D67). The console's uses
+// name the service's routes: GET api/C answers a collection's items, each with its values; GET
+// api/C/{id} one item; POST api/C/{id}/{event} takes {"facts":{},"args":{..},"out":{}}
+// (requestBody) and answers one trace line (readTraceLine). There are no server-sent events: a
+// poller reloads every POLL_MS and after every POST (send). The program names each route in its HTTP
+// uses (buildRequest), each placeholder of a path one escaped segment (pathSegment), a GET's
 // query parameters each as the percent-encoded JSON text of one tagged value (queryString); a POST
 // carries an Idempotency-Key of a new nonce (run.md rev 5), its time corrected by the instance's
 // time a key-expired answer gave (keySkew), and is never retried. An error answer is
@@ -363,24 +366,25 @@ export function traceText(line) {
   return text
 }
 
-/** The relative path api/<segment>/... with every segment escaped; `.` and `..` are no segments. */
-export function apiPath(...segments) {
-  if (!segments.length) throw new ValueError("an API path has at least one segment")
-  return "api/" + segments.map(segment => {
-    if (typeof segment !== "string" || segment === "" || segment === "." || segment === "..") {
-      throw new ValueError(`${show(segment)} is no path segment`)
-    }
-    return encodeURIComponent(segment)
-  }).join("/")
-}
+/** A way up to the site's root directory: "" or "../" once per directory. */
+const ROOT = /^(\.\.\/)*$/
+
+/** The scheme of an absolute URL (RFC 3986 §3.1), which a relative path never begins with. */
+const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/
 
 /**
- * GET and POST on relative api/ paths; each answers the parsed JSON of a 2xx answer. `options` may
- * add `headers` and an abort `signal`.
+ * GET and POST on relative paths, `root` (a way up, "../" per directory) before each; each answers
+ * the parsed JSON of a 2xx answer. `options` may add `headers` and an abort `signal`. A path that
+ * is no relative reference, a rooted one, another host's or one with a scheme, is refused: the page
+ * calls only its own origin.
  */
-export function client(fetch) {
-  async function call(method, path, body, options = {}) {
-    if (typeof path !== "string" || !path.startsWith("api/")) throw new ValueError(`${show(path)} is no relative api/ path`)
+export function client(fetch, root = "") {
+  if (typeof root !== "string" || !ROOT.test(root)) throw new ValueError(`${show(root)} is no way up to the site's root directory`)
+  async function call(method, relative, body, options = {}) {
+    if (typeof relative !== "string" || relative === "" || relative.startsWith("/") || SCHEME.test(relative)) {
+      throw new ValueError(`${show(relative)} is no relative path`)
+    }
+    const path = root + relative
     const headers = {accept: "application/json", ...options.headers}
     const init = method === "GET"
       ? {method, headers, cache: "no-store"}
@@ -1033,7 +1037,7 @@ const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for
 const BOOLEANS = new Set(["required", "checked", "disabled"])
 const LOCAL_LINK = /^(([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
 const EXTERNAL_LINK = /^https?:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)?$/
-const ROOT = /^(\.\.\/)*$/
+
 const MARK = /^ui:([0-9]+)$/
 
 /**
@@ -1426,7 +1430,7 @@ export function mount(program, root, io) {
   if (program?.schema !== SCHEMA) throw new ValueError(`the program is no ${SCHEMA}: ${show(program?.schema)}`)
   const up = program.root ?? ""
   if (typeof up !== "string" || !ROOT.test(up)) throw new ValueError(`the program's root ${show(up)} is no way up to the site's root directory`)
-  const api = client(io.fetch)
+  const api = client(io.fetch, up)
   // The difference between the service's time and this clock, from the last key-expired answer
   // (keySkew); added to the time of every key.
   let skew = 0
