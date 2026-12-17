@@ -995,11 +995,21 @@ impl<'a> Lower<'a> {
         self.cover(span, "control:each");
         self.attribute_coverage(&e.of);
         self.attribute_coverage(&e.item);
+        if let Some(key_by) = &e.key_by {
+            self.attribute_coverage(key_by);
+        }
         self.body(&n, "Repeat", "repeat", span);
         let child = self.nk(k + 1);
         let item = match &e.item.value {
             Value::Text { text, .. } => text.clone(),
             _ => String::new(),
+        };
+        // A key by position (`keyBy="index"`, D49) states `keyBy = Index` and
+        // no key; a key by identity states the key's binding, and `keyBy`
+        // keeps its default.
+        let key = match &e.key_by {
+            Some(_) => ("keyBy", "Index".to_string()),
+            None => ("key", format!("{child}_key")),
         };
         self.inst(
             format!("{n}_repeat"),
@@ -1007,7 +1017,7 @@ impl<'a> Lower<'a> {
             vec![
                 ("collection", format!("{n}_of")),
                 ("item", text(&item)),
-                ("key", format!("{child}_key")),
+                key,
                 ("body", child.clone()),
             ],
             span,

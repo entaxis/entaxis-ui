@@ -16,6 +16,9 @@ const NOT_IN_SLICE: &str = "not in the slice";
 /// Where `{children}` may stand (rows 31, 61; A:199-247).
 const INSERTION: &str = "`{children}` is the one child of a Column, a Row or a Text";
 
+/// The value of `keyBy` on an Each that keys its items by their position.
+const BY_POSITION: &str = "index";
+
 /// Where a node stands; some nodes are refused by their position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Parent {
@@ -851,7 +854,7 @@ fn control_attributes(
                 None
             }
             Ok(attr) => Some(control(
-                &format!("<{tag}> takes only {}", names.join(" and ")),
+                &format!("<{tag}> takes only {}", listed(names)),
                 Class::Invalid,
                 attr.span,
             )),
@@ -862,6 +865,15 @@ fn control_attributes(
         }
     }
     ok.then_some(out)
+}
+
+/// Names as a sentence lists them: `of`, `of and as`, `of, as and keyBy`.
+fn listed(names: &[&str]) -> String {
+    match names.split_last() {
+        Some((last, [])) => last.to_string(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
+    }
 }
 
 fn identifier_value(attr: &Attribute) -> bool {
@@ -1008,7 +1020,8 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         return None;
     }
     let computed = "an Each over a computed list";
-    let attrs = control_attributes(src, &raw, &["of", "as"], "Each", refusals, |name, e| {
+    let names = ["of", "as", "keyBy"];
+    let attrs = control_attributes(src, &raw, &names, "Each", refusals, |name, e| {
         if name == "of" && e.class != Class::Invalid {
             control(computed, Class::Unsupported, e.span)
         } else {
@@ -1019,6 +1032,19 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
     let attrs = attrs.unwrap_or_default();
     let of = attrs.iter().find(|a| a.name == "of").cloned();
     let item = attrs.iter().find(|a| a.name == "as").cloned();
+    let key_by = attrs.iter().find(|a| a.name == "keyBy").cloned();
+    if let Some(a) = key_by
+        .as_ref()
+        .filter(|a| !matches!(&a.value, Value::Text { text, .. } if text == BY_POSITION))
+    {
+        refusals.push(refusal(
+            "attribute:key",
+            Class::Invalid,
+            "keyBy=\"index\" keys the items by their position; keyBy takes no other value",
+            a.span,
+        ));
+        ok = false;
+    }
     match &of {
         Some(Attribute {
             value:
@@ -1084,17 +1110,29 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         refusals.push(control(keyed, Class::Unsupported, child.span));
         return None;
     }
-    let has_key = child
+    let key = child
         .attrs
         .iter()
-        .any(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == "key"));
-    if !has_key {
-        refusals.push(control(
-            "an Each child without key",
-            Class::Unsupported,
-            child.span,
-        ));
-        return None;
+        .find(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == "key"));
+    match (&key_by, key) {
+        (Some(_), Some(k)) => {
+            refusals.push(refusal(
+                "attribute:key",
+                Class::Invalid,
+                "a key by position (keyBy=\"index\") takes no key on the repeated child",
+                k.span,
+            ));
+            return None;
+        }
+        (None, None) => {
+            refusals.push(control(
+                "an Each child without key",
+                Class::Unsupported,
+                child.span,
+            ));
+            return None;
+        }
+        _ => {}
     }
     let body = node(src, child, Parent::Each, refusals)?;
     if !ok {
@@ -1104,6 +1142,7 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         tag,
         of: of?,
         item: item?,
+        key_by,
         body: Box::new(body),
     }))
 }

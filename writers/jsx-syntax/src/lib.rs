@@ -201,7 +201,8 @@ pub enum Node {
     Call(Call),
     /// `<If test>` with an optional `<Else>` (rows 42, 43, 45, 47).
     If(If),
-    /// `<Each of as>` with one keyed child (rows 48, 49).
+    /// `<Each of as>` with one keyed child (rows 48, 49), or with `keyBy="index"`
+    /// and one child without a key (D49).
     Each(Each),
     /// `<Query source as ...>` with one child (IR-2).
     Query(Query),
@@ -426,7 +427,9 @@ pub struct Else {
     pub body: Box<Node>,
 }
 
-/// `<Each of={path} as="item">` and its one keyed child.
+/// `<Each of={path} as="item">` and its one keyed child, or `<Each of={path}
+/// as="item" keyBy="index">` and its one child without a key, whose items
+/// are keyed by their position (records/console-design.md D49).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Each {
     pub tag: Tag,
@@ -434,6 +437,8 @@ pub struct Each {
     pub of: Attribute,
     /// The `as` attribute; its value is a [`Value::Text`] identifier.
     pub item: Attribute,
+    /// `keyBy="index"`, when the items are keyed by their position.
+    pub key_by: Option<Attribute>,
     pub body: Box<Node>,
 }
 

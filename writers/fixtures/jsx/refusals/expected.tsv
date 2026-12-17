@@ -46,6 +46,8 @@
 47-text-literal-attribute.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a text literal as a whole expression
 47-number-literal.jsx	expression:form	unsupported	77	79	spec 0.1 has the form; the slice does not read it: a number literal
 47-list-literal.jsx	expression:form	unsupported	77	87	spec 0.1 has the form; the slice does not read it: a list literal
+49-each-key-by-index-with-key.jsx	attribute:key	invalid	138	148	a key by position (keyBy="index") takes no key on the repeated child
+49-each-key-by-other.jsx	attribute:key	invalid	105	117	keyBy="index" keys the items by their position; keyBy takes no other value
 50-each-unkeyed.jsx	control:form	unsupported	110	138	not in the slice: an Each child without key
 51-each-several-children.jsx	control:form	unsupported	76	203	not in the slice: an Each with several children
 53-each-computed-list.jsx	control:form	unsupported	86	95	not in the slice: an Each over a computed list
