@@ -320,6 +320,12 @@ tasks:
     cmds:
       - cargo test --locked --target-dir "{{.ROOT_DIR}}/build/writers"
 
+  writers:runtime:
+    desc: Test the pure functions of the ui-web runtime
+    dir: writers
+    cmds:
+      - node --test "ui-web/runtime/*.test.mjs"
+
   check:
     desc: Run the conformance suite
     cmds:
@@ -328,7 +334,7 @@ tasks:
 
   check:build:
     desc: Check model, targets and CLI and build the pair used by Studio
-    deps: [writers:test]
+    deps: [writers:test, writers:runtime]
     cmds:
       - task: build
       - task: http-browser
