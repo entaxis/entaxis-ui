@@ -12,6 +12,9 @@
 //! arguments stays with the checker. A parameter's type is written as
 //! authored, a plain value (`Text`) as well as an IR type (`ui::Service`),
 //! and a component without `args` has no parameters: nothing is inferred.
+//! A one-name operand of `==` or `!=` is a field path when it names a name
+//! in scope (a parameter, the slot, an enclosing Each item, Query or form
+//! scope), and a closed-set member otherwise (D21, D45).
 //!
 //! Names (§3.1, D14, D20, D26): `X.jsx` is the Component `x` with symbol
 //! `X`, and a kit component's file `kit/X.jsx` the Component `kitX`; every
@@ -278,12 +281,20 @@ fn list(items: &[String]) -> String {
     format!("[{}]", items.join(", "))
 }
 
+/// Whether the operand `e` of `==` or `!=` is a bare name the writer
+/// resolves as a closed-set member: one name that names nothing in `scope`
+/// (D21, D45). A name in scope is a field path, whatever it is compared
+/// with: the scope comes first.
+fn is_member(e: &Expr, scope: &[String]) -> bool {
+    matches!(e, Expr::Path { segments, .. } if segments.len() == 1 && !scope.contains(&segments[0]))
+}
+
 /// The spec 0.1 expression of a slice expression. A one-name operand of
-/// `==` or `!=` is a bare name the writer resolves (a member); a one-name
+/// `==` or `!=` is a member unless it names a name in `scope`; a one-name
 /// expression standing alone is a field path.
-fn spec_expr(e: &Expr, whole: bool) -> SpecExpr {
+fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
     match e {
-        Expr::Path { segments, .. } if !whole && segments.len() == 1 => SpecExpr::Member {
+        Expr::Path { segments, .. } if !whole && is_member(e, scope) => SpecExpr::Member {
             name: segments[0].clone(),
         },
         Expr::Path { segments, .. } => SpecExpr::Field {
@@ -304,21 +315,21 @@ fn spec_expr(e: &Expr, whole: bool) -> SpecExpr {
                 CompareOp::Eq => BinOp::Eq,
                 CompareOp::Ne => BinOp::Ne,
             },
-            left: Box::new(spec_expr(left, false)),
-            right: Box::new(spec_expr(right, false)),
+            left: Box::new(spec_expr(left, false, scope)),
+            right: Box::new(spec_expr(right, false, scope)),
         },
     }
 }
 
-/// The field paths an expression reads.
-fn dependencies(e: &Expr) -> Vec<String> {
+/// The field paths an expression reads: every path but a member operand.
+fn dependencies(e: &Expr, scope: &[String]) -> Vec<String> {
     match e {
         Expr::Path { segments, .. } => vec![segments.join(".")],
         Expr::Compare { left, right, .. } => {
             let mut out: Vec<String> = Vec::new();
             for side in [left, right] {
                 if let Expr::Path { segments, .. } = side.as_ref()
-                    && segments.len() > 1
+                    && !is_member(side, scope)
                 {
                     let path = segments.join(".");
                     if !out.contains(&path) {
@@ -368,6 +379,10 @@ struct Lower<'a> {
     instances: Vec<Instance>,
     coverage: Vec<CoverageEntry>,
     uses: BTreeSet<&'static str>,
+    /// The names in scope where a binding stands (D45): the component's
+    /// parameters and slot, then each enclosing Each item, Query `as` and
+    /// form scope `as`, innermost last.
+    scope: Vec<String>,
 }
 
 impl<'a> Lower<'a> {
@@ -379,6 +394,7 @@ impl<'a> Lower<'a> {
             instances: Vec::new(),
             coverage: Vec::new(),
             uses: BTreeSet::new(),
+            scope: Vec::new(),
         }
     }
 
@@ -465,8 +481,24 @@ impl<'a> Lower<'a> {
                 s.span,
             );
         }
+        self.scope = c
+            .parameters()
+            .iter()
+            .map(|p| p.name.clone())
+            .chain(c.slot().map(|s| s.name.clone()))
+            .collect();
         self.node(&c.root, 0);
         self.unit()
+    }
+
+    /// Lower `f` with `name` in scope (D45).
+    fn scoped(&mut self, name: Option<String>, f: impl FnOnce(&mut Self)) {
+        let pushed = name.is_some();
+        self.scope.extend(name);
+        f(self);
+        if pushed {
+            self.scope.pop();
+        }
     }
 
     fn unit(self) -> Unit {
@@ -547,11 +579,17 @@ impl<'a> Lower<'a> {
     }
 
     fn binding(&mut self, name: String, e: &Expr, result: Option<&str>) {
-        let mut fields = vec![("expression", text(&spec_expr(e, true).canonical()))];
+        let mut fields = vec![(
+            "expression",
+            text(&spec_expr(e, true, &self.scope).canonical()),
+        )];
         if let Some(t) = result {
             fields.push(("resultType", text(t)));
         }
-        let deps: Vec<String> = dependencies(e).iter().map(|d| text(d)).collect();
+        let deps: Vec<String> = dependencies(e, &self.scope)
+            .iter()
+            .map(|d| text(d))
+            .collect();
         if !deps.is_empty() {
             fields.push(("dependencies", list(&deps)));
         }
@@ -651,7 +689,17 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// A portable kind; its form scope `as` is in scope in its own
+    /// attributes, whose events submit it, and in its body (D45).
     fn element(&mut self, e: &Element, k: usize) {
+        let scope = match e.attribute("as").map(|a| &a.value) {
+            Some(Value::Text { text, .. }) => Some(text.clone()),
+            _ => None,
+        };
+        self.scoped(scope, |l| l.element_in_scope(e, k));
+    }
+
+    fn element_in_scope(&mut self, e: &Element, k: usize) {
         let n = self.nk(k);
         let span = e.tag.span;
         self.cover(span, "element:portable");
@@ -967,10 +1015,14 @@ impl<'a> Lower<'a> {
         if let Value::Expr { expr, .. } = &e.of.value {
             self.binding(format!("{n}_of"), expr, Some("List"));
         }
-        if let Some(key) = e.body.key() {
-            self.binding(format!("{child}_key"), &key.expr, None);
-        }
-        self.node(&e.body, k + 1);
+        // The item is in scope in the repeated child, its key included, and
+        // not in `of`.
+        self.scoped(Some(item), |l| {
+            if let Some(key) = e.body.key() {
+                l.binding(format!("{child}_key"), &key.expr, None);
+            }
+            l.node(&e.body, k + 1);
+        });
     }
 
     fn query(&mut self, q: &Query, k: usize) {
@@ -1002,6 +1054,7 @@ impl<'a> Lower<'a> {
         for (a, name) in q.arguments.iter().zip(args) {
             self.argument(name, a);
         }
-        self.node(&q.body, k + 1);
+        // The scope is in scope in the body, not in the arguments.
+        self.scoped(Some(literal(&q.item)), |l| l.node(&q.body, k + 1));
     }
 }

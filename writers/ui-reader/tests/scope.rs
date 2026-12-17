@@ -1,0 +1,167 @@
+//! Bare names in scope (records/console-design.md D21, D45): a one-name
+//! operand of `==` or `!=` that names a parameter, the slot, an enclosing
+//! Each item, a Query scope or a form scope is a field path and a
+//! dependency; any other one-name operand is a closed-set member.
+//! writers/fixtures/jsx/scope reads into the expected units of
+//! writers/fixtures/scope byte for byte, which check with `.model/` and the
+//! kit's units; the answer is also written to build/writers/scope-units/
+//! for review.
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use common::{answer, assert_check, assert_expected_units, assert_spans, instances, literal};
+use spec_protocol::{File, ReaderRequest};
+
+const DIR: &str = "writers/fixtures/jsx/scope";
+
+#[test]
+fn the_components_read_into_the_expected_units() {
+    let (request, answer) = answer(DIR);
+    assert_eq!(answer.diagnostics, vec![]);
+    assert_eq!(answer.problems(&request), Vec::<String>::new());
+    assert_expected_units(
+        &answer,
+        "writers/fixtures/scope",
+        "build/writers/scope-units",
+    );
+}
+
+#[test]
+fn the_units_check_with_the_read_kit_and_every_declaration_has_its_provenance() {
+    let (_, units) = answer(DIR);
+    let (_, kit) = answer("kit");
+    assert_check(&[("scope", &units), ("kit", &kit)], &[]);
+}
+
+#[test]
+fn spans_hold_what_their_kind_says() {
+    let (request, answer) = answer(DIR);
+    assert_spans(&request, &answer);
+}
+
+/// The expression and the dependencies of the binding `name` of `unit`.
+fn binding(unit: &str, name: &str) -> (String, String) {
+    let all = instances(unit);
+    let (ty, fields) = all
+        .get(name)
+        .unwrap_or_else(|| panic!("no instance {name} in\n{unit}"));
+    assert_eq!(ty, "Binding", "{name}");
+    (
+        literal(&fields["expression"]),
+        fields.get("dependencies").cloned().unwrap_or_default(),
+    )
+}
+
+fn units() -> BTreeMap<String, String> {
+    let (_, answer) = answer(DIR);
+    answer.units.into_iter().map(|u| (u.path, u.text)).collect()
+}
+
+/// An Each item compared with a field: the item is a path and a
+/// dependency, as the key and the text that show it are.
+#[test]
+fn an_item_in_scope_is_a_path() {
+    let units = units();
+    let unit = &units["StateList.spec"];
+    assert_eq!(
+        binding(unit, "stateList_n4_test"),
+        (
+            "state == machine.initial".into(),
+            r#"["state", "machine.initial"]"#.into()
+        )
+    );
+    assert_eq!(binding(unit, "stateList_n2_key").1, r#"["state"]"#);
+}
+
+/// A bare name in no scope is a member, beside a path or a parameter.
+#[test]
+fn a_name_in_no_scope_is_a_member() {
+    let units = units();
+    assert_eq!(
+        binding(&units["NaturalHint.spec"], "naturalHint_n1_test"),
+        ("input.kind == Natural".into(), r#"["input.kind"]"#.into())
+    );
+    assert_eq!(
+        binding(&units["KindBadge.spec"], "kindBadge_n1_test"),
+        ("kind == Member".into(), r#"["kind"]"#.into())
+    );
+}
+
+/// The unit the reader writes for one component `Probe.jsx`.
+fn probe(args: &str, template: &str) -> String {
+    let text = format!("---\nsummary: A probe.\nargs:\n{args}---\n{template}");
+    let request = ReaderRequest::new(
+        "jsx",
+        vec![File {
+            path: "Probe.jsx".into(),
+            text,
+        }],
+    );
+    let answer = ui_reader::read(&request);
+    assert_eq!(answer.diagnostics, vec![]);
+    answer.units[0].text.clone()
+}
+
+/// An item is in scope in the repeated child only: after its Each the same
+/// name is a member again.
+#[test]
+fn an_item_leaves_scope_with_its_each() {
+    let unit = probe(
+        "  type: ui::ServiceType\n",
+        "<Stack id=\"s\">\n  <Each of={type.states} as=\"state\">\n    <Badge id=\"b\" key={state}>{state}</Badge>\n  </Each>\n  <If test={type.name == state}>\n    <Badge id=\"c\">c</Badge>\n  </If>\n</Stack>\n",
+    );
+    assert_eq!(
+        binding(&unit, "probe_n3_test"),
+        ("type.name == state".into(), r#"["type.name"]"#.into())
+    );
+}
+
+/// A name in scope is a path even where a member is spelled the same: the
+/// scope comes first.
+#[test]
+fn the_scope_shadows_a_member() {
+    let unit = probe(
+        "  type: ui::ServiceType\n",
+        "<Stack id=\"s\">\n  <Each of={type.states} as=\"Failed\">\n    <Stack id=\"t\" key={Failed}>\n      <If test={Failed == type.name}>\n        <Badge id=\"c\">c</Badge>\n      </If>\n    </Stack>\n  </Each>\n</Stack>\n",
+    );
+    assert_eq!(
+        binding(&unit, "probe_n3_test"),
+        (
+            "Failed == type.name".into(),
+            r#"["Failed", "type.name"]"#.into()
+        )
+    );
+}
+
+/// A Query scope is in scope in its body and a form scope in its element,
+/// and neither outside them.
+#[test]
+fn query_and_form_scopes_are_in_scope() {
+    let unit = probe(
+        "  type: ui::ServiceType\n",
+        "<Stack id=\"s\">\n  <Query source=\"instances\" as=\"list\">\n    <Column id=\"f\" role=\"group\" control=\"Form\" label=\"Send\" as=\"form\" onSubmit={send(id: list.data)}>\n      <If test={form != list}>\n        <Badge id=\"c\">c</Badge>\n      </If>\n    </Column>\n  </Query>\n  <If test={type.name == list}>\n    <Badge id=\"d\">d</Badge>\n  </If>\n</Stack>\n",
+    );
+    assert_eq!(
+        binding(&unit, "probe_n3_test"),
+        ("form != list".into(), r#"["form", "list"]"#.into())
+    );
+    assert_eq!(
+        binding(&unit, "probe_n5_test"),
+        ("type.name == list".into(), r#"["type.name"]"#.into())
+    );
+}
+
+/// The slot is a name in scope.
+#[test]
+fn the_slot_is_in_scope() {
+    let unit = probe(
+        "  id: Text\n  children: html\n",
+        "<Column id={id}>\n  <If test={id == children}>\n    <Badge id=\"c\">c</Badge>\n  </If>\n  <Column id=\"body\">{children}</Column>\n</Column>\n",
+    );
+    assert_eq!(
+        binding(&unit, "probe_n1_test"),
+        ("id == children".into(), r#"["id", "children"]"#.into())
+    );
+}
