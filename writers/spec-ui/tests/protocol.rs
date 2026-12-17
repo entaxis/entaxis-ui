@@ -1,10 +1,11 @@
-//! The program `spec-ui` over `spec-plugin/1`: a writer request built from a
-//! fixture's checked model, or a reader request of the console screens or
-//! the kit, goes to its stdin, and its stdout is held to the JSON Schema of
-//! the answer
+//! The program `spec-ui` over `spec-plugin/2`, the version it pins
+//! (`spec_ui::PROTOCOL`): a writer request built from a fixture's checked
+//! model, or a reader request of the console screens or the kit, goes to its
+//! stdin, and its stdout is held to the JSON Schema of the answer
 //! (`spec_protocol::schemas`, which spec keeps equal to
-//! `crates/protocol/schemas/`) and to the protocol's rules
-//! (`WriterAnswer::from_json`, `ReaderAnswer::from_json`).
+//! `crates/protocol/schemas/2/`) and to the protocol's rules
+//! (`WriterAnswer::from_json_as`, `ReaderAnswer::from_json`). A request of
+//! `spec-plugin/1` is refused.
 
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
@@ -12,9 +13,20 @@ use std::process::{Command, Output, Stdio};
 use serde_json::Value;
 use spec_check::{SourceFile, check_sources};
 use spec_protocol::{
-    File, Model, ReaderAnswer, ReaderRequest, Severity, WriterAnswer, WriterRequest, schemas,
-    to_json,
+    File, Model, ReaderAnswer, ReaderRequest, Severity, Version, WriterAnswer, WriterRequest,
+    schemas, to_json,
 };
+use spec_ui::PROTOCOL;
+
+/// A writer request of the version the program reads.
+fn writer_request(plugin: &str, model: Model) -> WriterRequest {
+    WriterRequest::of_version(PROTOCOL, plugin, model)
+}
+
+/// A reader request of the version the program reads.
+fn reader_request(plugin: &str, inputs: Vec<File>) -> ReaderRequest {
+    ReaderRequest::of_version(PROTOCOL, plugin, inputs)
+}
 
 const FIXTURES: [(&str, &str, &str); 2] = [
     (
@@ -84,7 +96,8 @@ fn answer_of(request: &WriterRequest, what: &str) -> WriterAnswer {
     assert!(out.status.success(), "{what}: {:?}: {stderr}", out.status);
     let stdout = String::from_utf8(out.stdout).expect("UTF-8");
     assert_valid("writer-answer", &stdout, what);
-    WriterAnswer::from_json(&stdout).unwrap_or_else(|e| panic!("{what}: {}: {e}", e.code()))
+    WriterAnswer::from_json_as(&stdout, PROTOCOL)
+        .unwrap_or_else(|e| panic!("{what}: {}: {e}", e.code()))
 }
 
 #[test]
@@ -138,7 +151,7 @@ fn console_model(service: &str) -> Model {
 #[test]
 fn ui_web_without_a_page_writes_nothing() {
     for (fixture, text, _) in FIXTURES {
-        let request = WriterRequest::new("ui-web", model(text));
+        let request = writer_request("ui-web", model(text));
         let answer = answer_of(&request, fixture);
         assert!(answer.files.is_empty(), "{fixture}: {:?}", answer.files);
         assert_eq!(answer.diagnostics.len(), 1, "{fixture}");
@@ -156,7 +169,7 @@ fn ui_web_without_a_page_writes_nothing() {
 #[test]
 fn ui_web_stops_at_gap_s1_for_the_console() {
     for (fixture, text, service) in FIXTURES {
-        let request = WriterRequest::new("ui-web", console_model(text));
+        let request = writer_request("ui-web", console_model(text));
         let answer = answer_of(&request, fixture);
         assert!(answer.files.is_empty(), "{fixture}: {:?}", answer.files);
         assert_eq!(answer.diagnostics.len(), 1, "{fixture}");
@@ -171,9 +184,52 @@ fn ui_web_stops_at_gap_s1_for_the_console() {
     }
 }
 
+/// A unit with a query and a quantifier: forms of batch 2b that
+/// `spec-plugin/1` has none of.
+const BATCH_2B: &str = "spec 0.1
+
+type Item {
+    done : Bool = false
+}
+
+type Shelf {
+    items : List<Item> = []
+
+    query open : () -> (count : Natural)
+
+    on open answer count = 0
+
+    check all i in items : not i.done
+}
+";
+
+/// Why the plugin declares `protocol = 2`: spec calls no writer of
+/// `protocol = 1` on a model with a query or a quantifier
+/// (`unsupported-protocol`, `Version::model_problems`, `docs/plugins.md`
+/// §6.1), while a request of `spec-plugin/2` carries it to the writer, which
+/// answers it.
+#[test]
+fn a_query_and_a_quantifier_reach_the_writer_over_spec_plugin_2_only() {
+    let model = model(BATCH_2B);
+    let problems = Version::V1.model_problems(&model);
+    assert!(
+        problems.iter().any(|p| p.contains("the query `open`"))
+            && problems.iter().any(|p| p.contains("`quant`")),
+        "{problems:#?}"
+    );
+    assert_eq!(PROTOCOL.model_problems(&model), Vec::<String>::new());
+    let answer = answer_of(&writer_request("ui-web", model), "batch 2b");
+    assert_eq!(answer.diagnostics.len(), 1);
+    assert!(
+        answer.diagnostics[0].message.contains("no ui::Page"),
+        "{}",
+        answer.diagnostics[0].message
+    );
+}
+
 #[test]
 fn an_unknown_writer_is_refused() {
-    let request = WriterRequest::new("ui-swift", model(FIXTURES[0].1));
+    let request = writer_request("ui-swift", model(FIXTURES[0].1));
     let answer = answer_of(&request, "ui-swift");
     assert!(answer.files.is_empty());
     assert_eq!(answer.diagnostics.len(), 1);
@@ -190,6 +246,26 @@ fn another_protocol_is_refused() {
     assert!(out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("protocol-mismatch"), "{stderr}");
+}
+
+/// The program reads `spec-plugin/2` only: a request of the frozen
+/// `spec-plugin/1`, which spec writes to a declaration of `protocol = 1`, is
+/// refused before anything else of it is read.
+#[test]
+fn a_request_of_spec_plugin_1_is_refused() {
+    assert_eq!(PROTOCOL, Version::V2);
+    let writer = WriterRequest::of_version(Version::V1, "ui-web", model(FIXTURES[1].1));
+    let reader = ReaderRequest::of_version(Version::V1, "jsx", Vec::new());
+    for (what, input) in [("writer", to_json(&writer)), ("reader", to_json(&reader))] {
+        let out = run(&input);
+        assert!(!out.status.success(), "{what}");
+        assert!(out.stdout.is_empty(), "{what}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("protocol-mismatch") && stderr.contains("spec-plugin/2"),
+            "{what}: {stderr}"
+        );
+    }
 }
 
 const SCREENS: [(&str, &str); 7] = [
@@ -244,7 +320,7 @@ fn the_reader_jsx_reads_the_console_screens() {
             text: (*text).into(),
         })
         .collect();
-    let request = ReaderRequest::new("jsx", inputs);
+    let request = reader_request("jsx", inputs);
     let answer = reader_answer(&request, "jsx");
     assert_eq!(answer.diagnostics, vec![]);
     let units: Vec<&str> = answer.units.iter().map(|u| u.path.as_str()).collect();
@@ -270,7 +346,7 @@ fn the_reader_jsx_reads_the_console_screens() {
 
 #[test]
 fn an_unknown_reader_is_refused() {
-    let request = ReaderRequest::new("tsx", Vec::new());
+    let request = reader_request("tsx", Vec::new());
     let answer = reader_answer(&request, "tsx");
     assert!(answer.units.is_empty());
     assert_eq!(answer.diagnostics.len(), 1);
@@ -302,7 +378,7 @@ fn the_reader_jsx_reads_the_kit() {
             text: std::fs::read_to_string(dir.join(name)).expect("a kit component"),
         })
         .collect();
-    let request = ReaderRequest::new("jsx", inputs);
+    let request = reader_request("jsx", inputs);
     let answer = reader_answer(&request, "jsx kit");
     assert_eq!(answer.diagnostics, vec![]);
     let units: Vec<String> = answer.units.iter().map(|u| u.path.clone()).collect();

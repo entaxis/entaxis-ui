@@ -315,7 +315,7 @@ tasks:
       - cargo build --locked --release --target-dir "{{.ROOT_DIR}}/build/writers"
 
   writers:test:
-    desc: Test the service view and the spec-plugin/1 answers of spec-ui
+    desc: Test the service view and the spec-plugin/2 answers of spec-ui
     dir: writers
     cmds:
       - cargo test --locked --target-dir "{{.ROOT_DIR}}/build/writers"

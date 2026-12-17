@@ -1,6 +1,6 @@
 //! The reader `jsx` of entaxis-ui (records/console-design.md §3): `.jsx`
 //! component files read into spec 0.1 source units of the entaxis-ui IR
-//! (`.model/`, package `ui`), answered over `spec-plugin/1` (spec
+//! (`.model/`, package `ui`), answered over `spec-plugin/2` (spec
 //! `docs/plugins.md` §6.2, §6.5) with the provenance of every declaration
 //! and the coverage of every construct.
 //!
