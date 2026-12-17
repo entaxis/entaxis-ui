@@ -360,6 +360,7 @@ tasks:
 
   check:studio:
     desc: Check Studio and the installation against the pair from check:build
+    deps: [layout:cir:test]
     cmds:
       - task: studio
       - |

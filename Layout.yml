@@ -8,6 +8,16 @@ vars:
   LAYOUT_RUN: 'build/layout/run/.entaxis-run/process/entaxis-layout-browser.Browser.geometry.json'
 
 tasks:
+  cir:test:
+    desc: Run every test of writers/layout on the cir interpreter with cir test and fail on any test that fails or is refused
+    preconditions:
+      - sh: command -v cir > /dev/null
+        msg: "layout:cir:test: cir is not on PATH: the task runs the tests of writers/layout on the cir interpreter with cir test"
+      - sh: command -v cir-read-rust > /dev/null
+        msg: "layout:cir:test: cir-read-rust is not on PATH: cir test reads writers/layout with it"
+    cmds:
+      - cir test writers/layout
+
   cir:
     desc: Read the Rust library writers/layout with its tests into cir/1 with cir-read-rust and fail on any function it refuses
     preconditions:
