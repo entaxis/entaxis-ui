@@ -563,6 +563,12 @@ export function evaluate(expr, env) {
     if (a === true || b === true) return true
     return a === undefined || b === undefined ? undefined : false
   }
+  if (Object.hasOwn(expr, "implies")) {
+    const a = truth(evaluate(expr.implies[0], env))
+    const b = truth(evaluate(expr.implies[1], env))
+    if (a === false || b === true) return true
+    return a === undefined || b === undefined ? undefined : false
+  }
   if (Object.hasOwn(expr, "not")) {
     const a = truth(evaluate(expr.not, env))
     return a === undefined ? undefined : !a
@@ -627,8 +633,13 @@ export function keyOf(value) {
 // object keyed by that key, entries in the object's order (run.md: an instance's `values` and
 // `runErrors`): the entry `k: v` is the record with k as its key and v as its other field; one that
 // declares its key alone (ui::ValueEntry until spec gap S-2 types its value) keeps v as the value
-// the IR does not type, a Tagged under `value`. The type's `check` clauses are the checker's, which
-// executors do not evaluate.
+// the IR does not type, a Tagged under `value`. A decoded record, also an entry of such an object, is
+// held to its type's `checks`, the check clauses the writer compiled into expressions of the program
+// (field paths of the record, literals, members, ==, !=, and, or, not, implies), each evaluated
+// three-valued with the record as its scope: a clause that is false fails the answer by the type's
+// name and the clause, one that is unknown (an absent option) holds, as the checker holds it. The
+// clauses outside those expressions are listed in the type's `unchecked`, which the decoder does not
+// hold (records/console-design.md D42).
 
 /** The type `name` of the program's `types`, or undefined. */
 function declared(types, name) {
@@ -650,6 +661,18 @@ function wireMember(json, members, what) {
   throw new ValueError(`${what}: ${show(json)} is none of ${members.join(", ")}`)
 }
 
+/**
+ * The decoded record `record` of the type `name` held to the type's compiled check clauses: one that
+ * is false fails by the type's name and the clause; unknown holds.
+ */
+export function holdChecks(record, name, decl, what = name) {
+  const scope = Object.assign(Object.create(null), record)
+  for (const check of decl.checks ?? []) {
+    if (evaluate(check.test, scope) === false) throw new ValueError(`${what}: the check \`${check.clause}\` of ${name} fails`)
+  }
+  return record
+}
+
 function decodeRecord(json, name, decl, types, what) {
   if (!isRecord(json)) throw new ValueError(`${what}: ${show(json)} is no object of ${name}`)
   const record = {}
@@ -661,23 +684,23 @@ function decodeRecord(json, name, decl, types, what) {
     }
     record[field.name] = decodeJson(given, field.type, types, `${what} field ${field.name}`)
   }
-  return record
+  return holdChecks(record, name, decl, what)
 }
 
 /** The entry `key: value` of a List of the record type `decl` given as an object keyed by its first field. */
-function keyedEntry(key, value, decl, types, what) {
+function keyedEntry(key, value, name, decl, types, what) {
   const [first, second] = decl.fields
   const entry = {[first.name]: key}
   if (second) {
     entry[second.name] = decodeJson(value, second.type, types, what)
-    return entry
+    return holdChecks(entry, name, decl, what)
   }
   try {
     entry.value = new Tagged(value)
   } catch (e) {
     throw new ValueError(`${what}: ${e.message}`)
   }
-  return entry
+  return holdChecks(entry, name, decl, what)
 }
 
 function decodeList(json, item, types, what) {
@@ -685,7 +708,7 @@ function decodeList(json, item, types, what) {
   const decl = item?.kind === "named" ? declared(types, item.name) : undefined
   const key = decl?.fields?.[0]?.type
   if (isRecord(json) && key?.kind === "named" && key.name === "Text" && !key.args?.length && decl.fields.length <= 2) {
-    return Object.entries(json).map(([k, v]) => keyedEntry(k, v, decl, types, `${what} entry ${show(k)}`))
+    return Object.entries(json).map(([k, v]) => keyedEntry(k, v, item.name, decl, types, `${what} entry ${show(k)}`))
   }
   throw new ValueError(`${what}: ${show(json)} is no list of ${typeText(item)}`)
 }

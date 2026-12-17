@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
   HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, decodeAnswer,
-  decodeJson, draftOf, errorText, evaluate, formStep, idempotencyKey, itemKeys, keyOf, liveAttribute, loadedStep,
+  decodeJson, draftOf, errorText, evaluate, formStep, holdChecks, idempotencyKey, itemKeys, keyOf, liveAttribute, loadedStep,
   mount, parseJson, partsText, queryString, runErrorOf, same, segment, tagged, taggedRecord, textOf,
 } from "./app.js"
 
@@ -36,7 +36,7 @@ test("comparison is three-valued and values of different kinds are unequal", () 
   assert.equal(same([1, undefined], [1, "a"]), undefined)
 })
 
-test("and, or and not follow the three-valued tables; istrue is never unknown", () => {
+test("and, or, not and implies follow the three-valued tables; istrue is never unknown", () => {
   const T = {v: true}
   const F = {v: false}
   const U = {none: true}
@@ -52,6 +52,12 @@ test("and, or and not follow the three-valued tables; istrue is never unknown", 
   assert.equal(evaluate({istrue: U}, e), false)
   assert.equal(evaluate({istrue: {v: "true"}}, e), false)
   assert.equal(evaluate({istrue: T}, e), true)
+  assert.equal(evaluate({implies: [F, U]}, e), true)
+  assert.equal(evaluate({implies: [U, T]}, e), true)
+  assert.equal(evaluate({implies: [T, F]}, e), false)
+  assert.equal(evaluate({implies: [T, U]}, e), undefined)
+  assert.equal(evaluate({implies: [U, F]}, e), undefined)
+  assert.equal(evaluate({implies: [T, T]}, e), true)
   assert.throws(() => evaluate({lt: [T, F]}, e), ValueError)
 })
 
@@ -137,20 +143,44 @@ const BOOL = named("Bool")
 const required = (name, type) => ({name, type, required: true})
 const optional = (name, type, value) => value === undefined ? {name, type, required: false} : {name, type, required: false, default: value}
 
-// The answer types of the console's uses as the writer declares them from .model/service.spec.
+// The answer types of the console's uses as the writer declares them from .model/service.spec, with
+// their check clauses compiled into expressions of the program and those outside them unchecked.
+const check = (clause, test) => ({clause, test})
+const filled = name => check(`${name} != ""`, {ne: [p(name), {v: ""}]})
 const TYPES = {
-  "ui::ServiceInstance": {fields: [
-    required("name", TEXT), optional("state", TEXT, ""), optional("values", named("List", named("ui::ValueEntry")), []),
-    optional("runErrors", named("List", named("ui::RunErrorEntry")), []),
-  ]},
-  "ui::ValueEntry": {fields: [required("field", TEXT)]},
-  "ui::RunErrorEntry": {fields: [required("field", TEXT), required("runError", TEXT)]},
+  "ui::ServiceInstance": {
+    fields: [
+      required("name", TEXT), optional("state", TEXT, ""), optional("values", named("List", named("ui::ValueEntry")), []),
+      optional("runErrors", named("List", named("ui::RunErrorEntry")), []),
+    ],
+    checks: [filled("name")],
+    unchecked: ["unique(values)", "unique(runErrors)", "identity(name)"],
+  },
+  "ui::ValueEntry": {fields: [required("field", TEXT)], checks: [filled("field")], unchecked: ["identity(field)"]},
+  "ui::RunErrorEntry": {
+    fields: [required("field", TEXT), required("runError", TEXT)],
+    checks: [filled("field"), filled("runError")],
+    unchecked: ["identity(field)"],
+  },
   "ui::StepOutcome": {members: ["Moved", "Refused", "Unknown", "Ambiguous", "Initial"]},
-  "ui::TraceLine": {fields: [
-    required("step", NATURAL), required("instance", TEXT), required("event", TEXT), required("from", TEXT),
-    required("to", TEXT), required("outcome", named("ui::StepOutcome")), optional("refusal", named("Option", TEXT)),
-    optional("set", named("Map", TEXT, TEXT), {}), optional("violations", named("List", TEXT), []),
-  ]},
+  "ui::TraceLine": {
+    fields: [
+      required("step", NATURAL), required("instance", TEXT), required("event", TEXT), required("from", TEXT),
+      required("to", TEXT), required("outcome", named("ui::StepOutcome")), optional("refusal", named("Option", TEXT)),
+      optional("set", named("Map", TEXT, TEXT), {}), optional("violations", named("List", TEXT), []),
+    ],
+    checks: [
+      filled("instance"),
+      filled("refusal"),
+      check("outcome != Moved implies to == from", {implies: [{ne: [p("outcome"), m("Moved")]}, {eq: [p("to"), p("from")]}]}),
+      check('outcome == Initial implies step == 0 and event == ""', {implies: [
+        {eq: [p("outcome"), m("Initial")]}, {and: [{eq: [p("step"), {n: "0"}]}, {eq: [p("event"), {v: ""}]}]},
+      ]}),
+      check("step == 0 implies outcome == Initial", {implies: [{eq: [p("step"), {n: "0"}]}, {eq: [p("outcome"), m("Initial")]}]}),
+      check('refusal != "" implies outcome == Moved', {implies: [{ne: [p("refusal"), {v: ""}]}, {eq: [p("outcome"), m("Moved")]}]}),
+    ],
+    unchecked: ["unique(violations)"],
+  },
 }
 
 const BREAD = {
@@ -210,7 +240,7 @@ test("a trace line decodes by the fields of ui::TraceLine, its outcome a StepOut
   const refused = line({step: 9, instance: "bread", event: "add", from: "Open", to: "Open", outcome: "refused", violations: ["title != \"\""]})
   assert.deepEqual(refused.outcome, new Member("Refused"))
   assert.deepEqual(refused.violations, ['title != ""'])
-  assert.equal(line(parseJson('{"step":9223372036854775807,"instance":"a","event":"","from":"A","to":"A","outcome":"initial"}')).step, 9223372036854775807n)
+  assert.equal(line(parseJson('{"step":9223372036854775807,"instance":"a","event":"e","from":"A","to":"A","outcome":"refused"}')).step, 9223372036854775807n)
   fails(line, [
     [{step: 1, instance: "a", event: "e", from: "A", to: "B", outcome: "jumped"}, /^ui::TraceLine field outcome: "jumped" is none of Moved, Refused, Unknown, Ambiguous, Initial$/],
     [{step: -1, instance: "a", event: "e", from: "A", to: "A", outcome: "refused"}, /^ui::TraceLine field step: -1 is outside 0 to/],
@@ -218,6 +248,40 @@ test("a trace line decodes by the fields of ui::TraceLine, its outcome a StepOut
     [{step: 1, instance: "a", event: "e", from: "A", outcome: "moved"}, /^ui::TraceLine: no field to \(Text\) of ui::TraceLine$/],
     [{step: 1, instance: "a", event: "e", from: "A", to: "A", outcome: "moved", violations: "x"}, /^ui::TraceLine field violations: "x" is no list of Text$/],
   ])
+})
+
+test("an answer is held to its type's checks: an empty name and a refusal on another outcome than moved fail by name", () => {
+  const one = json => decodeAnswer(TYPES, "ui::ServiceInstance", json)
+  const line = json => decodeAnswer(TYPES, "ui::TraceLine", json)
+  const moved = {step: 3, instance: "bread", event: "rename", from: "Open", to: "Open", outcome: "moved"}
+  assert.equal(line({...moved, refusal: "Stale"}).refusal, "Stale")
+  assert.equal(line(moved).refusal, undefined)
+  assert.equal(line({step: 0, instance: "bread", event: "", from: "Absent", to: "Absent", outcome: "initial"}).step, 0)
+  fails(one, [
+    [{name: ""}, /^ui::ServiceInstance: the check `name != ""` of ui::ServiceInstance fails$/],
+    [{name: "a", values: {"": {kind: "text", value: "x"}}}, /^ui::ServiceInstance field values entry "": the check `field != ""` of ui::ValueEntry fails$/],
+    [{name: "a", runErrors: {total: ""}}, /^ui::ServiceInstance field runErrors entry "total": the check `runError != ""` of ui::RunErrorEntry fails$/],
+  ])
+  fails(line, [
+    [{...moved, outcome: "refused", refusal: "Stale"}, /^ui::TraceLine: the check `refusal != "" implies outcome == Moved` of ui::TraceLine fails$/],
+    [{...moved, refusal: ""}, /^ui::TraceLine: the check `refusal != ""` of ui::TraceLine fails$/],
+    [{...moved, instance: ""}, /^ui::TraceLine: the check `instance != ""` of ui::TraceLine fails$/],
+    [{...moved, outcome: "refused", to: "Closed"}, /^ui::TraceLine: the check `outcome != Moved implies to == from` of ui::TraceLine fails$/],
+    [{...moved, step: 0}, /^ui::TraceLine: the check `step == 0 implies outcome == Initial` of ui::TraceLine fails$/],
+    [{...moved, outcome: "initial"}, /^ui::TraceLine: the check `outcome == Initial implies step == 0 and event == ""` of ui::TraceLine fails$/],
+  ])
+  fails(json => decodeAnswer(TYPES, "List<ui::ServiceInstance>", json), [
+    [[{name: "a"}, {name: ""}], /^List<ui::ServiceInstance> item 2: the check `name != ""` of ui::ServiceInstance fails$/],
+  ])
+})
+
+test("a clause outside the compiled expressions is listed unchecked and not held; an unknown clause holds", () => {
+  const twice = decodeAnswer(TYPES, "ui::ServiceInstance", {name: "a", values: [{field: "x"}, {field: "x"}]})
+  assert.deepEqual(twice.values.map(v => v.field), ["x", "x"])
+  assert.deepEqual(TYPES["ui::ServiceInstance"].unchecked, ["unique(values)", "unique(runErrors)", "identity(name)"])
+  const scope = {refusal: undefined, outcome: new Member("Refused")}
+  assert.equal(evaluate(TYPES["ui::TraceLine"].checks[5].test, env(scope)), undefined)
+  assert.deepEqual(holdChecks(scope, "ui::TraceLine", TYPES["ui::TraceLine"]), scope)
 })
 
 // A record type other than the console's: an order of a shop, with a nested record type given as an

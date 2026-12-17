@@ -335,6 +335,76 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
     );
 }
 
+/// The clauses of `key` (`checks`, by their text, or `unchecked`) of the
+/// record type `ty` in the live program `p`.
+fn clauses(p: &serde_json::Value, ty: &str, key: &str) -> Vec<String> {
+    p["types"][ty][key]
+        .as_array()
+        .unwrap_or_else(|| panic!("no {key} of {ty}"))
+        .iter()
+        .map(|c| {
+            c.get("clause")
+                .unwrap_or(c)
+                .as_str()
+                .expect("a clause")
+                .to_string()
+        })
+        .collect()
+}
+
+/// Each answer type's check clauses within the expressions the runtime
+/// evaluates are compiled into the live program; the others are listed as
+/// unchecked (records/console-design.md D42).
+#[test]
+fn the_check_clauses_of_the_answer_types_are_compiled_or_listed_unchecked() {
+    let files = render_kinds();
+    let p = live(file(&files, "index.html"));
+    assert_eq!(
+        clauses(&p, "ui::ServiceInstance", "checks"),
+        ["name != \"\""]
+    );
+    assert_eq!(
+        p["types"]["ui::ServiceInstance"]["checks"][0]["test"],
+        serde_json::json!({ "ne": [{ "p": ["name"] }, { "v": "" }] })
+    );
+    assert_eq!(
+        clauses(&p, "ui::ServiceInstance", "unchecked"),
+        ["unique(values)", "unique(runErrors)", "identity(name)"]
+    );
+    assert_eq!(clauses(&p, "ui::ValueEntry", "checks"), ["field != \"\""]);
+    assert_eq!(
+        clauses(&p, "ui::ValueEntry", "unchecked"),
+        ["identity(field)"]
+    );
+    assert_eq!(
+        clauses(&p, "ui::RunErrorEntry", "checks"),
+        ["field != \"\"", "runError != \"\""]
+    );
+    assert_eq!(
+        clauses(&p, "ui::TraceLine", "checks"),
+        [
+            "instance != \"\"",
+            "refusal != \"\"",
+            "outcome != Moved implies to == from",
+            "outcome == Initial implies step == 0 and event == \"\"",
+            "step == 0 implies outcome == Initial",
+            "refusal != \"\" implies outcome == Moved",
+        ]
+    );
+    assert_eq!(
+        p["types"]["ui::TraceLine"]["checks"][5]["test"],
+        serde_json::json!({ "implies": [
+            { "ne": [{ "p": ["refusal"] }, { "v": "" }] },
+            { "eq": [{ "p": ["outcome"] }, { "m": "Moved" }] },
+        ] })
+    );
+    assert_eq!(
+        clauses(&p, "ui::TraceLine", "unchecked"),
+        ["unique(violations)"]
+    );
+    assert!(p["types"]["ui::StepOutcome"].get("checks").is_none());
+}
+
 /// A page whose Query reads the use `orders`, answering `answer`, beside the
 /// type declarations `types`.
 fn query_page(answer: &str, types: &str) -> String {
@@ -362,6 +432,11 @@ type Order {
     hold : Option<Hold>
     lines : List<Line> = []
     stock : Map<Text, Natural> = []
+
+    check id != \"\"
+    check paid implies status == Shipped or hold != Payment
+    check total > 0
+    check count(lines) <= 9
 }
 ";
 
@@ -391,6 +466,29 @@ fn a_record_type_outside_the_ir_is_an_answer_type() {
     assert_eq!(order[4]["required"], false);
     assert!(order[4].get("default").is_none());
     assert_eq!(order[6]["default"], serde_json::json!({}));
+    assert_eq!(
+        clauses(&p, "Order", "checks"),
+        [
+            "id != \"\"",
+            "paid implies status == Shipped or hold != Payment"
+        ]
+    );
+    assert_eq!(
+        p["types"]["Order"]["checks"][1]["test"],
+        serde_json::json!({ "implies": [
+            { "p": ["paid"] },
+            { "or": [
+                { "eq": [{ "p": ["status"] }, { "m": "Shipped" }] },
+                { "ne": [{ "p": ["hold"] }, { "m": "Payment" }] },
+            ] },
+        ] })
+    );
+    assert_eq!(
+        clauses(&p, "Order", "unchecked"),
+        ["total > 0", "count(lines) <= 9"]
+    );
+    assert!(p["types"]["Line"].get("checks").is_none());
+    assert!(p["types"]["Line"].get("unchecked").is_none());
 }
 
 /// An answer type the runtime cannot decode by its fields is refused by

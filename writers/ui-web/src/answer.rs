@@ -5,18 +5,24 @@
 //! own per type.
 //!
 //! In the live program's `types`, by qualified name: a record type
-//! `{"fields": [{"name", "type", "required", "default"?}]}` with its fields
-//! in declaration order, and a closed set `{"members": [name]}`. `type` is
-//! the field's spec-model/1 TypeRef; `required` is false for an `Option` and
-//! for a field with a default; `default` is the declared default in the form
-//! an answer gives such a value (a text, a number, a Boolean, a member's
-//! name, a list, an object for a map). A field's `check` clauses are the
-//! checker's, which executors do not evaluate, so they are not emitted.
+//! `{"fields": [{"name", "type", "required", "default"?}], "checks"?:
+//! [{"clause", "test"}], "unchecked"?: [clause]}` with its fields in
+//! declaration order, and a closed set `{"members": [name]}`. `type` is the
+//! field's spec-model/1 TypeRef; `required` is false for an `Option` and for
+//! a field with a default; `default` is the declared default in the form an
+//! answer gives such a value (a text, a number, a Boolean, a member's name, a
+//! list, an object for a map). The type's `check` clauses are compiled within
+//! the expressions the runtime evaluates (field paths, text, natural and
+//! Boolean literals, members, `==`, `!=`, `and`, `or`, `not`, `implies`):
+//! `checks` hold each clause's canonical text and its `test`, an expression
+//! of the program the decoder holds every decoded record to; `unchecked`
+//! lists by their canonical text the clauses outside them, which the decoder
+//! does not hold (records/console-design.md D42).
 
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value as Json, json};
-use spec_model::{Field, TypeDecl, TypeRef, Value};
+use spec_model::{BinOp, Expr, Field, TypeDecl, TypeRef, Value};
 
 use crate::Refusal;
 use crate::model::{Ir, Obj};
@@ -76,8 +82,23 @@ impl Answers {
         for f in &decl.fields {
             fields.push(self.field(ir, decl, f, answer, at)?);
         }
-        self.types
-            .insert(decl.name.clone(), json!({ "fields": fields }));
+        let mut out = Map::new();
+        out.insert("fields".into(), json!(fields));
+        let mut checks = Vec::new();
+        let mut unchecked = Vec::new();
+        for c in &decl.checks {
+            match test(c) {
+                Some(test) => checks.push(json!({ "clause": c.canonical(), "test": test })),
+                None => unchecked.push(json!(c.canonical())),
+            }
+        }
+        if !checks.is_empty() {
+            out.insert("checks".into(), json!(checks));
+        }
+        if !unchecked.is_empty() {
+            out.insert("unchecked".into(), json!(unchecked));
+        }
+        self.types.insert(decl.name.clone(), Json::Object(out));
         Ok(())
     }
 
@@ -164,6 +185,36 @@ impl Answers {
             _ => Err(unknown(ty, fail)),
         }
     }
+}
+
+/// A check clause as an expression of the program, the root of each field
+/// path a field of the record it checks; none for a clause outside the
+/// expressions the runtime evaluates.
+fn test(clause: &Expr) -> Option<Json> {
+    Some(match clause {
+        Expr::Field { path } => json!({ "p": path.split('.').collect::<Vec<_>>() }),
+        Expr::Member { name } => json!({ "m": name }),
+        Expr::Lit { value } => match value {
+            Value::Text { value } => json!({ "v": value }),
+            Value::Nat { value } => json!({ "n": value.to_string() }),
+            Value::Bool { value } => json!({ "v": value }),
+            Value::Member { name } => json!({ "m": name }),
+            Value::Duration { .. } | Value::Ref { .. } | Value::List { .. } => return None,
+        },
+        Expr::Not { expr } => json!({ "not": test(expr)? }),
+        Expr::Binary { op, left, right } => {
+            let op = match op {
+                BinOp::Eq => "eq",
+                BinOp::Ne => "ne",
+                BinOp::And => "and",
+                BinOp::Or => "or",
+                BinOp::Implies => "implies",
+                _ => return None,
+            };
+            json!({ op: [test(left)?, test(right)?] })
+        }
+        Expr::Fact { .. } | Expr::Call { .. } | Expr::List { .. } => return None,
+    })
 }
 
 fn unknown(ty: &TypeRef, fail: &dyn Fn(String) -> Refusal) -> Refusal {
