@@ -21,7 +21,9 @@
 //!   "b"?: {attribute: bool | expr}, "c"?: [node], "scope"?: var,
 //!   "submit"?: action, "press"?: action}`, `{"t": parts}`,
 //!   `{"if": expr, "c": [node]}`,
-//!   `{"each": expr, "as": var, "key": expr, "c": [node]}`,
+//!   `{"each": expr, "as": var, "key": expr, "pos"?: var, "c": [node]}`
+//!   (`pos` is bound to an item's index from 0, the key of a repetition
+//!   keyed by position),
 //!   `{"seg": parts, "c": [node]}` (an item of an expanded repetition, a
 //!   segment of the instance path), `{"query": use, "args": {field: expr},
 //!   "as": var, "c": [node]}`. `id` is the local ID; the page-unique ID is
@@ -41,11 +43,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use serde_json::{Map, Value as Json, json};
+use spec_model::TypeRef;
 
 use crate::Refusal;
 use crate::answer::Answers;
 use crate::expr::{self, Ast, PVal, from_truth};
 use crate::model::{Ir, Obj};
+use crate::types;
 
 /// Calls nest at most this deep; a component that calls itself is refused.
 const MAX_DEPTH: usize = 64;
@@ -64,31 +68,39 @@ enum Bound {
     Live(Json),
 }
 
+/// A name in scope: what it is bound to and its declared type, when the
+/// model gives one ([`crate::types`]).
 struct Frame {
     name: String,
     bound: Bound,
+    ty: Option<TypeRef>,
     parent: Env,
 }
 
 type Env = Option<Rc<Frame>>;
 
-fn bind(env: &Env, name: &str, bound: Bound) -> Env {
+fn bind(env: &Env, name: &str, bound: Bound, ty: Option<TypeRef>) -> Env {
     Some(Rc::new(Frame {
         name: name.to_string(),
         bound,
+        ty,
         parent: env.clone(),
     }))
 }
 
-fn lookup<'e>(env: &'e Env, name: &str) -> Option<&'e Bound> {
+fn frame<'e>(env: &'e Env, name: &str) -> Option<&'e Frame> {
     let mut at = env.as_ref();
     while let Some(frame) = at {
         if frame.name == name {
-            return Some(&frame.bound);
+            return Some(frame);
         }
         at = frame.parent.as_ref();
     }
     None
+}
+
+fn lookup<'e>(env: &'e Env, name: &str) -> Option<&'e Bound> {
+    frame(env, name).map(|f| &f.bound)
 }
 
 /// The content a call gives one slot, with the scope it was written in.
@@ -110,11 +122,13 @@ struct Scope {
 }
 
 /// What an element's position gives it, through calls and slots: the
-/// control it is directly inside of, and whether it is live.
+/// control it is directly inside of, whether it is live, and the live
+/// repetition keyed by position it is in, if any.
 #[derive(Clone, Default)]
 struct Place {
     parent: Option<Parent>,
     live: bool,
+    by_position: Option<String>,
 }
 
 #[derive(Clone)]
@@ -128,15 +142,15 @@ enum Parent {
 impl Place {
     fn live(&self) -> Place {
         Place {
-            parent: self.parent.clone(),
             live: true,
+            ..self.clone()
         }
     }
 
     fn inside(&self, parent: Option<Parent>) -> Place {
         Place {
             parent,
-            live: self.live,
+            ..self.clone()
         }
     }
 }
@@ -185,7 +199,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                      for an argument of type ui::Service only"
                 )));
             }
-            env = bind(&env, name, Bound::Value(service()?));
+            env = bind(&env, name, Bound::Value(service()?), types::parse(ty));
         }
         let scope = Scope {
             env,
@@ -380,20 +394,21 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "calls of {symbol} nest deeper than {MAX_DEPTH}: a component calls itself"
             )));
         }
-        let mut parameters = BTreeSet::new();
+        let mut parameters = BTreeMap::new();
         for p in component.references("parameters")? {
-            parameters.insert(ir.obj(p, "ui::Parameter")?.req_text("name")?);
+            let p = ir.obj(p, "ui::Parameter")?;
+            parameters.insert(p.req_text("name")?, p.req_text("valueType")?);
         }
         let mut env: Env = None;
         let mut given = BTreeSet::new();
         for arg in call.references("arguments")? {
             let arg = ir.obj(arg, "ui::Argument")?;
             let name = arg.req_text("parameter")?;
-            if !parameters.contains(name) {
+            let Some(ty) = parameters.get(name) else {
                 return Err(call.invalid(format!(
                     "argument `{name}`: {symbol} declares no parameter `{name}`"
                 )));
-            }
+            };
             if !given.insert(name) {
                 return Err(call.invalid(format!("argument `{name}` is given twice")));
             }
@@ -401,7 +416,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Staged::Const(v) => Bound::Value(v),
                 Staged::Live(e) => Bound::Live(e),
             };
-            env = bind(&env, name, bound);
+            env = bind(&env, name, bound, types::parse(ty));
         }
         let declared = self.declared_slots(&component)?;
         let mut slots = BTreeMap::new();
@@ -527,6 +542,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
+    /// A repetition keyed by a declared identity of its items or by their
+    /// position (`.model/ir.spec`, RepeatKey): expanded when its list is
+    /// known at build time, else an `each` node whose key is the identity's
+    /// expression or, by position, the index the runtime binds to `pos`.
     fn repeat(
         &mut self,
         repeat: &Obj<'m, 'i>,
@@ -534,26 +553,57 @@ impl<'m, 'i> Compiler<'m, 'i> {
         place: &Place,
     ) -> Result<Vec<Json>, Refusal> {
         let item = repeat.req_text("item")?;
-        let key = repeat.req_reference("key")?;
         let body = repeat.req_reference("body")?;
-        match self.stage(repeat.req_reference("collection")?, scope)? {
+        let collection = repeat.req_reference("collection")?;
+        let item_ty = self
+            .binding_type(collection, scope)?
+            .as_ref()
+            .and_then(types::item);
+        let key = match repeat.member("keyBy")?.unwrap_or("Identity") {
+            "Index" => {
+                if repeat.has("key") {
+                    return Err(repeat.invalid(
+                        "a key by position (keyBy = Index) names no key path, and `key` is given",
+                    ));
+                }
+                None
+            }
+            "Identity" => {
+                let key = repeat.reference("key")?.ok_or_else(|| {
+                    repeat.invalid("a key by identity (keyBy = Identity) names its path in `key`")
+                })?;
+                self.identity(repeat, key, collection, item, item_ty.as_ref(), scope)?;
+                Some(key)
+            }
+            other => return Err(repeat.unsupported(format!("the key form {other}"))),
+        };
+        match self.stage(collection, scope)? {
             Staged::Const(PVal::Absent) => Ok(Vec::new()),
             Staged::Const(PVal::List(items)) => {
                 let mut out = Vec::new();
                 let mut seen = BTreeSet::new();
-                for value in items.iter() {
+                for (index, value) in items.iter().enumerate() {
                     let inner = Scope {
-                        env: bind(&scope.env, item, Bound::Value(value.clone())),
+                        env: bind(
+                            &scope.env,
+                            item,
+                            Bound::Value(value.clone()),
+                            item_ty.clone(),
+                        ),
                         ..scope.clone()
                     };
-                    let seg = match self.stage(key, &inner)? {
-                        Staged::Const(k) => k
-                            .shown()
-                            .ok_or_else(|| repeat.invalid("a key that is a list or a record"))?,
-                        Staged::Live(_) => {
-                            return Err(repeat
-                                .invalid("the key of a build-time repetition is a live binding"));
-                        }
+                    let seg = match key {
+                        None => index.to_string(),
+                        Some(key) => match self.stage(key, &inner)? {
+                            Staged::Const(k) => k.shown().ok_or_else(|| {
+                                repeat.invalid("a key that is a list or a record")
+                            })?,
+                            Staged::Live(_) => {
+                                return Err(repeat.invalid(
+                                    "the key of a build-time repetition is a live binding",
+                                ));
+                            }
+                        },
                     };
                     if !seen.insert(seg.clone()) {
                         return Err(repeat.invalid(format!("the key `{seg}` occurs twice")));
@@ -567,15 +617,126 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Staged::Live(collection) => {
                 let var = self.fresh();
                 let inner = Scope {
-                    env: bind(&scope.env, item, Bound::Live(json!({ "p": [var] }))),
+                    env: bind(
+                        &scope.env,
+                        item,
+                        Bound::Live(json!({ "p": [var] })),
+                        item_ty.clone(),
+                    ),
                     ..scope.clone()
                 };
-                let key = self.expression(key, &inner)?;
-                let nodes = self.body(body, &inner, &place.live())?;
-                Ok(vec![
-                    json!({ "each": collection, "as": var, "key": key, "c": nodes }),
-                ])
+                let mut inner_place = place.live();
+                let (key, pos) = match key {
+                    Some(key) => (self.expression(key, &inner)?, None),
+                    None => {
+                        let pos = self.fresh();
+                        inner_place.by_position = Some(repeat.name().to_string());
+                        (json!({ "p": [pos] }), Some(pos))
+                    }
+                };
+                let nodes = self.body(body, &inner, &inner_place)?;
+                let mut node = json!({ "each": collection, "as": var, "key": key, "c": nodes });
+                if let Some(pos) = pos {
+                    node["pos"] = json!(pos);
+                }
+                Ok(vec![node])
             }
+        }
+    }
+
+    /// The field path a binding is, when it is one.
+    fn path_of(&self, binding: &Obj<'m, 'i>) -> Result<Option<Vec<String>>, Refusal> {
+        let text = binding.req_text("expression")?;
+        let deps = binding.texts("dependencies")?;
+        match expr::parse(text, &deps).map_err(|e| binding.unsupported(e))? {
+            Ast::Path(p) => Ok(Some(p)),
+            _ => Ok(None),
+        }
+    }
+
+    /// The declared type of the field path `path` in `scope`, when the model
+    /// gives its root a type and every field one.
+    fn path_type(&self, path: &[String], scope: &Scope) -> Option<TypeRef> {
+        let (root, fields) = path.split_first()?;
+        let mut ty = frame(&scope.env, root)?.ty.clone()?;
+        for f in fields {
+            ty = types::field(self.ir, &ty, f)?;
+        }
+        Some(ty)
+    }
+
+    /// The declared type of a binding that is a field path.
+    fn binding_type(&self, binding: &str, scope: &Scope) -> Result<Option<TypeRef>, Refusal> {
+        let b = self.ir.obj(binding, "ui::Binding")?;
+        Ok(self.path_of(&b)?.and_then(|p| self.path_type(&p, scope)))
+    }
+
+    /// Holds a key by identity to what the model declares (`.model/ir.spec`,
+    /// RepeatKey): the item itself, when the record type that holds the list
+    /// declares `check unique(<list>)`, or a field of the item, when the
+    /// item's record type declares `check identity(<field>)`. Any other key
+    /// may repeat and is refused by name.
+    fn identity(
+        &self,
+        repeat: &Obj<'m, 'i>,
+        key: &str,
+        collection: &str,
+        item: &str,
+        item_ty: Option<&TypeRef>,
+        scope: &Scope,
+    ) -> Result<(), Refusal> {
+        let ir = self.ir;
+        let key = ir.obj(key, "ui::Binding")?;
+        let key_text = key.req_text("expression")?;
+        let list = ir.obj(collection, "ui::Binding")?;
+        let list_text = list.req_text("expression")?;
+        let refuse = |why: String| {
+            repeat.invalid(format!(
+                "the key `{key_text}` of the repetition over `{list_text}`: {why}; a key is a \
+                 declared identity of the item or its position (keyBy = Index), never a value \
+                 that can repeat"
+            ))
+        };
+        match self.path_of(&key)?.as_deref() {
+            Some([root]) if root == item => {
+                let Some(path) = self.path_of(&list)?.filter(|p| p.len() > 1) else {
+                    return Err(refuse(format!(
+                        "no record type declares the items of `{list_text}` distinct"
+                    )));
+                };
+                let (owner, field) = path.split_at(path.len() - 1);
+                let field = &field[0];
+                match self
+                    .path_type(owner, scope)
+                    .as_ref()
+                    .and_then(|t| types::record(ir, t))
+                {
+                    Some((decl, _)) if types::declares_unique(decl, field) => Ok(()),
+                    Some((decl, _)) => Err(refuse(format!(
+                        "{} declares no `check unique({field})`",
+                        decl.name
+                    ))),
+                    None => Err(refuse(format!(
+                        "the type that holds `{list_text}` is no record type the model declares"
+                    ))),
+                }
+            }
+            Some([root, field]) if root == item => {
+                match item_ty.and_then(|t| types::record(ir, t)) {
+                    Some((decl, _)) if types::declares_identity(decl, field) => Ok(()),
+                    Some((decl, _)) => Err(refuse(format!(
+                        "{} declares no `check identity({field})`",
+                        decl.name
+                    ))),
+                    None => Err(refuse(format!(
+                        "the items of `{list_text}` are{} of no record type the model declares",
+                        item_ty.map_or(String::new(), |t| format!(" {}", types::text(t)))
+                    ))),
+                }
+            }
+            _ => Err(refuse(format!(
+                "it is neither the item `{item}` nor a field of it"
+            ))),
         }
     }
 
@@ -616,8 +777,20 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         let as_name = query.req_text("as")?;
         let var = self.fresh();
+        let loaded = use_obj
+            .text("answer")?
+            .and_then(types::parse)
+            .map(|answer| TypeRef::Named {
+                name: "ui::Loaded".into(),
+                args: vec![answer],
+            });
         let inner = Scope {
-            env: bind(&scope.env, as_name, Bound::Live(json!({ "p": [var] }))),
+            env: bind(
+                &scope.env,
+                as_name,
+                Bound::Live(json!({ "p": [var] })),
+                loaded,
+            ),
             ..scope.clone()
         };
         let nodes = self.body(query.req_reference("body")?, &inner, &place.live())?;
@@ -724,6 +897,20 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         self.uses.insert(key.clone(), Json::Object(out));
         Ok(key)
+    }
+
+    /// The declared answer type of the use an event binding's action sends
+    /// through, when it names one; [`Self::action`] refuses what is missing.
+    fn answer_type(&self, binding: &Obj<'m, 'i>) -> Result<Option<TypeRef>, Refusal> {
+        let ir = self.ir;
+        let action = ir.obj(binding.req_reference("action")?, "ui::Action")?;
+        let Some(transport) = action.reference("transport")? else {
+            return Ok(None);
+        };
+        Ok(ir
+            .obj(transport, "ui::HttpUse")?
+            .text("answer")?
+            .and_then(types::parse))
     }
 
     /// An event binding as the action the runtime sends.
@@ -954,13 +1141,50 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let kind_class = |kind: &str| class(&[json!(kind)], &variant);
         let variant_class = |base: &[Json]| class(base, &variant);
 
+        // A position is no stable key: a stateful or actionable node in a
+        // live list keyed by position would hand its draft, focus or
+        // selection to another item when the list moves.
+        if let Some(by) = &place.by_position {
+            let what = if as_name.is_some() {
+                Some("a form scope".to_string())
+            } else if submit.is_some() || press.is_some() {
+                Some("an event binding".to_string())
+            } else if matches!(
+                control,
+                "TextField" | "NaturalField" | "Checkbox" | "Choice" | "Option" | "Tabs" | "Tab"
+            ) {
+                Some(format!("the control {control}"))
+            } else {
+                None
+            };
+            if let Some(what) = what {
+                return Err(el.invalid(format!(
+                    "{what} in the live repetition `{by}`, which is keyed by position: a \
+                     position is no stable key for a stateful or actionable node; key the \
+                     repetition by a declared identity"
+                )));
+            }
+        }
+
         // Children, with the place their control gives them.
         let mut scope_var = None;
         let child_scope = match as_name {
             Some(name) => {
                 let var = self.fresh();
+                let form_scope = match &submit {
+                    Some(eb) => self.answer_type(eb)?.map(|answer| TypeRef::Named {
+                        name: "ui::FormScope".into(),
+                        args: vec![answer],
+                    }),
+                    None => None,
+                };
                 let inner = Scope {
-                    env: bind(&scope.env, name, Bound::Live(json!({ "p": [var.clone()] }))),
+                    env: bind(
+                        &scope.env,
+                        name,
+                        Bound::Live(json!({ "p": [var.clone()] })),
+                        form_scope,
+                    ),
                     ..scope.clone()
                 };
                 scope_var = Some(var);

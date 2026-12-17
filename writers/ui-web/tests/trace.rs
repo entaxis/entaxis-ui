@@ -1,0 +1,128 @@
+//! The writer over the synthetic trace page of writers/fixtures/trace-page:
+//! a list keyed by position (`.model/ir.spec`, RepeatKey). The output is
+//! held byte for byte to tests/golden/trace-page/ and also written to
+//! build/writers/ui-web/trace-page/ for review; the browser test serves it
+//! beside the console. `UI_WEB_BLESS=1` writes the golden file anew.
+
+use std::path::{Path, PathBuf};
+
+use spec_check::{SourceFile, check_sources};
+use spec_model::Model;
+use spec_protocol::File;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn text(rel: &str) -> String {
+    std::fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+}
+
+/// The checked model of `.model/` and the files `rel`.
+fn model(rel: &[&str]) -> Model {
+    let mut names: Vec<String> = std::fs::read_dir(root().join(".model"))
+        .expect(".model")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .filter(|n| n.ends_with(".spec") && n != ".spec")
+        .map(|n| format!(".model/{n}"))
+        .collect();
+    names.sort();
+    names.extend(rel.iter().map(|r| r.to_string()));
+    let sources: Vec<SourceFile> = names
+        .into_iter()
+        .map(|name| SourceFile {
+            text: text(&name),
+            name,
+        })
+        .collect();
+    let checked = check_sources(&sources);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| format!("{}: {} {:?}", d.code, d.message, d.span))
+        .collect();
+    assert_eq!(errors, Vec::<String>::new());
+    checked.model.expect("a model")
+}
+
+fn render() -> Vec<File> {
+    let m = model(&["writers/fixtures/trace-page/trace.spec"]);
+    ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+}
+
+fn file<'f>(files: &'f [File], path: &str) -> &'f str {
+    &files
+        .iter()
+        .find(|f| f.path == path)
+        .unwrap_or_else(|| panic!("no {path}"))
+        .text
+}
+
+/// The live program the page holds.
+fn live(page: &str) -> serde_json::Value {
+    let open = "<script type=\"application/json\" id=\"ui-live\">";
+    let start = page.find(open).expect("the live program") + open.len();
+    let end = start + page[start..].find("</script>").expect("its end");
+    serde_json::from_str(&page[start..end]).expect("the live program is JSON")
+}
+
+#[test]
+fn the_trace_page_renders_its_list_keyed_by_position() {
+    let files = render();
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["trace.html", "app.css", "app.js"]);
+    let out = root().join("build/writers/ui-web/trace-page");
+    std::fs::create_dir_all(&out).expect("the review directory");
+    for f in &files {
+        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+    }
+    let golden = root().join("writers/ui-web/tests/golden/trace-page");
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::create_dir_all(&golden).expect("the golden directory");
+        std::fs::write(golden.join("trace.html"), file(&files, "trace.html"))
+            .expect("a golden file");
+    }
+    let expected = std::fs::read_to_string(golden.join("trace.html"))
+        .unwrap_or_else(|e| panic!("golden trace.html: {e}"));
+    assert!(
+        file(&files, "trace.html") == expected,
+        "trace.html differs from tests/golden/trace-page; see build/writers/ui-web/trace-page"
+    );
+    // The browser test serves the console's app.css beside this page.
+    let css =
+        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
+            .expect("the console's app.css");
+    assert_eq!(file(&files, "app.css"), css);
+    assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
+}
+
+/// A repetition keyed by position binds each item's index to `pos`, which
+/// is its key and the segment of its instance path.
+#[test]
+fn a_list_keyed_by_position_binds_the_index_as_its_key() {
+    let files = render();
+    let page = file(&files, "trace.html");
+    let bindings = live(page)["bindings"].clone();
+    let each = bindings
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .find(|b| b.get("each").is_some())
+        .expect("a live repetition");
+    let pos = each["pos"].as_str().expect("the position variable");
+    assert_eq!(each["key"], serde_json::json!({ "p": [pos] }));
+    assert_eq!(
+        each["path"],
+        serde_json::json!(["trace.lines.", { "sx": [{ "x": { "p": [pos] } }] }])
+    );
+    assert!(
+        page.contains("<h1 id=\"trace.title\">Session trace</h1>"),
+        "{page}"
+    );
+}

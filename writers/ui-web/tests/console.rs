@@ -765,3 +765,244 @@ fn a_page_without_a_service_argument_needs_no_collection() {
     assert_eq!(body(index), "<h1 id=\"root\">Hello</h1>");
     assert_eq!(live(index)["bindings"], serde_json::json!([]));
 }
+
+/// How a probe's Repeat keys its items: `keyBy`, when given, and the path of
+/// its `key`, when given.
+struct Key<'k> {
+    by: Option<&'k str>,
+    path: Option<&'k str>,
+}
+
+const BY_INDEX: Key = Key {
+    by: Some("Index"),
+    path: None,
+};
+
+const fn by_path(path: &str) -> Key<'_> {
+    Key {
+        by: None,
+        path: Some(path),
+    }
+}
+
+/// A page whose Query lists the instances of `api/items` under `list`, each
+/// `instance` repeated by `key` as the element `probe_el`, whose fields and
+/// further instances are `item` (the text after `probe_el : Element {`).
+fn keyed_list(key: &Key, item: &str) -> String {
+    let mut fields = String::new();
+    let mut binding = String::new();
+    if let Some(by) = key.by {
+        fields.push_str(&format!("    keyBy = {by}\n"));
+    }
+    if let Some(path) = key.path {
+        fields.push_str("    key = probe_key\n");
+        binding = format!(
+            "\nprobe_key : Binding {{\n    expression = \"{path}\"\n    dependencies = [\"{path}\"]\n}}\n"
+        );
+    }
+    probe(
+        "Binding, Body, Component, Element, HttpRoutePlan, HttpUse, Page, Query, Repeat, Run, Semantics, TextRuns",
+        &format!(
+            "probe_n0 : Body {{\n    form = Query\n    query = probe_q\n}}\n\nprobe_q : Query {{\n    source = probe_use\n    as = \"list\"\n    body = probe_n1\n}}\n\nprobe_route : HttpRoutePlan {{\n    name = \"items\"\n    method = \"GET\"\n    path = \"api/items\"\n}}\n\nprobe_use : HttpUse {{\n    name = \"items\"\n    query = true\n    fields = []\n    opening = false\n    route = probe_route\n    answer = \"List<ui::ServiceInstance>\"\n}}\n\nprobe_n1 : Body {{\n    form = Repeat\n    repeat = probe_repeat\n}}\n\nprobe_repeat : Repeat {{\n    collection = probe_of\n    item = \"instance\"\n{fields}    body = probe_n2\n}}\n{binding}\nprobe_of : Binding {{\n    expression = \"list.data\"\n    dependencies = [\"list.data\"]\n}}\n\nprobe_n2 : Body {{\n    form = Element\n    element = probe_el\n}}\n\nprobe_el : Element {{\n{item}"
+        ),
+    )
+}
+
+const COLUMN: &str = "    id = \"item\"\n    kind = Column\n}\n";
+
+/// A key is a declared identity of the item or its position; a key that
+/// may repeat is refused by name (`.model/ir.spec`, RepeatKey).
+#[test]
+fn a_key_that_is_no_declared_identity_is_refused_by_name() {
+    let cases: [(&str, Key, &str); 6] = [
+        (
+            "a field the item's type does not declare its identity",
+            by_path("instance.state"),
+            "ui::ServiceInstance declares no `check identity(state)`",
+        ),
+        (
+            "the item in a list no type declares distinct",
+            by_path("instance"),
+            "ui::Loaded declares no `check unique(data)`",
+        ),
+        (
+            "a path of another name",
+            by_path("list.error"),
+            "it is neither the item `instance` nor a field of it",
+        ),
+        (
+            "a path below a field",
+            by_path("instance.name.more"),
+            "it is neither the item `instance` nor a field of it",
+        ),
+        (
+            "a key by position with a key path",
+            Key {
+                by: Some("Index"),
+                path: Some("instance.name"),
+            },
+            "a key by position (keyBy = Index) names no key path",
+        ),
+        (
+            "a key by identity without a key path",
+            Key {
+                by: None,
+                path: None,
+            },
+            "a key by identity (keyBy = Identity) names its path in `key`",
+        ),
+    ];
+    for (what, key, part) in cases {
+        let m = model(&[], &[("probe.spec", &keyed_list(&key, COLUMN))]);
+        let r = match ui_web::render(&m) {
+            Ok(_) => panic!("{what}: written"),
+            Err(r) => r,
+        };
+        assert_eq!(r.code, "ui-web-invalid", "{what}: {}", r.message);
+        assert!(
+            r.message.contains("ui::Repeat `probe_repeat`"),
+            "{what}: {}",
+            r.message
+        );
+        assert!(r.message.contains(part), "{what}: {}", r.message);
+        assert!(r.span.is_some(), "{what}: no span");
+    }
+}
+
+/// A declared identity is a key, and a live list keyed by position binds
+/// each item's index as its key.
+#[test]
+fn a_declared_identity_and_a_position_are_keys() {
+    let by_name = model(
+        &[],
+        &[("probe.spec", &keyed_list(&by_path("instance.name"), COLUMN))],
+    );
+    let files = ui_web::render(&by_name).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let each = &live(file(&files, "index.html"))["bindings"][1];
+    assert_eq!(each["key"], serde_json::json!({ "p": ["v2", "name"] }));
+    assert!(each.get("pos").is_none());
+
+    let by_position = model(&[], &[("probe.spec", &keyed_list(&BY_INDEX, COLUMN))]);
+    let files =
+        ui_web::render(&by_position).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let each = &live(file(&files, "index.html"))["bindings"][1];
+    assert_eq!(each["pos"], "v3");
+    assert_eq!(each["key"], serde_json::json!({ "p": ["v3"] }));
+}
+
+/// A production list keyed by position takes each item's index as the
+/// segment of its instance path.
+#[test]
+fn a_production_list_keyed_by_position_is_expanded_by_index() {
+    let unit = "spec 0.1
+
+use ui::{Binding, Body, Component, Element, Page, Parameter, Repeat, Run, TextRuns}
+
+probePage : Page {
+    file = \"index.html\"
+    title = \"Probe\"
+    entry = probe
+}
+
+probe : Component {
+    symbol = \"Probe\"
+    parameters = [probe_p_service]
+    body = probe_n0
+}
+
+probe_p_service : Parameter {
+    name = \"service\"
+    valueType = \"ui::Service\"
+}
+
+probe_n0 : Body {
+    form = Element
+    element = probe_el
+}
+
+probe_el : Element {
+    id = \"types\"
+    kind = Column
+    children = [probe_n1]
+}
+
+probe_n1 : Body {
+    form = Repeat
+    repeat = probe_repeat
+}
+
+probe_repeat : Repeat {
+    collection = probe_of
+    item = \"type\"
+    keyBy = Index
+    body = probe_n2
+}
+
+probe_of : Binding {
+    expression = \"service.types\"
+    dependencies = [\"service.types\"]
+}
+
+probe_n2 : Body {
+    form = Element
+    element = probe_name
+}
+
+probe_name : Element {
+    id = \"name\"
+    kind = Text
+    text = probe_runs
+}
+
+probe_runs : TextRuns {
+    runs = [probe_r0]
+}
+
+probe_r0 : Run {
+    form = Binding
+    binding = probe_v
+}
+
+probe_v : Binding {
+    expression = \"type.name\"
+    dependencies = [\"type.name\"]
+}
+";
+    let m = model(&[KINDS], &[("probe.spec", unit)]);
+    let files = ui_web::render_with_view(&m, &with_collections(&m, &COLLECTIONS_UNTIL_S1))
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    assert_eq!(
+        body(file(&files, "index.html")),
+        "<div id=\"types\" class=\"Column\"><p id=\"types.0.name\">Ticket</p>\
+         <p id=\"types.1.name\">Note</p></div>"
+    );
+}
+
+/// A position is no stable key: a stateful or actionable node in a live
+/// list keyed by position is refused by name, and kept by an identity.
+#[test]
+fn a_stateful_node_in_a_live_list_keyed_by_position_is_refused() {
+    let checkbox = "    id = \"done\"\n    kind = Text\n    semantics = probe_sem\n    field = probe_field\n    text = probe_field\n}\n\nprobe_sem : Semantics {\n    role = Checkbox\n    control = Checkbox\n}\n\nprobe_field : TextRuns {\n    runs = [probe_f0]\n}\n\nprobe_f0 : Run {\n    form = Literal\n    literal = \"done\"\n}\n";
+    let m = model(&[], &[("probe.spec", &keyed_list(&BY_INDEX, checkbox))]);
+    let r = match ui_web::render(&m) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    for part in [
+        "ui::Element `probe_el`",
+        "the control Checkbox",
+        "`probe_repeat`, which is keyed by position",
+    ] {
+        assert!(r.message.contains(part), "{part}: {}", r.message);
+    }
+    assert!(r.span.is_some());
+    let m = model(
+        &[],
+        &[(
+            "probe.spec",
+            &keyed_list(&by_path("instance.name"), checkbox),
+        )],
+    );
+    ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+}

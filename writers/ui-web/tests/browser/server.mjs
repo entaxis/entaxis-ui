@@ -5,9 +5,11 @@
 // GET api/<collection> the instances, POST api/<collection>/<id>/<event> with tagged arguments and
 // an Idempotency-Key one trace line. The fixture's rules stand in for the service's machine.
 // `failing` turns on the answers of a service in trouble: a GET or POST that fails with 503, a POST
-// whose step stops with the named run error `failing.runError` (500 run-error, run.md rev 5), and
-// per instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
-// instance's values and lists in its runErrors.
+// whose step stops with the named run error `failing.runError` (500 run-error, run.md rev 5), per
+// instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
+// instance's values and lists in its runErrors, and the instance `failing.twice`, which a GET lists
+// twice. Beside the console it serves the synthetic trace page of writers/fixtures/trace-page at
+// /trace.html (tests/golden/trace-page) and answers its GET api/trace with the lines of `trace`.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical} from "../../runtime/app.js"
@@ -16,6 +18,7 @@ const golden = new URL("../golden/console-kinds/", import.meta.url)
 const FILES = {
   "/": ["text/html; charset=utf-8", new URL("index.html", golden)],
   "/index.html": ["text/html; charset=utf-8", new URL("index.html", golden)],
+  "/trace.html": ["text/html; charset=utf-8", new URL("../golden/trace-page/trace.html", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }
@@ -38,7 +41,8 @@ const texts = list => list?.kind === "list" ? list.items.filter(i => i.kind === 
 export async function start() {
   const collections = structuredClone(FIXTURE)
   const log = []
-  const failing = {get: false, post: false, runError: null, runErrors: {}}
+  const failing = {get: false, post: false, runError: null, runErrors: {}, twice: null}
+  const trace = []
   let step = 0
 
   /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */
@@ -91,11 +95,13 @@ export async function start() {
       }
       const parts = path.split("/").slice(1).map(decodeURIComponent)
       if (parts[0] !== "api") return answer(res, 404, {code: "unknown-route", error: `no route ${path}`})
+      if (req.method === "GET" && path === "/api/trace") return answer(res, 200, trace)
       const collection = collections[parts[1]]
       if (!collection) return answer(res, 404, {code: "unknown-collection", error: `no collection ${parts[1]}`})
       if (req.method === "GET" && parts.length === 2) {
         if (failing.get) return answer(res, 503, {code: "busy", error: "the queue is full", effect: "none"})
-        return answer(res, 200, collection.instances.map(i => listed(collection, i)))
+        const listedTwice = collection.instances.flatMap(i => i.name === failing.twice ? [i, i] : [i])
+        return answer(res, 200, listedTwice.map(i => listed(collection, i)))
       }
       if (req.method !== "POST" || parts.length !== 4) return answer(res, 404, {code: "unknown-route", error: `no route ${req.method} ${path}`})
       const key = req.headers["idempotency-key"]
@@ -132,6 +138,7 @@ export async function start() {
     url: `http://127.0.0.1:${server.address().port}/`,
     log,
     failing,
+    trace,
     close: () => new Promise(resolve => {
       server.close(resolve)
       server.closeAllConnections()

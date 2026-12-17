@@ -130,6 +130,48 @@ test("failures: a list keeps its last values, a submission shows the code and th
   await expect(a.getByText(/^Could not read tickets/)).toHaveCount(0)
 })
 
+test("an answer that lists an instance twice fails the read by its key and keeps the last values", async ({actors: [a], api}) => {
+  await expect(state(card(a, "t1"))).toHaveText("Absent")
+  api.failing.twice = "t1"
+  await a.clock.runFor(2000)
+  await expect(a.getByText('Could not read tickets: bad answer: the key name "t1" occurs twice in the list')).toBeVisible()
+  await expect(card(a, "t1")).toHaveCount(1)
+  await expect(state(card(a, "t1"))).toHaveText("Absent")
+
+  api.failing.twice = null
+  await a.clock.runFor(2000)
+  await expect(a.getByText(/^Could not read tickets/)).toHaveCount(0)
+  await expect(card(a, "t1")).toHaveCount(1)
+})
+
+test("a list keyed by position shows lines whose fields repeat and keeps each place's nodes through polls", async ({browser, api}) => {
+  const initial = instance => ({step: 0, instance, event: "", from: "Absent", to: "Absent", outcome: "initial"})
+  api.trace.push(initial("alice"), initial("bob"))
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.clock.install()
+  await page.goto(api.url + "trace.html")
+  const lines = page.getByRole("list", {name: "Trace"}).getByRole("listitem")
+  await expect(lines).toHaveText(["Step 0: alice Initial", "Step 0: bob Initial"])
+  const first = page.locator('[id="trace.lines.0.line"]')
+  await first.evaluate(e => { e.kept = true })
+
+  api.trace.push({step: 1, instance: "alice", event: "open", from: "Absent", to: "Open", outcome: "moved"})
+  await page.clock.runFor(2000)
+  await expect(lines).toHaveText(["Step 0: alice Initial", "Step 0: bob Initial", "Step 1: alice Moved"])
+  expect(await first.evaluate(e => e.kept)).toBe(true)
+  const ids = await page.locator("[id]").evaluateAll(elements => elements.map(e => e.id))
+  expect(ids).toEqual(["ui-root", "trace", "trace.title", "trace.lines", "trace.lines.0.line", "trace.lines.1.line", "trace.lines.2.line", "ui-live"])
+
+  api.trace.shift()
+  await page.clock.runFor(2000)
+  await expect(lines).toHaveText(["Step 0: bob Initial", "Step 1: alice Moved"])
+  expect(await first.evaluate(e => e.kept)).toBe(true)
+  await expect(page.locator('[id="trace.lines.2.line"]')).toHaveCount(0)
+  expect(api.log.filter(r => r.path.startsWith("/api/")).map(r => `${r.method} ${r.path}`)).toEqual(Array(3).fill("GET /api/trace"))
+  await context.close()
+})
+
 test("run errors: a read names a field in error by name, a step stopped with one shows it by name", async ({actors: [a], api}) => {
   const t1 = card(a, "t1")
   await expect(state(t1)).toHaveText("Absent")

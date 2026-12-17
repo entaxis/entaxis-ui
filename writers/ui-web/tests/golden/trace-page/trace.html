@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session trace</title>
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="ui-root"><div id="trace" class="Column"><h1 id="trace.title">Session trace</h1><template data-ui="0"><ul id="trace.lines" aria-label="Trace" class="Column"><template data-ui="1"><li><p data-ui="2"><!--ui:3--></p></li></template></ul></template></div></main>
+<script type="application/json" id="ui-live">{"bindings":[{"args":{},"as":"v1","query":"lines"},{"as":"v2","at":"i1","each":{"p":["v1","data"]},"key":{"p":["v3"]},"path":["trace.lines.",{"sx":[{"x":{"p":["v3"]}}]}],"pos":"v3"},{"a":{"id":[{"x":{"p":["i1"]}},".line"]}},{"t":["Step ",{"x":{"p":["v2","step"]}},": ",{"x":{"p":["v2","instance"]}}," ",{"x":{"p":["v2","outcome"]}}]}],"schema":"ui-web/3","types":{"ui::StepOutcome":{"members":["Moved","Refused","Unknown","Ambiguous","Initial"]},"ui::TraceLine":{"fields":[{"name":"step","required":true,"type":{"kind":"named","name":"Natural"}},{"name":"instance","required":true,"type":{"kind":"named","name":"Text"}},{"name":"event","required":true,"type":{"kind":"named","name":"Text"}},{"name":"from","required":true,"type":{"kind":"named","name":"Text"}},{"name":"to","required":true,"type":{"kind":"named","name":"Text"}},{"name":"outcome","required":true,"type":{"kind":"named","name":"ui::StepOutcome"}},{"name":"refusal","required":false,"type":{"args":[{"kind":"named","name":"Text"}],"kind":"named","name":"Option"}},{"default":{},"name":"set","required":false,"type":{"args":[{"kind":"named","name":"Text"},{"kind":"named","name":"Text"}],"kind":"named","name":"Map"}},{"default":[],"name":"violations","required":false,"type":{"args":[{"kind":"named","name":"Text"}],"kind":"named","name":"List"}}]}},"uses":{"lines":{"after":[],"answer":"List\u003cui::TraceLine>","body":[],"method":"GET","path":"api/trace","refresh":2000}}}</script>
+</body>
+</html>

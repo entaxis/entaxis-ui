@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
   HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, decodeAnswer,
-  decodeJson, draftOf, errorText, evaluate, formStep, idempotencyKey, keyOf, liveAttribute, loadedStep,
+  decodeJson, draftOf, errorText, evaluate, formStep, idempotencyKey, itemKeys, keyOf, liveAttribute, loadedStep,
   mount, parseJson, partsText, runErrorOf, same, segment, tagged, taggedRecord, textOf,
 } from "./app.js"
 
@@ -91,6 +91,35 @@ test("a segment of an instance path keeps letters, digits and dashes and escapes
   assert.equal(keyOf(1), "nat:1")
   assert.equal(keyOf(new Member("Open")), "member:Open")
   assert.equal(keyOf(undefined), undefined)
+})
+
+// Trace lines as studio's session answers them: step 0 is the initial line of each instance, so no
+// field of a line identifies it and the list is keyed by position.
+const TRACE = [
+  {step: 0, instance: "alice", outcome: new Member("Initial")},
+  {step: 0, instance: "bob", outcome: new Member("Initial")},
+  {step: 1, instance: "alice", outcome: new Member("Moved")},
+]
+
+test("a list keyed by position keys each item by its index from 0, also where its fields repeat", () => {
+  const byPosition = {each: p("v1", "data"), as: "v2", key: p("v3"), pos: "v3"}
+  const keyed = itemKeys(byPosition, TRACE, env({}))
+  assert.deepEqual(keyed.map(k => k.key), ["nat:0", "nat:1", "nat:2"])
+  assert.deepEqual(keyed.map(k => [k.env.v2.instance, k.env.v3]), [["alice", 0], ["bob", 1], ["alice", 2]])
+  assert.equal(partsText([{sx: [{x: p("v3")}]}], keyed[2].env), "2")
+  assert.deepEqual(itemKeys(byPosition, [], env({})), [])
+})
+
+test("a list keyed by identity keys each item by it; a repeated or absent key fails by name", () => {
+  const byName = {each: p("v1", "data"), as: "v2", key: p("v2", "name")}
+  const keyed = itemKeys(byName, [{name: "milk"}, {name: "bread"}], env({}))
+  assert.deepEqual(keyed.map(k => k.key), ["text:milk", "text:bread"])
+  assert.throws(() => itemKeys({...byName, key: p("v2", "step")}, TRACE, env({})),
+    e => e instanceof ValueError && e.message === "the key step \"0\" occurs twice in the list")
+  assert.throws(() => itemKeys(byName, [{name: "milk"}, {}], env({})),
+    e => e instanceof ValueError && e.message === "item 2 of the list has no key name")
+  assert.throws(() => itemKeys({each: p("v1"), as: "v2", key: p("v2")}, ["a", "b", "a"], env({})),
+    e => e instanceof ValueError && e.message === "the key \"a\" occurs twice in the list")
 })
 
 test("a live href goes to a document of the site or an anchor of the page; any other fails by name", () => {

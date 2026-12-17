@@ -40,6 +40,7 @@ mod html;
 mod model;
 mod page;
 mod service;
+mod types;
 
 use std::collections::BTreeSet;
 

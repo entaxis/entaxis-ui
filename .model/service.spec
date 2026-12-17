@@ -26,6 +26,9 @@ type ServiceField {
 
     check name != ""
     check typeText != ""
+    # Open: the name identifies a field among the fields of a list
+    # (ir.spec, RepeatKey). Needs a rule over several instances.
+    check identity(name)
 }
 
 # A parameter of an event: its name, the canonical text of its type, its
@@ -43,6 +46,9 @@ type ServiceInput {
     check kind == Member implies nonempty(members)
     check kind != Member implies empty(members)
     check unique(members)
+    # Open: the name identifies an input among the inputs of a list. Needs
+    # a rule over several instances.
+    check identity(name)
 }
 
 # A signature field of a service type: its inputs in declaration order and
@@ -58,6 +64,9 @@ type ServiceEvent {
     # Open: one input per name. Needs a projection of a field over list
     # items.
     check distinctInputs(inputs)
+    # Open: the name identifies an event among the events of a list. Needs
+    # a rule over several instances.
+    check identity(name)
 }
 
 # A transition of a service type's machine, with its declaration index and
@@ -73,6 +82,9 @@ type ServiceTransition {
     check to != ""
     check event != ""
     check refusal != ""
+    # Open: the declaration index identifies a transition among the
+    # transitions of a list. Needs a rule over several instances.
+    check identity(index)
 }
 
 # A record type that declares a collection: its name, the collection of its
@@ -110,6 +122,9 @@ type ServiceType {
     # declaration order. Needs a projection of a field over list items,
     # quantifiers and indexed access.
     check declaredMembers(states, transitions, fields, events, refusals)
+    # Open: the name identifies a service type among the types of a list.
+    # Needs a rule over several instances.
+    check identity(name)
 }
 
 # The service types of a model.
@@ -129,6 +144,9 @@ type ValueEntry {
     field : Text
 
     check field != ""
+    # Open: the field identifies an entry among the values of an instance.
+    # Needs a rule over several instances.
+    check identity(field)
 }
 
 # A derived field of an instance whose evaluation stopped with a named run
@@ -141,6 +159,9 @@ type RunErrorEntry {
 
     check field != ""
     check runError != ""
+    # Open: the field identifies an entry among the run errors of an
+    # instance. Needs a rule over several instances.
+    check identity(field)
 }
 
 # An instance as the API lists it (run.md rev 5, `{name, type, state,
@@ -159,6 +180,9 @@ type ServiceInstance {
     check name != ""
     check unique(values)
     check unique(runErrors)
+    # Open: the name identifies an instance among the instances of a list.
+    # Needs a rule over several instances.
+    check identity(name)
 }
 
 # The outcome of a step (docs/contracts.md §3, firing rule 4, and the
@@ -181,6 +205,7 @@ type TraceLine {
 
     check instance != ""
     check refusal != ""
+    check unique(violations)
     check outcome != Moved implies to == from
     check outcome == Initial implies step == 0 and event == ""
     check step == 0 implies outcome == Initial

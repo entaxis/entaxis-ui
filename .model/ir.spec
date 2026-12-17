@@ -336,15 +336,31 @@ type Choose {
     elseBody : Option<Body>
 }
 
+# How a repetition keys its items: by a declared identity of the item, the
+# field path `key`, or by the item's position in the list, its index from 0.
+# A key never takes a value that can repeat. An identity is the item itself
+# in a list its owner declares `unique`, or a field its record type declares
+# with `check identity(<field>)` (service.spec), an open obligation: that no
+# two items of a list share the field needs a rule over several instances.
+# A position is no stable key (§5): a stateful or actionable node keeps
+# neither its draft nor its focus when the list moves, so a live list keyed
+# by position holds none.
+type RepeatKey = Identity | Index
+
 # A keyed repetition. A repeated stateful or actionable node needs a stable
 # key unique among its siblings (§4).
 type Repeat {
     collection : Binding
     item : Text
-    key : Binding
+    keyBy : RepeatKey = Identity
+    key : Option<Binding>
     body : Body
 
     check item != ""
+    # Open: a key by identity names its path and a key by position none.
+    # Needs `present` and `absent` evaluated at check time.
+    check keyBy == Identity implies present(key)
+    check keyBy == Index implies absent(key)
 }
 
 # A place in a component's body where a slot's content appears.

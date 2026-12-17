@@ -1,0 +1,184 @@
+//! The types of a page's bindings, as the model declares them: the type text
+//! of a parameter (`ui::FormScope<ui::TraceLine>`) read as a spec-model/1
+//! TypeRef, the type of a field path through record types with their type
+//! arguments substituted, and what a record type declares about its fields
+//! by its `check` clauses: `identity(<field>)`, the field that identifies an
+//! item among the items of a list, and `unique(<field>)`, a list field whose
+//! items never repeat (`.model/ir.spec`, RepeatKey).
+
+use spec_model::{Expr, TypeDecl, TypeRef};
+
+use crate::model::Ir;
+
+/// The TypeRef of a type text: a name, with type arguments in `<...>`.
+pub(crate) fn parse(text: &str) -> Option<TypeRef> {
+    let mut p = TypeParser {
+        chars: text.chars().filter(|c| !c.is_whitespace()).collect(),
+        at: 0,
+    };
+    let ty = p.ty()?;
+    (p.at == p.chars.len()).then_some(ty)
+}
+
+struct TypeParser {
+    chars: Vec<char>,
+    at: usize,
+}
+
+impl TypeParser {
+    fn ty(&mut self) -> Option<TypeRef> {
+        let start = self.at;
+        while self
+            .chars
+            .get(self.at)
+            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ':')
+        {
+            self.at += 1;
+        }
+        if self.at == start {
+            return None;
+        }
+        let name: String = self.chars[start..self.at].iter().collect();
+        let mut args = Vec::new();
+        if self.chars.get(self.at) == Some(&'<') {
+            self.at += 1;
+            loop {
+                args.push(self.ty()?);
+                match self.chars.get(self.at) {
+                    Some(',') => self.at += 1,
+                    Some('>') => {
+                        self.at += 1;
+                        break;
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        Some(TypeRef::Named { name, args })
+    }
+}
+
+/// `ty` without an `Option` around it.
+pub(crate) fn unwrap_option(ty: &TypeRef) -> &TypeRef {
+    match ty {
+        TypeRef::Named { name, args } if name == "Option" && args.len() == 1 => {
+            unwrap_option(&args[0])
+        }
+        other => other,
+    }
+}
+
+/// The item type of a `List` or a `Set`, also inside an `Option`.
+pub(crate) fn item(ty: &TypeRef) -> Option<TypeRef> {
+    match unwrap_option(ty) {
+        TypeRef::Named { name, args } if (name == "List" || name == "Set") && args.len() == 1 => {
+            Some(args[0].clone())
+        }
+        _ => None,
+    }
+}
+
+/// The declared record type `ty` names, also inside an `Option`, with the
+/// type arguments it is given.
+pub(crate) fn record<'m>(ir: &Ir<'m>, ty: &TypeRef) -> Option<(&'m TypeDecl, Vec<TypeRef>)> {
+    match unwrap_option(ty) {
+        TypeRef::Named { name, args } => {
+            let decl = ir.type_decl(name)?;
+            (decl.closed.is_empty() && !decl.fields.is_empty()).then(|| (decl, args.clone()))
+        }
+        _ => None,
+    }
+}
+
+/// The type of the field `field` of a value of type `ty`.
+pub(crate) fn field(ir: &Ir<'_>, ty: &TypeRef, field: &str) -> Option<TypeRef> {
+    let (decl, args) = record(ir, ty)?;
+    let f = decl.field(field)?;
+    if f.ty.signature().is_some() || decl.params.len() != args.len() {
+        return None;
+    }
+    Some(substitute(&f.ty, &decl.params, &args))
+}
+
+fn substitute(ty: &TypeRef, params: &[String], args: &[TypeRef]) -> TypeRef {
+    match ty {
+        TypeRef::Named { name, args: inner } if inner.is_empty() => params
+            .iter()
+            .position(|p| p == name)
+            .map_or_else(|| ty.clone(), |i| args[i].clone()),
+        TypeRef::Named { name, args: inner } => TypeRef::Named {
+            name: name.clone(),
+            args: inner.iter().map(|a| substitute(a, params, args)).collect(),
+        },
+        other => other.clone(),
+    }
+}
+
+/// Whether `decl` declares the call `func(<field>)` among its checks.
+fn declares(decl: &TypeDecl, func: &str, field: &str) -> bool {
+    decl.checks.iter().any(|c| {
+        matches!(c, Expr::Call { func: f, args } if f == func
+            && matches!(args.as_slice(), [Expr::Field { path }] if path == field))
+    })
+}
+
+/// Whether `decl` declares `field` its items' identity: `check identity(field)`.
+pub(crate) fn declares_identity(decl: &TypeDecl, field: &str) -> bool {
+    declares(decl, "identity", field)
+}
+
+/// Whether `decl` declares the items of its list field `field` distinct:
+/// `check unique(field)`.
+pub(crate) fn declares_unique(decl: &TypeDecl, field: &str) -> bool {
+    declares(decl, "unique", field)
+}
+
+/// The text of a TypeRef as spec writes it: `List<Text>`.
+pub(crate) fn text(ty: &TypeRef) -> String {
+    crate::service::type_text(ty)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(name: &str, args: Vec<TypeRef>) -> TypeRef {
+        TypeRef::Named {
+            name: name.into(),
+            args,
+        }
+    }
+
+    #[test]
+    fn a_type_text_reads_as_its_type_ref() {
+        assert_eq!(parse("Text"), Some(named("Text", vec![])));
+        assert_eq!(
+            parse("ui::FormScope<ui::TraceLine>"),
+            Some(named("ui::FormScope", vec![named("ui::TraceLine", vec![])]))
+        );
+        assert_eq!(
+            parse("Map<Text, List<Natural>>"),
+            Some(named(
+                "Map",
+                vec![
+                    named("Text", vec![]),
+                    named("List", vec![named("Natural", vec![])])
+                ]
+            ))
+        );
+        for bad in ["", "List<", "List<Text", "A | B", "List<>", "Text>"] {
+            assert_eq!(parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_list_item_is_found_through_an_option() {
+        let list = named("List", vec![named("Text", vec![])]);
+        assert_eq!(item(&list), Some(named("Text", vec![])));
+        assert_eq!(
+            item(&named("Option", vec![list])),
+            Some(named("Text", vec![]))
+        );
+        assert_eq!(item(&named("Text", vec![])), None);
+    }
+}

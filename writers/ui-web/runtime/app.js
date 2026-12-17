@@ -15,7 +15,9 @@
 // evaluated three-valued as contracts §3 evaluates them: an absent value makes a comparison
 // unknown, values of different kinds are unequal, and a test holds only on true. A Query scope is a
 // Loaded<T> and a form scope a FormScope<A> (.model/live.spec), driven by loadedStep and formStep.
-// A repetition keeps the nodes of an item whose key survives, so drafts and focus survive a poll.
+// A repetition keys its items by a declared identity or by their position (the index it binds to
+// `pos`) and keeps the nodes of an item whose key survives, so drafts and focus survive a poll; an
+// item without a key or with the key of another fails the answer by name (itemKeys).
 // Text goes through text nodes and attributes through setAttribute from a closed list; no
 // innerHTML, no eval, no storage.
 //
@@ -1064,14 +1066,22 @@ function elementView(el, b, env, rt) {
     pending = true
     busy(true)
     refresh()
+    // An answer the page cannot show (a list that breaks its key) fails the submission by name.
     const finish = step => {
       pending = false
+      const before = holder?.state
       if (holder) {
         const next = formStep(holder.state, step)
         if (next && !next.refused) holder.state = next
       }
       busy(false)
-      refresh()
+      try {
+        refresh()
+      } catch (e) {
+        if (!holder || step.event !== "answered" || !(e instanceof ValueError)) throw e
+        holder.state = formStep(before, {event: "failed", error: errorText(e)}) ?? before
+        refresh()
+      }
     }
     let request
     try {
@@ -1127,18 +1137,39 @@ function chooseView(anchor, b, env, rt) {
 }
 
 /**
+ * The key of each item of a list, by the key of a repetition (`each`): a declared identity of the
+ * item, or its index from 0, bound to `pos`, for a list keyed by position. A screen never keys on a
+ * value that can repeat, so an item without a key or with the key of another one fails by name.
+ */
+export function itemKeys(b, list, env) {
+  const keys = []
+  const seen = new Set()
+  const name = Array.isArray(b.key?.p) && b.key.p.length > 1 ? `key ${b.key.p.slice(1).join(".")}` : "key"
+  list.forEach((item, i) => {
+    const itemEnv = extend(env, b.as, item)
+    if (b.pos) itemEnv[b.pos] = i
+    const value = evaluate(b.key, itemEnv)
+    const key = keyOf(value)
+    if (key === undefined) throw new ValueError(`item ${i + 1} of the list has no ${name}`)
+    if (seen.has(key)) throw new ValueError(`the ${name} ${show(textOf(value))} occurs twice in the list`)
+    seen.add(key)
+    keys.push({key, item, env: itemEnv})
+  })
+  return keys
+}
+
+/**
  * A template whose content shows once per item of a list, keyed, in the template's place; `at` holds
- * the item's instance path, from which the paths inside it start.
+ * the item's instance path, from which the paths inside it start. The keys are checked before any
+ * node changes, so a list that breaks its key leaves the page as it was.
  */
 function repeatView(anchor, b, env, rt) {
   let items = new Map()
   function place() {
     const list = evaluate(b.each, env)
+    const keyed = itemKeys(b, Array.isArray(list) ? list : [], env)
     const next = new Map()
-    for (const item of Array.isArray(list) ? list : []) {
-      const itemEnv = extend(env, b.as, item)
-      const key = keyOf(evaluate(b.key, itemEnv))
-      if (key === undefined || next.has(key)) continue
+    for (const {key, item, env: itemEnv} of keyed) {
       let entry = items.get(key)
       if (entry) {
         entry.env[b.as] = item
@@ -1180,10 +1211,20 @@ function queryView(anchor, b, env, rt) {
   anchor.parentNode.insertBefore(body.fragment, anchor)
   let path
   let disposed = false
+  // An answer the page cannot show (a list that breaks its key) fails the read by name and keeps the
+  // previous valid view, as a failed read does.
   function step(s) {
-    const next = loadedStep(holder.state, s)
+    const before = holder.state
+    const next = loadedStep(before, s)
     if (next) holder.state = next
-    if (!disposed) body.update()
+    if (disposed) return
+    try {
+      body.update()
+    } catch (e) {
+      if (s.event !== "answered" || !(e instanceof ValueError)) throw e
+      holder.state = loadedStep(before, {event: "failed", error: errorText(e)}) ?? before
+      body.update()
+    }
   }
   function currentPath() {
     const args = {}

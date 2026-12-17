@@ -2,7 +2,7 @@
 
 Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
 
-Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 69 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21.
+Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 79 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21 and the changes [after it](#after-the-console) 10.
 
 ## Units
 
@@ -69,7 +69,7 @@ Two readings of the checker also shaped the units: a machine's state field must 
 | `UiNode.enabled` | `Element.enabled` | mapped |
 | `UiNode.children` | `Element.children`; `Choose.thenBody`, `Choose.elseBody`; `Repeat.body` | mapped |
 | `UiNode.layout` | `Element.layout`; the keys width, gap and padding are `Layout.width` (`Size`), `Layout.gap` and `Layout.padding` (`Length`) | mapped |
-| `UiNode.key` | `Repeat.key` | mapped |
+| `UiNode.key` | `Repeat.key`, a key by identity; `Repeat.keyBy` also keys by position ([below](#after-the-console)) | mapped |
 | `UiNode.source` | `Repeat.collection` (Repeat); `Run.binding` (Run) | mapped |
 | `UiNode.slot` | `SlotRef.name` | mapped |
 | `UiNode.test` | `Choose.predicate` | mapped |
@@ -340,7 +340,7 @@ Open, and why:
 - `IntegerRange.minimum`, `IntegerRange.maximum`: signed integers. Natural and Decimal are never negative.
 - `Term.value`, `RecordPrecondition.input`: a type for an arbitrary value. 0.6.x types them `Any`.
 
-The 69 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 25 on collections, quantifiers, projections or recursion, 15 on `present` and `absent` at check time (one per type and predicate), 8 on a text pattern built-in, 2 on rules over several instances or over another type's instances, 1 on division and powers, and 9 on several of these.
+The 79 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 25 on collections, quantifiers, projections or recursion, 17 on `present` and `absent` at check time (one per type and predicate), 8 on a text pattern built-in, 10 on rules over several instances or over another type's instances, 1 on division and powers, and 9 on several of these.
 
 ## Console IR (IR-1 to IR-9)
 
@@ -363,9 +363,19 @@ Open, with the missing spec feature:
 - `ValueEntry.value` and `FormScope.draft`: a type for an arbitrary value (S-2). The `args` parameter of the console's action still names a host type in `valueType`.
 - The 21 obligations the console IR adds: paths through `Option` (`keyedControl`, `requirableControl`, `optionValue`); `present` and `absent` (`HttpUse`, `Argument` twice, `Instance`, `ServiceType`, `TraceLine`); a text pattern built-in (`pageFile`, `collectionSegment`); collections, quantifiers or projections (`bodyMembers`, `afterCommands`, `queryArgumentsMatch`, `distinctInputs`, `declaredMembers`, `distinctTypes`); several of these (`ownRoute`, `commandTransport`, `formScope`, `raisedEvents`).
 
+### After the console
+
+Changes to the console IR asked for by its consumers. Units written before keep their meaning.
+
+| Change | Unit | New types and fields | Source |
+|---|---|---|---|
+| G3, keys by position (records/console-design.md D46) | `ir.spec`, `service.spec` | `RepeatKey` (Identity, Index); `Repeat.keyBy : RepeatKey = Identity`; `Repeat.key` is `Option<Binding>`, the field path of a key by identity, absent for a key by position; `check identity(<field>)`, the field that identifies an item among the items of a list, on `ServiceType`, `ServiceField`, `ServiceEvent`, `ServiceInput`, `ServiceInstance` (`name`), `ServiceTransition` (`index`), `ValueEntry` and `RunErrorEntry` (`field`); `TraceLine` `check unique(violations)` | `UiNode.key` keyed a repetition by a binding, whatever its values. entaxis-ui.md §5: a sibling index is no stable key, so a live list keyed by position holds no stateful or actionable node. `keyBy` defaults to Identity, so the reader's units, which state `key`, are unchanged |
+
+The keys add 10 obligations: `present` and `absent` of `Repeat`, and `identity` of the eight types, a rule over several instances.
+
 ### IR-8: the kit through the reader
 
-Closed on 2026-12-17 for the new line's kit. `kit/` holds 17 components as `.jsx` (records/console-design.md D19): the 16 of the 25 below that the console calls, with the controls of IR-6, and NaturalField. The reader's kit extension (records/console-design.md §3.6) reads rows 62, 61, 31, 3, 17 and 12 and writes one unit per component, the expected units of `writers/fixtures/kit/`, which check with `.model/` and replace the stubs the console's units checked with. Each lowers as the table of [1-kit/entaxis-ui-kit.spec](#1-kitentaxis-ui-kitspec-and-its-parts) says: the `id` parameter as `Element.anchor` of the root, with the local ID `n0` beside it (console-design D26), `children` as the SlotDecl `children`, Inline for a Text root and Block for a Column or Row root, shown by a Run or a Body of form SlotRef, `label` as `Semantics.label`, and `name`, `required`, `value` as `Element.field`, `.required`, `.value`. The kit needs no type or field `.model/` lacks; the units add no obligation to the 69 of `.model/`.
+Closed on 2026-12-17 for the new line's kit. `kit/` holds 17 components as `.jsx` (records/console-design.md D19): the 16 of the 25 below that the console calls, with the controls of IR-6, and NaturalField. The reader's kit extension (records/console-design.md §3.6) reads rows 62, 61, 31, 3, 17 and 12 and writes one unit per component, the expected units of `writers/fixtures/kit/`, which check with `.model/` and replace the stubs the console's units checked with. Each lowers as the table of [1-kit/entaxis-ui-kit.spec](#1-kitentaxis-ui-kitspec-and-its-parts) says: the `id` parameter as `Element.anchor` of the root, with the local ID `n0` beside it (console-design D26), `children` as the SlotDecl `children`, Inline for a Text root and Block for a Column or Row root, shown by a Run or a Body of form SlotRef, `label` as `Semantics.label`, and `name`, `required`, `value` as `Element.field`, `.required`, `.value`. The kit needs no type or field `.model/` lacks; the units add no obligation to the 79 of `.model/`.
 
 Not read, with the reason:
 

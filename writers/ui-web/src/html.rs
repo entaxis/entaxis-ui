@@ -10,8 +10,9 @@
 //!
 //! - `data-ui="<n>"` on a `<template>`: a live node, `{"if": expr}` (its
 //!   content while the test is true), `{"each": expr, "as": var, "key":
-//!   expr, "path": parts, "at": var}` (its content once per item, `at`
-//!   bound to the item's instance path, which `path` gives) or `{"query":
+//!   expr, "path": parts, "at": var, "pos"?: var}` (its content once per
+//!   item, `at` bound to the item's instance path, which `path` gives, and
+//!   `pos` to its index from 0, the key of a list keyed by position) or `{"query":
 //!   use, "args": {field: expr}, "as": var}` (its content once, in the
 //!   Query scope).
 //! - `data-ui="<n>"` on another element: `{"a"?: {attribute: parts}, "b"?:
@@ -107,9 +108,12 @@ impl Writer {
                 path: vec![json!({ "x": { "p": [at] } })],
                 paths: ctx.paths.clone(),
             };
-            let binding = json!({
+            let mut binding = json!({
                 "each": list, "as": node["as"], "key": key, "path": normalize(path), "at": at,
             });
+            if let Some(pos) = node.get("pos") {
+                binding["pos"] = pos.clone();
+            }
             self.template(binding, node, &item);
         } else if let Some(seg) = node.get("seg") {
             let inner = Ctx {
