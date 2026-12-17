@@ -7,13 +7,19 @@
 //! The slice reads the constructs of §3.2 and the kit's of §3.6 (crate
 //! `jsx_syntax`) and refuses every other one with a diagnostic
 //! `jsx-<class>` naming its corpus row or class; an error writes nothing
-//! (D9). The request carries no model (gap S-4), so a tag resolves only to
-//! an input component or to the kit ([`KIT`]); the vocabulary check of
-//! arguments stays with the checker. A parameter's type is written as
-//! authored, a plain value (`Text`) as well as an IR type (`ui::Service`),
-//! and a component without `args` has no parameters: nothing is inferred.
-//! A one-name operand of `==` or `!=` is a field path when it names a name
-//! in scope (a parameter, the slot, an enclosing Each item, Query or form
+//! (D9). The request carries the model the units join (S-4, D62:
+//! `ReaderRequest.model`, the `--with` sources checked by themselves), and
+//! the reader resolves a component's names against it, reporting what does
+//! not resolve at the JSX position (module `resolve`): a tag names an input
+//! component or a component of the model, an attribute a parameter of it,
+//! a Query's source a use, an event's action an action, a typed path the
+//! fields of its types, a member the closed set of the other side. A
+//! request without a model is refused by `jsx-model` where a construct
+//! needs one. A parameter's type is written as authored, a plain value
+//! (`Text`) as well as an IR type (`ui::Service`), once it resolves; a
+//! component without `args` has no parameters: nothing is inferred. A
+//! one-name operand of `==` or `!=` is a field path when it names a name in
+//! scope (a parameter, the slot, an enclosing Each item, Query or form
 //! scope), and a closed-set member otherwise (D21, D45).
 //!
 //! Names (§3.1, D14, D20, D26): `X.jsx` is the Component `x` with symbol
@@ -27,6 +33,8 @@
 //! `_of`, `_key`, `_<attr>` (the TextRuns or Binding of a portable kind's
 //! attribute, `_id` the Binding of a bound id) and `_<event>` (an
 //! EventBinding).
+
+mod resolve;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -144,34 +152,54 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
         });
     }
 
+    // The components a template may call among the inputs, with the
+    // parameters each declares.
+    let callable: resolve::Inputs = inputs
+        .iter()
+        .filter_map(|i| {
+            let c = i.component.as_ref()?;
+            let params = c.parameters().iter().map(|p| p.name.clone()).collect();
+            Some((i.stem.to_string(), (component_ref(i.stem), params)))
+        })
+        .collect();
+    let mut calls: BTreeMap<&str, BTreeMap<String, String>> = BTreeMap::new();
     for input in &mut inputs {
         let Some(component) = &input.component else {
             continue;
         };
-        let unknown: Vec<Refusal> = component
-            .root
-            .preorder()
-            .into_iter()
-            .filter_map(|n| match n {
-                Node::Call(c)
-                    if !stems.contains_key(c.tag.name.as_str())
-                        && !KIT.contains(&c.tag.name.as_str()) =>
-                {
-                    Some(Refusal {
-                        kind: "call".into(),
-                        class: Class::Invalid,
-                        reason: format!("no component of that name: <{}>", c.tag.name),
-                        span: c.tag.span,
-                    })
+        // Names resolve against the model the units join (S-4); a request
+        // without one is refused where a construct needs it.
+        match &request.model {
+            Some(model) => {
+                let (problems, resolved) =
+                    resolve::Resolver::new(model, &callable).component(component);
+                for p in &problems {
+                    let r = Refusal::new(p.kind, Class::Invalid, p.reason.clone(), 0, 0);
+                    refuse(&mut answer, input.file, &Refusal { span: p.span, ..r });
                 }
-                _ => None,
-            })
-            .collect();
-        for r in &unknown {
-            refuse(&mut answer, input.file, r);
-        }
-        if !unknown.is_empty() {
-            input.component = None;
+                if !problems.is_empty() {
+                    input.component = None;
+                }
+                calls.insert(input.file, resolved);
+            }
+            None => {
+                if let Some((span, what)) = resolve::needs_model(component, &callable) {
+                    answer.diagnostics.push(Diagnostic::error(
+                        "jsx-model",
+                        format!(
+                            "model: {what} resolves against the model the units join, and the \
+                             request carries none (ReaderRequest.model, spec docs/plugins.md \
+                             §6.5): read with --with .model and the sources the inputs name"
+                        ),
+                        Some(spec_protocol::Span {
+                            file: input.file.to_string(),
+                            start: span.start,
+                            end: span.end,
+                        }),
+                    ));
+                    input.component = None;
+                }
+            }
         }
     }
 
@@ -183,7 +211,8 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
         let Some(component) = &input.component else {
             continue;
         };
-        let unit = Lower::new(input.file, input.stem).component(component);
+        let resolved = calls.remove(input.file).unwrap_or_default();
+        let unit = Lower::new(input.file, input.stem, resolved).component(component);
         answer.coverage.entries.extend(unit.coverage);
         if !failed {
             answer.units.push(File {
@@ -396,10 +425,13 @@ struct Lower<'a> {
     /// parameters and slot, then each enclosing Each item, Query `as` and
     /// form scope `as`, innermost last.
     scope: Vec<String>,
+    /// The component instance each tag names, as the model resolves it
+    /// (S-4); a tag of an input is the input's.
+    calls: BTreeMap<String, String>,
 }
 
 impl<'a> Lower<'a> {
-    fn new(file: &'a str, stem: &'a str) -> Lower<'a> {
+    fn new(file: &'a str, stem: &'a str, calls: BTreeMap<String, String>) -> Lower<'a> {
         Lower {
             file,
             stem,
@@ -408,6 +440,7 @@ impl<'a> Lower<'a> {
             coverage: Vec::new(),
             uses: BTreeSet::new(),
             scope: Vec::new(),
+            calls,
         }
     }
 
@@ -901,7 +934,12 @@ impl<'a> Lower<'a> {
             .iter()
             .map(|a| format!("{n}_a_{}", a.name))
             .collect();
-        let mut fields = vec![("component", component_ref(&call.tag.name))];
+        let component = self
+            .calls
+            .get(&call.tag.name)
+            .cloned()
+            .unwrap_or_else(|| component_ref(&call.tag.name));
+        let mut fields = vec![("component", component)];
         if !args.is_empty() {
             fields.push(("arguments", list(&args)));
         }

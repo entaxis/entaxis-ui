@@ -23,9 +23,48 @@ fn writer_request(plugin: &str, model: Model) -> WriterRequest {
     WriterRequest::of_version(PROTOCOL, plugin, model)
 }
 
-/// A reader request of the version the program reads.
+/// A reader request of the version the program reads, without a model.
 fn reader_request(plugin: &str, inputs: Vec<File>) -> ReaderRequest {
     ReaderRequest::of_version(PROTOCOL, plugin, inputs)
+}
+
+/// The model `spec read` sends with a reader's request for the `--with`
+/// sources `with` (files, and directories as their `.spec` files): those
+/// sources checked by themselves (docs/plugins.md §6.5).
+fn with_model(with: &[&str]) -> Model {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut names: Vec<String> = Vec::new();
+    for w in with {
+        if w.ends_with(".spec") {
+            names.push(w.to_string());
+            continue;
+        }
+        let mut files: Vec<String> = std::fs::read_dir(root.join(w))
+            .unwrap_or_else(|e| panic!("{w}: {e}"))
+            .map(|e| {
+                e.expect("an entry")
+                    .file_name()
+                    .into_string()
+                    .expect("UTF-8")
+            })
+            .filter(|n| n.ends_with(".spec") && n != ".spec")
+            .map(|n| format!("{w}/{n}"))
+            .collect();
+        files.sort();
+        names.extend(files);
+    }
+    let sources: Vec<SourceFile> = names
+        .into_iter()
+        .map(|name| SourceFile {
+            text: std::fs::read_to_string(root.join(&name))
+                .unwrap_or_else(|e| panic!("{name}: {e}")),
+            name,
+        })
+        .collect();
+    let checked = check_sources(&sources);
+    checked
+        .model
+        .unwrap_or_else(|| panic!("the --with sources check: {:#?}", checked.diagnostics))
 }
 
 const FIXTURES: [(&str, &str, &str); 2] = [
@@ -330,7 +369,12 @@ fn the_reader_jsx_reads_the_console_screens() {
             text: (*text).into(),
         })
         .collect();
-    let request = reader_request("jsx", inputs);
+    let mut request = reader_request("jsx", inputs);
+    request.model = Some(with_model(&[
+        ".model",
+        "console/console.spec",
+        "writers/fixtures/kit",
+    ]));
     let answer = reader_answer(&request, "jsx");
     assert_eq!(answer.diagnostics, vec![]);
     let units: Vec<&str> = answer.units.iter().map(|u| u.path.as_str()).collect();
@@ -352,6 +396,26 @@ fn the_reader_jsx_reads_the_console_screens() {
             .iter()
             .all(|u| u.text.starts_with("spec 0.1\n"))
     );
+}
+
+/// A request without a model (`spec read` without `--with`, or sources
+/// that do not check alone) reaches the reader as `model: null`, and the
+/// reader refuses the screens with its own diagnostic (S-4).
+#[test]
+fn the_reader_jsx_refuses_the_screens_without_a_model() {
+    let inputs = SCREENS
+        .iter()
+        .map(|(name, text)| File {
+            path: format!("console/screens/{name}.jsx"),
+            text: (*text).into(),
+        })
+        .collect();
+    let request = reader_request("jsx", inputs);
+    assert!(to_json(&request).contains("\"model\":null"));
+    let answer = reader_answer(&request, "jsx without a model");
+    assert!(answer.units.is_empty());
+    assert_eq!(answer.diagnostics.len(), SCREENS.len());
+    assert!(answer.diagnostics.iter().all(|d| d.code == "jsx-model"));
 }
 
 #[test]
@@ -388,7 +452,8 @@ fn the_reader_jsx_reads_the_kit() {
             text: std::fs::read_to_string(dir.join(name)).expect("a kit component"),
         })
         .collect();
-    let request = reader_request("jsx", inputs);
+    let mut request = reader_request("jsx", inputs);
+    request.model = Some(with_model(&[".model"]));
     let answer = reader_answer(&request, "jsx kit");
     assert_eq!(answer.diagnostics, vec![]);
     let units: Vec<String> = answer.units.iter().map(|u| u.path.clone()).collect();

@@ -3,11 +3,16 @@
 //! entry refused with the expected kind, class, range and reason, and one
 //! diagnostic `jsx-<class>` at that range: an error, a note for out-of-scope.
 //! A fixture is sent as the component `Refused.jsx`, unless it is about the
-//! file itself.
+//! file itself. Each request carries the model of `.model/` and the kit's
+//! units, as `spec read jsx` gives it for `--with .model --with <kit units>`.
+
+mod common;
 
 use std::path::{Path, PathBuf};
 
-use spec_protocol::{File, ReaderRequest, Severity, Status};
+use spec_protocol::{File, Severity, Status};
+
+const WITH: [&str; 2] = [".model", "writers/fixtures/kit"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -33,12 +38,12 @@ fn every_fixture_is_refused_as_expected() {
         } else {
             "Refused.jsx".to_string()
         };
-        let request = ReaderRequest::new(
-            "jsx",
+        let request = common::request_with(
             vec![File {
                 path: path.clone(),
                 text: text(&format!("writers/fixtures/jsx/refusals/{file}")),
             }],
+            &WITH,
         );
         let answer = ui_reader::read(&request);
         assert_eq!(answer.problems(&request), Vec::<String>::new(), "{file}");
@@ -98,7 +103,7 @@ fn a_component_named_twice_is_refused() {
         path: path.into(),
         text: text("console/screens/TypeView.jsx"),
     };
-    let request = ReaderRequest::new("jsx", vec![file("a/TypeView.jsx"), file("b/TypeView.jsx")]);
+    let request = common::request_with(vec![file("a/TypeView.jsx"), file("b/TypeView.jsx")], &WITH);
     let answer = ui_reader::read(&request);
     assert!(answer.units.is_empty());
     assert_eq!(answer.diagnostics.len(), 1);

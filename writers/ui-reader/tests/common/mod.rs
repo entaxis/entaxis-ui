@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
-use spec_protocol::{File, ReaderAnswer, ReaderRequest, Status};
+use spec_protocol::{File, Model, ReaderAnswer, ReaderRequest, Status};
 
 pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -36,7 +36,75 @@ pub fn files(dir: &str, ext: &str) -> Vec<String> {
     out
 }
 
-/// The request `spec read jsx <dir>` sends: every `.jsx` file, sorted.
+/// The `--with` sources of `spec read jsx <dir>` (records/console-design.md
+/// §2.5): what the units join and are checked with, the IR and the sources
+/// the components name (the transport of their uses and actions, the kit's
+/// units as the reader writes them from kit/, a fixture's own types).
+pub fn with_of(dir: &str) -> &'static [&'static str] {
+    match dir {
+        "kit" => &[".model"],
+        "console/screens" => &[".model", "console/console.spec", "writers/fixtures/kit"],
+        "writers/fixtures/jsx/scope" => &[
+            ".model",
+            "writers/fixtures/kit",
+            "writers/fixtures/jsx/scope/machine.spec",
+        ],
+        "writers/fixtures/jsx/trace" => &[
+            ".model",
+            "writers/fixtures/kit",
+            "writers/fixtures/jsx/trace/transport.spec",
+        ],
+        _ => &[".model", "writers/fixtures/kit"],
+    }
+}
+
+/// The `.spec` files of `with`: a directory gives its own, sorted.
+fn sources(with: &[&str]) -> Vec<String> {
+    with.iter()
+        .flat_map(|w| {
+            if w.ends_with(".spec") {
+                vec![w.to_string()]
+            } else {
+                files(w, ".spec")
+            }
+        })
+        .collect()
+}
+
+/// The model a request of `spec-plugin/2` carries for the `--with` sources
+/// `with` (spec docs/plugins.md §6.5): those sources checked by themselves.
+pub fn model_of(with: &[&str]) -> Model {
+    let sources: Vec<SourceFile> = sources(with)
+        .into_iter()
+        .map(|name| SourceFile {
+            text: text(&name),
+            name,
+        })
+        .collect();
+    let checked = check_sources(&sources);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| format!("{}: {} {:?}", d.code, d.message, d.span))
+        .collect();
+    assert_eq!(
+        errors,
+        Vec::<String>::new(),
+        "the --with sources {with:?} check"
+    );
+    checked.model.expect("a model")
+}
+
+/// A request of `inputs` with the model of the `--with` sources `with`.
+pub fn request_with(inputs: Vec<File>, with: &[&str]) -> ReaderRequest {
+    let mut request = ReaderRequest::new("jsx", inputs);
+    request.model = Some(model_of(with));
+    request
+}
+
+/// The request `spec read jsx <dir>` sends: every `.jsx` file, sorted, and
+/// the model of its `--with` sources.
 pub fn request(dir: &str) -> ReaderRequest {
     let inputs = files(dir, ".jsx")
         .into_iter()
@@ -45,7 +113,7 @@ pub fn request(dir: &str) -> ReaderRequest {
             path,
         })
         .collect();
-    ReaderRequest::new("jsx", inputs)
+    request_with(inputs, with_of(dir))
 }
 
 /// The reader's answer to `spec read jsx <dir>`.
@@ -92,7 +160,7 @@ pub fn assert_expected_units(answer: &ReaderAnswer, fixtures: &str, review: &str
 pub fn assert_check(answers: &[(&str, &ReaderAnswer)], with: &[&str]) {
     let mut sources: Vec<SourceFile> = files(".model", ".spec")
         .into_iter()
-        .chain(with.iter().map(|w| w.to_string()))
+        .chain(sources(with))
         .map(|name| SourceFile {
             text: text(&name),
             name,

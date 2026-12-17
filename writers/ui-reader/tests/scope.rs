@@ -12,7 +12,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{answer, assert_check, assert_expected_units, assert_spans, instances, literal};
-use spec_protocol::{File, ReaderRequest};
+use spec_protocol::{Diagnostic, File};
 
 const DIR: &str = "writers/fixtures/jsx/scope";
 
@@ -32,7 +32,10 @@ fn the_components_read_into_the_expected_units() {
 fn the_units_check_with_the_read_kit_and_every_declaration_has_its_provenance() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
-    assert_check(&[("scope", &units), ("kit", &kit)], &[]);
+    assert_check(
+        &[("scope", &units), ("kit", &kit)],
+        &["writers/fixtures/jsx/scope/machine.spec"],
+    );
 }
 
 #[test]
@@ -89,32 +92,47 @@ fn a_name_in_no_scope_is_a_member() {
     );
 }
 
-/// The unit the reader writes for one component `Probe.jsx`.
-fn probe(args: &str, template: &str) -> String {
+/// The answer of the reader to one component `Probe.jsx`, with the model
+/// of `.model/`, the console's transport and the kit's units.
+fn read_probe(args: &str, template: &str) -> spec_protocol::ReaderAnswer {
     let text = format!("---\nsummary: A probe.\nargs:\n{args}---\n{template}");
-    let request = ReaderRequest::new(
-        "jsx",
+    let request = common::request_with(
         vec![File {
             path: "Probe.jsx".into(),
             text,
         }],
+        common::with_of("console/screens"),
     );
-    let answer = ui_reader::read(&request);
+    ui_reader::read(&request)
+}
+
+/// The unit the reader writes for one component `Probe.jsx`.
+fn probe(args: &str, template: &str) -> String {
+    let answer = read_probe(args, template);
     assert_eq!(answer.diagnostics, vec![]);
     answer.units[0].text.clone()
 }
 
+/// The one diagnostic the reader answers for `Probe.jsx`, which writes no
+/// unit.
+fn refused(args: &str, template: &str) -> Diagnostic {
+    let answer = read_probe(args, template);
+    assert!(answer.units.is_empty());
+    assert_eq!(answer.diagnostics.len(), 1, "{:#?}", answer.diagnostics);
+    answer.diagnostics[0].clone()
+}
+
 /// An item is in scope in the repeated child only: after its Each the same
-/// name is a member again.
+/// name is a member again, which the model holds to the type of the other
+/// side, a Text without members (D45, D62).
 #[test]
 fn an_item_leaves_scope_with_its_each() {
-    let unit = probe(
-        "  type: ui::ServiceType\n",
-        "<Stack id=\"s\">\n  <Each of={type.states} as=\"state\">\n    <Badge id=\"b\" key={state}>{state}</Badge>\n  </Each>\n  <If test={type.name == state}>\n    <Badge id=\"c\">c</Badge>\n  </If>\n</Stack>\n",
-    );
+    let template = "<Stack id=\"s\">\n  <Each of={type.states} as=\"state\">\n    <Badge id=\"b\" key={state}>{state}</Badge>\n  </Each>\n  <If test={type.name == state}>\n    <Badge id=\"c\">c</Badge>\n  </If>\n</Stack>\n";
+    let d = refused("  type: ui::ServiceType\n", template);
+    assert_eq!(d.code, "jsx-invalid");
     assert_eq!(
-        binding(&unit, "probe_n3_test"),
-        ("type.name == state".into(), r#"["type.name"]"#.into())
+        d.message,
+        "member: `state` names nothing in scope, and `type.name`, a Text, has no members"
     );
 }
 
@@ -136,20 +154,30 @@ fn the_scope_shadows_a_member() {
 }
 
 /// A Query scope is in scope in its body and a form scope in its element,
-/// and neither outside them.
+/// and neither outside them: inside, each is a path the model types
+/// (`ui::Loaded<A>`, `ui::FormScope<A>`); outside, the name is a member
+/// again, which a Text has none of.
 #[test]
 fn query_and_form_scopes_are_in_scope() {
-    let unit = probe(
-        "  type: ui::ServiceType\n",
-        "<Stack id=\"s\">\n  <Query source=\"instances\" as=\"list\">\n    <Column id=\"f\" role=\"group\" control=\"Form\" label=\"Send\" as=\"form\" onSubmit={send(id: list.data)}>\n      <If test={form != list}>\n        <Badge id=\"c\">c</Badge>\n      </If>\n    </Column>\n  </Query>\n  <If test={type.name == list}>\n    <Badge id=\"d\">d</Badge>\n  </If>\n</Stack>\n",
+    let form = "<Column id=\"f\" role=\"group\" control=\"Form\" label=\"Send\" as=\"form\" onSubmit={fireEvent(collection: type.collection, id: type.name, event: type.name, args: form.draft)}>\n      <If test={form.error != list.error}>\n        <Badge id=\"c\">c</Badge>\n      </If>\n    </Column>";
+    let inside = format!(
+        "<Stack id=\"s\">\n  <Query source=\"instances\" collection={{type.collection}} as=\"list\">\n    {form}\n  </Query>\n</Stack>\n"
     );
+    let unit = probe("  type: ui::ServiceType\n", &inside);
     assert_eq!(
         binding(&unit, "probe_n3_test"),
-        ("form != list".into(), r#"["form", "list"]"#.into())
+        (
+            "form.error != list.error".into(),
+            r#"["form.error", "list.error"]"#.into()
+        )
     );
+    let outside = format!(
+        "<Stack id=\"s\">\n  <Query source=\"instances\" collection={{type.collection}} as=\"list\">\n    {form}\n  </Query>\n  <If test={{type.name == list}}>\n    <Badge id=\"d\">d</Badge>\n  </If>\n</Stack>\n"
+    );
+    let d = refused("  type: ui::ServiceType\n", &outside);
     assert_eq!(
-        binding(&unit, "probe_n5_test"),
-        ("type.name == list".into(), r#"["type.name"]"#.into())
+        d.message,
+        "member: `list` names nothing in scope, and `type.name`, a Text, has no members"
     );
 }
 
