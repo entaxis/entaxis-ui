@@ -11,7 +11,7 @@ Columns:
 - **feature**: what the check protects.
 - **packages**: from the [package table](migration.md#package-classes), with their phase. A used package is named when it raises the phase. Inputs outside the table (toolchain, catalog, tutorial repository, Qt reader) are named as such.
 - **phase**: the phase that must carry the row: the latest phase of the packages named. A package's direct `use` of a later-phase package raises it. `ThemeSearch` follows the table's judgement call and moves with Studio. Toolchain pins take phase 1, the first phase on the new toolchain. The legacy release and the tutorial repository take phase 3, the tutorial comparison; the Qt reader takes phase 4, the page comparison. `-` means the row protects no feature of this repository.
-- **new line**: the check on the Entaxis Spec line. `open` until a phase proves it.
+- **new line**: the check on the Entaxis Spec line. `open` until a phase proves it. Phase 6 rows are proven in entaxis-studio, the new line's Studio (owner, 2026-12-17); their 0.6.x checks stay in this repository until then.
 
 ## Ledger
 

@@ -111,7 +111,7 @@ The `.spec` sources here use entaxis:systems/1, which the owner deprecated in or
 3. A static web writer. The tutorial chapter card and org's board match the reviewed records, semantically and in screenshots in light and dark.
 4. A JSX reader owned by this repository. JSX stays the authoring form and is read into spec units through the Reader protocol. Every unsupported construct is refused with a class.
 5. Interactive web, the browser runner as a provider with host grants, then the SwiftUI portability test.
-6. Studio.
+6. Studio. By the owner's decision of 2026-12-17 the new line's Studio is the separate repository entaxis-studio, one studio for UI and non-UI models. It uses this repository's writers, JSX reader and components. The 0.6.x Studio stays here until entaxis-studio covers its rows of the [parity ledger](parity.md).
 7. The users switch: org's board, the tutorial and the catalog.
 8. The cut-over to UI 1.0, by its own decision. UI 0.6.x stays maintained while any user remains on it.
 
