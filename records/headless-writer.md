@@ -349,7 +349,9 @@ Options: one unit per `fixture_bad` case with its expected diagnostic code (reco
 
 ## 7. Decisions taken
 
-Taken by this repository's session on 2026-12-17. 6.1 and the access to the spec repository went to org, because they choose the architecture and a publication.
+Taken by this repository's session on 2026-12-17, except 6.1. The access to the spec repository is with the owner, together with remotes for the spec, cir and host repositories; vendoring the spec crates is ruled out as a workaround.
+
+- **6.1 Language and location:** A, by org decision `adr-0015`. A Rust Cargo workspace `writers/` in this repository, one shared crate over `spec_model::Model`, one program `spec-ui` that serves each writer by name, spec-model and spec-protocol pinned to a spec commit, `Cargo.lock` tracked.
 
 - **6.2 Build:** A. A `writers` task inside the existing `check:build` job, with `spec` built from a pinned commit in the same task. It waits on 6.1 and on the spec repository being reachable from the gate.
 - **6.3 Comparison:** A. A `headless` task in its own include file inside `check:build`; `task reviewed` adds the diffs of §2.4.
