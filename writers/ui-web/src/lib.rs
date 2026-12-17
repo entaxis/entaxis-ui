@@ -14,7 +14,8 @@
 //!   (records/console-design.md §4.1, D33): [`compile`] stages the page and
 //!   maps each element to HTML, [`html`] writes everything production as
 //!   HTML the browser shows without script, one `<template>` per live node,
-//!   and the bindings of the live program (schema `ui-web/2`) as JSON.
+//!   and the bindings and declared answer types of the live program (schema
+//!   `ui-web/3`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
 //!   sheet of `runtime/app.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
@@ -32,6 +33,7 @@
 //! `missing-collection`; [`render_with_view`] takes a view whose types carry
 //! their collections, as the tests' fixtures give them until S-1 lands.
 
+mod answer;
 mod compile;
 mod expr;
 mod html;
@@ -59,7 +61,7 @@ pub const RUNTIME: &str = include_str!("../runtime/app.js");
 pub const STYLE: &str = include_str!("../runtime/app.css");
 
 /// The schema of the live program in `index.html`.
-pub const SCHEMA: &str = "ui-web/2";
+pub const SCHEMA: &str = "ui-web/3";
 
 /// The code of an IR that breaks a rule the writer relies on.
 pub const INVALID: &str = "ui-web-invalid";
@@ -198,6 +200,7 @@ fn render_pages(
         let live = json!({
             "schema": SCHEMA,
             "uses": program.uses,
+            "types": program.types,
             "bindings": written.bindings,
         });
         files.push(File {

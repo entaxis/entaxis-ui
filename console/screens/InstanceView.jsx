@@ -6,7 +6,7 @@ args:
 ---
 <Card id="instance">
   <Inline id="head">
-    <Subheading id="id">{instance.id}</Subheading>
+    <Subheading id="id">{instance.name}</Subheading>
     <Badge id="state">{instance.state}</Badge>
   </Inline>
   <Collection id="values" label="Values">

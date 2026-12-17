@@ -43,19 +43,19 @@ use std::rc::Rc;
 use serde_json::{Map, Value as Json, json};
 
 use crate::Refusal;
+use crate::answer::Answers;
 use crate::expr::{self, Ast, PVal, from_truth};
 use crate::model::{Ir, Obj};
 
 /// Calls nest at most this deep; a component that calls itself is refused.
 const MAX_DEPTH: usize = 64;
 
-/// The answer types the runtime decodes (IR-1), alone or as `List<T>`.
-pub(crate) const ANSWERS: [&str; 2] = ["ui::ServiceInstance", "ui::TraceLine"];
-
-/// A compiled page: its nodes and the HTTP uses they name.
+/// A compiled page: its nodes, the HTTP uses they name and the declared
+/// types of those uses' answers ([`crate::answer`]).
 pub(crate) struct Program {
     pub(crate) root: Vec<Json>,
     pub(crate) uses: BTreeMap<String, Json>,
+    pub(crate) types: BTreeMap<String, Json>,
 }
 
 #[derive(Clone)]
@@ -151,6 +151,7 @@ pub(crate) struct Compiler<'m, 'i> {
     vars: usize,
     uses: BTreeMap<String, Json>,
     use_names: BTreeMap<String, String>,
+    answers: Answers,
 }
 
 impl<'m, 'i> Compiler<'m, 'i> {
@@ -160,6 +161,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             vars: 0,
             uses: BTreeMap::new(),
             use_names: BTreeMap::new(),
+            answers: Answers::default(),
         }
     }
 
@@ -196,6 +198,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         Ok(Program {
             root,
             uses: self.uses,
+            types: self.answers.types,
         })
     }
 
@@ -684,16 +687,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let answer = u
             .text("answer")?
             .ok_or_else(|| u.invalid("it names no answer type"))?;
-        let base = answer
-            .strip_prefix("List<")
-            .and_then(|s| s.strip_suffix('>'))
-            .unwrap_or(answer);
-        if !ANSWERS.contains(&base) {
-            return Err(u.unsupported(format!(
-                "the answer type {answer}: the runtime decodes {} and lists of them (IR-1)",
-                ANSWERS.join(" and ")
-            )));
-        }
+        self.answers.add(ir, answer, &u)?;
         let refresh = u.duration("refresh")?;
         if refresh.is_some() && !query {
             return Err(u.invalid("only a query reads again"));

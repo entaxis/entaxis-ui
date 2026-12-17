@@ -8,7 +8,7 @@ package ui
 
 # The event of an element that invokes an action. Its JSX attribute is `on`
 # and the member, an action call with named arguments on a portable kind:
-# `onSubmit={fireEvent(id: instance.id)}`, `onPress`, `onChange`.
+# `onSubmit={fireEvent(id: instance.name)}`, `onPress`, `onChange`.
 type UiEvent = Press | Submit | Change
 
 # Whether an action may run again while a request of it is pending.

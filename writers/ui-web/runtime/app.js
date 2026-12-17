@@ -7,10 +7,11 @@
 // The page (mount). The writer writes everything production as HTML, so the page shows it without
 // script, and each live node as a <template> in its place; the one mapping of elements to HTML is
 // the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
-// program (schema ui-web/2) holds the HTTP uses and the bindings that data-ui attributes and ui:<n>
-// comments name: a template shows its content while its test is true (`if`), once per item of a
-// list (`each`) or once in a Query scope (`query`); an element takes live attributes, a form scope
-// and the action it submits or presses; a comment is followed by a live text. Expressions are
+// program (schema ui-web/3) holds the HTTP uses, the declared types of their answers, by which
+// decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
+// name: a template shows its content while its test is true (`if`), once per item of a list
+// (`each`) or once in a Query scope (`query`); an element takes live attributes, a form scope and
+// the action it submits or presses; a comment is followed by a live text. Expressions are
 // evaluated three-valued as contracts §3 evaluates them: an absent value makes a comparison
 // unknown, values of different kinds are unequal, and a test holds only on true. A Query scope is a
 // Loaded<T> and a form scope a FormScope<A> (.model/live.spec), driven by loadedStep and formStep.
@@ -449,10 +450,10 @@ export async function send(api, poll, path, body) {
   }
 }
 
-// ---- The live program (schema ui-web/2) ----------------------------------------------------------
+// ---- The live program (schema ui-web/3) ----------------------------------------------------------
 
 /** The schema of the live program this runtime fills the page from. */
-export const SCHEMA = "ui-web/2"
+export const SCHEMA = "ui-web/3"
 
 /** A member of a closed set or an inline enum, such as `Failed` or `Moved`. */
 export class Member {
@@ -607,55 +608,129 @@ export function keyOf(value) {
   return kind === undefined ? undefined : kind + ":" + textOf(value)
 }
 
-const OUTCOMES_BY_WIRE = {moved: "Moved", refused: "Refused", unknown: "Unknown", ambiguous: "Ambiguous", initial: "Initial"}
+// Answers (records/console-design.md D42). The program's `types` hold each answer type of its uses
+// and every record type and closed set their fields reach, as the model declares them: a record
+// type {fields: [{name, type, required, default?}]} in declaration order, a closed set {members}.
+// decodeJson decodes an answer by them alone, so the runtime has no decoder of its own per type.
+// A record is a JSON object: each declared field is decoded by its TypeRef; an absent one takes its
+// default, an absent Option stays absent, and any other absent field fails by its name; keys the
+// type does not name are ignored. Text is a JSON string, Natural a JSON integer kept exact, Bool a
+// JSON Boolean, a member of a closed set or an enum the JSON text of its name or of its name with
+// the first letter lowered (contracts §4: "moved" is Moved), Map<Text, V> a JSON object, List<T> a
+// JSON array. A List of a record type of a Text key and at most one more field may also be a JSON
+// object keyed by that key, entries in the object's order (run.md: an instance's `values`): the
+// entry `k: v` is the record with k as its key and v as its other field; one that declares its key
+// alone (ui::ValueEntry until spec gap S-2 types its value) keeps v as the value the IR does not
+// type, a Tagged under `value`. The type's `check` clauses are the checker's, which executors do
+// not evaluate.
+
+/** The type `name` of the program's `types`, or undefined. */
+function declared(types, name) {
+  return types !== null && typeof types === "object" && Object.hasOwn(types, name) ? types[name] : undefined
+}
+
+function arity(type, n, what) {
+  const args = type.args ?? []
+  if (args.length !== n) throw new ValueError(`${what}: ${type.name} takes ${n} type argument${n === 1 ? "" : "s"}, not ${args.length}`)
+  return args
+}
+
+/** A member from the JSON text of its name, or of its name with the first letter lowered. */
+function wireMember(json, members, what) {
+  if (typeof json === "string") {
+    const name = members.includes(json) ? json : members.find(m => m.charAt(0).toLowerCase() + m.slice(1) === json)
+    if (name !== undefined) return new Member(name)
+  }
+  throw new ValueError(`${what}: ${show(json)} is none of ${members.join(", ")}`)
+}
+
+function decodeRecord(json, name, decl, types, what) {
+  if (!isRecord(json)) throw new ValueError(`${what}: ${show(json)} is no object of ${name}`)
+  const record = {}
+  for (const field of decl.fields) {
+    const given = Object.hasOwn(json, field.name) ? json[field.name] : field.default
+    if (given === undefined) {
+      if (field.required) throw new ValueError(`${what}: no field ${field.name} (${typeText(field.type)}) of ${name}`)
+      continue
+    }
+    record[field.name] = decodeJson(given, field.type, types, `${what} field ${field.name}`)
+  }
+  return record
+}
+
+/** The entry `key: value` of a List of the record type `decl` given as an object keyed by its first field. */
+function keyedEntry(key, value, decl, types, what) {
+  const [first, second] = decl.fields
+  const entry = {[first.name]: key}
+  if (second) {
+    entry[second.name] = decodeJson(value, second.type, types, what)
+    return entry
+  }
+  try {
+    entry.value = new Tagged(value)
+  } catch (e) {
+    throw new ValueError(`${what}: ${e.message}`)
+  }
+  return entry
+}
+
+function decodeList(json, item, types, what) {
+  if (Array.isArray(json)) return json.map((v, i) => decodeJson(v, item, types, `${what} item ${i + 1}`))
+  const decl = item?.kind === "named" ? declared(types, item.name) : undefined
+  const key = decl?.fields?.[0]?.type
+  if (isRecord(json) && key?.kind === "named" && key.name === "Text" && !key.args?.length && decl.fields.length <= 2) {
+    return Object.entries(json).map(([k, v]) => keyedEntry(k, v, decl, types, `${what} entry ${show(k)}`))
+  }
+  throw new ValueError(`${what}: ${show(json)} is no list of ${typeText(item)}`)
+}
 
 /**
- * An instance of GET api/<collection> as a ui::ServiceInstance: {name, type, state, values} on the
- * wire (run.md rev 3), `values` keyed by field name; here {id, state, values: [{field, value}]} in
- * the answer's order, each value a Tagged.
+ * The runtime value of the JSON `json` of an answer, decoded by the TypeRef `type` and the program's
+ * declared `types` (see above); `what` names the place in a failure.
  */
-export function decodeInstance(json) {
-  const fail = problem => { throw new ValueError(`not an instance: ${problem}: ${show(json)}`) }
-  if (!isRecord(json)) fail("no object")
-  if (typeof json.name !== "string" || json.name === "") fail("name")
-  if (json.state !== undefined && typeof json.state !== "string") fail("state")
-  if (json.values !== undefined && !isRecord(json.values)) fail("values")
-  const values = Object.entries(json.values ?? {}).map(([field, value]) => {
-    try {
-      return {field, value: new Tagged(value)}
-    } catch (e) {
-      return fail(`the value of ${field}: ${e.message}`)
+export function decodeJson(json, type, types, what = typeText(type)) {
+  if (type?.kind === "enum") return wireMember(json, type.members, what)
+  if (type?.kind !== "named") throw new ValueError(`${what}: ${show(type)} is no type of an answer`)
+  switch (type.name) {
+    case "Text":
+      arity(type, 0, what)
+      if (typeof json !== "string") throw new ValueError(`${what}: ${show(json)} is no text`)
+      return json
+    case "Natural":
+      arity(type, 0, what)
+      return wireNatural(json, what)
+    case "Bool":
+      arity(type, 0, what)
+      if (typeof json !== "boolean") throw new ValueError(`${what}: ${show(json)} is no Boolean`)
+      return json
+    case "Option": return decodeJson(json, arity(type, 1, what)[0], types, what)
+    case "List": return decodeList(json, arity(type, 1, what)[0], types, what)
+    case "Map": {
+      const [key, value] = arity(type, 2, what)
+      if (key?.kind !== "named" || key.name !== "Text" || key.args?.length) {
+        throw new ValueError(`${what}: a map keyed by ${typeText(key)}; an answer's map is a JSON object keyed by text`)
+      }
+      if (!isRecord(json)) throw new ValueError(`${what}: ${show(json)} is no object`)
+      return new Map(Object.entries(json).map(([k, v]) => [k, decodeJson(v, value, types, `${what} entry ${show(k)}`)]))
     }
-  })
-  return {id: json.name, state: json.state ?? "", values}
-}
-
-/** A trace line (contracts §4) as a ui::TraceLine: the outcome a StepOutcome member, set a Map. */
-export function decodeTraceLine(json) {
-  const line = readTraceLine(json)
-  return {
-    step: line.step,
-    instance: line.instance,
-    event: line.event,
-    from: line.from,
-    to: line.to,
-    outcome: new Member(OUTCOMES_BY_WIRE[line.outcome]),
-    refusal: line.refusal,
-    set: new Map(Object.entries(line.set ?? {})),
-    violations: line.violations ?? [],
   }
+  arity(type, 0, what)
+  const decl = declared(types, type.name)
+  if (Array.isArray(decl?.members)) return wireMember(json, decl.members, what)
+  if (Array.isArray(decl?.fields)) return decodeRecord(json, type.name, decl, types, what)
+  throw new ValueError(`${what}: the program declares no type ${type.name}`)
 }
 
-const DECODERS = {"ui::ServiceInstance": decodeInstance, "ui::TraceLine": decodeTraceLine}
-
-/** The answer of a use decoded by its answer type: a decoded IR-1 type, or a List of one. */
-export function decodeAnswer(type, json) {
+/**
+ * The answer `json` of a use by its answer type `type`: `T` or `List<T>`, T a record type of the
+ * program's `types`.
+ */
+export function decodeAnswer(types, type, json) {
   const list = /^List<(.+)>$/.exec(type)
-  const decode = DECODERS[list ? list[1] : type]
-  if (!decode) throw new ValueError(`the runtime decodes no ${type}`)
-  if (!list) return decode(json)
-  if (!Array.isArray(json)) throw new ValueError(`not a list: ${show(json)}`)
-  return json.map(decode)
+  const name = list ? list[1] : type
+  if (!Array.isArray(declared(types, name)?.fields)) throw new ValueError(`the program declares no record type ${name}`)
+  const record = {kind: "named", name}
+  return decodeJson(json, list ? {kind: "named", name: "List", args: [record]} : record, types, type)
 }
 
 /**
@@ -986,7 +1061,7 @@ function elementView(el, b, env, rt) {
       return
     }
     try {
-      finish({event: "answered", answer: decodeAnswer(use.answer, await rt.send(request, use))})
+      finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.send(request, use))})
     } catch (e) {
       finish({event: "failed", error: errorText(e)})
     } finally {
@@ -1095,7 +1170,7 @@ function queryView(anchor, b, env, rt) {
   }
   const poll = poller({
     load: () => rt.api.get(path ?? currentPath()),
-    onData: json => step({event: "answered", data: decodeAnswer(use.answer, json)}),
+    onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json)}),
     onError: e => step({event: "failed", error: errorText(e)}),
     every: use.refresh ?? null,
     timers: rt.timers,
@@ -1179,7 +1254,7 @@ if (typeof document !== "undefined") {
   const source = document.getElementById("ui-live")
   const root = document.getElementById("ui-root")
   if (source && root) {
-    mount(JSON.parse(source.textContent), root, {
+    mount(parseJson(source.textContent), root, {
       fetch: (path, init) => globalThis.fetch(path, init),
       timers: {setTimeout: (f, ms) => globalThis.setTimeout(f, ms), clearTimeout: id => globalThis.clearTimeout(id)},
       now: () => Date.now(),

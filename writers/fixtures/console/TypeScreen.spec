@@ -272,8 +272,8 @@ typeScreen_n8_of : Binding {
 }
 
 typeScreen_n9_key : Binding {
-    expression = "instance.id"
-    dependencies = ["instance.id"]
+    expression = "instance.name"
+    dependencies = ["instance.name"]
 }
 
 typeScreen_n9 : Body {

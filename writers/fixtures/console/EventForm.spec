@@ -97,8 +97,8 @@ eventForm_n0_x_id : Argument {
 }
 
 eventForm_n0_x_id_v : Binding {
-    expression = "instance.id"
-    dependencies = ["instance.id"]
+    expression = "instance.name"
+    dependencies = ["instance.name"]
 }
 
 eventForm_n0_x_event : Argument {

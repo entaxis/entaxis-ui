@@ -1,0 +1,270 @@
+//! The answer types of a page's HTTP uses (records/console-design.md D42):
+//! the record type each answer names and every record type and closed set
+//! its fields reach, with what the model declares for them. The runtime
+//! decodes every answer by these declarations; it holds no decoder of its
+//! own per type.
+//!
+//! In the live program's `types`, by qualified name: a record type
+//! `{"fields": [{"name", "type", "required", "default"?}]}` with its fields
+//! in declaration order, and a closed set `{"members": [name]}`. `type` is
+//! the field's spec-model/1 TypeRef; `required` is false for an `Option` and
+//! for a field with a default; `default` is the declared default in the form
+//! an answer gives such a value (a text, a number, a Boolean, a member's
+//! name, a list, an object for a map). A field's `check` clauses are the
+//! checker's, which executors do not evaluate, so they are not emitted.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value as Json, json};
+use spec_model::{Field, TypeDecl, TypeRef, Value};
+
+use crate::Refusal;
+use crate::model::{Ir, Obj};
+use crate::service::type_text;
+
+/// What the runtime decodes an answer's values as.
+const DECODED: &str = "Text, Natural, Bool, a closed set or an inline enum, a record type of \
+                       the model, and Option, List and Map with Text keys of them";
+
+/// The declared answer types of a page, by qualified name.
+#[derive(Default)]
+pub(crate) struct Answers {
+    pub(crate) types: BTreeMap<String, Json>,
+}
+
+/// A record type the runtime decodes: one with fields, no type parameters
+/// and no closed set.
+fn is_record(decl: &TypeDecl) -> bool {
+    decl.closed.is_empty() && decl.params.is_empty() && !decl.fields.is_empty()
+}
+
+impl Answers {
+    /// Adds the answer type `answer` of the use `at`: `T` or `List<T>`, `T` a
+    /// record type of the model.
+    pub(crate) fn add(
+        &mut self,
+        ir: &Ir<'_>,
+        answer: &str,
+        at: &Obj<'_, '_>,
+    ) -> Result<(), Refusal> {
+        let name = answer
+            .strip_prefix("List<")
+            .and_then(|s| s.strip_suffix('>'))
+            .unwrap_or(answer);
+        let decl = ir.type_decl(name).filter(|d| is_record(d)).ok_or_else(|| {
+            at.unsupported(format!(
+                "the answer type {answer}: the runtime decodes a record type of the model, or a \
+                 List of one, by its declared fields"
+            ))
+        })?;
+        self.record(ir, decl, answer, at)
+    }
+
+    fn record(
+        &mut self,
+        ir: &Ir<'_>,
+        decl: &TypeDecl,
+        answer: &str,
+        at: &Obj<'_, '_>,
+    ) -> Result<(), Refusal> {
+        if self.types.contains_key(&decl.name) {
+            return Ok(());
+        }
+        // Reached: a type whose fields lead back to it ends here.
+        self.types.insert(decl.name.clone(), Json::Null);
+        let mut fields = Vec::new();
+        for f in &decl.fields {
+            fields.push(self.field(ir, decl, f, answer, at)?);
+        }
+        self.types
+            .insert(decl.name.clone(), json!({ "fields": fields }));
+        Ok(())
+    }
+
+    fn field(
+        &mut self,
+        ir: &Ir<'_>,
+        owner: &TypeDecl,
+        f: &Field,
+        answer: &str,
+        at: &Obj<'_, '_>,
+    ) -> Result<Json, Refusal> {
+        let fail = |why: String| {
+            at.unsupported(format!(
+                "the answer type {answer}: the field `{}` of {}: {why}",
+                f.name, owner.name
+            ))
+        };
+        if f.ty.signature().is_some() {
+            return Err(fail("an event; an answer holds values only".into()));
+        }
+        if f.derived.is_some() {
+            return Err(fail(
+                "a derived field; an answer holds stored values".into(),
+            ));
+        }
+        self.type_ref(ir, &f.ty, answer, at, &fail)?;
+        let optional = matches!(&f.ty, TypeRef::Named { name, .. } if name == "Option");
+        let mut out = Map::new();
+        out.insert("name".into(), json!(f.name));
+        out.insert(
+            "type".into(),
+            serde_json::to_value(&f.ty).expect("a TypeRef is JSON"),
+        );
+        out.insert("required".into(), json!(f.default.is_none() && !optional));
+        if let Some(default) = &f.default {
+            let given = wire(default, &f.ty).ok_or_else(|| {
+                fail(format!(
+                    "its default {} has no form in an answer",
+                    default.canonical()
+                ))
+            })?;
+            out.insert("default".into(), given);
+        }
+        Ok(Json::Object(out))
+    }
+
+    fn type_ref(
+        &mut self,
+        ir: &Ir<'_>,
+        ty: &TypeRef,
+        answer: &str,
+        at: &Obj<'_, '_>,
+        fail: &dyn Fn(String) -> Refusal,
+    ) -> Result<(), Refusal> {
+        let TypeRef::Named { name, args } = ty else {
+            return match ty {
+                TypeRef::Enum { .. } => Ok(()),
+                _ => Err(fail("an event; an answer holds values only".into())),
+            };
+        };
+        match (name.as_str(), args.as_slice()) {
+            ("Text" | "Natural" | "Bool", []) => Ok(()),
+            ("Option" | "List", [item]) => self.type_ref(ir, item, answer, at, fail),
+            (
+                "Map",
+                [
+                    TypeRef::Named {
+                        name: key,
+                        args: none,
+                    },
+                    value,
+                ],
+            ) if key == "Text" && none.is_empty() => self.type_ref(ir, value, answer, at, fail),
+            (_, []) => match ir.type_decl(name) {
+                Some(d) if !d.closed.is_empty() => {
+                    self.types
+                        .entry(d.name.clone())
+                        .or_insert_with(|| json!({ "members": d.closed }));
+                    Ok(())
+                }
+                Some(d) if is_record(d) => self.record(ir, d, answer, at),
+                _ => Err(unknown(ty, fail)),
+            },
+            _ => Err(unknown(ty, fail)),
+        }
+    }
+}
+
+fn unknown(ty: &TypeRef, fail: &dyn Fn(String) -> Refusal) -> Refusal {
+    fail(format!(
+        "its type {} is none the runtime decodes from an answer ({DECODED})",
+        type_text(ty)
+    ))
+}
+
+/// A declared default in the form an answer gives a value of `ty`.
+fn wire(value: &Value, ty: &TypeRef) -> Option<Json> {
+    if let TypeRef::Named { name, args } = ty
+        && name == "Option"
+    {
+        return wire(value, args.first()?);
+    }
+    match value {
+        Value::Text { value } => Some(json!(value)),
+        Value::Nat { value } => Some(json!(value)),
+        Value::Bool { value } => Some(json!(value)),
+        Value::Member { name } => Some(json!(name)),
+        Value::List { items } => {
+            let TypeRef::Named { name, args } = ty else {
+                return None;
+            };
+            match (name.as_str(), args.as_slice()) {
+                ("List", [item]) => items
+                    .iter()
+                    .map(|i| wire(i, item))
+                    .collect::<Option<Vec<_>>>()
+                    .map(Json::Array),
+                ("Map", [_, v]) => {
+                    let mut out = Map::new();
+                    for entry in items {
+                        let Value::List { items: pair } = entry else {
+                            return None;
+                        };
+                        let [Value::Text { value: key }, val] = pair.as_slice() else {
+                            return None;
+                        };
+                        out.insert(key.clone(), wire(val, v)?);
+                    }
+                    Some(Json::Object(out))
+                }
+                _ => None,
+            }
+        }
+        Value::Duration { .. } | Value::Ref { .. } => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(name: &str, args: Vec<TypeRef>) -> TypeRef {
+        TypeRef::Named {
+            name: name.into(),
+            args,
+        }
+    }
+
+    #[test]
+    fn a_default_takes_the_form_an_answer_gives_its_value() {
+        let text = named("Text", vec![]);
+        let list = named("List", vec![text.clone()]);
+        let map = named("Map", vec![text.clone(), text.clone()]);
+        let t = |v: &str| Value::Text { value: v.into() };
+        assert_eq!(wire(&t(""), &text), Some(json!("")));
+        assert_eq!(
+            wire(&Value::Nat { value: u64::MAX }, &named("Natural", vec![])),
+            Some(json!(u64::MAX))
+        );
+        assert_eq!(
+            wire(
+                &Value::Member { name: "Low".into() },
+                &named("Priority", vec![])
+            ),
+            Some(json!("Low"))
+        );
+        assert_eq!(
+            wire(
+                &Value::List {
+                    items: vec![t("a")]
+                },
+                &list
+            ),
+            Some(json!(["a"]))
+        );
+        let pair = Value::List {
+            items: vec![t("title"), t("\"x\"")],
+        };
+        assert_eq!(
+            wire(&Value::List { items: vec![pair] }, &map),
+            Some(json!({ "title": "\"x\"" }))
+        );
+        assert_eq!(
+            wire(&t("a"), &named("Option", vec![text.clone()])),
+            Some(json!("a"))
+        );
+        assert_eq!(wire(&Value::Duration { ms: 5 }, &text), None);
+        assert_eq!(wire(&Value::Ref { name: "x".into() }, &text), None);
+    }
+}

@@ -100,8 +100,8 @@ instanceView_n2_r0 : Run {
 }
 
 instanceView_n2_r0_v : Binding {
-    expression = "instance.id"
-    dependencies = ["instance.id"]
+    expression = "instance.name"
+    dependencies = ["instance.name"]
 }
 
 instanceView_n3 : Body {

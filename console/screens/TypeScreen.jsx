@@ -13,7 +13,7 @@ args:
       </If>
       <Collection id="instances" label={type.collection}>
         <Each of={list.data} as="instance">
-          <InstanceView key={instance.id} type={type} instance={instance} />
+          <InstanceView key={instance.name} type={type} instance={instance} />
         </Each>
       </Collection>
     </Stack>

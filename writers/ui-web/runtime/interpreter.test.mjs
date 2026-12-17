@@ -1,13 +1,13 @@
 // Unit tests of the pure functions with which the ui-web runtime fills a page: expressions, texts
-// and instance paths, the decoders of the service API's answers (run.md rev 3), drafts and requests,
+// and instance paths, answers decoded by their declared types (run.md rev 3), drafts and requests,
 // errors, and the phases of the live scopes of .model/live.spec. The page itself is tested in a
 // browser (writers/ui-web/tests/browser).
 import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
   HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, decodeAnswer,
-  decodeInstance, decodeTraceLine, draftOf, errorText, evaluate, formStep, idempotencyKey, keyOf,
-  liveAttribute, loadedStep, mount, partsText, same, segment, tagged, taggedRecord, textOf,
+  decodeJson, draftOf, errorText, evaluate, formStep, idempotencyKey, keyOf, liveAttribute, loadedStep,
+  mount, parseJson, partsText, same, segment, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -101,6 +101,27 @@ test("a live href goes to a document of the site or an anchor of the page; any o
   assert.equal(liveAttribute("class", "https://example.org"), "https://example.org")
 })
 
+const named = (name, ...args) => args.length ? {kind: "named", name, args} : {kind: "named", name}
+const TEXT = named("Text")
+const NATURAL = named("Natural")
+const BOOL = named("Bool")
+const required = (name, type) => ({name, type, required: true})
+const optional = (name, type, value) => value === undefined ? {name, type, required: false} : {name, type, required: false, default: value}
+
+// The answer types of the console's uses as the writer declares them from .model/service.spec.
+const TYPES = {
+  "ui::ServiceInstance": {fields: [
+    required("name", TEXT), optional("state", TEXT, ""), optional("values", named("List", named("ui::ValueEntry")), []),
+  ]},
+  "ui::ValueEntry": {fields: [required("field", TEXT)]},
+  "ui::StepOutcome": {members: ["Moved", "Refused", "Unknown", "Ambiguous", "Initial"]},
+  "ui::TraceLine": {fields: [
+    required("step", NATURAL), required("instance", TEXT), required("event", TEXT), required("from", TEXT),
+    required("to", TEXT), required("outcome", named("ui::StepOutcome")), optional("refusal", named("Option", TEXT)),
+    optional("set", named("Map", TEXT, TEXT), {}), optional("violations", named("List", TEXT), []),
+  ]},
+}
+
 const BREAD = {
   name: "bread", type: "TodoTask", state: "Open",
   values: {
@@ -111,39 +132,104 @@ const BREAD = {
   },
 }
 
-test("an instance of the list is decoded as a ui::ServiceInstance in the answer's order", () => {
-  const instance = decodeInstance(BREAD)
-  assert.equal(instance.id, "bread")
+const fails = (decode, cases) => {
+  for (const [json, problem] of cases) {
+    assert.throws(() => decode(json), e => e instanceof ValueError && problem.test(e.message), JSON.stringify(json))
+  }
+}
+
+test("an instance of the list decodes by the fields of ui::ServiceInstance, its values in the answer's order", () => {
+  const [instance] = decodeAnswer(TYPES, "List<ui::ServiceInstance>", [BREAD])
+  assert.deepEqual(Object.keys(instance), ["name", "state", "values"])
+  assert.equal(instance.name, "bread")
   assert.equal(instance.state, "Open")
   assert.deepEqual(instance.values.map(v => v.field), ["done", "members", "title", "version"])
   assert.deepEqual(instance.values.map(v => textOf(v.value)), ["false", '["alice", "bob"]', '"Rye bread"', "2"])
-  assert.equal(decodeInstance({name: "n1", type: "Note", state: "", values: {}}).state, "")
-  assert.deepEqual(decodeInstance({name: "n1"}), {id: "n1", state: "", values: []})
-  for (const bad of [null, [], {type: "T"}, {name: ""}, {name: "a", state: 3}, {name: "a", values: []}, {name: "a", values: {x: {kind: "text"}}}]) {
-    assert.throws(() => decodeInstance(bad), /not an instance/, JSON.stringify(bad))
-  }
+  const one = json => decodeAnswer(TYPES, "ui::ServiceInstance", json)
+  assert.equal(one({name: "n1", type: "Note", state: "", values: {}}).state, "")
+  assert.deepEqual(one({name: "n1"}), {name: "n1", state: "", values: []})
+  fails(one, [
+    [null, /^ui::ServiceInstance: null is no object of ui::ServiceInstance$/],
+    [[], /^ui::ServiceInstance: \[\] is no object of ui::ServiceInstance$/],
+    [{type: "T"}, /^ui::ServiceInstance: no field name \(Text\) of ui::ServiceInstance$/],
+    [{name: "a", state: 3}, /^ui::ServiceInstance field state: 3 is no text$/],
+    [{name: "a", values: "x"}, /^ui::ServiceInstance field values: "x" is no list of ui::ValueEntry$/],
+    [{name: "a", values: {x: {kind: "text"}}}, /^ui::ServiceInstance field values entry "x": not a value of spec-model\/1/],
+  ])
 })
 
-test("a trace line is decoded with its outcome a StepOutcome member", () => {
-  const moved = decodeTraceLine({step: 7, instance: "bread", event: "rename", from: "Open", to: "Open", outcome: "moved", set: {title: '"Rye bread"'}})
+test("a trace line decodes by the fields of ui::TraceLine, its outcome a StepOutcome member", () => {
+  const line = json => decodeAnswer(TYPES, "ui::TraceLine", json)
+  const moved = line({step: 7, instance: "bread", event: "rename", from: "Open", to: "Open", outcome: "moved", set: {title: '"Rye bread"'}})
   assert.deepEqual(moved.outcome, new Member("Moved"))
   assert.equal(moved.refusal, undefined)
   assert.equal(moved.set.get("title"), '"Rye bread"')
   assert.deepEqual(moved.violations, [])
-  const stale = decodeTraceLine({step: 8, instance: "bread", event: "rename", from: "Open", to: "Open", outcome: "moved", refusal: "Stale"})
+  const stale = line({step: 8, instance: "bread", event: "rename", from: "Open", to: "Open", outcome: "moved", refusal: "Stale"})
   assert.equal(stale.refusal, "Stale")
-  const refused = decodeTraceLine({step: 9, instance: "bread", event: "add", from: "Open", to: "Open", outcome: "refused", violations: ["title != \"\""]})
+  const refused = line({step: 9, instance: "bread", event: "add", from: "Open", to: "Open", outcome: "refused", violations: ["title != \"\""]})
   assert.deepEqual(refused.outcome, new Member("Refused"))
   assert.deepEqual(refused.violations, ['title != ""'])
-  assert.throws(() => decodeTraceLine({step: 1, instance: "a", event: "e", from: "A", to: "B", outcome: "jumped"}), /not a trace line/)
+  assert.equal(line(parseJson('{"step":9223372036854775807,"instance":"a","event":"","from":"A","to":"A","outcome":"initial"}')).step, 9223372036854775807n)
+  fails(line, [
+    [{step: 1, instance: "a", event: "e", from: "A", to: "B", outcome: "jumped"}, /^ui::TraceLine field outcome: "jumped" is none of Moved, Refused, Unknown, Ambiguous, Initial$/],
+    [{step: -1, instance: "a", event: "e", from: "A", to: "A", outcome: "refused"}, /^ui::TraceLine field step: -1 is outside 0 to/],
+    [{step: 1, instance: "a", event: "e", from: "A", to: "B", outcome: "moved", set: {n: 5}}, /^ui::TraceLine field set entry "n": 5 is no text$/],
+    [{step: 1, instance: "a", event: "e", from: "A", outcome: "moved"}, /^ui::TraceLine: no field to \(Text\) of ui::TraceLine$/],
+    [{step: 1, instance: "a", event: "e", from: "A", to: "A", outcome: "moved", violations: "x"}, /^ui::TraceLine field violations: "x" is no list of Text$/],
+  ])
 })
 
-test("an answer is decoded by its use's answer type", () => {
-  const list = decodeAnswer("List<ui::ServiceInstance>", [BREAD])
-  assert.equal(list[0].id, "bread")
-  assert.equal(decodeAnswer("ui::TraceLine", {step: 1, instance: "a", event: "e", from: "A", to: "B", outcome: "moved"}).to, "B")
-  assert.throws(() => decodeAnswer("List<ui::ServiceInstance>", BREAD), /not a list/)
-  assert.throws(() => decodeAnswer("ui::Offer", {}), /decodes no ui::Offer/)
+// A record type other than the console's: an order of a shop, with a nested record type given as an
+// array and as an object keyed by its first field, an inline enum, a closed set, an option and a map.
+const SHOP = {
+  "shop::Order": {fields: [
+    required("id", TEXT), required("total", NATURAL), optional("paid", BOOL, false),
+    required("status", {kind: "enum", members: ["Open", "Shipped"]}), required("carrier", named("shop::Carrier")),
+    optional("lines", named("List", named("shop::Line")), []), optional("note", named("Option", TEXT)),
+    optional("stock", named("Map", TEXT, NATURAL), {}),
+  ]},
+  "shop::Line": {fields: [required("sku", TEXT), required("count", NATURAL)]},
+  "shop::Carrier": {members: ["Post", "Courier"]},
+}
+
+test("any record type decodes by its declared fields, and keys it does not name are ignored", () => {
+  const [o1, o2] = decodeAnswer(SHOP, "List<shop::Order>", parseJson(
+    '[{"id":"o1","total":9223372036854775807,"status":"shipped","carrier":"Post","lines":[{"sku":"a","count":2,"price":"3.0"}],' +
+    '"stock":{"a":4},"secret":"x"},{"id":"o2","total":0,"paid":true,"status":"Open","carrier":"courier","lines":{"b":1,"c":3},' +
+    '"note":"leave at the door"}]'))
+  assert.deepEqual(o1, {
+    id: "o1", total: 9223372036854775807n, paid: false, status: new Member("Shipped"), carrier: new Member("Post"),
+    lines: [{sku: "a", count: 2}], stock: new Map([["a", 4]]),
+  })
+  assert.equal(Object.hasOwn(o1, "note"), false)
+  assert.deepEqual(o2, {
+    id: "o2", total: 0, paid: true, status: new Member("Open"), carrier: new Member("Courier"),
+    lines: [{sku: "b", count: 1}, {sku: "c", count: 3}], note: "leave at the door", stock: new Map(),
+  })
+  assert.deepEqual(decodeJson({x: 1}, named("Map", TEXT, NATURAL), SHOP, "m"), new Map([["x", 1]]))
+})
+
+test("a missing or mistyped declared field fails by its name", () => {
+  const base = {id: "o1", total: 1, status: "Open", carrier: "Post"}
+  const order = json => decodeAnswer(SHOP, "shop::Order", json)
+  assert.equal(order(base).id, "o1")
+  fails(order, [
+    [{id: "o1", status: "Open", carrier: "Post"}, /^shop::Order: no field total \(Natural\) of shop::Order$/],
+    [{...base, paid: "yes"}, /^shop::Order field paid: "yes" is no Boolean$/],
+    [{...base, status: "Lost"}, /^shop::Order field status: "Lost" is none of Open, Shipped$/],
+    [{...base, carrier: 3}, /^shop::Order field carrier: 3 is none of Post, Courier$/],
+    [{...base, lines: [{sku: "a", count: 1}, {sku: "b"}]}, /^shop::Order field lines item 2: no field count \(Natural\) of shop::Line$/],
+    [{...base, lines: {a: "one"}}, /^shop::Order field lines entry "a": "one" is no JSON integer$/],
+    [{...base, note: null}, /^shop::Order field note: null is no text$/],
+    [{...base, stock: []}, /^shop::Order field stock: \[\] is no object$/],
+    [{...base, total: 1.5}, /^shop::Order field total: 1.5 is no natural number/],
+  ])
+  fails(json => decodeAnswer(SHOP, "List<shop::Order>", json), [[base, /^List<shop::Order>: .* is no list of shop::Order$/]])
+  fails(json => decodeAnswer(SHOP, "shop::Carrier", json), [["Post", /^the program declares no record type shop::Carrier$/]])
+  fails(json => decodeAnswer(SHOP, "ui::Offer", json), [[{}, /^the program declares no record type ui::Offer$/]])
+  fails(json => decodeJson(json, named("Map", NATURAL, NATURAL), SHOP, "m"), [[{a: 1}, /^m: a map keyed by Natural/]])
+  fails(json => decodeJson(json, named("Decimal"), SHOP, "d"), [["1.0", /^d: the program declares no type Decimal$/]])
 })
 
 test("a draft takes each named control by its kind", () => {
@@ -250,6 +336,6 @@ test("a FormScope steps as .model/live.spec: Busy while pending, nothing after d
 })
 
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/2")
-  assert.throws(() => mount({schema: "ui-web/1", root: []}, null, {}), /no ui-web\/2/)
+  assert.equal(SCHEMA, "ui-web/3")
+  assert.throws(() => mount({schema: "ui-web/2", root: []}, null, {}), /no ui-web\/3/)
 })

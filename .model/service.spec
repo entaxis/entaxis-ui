@@ -131,15 +131,18 @@ type ValueEntry {
     check field != ""
 }
 
-# An instance as the API lists it: its name, its state (empty for a type
-# without a machine, as a trace's `from`) and its field values in the API's
-# order. The member names and the fields listed are not fixed yet.
+# An instance as the API lists it (run.md rev 3, `{name, type, state,
+# values}`): its name, its state (empty for a type without a machine, as a
+# trace's `from`) and its field values in the API's order, which the API
+# gives as an object keyed by field. The runtime decodes an answer by these
+# fields and ignores the members they do not name, such as `type`
+# (records/console-design.md D42).
 type ServiceInstance {
-    id : Text
+    name : Text
     state : Text = ""
     values : List<ValueEntry> = []
 
-    check id != ""
+    check name != ""
     check unique(values)
 }
 

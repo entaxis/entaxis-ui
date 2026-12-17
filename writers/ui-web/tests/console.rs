@@ -228,7 +228,7 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
         assert!(!index.contains(instance), "{instance} in index.html");
     }
     let p = live(index);
-    assert_eq!(p["schema"], "ui-web/2");
+    assert_eq!(p["schema"], "ui-web/3");
     assert_eq!(
         p["uses"]["instances"]["path"],
         serde_json::json!(["api/", { "f": "collection" }])
@@ -248,6 +248,181 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
     }
     for absolute in ["http://", "https://", "\"/api"] {
         assert!(!index.contains(absolute), "{absolute} in index.html");
+    }
+}
+
+/// The field names of the record type `ty` in the live program `p`.
+fn field_names(p: &serde_json::Value, ty: &str) -> Vec<String> {
+    p["types"][ty]["fields"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no record type {ty}"))
+        .iter()
+        .map(|f| f["name"].as_str().expect("a field name").to_string())
+        .collect()
+}
+
+/// The live program declares the answer types of its uses by their fields
+/// from the model (records/console-design.md D42), and every record type and
+/// closed set they reach; the runtime decodes the answers by them.
+#[test]
+fn the_live_program_declares_the_answer_types_by_their_fields() {
+    let files = render_kinds();
+    let p = live(file(&files, "index.html"));
+    let types: Vec<&String> = p["types"].as_object().expect("types").keys().collect();
+    assert_eq!(
+        types,
+        [
+            "ui::ServiceInstance",
+            "ui::StepOutcome",
+            "ui::TraceLine",
+            "ui::ValueEntry"
+        ]
+    );
+    assert_eq!(
+        field_names(&p, "ui::ServiceInstance"),
+        ["name", "state", "values"]
+    );
+    assert_eq!(field_names(&p, "ui::ValueEntry"), ["field"]);
+    assert_eq!(
+        field_names(&p, "ui::TraceLine"),
+        [
+            "step",
+            "instance",
+            "event",
+            "from",
+            "to",
+            "outcome",
+            "refusal",
+            "set",
+            "violations"
+        ]
+    );
+    let text = serde_json::json!({ "kind": "named", "name": "Text" });
+    let instance = &p["types"]["ui::ServiceInstance"]["fields"];
+    assert_eq!(
+        instance[0],
+        serde_json::json!({ "name": "name", "type": text, "required": true })
+    );
+    assert_eq!(
+        instance[1],
+        serde_json::json!({ "name": "state", "type": text, "required": false, "default": "" })
+    );
+    assert_eq!(
+        instance[2]["type"],
+        serde_json::json!({ "kind": "named", "name": "List", "args": [{ "kind": "named", "name": "ui::ValueEntry" }] })
+    );
+    assert_eq!(instance[2]["default"], serde_json::json!([]));
+    let line = &p["types"]["ui::TraceLine"]["fields"];
+    assert_eq!(
+        line[6],
+        serde_json::json!({ "name": "refusal", "type": { "kind": "named", "name": "Option", "args": [text] }, "required": false })
+    );
+    assert_eq!(line[7]["default"], serde_json::json!({}));
+    assert_eq!(
+        p["types"]["ui::StepOutcome"],
+        serde_json::json!({ "members": ["Moved", "Refused", "Unknown", "Ambiguous", "Initial"] })
+    );
+}
+
+/// A page whose Query reads the use `orders`, answering `answer`, beside the
+/// type declarations `types`.
+fn query_page(answer: &str, types: &str) -> String {
+    probe(
+        "Body, Component, Element, HttpRoutePlan, HttpUse, Page, Query",
+        &format!(
+            "probe_n0 : Body {{\n    form = Query\n    query = probe_q\n}}\n\nprobe_q : Query {{\n    source = probe_use\n    as = \"list\"\n    body = probe_n1\n}}\n\nprobe_route : HttpRoutePlan {{\n    name = \"orders\"\n    method = \"GET\"\n    path = \"api/orders\"\n}}\n\nprobe_use : HttpUse {{\n    name = \"orders\"\n    query = true\n    fields = []\n    opening = false\n    route = probe_route\n    answer = \"{answer}\"\n}}\n\nprobe_n1 : Body {{\n    form = Element\n    element = probe_el\n}}\n\nprobe_el : Element {{\n    id = \"root\"\n    kind = Column\n}}\n\n{types}"
+        ),
+    )
+}
+
+const ORDER: &str = "# Why an order waits.
+type Hold = Stock | Payment
+
+type Line {
+    sku : Text
+    count : Natural
+}
+
+type Order {
+    id : Text
+    total : Natural
+    paid : Bool = false
+    status : Open | Shipped = Open
+    hold : Option<Hold>
+    lines : List<Line> = []
+    stock : Map<Text, Natural> = []
+}
+";
+
+/// Any record type of the model is an answer type, also one outside the IR.
+#[test]
+fn a_record_type_outside_the_ir_is_an_answer_type() {
+    let m = model(&[], &[("probe.spec", &query_page("List<Order>", ORDER))]);
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let p = live(file(&files, "index.html"));
+    assert_eq!(p["uses"]["orders"]["answer"], "List<Order>");
+    let types: Vec<&String> = p["types"].as_object().expect("types").keys().collect();
+    assert_eq!(types, ["Hold", "Line", "Order"]);
+    assert_eq!(
+        field_names(&p, "Order"),
+        ["id", "total", "paid", "status", "hold", "lines", "stock"]
+    );
+    assert_eq!(field_names(&p, "Line"), ["sku", "count"]);
+    assert_eq!(
+        p["types"]["Hold"],
+        serde_json::json!({ "members": ["Stock", "Payment"] })
+    );
+    let order = &p["types"]["Order"]["fields"];
+    assert_eq!(
+        order[3],
+        serde_json::json!({ "name": "status", "type": { "kind": "enum", "members": ["Open", "Shipped"] }, "required": false, "default": "Open" })
+    );
+    assert_eq!(order[4]["required"], false);
+    assert!(order[4].get("default").is_none());
+    assert_eq!(order[6]["default"], serde_json::json!({}));
+}
+
+/// An answer type the runtime cannot decode by its fields is refused by
+/// name, never decoded in part.
+#[test]
+fn an_answer_type_the_runtime_does_not_decode_is_refused_by_name() {
+    let cases: [(&str, &str, &str); 5] = [
+        ("Text", "", "the answer type Text"),
+        (
+            "Hold",
+            "type Hold = Stock | Payment\n",
+            "the answer type Hold",
+        ),
+        (
+            "Price",
+            "type Price {\n    amount : Decimal\n}\n",
+            "the field `amount` of Price: its type Decimal is none the runtime decodes",
+        ),
+        (
+            "List<Timer>",
+            "type Timer {\n    span : Duration = 5ms\n}\n",
+            "the field `span` of Timer: its type Duration",
+        ),
+        (
+            "Account",
+            "type Account {\n    balance : Natural\n    close : () -> ()\n}\n",
+            "the field `close` of Account: an event",
+        ),
+    ];
+    for (answer, types, part) in cases {
+        let m = model(&[], &[("probe.spec", &query_page(answer, types))]);
+        let r = match ui_web::render(&m) {
+            Ok(_) => panic!("{answer}: written"),
+            Err(r) => r,
+        };
+        assert_eq!(r.code, "ui-web-unsupported", "{answer}: {}", r.message);
+        assert!(
+            r.message.contains("HttpUse `probe_use`"),
+            "{answer}: {}",
+            r.message
+        );
+        assert!(r.message.contains(part), "{answer}: {}", r.message);
+        assert!(r.span.is_some(), "{answer}: no span");
     }
 }
 

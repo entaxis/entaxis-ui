@@ -63,6 +63,12 @@ impl<'m> Ir<'m> {
         })
     }
 
+    /// The declaration of the type `name`, a qualified name as the model's
+    /// type references give it (`ui::TraceLine`).
+    pub(crate) fn type_decl(&self, name: &str) -> Option<&'m TypeDecl> {
+        self.types.get(name).copied()
+    }
+
     /// Every instance of the type `ty`, in the model's order.
     pub(crate) fn of_type(&self, ty: &str) -> Vec<Obj<'m, '_>> {
         let Some(decl) = self.types.get(ty) else {
