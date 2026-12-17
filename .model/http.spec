@@ -10,6 +10,10 @@ package ui
 # inputs. Of the body members, `emptyRecords` are sent as the empty record
 # `{}` whatever the inputs (the facts and results of a service step), and
 # `records` take a record of named values (a form's draft), not a scalar.
+# `queryParameters` are the names and types of the query parameters of a
+# GET (spec batch 2b, A-8): each is sent once, as `name=` and the
+# percent-encoded JSON text of one tagged value (docs/contracts.md §1), and
+# a parameter given twice is `bad-input`.
 type HttpRoutePlan {
     name : Text
     method : Text
@@ -17,11 +21,17 @@ type HttpRoutePlan {
     body : List<Text> = []
     emptyRecords : List<Text> = []
     records : List<Text> = []
+    queryParameters : List<Parameter> = []
 
     check name != ""
     check unique(body)
     check unique(emptyRecords)
     check unique(records)
+    check unique(queryParameters)
+    check nonempty(queryParameters) implies method == "GET"
+    # Open: the query parameters have distinct names. Needs a projection of
+    # a field over list items.
+    check distinctQueryParameters(queryParameters)
     # A path is absolute (http_path_ok), or relative to the page of a front
     # end served on the origin of its API (`api/{collection}`). It never
     # names another host (`//elsewhere`) and is outside the reserved
@@ -63,6 +73,10 @@ type HttpBinding {
 # Parameter.valueType). A query may read again every `refresh` and once
 # after each answer of the commands in `after`. `timeout` bounds the wait
 # for an answer, after which the outcome is unknown (§8).
+# `queryArguments` bind the values of the route's query parameters: each
+# names one and gives a literal text, a binding of a constant (`50`,
+# `true`) or a binding of one of the use's `fields`, whose value the screen
+# supplies as it supplies a path placeholder.
 type HttpUse {
     name : Text
     query : Bool
@@ -73,6 +87,7 @@ type HttpUse {
     refresh : Option<Duration>
     after : List<HttpUse> = []
     timeout : Option<Duration>
+    queryArguments : List<Argument> = []
 
     check unique(fields)
     check opening implies not query and empty(fields)
@@ -80,8 +95,14 @@ type HttpUse {
     check refresh > 0ms
     check timeout > 0ms
     check unique(after)
-    # Only a query reads again.
+    check unique(queryArguments)
+    # Only a query reads again, and only a query has query parameters.
     check nonempty(after) implies query
+    check nonempty(queryArguments) implies query
+    # Open: one argument per query parameter of the route, each a constant
+    # of the parameter's type or a field of the use. Needs paths through
+    # `Option` and quantifiers over list items.
+    check queryArgumentsBound(route, queryArguments, fields)
     # Open: needs `present` evaluated at check time.
     check present(refresh) implies query
     # Open: a use without a route of its own names one binding of its kind

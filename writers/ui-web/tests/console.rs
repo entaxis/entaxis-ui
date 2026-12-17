@@ -1224,3 +1224,196 @@ fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
         assert!(r.span.is_some(), "{what}: no span");
     }
 }
+
+/// A page whose Query reads `GET api/trace` with the query parameters
+/// `params` (name, type) of the route, bound by the use's arguments `args`
+/// (parameter, form `Literal` or `Binding`, text or expression), the use's
+/// fields `fields` given by the Query's arguments `given` (field, constant
+/// expression).
+fn trace_query_page(
+    params: &[(&str, &str)],
+    args: &[(&str, &str, &str)],
+    fields: &[&str],
+    given: &[(&str, &str)],
+) -> String {
+    let mut units = String::new();
+    let names = |prefix: &str, n: usize| {
+        (0..n)
+            .map(|i| format!("{prefix}{i}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    for (i, (name, ty)) in params.iter().enumerate() {
+        units.push_str(&format!(
+            "probe_qp{i} : Parameter {{\n    name = \"{name}\"\n    valueType = \"{ty}\"\n}}\n\n"
+        ));
+    }
+    for (i, (parameter, form, value)) in args.iter().enumerate() {
+        if *form == "Literal" {
+            units.push_str(&format!(
+                "probe_qa{i} : Argument {{\n    parameter = \"{parameter}\"\n    form = Literal\n    literal = \"{value}\"\n}}\n\n"
+            ));
+        } else {
+            units.push_str(&format!(
+                "probe_qa{i} : Argument {{\n    parameter = \"{parameter}\"\n    form = Binding\n    value = probe_qa{i}_v\n}}\n\nprobe_qa{i}_v : Binding {{\n    expression = \"{value}\"\n    dependencies = [\"{value}\"]\n}}\n\n"
+            ));
+        }
+    }
+    for (i, (field, value)) in given.iter().enumerate() {
+        units.push_str(&format!(
+            "probe_g{i} : Argument {{\n    parameter = \"{field}\"\n    form = Binding\n    value = probe_g{i}_v\n}}\n\nprobe_g{i}_v : Binding {{\n    expression = \"{value}\"\n}}\n\n"
+        ));
+    }
+    let fields = fields
+        .iter()
+        .map(|f| format!("\"{f}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    probe(
+        "Argument, Binding, Body, Component, Element, HttpRoutePlan, HttpUse, Page, Parameter, Query",
+        &format!(
+            "probe_n0 : Body {{\n    form = Query\n    query = probe_q\n}}\n\nprobe_q : Query {{\n    source = probe_use\n    arguments = [{}]\n    as = \"list\"\n    body = probe_n1\n}}\n\nprobe_route : HttpRoutePlan {{\n    name = \"trace\"\n    method = \"GET\"\n    path = \"api/trace\"\n    queryParameters = [{}]\n}}\n\nprobe_use : HttpUse {{\n    name = \"trace\"\n    query = true\n    fields = [{fields}]\n    opening = false\n    route = probe_route\n    answer = \"List<ui::TraceLine>\"\n    queryArguments = [{}]\n}}\n\n{units}probe_n1 : Body {{\n    form = Element\n    element = probe_el\n}}\n\nprobe_el : Element {{\n    id = \"root\"\n    kind = Column\n}}\n",
+            names("probe_g", given.len()),
+            names("probe_qp", params.len()),
+            names("probe_qa", args.len()),
+        ),
+    )
+}
+
+/// A GET's query parameters, in the route's order, each bound to a
+/// constant or to a field of the use, which the Query gives
+/// (records/console-design.md D48).
+#[test]
+fn a_query_parameter_is_bound_to_a_constant_or_a_field_of_its_use() {
+    let unit = trace_query_page(
+        &[
+            ("limit", "Natural"),
+            ("initial", "Bool"),
+            ("instance", "Text"),
+        ],
+        &[
+            ("instance", "Literal", "alice"),
+            ("initial", "Binding", "true"),
+            ("limit", "Binding", "limit"),
+        ],
+        &["limit"],
+        &[("limit", "50")],
+    );
+    let m = model(&[], &[("probe.spec", &unit)]);
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let p = live(file(&files, "index.html"));
+    assert_eq!(
+        p["uses"]["trace"]["query"],
+        serde_json::json!([
+            ["limit", "nat", { "f": "limit" }],
+            ["initial", "bool", { "v": true }],
+            ["instance", "text", { "v": "alice" }],
+        ])
+    );
+    assert_eq!(
+        p["bindings"][0]["args"],
+        serde_json::json!({ "limit": { "n": "50" } })
+    );
+}
+
+/// A query parameter of another type, an argument that names no
+/// parameter, is given twice, is missing or is not of the parameter's
+/// type, and a field the Query does not give, are refused by name.
+#[test]
+fn a_query_parameter_that_is_not_bound_once_by_its_type_is_refused_by_name() {
+    type Case<'c> = (
+        &'c str,
+        &'c [(&'c str, &'c str)],
+        &'c [(&'c str, &'c str, &'c str)],
+        &'c [(&'c str, &'c str)],
+        &'c str,
+        &'c str,
+    );
+    let limit: &[(&str, &str)] = &[("limit", "Natural")];
+    let cases: [Case; 8] = [
+        (
+            "a parameter of another type",
+            &[("since", "Duration")],
+            &[("since", "Binding", "limit")],
+            &[("limit", "1")],
+            "ui-web-unsupported",
+            "ui::HttpRoutePlan `probe_route`: the query parameter `since` of type Duration: a \
+             query parameter is a Text, a Natural or a Bool",
+        ),
+        (
+            "an argument that names no parameter",
+            limit,
+            &[
+                ("limit", "Binding", "limit"),
+                ("offset", "Binding", "limit"),
+            ],
+            &[("limit", "1")],
+            "ui-web-invalid",
+            "ui::Argument `probe_qa1`: query argument `offset` of the use `trace`: its route \
+             `probe_route` declares no query parameter `offset`",
+        ),
+        (
+            "an argument given twice",
+            limit,
+            &[("limit", "Binding", "limit"), ("limit", "Binding", "limit")],
+            &[("limit", "1")],
+            "ui-web-invalid",
+            "ui::HttpUse `probe_use`: query argument `limit` is given twice; a parameter given \
+             twice is bad-input",
+        ),
+        (
+            "a missing argument",
+            &[("limit", "Natural"), ("initial", "Bool")],
+            &[("limit", "Binding", "limit")],
+            &[("limit", "1")],
+            "ui-web-invalid",
+            "no argument for the query parameter `initial` of type Bool of its route \
+             `probe_route`",
+        ),
+        (
+            "a text for a Natural",
+            limit,
+            &[("limit", "Literal", "50")],
+            &[("limit", "1")],
+            "ui-web-invalid",
+            "query argument `limit` of the use `trace`: the text \"50\" is no Natural",
+        ),
+        (
+            "a Boolean for a Natural",
+            limit,
+            &[("limit", "Binding", "true")],
+            &[("limit", "1")],
+            "ui-web-invalid",
+            "query argument `limit` of the use `trace`: `true` is no Natural",
+        ),
+        (
+            "a name that is no field of the use",
+            limit,
+            &[("limit", "Binding", "count")],
+            &[("limit", "1")],
+            "ui-web-invalid",
+            "query argument `limit` of the use `trace`: `count` is no field of the use and no \
+             constant",
+        ),
+        (
+            "a field the Query does not give",
+            limit,
+            &[("limit", "Binding", "limit")],
+            &[],
+            "ui-web-invalid",
+            "ui::Query `probe_q`: no argument for the field `limit`, which a query parameter of \
+             `trace` takes",
+        ),
+    ];
+    for (what, params, args, given, code, part) in cases {
+        let unit = trace_query_page(params, args, &["limit"], given);
+        let m = model(&[], &[("probe.spec", &unit)]);
+        let r = match ui_web::render(&m) {
+            Ok(_) => panic!("{what}: written"),
+            Err(r) => r,
+        };
+        assert_eq!(r.code, code, "{what}: {}", r.message);
+        assert!(r.message.contains(part), "{what}: {}", r.message);
+        assert!(r.span.is_some(), "{what}: no span");
+    }
+}

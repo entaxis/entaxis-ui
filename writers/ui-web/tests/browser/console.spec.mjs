@@ -161,7 +161,7 @@ test("a list keyed by position shows lines whose fields repeat and keeps each pl
   await expect(lines).toHaveText(["Step 0: alice Initial", "Step 0: bob Initial", "Step 1: alice Moved"])
   expect(await first.evaluate(e => e.kept)).toBe(true)
   const ids = await page.locator("[id]").evaluateAll(elements => elements.map(e => e.id))
-  expect(ids).toEqual(["ui-root", "trace", "trace.title", "trace.lines", "trace.lines.0.line", "trace.lines.1.line", "trace.lines.2.line", "ui-live"])
+  expect(ids).toEqual(["ui-root", "trace", "trace.title", "trace.note", "trace.lines", "trace.lines.0.line", "trace.lines.1.line", "trace.lines.2.line", "ui-live"])
 
   api.trace.shift()
   await page.clock.runFor(2000)
@@ -169,6 +169,37 @@ test("a list keyed by position shows lines whose fields repeat and keeps each pl
   expect(await first.evaluate(e => e.kept)).toBe(true)
   await expect(page.locator('[id="trace.lines.2.line"]')).toHaveCount(0)
   expect(api.log.filter(r => r.path.startsWith("/api/")).map(r => `${r.method} ${r.path}`)).toEqual(Array(3).fill("GET /api/trace"))
+  await context.close()
+})
+
+test("a live source sends its query parameters as percent-encoded tagged values, which the server checks", async ({browser, api}) => {
+  api.trace.push(
+    {step: 0, instance: "alice", event: "", from: "Absent", to: "Absent", outcome: "initial"},
+    {step: 1, instance: "alice", event: "open", from: "Absent", to: "Open", outcome: "moved"},
+  )
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.clock.install()
+  await page.goto(api.url + "trace.html")
+  await expect(page.getByRole("heading", {name: "Session trace", level: 1})).toBeVisible()
+  await expect(page.getByText("The last 50 steps", {exact: true})).toBeVisible()
+  await expect(page.getByRole("list", {name: "Trace"}).getByRole("listitem")).toHaveText(["Step 0: alice Initial", "Step 1: alice Moved"])
+
+  const reads = api.log.filter(r => r.path === "/api/trace")
+  expect(reads.length).toBe(1)
+  const tagged = value => encodeURIComponent(JSON.stringify(value))
+  expect(reads[0].query).toBe(`?limit=${tagged({kind: "nat", value: 50})}&initial=${tagged({kind: "bool", value: true})}`)
+  expect(reads[0].query).toBe("?limit=%7B%22kind%22%3A%22nat%22%2C%22value%22%3A50%7D&initial=%7B%22kind%22%3A%22bool%22%2C%22value%22%3Atrue%7D")
+
+  const refused = async query => {
+    const response = await page.request.get(api.url + "api/trace" + query)
+    return [response.status(), (await response.json()).code]
+  }
+  expect(await refused(reads[0].query + `&limit=${tagged({kind: "nat", value: 1})}`)).toEqual([400, "bad-input"])
+  expect(await refused("?limit=50&initial=true")).toEqual([400, "bad-input"])
+  expect(await refused(`?limit=${tagged({kind: "text", value: "50"})}&initial=${tagged({kind: "bool", value: true})}`)).toEqual([400, "bad-input"])
+  const last = await page.request.get(api.url + `api/trace?limit=${tagged({kind: "nat", value: 1})}&initial=${tagged({kind: "bool", value: false})}`)
+  expect(await last.json()).toEqual([{step: 1, instance: "alice", event: "open", from: "Absent", to: "Open", outcome: "moved"}])
   await context.close()
 })
 

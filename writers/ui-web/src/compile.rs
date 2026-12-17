@@ -35,7 +35,8 @@
 //!   `{"m": member}`, `{"none": true}`, `{"eq" | "ne" | "and" | "or": [a, b]}`,
 //!   `{"not": e}`, `{"istrue": e}`.
 //! - action: `{"use": name, "args": {parameter: expr}, "exclusive": bool}`.
-//! - use: `{"method", "path": [text | {"f": field}], "body": [[member,
+//! - use: `{"method", "path": [text | {"f": field}], "query"?: [[name,
+//!   "text" | "nat" | "bool", expr | {"f": field}]], "body": [[member,
 //!   "empty" | "record" | "value"]], "answer", "refresh"?, "after", "timeout"?}`.
 
 use std::cell::Cell;
@@ -864,6 +865,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 )));
             }
         }
+        for field in query_fields(&self.uses[&name]) {
+            if !args.contains_key(&field) {
+                return Err(query.invalid(format!(
+                    "no argument for the field `{field}`, which a query parameter of `{name}` \
+                     takes"
+                )));
+            }
+        }
         let as_name = query.req_text("as")?;
         let var = self.fresh();
         let loaded = use_obj
@@ -946,6 +955,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
             body.push(json!([member, kind]));
         }
+        let query_parameters = query_parameters(&route, &u, &key, &fields)?;
+        if !query && !query_parameters.is_empty() {
+            return Err(route.invalid("query parameters belong to a GET"));
+        }
         let answer = u
             .text("answer")?
             .ok_or_else(|| u.invalid("it names no answer type"))?;
@@ -975,6 +988,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let mut out = Map::new();
         out.insert("method".into(), json!(method));
         out.insert("path".into(), path);
+        if !query_parameters.is_empty() {
+            out.insert("query".into(), json!(query_parameters));
+        }
         out.insert("body".into(), json!(body));
         out.insert("answer".into(), json!(answer));
         out.insert("after".into(), json!(after));
@@ -1726,6 +1742,127 @@ fn route_path(route: &Obj, fields: &[&str]) -> Result<Json, Refusal> {
         }
     }
     Ok(parts_json(parts))
+}
+
+/// The query parameters of a use's route with the values its arguments
+/// bind (`.model/http.spec`): `[name, kind, value]` in the route's order,
+/// `kind` the tagged value's kind (`text`, `nat`, `bool`) and `value` a
+/// constant of the program or `{"f": field}`, a field of the use. A
+/// parameter is bound once; one given twice is `bad-input` to the service.
+fn query_parameters(
+    route: &Obj,
+    u: &Obj,
+    key: &str,
+    fields: &[&str],
+) -> Result<Vec<Json>, Refusal> {
+    let ir_route = route.name();
+    let mut declared: Vec<(&str, &str, &str)> = Vec::new();
+    for p in route.references("queryParameters")? {
+        let p = route.ir().obj(p, "ui::Parameter")?;
+        let name = p.req_text("name")?;
+        let ty = p.req_text("valueType")?;
+        let kind = match ty {
+            "Text" => "text",
+            "Natural" => "nat",
+            "Bool" => "bool",
+            other => {
+                return Err(route.unsupported(format!(
+                    "the query parameter `{name}` of type {other}: a query parameter is a Text, a \
+                     Natural or a Bool"
+                )));
+            }
+        };
+        if declared.iter().any(|(n, ..)| *n == name) {
+            return Err(route.invalid(format!(
+                "the query parameter `{name}` is declared twice; a parameter given twice is \
+                 bad-input"
+            )));
+        }
+        declared.push((name, kind, ty));
+    }
+    let mut bound: BTreeMap<&str, Json> = BTreeMap::new();
+    for a in u.references("queryArguments")? {
+        let a = u.ir().obj(a, "ui::Argument")?;
+        let name = a.req_text("parameter")?;
+        let Some(&(_, kind, ty)) = declared.iter().find(|(n, ..)| *n == name) else {
+            return Err(a.invalid(format!(
+                "query argument `{name}` of the use `{key}`: its route `{ir_route}` declares no \
+                 query parameter `{name}`"
+            )));
+        };
+        let at = || format!("query argument `{name}` of the use `{key}`");
+        let value = match a.req_member("form")? {
+            "Literal" => {
+                let text = a.req_text("literal")?;
+                if kind != "text" {
+                    return Err(a.invalid(format!(
+                        "{}: the text \"{text}\" is no {ty}, the type of the query parameter",
+                        at()
+                    )));
+                }
+                json!({ "v": text })
+            }
+            "Binding" => {
+                let b = a.ir().obj(a.req_reference("value")?, "ui::Binding")?;
+                let text = b.req_text("expression")?;
+                let deps = b.texts("dependencies")?;
+                let ast = expr::parse(text, &deps).map_err(|e| b.unsupported(e))?;
+                match (ast, kind) {
+                    (Ast::Path(p), _) if p.len() == 1 && fields.contains(&p[0].as_str()) => {
+                        json!({ "f": p[0] })
+                    }
+                    (Ast::Path(_), _) => {
+                        return Err(a.invalid(format!(
+                            "{}: `{text}` is no field of the use and no constant",
+                            at()
+                        )));
+                    }
+                    (Ast::Text(s), "text") => json!({ "v": s }),
+                    (Ast::Nat(n), "nat") => json!({ "n": n.to_string() }),
+                    (Ast::Bool(v), "bool") => json!({ "v": v }),
+                    (Ast::Text(_) | Ast::Nat(_) | Ast::Bool(_) | Ast::Member(_), _) => {
+                        return Err(a.invalid(format!(
+                            "{}: `{text}` is no {ty}, the type of the query parameter",
+                            at()
+                        )));
+                    }
+                    _ => {
+                        return Err(a.unsupported(format!(
+                            "{}: `{text}` is neither a constant nor a field of the use",
+                            at()
+                        )));
+                    }
+                }
+            }
+            other => return Err(a.unsupported(format!("the argument form {other}"))),
+        };
+        if bound.insert(name, value).is_some() {
+            return Err(u.invalid(format!(
+                "query argument `{name}` is given twice; a parameter given twice is bad-input"
+            )));
+        }
+    }
+    let mut out = Vec::new();
+    for (name, kind, ty) in declared {
+        let Some(value) = bound.remove(name) else {
+            return Err(u.invalid(format!(
+                "no argument for the query parameter `{name}` of type {ty} of its route \
+                 `{ir_route}`"
+            )));
+        };
+        out.push(json!([name, kind, value]));
+    }
+    Ok(out)
+}
+
+/// The fields of a use whose values its query parameters take.
+fn query_fields(http_use: &Json) -> Vec<String> {
+    http_use["query"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|q| q[2]["f"].as_str().map(String::from))
+        .collect()
 }
 
 fn placeholders(http_use: &Json) -> Vec<String> {

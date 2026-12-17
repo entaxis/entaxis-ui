@@ -1,5 +1,6 @@
 //! The writer over the synthetic trace page of writers/fixtures/trace-page:
-//! a list keyed by position (`.model/ir.spec`, RepeatKey). The output is
+//! entry arguments, query parameters and a list keyed by position
+//! (`.model/ir.spec`, RepeatKey). The output is
 //! held byte for byte to tests/golden/trace-page/ and also written to
 //! build/writers/ui-web/trace-page/ for review; the browser test serves it
 //! beside the console. `UI_WEB_BLESS=1` writes the golden file anew.
@@ -124,5 +125,27 @@ fn a_list_keyed_by_position_binds_the_index_as_its_key() {
     assert!(
         page.contains("<h1 id=\"trace.title\">Session trace</h1>"),
         "{page}"
+    );
+}
+
+/// The page's arguments are shown as they are, and the Query reads its
+/// lines with the query parameter `limit`, a field the page's argument
+/// gives, and `initial`, a constant of the use.
+#[test]
+fn the_trace_page_reads_with_its_query_parameters() {
+    let files = render();
+    let page = file(&files, "trace.html");
+    assert!(
+        page.contains("<p id=\"trace.note\">The last 50 steps</p>"),
+        "{page}"
+    );
+    let p = live(page);
+    assert_eq!(
+        p["uses"]["lines"]["query"],
+        serde_json::json!([["limit", "nat", { "f": "limit" }], ["initial", "bool", { "v": true }]])
+    );
+    assert_eq!(
+        p["bindings"][0],
+        serde_json::json!({ "query": "lines", "args": { "limit": { "n": "50" } }, "as": "v1" })
     );
 }

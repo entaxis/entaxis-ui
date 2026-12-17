@@ -25,7 +25,8 @@
 // (apiPath): GET api/C answers a collection's items, each with its values; GET api/C/{id} one
 // item; POST api/C/{id}/{event} takes {"facts":{},"args":{..},"out":{}} (requestBody) and answers
 // one trace line (readTraceLine). There are no server-sent events: a poller reloads every POLL_MS
-// and after every POST (send). The program names each route in its HTTP uses (buildRequest); a POST
+// and after every POST (send). The program names each route in its HTTP uses (buildRequest), a GET's
+// query parameters each as the percent-encoded JSON text of one tagged value (queryString); a POST
 // carries an Idempotency-Key of a new nonce (run.md rev 3) and is never retried. An error answer is
 // {"code", "error"}, shown as `HTTP <status>: <code>: <error>` (errorText). A step the service
 // stops with a named run error answers 500 {"code": "run-error", "error", "runError"} (run.md rev
@@ -791,16 +792,44 @@ function pathSegment(value, field) {
   return encodeURIComponent(text)
 }
 
+const QUERY_KINDS = {text: "text", nat: "natural", bool: "Boolean"}
+
+/** The tagged value (contracts §1) of the value `v` of a query parameter of the kind `kind`. */
+function queryValue(v, kind, name) {
+  const what = `the query parameter ${name}`
+  if (!Object.hasOwn(QUERY_KINDS, kind)) throw new ValueError(`${what} has no kind ${show(kind)}`)
+  if (v === undefined) throw new ValueError(`${what} has no value`)
+  if (kind === "text" && typeof v === "string") return {kind: "text", value: v}
+  if (kind === "nat" && (typeof v === "number" || typeof v === "bigint")) return {kind: "nat", value: natural(v, what)}
+  if (kind === "bool" && typeof v === "boolean") return {kind: "bool", value: v}
+  throw new ValueError(`${what}: ${show(v)} is no ${QUERY_KINDS[kind]}`)
+}
+
 /**
- * The request of a use (program `uses`) with its arguments by field: GET with the path alone; POST
- * with the JSON body of the route's members, an empty record `{}`, a record of tagged values (a
- * form's draft) or one tagged value.
+ * The query of a GET (spec batch 2b, A-8): each parameter of the use's `query` once, in its order,
+ * as `name=` and the percent-encoded JSON text of one tagged value (contracts §1) of its kind, the
+ * value a constant of the program or the argument of a field; "" for a use without parameters. The
+ * service answers a parameter given twice with bad-input.
+ */
+export function queryString(use, args) {
+  const params = []
+  for (const [name, kind, value] of use.query ?? []) {
+    const v = Object.hasOwn(value, "f") ? args[value.f] : evaluate(value, Object.create(null))
+    params.push(`${encodeURIComponent(name)}=${encodeURIComponent(stringifyJson(queryValue(v, kind, name)))}`)
+  }
+  return params.length ? "?" + params.join("&") : ""
+}
+
+/**
+ * The request of a use (program `uses`) with its arguments by field: GET with the path and its query
+ * (queryString); POST with the JSON body of the route's members, an empty record `{}`, a record of
+ * tagged values (a form's draft) or one tagged value.
  */
 export function buildRequest(use, args) {
   const parts = typeof use.path === "string" ? [use.path] : use.path
   let path = ""
   for (const part of parts) path += typeof part === "string" ? part : pathSegment(args[part.f], part.f)
-  if (use.method === "GET") return {method: "GET", path}
+  if (use.method === "GET") return {method: "GET", path: path + queryString(use, args)}
   const body = {}
   for (const [member, kind] of use.body) {
     if (kind === "empty") body[member] = {}

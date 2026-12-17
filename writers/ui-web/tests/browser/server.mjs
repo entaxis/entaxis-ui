@@ -9,7 +9,9 @@
 // instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
 // instance's values and lists in its runErrors, and the instance `failing.twice`, which a GET lists
 // twice. Beside the console it serves the synthetic trace page of writers/fixtures/trace-page at
-// /trace.html (tests/golden/trace-page) and answers its GET api/trace with the lines of `trace`.
+// /trace.html (tests/golden/trace-page) and answers its GET api/trace?limit=…&initial=… with the
+// last `limit` lines of `trace`, the initial ones only when `initial` is true, after checking each
+// query parameter as the service does (traceQuery). The log keeps each request's query.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical} from "../../runtime/app.js"
@@ -32,6 +34,33 @@ function isTagged(v) {
   } catch {
     return false
   }
+}
+
+/**
+ * The query of GET api/trace as the service API takes query parameters (spec batch 2b, A-8): each
+ * parameter once, its value the percent-encoded JSON text of one tagged value (contracts §1), here
+ * `limit` a nat and `initial` a bool; anything else is an error, which the server answers with
+ * bad-input.
+ */
+function traceQuery(search) {
+  const kinds = {limit: "nat", initial: "bool"}
+  const given = {}
+  for (const pair of search.replace(/^\?/, "").split("&").filter(p => p !== "")) {
+    const at = pair.indexOf("=")
+    const name = decodeURIComponent(at < 0 ? pair : pair.slice(0, at))
+    if (!Object.hasOwn(kinds, name)) return {error: `no query parameter ${name}`}
+    if (Object.hasOwn(given, name)) return {error: `the query parameter ${name} is given twice`}
+    let value
+    try {
+      value = JSON.parse(decodeURIComponent(pair.slice(at + 1)))
+    } catch {
+      return {error: `the query parameter ${name} is no JSON text`}
+    }
+    if (at < 0 || !isTagged(value) || value.kind !== kinds[name]) return {error: `the query parameter ${name} is no tagged ${kinds[name]} value`}
+    given[name] = value.value
+  }
+  for (const name of Object.keys(kinds)) if (!Object.hasOwn(given, name)) return {error: `no value for the query parameter ${name}`}
+  return given
 }
 
 const sorted = values => Object.fromEntries(Object.keys(values).sort().map(k => [k, values[k]]))
@@ -84,9 +113,10 @@ export async function start() {
     const chunks = []
     req.on("data", c => chunks.push(c))
     req.on("end", () => {
-      const path = new URL(req.url, "http://localhost").pathname
+      const url = new URL(req.url, "http://localhost")
+      const path = url.pathname
       const body = Buffer.concat(chunks).toString("utf8")
-      log.push({method: req.method, path, headers: req.headers, body})
+      log.push({method: req.method, path, query: url.search, headers: req.headers, body})
       const file = FILES[path]
       if (req.method === "GET" && file) {
         res.writeHead(200, {"content-type": file[0]})
@@ -95,7 +125,12 @@ export async function start() {
       }
       const parts = path.split("/").slice(1).map(decodeURIComponent)
       if (parts[0] !== "api") return answer(res, 404, {code: "unknown-route", error: `no route ${path}`})
-      if (req.method === "GET" && path === "/api/trace") return answer(res, 200, trace)
+      if (req.method === "GET" && path === "/api/trace") {
+        const query = traceQuery(url.search)
+        if (query.error) return answer(res, 400, {code: "bad-input", error: query.error})
+        const lines = query.initial ? trace : trace.filter(l => l.outcome !== "initial")
+        return answer(res, 200, lines.slice(-query.limit || lines.length))
+      }
       const collection = collections[parts[1]]
       if (!collection) return answer(res, 404, {code: "unknown-collection", error: `no collection ${parts[1]}`})
       if (req.method === "GET" && parts.length === 2) {

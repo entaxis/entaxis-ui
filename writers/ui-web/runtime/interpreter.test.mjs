@@ -7,7 +7,7 @@ import {test} from "node:test"
 import {
   HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, decodeAnswer,
   decodeJson, draftOf, errorText, evaluate, formStep, idempotencyKey, itemKeys, keyOf, liveAttribute, loadedStep,
-  mount, parseJson, partsText, runErrorOf, same, segment, tagged, taggedRecord, textOf,
+  mount, parseJson, partsText, queryString, runErrorOf, same, segment, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -322,6 +322,53 @@ test("a request is the use's route with its arguments: segments escaped, the bod
   for (const id of [undefined, "", ".", "..", {}]) {
     assert.throws(() => buildRequest(FIRE, {collection: "tickets", id, event: "close"}), /path segment id/)
   }
+})
+
+// A GET with query parameters (spec batch 2b, A-8): a stepper's trace, the last `limit` lines of an
+// instance, with its initial lines.
+const TRACE_USE = {
+  method: "GET", path: "api/trace", body: [], answer: "List<ui::TraceLine>", after: [],
+  query: [["limit", "nat", {f: "limit"}], ["initial", "bool", {v: true}], ["instance", "text", {f: "instance"}]],
+}
+
+const queryOf = path => path.slice(path.indexOf("?") + 1).split("&").map(p => p.split("=").map(decodeURIComponent))
+
+test("a GET sends each query parameter once, as the percent-encoded JSON text of one tagged value", () => {
+  const request = buildRequest(TRACE_USE, {limit: 50, instance: "task::milk & eggs=2?"})
+  assert.equal(request.method, "GET")
+  assert.equal(request.path,
+    "api/trace?limit=%7B%22kind%22%3A%22nat%22%2C%22value%22%3A50%7D" +
+    "&initial=%7B%22kind%22%3A%22bool%22%2C%22value%22%3Atrue%7D" +
+    "&instance=%7B%22kind%22%3A%22text%22%2C%22value%22%3A%22task%3A%3Amilk%20%26%20eggs%3D2%3F%22%7D")
+  assert.equal(request.body, undefined)
+  const params = queryOf(request.path)
+  assert.deepEqual(params.map(([name]) => name), ["limit", "initial", "instance"])
+  assert.deepEqual(params.map(([, value]) => parseJson(value)), [
+    {kind: "nat", value: 50}, {kind: "bool", value: true}, {kind: "text", value: "task::milk & eggs=2?"},
+  ])
+  const big = queryOf(buildRequest(TRACE_USE, {limit: 9223372036854775807n, instance: "é"}).path)
+  assert.equal(big[0][1], '{"kind":"nat","value":9223372036854775807}')
+  assert.equal(parseJson(big[0][1]).value, 9223372036854775807n)
+  assert.match(buildRequest(TRACE_USE, {limit: 1, instance: "é"}).path, /%22%C3%A9%22%7D$/)
+  const constants = {...TRACE_USE, query: [["n", "nat", {n: "7"}], ["t", "text", {v: "a b"}]]}
+  assert.deepEqual(queryOf(buildRequest(constants, {}).path), [["n", '{"kind":"nat","value":7}'], ["t", '{"kind":"text","value":"a b"}']])
+  assert.equal(buildRequest({...TRACE_USE, query: []}, {}).path, "api/trace")
+  assert.equal(queryString({...TRACE_USE, query: undefined}, {}), "")
+})
+
+test("a query parameter without a value or with a value of another kind fails by name", () => {
+  fails(args => buildRequest(TRACE_USE, args), [
+    [{instance: "a"}, /^the query parameter limit has no value$/],
+    [{limit: "50", instance: "a"}, /^the query parameter limit: "50" is no natural$/],
+    [{limit: -1, instance: "a"}, /^the query parameter limit: -1 is outside 0 to/],
+    [{limit: 1, instance: 7}, /^the query parameter instance: 7 is no text$/],
+  ])
+  fails(args => buildRequest({...TRACE_USE, query: [["flag", "bool", {f: "flag"}]]}, args), [
+    [{flag: "true"}, /^the query parameter flag: "true" is no Boolean$/],
+  ])
+  fails(args => buildRequest({...TRACE_USE, query: [["at", "duration", {f: "at"}]]}, args), [
+    [{at: 1}, /^the query parameter at has no kind "duration"$/],
+  ])
 })
 
 test("an Idempotency-Key is the time and a nonce of 8 to 48 safe characters", () => {

@@ -94,9 +94,14 @@ pub(crate) struct Obj<'m, 'i> {
     decl: &'m TypeDecl,
 }
 
-impl<'m> Obj<'m, '_> {
+impl<'m, 'i> Obj<'m, 'i> {
     pub(crate) fn name(&self) -> &'m str {
         &self.inst.name
+    }
+
+    /// The model this record is read from.
+    pub(crate) fn ir(&self) -> &'i Ir<'m> {
+        self.ir
     }
 
     pub(crate) fn span(&self) -> Option<Span> {
