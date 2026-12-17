@@ -3,7 +3,9 @@ spec 0.1
 # The tutorial chapter card of the reviewed record records/chapter/chapter.json
 # (schema entaxis:ui/1, symbol ChapterLink, root open) as IR instances: the
 # definition, before a chapter is supplied. The bindings and their
-# dependencies are those of records/chapter/source-map.json.
+# dependencies are those of records/chapter/source-map.json; each reads a
+# text field of the chapter card (fixtures/entaxis-ui-chapter-jsx.spec
+# ChapterCard).
 
 use ui::{Appearance, Binding, Body, Component, Destination, Element, Layout, Length, Module, Parameter, Route, Run, Semantics, Size, TextRuns, Token}
 
@@ -51,6 +53,7 @@ openSemantics : Semantics {
 
 chapterId : Binding {
     expression = "c.id"
+    resultType = "Text"
     dependencies = ["c.id"]
 }
 
@@ -117,6 +120,7 @@ numberRun : Run {
 
 chapterNumber : Binding {
     expression = "c.number"
+    resultType = "Text"
     dependencies = ["c.number"]
 }
 
@@ -156,6 +160,7 @@ titleRun : Run {
 
 chapterTitle : Binding {
     expression = "c.title"
+    resultType = "Text"
     dependencies = ["c.title"]
 }
 
@@ -195,6 +200,7 @@ leadRun : Run {
 
 chapterLead : Binding {
     expression = "c.lead"
+    resultType = "Text"
     dependencies = ["c.lead"]
 }
 
@@ -234,6 +240,7 @@ minutesRun : Run {
 
 chapterMinutes : Binding {
     expression = "c.minutes"
+    resultType = "Text"
     dependencies = ["c.minutes"]
 }
 

@@ -85,10 +85,11 @@ type Component {
 }
 
 # The forms of a body (§5: Body = Element | Call | TextRuns | Choose | Repeat
-# | SlotRef). spec 0.1 has no union of record types (`unsupported-union`),
-# and an instance of a refining type does not fit a field of the refined
-# type, so a Body is tagged by its form and holds the record of that form.
-type BodyForm = Element | Call | TextRuns | Choose | Repeat | SlotRef
+# | SlotRef, and Query, a live data source). spec 0.1 has no union of record
+# types (`unsupported-union`), and an instance of a refining type does not
+# fit a field of the refined type, so a Body is tagged by its form and holds
+# the record of that form.
+type BodyForm = Element | Call | TextRuns | Choose | Repeat | SlotRef | Query
 
 type Body {
     form : BodyForm
@@ -98,15 +99,17 @@ type Body {
     choose : Option<Choose>
     repeat : Option<Repeat>
     slot : Option<SlotRef>
+    query : Option<Query>
 
     # Open: the record the form names is present and no other. Needs
     # `present` and `absent` evaluated at check time.
-    check form == Element implies present(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot)
-    check form == Call implies present(call) and absent(element) and absent(runs) and absent(choose) and absent(repeat) and absent(slot)
-    check form == TextRuns implies present(runs) and absent(element) and absent(call) and absent(choose) and absent(repeat) and absent(slot)
-    check form == Choose implies present(choose) and absent(element) and absent(call) and absent(runs) and absent(repeat) and absent(slot)
-    check form == Repeat implies present(repeat) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(slot)
-    check form == SlotRef implies present(slot) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat)
+    check form == Element implies present(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
+    check form == Call implies present(call) and absent(element) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
+    check form == TextRuns implies present(runs) and absent(element) and absent(call) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
+    check form == Choose implies present(choose) and absent(element) and absent(call) and absent(runs) and absent(repeat) and absent(slot) and absent(query)
+    check form == Repeat implies present(repeat) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(slot) and absent(query)
+    check form == SlotRef implies present(slot) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(query)
+    check form == Query implies present(query) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot)
 }
 
 # The primitives an element can be (§6 Primitives, the JSX elements and the
@@ -119,7 +122,12 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # the resolved Instance takes it, else the local ID. `text` holds the runs
 # of a Text, Heading, Link or Host; `capability` names the leaf the
 # application supplies for a Host; `enabled` binds the availability of a
-# Button.
+# Button. `as` names the FormScope a form binds for its content (JSX
+# `as="form"`). `field` is the key of a control's value in its form's draft
+# (JSX `name`; 0.6.x FormControl.key); `required` binds whether a
+# TextField, a NaturalField or a Choice needs a value, which it does when
+# absent (the 0.6.x kit TextField is required); `value` is the value an
+# Option gives its Choice, else its resolved ID (0.6.x Choice).
 type Element {
     id : Text
     kind : ElementKind
@@ -128,6 +136,10 @@ type Element {
     destination : Option<Destination>
     capability : Option<Text>
     enabled : Option<Binding>
+    as : Option<Text>
+    field : Option<TextRuns>
+    required : Option<Binding>
+    value : Option<TextRuns>
     layout : Option<Layout>
     appearance : Option<Appearance>
     semantics : Option<Semantics>
@@ -135,6 +147,7 @@ type Element {
     children : List<Body> = []
 
     check id != ""
+    check as != ""
     check unique(children)
     check unique(events)
     # Text and headings hold runs, not children; images and host leaves have
@@ -157,18 +170,43 @@ type Element {
     #   or semantics.control == Collection or semantics.control == Choice
     #   implies kind == Column
     check containerControlOnColumn(kind, semantics)
-    # semantics.control == TextField or semantics.control == Checkbox
+    # semantics.control == TextField or semantics.control == NaturalField
+    #   or semantics.control == Checkbox
     #   or semantics.control == SubmitButton
     #   or semantics.control == ActionButton
     #   or semantics.control == AccessNotice or semantics.control == Option
     #   implies kind == Text
     check fieldControlOnText(kind, semantics)
-    # Open: text, a destination, a capability and `enabled` appear only on
-    # the kinds that take them. Needs `present` evaluated at check time.
+    # A form key belongs to a control that holds a value, `required` to one
+    # that may lack one, and a value to an option (0.6.x form_controls):
+    # present(field) implies semantics.control == TextField
+    #   or semantics.control == NaturalField
+    #   or semantics.control == Checkbox or semantics.control == Choice
+    check keyedControl(semantics, field)
+    # present(required) implies semantics.control == TextField
+    #   or semantics.control == NaturalField or semantics.control == Choice
+    check requirableControl(semantics, required)
+    # present(value) implies semantics.control == Option
+    check optionValue(semantics, value)
+    # A form scope belongs to a form, which submits exclusively (§8):
+    # present(as) implies semantics.control == Form, and each event binding
+    # of event Submit has concurrency Exclusive. Also needs quantifiers over
+    # list items.
+    check formScope(semantics, as, events)
+    # An element binds only the events its kind raises (Core ES463, corpus
+    # row 25):
+    # Submit on a form (semantics.control == Form), Press on a Button or an
+    # ActionButton, Change on a TextField, a NaturalField, a Checkbox or a
+    # Choice. Also needs quantifiers over list items.
+    check raisedEvents(kind, semantics, events)
+    # Open: text, a destination, a capability, `enabled` and a form scope
+    # appear only on the kinds that take them. Needs `present` evaluated at
+    # check time.
     check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
     check present(enabled) implies kind == Button
+    check present(as) implies kind == Column
     # Open: a layout container holds no bare text runs, and a link or button
     # contains no other interactive control (§4). Needs quantifiers over the
     # children and the descendants of an element.
@@ -204,12 +242,23 @@ type Destination {
 }
 
 # A typed argument of a call, an action or a message: the parameter it fills
-# and the binding that supplies it.
+# and its value, a literal text (`id="console"`) or a binding
+# (`label={type.name}`). Literal and bound values are distinct forms, so a
+# literal needs no escaping and its span is the quoted text
+# (records/jsx-corpus.md, decision 4). Tagged as Body is.
+type ArgumentForm = Literal | Binding
+
 type Argument {
     parameter : Text
-    value : Binding
+    form : ArgumentForm
+    literal : Option<Text>
+    value : Option<Binding>
 
     check parameter != ""
+    # Open: the value the form names is present and no other. Needs
+    # `present` and `absent` evaluated at check time.
+    check form == Literal implies present(literal) and absent(value)
+    check form == Binding implies present(value) and absent(literal)
 }
 
 # The content a call supplies for one slot of the component it calls.
@@ -305,11 +354,33 @@ type SlotRef {
     check name != ""
 }
 
+# A live data source: `body` is a template filled from the answers of the
+# query use `source`, whose inputs the arguments supply, under the scope
+# named `as`, a Loaded<T> with T the use's answer. A binding is live when
+# its root is a Query scope, a form scope (Element.as) or the item of a
+# live repetition; every other binding is resolved at production.
+type Query {
+    source : HttpUse
+    arguments : List<Argument> = []
+    as : Text
+    body : Body
+
+    check source.query
+    check as != ""
+    check unique(arguments)
+    # Open: one argument per input of the use, named by its fields. Needs
+    # quantifiers over list items and a projection of their fields.
+    check queryArgumentsMatch(source, arguments)
+}
+
 # A host expression retained until the instance has its inputs: the
-# expression text, its result type and the snapshot fields it reads.
+# expression text, its result type and the snapshot fields it reads. A
+# reader without a model gives `resultType` only where the position fixes
+# it (a test is Bool, a repetition's collection a List); absent, the writer
+# types the expression against the model.
 type Binding {
     expression : Text
-    resultType : Text = "Text"
+    resultType : Option<Text>
     dependencies : List<Text> = []
 
     check expression != ""
@@ -344,6 +415,8 @@ type RouteIntent {
 # input and state revision. `path` is the instance path, `id` the local ID
 # unique in its page, `name` the accessible name, `content` the resolved runs
 # in reading order, `href` the resolved local address of the destination.
+# `field`, `required` and `value` are the resolved form key, requirement and
+# option value of Element.
 type Instance {
     path : List<Text>
     id : Text
@@ -363,6 +436,9 @@ type Instance {
     children : List<Instance> = []
     available : Bool = true
     revision : Natural = 0
+    field : Option<Text>
+    required : Bool = false
+    value : Option<Text>
 
     check id != ""
     check nonempty(path)
@@ -376,13 +452,20 @@ type Instance {
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
     check control == Option implies role == Option
-    check control == TextField implies role == Field and trim(name) != ""
+    check control == TextField or control == NaturalField implies role == Field and trim(name) != ""
     check control == Checkbox implies role == Checkbox
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
     check control == Form or control == Tabs or control == Tab or control == Dialog or control == Choice implies kind == Column and trim(name) != "" and nonempty(children)
     check control == Collection implies kind == Column and trim(name) != ""
-    check control == TextField or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
+    check control == TextField or control == NaturalField or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
+    # A form key, a requirement and an option value on the controls that
+    # take them (0.6.x form_controls).
+    check trim(field) != ""
+    check required implies control == TextField or control == NaturalField or control == Choice
+    # Open: needs `present` evaluated at check time.
+    check present(field) implies control == TextField or control == NaturalField or control == Checkbox or control == Choice
+    check present(value) implies control == Option
     # Open: an ID is unique in its page and the page is at most sixteen
     # levels deep; a form or dialog holds no second one; tabs and options
     # are the direct children of one tab set or choice and have distinct

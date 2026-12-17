@@ -7,23 +7,36 @@ spec 0.1
 package ui
 
 # The public part of an operation's request. Header fields are never client
-# inputs.
+# inputs. Of the body members, `emptyRecords` are sent as the empty record
+# `{}` whatever the inputs (the facts and results of a service step), and
+# `records` take a record of named values (a form's draft), not a scalar.
 type HttpRoutePlan {
     name : Text
     method : Text
     path : Text
     body : List<Text> = []
+    emptyRecords : List<Text> = []
+    records : List<Text> = []
 
     check name != ""
     check unique(body)
-    # A path is absolute and outside the reserved /.entaxis (http_path_ok).
-    check startsWith(path, "/")
-    check not startsWith(path, "/.entaxis")
+    check unique(emptyRecords)
+    check unique(records)
+    # A path is absolute (http_path_ok), or relative to the page of a front
+    # end served on the origin of its API (`api/{collection}`). It never
+    # names another host (`//elsewhere`) and is outside the reserved
+    # .entaxis.
+    check path != ""
+    check not startsWith(path, "//")
+    check not startsWith(path, "/.entaxis") and not startsWith(path, ".entaxis")
     check not contains(split(path, "/"), ".") and not contains(split(path, "/"), "..")
     # Open: every segment is a literal ^[a-zA-Z0-9._~-]+$ other than . and
     # .., or a whole input placeholder {id}. Needs a built-in that matches a
     # text pattern, and quantifiers over the segments.
     check safePath(path)
+    # Open: the empty and record members are body members, and none is both.
+    # Needs quantifiers over list items.
+    check bodyMembers(body, emptyRecords, records)
 }
 
 # The service declaration of a binding, projected before any target code is
@@ -45,20 +58,45 @@ type HttpBinding {
 }
 
 # One use of a binding by a screen. Opening is an explicitly selected
-# input-free command.
+# input-free command. A front end without a service placement gives a use
+# its own `route` and the type of its `answer` (a host type, as
+# Parameter.valueType). A query may read again every `refresh` and once
+# after each answer of the commands in `after`. `timeout` bounds the wait
+# for an answer, after which the outcome is unknown (§8).
 type HttpUse {
     name : Text
     query : Bool
     fields : List<Text>
     opening : Bool
+    route : Option<HttpRoutePlan>
+    answer : Option<Text>
+    refresh : Option<Duration>
+    after : List<HttpUse> = []
+    timeout : Option<Duration>
 
     check unique(fields)
     check opening implies not query and empty(fields)
-    # Open: the use names one binding of its kind with method GET for a
-    # query and POST for a command, no body on a GET, and the screen inputs
-    # match the request (http_use_problems). Needs a rule over the bindings,
-    # instances of another type.
+    check answer != ""
+    check refresh > 0ms
+    check timeout > 0ms
+    check unique(after)
+    # Only a query reads again.
+    check nonempty(after) implies query
+    # Open: needs `present` evaluated at check time.
+    check present(refresh) implies query
+    # Open: a use without a route of its own names one binding of its kind
+    # with method GET for a query and POST for a command, no body on a GET,
+    # and the screen inputs match the request (http_use_problems). Needs a
+    # rule over the bindings, instances of another type.
     check matchesBinding(name, query, fields)
+    # Open: a route of its own is held to the same rules: route.name ==
+    # name, the method, no body on a GET, and the inputs are the path
+    # placeholders and the body members other than the empty records. Needs
+    # paths through `Option` and quantifiers over list items.
+    check ownRoute(route, name, query, fields)
+    # Open: each use in `after` is a command. Needs quantifiers over list
+    # items.
+    check afterCommands(after)
 }
 
 # A session identified by a constant GET and required string fields of its

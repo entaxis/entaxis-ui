@@ -6,24 +6,34 @@ spec 0.1
 
 package ui
 
-# The event of an element that invokes an action.
+# The event of an element that invokes an action. Its JSX attribute is `on`
+# and the member, an action call with named arguments on a portable kind:
+# `onSubmit={fireEvent(id: instance.id)}`, `onPress`, `onChange`.
 type UiEvent = Press | Submit | Change
 
 # Whether an action may run again while a request of it is pending.
 type Concurrency = Exclusive | Concurrent
 
 # A host operation an element may request; the host derives the principal,
-# rechecks permission and applies its concurrency policy (§8).
+# rechecks permission and applies its concurrency policy (§8). `transport`
+# is the HTTP use that carries the request, for a front end that calls its
+# service directly.
 type Action {
     name : Text
     parameters : List<Parameter> = []
+    transport : Option<HttpUse>
 
     check name != ""
     check unique(parameters)
+    # Open: a transport is a command whose inputs are the action's
+    # parameters: not transport.query, and the parameter names are
+    # transport.fields. Needs paths through `Option` and a projection of a
+    # field over list items.
+    check commandTransport(parameters, transport)
 }
 
-# An event of an element bound to an action with typed arguments (§5
-# EventBinding).
+# An event of an element bound to an action with typed arguments, each named
+# by the parameter it fills (§5 EventBinding).
 type EventBinding {
     event : UiEvent = Press
     action : Action
