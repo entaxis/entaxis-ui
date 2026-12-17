@@ -59,6 +59,11 @@ pub fn with_of(dir: &str) -> &'static [&'static str] {
             "writers/fixtures/kit",
             "writers/fixtures/jsx/studio/transport.spec",
         ],
+        "writers/fixtures/jsx/messages" => &[
+            ".model",
+            "writers/fixtures/kit",
+            "writers/fixtures/jsx/messages/transport.spec",
+        ],
         _ => &[".model", "writers/fixtures/kit"],
     }
 }
@@ -353,12 +358,28 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
                 format!("{}: html", literal(&fields["name"])),
                 "{name}"
             ),
+            // An argument of an action or of a message is named, one of a
+            // call or a query an attribute.
             "Argument" => assert!(
                 bytes.starts_with(&format!(
                     "{}{}",
                     literal(&fields["parameter"]),
-                    if name.contains("_x_") { ": " } else { "=" }
+                    if name.contains("_x_") || name.contains("_message_") {
+                        ": "
+                    } else {
+                        "="
+                    }
                 )),
+                "{name}: {bytes}"
+            ),
+            // A message the runtime fills is its attribute, `<code>Message`;
+            // one filled when the page is built its call (D83).
+            "MessageText" => assert!(
+                bytes.starts_with(&format!("{}Message=", literal(&fields["code"]))),
+                "{name}: {bytes}"
+            ),
+            "Message" => assert!(
+                bytes.starts_with(&format!("{}(", literal(&fields["key"]))) && bytes.ends_with(')'),
                 "{name}: {bytes}"
             ),
             "EventBinding" => assert!(
@@ -377,12 +398,16 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
             "call" | "element:portable" | "control:if" | "control:else" | "control:each"
             | "control:query" => bytes.starts_with('<') && bytes.ends_with('>'),
             "attribute:text" => bytes.ends_with('"') && bytes.contains("=\""),
-            "attribute:expression" | "attribute:key" | "attribute:event" => {
+            "attribute:expression" | "attribute:key" | "attribute:event" | "attribute:message" => {
                 bytes.ends_with('}') && bytes.contains("={")
             }
-            "literal" | "text:literal" => {
-                !bytes.is_empty() && !bytes.contains(['"', '{', '}', '<'])
+            // A literal's braces are the placeholders of a message (D83).
+            "literal" => {
+                !bytes.is_empty()
+                    && !bytes.contains(['"', '<'])
+                    && jsx_syntax::placeholder_problem(bytes).is_none()
             }
+            "text:literal" => !bytes.is_empty() && !bytes.contains(['"', '{', '}', '<']),
             "text:expression" => bytes.starts_with('{') && bytes.ends_with('}'),
             "insertion" | "text:insertion" => bytes == "{children}",
             k if k.starts_with("expression:") => !bytes.starts_with('{') && !bytes.ends_with('}'),

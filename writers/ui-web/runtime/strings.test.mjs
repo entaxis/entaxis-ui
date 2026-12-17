@@ -1,0 +1,241 @@
+// The strictness check of IR-11 for the runtime (records/console-design.md D83): app.js holds no
+// word of a page. Every text it shows is a message of the IR, which the live program holds. The
+// test reads app.js as JavaScript tokens and takes each string literal and the literal parts of each
+// template literal, outside comments and regular expressions, and requires every word in them, a
+// run of two or more letters, to be one of the machine tokens below: names of attributes, kinds,
+// members, cases, placeholders, protocol keys, methods, media types and expression forms, each
+// where the runtime uses it.
+//
+// The one exception is a diagnostic: the message of a ValueError or an HttpError, and the name a
+// diagnostic gives the value it names (the parameter `what` of the runtime's functions, and a local
+// `what`). It names a breach of the protocol or of the program in the runtime's terms (a type, a
+// field, a clause), reaches the page only as the machine value of the placeholder `detail` of the
+// IR's messages `answer` and `input`, and is never the message of a person's entry, which is an
+// EntryProblem filled from the IR's message of its case.
+import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
+import {test} from "node:test"
+
+const SOURCE = readFileSync(new URL("./app.js", import.meta.url), "utf8")
+
+// The machine tokens of the runtime's literals outside its diagnostics.
+const MACHINE = new Set([
+  // The codes of the cases of the IR's messages and the placeholders the runtime fills by a computed
+  // name (D83); the others are names of properties, no literals.
+  "above", "answer", "duplicate", "empty", "entry", "error", "fraction",
+  "http", "httpEmpty", "httpText", "input", "item", "key", "label", "malformed", "missing",
+  "negative", "network", "text", "timeout", "value",
+  // The kinds of the controls (data-value) and of the tagged values (contracts §1), the members of the
+  // body of a request, the fields of the scopes and of their steps (.model/live.spec), the local state.
+  "bool", "decimal", "duration", "list", "map", "member", "ms", "name", "nat", "option", "record", "ref",
+  "items", "data", "draft", "phase", "runError", "answered", "failed", "dispose", "present",
+  // The members of the scopes' phases and the outcomes and fields of a trace line (service.spec).
+  "Answered", "Disposed", "Failed", "Idle", "Loading", "Pending", "Ready", "Busy",
+  "moved", "refused", "ambiguous", "unknown", "initial", "outcome", "refusal", "violations",
+  "step", "instance", "event", "from", "to", "set",
+  // The names of the error classes.
+  "ValueError", "HttpError", "NoAnswer", "EntryProblem", "EntryError",
+  // The transport: methods, headers, media type, cache mode, the API's codes (key-expired,
+  // run-error).
+  "GET", "POST", "HTTP", "application", "json", "content", "type", "idempotency", "no", "store",
+  "expired", "run",
+  // The live program: its schema, binding forms, expression forms and types (schema ui-web/4,
+  // spec-model/1).
+  "ui", "web", "if", "each", "query", "sx", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
+  "absent", "unique", "identity", "named", "enum", "null", "false",
+  "Option", "List", "Map", "Set", "Text", "Natural", "Bool", "Decimal", "Duration", "Value", "Path", "Digest",
+  // HTML: the attributes the runtime reads or sets and their values.
+  "id", "class", "role", "for", "href", "pattern", "inputmode", "aria", "describedby", "errormessage", "invalid",
+  "busy", "true", "required", "checked", "disabled", "radio", "submit", "button", "click", "change", "live",
+  "root",
+  // The results of typeof.
+  "bigint", "boolean", "number", "object", "string", "undefined",
+  // The 64 characters of a nonce of an Idempotency-Key.
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+])
+
+/** The index of the parameter `what` of each function `src` declares, by its name. */
+function whatParameters(src) {
+  const out = new Map()
+  for (const [, name, params] of src.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/g)) {
+    const at = params.split(",").map(p => p.trim().split(/\s|=/)[0]).indexOf("what")
+    if (at >= 0) out.set(name, at)
+  }
+  return out
+}
+
+/**
+ * The string literals and the literal parts of the template literals of `src`, comments and
+ * regular expressions left out: each {text, at, diagnostic}.
+ */
+function literals(src) {
+  const whats = whatParameters(src)
+  const out = []
+  // The open parentheses: whether they hold the arguments of a diagnostic, the index of the argument
+  // `what` of the function they call, the argument at hand, and the brackets open in it.
+  const frames = []
+  let i = 0
+  let last = ""
+  let localWhat = false
+  const diagnostic = () => localWhat || frames.some(f => f.diag || f.arg === f.what)
+  const regexAfter = () =>
+    last === "" || /[(,=:[!&|?{};+\-*%<>~^]$/.test(last) || /^(return|typeof|case|of|in|else)$/.test(last)
+  function quoted(quote) {
+    let text = ""
+    i++
+    while (i < src.length && src[i] !== quote) {
+      if (src[i] === "\\") {
+        text += src[i + 1]
+        i += 2
+        continue
+      }
+      text += src[i++]
+    }
+    i++
+    return text
+  }
+  function template() {
+    i++
+    let text = ""
+    let start = i
+    while (i < src.length && src[i] !== "`") {
+      if (src[i] === "\\") {
+        text += src[i + 1]
+        i += 2
+        continue
+      }
+      if (src[i] === "$" && src[i + 1] === "{") {
+        out.push({text, at: start, diagnostic: diagnostic()})
+        text = ""
+        i += 2
+        code("}")
+        i++
+        start = i
+        continue
+      }
+      text += src[i++]
+    }
+    out.push({text, at: start, diagnostic: diagnostic()})
+    i++
+  }
+  function code(until) {
+    let depth = 0
+    while (i < src.length) {
+      const c = src[i]
+      if (c === until && depth === 0) return
+      if (c === "/" && src[i + 1] === "/") {
+        i = src.indexOf("\n", i)
+        if (i < 0) i = src.length
+        continue
+      }
+      if (c === "/" && src[i + 1] === "*") {
+        i = src.indexOf("*/", i) + 2
+        continue
+      }
+      if (c === '"' || c === "'") {
+        const at = i
+        out.push({text: quoted(c), at, diagnostic: diagnostic()})
+        last = "x"
+        continue
+      }
+      if (c === "`") {
+        template()
+        last = "x"
+        continue
+      }
+      if (c === "/" && regexAfter()) {
+        i++
+        let inClass = false
+        while (i < src.length && (inClass || src[i] !== "/")) {
+          if (src[i] === "\\") i++
+          else if (src[i] === "[") inClass = true
+          else if (src[i] === "]") inClass = false
+          i++
+        }
+        i++
+        while (/[a-z]/.test(src[i] ?? "")) i++
+        last = "x"
+        continue
+      }
+      const frame = frames.at(-1)
+      if (c === "\n") localWhat = false
+      if (c === "(") {
+        const before = src.slice(Math.max(0, i - 40), i)
+        const callee = /([A-Za-z_$][\w$]*)\s*$/.exec(before)?.[1]
+        frames.push({
+          diag: /new\s+(ValueError|HttpError)\s*$/.test(before),
+          what: whats.get(callee) ?? -1,
+          arg: 0,
+          open: 0,
+        })
+      } else if (c === ")") {
+        frames.pop()
+      } else if (c === "{") {
+        depth++
+        if (frame) frame.open++
+      } else if (c === "}") {
+        depth--
+        if (frame) frame.open--
+      } else if (c === "[") {
+        if (frame) frame.open++
+      } else if (c === "]") {
+        if (frame) frame.open--
+      } else if (c === "," && frame && frame.open === 0) {
+        frame.arg++
+      }
+      if (/\s/.test(c)) {
+        i++
+        continue
+      }
+      const word = /^[A-Za-z_$][\w$]*/.exec(src.slice(i, i + 40))
+      if (word) {
+        // A local `what` is the name a diagnostic gives the value it names.
+        if (word[0] === "what" && /^(const|let)$/.test(last) && /^\s*=/.test(src.slice(i + 4))) localWhat = true
+        last = word[0]
+        i += word[0].length
+        continue
+      }
+      last = c
+      i++
+    }
+  }
+  code(null)
+  return out
+}
+
+const words = text => text.match(/\p{L}{2,}/gu) ?? []
+
+/** The words of `src`'s literals outside its diagnostics that are no machine token. */
+const foreignWords = src =>
+  literals(src).filter(l => !l.diagnostic).flatMap(l => words(l.text)).filter(w => !MACHINE.has(w))
+
+test("the runtime's literals hold machine tokens only, outside its diagnostics", () => {
+  const found = literals(SOURCE)
+  assert.ok(found.length > 400, `${found.length} literals`)
+  assert.ok(found.filter(l => l.diagnostic).length > 100, "the diagnostics")
+  const foreign = []
+  const used = new Set()
+  for (const {text, at, diagnostic} of found) {
+    if (diagnostic) continue
+    for (const w of words(text)) {
+      if (MACHINE.has(w)) used.add(w)
+      else foreign.push(`${SOURCE.slice(0, at).split("\n").length}: ${w} in ${JSON.stringify(text)}`)
+    }
+  }
+  assert.deepEqual(foreign, [])
+  // Each machine token is used: the list holds no word the runtime no longer has.
+  assert.deepEqual([...MACHINE].filter(w => !used.has(w)), [])
+})
+
+test("the scan finds a word of a page outside a diagnostic, and passes over a diagnostic, a comment and a pattern", () => {
+  assert.deepEqual(foreignWords('el.textContent = "Request failed"'), ["Request"])
+  assert.deepEqual(foreignWords("const t = `${label}: is too fine`"), ["is", "too", "fine"])
+  assert.deepEqual(foreignWords('const t = x ? "Add" : "Remove"'), ["Add", "Remove"])
+  assert.deepEqual(foreignWords('f({a: "Remove", b: [1, 2]}, "Add")'), ["Remove", "Add"])
+  assert.deepEqual(foreignWords("throw new ValueError(`${what}: is no decimal`)"), [])
+  assert.deepEqual(foreignWords('throw new ValueError(`${what}: ${show(x)} is ${"not a list"}`)'), [])
+  assert.deepEqual(foreignWords('function g(x, what) {}\ng(1, "the field")\ng("Remove", "the field")'), ["Remove"])
+  assert.deepEqual(foreignWords('const what = `the query parameter ${name}`\nconst t = "Add"'), ["Add"])
+  assert.deepEqual(foreignWords("// a comment with words\nconst x = 1 / 2 / 3"), [])
+  assert.deepEqual(foreignWords("const re = /^no answer$/"), [])
+})

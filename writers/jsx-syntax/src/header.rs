@@ -9,7 +9,9 @@
 //! lacks (row 71).
 
 use crate::markup::syntax;
-use crate::{Args, Class, Parameter, ParameterDefault, Refusal, Slot, Span, Summary};
+use crate::{
+    Args, Class, Parameter, ParameterDefault, Refusal, Slot, Span, Summary, placeholder_problem,
+};
 
 /// The field block read: its parts, the offset where the template starts,
 /// and the refusals of its entries.
@@ -367,7 +369,8 @@ fn parameters(
 
 /// The default `quoted`, which starts at `at`, of a parameter of type `ty`:
 /// a text in double quotes, of a Text parameter, as a literal attribute is
-/// written (no empty text, no braces, no entity).
+/// written (no empty text, no entity), whose braces are the placeholders of
+/// a message, `{name}` (records/console-design.md D83).
 fn default_of(
     src: &str,
     ty: &str,
@@ -385,8 +388,8 @@ fn default_of(
     if inner.is_empty() {
         return Err("an empty default");
     }
-    if inner.contains(['{', '}']) {
-        return Err("braces in a default");
+    if placeholder_problem(inner).is_some() {
+        return Err("braces in a default outside the placeholders of a message, `{name}`");
     }
     if inner.contains('&') {
         return Err("an entity in a default");

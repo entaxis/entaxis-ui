@@ -2,12 +2,13 @@
 // fills the page the writer wrote in index.html with the data of an Entaxis Spec service, and holds
 // the transport and values of that service. A plain ES module without dependencies and without
 // geometry: layout computation belongs to the layout library (org adr-0040), and the browser flows
-// the page.
+// the page. It holds no word of a page (records/console-design.md D83): every text it shows is a
+// message of the IR, which the live program holds, its placeholders filled with machine values.
 //
 // The page (mount). The writer writes everything production as HTML, so the page shows it without
 // script, and each live node as a <template> in its place; the one mapping of elements to HTML is
 // the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
-// program (schema ui-web/3) holds the HTTP uses, the declared types of their answers, by which
+// program (schema ui-web/4) holds the HTTP uses, the declared types of their answers, by which
 // decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
 // name: a template shows its content while its test is true (`if`), once per item of a list
 // (`each`) or once in a Query scope (`query`); an element takes live attributes, a form scope and
@@ -34,7 +35,11 @@
 // time a key-expired answer gave (keySkew), and is never retried (sender). An answer is read by its
 // status and body: no header is required of it, neither the key echoed nor Spec-Service, which
 // spec's Go service does not send (A-9). An error answer is
-// {"code", "error"}, shown as `HTTP <status>: <code>: <error>` (errorText). A step the service
+// {"code", "error"}. A failure is shown as the message of its case that the form or the Query
+// names (failureOf, errorText): `http` with the status, the code and the error of such an answer,
+// `httpText` with another answer's text, `httpEmpty` with the status alone, `network` with the
+// browser's reason, `answer` with the diagnostic of an answer that breaks its declared type,
+// `input` with what the page cannot send, `timeout` when no answer arrives. A step the service
 // stops with a named run error answers 500 {"code": "run-error", "error", "runError"} (run.md rev
 // 5, adr-0044), whose code a form scope keeps as its runError (runErrorOf); a read stays 200 and
 // names a derived field in error in the instance's runErrors.
@@ -60,6 +65,12 @@
 // empty and a negative one included, is named in the element the field's aria-errormessage names,
 // and the form does not submit; nothing is coerced.
 //
+// Messages (records/console-design.md D83). An entry a control does not take is an EntryProblem,
+// the code of its case and its machine values; the control's binding holds the IR's message of
+// each case (`messages`, each a list of texts and placeholders {"ph": name}) and the text of its
+// label, which fill (message) puts together: the label, the entry as a JSON text, a position, a
+// limit. A draft that holds such an entry fails with an EntryError, its text the filled message.
+//
 // Entry controls (records/console-design.md D77 to D79). An OptionalField holds the control of its
 // value in an entry, an element marked data-entry that the writer's template shows while the
 // checkbox of its legend is checked; a ListField holds one entry per item and a MapField one per key
@@ -74,7 +85,8 @@
 // the part `item` of each entry in their order, `[]` without one; a map's the list of each entry's
 // parts `key` and `value`, a key held by two entries refused by name (contracts §1: a Map's keys
 // are unique) and shown in the map's error message before a submit. A part is named in a message
-// by its control's label and, in a list or a map, its position (`budget value`, `steps item 2`,
+// by the message of its holder, `item`, `key` or `value`, filled with the holder's label and, in a
+// list or a map, the entry's position (with the kit's defaults `budget value`, `steps item 2`,
 // `levels key 3`).
 
 export const POLL_MS = 2000
@@ -380,19 +392,6 @@ export function traceOutcome(line) {
   return {kind: line.outcome}
 }
 
-/** A trace line in one sentence. */
-export function traceText(line) {
-  const outcome = traceOutcome(line)
-  let text = `step ${line.step} ${line.instance}.${line.event}: ${line.from} -> ${line.to}, `
-  if (outcome.kind === "refusal") text += `refused ${outcome.refusal}`
-  else if (outcome.kind === "refused") text += "refused: no transition"
-  else text += outcome.kind
-  const set = Object.keys(line.set ?? {}).sort()
-  if (set.length) text += "; set " + set.map(key => `${key} = ${line.set[key]}`).join(", ")
-  if (line.violations?.length) text += "; violates " + line.violations.join(", ")
-  return text
-}
-
 /** A way up to the site's root directory: "" or "../" once per directory. */
 const ROOT = /^(\.\.\/)*$/
 
@@ -488,10 +487,10 @@ export async function send(api, poll, path, body) {
   }
 }
 
-// ---- The live program (schema ui-web/3) ----------------------------------------------------------
+// ---- The live program (schema ui-web/4) ----------------------------------------------------------
 
 /** The schema of the live program this runtime fills the page from. */
-export const SCHEMA = "ui-web/3"
+export const SCHEMA = "ui-web/4"
 
 /** A member of a closed set or an inline enum, such as `Failed` or `Moved`. */
 export class Member {
@@ -512,12 +511,58 @@ export class Tagged {
   }
 }
 
-/** No answer arrived within the use's timeout: the outcome is unknown. */
+/** No answer arrived within the use's timeout: the outcome is unknown (the case `timeout`). */
 export class NoAnswer extends Error {
   constructor() {
-    super("no answer; the outcome is unknown")
+    super("timeout")
     this.name = "NoAnswer"
   }
+}
+
+/**
+ * An entry a control does not take, or an entry without its part (records/console-design.md
+ * D83): `code` names the case, `values` its machine values; the IR's message of the case names it.
+ */
+export class EntryProblem extends Error {
+  constructor(code, values = {}) {
+    super(code)
+    this.name = "EntryProblem"
+    this.code = code
+    this.values = values
+  }
+}
+
+/** A draft that holds an entry the page does not send; its message is the IR's, filled (D83). */
+export class EntryError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = "EntryError"
+  }
+}
+
+/**
+ * The text of a message of the IR (records/console-design.md D83), `parts` its texts and its
+ * placeholders {"ph": name}, each filled from `values` by its name; a placeholder without a value
+ * is a ValueError.
+ */
+export function fill(parts, values) {
+  if (!Array.isArray(parts)) throw new ValueError(`not a message of ${SCHEMA}: ${show(parts)}`)
+  let out = ""
+  for (const part of parts) {
+    if (typeof part === "string") out += part
+    else if (part !== null && typeof part === "object" && typeof part.ph === "string" && Object.hasOwn(values, part.ph)) {
+      out += String(values[part.ph])
+    } else throw new ValueError(`the placeholder ${show(part)} has no value`)
+  }
+  return out
+}
+
+/** The message of the case `code` among the IR's `messages`, filled from `values`. */
+export function message(messages, code, values) {
+  if (messages === null || typeof messages !== "object" || !Object.hasOwn(messages, code)) {
+    throw new ValueError(`no message ${show(code)} among ${show(messages)}`)
+  }
+  return fill(messages[code], values)
 }
 
 const isRecord = v => v !== null && typeof v === "object" && !Array.isArray(v) && !(v instanceof Member) &&
@@ -862,23 +907,20 @@ const negative = (text, entry) => text.startsWith("-") && entry.test(text.slice(
 /**
  * The canonical numeral (contracts §1) of the decimal a person typed: digits, optionally a point and
  * digits, at most 9 of them after the point once its trailing zeros are dropped, from 0 to
- * 9223372036.854775807 (`12.50` is 12.5, `7` is 7.0, `000` is 0.0). Any other entry, the empty and
- * a negative one included, is a ValueError naming `what`. The digits are never read as a JavaScript
- * number.
+ * 9223372036.854775807 (`12.50` is 12.5, `7` is 7.0, `000` is 0.0). Any other entry is an
+ * EntryProblem of its case (records/console-design.md D83): `empty`, `negative`, `malformed`,
+ * `fraction` (with the most `digits` after the point) or `above` (with the `limit`), each with the
+ * `entry` as a JSON text. The digits are never read as a JavaScript number.
  */
-export function decimalEntry(text, what) {
-  const form = "write digits, optionally a point and digits, such as 12.5"
-  if (typeof text !== "string" || text === "") throw new ValueError(`${what}: no decimal given; ${form}`)
+export function decimalEntry(text) {
+  if (typeof text !== "string" || text === "") throw new EntryProblem("empty")
   const match = DECIMAL_ENTRY.exec(text)
-  if (!match) {
-    if (negative(text, DECIMAL_ENTRY)) throw new ValueError(`${what}: ${show(text)} is negative; a decimal is 0 or more`)
-    throw new ValueError(`${what}: ${show(text)} is no decimal; ${form}`)
-  }
+  if (!match) throw new EntryProblem(negative(text, DECIMAL_ENTRY) ? "negative" : "malformed", {entry: show(text)})
   const fraction = (match[2] ?? "").replace(/0+$/, "")
-  if (fraction.length > 9) throw new ValueError(`${what}: ${show(text)} has more than 9 digits after the point`)
+  if (fraction.length > 9) throw new EntryProblem("fraction", {entry: show(text), digits: 9})
   const whole = BigInt(match[1])
   if (whole * DECIMAL_ONE + BigInt(fraction.padEnd(9, "0")) > MAX_NATURAL) {
-    throw new ValueError(`${what}: ${show(text)} is above 9223372036.854775807`)
+    throw new EntryProblem("above", {entry: show(text), limit: `${MAX_NATURAL / DECIMAL_ONE}.${MAX_NATURAL % DECIMAL_ONE}`})
   }
   return `${whole}.${fraction || "0"}`
 }
@@ -886,21 +928,30 @@ export function decimalEntry(text, what) {
 /**
  * The milliseconds (contracts §1) of the duration a person typed: a natural number directly followed
  * by its unit ms, s, m or h, as a duration literal is written (`90m` is 5400000), at most
- * 9223372036854775807 ms; a number, or a bigint above 2^53 - 1. Any other entry, the empty and a
- * negative one included, is a ValueError naming `what`. The digits are never read as a JavaScript
- * number.
+ * 9223372036854775807 ms; a number, or a bigint above 2^53 - 1. Any other entry is an EntryProblem
+ * of its case (records/console-design.md D83): `empty`, `negative`, `malformed` or `above` (with
+ * the `limit` in ms), each with the `entry` as a JSON text. The digits are never read as a
+ * JavaScript number.
  */
-export function durationEntry(text, what) {
-  const form = "write a natural number and its unit ms, s, m or h, such as 90m"
-  if (typeof text !== "string" || text === "") throw new ValueError(`${what}: no duration given; ${form}`)
+export function durationEntry(text) {
+  if (typeof text !== "string" || text === "") throw new EntryProblem("empty")
   const match = DURATION_ENTRY.exec(text)
-  if (!match) {
-    if (negative(text, DURATION_ENTRY)) throw new ValueError(`${what}: ${show(text)} is negative; a duration is 0 or more`)
-    throw new ValueError(`${what}: ${show(text)} is no duration; ${form}`)
-  }
+  if (!match) throw new EntryProblem(negative(text, DURATION_ENTRY) ? "negative" : "malformed", {entry: show(text)})
   const ms = BigInt(match[1]) * DURATION_UNITS[match[2]]
-  if (ms > MAX_NATURAL) throw new ValueError(`${what}: ${show(text)} is above 9223372036854775807ms`)
+  if (ms > MAX_NATURAL) throw new EntryProblem("above", {entry: show(text), limit: `${MAX_NATURAL}ms`})
   return ms <= MAX_SAFE ? Number(ms) : ms
+}
+
+/**
+ * The natural a person typed as digits, which the browser checks (pattern [0-9]+): above
+ * 9223372036854775807 it is the EntryProblem `above` (records/console-design.md D83); any other
+ * text is a ValueError named by `what`.
+ */
+function naturalEntry(text, what) {
+  if (/^[0-9]+$/.test(text) && BigInt(text) > MAX_NATURAL) {
+    throw new EntryProblem("above", {entry: show(text), limit: `${MAX_NATURAL}`})
+  }
+  return natural(text, what)
 }
 
 const ENTRIES = {decimal: decimalEntry, duration: durationEntry}
@@ -909,103 +960,127 @@ const ENTRIES = {decimal: decimalEntry, duration: durationEntry}
 const CONTAINERS = new Set(["option", "list", "map"])
 
 /**
- * The message of a control {name, kind, value} whose entry its kind does not take, as draftOf would
- * refuse it; "" when it holds. The runtime checks a decimal's and a duration's entry; the browser
- * checks a natural's digits and a member's selection.
+ * The message of a control {label, kind, value, messages} whose entry its kind does not take, as
+ * draftOf would refuse it: the IR's message of the case (`messages`, records/console-design.md D83)
+ * filled with the label and the case's values; "" when it holds. The runtime checks a decimal's
+ * and a duration's entry; the browser checks a natural's digits and a member's selection.
  */
 export function entryProblem(c) {
   if (!Object.hasOwn(ENTRIES, c.kind)) return ""
   try {
-    ENTRIES[c.kind](c.value, c.name)
+    ENTRIES[c.kind](c.value)
     return ""
   } catch (e) {
-    if (e instanceof ValueError) return e.message
+    if (e instanceof EntryProblem) return message(c.messages, e.code, {label: c.label, ...e.values})
     throw e
   }
 }
 
 /**
- * A form's draft from its controls, each {name, kind, value, checked}: kind "text" the text,
- * "nat" its digits as a natural (absent when empty), "decimal" its entry as the tagged decimal,
- * "duration" its entry as the tagged duration, "bool" whether it is checked, "member" the value of
- * the checked option; an entry control {name, kind, entries}, each entry the controls in it, kind
- * "option" the part `value` of its one entry, or nothing without one, kind "list" the part `item`
- * of each entry, in their order, kind "map" the parts `key` and `value` of each entry, in their
- * order, two entries of one key refused. A control without a name
- * gives nothing; a decimal or a duration entry it does not take, an entry without its part, and a
- * control of another kind, is a ValueError named by `labelOf` of the control's name.
+ * How the controls in the entries of the entry control `c`, labelled `label`, are named: by the
+ * IR's message of their part (`item`, `key`, `value`) filled with the label and the entry's
+ * position `i + 1` (records/console-design.md D83).
  */
-export function draftOf(controls, labelOf = name => name) {
+function partLabels(c, label, i) {
+  return part => message(c.messages, part.name, {label, position: i + 1})
+}
+
+/**
+ * A form's draft from its controls, each {name, kind, value, checked, label, messages}: kind "text"
+ * the text, "nat" its digits as a natural (absent when empty), "decimal" its entry as the tagged
+ * decimal, "duration" its entry as the tagged duration, "bool" whether it is checked, "member" the
+ * value of the checked option; an entry control {name, kind, entries, label, messages}, each entry
+ * the controls in it, kind "option" the part `value` of its one entry, or nothing without one, kind
+ * "list" the part `item` of each entry, in their order, kind "map" the parts `key` and `value` of
+ * each entry, in their order, two entries of one key refused. A control without a name gives
+ * nothing. An entry it does not take, an entry without its part and a key two entries hold is an
+ * EntryError, the IR's message of its case filled with the label `labelOf` gives the control
+ * (records/console-design.md D83); a control of another kind a ValueError.
+ */
+export function draftOf(controls, labelOf = c => c.label) {
   const draft = Object.create(null)
   for (const c of controls) {
     if (!c.name) continue
-    const what = labelOf(c.name)
+    const what = () => labelOf(c)
+    const entry = read => {
+      try {
+        return read()
+      } catch (e) {
+        if (e instanceof EntryProblem) throw new EntryError(message(c.messages, e.code, {label: what(), ...e.values}))
+        throw e
+      }
+    }
     switch (c.kind) {
       case "text": draft[c.name] = c.value; break
-      case "nat": if (c.value !== "") draft[c.name] = natural(c.value, what); break
-      case "decimal": draft[c.name] = new Tagged({kind: "member", name: decimalEntry(c.value, what)}); break
-      case "duration": draft[c.name] = new Tagged({kind: "duration", ms: durationEntry(c.value, what)}); break
+      case "nat": if (c.value !== "") draft[c.name] = entry(() => naturalEntry(c.value, c.name)); break
+      case "decimal": draft[c.name] = new Tagged({kind: "member", name: entry(() => decimalEntry(c.value))}); break
+      case "duration": draft[c.name] = new Tagged({kind: "duration", ms: entry(() => durationEntry(c.value))}); break
       case "bool": draft[c.name] = Boolean(c.checked); break
       case "member": if (c.checked) draft[c.name] = new Member(c.value); break
       case "option": {
-        const value = optionValue(c, what)
+        const value = optionValue(c, what())
         if (value !== undefined) draft[c.name] = value
         break
       }
-      case "list": draft[c.name] = c.entries.map((entry, i) => partsOf(entry, ["item"], () => `${what} item ${i + 1}`)[0]); break
-      case "map": draft[c.name] = mapValue(c, what); break
-      default: throw new ValueError(`the control ${what} holds a value of no kind the draft reads: ${show(c.kind)}`)
+      case "list": draft[c.name] = c.entries.map((e, i) => partsOf(e, ["item"], partLabels(c, what(), i), c)[0]); break
+      case "map": draft[c.name] = mapValue(c, what()); break
+      default: throw new ValueError(`the control ${c.name} holds a value of no kind the draft reads: ${show(c.kind)}`)
     }
   }
   return draft
 }
 
-/** The values of the parts `parts` of an entry, read from its controls, each named `labelOf` of its name. */
-function partsOf(entry, parts, labelOf) {
+/**
+ * The values of the parts `parts` of an entry of the entry control `holder`, read from its
+ * controls, each named by `labelOf`; a part the entry lacks is an EntryError, the holder's message
+ * `missing`.
+ */
+function partsOf(entry, parts, labelOf, holder) {
   const record = draftOf(entry, labelOf)
   return parts.map(part => {
-    if (!Object.hasOwn(record, part)) throw new ValueError(`${labelOf(part)}: no value given`)
+    if (!Object.hasOwn(record, part)) throw new EntryError(message(holder.messages, "missing", {label: labelOf({name: part})}))
     return record[part]
   })
 }
 
 /** An option's value: the part `value` of its one entry, or nothing without one. */
-function optionValue(c, what) {
-  if (c.entries.length > 1) throw new ValueError(`${what}: an option holds one value, not ${c.entries.length}`)
-  return c.entries.length ? partsOf(c.entries[0], ["value"], () => `${what} value`)[0] : undefined
+function optionValue(c, label) {
+  if (c.entries.length > 1) throw new ValueError(`the option ${c.name} holds one value, not ${c.entries.length}`)
+  return c.entries.length ? partsOf(c.entries[0], ["value"], partLabels(c, label, 0), c)[0] : undefined
 }
 
-/** A map's value: the list of each entry's key and value, in their order; a key held twice is a ValueError. */
-function mapValue(c, what) {
-  const entries = c.entries.map((entry, i) => partsOf(entry, ["key", "value"], name => `${what} ${name} ${i + 1}`))
-  const twice = duplicateKey(entries.map(([key]) => canonical(tagged(key, what))), what)
-  if (twice) throw new ValueError(twice.message)
+/** A map's value: the list of each entry's key and value, in their order; a key held twice is an EntryError. */
+function mapValue(c, label) {
+  const entries = c.entries.map((entry, i) => partsOf(entry, ["key", "value"], partLabels(c, label, i), c))
+  const twice = duplicateKey(entries.map(([key]) => canonical(tagged(key, c.name))), c, label)
+  if (twice) throw new EntryError(twice.message)
   return entries
 }
 
 /**
- * The first key of a map held by two entries, `keys` the canonical texts of the entries' keys
- * (undefined for a key that is not taken): {message, at}, `at` the later entry's index; null when
- * the keys are distinct.
+ * The first key of the map `c`, labelled `label`, held by two entries, `keys` the canonical texts
+ * of the entries' keys (undefined for a key that is not taken): {message, at}, the map's message
+ * `duplicate` with the key, the earlier entry's position and the later one's, and `at` the later
+ * entry's index; null when the keys are distinct.
  */
-function duplicateKey(keys, what) {
+function duplicateKey(keys, c, label) {
   const seen = new Map()
   for (const [i, key] of keys.entries()) {
     if (key === undefined) continue
     if (seen.has(key)) {
-      return {message: `${what}: the key ${key} is given twice, in entries ${seen.get(key) + 1} and ${i + 1}; a map's keys are distinct`, at: i}
+      return {message: message(c.messages, "duplicate", {label, key, earlier: seen.get(key) + 1, later: i + 1}), at: i}
     }
     seen.set(key, i)
   }
   return null
 }
 
-/** The canonical text of the key of a map's entry, or undefined when its key is not taken. */
-function entryKey(entry, labelOf) {
+/** The canonical text of the key of an entry of the map `c`, or undefined when its key is not taken. */
+function entryKey(entry, labelOf, c) {
   try {
-    return canonical(tagged(partsOf(entry.filter(c => c.name === "key"), ["key"], labelOf)[0]))
+    return canonical(tagged(partsOf(entry.filter(k => k.name === "key"), ["key"], labelOf, c)[0]))
   } catch (e) {
-    if (e instanceof ValueError) return undefined
+    if (e instanceof EntryError || e instanceof ValueError) return undefined
     throw e
   }
 }
@@ -1013,29 +1088,30 @@ function entryKey(entry, labelOf) {
 /**
  * The checks of the controls of a form before it submits, each {control, message}, in document
  * order: each decimal and duration field, also in the entries of an entry control, with the message
- * of an entry its kind does not take (entryProblem), "" when it holds; named by `labelOf` of the
- * control's name, a part by its label and, in a list or a map, its position (`budget value`,
- * `steps item 2`, `levels key 3`); then each map with the message of a key two of its entries hold,
- * "" when its keys are distinct, and the control of the later entry's key as its `focus`.
+ * of an entry its kind does not take (entryProblem), "" when it holds; named by the label `labelOf`
+ * gives it, a part by the message of its holder (records/console-design.md D83; with the kit's
+ * defaults `budget value`, `steps item 2`, `levels key 3`); then each map with the message of a key
+ * two of its entries hold, "" when its keys are distinct, and the control of the later entry's key
+ * as its `focus`.
  */
-export function entryChecks(controls, labelOf = name => name) {
+export function entryChecks(controls, labelOf = c => c.label) {
   const out = []
   for (const c of controls) {
     if (!c.name) continue
-    const what = labelOf(c.name)
+    const what = () => labelOf(c)
     if (c.kind === "option") {
-      for (const entry of c.entries) out.push(...entryChecks(entry, () => `${what} value`))
+      for (const entry of c.entries) out.push(...entryChecks(entry, partLabels(c, what(), 0)))
     } else if (c.kind === "list") {
-      c.entries.forEach((entry, i) => out.push(...entryChecks(entry, () => `${what} item ${i + 1}`)))
+      c.entries.forEach((entry, i) => out.push(...entryChecks(entry, partLabels(c, what(), i))))
     } else if (c.kind === "map") {
-      const labels = c.entries.map((entry, i) => name => `${what} ${name} ${i + 1}`)
+      const labels = c.entries.map((entry, i) => partLabels(c, what(), i))
       c.entries.forEach((entry, i) => out.push(...entryChecks(entry, labels[i])))
-      const twice = duplicateKey(c.entries.map((entry, i) => entryKey(entry, labels[i])), what)
+      const twice = duplicateKey(c.entries.map((entry, i) => entryKey(entry, labels[i], c)), c, what())
       const check = {control: c, message: twice?.message ?? ""}
       if (twice) check.focus = c.entries[twice.at].find(k => k.name === "key")
       out.push(check)
     } else if (Object.hasOwn(ENTRIES, c.kind)) {
-      out.push({control: c, message: entryProblem({name: what, kind: c.kind, value: c.value})})
+      out.push({control: c, message: entryProblem({label: what(), kind: c.kind, value: c.value, messages: c.messages})})
     }
   }
   return out
@@ -1075,7 +1151,7 @@ function pathSegment(value, field) {
   return encodeURIComponent(text)
 }
 
-const QUERY_KINDS = {text: "text", nat: "natural", bool: "Boolean"}
+const QUERY_KINDS = {text: "Text", nat: "Natural", bool: "Bool"}
 
 /** The tagged value (contracts §1) of the value `v` of a query parameter of the kind `kind`. */
 function queryValue(v, kind, name) {
@@ -1156,22 +1232,51 @@ export function keySkew(e, now) {
   return time - now
 }
 
-/** The reason a failed request shows (console design §4.3, step 8). */
-export function errorText(e) {
+/**
+ * The case of a failed request and its machine values (console design §4.3, step 8;
+ * records/console-design.md D83): `http` {status, code, error} for an answer of a status other
+ * than 2xx with the API's error body {code, error}, `httpText` {status, text} for one with another
+ * body, `httpEmpty` {status} for one without, `timeout` {} when no answer arrived within the use's
+ * timeout, `answer` {detail} for an answer that breaks its declared type, the diagnostic its
+ * decoder gives, and `network` {reason}, the browser's, for anything else. A text of the answer is
+ * cut at 200 characters.
+ */
+export function failureOf(e) {
   if (e instanceof HttpError) {
-    let detail = e.body ?? ""
+    const body = e.body ?? ""
     try {
-      const json = JSON.parse(detail)
-      if (isRecord(json) && typeof json.code === "string" && typeof json.error === "string") detail = `${json.code}: ${json.error}`
+      const json = JSON.parse(body)
+      if (isRecord(json) && typeof json.code === "string" && typeof json.error === "string") {
+        return {code: "http", values: {status: e.status, code: json.code, error: json.error.slice(0, 200)}}
+      }
     } catch {
       // the answer's text as it is
     }
-    detail = detail.slice(0, 200)
-    return `HTTP ${e.status}${detail ? ": " + detail : ""}`
+    return body ? {code: "httpText", values: {status: e.status, text: body.slice(0, 200)}} : {code: "httpEmpty", values: {status: e.status}}
   }
-  if (e instanceof NoAnswer) return e.message
-  if (e instanceof ValueError) return `bad answer: ${e.message}`
-  return `network: ${e?.message || String(e)}`
+  if (e instanceof NoAnswer) return {code: "timeout", values: {}}
+  if (e instanceof ValueError) return {code: "answer", values: {detail: e.message}}
+  return {code: "network", values: {reason: e?.message || String(e)}}
+}
+
+/**
+ * The reason a failed request shows: the IR's message of its case among `messages`, the form's or
+ * the Query's (records/console-design.md D83), filled with the case's values; the case's code when
+ * they name none, the error of a scope the page does not show.
+ */
+export function errorText(e, messages = {}) {
+  const {code, values} = failureOf(e)
+  return Object.hasOwn(messages ?? {}, code) ? fill(messages[code], values) : code
+}
+
+/**
+ * The reason a request the page cannot build shows: the IR's message `input` among `messages`,
+ * filled with what it cannot send, the message of an entry (EntryError) or the diagnostic of
+ * another problem; `input` when they name none (records/console-design.md D83).
+ */
+export function inputText(e, messages = {}) {
+  const values = {detail: e?.message || String(e)}
+  return Object.hasOwn(messages ?? {}, "input") ? fill(messages.input, values) : "input"
 }
 
 /**
@@ -1265,21 +1370,28 @@ function scopeRecord(holder, fields, draft) {
   return record
 }
 
+// The IR's messages of a control (records/console-design.md D83), by its element: the messages of
+// its binding and the text of its label in the element's scope.
+const MESSAGES = new WeakMap()
+
 /**
  * The controls of `scope`, a form or an entry, in document order (records/console-design.md D77):
  * each element with data-value that no other such element holds, {name, kind, value, checked, el},
  * and of an entry control {name, kind, entries, el}, each entry the controls of an element marked
- * data-entry that the control holds outside the entries of another control.
+ * data-entry that the control holds outside the entries of another control; each with the `label`
+ * and the `messages` its binding gives (D83).
  */
 function controlsOf(scope) {
   const out = []
   for (const el of scope.children) {
     const kind = el.getAttribute("data-value")
     const name = el.getAttribute("name") ?? ""
+    const known = MESSAGES.get(el)
+    const named = known ? {label: known.label(), messages: known.messages} : {}
     if (kind === null) out.push(...controlsOf(el))
-    else if (CONTAINERS.has(kind)) out.push({name, kind, entries: entriesOf(el).map(controlsOf), el})
+    else if (CONTAINERS.has(kind)) out.push({name, kind, entries: entriesOf(el).map(controlsOf), el, ...named})
     else if (kind === "member") out.push(memberControl(el, name))
-    else out.push({name, kind, value: el.value, checked: el.checked, el})
+    else out.push({name, kind, value: el.value, checked: el.checked, el, ...named})
   }
   return out
 }
@@ -1436,6 +1548,7 @@ function elementView(el, b, env, rt) {
     inner = extend(env, b.scope, scopeRecord(holder, ["phase", "answer", "error", "runError"], () => draftOf(controlsOf(el))))
   }
   if (b.local) inner = extend(inner, b.local, localRecord({present: false, items: [], next: 0}, () => refresh()))
+  if (b.messages) MESSAGES.set(el, {messages: b.messages, label: () => partsText(b.label ?? "", inner)})
   function apply() {
     for (const [name, parts] of attributes) {
       let value
@@ -1499,7 +1612,7 @@ function elementView(el, b, env, rt) {
         refresh()
       } catch (e) {
         if (!holder || step.event !== "answered" || !(e instanceof ValueError)) throw e
-        holder.state = formStep(before, {event: "failed", error: errorText(e)}) ?? before
+        holder.state = formStep(before, {event: "failed", error: errorText(e, b.messages)}) ?? before
         refresh()
       }
     }
@@ -1509,13 +1622,13 @@ function elementView(el, b, env, rt) {
       for (const [name, expr] of Object.entries(action.args)) args[name] = evaluate(expr, inner)
       request = buildRequest(use, args)
     } catch (e) {
-      finish({event: "failed", error: `bad input: ${e.message}`})
+      finish({event: "failed", error: inputText(e, b.messages)})
       return
     }
     try {
       finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.send(request, use))})
     } catch (e) {
-      finish({event: "failed", error: errorText(e), runError: runErrorOf(e)})
+      finish({event: "failed", error: errorText(e, b.messages), runError: runErrorOf(e)})
     } finally {
       rt.reloadAfter(action.use)
     }
@@ -1685,7 +1798,7 @@ function queryView(anchor, b, env, rt) {
       body.update()
     } catch (e) {
       if (s.event !== "answered" || !(e instanceof ValueError)) throw e
-      holder.state = loadedStep(before, {event: "failed", error: errorText(e)}) ?? before
+      holder.state = loadedStep(before, {event: "failed", error: errorText(e, b.messages)}) ?? before
       body.update()
     }
   }
@@ -1697,7 +1810,7 @@ function queryView(anchor, b, env, rt) {
   const poll = poller({
     load: () => rt.api.get(path ?? currentPath()),
     onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json)}),
-    onError: e => step({event: "failed", error: errorText(e)}),
+    onError: e => step({event: "failed", error: errorText(e, b.messages)}),
     every: use.refresh ?? null,
     timers: rt.timers,
   })
@@ -1729,7 +1842,7 @@ function queryView(anchor, b, env, rt) {
   try {
     path = currentPath()
   } catch (e) {
-    step({event: "failed", error: `bad input: ${e.message}`})
+    step({event: "failed", error: inputText(e, b.messages)})
     return view
   }
   poll.start()

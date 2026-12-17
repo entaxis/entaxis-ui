@@ -39,8 +39,10 @@
 //! body), `_runs` (the TextRuns of a call's text body or of a Text),
 //! `_r<i>`, `_slot` (a SlotRef), `_a_<attr>`, `_x_<name>`, `_v`, `_test`,
 //! `_of`, `_key`, `_<attr>` (the TextRuns or Binding of a portable kind's
-//! attribute, `_id` the Binding of a bound id) and `_<event>` (an
-//! EventBinding).
+//! attribute, `_id` the Binding of a bound id), `_<event>` (an
+//! EventBinding), `_<code>Message` (the MessageText of a message attribute
+//! of an element or a Query) with `_text`, its TextRuns, and `_message`
+//! (the Message an argument of a call gives, D83).
 
 mod resolve;
 
@@ -48,7 +50,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jsx_syntax::{
     Attribute, Call, CallBody, Class, CompareOp, Component, Each, Element, Expr, If, Key, Node,
-    Query, Refusal, Span, TextBody, TextRun, Value,
+    Query, Refusal, Span, TextBody, TextRun, Value, is_message, message_code,
 };
 use spec_model::{BinOp, Expr as SpecExpr, Value as SpecValue};
 use spec_protocol::{
@@ -794,7 +796,41 @@ impl<'a> Lower<'a> {
                     );
                 }
             }
+            Value::Message { call, .. } => {
+                self.cover(a.span, "attribute:message");
+                self.cover(call.span, "expression:message");
+                for arg in &call.arguments {
+                    self.cover(arg.span, "argument:named");
+                    self.cover(
+                        arg.value.span(),
+                        &format!("expression:{}", arg.value.form()),
+                    );
+                }
+            }
         }
+    }
+
+    /// The MessageTexts of the message attributes `<code>Message` of an
+    /// element or a Query (records/console-design.md D83), named
+    /// `<n>_<code>Message`, in source order.
+    fn messages(&mut self, n: &str, attributes: &[&Attribute]) -> Vec<String> {
+        let mut names = Vec::new();
+        for a in attributes {
+            let Some(code) = message_code(&a.name) else {
+                continue;
+            };
+            let name = format!("{n}_{}", a.name);
+            let runs = format!("{name}_text");
+            self.inst(
+                name.clone(),
+                "MessageText",
+                vec![("code", text(code)), ("text", runs.clone())],
+                a.span,
+            );
+            self.attribute_runs(runs, a);
+            names.push(name);
+        }
+        names
     }
 
     fn key_coverage(&mut self, key: Option<&Key>) {
@@ -831,7 +867,7 @@ impl<'a> Lower<'a> {
                 );
                 self.binding(v, expr, None);
             }
-            Value::Action { .. } => {}
+            Value::Action { .. } | Value::Message { .. } => {}
         }
     }
 
@@ -861,6 +897,45 @@ impl<'a> Lower<'a> {
                     a.span,
                 );
                 self.binding(v, expr, None);
+            }
+            // A message filled when the page is built (D83): `key` names the
+            // Text that holds its text, each argument a placeholder.
+            Value::Message { call, .. } => {
+                let m = format!("{name}_message");
+                self.inst(
+                    name,
+                    "Argument",
+                    vec![
+                        ("parameter", text(&a.name)),
+                        ("form", "Message".into()),
+                        ("message", m.clone()),
+                    ],
+                    a.span,
+                );
+                let args: Vec<String> = call
+                    .arguments
+                    .iter()
+                    .map(|arg| format!("{m}_{}", arg.name))
+                    .collect();
+                let mut fields = vec![("key", text(&call.action))];
+                if !args.is_empty() {
+                    fields.push(("arguments", list(&args)));
+                }
+                self.inst(m, "Message", fields, call.span);
+                for (arg, name) in call.arguments.iter().zip(args) {
+                    let v = format!("{name}_v");
+                    self.inst(
+                        name,
+                        "Argument",
+                        vec![
+                            ("parameter", text(&arg.name)),
+                            ("form", "Binding".into()),
+                            ("value", v.clone()),
+                        ],
+                        arg.span,
+                    );
+                    self.binding(v, &arg.value, None);
+                }
             }
             Value::Action { .. } => {}
         }
@@ -901,6 +976,12 @@ impl<'a> Lower<'a> {
                 _ => None,
             })
             .collect();
+        // The messages of the cases the control meets (D83).
+        let message_attributes: Vec<&Attribute> = e
+            .attributes
+            .iter()
+            .filter(|a| is_message(&a.name))
+            .collect();
         let semantics = [
             "role",
             "control",
@@ -910,7 +991,8 @@ impl<'a> Lower<'a> {
             "level",
         ]
         .iter()
-        .any(|a| get(a).is_some());
+        .any(|a| get(a).is_some())
+            || !message_attributes.is_empty();
 
         // A bound id is the anchor a caller supplies; the local ID beside it
         // is the node's own name `n<k>`, unique in the definition (D26).
@@ -1012,10 +1094,18 @@ impl<'a> Lower<'a> {
             if get("removeLabel").is_some() {
                 sem.push(("removeLabel", format!("{n}_removeLabel")));
             }
+            let messages: Vec<String> = message_attributes
+                .iter()
+                .map(|a| format!("{n}_{}", a.name))
+                .collect();
+            if !messages.is_empty() {
+                sem.push(("messages", list(&messages)));
+            }
             if get("level").is_some() {
                 sem.push(("level", format!("{n}_level")));
             }
             self.inst(format!("{n}_sem"), "Semantics", sem, e.tag.start_tag);
+            self.messages(&n, &message_attributes);
             if let Some(a) = get("label") {
                 self.attribute_runs(format!("{n}_label"), a);
             }
@@ -1273,6 +1363,9 @@ impl<'a> Lower<'a> {
             self.attribute_coverage(a);
         }
         self.attribute_coverage(&q.item);
+        for a in &q.messages {
+            self.attribute_coverage(a);
+        }
         self.body(&n, "Query", "query", span);
         let literal = |a: &Attribute| match &a.value {
             Value::Text { text, .. } => text.clone(),
@@ -1289,12 +1382,20 @@ impl<'a> Lower<'a> {
         }
         fields.push(("as", text(&literal(&q.item))));
         fields.push(("body", self.nk(k + 1)));
+        // The messages of the scope's `error` (D83).
+        let messages: Vec<&Attribute> = q.messages.iter().collect();
+        let message_names: Vec<String> =
+            messages.iter().map(|a| format!("{n}_{}", a.name)).collect();
+        if !message_names.is_empty() {
+            fields.push(("messages", list(&message_names)));
+        }
         self.inst(format!("{n}_query"), "Query", fields, span);
         self.value(&format!("{n}_query"), "source", Some(&q.source));
         self.value(&format!("{n}_query"), "as", Some(&q.item));
         for (a, name) in q.arguments.iter().zip(args) {
             self.argument(name, a);
         }
+        self.messages(&n, &messages);
         // The scope is in scope in the body, not in the arguments.
         self.scoped(Some(literal(&q.item)), |l| l.node(&q.body, k + 1));
     }

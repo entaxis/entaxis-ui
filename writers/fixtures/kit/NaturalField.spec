@@ -2,12 +2,12 @@ spec 0.1
 
 package ui::kit
 
-use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
+use ui::{Appearance, Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A required, single-line field for a natural number, written as digits; the draft holds them under its form key. Put the instructions in the body.
+# A required, single-line field for a natural number, written as digits; the draft holds them under its form key. Put the instructions in the body; aboveMessage names a number above the largest natural, by its label and the entry.
 kitNaturalField : Component {
     symbol = "NaturalField"
-    parameters = [kitNaturalField_p_id, kitNaturalField_p_name, kitNaturalField_p_label]
+    parameters = [kitNaturalField_p_id, kitNaturalField_p_name, kitNaturalField_p_label, kitNaturalField_p_aboveMessage]
     slots = [kitNaturalField_s_children]
     body = kitNaturalField_n0
 }
@@ -25,6 +25,12 @@ kitNaturalField_p_name : Parameter {
 kitNaturalField_p_label : Parameter {
     name = "label"
     valueType = "Text"
+}
+
+kitNaturalField_p_aboveMessage : Parameter {
+    name = "aboveMessage"
+    valueType = "Text"
+    default = "{label} holds {entry}, which is above {limit}"
 }
 
 kitNaturalField_s_children : SlotDecl {
@@ -96,6 +102,26 @@ kitNaturalField_n0_sem : Semantics {
     role = Field
     control = NaturalField
     label = kitNaturalField_n0_label
+    messages = [kitNaturalField_n0_aboveMessage]
+}
+
+kitNaturalField_n0_aboveMessage : MessageText {
+    code = "above"
+    text = kitNaturalField_n0_aboveMessage_text
+}
+
+kitNaturalField_n0_aboveMessage_text : TextRuns {
+    runs = [kitNaturalField_n0_aboveMessage_text_r0]
+}
+
+kitNaturalField_n0_aboveMessage_text_r0 : Run {
+    form = Binding
+    binding = kitNaturalField_n0_aboveMessage_text_r0_v
+}
+
+kitNaturalField_n0_aboveMessage_text_r0_v : Binding {
+    expression = "aboveMessage"
+    dependencies = ["aboveMessage"]
 }
 
 kitNaturalField_n0_label : TextRuns {

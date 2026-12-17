@@ -42,12 +42,13 @@ type ServiceField {
 # its members, and its parts, the inputs of the values it holds: an
 # Optional's value is its part `value` (records/console-design.md D77), each
 # item of a List its part `item` (D78), each entry of a Map its parts `key`
-# and `value` (D79). A
-# parameter's name is its key in `args` and its label is its name; a part's
-# label is the label of the input that holds it and the part's name
-# (`budget value`). A part is never an Optional: an absent value has no
-# tagged value inside another (contracts.md §1, absent is no kind). An
-# input of another kind is refused when the console is built.
+# and `value` (D79). A parameter's name is its key in `args` and its label
+# is its name; a part's label is the label of the input that holds it: a
+# screen names the part by a message of its own (`{label} value`,
+# records/console-design.md D83), so the service view holds no word of a
+# page. A part is never an Optional: an absent value has no tagged value
+# inside another (contracts.md §1, absent is no kind). An input of another
+# kind is refused when the console is built.
 type ServiceInput {
     name : Text
     label : Text

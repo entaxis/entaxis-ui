@@ -2,12 +2,12 @@ spec 0.1
 
 package ui::kit
 
-use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
+use ui::{Appearance, Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A list of values the person adds and removes, empty at first; each item is the control in the body, named item, and the draft holds the list of their values in their order under the form key. Put the control of one item in the body; addLabel and removeLabel are the texts of the buttons that add an item and remove one.
+# A list of values the person adds and removes, empty at first; each item is the control in the body, named item, and the draft holds the list of their values in their order under the form key. Put the control of one item in the body; addLabel and removeLabel are the texts of the buttons that add an item and remove one, itemMessage names an item in a message by the list's label and its position, and missingMessage an item without its value.
 kitListField : Component {
     symbol = "ListField"
-    parameters = [kitListField_p_id, kitListField_p_name, kitListField_p_label, kitListField_p_addLabel, kitListField_p_removeLabel]
+    parameters = [kitListField_p_id, kitListField_p_name, kitListField_p_label, kitListField_p_addLabel, kitListField_p_removeLabel, kitListField_p_itemMessage, kitListField_p_missingMessage]
     slots = [kitListField_s_children]
     body = kitListField_n0
 }
@@ -37,6 +37,18 @@ kitListField_p_removeLabel : Parameter {
     name = "removeLabel"
     valueType = "Text"
     default = "Remove"
+}
+
+kitListField_p_itemMessage : Parameter {
+    name = "itemMessage"
+    valueType = "Text"
+    default = "{label} item {position}"
+}
+
+kitListField_p_missingMessage : Parameter {
+    name = "missingMessage"
+    valueType = "Text"
+    default = "{label} holds no value"
 }
 
 kitListField_s_children : SlotDecl {
@@ -97,6 +109,45 @@ kitListField_n0_sem : Semantics {
     label = kitListField_n0_label
     addLabel = kitListField_n0_addLabel
     removeLabel = kitListField_n0_removeLabel
+    messages = [kitListField_n0_itemMessage, kitListField_n0_missingMessage]
+}
+
+kitListField_n0_itemMessage : MessageText {
+    code = "item"
+    text = kitListField_n0_itemMessage_text
+}
+
+kitListField_n0_itemMessage_text : TextRuns {
+    runs = [kitListField_n0_itemMessage_text_r0]
+}
+
+kitListField_n0_itemMessage_text_r0 : Run {
+    form = Binding
+    binding = kitListField_n0_itemMessage_text_r0_v
+}
+
+kitListField_n0_itemMessage_text_r0_v : Binding {
+    expression = "itemMessage"
+    dependencies = ["itemMessage"]
+}
+
+kitListField_n0_missingMessage : MessageText {
+    code = "missing"
+    text = kitListField_n0_missingMessage_text
+}
+
+kitListField_n0_missingMessage_text : TextRuns {
+    runs = [kitListField_n0_missingMessage_text_r0]
+}
+
+kitListField_n0_missingMessage_text_r0 : Run {
+    form = Binding
+    binding = kitListField_n0_missingMessage_text_r0_v
+}
+
+kitListField_n0_missingMessage_text_r0_v : Binding {
+    expression = "missingMessage"
+    dependencies = ["missingMessage"]
 }
 
 kitListField_n0_label : TextRuns {

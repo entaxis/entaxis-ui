@@ -303,23 +303,27 @@ type Destination {
 }
 
 # A typed argument of a call, an action or a message: the parameter it fills
-# and its value, a literal text (`id="console"`) or a binding
-# (`label={type.name}`). Literal and bound values are distinct forms, so a
-# literal needs no escaping and its span is the quoted text
-# (records/jsx-corpus.md, decision 4). Tagged as Body is.
-type ArgumentForm = Literal | Binding
+# and its value, a literal text (`id="console"`), a binding
+# (`label={type.name}`) or, for a call, a message filled when the page is
+# built (`label={itemLabel(label: label)}`, records/console-design.md D83).
+# Literal and bound values are distinct forms, so a literal needs no
+# escaping and its span is the quoted text (records/jsx-corpus.md, decision
+# 4). Tagged as Body is.
+type ArgumentForm = Literal | Binding | Message
 
 type Argument {
     parameter : Text
     form : ArgumentForm
     literal : Option<Text>
     value : Option<Binding>
+    message : Option<Message>
 
     check parameter != ""
     # Open: the value the form names is present and no other. Needs
     # `present` and `absent` evaluated at check time.
-    check form == Literal implies present(literal) and absent(value)
-    check form == Binding implies present(value) and absent(literal)
+    check form == Literal implies present(literal) and absent(value) and absent(message)
+    check form == Binding implies present(value) and absent(literal) and absent(message)
+    check form == Message implies present(message) and absent(literal) and absent(value)
 }
 
 # The content a call supplies for one slot of the component it calls.
@@ -394,13 +398,33 @@ type Run {
 }
 
 # A localized message with named typed arguments, so translators can reorder
-# phrases (§4).
+# phrases (§4). `key` names the message's text: a Text in scope, a
+# parameter of the component, whose value is its default or a caller's
+# argument. The text's placeholders, each a name in braces (`{label}`, an
+# identifier), are filled by the arguments of those names when the page is
+# built; a text holds no other brace (records/console-design.md D83).
 type Message {
     key : Text
     arguments : List<Argument> = []
 
     check key != ""
     check unique(arguments)
+    check unique(arguments.parameter)
+}
+
+# A message the runtime shows when it meets a case that its element or its
+# Query names (records/console-design.md D83): `code` names the case (an
+# entry a decimal field does not take, `negative`; a key a map's entries
+# hold twice, `duplicate`; an answer of an HTTP status, `http`) and `text`
+# is the message, known when the page is built, whose placeholders, as a
+# Message's text holds them, the runtime fills with the machine values of
+# the case: a label, the entry as a JSON text, a position, a status, a code.
+# Those stay untranslated; the words around them are the IR's.
+type MessageText {
+    code : Text
+    text : TextRuns
+
+    check code != ""
 }
 
 # A conditional: only the chosen branch is evaluated, and an absent branch
@@ -451,15 +475,26 @@ type SlotRef {
 # named `as`, a Loaded<T> with T the use's answer. A binding is live when
 # its root is a Query scope, a form scope (Element.as) or the item of a
 # live repetition; every other binding is resolved at production.
+# `messages` are the texts of the scope's `error` when a read fails
+# (records/console-design.md D83): `http` (placeholders `status`, `code`,
+# `error`) for an answer of a status other than 2xx with the API's error
+# body, `httpText` (`status`, `text`) for one with another body,
+# `httpEmpty` (`status`) for one without a body, `network` (`reason`) when
+# no answer arrives, `answer` (`detail`) for an answer that breaks its
+# declared type and `input` (`detail`) for a request the page cannot build.
 type Query {
     source : HttpUse
     arguments : List<Argument> = []
     as : Text
     body : Body
+    messages : List<MessageText> = []
 
     check source.query
     check as != ""
     check unique(arguments)
+    check unique(messages)
+    check unique(messages.code)
+    check all m in messages : m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input"
     # One argument per input of the use, named by its fields.
     check all a in arguments : contains(source.fields, a.parameter)
     check all f in source.fields : count(arguments.parameter, f) == 1

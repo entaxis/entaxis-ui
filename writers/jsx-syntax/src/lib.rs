@@ -322,6 +322,11 @@ pub enum Value {
     Expr { expr: Expr, braces: Span },
     /// `onSubmit={action(name: expr, ...)}` (row 25, IR-4).
     Action { call: ActionCall, braces: Span },
+    /// `label={itemLabel(label: expr, ...)}` on a call: the message the
+    /// Text parameter `itemLabel` holds, its placeholders filled by the
+    /// named arguments when the page is built (records/console-design.md
+    /// D83).
+    Message { call: ActionCall, braces: Span },
 }
 
 impl Value {
@@ -329,9 +334,54 @@ impl Value {
     pub fn span(&self) -> Span {
         match self {
             Value::Text { quoted, .. } => *quoted,
-            Value::Expr { braces, .. } | Value::Action { braces, .. } => *braces,
+            Value::Expr { braces, .. }
+            | Value::Action { braces, .. }
+            | Value::Message { braces, .. } => *braces,
         }
     }
+}
+
+/// Whether `name` names a message the runtime shows, `<code>Message`, the
+/// code an identifier that starts with a lowercase letter
+/// (records/console-design.md D83).
+pub fn is_message(name: &str) -> bool {
+    name.strip_suffix("Message").is_some_and(|code| {
+        code.starts_with(|c: char| c.is_ascii_lowercase())
+            && code.chars().all(|c| c.is_ascii_alphanumeric())
+    })
+}
+
+/// The code of the message attribute `name` (`negativeMessage` is
+/// `negative`), when it names one.
+pub fn message_code(name: &str) -> Option<&str> {
+    is_message(name).then(|| &name[..name.len() - "Message".len()])
+}
+
+/// Why the braces of a message's text `text` are not its placeholders,
+/// each a name in braces (`{label}`, an identifier); none when they are
+/// (records/console-design.md D83).
+pub fn placeholder_problem(text: &str) -> Option<&'static str> {
+    let mut rest = text;
+    while let Some(at) = rest.find(['{', '}']) {
+        if rest[at..].starts_with('}') {
+            return Some("a `}` outside a placeholder `{name}`");
+        }
+        let after = &rest[at + 1..];
+        let Some(close) = after.find('}') else {
+            return Some("a `{` without its `}`");
+        };
+        let name = &after[..close];
+        let ident = name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !ident {
+            return Some("a placeholder is a name in braces, `{name}`");
+        }
+        rest = &after[close + 1..];
+    }
+    None
 }
 
 /// `key={expr}` on the repeated child of an Each (row 23).
@@ -530,6 +580,9 @@ pub struct Query {
     pub item: Attribute,
     /// The other attributes: the inputs of the use.
     pub arguments: Vec<Attribute>,
+    /// The messages of the scope's `error`, `<code>Message`
+    /// (records/console-design.md D83).
+    pub messages: Vec<Attribute>,
     pub body: Box<Node>,
 }
 

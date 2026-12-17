@@ -155,7 +155,10 @@ const EDITS: &str = "the page edits Text, Natural, Decimal, Duration, Bool, clos
 /// members and parts (`.model/service.spec`); else why the page cannot
 /// edit it. A List's part is the input of each item, `item` (D78), a Map's
 /// parts the inputs of each entry's key and value, `key` and `value` (D79);
-/// an Option's part is its value, `value`. No part is an Option: an absent
+/// an Option's part is its value, `value`. A part takes the label of the
+/// input that holds it: the screen names it by a message of its own
+/// (`{label} item`, records/console-design.md D83), and the service view
+/// holds no word of a page. No part is an Option: an absent
 /// value has no tagged value inside another (contracts.md §1, absent is no
 /// kind), so only a parameter, which `args` leaves out, may be absent.
 fn input(
@@ -188,7 +191,7 @@ fn input(
                 unreachable!("a Map is a named type");
             };
             for (part, arg) in ["key", "value"].into_iter().zip(args) {
-                parts.push(input(view, part, &format!("{label} {part}"), arg, true)?);
+                parts.push(input(view, part, label, arg, true)?);
             }
         }
         "Optional" | "List" => {
@@ -196,13 +199,7 @@ fn input(
                 unreachable!("an Option and a List are named types");
             };
             let part = if kind == "List" { "item" } else { "value" };
-            parts.push(input(
-                view,
-                part,
-                &format!("{label} {part}"),
-                &args[0],
-                true,
-            )?);
+            parts.push(input(view, part, label, &args[0], true)?);
         }
         _ => {}
     }

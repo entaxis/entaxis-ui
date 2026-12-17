@@ -159,6 +159,39 @@ impl<'a> Resolver<'a> {
             Value::Expr { expr, .. } => self.type_of(expr),
             Value::Text { .. } => Some(Some(TypeRef::named("Text"))),
             Value::Action { .. } => Some(None),
+            Value::Message { call, .. } => {
+                self.message(call);
+                Some(Some(TypeRef::named("Text")))
+            }
+        }
+    }
+
+    /// A message filled when the page is built (records/console-design.md
+    /// D83): its name is a Text in scope, which holds its text, and each
+    /// argument's paths resolve.
+    fn message(&mut self, call: &jsx_syntax::ActionCall) {
+        match self.in_scope(&call.action).cloned() {
+            None => self.problem(
+                "attribute:message",
+                format!(
+                    "no Text `{}` in scope holds the message; a message is a Text parameter",
+                    call.action
+                ),
+                call.action_span,
+            ),
+            Some(Some(t)) if class(self.model, &t).as_deref() != Some("Text") => self.problem(
+                "attribute:message",
+                format!(
+                    "`{}` is a {}; a message is held by a Text",
+                    call.action,
+                    type_text(&t)
+                ),
+                call.action_span,
+            ),
+            Some(_) => {}
+        }
+        for arg in &call.arguments {
+            self.type_of(&arg.value);
         }
     }
 
@@ -464,6 +497,9 @@ impl<'a> Resolver<'a> {
             }
         }
         for a in &q.arguments {
+            self.attribute(a);
+        }
+        for a in &q.messages {
             self.attribute(a);
         }
         let item = match &q.item.value {

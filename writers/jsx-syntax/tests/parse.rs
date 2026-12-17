@@ -7,7 +7,10 @@
 
 use std::path::{Path, PathBuf};
 
-use jsx_syntax::{CallBody, Node, PortableKind, TextRun, Value, parse};
+use jsx_syntax::{
+    CallBody, Node, PortableKind, TextRun, Value, is_message, message_code, parse,
+    placeholder_problem,
+};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -24,7 +27,7 @@ const SCREENS: [(&str, usize); 7] = [
     ("TypeView", 18),
     ("InstanceView", 12),
     ("EventForm", 8),
-    ("InputControl", 26),
+    ("InputControl", 29),
     ("TraceLine", 16),
 ];
 
@@ -91,14 +94,29 @@ fn a_text_parameter_keeps_its_default() {
                 Some((p.name.as_str(), p.value_type.as_str(), d.text.as_str()))
             })
             .collect();
-        assert_eq!(
-            defaults,
-            vec![
-                ("addLabel", "Text", "Add"),
-                ("removeLabel", "Text", "Remove")
-            ],
-            "{name}"
-        );
+        let messages: &[(&str, &str, &str)] = if name == "ListField" {
+            &[
+                ("itemMessage", "Text", "{label} item {position}"),
+                ("missingMessage", "Text", "{label} holds no value"),
+            ]
+        } else {
+            &[
+                ("keyMessage", "Text", "{label} key {position}"),
+                ("valueMessage", "Text", "{label} value {position}"),
+                ("missingMessage", "Text", "{label} holds no value"),
+                (
+                    "duplicateMessage",
+                    "Text",
+                    "{label} holds the key {key} twice, in entries {earlier} and {later}; a map's keys are distinct",
+                ),
+            ]
+        };
+        let mut expected = vec![
+            ("addLabel", "Text", "Add"),
+            ("removeLabel", "Text", "Remove"),
+        ];
+        expected.extend_from_slice(messages);
+        assert_eq!(defaults, expected, "{name}");
         for p in c.parameters() {
             assert_eq!(p.type_span.text(&src), p.value_type, "{name}");
             let entry = match &p.default {
@@ -160,7 +178,14 @@ fn spans_hold_their_constructs() {
         let src = text(&format!("console/screens/{screen}.jsx"));
         let c = parse(&src).component.expect("a component");
         for p in c.parameters() {
-            assert_eq!(p.span.text(&src), format!("{}: {}", p.name, p.value_type));
+            let default = p
+                .default
+                .as_ref()
+                .map_or(String::new(), |d| format!(" = \"{}\"", d.text));
+            assert_eq!(
+                p.span.text(&src),
+                format!("{}: {}{default}", p.name, p.value_type)
+            );
         }
         for n in c.root.preorder() {
             let s = n.span().text(&src);
@@ -173,6 +198,7 @@ fn spans_hold_their_constructs() {
                 Node::Query(q) => [&q.source, &q.item]
                     .into_iter()
                     .chain(&q.arguments)
+                    .chain(&q.messages)
                     .collect(),
                 Node::Insertion(_) => Vec::new(),
             };
@@ -191,7 +217,7 @@ fn spans_hold_their_constructs() {
                     Value::Expr { expr, braces } => {
                         assert_eq!(braces.text(&src), format!("{{{}}}", expr.span().text(&src)));
                     }
-                    Value::Action { call, braces } => {
+                    Value::Action { call, braces } | Value::Message { call, braces } => {
                         assert_eq!(braces.text(&src), format!("{{{}}}", call.span.text(&src)));
                     }
                 }
@@ -253,7 +279,7 @@ fn expected() -> Vec<Expected> {
 #[test]
 fn every_refusal_fixture_is_refused_once() {
     let rows = expected();
-    assert_eq!(rows.len(), 96);
+    assert_eq!(rows.len(), 100);
     let dir = root().join("writers/fixtures/jsx/refusals");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .expect("the fixtures")
@@ -415,4 +441,96 @@ fn deep_nesting_is_refused_not_overflowed() {
     let parsed = parse(&src);
     assert_eq!(parsed.component, None);
     assert_eq!(parsed.refusals[0].kind, "syntax");
+}
+
+/// Messages (records/console-design.md D83): a `<code>Message` attribute
+/// of a control holds its text, a default's and a literal's braces are its
+/// placeholders, a Query names its messages apart from its arguments, and
+/// a call gives a parameter a message filled when the page is built, a call
+/// of named arguments.
+#[test]
+fn messages_hold_placeholders_and_a_call_gives_a_message() {
+    assert!(is_message("negativeMessage") && is_message("httpTextMessage"));
+    assert!(!is_message("Message") && !is_message("NegativeMessage") && !is_message("addLabel"));
+    assert_eq!(message_code("httpEmptyMessage"), Some("httpEmpty"));
+    assert_eq!(placeholder_problem("{label}: {entry} is negative"), None);
+    for bad in ["{label", "label}", "{}", "{a b}", "{1}"] {
+        assert!(placeholder_problem(bad).is_some(), "{bad}");
+    }
+
+    let src = text("kit/DecimalField.jsx");
+    let parsed = parse(&src);
+    assert_eq!(parsed.refusals, vec![]);
+    let c = parsed.component.expect("a component");
+    let negative = c
+        .parameters()
+        .iter()
+        .find(|p| p.name == "negativeMessage")
+        .and_then(|p| p.default.as_ref())
+        .expect("the default of negativeMessage");
+    assert_eq!(
+        negative.text,
+        "{label} holds {entry}, which is negative; a decimal is 0 or more"
+    );
+    assert_eq!(negative.span.text(&src), negative.text);
+    let Node::Element(root) = &c.root else {
+        panic!("a Text root")
+    };
+    let codes: Vec<&str> = root
+        .attributes
+        .iter()
+        .filter_map(|a| message_code(&a.name))
+        .collect();
+    assert_eq!(
+        codes,
+        ["empty", "negative", "malformed", "fraction", "above"]
+    );
+
+    let src = text("console/screens/TypeScreen.jsx");
+    let c = parse(&src).component.expect("a component");
+    let query = c
+        .root
+        .preorder()
+        .into_iter()
+        .find_map(|n| match n {
+            Node::Query(q) => Some(q.clone()),
+            _ => None,
+        })
+        .expect("the Query");
+    let names: Vec<&str> = query.arguments.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names, ["collection"]);
+    let messages: Vec<&str> = query.messages.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "httpMessage",
+            "httpTextMessage",
+            "httpEmptyMessage",
+            "networkMessage",
+            "answerMessage",
+            "inputMessage"
+        ]
+    );
+    let Value::Text { text: http, .. } = &query.messages[0].value else {
+        panic!("a literal message")
+    };
+    assert_eq!(http, "HTTP {status}: {code}: {error}");
+
+    let src = text("console/screens/InputControl.jsx");
+    let c = parse(&src).component.expect("a component");
+    let mut keys = Vec::new();
+    for n in c.root.preorder() {
+        if let Node::Call(call) = n {
+            for a in &call.attributes {
+                if let Value::Message { call: m, braces } = &a.value {
+                    assert_eq!(a.name, "label");
+                    assert_eq!(braces.text(&src), format!("{{{}}}", m.span.text(&src)));
+                    let args: Vec<&str> = m.arguments.iter().map(|x| x.name.as_str()).collect();
+                    assert_eq!(args, ["label"]);
+                    keys.push(m.action.clone());
+                }
+            }
+        }
+    }
+    assert_eq!(keys, ["valueLabel", "itemLabel", "keyLabel", "valueLabel"]);
 }

@@ -13,15 +13,18 @@
 //!   expr, "path": parts, "at": var, "pos"?: var}` (its content once per
 //!   item, `at` bound to the item's instance path, which `path` gives, and
 //!   `pos` to its index from 0, the key of a list keyed by position) or `{"query":
-//!   use, "args": {field: expr}, "as": var}` (its content once, in the
-//!   Query scope).
+//!   use, "args": {field: expr}, "as": var, "messages"?: messages}` (its
+//!   content once, in the Query scope).
 //! - `data-ui="<n>"` on another element: `{"a"?: {attribute: parts}, "b"?:
 //!   {attribute: expr}, "scope"?: var, "submit"?: action, "press"?:
 //!   action, "ext"?: true, "local"?: var, "present"?: var, "add"?: var,
-//!   "remove"?: {"of": var, "key": expr}}`, its live attributes, Boolean
-//!   attributes, form scope and event bindings, `ext` when its live `href`
-//!   is an external address (records/console-design.md D56), and the local
-//!   state of an entry control and the controls that change it (D77, D78).
+//!   "remove"?: {"of": var, "key": expr}, "messages"?: messages, "label"?:
+//!   parts}`, its live attributes, Boolean attributes, form scope and event
+//!   bindings, `ext` when its live `href` is an external address
+//!   (records/console-design.md D56), the local state of an entry control
+//!   and the controls that change it (D77, D78), and the IR's messages of
+//!   the cases a control, a form or a Query meets with the label they fill
+//!   (D83): `{code: [text | {"ph": name}]}`.
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
 //! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
@@ -125,7 +128,10 @@ impl Writer {
             };
             self.kids(node, &inner);
         } else if let Some(source) = node.get("query") {
-            let binding = json!({ "query": source, "args": node["args"], "as": node["as"] });
+            let mut binding = json!({ "query": source, "args": node["args"], "as": node["as"] });
+            if let Some(messages) = node.get("messages") {
+                binding["messages"] = messages.clone();
+            }
             self.template(binding, node, ctx);
         } else {
             unreachable!("a staged node of no known form: {node:?}");
@@ -178,7 +184,8 @@ impl Writer {
             live.insert("b".into(), Json::Object(live_booleans));
         }
         for key in [
-            "scope", "submit", "press", "ext", "local", "present", "add", "remove",
+            "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
+            "label",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

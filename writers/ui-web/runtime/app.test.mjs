@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
   HttpError, POLL_MS, ValueError, argValue, canonical, client, decodeValue, encodeValue,
-  parseJson, poller, readTraceLine, requestBody, send, stringifyJson, traceOutcome, traceText,
+  parseJson, poller, readTraceLine, requestBody, send, stringifyJson, traceOutcome,
 } from "./app.js"
 
 const named = (name, ...args) => args.length ? {kind: "named", name, args} : {kind: "named", name}
@@ -313,16 +313,6 @@ test("a refusal is named; outcome refused means no transition", () => {
   }
 })
 
-test("a trace line reads as one sentence", () => {
-  const sentence = key => traceText(readTraceLine(parseJson(LINES[key])))
-  assert.equal(sentence("moved"), 'step 3 bread.create: Absent -> Active, moved; set title = "Bread"')
-  assert.equal(sentence("refusal"), "step 1 bread.create: Absent -> Absent, refused NotMember")
-  assert.equal(sentence("refused"), "step 7 bread.create: Active -> Active, refused: no transition")
-  assert.equal(sentence("violations"),
-    "step 3 bobView.SnapshotInstalled: Synchronizing -> Live, moved; violates monotoneCursorWithinList(cursor)")
-  assert.equal(sentence("set"), 'step 5 r1.attempt: Held -> Held, moved; set holder = "ann", misses = 1')
-})
-
 test("GET reads a relative path uncached and keeps big naturals exact", async () => {
   const {fetch, calls} = fakeFetch([[200, '[{"name":"milk","values":{"n":{"kind":"nat","value":9223372036854775807}}}]']])
   const items = await client(fetch).get("api/todos")
@@ -464,7 +454,7 @@ test("send answers the trace line and reloads after the POST, also after a faile
   const api = client(fetch)
   const body = requestBody([{name: "actor", type: TEXT}, {name: "title", type: TEXT}], {actor: "ann", title: "Bread"})
   const line = await send(api, poll, "api/todos/bread/create", body)
-  assert.equal(traceText(line), 'step 3 bread.create: Absent -> Active, moved; set title = "Bread"')
+  assert.deepEqual([line.step, line.from, line.to, line.outcome, line.set], [3, "Absent", "Active", "moved", {title: '"Bread"'}])
   assert.equal(reloads, 1)
   await assert.rejects(send(api, poll, "api/todos/bread/create", body), HttpError)
   assert.equal(reloads, 2)

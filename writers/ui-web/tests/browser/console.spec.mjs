@@ -32,6 +32,36 @@ const card = (page, id) => page.getByRole("listitem").filter({has: page.getByRol
 const form = (scope, event) => scope.getByRole("form", {name: event, exact: true})
 const state = scope => scope.locator('[id$=".head.state"]')
 
+// The texts the runtime shows are messages of the IR (records/console-design.md D83): a case reads
+// the message of a control, a form or a Query from the live program of the page it acts on, which
+// the writer rendered from the IR's texts (here the kit's and the console's English defaults), and
+// fills its placeholders with the case's machine values as the runtime does: a label, an entry as
+// its JSON text, a position, a limit, a status, a code. No case holds the text of a message.
+const program = async page => JSON.parse(await page.locator("#ui-live").textContent())
+
+/** The parts of a message, each a text or a placeholder {ph}, filled with `values`. */
+function said(parts, values = {}) {
+  return parts.map(p => {
+    if (typeof p === "string") return p
+    if (!Object.hasOwn(values, p.ph)) throw new Error(`no value for the placeholder {${p.ph}}`)
+    return String(values[p.ph])
+  }).join("")
+}
+
+/** The text of a message up to its first placeholder, as a pattern of the start of a text. */
+const startOf = (before, parts) =>
+  new RegExp("^" + (before + parts.slice(0, parts.findIndex(p => typeof p !== "string"))
+    .join("")).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+
+/** The messages of the control the page `page` labels `label`, of its event forms, of its Query. */
+const fieldMessages = async (page, label) => (await program(page)).bindings.find(b => b.messages && b.label === label).messages
+const formMessages = async page => (await program(page)).bindings.find(b => b.submit && b.messages).messages
+const queryMessages = async page => (await program(page)).bindings.find(b => b.query && b.messages).messages
+
+/** The message of the case `code` of the entry `text` of the control labelled `label`. */
+const entryMessage = (messages, code, label, text, values = {}) =>
+  said(messages[code], {label, entry: JSON.stringify(text), ...values})
+
 async function fill(f, values) {
   for (const [label, value] of Object.entries(values)) {
     if (value === true) await f.getByLabel(label, {exact: true}).check()
@@ -94,16 +124,20 @@ test("decimal and duration entries: a bad one is named beside its field and bloc
   const send = () => quote.getByRole("button", {name: "quote", exact: true}).click()
   const messages = quote.getByRole("alert")
   const posts = () => api.log.filter(r => r.method === "POST")
-  const decimalForm = "write digits, optionally a point and digits, such as 12.5"
-  const durationForm = "write a natural number and its unit ms, s, m or h, such as 90m"
+  const costMessages = await fieldMessages(a, "cost")
+  const effortMessages = await fieldMessages(a, "effort")
+  const costSays = (code, text, values) => entryMessage(costMessages, code, "cost", text, values)
+  const effortSays = (code, text, values) => entryMessage(effortMessages, code, "effort", text, values)
 
   await expect(messages).toHaveCount(0)
   for (const [values, shown] of [
-    [{actor: "ann", cost: "1.2.3", effort: "-5s"}, [`cost: "1.2.3" is no decimal; ${decimalForm}`, 'effort: "-5s" is negative; a duration is 0 or more']],
-    [{cost: "", effort: "90"}, [`cost: no decimal given; ${decimalForm}`, `effort: "90" is no duration; ${durationForm}`]],
-    [{cost: "-0.5", effort: ""}, ['cost: "-0.5" is negative; a decimal is 0 or more', `effort: no duration given; ${durationForm}`]],
-    [{cost: "0.0000000001", effort: "9223372036854775808ms"}, ['cost: "0.0000000001" has more than 9 digits after the point', 'effort: "9223372036854775808ms" is above 9223372036854775807ms']],
-    [{cost: "9223372036.854775808", effort: "1.5h"}, ['cost: "9223372036.854775808" is above 9223372036.854775807', `effort: "1.5h" is no duration; ${durationForm}`]],
+    [{actor: "ann", cost: "1.2.3", effort: "-5s"}, [costSays("malformed", "1.2.3"), effortSays("negative", "-5s")]],
+    [{cost: "", effort: "90"}, [costSays("empty", ""), effortSays("malformed", "90")]],
+    [{cost: "-0.5", effort: ""}, [costSays("negative", "-0.5"), effortSays("empty", "")]],
+    [{cost: "0.0000000001", effort: "9223372036854775808ms"},
+      [costSays("fraction", "0.0000000001", {digits: 9}), effortSays("above", "9223372036854775808ms", {limit: "9223372036854775807ms"})]],
+    [{cost: "9223372036.854775808", effort: "1.5h"},
+      [costSays("above", "9223372036.854775808", {limit: "9223372036.854775807"}), effortSays("malformed", "1.5h")]],
   ]) {
     await fill(quote, values)
     await send()
@@ -118,7 +152,7 @@ test("decimal and duration entries: a bad one is named beside its field and bloc
 
   // A field in error is checked again as it changes: its message goes once its entry holds.
   await cost.fill("0012.50")
-  await expect(messages).toHaveText(['effort: "1.5h" is no duration; ' + durationForm])
+  await expect(messages).toHaveText([effortSays("malformed", "1.5h")])
   await expect(cost).not.toHaveAttribute("aria-invalid")
   await effort.fill("2562047788015h")
   await expect(messages).toHaveCount(0)
@@ -175,7 +209,9 @@ test("optional values: an absent one is left out of args, a given one is sent as
   const remark = comment.getByRole("checkbox", {name: "remark", exact: true})
   const budget = comment.getByRole("checkbox", {name: "budget", exact: true})
   const budgetValue = comment.getByLabel("budget value", {exact: true})
-  const decimalForm = "write digits, optionally a point and digits, such as 12.5"
+  // The option names its part by its message `value`, the part's entry by the part's messages.
+  const budgetPart = said((await fieldMessages(a, "budget")).value, {label: "budget"})
+  const budgetMessages = await fieldMessages(a, "budget value")
 
   // Absent: the options show their checkboxes only, and their keys are left out of args.
   await expect(comment.getByRole("group", {name: "remark", exact: true})).toBeVisible()
@@ -192,7 +228,7 @@ test("optional values: an absent one is left out of args, a given one is sent as
   await budget.check()
   await fill(comment, {"remark value": "", "budget value": "1.2.3"})
   await send()
-  await expect(comment.getByRole("alert")).toHaveText([`budget value: "1.2.3" is no decimal; ${decimalForm}`])
+  await expect(comment.getByRole("alert")).toHaveText([entryMessage(budgetMessages, "malformed", budgetPart, "1.2.3")])
   await expect(budgetValue).toHaveAttribute("aria-invalid", "true")
   await expect(budgetValue).toBeFocused()
   await expect(comment.getByRole("status")).toHaveText("Step 2: Open to Open")
@@ -287,7 +323,11 @@ test("lists: items are added and removed, nested lists and choices hold their ow
   // A bad decimal deep in a list is named by its label and position, and blocks the POST.
   const bad = entries(first).nth(1).getByLabel("costs item item", {exact: true})
   await send()
-  await expect(plan.getByRole("alert")).toHaveText(['costs item 1 item 2: "1.2.3" is no decimal; write digits, optionally a point and digits, such as 12.5'])
+  // The list names an item by its message `item` and the item's position, at every depth.
+  const outer = await fieldMessages(a, "costs")
+  const inner = await fieldMessages(a, "costs item")
+  const item = said(inner.item, {label: said(outer.item, {label: "costs", position: 1}), position: 2})
+  await expect(plan.getByRole("alert")).toHaveText([entryMessage(await fieldMessages(a, "costs item item"), "malformed", item, "1.2.3")])
   await expect(bad).toBeFocused()
   expect(posts()).toHaveLength(2)
   await bad.fill("2")
@@ -344,7 +384,7 @@ test("maps: entries of keys and values are added and removed, a key given twice 
     await value(counts, i).fill(v)
   }
   await send()
-  const message = 'counts: the key "milk" is given twice, in entries 1 and 3; a map\'s keys are distinct'
+  const message = said((await fieldMessages(a, "counts")).duplicate, {label: "counts", key: '"milk"', earlier: 1, later: 3})
   await expect(stock.getByRole("alert")).toHaveText([message])
   await expect(counts).toHaveAttribute("aria-invalid", "true")
   await expect(counts).toHaveAccessibleDescription(message)
@@ -379,7 +419,7 @@ test("maps: entries of keys and values are added and removed, a key given twice 
   // The same key twice, chosen: named, not posted.
   await entries(rates).nth(1).getByRole("radio", {name: "High", exact: true}).check()
   await send()
-  await expect(stock.getByRole("alert")).toHaveText(["rates: the key High is given twice, in entries 1 and 2; a map's keys are distinct"])
+  await expect(stock.getByRole("alert")).toHaveText([said((await fieldMessages(a, "rates")).duplicate, {label: "rates", key: "High", earlier: 1, later: 2})])
   await expect(entries(rates).nth(1).getByRole("radio", {name: "Low", exact: true})).toBeFocused()
   expect(posts()).toHaveLength(3)
 
@@ -429,13 +469,15 @@ test("failures: a list keeps its last values, a submission shows the code and th
   await expect(state(card(a, "t1"))).toHaveText("Absent")
   api.failing.get = true
   await a.clock.runFor(2000)
-  await expect(a.getByText("Could not read tickets: HTTP 503: busy: the queue is full")).toBeVisible()
+  const read = await queryMessages(a)
+  await expect(a.getByText("Could not read tickets: " + said(read.http, {status: 503, code: "busy", error: "the queue is full"}))).toBeVisible()
   await expect(state(card(a, "t1"))).toHaveText("Absent")
 
   api.failing.post = true
   const open = form(card(a, "t1"), "open")
   await submit(open, "open", {actor: "ann", title: "x"})
-  await expect(open.getByRole("status")).toHaveText("Request failed: HTTP 503: store-failed: the store failed")
+  const failed = await formMessages(a)
+  await expect(open.getByRole("status")).toHaveText("Request failed: " + said(failed.http, {status: 503, code: "store-failed", error: "the store failed"}))
 
   api.failing.get = false
   api.failing.post = false
@@ -447,7 +489,8 @@ test("an answer that lists an instance twice fails the read by the identity of i
   await expect(state(card(a, "t1"))).toHaveText("Absent")
   api.failing.twice = "t1"
   await a.clock.runFor(2000)
-  await expect(a.getByText('Could not read tickets: bad answer: List<ui::ServiceInstance>: the check `identity(name)` of ui::ServiceInstance fails: items 1 and 2 share "t1"')).toBeVisible()
+  const detail = 'List<ui::ServiceInstance>: the check `identity(name)` of ui::ServiceInstance fails: items 1 and 2 share "t1"'
+  await expect(a.getByText("Could not read tickets: " + said((await queryMessages(a)).answer, {detail}))).toBeVisible()
   await expect(card(a, "t1")).toHaveCount(1)
   await expect(state(card(a, "t1"))).toHaveText("Absent")
 
@@ -533,7 +576,8 @@ test("a page whose routes lie under _/studio reads its types and each type's sim
   await expect(types.nth(0)).toContainText("todo::Task")
   await expect(types.nth(0)).toContainText("3 steps to Done")
   await expect(types.nth(1)).toContainText("Gate")
-  await expect(types.nth(1).getByRole("status")).toHaveText("Could not simulate Gate: HTTP 404: unknown-type: no type Gate")
+  const simulated = said((await queryMessages(page)).http, {status: 404, code: "unknown-type", error: "no type Gate"})
+  await expect(types.nth(1).getByRole("status")).toHaveText("Could not simulate Gate: " + simulated)
   const calls = api.log.filter(r => !r.path.endsWith(".html") && !r.path.startsWith("/app.")).map(r => `${r.method} ${r.path}`)
   expect(calls.sort()).toEqual(["GET /_/studio/sim/Gate", "GET /_/studio/sim/todo%3A%3ATask", "GET /_/studio/types"])
   expect(errors).toEqual([])
@@ -555,8 +599,8 @@ test("run errors: a read names a field in error by name, a step stopped with one
   api.failing.runError = "number-overflow"
   const open = form(t1, "open")
   await submit(open, "open", {actor: "ann", title: "Fix login"})
-  await expect(open.getByRole("status"))
-    .toHaveText('Run error number-overflow: HTTP 500: run-error: event "open" at instance "t1" stopped with a run error')
+  const stopped = {status: 500, code: "run-error", error: 'event "open" at instance "t1" stopped with a run error'}
+  await expect(open.getByRole("status")).toHaveText("Run error number-overflow: " + said((await formMessages(a)).http, stopped))
   await expect(state(t1)).toHaveText("Absent")
 
   api.failing.runError = null
@@ -577,13 +621,13 @@ test("a run error the Go service ends in a panic shows as a failure and keeps th
   await expect(state(t1)).toHaveText("Absent")
   api.failing.panic = true
   await a.clock.runFor(2000)
-  await expect(a.getByText(/^Could not read tickets: network: /)).toBeVisible()
+  await expect(a.getByText(startOf("Could not read tickets: ", (await queryMessages(a)).network))).toBeVisible()
   await expect(state(t1)).toHaveText("Absent")
   await expect(t1.getByText("points = 0", {exact: true})).toBeVisible()
 
   const open = form(t1, "open")
   await submit(open, "open", {actor: "ann", title: "Fix login"})
-  await expect(open.getByRole("status")).toHaveText(/^Request failed: network: /)
+  await expect(open.getByRole("status")).toHaveText(startOf("Request failed: ", (await formMessages(a)).network))
   await expect(state(t1)).toHaveText("Absent")
 
   api.failing.panic = false

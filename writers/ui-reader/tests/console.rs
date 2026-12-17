@@ -142,6 +142,7 @@ fn literal_attributes_in_plain_fields_have_the_provenance_of_their_value() {
                     "Element" if fields.contains_key("as") => wanted.push("as"),
                     "Repeat" => wanted.push("item"),
                     "Query" => wanted.extend(["source", "as"]),
+                    "Parameter" if fields.contains_key("default") => wanted.push("default"),
                     _ => {}
                 }
                 for f in wanted {

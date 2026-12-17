@@ -8,7 +8,8 @@ use crate::header;
 use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, RawValue, syntax};
 use crate::{
     Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, If, Insertion, Key,
-    Node, PortableKind, Query, Refusal, Slot, Span, Tag, TextBody, TextRun, Value,
+    Node, PortableKind, Query, Refusal, Slot, Span, Tag, TextBody, TextRun, Value, is_message,
+    placeholder_problem,
 };
 
 const NOT_IN_SLICE: &str = "not in the slice";
@@ -376,11 +377,16 @@ fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal>
                     span,
                 ));
             }
+            // The text of a message holds its placeholders, `{name}`
+            // (records/console-design.md D83); any other text no brace.
+            let message = is_message(name);
             let what = if text.is_empty() {
                 Some("an empty text")
             } else if text == "true" || text == "false" {
                 Some("a text for a Boolean; write a={true} or a={false}")
-            } else if text.contains(['{', '}']) {
+            } else if message && placeholder_problem(text).is_some() {
+                placeholder_problem(text)
+            } else if !message && text.contains(['{', '}']) {
                 Some("braces in a text")
             } else if text.contains('\n') {
                 Some("a text over several lines")
@@ -403,6 +409,13 @@ fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal>
             if event {
                 let call = expr::parse_action(src, inner.start as usize, inner.end as usize)?;
                 Value::Action { call, braces }
+            } else if host == Host::Call
+                && expr::is_call(src, inner.start as usize, inner.end as usize)
+            {
+                // A message filled when the page is built, given to a
+                // component's parameter (records/console-design.md D83).
+                let call = expr::parse_message(src, inner.start as usize, inner.end as usize)?;
+                Value::Message { call, braces }
             } else {
                 let expr = expr::parse(
                     src,
@@ -694,6 +707,12 @@ fn element(
             "layout" | "width" | "gap" | "padding" => {
                 Some(portable("a layout request", Class::Unsupported, a.span))
             }
+            // The messages the runtime shows for the cases a control meets
+            // (records/console-design.md D83), on its Text or Column.
+            other if is_message(other) && kind == PortableKind::Row => {
+                Some(undeclared(other, a.span))
+            }
+            other if is_message(other) => None,
             other => Some(undeclared(other, a.span)),
         };
         let second_event = matches!(a.value, Value::Action { .. })
@@ -1175,6 +1194,7 @@ fn query(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -
     let mut source = None;
     let mut item = None;
     let mut arguments = Vec::new();
+    let mut messages = Vec::new();
     for a in attrs.unwrap_or_default() {
         match a.name.as_str() {
             "source" | "as" if !identifier_value(&a) => {
@@ -1195,6 +1215,9 @@ fn query(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -
             }
             "source" => source = Some(a),
             "as" => item = Some(a),
+            // The messages of the scope's `error` (records/console-design.md
+            // D83).
+            name if is_message(name) => messages.push(a),
             _ => arguments.push(a),
         }
     }
@@ -1237,6 +1260,7 @@ fn query(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -
         source: source?,
         item: item?,
         arguments,
+        messages,
         body: Box::new(body),
     }))
 }

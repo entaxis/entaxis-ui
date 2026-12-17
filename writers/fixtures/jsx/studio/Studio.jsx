@@ -5,7 +5,7 @@ args:
 ---
 <Stack id="studio">
   <Heading id="title">{title}</Heading>
-  <Query source="studioTypes" as="types">
+  <Query source="studioTypes" as="types" httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}">
     <Stack id="live">
       <If test={types.phase == Failed}>
         <AccessNotice id="read-error">Could not read the types: {types.error}</AccessNotice>
@@ -14,7 +14,7 @@ args:
         <Each of={types.data} as="t">
           <Stack key={t.name} id="type">
             <Paragraph id="name">{t.name}</Paragraph>
-            <Query source="studioSim" type={t.name} as="sim">
+            <Query source="studioSim" type={t.name} as="sim" httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}">
               <Stack id="sim">
                 <If test={sim.phase == Failed}>
                   <AccessNotice id="sim-error">Could not simulate {t.name}: {sim.error}</AccessNotice>

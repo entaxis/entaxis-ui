@@ -289,7 +289,7 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
         assert!(!index.contains(instance), "{instance} in index.html");
     }
     let p = live(index);
-    assert_eq!(p["schema"], "ui-web/3");
+    assert_eq!(p["schema"], "ui-web/4");
     assert_eq!(
         p["uses"]["instances"]["path"],
         serde_json::json!(["api/", { "f": "collection" }])
@@ -1292,15 +1292,15 @@ fn forms_the_writer_does_not_render_are_refused_by_name() {
             "the kind Host",
         ),
         (
-            "a localized message",
+            "a message whose text no Text in scope holds",
             probe(
                 "Body, Component, Element, Message, Page, Run, TextRuns",
                 &format!(
                     "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Text\n    text = probe_runs\n}}\n\nprobe_runs : TextRuns {{\n    runs = [probe_r0]\n}}\n\nprobe_r0 : Run {{\n    form = Message\n    message = probe_m\n}}\n\nprobe_m : Message {{\n    key = \"hello\"\n}}\n"
                 ),
             ),
-            "ui-web-unsupported",
-            "localized message",
+            "ui-web-invalid",
+            "no Text `hello` in scope",
         ),
         (
             "an event Change",

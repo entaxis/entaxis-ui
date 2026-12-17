@@ -20,7 +20,8 @@
 //! - node: `{"el": tag, "id"?: parts, "a"?: {attribute: parts},
 //!   "b"?: {attribute: bool | expr}, "c"?: [node], "scope"?: var,
 //!   "submit"?: action, "press"?: action, "local"?: var, "present"?: var,
-//!   "add"?: var, "remove"?: {"of": var, "key": expr}}`,
+//!   "add"?: var, "remove"?: {"of": var, "key": expr}, "messages"?:
+//!   messages, "label"?: parts}`,
 //!   `{"t": parts}`,
 //!   `{"if": expr, "c": [node]}`,
 //!   `{"each": expr, "as": var, "key": expr, "pos"?: var, "c": [node]}`
@@ -28,8 +29,13 @@
 //!   keyed by position),
 //!   `{"seg": parts, "c": [node]}` (an item of an expanded repetition, a
 //!   segment of the instance path), `{"query": use, "args": {field: expr},
-//!   "as": var, "c": [node]}`. `id` is the local ID; the page-unique ID is
-//!   the instance path (entaxis-ui.md §5), which [`crate::html`] writes.
+//!   "as": var, "messages"?: messages, "c": [node]}`. `id` is the local ID;
+//!   the page-unique ID is the instance path (entaxis-ui.md §5), which
+//!   [`crate::html`] writes.
+//! - messages (records/console-design.md D83): `{code: [text | {"ph":
+//!   name}]}`, the IR's message of each case a control, a form or a Query
+//!   meets, its placeholders filled by the runtime; a control's `label` is
+//!   the text of its placeholder `label`.
 //! - parts: a text, or a list of texts, `{"x": expr}` and
 //!   `{"path": k, "s": suffix}` (the instance path of the k-th enclosing
 //!   element with an ID, 0 the nearest).
@@ -58,6 +64,7 @@ use spec_model::TypeRef;
 use crate::Refusal;
 use crate::answer::Answers;
 use crate::expr::{self, Ast, PVal, from_truth};
+use crate::messages;
 use crate::model::{Ir, Obj};
 use crate::routes::{self, FrontEnd, INVALID_ROUTE, Segment, held};
 use crate::types;
@@ -542,12 +549,135 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
-    /// The value of an argument: its literal text, or its binding.
+    /// The value of an argument: its literal text, its binding, or the text
+    /// of its message filled when the page is built (D83).
     fn argument(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Staged, Refusal> {
         match arg.req_member("form")? {
             "Literal" => Ok(Staged::Const(PVal::text(arg.req_text("literal")?))),
             "Binding" => self.stage(arg.req_reference("value")?, scope),
+            "Message" => Ok(Staged::Const(PVal::Text(
+                self.message(arg.req_reference("message")?, scope)?,
+            ))),
             other => Err(arg.unsupported(format!("the argument form {other}"))),
+        }
+    }
+
+    /// The text of the `ui::Message` `name` filled when the page is built
+    /// (records/console-design.md D83): its `key` names a Text in scope, a
+    /// parameter whose value is its default or a caller's argument, and
+    /// each argument gives the placeholder of its name a value known then.
+    fn message(&mut self, name: &str, scope: &Scope) -> Result<String, Refusal> {
+        let ir = self.ir;
+        let m = ir.obj(name, "ui::Message")?;
+        let key = m.req_text("key")?;
+        let text = match lookup(&scope.env, key) {
+            Some(Bound::Value(PVal::Text(t))) => t.clone(),
+            Some(Bound::Value(v)) => {
+                return Err(m.invalid(format!(
+                    "the message `{key}` is {}; a message's text is a Text",
+                    described(v)
+                )));
+            }
+            Some(Bound::Live(_)) => {
+                return Err(m.unsupported(format!(
+                    "the message `{key}` known only at run time: a message given to a call is \
+                     filled when the page is built"
+                )));
+            }
+            None => {
+                return Err(m.invalid(format!(
+                    "no Text `{key}` in scope of {} holds the message",
+                    scope.component
+                )));
+            }
+        };
+        let mut values = BTreeMap::new();
+        for a in m.references("arguments")? {
+            let a = ir.obj(a, "ui::Argument")?;
+            let placeholder = a.req_text("parameter")?;
+            let value = match self.argument(&a, scope)? {
+                Staged::Const(v) => v.shown().ok_or_else(|| {
+                    a.invalid(format!(
+                        "the placeholder `{{{placeholder}}}` of the message `{key}`: a list or a \
+                         record has no text"
+                    ))
+                })?,
+                Staged::Live(_) => {
+                    return Err(a.unsupported(format!(
+                        "the placeholder `{{{placeholder}}}` of the message `{key}` known only at \
+                         run time: a message given to a call is filled when the page is built"
+                    )));
+                }
+            };
+            if values.insert(placeholder, value).is_some() {
+                return Err(a.invalid(format!(
+                    "the placeholder `{{{placeholder}}}` of the message `{key}` is given twice"
+                )));
+            }
+        }
+        messages::fill(&text, &values)
+            .map_err(|why| m.invalid(format!("the message `{key}`: {why}")))
+    }
+
+    /// The parts of the messages `refs` (`ui::MessageText`), by code, as the
+    /// runtime fills them (D83): each text known when the page is built,
+    /// each code one of `codes`, each placeholder one its code gives. `what`
+    /// names their owner in a refusal.
+    fn message_texts(
+        &mut self,
+        refs: &[&'m str],
+        scope: &Scope,
+        codes: &[messages::Code],
+        what: &str,
+    ) -> Result<Map<String, Json>, Refusal> {
+        let ir = self.ir;
+        let mut out = Map::new();
+        for r in refs {
+            let m = ir.obj(r, "ui::MessageText")?;
+            let code = m.req_text("code")?;
+            let Some((_, given)) = codes.iter().find(|(c, _)| *c == code) else {
+                return Err(m.invalid(format!(
+                    "the message `{code}`: {what} meets the cases {}",
+                    messages::listed(codes)
+                )));
+            };
+            let text = match self.runs(m.req_reference("text")?, scope)? {
+                Json::String(text) => text,
+                _ => {
+                    return Err(m.unsupported(format!(
+                        "the message `{code}` of {what} known only at run time: the runtime fills \
+                         a text the page holds"
+                    )));
+                }
+            };
+            let parts = messages::parts_json(&text, given)
+                .map_err(|why| m.invalid(format!("the message `{code}` of {what}: {why}")))?;
+            if out.insert(code.to_string(), parts).is_some() {
+                return Err(m.invalid(format!("the message `{code}` of {what} is given twice")));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Refuses `owner` unless `texts` holds a message of each of `codes`
+    /// (D83): the runtime shows the IR's text of every case it meets, and
+    /// the writer has none of its own.
+    fn require_messages(
+        owner: &Obj,
+        texts: &Map<String, Json>,
+        codes: &[messages::Code],
+        what: &str,
+    ) -> Result<(), Refusal> {
+        let missing: Vec<&messages::Code> = codes
+            .iter()
+            .filter(|(c, _)| !texts.contains_key(*c))
+            .collect();
+        match missing.first() {
+            None => Ok(()),
+            Some((code, _)) => Err(owner.invalid(format!(
+                "{what} needs the IR's message of each case it meets, and names none for \
+                 `{code}` (`{code}Message`)"
+            ))),
         }
     }
 
@@ -609,9 +739,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 Staged::Live(e) => Ok(json!({ "x": e })),
             },
-            "Message" => {
-                Err(run.unsupported("a localized message: the page has no message catalog yet"))
-            }
+            // A message filled when the page is built (D83).
+            "Message" => Ok(json!(self.message(run.req_reference("message")?, scope)?)),
             other => Err(run.unsupported(format!("the run form {other}"))),
         }
     }
@@ -1209,10 +1338,24 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ),
             ..scope.clone()
         };
+        // The messages of the scope's `error` (D83): the IR's texts of the
+        // failures of a read, each when the page shows the error.
+        let what = format!("the Query of `{as_name}`");
+        let texts = self.message_texts(
+            &query.references("messages")?,
+            scope,
+            messages::QUERY,
+            &what,
+        )?;
         let nodes = self.body(query.req_reference("body")?, &inner, &place.live())?;
-        Ok(vec![
-            json!({ "query": name, "args": args, "as": var, "c": nodes }),
-        ])
+        if reads(&nodes, &var, "error") {
+            Self::require_messages(query, &texts, messages::QUERY, &what)?;
+        }
+        let mut out = json!({ "query": name, "args": args, "as": var, "c": nodes });
+        if !texts.is_empty() {
+            out["messages"] = Json::Object(texts);
+        }
+        Ok(vec![out])
     }
 
     // ---- Transport ---------------------------------------------------------
@@ -1466,9 +1609,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(anchor) => self.segment(anchor, scope, el)?,
             None => json!(id),
         };
+        let mut message_refs: Vec<&'m str> = Vec::new();
         let (role, control, label, buttons, decorative, level) = match el.reference("semantics")? {
             Some(s) => {
                 let s = ir.obj(s, "ui::Semantics")?;
+                // The messages of the cases the control meets (D83).
+                message_refs = s.references("messages")?;
                 let label = match s.reference("label")? {
                     Some(l) => Some(self.runs(l, scope)?),
                     None => None,
@@ -1665,6 +1811,27 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if !control.is_empty() && !container_control && kind != "Text" {
             return Err(el.invalid(format!("the control {control} is declared on a {kind}")));
         }
+        // The messages of the cases the control meets (D83): the IR's texts,
+        // which the runtime fills with machine values; the writer has none of
+        // its own. A field and an entry control name every case; a form the
+        // cases of its scope's `error`, when the page shows it.
+        let what = format!("a {control}");
+        let codes = messages::codes(control);
+        let texts = match codes {
+            None if !message_refs.is_empty() => {
+                return Err(el.invalid(
+                    "messages belong to a NaturalField, a DecimalField, a DurationField, a \
+                     ListField, a MapField, an OptionalField or a Form",
+                ));
+            }
+            None => Map::new(),
+            Some(codes) => self.message_texts(&message_refs, scope, codes, &what)?,
+        };
+        if let Some(codes) = codes
+            && control != "Form"
+        {
+            Self::require_messages(el, &texts, codes, &what)?;
+        }
 
         // Events.
         let mut submit = None;
@@ -1808,6 +1975,22 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.tag = "form";
                 node.attr("class", kind_class(kind));
                 node.attr("aria-label", need_label("Form")?);
+                // The page shows the form scope's `error`: each failure has
+                // the IR's message (D83).
+                if let Some(var) = &scope_var
+                    && reads(&kids, var, "error")
+                {
+                    Self::require_messages(
+                        el,
+                        &texts,
+                        messages::codes("Form").unwrap_or(&[]),
+                        &what,
+                    )?;
+                }
+                if !texts.is_empty() {
+                    node.extra
+                        .insert("messages".into(), Json::Object(texts.clone()));
+                }
                 node.kids = kids;
             }
             (_, "Collection") => {
@@ -1908,6 +2091,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     }));
                 }
                 node.extra.insert("local".into(), json!(var));
+                // The IR's messages that name its entries and their cases,
+                // and the label they fill (D83).
+                node.extra
+                    .insert("messages".into(), Json::Object(texts.clone()));
+                node.extra.insert("label".into(), need_label(control)?);
             }
             (_, "OptionalField") => {
                 // An optional value (D77): the checkbox in the legend tells
@@ -1940,6 +2128,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     }),
                 ];
                 node.extra.insert("local".into(), json!(var));
+                // The IR's messages that name its value and its case, and the
+                // label they fill (D83).
+                node.extra
+                    .insert("messages".into(), Json::Object(texts.clone()));
+                node.extra.insert("label".into(), label);
             }
             (_, "Tabs") => {
                 node.tag = "fieldset";
@@ -2028,6 +2221,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 if !described.is_empty() {
                     input.attr("aria-describedby", Json::Array(described));
+                }
+                // The IR's messages of the entries the field does not take,
+                // and the label they fill (D83).
+                if codes.is_some() {
+                    input
+                        .extra
+                        .insert("messages".into(), Json::Object(texts.clone()));
+                    input.extra.insert("label".into(), need_label(control)?);
                 }
                 let mut kids = vec![json!({
                     "el": "label",
@@ -2287,6 +2488,28 @@ impl El {
         out.extend(self.extra);
         Json::Object(out)
     }
+}
+
+/// Whether a binding of `nodes` reads the field `field` of the scope `var`:
+/// a path `{"p": [var, field, ...]}` anywhere in them (D83: the page shows
+/// a scope's `error`).
+fn reads(nodes: &[Json], var: &str, field: &str) -> bool {
+    fn walk(v: &Json, var: &str, field: &str) -> bool {
+        match v {
+            Json::Object(o) => {
+                if let Some(Json::Array(p)) = o.get("p")
+                    && p.first().and_then(Json::as_str) == Some(var)
+                    && p.get(1).and_then(Json::as_str) == Some(field)
+                {
+                    return true;
+                }
+                o.values().any(|x| walk(x, var, field))
+            }
+            Json::Array(items) => items.iter().any(|x| walk(x, var, field)),
+            _ => false,
+        }
+    }
+    nodes.iter().any(|n| walk(n, var, field))
 }
 
 /// The default of the parameter `p` (D80): the text a call or a page that

@@ -2,9 +2,9 @@ spec 0.1
 
 package ui::console
 
-use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
+use ui::{Argument, Binding, Body, Call, Choose, Component, MessageText, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# One service type, its declaration from the model and its instances from the service.
+# One service type, its declaration from the model and its instances from the service; the messages of a failed read name its status, code, reason or detail.
 typeScreen : Component {
     symbol = "TypeScreen"
     parameters = [typeScreen_p_type]
@@ -110,6 +110,7 @@ typeScreen_n3_query : Query {
     arguments = [typeScreen_n3_a_collection]
     as = "list"
     body = typeScreen_n4
+    messages = [typeScreen_n3_httpMessage, typeScreen_n3_httpTextMessage, typeScreen_n3_httpEmptyMessage, typeScreen_n3_networkMessage, typeScreen_n3_answerMessage, typeScreen_n3_inputMessage]
 }
 
 typeScreen_n3_a_collection : Argument {
@@ -121,6 +122,90 @@ typeScreen_n3_a_collection : Argument {
 typeScreen_n3_a_collection_v : Binding {
     expression = "type.collection"
     dependencies = ["type.collection"]
+}
+
+typeScreen_n3_httpMessage : MessageText {
+    code = "http"
+    text = typeScreen_n3_httpMessage_text
+}
+
+typeScreen_n3_httpMessage_text : TextRuns {
+    runs = [typeScreen_n3_httpMessage_text_r0]
+}
+
+typeScreen_n3_httpMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {code}: {error}"
+}
+
+typeScreen_n3_httpTextMessage : MessageText {
+    code = "httpText"
+    text = typeScreen_n3_httpTextMessage_text
+}
+
+typeScreen_n3_httpTextMessage_text : TextRuns {
+    runs = [typeScreen_n3_httpTextMessage_text_r0]
+}
+
+typeScreen_n3_httpTextMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {text}"
+}
+
+typeScreen_n3_httpEmptyMessage : MessageText {
+    code = "httpEmpty"
+    text = typeScreen_n3_httpEmptyMessage_text
+}
+
+typeScreen_n3_httpEmptyMessage_text : TextRuns {
+    runs = [typeScreen_n3_httpEmptyMessage_text_r0]
+}
+
+typeScreen_n3_httpEmptyMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}"
+}
+
+typeScreen_n3_networkMessage : MessageText {
+    code = "network"
+    text = typeScreen_n3_networkMessage_text
+}
+
+typeScreen_n3_networkMessage_text : TextRuns {
+    runs = [typeScreen_n3_networkMessage_text_r0]
+}
+
+typeScreen_n3_networkMessage_text_r0 : Run {
+    form = Literal
+    literal = "network: {reason}"
+}
+
+typeScreen_n3_answerMessage : MessageText {
+    code = "answer"
+    text = typeScreen_n3_answerMessage_text
+}
+
+typeScreen_n3_answerMessage_text : TextRuns {
+    runs = [typeScreen_n3_answerMessage_text_r0]
+}
+
+typeScreen_n3_answerMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad answer: {detail}"
+}
+
+typeScreen_n3_inputMessage : MessageText {
+    code = "input"
+    text = typeScreen_n3_inputMessage_text
+}
+
+typeScreen_n3_inputMessage_text : TextRuns {
+    runs = [typeScreen_n3_inputMessage_text_r0]
+}
+
+typeScreen_n3_inputMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad input: {detail}"
 }
 
 typeScreen_n4 : Body {

@@ -2,12 +2,12 @@ spec 0.1
 
 package ui::kit
 
-use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
+use ui::{Appearance, Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# An optional value, absent until the person gives it; then the control in the body, named value, holds it, and the draft holds that value under the form key, or nothing while it is absent. Put the control of the value in the body.
+# An optional value, absent until the person gives it; then the control in the body, named value, holds it, and the draft holds that value under the form key, or nothing while it is absent. Put the control of the value in the body; valueMessage names the value in a message by the field's label, and missingMessage a value the control does not hold.
 kitOptionalField : Component {
     symbol = "OptionalField"
-    parameters = [kitOptionalField_p_id, kitOptionalField_p_name, kitOptionalField_p_label]
+    parameters = [kitOptionalField_p_id, kitOptionalField_p_name, kitOptionalField_p_label, kitOptionalField_p_valueMessage, kitOptionalField_p_missingMessage]
     slots = [kitOptionalField_s_children]
     body = kitOptionalField_n0
 }
@@ -25,6 +25,18 @@ kitOptionalField_p_name : Parameter {
 kitOptionalField_p_label : Parameter {
     name = "label"
     valueType = "Text"
+}
+
+kitOptionalField_p_valueMessage : Parameter {
+    name = "valueMessage"
+    valueType = "Text"
+    default = "{label} value"
+}
+
+kitOptionalField_p_missingMessage : Parameter {
+    name = "missingMessage"
+    valueType = "Text"
+    default = "{label} holds no value"
 }
 
 kitOptionalField_s_children : SlotDecl {
@@ -83,6 +95,45 @@ kitOptionalField_n0_sem : Semantics {
     role = Group
     control = OptionalField
     label = kitOptionalField_n0_label
+    messages = [kitOptionalField_n0_valueMessage, kitOptionalField_n0_missingMessage]
+}
+
+kitOptionalField_n0_valueMessage : MessageText {
+    code = "value"
+    text = kitOptionalField_n0_valueMessage_text
+}
+
+kitOptionalField_n0_valueMessage_text : TextRuns {
+    runs = [kitOptionalField_n0_valueMessage_text_r0]
+}
+
+kitOptionalField_n0_valueMessage_text_r0 : Run {
+    form = Binding
+    binding = kitOptionalField_n0_valueMessage_text_r0_v
+}
+
+kitOptionalField_n0_valueMessage_text_r0_v : Binding {
+    expression = "valueMessage"
+    dependencies = ["valueMessage"]
+}
+
+kitOptionalField_n0_missingMessage : MessageText {
+    code = "missing"
+    text = kitOptionalField_n0_missingMessage_text
+}
+
+kitOptionalField_n0_missingMessage_text : TextRuns {
+    runs = [kitOptionalField_n0_missingMessage_text_r0]
+}
+
+kitOptionalField_n0_missingMessage_text_r0 : Run {
+    form = Binding
+    binding = kitOptionalField_n0_missingMessage_text_r0_v
+}
+
+kitOptionalField_n0_missingMessage_text_r0_v : Binding {
+    expression = "missingMessage"
+    dependencies = ["missingMessage"]
 }
 
 kitOptionalField_n0_label : TextRuns {

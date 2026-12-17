@@ -2,7 +2,7 @@ spec 0.1
 
 package studio
 
-use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
+use ui::{Argument, Binding, Body, Call, Choose, Component, MessageText, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
 # The types a studio serves and a simulation of each, read from the studio's own routes under _/studio, none of them under api/.
 studio : Component {
@@ -88,6 +88,91 @@ studio_n2_query : Query {
     source = studioTypes
     as = "types"
     body = studio_n3
+    messages = [studio_n2_httpMessage, studio_n2_httpTextMessage, studio_n2_httpEmptyMessage, studio_n2_networkMessage, studio_n2_answerMessage, studio_n2_inputMessage]
+}
+
+studio_n2_httpMessage : MessageText {
+    code = "http"
+    text = studio_n2_httpMessage_text
+}
+
+studio_n2_httpMessage_text : TextRuns {
+    runs = [studio_n2_httpMessage_text_r0]
+}
+
+studio_n2_httpMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {code}: {error}"
+}
+
+studio_n2_httpTextMessage : MessageText {
+    code = "httpText"
+    text = studio_n2_httpTextMessage_text
+}
+
+studio_n2_httpTextMessage_text : TextRuns {
+    runs = [studio_n2_httpTextMessage_text_r0]
+}
+
+studio_n2_httpTextMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {text}"
+}
+
+studio_n2_httpEmptyMessage : MessageText {
+    code = "httpEmpty"
+    text = studio_n2_httpEmptyMessage_text
+}
+
+studio_n2_httpEmptyMessage_text : TextRuns {
+    runs = [studio_n2_httpEmptyMessage_text_r0]
+}
+
+studio_n2_httpEmptyMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}"
+}
+
+studio_n2_networkMessage : MessageText {
+    code = "network"
+    text = studio_n2_networkMessage_text
+}
+
+studio_n2_networkMessage_text : TextRuns {
+    runs = [studio_n2_networkMessage_text_r0]
+}
+
+studio_n2_networkMessage_text_r0 : Run {
+    form = Literal
+    literal = "network: {reason}"
+}
+
+studio_n2_answerMessage : MessageText {
+    code = "answer"
+    text = studio_n2_answerMessage_text
+}
+
+studio_n2_answerMessage_text : TextRuns {
+    runs = [studio_n2_answerMessage_text_r0]
+}
+
+studio_n2_answerMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad answer: {detail}"
+}
+
+studio_n2_inputMessage : MessageText {
+    code = "input"
+    text = studio_n2_inputMessage_text
+}
+
+studio_n2_inputMessage_text : TextRuns {
+    runs = [studio_n2_inputMessage_text_r0]
+}
+
+studio_n2_inputMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad input: {detail}"
 }
 
 studio_n3 : Body {
@@ -298,6 +383,7 @@ studio_n10_query : Query {
     arguments = [studio_n10_a_type]
     as = "sim"
     body = studio_n11
+    messages = [studio_n10_httpMessage, studio_n10_httpTextMessage, studio_n10_httpEmptyMessage, studio_n10_networkMessage, studio_n10_answerMessage, studio_n10_inputMessage]
 }
 
 studio_n10_a_type : Argument {
@@ -309,6 +395,90 @@ studio_n10_a_type : Argument {
 studio_n10_a_type_v : Binding {
     expression = "t.name"
     dependencies = ["t.name"]
+}
+
+studio_n10_httpMessage : MessageText {
+    code = "http"
+    text = studio_n10_httpMessage_text
+}
+
+studio_n10_httpMessage_text : TextRuns {
+    runs = [studio_n10_httpMessage_text_r0]
+}
+
+studio_n10_httpMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {code}: {error}"
+}
+
+studio_n10_httpTextMessage : MessageText {
+    code = "httpText"
+    text = studio_n10_httpTextMessage_text
+}
+
+studio_n10_httpTextMessage_text : TextRuns {
+    runs = [studio_n10_httpTextMessage_text_r0]
+}
+
+studio_n10_httpTextMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {text}"
+}
+
+studio_n10_httpEmptyMessage : MessageText {
+    code = "httpEmpty"
+    text = studio_n10_httpEmptyMessage_text
+}
+
+studio_n10_httpEmptyMessage_text : TextRuns {
+    runs = [studio_n10_httpEmptyMessage_text_r0]
+}
+
+studio_n10_httpEmptyMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}"
+}
+
+studio_n10_networkMessage : MessageText {
+    code = "network"
+    text = studio_n10_networkMessage_text
+}
+
+studio_n10_networkMessage_text : TextRuns {
+    runs = [studio_n10_networkMessage_text_r0]
+}
+
+studio_n10_networkMessage_text_r0 : Run {
+    form = Literal
+    literal = "network: {reason}"
+}
+
+studio_n10_answerMessage : MessageText {
+    code = "answer"
+    text = studio_n10_answerMessage_text
+}
+
+studio_n10_answerMessage_text : TextRuns {
+    runs = [studio_n10_answerMessage_text_r0]
+}
+
+studio_n10_answerMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad answer: {detail}"
+}
+
+studio_n10_inputMessage : MessageText {
+    code = "input"
+    text = studio_n10_inputMessage_text
+}
+
+studio_n10_inputMessage_text : TextRuns {
+    runs = [studio_n10_inputMessage_text_r0]
+}
+
+studio_n10_inputMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad input: {detail}"
 }
 
 studio_n11 : Body {

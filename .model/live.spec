@@ -10,8 +10,10 @@ package ui
 # What a Query binds under its `as` name: the last answer of its HttpUse and
 # the phase of the current read. A read that fails keeps the last data, so
 # the screen keeps the previous valid view (entaxis-ui.md §4); `data` is
-# absent until the first answer. `error` is the reason of a failure, and
-# empty in every other phase but Disposed.
+# absent until the first answer. `error` is the reason of a failure, the
+# Query's message of its case filled with its machine values
+# (records/console-design.md D83), and empty in every other phase but
+# Disposed.
 type Loaded<T> {
     phase : Loading | Ready | Failed | Disposed = Loading
     data : Option<T>
@@ -36,8 +38,9 @@ type Loaded<T> {
 }
 
 # What a form binds under its `as` name (Element.as): the phase of its last
-# submission, the answer of the last answered one, the reason of a failure
-# and, when the service stopped the step with a named run error (adr-0044,
+# submission, the answer of the last answered one, the reason of a failure,
+# the form's message of its case (Semantics.messages, records/console-design.md
+# D83), and, when the service stopped the step with a named run error (adr-0044,
 # run.md rev 5: 500 `{code: "run-error", error, runError}`), that run
 # error's own code, such as `number-overflow`; empty for any other failure.
 # A submission is an activation of the §8 protocol of `Offer`: refused while

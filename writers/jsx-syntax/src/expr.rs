@@ -605,6 +605,40 @@ fn event_form(span: Span) -> Refusal {
     }
 }
 
+/// Whether `src[start..end]` reads as a call with named arguments, a name,
+/// `(`, then `)` or a name and `:`: the form of a message
+/// (records/console-design.md D83). A call of positional arguments stays a
+/// function call, which the slice does not read.
+pub(crate) fn is_call(src: &str, start: usize, end: usize) -> bool {
+    let Ok(tokens) = lex(src, start, end) else {
+        return false;
+    };
+    let ident = |i: usize| matches!(tokens.get(i).map(|t| &t.tok), Some(Tok::Ident(_)));
+    let punct = |i: usize, p: &str| tokens.get(i).is_some_and(|t| is_punct(t, p));
+    ident(0) && punct(1, "(") && (punct(2, ")") || (ident(2) && punct(3, ":")))
+}
+
+/// The message `src[start..end]` given to a component's parameter:
+/// `name(placeholder: expr, ...)`, `name` the Text that holds its text and
+/// each argument a placeholder of it, filled when the page is built
+/// (records/console-design.md D83). It reads as an action call does.
+pub(crate) fn parse_message(src: &str, start: usize, end: usize) -> Result<ActionCall, Refusal> {
+    parse_action(src, start, end).map_err(|r| {
+        if r.kind == "attribute:event" {
+            Refusal {
+                kind: "attribute:message".into(),
+                class: Class::Unsupported,
+                reason: "the slice reads a message with named placeholders: \
+                         message(name: expr, ...)"
+                    .into(),
+                span: r.span,
+            }
+        } else {
+            r
+        }
+    })
+}
+
 /// The action call `src[start..end]`, the text between the braces of an
 /// event attribute.
 pub(crate) fn parse_action(src: &str, start: usize, end: usize) -> Result<ActionCall, Refusal> {

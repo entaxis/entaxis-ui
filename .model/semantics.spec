@@ -19,17 +19,35 @@ type Control = Form | TextField | NaturalField | DecimalField | DurationField | 
 
 # The semantics of an element: its role, control, accessible name, the
 # texts of the buttons of a list or a map that add and remove an entry
-# (`addLabel`, `removeLabel`; records/console-design.md D80), whether
-# it is decorative, and the level of a heading. `level` binds a Natural from
-# 1 to 6, known when the page is built (a document's title is 1, a section
-# one deeper than the section that holds it); without it a heading is level
-# 1 and a subheading level 2 (0.6.x roles heading and subheading).
+# (`addLabel`, `removeLabel`; records/console-design.md D80), the messages
+# the runtime shows for the cases the control meets (`messages`, D83),
+# whether it is decorative, and the level of a heading. `level` binds a
+# Natural from 1 to 6, known when the page is built (a document's title is
+# 1, a section one deeper than the section that holds it); without it a
+# heading is level 1 and a subheading level 2 (0.6.x roles heading and
+# subheading).
+#
+# The messages, by control, each code with the placeholders the runtime
+# fills (D83): a NaturalField `above` (`label`, `entry`, `limit`) for a
+# number above the largest natural; a DecimalField `empty` (`label`),
+# `negative`, `malformed` (`label`, `entry`), `fraction` (`label`,
+# `entry`, `digits`) and `above` (`label`, `entry`, `limit`); a
+# DurationField the same but `fraction`; a ListField `item` (`label`,
+# `position`), the name of an item in a message, and `missing` (`label`),
+# an entry without its value; a MapField `key` and `value` (`label`,
+# `position`), `missing` and `duplicate` (`label`, `key`, `earlier`,
+# `later`), a key two entries hold; an OptionalField `value` (`label`) and
+# `missing`; a Form the texts of its scope's `error`, as a Query's (ir.spec)
+# and `timeout` (none) when no answer arrives within the use's timeout. The
+# label of a control is its accessible name; a part in an entry is named by
+# its holder's message.
 type Semantics {
     role : Option<Role>
     control : Option<Control>
     label : Option<TextRuns>
     addLabel : Option<TextRuns>
     removeLabel : Option<TextRuns>
+    messages : List<MessageText> = []
     decorative : Bool = false
     level : Option<Binding>
 
@@ -55,6 +73,24 @@ type Semantics {
     # Needs `present` evaluated at check time.
     check control == ListField or control == MapField implies present(addLabel) and present(removeLabel)
     check present(addLabel) or present(removeLabel) implies control == ListField or control == MapField
+    # The messages of the cases a control meets, each once, and of no other
+    # case (records/console-design.md D83).
+    check unique(messages)
+    check unique(messages.code)
+    check control == NaturalField implies contains(messages.code, "above")
+    check control == DecimalField implies contains(messages.code, "empty") and contains(messages.code, "negative") and contains(messages.code, "malformed") and contains(messages.code, "fraction") and contains(messages.code, "above")
+    check control == DurationField implies contains(messages.code, "empty") and contains(messages.code, "negative") and contains(messages.code, "malformed") and contains(messages.code, "above")
+    check control == ListField implies contains(messages.code, "item") and contains(messages.code, "missing")
+    check control == MapField implies contains(messages.code, "key") and contains(messages.code, "value") and contains(messages.code, "missing") and contains(messages.code, "duplicate")
+    check control == OptionalField implies contains(messages.code, "value") and contains(messages.code, "missing")
+    check all m in messages : control == NaturalField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == Form
+    check all m in messages : control == NaturalField implies m.code == "above"
+    check all m in messages : control == DecimalField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "fraction" or m.code == "above"
+    check all m in messages : control == DurationField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "above"
+    check all m in messages : control == ListField implies m.code == "item" or m.code == "missing"
+    check all m in messages : control == MapField implies m.code == "key" or m.code == "value" or m.code == "missing" or m.code == "duplicate"
+    check all m in messages : control == OptionalField implies m.code == "value" or m.code == "missing"
+    check all m in messages : control == Form implies m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input" or m.code == "timeout"
     # Open: a level belongs to a heading. Needs `present` evaluated at check
     # time.
     check present(level) implies role == Heading

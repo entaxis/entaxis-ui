@@ -2,9 +2,9 @@ spec 0.1
 
 package ui::console
 
-use ui::{Appearance, Argument, Binding, Body, Call, Component, Element, EventBinding, Parameter, Repeat, Run, Semantics, SlotFill, TextRuns}
+use ui::{Appearance, Argument, Binding, Body, Call, Component, Element, EventBinding, MessageText, Parameter, Repeat, Run, Semantics, SlotFill, TextRuns}
 
-# The form of one event of one instance, every input as a typed control, then the answer.
+# The form of one event of one instance, every input as a typed control, then the answer; the messages of a failed submission name its status, code, reason or detail.
 eventForm : Component {
     symbol = "EventForm"
     parameters = [eventForm_p_type, eventForm_p_instance, eventForm_p_event]
@@ -58,6 +58,105 @@ eventForm_n0_sem : Semantics {
     role = Group
     control = Form
     label = eventForm_n0_label
+    messages = [eventForm_n0_httpMessage, eventForm_n0_httpTextMessage, eventForm_n0_httpEmptyMessage, eventForm_n0_networkMessage, eventForm_n0_answerMessage, eventForm_n0_inputMessage, eventForm_n0_timeoutMessage]
+}
+
+eventForm_n0_httpMessage : MessageText {
+    code = "http"
+    text = eventForm_n0_httpMessage_text
+}
+
+eventForm_n0_httpMessage_text : TextRuns {
+    runs = [eventForm_n0_httpMessage_text_r0]
+}
+
+eventForm_n0_httpMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {code}: {error}"
+}
+
+eventForm_n0_httpTextMessage : MessageText {
+    code = "httpText"
+    text = eventForm_n0_httpTextMessage_text
+}
+
+eventForm_n0_httpTextMessage_text : TextRuns {
+    runs = [eventForm_n0_httpTextMessage_text_r0]
+}
+
+eventForm_n0_httpTextMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {text}"
+}
+
+eventForm_n0_httpEmptyMessage : MessageText {
+    code = "httpEmpty"
+    text = eventForm_n0_httpEmptyMessage_text
+}
+
+eventForm_n0_httpEmptyMessage_text : TextRuns {
+    runs = [eventForm_n0_httpEmptyMessage_text_r0]
+}
+
+eventForm_n0_httpEmptyMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}"
+}
+
+eventForm_n0_networkMessage : MessageText {
+    code = "network"
+    text = eventForm_n0_networkMessage_text
+}
+
+eventForm_n0_networkMessage_text : TextRuns {
+    runs = [eventForm_n0_networkMessage_text_r0]
+}
+
+eventForm_n0_networkMessage_text_r0 : Run {
+    form = Literal
+    literal = "network: {reason}"
+}
+
+eventForm_n0_answerMessage : MessageText {
+    code = "answer"
+    text = eventForm_n0_answerMessage_text
+}
+
+eventForm_n0_answerMessage_text : TextRuns {
+    runs = [eventForm_n0_answerMessage_text_r0]
+}
+
+eventForm_n0_answerMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad answer: {detail}"
+}
+
+eventForm_n0_inputMessage : MessageText {
+    code = "input"
+    text = eventForm_n0_inputMessage_text
+}
+
+eventForm_n0_inputMessage_text : TextRuns {
+    runs = [eventForm_n0_inputMessage_text_r0]
+}
+
+eventForm_n0_inputMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad input: {detail}"
+}
+
+eventForm_n0_timeoutMessage : MessageText {
+    code = "timeout"
+    text = eventForm_n0_timeoutMessage_text
+}
+
+eventForm_n0_timeoutMessage_text : TextRuns {
+    runs = [eventForm_n0_timeoutMessage_text_r0]
+}
+
+eventForm_n0_timeoutMessage_text_r0 : Run {
+    form = Literal
+    literal = "no answer; the outcome is unknown"
 }
 
 eventForm_n0_label : TextRuns {
@@ -247,7 +346,7 @@ eventForm_n5 : Body {
 
 eventForm_n5_call : Call {
     component = inputControl
-    arguments = [eventForm_n5_a_input]
+    arguments = [eventForm_n5_a_input, eventForm_n5_a_label]
 }
 
 eventForm_n5_a_input : Argument {
@@ -259,6 +358,17 @@ eventForm_n5_a_input : Argument {
 eventForm_n5_a_input_v : Binding {
     expression = "input"
     dependencies = ["input"]
+}
+
+eventForm_n5_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = eventForm_n5_a_label_v
+}
+
+eventForm_n5_a_label_v : Binding {
+    expression = "input.label"
+    dependencies = ["input.label"]
 }
 
 eventForm_n6 : Body {
