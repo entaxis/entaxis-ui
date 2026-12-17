@@ -108,8 +108,9 @@ fn ui_import_problems(source: String, imports: List<String>) -> List<String> {
 }
 
 /// Detect a new package or part left out of the measured world. The template for creation reads a
-/// per-consumer profile and is checked by the isolated runner. The Entaxis Spec units under .model/
-/// and the writers' fixtures under writers/ are no packages of this world.
+/// per-consumer profile and is checked by the isolated runner. The Entaxis Spec units under
+/// .model/, the writers' fixtures under writers/ and the console's unit under console/ are no
+/// packages of this world.
 fn ui_bound_source(path: String) -> Bool {
     let owners = ui_owners(path);
     endswith(path, ".spec") && path != "runner/collections/entaxis-ui-creation.spec"
@@ -122,6 +123,8 @@ fn ui_bound_source(path: String) -> Bool {
                     "ui-proof/demonstrations",
                     "ui-proof/spec_model",
                     "ui-proof/writers",
+                    "ui-proof/console",
+                    "ui-proof/jsx_kit",
                 ],
                 owner,
             ),
@@ -261,14 +264,16 @@ system Boundary {
     measure foreign_strings = sum(map(let.packages, |p| len(foreign_code(p))));
 
     /// entaxis:systems/1 is deprecated and frozen here (records/migration.md). A fix changes an
-    /// existing file; no new source file joins the old format. The Entaxis Spec units under .model/
-    /// and writers/ also end in .spec and are not counted.
+    /// existing file; no new source file joins the old format. The Entaxis Spec units under
+    /// .model/, writers/, console/ and kit/ also end in .spec and are not counted.
     #[better(lower)]
     measure spec_files = len(
             filter(
                 let.files,
                 |f| f.ext == "spec" && !startswith(f.path, ".model/")
-                    && !startswith(f.path, "writers/"),
+                    && !startswith(f.path, "writers/")
+                    && !startswith(f.path, "console/")
+                    && !startswith(f.path, "kit/"),
             ),
         );
 
@@ -706,6 +711,20 @@ file-set spec_model {
 file-set writers {
     kind: "ui-owner";
     paths: ["writers/**"];
+}
+
+/// The generic service console of the new line: its JSX screens and the hand-written spec 0.1 unit
+/// of its page and transport (records/console-design.md §1).
+file-set console {
+    kind: "ui-owner";
+    paths: ["console/**"];
+}
+
+/// The new line's kit as JSX components for the JSX reader; 1-kit/ stays frozen for 0.6.x users.
+/// Named apart from the file set kit, which places the layer kit.
+file-set jsx_kit {
+    kind: "ui-owner";
+    paths: ["kit/**"];
 }
 
 /// Existing review records.
