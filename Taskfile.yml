@@ -308,6 +308,18 @@ tasks:
       - '{{.STUDIO}} plan --from "{{.WORKSPACE}}/source.json" --to ui-studio/Protected --checked --out "{{.WORKSPACE}}/plan.json"'
       - '{{.STUDIO}} run "{{.WORKSPACE}}/plan.json" --execute --out "{{.WORKSPACE}}/run.json"'
 
+  writers:
+    desc: Build the Entaxis Spec writers program spec-ui into build/writers
+    dir: writers
+    cmds:
+      - cargo build --locked --release --target-dir "{{.ROOT_DIR}}/build/writers"
+
+  writers:test:
+    desc: Test the service view and the spec-plugin/1 answers of spec-ui
+    dir: writers
+    cmds:
+      - cargo test --locked --target-dir "{{.ROOT_DIR}}/build/writers"
+
   check:
     desc: Run the conformance suite
     cmds:
@@ -316,6 +328,7 @@ tasks:
 
   check:build:
     desc: Check model, targets and CLI and build the pair used by Studio
+    deps: [writers:test]
     cmds:
       - task: build
       - task: http-browser

@@ -1,0 +1,15 @@
+[package]
+name = "spec-ui"
+description = "The entaxis-ui writers, served by name over spec-plugin/1"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+spec-protocol.workspace = true
+ui-model.workspace = true
+
+[dev-dependencies]
+spec-check.workspace = true
+serde_json.workspace = true
+jsonschema.workspace = true

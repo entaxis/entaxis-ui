@@ -109,7 +109,7 @@ fn ui_import_problems(source: String, imports: List<String>) -> List<String> {
 
 /// Detect a new package or part left out of the measured world. The template for creation reads a
 /// per-consumer profile and is checked by the isolated runner. The Entaxis Spec units under .model/
-/// are no packages of this world.
+/// and the writers' fixtures under writers/ are no packages of this world.
 fn ui_bound_source(path: String) -> Bool {
     let owners = ui_owners(path);
     endswith(path, ".spec") && path != "runner/collections/entaxis-ui-creation.spec"
@@ -121,6 +121,7 @@ fn ui_bound_source(path: String) -> Bool {
                     "ui-proof/site",
                     "ui-proof/demonstrations",
                     "ui-proof/spec_model",
+                    "ui-proof/writers",
                 ],
                 owner,
             ),
@@ -255,10 +256,14 @@ system Boundary {
 
     /// entaxis:systems/1 is deprecated and frozen here (records/migration.md). A fix changes an
     /// existing file; no new source file joins the old format. The Entaxis Spec units under .model/
-    /// also end in .spec and are not counted.
+    /// and writers/ also end in .spec and are not counted.
     #[better(lower)]
     measure spec_files = len(
-            filter(let.files, |f| f.ext == "spec" && !startswith(f.path, ".model/")),
+            filter(
+                let.files,
+                |f| f.ext == "spec" && !startswith(f.path, ".model/")
+                    && !startswith(f.path, "writers/"),
+            ),
         );
 
     /// Keep a ceiling on the existing adapters. Expected HTML is checked in the independent markup
@@ -688,6 +693,13 @@ file-set assets {
 file-set spec_model {
     kind: "ui-owner";
     paths: [".model/**"];
+}
+
+/// The Rust workspace of the Entaxis Spec writers and their spec 0.1 fixtures
+/// (records/headless-writer.md §7).
+file-set writers {
+    kind: "ui-owner";
+    paths: ["writers/**"];
 }
 
 /// Existing review records.

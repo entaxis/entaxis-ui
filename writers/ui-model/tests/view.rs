@@ -1,0 +1,305 @@
+//! The service view of the two todo fixtures, checked in-process by
+//! spec-check from their `.spec` sources.
+
+use spec_check::{SourceFile, check_sources};
+use spec_model::{Assignment, Model, Param, TypeRef, Value};
+use ui_model::{
+    FieldView, MissingCollection, Refusal, ServiceType, ServiceView, TransitionView, ViewError,
+    service_view,
+};
+
+const DOCKER: &str = include_str!("../../fixtures/todo-docker/todo.spec");
+const DEMO: &str = include_str!("../../fixtures/todo-demo/todo.spec");
+
+fn model(text: &str) -> Model {
+    let checked = check_sources(&[SourceFile {
+        name: "todo.spec".into(),
+        text: text.into(),
+    }]);
+    checked
+        .model
+        .unwrap_or_else(|| panic!("the fixture checks: {:#?}", checked.diagnostics))
+}
+
+fn view(text: &str) -> ServiceView {
+    service_view(&model(text)).expect("a service view")
+}
+
+fn named(name: &str) -> TypeRef {
+    TypeRef::named(name)
+}
+
+fn list_of(item: TypeRef) -> TypeRef {
+    TypeRef::Named {
+        name: "List".into(),
+        args: vec![item],
+    }
+}
+
+fn param(name: &str, ty: TypeRef) -> Param {
+    Param {
+        name: name.into(),
+        ty,
+    }
+}
+
+fn texts(items: &[&str]) -> Value {
+    Value::List {
+        items: items
+            .iter()
+            .map(|t| Value::Text {
+                value: t.to_string(),
+            })
+            .collect(),
+    }
+}
+
+fn field(name: &str, ty: TypeRef, scope: bool, derived: bool, default: Option<Value>) -> FieldView {
+    FieldView {
+        name: name.into(),
+        ty,
+        scope,
+        derived,
+        default,
+    }
+}
+
+fn members(values: &[&str]) -> Vec<Assignment> {
+    vec![Assignment {
+        field: "members".into(),
+        value: texts(values),
+    }]
+}
+
+fn names<T>(items: &[T], name: impl Fn(&T) -> &str) -> Vec<&str> {
+    items.iter().map(name).collect()
+}
+
+fn inputs(t: &ServiceType, event: &str) -> Vec<Param> {
+    t.event(event)
+        .unwrap_or_else(|| panic!("no event {event}"))
+        .inputs
+        .clone()
+}
+
+/// The collection is absent, and asking for it names the type and the gap.
+fn collection_absent(t: &ServiceType) {
+    assert_eq!(t.collection, None);
+    let missing = t.collection_name().unwrap_err();
+    assert_eq!(
+        missing,
+        MissingCollection {
+            type_name: t.name.clone()
+        }
+    );
+    assert_eq!(missing.code(), "missing-collection");
+    let message = missing.to_string();
+    assert!(message.contains(&format!("`{}`", t.name)), "{message}");
+    assert!(message.contains("G5"), "{message}");
+}
+
+#[test]
+fn docker_todo_task() {
+    let view = view(DOCKER);
+    assert_eq!(names(&view.types, |t| t.name.as_str()), ["TodoTask"]);
+    let t = view.service_type("TodoTask").expect("TodoTask");
+    assert_eq!(t.package, None);
+
+    let machine = t.machine.as_ref().expect("a machine");
+    assert_eq!(machine.field, "state");
+    assert_eq!(machine.states, ["Absent", "Open", "Done", "Deleted"]);
+    assert_eq!(machine.initial, "Absent");
+    assert_eq!(machine.transitions.len(), 19);
+    assert_eq!(
+        machine.transitions[1],
+        TransitionView {
+            from: "Absent".into(),
+            to: "Absent".into(),
+            event: "add".into(),
+            refusal: Some("NotMember".into()),
+        }
+    );
+    let refused = machine.transitions.iter().filter(|t| t.refusal.is_some());
+    assert_eq!(refused.count(), 13);
+
+    assert_eq!(
+        t.fields,
+        [
+            field(
+                "members",
+                list_of(named("Text")),
+                true,
+                false,
+                Some(texts(&[]))
+            ),
+            field(
+                "title",
+                named("Text"),
+                false,
+                false,
+                Some(Value::Text { value: "".into() })
+            ),
+            field(
+                "version",
+                named("Natural"),
+                false,
+                false,
+                Some(Value::Nat { value: 0 })
+            ),
+            field("done", named("Bool"), false, true, None),
+        ]
+    );
+
+    assert_eq!(
+        names(&t.events, |e| e.name.as_str()),
+        ["add", "rename", "complete", "reopen", "delete"]
+    );
+    let actor = || param("actor", named("Text"));
+    let expected = || param("expectedVersion", named("Natural"));
+    assert_eq!(inputs(t, "add"), [actor(), param("title", named("Text"))]);
+    assert_eq!(
+        inputs(t, "rename"),
+        [actor(), expected(), param("title", named("Text"))]
+    );
+    for event in ["complete", "reopen", "delete"] {
+        assert_eq!(inputs(t, event), [actor(), expected()], "{event}");
+    }
+    let refusal = Refusal {
+        set: "EditRefusal".into(),
+        members: vec!["NotMember".into(), "Stale".into(), "EmptyTitle".into()],
+    };
+    for event in &t.events {
+        assert!(event.outputs.is_empty(), "{}", event.name);
+        assert_eq!(event.refusal.as_ref(), Some(&refusal), "{}", event.name);
+    }
+    assert_eq!(t.refusals, ["NotMember", "Stale", "EmptyTitle"]);
+
+    assert_eq!(
+        names(&t.instances, |i| i.name.as_str()),
+        ["milk", "bread", "eggs", "carolNotes"]
+    );
+    for name in ["milk", "bread", "eggs"] {
+        let i = t.instance(name).expect(name);
+        assert_eq!(i.values, members(&["alice", "bob"]), "{name}");
+    }
+    let carol = t.instance("carolNotes").expect("carolNotes");
+    assert_eq!(carol.values, members(&["carol"]));
+    assert_eq!(carol.value("members"), Some(&texts(&["carol"])));
+    assert_eq!(carol.value("title"), None);
+
+    collection_absent(t);
+}
+
+#[test]
+fn demo_todo() {
+    let view = view(DEMO);
+    assert_eq!(names(&view.types, |t| t.name.as_str()), ["Todo"]);
+    let t = view.service_type("Todo").expect("Todo");
+
+    let machine = t.machine.as_ref().expect("a machine");
+    assert_eq!(machine.field, "state");
+    assert_eq!(machine.states, ["Absent", "Active", "Deleted"]);
+    assert_eq!(machine.initial, "Absent");
+    assert_eq!(machine.transitions.len(), 10);
+    let refused = machine.transitions.iter().filter(|t| t.refusal.is_some());
+    assert_eq!(refused.count(), 6);
+
+    assert_eq!(
+        t.fields,
+        [
+            field(
+                "members",
+                list_of(named("Text")),
+                true,
+                false,
+                Some(texts(&[]))
+            ),
+            field(
+                "title",
+                named("Text"),
+                false,
+                false,
+                Some(Value::Text { value: "".into() })
+            ),
+            field(
+                "done",
+                named("Bool"),
+                false,
+                false,
+                Some(Value::Bool { value: false })
+            ),
+            field(
+                "changes",
+                named("Natural"),
+                false,
+                false,
+                Some(Value::Nat { value: 0 })
+            ),
+        ]
+    );
+
+    assert_eq!(
+        names(&t.events, |e| e.name.as_str()),
+        ["create", "edit", "complete", "delete"]
+    );
+    let actor = || param("actor", named("Text"));
+    assert_eq!(
+        inputs(t, "create"),
+        [actor(), param("title", named("Text"))]
+    );
+    assert_eq!(inputs(t, "edit"), [actor(), param("title", named("Text"))]);
+    assert_eq!(
+        inputs(t, "complete"),
+        [actor(), param("done", named("Bool"))]
+    );
+    assert_eq!(inputs(t, "delete"), [actor()]);
+    let refusal = Refusal {
+        set: "TodoRefusal".into(),
+        members: vec!["NotMember".into(), "EmptyTitle".into()],
+    };
+    for event in &t.events {
+        assert!(event.outputs.is_empty(), "{}", event.name);
+        assert_eq!(event.refusal.as_ref(), Some(&refusal), "{}", event.name);
+    }
+    assert_eq!(t.refusals, ["NotMember", "EmptyTitle"]);
+
+    assert_eq!(names(&t.instances, |i| i.name.as_str()), ["milk", "bread"]);
+    for i in &t.instances {
+        assert_eq!(i.values, members(&["ann", "ben"]), "{}", i.name);
+    }
+
+    collection_absent(t);
+}
+
+/// A model that is not checked may name a refusal set it lacks, or an
+/// instance of a type it lacks: the view refuses it and names both.
+#[test]
+fn unchecked_models_are_refused() {
+    let mut lacking_set = model(DOCKER);
+    lacking_set.types.retain(|t| t.name != "EditRefusal");
+    let error = service_view(&lacking_set).unwrap_err();
+    assert_eq!(
+        error,
+        ViewError::UnknownRefusal {
+            type_name: "TodoTask".into(),
+            event: "add".into(),
+            refusal: "EditRefusal".into(),
+        }
+    );
+    assert_eq!(error.code(), "unknown-refusal");
+
+    let mut stray = model(DEMO);
+    let mut ghost = stray.instances[0].clone();
+    ghost.name = "ghost".into();
+    ghost.ty = "Ghost".into();
+    stray.instances.push(ghost);
+    let error = service_view(&stray).unwrap_err();
+    assert_eq!(
+        error,
+        ViewError::UnknownType {
+            instance: "ghost".into(),
+            type_name: "Ghost".into(),
+        }
+    );
+    assert_eq!(error.code(), "unknown-instance-type");
+}
