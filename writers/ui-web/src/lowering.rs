@@ -33,17 +33,23 @@
 //!   a cell their position from 1; a name its siblings hold already takes
 //!   `-2`, `-3`, ... (no instance name holds a `-`).
 //! - The table of `impl Tabled` and the list of `impl Listed` in a section
-//!   are refused by name: their expansion belongs to the crate beside the
-//!   contract that every renderer shares (docs/library.md §2.8, planned),
-//!   which spec does not have at the pinned revision.
+//!   are the blocks spec's shared expansion gives (`spec_document::expand`,
+//!   docs/library.md §2.8): before anything is lowered, the model is
+//!   expanded, and each expanded block is a Table or Bullets block of its
+//!   section, after the section's own blocks, lowered as an authored block
+//!   is. Its rows, cells and items are the crate's; the lowering keeps no
+//!   rule of its own for them. An expansion error refuses the model with
+//!   the crate's code, at the span the crate names.
 //!
 //! Every lowered instance carries the span of the contract instance it
-//! comes from, so a refusal of the compile step points at the document. The
-//! lowering refuses what it cannot map itself, by name and at the
-//! instance's span, and then nothing is written.
+//! comes from, so a refusal of the compile step points at the document; an
+//! instance of an expanded block, its rows and its runs, has the span of
+//! its implementation. The lowering refuses what it cannot map itself, by
+//! name and at the instance's span, and then nothing is written.
 
 use std::collections::BTreeMap;
 
+use spec_document::{BLOCK, ExpandError, LISTED, ROW, RUN, SECTION, TABLED};
 use spec_model::{Assignment, Impl, Instance, Model, Span, Value};
 
 use crate::Refusal;
@@ -51,17 +57,6 @@ use crate::compile::{code_language, external_link, local_link};
 use crate::model::{Ir, Obj};
 
 const DOCUMENT: &str = "contracts::document::Document";
-const SECTION: &str = "contracts::document::Section";
-const BLOCK: &str = "contracts::document::Block";
-const ROW: &str = "contracts::document::Row";
-const RUN: &str = "contracts::document::Run";
-
-/// The traits whose implementations stand for a table or a list of a
-/// section, and what each stands for.
-const EXPANDED: [(&str, &str); 2] = [
-    ("contracts::document::Tabled", "table"),
-    ("contracts::document::Listed", "bullet list"),
-];
 
 /// The characters a markup format reads, which a literal does not hold.
 const MARKUP: [char; 6] = ['*', '_', '`', '[', '<', '\\'];
@@ -75,20 +70,50 @@ const BLOCK_FIELDS: [&str; 6] = ["text", "items", "language", "columns", "rows",
 /// The model with each Document lowered into instances of the IR, or none
 /// when it holds no Document.
 pub(crate) fn lower(model: &Model) -> Result<Option<Model>, Refusal> {
-    let ir = Ir::new(model);
-    let documents = ir.of_type(DOCUMENT);
-    let Some(first) = documents.first() else {
-        return Ok(None);
-    };
-    if model.type_decl("ui::Page").is_none() {
-        return Err(first.invalid(
-            "ui-web lowers a document into its IR, which the model does not hold: build the \
-             documents with the IR, the package ui, as a dependency",
-        ));
+    {
+        let ir = Ir::new(model);
+        let documents = ir.of_type(DOCUMENT);
+        let Some(first) = documents.first() else {
+            return Ok(None);
+        };
+        if model.type_decl("ui::Page").is_none() {
+            return Err(first.invalid(
+                "ui-web lowers a document into its IR, which the model does not hold: build the \
+                 documents with the IR, the package ui, as a dependency",
+            ));
+        }
     }
-    let mut expanded: BTreeMap<&str, Vec<&Impl>> = BTreeMap::new();
+    let mut lowered = expand(model)?;
+    let mut out = Out::default();
+    {
+        let ir = Ir::new(&lowered);
+        for d in &ir.of_type(DOCUMENT) {
+            Lowering {
+                ir: &ir,
+                doc: d.name(),
+                next: 0,
+                out: &mut out,
+            }
+            .document(d)?;
+        }
+    }
+    lowered.instances.extend(out.instances);
+    lowered.spans.extend(out.spans);
+    Ok(Some(lowered))
+}
+
+/// The model with its `Tabled` and `Listed` implementations expanded by
+/// spec's shared expansion into the blocks they stand for, each instance it
+/// adds at the span of its implementation; or the crate's errors, the
+/// first one's code and span.
+fn expand(model: &Model) -> Result<Model, Refusal> {
+    let mut expanded = spec_document::expand(model).map_err(|errors| refusal(model, &errors))?;
+    // Each implementation's block ends the blocks of its section, in the
+    // order of the implementations; its rows, cells and items are the
+    // instances it names.
+    let mut by_section: BTreeMap<&str, Vec<&Impl>> = BTreeMap::new();
     for i in &model.impls {
-        if !EXPANDED.iter().any(|(t, _)| *t == i.trait_name) {
+        if i.trait_name != TABLED && i.trait_name != LISTED {
             continue;
         }
         if let Some(Value::Ref { name }) = i
@@ -97,25 +122,96 @@ pub(crate) fn lower(model: &Model) -> Result<Option<Model>, Refusal> {
             .find(|a| a.field == "section")
             .map(|a| &a.value)
         {
-            expanded.entry(name.as_str()).or_default().push(i);
+            by_section.entry(name.as_str()).or_default().push(i);
         }
     }
-    let mut out = Out::default();
-    for d in &documents {
-        Lowering {
-            ir: &ir,
-            model,
-            expanded: &expanded,
-            doc: d.name(),
-            next: 0,
-            out: &mut out,
+    let mut spans = BTreeMap::new();
+    for (section, impls) in by_section {
+        let blocks = block_names(&expanded, section);
+        let authored = block_names(model, section).len();
+        for (block, i) in blocks.iter().skip(authored).zip(impls) {
+            let Some(span) = impl_span(model, i) else {
+                continue;
+            };
+            for name in parts(&expanded, block) {
+                spans.insert(format!("instance:{name}"), span.clone());
+            }
         }
-        .document(d)?;
     }
-    let mut lowered = model.clone();
-    lowered.instances.extend(out.instances);
-    lowered.spans.extend(out.spans);
-    Ok(Some(lowered))
+    for (node, span) in spans {
+        expanded.spans.entry(node).or_insert(span);
+    }
+    Ok(expanded)
+}
+
+/// The refusal of the expansion's `errors`: the first one's code and span,
+/// every one's message.
+fn refusal(model: &Model, errors: &[ExpandError]) -> Refusal {
+    let message = errors
+        .iter()
+        .map(|e| format!("{}: {e}", e.code()))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let first = errors.first().map(|e| e.diagnostic(model));
+    Refusal {
+        code: errors.first().map_or(crate::INVALID, ExpandError::code),
+        message: format!(
+            "the expansion of Tabled and Listed (spec-document) refuses the model: {message}"
+        ),
+        span: first.and_then(|d| d.span),
+    }
+}
+
+/// The names of the blocks of the section `section` of `model`, in order.
+fn block_names(model: &Model, section: &str) -> Vec<String> {
+    let blocks = model
+        .instance(section)
+        .and_then(|s| s.values.iter().find(|a| a.field == "blocks"))
+        .map(|a| &a.value);
+    match blocks {
+        Some(Value::List { items }) => items
+            .iter()
+            .filter_map(|v| match v {
+                Value::Ref { name } => Some(name.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The block `block` of `model` and the instances it names: its rows, and
+/// the runs of its rows' cells and of its items.
+fn parts(model: &Model, block: &str) -> Vec<String> {
+    let refs = |name: &str, field: &str| -> Vec<String> {
+        let mut out = Vec::new();
+        let value = model
+            .instance(name)
+            .and_then(|i| i.values.iter().find(|a| a.field == field))
+            .map(|a| &a.value);
+        collect_refs(value, &mut out);
+        out
+    };
+    let mut names = vec![block.to_string()];
+    for row in refs(block, "rows") {
+        names.extend(refs(&row, "cells"));
+        names.push(row);
+    }
+    names.extend(refs(block, "items"));
+    names
+}
+
+/// The names of the references `value` holds, in lists at any depth.
+fn collect_refs(value: Option<&Value>, out: &mut Vec<String>) {
+    match value {
+        Some(Value::Ref { name }) => out.push(name.clone()),
+        Some(Value::List { items }) => {
+            for item in items {
+                collect_refs(Some(item), out);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The instances of the IR a lowering adds, and their spans.
@@ -128,8 +224,6 @@ struct Out {
 /// The lowering of one document.
 struct Lowering<'l, 'm, 'i> {
     ir: &'i Ir<'m>,
-    model: &'m Model,
-    expanded: &'l BTreeMap<&'m str, Vec<&'m Impl>>,
     /// The document's instance name, which every instance it adds starts
     /// with (`guide/element3`): a name with `/` is no instance name of a
     /// source, so none clashes.
@@ -388,25 +482,6 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
                  that holds it",
                 self.doc
             )));
-        }
-        if let Some(i) = self.expanded.get(name).and_then(|i| i.first()) {
-            let what = EXPANDED
-                .iter()
-                .find(|(t, _)| *t == i.trait_name)
-                .map_or("table", |(_, w)| w);
-            let span = impl_span(self.model, i).or_else(|| s.span());
-            return Err(Refusal::unsupported(
-                format!(
-                    "impl {} for {}: the {what} of the instances of {} in the section `{name}` of \
-                     the document `{}` waits on the shared expansion crate of contracts::document \
-                     (Tabled and Listed), which spec does not have at the pinned revision",
-                    base(&i.trait_name),
-                    i.ty,
-                    i.ty,
-                    self.doc
-                ),
-                span,
-            ));
         }
         let title = title(&s)?;
         let span = s.span();

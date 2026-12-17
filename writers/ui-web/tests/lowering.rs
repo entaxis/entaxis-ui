@@ -4,9 +4,13 @@
 //! ui-web. The contract and its scenario `spec/contracts/scenarios/
 //! document.spec` are read from the dependency's checkout, never copied; the
 //! documents of writers/fixtures/documents are authored contract instances.
+//! The tables and lists of Tabled and Listed implementations are the blocks
+//! spec-document expands (D82): the scenario's, in its `test` block, with
+//! the phase `test` active, and the catalog fixture's, in a build block.
 //! Each page is held byte for byte to its golden page under tests/golden
-//! (`document-lowered/` for the scenario, `documents/` for the fixtures),
-//! which `UI_WEB_BLESS=1` writes anew from the writer's output; the pages
+//! (`document-lowered/` for the scenario, `document-expanded/` for it with
+//! its tests, `documents/` for the fixtures), which `UI_WEB_BLESS=1` writes
+//! anew from the writer's output; the pages
 //! are also written to build/writers/ui-web/ for review, and the browser
 //! test serves the golden pages. Every refusal class has its case: the
 //! lowering refuses by name, at the instance's span, and writes nothing.
@@ -66,6 +70,7 @@ fn spec_checkout() -> &'static Path {
 const CONTRACT: &str = "spec/contracts/document/document.spec";
 const SCENARIO: &str = "spec/contracts/scenarios/document.spec";
 const HANDBOOK: &str = "writers/fixtures/documents/handbook.spec";
+const CATALOG: &str = "writers/fixtures/documents/catalog.spec";
 
 /// A source of the pinned spec checkout, named by its path there.
 fn from_spec(rel: &str) -> SourceFile {
@@ -144,11 +149,30 @@ fn scenario() -> Model {
     checked(&sources, &[Phase::Build]).unwrap_or_else(|errors| panic!("{errors:#?}"))
 }
 
+/// The model of the contract's scenario with the phase `test` active, as
+/// `spec test` checks it: the Tabled and Listed implementations of its
+/// `test` block are in the model.
+fn scenario_with_tests() -> Model {
+    let mut sources = ir();
+    sources.push(from_spec(CONTRACT));
+    sources.push(from_spec(SCENARIO));
+    checked(&sources, &[Phase::Test]).unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
 /// The model of the handbook fixture.
 fn handbook() -> Model {
     let mut sources = ir();
     sources.push(from_spec(CONTRACT));
     sources.push(from_here(HANDBOOK));
+    checked(&sources, &[Phase::Build]).unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
+/// The model of the catalog fixture, whose build block implements Tabled
+/// and Listed.
+fn catalog() -> Model {
+    let mut sources = ir();
+    sources.push(from_spec(CONTRACT));
+    sources.push(from_here(CATALOG));
     checked(&sources, &[Phase::Build]).unwrap_or_else(|errors| panic!("{errors:#?}"))
 }
 
@@ -228,6 +252,7 @@ fn hold_to_golden(files: &[File], golden: &str, pages: &[&str]) {
 const GUIDE: &str = "guides/getting-started.html";
 const INDEX: &str = "handbook/index.html";
 const RETURNS: &str = "handbook/shop/returns.html";
+const CATALOG_PAGE: &str = "shop/catalog.html";
 
 #[test]
 fn the_contract_s_scenario_lowers_to_its_golden_page() {
@@ -238,6 +263,29 @@ fn the_contract_s_scenario_lowers_to_its_golden_page() {
     let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
     hold_to_golden(&files, "document-lowered", &[GUIDE]);
+}
+
+/// The scenario's `test` block implements Tabled and Listed for Product in
+/// the section `catalog`: with it active, the page gains the table and the
+/// list that spec-document expands, and nothing else changes.
+#[test]
+fn the_contract_s_scenario_with_its_tests_expands_to_its_golden_page() {
+    let m = scenario_with_tests();
+    assert_eq!(m.impls.len(), 2);
+    let files = render(&m);
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
+    hold_to_golden(&files, "document-expanded", &[GUIDE]);
+}
+
+/// The catalog's four implementations in two sections, of fields of every
+/// kind the expansion gives a text.
+#[test]
+fn the_catalog_expands_to_its_golden_page() {
+    let files = render(&catalog());
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, [CATALOG_PAGE, "app.css", "app.js"]);
+    hold_to_golden(&files, "documents", &[CATALOG_PAGE]);
 }
 
 #[test]
@@ -730,33 +778,125 @@ fn a_row_whose_cells_do_not_match_the_columns_is_refused() {
     );
 }
 
-#[test]
-fn a_table_or_a_list_of_instances_waits_on_the_shared_expansion_crate() {
-    let types = "s : Section {\n    title = \"Catalog\"\n}\n\ntype Product {\n    name : Text\n}\n\nmug : Product {\n    name = \"Mug\"\n}\n\n";
-    for (trait_name, body, what) in [
-        (
-            "Tabled",
-            "        section = s\n        title = \"Products\"\n",
-            "the table",
+/// A unit of one document whose section `s` holds the paragraph `intro`,
+/// the type Product with `fields` and the instances `instances`, and the
+/// implementations `impls` in a build block.
+fn with_impls(fields: &str, instances: &str, impls: &str) -> String {
+    unit(
+        "    sections = [s]\n",
+        &format!(
+            "introText : Run {{\n    text = \"Intro\"\n}}\n\nintro : Block {{\n    text = \
+             [introText]\n}}\n\ns : Section {{\n    title = \"Catalog\"\n    blocks = \
+             [intro]\n}}\n\ntype Product {{\n{fields}}}\n\n{instances}build {{\n{impls}}}\n"
         ),
-        ("Listed", "        section = s\n", "the bullet list"),
-    ] {
-        let more =
-            format!("{types}build {{\n    impl {trait_name} for Product {{\n{body}    }}\n}}\n");
-        let m = documents(&[("doc.spec", &unit("    sections = [s]\n", &more))]);
-        assert_eq!(m.impls.len(), 1, "{trait_name}");
-        assert_refused(
-            trait_name,
-            &m,
-            "ui-web-unsupported",
-            &format!("impl:contracts::document::{trait_name} for Product"),
-            &[
-                &format!("impl {trait_name} for Product"),
-                &format!("{what} of the instances of Product in the section `s`"),
-                "waits on the shared expansion crate",
-            ],
-        );
-    }
+    )
+}
+
+const MUG: &str = "mug : Product {\n    name = \"Mug\"\n    stock = 3\n}\n\n";
+const TABLED: &str =
+    "    impl Tabled for Product {\n        section = s\n        title = \"Products\"\n    }\n";
+const LISTED: &str = "    impl Listed for Product {\n        section = s\n    }\n";
+
+/// A Tabled implementation is a captioned table and a Listed one a bullet
+/// list, after the section's own blocks in the order of the
+/// implementations, as spec-document expands them: the IDs are the
+/// expanded instances' names, each `.` written `_2E` as in any segment of an
+/// ID, the header cells the fields, a cell the value's text.
+#[test]
+fn a_table_or_a_list_of_instances_is_the_block_spec_document_expands() {
+    let fields = "    name : Text\n    stock : Natural\n";
+    let m = documents(&[(
+        "doc.spec",
+        &with_impls(fields, MUG, &format!("{TABLED}\n{LISTED}")),
+    )]);
+    assert_eq!(m.impls.len(), 2);
+    let files = render(&m);
+    let page = body(file(&files, "guide.html"));
+    let table = "<table id=\"doc.Product_2ETabled\"><caption \
+                 id=\"doc.Product_2ETabled.caption\">Products</caption><thead><tr \
+                 id=\"doc.Product_2ETabled.head\"><th id=\"doc.Product_2ETabled.head.1\" \
+                 scope=\"col\">name</th><th id=\"doc.Product_2ETabled.head.2\" \
+                 scope=\"col\">stock</th></tr></thead><tbody><tr \
+                 id=\"doc.Product_2ETabled.Product_2ETabled_2Erow_2Emug\"><td \
+                 id=\"doc.Product_2ETabled.Product_2ETabled_2Erow_2Emug.1\">Mug</td><td \
+                 id=\"doc.Product_2ETabled.Product_2ETabled_2Erow_2Emug.2\">3</td></tr></tbody></table>";
+    let list = "<ul id=\"doc.Product_2EListed\"><li id=\"doc.Product_2EListed.1\">Mug</li></ul>";
+    let intro = "<p id=\"doc.intro\">Intro</p>";
+    let at = |html: &str| {
+        page.find(html)
+            .unwrap_or_else(|| panic!("{html}\nin {page}"))
+    };
+    assert!(at(intro) < at(table) && at(table) < at(list), "{page}");
+    // In the other order of the implementations, the list comes first; a
+    // table without a title has no caption.
+    let untitled = TABLED.replace("        title = \"Products\"\n", "");
+    let files = render(&documents(&[(
+        "doc.spec",
+        &with_impls(fields, MUG, &format!("{LISTED}\n{untitled}")),
+    )]));
+    let page = body(file(&files, "guide.html"));
+    let table = page.find("<table id=\"doc.Product_2ETabled\"><thead>");
+    let list = page.find(list);
+    assert!(list.is_some() && table.is_some() && list < table, "{page}");
+    assert!(!page.contains("<caption"), "{page}");
+}
+
+/// An error of the expansion refuses the model with the crate's code at
+/// the span the crate names, and nothing is written.
+#[test]
+fn an_expansion_error_is_refused_with_the_crate_s_code_at_its_span() {
+    let m = documents(&[("doc.spec", &with_impls("    name : Text\n", "", LISTED))]);
+    assert_refused(
+        "a list of no instance",
+        &m,
+        "no-instances",
+        "impl:contracts::document::Listed for Product",
+        &[
+            "the expansion of Tabled and Listed (spec-document) refuses the model",
+            "no-instances: `impl contracts::document::Listed for Product`: `Product` has no \
+             instance, and a bullet list needs an item",
+        ],
+    );
+    let m = documents(&[(
+        "doc.spec",
+        &with_impls(
+            "    name : Text\n    tags : Map<Text, Text>\n",
+            "mug : Product {\n    name = \"Mug\"\n    tags = [[\"a\", \"b\"]]\n}\n\n",
+            TABLED,
+        ),
+    )]);
+    assert_refused(
+        "a map in a table",
+        &m,
+        "no-text-form",
+        "type:Product/field:tags",
+        &["no-text-form: the field `tags` of `Product` is a map"],
+    );
+}
+
+/// A cell is prose: a value holding a character a markup format reads is
+/// refused as any literal of prose, at the span of the implementation that
+/// stands for the table.
+#[test]
+fn an_expanded_cell_holding_markup_characters_is_refused_at_its_implementation() {
+    let m = documents(&[(
+        "doc.spec",
+        &with_impls(
+            "    name : Text\n",
+            "mug : Product {\n    name = \"Mug *new*\"\n}\n\n",
+            TABLED,
+        ),
+    )]);
+    assert_refused(
+        "a cell holding *",
+        &m,
+        "ui-web-unsupported",
+        "impl:contracts::document::Tabled for Product",
+        &[
+            "contracts::document::Run `Product.Tabled.cell.name.mug`",
+            "holds `*`",
+        ],
+    );
 }
 
 #[test]

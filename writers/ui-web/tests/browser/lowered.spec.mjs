@@ -1,6 +1,7 @@
 // The lowered documents in a browser (records/console-design.md D70): the contract's scenario at
 // guides/getting-started.html and the handbook of writers/fixtures/documents at handbook/index.html
-// and handbook/shop/returns.html, as tests/golden holds them, served by the test's own server
+// and handbook/shop/returns.html, and its catalog at shop/catalog.html, whose tables and lists are
+// expanded from Tabled and Listed (D82), as tests/golden holds them, served by the test's own server
 // (server.mjs). A context with JavaScript disabled sees each whole page: its headings in order, one
 // h1 and no skipped level, lists of list items, a table of its caption, column headers and cells, a
 // code block naming its language, an external link that opens without a target, links to documents
@@ -13,6 +14,7 @@ import {start} from "./server.mjs"
 const GUIDE = "guides/getting-started.html"
 const INDEX = "handbook/index.html"
 const RETURNS = "handbook/shop/returns.html"
+const CATALOG = "shop/catalog.html"
 
 const test = base.extend({
   api: async ({}, use) => {
@@ -138,6 +140,34 @@ test("without JavaScript links to documents of the site and to an anchor of the 
   await refunds.click()
   await expect(noScript).toHaveURL(new URL(`${RETURNS}#returns.refunds`, api.url).href)
   await expect(noScript.getByRole("heading", {name: "Refunds", level: 3})).toBeVisible()
+  expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
+})
+
+// The catalog's tables and lists are the blocks spec-document expands from its Tabled and Listed
+// implementations (records/console-design.md D82): a table per implementation named by its title,
+// a column per field, a row per instance, and a list of the instances' names, after the section's
+// own block in the order of the implementations.
+test("without JavaScript the catalog's tables and lists of instances follow their sections' blocks", async ({noScript, api}) => {
+  await noScript.goto(new URL(CATALOG, api.url).href)
+  await expect(noScript).toHaveTitle("Catalog")
+  const products = noScript.getByRole("table", {name: "Products and their stock", exact: true})
+  await expect(products).toHaveCount(1)
+  await expect(products.getByRole("columnheader")).toHaveText(["name", "unit", "stock", "price", "organic", "shelfLife", "supplier", "tags", "note"])
+  await expect(products.getByRole("row")).toHaveCount(3)
+  await expect(products.getByRole("row").nth(1).getByRole("cell")).toHaveText(["Mug", "Piece", "12", "8.5", "false", "0s", "potter", "kitchen, glazed", ""])
+  await expect(products.getByRole("row").nth(2).getByRole("cell")).toHaveText(["Apples", "Kilo", "40", "2.25", "true", "336h", "orchard", "", "Picked in the morning"])
+  const lists = noScript.getByRole("list")
+  await expect(lists).toHaveCount(2)
+  await expect(lists.nth(0).getByRole("listitem")).toHaveText(["Mug", "Apples"])
+  await expect(lists.nth(1).getByRole("listitem")).toHaveText(["Potter", "Orchard"])
+  const tables = noScript.getByRole("table")
+  await expect(tables).toHaveCount(2)
+  await expect(tables.nth(1).locator("caption")).toHaveCount(0)
+  await expect(tables.nth(1).getByRole("columnheader")).toHaveText(["name", "city"])
+  await expect(tables.nth(1).getByRole("cell")).toHaveText(["Potter", "Berlin", "Orchard", "Hamburg"])
+  // In the document's order: the products' block, table and list, then the suppliers' list and table.
+  const order = await noScript.locator("main h2, main p, main table, main ul").evaluateAll(es => es.map(e => e.tagName))
+  expect(order).toEqual(["H2", "P", "TABLE", "UL", "H2", "UL", "TABLE"])
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
 })
 

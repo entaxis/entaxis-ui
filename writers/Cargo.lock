@@ -641,6 +641,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-document"
+version = "0.1.0"
+source = "git+https://github.com/entaxis/spec?rev=d0572a47d276270811412173320715fe323f0116#d0572a47d276270811412173320715fe323f0116"
+dependencies = [
+ "spec-model",
+]
+
+[[package]]
 name = "spec-model"
 version = "0.1.0"
 source = "git+https://github.com/entaxis/spec?rev=d0572a47d276270811412173320715fe323f0116#d0572a47d276270811412173320715fe323f0116"
@@ -757,6 +765,7 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "spec-check",
+ "spec-document",
  "spec-model",
  "spec-protocol",
  "ui-model",
