@@ -2,5 +2,6 @@
 summary: One refused construct.
 args:
   x: Text
+  body: html
 ---
-<Column id={x} />
+<Badge id="b">x</Badge>

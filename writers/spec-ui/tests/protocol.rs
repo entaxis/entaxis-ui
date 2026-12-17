@@ -1,6 +1,7 @@
 //! The program `spec-ui` over `spec-plugin/1`: a writer request built from a
-//! fixture's checked model, or a reader request of the console screens, goes
-//! to its stdin, and its stdout is held to the JSON Schema of the answer
+//! fixture's checked model, or a reader request of the console screens or
+//! the kit, goes to its stdin, and its stdout is held to the JSON Schema of
+//! the answer
 //! (`spec_protocol::schemas`, which spec keeps equal to
 //! `crates/protocol/schemas/`) and to the protocol's rules
 //! (`WriterAnswer::from_json`, `ReaderAnswer::from_json`).
@@ -219,5 +220,39 @@ fn an_unknown_reader_is_refused() {
         answer.diagnostics[0].message.contains("`tsx`"),
         "{}",
         answer.diagnostics[0].message
+    );
+}
+
+#[test]
+fn the_reader_jsx_reads_the_kit() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kit");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("kit/")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .collect();
+    names.sort();
+    let inputs = names
+        .iter()
+        .map(|name| File {
+            path: format!("kit/{name}"),
+            text: std::fs::read_to_string(dir.join(name)).expect("a kit component"),
+        })
+        .collect();
+    let request = ReaderRequest::new("jsx", inputs);
+    let answer = reader_answer(&request, "jsx kit");
+    assert_eq!(answer.diagnostics, vec![]);
+    let units: Vec<String> = answer.units.iter().map(|u| u.path.clone()).collect();
+    let expected: Vec<String> = names.iter().map(|n| n.replace(".jsx", ".spec")).collect();
+    assert_eq!(units, expected);
+    assert!(
+        answer
+            .units
+            .iter()
+            .all(|u| u.text.starts_with("spec 0.1\n"))
     );
 }

@@ -1,0 +1,107 @@
+spec 0.1
+
+use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
+
+# One required member of a closed set, none selected at first; the draft holds the value of the selected option under its form key.
+kitChoice : Component {
+    symbol = "Choice"
+    parameters = [kitChoice_p_id, kitChoice_p_name, kitChoice_p_label]
+    slots = [kitChoice_s_children]
+    body = kitChoice_n0
+}
+
+kitChoice_p_id : Parameter {
+    name = "id"
+    valueType = "Text"
+}
+
+kitChoice_p_name : Parameter {
+    name = "name"
+    valueType = "Text"
+}
+
+kitChoice_p_label : Parameter {
+    name = "label"
+    valueType = "Text"
+}
+
+kitChoice_s_children : SlotDecl {
+    name = "children"
+    content = Block
+}
+
+kitChoice_n0 : Body {
+    form = Element
+    element = kitChoice_n0_el
+}
+
+kitChoice_n0_el : Element {
+    id = "n0"
+    kind = Column
+    anchor = kitChoice_n0_id
+    field = kitChoice_n0_name
+    appearance = kitChoice_n0_app
+    semantics = kitChoice_n0_sem
+    children = [kitChoice_n1]
+}
+
+kitChoice_n0_id : Binding {
+    expression = "id"
+    dependencies = ["id"]
+}
+
+kitChoice_n0_name : TextRuns {
+    runs = [kitChoice_n0_name_r0]
+}
+
+kitChoice_n0_name_r0 : Run {
+    form = Binding
+    binding = kitChoice_n0_name_r0_v
+}
+
+kitChoice_n0_name_r0_v : Binding {
+    expression = "name"
+    dependencies = ["name"]
+}
+
+kitChoice_n0_app : Appearance {
+    variant = kitChoice_n0_variant
+}
+
+kitChoice_n0_variant : TextRuns {
+    runs = [kitChoice_n0_variant_r0]
+}
+
+kitChoice_n0_variant_r0 : Run {
+    form = Literal
+    literal = "kit-choice"
+}
+
+kitChoice_n0_sem : Semantics {
+    role = Choice
+    control = Choice
+    label = kitChoice_n0_label
+}
+
+kitChoice_n0_label : TextRuns {
+    runs = [kitChoice_n0_label_r0]
+}
+
+kitChoice_n0_label_r0 : Run {
+    form = Binding
+    binding = kitChoice_n0_label_r0_v
+}
+
+kitChoice_n0_label_r0_v : Binding {
+    expression = "label"
+    dependencies = ["label"]
+}
+
+kitChoice_n1 : Body {
+    form = SlotRef
+    slot = kitChoice_n1_slot
+}
+
+kitChoice_n1_slot : SlotRef {
+    name = "children"
+}

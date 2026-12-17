@@ -1,11 +1,12 @@
 //! The parser over the console screens, the refusal fixtures and the kit:
 //! every screen is in the slice with the spans of records/console-design.md
 //! §3.4, every fixture is refused once as writers/fixtures/jsx/refusals/
-//! expected.tsv says, and every kit component is outside the slice.
+//! expected.tsv says, and every kit component is in the slice's kit
+//! extension (§3.6).
 
 use std::path::{Path, PathBuf};
 
-use jsx_syntax::{CallBody, Class, Node, TextRun, Value, parse};
+use jsx_syntax::{CallBody, Node, PortableKind, TextRun, Value, parse};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -103,6 +104,7 @@ fn spans_hold_their_constructs() {
                     .into_iter()
                     .chain(&q.arguments)
                     .collect(),
+                Node::Insertion(_) => Vec::new(),
             };
             for a in attrs {
                 let s = a.span.text(&src);
@@ -141,6 +143,7 @@ fn spans_hold_their_constructs() {
                             joined.push_str(t);
                         }
                         TextRun::Expr { braces, .. } => joined.push_str(braces.text(&src)),
+                        TextRun::Children { span } => joined.push_str(span.text(&src)),
                     }
                 }
                 assert_eq!(body.span.text(&src), joined, "{screen}");
@@ -180,7 +183,7 @@ fn expected() -> Vec<Expected> {
 #[test]
 fn every_refusal_fixture_is_refused_once() {
     let rows = expected();
-    assert_eq!(rows.len(), 70);
+    assert_eq!(rows.len(), 81);
     let dir = root().join("writers/fixtures/jsx/refusals");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .expect("the fixtures")
@@ -234,8 +237,11 @@ fn every_refusal_fixture_is_refused_once() {
     }
 }
 
+/// Every kit component: a slot `children: html` and one portable root that
+/// binds `id` and shows the slot, as a run of a Text or as the one node of
+/// a Column or a Row.
 #[test]
-fn no_kit_component_is_in_the_slice_yet() {
+fn every_kit_component_is_in_the_kit_extension() {
     let mut names = Vec::new();
     for entry in std::fs::read_dir(root().join("kit")).expect("kit/") {
         let name = entry
@@ -245,18 +251,92 @@ fn no_kit_component_is_in_the_slice_yet() {
             .expect("UTF-8");
         let src = text(&format!("kit/{name}"));
         let parsed = parse(&src);
-        assert_eq!(parsed.component, None, "{name}");
+        assert_eq!(parsed.refusals, vec![], "{name}");
+        let c = parsed.component.expect("a component");
+        let slot = c.args.children.as_ref().expect("a slot");
+        assert_eq!(slot.span.text(&src), "children: html", "{name}");
+        assert_eq!(slot.type_span.text(&src), "html", "{name}");
+        let Node::Element(root) = &c.root else {
+            panic!("{name}: a portable root")
+        };
+        let id = root.attribute("id").expect("an id");
         assert!(
-            parsed
-                .refusals
-                .iter()
-                .any(|r| r.kind == "composition" && r.class == Class::Unsupported),
-            "{name}: {:#?}",
-            parsed.refusals
+            matches!(&id.value, Value::Expr { expr, .. } if expr.span().text(&src) == "id"),
+            "{name}"
         );
+        match root.kind {
+            PortableKind::Text => {
+                assert!(root.children.is_empty(), "{name}");
+                let body = root.text.as_ref().expect("a text");
+                let [TextRun::Children { span }] = body.runs.as_slice() else {
+                    panic!("{name}: one run {{children}}")
+                };
+                assert_eq!(span.text(&src), "{children}", "{name}");
+            }
+            PortableKind::Column | PortableKind::Row => {
+                assert_eq!(root.text, None, "{name}");
+                let [Node::Insertion(i)] = root.children.as_slice() else {
+                    panic!("{name}: one node {{children}}")
+                };
+                assert_eq!(i.span.text(&src), "{children}", "{name}");
+            }
+        }
+        assert_eq!(c.root.preorder().len(), 1 + root.children.len(), "{name}");
         names.push(name);
     }
     assert_eq!(names.len(), 17);
+}
+
+#[test]
+fn textfield_has_the_spans_of_its_source() {
+    let src = text("kit/TextField.jsx");
+    let c = parse(&src).component.expect("TextField reads");
+    let at = |s: jsx_syntax::Span| (s.start, s.end);
+    assert_eq!(at(c.span), (0, 366));
+    let params: Vec<(u32, u32)> = c.args.parameters.iter().map(|p| at(p.span)).collect();
+    assert_eq!(params, [(161, 169), (172, 182), (185, 196), (199, 213)]);
+    let slot = c.args.children.as_ref().expect("a slot");
+    assert_eq!(
+        (at(slot.span), at(slot.name_span), at(slot.type_span)),
+        ((216, 230), (216, 224), (226, 230))
+    );
+    let Node::Element(text) = &c.root else {
+        panic!("a Text")
+    };
+    assert_eq!(text.kind, PortableKind::Text);
+    assert_eq!(
+        (at(text.tag.span), at(text.tag.start_tag)),
+        ((235, 365), (235, 348))
+    );
+    let attrs: Vec<(&str, (u32, u32))> = text
+        .attributes
+        .iter()
+        .map(|a| (a.name.as_str(), at(a.span)))
+        .collect();
+    assert_eq!(
+        attrs,
+        [
+            ("id", (241, 248)),
+            ("role", (249, 261)),
+            ("control", (262, 281)),
+            ("variant", (282, 301)),
+            ("label", (302, 315)),
+            ("name", (316, 327)),
+            ("required", (328, 347)),
+        ]
+    );
+    let Value::Expr { expr, braces } = &text.attribute("id").expect("id").value else {
+        panic!("a bound id")
+    };
+    assert_eq!((at(*braces), at(expr.span())), ((244, 248), (245, 247)));
+    let body = text.text.as_ref().expect("a text");
+    assert_eq!(at(body.span), (348, 358));
+    assert_eq!(
+        body.runs,
+        [TextRun::Children {
+            span: jsx_syntax::Span::new(348, 358)
+        }]
+    );
 }
 
 #[test]

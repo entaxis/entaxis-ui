@@ -1,6 +1,6 @@
 # Generic service console and the first JSX reader slice
 
-Design of the front end of the owner's golden path: a generic console for any Entaxis Spec service, written as entaxis-ui screens in JSX over the service model, read by the first slice of the JSX reader (org decision D-S1 A) and rendered by the writer `ui-web` to `index.html`, `app.css` and `app.js`. The service API is org decision ORG-20261217-62. Layout stays in Entaxis Spec (org adr-0017): the console uses browser flow only and computes no geometry. A missing capability is a gap (org adr-0010), listed in §6. The console is new, so it drops nothing of 0.6.x; it reuses the 0.6.x kit and form mappings. The reader slice of §3 is built (§7, D18 to D25); the ui-web writer of §4 is not.
+Design of the front end of the owner's golden path: a generic console for any Entaxis Spec service, written as entaxis-ui screens in JSX over the service model, read by the first slice of the JSX reader (org decision D-S1 A) and rendered by the writer `ui-web` to `index.html`, `app.css` and `app.js`. The service API is org decision ORG-20261217-62. Layout stays in Entaxis Spec (org adr-0017): the console uses browser flow only and computes no geometry. A missing capability is a gap (org adr-0010), listed in §6. The console is new, so it drops nothing of 0.6.x; it reuses the 0.6.x kit and form mappings. The reader slice of §3 is built (§7, D18 to D25), and its kit extension of §3.6 reads `kit/` (D26 to D30); the ui-web writer of §4 is not.
 
 What was checked, with the spec command line at 4d19124 in a scratch directory:
 
@@ -407,8 +407,8 @@ None of the four has a closed-set input, two service types in one model, an inpu
 
 ### 2.5 Build path
 
-1. `spec read jsx console/screens --with .model --with console/console.spec --out build/console/units`: once, independent of any service.
-2. `spec build --target ui-web` of a Build whose sources are the service's spec, `.model/`, `console/console.spec` and `build/console/units/`: `<out>/ui-web/index.html`, `app.css`, `app.js`.
+1. `spec read jsx kit --with .model --out build/kit/units`, then `spec read jsx console/screens --with .model --with console/console.spec --with build/kit/units --out build/console/units`: once, independent of any service.
+2. `spec build --target ui-web` of a Build whose sources are the service's spec, `.model/`, `console/console.spec`, `build/kit/units/` and `build/console/units/`: `<out>/ui-web/index.html`, `app.css`, `app.js`.
 3. Serve `<out>/ui-web/` at `/` on the origin of `api/` (A-4).
 
 ### 2.6 IR excerpt
@@ -572,7 +572,7 @@ eventForm_n0_x_id_v : Binding {
 - **Plugin.** `jsx : Plugin { contributes = [Reader], program = <the built spec-ui> }` in the console project's manifest. `spec-ui` serves the reader by name beside the writers (records/headless-writer.md §7, 6.1). No option is read; an unknown option is refused with an error diagnostic `jsx-invalid`.
 - **Request** (`spec_protocol::ReaderRequest`, spec repository `docs/plugins.md` §6.2 and §6.5): `protocol` `spec-plugin/1` (another is refused by `Request::from_json`), `contribution` `reader`, `plugin`, `options`, `inputs`: the `.jsx` files as `spec read` names them, with their UTF-8 text. The request carries no model (S-4): the reader resolves only names of its own inputs, the portable kinds, the control tags and the kit (corpus §2).
 - **Answer** (`ReaderAnswer`): `units`: one `.spec` unit per input, `<Stem>.spec`, starting with `spec 0.1`, no package, `use ui::{...}` of the IR types it names; `provenance`: one entry per declaration (`instance:<name>`), §3.4; `coverage.entries`: one per construct of every input (`CoverageEntry`: `source`, `kind`, `status`, `class`, `reason`); `diagnostics`.
-- **Checking.** `spec read` formats the units, checks them as one unit with `--with .model --with console/console.spec`, holds every declaration to its provenance, and writes nothing on any error. The reader answers exit 0 whenever it writes an answer.
+- **Checking.** `spec read` formats the units, checks them as one unit with `--with .model --with console/console.spec` and the kit's units (§2.5), holds every declaration to its provenance, and writes nothing on any error. The reader answers exit 0 whenever it writes an answer.
 - **Fail closed (D9).** A refused construct of class `unsupported`, `inexpressible` or `invalid` is a coverage entry and an error diagnostic, so nothing is written. Class `out-of-scope` is a coverage entry and a note.
 - **Names.** Component `X.jsx` is the instance `x` (first letter lowered) with symbol `X`; a stem that is not `[A-Z][A-Za-z0-9]*` is `jsx-invalid`. Every other instance is `<component>_<role>`: `_p_<arg>` a parameter, `_n<k>` the Body of the k-th node in preorder, `_n<k>_call`, `_repeat`, `_choose`, `_query`, `_el`, `_sem`, `_app`, `_children`, `_a_<attr>` an argument and `_v` its binding, `_x_<name>` an action argument, `_r<i>` the i-th run, `_test`, `_of`, `_key`. The names are stable under formatting and change only when the node order changes.
 - **Determinism.** The answer is a function of the inputs' paths and texts.
@@ -616,7 +616,7 @@ Expression forms (§1b), all parsed into spec 0.1 expressions and written in can
 | operator expression `==`, `!=` | `input.kind == Natural`, `form.answer.outcome == Moved` | operands: a field path, a text literal, or a bare name the writer resolves as a member (`Failed`, `Text`) |
 | `true` / `false` | `required={false}` | a component argument |
 
-Not in the corpus, and in the IR since the gaps were closed (§6.1). The slice maps the first three by §3.3. The last two need the kit source of IR-8: until the kit has NaturalField, a call of it is `jsx-invalid` (no component of that name), and `ui-web` refuses the arguments `name`, `required` and `value` that the kit does not declare (`ui-web-invalid`):
+Not in the corpus, and in the IR since the gaps were closed (§6.1). The slice maps the first three by §3.3. The last two come with the kit source of IR-8: `kit/` has NaturalField and declares `name`, `required` and `value` (D19), and the kit extension reads it (§3.6):
 
 | Construct | Example | Gap |
 |---|---|---|
@@ -702,6 +702,38 @@ Code `jsx-<class>`, severity error (note for `out-of-scope`), message `<construc
 
 The full reader of phase 4 replaces each `unsupported` row by a mapping; rows refused as `inexpressible` go to the spec session as language requests (corpus decision 6).
 
+### 3.6 Kit extension
+
+The slice extended by exactly the constructs of the 17 components of `kit/` (D19), so the reader writes the kit (IR-8, D26 to D30). `spec read jsx kit --with .model` with the release `spec-ui` writes the 17 units of `writers/fixtures/kit/`: `read jsx: 17 units, 257 declarations; coverage 241 mapped, 17 as comments, 0 refused`. With the spec command line at d871e02, `spec check .model console/console.spec writers/fixtures/console writers/fixtures/kit` reports 0 errors, 0 warnings and the 69 open obligations of `.model/`, no stub among them; `spec read jsx console/screens --with .model --with console/console.spec` and the read kit writes the seven console units unchanged.
+
+| Row | Construct | Kit use | IR |
+|---|---|---|---|
+| 62 | `children: html` in `args` | all 17 | SlotDecl `children`: content Inline when a Text shows it, Block when a Column or a Row does |
+| 61 | `{children}` as the one child of a Column or a Row | Card, Choice, Collection, Inline, Stack, Tab, Tabs | Body of form SlotRef |
+| 31 | `{children}` as the one run of a Text | AccessNotice, Badge, Checkbox, Heading, NaturalField, Option, Paragraph, Subheading, SubmitButton, TextField | `Element.text`: TextRuns of one Run of form SlotRef |
+| 3 | portable kinds Row and Text | Inline; the ten Text roots | `Element.kind`; a Text holds no children |
+| 17 | `id={expr}` on a portable kind; `label`, `name`, `value`, `required` bound on a Text | all 17 | `Element.anchor` beside the local ID `n<k>` (D26); `Semantics.label`, `Element.field`, `.value`, `.required` |
+| 12 | `role` values status, paragraph, heading, subheading, field, checkbox, button, option, choice, collection, group | all 17 | Role members |
+
+Rows 67 (`component` in a `.spec` file) and 46 (If as the root) of records/ir-mapping.md IR-8 are not read: the new line's kit is `.jsx` (D10, D19) and has no Access; both stay refused (`declaration`, `control:form`). The nine 0.6.x components `kit/` does not hold (Code, TextLink, LinkButton, InfoCard, Form, ActionButton, Dialog, Tiles, Access) join it when a screen calls them, with Link and Grid, `href`, a bound variant, `{children}` in a call's text body and If as the root.
+
+Lowering, beyond §3.3: `kit/X.jsx` is the Component `kitX` with symbol `X`, `slots = [kitX_s_children]`; a Text root is an Element {id `n0`, kind Text, anchor `_id`, text `_runs`, ...} whose run `_r0` has form SlotRef and the SlotRef `_r0_slot`; a Column or Row root lists `_n1`, a Body of form SlotRef with the SlotRef `_n1_slot`. Spans, beyond §3.4: a SlotDecl is the `children: html` entry; the Body, Run, TextRuns and SlotRef of an insertion are `{children}`; an anchor is its expression. Coverage kinds, beyond D24: `slot`, `insertion` and `text:insertion`.
+
+Refusals of the near misses, beyond §3.5 and D23 (`writers/fixtures/jsx/refusals/expected.tsv`):
+
+| Construct | Kind | Class | Reason |
+|---|---|---|---|
+| Grid, Link | `element:portable` | unsupported | the slice reads the portable kinds Column, Row and Text |
+| a Text with text, elements or no body | `text:form` | unsupported | a Text holds `{children}` |
+| `{children}` in a call's body, an If, an Each or a Query, or beside text or elements | `composition` | unsupported | `{children}` is the one child of a Column, a Row or a Text |
+| a second `{children}` | `composition` | unsupported | a second `{children}` |
+| `{children}` without the slot | `composition` | invalid | `{children}` needs the slot `children: html` in args |
+| a slot no `{children}` shows | `composition` | unsupported | a `children` slot that no `{children}` shows |
+| `children` of another type; another parameter of type `html` | `composition` | unsupported | `children` is the slot `children: html`; a slot other than `children` |
+| `as` on a Row or a Text; `name`, `value`, `required` on a Row | `attribute:portable` | invalid | `<Kind> declares no attribute <name>` |
+| an event on a Row or a Text | `attribute:event` | unsupported | the slice binds events on a Column |
+| `kit/X.jsx` with `X` no kit component | `file` | invalid | the kit has no component named X |
+
 ## 4. ui-web runtime contract
 
 ### 4.1 Files
@@ -775,7 +807,7 @@ The console's JSX and `console/console.spec` are read once and built against eve
 
 ## 6. Gaps
 
-Each goes to entaxis-org for triage. "Blocks" names what cannot be built or checked until it is closed. What can start now: the reader slice on the seven screens, read with `--with .model --with console/console.spec`; its units check with kit stubs until the kit extension of IR-8 reads the kit.
+Each goes to entaxis-org for triage. "Blocks" names what cannot be built or checked until it is closed. What can start now: the reader slice on the seven screens, read with `--with .model --with console/console.spec` and the kit's units, which the kit extension reads from `kit/` (§3.6).
 
 ### 6.1 entaxis-ui IR (`.model/`)
 
@@ -790,7 +822,7 @@ Closed on 2026-12-17 except where the status says open; records/ir-mapping.md ma
 | IR-5 | No form scope: `as` on an element (`Element.as`) binding `FormScope<A>` {draft, phase, answer, error}; the draft as an action argument | sending inputs; the answer, refusal, pending and failure displays | closed: `ir.spec` `Element.as` and rule `formScope`; `live.spec` `FormScope<A>`. Open: `FormScope.draft` and the type of the `args` parameter (S-2) |
 | IR-6 | No typed form controls: no `name` (the key in `args`) on TextField, Checkbox, Choice; TextField is required by definition, while an empty text is a valid input (EmptyTitle must be reachable); no natural-number control (no Control member, `IntegerRange` limits open); no `value` on Option (the member, not the page ID) | every event form; NaturalField blocks `submit` of expenses and four events of todo-docker | closed in the IR: `semantics.spec` `Control` member NaturalField; `ir.spec` `Element.field` (JSX `name`), `.required`, `.value` and `Instance.field`, `.required`, `.value`. The kit components that pass them, and NaturalField, come with the kit source of IR-8 |
 | IR-7 | No page: `ui::Page {file, title, entry, theme}` | `ui-web` knowing the entry component and title of `index.html` | closed: `page.spec` `Page` {file, title, entry, theme = `kitTheme`}, the 0.6.x publication `Document` |
-| IR-8 | The kit components and the default theme are not instances (records/ir-mapping.md: expressible, not written in phase 1) | the reader's units checking without stubs; `ui-web` rendering kit calls and `app.css` | theme closed: `theme.spec` `kitTheme`, `kitDarkTheme`. Kit components open by decision: the reader writes them from the 0.6.x JSX in its next slice extension, corpus rows 67, 62, 61, 31, 3, 17, 12 and 46 (records/ir-mapping.md, IR-8: the kit through the reader); where the kit source with the controls of IR-6 lives is open, as `1-kit/` must keep passing the 0.6.x projection |
+| IR-8 | The kit components and the default theme are not instances (records/ir-mapping.md: expressible, not written in phase 1) | the reader's units checking without stubs; `ui-web` rendering kit calls and `app.css` | closed: `theme.spec` `kitTheme`, `kitDarkTheme`; the 17 components of `kit/` (D19), the new line's kit source with the controls of IR-6, which the kit extension reads into units (§3.6, rows 62, 61, 31, 3, 17, 12; records/ir-mapping.md, IR-8: the kit through the reader). `1-kit/` stays as 0.6.x reads it |
 | IR-9 | IR fields a reader without a model cannot fill: `Binding.resultType` is required, but only a test (`Bool`) or `of` (`List`) has a type by position; `Argument.value` is a Binding only, so a literal attribute of a call becomes a text-literal expression, against corpus decision 4 | exact result types in the units (the writer types bindings itself); spans of literal call arguments point into an expression | closed: `ir.spec` `Binding.resultType` is `Option<Text>`; `ArgumentForm` and `Argument` {form, literal, value} |
 
 ### 6.2 spec 0.1 (language, model, protocol)
@@ -839,13 +871,21 @@ Taken by this repository's session on 2026-12-17 for the design.
 - **D16 Naturals.** Digits kept end to end, never a JavaScript number.
 - **D17 Reloads.** An answer of `fire` reloads every source whose `after` names it, that is every type's list.
 
-Taken while building the reader slice on 2026-12-17 (`writers/jsx-syntax`, `writers/ui-reader`, served by `spec-ui` as the reader `jsx`). `spec read jsx console/screens --with .model --with console/console.spec --with writers/fixtures/kit-stubs` with the release `spec-ui` writes the seven units of `writers/fixtures/console/`: `read jsx: 7 units, 492 declarations; coverage 446 mapped, 7 as comments, 0 refused`. They check with 0 errors, 0 warnings and the 69 open obligations of `.model/`.
+Taken while building the reader slice on 2026-12-17 (`writers/jsx-syntax`, `writers/ui-reader`, served by `spec-ui` as the reader `jsx`). `spec read jsx console/screens --with .model --with console/console.spec` and the kit's units (§3.6) with the release `spec-ui` writes the seven units of `writers/fixtures/console/`: `read jsx: 7 units, 492 declarations; coverage 446 mapped, 7 as comments, 0 refused`. They check with 0 errors, 0 warnings and the 69 open obligations of `.model/`.
 
-- **D18 Kit names.** A tag names an input component or a kit component; the kit is the stems of `kit/*.jsx`, written as the instance `kit<Name>`. An input named like a kit component is refused. Until the reader reads the kit (IR-8), the units check against the names of `writers/fixtures/kit-stubs/kit.spec`, which carry no kit content.
-- **D19 Kit source.** `kit/` holds the new line's kit as `.jsx`, only what the console calls: the 0.6.x bodies with `String` as `Text`, `name` on TextField, Checkbox and Choice, `required` on TextField, `value` on Option, and NaturalField. `1-kit/` stays as 0.6.x reads it. No kit component is in the slice: each declares `children: html` and inserts `{children}` (rows 62, 61); the Text and Row roots are kinds outside the slice (row 3); the Column roots bind `id` (IR-8). Its ownership set is `jsx_kit`: `kit` names the set of `1-kit/` that places the layer kit.
+- **D18 Kit names.** A tag names an input component or a kit component; the kit is the stems of `kit/*.jsx`, written as the instance `kit<Name>`. An input named like a kit component outside `kit/` is refused; `kit/<Name>.jsx` is the kit component itself (D27).
+- **D19 Kit source.** `kit/` holds the new line's kit as `.jsx`, only what the console calls: the 0.6.x bodies with `String` as `Text`, `name` on TextField, Checkbox and Choice, `required` on TextField, `value` on Option, and NaturalField. `1-kit/` stays as 0.6.x reads it. The first slice read no kit component: each declares `children: html` and inserts `{children}` (rows 62, 61), the Text and Row roots are other kinds (row 3) and the Column roots bind `id`; the kit extension reads all of them (§3.6). Its ownership set is `jsx_kit`: `kit` names the set of `1-kit/` that places the layer kit.
 - **D20 Names.** Beyond §3.1: `_text` is the Body of a call's text body, whose TextRuns is `_runs`; a Column attribute is `_<attr>` (the TextRuns of `label`, `variant`, `name`, `value`, the Binding of `required`) with runs `_<attr>_r<i>`; an event binding is `_<event>` (`_submit`). An element binds one event, so `_x_<name>` stays unique.
 - **D21 Bare names.** A one-name operand of `==` or `!=` is a member (`Failed`) and no dependency; a one-name expression alone is a field path (`{type}`, `key={refusal}`).
 - **D22 Defaults.** An EventBinding states `concurrency = Exclusive` (§3.3); empty lists and absent options are left out.
 - **D23 Refusal kinds.** Beyond §3.5: `attribute:portable` (a Column attribute outside the slice, undeclared, or bound where it takes a literal), `attribute:event` (an event on a call, another event than onPress, onSubmit or onChange, positional arguments, a second event), `field-block:form` (a YAML value other than a plain one-line scalar), `file` invalid (a stem, a kit name, a component read twice). `writers/fixtures/jsx/refusals/expected.tsv` gives every kind with its reason and range.
 - **D24 Coverage kinds.** A tag by its kind (`call`, `element:portable`, `control:if`, `control:else`, `control:each`, `control:query`); an attribute as `attribute:text`, `attribute:expression`, `attribute:key` or `attribute:event` over its range, and its value as `literal` (between the quotes) or `expression:<path|operator|text|bool|call>`; `argument:named`, `text:literal`, `text:expression`, `parameter`, `field-block:args`; `field-block:summary` as a comment.
 - **D25 Expected units.** The tests' expected units are `writers/fixtures/console/`, captured from the reader and reviewed, beside the crates that read them; §5.2's `records/console/units/` is not used.
+
+Taken while extending the reader to the kit on 2026-12-17 (§3.6, D26 to D30):
+
+- **D26 Bound ID.** `id={expr}` on a portable kind is `Element.anchor`, the Binding `_id`. The local ID beside it is the node's own name `n<k>` (D14): unique in the definition and as stable as the instance names. entaxis-ui.md §5 (Three kinds of identity) allows generated local IDs; the page-unique ID is the anchor the caller supplies.
+- **D27 Kit files.** An input `kit/<Name>.jsx` whose stem is a kit name is that kit component: the instance `kit<Name>`, the unit `<Name>.spec`. A file under `kit/` that names no kit component is refused (`file`, invalid), so the reader's kit list and `kit/` cannot drift apart. `spec read jsx kit` writes the kit; screens read alone still resolve kit calls by name.
+- **D28 One slot.** `children: html` is the only slot (row 62). Its SlotDecl states `content`: Inline where a Text shows it as a run, Block where a Column or a Row shows it as a body. `cardinality` stays One, the default: 0.6.x requires a body for a callee with `children` (corpus row 57, A:285). Names: `_s_children` the SlotDecl, `_slot` a SlotRef, `_runs` a Text's TextRuns.
+- **D29 Exactly the kit's constructs.** A Row and a Text take the attributes of a Column except `as` and the events: the IR puts `as` on a Column (`Element` rule `present(as) implies kind == Column`) and no kit component binds an event. A Row takes neither `name`, `value` nor `required`, which belong to controls on a Text or a Column. A Text holds exactly `{children}`. Otherwise the constructs compose with the slice (a Row in an Each, a bound id in a screen).
+- **D30 Expected kit units.** The tests' expected kit units are `writers/fixtures/kit/`, captured from the reader and reviewed as D25. `writers/fixtures/kit-stubs/` is deleted; every test and check takes the kit's units from the reader.

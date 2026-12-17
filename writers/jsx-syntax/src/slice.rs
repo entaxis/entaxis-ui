@@ -1,16 +1,20 @@
-//! The rules of the slice (records/console-design.md §3.2, §3.5) over the
-//! markup of crate::markup: what each tag, attribute and body may be, and
-//! the refusal of everything else, with the corpus row it falls under.
+//! The rules of the slice (records/console-design.md §3.2, §3.5) and its kit
+//! extension (§3.6) over the markup of crate::markup: what each tag,
+//! attribute and body may be, and the refusal of everything else, with the
+//! corpus row it falls under.
 
 use crate::expr::{self, Place};
 use crate::header;
 use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, RawValue, syntax};
 use crate::{
-    Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, If, Key, Node,
-    PortableKind, Query, Refusal, Span, Tag, TextBody, TextRun, Value,
+    Args, Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, If, Insertion,
+    Key, Node, PortableKind, Query, Refusal, Span, Tag, TextBody, TextRun, Value,
 };
 
 const NOT_IN_SLICE: &str = "not in the slice";
+
+/// Where `{children}` may stand (rows 31, 61; A:199-247).
+const INSERTION: &str = "`{children}` is the one child of a Column, a Row or a Text";
 
 /// Where a node stands; some nodes are refused by their position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,10 +31,12 @@ enum Parent {
     Query,
 }
 
-/// What may carry an event attribute.
+/// What may carry an event attribute: a Column binds events, a Row or a
+/// Text does not in the slice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Host {
     Portable,
+    Plain,
     Call,
     Control,
 }
@@ -91,12 +97,69 @@ pub(crate) fn component(src: &str, refusals: &mut Vec<Refusal>) -> Option<Compon
         _ => {}
     }
     let root = template(src, header.template, refusals)?;
+    let args = header.args?;
+    slot_rules(&root, &args, refusals);
     Some(Component {
         span: Span::new(0, src.len()),
         summary: header.summary,
-        args: header.args?,
+        args,
         root,
     })
+}
+
+/// The ranges of the `{children}` of a template, in source order.
+fn insertions(root: &Node) -> Vec<Span> {
+    let mut out = Vec::new();
+    for n in root.preorder() {
+        match n {
+            Node::Insertion(i) => out.push(i.span),
+            Node::Element(Element { text: Some(t), .. }) => {
+                out.extend(t.runs.iter().filter_map(|r| match r {
+                    TextRun::Children { span } => Some(*span),
+                    _ => None,
+                }))
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A declared slot is shown once, and `{children}` shows a declared slot
+/// (rows 61, 62; the 0.6.x projection's one insertion point, A:199).
+fn slot_rules(root: &Node, args: &Args, refusals: &mut Vec<Refusal>) {
+    let shown = insertions(root);
+    match &args.children {
+        None => {
+            for span in shown {
+                refusals.push(refusal(
+                    "composition",
+                    Class::Invalid,
+                    "`{children}` needs the slot `children: html` in args",
+                    span,
+                ));
+            }
+        }
+        Some(slot) if shown.is_empty() => refusals.push(unsupported(
+            "composition",
+            "a `children` slot that no `{children}` shows",
+            slot.span,
+        )),
+        Some(_) => {
+            for span in shown.into_iter().skip(1) {
+                refusals.push(unsupported("composition", "a second `{children}`", span));
+            }
+        }
+    }
+}
+
+fn is_insertion(src: &str, inner: Span) -> bool {
+    inner.text(src).trim() == "children"
+}
+
+/// `{children}` where it may not stand.
+fn misplaced(span: Span) -> Refusal {
+    unsupported("composition", INSERTION, span)
 }
 
 fn skip_space(src: &str, mut i: usize) -> usize {
@@ -198,11 +261,13 @@ fn node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         return None;
     }
     match name.as_str() {
-        "Column" => element(src, raw, parent, refusals),
-        "Row" | "Grid" | "Text" | "Link" => {
+        "Column" => element(src, raw, PortableKind::Column, parent, refusals),
+        "Row" => element(src, raw, PortableKind::Row, parent, refusals),
+        "Text" => element(src, raw, PortableKind::Text, parent, refusals),
+        "Grid" | "Link" => {
             refusals.push(unsupported(
                 "element:portable",
-                "the slice reads the portable kind Column",
+                "the slice reads the portable kinds Column, Row and Text",
                 span,
             ));
             None
@@ -290,6 +355,7 @@ fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal>
         let refused = match host {
             Host::Portable if matches!(name.as_str(), "onPress" | "onSubmit" | "onChange") => None,
             Host::Portable => Some("the IR binds the events onPress, onSubmit and onChange"),
+            Host::Plain => Some("the slice binds events on a Column"),
             Host::Call | Host::Control => {
                 Some("an event binds on a portable kind, not through a component's arguments")
             }
@@ -358,17 +424,37 @@ fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal>
     })
 }
 
-/// The shape of a body: empty, one line of text runs, or nodes.
+/// The shape of a body: empty, one line of text runs, nodes, or
+/// `{children}` alone.
 enum Shape {
     Empty,
     Text(TextBody),
     Nodes(Vec<RawNode>),
+    /// `{children}` with its braces, indentation around it dropped.
+    Insertion(Span),
 }
 
 fn shape(src: &str, body: RawBody, refusals: &mut Vec<Refusal>) -> Option<Shape> {
     let RawBody::Content { span, items } = body else {
         return Some(Shape::Empty);
     };
+    let kept: Vec<&RawItem> = items
+        .iter()
+        .filter(|i| {
+            !matches!(i, RawItem::Text { span } if span.text(src).trim().is_empty()
+                && span.text(src).contains('\n'))
+        })
+        .collect();
+    if let [
+        RawItem::Expr {
+            span: braces,
+            inner,
+        },
+    ] = kept.as_slice()
+        && is_insertion(src, *inner)
+    {
+        return Some(Shape::Insertion(*braces));
+    }
     let before = refusals.len();
     let has_nodes = items.iter().any(|i| matches!(i, RawItem::Node(_)));
     let blank = items
@@ -399,6 +485,9 @@ fn shape(src: &str, body: RawBody, refusals: &mut Vec<Refusal>) -> Option<Shape>
                             span,
                         });
                     }
+                }
+                RawItem::Expr { span, inner } if is_insertion(src, inner) => {
+                    refusals.push(misplaced(span))
                 }
                 RawItem::Expr { span, inner } => {
                     match expr::parse(src, inner.start as usize, inner.end as usize, Place::Child) {
@@ -435,6 +524,9 @@ fn shape(src: &str, body: RawBody, refusals: &mut Vec<Refusal>) -> Option<Shape>
                         span,
                     ));
                 }
+            }
+            RawItem::Expr { span, inner } if is_insertion(src, inner) => {
+                refusals.push(misplaced(span))
             }
             RawItem::Expr { span, inner } => {
                 match expr::parse(src, inner.start as usize, inner.end as usize, Place::Child) {
@@ -505,12 +597,30 @@ fn portable(what: impl Into<String>, class: Class, span: Span) -> Refusal {
     refusal("attribute:portable", class, reason, span)
 }
 
-fn element(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -> Option<Node> {
+fn element(
+    src: &str,
+    raw: RawNode,
+    kind: PortableKind,
+    parent: Parent,
+    refusals: &mut Vec<Refusal>,
+) -> Option<Node> {
     let tag = tag_of(&raw);
     let mut ok = true;
     let mut attrs = Vec::new();
     let mut the_key = None;
-    for a in attributes(src, &raw.attrs, Host::Portable) {
+    let host = if kind == PortableKind::Column {
+        Host::Portable
+    } else {
+        Host::Plain
+    };
+    let undeclared = |name: &str, span: Span| {
+        portable(
+            format!("{} declares no attribute `{name}`", kind.name()),
+            Class::Invalid,
+            span,
+        )
+    };
+    for a in attributes(src, &raw.attrs, host) {
         let a = match a {
             Ok(a) => a,
             Err(r) => {
@@ -525,11 +635,10 @@ fn element(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>)
             _ => "",
         };
         let problem = match a.name.as_str() {
-            "id" if !literal => Some(portable(
-                "a bound id needs a literal local ID beside it (IR-8)",
-                Class::Unsupported,
-                a.span,
-            )),
+            "as" if kind != PortableKind::Column => Some(undeclared(&a.name, a.span)),
+            "name" | "value" | "required" if kind == PortableKind::Row => {
+                Some(undeclared(&a.name, a.span))
+            }
             "role" | "control" | "as" if !literal => Some(portable(
                 format!("a bound {}", a.name),
                 Class::Unsupported,
@@ -574,11 +683,7 @@ fn element(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>)
             "layout" | "width" | "gap" | "padding" => {
                 Some(portable("a layout request", Class::Unsupported, a.span))
             }
-            other => Some(portable(
-                format!("Column declares no attribute `{other}`"),
-                Class::Invalid,
-                a.span,
-            )),
+            other => Some(undeclared(other, a.span)),
         };
         let second_event = matches!(a.value, Value::Action { .. })
             && attrs
@@ -610,7 +715,7 @@ fn element(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>)
         ));
         ok = false;
     }
-    let children = match shape(src, raw.body, refusals) {
+    let content = match shape(src, raw.body, refusals) {
         None => None,
         Some(Shape::Empty) if tag.body.is_some() => {
             refusals.push(unsupported(
@@ -620,24 +725,41 @@ fn element(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>)
             ));
             None
         }
-        Some(Shape::Empty) => Some(Vec::new()),
+        Some(Shape::Insertion(span)) if kind == PortableKind::Text => Some((
+            Vec::new(),
+            Some(TextBody {
+                span,
+                runs: vec![TextRun::Children { span }],
+            }),
+        )),
+        Some(Shape::Insertion(span)) => Some((vec![Node::Insertion(Insertion { span })], None)),
+        Some(_) if kind == PortableKind::Text => {
+            refusals.push(unsupported(
+                "text:form",
+                "a Text holds `{children}`",
+                tag.body.unwrap_or(tag.span),
+            ));
+            None
+        }
+        Some(Shape::Empty) => Some((Vec::new(), None)),
         Some(Shape::Text(t)) => {
             refusals.push(unsupported(
                 "text:form",
-                "a Column holds elements, not text",
+                &format!("a {} holds elements, not text", kind.name()),
                 t.span,
             ));
             None
         }
-        Some(Shape::Nodes(raws)) => nodes(src, raws, Parent::Body, refusals),
+        Some(Shape::Nodes(raws)) => nodes(src, raws, Parent::Body, refusals).map(|n| (n, None)),
     };
-    let children = children?;
+    let (children, text) = content?;
     ok.then_some(Node::Element(Element {
         tag,
-        kind: PortableKind::Column,
+        kind,
         attributes: attrs,
         key: the_key,
         children,
+        text,
     }))
 }
 
@@ -674,6 +796,10 @@ fn call(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         }
         Some(Shape::Empty) => Some(CallBody::None),
         Some(Shape::Text(t)) => Some(CallBody::Text(t)),
+        Some(Shape::Insertion(span)) => {
+            refusals.push(misplaced(span));
+            None
+        }
         Some(Shape::Nodes(raws)) => {
             let span = tag.body.unwrap_or(tag.span);
             nodes(src, raws, Parent::Body, refusals).map(|nodes| CallBody::Children { span, nodes })
@@ -794,6 +920,10 @@ fn if_node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>)
             refusals.push(unsupported("text:form", "text in an If", t.span));
             return None;
         }
+        Some(Shape::Insertion(span)) => {
+            refusals.push(misplaced(span));
+            return None;
+        }
         Some(Shape::Nodes(raws)) => raws,
     };
     let elses: Vec<usize> = raws
@@ -852,6 +982,10 @@ fn else_node(src: &str, raw: RawNode, refusals: &mut Vec<Refusal>) -> Option<Els
         }
         Shape::Text(t) => {
             refusals.push(unsupported("text:form", "text in an Else", t.span));
+            None
+        }
+        Shape::Insertion(span) => {
+            refusals.push(misplaced(span));
             None
         }
         Shape::Nodes(mut raws) => {
@@ -933,6 +1067,10 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         }
         Shape::Text(t) => {
             refusals.push(unsupported("text:form", "text in an Each", t.span));
+            return None;
+        }
+        Shape::Insertion(span) => {
+            refusals.push(misplaced(span));
             return None;
         }
         Shape::Nodes(mut raws) => {
@@ -1029,6 +1167,10 @@ fn query(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -
         }
         Shape::Text(t) => {
             refusals.push(unsupported("text:form", "text in a Query", t.span));
+            return None;
+        }
+        Shape::Insertion(span) => {
+            refusals.push(misplaced(span));
             return None;
         }
         Shape::Nodes(mut raws) => {

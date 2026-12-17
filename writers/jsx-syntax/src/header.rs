@@ -1,11 +1,12 @@
 //! The field block of a `.jsx` component file (corpus row 68): a YAML
 //! mapping between two `---` lines. The slice reads the keys `summary` (a
 //! plain one-line scalar, kept as a comment) and `args` (one `name: Type`
-//! per indented line), both as plain one-line scalars. Every other key is
-//! refused; `let` as a local binding spec 0.1 lacks (row 71).
+//! per indented line, and the slot `children: html` of row 62), both as
+//! plain one-line scalars. Every other key is refused; `let` as a local
+//! binding spec 0.1 lacks (row 71).
 
 use crate::markup::syntax;
-use crate::{Args, Class, Parameter, Refusal, Span, Summary};
+use crate::{Args, Class, Parameter, Refusal, Slot, Span, Summary};
 
 /// The field block read: its parts, the offset where the template starts,
 /// and the refusals of its entries.
@@ -228,10 +229,11 @@ pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Ref
                     refusals.push(form(start, end));
                     continue;
                 }
-                let parameters = parameters(src, &entry.nested, refusals)?;
+                let (parameters, children) = parameters(src, &entry.nested, refusals)?;
                 args = Some(Args {
                     span: entry.span,
                     parameters,
+                    children,
                 });
             }
             "let" => refusals.push(Refusal::new(
@@ -258,12 +260,24 @@ pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Ref
     })
 }
 
+fn slot(reason: &str, start: usize, end: usize) -> Refusal {
+    Refusal::new(
+        "composition",
+        Class::Unsupported,
+        format!("not in the slice: {reason}"),
+        start,
+        end,
+    )
+}
+
+/// The parameters of `args` and its slot `children: html`.
 fn parameters(
     src: &str,
     nested: &[Line],
     refusals: &mut Vec<Refusal>,
-) -> Result<Vec<Parameter>, Refusal> {
+) -> Result<(Vec<Parameter>, Option<Slot>), Refusal> {
     let mut out: Vec<Parameter> = Vec::new();
+    let mut children: Option<Slot> = None;
     let indent = nested.first().map(|l| l.start - line_start(src, l.start));
     for line in nested {
         let text = &src[line.start..line.end];
@@ -289,7 +303,7 @@ fn parameters(
                 format!("`{name}` is no parameter name"),
             ));
         }
-        if out.iter().any(|p| p.name == name) {
+        if out.iter().any(|p| p.name == name) || (name == "children" && children.is_some()) {
             return Err(syntax(
                 line.start,
                 line.start + colon,
@@ -298,15 +312,29 @@ fn parameters(
         }
         let type_start = line.start + colon + 1 + (after.len() - after.trim_start().len());
         let type_end = type_start + value.len();
-        if value == "html" || name == "children" {
-            refusals.push(Refusal::new(
-                "composition",
-                Class::Unsupported,
-                "not in the slice: a `children` slot",
-                line.start,
-                type_end,
-            ));
-            continue;
+        match (name == "children", value == "html") {
+            (true, true) => {
+                children = Some(Slot {
+                    span: Span::new(line.start, type_end),
+                    name: name.to_string(),
+                    name_span: Span::new(line.start, line.start + colon),
+                    type_span: Span::new(type_start, type_end),
+                });
+                continue;
+            }
+            (true, false) => {
+                refusals.push(slot(
+                    "`children` is the slot `children: html`",
+                    line.start,
+                    type_end,
+                ));
+                continue;
+            }
+            (false, true) => {
+                refusals.push(slot("a slot other than `children`", line.start, type_end));
+                continue;
+            }
+            (false, false) => {}
         }
         out.push(Parameter {
             span: Span::new(line.start, type_end),
@@ -316,7 +344,7 @@ fn parameters(
             type_span: Span::new(type_start, type_end),
         });
     }
-    Ok(out)
+    Ok((out, children))
 }
 
 fn line_start(src: &str, at: usize) -> usize {

@@ -4,19 +4,23 @@
 //! `docs/plugins.md` §6.2, §6.5) with the provenance of every declaration
 //! and the coverage of every construct.
 //!
-//! The first slice reads the constructs of §3.2 (crate `jsx_syntax`) and
-//! refuses every other one with a diagnostic `jsx-<class>` naming its
-//! corpus row or class; an error writes nothing (D9). The request carries no
-//! model (gap S-4), so a tag resolves only to an input component or to the
-//! kit ([`KIT`]); the vocabulary check of arguments stays with the checker.
+//! The slice reads the constructs of §3.2 and the kit's of §3.6 (crate
+//! `jsx_syntax`) and refuses every other one with a diagnostic
+//! `jsx-<class>` naming its corpus row or class; an error writes nothing
+//! (D9). The request carries no model (gap S-4), so a tag resolves only to
+//! an input component or to the kit ([`KIT`]); the vocabulary check of
+//! arguments stays with the checker.
 //!
-//! Names (§3.1, D14): `X.jsx` is the Component `x` with symbol `X`; every
+//! Names (§3.1, D14, D20, D26): `X.jsx` is the Component `x` with symbol
+//! `X`, and a kit component's file `kit/X.jsx` the Component `kitX`; every
 //! other instance is `<component>_<role>`, with `_n<k>` the Body of the
-//! k-th node in preorder (an Else is no node) and `_p_`, `_call`,
-//! `_repeat`, `_choose`, `_query`, `_el`, `_sem`, `_app`, `_children`,
-//! `_text` (the Body of a call's text body), `_runs`, `_r<i>`, `_a_<attr>`,
-//! `_x_<name>`, `_v`, `_test`, `_of`, `_key`, `_<attr>` (the TextRuns or
-//! Binding of a portable kind's attribute) and `_<event>` (an
+//! k-th node in preorder (an Else is no node, `{children}` is) and `_p_`,
+//! `_s_children` (the SlotDecl), `_call`, `_repeat`, `_choose`, `_query`,
+//! `_el`, `_sem`, `_app`, `_children`, `_text` (the Body of a call's text
+//! body), `_runs` (the TextRuns of a call's text body or of a Text),
+//! `_r<i>`, `_slot` (a SlotRef), `_a_<attr>`, `_x_<name>`, `_v`, `_test`,
+//! `_of`, `_key`, `_<attr>` (the TextRuns or Binding of a portable kind's
+//! attribute, `_id` the Binding of a bound id) and `_<event>` (an
 //! EventBinding).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,8 +38,10 @@ use spec_protocol::{
 /// The reader's name in a plugin declaration (`spec read jsx`).
 pub const READER: &str = "jsx";
 
-/// The kit components a template may call: the components of `kit/`, each
-/// written as the instance `kit<Name>` by the kit's own reading (IR-8).
+/// The kit components a template may call: the components of `kit/`. An
+/// input of one of these names is that kit component, written as the
+/// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
+/// and every call of it resolves without the kit among the inputs.
 pub const KIT: [&str; 17] = [
     "AccessNotice",
     "Badge",
@@ -93,12 +99,15 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
             );
             continue;
         };
+        let kit = KIT.contains(&stem);
         let refused = if !valid_stem(stem) {
             Some(format!(
                 "a component file is named [A-Z][A-Za-z0-9]*.jsx, not `{stem}.jsx`"
             ))
-        } else if KIT.contains(&stem) {
+        } else if kit && !in_kit(file) {
             Some(format!("the kit has a component named {stem}"))
+        } else if !kit && in_kit(file) {
+            Some(format!("the kit has no component named {stem}"))
         } else {
             stems
                 .get(stem)
@@ -176,6 +185,14 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
         }
     }
     answer
+}
+
+/// Whether `file` is in a directory named `kit`, as the kit's own files
+/// `kit/<Name>.jsx` are.
+fn in_kit(file: &str) -> bool {
+    let mut parts = file.rsplit('/');
+    parts.next();
+    parts.next() == Some("kit")
 }
 
 fn valid_stem(stem: &str) -> bool {
@@ -317,6 +334,14 @@ fn count(n: &Node) -> usize {
     n.preorder().len()
 }
 
+/// Whether a Text of the template shows the slot as a run.
+fn inline_slot(root: &Node) -> bool {
+    root.preorder().into_iter().any(|n| {
+        matches!(n, Node::Element(Element { text: Some(t), .. })
+            if t.runs.iter().any(|r| matches!(r, TextRun::Children { .. })))
+    })
+}
+
 struct Instance {
     name: String,
     ty: &'static str,
@@ -348,7 +373,7 @@ impl<'a> Lower<'a> {
         Lower {
             file,
             stem,
-            comp: lower_first(stem),
+            comp: component_ref(stem),
             instances: Vec::new(),
             coverage: Vec::new(),
             uses: BTreeSet::new(),
@@ -397,9 +422,17 @@ impl<'a> Lower<'a> {
             .iter()
             .map(|p| format!("{}_p_{}", self.comp, p.name))
             .collect();
+        let slot = c
+            .args
+            .children
+            .as_ref()
+            .map(|s| (format!("{}_s_{}", self.comp, s.name), s));
         let mut fields = vec![("symbol", text(self.stem))];
         if !params.is_empty() {
             fields.push(("parameters", list(&params)));
+        }
+        if let Some((name, _)) = &slot {
+            fields.push(("slots", list(std::slice::from_ref(name))));
         }
         fields.push(("body", self.nk(0)));
         self.inst(self.comp.clone(), "Component", fields, c.span);
@@ -413,6 +446,22 @@ impl<'a> Lower<'a> {
                 "Parameter",
                 vec![("name", text(&p.name)), ("valueType", text(&p.value_type))],
                 p.span,
+            );
+        }
+        if let Some((name, s)) = slot {
+            // A Text shows the slot as a run (Inline), a Column or a Row as a
+            // body (Block); jsx_syntax admits one `{children}`.
+            let content = if inline_slot(&c.root) {
+                "Inline"
+            } else {
+                "Block"
+            };
+            self.cover(s.span, "slot");
+            self.inst(
+                name,
+                "SlotDecl",
+                vec![("name", text(&s.name)), ("content", content.into())],
+                s.span,
             );
         }
         self.node(&c.root, 0);
@@ -453,7 +502,20 @@ impl<'a> Lower<'a> {
             Node::If(i) => self.choose(i, k),
             Node::Each(e) => self.repeat(e, k),
             Node::Query(q) => self.query(q, k),
+            Node::Insertion(i) => self.insertion(i.span, k),
         }
+    }
+
+    /// `{children}` in a Column or a Row: a Body of form SlotRef.
+    fn insertion(&mut self, span: Span, k: usize) {
+        let n = self.nk(k);
+        self.cover(span, "insertion");
+        self.body(&n, "SlotRef", "slot", span);
+        self.slot_ref(format!("{n}_slot"), span);
+    }
+
+    fn slot_ref(&mut self, name: String, span: Span) {
+        self.inst(name, "SlotRef", vec![("name", text("children"))], span);
     }
 
     /// The numbers of `children`, the first being `first`.
@@ -615,10 +677,20 @@ impl<'a> Lower<'a> {
             .collect();
         let semantics = get("role").is_some() || get("control").is_some() || get("label").is_some();
 
-        let mut fields = vec![
-            ("id", text(&literal("id").unwrap_or_default())),
-            ("kind", "Column".to_string()),
-        ];
+        // A bound id is the anchor a caller supplies; the local ID beside it
+        // is the node's own name `n<k>`, unique in the definition (D26).
+        let anchor = match get("id").map(|a| &a.value) {
+            Some(Value::Expr { expr, .. }) => Some(expr),
+            _ => None,
+        };
+        let local = literal("id").unwrap_or_else(|| format!("n{k}"));
+        let mut fields = vec![("id", text(&local)), ("kind", e.kind.name().to_string())];
+        if anchor.is_some() {
+            fields.push(("anchor", format!("{n}_id")));
+        }
+        if e.text.is_some() {
+            fields.push(("text", format!("{n}_runs")));
+        }
         if let Some(scope) = literal("as") {
             fields.push(("as", text(&scope)));
         }
@@ -650,6 +722,12 @@ impl<'a> Lower<'a> {
         }
         self.inst(format!("{n}_el"), "Element", fields, span);
 
+        if let Some(expr) = anchor {
+            self.binding(format!("{n}_id"), expr, None);
+        }
+        if let Some(body) = &e.text {
+            self.text_runs(&n, body);
+        }
         if let Some(a) = get("name") {
             self.attribute_runs(format!("{n}_name"), a);
         }
@@ -820,6 +898,17 @@ impl<'a> Lower<'a> {
                         *braces,
                     );
                     self.binding(v, expr, None);
+                }
+                TextRun::Children { span } => {
+                    self.cover(*span, "text:insertion");
+                    let slot = format!("{name}_slot");
+                    self.inst(
+                        name,
+                        "Run",
+                        vec![("form", "SlotRef".into()), ("slot", slot.clone())],
+                        *span,
+                    );
+                    self.slot_ref(slot, *span);
                 }
             }
         }

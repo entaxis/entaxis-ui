@@ -2,5 +2,6 @@
 summary: One refused construct.
 args:
   x: Text
+  children: html
 ---
-<Row id="row" />
+<Text id="t">Read {children}</Text>

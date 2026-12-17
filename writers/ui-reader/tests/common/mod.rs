@@ -1,0 +1,251 @@
+//! What the reader's tests share: the repository's files, the requests
+//! `spec read jsx` sends, the check of units with `.model/`, and the rule
+//! that every provenance and coverage range holds the bytes its kind says
+//! (records/console-design.md §3.4, §5.2).
+
+#![allow(dead_code)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use spec_check::{SourceFile, check_sources};
+use spec_protocol::{File, ReaderAnswer, ReaderRequest, Status};
+
+pub fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+pub fn text(rel: &str) -> String {
+    std::fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+}
+
+/// The files of `dir` with `ext`, sorted, as `dir/<name>`.
+pub fn files(dir: &str, ext: &str) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(root().join(dir))
+        .unwrap_or_else(|e| panic!("{dir}: {e}"))
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .filter(|n| n.ends_with(ext) && n != ext)
+        .map(|n| format!("{dir}/{n}"))
+        .collect();
+    out.sort();
+    out
+}
+
+/// The request `spec read jsx <dir>` sends: every `.jsx` file, sorted.
+pub fn request(dir: &str) -> ReaderRequest {
+    let inputs = files(dir, ".jsx")
+        .into_iter()
+        .map(|path| File {
+            text: text(&path),
+            path,
+        })
+        .collect();
+    ReaderRequest::new("jsx", inputs)
+}
+
+/// The reader's answer to `spec read jsx <dir>`.
+pub fn answer(dir: &str) -> (ReaderRequest, ReaderAnswer) {
+    let request = request(dir);
+    let answer = ui_reader::read(&request);
+    (request, answer)
+}
+
+/// The answer's units are the expected units of `fixtures` byte for byte;
+/// they are also written to `review` for review.
+pub fn assert_expected_units(answer: &ReaderAnswer, fixtures: &str, review: &str) {
+    let out = root().join(review);
+    std::fs::create_dir_all(&out).unwrap_or_else(|e| panic!("{review}: {e}"));
+    for unit in &answer.units {
+        std::fs::write(out.join(&unit.path), &unit.text).expect("a unit written for review");
+    }
+    let expected = files(fixtures, ".spec");
+    let names: Vec<String> = answer
+        .units
+        .iter()
+        .map(|u| format!("{fixtures}/{}", u.path))
+        .collect();
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(sorted, expected, "one expected unit per component");
+    let differ: Vec<&str> = answer
+        .units
+        .iter()
+        .zip(&names)
+        .filter(|(u, path)| text(path) != u.text)
+        .map(|(u, _)| u.path.as_str())
+        .collect();
+    assert_eq!(
+        differ,
+        Vec::<&str>::new(),
+        "units differ from {fixtures}; see {review}"
+    );
+}
+
+/// The units of `answers`, named `<dir>/<path>`, check with `.model/` and
+/// `with` as one unit with no error, and every declaration has its
+/// provenance.
+pub fn assert_check(answers: &[(&str, &ReaderAnswer)], with: &[&str]) {
+    let mut sources: Vec<SourceFile> = files(".model", ".spec")
+        .into_iter()
+        .chain(with.iter().map(|w| w.to_string()))
+        .map(|name| SourceFile {
+            text: text(&name),
+            name,
+        })
+        .collect();
+    for (dir, answer) in answers {
+        sources.extend(answer.units.iter().map(|u| SourceFile {
+            name: format!("{dir}/{}", u.path),
+            text: u.text.clone(),
+        }));
+    }
+    let checked = check_sources(&sources);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| format!("{}: {} {:?}", d.code, d.message, d.span))
+        .collect();
+    assert_eq!(errors, Vec::<String>::new());
+    let model = checked.model.expect("a model");
+    for (dir, answer) in answers {
+        assert_eq!(
+            answer.provenance_problems(&model, |u| format!("{dir}/{u}")),
+            Vec::<String>::new()
+        );
+    }
+}
+
+/// The instances of a unit: name to (type, fields).
+pub fn instances(unit: &str) -> BTreeMap<String, (String, BTreeMap<String, String>)> {
+    let mut out = BTreeMap::new();
+    let mut current: Option<(String, String, BTreeMap<String, String>)> = None;
+    for line in unit.lines() {
+        if let Some((name, ty)) = line.strip_suffix(" {").and_then(|l| l.split_once(" : ")) {
+            current = Some((name.into(), ty.into(), BTreeMap::new()));
+        } else if line == "}" {
+            let (name, ty, fields) = current.take().expect("an open instance");
+            out.insert(name, (ty, fields));
+        } else if let (Some(c), Some((k, v))) = (current.as_mut(), line.trim().split_once(" = ")) {
+            c.2.insert(k.into(), v.into());
+        }
+    }
+    out
+}
+
+/// The text a spec text literal holds.
+pub fn literal(v: &str) -> String {
+    let inner = v
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .expect("a text literal");
+    inner
+        .replace("\\\"", "\"")
+        .replace("\\n", "\n")
+        .replace("\\\\", "\\")
+}
+
+/// Every provenance and coverage range of `answer` holds what its kind
+/// says.
+pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
+    let units: BTreeMap<&str, &str> = answer
+        .units
+        .iter()
+        .map(|u| (u.path.as_str(), u.text.as_str()))
+        .collect();
+    for p in &answer.provenance {
+        let src = request.input(&p.source.file).expect("an input");
+        let bytes = &src[p.source.start.unwrap() as usize..p.source.end.unwrap() as usize];
+        let name = p.node.strip_prefix("instance:").expect("an instance");
+        let (ty, fields) = &instances(units[p.unit.as_str()])[name];
+        let tagged = bytes.starts_with('<') && bytes.ends_with('>');
+        match ty.as_str() {
+            "Component" => assert_eq!(bytes, src, "{name}"),
+            "Body" if fields["form"] == "SlotRef" => assert_eq!(bytes, "{children}", "{name}"),
+            "Body" if fields["form"] != "TextRuns" => assert!(tagged, "{name}: {bytes}"),
+            "Call" | "Element" | "Choose" | "Repeat" | "Query" => {
+                assert!(tagged, "{name}: {bytes}")
+            }
+            "Semantics" | "Appearance" => {
+                assert!(tagged && !bytes.contains("</"), "{name}: {bytes}")
+            }
+            "Binding" => assert_eq!(bytes, literal(&fields["expression"]), "{name}"),
+            "Run" if fields["form"] == "Literal" => {
+                assert_eq!(bytes, literal(&fields["literal"]), "{name}")
+            }
+            "Run" if fields["form"] == "SlotRef" => assert_eq!(bytes, "{children}", "{name}"),
+            "Run" => assert!(
+                bytes.starts_with('{') && bytes.ends_with('}'),
+                "{name}: {bytes}"
+            ),
+            "SlotRef" => assert_eq!(bytes, "{children}", "{name}"),
+            "Parameter" => assert_eq!(
+                bytes,
+                format!(
+                    "{}: {}",
+                    literal(&fields["name"]),
+                    literal(&fields["valueType"])
+                ),
+                "{name}"
+            ),
+            "SlotDecl" => assert_eq!(
+                bytes,
+                format!("{}: html", literal(&fields["name"])),
+                "{name}"
+            ),
+            "Argument" => assert!(
+                bytes.starts_with(&format!(
+                    "{}{}",
+                    literal(&fields["parameter"]),
+                    if name.contains("_x_") { ": " } else { "=" }
+                )),
+                "{name}: {bytes}"
+            ),
+            "EventBinding" => assert!(
+                bytes.starts_with(&format!("on{}=", fields["event"])),
+                "{name}: {bytes}"
+            ),
+            "SlotFill" | "TextRuns" | "Body" => assert!(!bytes.is_empty(), "{name}"),
+            other => panic!("{name}: an instance of {other}"),
+        }
+    }
+    for c in &answer.coverage.entries {
+        let src = request.input(&c.source.file).expect("an input");
+        let bytes = &src[c.source.start.unwrap() as usize..c.source.end.unwrap() as usize];
+        let kind = c.kind.as_deref().expect("a kind");
+        let ok = match kind {
+            "call" | "element:portable" | "control:if" | "control:else" | "control:each"
+            | "control:query" => bytes.starts_with('<') && bytes.ends_with('>'),
+            "attribute:text" => bytes.ends_with('"') && bytes.contains("=\""),
+            "attribute:expression" | "attribute:key" | "attribute:event" => {
+                bytes.ends_with('}') && bytes.contains("={")
+            }
+            "literal" | "text:literal" => {
+                !bytes.is_empty() && !bytes.contains(['"', '{', '}', '<'])
+            }
+            "text:expression" => bytes.starts_with('{') && bytes.ends_with('}'),
+            "insertion" | "text:insertion" => bytes == "{children}",
+            k if k.starts_with("expression:") => !bytes.starts_with('{') && !bytes.ends_with('}'),
+            "argument:named" => bytes.contains(": "),
+            "parameter" => bytes.contains(": ") && !bytes.contains('\n'),
+            "slot" => bytes == "children: html",
+            "field-block:summary" => bytes.starts_with("summary: "),
+            "field-block:args" => bytes.starts_with("args:"),
+            other => panic!("a coverage kind {other}"),
+        };
+        assert!(ok, "{kind}: {bytes:?}");
+        assert_eq!(
+            c.status,
+            if kind == "field-block:summary" {
+                Status::Comment
+            } else {
+                Status::Mapped
+            }
+        );
+    }
+}

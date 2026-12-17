@@ -1,10 +1,11 @@
-//! The JSX and expression parser of the first slice of the entaxis-ui JSX
-//! reader (records/console-design.md §3.2): a `.jsx` component file with a
-//! field block, read into a tree of the slice's constructs with the byte
-//! range of every node, attribute, value and text run, or refused construct
-//! by construct with the row of records/jsx-corpus.md §1 it falls under
-//! (§3.5). Literal text and `{…}` bindings are distinct kinds. Nothing is
-//! emulated: a form spec 0.1 lacks is refused as inexpressible.
+//! The JSX and expression parser of the entaxis-ui JSX reader slice
+//! (records/console-design.md §3.2) and its kit extension (§3.6): a `.jsx`
+//! component file with a field block, read into a tree of the slice's
+//! constructs with the byte range of every node, attribute, value and text
+//! run, or refused construct by construct with the row of
+//! records/jsx-corpus.md §1 it falls under (§3.5). Literal text and `{…}`
+//! bindings are distinct kinds. Nothing is emulated: a form spec 0.1 lacks is
+//! refused as inexpressible.
 //!
 //! The parser decides only what the text of one file decides. Which
 //! component a tag names (an input, the kit or none) is the reader's.
@@ -15,7 +16,11 @@
 //! assert!(parsed.refusals.is_empty());
 //! let component = parsed.component.unwrap();
 //! assert_eq!(component.args.parameters[0].name, "name");
-//! assert_eq!(component.root.tag().name, "Heading");
+//! assert_eq!(component.root.tag().unwrap().name, "Heading");
+//!
+//! let kit = "---\nsummary: Body text.\nargs:\n  id: Text\n  children: html\n---\n<Text id={id} role=\"paragraph\">{children}</Text>\n";
+//! let component = jsx_syntax::parse(kit).component.unwrap();
+//! assert_eq!(component.args.children.unwrap().name, "children");
 //! ```
 
 mod expr;
@@ -126,6 +131,21 @@ pub struct Args {
     /// From the key to the end of its last parameter.
     pub span: Span,
     pub parameters: Vec<Parameter>,
+    /// The `children: html` entry (corpus row 62).
+    pub children: Option<Slot>,
+}
+
+/// `children: html` of `args`: the slot a caller's body fills, shown once
+/// by `{children}` (rows 61, 62).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Slot {
+    /// The entry without its indentation.
+    pub span: Span,
+    /// `children`.
+    pub name: String,
+    pub name_span: Span,
+    /// `html`.
+    pub type_span: Span,
 }
 
 /// `name: Type` of `args`.
@@ -157,7 +177,7 @@ pub struct Tag {
 /// A node of a template.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Node {
-    /// A portable kind (corpus row 3; the slice reads Column).
+    /// A portable kind (corpus row 3: Column, Row, Text).
     Element(Element),
     /// A component call (rows 56 to 60).
     Call(Call),
@@ -167,21 +187,30 @@ pub enum Node {
     Each(Each),
     /// `<Query source as ...>` with one child (IR-2).
     Query(Query),
+    /// `{children}`, the one child of a Column or a Row (row 61).
+    Insertion(Insertion),
 }
 
 impl Node {
-    pub fn tag(&self) -> &Tag {
+    /// The node's tag; an insertion point has none.
+    pub fn tag(&self) -> Option<&Tag> {
         match self {
-            Node::Element(n) => &n.tag,
-            Node::Call(n) => &n.tag,
-            Node::If(n) => &n.tag,
-            Node::Each(n) => &n.tag,
-            Node::Query(n) => &n.tag,
+            Node::Element(n) => Some(&n.tag),
+            Node::Call(n) => Some(&n.tag),
+            Node::If(n) => Some(&n.tag),
+            Node::Each(n) => Some(&n.tag),
+            Node::Query(n) => Some(&n.tag),
+            Node::Insertion(_) => None,
         }
     }
 
+    /// From `<` of the start tag to `>` of the end tag or of `/>`; for an
+    /// insertion point, `{children}`.
     pub fn span(&self) -> Span {
-        self.tag().span
+        match self {
+            Node::Insertion(n) => n.span,
+            n => n.tag().map_or(Span::new(0, 0), |t| t.span),
+        }
     }
 
     /// The `key` of the repeated child of an Each.
@@ -224,8 +253,16 @@ impl Node {
             }
             Node::Each(n) => vec![n.body.as_ref()],
             Node::Query(n) => vec![n.body.as_ref()],
+            Node::Insertion(_) => Vec::new(),
         }
     }
+}
+
+/// `{children}`: where the slot `children` shows its content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Insertion {
+    /// `{children}` with its braces.
+    pub span: Span,
 }
 
 /// An attribute: its name, its range (name through the closing quote or
@@ -275,14 +312,29 @@ pub struct Key {
     pub braces: Span,
 }
 
-/// The portable kinds the slice reads.
+/// The portable kinds the slice reads: Column, and with the kit extension
+/// Row and Text (row 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
+    Row,
+    Text,
+}
+
+impl PortableKind {
+    /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`.
+    pub fn name(self) -> &'static str {
+        match self {
+            PortableKind::Column => "Column",
+            PortableKind::Row => "Row",
+            PortableKind::Text => "Text",
+        }
+    }
 }
 
 /// A portable kind with its attributes in source order (`id` among them,
-/// `key` apart) and its child nodes.
+/// `key` apart), its child nodes (a Column or a Row) or its text (a Text,
+/// whose one run is `{children}`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Element {
     pub tag: Tag,
@@ -290,6 +342,7 @@ pub struct Element {
     pub attributes: Vec<Attribute>,
     pub key: Option<Key>,
     pub children: Vec<Node>,
+    pub text: Option<TextBody>,
 }
 
 impl Element {
@@ -333,6 +386,9 @@ pub enum TextRun {
     Literal { text: String, span: Span },
     /// `{expr}`; `braces` with the braces.
     Expr { expr: Expr, braces: Span },
+    /// `{children}`, the one run of a Text (row 31); `span` with the
+    /// braces.
+    Children { span: Span },
 }
 
 /// `<If test={...}>` then `<Else>`.
