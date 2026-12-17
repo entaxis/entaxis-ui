@@ -2,11 +2,11 @@
 // guides/getting-started.html and the handbook of writers/fixtures/documents at handbook/index.html
 // and handbook/shop/returns.html, as tests/golden holds them, served by the test's own server
 // (server.mjs). A context with JavaScript disabled sees each whole page: its headings in order, one
-// h1 and no skipped level, lists of list items, a table of column headers and cells, a code block
-// naming its language, an external link that opens without a target, links to documents of the site
-// written from the page's directory, an anchor of the page, and the style sheet reached up as many
-// directories as the page lies deep. With JavaScript the runtime mounts a page two directories deep
-// from ../../app.js without an error.
+// h1 and no skipped level, lists of list items, a table of its caption, column headers and cells, a
+// code block naming its language, an external link that opens without a target, links to documents
+// of the site written from the page's directory, an anchor of the page, and the style sheet reached
+// up as many directories as the page lies deep. With JavaScript the runtime mounts a page two
+// directories deep from ../../app.js without an error.
 import {expect, test as base} from "playwright/test"
 import {start} from "./server.mjs"
 
@@ -74,6 +74,9 @@ test("without JavaScript the scenario's table has column headers and a cell per 
   await noScript.goto(new URL(GUIDE, api.url).href)
   const table = noScript.getByRole("table")
   await expect(table).toHaveCount(1)
+  // Its caption, the block's `caption`, names it and is its first child.
+  await expect(noScript.getByRole("table", {name: "Support", exact: true})).toHaveCount(1)
+  expect(await table.evaluate(t => t.firstElementChild.tagName)).toBe("CAPTION")
   await expect(table.getByRole("columnheader")).toHaveText(["Platform", "Status"])
   await expect(table.getByRole("rowheader")).toHaveCount(0)
   await expect(table.getByRole("row")).toHaveCount(3)

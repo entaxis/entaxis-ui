@@ -17,17 +17,19 @@
 //! - Blocks (D52 to D54, D57): a Paragraph is a Text of role Paragraph,
 //!   Bullets an UnorderedList and Numbered an OrderedList of a ListItem per
 //!   item, Code a Text of role Code with its language, Quote a Quote, and
-//!   Table a Table of a header row, a HeaderCell per column, and a
-//!   TableRow of a Cell per cell for each row.
+//!   Table a Table of its caption, a Caption as its first child when the
+//!   block's `caption` is not empty, a header row, a HeaderCell per
+//!   column, and a TableRow of a Cell per cell for each row.
 //! - Runs (D55, D56): each run is a Run of form Literal whose inline form
 //!   is the run's kind; a Link goes to an href, a document of the site or
 //!   an anchor of the page, or to an external http or https address. A
 //!   literal of prose holding `*`, `_`, a backquote, `[`, `<` or `\` is
 //!   refused, never read as markup: the text of a paragraph, a list item, a
-//!   quote or a cell, a title and a column. A code block's text is verbatim
+//!   quote or a cell, a title, a caption and a column. A code block's text is verbatim
 //!   code, written as it is and escaped as any text (D72).
 //! - IDs: a block, a section's heading and a row take their instance's
-//!   name, the title's heading `title`, the header row `head`, an item and
+//!   name, the title's heading `title`, a table's caption `caption` and its
+//!   header row `head`, an item and
 //!   a cell their position from 1; a name its siblings hold already takes
 //!   `-2`, `-3`, ... (no instance name holds a `-`).
 //! - The table of `impl Tabled` and the list of `impl Listed` in a section
@@ -68,7 +70,7 @@ const MARKUP: [char; 6] = ['*', '_', '`', '[', '<', '\\'];
 const MAX_LEVEL: usize = 6;
 
 /// The fields of a Block, each read by some kinds.
-const BLOCK_FIELDS: [&str; 5] = ["text", "items", "language", "columns", "rows"];
+const BLOCK_FIELDS: [&str; 6] = ["text", "items", "language", "columns", "rows", "caption"];
 
 /// The model with each Document lowered into instances of the IR, or none
 /// when it holds no Document.
@@ -427,7 +429,7 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
             "Paragraph" | "Quote" => &["text"],
             "Bullets" | "Numbered" => &["items"],
             "Code" => &["text", "language"],
-            "Table" => &["columns", "rows"],
+            "Table" => &["columns", "rows", "caption"],
             other => return Err(b.unsupported(format!("the block kind {other}"))),
         };
         for field in BLOCK_FIELDS {
@@ -500,13 +502,22 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
         })
     }
 
-    /// A Table block: a header row of its columns, then a row per Row.
+    /// A Table block: its caption, none when empty, a header row of its
+    /// columns, then a row per Row.
     fn table(&mut self, b: &Obj<'m, 'i>, id: String) -> Result<Value, Refusal> {
         let ir = self.ir;
         let span = b.span();
         let columns = b.texts("columns")?;
         if columns.is_empty() {
             return Err(b.invalid("a Table block without columns"));
+        }
+        let mut ids = Ids::default();
+        let mut rows = Vec::new();
+        let caption = b.text("caption")?.unwrap_or_default();
+        if !caption.is_empty() {
+            literal(b, "the caption", caption)?;
+            let runs = self.plain(&span, caption);
+            rows.push(self.element(&span, ids.take("caption"), "Caption", vec![("text", runs)]));
         }
         let mut header = Vec::new();
         for (n, column) in columns.iter().enumerate() {
@@ -517,13 +528,13 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
             }
             header.push(self.element(&span, (n + 1).to_string(), "HeaderCell", fields));
         }
-        let mut ids = Ids::default();
-        let mut rows = vec![self.element(
+        let head = self.element(
             &span,
             ids.take("head"),
             "TableRow",
             vec![("children", list(header))],
-        )];
+        );
+        rows.push(head);
         for row in b.references("rows")? {
             let r = ir.obj(row, ROW)?;
             let cells = run_lists(&r, "cells")?;

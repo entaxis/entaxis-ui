@@ -325,9 +325,10 @@ fn blocks_and_runs_are_the_elements_and_inline_forms_of_the_ir() {
         // Bullets: an UnorderedList.
         "<ul id=\"guide.platforms\"><li id=\"guide.platforms.1\">Linux</li><li \
          id=\"guide.platforms.2\">macOS</li></ul>",
-        // Table: a header row of its columns, a row per Row, an Emphasis
-        // run, and a cell without runs.
-        "<table id=\"guide.support\"><thead><tr id=\"guide.support.head\"><th \
+        // Table: its caption first, a header row of its columns, a row per
+        // Row, an Emphasis run, and a cell without runs.
+        "<table id=\"guide.support\"><caption id=\"guide.support.caption\">Support</caption><thead><tr \
+         id=\"guide.support.head\"><th \
          id=\"guide.support.head.1\" scope=\"col\">Platform</th><th id=\"guide.support.head.2\" \
          scope=\"col\">Status</th></tr></thead><tbody><tr id=\"guide.support.linuxRow\"><td \
          id=\"guide.support.linuxRow.1\">Linux</td><td \
@@ -527,6 +528,43 @@ fn a_literal_holding_markup_characters_is_refused() {
             "holds `_`",
         ],
     );
+    let m = documents(&[(
+        "doc.spec",
+        &with_block(
+            "block : Block {\n    kind = Table\n    columns = [\"A\"]\n    caption = \"See `this`\"\n}\n",
+        ),
+    )]);
+    assert_refused(
+        "a caption holding a backquote",
+        &m,
+        "ui-web-unsupported",
+        "instance:block",
+        &[
+            "contracts::document::Block `block`",
+            "the caption \"See `this`\"",
+            "holds ```",
+        ],
+    );
+}
+
+/// A table's caption (spec 0359178, `Block.caption`) is a Caption, the
+/// Table's first child; a table without one has none.
+#[test]
+fn a_table_s_caption_is_its_first_child() {
+    let table = "block : Block {\n    kind = Table\n    columns = [\"A\"]\n    rows = [caption]\n    caption = \"Totals\"\n}\n\ncaption : Row {\n    cells = [[a]]\n}\n\na : Run {\n    text = \"a\"\n}\n";
+    let files = render(&documents(&[("doc.spec", &with_block(table))]));
+    let page = body(file(&files, "guide.html"));
+    let html = "<table id=\"doc.block\"><caption id=\"doc.block.caption\">Totals</caption><thead><tr \
+                id=\"doc.block.head\"><th id=\"doc.block.head.1\" \
+                scope=\"col\">A</th></tr></thead><tbody><tr id=\"doc.block.caption-2\"><td \
+                id=\"doc.block.caption-2.1\">a</td></tr></tbody></table>";
+    assert!(page.contains(html), "{html}\nin {page}");
+    let files = render(&documents(&[(
+        "doc.spec",
+        &with_block(&table.replace("    caption = \"Totals\"\n", "")),
+    )]));
+    let page = body(file(&files, "guide.html"));
+    assert!(!page.contains("<caption"), "{page}");
 }
 
 /// A code block's text is verbatim code (D72): the characters a markup
@@ -791,6 +829,17 @@ fn what_the_contract_refuses_the_lowering_refuses_too() {
             },
             node: "instance:block",
             part: "a Paragraph block holds `items`, which a Paragraph block does not read",
+        },
+        Breach {
+            what: "a caption on a paragraph",
+            block: paragraph,
+            from: "    text = [run]\n",
+            to: "    text = [run]\n    caption = \"x\"\n",
+            name: "block",
+            field: "caption",
+            value: text_value("x"),
+            node: "instance:block",
+            part: "a Paragraph block holds `caption`, which a Paragraph block does not read",
         },
         Breach {
             what: "a Strong run in a code block",
