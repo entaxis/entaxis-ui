@@ -1,0 +1,58 @@
+spec 0.1
+
+# The transport of the synthetic trace screen Trace.jsx: GET api/trace with
+# the query parameters `limit`, the field the screen's Query gives, and
+# `initial`, a constant of the use (records/console-design.md D48). As
+# console/console.spec, it is library source in spec 0.1 and checks with
+# `.model/` alone: no JSX form writes a route or a use.
+
+use ui::{Argument, Binding, HttpRoutePlan, HttpUse, Parameter}
+
+traceLinesRoute : HttpRoutePlan {
+    name = "lines"
+    method = "GET"
+    path = "api/trace"
+    queryParameters = [traceLinesRoute_limit, traceLinesRoute_initial]
+}
+
+traceLinesRoute_limit : Parameter {
+    name = "limit"
+    valueType = "Natural"
+}
+
+traceLinesRoute_initial : Parameter {
+    name = "initial"
+    valueType = "Bool"
+}
+
+traceLines : HttpUse {
+    name = "lines"
+    query = true
+    fields = ["limit"]
+    opening = false
+    route = traceLinesRoute
+    answer = "List<ui::TraceLine>"
+    refresh = 2s
+    queryArguments = [traceLines_limit, traceLines_initial]
+}
+
+traceLines_limit : Argument {
+    parameter = "limit"
+    form = Binding
+    value = traceLines_limit_v
+}
+
+traceLines_limit_v : Binding {
+    expression = "limit"
+    dependencies = ["limit"]
+}
+
+traceLines_initial : Argument {
+    parameter = "initial"
+    form = Binding
+    value = traceLines_initial_v
+}
+
+traceLines_initial_v : Binding {
+    expression = "true"
+}

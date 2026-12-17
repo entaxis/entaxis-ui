@@ -1,7 +1,10 @@
-//! The writer over the synthetic trace page of writers/fixtures/trace-page:
-//! entry arguments, query parameters and a list keyed by position
-//! (`.model/ir.spec`, RepeatKey). The output is
-//! held byte for byte to tests/golden/trace-page/ and also written to
+//! The writer over the synthetic trace page (records/console-design.md
+//! D50): the screen writers/fixtures/jsx/trace/Trace.jsx as the reader writes
+//! it (writers/fixtures/trace, captured from the reader), the kit's units of
+//! writers/fixtures/kit, and the screen's page and transport beside the
+//! screen. It covers entry arguments, query parameters and a list keyed by
+//! position (`.model/ir.spec`, RepeatKey). The output is held byte for byte
+//! to tests/golden/trace-page/ and also written to
 //! build/writers/ui-web/trace-page/ for review; the browser test serves it
 //! beside the console. `UI_WEB_BLESS=1` writes the golden file anew.
 
@@ -19,10 +22,10 @@ fn text(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
-/// The checked model of `.model/` and the files `rel`.
-fn model(rel: &[&str]) -> Model {
-    let mut names: Vec<String> = std::fs::read_dir(root().join(".model"))
-        .expect(".model")
+/// The `.spec` files of `dir`, sorted, as `dir/<name>`.
+fn spec_files(dir: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(root().join(dir))
+        .unwrap_or_else(|e| panic!("{dir}: {e}"))
         .map(|e| {
             e.expect("an entry")
                 .file_name()
@@ -30,10 +33,16 @@ fn model(rel: &[&str]) -> Model {
                 .expect("UTF-8")
         })
         .filter(|n| n.ends_with(".spec") && n != ".spec")
-        .map(|n| format!(".model/{n}"))
+        .map(|n| format!("{dir}/{n}"))
         .collect();
     names.sort();
-    names.extend(rel.iter().map(|r| r.to_string()));
+    names
+}
+
+/// The checked model of `.model/` and the files `rel`.
+fn model(rel: &[String]) -> Model {
+    let mut names = spec_files(".model");
+    names.extend(rel.iter().cloned());
     let sources: Vec<SourceFile> = names
         .into_iter()
         .map(|name| SourceFile {
@@ -53,7 +62,10 @@ fn model(rel: &[&str]) -> Model {
 }
 
 fn render() -> Vec<File> {
-    let m = model(&["writers/fixtures/trace-page/trace.spec"]);
+    let mut rel = spec_files("writers/fixtures/trace");
+    rel.extend(spec_files("writers/fixtures/jsx/trace"));
+    rel.extend(spec_files("writers/fixtures/kit"));
+    let m = model(&rel);
     ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
@@ -123,7 +135,7 @@ fn a_list_keyed_by_position_binds_the_index_as_its_key() {
         serde_json::json!(["trace.lines.", { "sx": [{ "x": { "p": [pos] } }] }])
     );
     assert!(
-        page.contains("<h1 id=\"trace.title\">Session trace</h1>"),
+        page.contains("<h1 id=\"trace.title\" class=\"kit-heading\">Session trace</h1>"),
         "{page}"
     );
 }
@@ -136,7 +148,7 @@ fn the_trace_page_reads_with_its_query_parameters() {
     let files = render();
     let page = file(&files, "trace.html");
     assert!(
-        page.contains("<p id=\"trace.note\">The last 50 steps</p>"),
+        page.contains("<p id=\"trace.note\" class=\"kit-paragraph\">The last 50 steps</p>"),
         "{page}"
     );
     let p = live(page);

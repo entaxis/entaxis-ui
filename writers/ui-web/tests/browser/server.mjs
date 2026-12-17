@@ -8,7 +8,7 @@
 // whose step stops with the named run error `failing.runError` (500 run-error, run.md rev 5), per
 // instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
 // instance's values and lists in its runErrors, and the instance `failing.twice`, which a GET lists
-// twice. Beside the console it serves the synthetic trace page of writers/fixtures/trace-page at
+// twice. Beside the console it serves the synthetic trace page of writers/fixtures/jsx/trace at
 // /trace.html (tests/golden/trace-page) and answers its GET api/trace?limit=…&initial=… with the
 // last `limit` lines of `trace`, the initial ones only when `initial` is true, after checking each
 // query parameter as the service does (traceQuery). The log keeps each request's query.
