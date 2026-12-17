@@ -2,7 +2,7 @@
 
 Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
 
-Checked with the spec command line at spec main 1a9594c: `spec check .model` reports 0 errors, 0 warnings and 42 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design.
+Checked with the spec command line at spec main 1a9594c: `spec check .model` reports 0 errors, 0 warnings and 48 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design.
 
 ## Units
 
@@ -24,7 +24,7 @@ Checked with the spec command line at spec main 1a9594c: `spec check .model` rep
 - **Per-instance rules are `check`.** `spec check` holds every instance to a type's `check` clauses. It does not evaluate `require`, which is a state invariant the executors evaluate before the first step and after every step. The IR records are declared, not run, so their rules are `check`; the machines of `interaction.spec` keep `require` for their state invariants.
 - **Open obligations.** A rule spec 0.1 cannot decide is a call of a named predicate, or of `present` and `absent`, which are not evaluated at check time. Each is listed by `spec check --obligations` and carries a comment naming the missing feature.
 - **Unions are tagged records.** §5 has `Body = Element | Call | TextRuns | Choose | Repeat | SlotRef` and `TextRuns = List<Literal | Binding | Message>`. spec 0.1 refuses a union of record types (`unsupported-union`), and an instance of a refining type does not fit a field of the refined type (tried: `invalid-value`). `Body` and `Run` therefore hold a closed-set tag `form` and one optional field per form, the shape 0.6.x `UiNode` already has (a `kind` and optional fields). That the tag's field is present and no other is an open obligation.
-- **Paths through `Option`.** A check cannot read through an `Option<T>` field (`unknown-field`). A record field a check reads through is declared without `Option` (`Element.semantics`, `Length.token`); leaving it unassigned is its absence, as for any field.
+- **Paths through `Option`.** A check cannot read through an `Option<T>` field (`unknown-field`). A field optional in 0.6.x stays `Option<T>` (`Element.semantics`, `Length.token`), and a check that reads through it is an open obligation whose comment holds the expression it stands for (org, 2026-12-17: the type is not changed to fit a checker gap).
 - **References, not nested values.** spec 0.1 has no record literal: every record is a named instance and a field refers to it by name. A node table (`UiDefinition.nodes`) becomes the instances reachable from the component's body.
 - **Literal or bound text is `TextRuns`.** An href, an accessible name and a variant may be literal or bound in JSX; each is `TextRuns`.
 - **Representation changes.** `String` is `Text`, `T?` is `Option<T>`, `Map<String, V>` is `Map<Text, V>`. Enum members are capitalized (`docked` is `Docked`). `Int` is `Natural` where 0.6.x refuses or never produces a negative value. A string with a fixed set of values is a closed set (`Term.op`, `BorrowView.available`, the track widths of `PageVariant`).
@@ -43,7 +43,7 @@ Checked with the spec command line at spec main 1a9594c: `spec check .model` rep
 | Rules over several instances, or over instances of another type | one effect per offer (§8 race fixture), an HTTP use against its binding |
 | Division and powers | the contrast of the theme's color pairs |
 | Unions of record types, or subtype fitting through `refines` | `Body` and `Run` as native sums |
-| Paths through `Option` fields in checks | `Option` on `Element.semantics` and `Length.token`, which checks read through |
+| Paths through `Option` fields in checks | the role, decoration and control rules of `Element` through `semantics` (5) and the spacing rule of `Length` through `token` (1) |
 | Scenario arguments of a closed-set type: a step's arguments are texts, naturals, Booleans and lists, and a text never equals a member | driving with `spec sim` the focus overrides of `Panel` (its events' `current`) and the availability an `Offer` response carries; a trial run reproduced the rest of the §8 protocol of `Offer` |
 
 Two readings of the checker also shaped the units: a machine's state field must be an inline enum, so `PanelMode` is the inline enum of `Panel.mode`; and an inline enum of one name is an unknown type, so `Menu` has the states `Closed` and `Open`.
@@ -324,7 +324,7 @@ Open, and why:
 - `IntegerRange.minimum`, `IntegerRange.maximum`: signed integers. Natural and Decimal are never negative.
 - `Term.value`, `RecordPrecondition.input`: a type for an arbitrary value. 0.6.x types them `Any`.
 
-The 42 open obligations of `spec check .model` wait on the gaps above: 19 on collections, quantifiers, projections or recursion, 9 on `present` and `absent` at check time (one per type and predicate), 6 on a text pattern built-in, 2 on rules over several instances or over another type's instances, 1 on division and powers, and 5 on several of these.
+The 48 open obligations of `spec check .model` wait on the gaps above: 6 on paths through `Option` in checks, 19 on collections, quantifiers, projections or recursion, 9 on `present` and `absent` at check time (one per type and predicate), 6 on a text pattern built-in, 2 on rules over several instances or over another type's instances, 1 on division and powers, and 5 on several of these.
 
 ## Layout computation: the features entaxis-spec needs
 

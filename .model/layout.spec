@@ -35,9 +35,10 @@ type Size {
 # assigned.
 type Length {
     units : Decimal = 0.0
-    token : Token
+    token : Option<Token>
 
-    check token.kind == Spacing
+    # Open: token.kind == Spacing. Needs paths through `Option` in checks.
+    check spacingToken(token)
 }
 
 # Alignment of a child in its slot on the cross axis; a cross-axis Fill

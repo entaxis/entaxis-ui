@@ -11,9 +11,9 @@ spec 0.1
 #   interaction machines (interaction.spec), evaluated by the executors.
 # - A rule spec 0.1 cannot decide is a call of a named predicate: an open
 #   obligation, with a comment naming the missing language feature.
-# - A record field that a check reads through (`semantics.control`) is
-#   declared without `Option`, because a path through `Option<T>` does not
-#   resolve (`unknown-field`); leaving it unassigned is its absence.
+# - A field optional in 0.6.x is `Option<T>`. A check that reads through it
+#   (`semantics.control`) is an open obligation, because a path through
+#   `Option<T>` does not resolve in spec 0.1 (`unknown-field`).
 
 package ui
 
@@ -130,7 +130,7 @@ type Element {
     enabled : Option<Binding>
     layout : Option<Layout>
     appearance : Option<Appearance>
-    semantics : Semantics
+    semantics : Option<Semantics>
     events : List<EventBinding> = []
     children : List<Body> = []
 
@@ -140,14 +140,29 @@ type Element {
     # Text and headings hold runs, not children; images and host leaves have
     # no children (§4).
     check kind == Text or kind == Heading or kind == Image or kind == Host implies empty(children)
-    check kind == Link implies semantics.role == Link
-    check kind == Button implies semantics.role == Button
-    # Decorative imagery is explicitly marked, on an image (§7).
-    check semantics.decorative implies kind == Image
+    # Open: the rules below read through the optional semantics. Needs paths
+    # through `Option` in checks. Each predicate stands for the expression
+    # in its comment.
+    # kind == Link implies semantics.role == Link
+    check linkHasLinkRole(kind, semantics)
+    # kind == Button implies semantics.role == Button
+    check buttonHasButtonRole(kind, semantics)
+    # Decorative imagery is explicitly marked, on an image (§7):
+    # semantics.decorative implies kind == Image
+    check decorativeIsImage(kind, semantics)
     # Each control is declared on one kind of primitive, also in an
-    # unselected branch (controls.spec control_kind).
-    check semantics.control == Form or semantics.control == Tabs or semantics.control == Tab or semantics.control == Dialog or semantics.control == Collection or semantics.control == Choice implies kind == Column
-    check semantics.control == TextField or semantics.control == Checkbox or semantics.control == SubmitButton or semantics.control == ActionButton or semantics.control == AccessNotice or semantics.control == Option implies kind == Text
+    # unselected branch (controls.spec control_kind):
+    # semantics.control == Form or semantics.control == Tabs
+    #   or semantics.control == Tab or semantics.control == Dialog
+    #   or semantics.control == Collection or semantics.control == Choice
+    #   implies kind == Column
+    check containerControlOnColumn(kind, semantics)
+    # semantics.control == TextField or semantics.control == Checkbox
+    #   or semantics.control == SubmitButton
+    #   or semantics.control == ActionButton
+    #   or semantics.control == AccessNotice or semantics.control == Option
+    #   implies kind == Text
+    check fieldControlOnText(kind, semantics)
     # Open: text, a destination, a capability and `enabled` appear only on
     # the kinds that take them. Needs `present` evaluated at check time.
     check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host
