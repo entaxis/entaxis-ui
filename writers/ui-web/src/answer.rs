@@ -226,7 +226,12 @@ fn test(clause: &Expr) -> Option<Json> {
             }
             _ => return None,
         },
-        Expr::Fact { .. } | Expr::List { .. } => return None,
+        Expr::Fact { .. }
+        | Expr::List { .. }
+        | Expr::Quant { .. }
+        | Expr::Var { .. }
+        | Expr::Instances { .. }
+        | Expr::Index { .. } => return None,
     })
 }
 
