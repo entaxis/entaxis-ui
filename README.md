@@ -40,6 +40,24 @@ The [UI add-on](#build-a-page) includes Books. Follow the
 to run and replay keyboard walks at four screen widths. The
 [hosted Studio](https://entaxis.github.io/entaxis-ui/try.html) uses the documentation site.
 
+## See the todo app in a browser
+
+```sh
+task demo:todo
+```
+
+Open http://127.0.0.1:7430/. The command builds the service console for the shared todo list of
+[todo-docker](writers/fixtures/todo-docker/README.md) with `spec build --target ui-web`, builds the
+Go service from the same `todo.spec`, and serves both on one origin until Ctrl-C. The console lists
+the tasks `milk`, `bread`, `eggs` and `carolNotes` with their state and fields, and has a form for
+each event: `add`, `rename`, `complete`, `reopen` and `delete`. It shows each step's move, or the
+refusal by name, such as `NotMember` for an actor outside the list. Another tab sees the change
+after its next poll. The service keeps its state in memory only.
+
+The command needs the [spec command line](https://github.com/entaxis/spec) on `PATH`, or its path
+in `SPEC`: `SPEC=/path/to/spec task demo:todo`. It also needs Rust, Go and Node.js. Set `PORT` to
+serve on another port. The service listens on 127.0.0.1:7431 (`SERVICE_PORT`).
+
 ## Build a page
 
 Extract [Entaxis 0.7.3](https://github.com/entaxis/entaxis/releases/tag/v0.7.3%2Bzigcore.deb06b0c.zigrealize.31137c16.systems.52ace167)
