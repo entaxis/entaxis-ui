@@ -123,8 +123,8 @@ UI 0.6.x receives fixes and release maintenance only. Add no package, part, syst
 
 ### Package classes
 
-- **library contract**: the types and vocabulary an application writes against: the IR of `entaxis-ui.md` §5, the JSX elements, the kit components, the surface and the HTTP transport. Each becomes spec 0.1 types with per-instance `require`.
-- **rule**: portable behavior over the contract without a target: projection, composition, form binding, appearance tokens, layout, placement and fitting. Checks become `require`, interactions become events and transitions, and layout computation stays in spec (`adr-0017`).
+- **library contract**: the types and vocabulary an application writes against: the IR of `entaxis-ui.md` §5, the JSX elements, the kit components, the surface and the HTTP transport. Each becomes spec 0.1 types whose per-instance rules are `check` clauses (records/ir-mapping.md).
+- **rule**: portable behavior over the contract without a target: projection, composition, form binding, appearance tokens, layout, placement and fitting. Checks on records become `check`, state invariants become `require`, interactions become events and transitions, and layout computation stays in spec (`adr-0017`).
 - **realization code**: emits or observes one platform: static HTML and CSS, the browser surface, the HTTP client binding, SwiftUI and the headless observations. Each becomes a writer against spec-plugin/1.
 - **tool**: the command, publication, Studio, the runner's review models, the browser drivers and this repository's own checks. A browser driver becomes a provider with host grants. Most repository checks stay with the 0.6.x line until the cut-over; `ui-preview`, `ui-screen` and `ui-studio` are replaced with the writer or Studio they check.
 - **record**: data and expectations without behavior shipped to an application: fixtures, examples, website content, test data, the roadmap and the catalog inventory. A fixture is a comparison input of the phase in its row. The website and example screens are JSX the phase 4 reader must accept.
@@ -258,7 +258,7 @@ Judgement calls in the table:
 
 A second classification, made without this table, agreed on the class of 100 of the 104 packages and on class and phase of 73. This table took 19 of its phase changes; after them the two agree on 90 packages. The remaining differences follow the plan:
 
-- `entaxis-ui-compose`, `entaxis-ui-forms` and `entaxis-ui-appearance` stay in phase 1, with the `books` fixture. They are rules outside layout, and the plan turns semantics into `require` and interactions into transitions in the library IR.
+- `entaxis-ui-compose`, `entaxis-ui-forms` and `entaxis-ui-appearance` stay in phase 1, with the `books` fixture. They are rules outside layout, and the plan turns semantics into `check` and interactions into transitions in the library IR.
 - The website pages, the hello sample and the `fields` fixture stay in phase 4. They are JSX, and phase 3 compares only the tutorial chapter card and org's board.
 - `entaxis-ui-site` stays a tool because it publishes the site. `entaxis-ui-climb` stays a tool because it drives the fitting model in the browser; it moves with interactive web in phase 5.
 - `entaxis-layout-gallery` stays realization code because it emits the gallery's HTML and CSS (`layout_gallery`, `layout_gallery_style`).
