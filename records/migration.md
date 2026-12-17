@@ -106,7 +106,7 @@ For each later consumer, pin its source and dependencies, collect a baseline, su
 The `.spec` sources here use entaxis:systems/1, which the owner deprecated in org decision `adr-0001`. Org decision `adr-0008` of 2026-12-17 moves this repository to Entaxis Spec (spec 0.1) in phases. Both decisions are records in `decisions.spec` of the private entaxis/org repository; `adr-0008` is at its commit c0b5674. entaxis-ui stays its own repository. Each phase starts when the spec feature it needs is on spec main and ends with its own comparison and rollback:
 
 0. An owner session, this inventory and a freeze of the old format.
-1. The library IR as spec units in `.model/`. It needs the spec 0.1 declaration and the Writer protocol, then collections, quantifiers and queries.
+1. The library IR as spec units in `.model/`. It needs the spec 0.1 declaration and the Writer protocol, then collections, quantifiers and queries, which spec batch 2b brings (the writers pin it; records/console-design.md D59 to D66).
 2. A headless writer whose observations on the existing fixtures equal the reviewed records of `task reviewed`.
 3. A static web writer. The tutorial chapter card and org's board match the reviewed records, semantically and in screenshots in light and dark.
 4. A JSX reader owned by this repository. JSX stays the authoring form and is read into spec units through the Reader protocol. Every unsupported construct is refused with a class.
@@ -115,7 +115,7 @@ The `.spec` sources here use entaxis:systems/1, which the owner deprecated in or
 7. The users switch: org's board, the tutorial and the catalog.
 8. The cut-over to UI 1.0, by its own decision. UI 0.6.x stays maintained while any user remains on it.
 
-Realizations become writers against spec-plugin/1. Layout, placement, fitting and graph layout, with the searches behind `optimize` and `hill-climb`, are the Rust library `ui-layout` in writers/layout (org decision `adr-0040`, which replaces `adr-0017`). cir-read-rust reads it into cir/1, cir's writers carry it to every target, and spec units call its functions as built-ins. Widget measurement is writer implementation.
+Realizations become writers against spec-plugin/2 (spec batch 2b), and against spec-plugin/3 once a service's routes reach them as a table (spec batch 2c, records/console-design.md D69). Layout, placement, fitting and graph layout, with the searches behind `optimize` and `hill-climb`, are the Rust library `ui-layout` in writers/layout (org decision `adr-0040`, which replaces `adr-0017`). cir-read-rust reads it into cir/1, cir's writers carry it to every target, and spec units call its functions as built-ins. Widget measurement is writer implementation.
 
 ### Freeze of the old format
 

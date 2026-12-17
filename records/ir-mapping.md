@@ -2,7 +2,7 @@
 
 Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
 
-Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 94 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 12.
+Checked with the spec command line at spec 0078078 (spec batch 2b), the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 66 open obligations (94 at d871e02; records/console-design.md D66); `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 12.
 
 ## Units
 
@@ -44,7 +44,7 @@ Checked with the spec command line at spec d871e02, the writers' pinned revision
 | `present` and `absent` at check time | the tagged unions `Body`, `Run` and `Argument`, the kinds that take text, a destination, `enabled` or a form scope, labels of controls; a resolved form key and option value, a polling query, a machine's state field, a trace line's refusal |
 | A built-in that matches a text pattern | safe IDs, local page links, selector names, target symbols, HTTP paths and field names; page files and collection segments |
 | Signed integers | `IntegerRange.minimum`, `IntegerRange.maximum` |
-| A type for an arbitrary value | `Term.value`, `RecordPrecondition.input`, `ValueEntry.value`, `FormScope.draft` |
+| A type for an arbitrary value: closed by spec batch 2b, the built-in `Value` (records/console-design.md D64) | none |
 | Rules over several instances, or over instances of another type | one effect per offer (§8 race fixture), an HTTP use against its binding |
 | Division and powers | the contrast of the theme's color pairs |
 | The value of a binding at check time | a heading's level from 1 to 6 (`headingLevel`) |
@@ -191,7 +191,7 @@ Two readings of the checker also shaped the units: a machine's state field must 
 | `Term.symbol` | `Term.symbol` | mapped |
 | `Term.args` | `Term.args` (`List<Natural>`) | mapped |
 | `Term.keys` | `Term.keys` | mapped |
-| `Term.value` | a literal of any kind (`Any`) | open: a type for an arbitrary value |
+| `Term.value` | a literal of any kind (`Any`) | `Option<Value>`, the built-in tagged value (spec batch 2b) |
 | struct `Local` | `ui::Local` | mapped |
 | `Local.names` | `Local.names` | mapped |
 | `Local.source` | `Local.source` | mapped |
@@ -235,7 +235,7 @@ Two readings of the checker also shaped the units: a machine's state field must 
 | struct `RecordPrecondition` | `ui::RecordPrecondition` | mapped |
 | `RecordPrecondition.valid` | `RecordPrecondition.valid` | mapped |
 | `RecordPrecondition.needsRead` | `RecordPrecondition.needsRead` | mapped |
-| `RecordPrecondition.input` | the baseline values to compare (`Map<String, Any>`) | open: a type for an arbitrary value |
+| `RecordPrecondition.input` | the baseline values to compare (`Map<String, Any>`) | `Map<Text, Value>` (spec batch 2b) |
 | struct `FilterLayout` | `ui::FilterLayout` | mapped |
 | `FilterLayout.limit`, `.keep` | the same fields | mapped, 2 fields |
 | enum `RowPart` (primary, secondary, field) | `ui::RowPart`: Primary, Secondary, Field | mapped, 3 members |
@@ -339,9 +339,9 @@ Open, and why:
 
 - `PageWalk`, `PageWalk.nodes`, `PageWalk.frontier`: loops or recursion. The record carries the bounded walk of `page_walk`.
 - `IntegerRange.minimum`, `IntegerRange.maximum`: signed integers. Natural and Decimal are never negative.
-- `Term.value`, `RecordPrecondition.input`: a type for an arbitrary value. 0.6.x types them `Any`.
+- `Term.value`, `RecordPrecondition.input`: typed `Value` since spec batch 2b (0.6.x `Any`).
 
-The 94 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 29 on collections, quantifiers, projections or recursion, 20 on `present` and `absent` at check time (one per type and predicate), 13 on a text pattern built-in, 10 on rules over several instances or over another type's instances, 1 on division and powers, 1 on the value of a binding at check time, and 11 on several of these.
+At spec batch 2b the checker decides 28 of them and part of 5 more (records/console-design.md D66): quantifiers, projections, `matches` and the text built-ins, keys and the map index. The 66 still open wait on `present` and `absent` at check time, paths through `Option`, recursion, indexed list access, an element's parent, a rule over each list, division and powers and the value of a binding at check time, each named in its comment. Before batch 2b, the 94 open obligations of `spec check .model` waited on the gaps above: 9 on paths through `Option` in checks, 29 on collections, quantifiers, projections or recursion, 20 on `present` and `absent` at check time (one per type and predicate), 13 on a text pattern built-in, 10 on rules over several instances or over another type's instances, 1 on division and powers, 1 on the value of a binding at check time, and 11 on several of these.
 
 ## Console IR (IR-1 to IR-9)
 
@@ -351,7 +351,7 @@ The gaps of records/console-design.md §6.1, closed in `.model/` for the generic
 |---|---|---|---|
 | IR-1 | `service.spec` | `ValueKind` (Text, Natural, Bool, Member, Other); `ServiceField` {name, typeText, kind, scope, derived}; `ServiceInput` {name, typeText, kind, members}; `ServiceEvent` {name, inputs, refusals}; `ServiceTransition` {index, from, to, event, refusal: Option}; `ServiceType` {name, collection, stateField: Option, states, transitions, fields, events, refusals}; `Service` {types}; `ValueEntry` {field}; `ServiceInstance` {id, state, values}; `StepOutcome` (Moved, Refused, Unknown, Ambiguous, Initial); `TraceLine` {step, instance, event, from, to, outcome, refusal: Option, set, violations} | none: 0.6.x screens bind application snapshots (`UiSnapshot`), not a service model. The view is the spec model's `TypeDecl`, `Machine` and `Transition` as the writers' `ui-model` reads them; `TraceLine` is a trace line of spec `docs/contracts.md` §4 |
 | IR-2 | `ir.spec`, `http.spec`, `live.spec` | `BodyForm` member Query and `Body.query`; `Query` {source: HttpUse, arguments, as, body}; `HttpUse.route`, `.answer`, `.refresh`, `.after`; `Loaded<T>` {phase, data: Option<T>, error} with events answered, failed, dispose | a `query` element of a browser-app screen became an `HttpUse` with `query` true (`targets/web/entaxis-ui-http-web.spec` `http_app_uses`), found its route by name among the `HttpBinding`s (`http_use_problems`) and its answer type as the operation's `returns_type`; a reload was the explicit `refresh_link`. A failed read keeps the previous view as `UiUpdate` keeps the previous tree (`0-spec/entaxis-ui-engine/projection.spec`) |
-| IR-3 | `http.spec`, `interaction.spec` | `HttpRoutePlan.path` absolute or relative (`api/{collection}`), never `//` or under `.entaxis`; `HttpRoutePlan.emptyRecords`, `.records`; `HttpUse.timeout`; `Action.transport` | `http_path_ok` (absolute only, against the deployment origin `base`); 0.6.x body members are scalar input fields; the timeout was fixed in each target (`AbortSignal.timeout(30000)` in `targets/web/entaxis-ui-http-web/binding.spec`, 8000 ms in `targets/interactive`) |
+| IR-3 | `http.spec`, `interaction.spec` | `HttpRoutePlan.path` absolute or relative, any path of spec docs/routes.md §3's grammar, never `//` (records/console-design.md D67; the held paths are the writer's); `HttpRoutePlan.emptyRecords`, `.records`; `HttpUse.timeout`; `Action.transport` | `http_path_ok` (absolute only, against the deployment origin `base`); 0.6.x body members are scalar input fields; the timeout was fixed in each target (`AbortSignal.timeout(30000)` in `targets/web/entaxis-ui-http-web/binding.spec`, 8000 ms in `targets/interactive`) |
 | IR-4 | `interaction.spec`, `ir.spec` | `UiEvent` names its JSX attributes `onPress`, `onSubmit`, `onChange`, each an action call with named arguments; `Element` rule `raisedEvents` (an element binds only the events its kind raises) | corpus row 25: Core binds a view action `onClick={v.approve}` and refuses an event the kind does not raise (ES463); the 0.6.x projection refuses the attribute (UI401) |
 | IR-5 | `ir.spec`, `live.spec` | `Element.as`; `FormScope<A>` {phase, answer: Option<A>, error} with events submit (refused Busy), answered, failed, dispose; `Element` rule `formScope` | the §8 protocol of `Offer` (0.6.x `BorrowView`, `eui_borrow`) for a form: activation, Busy while pending, a timeout with the outcome unknown, refused answers after disposal; the local draft of `targets/interactive` `BorrowSession.draft` |
 | IR-6 | `semantics.spec`, `ir.spec` | `Control` member NaturalField (role Field, on a Text); `Element.field`, `.required`, `.value`; `Instance.field`, `.required`, `.value`; `Element` rules `keyedControl`, `requirableControl`, `optionValue` | `field` is the `name` that `form_controls` (`1-kit/entaxis-ui-forms.spec`) gives a control from `FormControl.key`; `required` is `InputRule.required`; without `value` an Option's value is its ID (`1-kit/entaxis-ui-kit/forms.spec` Choice). 0.6.x has no natural-number control: the surface's input kind `number` is a bounded signed whole number with an `IntegerRange` and a unit, whose limits stay open (signed integers) |
@@ -361,7 +361,7 @@ The gaps of records/console-design.md §6.1, closed in `.model/` for the generic
 
 Open, with the missing spec feature:
 
-- `ValueEntry.value` and `FormScope.draft`: a type for an arbitrary value (S-2). The `args` parameter of the console's action still names a host type in `valueType`.
+- `ValueEntry.value : Value` and `FormScope.draft : Map<Text, Value>` since spec batch 2b (S-2 closed, records/console-design.md D64); the `args` parameter of the console's action names `Map<Text, Value>`.
 - The 21 obligations the console IR adds: paths through `Option` (`keyedControl`, `requirableControl`, `optionValue`); `present` and `absent` (`HttpUse`, `Argument` twice, `Instance`, `ServiceType`, `TraceLine`); a text pattern built-in (`pageFile`, `collectionSegment`); collections, quantifiers or projections (`bodyMembers`, `afterCommands`, `queryArgumentsMatch`, `distinctInputs`, `declaredMembers`, `distinctTypes`); several of these (`ownRoute`, `commandTransport`, `formScope`, `raisedEvents`).
 
 ### After the console
