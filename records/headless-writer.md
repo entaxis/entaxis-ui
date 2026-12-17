@@ -178,7 +178,7 @@ Books needs `ui-books/Library` as a spec type with a machine, the reachable stat
 
 ## 4. Layout
 
-Org decision adr-0017 of 2026-12-17: layout (`entaxis-ui-layout`, `entaxis-ui-placement`, `entaxis-ui-fitting`, `entaxis-ui-graph`) stays in Entaxis Spec and is held to the existing fixtures. No writer and no host library computes it. The headless writer reads layout results from the model and computes none. [The inventory](migration.md#move-to-entaxis-spec) still says that layout computation is writer implementation; it needs this decision.
+Org decision adr-0040 of 2026-12-17 (replacing adr-0017): layout (`entaxis-ui-layout`, `entaxis-ui-placement`, `entaxis-ui-fitting`, `entaxis-ui-graph`) is the Rust library `ui-layout` in writers/layout, read into cir/1 and called from spec units as built-ins. The headless writer reads layout results that those built-ins compute and computes none itself.
 
 ### 4.1 What 0.6.x headless takes from layout
 
