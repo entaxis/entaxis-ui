@@ -31,7 +31,9 @@
 // uses (buildRequest), each placeholder of a path one escaped segment (pathSegment), a GET's
 // query parameters each as the percent-encoded JSON text of one tagged value (queryString); a POST
 // carries an Idempotency-Key of a new nonce (run.md rev 5), its time corrected by the instance's
-// time a key-expired answer gave (keySkew), and is never retried. An error answer is
+// time a key-expired answer gave (keySkew), and is never retried (sender). An answer is read by its
+// status and body: no header is required of it, neither the key echoed nor Spec-Service, which
+// spec's Go service does not send (A-9). An error answer is
 // {"code", "error"}, shown as `HTTP <status>: <code>: <error>` (errorText). A step the service
 // stops with a named run error answers 500 {"code": "run-error", "error", "runError"} (run.md rev
 // 5, adr-0044), whose code a form scope keeps as its runError (runErrorOf); a read stays 200 and
@@ -1431,9 +1433,6 @@ export function mount(program, root, io) {
   const up = program.root ?? ""
   if (typeof up !== "string" || !ROOT.test(up)) throw new ValueError(`the program's root ${show(up)} is no way up to the site's root directory`)
   const api = client(io.fetch, up)
-  // The difference between the service's time and this clock, from the last key-expired answer
-  // (keySkew); added to the time of every key.
-  let skew = 0
   const rt = {
     program,
     root: up,
@@ -1448,25 +1447,40 @@ export function mount(program, root, io) {
     reloadAfter(command) {
       for (const q of rt.queries) if (q.use.after?.includes(command)) q.reload()
     },
-    async send(request, use) {
-      const controller = new AbortController()
-      let timedOut = false
-      const timer = use.timeout ? io.timers.setTimeout(() => { timedOut = true; controller.abort() }, use.timeout) : null
-      try {
-        return await api.post(request.path, request.body, {
-          headers: {"idempotency-key": idempotencyKey(Math.max(0, io.now() + skew), io.random(16))},
-          signal: controller.signal,
-        })
-      } catch (e) {
-        const difference = keySkew(e, io.now())
-        if (difference !== undefined) skew = difference
-        throw timedOut ? new NoAnswer() : e
-      } finally {
-        if (timer !== null) io.timers.clearTimeout(timer)
-      }
-    },
+    send: sender(api, io),
   }
   return bind([...root.childNodes], Object.create(null), rt)
+}
+
+/**
+ * The POST of a command's request {path, body} by `api` (client): it carries an Idempotency-Key of
+ * a new nonce, its time the clock's corrected by the last key-expired answer (keySkew), and is
+ * never retried; after the use's timeout it fails with NoAnswer. The answer is read by its status
+ * and body alone: no response header is required, neither the key echoed nor `Spec-Service`, which
+ * the runner's service sends and spec's Go service does not (A-9); that service ignores the key.
+ * `io` holds `timers`, `now` and `random`.
+ */
+export function sender(api, io) {
+  // The difference between the service's time and this clock, from the last key-expired answer
+  // (keySkew); added to the time of every key.
+  let skew = 0
+  return async function send(request, use) {
+    const controller = new AbortController()
+    let timedOut = false
+    const timer = use.timeout ? io.timers.setTimeout(() => { timedOut = true; controller.abort() }, use.timeout) : null
+    try {
+      return await api.post(request.path, request.body, {
+        headers: {"idempotency-key": idempotencyKey(Math.max(0, io.now() + skew), io.random(16))},
+        signal: controller.signal,
+      })
+    } catch (e) {
+      const difference = keySkew(e, io.now())
+      if (difference !== undefined) skew = difference
+      throw timedOut ? new NoAnswer() : e
+    } finally {
+      if (timer !== null) io.timers.clearTimeout(timer)
+    }
+  }
 }
 
 if (typeof document !== "undefined") {

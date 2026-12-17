@@ -5,9 +5,9 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
-  HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, decodeAnswer,
+  HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, client, decodeAnswer,
   decodeJson, draftOf, equal, errorText, evaluate, formStep, holdChecks, idempotencyKey, itemKeys, keyOf, keySkew, liveAttribute, loadedStep,
-  mount, parseJson, partsText, queryString, runErrorOf, same, segment, tagged, taggedRecord, textOf,
+  mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -563,6 +563,44 @@ test("a step stopped with a named run error keeps the run error's code; any othe
   assert.equal(runErrorOf(new HttpError("POST", "api/t/x/e", 500, "not JSON")), "")
   assert.equal(runErrorOf(new NoAnswer()), "")
   assert.equal(runErrorOf(new ValueError("x")), "")
+})
+
+// spec's Go service at the pin handles no Idempotency-Key and sends no Spec-Service header, both the
+// runner's alone (records/console-design.md A-9, D75): its answers carry Content-Type and nothing
+// more. The console still sends a key, which the service ignores, and requires no header of the
+// answer; a run error, which the service answers as 500 run-error once spec ends its panic, still
+// shows by name.
+test("an answer without an echoed Idempotency-Key or a Spec-Service header is accepted; a run error still shows by name", async () => {
+  const goAnswer = (status, json) => new Response(JSON.stringify(json), {status, headers: {"content-type": "application/json"}})
+  const answers = [
+    goAnswer(200, {step: 1, instance: "milk", event: "add", from: "Absent", to: "Open", outcome: "moved", set: {title: '"Milk"'}}),
+    goAnswer(500, {code: "run-error", error: 'event "add" at instance "milk" stopped with a run error', runError: "number-overflow", effect: "none"}),
+  ]
+  for (const answer of answers) {
+    assert.equal(answer.headers.get("idempotency-key"), null)
+    assert.equal(answer.headers.get("spec-service"), null)
+  }
+  const requests = []
+  const fetch = async (path, init) => {
+    requests.push({path, init})
+    return answers.shift()
+  }
+  const timers = {setTimeout: () => 1, clearTimeout: () => {}}
+  const send = sender(client(fetch), {timers, now: () => 1765980000000, random: n => new Uint8Array(n).fill(7)})
+  const use = {timeout: 10000}
+  const request = {path: "api/todotasks/milk/add", body: '{"facts":{},"args":{},"out":{}}'}
+
+  const line = decodeAnswer(TYPES, "ui::TraceLine", await send(request, use))
+  assert.deepEqual([line.step, line.from, line.to, line.outcome], [1, "Absent", "Open", new Member("Moved")])
+  assert.equal(line.set.get("title"), '"Milk"')
+
+  const failed = await send(request, use).then(() => assert.fail("a 500 is a failure"), e => e)
+  assert.ok(failed instanceof HttpError && failed.status === 500)
+  assert.equal(runErrorOf(failed), "number-overflow")
+  assert.equal(errorText(failed), 'HTTP 500: run-error: event "add" at instance "milk" stopped with a run error')
+
+  assert.deepEqual(requests.map(r => [r.init.method, r.path]), [["POST", "api/todotasks/milk/add"], ["POST", "api/todotasks/milk/add"]])
+  for (const r of requests) assert.equal(r.init.headers["idempotency-key"], "1765980000000:HHHHHHHHHHHHHHHH")
 })
 
 const loaded = () => ({phase: new Member("Loading"), data: undefined, error: ""})
