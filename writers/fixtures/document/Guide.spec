@@ -27,7 +27,7 @@ guide_n0_a_id : Argument {
 
 guide_n0_children : SlotFill {
     slot = "children"
-    content = [guide_n1, guide_n2, guide_n3, guide_n4, guide_n8, guide_n9, guide_n10, guide_n13, guide_n14]
+    content = [guide_n1, guide_n2, guide_n3, guide_n4, guide_n8, guide_n9, guide_n10, guide_n13, guide_n14, guide_n15]
 }
 
 guide_n1 : Body {
@@ -526,25 +526,15 @@ guide_n14 : Body {
 }
 
 guide_n14_call : Call {
-    component = kitSectionHeading
-    arguments = [guide_n14_a_id, guide_n14_a_level]
+    component = kitQuotation
+    arguments = [guide_n14_a_id]
     slots = [guide_n14_children]
 }
 
 guide_n14_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "rounding"
-}
-
-guide_n14_a_level : Argument {
-    parameter = "level"
-    form = Binding
-    value = guide_n14_a_level_v
-}
-
-guide_n14_a_level_v : Binding {
-    expression = "6"
+    literal = "rule"
 }
 
 guide_n14_children : SlotFill {
@@ -562,6 +552,52 @@ guide_n14_runs : TextRuns {
 }
 
 guide_n14_r0 : Run {
+    form = Literal
+    literal = "Every price includes the tax of the day it is paid."
+}
+
+guide_n15 : Body {
+    form = Call
+    call = guide_n15_call
+}
+
+guide_n15_call : Call {
+    component = kitSectionHeading
+    arguments = [guide_n15_a_id, guide_n15_a_level]
+    slots = [guide_n15_children]
+}
+
+guide_n15_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "rounding"
+}
+
+guide_n15_a_level : Argument {
+    parameter = "level"
+    form = Binding
+    value = guide_n15_a_level_v
+}
+
+guide_n15_a_level_v : Binding {
+    expression = "6"
+}
+
+guide_n15_children : SlotFill {
+    slot = "children"
+    content = [guide_n15_text]
+}
+
+guide_n15_text : Body {
+    form = TextRuns
+    runs = guide_n15_runs
+}
+
+guide_n15_runs : TextRuns {
+    runs = [guide_n15_r0]
+}
+
+guide_n15_r0 : Run {
     form = Literal
     literal = "Rounding"
 }

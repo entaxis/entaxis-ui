@@ -17,5 +17,6 @@ summary: A static guide in the kinds of a document's blocks, which ui-web render
     <Item id="price">Price them by weight</Item>
   </NumberedList>
   <SectionHeading id="taxes" level={5}>Taxes</SectionHeading>
+  <Quotation id="rule">Every price includes the tax of the day it is paid.</Quotation>
   <SectionHeading id="rounding" level={6}>Rounding</SectionHeading>
 </Stack>

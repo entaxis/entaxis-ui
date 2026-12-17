@@ -72,8 +72,15 @@ a { color: var(--ui-accent); }
 
 ul.Column { list-style: none; padding: 0; }
 
-/* The blocks of a document: lists keep their markers, numbers or bullets. */
+/* The blocks of a document: lists keep their markers, numbers or bullets; a quote is set apart by
+   a rule at its start. */
 ol, ul:not(.Column) { padding-inline-start: 1.5rem; }
+
+blockquote {
+  margin: 0;
+  padding-inline-start: var(--ui-space);
+  border-inline-start: 3px solid var(--ui-line);
+}
 
 .kit-stack { gap: var(--ui-gap); }
 

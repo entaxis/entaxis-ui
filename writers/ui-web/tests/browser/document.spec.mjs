@@ -51,6 +51,12 @@ test("without JavaScript the guide's lists are lists of items with their markers
   expect(new Set(items)).toEqual(new Set(["UL", "OL"]))
 })
 
+test("without JavaScript the guide's quote is a block quote set apart", async ({noScript}) => {
+  const quote = noScript.getByRole("blockquote")
+  await expect(quote).toHaveText("Every price includes the tax of the day it is paid.")
+  expect(await quote.evaluate(q => [q.tagName, getComputedStyle(q).borderInlineStartStyle])).toEqual(["BLOCKQUOTE", "solid"])
+})
+
 test("with JavaScript the runtime mounts the static page without an error", async ({browser, api}) => {
   const context = await browser.newContext()
   const page = await context.newPage()

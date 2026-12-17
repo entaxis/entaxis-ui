@@ -114,16 +114,16 @@ type Body {
 
 # The primitives an element can be (§6 Primitives, the JSX elements and the
 # 0.6.x node kinds), and the blocks of a document (records/console-design.md
-# D51 to D58): an ordered or unordered list of list items.
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem
+# D51 to D58): an ordered or unordered list of list items, a quote.
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
 # the page-unique ID a caller supplies (a kit component's `id` parameter);
 # the resolved Instance takes it, else the local ID. `text` holds the runs
-# of a Text, Heading, Link, Host or ListItem; `capability` names the leaf the
-# application supplies for a Host; `enabled` binds the availability of a
-# Button. `as` names the FormScope a form binds for its content (JSX
+# of a Text, Heading, Link, Host, ListItem or Quote; `capability` names the
+# leaf the application supplies for a Host; `enabled` binds the availability
+# of a Button. `as` names the FormScope a form binds for its content (JSX
 # `as="form"`). `field` is the key of a control's value in its form's draft
 # (JSX `name`; 0.6.x FormControl.key); `required` binds whether a
 # TextField, a NaturalField or a Choice needs a value, which it does when
@@ -151,9 +151,9 @@ type Element {
     check as != ""
     check unique(children)
     check unique(events)
-    # Text, headings and list items hold runs, not children; images and host
-    # leaves have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem implies empty(children)
+    # Text, headings, list items and quotes hold runs, not children; images
+    # and host leaves have no children (§4).
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote implies empty(children)
     # Open: the rules below read through the optional semantics. Needs paths
     # through `Option` in checks. Each predicate stands for the expression
     # in its comment.
@@ -203,7 +203,7 @@ type Element {
     # Open: text, a destination, a capability, `enabled` and a form scope
     # appear only on the kinds that take them. Needs `present` evaluated at
     # check time.
-    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem
+    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
     check present(enabled) implies kind == Button
@@ -411,7 +411,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant and its text.
@@ -467,7 +467,7 @@ type Instance {
     check nonempty(path)
     check unique(children)
     check unique(content)
-    check kind == Text or kind == Slot or kind == Card or kind == ListItem implies empty(children)
+    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote implies empty(children)
     check kind == Link implies role == Link
     # A control's role, name and content (controls.spec control_shape).
     check control == Form or control == Tabs or control == Tab implies role == Group

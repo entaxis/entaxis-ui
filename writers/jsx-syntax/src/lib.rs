@@ -334,7 +334,8 @@ pub struct Key {
 
 /// The portable kinds the slice reads: Column, and with the kit extension
 /// Row and Text (row 3); and the kinds of a document's blocks
-/// (records/console-design.md D52 to D54): the lists and their items.
+/// (records/console-design.md D52 to D54): the lists and their items, the
+/// quote.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
@@ -343,21 +344,23 @@ pub enum PortableKind {
     OrderedList,
     UnorderedList,
     ListItem,
+    Quote,
 }
 
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 6] = [
+    pub const ALL: [PortableKind; 7] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
         PortableKind::OrderedList,
         PortableKind::UnorderedList,
         PortableKind::ListItem,
+        PortableKind::Quote,
     ];
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
-    /// `OrderedList`, `UnorderedList`, `ListItem`.
+    /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`.
     pub fn name(self) -> &'static str {
         match self {
             PortableKind::Column => "Column",
@@ -366,6 +369,7 @@ impl PortableKind {
             PortableKind::OrderedList => "OrderedList",
             PortableKind::UnorderedList => "UnorderedList",
             PortableKind::ListItem => "ListItem",
+            PortableKind::Quote => "Quote",
         }
     }
 
@@ -377,7 +381,10 @@ impl PortableKind {
     /// Whether the kind holds runs, exactly `{children}`, as a Text does;
     /// every other kind holds nodes.
     pub fn holds_text(self) -> bool {
-        matches!(self, PortableKind::Text | PortableKind::ListItem)
+        matches!(
+            self,
+            PortableKind::Text | PortableKind::ListItem | PortableKind::Quote
+        )
     }
 
     /// Whether the kind is a block of a document, which takes `id`,

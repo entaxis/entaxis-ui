@@ -412,6 +412,36 @@ fn lists_are_ol_and_ul_of_li() {
 }
 
 #[test]
+fn a_quote_is_a_blockquote_of_its_runs() {
+    assert_eq!(
+        rendered(
+            "a quote",
+            &page_of(&leaf("Quote", "rule", "Prices include the tax."), "")
+        ),
+        "<blockquote id=\"rule\">Prices include the tax.</blockquote>"
+    );
+    let r = refused(
+        "a quote in a list",
+        &page_of(
+            &El(
+                "UnorderedList",
+                "kinds",
+                None,
+                vec![leaf("Quote", "rule", "Prices include the tax.")],
+            ),
+            "",
+        ),
+    );
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("a Quote in a list, which holds elements of the kind ListItem"),
+        "{}",
+        r.message
+    );
+}
+
+#[test]
 fn a_list_holds_list_items_and_an_item_stands_in_a_list() {
     let cases = [
         (

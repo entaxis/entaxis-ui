@@ -58,6 +58,13 @@ const MAX_DEPTH: usize = 64;
 /// The tag of a heading of level 1 to 6.
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
+/// The element kinds that hold runs, not children (`.model/ir.spec`).
+const HOLDS_RUNS: [&str; 4] = ["Text", "Heading", "ListItem", "Quote"];
+
+/// The element kinds of a document's blocks (records/console-design.md D52
+/// to D54), whose kind is their semantics: they take no role and no label.
+const DOCUMENT: [&str; 4] = ["OrderedList", "UnorderedList", "ListItem", "Quote"];
+
 /// A compiled page: its nodes, the HTTP uses they name and the declared
 /// types of those uses' answers ([`crate::answer`]).
 pub(crate) struct Program {
@@ -1201,10 +1208,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if el.has("capability") {
             return Err(el.invalid("a capability belongs to a Host"));
         }
-        if text.is_some() && !matches!(kind, "Text" | "Heading" | "Link" | "ListItem") {
+        if text.is_some() && kind != "Link" && !HOLDS_RUNS.contains(&kind) {
             return Err(el.invalid(format!("a {kind} holds no text")));
         }
-        if matches!(kind, "Text" | "Heading" | "ListItem") && !children.is_empty() {
+        if HOLDS_RUNS.contains(&kind) && !children.is_empty() {
             return Err(el.invalid(format!("a {kind} holds runs, not children")));
         }
         // The structure of a document: a list holds list items, and a list
@@ -1221,7 +1228,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if kind == "ListItem" && within.is_none() {
             return Err(el.invalid("a ListItem is a child of an OrderedList or an UnorderedList"));
         }
-        let document = matches!(kind, "OrderedList" | "UnorderedList" | "ListItem");
+        let document = DOCUMENT.contains(&kind);
         if document && (role.is_some() || label.is_some()) {
             return Err(el.unsupported(format!(
                 "a {kind} with {}: the kind of a document's block is its semantics",
@@ -1602,6 +1609,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     node.attr("class", variant_class(&[]));
                 }
                 node.kids = kids;
+            }
+            ("Quote", "") => {
+                node.tag = "blockquote";
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = text_nodes();
             }
             ("ListItem", "") => {
                 node.tag = "li";

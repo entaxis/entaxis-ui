@@ -409,8 +409,9 @@ Org decision of 2026-12-17 (decision B): ui-web renders the catalog contract `co
 |---|---|---|---|
 | Heading levels (D51) | `semantics.spec`, `ir.spec` | `Semantics.level : Option<Binding>`, a constant Natural from 1 to 6; rules `present(level) implies role == Heading` and `headingLevel(level)`; the resolved `Instance.level : Option<Natural>` with `check level >= 1 and level <= 6` and `present(level) implies role == Heading` | `DocumentNode` writes a Text of role `heading` as `h1` and of role `subheading` or `title` as `h2`; `document_supported` admits no other heading. The new kit component `SectionHeading` (id, level, children) is a Text of role heading with `level={level}` |
 | Lists (D52) | `ir.spec` | `ElementKind` and `InstanceKind` members OrderedList, UnorderedList and ListItem; a ListItem holds runs (`Element.text`), not children, as a Text does; rule `listItems(kind, children)`: a list holds list items and a list item is a child of a list | none: `document_supported` admits Text, Link, Row, Column and Grid, and a Collection is a control (`ul` with `list-style: none`), not a list of a document. The new kit components `BulletList` (UnorderedList), `NumberedList` (OrderedList) and `Item` (ListItem) |
+| Quote (D53) | `ir.spec` | `ElementKind` and `InstanceKind` member Quote, which holds runs, not children | none. The new kit component `Quotation` (Quote) |
 
-The heading levels add 1 obligation: `headingLevel`, the value of a binding at check time. The lists add 1: `listItems`, quantifiers over the children and the parent of an element.
+The heading levels add 1 obligation: `headingLevel`, the value of a binding at check time. The lists add 1: `listItems`, quantifiers over the children and the parent of an element. The quote adds none.
 
 ## Layout computation: the features entaxis-spec needs
 
