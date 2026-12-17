@@ -21,10 +21,10 @@ const SCREENS: [(&str, usize); 7] = [
     ("Console", 6),
     ("TypeScreen", 10),
     ("TypeView", 18),
-    ("InstanceView", 10),
+    ("InstanceView", 12),
     ("EventForm", 8),
     ("InputControl", 10),
-    ("TraceLine", 14),
+    ("TraceLine", 16),
 ];
 
 #[test]

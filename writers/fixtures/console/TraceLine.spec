@@ -2,7 +2,7 @@ spec 0.1
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# The answer to the last submission of an event form, a refusal by name, or the failure.
+# The answer to the last submission of an event form, a refusal by name, or the failure, with a run error by name.
 traceLine : Component {
     symbol = "TraceLine"
     parameters = [traceLine_p_form]
@@ -33,7 +33,7 @@ traceLine_n0_a_id : Argument {
 
 traceLine_n0_children : SlotFill {
     slot = "children"
-    content = [traceLine_n1, traceLine_n3, traceLine_n5]
+    content = [traceLine_n1, traceLine_n3, traceLine_n7]
 }
 
 traceLine_n1 : Body {
@@ -105,65 +105,81 @@ traceLine_n3_test : Binding {
 }
 
 traceLine_n4 : Body {
-    form = Call
-    call = traceLine_n4_call
+    form = Choose
+    choose = traceLine_n4_choose
 }
 
-traceLine_n4_call : Call {
-    component = kitAccessNotice
-    arguments = [traceLine_n4_a_id]
-    slots = [traceLine_n4_children]
+traceLine_n4_choose : Choose {
+    predicate = traceLine_n4_test
+    thenBody = traceLine_n5
+    elseBody = traceLine_n6
 }
 
-traceLine_n4_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "failed"
-}
-
-traceLine_n4_children : SlotFill {
-    slot = "children"
-    content = [traceLine_n4_text]
-}
-
-traceLine_n4_text : Body {
-    form = TextRuns
-    runs = traceLine_n4_runs
-}
-
-traceLine_n4_runs : TextRuns {
-    runs = [traceLine_n4_r0, traceLine_n4_r1]
-}
-
-traceLine_n4_r0 : Run {
-    form = Literal
-    literal = "Request failed: "
-}
-
-traceLine_n4_r1 : Run {
-    form = Binding
-    binding = traceLine_n4_r1_v
-}
-
-traceLine_n4_r1_v : Binding {
-    expression = "form.error"
-    dependencies = ["form.error"]
+traceLine_n4_test : Binding {
+    expression = "form.runError != \"\""
+    resultType = "Bool"
+    dependencies = ["form.runError"]
 }
 
 traceLine_n5 : Body {
-    form = Choose
-    choose = traceLine_n5_choose
+    form = Call
+    call = traceLine_n5_call
 }
 
-traceLine_n5_choose : Choose {
-    predicate = traceLine_n5_test
-    thenBody = traceLine_n6
+traceLine_n5_call : Call {
+    component = kitAccessNotice
+    arguments = [traceLine_n5_a_id]
+    slots = [traceLine_n5_children]
 }
 
-traceLine_n5_test : Binding {
-    expression = "form.phase == Answered"
-    resultType = "Bool"
-    dependencies = ["form.phase"]
+traceLine_n5_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "run-error"
+}
+
+traceLine_n5_children : SlotFill {
+    slot = "children"
+    content = [traceLine_n5_text]
+}
+
+traceLine_n5_text : Body {
+    form = TextRuns
+    runs = traceLine_n5_runs
+}
+
+traceLine_n5_runs : TextRuns {
+    runs = [traceLine_n5_r0, traceLine_n5_r1, traceLine_n5_r2, traceLine_n5_r3]
+}
+
+traceLine_n5_r0 : Run {
+    form = Literal
+    literal = "Run error "
+}
+
+traceLine_n5_r1 : Run {
+    form = Binding
+    binding = traceLine_n5_r1_v
+}
+
+traceLine_n5_r1_v : Binding {
+    expression = "form.runError"
+    dependencies = ["form.runError"]
+}
+
+traceLine_n5_r2 : Run {
+    form = Literal
+    literal = ": "
+}
+
+traceLine_n5_r3 : Run {
+    form = Binding
+    binding = traceLine_n5_r3_v
+}
+
+traceLine_n5_r3_v : Binding {
+    expression = "form.error"
+    dependencies = ["form.error"]
 }
 
 traceLine_n6 : Body {
@@ -172,7 +188,7 @@ traceLine_n6 : Body {
 }
 
 traceLine_n6_call : Call {
-    component = kitStack
+    component = kitAccessNotice
     arguments = [traceLine_n6_a_id]
     slots = [traceLine_n6_children]
 }
@@ -180,12 +196,36 @@ traceLine_n6_call : Call {
 traceLine_n6_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "line"
+    literal = "failed"
 }
 
 traceLine_n6_children : SlotFill {
     slot = "children"
-    content = [traceLine_n7, traceLine_n12]
+    content = [traceLine_n6_text]
+}
+
+traceLine_n6_text : Body {
+    form = TextRuns
+    runs = traceLine_n6_runs
+}
+
+traceLine_n6_runs : TextRuns {
+    runs = [traceLine_n6_r0, traceLine_n6_r1]
+}
+
+traceLine_n6_r0 : Run {
+    form = Literal
+    literal = "Request failed: "
+}
+
+traceLine_n6_r1 : Run {
+    form = Binding
+    binding = traceLine_n6_r1_v
+}
+
+traceLine_n6_r1_v : Binding {
+    expression = "form.error"
+    dependencies = ["form.error"]
 }
 
 traceLine_n7 : Body {
@@ -196,13 +236,12 @@ traceLine_n7 : Body {
 traceLine_n7_choose : Choose {
     predicate = traceLine_n7_test
     thenBody = traceLine_n8
-    elseBody = traceLine_n9
 }
 
 traceLine_n7_test : Binding {
-    expression = "form.answer.refusal != \"\""
+    expression = "form.phase == Answered"
     resultType = "Bool"
-    dependencies = ["form.answer.refusal"]
+    dependencies = ["form.phase"]
 }
 
 traceLine_n8 : Body {
@@ -211,7 +250,7 @@ traceLine_n8 : Body {
 }
 
 traceLine_n8_call : Call {
-    component = kitAccessNotice
+    component = kitStack
     arguments = [traceLine_n8_a_id]
     slots = [traceLine_n8_children]
 }
@@ -219,51 +258,12 @@ traceLine_n8_call : Call {
 traceLine_n8_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "refusal"
+    literal = "line"
 }
 
 traceLine_n8_children : SlotFill {
     slot = "children"
-    content = [traceLine_n8_text]
-}
-
-traceLine_n8_text : Body {
-    form = TextRuns
-    runs = traceLine_n8_runs
-}
-
-traceLine_n8_runs : TextRuns {
-    runs = [traceLine_n8_r0, traceLine_n8_r1, traceLine_n8_r2, traceLine_n8_r3]
-}
-
-traceLine_n8_r0 : Run {
-    form = Literal
-    literal = "Step "
-}
-
-traceLine_n8_r1 : Run {
-    form = Binding
-    binding = traceLine_n8_r1_v
-}
-
-traceLine_n8_r1_v : Binding {
-    expression = "form.answer.step"
-    dependencies = ["form.answer.step"]
-}
-
-traceLine_n8_r2 : Run {
-    form = Literal
-    literal = ": refusal "
-}
-
-traceLine_n8_r3 : Run {
-    form = Binding
-    binding = traceLine_n8_r3_v
-}
-
-traceLine_n8_r3_v : Binding {
-    expression = "form.answer.refusal"
-    dependencies = ["form.answer.refusal"]
+    content = [traceLine_n9, traceLine_n14]
 }
 
 traceLine_n9 : Body {
@@ -278,9 +278,9 @@ traceLine_n9_choose : Choose {
 }
 
 traceLine_n9_test : Binding {
-    expression = "form.answer.outcome == Moved"
+    expression = "form.answer.refusal != \"\""
     resultType = "Bool"
-    dependencies = ["form.answer.outcome"]
+    dependencies = ["form.answer.refusal"]
 }
 
 traceLine_n10 : Body {
@@ -297,7 +297,7 @@ traceLine_n10_call : Call {
 traceLine_n10_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "moved"
+    literal = "refusal"
 }
 
 traceLine_n10_children : SlotFill {
@@ -311,7 +311,7 @@ traceLine_n10_text : Body {
 }
 
 traceLine_n10_runs : TextRuns {
-    runs = [traceLine_n10_r0, traceLine_n10_r1, traceLine_n10_r2, traceLine_n10_r3, traceLine_n10_r4, traceLine_n10_r5]
+    runs = [traceLine_n10_r0, traceLine_n10_r1, traceLine_n10_r2, traceLine_n10_r3]
 }
 
 traceLine_n10_r0 : Run {
@@ -331,7 +331,7 @@ traceLine_n10_r1_v : Binding {
 
 traceLine_n10_r2 : Run {
     form = Literal
-    literal = ": "
+    literal = ": refusal "
 }
 
 traceLine_n10_r3 : Run {
@@ -340,122 +340,101 @@ traceLine_n10_r3 : Run {
 }
 
 traceLine_n10_r3_v : Binding {
-    expression = "form.answer.from"
-    dependencies = ["form.answer.from"]
-}
-
-traceLine_n10_r4 : Run {
-    form = Literal
-    literal = " to "
-}
-
-traceLine_n10_r5 : Run {
-    form = Binding
-    binding = traceLine_n10_r5_v
-}
-
-traceLine_n10_r5_v : Binding {
-    expression = "form.answer.to"
-    dependencies = ["form.answer.to"]
+    expression = "form.answer.refusal"
+    dependencies = ["form.answer.refusal"]
 }
 
 traceLine_n11 : Body {
+    form = Choose
+    choose = traceLine_n11_choose
+}
+
+traceLine_n11_choose : Choose {
+    predicate = traceLine_n11_test
+    thenBody = traceLine_n12
+    elseBody = traceLine_n13
+}
+
+traceLine_n11_test : Binding {
+    expression = "form.answer.outcome == Moved"
+    resultType = "Bool"
+    dependencies = ["form.answer.outcome"]
+}
+
+traceLine_n12 : Body {
     form = Call
-    call = traceLine_n11_call
+    call = traceLine_n12_call
 }
 
-traceLine_n11_call : Call {
+traceLine_n12_call : Call {
     component = kitAccessNotice
-    arguments = [traceLine_n11_a_id]
-    slots = [traceLine_n11_children]
+    arguments = [traceLine_n12_a_id]
+    slots = [traceLine_n12_children]
 }
 
-traceLine_n11_a_id : Argument {
+traceLine_n12_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "outcome"
+    literal = "moved"
 }
 
-traceLine_n11_children : SlotFill {
+traceLine_n12_children : SlotFill {
     slot = "children"
-    content = [traceLine_n11_text]
+    content = [traceLine_n12_text]
 }
 
-traceLine_n11_text : Body {
+traceLine_n12_text : Body {
     form = TextRuns
-    runs = traceLine_n11_runs
+    runs = traceLine_n12_runs
 }
 
-traceLine_n11_runs : TextRuns {
-    runs = [traceLine_n11_r0, traceLine_n11_r1, traceLine_n11_r2, traceLine_n11_r3, traceLine_n11_r4, traceLine_n11_r5]
+traceLine_n12_runs : TextRuns {
+    runs = [traceLine_n12_r0, traceLine_n12_r1, traceLine_n12_r2, traceLine_n12_r3, traceLine_n12_r4, traceLine_n12_r5]
 }
 
-traceLine_n11_r0 : Run {
+traceLine_n12_r0 : Run {
     form = Literal
     literal = "Step "
 }
 
-traceLine_n11_r1 : Run {
+traceLine_n12_r1 : Run {
     form = Binding
-    binding = traceLine_n11_r1_v
+    binding = traceLine_n12_r1_v
 }
 
-traceLine_n11_r1_v : Binding {
+traceLine_n12_r1_v : Binding {
     expression = "form.answer.step"
     dependencies = ["form.answer.step"]
 }
 
-traceLine_n11_r2 : Run {
+traceLine_n12_r2 : Run {
     form = Literal
     literal = ": "
 }
 
-traceLine_n11_r3 : Run {
+traceLine_n12_r3 : Run {
     form = Binding
-    binding = traceLine_n11_r3_v
+    binding = traceLine_n12_r3_v
 }
 
-traceLine_n11_r3_v : Binding {
-    expression = "form.answer.outcome"
-    dependencies = ["form.answer.outcome"]
-}
-
-traceLine_n11_r4 : Run {
-    form = Literal
-    literal = " in state "
-}
-
-traceLine_n11_r5 : Run {
-    form = Binding
-    binding = traceLine_n11_r5_v
-}
-
-traceLine_n11_r5_v : Binding {
+traceLine_n12_r3_v : Binding {
     expression = "form.answer.from"
     dependencies = ["form.answer.from"]
 }
 
-traceLine_n12 : Body {
-    form = Repeat
-    repeat = traceLine_n12_repeat
+traceLine_n12_r4 : Run {
+    form = Literal
+    literal = " to "
 }
 
-traceLine_n12_repeat : Repeat {
-    collection = traceLine_n12_of
-    item = "violation"
-    key = traceLine_n13_key
-    body = traceLine_n13
+traceLine_n12_r5 : Run {
+    form = Binding
+    binding = traceLine_n12_r5_v
 }
 
-traceLine_n12_of : Binding {
-    expression = "form.answer.violations"
-    resultType = "List"
-    dependencies = ["form.answer.violations"]
-}
-
-traceLine_n13_key : Binding {
-    expression = "violation"
-    dependencies = ["violation"]
+traceLine_n12_r5_v : Binding {
+    expression = "form.answer.to"
+    dependencies = ["form.answer.to"]
 }
 
 traceLine_n13 : Body {
@@ -464,7 +443,7 @@ traceLine_n13 : Body {
 }
 
 traceLine_n13_call : Call {
-    component = kitParagraph
+    component = kitAccessNotice
     arguments = [traceLine_n13_a_id]
     slots = [traceLine_n13_children]
 }
@@ -472,7 +451,7 @@ traceLine_n13_call : Call {
 traceLine_n13_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "violation"
+    literal = "outcome"
 }
 
 traceLine_n13_children : SlotFill {
@@ -486,12 +465,12 @@ traceLine_n13_text : Body {
 }
 
 traceLine_n13_runs : TextRuns {
-    runs = [traceLine_n13_r0, traceLine_n13_r1]
+    runs = [traceLine_n13_r0, traceLine_n13_r1, traceLine_n13_r2, traceLine_n13_r3, traceLine_n13_r4, traceLine_n13_r5]
 }
 
 traceLine_n13_r0 : Run {
     form = Literal
-    literal = "Violates "
+    literal = "Step "
 }
 
 traceLine_n13_r1 : Run {
@@ -500,6 +479,105 @@ traceLine_n13_r1 : Run {
 }
 
 traceLine_n13_r1_v : Binding {
+    expression = "form.answer.step"
+    dependencies = ["form.answer.step"]
+}
+
+traceLine_n13_r2 : Run {
+    form = Literal
+    literal = ": "
+}
+
+traceLine_n13_r3 : Run {
+    form = Binding
+    binding = traceLine_n13_r3_v
+}
+
+traceLine_n13_r3_v : Binding {
+    expression = "form.answer.outcome"
+    dependencies = ["form.answer.outcome"]
+}
+
+traceLine_n13_r4 : Run {
+    form = Literal
+    literal = " in state "
+}
+
+traceLine_n13_r5 : Run {
+    form = Binding
+    binding = traceLine_n13_r5_v
+}
+
+traceLine_n13_r5_v : Binding {
+    expression = "form.answer.from"
+    dependencies = ["form.answer.from"]
+}
+
+traceLine_n14 : Body {
+    form = Repeat
+    repeat = traceLine_n14_repeat
+}
+
+traceLine_n14_repeat : Repeat {
+    collection = traceLine_n14_of
+    item = "violation"
+    key = traceLine_n15_key
+    body = traceLine_n15
+}
+
+traceLine_n14_of : Binding {
+    expression = "form.answer.violations"
+    resultType = "List"
+    dependencies = ["form.answer.violations"]
+}
+
+traceLine_n15_key : Binding {
+    expression = "violation"
+    dependencies = ["violation"]
+}
+
+traceLine_n15 : Body {
+    form = Call
+    call = traceLine_n15_call
+}
+
+traceLine_n15_call : Call {
+    component = kitParagraph
+    arguments = [traceLine_n15_a_id]
+    slots = [traceLine_n15_children]
+}
+
+traceLine_n15_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "violation"
+}
+
+traceLine_n15_children : SlotFill {
+    slot = "children"
+    content = [traceLine_n15_text]
+}
+
+traceLine_n15_text : Body {
+    form = TextRuns
+    runs = traceLine_n15_runs
+}
+
+traceLine_n15_runs : TextRuns {
+    runs = [traceLine_n15_r0, traceLine_n15_r1]
+}
+
+traceLine_n15_r0 : Run {
+    form = Literal
+    literal = "Violates "
+}
+
+traceLine_n15_r1 : Run {
+    form = Binding
+    binding = traceLine_n15_r1_v
+}
+
+traceLine_n15_r1_v : Binding {
     expression = "violation"
     dependencies = ["violation"]
 }

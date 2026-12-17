@@ -1,9 +1,13 @@
 // Test harness, never part of a page: a local HTTP server that serves the writer's output for the
 // console over writers/fixtures/console-kinds at / (index.html and app.css as tests/golden holds
 // them, which the cargo test holds the writer's output to byte for byte, and app.js, the runtime
-// itself) and answers api/... from a fixture (api.json) as the service API of run.md rev 3 does:
+// itself) and answers api/... from a fixture (api.json) as the service API of run.md rev 5 does:
 // GET api/<collection> the instances, POST api/<collection>/<id>/<event> with tagged arguments and
 // an Idempotency-Key one trace line. The fixture's rules stand in for the service's machine.
+// `failing` turns on the answers of a service in trouble: a GET or POST that fails with 503, a POST
+// whose step stops with the named run error `failing.runError` (500 run-error, run.md rev 5), and
+// per instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
+// instance's values and lists in its runErrors.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical} from "../../runtime/app.js"
@@ -34,8 +38,16 @@ const texts = list => list?.kind === "list" ? list.items.filter(i => i.kind === 
 export async function start() {
   const collections = structuredClone(FIXTURE)
   const log = []
-  const failing = {get: false, post: false}
+  const failing = {get: false, post: false, runError: null, runErrors: {}}
   let step = 0
+
+  /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */
+  function listed(collection, i) {
+    const errors = failing.runErrors[i.name] ?? {}
+    const values = Object.fromEntries(Object.entries(i.values).filter(([field]) => !Object.hasOwn(errors, field)))
+    const item = {name: i.name, type: collection.type, state: i.state, values}
+    return Object.keys(errors).length ? {...item, runErrors: sorted(errors)} : item
+  }
 
   function answer(res, status, body) {
     res.writeHead(status, {"content-type": "application/json"})
@@ -83,7 +95,7 @@ export async function start() {
       if (!collection) return answer(res, 404, {code: "unknown-collection", error: `no collection ${parts[1]}`})
       if (req.method === "GET" && parts.length === 2) {
         if (failing.get) return answer(res, 503, {code: "busy", error: "the queue is full", effect: "none"})
-        return answer(res, 200, collection.instances.map(i => ({name: i.name, type: collection.type, state: i.state, values: i.values})))
+        return answer(res, 200, collection.instances.map(i => listed(collection, i)))
       }
       if (req.method !== "POST" || parts.length !== 4) return answer(res, 404, {code: "unknown-route", error: `no route ${req.method} ${path}`})
       const key = req.headers["idempotency-key"]
@@ -104,6 +116,14 @@ export async function start() {
       if (failing.post) return answer(res, 503, {code: "store-failed", error: "the store failed", effect: "none"})
       const instance = collection.instances.find(i => i.name === parts[2])
       if (!instance) return answer(res, 404, {code: "unknown-instance", error: `no instance ${parts[2]}`})
+      if (failing.runError) {
+        return answer(res, 500, {
+          code: "run-error",
+          error: `event "${parts[3]}" at instance "${instance.name}" stopped with a run error`,
+          runError: failing.runError,
+          effect: "none",
+        })
+      }
       answer(res, 200, fire(collection, instance, parts[3], args))
     })
   })

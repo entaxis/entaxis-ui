@@ -1,6 +1,6 @@
 # Generic service console and the first JSX reader slice
 
-Design of the front end of the owner's golden path: a generic console for any Entaxis Spec service, written as entaxis-ui screens in JSX over the service model, read by the first slice of the JSX reader (org decision D-S1 A) and rendered by the writer `ui-web` to `index.html`, `app.css` and `app.js`. The service API is org decision ORG-20261217-62. Layout stays in Entaxis Spec (org adr-0017): the console uses browser flow only and computes no geometry. A missing capability is a gap (org adr-0010), listed in §6. The console is new, so it drops nothing of 0.6.x; it reuses the 0.6.x kit and form mappings. The reader slice of §3 is built (§7, D18 to D25), and its kit extension of §3.6 reads `kit/` (D26 to D30); the page is apart from the transport (D31); the ui-web writer of §4 is built as a generic renderer of the IR (§7, D32 to D42) and stops at gap S-1 for every real service model.
+Design of the front end of the owner's golden path: a generic console for any Entaxis Spec service, written as entaxis-ui screens in JSX over the service model, read by the first slice of the JSX reader (org decision D-S1 A) and rendered by the writer `ui-web` to `index.html`, `app.css` and `app.js`. The service API is org decision ORG-20261217-62. Layout stays in Entaxis Spec (org adr-0017): the console uses browser flow only and computes no geometry. A missing capability is a gap (org adr-0010), listed in §6. The console is new, so it drops nothing of 0.6.x; it reuses the 0.6.x kit and form mappings. The reader slice of §3 is built (§7, D18 to D25), and its kit extension of §3.6 reads `kit/` (D26 to D30); the page is apart from the transport (D31); the ui-web writer of §4 is built as a generic renderer of the IR (§7, D32 to D43) and stops at gap S-1 for every real service model.
 
 What was checked, with the spec command line at 4d19124 in a scratch directory:
 
@@ -123,11 +123,11 @@ args:
 </Stack>
 ```
 
-`console/screens/InstanceView.jsx`: the values are the API's, in its order (decision D2). `{entry.value}` renders as the value's canonical text (§4.3).
+`console/screens/InstanceView.jsx`: the values are the API's, in its order (decision D2). `{entry.value}` renders as the value's canonical text (§4.3). A derived field in error has no value and is listed with its run error (D43).
 
 ```jsx
 ---
-summary: One instance, its state, every field value and one form per event.
+summary: One instance, its state, every field value or the run error of a field in error, and one form per event.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
@@ -140,6 +140,9 @@ args:
   <Collection id="values" label="Values">
     <Each of={instance.values} as="entry">
       <Paragraph id="value" key={entry.field}>{entry.field} = {entry.value}</Paragraph>
+    </Each>
+    <Each of={instance.runErrors} as="failure">
+      <Paragraph id="run-error" key={failure.field}>{failure.field}: run error {failure.runError}</Paragraph>
     </Each>
   </Collection>
   <Stack id="events">
@@ -206,11 +209,11 @@ args:
 </Stack>
 ```
 
-`console/screens/TraceLine.jsx`: a refusal is shown by its member name; outcome `refused` (no transition), `unknown` and `ambiguous` are shown with the state they left. The outcome is a member of `ui::StepOutcome`, decoded from the wire's lowercase text.
+`console/screens/TraceLine.jsx`: a refusal is shown by its member name, a run error that stopped the step by its code (D43); outcome `refused` (no transition), `unknown` and `ambiguous` are shown with the state they left. The outcome is a member of `ui::StepOutcome`, decoded from the wire's lowercase text.
 
 ```jsx
 ---
-summary: The answer to the last submission of an event form, a refusal by name, or the failure.
+summary: The answer to the last submission of an event form, a refusal by name, or the failure, with a run error by name.
 args:
   form: ui::FormScope<ui::TraceLine>
 ---
@@ -219,7 +222,12 @@ args:
     <AccessNotice id="pending">Sending</AccessNotice>
   </If>
   <If test={form.phase == Failed}>
-    <AccessNotice id="failed">Request failed: {form.error}</AccessNotice>
+    <If test={form.runError != ""}>
+      <AccessNotice id="run-error">Run error {form.runError}: {form.error}</AccessNotice>
+      <Else>
+        <AccessNotice id="failed">Request failed: {form.error}</AccessNotice>
+      </Else>
+    </If>
   </If>
   <If test={form.phase == Answered}>
     <Stack id="line">
@@ -361,11 +369,12 @@ An input of any other type (Decimal, Duration, List, Map, Option, a record) is r
 | Data | API call | Scope and type |
 |---|---|---|
 | instances | `GET api/<collection>`, every 2 s and after each answer of `fire` | `Query as="list"`: `Loaded<List<ServiceInstance>>` (IR-2) |
-| an instance's name, state, values | the items of that answer (shape: A-1, run.md rev 3) | `ServiceInstance {name, state, values: List<ValueEntry>}`; `ValueEntry {field, value}` with `value` an arbitrary spec value (S-2), decoded as contracts.md §1 encodes it |
+| an instance's name, state, values, fields in error | the items of that answer (shape: A-1, run.md rev 5) | `ServiceInstance {name, state, values: List<ValueEntry>, runErrors: List<RunErrorEntry>}`; `RunErrorEntry {field, runError}` (D43); `ValueEntry {field, value}` with `value` an arbitrary spec value (S-2), decoded as contracts.md §1 encodes it |
 | the draft of a form | the controls of the form | `FormScope.draft` (IR-5, typed by S-2) |
 | the trace line | the answer of `POST api/<collection>/<id>/<event>` | `FormScope<TraceLine>.answer` (IR-5) |
+| a step stopped with a run error | the 500 `{code: "run-error", error, runError}` of that POST | `FormScope.runError`, beside `error` (D43) |
 
-The types are in `.model/service.spec` (`ServiceInstance`, `ValueEntry`, `StepOutcome`, `TraceLine`) and `.model/live.spec` (`Loaded<T>`, `FormScope<A>`). Against the proposal of this design: `TraceLine.refusal` is `Option<Text>`, `outcome` the closed set `StepOutcome` and `set` the trace's updated values (contracts.md §4); `Loaded.data` is absent until the first answer; both scopes are machines that the runtime drives through the steps of §4.3, with a phase Disposed that refuses late answers, and `error` is empty in every phase but Failed. `ValueEntry.value` and `FormScope.draft` stay undeclared: spec 0.1 has no type for an arbitrary value (S-2). An absent `violations` decodes to the empty list; an absent `refusal` makes `refusal != ""` unknown, so a Choose on it takes its else branch.
+The types are in `.model/service.spec` (`ServiceInstance`, `ValueEntry`, `RunErrorEntry`, `StepOutcome`, `TraceLine`) and `.model/live.spec` (`Loaded<T>`, `FormScope<A>`). Against the proposal of this design: `TraceLine.refusal` is `Option<Text>`, `outcome` the closed set `StepOutcome` and `set` the trace's updated values (contracts.md §4); `Loaded.data` is absent until the first answer; both scopes are machines that the runtime drives through the steps of §4.3, with a phase Disposed that refuses late answers, and `error` is empty in every phase but Failed. `ValueEntry.value` and `FormScope.draft` stay undeclared: spec 0.1 has no type for an arbitrary value (S-2). An absent `violations` decodes to the empty list; an absent `refusal` makes `refusal != ""` unknown, so a Choose on it takes its else branch.
 
 `GET api/<collection>/<id>` is not used: the instance view is inline in the type screen, and one source per type keeps one truth per instance (D1).
 
@@ -909,13 +918,14 @@ Taken while building the writer `ui-web` on 2026-12-17 (`writers/ui-web`, served
 - **D35 Service types and S-1.** The entry argument of type `ui::Service` takes the service types of ui-model's view that carry a collection. spec 0.1 carries none, so `spec build --target ui-web` of a page that binds a `ui::Service` answers ui-model's `missing-collection`, naming the first record type outside the IR's package `ui` and gap S-1; a page without such an argument needs no collection. The tests give the synthetic types their collections through `ui_web::render_with_view` (`COLLECTIONS_UNTIL_S1` in `writers/ui-web/tests/console.rs`); nothing derives one from a name. ui-model's view also lists the model's closed sets, so a closed-set input has its members.
 - **D36 Kit units.** The writer takes the kit's units as the reader writes them from `kit/` (§3.6, D30), whose expected answer is `writers/fixtures/kit/`; no hand-written unit stands in for them, and the writer holds nothing of the kit. The hand-written stand-in of the writer's first tests is deleted; over the reader's units the golden `index.html` and `app.css` stayed byte for byte as they were, since every kit root binds its anchor and its local ID (`n0`, D26) is in no page-unique ID (D34). A call that passes an argument the called component does not declare, as the deleted check stubs' Stack did not declare `id`, is `ui-web-invalid`.
 - **D37 Answers.** Replaced by D42, which decodes every answer by its declared fields. Before it, the runtime decoded the IR-1 answer types and lists of them only. An instance of `GET api/<collection>` is `{name, type, state, values}` (run.md rev 3) with `values` keyed by field; it becomes a `ui::ServiceInstance` with `id` the name and `values` the entries in the answer's order, each value shown as its canonical text (S-2). A trace line's `outcome` becomes a `StepOutcome` member, an absent `violations` the empty list.
-- **D38 Requests.** A form's draft is read from its controls when it is submitted: a TextField's text, a NaturalField's digits as a natural kept exact, a Checkbox's state, the checked Option's value as a member; it is sent as tagged values. Every POST carries an `Idempotency-Key` `<ms>:<nonce>` (run.md rev 3), a new nonce per submission, and is never retried. A failed request shows `HTTP <status>: <code>: <error>` for the API's error body `{code, error}`, else at most 200 characters of the answer, `network: …`, `bad answer: …`, or `no answer; the outcome is unknown` after the use's timeout. The page never calls `api/_dev/`.
+- **D38 Requests.** A form's draft is read from its controls when it is submitted: a TextField's text, a NaturalField's digits as a natural kept exact, a Checkbox's state, the checked Option's value as a member; it is sent as tagged values. Every POST carries an `Idempotency-Key` `<ms>:<nonce>` (run.md rev 3), a new nonce per submission, and is never retried. A failed request shows `HTTP <status>: <code>: <error>` for the API's error body `{code, error}`, and its run error by name when the step stopped with one (D43), else at most 200 characters of the answer, `network: …`, `bad answer: …`, or `no answer; the outcome is unknown` after the use's timeout. The page never calls `api/_dev/`.
 - **D39 Layout and theme.** An element with a layout request is refused until the layout library's built-ins exist (org adr-0040); the page flows in the browser. `app.css` is the page theme's tokens as custom properties, the theme of the same name for the other scheme under `prefers-color-scheme`, then the fixed style sheet `writers/ui-web/runtime/app.css`: the kit's variants and the structure classes `ui-*` of the controls, with tabs as native radio groups. All pages of a model share one theme.
-- **D40 Browser test.** `writers/ui-web/tests/browser/` is test code only: a server that serves the golden `index.html` and `app.css` with the runtime at `/` and answers `api/…` from a fixture whose rules stand in for the service's machine, and a Playwright suite with two browser contexts and the page clock: one actor sees the other's move after its poll, a refusal shows by name, a draft keeps its text and focus through a poll, failures keep the last values, only the list and event paths leave the page, every ID is unique; and a context with JavaScript disabled sees the title, the types and their declarations, no live part, and reads nothing from the API.
+- **D40 Browser test.** `writers/ui-web/tests/browser/` is test code only: a server that serves the golden `index.html` and `app.css` with the runtime at `/` and answers `api/…` from a fixture whose rules stand in for the service's machine, and a Playwright suite with two browser contexts and the page clock: one actor sees the other's move after its poll, a refusal shows by name, a draft keeps its text and focus through a poll, failures keep the last values, a field in error and a step stopped with a run error show the run error by name (D43), only the list and event paths leave the page, every ID is unique; and a context with JavaScript disabled sees the title, the types and their declarations, no live part, and reads nothing from the API.
 - **D41 Golden output.** The expected output is `writers/ui-web/tests/golden/console-kinds/`, beside the crate, as D25 placed the reader's units; §5.3's `records/console/web/` is not used. The service fixtures of the demo (expenses, callbacks) and `console-unsupported` are not added: the synthetic model covers their constructs, and the Duration input is a unit of the test.
 
 Taken with org while replacing the runtime's decoders on 2026-12-17:
 
 - **D42 Answers by their declared types.** The writer emits into the live program (`types`, schema `ui-web/3`) each answer type of the page's uses and every record type and closed set its fields reach, with what the model declares: a record's fields in declaration order, each with its name, its spec-model/1 type, whether it is required (no default and no `Option`) and its default; a closed set's members (`writers/ui-web/src/answer.rs`). `app.js` decodes any record type, and a list of one, by those fields alone (`decodeAnswer`, `decodeJson`); the two decoders of `ServiceInstance` and `TraceLine` are gone. Keys the declared type does not name are ignored, such as an instance's `type`: the type states what the page reads, and the API may carry more. A missing required field, or one whose value is not of its type, fails by its name (`ui::TraceLine field outcome: "jumped" is none of Moved, …`), shown as `bad answer: …`. Wire forms: Text a JSON string, Natural a JSON integer kept exact, Bool a Boolean, a member its name or its name with the first letter lowered (`moved`), `Map<Text, V>` an object, `List<T>` an array; a List of a record type of a Text key and at most one more field may also be an object keyed by that key, which is how the API gives an instance's `values` (its key-only `ValueEntry` keeps the entry's value as the untyped value of S-2). So the declared type names the API's members: `ServiceInstance` names the instance `name`, as run.md rev 3 does, where D37 renamed it `id`; the screens bind `instance.name`. A type's `check` clauses are the checker's, which executors do not evaluate: an empty name or a refusal on another outcome than `moved`, which the old decoders refused, now decodes. The writer refuses an answer type that is no record type of the model, and a field the runtime cannot decode (an event, a derived field, Decimal, Duration and the other types outside the forms above) with `ui-web-unsupported` naming the use, the type and the field.
+- **D43 Run errors.** run.md rev 5 (adr-0044): a step whose guard, update or `require`, or a derived field one of them reads, stops with a named run error (an `Integer` or `Natural` overflow, a division by zero) answers 500 `{code: "run-error", error, runError, effect}`, `runError` the run error's own code (`number-overflow`); a read stays 200, leaves a derived field in error out of `values` and names it in `runErrors`, an object from field to code, absent when empty. The model declares both: `ui::ServiceInstance.runErrors : List<RunErrorEntry> = []` with `RunErrorEntry {field, runError}`, decoded from the API's object by D42's keyed form as `values` is, and `ui::FormScope.runError : Text = ""`, the run error's code of a failure that is one, set by `failed (error, runError)` and cleared by the next submission (`.model/live.spec`). The runtime takes the code from the 500's body (`runErrorOf`); the error text stays `HTTP 500: run-error: <error>`. The screens show both by name: InstanceView lists a field in error among the values as `<field>: run error <code>`, and TraceLine's failure display shows `Run error <code>: <error>` in place of `Request failed: <error>`. Neither is dropped: a field in error is never shown with an old value, and a run error is never shown as an anonymous failure.
 
 What still waits: S-1 for every build of the console from a real service model; S-2 for typing `ValueEntry.value` and the draft; S-4 for the names, types and diagnostics the reader cannot resolve without a model; S-5 before a service project's manifest can name the console's units and the plugin.

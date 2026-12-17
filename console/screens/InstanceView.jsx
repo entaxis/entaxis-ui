@@ -1,5 +1,5 @@
 ---
-summary: One instance, its state, every field value and one form per event.
+summary: One instance, its state, every field value or the run error of a field in error, and one form per event.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
@@ -12,6 +12,9 @@ args:
   <Collection id="values" label="Values">
     <Each of={instance.values} as="entry">
       <Paragraph id="value" key={entry.field}>{entry.field} = {entry.value}</Paragraph>
+    </Each>
+    <Each of={instance.runErrors} as="failure">
+      <Paragraph id="run-error" key={failure.field}>{failure.field}: run error {failure.runError}</Paragraph>
     </Each>
   </Collection>
   <Stack id="events">

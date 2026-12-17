@@ -130,6 +130,34 @@ test("failures: a list keeps its last values, a submission shows the code and th
   await expect(a.getByText(/^Could not read tickets/)).toHaveCount(0)
 })
 
+test("run errors: a read names a field in error by name, a step stopped with one shows it by name", async ({actors: [a], api}) => {
+  const t1 = card(a, "t1")
+  await expect(state(t1)).toHaveText("Absent")
+  await expect(t1.getByText("points = 0", {exact: true})).toBeVisible()
+
+  api.failing.runErrors = {t1: {points: "number-overflow"}}
+  await a.clock.runFor(2000)
+  await expect(t1.getByText("points: run error number-overflow", {exact: true})).toBeVisible()
+  await expect(t1.getByText("points = 0", {exact: true})).toHaveCount(0)
+  await expect(t1.getByText('title = ""', {exact: true})).toBeVisible()
+  await expect(card(a, "t2").getByText("points = 0", {exact: true})).toBeVisible()
+
+  api.failing.runError = "number-overflow"
+  const open = form(t1, "open")
+  await submit(open, "open", {actor: "ann", title: "Fix login"})
+  await expect(open.getByRole("status"))
+    .toHaveText('Run error number-overflow: HTTP 500: run-error: event "open" at instance "t1" stopped with a run error')
+  await expect(state(t1)).toHaveText("Absent")
+
+  api.failing.runError = null
+  api.failing.runErrors = {}
+  await submit(open, "open", {actor: "ann", title: "Fix login"})
+  await expect(open.getByRole("status")).toHaveText("Step 1: Absent to Open")
+  await expect(state(t1)).toHaveText("Open")
+  await expect(t1.getByText("points = 0", {exact: true})).toBeVisible()
+  await expect(t1.getByText(/run error/i)).toHaveCount(0)
+})
+
 test("only the API's list and event paths leave the page, one list read per poll", async ({actors: [a, b], api}) => {
   await expect(state(card(a, "t1"))).toHaveText("Absent")
   await expect(state(card(b, "t1"))).toHaveText("Absent")

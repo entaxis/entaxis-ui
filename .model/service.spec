@@ -131,19 +131,34 @@ type ValueEntry {
     check field != ""
 }
 
-# An instance as the API lists it (run.md rev 3, `{name, type, state,
-# values}`): its name, its state (empty for a type without a machine, as a
-# trace's `from`) and its field values in the API's order, which the API
-# gives as an object keyed by field. The runtime decodes an answer by these
-# fields and ignores the members they do not name, such as `type`
-# (records/console-design.md D42).
+# A derived field of an instance whose evaluation stopped with a named run
+# error (adr-0044, run.md rev 5): the field and the run error's own code,
+# such as `number-overflow`. The field has no value then, and is not among
+# the instance's values.
+type RunErrorEntry {
+    field : Text
+    runError : Text
+
+    check field != ""
+    check runError != ""
+}
+
+# An instance as the API lists it (run.md rev 5, `{name, type, state,
+# values, runErrors}`): its name, its state (empty for a type without a
+# machine, as a trace's `from`), its field values in the API's order and
+# the derived fields in error, each of which the API gives as an object
+# keyed by field; `runErrors` is absent when no field is in error. The
+# runtime decodes an answer by these fields and ignores the members they do
+# not name, such as `type` (records/console-design.md D42).
 type ServiceInstance {
     name : Text
     state : Text = ""
     values : List<ValueEntry> = []
+    runErrors : List<RunErrorEntry> = []
 
     check name != ""
     check unique(values)
+    check unique(runErrors)
 }
 
 # The outcome of a step (docs/contracts.md §3, firing rule 4, and the

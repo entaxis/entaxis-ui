@@ -7,7 +7,7 @@ import {test} from "node:test"
 import {
   HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, decodeAnswer,
   decodeJson, draftOf, errorText, evaluate, formStep, idempotencyKey, keyOf, liveAttribute, loadedStep,
-  mount, parseJson, partsText, same, segment, tagged, taggedRecord, textOf,
+  mount, parseJson, partsText, runErrorOf, same, segment, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -112,8 +112,10 @@ const optional = (name, type, value) => value === undefined ? {name, type, requi
 const TYPES = {
   "ui::ServiceInstance": {fields: [
     required("name", TEXT), optional("state", TEXT, ""), optional("values", named("List", named("ui::ValueEntry")), []),
+    optional("runErrors", named("List", named("ui::RunErrorEntry")), []),
   ]},
   "ui::ValueEntry": {fields: [required("field", TEXT)]},
+  "ui::RunErrorEntry": {fields: [required("field", TEXT), required("runError", TEXT)]},
   "ui::StepOutcome": {members: ["Moved", "Refused", "Unknown", "Ambiguous", "Initial"]},
   "ui::TraceLine": {fields: [
     required("step", NATURAL), required("instance", TEXT), required("event", TEXT), required("from", TEXT),
@@ -140,14 +142,14 @@ const fails = (decode, cases) => {
 
 test("an instance of the list decodes by the fields of ui::ServiceInstance, its values in the answer's order", () => {
   const [instance] = decodeAnswer(TYPES, "List<ui::ServiceInstance>", [BREAD])
-  assert.deepEqual(Object.keys(instance), ["name", "state", "values"])
+  assert.deepEqual(Object.keys(instance), ["name", "state", "values", "runErrors"])
   assert.equal(instance.name, "bread")
   assert.equal(instance.state, "Open")
   assert.deepEqual(instance.values.map(v => v.field), ["done", "members", "title", "version"])
   assert.deepEqual(instance.values.map(v => textOf(v.value)), ["false", '["alice", "bob"]', '"Rye bread"', "2"])
   const one = json => decodeAnswer(TYPES, "ui::ServiceInstance", json)
   assert.equal(one({name: "n1", type: "Note", state: "", values: {}}).state, "")
-  assert.deepEqual(one({name: "n1"}), {name: "n1", state: "", values: []})
+  assert.deepEqual(one({name: "n1"}), {name: "n1", state: "", values: [], runErrors: []})
   fails(one, [
     [null, /^ui::ServiceInstance: null is no object of ui::ServiceInstance$/],
     [[], /^ui::ServiceInstance: \[\] is no object of ui::ServiceInstance$/],
@@ -155,7 +157,16 @@ test("an instance of the list decodes by the fields of ui::ServiceInstance, its 
     [{name: "a", state: 3}, /^ui::ServiceInstance field state: 3 is no text$/],
     [{name: "a", values: "x"}, /^ui::ServiceInstance field values: "x" is no list of ui::ValueEntry$/],
     [{name: "a", values: {x: {kind: "text"}}}, /^ui::ServiceInstance field values entry "x": not a value of spec-model\/1/],
+    [{name: "a", runErrors: {total: 7}}, /^ui::ServiceInstance field runErrors entry "total": 7 is no text$/],
   ])
+})
+
+test("a derived field in error is no value of the instance and is named in its runErrors (run.md rev 5)", () => {
+  const [acct] = decodeAnswer(TYPES, "List<ui::ServiceInstance>", parseJson(
+    '[{"name":"acct","type":"Account","state":"Open","values":{"balance":{"kind":"nat","value":9223372036854775807}},' +
+    '"runErrors":{"doubled":"number-overflow","ratio":"number-undefined"}}]'))
+  assert.deepEqual(acct.values.map(v => [v.field, textOf(v.value)]), [["balance", "9223372036854775807"]])
+  assert.deepEqual(acct.runErrors, [{field: "doubled", runError: "number-overflow"}, {field: "ratio", runError: "number-undefined"}])
 })
 
 test("a trace line decodes by the fields of ui::TraceLine, its outcome a StepOutcome member", () => {
@@ -301,6 +312,17 @@ test("a failure shows the status and the code and error of the answer, or what w
   assert.equal(errorText(new TypeError("Failed to fetch")), "network: Failed to fetch")
 })
 
+test("a step stopped with a named run error keeps the run error's code; any other failure none", () => {
+  const stopped = new HttpError("POST", "api/accounts/acct/move", 500,
+    '{"code":"run-error","error":"event \\"move\\" at instance \\"acct\\" stopped with a run error","runError":"number-overflow","effect":"none"}')
+  assert.equal(runErrorOf(stopped), "number-overflow")
+  assert.equal(errorText(stopped), 'HTTP 500: run-error: event "move" at instance "acct" stopped with a run error')
+  assert.equal(runErrorOf(new HttpError("POST", "api/t/x/e", 500, '{"code":"panic","error":"the request ended in a panic of the module"}')), "")
+  assert.equal(runErrorOf(new HttpError("POST", "api/t/x/e", 500, "not JSON")), "")
+  assert.equal(runErrorOf(new NoAnswer()), "")
+  assert.equal(runErrorOf(new ValueError("x")), "")
+})
+
 const loaded = () => ({phase: new Member("Loading"), data: undefined, error: ""})
 
 test("a Loaded scope steps as .model/live.spec: a failure keeps the data, disposal ends it", () => {
@@ -316,7 +338,7 @@ test("a Loaded scope steps as .model/live.spec: a failure keeps the data, dispos
   assert.equal(loadedStep(s, {event: "answered", data: [3]}), null)
 })
 
-const idle = () => ({phase: new Member("Idle"), answer: undefined, error: ""})
+const idle = () => ({phase: new Member("Idle"), answer: undefined, error: "", runError: ""})
 
 test("a FormScope steps as .model/live.spec: Busy while pending, nothing after disposal", () => {
   let s = formStep(idle(), {event: "submit"})
@@ -324,9 +346,13 @@ test("a FormScope steps as .model/live.spec: Busy while pending, nothing after d
   assert.deepEqual(formStep(s, {event: "submit"}), {refused: "Busy"})
   assert.equal(formStep(idle(), {event: "answered", answer: 1}), null)
   s = formStep(s, {event: "failed", error: "HTTP 500: panic: x"})
-  assert.deepEqual([s.phase.name, s.error], ["Failed", "HTTP 500: panic: x"])
+  assert.deepEqual([s.phase.name, s.error, s.runError], ["Failed", "HTTP 500: panic: x", ""])
   s = formStep(s, {event: "submit"})
-  assert.deepEqual([s.phase.name, s.error], ["Pending", ""])
+  assert.deepEqual([s.phase.name, s.error, s.runError], ["Pending", "", ""])
+  s = formStep(s, {event: "failed", error: "HTTP 500: run-error: x", runError: "number-overflow"})
+  assert.deepEqual([s.phase.name, s.error, s.runError], ["Failed", "HTTP 500: run-error: x", "number-overflow"])
+  s = formStep(s, {event: "submit"})
+  assert.deepEqual([s.phase.name, s.error, s.runError], ["Pending", "", ""])
   s = formStep(s, {event: "answered", answer: "line"})
   assert.deepEqual([s.phase.name, s.answer], ["Answered", "line"])
   s = formStep(formStep(s, {event: "submit"}), {event: "dispose"})

@@ -272,6 +272,7 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
     assert_eq!(
         types,
         [
+            "ui::RunErrorEntry",
             "ui::ServiceInstance",
             "ui::StepOutcome",
             "ui::TraceLine",
@@ -280,9 +281,10 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
     );
     assert_eq!(
         field_names(&p, "ui::ServiceInstance"),
-        ["name", "state", "values"]
+        ["name", "state", "values", "runErrors"]
     );
     assert_eq!(field_names(&p, "ui::ValueEntry"), ["field"]);
+    assert_eq!(field_names(&p, "ui::RunErrorEntry"), ["field", "runError"]);
     assert_eq!(
         field_names(&p, "ui::TraceLine"),
         [
@@ -312,6 +314,15 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
         serde_json::json!({ "kind": "named", "name": "List", "args": [{ "kind": "named", "name": "ui::ValueEntry" }] })
     );
     assert_eq!(instance[2]["default"], serde_json::json!([]));
+    assert_eq!(
+        instance[3],
+        serde_json::json!({
+            "name": "runErrors",
+            "type": { "kind": "named", "name": "List", "args": [{ "kind": "named", "name": "ui::RunErrorEntry" }] },
+            "required": false,
+            "default": [],
+        })
+    );
     let line = &p["types"]["ui::TraceLine"]["fields"];
     assert_eq!(
         line[6],

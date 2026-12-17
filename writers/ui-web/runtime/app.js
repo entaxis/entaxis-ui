@@ -25,7 +25,10 @@
 // one trace line (readTraceLine). There are no server-sent events: a poller reloads every POLL_MS
 // and after every POST (send). The program names each route in its HTTP uses (buildRequest); a POST
 // carries an Idempotency-Key of a new nonce (run.md rev 3) and is never retried. An error answer is
-// {"code", "error"}, shown as `HTTP <status>: <code>: <error>` (errorText).
+// {"code", "error"}, shown as `HTTP <status>: <code>: <error>` (errorText). A step the service
+// stops with a named run error answers 500 {"code": "run-error", "error", "runError"} (run.md rev
+// 5, adr-0044), whose code a form scope keeps as its runError (runErrorOf); a read stays 200 and
+// names a derived field in error in the instance's runErrors.
 //
 // Values (spec docs/contracts.md §1) are tagged: bool{value}, nat{value}, duration{ms},
 // text{value}, member{name}, ref{name}, list{items}; a Decimal is the member named by its
@@ -618,11 +621,11 @@ export function keyOf(value) {
 // JSON Boolean, a member of a closed set or an enum the JSON text of its name or of its name with
 // the first letter lowered (contracts §4: "moved" is Moved), Map<Text, V> a JSON object, List<T> a
 // JSON array. A List of a record type of a Text key and at most one more field may also be a JSON
-// object keyed by that key, entries in the object's order (run.md: an instance's `values`): the
-// entry `k: v` is the record with k as its key and v as its other field; one that declares its key
-// alone (ui::ValueEntry until spec gap S-2 types its value) keeps v as the value the IR does not
-// type, a Tagged under `value`. The type's `check` clauses are the checker's, which executors do
-// not evaluate.
+// object keyed by that key, entries in the object's order (run.md: an instance's `values` and
+// `runErrors`): the entry `k: v` is the record with k as its key and v as its other field; one that
+// declares its key alone (ui::ValueEntry until spec gap S-2 types its value) keeps v as the value
+// the IR does not type, a Tagged under `value`. The type's `check` clauses are the checker's, which
+// executors do not evaluate.
 
 /** The type `name` of the program's `types`, or undefined. */
 function declared(types, name) {
@@ -847,20 +850,39 @@ export function loadedStep(state, step) {
 }
 
 /**
+ * The run error of a failed request (adr-0044, run.md rev 5): the `runError` of an answer
+ * {code: "run-error", error, runError}, the service's 500 for a step it stopped with a named run
+ * error; "" for any other failure.
+ */
+export function runErrorOf(e) {
+  if (!(e instanceof HttpError)) return ""
+  let json
+  try {
+    json = JSON.parse(e.body ?? "")
+  } catch {
+    return ""
+  }
+  return isRecord(json) && json.code === "run-error" && typeof json.runError === "string" ? json.runError : ""
+}
+
+/**
  * The next state of a FormScope (.model/live.spec) on {event: "submit"}, {event: "answered",
- * answer}, {event: "failed", error} or {event: "dispose"}: {refused: "Busy"} for a submission while
- * one is pending, null when the machine takes no such step (an answer after disposal).
+ * answer}, {event: "failed", error, runError?} or {event: "dispose"}: {refused: "Busy"} for a
+ * submission while one is pending, null when the machine takes no such step (an answer after
+ * disposal). `runError` is the run error's code of a failure that is one, else "".
  */
 export function formStep(state, step) {
   const phase = state.phase.name
   switch (step.event) {
     case "submit":
       if (phase === "Pending") return {refused: "Busy"}
-      return phase === "Disposed" ? null : {...state, phase: new Member("Pending"), error: ""}
+      return phase === "Disposed" ? null : {...state, phase: new Member("Pending"), error: "", runError: ""}
     case "answered":
       return phase === "Pending" ? {...state, phase: new Member("Answered"), answer: step.answer} : null
     case "failed":
-      return phase === "Pending" && step.error ? {...state, phase: new Member("Failed"), error: step.error} : null
+      return phase === "Pending" && step.error
+        ? {...state, phase: new Member("Failed"), error: step.error, runError: step.runError ?? ""}
+        : null
     case "dispose":
       return phase === "Disposed" ? null : {...state, phase: new Member("Disposed")}
   }
@@ -989,8 +1011,8 @@ function elementView(el, b, env, rt) {
   let disposed = false
   let pending = false
   if (b.scope) {
-    holder = {state: {phase: new Member("Idle"), answer: undefined, error: ""}}
-    inner = extend(env, b.scope, scopeRecord(holder, ["phase", "answer", "error"], () => draftOf(controlsOf(el))))
+    holder = {state: {phase: new Member("Idle"), answer: undefined, error: "", runError: ""}}
+    inner = extend(env, b.scope, scopeRecord(holder, ["phase", "answer", "error", "runError"], () => draftOf(controlsOf(el))))
   }
   function apply() {
     for (const [name, parts] of attributes) {
@@ -1063,7 +1085,7 @@ function elementView(el, b, env, rt) {
     try {
       finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.send(request, use))})
     } catch (e) {
-      finish({event: "failed", error: errorText(e)})
+      finish({event: "failed", error: errorText(e), runError: runErrorOf(e)})
     } finally {
       rt.reloadAfter(action.use)
     }

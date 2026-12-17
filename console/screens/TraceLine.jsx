@@ -1,5 +1,5 @@
 ---
-summary: The answer to the last submission of an event form, a refusal by name, or the failure.
+summary: The answer to the last submission of an event form, a refusal by name, or the failure, with a run error by name.
 args:
   form: ui::FormScope<ui::TraceLine>
 ---
@@ -8,7 +8,12 @@ args:
     <AccessNotice id="pending">Sending</AccessNotice>
   </If>
   <If test={form.phase == Failed}>
-    <AccessNotice id="failed">Request failed: {form.error}</AccessNotice>
+    <If test={form.runError != ""}>
+      <AccessNotice id="run-error">Run error {form.runError}: {form.error}</AccessNotice>
+      <Else>
+        <AccessNotice id="failed">Request failed: {form.error}</AccessNotice>
+      </Else>
+    </If>
   </If>
   <If test={form.phase == Answered}>
     <Stack id="line">
