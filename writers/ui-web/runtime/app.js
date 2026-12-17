@@ -1,12 +1,25 @@
-// The runtime of the writer ui-web: the parts every page it renders from the entaxis-ui IR needs to
-// talk to an Entaxis Spec service. A plain ES module without dependencies, no DOM and no geometry:
-// layout stays in Entaxis Spec (org adr-0017), and the browser flows the page.
+// The runtime of the writer ui-web, written as app.js for every page, the same bytes each time: the
+// interpreter of the compiled IR a page holds in index.html (schema ui-web/1, writers/ui-web/src/
+// compile.rs), and the transport and values of an Entaxis Spec service. A plain ES module without
+// dependencies and without geometry: layout computation belongs to the layout library (org
+// adr-0040), and the browser flows the page.
+//
+// Interpreter (mount). A node is an element with attributes and children, a text, a Choose (`if`), a
+// keyed repetition (`each`), an item of a repetition the writer expanded (`seg`) or a Query
+// (`query`). Expressions are evaluated three-valued as contracts §3 evaluates them: an absent value
+// makes a comparison unknown, values of different kinds are unequal, and a Choose takes its then
+// branch only on true. A Query scope is a Loaded<T> and a form scope a FormScope<A>
+// (.model/live.spec), driven by loadedStep and formStep. A repetition keeps the DOM nodes of an item
+// whose key survives, so drafts and focus survive a poll. Text goes through text nodes and
+// attributes through setAttribute from a closed list; no innerHTML, no eval, no storage.
 //
 // Transport. The page is served at / behind a proxy and calls relative paths under api/ only
 // (apiPath): GET api/C answers a collection's items, each with its values; GET api/C/{id} one
 // item; POST api/C/{id}/{event} takes {"facts":{},"args":{..},"out":{}} (requestBody) and answers
 // one trace line (readTraceLine). There are no server-sent events: a poller reloads every POLL_MS
-// and after every POST (send).
+// and after every POST (send). The program names each route in its HTTP uses (buildRequest); a POST
+// carries an Idempotency-Key of a new nonce (run.md rev 3) and is never retried. An error answer is
+// {"code", "error"}, shown as `HTTP <status>: <code>: <error>` (errorText).
 //
 // Values (spec docs/contracts.md §1) are tagged: bool{value}, nat{value}, duration{ms},
 // text{value}, member{name}, ref{name}, list{items}; a Decimal is the member named by its
@@ -77,14 +90,17 @@ function show(value) {
 
 /** The canonical text of a tagged value, as a trace line's `set` gives it (contracts §4). */
 export function canonical(value) {
+  const integer = n => typeof n === "bigint" || Number.isSafeInteger(n)
   switch (value?.kind) {
-    case "bool": return value.value ? "true" : "false"
-    case "nat": return String(value.value)
-    case "duration": return String(value.ms) + "ms"
-    case "text": return '"' + value.value.replace(/["\\\n]/g, c => c === "\n" ? "\\n" : "\\" + c) + '"'
+    case "bool": if (typeof value.value === "boolean") return value.value ? "true" : "false"; break
+    case "nat": if (integer(value.value)) return String(value.value); break
+    case "duration": if (integer(value.ms)) return String(value.ms) + "ms"; break
+    case "text":
+      if (typeof value.value === "string") return '"' + value.value.replace(/["\\\n]/g, c => c === "\n" ? "\\n" : "\\" + c) + '"'
+      break
     case "member":
-    case "ref": return value.name
-    case "list": return "[" + value.items.map(canonical).join(", ") + "]"
+    case "ref": if (typeof value.name === "string" && value.name !== "") return value.name; break
+    case "list": if (Array.isArray(value.items)) return "[" + value.items.map(canonical).join(", ") + "]"; break
   }
   throw new ValueError(`not a value of spec-model/1: ${show(value)}`)
 }
@@ -345,28 +361,33 @@ export function apiPath(...segments) {
   }).join("/")
 }
 
-/** GET and POST on relative api/ paths; each answers the parsed JSON of a 2xx answer. */
+/**
+ * GET and POST on relative api/ paths; each answers the parsed JSON of a 2xx answer. `options` may
+ * add `headers` and an abort `signal`.
+ */
 export function client(fetch) {
-  async function call(method, path, body) {
+  async function call(method, path, body, options = {}) {
     if (typeof path !== "string" || !path.startsWith("api/")) throw new ValueError(`${show(path)} is no relative api/ path`)
+    const headers = {accept: "application/json", ...options.headers}
     const init = method === "GET"
-      ? {method, headers: {accept: "application/json"}, cache: "no-store"}
-      : {method, headers: {accept: "application/json", "content-type": "application/json"}, body}
+      ? {method, headers, cache: "no-store"}
+      : {method, headers: {...headers, "content-type": "application/json"}, body}
+    if (options.signal) init.signal = options.signal
     const response = await fetch(path, init)
     const text = await response.text()
     if (!response.ok) throw new HttpError(method, path, response.status, text)
     return parseJson(text)
   }
   return {
-    get: path => call("GET", path),
-    post: (path, body) => call("POST", path, body),
+    get: (path, options) => call("GET", path, undefined, options),
+    post: (path, body, options) => call("POST", path, body, options),
   }
 }
 
 /**
- * Calls `load` now and `every` ms after each load ends, giving its result to `onData` and a
- * failure to `onError`. Loads never overlap: a reload asked for during one runs once after it.
- * `timers` holds setTimeout and clearTimeout.
+ * Calls `load` now and `every` ms after each load ends (never again when `every` is null), giving
+ * its result to `onData` and a failure to `onError`. Loads never overlap: a reload asked for during
+ * one runs once after it. `timers` holds setTimeout and clearTimeout.
  */
 export function poller({load, onData, onError, every = POLL_MS, timers = globalThis}) {
   let started = false
@@ -396,7 +417,7 @@ export function poller({load, onData, onError, every = POLL_MS, timers = globalT
     running = run().finally(() => {
       running = null
       if (again) return reload()
-      if (started) timer = timers.setTimeout(() => { timer = null; reload() }, every)
+      if (started && every !== null) timer = timers.setTimeout(() => { timer = null; reload() }, every)
     })
     return running
   }
@@ -420,5 +441,719 @@ export async function send(api, poll, path, body) {
     return readTraceLine(await api.post(path, body))
   } finally {
     await poll.reload()
+  }
+}
+
+// ---- The interpreter of the compiled IR (schema ui-web/1) ----------------------------------------
+
+/** The schema of the program this runtime interprets. */
+export const SCHEMA = "ui-web/1"
+
+/** A member of a closed set or an inline enum, such as `Failed` or `Moved`. */
+export class Member {
+  constructor(name) {
+    if (typeof name !== "string" || name === "") throw new ValueError(`${show(name)} names no member`)
+    this.name = name
+  }
+}
+
+/**
+ * A value of the service API that the IR does not type (gap S-2: ValueEntry.value): the tagged value
+ * of contracts §1, shown as its canonical text.
+ */
+export class Tagged {
+  constructor(value) {
+    canonical(value)
+    this.value = value
+  }
+}
+
+/** No answer arrived within the use's timeout: the outcome is unknown. */
+export class NoAnswer extends Error {
+  constructor() {
+    super("no answer; the outcome is unknown")
+    this.name = "NoAnswer"
+  }
+}
+
+const isRecord = v => v !== null && typeof v === "object" && !Array.isArray(v) && !(v instanceof Member) &&
+  !(v instanceof Tagged) && !(v instanceof Map)
+
+function kindOfValue(v) {
+  if (v === undefined || v === null) return undefined
+  if (typeof v === "string") return "text"
+  if (typeof v === "boolean") return "bool"
+  if (typeof v === "number" || typeof v === "bigint") return "nat"
+  if (v instanceof Member) return "member"
+  if (v instanceof Tagged) return "value"
+  if (Array.isArray(v)) return "list"
+  return "record"
+}
+
+/** Equality of contracts §3: unknown (undefined) when either side is absent, false across kinds. */
+export function same(a, b) {
+  const ka = kindOfValue(a)
+  const kb = kindOfValue(b)
+  if (ka === undefined || kb === undefined) return undefined
+  if (ka !== kb) return false
+  switch (ka) {
+    case "nat": return BigInt(a) === BigInt(b)
+    case "member": return a.name === b.name
+    case "value": return canonical(a.value) === canonical(b.value)
+    case "list": {
+      if (a.length !== b.length) return false
+      let all = true
+      for (let i = 0; i < a.length; i++) {
+        const s = same(a[i], b[i])
+        if (s === false) return false
+        if (s === undefined) all = undefined
+      }
+      return all
+    }
+    default: return a === b
+  }
+}
+
+const truth = v => typeof v === "boolean" ? v : undefined
+
+function fieldOf(value, field) {
+  if (value instanceof Map) return value.get(field)
+  if (isRecord(value) && Object.hasOwn(value, field)) return value[field]
+  return undefined
+}
+
+/** The value of an expression of the program in `env`, three-valued: undefined is unknown. */
+export function evaluate(expr, env) {
+  if (expr === null || typeof expr !== "object") throw new ValueError(`not an expression: ${show(expr)}`)
+  if (Object.hasOwn(expr, "p")) {
+    let value = env[expr.p[0]]
+    for (const field of expr.p.slice(1)) value = fieldOf(value, field)
+    return value
+  }
+  if (Object.hasOwn(expr, "v")) return expr.v
+  if (Object.hasOwn(expr, "n")) return natural(expr.n, "a literal")
+  if (Object.hasOwn(expr, "m")) return new Member(expr.m)
+  if (Object.hasOwn(expr, "none")) return undefined
+  if (Object.hasOwn(expr, "eq")) return same(evaluate(expr.eq[0], env), evaluate(expr.eq[1], env))
+  if (Object.hasOwn(expr, "ne")) {
+    const s = same(evaluate(expr.ne[0], env), evaluate(expr.ne[1], env))
+    return s === undefined ? undefined : !s
+  }
+  if (Object.hasOwn(expr, "and")) {
+    const a = truth(evaluate(expr.and[0], env))
+    const b = truth(evaluate(expr.and[1], env))
+    if (a === false || b === false) return false
+    return a === undefined || b === undefined ? undefined : true
+  }
+  if (Object.hasOwn(expr, "or")) {
+    const a = truth(evaluate(expr.or[0], env))
+    const b = truth(evaluate(expr.or[1], env))
+    if (a === true || b === true) return true
+    return a === undefined || b === undefined ? undefined : false
+  }
+  if (Object.hasOwn(expr, "not")) {
+    const a = truth(evaluate(expr.not, env))
+    return a === undefined ? undefined : !a
+  }
+  if (Object.hasOwn(expr, "istrue")) return truth(evaluate(expr.istrue, env)) === true
+  throw new ValueError(`not an expression of ${SCHEMA}: ${show(expr)}`)
+}
+
+/** The text a run shows for a value: a tagged value as its canonical text, an absent one empty. */
+export function textOf(value) {
+  switch (kindOfValue(value)) {
+    case undefined: return ""
+    case "text": return value
+    case "bool": return value ? "true" : "false"
+    case "nat": return String(value)
+    case "member": return value.name
+    case "value": return canonical(value.value)
+    case "list": return "[" + value.map(textOf).join(", ") + "]"
+    default: return ""
+  }
+}
+
+/** The text of parts: texts, expressions ({x}) and instance paths of enclosing elements ({path, s}). */
+export function partsText(parts, env, paths = []) {
+  if (typeof parts === "string") return parts
+  let out = ""
+  for (const part of parts) {
+    if (typeof part === "string") out += part
+    else if (Object.hasOwn(part, "x")) out += textOf(evaluate(part.x, env))
+    else if (Object.hasOwn(part, "path")) out += (paths[paths.length - 1 - part.path] ?? "") + (part.s ?? "")
+    else throw new ValueError(`not a part of ${SCHEMA}: ${show(part)}`)
+  }
+  return out
+}
+
+/** A segment of an instance path: letters, digits and `-` kept, every other byte as _XX. */
+export function segment(text) {
+  let out = ""
+  for (const byte of new TextEncoder().encode(text)) {
+    const c = String.fromCharCode(byte)
+    out += /[A-Za-z0-9-]/.test(c) ? c : "_" + byte.toString(16).toUpperCase().padStart(2, "0")
+  }
+  return out || "_"
+}
+
+const joinPath = (path, seg) => path ? path + "." + seg : seg
+
+/** The identity of a repetition's key: its kind and its text. */
+export function keyOf(value) {
+  const kind = kindOfValue(value)
+  return kind === undefined ? undefined : kind + ":" + textOf(value)
+}
+
+const OUTCOMES_BY_WIRE = {moved: "Moved", refused: "Refused", unknown: "Unknown", ambiguous: "Ambiguous", initial: "Initial"}
+
+/**
+ * An instance of GET api/<collection> as a ui::ServiceInstance: {name, type, state, values} on the
+ * wire (run.md rev 3), `values` keyed by field name; here {id, state, values: [{field, value}]} in
+ * the answer's order, each value a Tagged.
+ */
+export function decodeInstance(json) {
+  const fail = problem => { throw new ValueError(`not an instance: ${problem}: ${show(json)}`) }
+  if (!isRecord(json)) fail("no object")
+  if (typeof json.name !== "string" || json.name === "") fail("name")
+  if (json.state !== undefined && typeof json.state !== "string") fail("state")
+  if (json.values !== undefined && !isRecord(json.values)) fail("values")
+  const values = Object.entries(json.values ?? {}).map(([field, value]) => {
+    try {
+      return {field, value: new Tagged(value)}
+    } catch (e) {
+      return fail(`the value of ${field}: ${e.message}`)
+    }
+  })
+  return {id: json.name, state: json.state ?? "", values}
+}
+
+/** A trace line (contracts §4) as a ui::TraceLine: the outcome a StepOutcome member, set a Map. */
+export function decodeTraceLine(json) {
+  const line = readTraceLine(json)
+  return {
+    step: line.step,
+    instance: line.instance,
+    event: line.event,
+    from: line.from,
+    to: line.to,
+    outcome: new Member(OUTCOMES_BY_WIRE[line.outcome]),
+    refusal: line.refusal,
+    set: new Map(Object.entries(line.set ?? {})),
+    violations: line.violations ?? [],
+  }
+}
+
+const DECODERS = {"ui::ServiceInstance": decodeInstance, "ui::TraceLine": decodeTraceLine}
+
+/** The answer of a use decoded by its answer type: a decoded IR-1 type, or a List of one. */
+export function decodeAnswer(type, json) {
+  const list = /^List<(.+)>$/.exec(type)
+  const decode = DECODERS[list ? list[1] : type]
+  if (!decode) throw new ValueError(`the runtime decodes no ${type}`)
+  if (!list) return decode(json)
+  if (!Array.isArray(json)) throw new ValueError(`not a list: ${show(json)}`)
+  return json.map(decode)
+}
+
+/**
+ * A form's draft from its controls, each {name, kind, value, checked}: kind "text" the text,
+ * "nat" its digits as a natural (absent when empty), "bool" whether it is checked, "member" the
+ * value of the checked option. A control without a name gives nothing.
+ */
+export function draftOf(controls) {
+  const draft = Object.create(null)
+  for (const c of controls) {
+    if (!c.name) continue
+    switch (c.kind) {
+      case "text": draft[c.name] = c.value; break
+      case "nat": if (c.value !== "") draft[c.name] = natural(c.value, c.name); break
+      case "bool": draft[c.name] = Boolean(c.checked); break
+      case "member": if (c.checked) draft[c.name] = new Member(c.value); break
+    }
+  }
+  return draft
+}
+
+/** The tagged value (contracts §1) of a runtime value: a text, natural, Boolean, member or list. */
+export function tagged(value, what = "a value") {
+  switch (kindOfValue(value)) {
+    case "text": return {kind: "text", value}
+    case "bool": return {kind: "bool", value}
+    case "nat": return {kind: "nat", value: natural(value, what)}
+    case "member": return {kind: "member", name: value.name}
+    case "value": return value.value
+    case "list": return {kind: "list", items: value.map((item, i) => tagged(item, `${what} item ${i + 1}`))}
+  }
+  throw new ValueError(`${what}: ${show(value)} has no tagged value`)
+}
+
+/** A record of runtime values as named tagged values; an absent value is left out. */
+export function taggedRecord(record, what = "a record") {
+  if (!isRecord(record)) throw new ValueError(`${what}: ${show(record)} is no record`)
+  const out = {}
+  for (const key of Object.keys(record)) {
+    if (record[key] !== undefined) out[key] = tagged(record[key], `${what}.${key}`)
+  }
+  return out
+}
+
+function pathSegment(value, field) {
+  let text
+  if (typeof value === "string") text = value
+  else if (typeof value === "number" || typeof value === "bigint") text = String(natural(value, field))
+  else if (value instanceof Member) text = value.name
+  if (text === undefined || text === "" || text === "." || text === "..") {
+    throw new ValueError(`the path segment ${field} is ${show(value)}`)
+  }
+  return encodeURIComponent(text)
+}
+
+/**
+ * The request of a use (program `uses`) with its arguments by field: GET with the path alone; POST
+ * with the JSON body of the route's members, an empty record `{}`, a record of tagged values (a
+ * form's draft) or one tagged value.
+ */
+export function buildRequest(use, args) {
+  const parts = typeof use.path === "string" ? [use.path] : use.path
+  let path = ""
+  for (const part of parts) path += typeof part === "string" ? part : pathSegment(args[part.f], part.f)
+  if (use.method === "GET") return {method: "GET", path}
+  const body = {}
+  for (const [member, kind] of use.body) {
+    if (kind === "empty") body[member] = {}
+    else if (kind === "record") body[member] = taggedRecord(args[member] ?? {}, member)
+    else if (args[member] !== undefined) body[member] = tagged(args[member], member)
+  }
+  return {method: "POST", path, body: stringifyJson(body)}
+}
+
+const NONCE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+/** An Idempotency-Key `<ms>:<nonce>` (run.md rev 3), the nonce one character per random byte. */
+export function idempotencyKey(ms, bytes) {
+  let nonce = ""
+  for (const byte of bytes) nonce += NONCE[byte & 63]
+  return `${ms}:${nonce}`
+}
+
+/** The reason a failed request shows (console design §4.3, step 8). */
+export function errorText(e) {
+  if (e instanceof HttpError) {
+    let detail = e.body ?? ""
+    try {
+      const json = JSON.parse(detail)
+      if (isRecord(json) && typeof json.code === "string" && typeof json.error === "string") detail = `${json.code}: ${json.error}`
+    } catch {
+      // the answer's text as it is
+    }
+    detail = detail.slice(0, 200)
+    return `HTTP ${e.status}${detail ? ": " + detail : ""}`
+  }
+  if (e instanceof NoAnswer) return e.message
+  if (e instanceof ValueError) return `bad answer: ${e.message}`
+  return `network: ${e?.message || String(e)}`
+}
+
+/**
+ * The next state of a Loaded scope (.model/live.spec) on {event: "answered", data},
+ * {event: "failed", error} or {event: "dispose"}; null when the machine takes no such step.
+ */
+export function loadedStep(state, step) {
+  if (state.phase.name === "Disposed") return null
+  switch (step.event) {
+    case "answered": return {...state, phase: new Member("Ready"), data: step.data, error: ""}
+    case "failed": return step.error ? {...state, phase: new Member("Failed"), error: step.error} : null
+    case "dispose": return {...state, phase: new Member("Disposed")}
+  }
+  return null
+}
+
+/**
+ * The next state of a FormScope (.model/live.spec) on {event: "submit"}, {event: "answered",
+ * answer}, {event: "failed", error} or {event: "dispose"}: {refused: "Busy"} for a submission while
+ * one is pending, null when the machine takes no such step (an answer after disposal).
+ */
+export function formStep(state, step) {
+  const phase = state.phase.name
+  switch (step.event) {
+    case "submit":
+      if (phase === "Pending") return {refused: "Busy"}
+      return phase === "Disposed" ? null : {...state, phase: new Member("Pending"), error: ""}
+    case "answered":
+      return phase === "Pending" ? {...state, phase: new Member("Answered"), answer: step.answer} : null
+    case "failed":
+      return phase === "Pending" && step.error ? {...state, phase: new Member("Failed"), error: step.error} : null
+    case "dispose":
+      return phase === "Disposed" ? null : {...state, phase: new Member("Disposed")}
+  }
+  return null
+}
+
+const TAGS = new Set(["div", "form", "ul", "li", "fieldset", "legend", "label", "input", "p", "h1", "h2", "pre", "code", "button", "a"])
+const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "data-value"])
+const BOOLEANS = new Set(["required", "checked", "disabled"])
+const LOCAL_LINK = /^([A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
+
+function extend(env, name, value) {
+  const inner = Object.create(env)
+  inner[name] = value
+  return inner
+}
+
+/** A scope record whose fields read the holder's current state; `draft` is read when asked for. */
+function scopeRecord(holder, fields, draft) {
+  const record = Object.create(null)
+  for (const field of fields) Object.defineProperty(record, field, {get: () => holder.state[field], enumerable: true})
+  if (draft) Object.defineProperty(record, "draft", {get: draft, enumerable: true})
+  return record
+}
+
+function controlsOf(form) {
+  return [...form.querySelectorAll("input[name][data-value]")].map(input => ({
+    name: input.getAttribute("name"),
+    kind: input.getAttribute("data-value"),
+    value: input.value,
+    checked: input.checked,
+  }))
+}
+
+function view(node, rt) {
+  if (Object.hasOwn(node, "el")) return elementView(node, rt)
+  if (Object.hasOwn(node, "t")) return textView(node)
+  if (Object.hasOwn(node, "if")) return chooseView(node, rt)
+  if (Object.hasOwn(node, "each")) return repeatView(node, rt)
+  if (Object.hasOwn(node, "seg")) return segmentView(node, rt)
+  if (Object.hasOwn(node, "query")) return queryView(node, rt)
+  throw new ValueError(`not a node of ${SCHEMA}: ${show(Object.keys(node))}`)
+}
+
+function group(nodes, rt) {
+  const views = (nodes ?? []).map(node => view(node, rt))
+  return {
+    mount(parent, before, env, ctx) { for (const v of views) v.mount(parent, before, env, ctx) },
+    update() { for (const v of views) v.update() },
+    dispose() { for (const v of views) v.dispose() },
+    nodes() { return views.flatMap(v => v.nodes()) },
+  }
+}
+
+function textView(node) {
+  let text, env, ctx
+  return {
+    mount(parent, before, e, c) {
+      env = e
+      ctx = c
+      text = parent.ownerDocument.createTextNode(partsText(node.t, env, ctx.paths))
+      parent.insertBefore(text, before)
+    },
+    update() {
+      const t = partsText(node.t, env, ctx.paths)
+      if (text.data !== t) text.data = t
+    },
+    dispose() { text.remove() },
+    nodes() { return [text] },
+  }
+}
+
+function elementView(node, rt) {
+  if (!TAGS.has(node.el)) throw new ValueError(`the element ${show(node.el)} is outside the runtime's elements`)
+  const attributes = Object.entries(node.a ?? {})
+  const booleans = Object.entries(node.b ?? {})
+  for (const [name] of attributes) if (!ATTRIBUTES.has(name)) throw new ValueError(`the attribute ${show(name)} is outside the runtime's attributes`)
+  for (const [name] of booleans) if (!BOOLEANS.has(name)) throw new ValueError(`the attribute ${show(name)} is outside the runtime's attributes`)
+  let el, env, ctx, kids, holder
+  let disposed = false
+  let pending = false
+  function apply() {
+    for (const [name, parts] of attributes) {
+      const value = partsText(parts, env, ctx.paths)
+      if (name === "href" && !LOCAL_LINK.test(value)) el.removeAttribute(name)
+      else if (el.getAttribute(name) !== value) el.setAttribute(name, value)
+    }
+    for (const [name, expr] of booleans) {
+      const on = typeof expr === "boolean" ? expr : truth(evaluate(expr, env)) === true
+      if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on)
+    }
+  }
+  function refresh() {
+    if (!disposed) self.update()
+  }
+  function busy(on) {
+    if (el.tagName !== "FORM") return
+    if (on) el.setAttribute("aria-busy", "true")
+    else el.removeAttribute("aria-busy")
+    for (const button of el.querySelectorAll('button[type="submit"]')) button.disabled = on
+  }
+  async function act(action) {
+    const use = rt.program.uses[action.use]
+    if (holder) {
+      const next = formStep(holder.state, {event: "submit"})
+      if (!next || next.refused) return
+      holder.state = next
+    } else if (action.exclusive && pending) {
+      return
+    }
+    pending = true
+    busy(true)
+    refresh()
+    const finish = step => {
+      pending = false
+      if (holder) {
+        const next = formStep(holder.state, step)
+        if (next && !next.refused) holder.state = next
+      }
+      busy(false)
+      refresh()
+    }
+    let request
+    try {
+      const args = {}
+      for (const [name, expr] of Object.entries(action.args)) args[name] = evaluate(expr, env)
+      request = buildRequest(use, args)
+    } catch (e) {
+      finish({event: "failed", error: `bad input: ${e.message}`})
+      return
+    }
+    try {
+      finish({event: "answered", answer: decodeAnswer(use.answer, await rt.send(request, use))})
+    } catch (e) {
+      finish({event: "failed", error: errorText(e)})
+    } finally {
+      rt.reloadAfter(action.use)
+    }
+  }
+  const self = {
+    mount(parent, before, e, c) {
+      el = parent.ownerDocument.createElement(node.el)
+      ctx = c
+      if (node.id !== undefined) {
+        const path = joinPath(c.path, segment(partsText(node.id, e, c.paths)))
+        ctx = {path, paths: [...c.paths, path]}
+        el.setAttribute("id", path)
+      }
+      env = e
+      if (node.scope) {
+        holder = {state: {phase: new Member("Idle"), answer: undefined, error: ""}}
+        env = extend(e, node.scope, scopeRecord(holder, ["phase", "answer", "error"], () => draftOf(controlsOf(el))))
+      }
+      apply()
+      kids = group(node.c, rt)
+      kids.mount(el, null, env, ctx)
+      if (node.submit) el.addEventListener("submit", event => { event.preventDefault(); act(node.submit) })
+      if (node.press) el.addEventListener("click", () => act(node.press))
+      parent.insertBefore(el, before)
+    },
+    update() {
+      apply()
+      kids.update()
+    },
+    dispose() {
+      disposed = true
+      if (holder) holder.state = formStep(holder.state, {event: "dispose"}) ?? holder.state
+      kids.dispose()
+      el.remove()
+    },
+    nodes() { return [el] },
+  }
+  return self
+}
+
+function chooseView(node, rt) {
+  let anchor, env, ctx, branch, taken
+  function place() {
+    const next = truth(evaluate(node.if, env)) === true ? "then" : "else"
+    if (next === taken) return branch.update()
+    if (branch) branch.dispose()
+    taken = next
+    branch = group(node[next], rt)
+    branch.mount(anchor.parentNode, anchor, env, ctx)
+  }
+  return {
+    mount(parent, before, e, c) {
+      env = e
+      ctx = c
+      anchor = parent.ownerDocument.createComment("if")
+      parent.insertBefore(anchor, before)
+      place()
+    },
+    update() { place() },
+    dispose() {
+      branch.dispose()
+      anchor.remove()
+    },
+    nodes() { return [...branch.nodes(), anchor] },
+  }
+}
+
+function repeatView(node, rt) {
+  let anchor, env, ctx
+  let items = new Map()
+  function place() {
+    const list = evaluate(node.each, env)
+    const next = new Map()
+    for (const item of Array.isArray(list) ? list : []) {
+      const itemEnv = extend(env, node.as, item)
+      const key = keyOf(evaluate(node.key, itemEnv))
+      if (key === undefined || next.has(key)) continue
+      let entry = items.get(key)
+      if (entry) {
+        entry.env[node.as] = item
+        entry.view.update()
+      } else {
+        entry = {env: itemEnv, view: group(node.c, rt)}
+        const path = joinPath(ctx.path, segment(textOf(evaluate(node.key, itemEnv))))
+        entry.view.mount(anchor.parentNode, anchor, itemEnv, {path, paths: ctx.paths})
+      }
+      next.set(key, entry)
+    }
+    for (const [key, entry] of items) if (!next.has(key)) entry.view.dispose()
+    items = next
+    let ref = anchor
+    const entries = [...items.values()]
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const nodes = entries[i].view.nodes()
+      if (!nodes.length) continue
+      if (nodes[nodes.length - 1].nextSibling !== ref) for (const n of nodes) anchor.parentNode.insertBefore(n, ref)
+      ref = nodes[0]
+    }
+  }
+  return {
+    mount(parent, before, e, c) {
+      env = e
+      ctx = c
+      anchor = parent.ownerDocument.createComment("each")
+      parent.insertBefore(anchor, before)
+      place()
+    },
+    update() { place() },
+    dispose() {
+      for (const entry of items.values()) entry.view.dispose()
+      anchor.remove()
+    },
+    nodes() { return [...[...items.values()].flatMap(entry => entry.view.nodes()), anchor] },
+  }
+}
+
+function segmentView(node, rt) {
+  const body = group(node.c, rt)
+  return {
+    mount(parent, before, env, ctx) {
+      const path = joinPath(ctx.path, segment(partsText(node.seg, env, ctx.paths)))
+      body.mount(parent, before, env, {path, paths: ctx.paths})
+    },
+    update() { body.update() },
+    dispose() { body.dispose() },
+    nodes() { return body.nodes() },
+  }
+}
+
+function queryView(node, rt) {
+  const use = rt.program.uses[node.query]
+  if (!use) throw new ValueError(`the program has no use ${show(node.query)}`)
+  const body = group(node.c, rt)
+  const holder = {state: {phase: new Member("Loading"), data: undefined, error: ""}}
+  let outer, poll, path, entry
+  let disposed = false
+  function step(s) {
+    const next = loadedStep(holder.state, s)
+    if (next) holder.state = next
+    if (!disposed) body.update()
+  }
+  function currentPath() {
+    const args = {}
+    for (const [field, expr] of Object.entries(node.args ?? {})) args[field] = evaluate(expr, outer)
+    return buildRequest(use, args).path
+  }
+  return {
+    mount(parent, before, env, ctx) {
+      outer = env
+      body.mount(parent, before, extend(env, node.as, scopeRecord(holder, ["phase", "data", "error"])), ctx)
+      poll = poller({
+        load: () => rt.api.get(path ?? currentPath()),
+        onData: json => step({event: "answered", data: decodeAnswer(use.answer, json)}),
+        onError: e => step({event: "failed", error: errorText(e)}),
+        every: use.refresh ?? null,
+        timers: rt.timers,
+      })
+      entry = {use, reload: () => poll.reload()}
+      rt.queries.add(entry)
+      try {
+        path = currentPath()
+      } catch (e) {
+        step({event: "failed", error: `bad input: ${e.message}`})
+        return
+      }
+      poll.start()
+    },
+    update() {
+      body.update()
+      let next
+      try {
+        next = currentPath()
+      } catch {
+        return
+      }
+      if (next !== path) {
+        path = next
+        poll.reload()
+      }
+    },
+    dispose() {
+      disposed = true
+      poll.stop()
+      rt.queries.delete(entry)
+      step({event: "dispose"})
+      body.dispose()
+    },
+    nodes() { return body.nodes() },
+  }
+}
+
+/**
+ * Mounts `program` into the element `root`. `io` holds `fetch`, `timers` (setTimeout and
+ * clearTimeout), `now` (milliseconds since 1970) and `random` (n random bytes).
+ */
+export function mount(program, root, io) {
+  if (program?.schema !== SCHEMA) throw new ValueError(`the program is no ${SCHEMA}: ${show(program?.schema)}`)
+  const api = client(io.fetch)
+  const rt = {
+    program,
+    api,
+    timers: io.timers,
+    queries: new Set(),
+    reloadAfter(command) {
+      for (const q of rt.queries) if (q.use.after?.includes(command)) q.reload()
+    },
+    async send(request, use) {
+      const controller = new AbortController()
+      let timedOut = false
+      const timer = use.timeout ? io.timers.setTimeout(() => { timedOut = true; controller.abort() }, use.timeout) : null
+      try {
+        return await api.post(request.path, request.body, {
+          headers: {"idempotency-key": idempotencyKey(io.now(), io.random(16))},
+          signal: controller.signal,
+        })
+      } catch (e) {
+        throw timedOut ? new NoAnswer() : e
+      } finally {
+        if (timer !== null) io.timers.clearTimeout(timer)
+      }
+    },
+  }
+  const page = group(program.root, rt)
+  page.mount(root, null, Object.create(null), {path: "", paths: []})
+  return page
+}
+
+if (typeof document !== "undefined") {
+  const source = document.getElementById("ui-program")
+  const root = document.getElementById("ui-root")
+  if (source && root) {
+    mount(JSON.parse(source.textContent), root, {
+      fetch: (path, init) => globalThis.fetch(path, init),
+      timers: {setTimeout: (f, ms) => globalThis.setTimeout(f, ms), clearTimeout: id => globalThis.clearTimeout(id)},
+      now: () => Date.now(),
+      random: n => globalThis.crypto.getRandomValues(new Uint8Array(n)),
+    })
   }
 }
