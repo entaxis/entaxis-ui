@@ -221,9 +221,15 @@ system Boundary {
             map(let.roots, |r| len(ui_import_problems(r.name, default(r.uses, [])))),
         );
 
+    /// The Entaxis Spec writers under writers/ are the new line's realization code (org adr-0015);
+    /// they do not count against the ceiling of the old line's host files.
     #[better(lower)]
     measure foreign_files = len(
-            filter(let.files, |f| contains(["go", "js", "mjs", "css", "cpp", "hpp"], f.ext)),
+            filter(
+                let.files,
+                |f| contains(["go", "js", "mjs", "css", "cpp", "hpp"], f.ext)
+                    && !startswith(f.path, "writers/"),
+            ),
         );
 
     /// The separately developed static browser review brings two existing adapters and one test.
