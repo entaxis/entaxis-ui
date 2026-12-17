@@ -231,33 +231,44 @@ test("every type encodes and decodes back to the same value", () => {
   assert.deepEqual(decodeValue(encodeValue(map, named("Map", TEXT, LIST_TEXT)), named("Map", TEXT, LIST_TEXT)), map)
 })
 
-test("an argument is a text, a natural, a Boolean or an array of them", () => {
-  assert.equal(argValue("ann", TEXT), "ann")
-  assert.equal(argValue("data/a", named("Path")), "data/a")
-  assert.equal(argValue("900", NATURAL), 900)
-  assert.equal(argValue(9223372036854775807n, NATURAL), 9223372036854775807n)
-  assert.equal(argValue(false, BOOL), false)
-  assert.deepEqual(argValue(["docker", "ps"], LIST_TEXT), ["docker", "ps"])
-  assert.deepEqual(argValue([1, "2"], named("List", NATURAL)), [1, 2])
-  assert.deepEqual(argValue([true], named("Set", BOOL)), [true])
-  assert.deepEqual(argValue([], LIST_TEXT), [])
-  const none = [
-    [named("Duration"), 1000], [named("Decimal"), "1.5"], [named("Level"), "Low"],
-    [{kind: "enum", members: ["Low"]}, "Low"], [named("Todo"), "milk"], [named("Map", TEXT, TEXT), [["a", "b"]]],
-    [named("List", LIST_TEXT), [["a"]]], [named("Option", TEXT), undefined],
-  ]
-  for (const [type, js] of none) assert.throws(() => argValue(js, type, {Level: ["Low"]}), /no argument form/, stringifyJson(type))
+test("an argument is the tagged value of its input, of every type", () => {
+  assert.deepEqual(argValue("ann", TEXT), text("ann"))
+  assert.deepEqual(argValue("data/a", named("Path")), text("data/a"))
+  assert.deepEqual(argValue("900", NATURAL), nat(900))
+  assert.deepEqual(argValue(9223372036854775807n, NATURAL), nat(9223372036854775807n))
+  assert.deepEqual(argValue(false, BOOL), bool(false))
+  assert.deepEqual(argValue(["docker", "ps"], LIST_TEXT), list(text("docker"), text("ps")))
+  assert.deepEqual(argValue([1, "2"], named("List", NATURAL)), list(nat(1), nat(2)))
+  assert.deepEqual(argValue([true], named("Set", BOOL)), list(bool(true)))
+  assert.deepEqual(argValue([], LIST_TEXT), list())
+  const sets = {Level: ["Low"]}
+  assert.deepEqual(argValue(1000, named("Duration")), {kind: "duration", ms: 1000})
+  assert.deepEqual(argValue("1.50", named("Decimal")), member("1.5"))
+  assert.deepEqual(argValue("Low", named("Level"), sets), member("Low"))
+  assert.deepEqual(argValue("Low", {kind: "enum", members: ["Low"]}), member("Low"))
+  assert.deepEqual(argValue("milk", named("Todo")), {kind: "ref", name: "milk"})
+  assert.deepEqual(argValue([["a", "b"]], named("Map", TEXT, TEXT)), list(list(text("a"), text("b"))))
+  assert.deepEqual(argValue([["a"]], named("List", LIST_TEXT)), list(list(text("a"))))
+  assert.deepEqual(argValue("x", named("Option", TEXT)), text("x"))
+  assert.equal(argValue(undefined, named("Option", TEXT)), undefined)
+  assert.throws(() => argValue("High", named("Level"), sets), /none of Low/)
+  assert.throws(() => argValue(1, TEXT), /is no text/)
 })
 
-test("the body of an event's POST has every input in signature order, no facts and no results", () => {
+test("the body of an event's POST has every input in signature order as a tagged value, no facts and no results", () => {
   const create = [{name: "actor", type: TEXT}, {name: "title", type: TEXT}]
-  assert.equal(requestBody(create, {title: "Bread", actor: "ann"}), '{"facts":{},"args":{"actor":"ann","title":"Bread"},"out":{}}')
+  assert.equal(requestBody(create, {title: "Bread", actor: "ann"}),
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"title":{"kind":"text","value":"Bread"}},"out":{}}')
   assert.equal(requestBody([{name: "actor", type: TEXT}, {name: "done", type: BOOL}], {actor: "ben", done: true}),
-    '{"facts":{},"args":{"actor":"ben","done":true},"out":{}}')
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ben"},"done":{"kind":"bool","value":true}},"out":{}}')
   const submit = [{name: "actor", type: TEXT}, {name: "amount", type: NATURAL}]
-  assert.equal(requestBody(submit, {actor: "dan", amount: "900"}), '{"facts":{},"args":{"actor":"dan","amount":900},"out":{}}')
+  assert.equal(requestBody(submit, {actor: "dan", amount: "900"}),
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"dan"},"amount":{"kind":"nat","value":900}},"out":{}}')
   assert.equal(requestBody(submit, {actor: "dan", amount: 9223372036854775807n}),
-    '{"facts":{},"args":{"actor":"dan","amount":9223372036854775807},"out":{}}')
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"dan"},"amount":{"kind":"nat","value":9223372036854775807}},"out":{}}')
+  assert.equal(requestBody([{name: "level", type: named("Level")}], {level: "Low"}, {Level: ["Low"]}),
+    '{"facts":{},"args":{"level":{"kind":"member","name":"Low"}},"out":{}}')
+  assert.equal(requestBody([{name: "note", type: named("Option", TEXT)}], {note: undefined}), '{"facts":{},"args":{},"out":{}}')
   assert.equal(requestBody([], {}), '{"facts":{},"args":{},"out":{}}')
   assert.throws(() => requestBody(submit, {actor: "dan"}), /no value for the input amount/)
   assert.throws(() => requestBody(submit, {actor: "dan", amount: 1, extra: 2}), /no input extra/)

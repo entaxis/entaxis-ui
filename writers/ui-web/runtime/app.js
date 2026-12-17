@@ -16,8 +16,10 @@
 // and Digest a string; Bool a boolean; Natural a number, or a bigint above 2^53 - 1; Duration its
 // milliseconds as a Natural; Decimal its canonical numeral as a string; a member and an instance
 // their names; List and Set an array; Map a Map; Option<T> a T, or undefined when absent.
-// Arguments (contracts §2) are plain JSON: a text, a natural, a Boolean or an array of them
-// (argValue). Naturals reach 2^63 - 1, so parseJson and stringifyJson keep them exact.
+// The service API takes the tagged values in both directions (args, out and values; a plain JSON
+// argument is refused with 400), so an argument is the tagged value of its input (argValue) and an
+// absent option is left out. Naturals reach 2^63 - 1, so parseJson and stringifyJson keep them
+// exact.
 
 export const POLL_MS = 2000
 
@@ -262,34 +264,26 @@ export function encodeValue(js, type, sets = {}, what = typeText(type)) {
   }
 }
 
-function scalarArg(value, what) {
-  switch (value.kind) {
-    case "text":
-    case "bool":
-    case "nat": return value.value
-  }
-  throw new ValueError(`${what}: a ${value.kind} value has no argument form (a text, a natural, a Boolean or an array of them)`)
-}
-
-/** The argument (contracts §2) of the plain JavaScript form `js` of type `type`. */
+/**
+ * The argument of the plain JavaScript form `js` of type `type`: its tagged value (contracts §1),
+ * as the service API takes it; undefined for an absent option.
+ */
 export function argValue(js, type, sets = {}, what = typeText(type)) {
-  const value = encodeValue(js, type, sets, what)
-  if (value === undefined) throw new ValueError(`${what}: an absent option has no argument form`)
-  if (value.kind === "list") return value.items.map((item, i) => scalarArg(item, `${what} item ${i + 1}`))
-  return scalarArg(value, what)
+  return encodeValue(js, type, sets, what)
 }
 
 /**
  * The JSON text of the POST of an event: every input of its signature (`inputs`: the model's
- * params, each {name, type}) from `args` (input name to plain JavaScript form), no facts, no
- * results.
+ * params, each {name, type}) from `args` (input name to plain JavaScript form) as a tagged value,
+ * an absent option left out; no facts, no results.
  */
 export function requestBody(inputs, args, sets = {}) {
   const given = new Set(Object.keys(args))
   const out = {}
   for (const input of inputs) {
     if (!given.delete(input.name)) throw new ValueError(`no value for the input ${input.name}`)
-    out[input.name] = argValue(args[input.name], input.type, sets, input.name)
+    const value = argValue(args[input.name], input.type, sets, input.name)
+    if (value !== undefined) out[input.name] = value
   }
   if (given.size) throw new ValueError(`no input ${[...given].join(", ")} in the signature`)
   return stringifyJson({facts: {}, args: out, out: {}})
