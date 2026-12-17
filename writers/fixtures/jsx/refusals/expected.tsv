@@ -72,6 +72,7 @@
 72-args-slot-only.jsx	declaration	unsupported	36	58	not in the slice: an `args` entry without a parameter
 74-lone-expression.jsx	syntax	invalid	56	59	the construct is malformed: a template that is a lone `{expr}`
 attribute-portable-bound-role.jsx	attribute:portable	unsupported	71	79	not in the slice: a bound role
+attribute-portable-column-language.jsx	attribute:portable	invalid	71	86	Column declares no attribute `language`
 attribute-portable-column-level.jsx	attribute:portable	invalid	71	80	Column declares no attribute `level`
 attribute-portable-level-text.jsx	attribute:portable	unsupported	101	110	not in the slice: level takes a natural or an expression: level={2}
 attribute-portable-layout.jsx	attribute:portable	unsupported	71	78	not in the slice: a layout request

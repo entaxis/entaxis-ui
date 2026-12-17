@@ -27,7 +27,7 @@ guide_n0_a_id : Argument {
 
 guide_n0_children : SlotFill {
     slot = "children"
-    content = [guide_n1, guide_n2, guide_n3, guide_n4, guide_n8, guide_n9, guide_n20, guide_n21, guide_n24, guide_n25, guide_n26]
+    content = [guide_n1, guide_n2, guide_n3, guide_n4, guide_n8, guide_n9, guide_n20, guide_n21, guide_n24, guide_n25, guide_n26, guide_n27, guide_n28]
 }
 
 guide_n1 : Body {
@@ -907,4 +907,82 @@ guide_n26_runs : TextRuns {
 guide_n26_r0 : Run {
     form = Literal
     literal = "Rounding"
+}
+
+guide_n27 : Body {
+    form = Call
+    call = guide_n27_call
+}
+
+guide_n27_call : Call {
+    component = kitParagraph
+    arguments = [guide_n27_a_id]
+    slots = [guide_n27_children]
+}
+
+guide_n27_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "check-note"
+}
+
+guide_n27_children : SlotFill {
+    slot = "children"
+    content = [guide_n27_text]
+}
+
+guide_n27_text : Body {
+    form = TextRuns
+    runs = guide_n27_runs
+}
+
+guide_n27_runs : TextRuns {
+    runs = [guide_n27_r0]
+}
+
+guide_n27_r0 : Run {
+    form = Literal
+    literal = "Check the catalog before it is published:"
+}
+
+guide_n28 : Body {
+    form = Call
+    call = guide_n28_call
+}
+
+guide_n28_call : Call {
+    component = kitCode
+    arguments = [guide_n28_a_id, guide_n28_a_language]
+    slots = [guide_n28_children]
+}
+
+guide_n28_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "check"
+}
+
+guide_n28_a_language : Argument {
+    parameter = "language"
+    form = Literal
+    literal = "shell"
+}
+
+guide_n28_children : SlotFill {
+    slot = "children"
+    content = [guide_n28_text]
+}
+
+guide_n28_text : Body {
+    form = TextRuns
+    runs = guide_n28_runs
+}
+
+guide_n28_runs : TextRuns {
+    runs = [guide_n28_r0]
+}
+
+guide_n28_r0 : Run {
+    form = Literal
+    literal = "spec check catalog"
 }

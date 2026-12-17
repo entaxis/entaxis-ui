@@ -848,3 +848,59 @@ fn an_external_address_that_is_no_absolute_http_url_is_refused_by_name() {
         r.message
     );
 }
+
+/// A page whose one element is a Text of role `role` holding `code`, in the
+/// language `language`.
+fn code_block(role: &str, language: &str, code: &str) -> String {
+    let mut out = format!(
+        "probe_el : Element {{\n    id = \"root\"\n    kind = Text\n    text = probe_runs\n    language = probe_language\n    semantics = probe_sem\n}}\n\nprobe_sem : Semantics {{\n    role = {role}\n}}\n"
+    );
+    literal_runs("probe_language", language, &mut out);
+    literal_runs("probe_runs", code, &mut out);
+    probe(
+        "Body, Component, Element, Page, Run, Semantics, TextRuns",
+        &out,
+    )
+}
+
+#[test]
+fn a_code_block_names_its_language_in_the_class_of_its_code() {
+    for language in ["rust", "c++", "objective-c"] {
+        assert_eq!(
+            rendered(language, &code_block("Code", language, "fn main() {\n}")),
+            format!(
+                "<pre id=\"root\"><code class=\"language-{language}\">fn main() {{\n}}</code></pre>"
+            )
+        );
+    }
+}
+
+#[test]
+fn a_language_that_is_unsafe_or_off_a_code_block_is_refused_by_name() {
+    for language in ["rust lang", "\"><script>", "-x", "ruby/rails"] {
+        let r = refused(language, &code_block("Code", language, "x"));
+        assert_eq!(r.code, "ui-web-invalid", "{language}: {}", r.message);
+        for part in [
+            "ui::Element `probe_el`",
+            &format!("the language `{language}`"),
+            "rule codeLanguage",
+        ] {
+            assert!(
+                r.message.contains(part),
+                "{language}: {part}: {}",
+                r.message
+            );
+        }
+    }
+    let r = refused(
+        "a language on a paragraph",
+        &code_block("Paragraph", "rust", "x"),
+    );
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("a language belongs to a code block, a Text of role Code"),
+        "{}",
+        r.message
+    );
+}

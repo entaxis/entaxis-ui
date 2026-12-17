@@ -47,13 +47,14 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 26] = [
+pub const KIT: [&str; 27] = [
     "AccessNotice",
     "Badge",
     "BulletList",
     "Card",
     "Checkbox",
     "Choice",
+    "Code",
     "Collection",
     "DataTable",
     "Heading",
@@ -767,6 +768,9 @@ impl<'a> Lower<'a> {
         if get("value").is_some() {
             fields.push(("value", format!("{n}_value")));
         }
+        if get("language").is_some() {
+            fields.push(("language", format!("{n}_language")));
+        }
         if get("variant").is_some() {
             fields.push(("appearance", format!("{n}_app")));
         }
@@ -804,6 +808,9 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("value") {
             self.attribute_runs(format!("{n}_value"), a);
+        }
+        if let Some(a) = get("language") {
+            self.attribute_runs(format!("{n}_language"), a);
         }
         if let Some(a) = get("variant") {
             self.inst(

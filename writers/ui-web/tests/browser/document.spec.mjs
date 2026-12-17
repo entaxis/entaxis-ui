@@ -2,7 +2,8 @@
 // D51 to D58), served by the test's own server (server.mjs). A context with JavaScript disabled
 // sees the whole page, and an accessibility smoke check holds its structure: one h1, headings in
 // order without a skipped level, lists of list items, a table named by its caption whose header
-// cells have their scope. With JavaScript the runtime mounts the page without an error.
+// cells have their scope, a code block naming its language. With JavaScript the runtime mounts the
+// page without an error.
 import {expect, test as base} from "playwright/test"
 import {start} from "./server.mjs"
 
@@ -66,6 +67,13 @@ test("without JavaScript the guide's table is named by its caption and its heade
   const scopes = await table.locator("th").evaluateAll(ths => ths.map(th => [th.parentElement.parentElement.tagName, th.getAttribute("scope")]))
   expect(scopes).toEqual([["THEAD", "col"], ["THEAD", "col"], ["TBODY", "row"], ["TBODY", "row"]])
   await expect(table.getByRole("row")).toHaveCount(3)
+})
+
+test("without JavaScript the guide's code block keeps its text and names its language", async ({noScript}) => {
+  const code = noScript.locator("pre > code")
+  await expect(code).toHaveText("spec check catalog")
+  await expect(code).toHaveClass("language-shell")
+  expect(await code.evaluate(c => getComputedStyle(c.parentElement).whiteSpace)).toBe("pre")
 })
 
 test("with JavaScript the runtime mounts the static page without an error", async ({browser, api}) => {

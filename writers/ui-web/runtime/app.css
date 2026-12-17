@@ -48,13 +48,22 @@ a { color: var(--ui-accent); }
 ul.Column { list-style: none; padding: 0; }
 
 /* The blocks of a document: lists keep their markers, numbers or bullets; a quote is set apart by
-   a rule at its start; a table rules its cells and shades the header of its columns. */
+   a rule at its start; a code block is framed; a table rules its cells and shades the header of
+   its columns. */
 ol, ul:not(.Column) { padding-inline-start: 1.5rem; }
 
 blockquote {
   margin: 0;
   padding-inline-start: var(--ui-space);
   border-inline-start: 3px solid var(--ui-line);
+}
+
+pre {
+  padding: var(--ui-gap);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-small-radius);
+  overflow-x: auto;
 }
 
 table { border-collapse: collapse; }

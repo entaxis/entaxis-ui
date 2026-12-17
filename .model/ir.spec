@@ -130,7 +130,8 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # `required` binds whether a TextField, a NaturalField or a Choice needs a
 # value, which it does when absent (the 0.6.x kit TextField is required);
 # `value` is the value an Option gives its Choice, else its resolved ID
-# (0.6.x Choice).
+# (0.6.x Choice). `language` names the language of a code block, a Text of
+# role Code (records/console-design.md D57; 0.6.x CodeBlock `language`).
 type Element {
     id : Text
     kind : ElementKind
@@ -143,6 +144,7 @@ type Element {
     field : Option<TextRuns>
     required : Option<Binding>
     value : Option<TextRuns>
+    language : Option<TextRuns>
     layout : Option<Layout>
     appearance : Option<Appearance>
     semantics : Option<Semantics>
@@ -191,6 +193,11 @@ type Element {
     check requirableControl(semantics, required)
     # present(value) implies semantics.control == Option
     check optionValue(semantics, value)
+    # A language belongs to a code block and names it safely in a class:
+    # present(language) implies semantics.role == Code, and the language
+    # is ^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$. Also needs a built-in that
+    # matches a text pattern.
+    check codeLanguage(semantics, language)
     # A form scope belongs to a form, which submits exclusively (§8):
     # present(as) implies semantics.control == Form, and each event binding
     # of event Submit has concurrency Exclusive. Also needs quantifiers over
@@ -208,6 +215,7 @@ type Element {
     check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
+    check present(language) implies kind == Text
     check present(enabled) implies kind == Button
     check present(as) implies kind == Column
     # Open: a layout container holds no bare text runs, and a link or button
@@ -480,13 +488,15 @@ type RouteIntent {
 # and `external` its external address.
 # `field`, `required` and `value` are the resolved form key, requirement and
 # option value of Element; `level` the resolved level of a heading
-# (Semantics.level).
+# (Semantics.level); `language` the resolved language of a code block
+# (Element.language).
 type Instance {
     path : List<Text>
     id : Text
     kind : InstanceKind
     role : Option<Role>
     level : Option<Natural>
+    language : Option<Text>
     control : Option<Control>
     variant : Text = ""
     layout : Option<Variants>
@@ -536,6 +546,7 @@ type Instance {
     check present(value) implies control == Option
     check present(level) implies role == Heading
     check present(href) implies absent(external)
+    check present(language) implies role == Code
     # Open: an ID is unique in its page and the page is at most sixteen
     # levels deep; a form or dialog holds no second one; tabs and options
     # are the direct children of one tab set or choice and have distinct
@@ -544,12 +555,14 @@ type Instance {
     check validPage(children)
     check controlGroups(control, children)
     # Open: the local ID is a page-safe name ^[a-zA-Z0-9_-]+$, an href is
-    # a site-local document (page.spec, entaxis-ui.spec eui_valid_chapter)
-    # and an external address an absolute http or https URL.
-    # Needs a built-in that matches a text pattern.
+    # a site-local document (page.spec, entaxis-ui.spec eui_valid_chapter),
+    # an external address an absolute http or https URL and a code block's
+    # language ^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$. Needs a built-in that
+    # matches a text pattern.
     check safeId(id)
     check localPageLink(href)
     check externalLink(external)
+    check codeLanguage(language)
     # Open: a chapter link is available, its path is [chapters, id, open],
     # its title run equals its name and its runs are label, title, body,
     # secondary (eui_valid_chapter). Needs indexed access to list items and

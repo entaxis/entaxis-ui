@@ -482,6 +482,23 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
+    /// The language of a code block (`ui::Element.language`), known when the
+    /// page is built and safe in a class: `^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$`
+    /// (rule codeLanguage, records/console-design.md D57).
+    fn language(&mut self, runs: &str, scope: &Scope, owner: &Obj) -> Result<String, Refusal> {
+        match self.runs(runs, scope)? {
+            Json::String(text) if code_language(&text) => Ok(text),
+            Json::String(text) => Err(owner.invalid(format!(
+                "the language `{text}`: a code block's language is \
+                 ^[A-Za-z0-9][A-Za-z0-9_+#.-]{{0,31}}$ (rule codeLanguage), a name safe in a class"
+            ))),
+            _ => Err(owner.unsupported(
+                "a code block's language known only at run time: its class is written when the \
+                 page is built",
+            )),
+        }
+    }
+
     /// The value of an argument: its literal text, or its binding.
     fn argument(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Staged, Refusal> {
         match arg.req_member("form")? {
@@ -1382,6 +1399,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(v) => Some(self.runs(v, scope)?),
             None => None,
         };
+        let language = match el.reference("language")? {
+            Some(l) => Some(self.language(l, scope, el)?),
+            None => None,
+        };
         let children = el.references("children")?;
         let as_name = el.text("as")?;
         let control = control.unwrap_or("");
@@ -1470,6 +1491,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         if value.is_some() && control != "Option" {
             return Err(el.invalid("a value belongs to an Option"));
+        }
+        if language.is_some() && !(kind == "Text" && role == Some("Code") && control.is_empty()) {
+            return Err(el.invalid("a language belongs to a code block, a Text of role Code"));
         }
         let container_control = matches!(
             control,
@@ -1764,7 +1788,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     node.attr("class", variant_class(&[]));
                 }
                 node.kids = if tag == "pre" {
-                    vec![json!({ "el": "code", "c": text_nodes() })]
+                    let mut code = El::new("code", None);
+                    if let Some(language) = &language {
+                        code.attr("class", json!(format!("language-{language}")));
+                    }
+                    code.kids = text_nodes();
+                    vec![code.json()]
                 } else {
                     text_nodes()
                 };
@@ -2124,6 +2153,15 @@ fn external_link(href: &str) -> bool {
     host.split('.').all(label) && port_ok && tail_ok
 }
 
+/// A code block's language, safe in a class: a letter or a digit, then at
+/// most 31 letters, digits and `_+#.-` (rule codeLanguage).
+fn code_language(language: &str) -> bool {
+    let mut bytes = language.bytes();
+    bytes.next().is_some_and(|b| b.is_ascii_alphanumeric())
+        && language.len() <= 32
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b"_+#.-".contains(&b))
+}
+
 /// Each item of a collection in its own list item: every element and text,
 /// and the items of each repetition, choice or query.
 fn wrap_items(nodes: Vec<Json>) -> Vec<Json> {
@@ -2473,6 +2511,30 @@ mod tests {
             ("a.html#b#c", false),
         ] {
             assert_eq!(local_link(href), local, "{href}");
+        }
+    }
+
+    #[test]
+    fn a_code_language_is_a_name_safe_in_a_class() {
+        for (language, safe) in [
+            ("rust", true),
+            ("c++", true),
+            ("c#", true),
+            ("objective-c", true),
+            ("vb.net", true),
+            ("shell_session", true),
+            ("TypeScript", true),
+            ("x".repeat(32).as_str(), true),
+            ("x".repeat(33).as_str(), false),
+            ("", false),
+            ("-rust", false),
+            ("rust lang", false),
+            ("rust\"", false),
+            ("<b>", false),
+            ("ruby/rails", false),
+            ("é", false),
+        ] {
+            assert_eq!(code_language(language), safe, "{language}");
         }
     }
 
