@@ -115,7 +115,7 @@ The `.spec` sources here use entaxis:systems/1, which the owner deprecated in or
 7. The users switch: org's board, the tutorial and the catalog.
 8. The cut-over to UI 1.0, by its own decision. UI 0.6.x stays maintained while any user remains on it.
 
-Realizations become writers against spec-plugin/1. Layout computation and measurement are writer implementation, not spec.
+Realizations become writers against spec-plugin/1. Layout, placement, fitting and graph layout stay in Entaxis Spec (org decision `adr-0017`); a writer reads the computed layout from the spec model. Widget measurement is writer implementation.
 
 ### Freeze of the old format
 
@@ -124,7 +124,7 @@ UI 0.6.x receives fixes and release maintenance only. Add no package, part, syst
 ### Package classes
 
 - **library contract**: the types and vocabulary an application writes against: the IR of `entaxis-ui.md` §5, the JSX elements, the kit components, the surface and the HTTP transport. Each becomes spec 0.1 types with per-instance `require`.
-- **rule**: portable behavior over the contract without a target: projection, composition, form binding, appearance tokens, layout, placement and fitting. Checks become `require`, interactions become events and transitions, and layout computation becomes writer implementation.
+- **rule**: portable behavior over the contract without a target: projection, composition, form binding, appearance tokens, layout, placement and fitting. Checks become `require`, interactions become events and transitions, and layout computation stays in spec (`adr-0017`).
 - **realization code**: emits or observes one platform: static HTML and CSS, the browser surface, the HTTP client binding, SwiftUI and the headless observations. Each becomes a writer against spec-plugin/1.
 - **tool**: the command, publication, Studio, the runner's review models, the browser drivers and this repository's own checks. A browser driver becomes a provider with host grants. Most repository checks stay with the 0.6.x line until the cut-over; `ui-preview`, `ui-screen` and `ui-studio` are replaced with the writer or Studio they check.
 - **record**: data and expectations without behavior shipped to an application: fixtures, examples, website content, test data, the roadmap and the catalog inventory. A fixture is a comparison input of the phase in its row. The website and example screens are JSX the phase 4 reader must accept.
@@ -263,6 +263,25 @@ A second classification, made without this table, agreed on the class of 100 of 
 - `entaxis-ui-site` stays a tool because it publishes the site. `entaxis-ui-climb` stays a tool because it drives the fitting model in the browser; it moves with interactive web in phase 5.
 - `entaxis-layout-gallery` stays realization code because it emits the gallery's HTML and CSS (`layout_gallery`, `layout_gallery_style`).
 - The default `app-theme` stays a record because it holds theme values only.
+
+### Feature parity
+
+The owner, 2026-12-17: no feature of the first iteration may be lost in the migration, including ergonomics. UI 0.6.x is the reference. A phase may add; it may not drop.
+
+Rules:
+
+- **Ledger.** Every feature and every check of the 0.6.x line has a row in [the parity ledger](parity.md): the 0.6.x evidence (scenario, task or record), the phase that carries it, and the check on the new line that proves it. The 0.6.x gate at 5e03c91 ran 4,166 scenarios in 25 test runs; the ledger accounts for all of them in 228 rows, 80 of them user-facing.
+- **Users switch (phase 7) and cut-over (phase 8)** need every ledger row proven on the new line. Phase 8 in the package table means "replaced before the cut-over", never "dropped".
+- **The JSX reader (phase 4)** maps every construct the 0.6.x corpus uses: this repository's JSX, the tutorial, the examples, the website and the catalog's users. It refuses only what 0.6.x also refuses. It keeps source locations, so Studio's jump to source and revision-checked edits keep working.
+- **Ergonomics** are measured on 0.6.x before phase 1 and may not get worse without the owner's decision: authoring stays JSX; `init DIR` creating one editable `index.spec`, and the two handwritten files of the hello starter; the 13 commands of `CLI.txt` and their options; the website build time; the browser interpreter's weight (4,175,593 bytes for 0.7.3); the steps of the user guide.
+- **Language tools.** The suite uses `test` (20 calls in the Taskfiles), `query` (30), `fmt` (13), `check-model` (5), `derive-suite` (2), `observe` (2), `explore`, `optimize`, `mutants` and `simulate` (1 each). A package that depends on one moves only when the new line offers it; otherwise it stays on 0.6.x and the gap goes to the spec session. The spec session answered on 2026-12-17 for spec main 1a9594c: `fmt --check` exists; `test` (project-level expectations), `simulate` (a field as a file tree) and `observe`/`plan`/`run` exist in part; `query` over the world, `check-model`, `derive-suite`, `explore`, `optimize` and `mutants` are gaps in its backlog. Org set the order on 2026-12-17: 1 project-level `test`; 2 `check-model`, `derive-suite` and `explore`; 3 `simulate` file-tree output and `optimize`/`hill-climb` (`optimize` waits on the layout decision); 4 `query` over the world, `observe`/`plan`/`run` and `mutants`. Phase 1 starts on types alone; its fixtures become tests when item 1 lands.
+
+Plan gaps found in the review, sent to org on 2026-12-17:
+
+1. No phase rebuilds the command. `CLI.txt` offers `init`, `build`, `render`, `tree`, `info`, `test`, `dev --ui`, `test --ui`, `simulate`, `derive`, `random-walk`, `optimize` and `hill-climb`, and the command publishes with receipts and rollback. Org decided on 2026-12-17: each writer phase (3-6) brings its own command entries, receipts and rollback included, and the cut-over needs all 13 commands passing their current tests. The last five need the language tools listed above.
+2. Layout as writer implementation: today layout is one portable model (`entaxis-ui-layout`, `entaxis-ui-placement`, `entaxis-ui-fitting`, `entaxis-ui-graph`) checked against shared fixtures; `check-model` and `optimize` run on `entaxis-ui-graph`, and the CLI's `optimize` and `hill-climb` search the fitting grid. A separate layout in each writer can give each target different geometry and loses those searches. The owner decided on 2026-12-17 (org adr-0017, replacing adr-0008's layout per writer): layout, placement, fitting and graph stay in Entaxis Spec, held to the existing fixtures; no writer and no host library owns them. They move when spec has collections and loops. Writers read the layout from the spec model.
+3. Phase 5 names "interactive web" only. Parity there covers autosave, creation, inline edits, the edit model, the direct HTTP client, sessions and the signed form, the reply choices, keyboard and RTL behavior and accessibility names.
+4. Phases 2-3 compare output on fixtures. The ledger extends the comparison to every check.
 
 ## Parked feature work
 
