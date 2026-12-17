@@ -1,12 +1,6 @@
 spec 0.1
 
-use ui::{Action, HttpRoutePlan, HttpUse, Page, Parameter}
-
-consolePage : Page {
-    file = "index.html"
-    title = "Service console"
-    entry = console
-}
+use ui::{Action, HttpRoutePlan, HttpUse, Parameter}
 
 listRoute : HttpRoutePlan {
     name = "instances"

@@ -1,6 +1,6 @@
 # Generic service console and the first JSX reader slice
 
-Design of the front end of the owner's golden path: a generic console for any Entaxis Spec service, written as entaxis-ui screens in JSX over the service model, read by the first slice of the JSX reader (org decision D-S1 A) and rendered by the writer `ui-web` to `index.html`, `app.css` and `app.js`. The service API is org decision ORG-20261217-62. Layout stays in Entaxis Spec (org adr-0017): the console uses browser flow only and computes no geometry. A missing capability is a gap (org adr-0010), listed in §6. The console is new, so it drops nothing of 0.6.x; it reuses the 0.6.x kit and form mappings. The reader slice of §3 is built (§7, D18 to D25), and its kit extension of §3.6 reads `kit/` (D26 to D30); the ui-web writer of §4 is not.
+Design of the front end of the owner's golden path: a generic console for any Entaxis Spec service, written as entaxis-ui screens in JSX over the service model, read by the first slice of the JSX reader (org decision D-S1 A) and rendered by the writer `ui-web` to `index.html`, `app.css` and `app.js`. The service API is org decision ORG-20261217-62. Layout stays in Entaxis Spec (org adr-0017): the console uses browser flow only and computes no geometry. A missing capability is a gap (org adr-0010), listed in §6. The console is new, so it drops nothing of 0.6.x; it reuses the 0.6.x kit and form mappings. The reader slice of §3 is built (§7, D18 to D25), and its kit extension of §3.6 reads `kit/` (D26 to D30); the page is apart from the transport (D31); the ui-web writer of §4 is not.
 
 What was checked, with the spec command line at 4d19124 in a scratch directory:
 
@@ -19,7 +19,7 @@ Checked after the IR gaps were closed (§6.1), with the spec command line at d87
 
 ### 1.1 Components
 
-Seven components, one `.jsx` file each under `console/screens/` (corpus row 68, decision D10). The page and the transport are one hand-written spec unit, `console/console.spec` (§1.3). Nothing of the reader's output is written by hand.
+Seven components, one `.jsx` file each under `console/screens/` (corpus row 68, decision D10). The page and the transport are two hand-written spec units, `console/page.spec` and `console/console.spec` (§1.3). Nothing of the reader's output is written by hand.
 
 | Component | Arguments | Shows | Gaps it needs |
 |---|---|---|---|
@@ -244,18 +244,28 @@ args:
 
 ### 1.3 Page and transport
 
-`console/console.spec` is library source in spec 0.1, written once for every service; it is not reader output. It checks with `.model/` (IR-2, IR-3, IR-7 closed); the page takes the default theme `kitTheme` (IR-8). The route of a use is named as the use, as `http_use_problems` matches them.
+`console/page.spec` and `console/console.spec` are library source in spec 0.1, written once for every service; they are not reader output. The page names the entry component `console`, which the reader writes, and takes the default theme `kitTheme` (IR-7, IR-8 closed). The transport checks with `.model/` alone (IR-2, IR-3 closed), so a read checked `--with .model --with console/console.spec` has a model of its own sources once the request carries one (S-4, D31). The route of a use is named as the use, as `http_use_problems` matches them.
+
+`console/page.spec`:
 
 ```spec
 spec 0.1
 
-use ui::{Action, HttpRoutePlan, HttpUse, Page, Parameter}
+use ui::{Page}
 
 consolePage : Page {
     file = "index.html"
     title = "Service console"
     entry = console
 }
+```
+
+`console/console.spec`:
+
+```spec
+spec 0.1
+
+use ui::{Action, HttpRoutePlan, HttpUse, Parameter}
 
 listRoute : HttpRoutePlan {
     name = "instances"
@@ -407,8 +417,8 @@ None of the four has a closed-set input, two service types in one model, an inpu
 
 ### 2.5 Build path
 
-1. `spec read jsx kit --with .model --out build/kit/units`, then `spec read jsx console/screens --with .model --with console/console.spec --with build/kit/units --out build/console/units`: once, independent of any service.
-2. `spec build --target ui-web` of a Build whose sources are the service's spec, `.model/`, `console/console.spec`, `build/kit/units/` and `build/console/units/`: `<out>/ui-web/index.html`, `app.css`, `app.js`.
+1. `spec read jsx kit --with .model --out build/kit/units`, then `spec read jsx console/screens --with .model --with console/console.spec --with build/kit/units --out build/console/units`: once, independent of any service. `console/page.spec` is no `--with` source: it names `console`, which the second read writes (D31).
+2. `spec build --target ui-web` of a Build whose sources are the service's spec, `.model/`, `console/console.spec`, `console/page.spec`, `build/kit/units/` and `build/console/units/`: `<out>/ui-web/index.html`, `app.css`, `app.js`.
 3. Serve `<out>/ui-web/` at `/` on the origin of `api/` (A-4).
 
 ### 2.6 IR excerpt
@@ -569,7 +579,7 @@ eventForm_n0_x_id_v : Binding {
 
 ### 3.1 Contract
 
-- **Plugin.** `jsx : Plugin { contributes = [Reader], program = <the built spec-ui> }` in the console project's manifest. `spec-ui` serves the reader by name beside the writers (records/headless-writer.md §7, 6.1). No option is read; an unknown option is refused with an error diagnostic `jsx-invalid`.
+- **Plugin.** `jsx : Plugin { contributes = [Reader], program = <the built spec-ui> }` in the manifest `.spec` of the project that runs `spec read jsx`, the console project's. This repository commits no such manifest yet: the tests call `ui_reader::read` and the program directly, and the `spec read` runs of §3.6 and D18 declared the plugin in a scratch project. When spec's plugin declarations take `protocol = 1|2` (spec batch 2b, not on the pinned d871e02), that declaration states it: 1 today, 2 with the pin move of S-3 and S-4. `spec-ui` serves the reader by name beside the writers (records/headless-writer.md §7, 6.1). No option is read; an unknown option is refused with an error diagnostic `jsx-invalid`.
 - **Request** (`spec_protocol::ReaderRequest`, spec repository `docs/plugins.md` §6.2 and §6.5): `protocol` `spec-plugin/1` (another is refused by `Request::from_json`), `contribution` `reader`, `plugin`, `options`, `inputs`: the `.jsx` files as `spec read` names them, with their UTF-8 text. The request carries no model (S-4): the reader resolves only names of its own inputs, the portable kinds, the control tags and the kit (corpus §2).
 - **Answer** (`ReaderAnswer`): `units`: one `.spec` unit per input, `<Stem>.spec`, starting with `spec 0.1`, no package, `use ui::{...}` of the IR types it names; `provenance`: one entry per declaration (`instance:<name>`), §3.4; `coverage.entries`: one per construct of every input (`CoverageEntry`: `source`, `kind`, `status`, `class`, `reason`); `diagnostics`.
 - **Checking.** `spec read` formats the units, checks them as one unit with `--with .model --with console/console.spec` and the kit's units (§2.5), holds every declaration to its provenance, and writes nothing on any error. The reader answers exit 0 whenever it writes an answer.
@@ -675,7 +685,7 @@ Provenance taken from `TypeView.jsx` as listed in §1.2 (`read.json`, compact):
 {"unit":"TypeView.spec","node":"instance:typeView_n5_test","source":{"file":"console/screens/TypeView.jsx","start":362,"end":373}}
 ```
 
-A literal attribute that lands in a plain field (`Element.id`, `Repeat.item` from `as`, `Query.source`, `Element.as`, the `literal` of an Argument of form Literal) has a coverage entry with its range, the text between the quotes, but no provenance of its own: provenance names declarations only (S-3).
+A literal attribute that lands in a plain field (`Element.id`, `Repeat.item` from `as`, `Query.source`, `Element.as`, the `literal` of an Argument of form Literal) has a coverage entry with its range, the text between the quotes, but no provenance of its own: provenance names declarations only (S-3). Pending the pin move: spec batch 2b (not on the pinned d871e02) accepts `instance:<n>/value:<f>` on protocol 2, and the reader then gives these literals (`id`, `as`, `source`) a provenance entry of their own; on protocol 1 nothing changes.
 
 ### 3.5 Refusals
 
@@ -704,7 +714,7 @@ The full reader of phase 4 replaces each `unsupported` row by a mapping; rows re
 
 ### 3.6 Kit extension
 
-The slice extended by exactly the constructs of the 17 components of `kit/` (D19), so the reader writes the kit (IR-8, D26 to D30). `spec read jsx kit --with .model` with the release `spec-ui` writes the 17 units of `writers/fixtures/kit/`: `read jsx: 17 units, 257 declarations; coverage 241 mapped, 17 as comments, 0 refused`. With the spec command line at d871e02, `spec check .model console/console.spec writers/fixtures/console writers/fixtures/kit` reports 0 errors, 0 warnings and the 69 open obligations of `.model/`, no stub among them; `spec read jsx console/screens --with .model --with console/console.spec` and the read kit writes the seven console units unchanged.
+The slice extended by exactly the constructs of the 17 components of `kit/` (D19), so the reader writes the kit (IR-8, D26 to D30). `spec read jsx kit --with .model` with the release `spec-ui` writes the 17 units of `writers/fixtures/kit/`: `read jsx: 17 units, 257 declarations; coverage 241 mapped, 17 as comments, 0 refused`. With the spec command line at d871e02, `spec check .model console/console.spec console/page.spec writers/fixtures/console writers/fixtures/kit` reports 0 errors, 0 warnings and the 69 open obligations of `.model/`, no stub among them; `spec read jsx console/screens --with .model --with console/console.spec` and the read kit writes the seven console units unchanged.
 
 | Row | Construct | Kit use | IR |
 |---|---|---|---|
@@ -803,7 +813,7 @@ One parametrized Playwright suite, two workers. Per service fixture and scenario
 
 ### 5.5 Same screens on every service
 
-The console's JSX and `console/console.spec` are read once and built against every service fixture; the units' digest and `app.js` are equal across builds, and the browser suite is the same file for every service. A change to the console that needs a service-specific branch fails this rule by construction: no service name appears in `console/`.
+The console's JSX, `console/console.spec` and `console/page.spec` are read once and built against every service fixture; the units' digest and `app.js` are equal across builds, and the browser suite is the same file for every service. A change to the console that needs a service-specific branch fails this rule by construction: no service name appears in `console/`.
 
 ## 6. Gaps
 
@@ -867,7 +877,7 @@ Taken by this repository's session on 2026-12-17 for the design.
 - **D12 One runtime.** `app.js` is the same bytes for every page; the per-page part is JSON data in `index.html` generated from the IR.
 - **D13 Service types.** Types with a declared collection (S-1), not every type with a machine.
 - **D14 Unit names.** `<component>_<role>` by preorder position (§3.1).
-- **D15 Library unit.** Page and transport in the hand-written `console/console.spec`; `console/` gets a file set in `ui-proof` that leaves its `.spec` out of the count, as `.model/` and `writers/` do.
+- **D15 Library units.** Page and transport in the hand-written `console/page.spec` and `console/console.spec` (split by D31); `console/` gets a file set in `ui-proof` that leaves its `.spec` out of the count, as `.model/` and `writers/` do.
 - **D16 Naturals.** Digits kept end to end, never a JavaScript number.
 - **D17 Reloads.** An answer of `fire` reloads every source whose `after` names it, that is every type's list.
 
@@ -882,10 +892,11 @@ Taken while building the reader slice on 2026-12-17 (`writers/jsx-syntax`, `writ
 - **D24 Coverage kinds.** A tag by its kind (`call`, `element:portable`, `control:if`, `control:else`, `control:each`, `control:query`); an attribute as `attribute:text`, `attribute:expression`, `attribute:key` or `attribute:event` over its range, and its value as `literal` (between the quotes) or `expression:<path|operator|text|bool|call>`; `argument:named`, `text:literal`, `text:expression`, `parameter`, `field-block:args`; `field-block:summary` as a comment.
 - **D25 Expected units.** The tests' expected units are `writers/fixtures/console/`, captured from the reader and reviewed, beside the crates that read them; §5.2's `records/console/units/` is not used.
 
-Taken while extending the reader to the kit on 2026-12-17 (§3.6, D26 to D30):
+Taken while extending the reader to the kit on 2026-12-17 (§3.6, D26 to D30) and splitting the page from the transport (D31):
 
 - **D26 Bound ID.** `id={expr}` on a portable kind is `Element.anchor`, the Binding `_id`. The local ID beside it is the node's own name `n<k>` (D14): unique in the definition and as stable as the instance names. entaxis-ui.md §5 (Three kinds of identity) allows generated local IDs; the page-unique ID is the anchor the caller supplies.
 - **D27 Kit files.** An input `kit/<Name>.jsx` whose stem is a kit name is that kit component: the instance `kit<Name>`, the unit `<Name>.spec`. A file under `kit/` that names no kit component is refused (`file`, invalid), so the reader's kit list and `kit/` cannot drift apart. `spec read jsx kit` writes the kit; screens read alone still resolve kit calls by name.
 - **D28 One slot.** `children: html` is the only slot (row 62). Its SlotDecl states `content`: Inline where a Text shows it as a run, Block where a Column or a Row shows it as a body. `cardinality` stays One, the default: 0.6.x requires a body for a callee with `children` (corpus row 57, A:285). Names: `_s_children` the SlotDecl, `_slot` a SlotRef, `_runs` a Text's TextRuns.
 - **D29 Exactly the kit's constructs.** A Row and a Text take the attributes of a Column except `as` and the events: the IR puts `as` on a Column (`Element` rule `present(as) implies kind == Column`) and no kit component binds an event. A Row takes neither `name`, `value` nor `required`, which belong to controls on a Text or a Column. A Text holds exactly `{children}`. Otherwise the constructs compose with the slice (a Row in an Each, a bound id in a screen).
 - **D30 Expected kit units.** The tests' expected kit units are `writers/fixtures/kit/`, captured from the reader and reviewed as D25. `writers/fixtures/kit-stubs/` is deleted; every test and check takes the kit's units from the reader.
+- **D31 Page apart from transport.** The page instance, whose `entry` is the reader's `console`, is `console/page.spec`; the transport stays `console/console.spec`, which checks with `.model/` alone (test `the_transport_checks_without_the_units`). spec batch 2b, not on the pinned d871e02, gives a protocol-2 request the model of the `--with` sources checked alone, and none when they do not check alone; the split keeps `--with .model --with console/console.spec` a model for that read. The pin stays d871e02 and protocol 1.
