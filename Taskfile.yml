@@ -361,12 +361,9 @@ tasks:
       - sh: 'command -v "{{.SPEC}}" >/dev/null'
         msg: 'demo:todo needs the spec command line of github.com/entaxis/spec: put spec on PATH or name it with SPEC=<path to spec>'
     cmds:
-      - |
-        if command -v slot >/dev/null && [ -z "${SLOT_JOB:-}" ]; then
-          slot --here --timeout 30m "{{.TASK_EXE}}" demo:todo:build SPEC="{{.SPEC}}"
-        else
-          "{{.TASK_EXE}}" demo:todo:build SPEC="{{.SPEC}}"
-        fi
+      - task: demo:todo:build
+        vars:
+          SPEC: '{{.SPEC}}'
       - node writers/ui-web/serve.mjs --root build/demo/todo/console/out/ui-web --upstream 127.0.0.1:{{.SERVICE_PORT}} --port {{.PORT}} -- build/demo/todo/service/go/todo --addr 127.0.0.1:{{.SERVICE_PORT}}
 
   demo:todo:build:
