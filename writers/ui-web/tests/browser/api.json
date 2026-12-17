@@ -33,6 +33,7 @@
       "open": {"actor": "Text", "title": "Text"},
       "estimate": {"actor": "Text", "points": "Natural", "urgent": "Bool"},
       "quote": {"actor": "Text", "cost": "Decimal", "effort": "Duration"},
+      "comment": {"actor": "Text", "remark": {"option": "Text"}, "budget": {"option": "Decimal"}},
       "prioritize": {"actor": "Text", "priority": ["Low", "High"]},
       "close": {}
     },
@@ -44,6 +45,8 @@
       {"event": "estimate", "from": "Open", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
       {"event": "quote", "from": "Open", "owner": ["actor", "owners"], "to": "Open", "copy": {"cost": "cost", "effort": "effort"}},
       {"event": "quote", "from": "Open", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
+      {"event": "comment", "from": "Open", "owner": ["actor", "owners"], "to": "Open"},
+      {"event": "comment", "from": "Open", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
       {"event": "prioritize", "from": "Open", "owner": ["actor", "owners"], "to": "Open", "copy": {"priority": "priority"}},
       {"event": "prioritize", "from": "Open", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
       {"event": "close", "from": "Open", "to": "Closed"},

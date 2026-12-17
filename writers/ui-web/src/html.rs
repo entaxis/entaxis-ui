@@ -17,9 +17,11 @@
 //!   Query scope).
 //! - `data-ui="<n>"` on another element: `{"a"?: {attribute: parts}, "b"?:
 //!   {attribute: expr}, "scope"?: var, "submit"?: action, "press"?:
-//!   action, "ext"?: true}`, its live attributes, Boolean attributes, form
-//!   scope and event bindings, and `ext` when its live `href` is an external
-//!   address (records/console-design.md D56).
+//!   action, "ext"?: true, "local"?: var, "present"?: var}`, its live
+//!   attributes, Boolean attributes, form scope and event bindings, `ext`
+//!   when its live `href` is an external address (records/console-design.md
+//!   D56), and the local state of an entry control and the checkbox that
+//!   sets it (D77).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
 //! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
@@ -175,7 +177,7 @@ impl Writer {
         if !live_booleans.is_empty() {
             live.insert("b".into(), Json::Object(live_booleans));
         }
-        for key in ["scope", "submit", "press", "ext"] {
+        for key in ["scope", "submit", "press", "ext", "local", "present"] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());
             }

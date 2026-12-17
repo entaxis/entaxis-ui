@@ -90,8 +90,8 @@ inputControl_n2_a_label : Argument {
 }
 
 inputControl_n2_a_label_v : Binding {
-    expression = "input.name"
-    dependencies = ["input.name"]
+    expression = "input.label"
+    dependencies = ["input.label"]
 }
 
 inputControl_n2_a_required : Argument {
@@ -175,8 +175,8 @@ inputControl_n4_a_label : Argument {
 }
 
 inputControl_n4_a_label_v : Binding {
-    expression = "input.name"
-    dependencies = ["input.name"]
+    expression = "input.label"
+    dependencies = ["input.label"]
 }
 
 inputControl_n4_children : SlotFill {
@@ -250,8 +250,8 @@ inputControl_n6_a_label : Argument {
 }
 
 inputControl_n6_a_label_v : Binding {
-    expression = "input.name"
-    dependencies = ["input.name"]
+    expression = "input.label"
+    dependencies = ["input.label"]
 }
 
 inputControl_n6_children : SlotFill {
@@ -325,8 +325,8 @@ inputControl_n8_a_label : Argument {
 }
 
 inputControl_n8_a_label_v : Binding {
-    expression = "input.name"
-    dependencies = ["input.name"]
+    expression = "input.label"
+    dependencies = ["input.label"]
 }
 
 inputControl_n8_children : SlotFill {
@@ -413,125 +413,230 @@ inputControl_n10_r0 : Run {
 }
 
 inputControl_n10_r0_v : Binding {
+    expression = "input.label"
+    dependencies = ["input.label"]
+}
+
+inputControl_n11 : Body {
+    form = Choose
+    choose = inputControl_n11_choose
+}
+
+inputControl_n11_choose : Choose {
+    predicate = inputControl_n11_test
+    thenBody = inputControl_n12
+    elseBody = inputControl_n15
+}
+
+inputControl_n11_test : Binding {
+    expression = "input.kind == Optional"
+    resultType = "Bool"
+    dependencies = ["input.kind"]
+}
+
+inputControl_n12 : Body {
+    form = Call
+    call = inputControl_n12_call
+}
+
+inputControl_n12_call : Call {
+    component = ui::kit::kitOptionalField
+    arguments = [inputControl_n12_a_id, inputControl_n12_a_name, inputControl_n12_a_label]
+    slots = [inputControl_n12_children]
+}
+
+inputControl_n12_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "optional"
+}
+
+inputControl_n12_a_name : Argument {
+    parameter = "name"
+    form = Binding
+    value = inputControl_n12_a_name_v
+}
+
+inputControl_n12_a_name_v : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
 }
 
-inputControl_n11 : Body {
+inputControl_n12_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = inputControl_n12_a_label_v
+}
+
+inputControl_n12_a_label_v : Binding {
+    expression = "input.label"
+    dependencies = ["input.label"]
+}
+
+inputControl_n12_children : SlotFill {
+    slot = "children"
+    content = [inputControl_n13]
+}
+
+inputControl_n13 : Body {
+    form = Repeat
+    repeat = inputControl_n13_repeat
+}
+
+inputControl_n13_repeat : Repeat {
+    collection = inputControl_n13_of
+    item = "part"
+    key = inputControl_n14_key
+    body = inputControl_n14
+}
+
+inputControl_n13_of : Binding {
+    expression = "input.parts"
+    resultType = "List"
+    dependencies = ["input.parts"]
+}
+
+inputControl_n14_key : Binding {
+    expression = "part.name"
+    dependencies = ["part.name"]
+}
+
+inputControl_n14 : Body {
     form = Call
-    call = inputControl_n11_call
+    call = inputControl_n14_call
 }
 
-inputControl_n11_call : Call {
+inputControl_n14_call : Call {
+    component = inputControl
+    arguments = [inputControl_n14_a_input]
+}
+
+inputControl_n14_a_input : Argument {
+    parameter = "input"
+    form = Binding
+    value = inputControl_n14_a_input_v
+}
+
+inputControl_n14_a_input_v : Binding {
+    expression = "part"
+    dependencies = ["part"]
+}
+
+inputControl_n15 : Body {
+    form = Call
+    call = inputControl_n15_call
+}
+
+inputControl_n15_call : Call {
     component = ui::kit::kitChoice
-    arguments = [inputControl_n11_a_id, inputControl_n11_a_name, inputControl_n11_a_label]
-    slots = [inputControl_n11_children]
+    arguments = [inputControl_n15_a_id, inputControl_n15_a_name, inputControl_n15_a_label]
+    slots = [inputControl_n15_children]
 }
 
-inputControl_n11_a_id : Argument {
+inputControl_n15_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "member"
 }
 
-inputControl_n11_a_name : Argument {
+inputControl_n15_a_name : Argument {
     parameter = "name"
     form = Binding
-    value = inputControl_n11_a_name_v
+    value = inputControl_n15_a_name_v
 }
 
-inputControl_n11_a_name_v : Binding {
+inputControl_n15_a_name_v : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
 }
 
-inputControl_n11_a_label : Argument {
+inputControl_n15_a_label : Argument {
     parameter = "label"
     form = Binding
-    value = inputControl_n11_a_label_v
+    value = inputControl_n15_a_label_v
 }
 
-inputControl_n11_a_label_v : Binding {
-    expression = "input.name"
-    dependencies = ["input.name"]
+inputControl_n15_a_label_v : Binding {
+    expression = "input.label"
+    dependencies = ["input.label"]
 }
 
-inputControl_n11_children : SlotFill {
+inputControl_n15_children : SlotFill {
     slot = "children"
-    content = [inputControl_n12]
+    content = [inputControl_n16]
 }
 
-inputControl_n12 : Body {
+inputControl_n16 : Body {
     form = Repeat
-    repeat = inputControl_n12_repeat
+    repeat = inputControl_n16_repeat
 }
 
-inputControl_n12_repeat : Repeat {
-    collection = inputControl_n12_of
+inputControl_n16_repeat : Repeat {
+    collection = inputControl_n16_of
     item = "member"
-    key = inputControl_n13_key
-    body = inputControl_n13
+    key = inputControl_n17_key
+    body = inputControl_n17
 }
 
-inputControl_n12_of : Binding {
+inputControl_n16_of : Binding {
     expression = "input.members"
     resultType = "List"
     dependencies = ["input.members"]
 }
 
-inputControl_n13_key : Binding {
+inputControl_n17_key : Binding {
     expression = "member"
     dependencies = ["member"]
 }
 
-inputControl_n13 : Body {
+inputControl_n17 : Body {
     form = Call
-    call = inputControl_n13_call
+    call = inputControl_n17_call
 }
 
-inputControl_n13_call : Call {
+inputControl_n17_call : Call {
     component = ui::kit::kitOption
-    arguments = [inputControl_n13_a_id, inputControl_n13_a_value]
-    slots = [inputControl_n13_children]
+    arguments = [inputControl_n17_a_id, inputControl_n17_a_value]
+    slots = [inputControl_n17_children]
 }
 
-inputControl_n13_a_id : Argument {
+inputControl_n17_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "option"
 }
 
-inputControl_n13_a_value : Argument {
+inputControl_n17_a_value : Argument {
     parameter = "value"
     form = Binding
-    value = inputControl_n13_a_value_v
+    value = inputControl_n17_a_value_v
 }
 
-inputControl_n13_a_value_v : Binding {
+inputControl_n17_a_value_v : Binding {
     expression = "member"
     dependencies = ["member"]
 }
 
-inputControl_n13_children : SlotFill {
+inputControl_n17_children : SlotFill {
     slot = "children"
-    content = [inputControl_n13_text]
+    content = [inputControl_n17_text]
 }
 
-inputControl_n13_text : Body {
+inputControl_n17_text : Body {
     form = TextRuns
-    runs = inputControl_n13_runs
+    runs = inputControl_n17_runs
 }
 
-inputControl_n13_runs : TextRuns {
-    runs = [inputControl_n13_r0]
+inputControl_n17_runs : TextRuns {
+    runs = [inputControl_n17_r0]
 }
 
-inputControl_n13_r0 : Run {
+inputControl_n17_r0 : Run {
     form = Binding
-    binding = inputControl_n13_r0_v
+    binding = inputControl_n17_r0_v
 }
 
-inputControl_n13_r0_v : Binding {
+inputControl_n17_r0_v : Binding {
     expression = "member"
     dependencies = ["member"]
 }

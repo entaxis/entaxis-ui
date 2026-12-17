@@ -159,6 +159,20 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
 
 .ui-choice > legend { padding: 0 0.25rem; }
 
+/* Entry controls: an optional value, its entry shown while the checkbox of its legend is checked. */
+.ui-optional {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-small-radius);
+  padding: var(--ui-gap) var(--ui-space);
+}
+
+.ui-optional > legend { padding: 0 0.25rem; }
+.ui-optional > legend > label { display: flex; align-items: center; gap: var(--ui-gap); }
+.ui-entry { display: flex; flex-direction: column; gap: var(--ui-gap); }
+
 button {
   align-self: flex-start;
   font: inherit;

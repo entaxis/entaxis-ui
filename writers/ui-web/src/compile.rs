@@ -19,7 +19,8 @@
 //!
 //! - node: `{"el": tag, "id"?: parts, "a"?: {attribute: parts},
 //!   "b"?: {attribute: bool | expr}, "c"?: [node], "scope"?: var,
-//!   "submit"?: action, "press"?: action}`, `{"t": parts}`,
+//!   "submit"?: action, "press"?: action, "local"?: var, "present"?: var}`,
+//!   `{"t": parts}`,
 //!   `{"if": expr, "c": [node]}`,
 //!   `{"each": expr, "as": var, "key": expr, "pos"?: var, "c": [node]}`
 //!   (`pos` is bound to an item's index from 0, the key of a repetition
@@ -34,6 +35,10 @@
 //! - expr: `{"p": [var, field...]}`, `{"v": text | bool}`, `{"n": digits}`,
 //!   `{"m": member}`, `{"none": true}`, `{"eq" | "ne" | "and" | "or": [a, b]}`,
 //!   `{"not": e}`, `{"istrue": e}`.
+//! - local state (records/console-design.md D77): an entry control's element
+//!   binds `local`, a record of the runtime's own whose field `present`
+//!   tells whether an optional value is given; the checkbox of an
+//!   OptionalField binds `present` to set it.
 //! - action: `{"use": name, "args": {parameter: expr}, "exclusive": bool}`.
 //! - use: `{"method", "path": [text | {"f": field}], "query"?: [[name,
 //!   "text" | "nat" | "bool", expr | {"f": field}]], "body": [[member,
@@ -55,6 +60,10 @@ use crate::types;
 
 /// Calls nest at most this deep; a component that calls itself is refused.
 const MAX_DEPTH: usize = 64;
+
+/// The controls whose children are the template of an entry, which the
+/// page shows while it holds a value (records/console-design.md D77).
+const ENTRIES: [&str; 1] = ["OptionalField"];
 
 /// The tag of a heading of level 1 to 6.
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
@@ -1561,6 +1570,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "DurationField"
                     | "Checkbox"
                     | "Choice"
+                    | "OptionalField"
             )
         {
             return Err(el.invalid("a form key belongs to a control that holds a value"));
@@ -1576,7 +1586,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         let container_control = matches!(
             control,
-            "Form" | "Tabs" | "Tab" | "Dialog" | "Collection" | "Choice"
+            "Form" | "Tabs" | "Tab" | "Dialog" | "Collection" | "Choice" | "OptionalField"
         );
         if container_control && !container {
             return Err(el.invalid(format!("the control {control} is declared on a {kind}")));
@@ -1652,6 +1662,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "Option"
                     | "Tabs"
                     | "Tab"
+                    | "OptionalField"
             ) {
                 Some(format!("the control {control}"))
             } else {
@@ -1714,6 +1725,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         };
         let mut child_place = place.inside(parent);
         child_place.interactive |= matches!(kind, "Link" | "Button");
+        if ENTRIES.contains(&control) {
+            child_place = child_place.live();
+        }
         let kids = self.bodies(&children, &child_scope, &child_place)?;
 
         let mut node = El::new("div", Some(local));
@@ -1735,6 +1749,38 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.attr("class", class(&[json!(kind), json!("ui-choice")], &variant));
                 node.kids = vec![legend(need_label("Choice")?)];
                 node.kids.extend(kids);
+            }
+            (_, "OptionalField") => {
+                // An optional value (D77): the checkbox in the legend tells
+                // whether the person gives it, the entry below holds the
+                // control of the value while it is checked, and the draft
+                // reads it as the part `value` of the entry or, while it is
+                // unchecked, as no value under the key. The writer's local
+                // state `present` holds the checkbox's state.
+                let var = self.fresh();
+                node.tag = "fieldset";
+                node.attr(
+                    "class",
+                    class(&[json!(kind), json!("ui-optional")], &variant),
+                );
+                node.attr("name", need_field("OptionalField")?);
+                node.attr("data-value", json!("option"));
+                let mut given = El::new("input", None);
+                given.attr("type", json!("checkbox"));
+                given.attr("id", json!([{ "path": 0, "s": "-given" }]));
+                given.extra.insert("present".into(), json!(var));
+                let label = need_label("OptionalField")?;
+                node.kids = vec![
+                    json!({
+                        "el": "legend",
+                        "c": [{ "el": "label", "c": [given.json(), { "t": label }] }],
+                    }),
+                    json!({
+                        "if": { "p": [var, "present"] },
+                        "c": [{ "el": "div", "a": { "class": "ui-entry", "data-entry": "" }, "c": kids }],
+                    }),
+                ];
+                node.extra.insert("local".into(), json!(var));
             }
             (_, "Tabs") => {
                 node.tag = "fieldset";

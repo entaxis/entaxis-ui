@@ -6,9 +6,9 @@ import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
   HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, client, decimalEntry, decodeAnswer,
-  decodeJson, draftOf, durationEntry, entryProblem, equal, errorText, evaluate, formStep, holdChecks, idempotencyKey, itemKeys,
-  keyOf, keySkew, liveAttribute, loadedStep, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
-  tagged, taggedRecord, textOf,
+  decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText, evaluate, formStep, holdChecks,
+  idempotencyKey, itemKeys, keyOf, keySkew, liveAttribute, loadedStep, mount, parseJson, partsText, queryString,
+  runErrorOf, same, segment, sender, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -566,6 +566,80 @@ test("a draft holds a decimal and a duration as their tagged values, sent exactl
     assert.throws(() => draftOf([{name: "x", kind, value}]), e => e instanceof ValueError && e.message.startsWith("x: "), `${kind} ${value}`)
   }
   assert.throws(() => draftOf([{name: "when", kind: "date", value: "today"}]), /^ValueError: the control when holds a value of no kind the draft reads: "date"$/)
+})
+
+// Optional values (records/console-design.md D77): an option holds the controls of its one entry
+// while it is given, its value the part `value`; without an entry it gives no value, and the key is
+// left out of `args` (contracts §2), never sent as null or as an empty value.
+const option = (name, ...entries) => ({name, kind: "option", entries})
+
+test("a given option is the value of its entry's part, an absent one leaves its key out of args", () => {
+  const given = draftOf([
+    {name: "actor", kind: "text", value: "ann"},
+    option("remark", [{name: "value", kind: "text", value: ""}]),
+    option("budget", [{name: "value", kind: "decimal", value: "0012.50"}]),
+  ])
+  assert.deepEqual(Object.keys(given), ["actor", "remark", "budget"])
+  assert.equal(given.remark, "")
+  assert.deepEqual(given.budget, new Tagged({kind: "member", name: "12.5"}))
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "comment", args: given}).body,
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"remark":{"kind":"text","value":""},' +
+      '"budget":{"kind":"member","name":"12.5"}},"out":{}}',
+  )
+  const absent = draftOf([{name: "actor", kind: "text", value: "ann"}, option("remark"), option("budget")])
+  assert.deepEqual(Object.keys(absent), ["actor"])
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "comment", args: absent}).body,
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"}},"out":{}}',
+  )
+  const one = draftOf([option("remark"), option("budget", [{name: "value", kind: "decimal", value: "9223372036.854775807"}])])
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "comment", args: one}).body,
+    '{"facts":{},"args":{"budget":{"kind":"member","name":"9223372036.854775807"}},"out":{}}',
+  )
+  const others = draftOf([
+    option("flag", [{name: "value", kind: "bool", checked: false}]),
+    option("count", [{name: "value", kind: "nat", value: "9223372036854775807"}]),
+    option("level", [{name: "value", kind: "member", value: "Low", checked: false}, {name: "value", kind: "member", value: "High", checked: true}]),
+    option("wait", [{name: "value", kind: "duration", value: "90m"}]),
+  ])
+  assert.deepEqual(taggedRecord(others), {
+    flag: {kind: "bool", value: false},
+    count: {kind: "nat", value: 9223372036854775807n},
+    level: {kind: "member", name: "High"},
+    wait: {kind: "duration", ms: 5400000},
+  })
+})
+
+test("a given option whose entry is not taken, or holds no value, is refused by its label", () => {
+  for (const [entry, message] of [
+    [[{name: "value", kind: "decimal", value: "1.2.3"}], 'budget value: "1.2.3" is no decimal; write digits, optionally a point and digits, such as 12.5'],
+    [[{name: "value", kind: "decimal", value: ""}], "budget value: no decimal given; write digits, optionally a point and digits, such as 12.5"],
+    [[{name: "value", kind: "decimal", value: "-1"}], 'budget value: "-1" is negative; a decimal is 0 or more'],
+    [[{name: "value", kind: "nat", value: ""}], "budget value: no value given"],
+    [[{name: "value", kind: "member", value: "Low", checked: false}], "budget value: no value given"],
+    [[{name: "other", kind: "text", value: "x"}], "budget value: no value given"],
+    [[], "budget value: no value given"],
+  ]) {
+    assert.throws(() => draftOf([option("budget", entry)]), e => e instanceof ValueError && e.message === message, message)
+  }
+  assert.throws(
+    () => draftOf([option("budget", [{name: "value", kind: "text", value: "a"}], [{name: "value", kind: "text", value: "b"}])]),
+    /^ValueError: budget: an option holds one value, not 2$/,
+  )
+})
+
+test("the checks before a submit name an option's entry by its label, and pass over an absent one", () => {
+  const budget = {name: "value", kind: "decimal", value: "-0.5"}
+  const cost = {name: "cost", kind: "decimal", value: "1.5"}
+  const checks = entryChecks([cost, option("budget", [budget]), option("wait"), {name: "actor", kind: "text", value: ""}])
+  assert.deepEqual(checks, [
+    {control: cost, message: ""},
+    {control: budget, message: 'budget value: "-0.5" is negative; a decimal is 0 or more'},
+  ])
+  budget.value = "0.5"
+  assert.deepEqual(entryChecks([option("budget", [budget])]), [{control: budget, message: ""}])
 })
 
 // A GET with query parameters (spec batch 2b, A-8): a stepper's trace, the last `limit` lines of an

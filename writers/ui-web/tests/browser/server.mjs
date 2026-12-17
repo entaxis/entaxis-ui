@@ -8,7 +8,8 @@
 // tagged value of its type (contracts §1: a text, a nat, a bool, a decimal as the member named by its
 // canonical numeral, a duration in ms, a member of the closed set), and nothing else, or it is
 // answered with bad-input naming the argument (argumentProblem), as the service refuses an
-// argument of another type. The body is read with its naturals exact (parseJson).
+// argument of another type. A parameter of type {"option": T} may be left out, the absent value of
+// an Option, and else is a value of T (contracts §2, argument-type). The body is read with its naturals exact (parseJson).
 // `failing` turns on the answers of a service in trouble: a GET or POST that fails with 503, a POST
 // whose step stops with the named run error `failing.runError` (500 run-error, run.md rev 5), per
 // instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
@@ -69,16 +70,27 @@ function decimalNumeral(name) {
 
 /** Why the tagged value `v` is no value of the parameter type `type` of the fixture's signature; "" when it is one. */
 function argumentProblem(v, type) {
-  const fits = Array.isArray(type)
-    ? v?.kind === "member" && type.includes(v.name)
-    : {
-      Text: () => v?.kind === "text" && typeof v.value === "string",
-      Natural: () => v?.kind === "nat" && natural(v.value),
-      Bool: () => v?.kind === "bool" && typeof v.value === "boolean",
-      Decimal: () => v?.kind === "member" && decimalNumeral(v.name),
-      Duration: () => v?.kind === "duration" && natural(v.ms),
-    }[type]?.()
-  return fits ? "" : `${stringifyJson(v)} is no ${Array.isArray(type) ? type.join(" | ") : type}`
+  return fits(v, type) ? "" : `${stringifyJson(v)} is no ${typeName(type)}`
+}
+
+/** Whether the tagged value `v` is a value of the parameter type `type`; a given Option is one of its value's type. */
+function fits(v, type) {
+  if (Array.isArray(type)) return v?.kind === "member" && type.includes(v.name)
+  if (Object.hasOwn(type, "option")) return fits(v, type.option)
+  return {
+    Text: () => v?.kind === "text" && typeof v.value === "string",
+    Natural: () => v?.kind === "nat" && natural(v.value),
+    Bool: () => v?.kind === "bool" && typeof v.value === "boolean",
+    Decimal: () => v?.kind === "member" && decimalNumeral(v.name),
+    Duration: () => v?.kind === "duration" && natural(v.ms),
+  }[type]?.() === true
+}
+
+/** The canonical text of a parameter type of the fixture's signatures. */
+function typeName(type) {
+  if (Array.isArray(type)) return type.join(" | ")
+  if (Object.hasOwn(type, "option")) return `Option<${typeName(type.option)}>`
+  return type
 }
 
 /**
@@ -229,7 +241,10 @@ export async function start() {
         if (!Object.hasOwn(signature, name)) return answer(res, 400, {code: "bad-input", error: `args.${name}: ${parts[3]} has no parameter ${name}`})
       }
       for (const [name, type] of Object.entries(signature)) {
-        if (!Object.hasOwn(args, name)) return answer(res, 400, {code: "bad-input", error: `args.${name} is missing`})
+        if (!Object.hasOwn(args, name)) {
+          if (Object.hasOwn(type, "option")) continue
+          return answer(res, 400, {code: "bad-input", error: `args.${name} is missing`})
+        }
         const problem = argumentProblem(args[name], type)
         if (problem) return answer(res, 400, {code: "bad-input", error: `args.${name}: ${problem}`})
       }

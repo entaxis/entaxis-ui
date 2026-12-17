@@ -13,7 +13,8 @@
 //! the IR's package `ui`. A page that binds a `ui::Service` in a model that
 //! serves no other type, a unit without an `Api`, is refused: the console
 //! would have no API to call. No collection is derived here from a type's
-//! name. An input of a type the page cannot edit refuses the build (D7).
+//! name. An input of a type the page cannot edit refuses the build (D7); an
+//! Option input holds the input of its value as its part (D77).
 
 use spec_model::TypeRef;
 use ui_model::{FieldView, ServiceType, ServiceView};
@@ -91,30 +92,19 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
     for e in &t.events {
         let mut inputs = Vec::new();
         for p in &e.inputs {
-            let (kind, members) = kind_of(view, &p.ty);
-            if kind == "Other" {
-                return Err(Refusal::unsupported(
+            let value = input(view, &p.name, &p.name, &p.ty, false).map_err(|why| {
+                Refusal::unsupported(
                     format!(
-                        "type `{}`, event `{}`, input `{}` of type {}: the page edits Text, \
-                         Natural, Decimal, Duration, Bool and closed-set inputs only \
-                         (records/console-design.md D7, D76)",
+                        "type `{}`, event `{}`, input `{}` of type {}: {why}",
                         t.name,
                         e.name,
                         p.name,
                         type_text(&p.ty)
                     ),
                     None,
-                ));
-            }
-            inputs.push(PVal::record(vec![
-                ("name", PVal::text(&p.name)),
-                ("typeText", PVal::text(type_text(&p.ty))),
-                ("kind", PVal::Member(kind.into())),
-                (
-                    "members",
-                    PVal::list(members.iter().map(PVal::text).collect()),
-                ),
-            ]));
+                )
+            })?;
+            inputs.push(value);
         }
         let refusals = e
             .refusal
@@ -154,11 +144,77 @@ fn field(view: &ServiceView, f: &FieldView) -> PVal {
     ])
 }
 
+/// What the page edits (records/console-design.md D7, D76, D77).
+const EDITS: &str = "the page edits Text, Natural, Decimal, Duration, Bool, closed-set and \
+                     Option inputs only (records/console-design.md D7, D76, D77)";
+
+/// The `ui::ServiceInput` of an event's parameter, or of a part of one
+/// (`part`), named `name` and labelled `label`, of type `ty`: its kind,
+/// members and parts (`.model/service.spec`); else why the page cannot
+/// edit it. An Option's part is its value, `value`, which is never an
+/// Option: an absent value has no tagged value inside another (contracts.md
+/// §1, absent is no kind), so only a parameter, which `args` leaves out, may
+/// be absent.
+fn input(
+    view: &ServiceView,
+    name: &str,
+    label: &str,
+    ty: &TypeRef,
+    part: bool,
+) -> Result<PVal, String> {
+    let (kind, members) = kind_of(view, ty);
+    let mut parts = Vec::new();
+    match kind {
+        "Other" => {
+            return Err(if part {
+                format!("its part `{name}` of type {}: {EDITS}", type_text(ty))
+            } else {
+                EDITS.to_string()
+            });
+        }
+        "Optional" if part => {
+            return Err(format!(
+                "its part `{name}` of type {} is an Option inside another value, which has no \
+                 tagged value when it is absent (docs/contracts.md §1: absent is no kind; \
+                 records/console-design.md D77)",
+                type_text(ty)
+            ));
+        }
+        "Optional" => {
+            let TypeRef::Named { args, .. } = ty else {
+                unreachable!("an Option is a named type");
+            };
+            parts.push(input(
+                view,
+                "value",
+                &format!("{label} value"),
+                &args[0],
+                true,
+            )?);
+        }
+        _ => {}
+    }
+    Ok(PVal::record(vec![
+        ("name", PVal::text(name)),
+        ("label", PVal::text(label)),
+        ("typeText", PVal::text(type_text(ty))),
+        ("kind", PVal::Member(kind.into())),
+        (
+            "members",
+            PVal::list(members.iter().map(PVal::text).collect()),
+        ),
+        ("parts", PVal::list(parts)),
+    ]))
+}
+
 /// The `ui::ValueKind` of a type, with the members of a closed set or an
 /// inline enum.
 fn kind_of(view: &ServiceView, ty: &TypeRef) -> (&'static str, Vec<String>) {
     match ty {
         TypeRef::Enum { members } => ("Member", members.clone()),
+        TypeRef::Named { name, args } if name == "Option" && args.len() == 1 => {
+            ("Optional", Vec::new())
+        }
         TypeRef::Named { name, args } if args.is_empty() => match name.as_str() {
             "Text" => ("Text", Vec::new()),
             "Natural" => ("Natural", Vec::new()),

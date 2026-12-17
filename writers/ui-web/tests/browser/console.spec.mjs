@@ -165,6 +165,69 @@ test("decimal and duration entries: a bad one is named beside its field and bloc
   expect(await refused({cost: {kind: "member", name: "1.0"}})).toEqual([400, "args.effort is missing"])
 })
 
+test("optional values: an absent one is left out of args, a given one is sent as its value, a bad one blocks the POST by its label", async ({actors: [a], api}) => {
+  const t1 = card(a, "t1")
+  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await expect(state(t1)).toHaveText("Open")
+  const comment = form(t1, "comment")
+  const send = () => comment.getByRole("button", {name: "comment", exact: true}).click()
+  const posts = () => api.log.filter(r => r.method === "POST")
+  const remark = comment.getByRole("checkbox", {name: "remark", exact: true})
+  const budget = comment.getByRole("checkbox", {name: "budget", exact: true})
+  const budgetValue = comment.getByLabel("budget value", {exact: true})
+  const decimalForm = "write digits, optionally a point and digits, such as 12.5"
+
+  // Absent: the options show their checkboxes only, and their keys are left out of args.
+  await expect(comment.getByRole("group", {name: "remark", exact: true})).toBeVisible()
+  await expect(remark).not.toBeChecked()
+  await expect(comment.getByLabel("remark value", {exact: true})).toHaveCount(0)
+  await expect(budgetValue).toHaveCount(0)
+  await fill(comment, {actor: "ann"})
+  await send()
+  await expect(comment.getByRole("status")).toHaveText("Step 2: Open to Open")
+  expect(posts()[1].body).toBe('{"facts":{},"args":{"actor":{"kind":"text","value":"ann"}},"out":{}}')
+
+  // Given: each shows the control of its value; a bad decimal is named by its label and blocks the POST.
+  await remark.check()
+  await budget.check()
+  await fill(comment, {"remark value": "", "budget value": "1.2.3"})
+  await send()
+  await expect(comment.getByRole("alert")).toHaveText([`budget value: "1.2.3" is no decimal; ${decimalForm}`])
+  await expect(budgetValue).toHaveAttribute("aria-invalid", "true")
+  await expect(budgetValue).toBeFocused()
+  await expect(comment.getByRole("status")).toHaveText("Step 2: Open to Open")
+  expect(posts()).toHaveLength(2)
+  await budgetValue.fill("0012.50")
+  await expect(comment.getByRole("alert")).toHaveCount(0)
+  await send()
+  await expect(comment.getByRole("status")).toHaveText("Step 3: Open to Open")
+  expect(posts()[2].body).toBe(
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"remark":{"kind":"text","value":""},' +
+      '"budget":{"kind":"member","name":"12.5"}},"out":{}}',
+  )
+
+  // Unchecked again, an option drops its entry, and its key is left out once more; checked, it starts empty.
+  await budget.uncheck()
+  await expect(budgetValue).toHaveCount(0)
+  await comment.getByLabel("remark value", {exact: true}).fill("late")
+  await send()
+  await expect(comment.getByRole("status")).toHaveText("Step 4: Open to Open")
+  expect(posts()[3].body).toBe('{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"remark":{"kind":"text","value":"late"}},"out":{}}')
+  await budget.check()
+  await expect(budgetValue).toHaveValue("")
+
+  // The server, as the service, takes an option left out and refuses one of another type.
+  const post = async args => {
+    const response = await a.request.post(api.url + "api/tickets/t1/comment", {
+      headers: {"idempotency-key": "1:abcdefghijklmnop"},
+      data: {facts: {}, args: {actor: {kind: "text", value: "ann"}, ...args}, out: {}},
+    })
+    return [response.status(), (await response.json()).error]
+  }
+  expect(await post({budget: {kind: "member", name: "12.50"}})).toEqual([400, 'args.budget: {"kind":"member","name":"12.50"} is no Option<Decimal>'])
+  expect(await post({remark: {kind: "nat", value: 1}})).toEqual([400, 'args.remark: {"kind":"nat","value":1} is no Option<Text>'])
+})
+
 test("an event refused by the machine, a type without a machine and an event without inputs", async ({actors: [a]}) => {
   const open = form(card(a, "t2"), "open")
   await submit(open, "open", {actor: "ann", title: ""})
@@ -410,7 +473,7 @@ test("without JavaScript the page shows its production content and no live part"
   await expect(ticket.getByRole("list", {name: "Fields"}).getByRole("listitem")).toHaveCount(7)
   await expect(ticket.getByText("owners: List<Text>", {exact: true})).toBeVisible()
   await expect(ticket.getByRole("list", {name: "States"}).getByRole("listitem")).toHaveText(["Absent", "Open", "Closed"])
-  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(11)
+  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(13)
   await expect(ticket.getByText("effort: Duration", {exact: true})).toBeVisible()
   await expect(ticket.getByText("Absent to Absent on open, refused EmptyTitle", {exact: true})).toBeVisible()
 

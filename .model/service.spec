@@ -12,9 +12,10 @@ package ui
 # The kind of a field's or an input's value: the control it takes and how
 # the value is encoded (docs/contracts.md §1 of the spec repository):
 # Decimal as the member named by its canonical numeral, Duration in
-# milliseconds. Other is any type a console does not edit (List, Map,
-# Option, a record).
-type ValueKind = Text | Natural | Decimal | Duration | Bool | Member | Other
+# milliseconds, Optional (an `Option`) as its value when it is given and
+# as no value when it is absent, which `args` leaves out (contracts.md §2).
+# Other is any type a console does not edit (List, Map, Set, a record).
+type ValueKind = Text | Natural | Decimal | Duration | Bool | Member | Optional | Other
 
 # A field of a service type other than its machine field and signatures:
 # its name, the canonical text of its type, its kind, and whether it is a
@@ -34,21 +35,36 @@ type ServiceField {
     check identity(name)
 }
 
-# A parameter of an event: its name, the canonical text of its type, its
-# kind and, for a closed set or an inline enum, its members. An input of
-# another kind is refused when the console is built.
+# A parameter of an event, or a part of one: its name, its label, the
+# canonical text of its type, its kind, for a closed set or an inline enum
+# its members, and its parts, the inputs of the values it holds: an
+# Optional's value is its part `value` (records/console-design.md D77). A
+# parameter's name is its key in `args` and its label is its name; a part's
+# label is the label of the input that holds it and the part's name
+# (`budget value`). A part is never an Optional: an absent value has no
+# tagged value inside another (contracts.md §1, absent is no kind). An
+# input of another kind is refused when the console is built.
 type ServiceInput {
     name : Text
+    label : Text
     typeText : Text
     kind : ValueKind
     members : List<Text> = []
+    parts : List<ServiceInput> = []
 
     check name != ""
+    check label != ""
     check typeText != ""
     check kind != Other
     check kind == Member implies nonempty(members)
     check kind != Member implies empty(members)
     check unique(members)
+    check kind == Optional implies length(parts) == 1
+    check all p in parts : kind == Optional implies p.name == "value"
+    check kind != Optional implies empty(parts)
+    check all p in parts : p.kind != Optional
+    check unique(parts)
+    check unique(parts.name)
     # Open: the name identifies an input among the inputs of a list. Needs a
     # rule over each list that holds the records; a rule over all instances
     # of the type is another rule.

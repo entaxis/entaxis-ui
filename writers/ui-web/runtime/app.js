@@ -59,6 +59,15 @@
 // form submits, each such entry is checked (entryProblem): an entry the field does not take, the
 // empty and a negative one included, is named in the element the field's aria-errormessage names,
 // and the form does not submit; nothing is coerced.
+//
+// Entry controls (records/console-design.md D77). An OptionalField holds the control of its value in
+// an entry, an element marked data-entry that the writer's template shows while the checkbox of its
+// legend is checked; the writer's `local` binding holds that state (`present`) and the checkbox's
+// `present` binding sets it. A form's draft reads its controls structurally (controlsOf): each
+// element with data-value outside the entries of another control, an entry control with the controls
+// of each of its entries, whose parts it reads by name: an option's value is the part `value` of its
+// one entry, and an option without an entry gives no value, so the draft leaves its key out of
+// `args`. A part is named in a message by its control's label (`budget value`).
 
 export const POLL_MS = 2000
 
@@ -888,6 +897,9 @@ export function durationEntry(text, what) {
 
 const ENTRIES = {decimal: decimalEntry, duration: durationEntry}
 
+/** The kinds of the entry controls (records/console-design.md D77), whose values are their entries'. */
+const CONTAINERS = new Set(["option"])
+
 /**
  * The message of a control {name, kind, value} whose entry its kind does not take, as draftOf would
  * refuse it; "" when it holds. The runtime checks a decimal's and a duration's entry; the browser
@@ -908,24 +920,65 @@ export function entryProblem(c) {
  * A form's draft from its controls, each {name, kind, value, checked}: kind "text" the text,
  * "nat" its digits as a natural (absent when empty), "decimal" its entry as the tagged decimal,
  * "duration" its entry as the tagged duration, "bool" whether it is checked, "member" the value of
- * the checked option. A control without a name gives nothing; a decimal or a duration entry it does
- * not take, and a control of another kind, is a ValueError by name.
+ * the checked option; an entry control {name, kind, entries}, each entry the controls in it, kind
+ * "option" the part `value` of its one entry, or nothing without one. A control without a name
+ * gives nothing; a decimal or a duration entry it does not take, an entry without its part, and a
+ * control of another kind, is a ValueError named by `labelOf` of the control's name.
  */
-export function draftOf(controls) {
+export function draftOf(controls, labelOf = name => name) {
   const draft = Object.create(null)
   for (const c of controls) {
     if (!c.name) continue
+    const what = labelOf(c.name)
     switch (c.kind) {
       case "text": draft[c.name] = c.value; break
-      case "nat": if (c.value !== "") draft[c.name] = natural(c.value, c.name); break
-      case "decimal": draft[c.name] = new Tagged({kind: "member", name: decimalEntry(c.value, c.name)}); break
-      case "duration": draft[c.name] = new Tagged({kind: "duration", ms: durationEntry(c.value, c.name)}); break
+      case "nat": if (c.value !== "") draft[c.name] = natural(c.value, what); break
+      case "decimal": draft[c.name] = new Tagged({kind: "member", name: decimalEntry(c.value, what)}); break
+      case "duration": draft[c.name] = new Tagged({kind: "duration", ms: durationEntry(c.value, what)}); break
       case "bool": draft[c.name] = Boolean(c.checked); break
       case "member": if (c.checked) draft[c.name] = new Member(c.value); break
-      default: throw new ValueError(`the control ${c.name} holds a value of no kind the draft reads: ${show(c.kind)}`)
+      case "option": {
+        const value = optionValue(c, what)
+        if (value !== undefined) draft[c.name] = value
+        break
+      }
+      default: throw new ValueError(`the control ${what} holds a value of no kind the draft reads: ${show(c.kind)}`)
     }
   }
   return draft
+}
+
+/** The value of the part `part` of an entry, read from its controls, each named `what`. */
+function partOf(entry, part, what) {
+  const record = draftOf(entry, () => what)
+  if (!Object.hasOwn(record, part)) throw new ValueError(`${what}: no value given`)
+  return record[part]
+}
+
+/** An option's value: the part `value` of its one entry, or nothing without one. */
+function optionValue(c, what) {
+  if (c.entries.length > 1) throw new ValueError(`${what}: an option holds one value, not ${c.entries.length}`)
+  return c.entries.length ? partOf(c.entries[0], "value", `${what} value`) : undefined
+}
+
+/**
+ * The checks of the controls of a form before it submits, each {control, message}, in document
+ * order: each decimal and duration field, also in the entries of an entry control, with the message
+ * of an entry its kind does not take (entryProblem), "" when it holds; named by `labelOf` of the
+ * control's name, a part by its label (`budget value`).
+ */
+export function entryChecks(controls, labelOf = name => name) {
+  const out = []
+  for (const c of controls) {
+    if (!c.name) continue
+    const what = labelOf(c.name)
+    if (c.kind === "option") {
+      for (const entry of c.entries) out.push(...entryChecks(entry, () => `${what} value`))
+    } else if (Object.hasOwn(ENTRIES, c.kind)) {
+      out.push({control: c, message: entryProblem({name: what, kind: c.kind, value: c.value})})
+    }
+  }
+  return out
 }
 
 /** The tagged value (contracts §1) of a runtime value: a text, natural, Boolean, member or list. */
@@ -1152,36 +1205,73 @@ function scopeRecord(holder, fields, draft) {
   return record
 }
 
-function controlsOf(form) {
-  return [...form.querySelectorAll("input[name][data-value]")].map(input => ({
-    name: input.getAttribute("name"),
-    kind: input.getAttribute("data-value"),
-    value: input.value,
-    checked: input.checked,
-  }))
+/**
+ * The controls of `scope`, a form or an entry, in document order (records/console-design.md D77):
+ * each element with data-value that no other such element holds, {name, kind, value, checked, el},
+ * and of an entry control {name, kind, entries, el}, each entry the controls of an element marked
+ * data-entry that the control holds outside the entries of another control.
+ */
+function controlsOf(scope) {
+  const out = []
+  for (const el of scope.children) {
+    const kind = el.getAttribute("data-value")
+    const name = el.getAttribute("name") ?? ""
+    if (kind === null) out.push(...controlsOf(el))
+    else if (CONTAINERS.has(kind)) out.push({name, kind, entries: entriesOf(el).map(controlsOf), el})
+    else out.push({name, kind, value: el.value, checked: el.checked, el})
+  }
+  return out
+}
+
+/** The entries an entry control holds: the elements marked data-entry outside another control. */
+function entriesOf(control) {
+  const out = []
+  for (const el of control.children) {
+    if (el.hasAttribute("data-entry")) out.push(el)
+    else if (!el.hasAttribute("data-value")) out.push(...entriesOf(el))
+  }
+  return out
 }
 
 /**
- * Checks the entries of the controls of `form` that name the element of their error message
- * (aria-errormessage), all of them or `only` that one: each shows the message of an entry its kind
- * does not take (entryProblem) in that element, empty when it holds, and is aria-invalid while it
- * shows one. Answers the first control in error, or null. A control whose message has no element
- * is a ValueError by its name, so nothing is sent unchecked.
+ * Checks the entries of the controls of `form` (entryChecks), all of them or `only` that one: each
+ * shows its message in the element its aria-errormessage names, empty when it holds, and is
+ * aria-invalid while it shows one. Answers the first control in error, or null. A checked control
+ * whose message has no element is a ValueError by its name, so nothing is sent unchecked.
  */
 function checkEntries(form, only = null) {
   let first = null
-  for (const input of form.querySelectorAll("input[name][data-value][aria-errormessage]")) {
-    if (only && input !== only) continue
-    const name = input.getAttribute("name")
-    const shown = form.ownerDocument.getElementById(input.getAttribute("aria-errormessage"))
-    if (!shown) throw new ValueError(`the control ${name} names no element of its error message`)
-    const message = entryProblem({name, kind: input.getAttribute("data-value"), value: input.value})
+  for (const {control, message} of entryChecks(controlsOf(form))) {
+    const el = control.el
+    if (only && el !== only) continue
+    const id = el.getAttribute("aria-errormessage")
+    const shown = id === null ? null : form.ownerDocument.getElementById(id)
+    if (!shown) throw new ValueError(`the control ${control.name} names no element of its error message`)
     if (shown.textContent !== message) shown.textContent = message
-    if (message) input.setAttribute("aria-invalid", "true")
-    else input.removeAttribute("aria-invalid")
-    if (message && !first) first = input
+    if (message) el.setAttribute("aria-invalid", "true")
+    else el.removeAttribute("aria-invalid")
+    if (message && !first) first = el
   }
   return first
+}
+
+// The local state of the entry controls (records/console-design.md D77), by the record a `local`
+// binding puts in scope: the state and the refresh of the control's element.
+const LOCALS = new WeakMap()
+
+/** The local state record of an entry control: `present` tells whether an option's value is given. */
+function localRecord(state, refresh) {
+  const record = Object.create(null)
+  Object.defineProperty(record, "present", {get: () => state.present, enumerable: true})
+  LOCALS.set(record, {state, refresh})
+  return record
+}
+
+/** The local state that the binding of `name` in `env` holds, or a ValueError by name. */
+function localOf(env, name) {
+  const local = LOCALS.get(env[name])
+  if (!local) throw new ValueError(`the program binds no local state ${show(name)}`)
+  return local
 }
 
 const isLive = b => Object.hasOwn(b, "if") || Object.hasOwn(b, "each") || Object.hasOwn(b, "query")
@@ -1269,6 +1359,7 @@ function elementView(el, b, env, rt) {
     holder = {state: {phase: new Member("Idle"), answer: undefined, error: "", runError: ""}}
     inner = extend(env, b.scope, scopeRecord(holder, ["phase", "answer", "error", "runError"], () => draftOf(controlsOf(el))))
   }
+  if (b.local) inner = extend(inner, b.local, localRecord({present: false}, () => refresh()))
   function apply() {
     for (const [name, parts] of attributes) {
       let value
@@ -1367,6 +1458,15 @@ function elementView(el, b, env, rt) {
     })
   }
   if (b.press) el.addEventListener("click", () => act(b.press))
+  // The checkbox of an OptionalField: checked, its entry shows the control of the value.
+  if (b.present) {
+    const local = localOf(env, b.present)
+    el.checked = local.state.present
+    el.addEventListener("change", () => {
+      local.state.present = el.checked
+      local.refresh()
+    })
+  }
   return self
 }
 

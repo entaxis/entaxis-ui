@@ -874,6 +874,144 @@ fn decimal_and_duration_inputs_are_fields_whose_entries_the_runtime_checks() {
     }
 }
 
+/// An Option input is an optional field (records/console-design.md D77): a
+/// fieldset keyed by the input's name, whose legend's checkbox, labelled by
+/// the input, sets the writer's local state `present`, and a template shown
+/// while it is true that holds the entry, the control of the input's value
+/// keyed `value` and labelled `<input> value`, a decimal field for an
+/// `Option<Decimal>`. Nothing of the entry is production: an option is
+/// absent until it is given.
+#[test]
+fn an_option_input_is_a_fieldset_whose_entry_shows_while_its_checkbox_is_checked() {
+    let files = render_kinds();
+    let index = file(&files, "index.html");
+    let p = live(index);
+    let bindings = p["bindings"].as_array().expect("bindings");
+    let binding = |html: &str| -> usize {
+        let at = html.rfind("data-ui=\"").expect("a binding") + "data-ui=\"".len();
+        html[at..html[at..].find('"').expect("its end") + at]
+            .parse()
+            .expect("a binding's index")
+    };
+    for (name, field) in [
+        (
+            "remark",
+            "<input data-value=\"text\" name=\"value\" type=\"text\" data-ui=\"",
+        ),
+        (
+            "budget",
+            "<input aria-required=\"true\" data-value=\"decimal\" inputmode=\"decimal\" \
+             name=\"value\" type=\"text\" data-ui=\"",
+        ),
+    ] {
+        let open = format!(
+            "<fieldset class=\"Column ui-optional kit-optional\" data-value=\"option\" \
+             name=\"{name}\" data-ui=\""
+        );
+        let at = index
+            .find(&open)
+            .unwrap_or_else(|| panic!("no optional field {name}"));
+        let set = &index[at..at + index[at..].find("</fieldset>").expect("its end")];
+        let fieldset = &set[..set.find('>').expect("the tag's end")];
+        let local = &bindings[binding(fieldset)];
+        let var = local["local"].as_str().expect("the local state");
+        assert!(
+            local["a"]["id"]
+                .to_string()
+                .ends_with(&format!(".{name}.input.optional\"]")),
+            "{local}"
+        );
+        let legend = between(
+            set,
+            "<legend><label><input type=\"checkbox\" data-ui=\"",
+            "</legend>",
+        );
+        let checkbox = &bindings[binding(&format!("data-ui=\"{legend}"))];
+        assert_eq!(checkbox["present"], var, "{name}");
+        assert!(legend.ends_with(&format!("\">{name}</label>")), "{legend}");
+        let template = between(set, "</legend><template data-ui=\"", "\">");
+        assert_eq!(
+            bindings[template.parse::<usize>().expect("an index")],
+            serde_json::json!({ "if": { "p": [var, "present"] } })
+        );
+        let entry = between(
+            set,
+            "<div class=\"ui-entry\" data-entry=\"\">",
+            "</template>",
+        );
+        assert!(entry.contains(field), "{name}: {entry}");
+        assert!(entry.contains(&format!(">{name} value</label>")), "{entry}");
+        assert!(
+            !production(set).contains("data-entry"),
+            "{name}: an entry is production"
+        );
+    }
+}
+
+const NESTED_OPTION: &str = "spec 0.1
+
+type Shelf {
+    label : (text : Option<Option<Text>>) -> ()
+}
+
+shelfApi : Api {}
+";
+
+const OPTION_OF_A_RECORD: &str = "spec 0.1
+
+type Tag {
+    text : Text = \"\"
+}
+
+type Shelf {
+    label : (tag : Option<Tag>) -> ()
+}
+
+shelfApi : Api {}
+";
+
+/// An Option inside an Option has no tagged value when it is absent
+/// (contracts.md §1: absent is no kind), and an Option of a type the page
+/// does not edit is refused by its part: each by type, event, input, type
+/// and the part (records/console-design.md D77).
+#[test]
+fn an_option_of_an_option_or_of_a_record_is_refused_by_its_part() {
+    for (file, unit, parts) in [
+        (
+            "nested.spec",
+            NESTED_OPTION,
+            &[
+                "`Shelf`",
+                "`label`",
+                "`text`",
+                "Option<Option<Text>>",
+                "its part `value` of type Option<Text>",
+                "absent is no kind",
+                "D77",
+            ][..],
+        ),
+        (
+            "record.spec",
+            OPTION_OF_A_RECORD,
+            &[
+                "`Shelf`",
+                "`label`",
+                "`tag`",
+                "Option<Tag>",
+                "its part `value` of type Tag",
+                "D7, D76, D77",
+            ][..],
+        ),
+    ] {
+        let m = console(&[], &[(file, unit)]);
+        let r = refusal(&m);
+        assert_eq!(r.code, "ui-web-unsupported", "{file}");
+        for part in parts {
+            assert!(r.message.contains(part), "{file}: {part}: {}", r.message);
+        }
+    }
+}
+
 /// A page whose entry is the body `body` (the instances after the Body
 /// `probe_n0`).
 fn probe(uses: &str, body: &str) -> String {
