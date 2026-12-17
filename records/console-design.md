@@ -590,7 +590,7 @@ eventForm_n0_x_id_v : Binding {
 
 - **Plugin.** `jsx : Plugin { contributes = [Reader], program = <the built spec-ui> }` in the manifest `.spec` of the project that runs `spec read jsx`, the console project's. This repository commits no such manifest yet: the tests call `ui_reader::read` and the program directly, and the `spec read` runs of §3.6 and D18 declared the plugin in a scratch project. When spec's plugin declarations take `protocol = 1|2` (spec batch 2b, not on the pinned d871e02), that declaration states it: 1 today, 2 with the pin move of S-3 and S-4. `spec-ui` serves the reader by name beside the writers (records/headless-writer.md §7, 6.1). No option is read; an unknown option is refused with an error diagnostic `jsx-invalid`.
 - **Request** (`spec_protocol::ReaderRequest`, spec repository `docs/plugins.md` §6.2 and §6.5): `protocol` `spec-plugin/1` (another is refused by `Request::from_json`), `contribution` `reader`, `plugin`, `options`, `inputs`: the `.jsx` files as `spec read` names them, with their UTF-8 text. The request carries no model (S-4): the reader resolves only names of its own inputs, the portable kinds, the control tags and the kit (corpus §2).
-- **Answer** (`ReaderAnswer`): `units`: one `.spec` unit per input, `<Stem>.spec`, starting with `spec 0.1`, no package, `use ui::{...}` of the IR types it names; `provenance`: one entry per declaration (`instance:<name>`), §3.4; `coverage.entries`: one per construct of every input (`CoverageEntry`: `source`, `kind`, `status`, `class`, `reason`); `diagnostics`.
+- **Answer** (`ReaderAnswer`): `units`: one `.spec` unit per input, `<Stem>.spec`, starting with `spec 0.1`, no package, `use ui::{...}` of the IR types it names; `provenance`: one entry per declaration (`instance:<name>`) and one per literal attribute that lands in a plain field (`instance:<name>/value:<field>`, S-3), §3.4; `coverage.entries`: one per construct of every input (`CoverageEntry`: `source`, `kind`, `status`, `class`, `reason`); `diagnostics`.
 - **Checking.** `spec read` formats the units, checks them as one unit with `--with .model --with console/console.spec` and the kit's units (§2.5), holds every declaration to its provenance, and writes nothing on any error. The reader answers exit 0 whenever it writes an answer.
 - **Fail closed (D9).** A refused construct of class `unsupported`, `inexpressible` or `invalid` is a coverage entry and an error diagnostic, so nothing is written. Class `out-of-scope` is a coverage entry and a note.
 - **Names.** Component `X.jsx` is the instance `x` (first letter lowered) with symbol `X`; a stem that is not `[A-Z][A-Za-z0-9]*` is `jsx-invalid`. Every other instance is `<component>_<role>`: `_p_<arg>` a parameter, `_n<k>` the Body of the k-th node in preorder, `_n<k>_call`, `_repeat`, `_choose`, `_query`, `_el`, `_sem`, `_app`, `_children`, `_a_<attr>` an argument and `_v` its binding, `_x_<name>` an action argument, `_r<i>` the i-th run, `_test`, `_of`, `_key`. The names are stable under formatting and change only when the node order changes.
@@ -666,7 +666,7 @@ The reader writes the attributes of a kit call as arguments and does not check t
 
 ### 3.4 Spans per node
 
-Byte ranges are half-open UTF-8 offsets into the input; `spec read` prints them as `file:line:col`. Every declaration has one provenance entry; every construct, also one that lands in a plain field, has one coverage entry.
+Byte ranges are half-open UTF-8 offsets into the input; `spec read` prints them as `file:line:col`. Every declaration has one provenance entry, and so has every literal attribute that lands in a plain field (below); every construct, also one that lands in a plain field, has one coverage entry.
 
 | Instance or construct | Range |
 |---|---|
@@ -676,6 +676,7 @@ Byte ranges are half-open UTF-8 offsets into the input; `spec read` prints them 
 | Semantics, Appearance | the start tag |
 | Argument, EventBinding | the attribute, name through the closing quote or brace |
 | Binding | the expression between the braces |
+| value of a plain field (`instance:<n>/value:<f>`) | the literal attribute's text between the quotes |
 | TextRuns | the text body, or the attribute value |
 | Run | a Literal run's bytes; a Binding run's `{...}` |
 | SlotFill | from the end of the start tag to the start of the end tag |
@@ -689,6 +690,7 @@ Provenance taken from `TypeView.jsx` as listed in §1.2 (`read.json`, compact):
 {"unit":"TypeView.spec","node":"instance:typeView_n0","source":{"file":"console/screens/TypeView.jsx","start":117,"end":1209}}
 {"unit":"TypeView.spec","node":"instance:typeView_n0_a_id","source":{"file":"console/screens/TypeView.jsx","start":124,"end":140}}
 {"unit":"TypeView.spec","node":"instance:typeView_n2_of","source":{"file":"console/screens/TypeView.jsx","start":198,"end":209}}
+{"unit":"TypeView.spec","node":"instance:typeView_n2_repeat/value:item","source":{"file":"console/screens/TypeView.jsx","start":215,"end":220}}
 {"unit":"TypeView.spec","node":"instance:typeView_n4_r0","source":{"file":"console/screens/TypeView.jsx","start":301,"end":313}}
 {"unit":"TypeView.spec","node":"instance:typeView_n4_r0_v","source":{"file":"console/screens/TypeView.jsx","start":302,"end":312}}
 {"unit":"TypeView.spec","node":"instance:typeView_n4_r1","source":{"file":"console/screens/TypeView.jsx","start":313,"end":315}}
@@ -696,7 +698,7 @@ Provenance taken from `TypeView.jsx` as listed in §1.2 (`read.json`, compact):
 {"unit":"TypeView.spec","node":"instance:typeView_n5_test","source":{"file":"console/screens/TypeView.jsx","start":362,"end":373}}
 ```
 
-A literal attribute that lands in a plain field (`Element.id`, `Repeat.item` from `as`, `Query.source`, `Element.as`, the `literal` of an Argument of form Literal) has a coverage entry with its range, the text between the quotes, but no provenance of its own: provenance names declarations only (S-3). Pending the pin move: spec batch 2b (not on the pinned d871e02) accepts `instance:<n>/value:<f>` on protocol 2, and the reader then gives these literals (`id`, `as`, `source`) a provenance entry of their own; on protocol 1 nothing changes.
+A literal attribute that lands in a plain field has a coverage entry with its range, the text between the quotes, and, on protocol 2 (spec batch 2b, S-3 closed, D63), a provenance entry of its own for the value it gives, `instance:<n>/value:<f>` at the same range: an element's literal `id` (`<c>_n<k>_el/value:id`) and its `as` (`/value:as`), an Each's `as` (`<c>_n<k>_repeat/value:item`), a Query's `source` and `as` (`<c>_n<k>_query/value:source`, `/value:as`). `spec read` holds each to a node of the units' spans, counts them as other nodes (`read jsx: 7 units, 522 declarations, 16 other nodes; …` for the screens), and maps a diagnostic of such a value to the attribute rather than to the enclosing declaration. An id bound to an anchor has none: its local ID `n<k>` is no text of the input. The `literal` of an Argument of form Literal keeps the provenance of its Argument, whose range is the whole attribute.
 
 ### 3.5 Refusals
 

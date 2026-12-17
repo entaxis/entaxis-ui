@@ -51,11 +51,7 @@ fn coverage_maps_every_construct_and_keeps_summaries_as_comments() {
     assert_eq!(comments, 7);
     assert!(refused.is_empty(), "{refused:?}");
     assert_eq!(mapped + comments, answer.coverage.entries.len());
-    let declarations = answer.provenance.len();
-    println!(
-        "read jsx: {} units, {declarations} declarations; coverage {mapped} mapped, {comments} as comments, 0 refused",
-        answer.units.len()
-    );
+    println!("{}", common::summary(&answer));
     assert!(answer.coverage.entries.iter().all(|c| c.kind.is_some()));
 }
 
@@ -96,6 +92,65 @@ fn typeview_has_the_provenance_of_the_design() {
         ("typeView_n5_test", 362, 373),
     ] {
         assert_eq!(of(node), (file, start, end), "{node}");
+    }
+    // A literal attribute in a plain field: the value's own entry, at the
+    // text between the quotes (S-3).
+    for (node, start, end) in [
+        ("typeView_n2_repeat/value:item", 215, 220),
+        ("typeView_n10_repeat/value:item", 643, 648),
+        ("typeView_n13_repeat/value:item", 819, 823),
+    ] {
+        assert_eq!(of(node), (file, start, end), "{node}");
+    }
+}
+
+/// Each literal attribute that lands in a plain field has the provenance of
+/// its value, `instance:<n>/value:<f>` (S-3, spec-plugin/2): an element's
+/// literal `id` and its `as`, an Each's `as` (`Repeat.item`), a Query's
+/// `source` and `as`; an id bound to an anchor has none, its local ID is no
+/// text of the input.
+#[test]
+fn literal_attributes_in_plain_fields_have_the_provenance_of_their_value() {
+    for dir in [
+        "console/screens",
+        "writers/fixtures/jsx/trace",
+        "writers/fixtures/jsx/document",
+    ] {
+        let (_, answer) = answer(dir);
+        let values: std::collections::BTreeSet<(String, String)> = answer
+            .provenance
+            .iter()
+            .filter(|p| p.node.contains("/value:"))
+            .map(|p| (p.unit.clone(), p.node.clone()))
+            .collect();
+        let mut expected = std::collections::BTreeSet::new();
+        for unit in &answer.units {
+            for (name, (ty, fields)) in common::instances(&unit.text) {
+                let local = format!(
+                    "\"n{}\"",
+                    name.rsplit("_n")
+                        .next()
+                        .unwrap_or("")
+                        .trim_end_matches("_el")
+                );
+                let mut wanted: Vec<&str> = Vec::new();
+                match ty.as_str() {
+                    "Element" if fields["id"] != local => wanted.push("id"),
+                    _ => {}
+                }
+                match ty.as_str() {
+                    "Element" if fields.contains_key("as") => wanted.push("as"),
+                    "Repeat" => wanted.push("item"),
+                    "Query" => wanted.extend(["source", "as"]),
+                    _ => {}
+                }
+                for f in wanted {
+                    expected.insert((unit.path.clone(), format!("instance:{name}/value:{f}")));
+                }
+            }
+        }
+        assert!(!expected.is_empty(), "{dir}");
+        assert_eq!(values, expected, "{dir}");
     }
 }
 

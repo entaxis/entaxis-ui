@@ -218,8 +218,33 @@ pub fn literal(v: &str) -> String {
         .replace("\\\\", "\\")
 }
 
+/// The summary line `spec read jsx` prints for `answer` (spec
+/// docs/plugins.md §6.5): units, declarations, the other nodes with a
+/// provenance entry when there are any, and the coverage.
+pub fn summary(answer: &ReaderAnswer) -> String {
+    let declarations = answer
+        .provenance
+        .iter()
+        .filter(|p| !p.node.contains('/'))
+        .count();
+    let others = answer.provenance.len() - declarations;
+    let others = if others > 0 {
+        format!(", {others} other nodes")
+    } else {
+        String::new()
+    };
+    let (mapped, comments, refused) = answer.coverage.counts();
+    format!(
+        "read jsx: {} units, {declarations} declarations{others}; coverage {mapped} mapped, \
+         {comments} as comments, {} refused",
+        answer.units.len(),
+        refused.values().sum::<usize>()
+    )
+}
+
 /// Every provenance and coverage range of `answer` holds what its kind
-/// says.
+/// says: a declaration's the construct it was read from, a value's (S-3)
+/// the literal text of the field it names.
 pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
     let units: BTreeMap<&str, &str> = answer
         .units
@@ -229,7 +254,19 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
     for p in &answer.provenance {
         let src = request.input(&p.source.file).expect("an input");
         let bytes = &src[p.source.start.unwrap() as usize..p.source.end.unwrap() as usize];
-        let name = p.node.strip_prefix("instance:").expect("an instance");
+        let node = p.node.strip_prefix("instance:").expect("an instance");
+        if let Some((name, field)) = node.split_once("/value:") {
+            let (ty, fields) = &instances(units[p.unit.as_str()])[name];
+            let value = &fields[field];
+            let expected = match (ty.as_str(), field) {
+                ("Element", "id" | "as") | ("Repeat", "item") | ("Query", "as") => literal(value),
+                ("Query", "source") => value.clone(),
+                other => panic!("{node}: a value of {other:?}"),
+            };
+            assert_eq!(bytes, expected, "{node}");
+            continue;
+        }
+        let name = node;
         let (ty, fields) = &instances(units[p.unit.as_str()])[name];
         let tagged = bytes.starts_with('<') && bytes.ends_with('>');
         match ty.as_str() {

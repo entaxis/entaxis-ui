@@ -73,11 +73,7 @@ fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
     assert_eq!(comments, 1);
     assert!(refused.is_empty(), "{refused:?}");
     assert_eq!(mapped + comments, answer.coverage.entries.len());
-    println!(
-        "read jsx: {} units, {} declarations; coverage {mapped} mapped, {comments} as comments, 0 refused",
-        answer.units.len(),
-        answer.provenance.len()
-    );
+    println!("{}", common::summary(&answer));
 }
 
 #[test]

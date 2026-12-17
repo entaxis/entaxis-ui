@@ -226,6 +226,20 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
                     node: format!("instance:{name}"),
                     source: Location::range(input.file, span.start, span.end),
                 }));
+            // A literal attribute in a plain field has the provenance of its
+            // value (S-3, spec-plugin/2), so a diagnostic of that value maps
+            // to the attribute.
+            answer
+                .provenance
+                .extend(
+                    unit.values
+                        .into_iter()
+                        .map(|(name, field, span)| Provenance {
+                            unit: unit.path.clone(),
+                            node: format!("instance:{name}/value:{field}"),
+                            source: Location::range(input.file, span.start, span.end),
+                        }),
+                );
         }
     }
     answer
@@ -411,6 +425,9 @@ struct Unit {
     path: String,
     text: String,
     instances: Vec<(String, Span)>,
+    /// The literal attributes that land in a plain field (S-3): the
+    /// instance, the field and the text between the quotes.
+    values: Vec<(String, &'static str, Span)>,
     coverage: Vec<CoverageEntry>,
 }
 
@@ -428,6 +445,9 @@ struct Lower<'a> {
     /// The component instance each tag names, as the model resolves it
     /// (S-4); a tag of an input is the input's.
     calls: BTreeMap<String, String>,
+    /// The literal attributes that land in a plain field of an instance
+    /// (`id`, `as`, `source`; S-3), each with the field and its range.
+    values: Vec<(String, &'static str, Span)>,
 }
 
 impl<'a> Lower<'a> {
@@ -441,6 +461,7 @@ impl<'a> Lower<'a> {
             uses: BTreeSet::new(),
             scope: Vec::new(),
             calls,
+            values: Vec::new(),
         }
     }
 
@@ -571,7 +592,21 @@ impl<'a> Lower<'a> {
                 .into_iter()
                 .map(|i| (i.name, i.span))
                 .collect(),
+            values: self.values,
             coverage: self.coverage,
+        }
+    }
+
+    /// The literal attribute `a` lands in the field `field` of the instance
+    /// `name` (S-3): its range, the text between the quotes, is the place of
+    /// the value `instance:<name>/value:<field>`.
+    fn value(&mut self, name: &str, field: &'static str, a: Option<&Attribute>) {
+        if let Some(Attribute {
+            value: Value::Text { span, .. },
+            ..
+        }) = a
+        {
+            self.values.push((name.to_string(), field, *span));
         }
     }
 
@@ -822,6 +857,8 @@ impl<'a> Lower<'a> {
             fields.push(("children", list(&names)));
         }
         self.inst(format!("{n}_el"), "Element", fields, span);
+        self.value(&format!("{n}_el"), "id", get("id"));
+        self.value(&format!("{n}_el"), "as", get("as"));
 
         if let Some(expr) = anchor {
             self.binding(format!("{n}_id"), expr, None);
@@ -1081,6 +1118,7 @@ impl<'a> Lower<'a> {
             Some(_) => ("keyBy", "Index".to_string()),
             None => ("key", format!("{child}_key")),
         };
+        self.value(&format!("{n}_repeat"), "item", Some(&e.item));
         self.inst(
             format!("{n}_repeat"),
             "Repeat",
@@ -1131,6 +1169,8 @@ impl<'a> Lower<'a> {
         fields.push(("as", text(&literal(&q.item))));
         fields.push(("body", self.nk(k + 1)));
         self.inst(format!("{n}_query"), "Query", fields, span);
+        self.value(&format!("{n}_query"), "source", Some(&q.source));
+        self.value(&format!("{n}_query"), "as", Some(&q.item));
         for (a, name) in q.arguments.iter().zip(args) {
             self.argument(name, a);
         }

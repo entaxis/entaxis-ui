@@ -48,11 +48,7 @@ fn coverage_maps_every_construct_and_keeps_summaries_as_comments() {
         .map(|c| c.source.file.as_str())
         .collect();
     assert_eq!(args, [format!("{DIR}/Section.jsx")]);
-    println!(
-        "read jsx: {} units, {} declarations; coverage {mapped} mapped, {comments} as comments, 0 refused",
-        answer.units.len(),
-        answer.provenance.len()
-    );
+    println!("{}", common::summary(&answer));
 }
 
 #[test]
