@@ -169,6 +169,13 @@
 /// place. Migrate each caller from a clean comparison, including consumers outside the catalog. No
 /// import count authorizes retirement. Avoid a dependency from systems into the development tools.
 ///
+/// Move to Entaxis Spec
+///
+/// Org decision adr-0008 of 2026-12-17 moves entaxis-ui to Entaxis Spec in phases. From that date
+/// an owner session in the workspace carries the migration and sends its decisions to org. The
+/// epics below describe the 0.6.x line, which gets fixes and release maintenance only. New work
+/// follows the phases and package classes in records/migration.md, not new epics here.
+///
 /// How to inspect progress with Entaxis 0.7.3
 ///
 /// Use the same run home for each invocation. Start at the repository root with staged paths.

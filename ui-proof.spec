@@ -247,6 +247,11 @@ system Boundary {
     #[better(lower)]
     measure foreign_strings = sum(map(let.packages, |p| len(foreign_code(p))));
 
+    /// entaxis:systems/1 is deprecated and frozen here (records/migration.md). A fix changes an
+    /// existing file; no new source file joins the old format.
+    #[better(lower)]
+    measure spec_files = len(filter(let.files, |f| f.ext == "spec"));
+
     /// Keep a ceiling on the existing adapters. Expected HTML is checked in the independent markup
     /// fixture, outside the packages shipped to applications.
     scenario source-and-imports {
@@ -263,6 +268,7 @@ system Boundary {
             measures.go_test_bytes <= 4582;
             measures.go_bytes == measures.go_host_bytes + measures.go_test_bytes;
             measures.foreign_strings <= 21;
+            measures.spec_files <= 135;
             all(
                 let.packages,
                 |p| len(foreign_code(p)) <= ui_literal_budget(p, ui_package_sources(p)),
