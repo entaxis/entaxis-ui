@@ -10,13 +10,17 @@
 //! not render it refuses by name (`ui-web-unsupported`), and an IR that
 //! breaks a rule it relies on is `ui-web-invalid`; then nothing is written.
 //!
-//! - `index.html` holds the page's title and its compiled program
-//!   ([`compile`], schema `ui-web/1`) as JSON.
+//! - `index.html` holds the page's title, its HTML and its live program
+//!   (records/console-design.md §4.1, D33): [`compile`] stages the page and
+//!   maps each element to HTML, [`html`] writes everything production as
+//!   HTML the browser shows without script, one `<template>` per live node,
+//!   and the bindings of the live program (schema `ui-web/2`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
 //!   sheet of `runtime/app.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
-//!   (records/console-design.md D12): it interprets the program in the
-//!   browser.
+//!   (records/console-design.md D12): it holds no mapping of elements; it
+//!   clones the templates, fills the live places from the service's data,
+//!   and handles the events and requests.
 //!
 //! The page calls its service by relative paths under `api/` on the origin
 //! that serves it. Nothing is laid out by the writer: until the layout
@@ -30,6 +34,7 @@
 
 mod compile;
 mod expr;
+mod html;
 mod model;
 mod page;
 mod service;
@@ -53,8 +58,8 @@ pub const RUNTIME: &str = include_str!("../runtime/app.js");
 /// The fixed part of `app.css`, below the theme's tokens.
 pub const STYLE: &str = include_str!("../runtime/app.css");
 
-/// The schema of the compiled program in `index.html`.
-pub const SCHEMA: &str = "ui-web/1";
+/// The schema of the live program in `index.html`.
+pub const SCHEMA: &str = "ui-web/2";
 
 /// The code of an IR that breaks a rule the writer relies on.
 pub const INVALID: &str = "ui-web-invalid";
@@ -189,15 +194,15 @@ fn render_pages(
         }
         let title = p.req_text("title")?;
         let program = compile::Compiler::new(&ir).page(p, &mut cached)?;
-        let json = json!({
+        let written = html::write(&program.root);
+        let live = json!({
             "schema": SCHEMA,
-            "title": title,
             "uses": program.uses,
-            "root": program.root,
+            "bindings": written.bindings,
         });
         files.push(File {
             path: file.to_string(),
-            text: page::index_html(title, &json.to_string()),
+            text: page::index_html(title, &written.html, &live.to_string()),
         });
     }
     let themes = page::themes(&ir, theme.expect("a page has a theme"))?;

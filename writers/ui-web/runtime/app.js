@@ -1,17 +1,22 @@
-// The runtime of the writer ui-web, written as app.js for every page, the same bytes each time: the
-// interpreter of the compiled IR a page holds in index.html (schema ui-web/1, writers/ui-web/src/
-// compile.rs), and the transport and values of an Entaxis Spec service. A plain ES module without
-// dependencies and without geometry: layout computation belongs to the layout library (org
-// adr-0040), and the browser flows the page.
+// The runtime of the writer ui-web, written as app.js for every page, the same bytes each time: it
+// fills the page the writer wrote in index.html with the data of an Entaxis Spec service, and holds
+// the transport and values of that service. A plain ES module without dependencies and without
+// geometry: layout computation belongs to the layout library (org adr-0040), and the browser flows
+// the page.
 //
-// Interpreter (mount). A node is an element with attributes and children, a text, a Choose (`if`), a
-// keyed repetition (`each`), an item of a repetition the writer expanded (`seg`) or a Query
-// (`query`). Expressions are evaluated three-valued as contracts §3 evaluates them: an absent value
-// makes a comparison unknown, values of different kinds are unequal, and a Choose takes its then
-// branch only on true. A Query scope is a Loaded<T> and a form scope a FormScope<A>
-// (.model/live.spec), driven by loadedStep and formStep. A repetition keeps the DOM nodes of an item
-// whose key survives, so drafts and focus survive a poll. Text goes through text nodes and
-// attributes through setAttribute from a closed list; no innerHTML, no eval, no storage.
+// The page (mount). The writer writes everything production as HTML, so the page shows it without
+// script, and each live node as a <template> in its place; the one mapping of elements to HTML is
+// the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
+// program (schema ui-web/2) holds the HTTP uses and the bindings that data-ui attributes and ui:<n>
+// comments name: a template shows its content while its test is true (`if`), once per item of a
+// list (`each`) or once in a Query scope (`query`); an element takes live attributes, a form scope
+// and the action it submits or presses; a comment is followed by a live text. Expressions are
+// evaluated three-valued as contracts §3 evaluates them: an absent value makes a comparison
+// unknown, values of different kinds are unequal, and a test holds only on true. A Query scope is a
+// Loaded<T> and a form scope a FormScope<A> (.model/live.spec), driven by loadedStep and formStep.
+// A repetition keeps the nodes of an item whose key survives, so drafts and focus survive a poll.
+// Text goes through text nodes and attributes through setAttribute from a closed list; no
+// innerHTML, no eval, no storage.
 //
 // Transport. The page is served at / behind a proxy and calls relative paths under api/ only
 // (apiPath): GET api/C answers a collection's items, each with its values; GET api/C/{id} one
@@ -444,10 +449,10 @@ export async function send(api, poll, path, body) {
   }
 }
 
-// ---- The interpreter of the compiled IR (schema ui-web/1) ----------------------------------------
+// ---- The live program (schema ui-web/2) ----------------------------------------------------------
 
-/** The schema of the program this runtime interprets. */
-export const SCHEMA = "ui-web/1"
+/** The schema of the live program this runtime fills the page from. */
+export const SCHEMA = "ui-web/2"
 
 /** A member of a closed set or an inline enum, such as `Failed` or `Moved`. */
 export class Member {
@@ -573,14 +578,14 @@ export function textOf(value) {
   }
 }
 
-/** The text of parts: texts, expressions ({x}) and instance paths of enclosing elements ({path, s}). */
-export function partsText(parts, env, paths = []) {
+/** The text of parts: texts, expressions ({x}) and segments of an instance path ({sx: parts}). */
+export function partsText(parts, env) {
   if (typeof parts === "string") return parts
   let out = ""
   for (const part of parts) {
     if (typeof part === "string") out += part
     else if (Object.hasOwn(part, "x")) out += textOf(evaluate(part.x, env))
-    else if (Object.hasOwn(part, "path")) out += (paths[paths.length - 1 - part.path] ?? "") + (part.s ?? "")
+    else if (Object.hasOwn(part, "sx")) out += segment(partsText(part.sx, env))
     else throw new ValueError(`not a part of ${SCHEMA}: ${show(part)}`)
   }
   return out
@@ -595,8 +600,6 @@ export function segment(text) {
   }
   return out || "_"
 }
-
-const joinPath = (path, seg) => path ? path + "." + seg : seg
 
 /** The identity of a repetition's key: its kind and its text. */
 export function keyOf(value) {
@@ -789,10 +792,10 @@ export function formStep(state, step) {
   return null
 }
 
-const TAGS = new Set(["div", "form", "ul", "li", "fieldset", "legend", "label", "input", "p", "h1", "h2", "pre", "code", "button", "a"])
 const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "data-value"])
 const BOOLEANS = new Set(["required", "checked", "disabled"])
 const LOCAL_LINK = /^([A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
+const MARK = /^ui:([0-9]+)$/
 
 function extend(env, name, value) {
   const inner = Object.create(env)
@@ -817,69 +820,120 @@ function controlsOf(form) {
   }))
 }
 
-function view(node, rt) {
-  if (Object.hasOwn(node, "el")) return elementView(node, rt)
-  if (Object.hasOwn(node, "t")) return textView(node)
-  if (Object.hasOwn(node, "if")) return chooseView(node, rt)
-  if (Object.hasOwn(node, "each")) return repeatView(node, rt)
-  if (Object.hasOwn(node, "seg")) return segmentView(node, rt)
-  if (Object.hasOwn(node, "query")) return queryView(node, rt)
-  throw new ValueError(`not a node of ${SCHEMA}: ${show(Object.keys(node))}`)
-}
+const isLive = b => Object.hasOwn(b, "if") || Object.hasOwn(b, "each") || Object.hasOwn(b, "query")
 
-function group(nodes, rt) {
-  const views = (nodes ?? []).map(node => view(node, rt))
+/**
+ * The bindings of `nodes` and their descendants, template contents left out: an element whose
+ * data-ui names a binding, a template whose binding is a live node, a comment ui:<n> before a live
+ * text. `placed` receives, for each of `nodes` that a binding adds nodes to, the nodes it stands for
+ * in their order.
+ */
+function bind(nodes, env, rt, placed) {
+  const views = []
+  const walk = (node, top) => {
+    if (node.nodeType === node.COMMENT_NODE) {
+      const mark = MARK.exec(node.data)
+      if (!mark) return
+      const text = textView(node, rt.binding(mark[1]), env)
+      if (top && placed) placed.set(node, () => [node, text.node])
+      views.push(text)
+      return
+    }
+    if (node.nodeType !== node.ELEMENT_NODE) return
+    const n = node.getAttribute("data-ui")
+    if (n === null) {
+      for (const child of [...node.childNodes]) walk(child, false)
+      return
+    }
+    const b = rt.binding(n)
+    if (isLive(b)) {
+      const live = liveView(node, b, env, rt)
+      if (top && placed) placed.set(node, () => [...live.nodes(), node])
+      views.push(live)
+    } else {
+      views.push(elementView(node, b, env, rt))
+    }
+  }
+  for (const node of nodes) walk(node, true)
   return {
-    mount(parent, before, env, ctx) { for (const v of views) v.mount(parent, before, env, ctx) },
     update() { for (const v of views) v.update() },
     dispose() { for (const v of views) v.dispose() },
-    nodes() { return views.flatMap(v => v.nodes()) },
   }
 }
 
-function textView(node) {
-  let text, env, ctx
+/** The content of the template `template`, cloned and bound in `env`, not yet in the page. */
+function instance(template, env, rt) {
+  const fragment = template.ownerDocument.importNode(template.content, true)
+  const top = [...fragment.childNodes]
+  const placed = new Map()
+  const bound = bind(top, env, rt, placed)
+  const nodes = () => top.flatMap(n => placed.has(n) ? placed.get(n)() : [n])
   return {
-    mount(parent, before, e, c) {
-      env = e
-      ctx = c
-      text = parent.ownerDocument.createTextNode(partsText(node.t, env, ctx.paths))
-      parent.insertBefore(text, before)
+    fragment,
+    nodes,
+    update() { bound.update() },
+    dispose() {
+      bound.dispose()
+      for (const n of nodes()) n.remove()
     },
-    update() {
-      const t = partsText(node.t, env, ctx.paths)
-      if (text.data !== t) text.data = t
-    },
-    dispose() { text.remove() },
-    nodes() { return [text] },
   }
 }
 
-function elementView(node, rt) {
-  if (!TAGS.has(node.el)) throw new ValueError(`the element ${show(node.el)} is outside the runtime's elements`)
-  const attributes = Object.entries(node.a ?? {})
-  const booleans = Object.entries(node.b ?? {})
+function textView(mark, b, env) {
+  const node = mark.ownerDocument.createTextNode(partsText(b.t, env))
+  mark.after(node)
+  return {
+    node,
+    update() {
+      const t = partsText(b.t, env)
+      if (node.data !== t) node.data = t
+    },
+    dispose() {},
+  }
+}
+
+function elementView(el, b, env, rt) {
+  const attributes = Object.entries(b.a ?? {})
+  const booleans = Object.entries(b.b ?? {})
   for (const [name] of attributes) if (!ATTRIBUTES.has(name)) throw new ValueError(`the attribute ${show(name)} is outside the runtime's attributes`)
   for (const [name] of booleans) if (!BOOLEANS.has(name)) throw new ValueError(`the attribute ${show(name)} is outside the runtime's attributes`)
-  let el, env, ctx, kids, holder
+  let holder
+  let inner = env
   let disposed = false
   let pending = false
+  if (b.scope) {
+    holder = {state: {phase: new Member("Idle"), answer: undefined, error: ""}}
+    inner = extend(env, b.scope, scopeRecord(holder, ["phase", "answer", "error"], () => draftOf(controlsOf(el))))
+  }
   function apply() {
     for (const [name, parts] of attributes) {
-      const value = partsText(parts, env, ctx.paths)
+      const value = partsText(parts, inner)
       if (name === "href" && !LOCAL_LINK.test(value)) el.removeAttribute(name)
       else if (el.getAttribute(name) !== value) el.setAttribute(name, value)
     }
     for (const [name, expr] of booleans) {
-      const on = typeof expr === "boolean" ? expr : truth(evaluate(expr, env)) === true
+      const on = typeof expr === "boolean" ? expr : truth(evaluate(expr, inner)) === true
       if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on)
     }
+  }
+  apply()
+  const kids = bind([...el.childNodes], inner, rt)
+  const self = {
+    update() {
+      apply()
+      kids.update()
+    },
+    dispose() {
+      disposed = true
+      if (holder) holder.state = formStep(holder.state, {event: "dispose"}) ?? holder.state
+      kids.dispose()
+    },
   }
   function refresh() {
     if (!disposed) self.update()
   }
   function busy(on) {
-    if (el.tagName !== "FORM") return
+    if (!b.submit) return
     if (on) el.setAttribute("aria-busy", "true")
     else el.removeAttribute("aria-busy")
     for (const button of el.querySelectorAll('button[type="submit"]')) button.disabled = on
@@ -908,7 +962,7 @@ function elementView(node, rt) {
     let request
     try {
       const args = {}
-      for (const [name, expr] of Object.entries(action.args)) args[name] = evaluate(expr, env)
+      for (const [name, expr] of Object.entries(action.args)) args[name] = evaluate(expr, inner)
       request = buildRequest(use, args)
     } catch (e) {
       finish({event: "failed", error: `bad input: ${e.message}`})
@@ -922,87 +976,62 @@ function elementView(node, rt) {
       rt.reloadAfter(action.use)
     }
   }
-  const self = {
-    mount(parent, before, e, c) {
-      el = parent.ownerDocument.createElement(node.el)
-      ctx = c
-      if (node.id !== undefined) {
-        const path = joinPath(c.path, segment(partsText(node.id, e, c.paths)))
-        ctx = {path, paths: [...c.paths, path]}
-        el.setAttribute("id", path)
-      }
-      env = e
-      if (node.scope) {
-        holder = {state: {phase: new Member("Idle"), answer: undefined, error: ""}}
-        env = extend(e, node.scope, scopeRecord(holder, ["phase", "answer", "error"], () => draftOf(controlsOf(el))))
-      }
-      apply()
-      kids = group(node.c, rt)
-      kids.mount(el, null, env, ctx)
-      if (node.submit) el.addEventListener("submit", event => { event.preventDefault(); act(node.submit) })
-      if (node.press) el.addEventListener("click", () => act(node.press))
-      parent.insertBefore(el, before)
-    },
-    update() {
-      apply()
-      kids.update()
-    },
-    dispose() {
-      disposed = true
-      if (holder) holder.state = formStep(holder.state, {event: "dispose"}) ?? holder.state
-      kids.dispose()
-      el.remove()
-    },
-    nodes() { return [el] },
-  }
+  if (b.submit) el.addEventListener("submit", event => { event.preventDefault(); act(b.submit) })
+  if (b.press) el.addEventListener("click", () => act(b.press))
   return self
 }
 
-function chooseView(node, rt) {
-  let anchor, env, ctx, branch, taken
+function liveView(anchor, b, env, rt) {
+  if (Object.hasOwn(b, "if")) return chooseView(anchor, b, env, rt)
+  if (Object.hasOwn(b, "each")) return repeatView(anchor, b, env, rt)
+  return queryView(anchor, b, env, rt)
+}
+
+/** A template whose content shows while its test is true, in the template's place. */
+function chooseView(anchor, b, env, rt) {
+  let shown = null
   function place() {
-    const next = truth(evaluate(node.if, env)) === true ? "then" : "else"
-    if (next === taken) return branch.update()
-    if (branch) branch.dispose()
-    taken = next
-    branch = group(node[next], rt)
-    branch.mount(anchor.parentNode, anchor, env, ctx)
+    const on = truth(evaluate(b.if, env)) === true
+    if (on && shown) return shown.update()
+    if (on) {
+      shown = instance(anchor, env, rt)
+      anchor.parentNode.insertBefore(shown.fragment, anchor)
+    } else if (shown) {
+      shown.dispose()
+      shown = null
+    }
   }
+  place()
   return {
-    mount(parent, before, e, c) {
-      env = e
-      ctx = c
-      anchor = parent.ownerDocument.createComment("if")
-      parent.insertBefore(anchor, before)
-      place()
-    },
-    update() { place() },
+    update: place,
     dispose() {
-      branch.dispose()
-      anchor.remove()
+      if (shown) shown.dispose()
+      shown = null
     },
-    nodes() { return [...branch.nodes(), anchor] },
+    nodes: () => shown ? shown.nodes() : [],
   }
 }
 
-function repeatView(node, rt) {
-  let anchor, env, ctx
+/**
+ * A template whose content shows once per item of a list, keyed, in the template's place; `at` holds
+ * the item's instance path, from which the paths inside it start.
+ */
+function repeatView(anchor, b, env, rt) {
   let items = new Map()
   function place() {
-    const list = evaluate(node.each, env)
+    const list = evaluate(b.each, env)
     const next = new Map()
     for (const item of Array.isArray(list) ? list : []) {
-      const itemEnv = extend(env, node.as, item)
-      const key = keyOf(evaluate(node.key, itemEnv))
+      const itemEnv = extend(env, b.as, item)
+      const key = keyOf(evaluate(b.key, itemEnv))
       if (key === undefined || next.has(key)) continue
       let entry = items.get(key)
       if (entry) {
-        entry.env[node.as] = item
+        entry.env[b.as] = item
         entry.view.update()
       } else {
-        entry = {env: itemEnv, view: group(node.c, rt)}
-        const path = joinPath(ctx.path, segment(textOf(evaluate(node.key, itemEnv))))
-        entry.view.mount(anchor.parentNode, anchor, itemEnv, {path, paths: ctx.paths})
+        itemEnv[b.at] = partsText(b.path, itemEnv)
+        entry = {env: itemEnv, view: instance(anchor, itemEnv, rt)}
       }
       next.set(key, entry)
     }
@@ -1017,42 +1046,25 @@ function repeatView(node, rt) {
       ref = nodes[0]
     }
   }
+  place()
   return {
-    mount(parent, before, e, c) {
-      env = e
-      ctx = c
-      anchor = parent.ownerDocument.createComment("each")
-      parent.insertBefore(anchor, before)
-      place()
-    },
-    update() { place() },
+    update: place,
     dispose() {
       for (const entry of items.values()) entry.view.dispose()
-      anchor.remove()
+      items = new Map()
     },
-    nodes() { return [...[...items.values()].flatMap(entry => entry.view.nodes()), anchor] },
+    nodes: () => [...items.values()].flatMap(entry => entry.view.nodes()),
   }
 }
 
-function segmentView(node, rt) {
-  const body = group(node.c, rt)
-  return {
-    mount(parent, before, env, ctx) {
-      const path = joinPath(ctx.path, segment(partsText(node.seg, env, ctx.paths)))
-      body.mount(parent, before, env, {path, paths: ctx.paths})
-    },
-    update() { body.update() },
-    dispose() { body.dispose() },
-    nodes() { return body.nodes() },
-  }
-}
-
-function queryView(node, rt) {
-  const use = rt.program.uses[node.query]
-  if (!use) throw new ValueError(`the program has no use ${show(node.query)}`)
-  const body = group(node.c, rt)
+/** A template whose content shows once in a Query scope, which its use loads and reloads. */
+function queryView(anchor, b, env, rt) {
+  const use = rt.program.uses[b.query]
+  if (!use) throw new ValueError(`the program has no use ${show(b.query)}`)
   const holder = {state: {phase: new Member("Loading"), data: undefined, error: ""}}
-  let outer, poll, path, entry
+  const body = instance(anchor, extend(env, b.as, scopeRecord(holder, ["phase", "data", "error"])), rt)
+  anchor.parentNode.insertBefore(body.fragment, anchor)
+  let path
   let disposed = false
   function step(s) {
     const next = loadedStep(holder.state, s)
@@ -1061,30 +1073,19 @@ function queryView(node, rt) {
   }
   function currentPath() {
     const args = {}
-    for (const [field, expr] of Object.entries(node.args ?? {})) args[field] = evaluate(expr, outer)
+    for (const [field, expr] of Object.entries(b.args ?? {})) args[field] = evaluate(expr, env)
     return buildRequest(use, args).path
   }
-  return {
-    mount(parent, before, env, ctx) {
-      outer = env
-      body.mount(parent, before, extend(env, node.as, scopeRecord(holder, ["phase", "data", "error"])), ctx)
-      poll = poller({
-        load: () => rt.api.get(path ?? currentPath()),
-        onData: json => step({event: "answered", data: decodeAnswer(use.answer, json)}),
-        onError: e => step({event: "failed", error: errorText(e)}),
-        every: use.refresh ?? null,
-        timers: rt.timers,
-      })
-      entry = {use, reload: () => poll.reload()}
-      rt.queries.add(entry)
-      try {
-        path = currentPath()
-      } catch (e) {
-        step({event: "failed", error: `bad input: ${e.message}`})
-        return
-      }
-      poll.start()
-    },
+  const poll = poller({
+    load: () => rt.api.get(path ?? currentPath()),
+    onData: json => step({event: "answered", data: decodeAnswer(use.answer, json)}),
+    onError: e => step({event: "failed", error: errorText(e)}),
+    every: use.refresh ?? null,
+    timers: rt.timers,
+  })
+  const entry = {use, reload: () => poll.reload()}
+  rt.queries.add(entry)
+  const view = {
     update() {
       body.update()
       let next
@@ -1105,13 +1106,22 @@ function queryView(node, rt) {
       step({event: "dispose"})
       body.dispose()
     },
-    nodes() { return body.nodes() },
+    nodes: () => body.nodes(),
   }
+  try {
+    path = currentPath()
+  } catch (e) {
+    step({event: "failed", error: `bad input: ${e.message}`})
+    return view
+  }
+  poll.start()
+  return view
 }
 
 /**
- * Mounts `program` into the element `root`. `io` holds `fetch`, `timers` (setTimeout and
- * clearTimeout), `now` (milliseconds since 1970) and `random` (n random bytes).
+ * Binds the page the writer wrote in `root` to the live program `program`. `io` holds `fetch`,
+ * `timers` (setTimeout and clearTimeout), `now` (milliseconds since 1970) and `random` (n random
+ * bytes).
  */
 export function mount(program, root, io) {
   if (program?.schema !== SCHEMA) throw new ValueError(`the program is no ${SCHEMA}: ${show(program?.schema)}`)
@@ -1121,6 +1131,11 @@ export function mount(program, root, io) {
     api,
     timers: io.timers,
     queries: new Set(),
+    binding(n) {
+      const b = program.bindings?.[Number(n)]
+      if (b === null || typeof b !== "object") throw new ValueError(`the program has no binding ${show(n)}`)
+      return b
+    },
     reloadAfter(command) {
       for (const q of rt.queries) if (q.use.after?.includes(command)) q.reload()
     },
@@ -1140,13 +1155,11 @@ export function mount(program, root, io) {
       }
     },
   }
-  const page = group(program.root, rt)
-  page.mount(root, null, Object.create(null), {path: "", paths: []})
-  return page
+  return bind([...root.childNodes], Object.create(null), rt)
 }
 
 if (typeof document !== "undefined") {
-  const source = document.getElementById("ui-program")
+  const source = document.getElementById("ui-live")
   const root = document.getElementById("ui-root")
   if (source && root) {
     mount(JSON.parse(source.textContent), root, {

@@ -1,6 +1,7 @@
 // The console in a browser (records/console-design.md §5.4), over the synthetic service of
 // writers/fixtures/console-kinds and the test server of server.mjs. Two browser contexts act as two
-// actors, each with the page clock installed, so a poll happens when the test runs the clock.
+// actors, each with the page clock installed, so a poll happens when the test runs the clock. A
+// third context, with JavaScript disabled, sees what the page shows without its runtime (D33).
 import {expect, test as base} from "playwright/test"
 import {start} from "./server.mjs"
 
@@ -158,4 +159,42 @@ test("every control has an accessible name and answers are status regions", asyn
   await expect(form(t1, "prioritize").getByLabel("High", {exact: true})).toHaveAttribute("required", "")
   await expect(form(t1, "open").getByLabel("title", {exact: true})).not.toHaveAttribute("required", "")
   await expect(a.getByRole("radio", {name: "Ticket"})).toBeChecked()
+})
+
+test("every element's ID is unique once the instances are shown", async ({actors: [a]}) => {
+  await expect(state(card(a, "t1"))).toHaveText("Absent")
+  const ids = await a.locator("[id]").evaluateAll(elements => elements.map(e => e.id))
+  expect(ids).toContain("console.types.Ticket.type.screen.live.instances.t1.instance.head.state")
+  expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])
+})
+
+test("without JavaScript the page shows its production content and no live part", async ({browser, api}) => {
+  const context = await browser.newContext({javaScriptEnabled: false})
+  const page = await context.newPage()
+  await page.goto(api.url)
+  await expect(page.getByRole("heading", {name: "Service console", level: 1})).toBeVisible()
+  await expect(page.getByRole("radio", {name: "Ticket"})).toBeChecked()
+  await expect(page.getByRole("radio", {name: "Note"})).not.toBeChecked()
+
+  const ticket = page.locator('[id="console.types.Ticket.type.screen"]')
+  await expect(ticket.getByRole("heading", {name: "Ticket", level: 2})).toBeVisible()
+  await expect(ticket.getByRole("list", {name: "Fields"}).getByRole("listitem")).toHaveCount(6)
+  await expect(ticket.getByText("owners: List<Text>", {exact: true})).toBeVisible()
+  await expect(ticket.getByRole("list", {name: "States"}).getByRole("listitem")).toHaveText(["Absent", "Open", "Closed"])
+  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(9)
+  await expect(ticket.getByText("Absent to Absent on open, refused EmptyTitle", {exact: true})).toBeVisible()
+
+  await expect(page.getByRole("list", {name: "tickets"})).toHaveCount(0)
+  await expect(page.getByRole("form")).toHaveCount(0)
+  await expect(page.getByRole("status")).toHaveCount(0)
+
+  await page.locator("label", {hasText: /^Note$/}).click()
+  await expect(page.getByRole("radio", {name: "Note"})).toBeChecked()
+  const note = page.locator('[id="console.types.Note.type.screen"]')
+  await expect(note.getByRole("heading", {name: "Note", level: 2})).toBeVisible()
+  await expect(note.getByText("pinned: Bool", {exact: true})).toBeVisible()
+  await expect(ticket.getByRole("heading", {name: "Ticket", level: 2})).toBeHidden()
+
+  expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
+  await context.close()
 })

@@ -1,5 +1,5 @@
-// Unit tests of the interpreter's pure functions in the ui-web runtime: expressions, texts and
-// instance paths, the decoders of the service API's answers (run.md rev 3), drafts and requests,
+// Unit tests of the pure functions with which the ui-web runtime fills a page: expressions, texts
+// and instance paths, the decoders of the service API's answers (run.md rev 3), drafts and requests,
 // errors, and the phases of the live scopes of .model/live.spec. The page itself is tested in a
 // browser (writers/ui-web/tests/browser).
 import assert from "node:assert/strict"
@@ -69,12 +69,14 @@ test("a run shows texts as they are and a value of the API as its canonical text
   assert.throws(() => new Tagged({kind: "text"}), ValueError)
 })
 
-test("parts join texts, expressions and the instance paths of enclosing elements", () => {
-  const e = env({v1: {collection: "tickets", error: "HTTP 503: busy"}})
+test("parts join texts, expressions and the segments of an instance path", () => {
+  const e = env({v1: {collection: "tickets", error: "HTTP 503: busy", id: "task::milk"}})
   assert.equal(partsText("plain", e), "plain")
   assert.equal(partsText(["Could not read ", {x: p("v1", "collection")}, ": ", {x: p("v1", "error")}], e), "Could not read tickets: HTTP 503: busy")
-  assert.equal(partsText([{path: 0, s: "-input"}], e, ["console", "console.types"]), "console.types-input")
-  assert.equal(partsText([{path: 1}], e, ["console", "console.types"]), "console")
+  assert.equal(partsText(["list.", {sx: [{x: p("v1", "id")}]}, ".item-input"], e), "list.task_3A_3Amilk.item-input")
+  assert.equal(partsText([{sx: [{x: p("v1", "missing")}]}], e), "_")
+  assert.equal(partsText([{sx: "a b"}], e), "a_20b")
+  assert.throws(() => partsText([{path: 0}], e), ValueError)
   assert.throws(() => partsText([{q: 1}], e), ValueError)
 })
 
@@ -239,7 +241,7 @@ test("a FormScope steps as .model/live.spec: Busy while pending, nothing after d
   assert.equal(formStep(s, {event: "submit"}), null)
 })
 
-test("a program of another schema is refused before anything is mounted", () => {
-  assert.equal(SCHEMA, "ui-web/1")
-  assert.throws(() => mount({schema: "ui-web/0", root: []}, null, {}), /no ui-web\/1/)
+test("a program of another schema is refused before anything is bound", () => {
+  assert.equal(SCHEMA, "ui-web/2")
+  assert.throws(() => mount({schema: "ui-web/1", root: []}, null, {}), /no ui-web\/2/)
 })

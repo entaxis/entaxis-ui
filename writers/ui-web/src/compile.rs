@@ -1,28 +1,31 @@
 //! Staging (records/console-design.md §2.3): the IR of a page compiled into
-//! the program `app.js` interprets.
+//! the staged tree that [`crate::html`] writes as the page's HTML and its
+//! live program.
 //!
 //! A binding is live when its root is a Query scope, a form scope
 //! (`Element.as`) or the item of a live repetition; every other binding is
 //! resolved here. Calls are inlined with their arguments bound; every
 //! repetition over a build-time list is expanded and every build-time Choose
 //! resolved, also inside a live template. What stays live becomes a node of
-//! the program: a text or attribute with live parts, a Choose (`if`), a
+//! the tree: a text or attribute with live parts, a Choose (`if`, and a
+//! second `if` whose test is the negation for its else branch), a
 //! repetition (`each`), a Query (`query`), a form scope with the action it
 //! submits. Elements become the HTML their kind and control map to
 //! (records/console-design.md §4.1, the 0.6.x mappings of
-//! 2-web/entaxis-ui-document); nothing is laid out here (org adr-0040).
+//! 2-web/entaxis-ui-document): this is the page's one mapping of elements to
+//! HTML; nothing is laid out here (org adr-0040).
 //!
-//! The program, as JSON (`schema` `ui-web/1`):
+//! The staged tree, as JSON:
 //!
 //! - node: `{"el": tag, "id"?: parts, "a"?: {attribute: parts},
 //!   "b"?: {attribute: bool | expr}, "c"?: [node], "scope"?: var,
 //!   "submit"?: action, "press"?: action}`, `{"t": parts}`,
-//!   `{"if": expr, "then": [node], "else": [node]}`,
+//!   `{"if": expr, "c": [node]}`,
 //!   `{"each": expr, "as": var, "key": expr, "c": [node]}`,
 //!   `{"seg": parts, "c": [node]}` (an item of an expanded repetition, a
 //!   segment of the instance path), `{"query": use, "args": {field: expr},
-//!   "as": var, "c": [node]}`. `id` is the local ID; the runtime makes the
-//!   page-unique ID from the instance path (entaxis-ui.md §5).
+//!   "as": var, "c": [node]}`. `id` is the local ID; the page-unique ID is
+//!   the instance path (entaxis-ui.md §5), which [`crate::html`] writes.
 //! - parts: a text, or a list of texts, `{"x": expr}` and
 //!   `{"path": k, "s": suffix}` (the instance path of the k-th enclosing
 //!   element with an ID, 0 the nearest).
@@ -506,9 +509,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     Some(e) => self.body(e, scope, &live)?,
                     None => Vec::new(),
                 };
-                Ok(vec![
-                    json!({ "if": test, "then": then_nodes, "else": else_nodes }),
-                ])
+                // The else branch shows whenever the test is not true
+                // (false or unknown), as a Choose takes its then branch
+                // only on true.
+                let mut out = Vec::new();
+                if !then_nodes.is_empty() {
+                    out.push(json!({ "if": test, "c": then_nodes }));
+                }
+                if !else_nodes.is_empty() {
+                    out.push(json!({ "if": { "not": { "istrue": test } }, "c": else_nodes }));
+                }
+                Ok(out)
             }
         }
     }
@@ -1319,19 +1330,14 @@ fn wrap_items(nodes: Vec<Json>) -> Vec<Json> {
         .into_iter()
         .map(|mut node| {
             let obj = node.as_object_mut().expect("a node is an object");
-            let mut descended = false;
-            for key in ["c", "then", "else"] {
-                if (obj.contains_key("each")
-                    || obj.contains_key("if")
-                    || obj.contains_key("seg")
-                    || obj.contains_key("query"))
-                    && let Some(Json::Array(kids)) = obj.remove(key)
-                {
-                    obj.insert(key.into(), Json::Array(wrap_items(kids)));
-                    descended = true;
+            let groups = obj.contains_key("each")
+                || obj.contains_key("if")
+                || obj.contains_key("seg")
+                || obj.contains_key("query");
+            if groups {
+                if let Some(Json::Array(kids)) = obj.remove("c") {
+                    obj.insert("c".into(), Json::Array(wrap_items(kids)));
                 }
-            }
-            if descended || obj.contains_key("if") {
                 node
             } else {
                 json!({ "el": "li", "c": [node] })

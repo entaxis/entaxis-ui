@@ -122,14 +122,58 @@ fn file<'f>(files: &'f [File], path: &str) -> &'f str {
         .text
 }
 
-/// The program `index.html` holds.
-fn program(index: &str) -> serde_json::Value {
-    let start = index
-        .find("<script type=\"application/json\" id=\"ui-program\">")
-        .expect("the program's script")
-        + "<script type=\"application/json\" id=\"ui-program\">".len();
-    let end = start + index[start..].find("</script>").expect("its end");
-    serde_json::from_str(&index[start..end]).expect("the program is JSON")
+/// The text of `index` between `open` and the next `close`.
+fn between<'t>(index: &'t str, open: &str, close: &str) -> &'t str {
+    let start = index.find(open).unwrap_or_else(|| panic!("no {open}")) + open.len();
+    let end = start + index[start..].find(close).expect("its end");
+    &index[start..end]
+}
+
+/// The live program `index.html` holds.
+fn live(index: &str) -> serde_json::Value {
+    let json = between(
+        index,
+        "<script type=\"application/json\" id=\"ui-live\">",
+        "</script>",
+    );
+    serde_json::from_str(json).expect("the live program is JSON")
+}
+
+/// The page's HTML in `index.html`.
+fn body(index: &str) -> &str {
+    between(index, "<main id=\"ui-root\">", "</main>")
+}
+
+/// What the browser shows of `html` without script: `html` without its
+/// templates, nested ones included.
+fn production(html: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0usize;
+    let mut rest = html;
+    while !rest.is_empty() {
+        let open = rest.find("<template");
+        let close = rest.find("</template>");
+        match (open, close) {
+            (Some(o), c) if c.is_none_or(|c| o < c) => {
+                if depth == 0 {
+                    out.push_str(&rest[..o]);
+                }
+                depth += 1;
+                rest = &rest[o + "<template".len()..];
+            }
+            (_, Some(c)) => {
+                assert!(depth > 0, "a </template> without its template");
+                depth -= 1;
+                rest = &rest[c + "</template>".len()..];
+            }
+            _ => {
+                assert_eq!(depth, 0, "a template without its end");
+                out.push_str(rest);
+                rest = "";
+            }
+        }
+    }
+    out
 }
 
 #[test]
@@ -142,8 +186,8 @@ fn the_console_renders_over_the_synthetic_service() {
     for f in &files {
         std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
     }
-    let pretty = serde_json::to_string_pretty(&program(file(&files, "index.html"))).expect("JSON");
-    std::fs::write(out.join("program.json"), pretty).expect("the program written for review");
+    let pretty = serde_json::to_string_pretty(&live(file(&files, "index.html"))).expect("JSON");
+    std::fs::write(out.join("live.json"), pretty).expect("the live program written for review");
     let golden = root().join("writers/ui-web/tests/golden/console-kinds");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::create_dir_all(&golden).expect("the golden directory");
@@ -183,8 +227,8 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
     for instance in ["\"t1\"", "\"t2\"", "\"n1\"", "first"] {
         assert!(!index.contains(instance), "{instance} in index.html");
     }
-    let p = program(index);
-    assert_eq!(p["schema"], "ui-web/1");
+    let p = live(index);
+    assert_eq!(p["schema"], "ui-web/2");
     assert_eq!(
         p["uses"]["instances"]["path"],
         serde_json::json!(["api/", { "f": "collection" }])
@@ -192,7 +236,6 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
     assert_eq!(p["uses"]["instances"]["refresh"], 2000);
     assert_eq!(p["uses"]["instances"]["after"], serde_json::json!(["fire"]));
     assert_eq!(p["uses"]["fire"]["timeout"], 10000);
-    let text = p.to_string();
     for name in [
         "tickets",
         "notes",
@@ -201,11 +244,55 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
         "AlreadyClosed",
         "Decimal",
     ] {
-        assert!(text.contains(name), "{name} is not in the program");
+        assert!(index.contains(name), "{name} is not in the page");
     }
     for absolute in ["http://", "https://", "\"/api"] {
         assert!(!index.contains(absolute), "{absolute} in index.html");
     }
+}
+
+/// The production content is HTML the browser shows without script, and
+/// each live node a template (records/console-design.md §4.1, D33).
+#[test]
+fn the_production_content_is_html_and_each_live_node_a_template() {
+    let files = render_kinds();
+    let index = file(&files, "index.html");
+    let html = body(index);
+    let shown = production(html);
+    for part in [
+        "<h1 id=\"console.title\" class=\"kit-heading\">Service console</h1>",
+        "<legend>Service types</legend>",
+        "<input id=\"console.types.Ticket.type-tab\" name=\"console.types\" type=\"radio\" \
+         checked><label for=\"console.types.Ticket.type-tab\">Ticket</label>",
+        "<label for=\"console.types.Note.type-tab\">Note</label>",
+        ">owners: List&lt;Text&gt;</p>",
+        ">Absent to Open on open</p>",
+        ">Closed to Closed on close, refused AlreadyClosed</p>",
+        ">pinned: Bool</p>",
+    ] {
+        assert!(shown.contains(part), "{part} is not shown without script");
+    }
+    assert!(
+        !shown.contains("data-ui") && !shown.contains("<!--ui:"),
+        "the console's production content binds nothing"
+    );
+    for live in ["<form", "aria-label=\"tickets\"", ".read-error\""] {
+        assert!(!shown.contains(live), "{live} is shown without script");
+        assert!(html.contains(live), "{live} is in no template");
+    }
+    let bindings = live(index)["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .len();
+    for n in 0..bindings {
+        let named = html.matches(&format!(" data-ui=\"{n}\"")).count()
+            + html.matches(&format!("<!--ui:{n}-->")).count();
+        assert_eq!(named, 1, "binding {n} is named {named} times");
+    }
+    assert_eq!(
+        html.matches("<template").count(),
+        html.matches("</template>").count()
+    );
 }
 
 #[test]
@@ -437,9 +524,6 @@ fn a_page_without_a_service_argument_needs_no_collection() {
     let answer = ui_web::write(&WriterRequest::new("ui-web", m));
     assert_eq!(answer.diagnostics, vec![]);
     let index = file(&answer.files, "index.html");
-    let p = program(index);
-    assert_eq!(
-        p["root"],
-        serde_json::json!([{ "el": "h1", "id": "root", "c": [{ "t": "Hello" }] }])
-    );
+    assert_eq!(body(index), "<h1 id=\"root\">Hello</h1>");
+    assert_eq!(live(index)["bindings"], serde_json::json!([]));
 }

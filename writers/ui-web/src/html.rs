@@ -1,0 +1,391 @@
+//! The page's HTML (records/console-design.md §4.1, D33): the staged tree of
+//! [`crate::compile`] written by the one mapping of elements to HTML, here,
+//! in Rust. Everything production is HTML the browser shows without script,
+//! instance paths included; each live node is a `<template>` in its place
+//! with the production-resolved markup of its body; and the live program
+//! gets one binding per place the runtime fills.
+//!
+//! Markers in the HTML, each naming a binding by its index in the live
+//! program's `bindings`:
+//!
+//! - `data-ui="<n>"` on a `<template>`: a live node, `{"if": expr}` (its
+//!   content while the test is true), `{"each": expr, "as": var, "key":
+//!   expr, "path": parts, "at": var}` (its content once per item, `at`
+//!   bound to the item's instance path, which `path` gives) or `{"query":
+//!   use, "args": {field: expr}, "as": var}` (its content once, in the
+//!   Query scope).
+//! - `data-ui="<n>"` on another element: `{"a"?: {attribute: parts}, "b"?:
+//!   {attribute: expr}, "scope"?: var, "submit"?: action, "press"?:
+//!   action}`, its live attributes, Boolean attributes, form scope and
+//!   event bindings.
+//! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
+//!
+//! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
+//! a segment of an instance path (entaxis-ui.md §5): the parts' text with
+//! every byte outside `[A-Za-z0-9-]` written `_XX`, or `_` when empty.
+
+use serde_json::{Map, Value as Json, json};
+
+/// The HTML of a page's body and the bindings of its live program.
+pub(crate) struct Written {
+    pub(crate) html: String,
+    pub(crate) bindings: Vec<Json>,
+}
+
+/// The instance path of the current place and the paths of the enclosing
+/// elements with an ID, the nearest last; each a list of parts.
+#[derive(Clone, Default)]
+struct Ctx {
+    path: Vec<Json>,
+    paths: Vec<Vec<Json>>,
+}
+
+/// The HTML of the staged nodes `root` and their bindings.
+pub(crate) fn write(root: &[Json]) -> Written {
+    let mut w = Writer {
+        out: String::new(),
+        bindings: Vec::new(),
+    };
+    w.nodes(root, &Ctx::default());
+    Written {
+        html: w.out,
+        bindings: w.bindings,
+    }
+}
+
+struct Writer {
+    out: String,
+    bindings: Vec<Json>,
+}
+
+impl Writer {
+    fn bind(&mut self, binding: Json) -> usize {
+        self.bindings.push(binding);
+        self.bindings.len() - 1
+    }
+
+    fn nodes(&mut self, nodes: &[Json], ctx: &Ctx) {
+        for node in nodes {
+            self.node(node, ctx);
+        }
+    }
+
+    fn kids(&mut self, node: &Map<String, Json>, ctx: &Ctx) {
+        if let Some(Json::Array(kids)) = node.get("c") {
+            self.nodes(kids, ctx);
+        }
+    }
+
+    fn template(&mut self, binding: Json, node: &Map<String, Json>, ctx: &Ctx) {
+        let n = self.bind(binding);
+        self.out.push_str(&format!("<template data-ui=\"{n}\">"));
+        self.kids(node, ctx);
+        self.out.push_str("</template>");
+    }
+
+    fn node(&mut self, node: &Json, ctx: &Ctx) {
+        let node = node.as_object().expect("a staged node is an object");
+        if node.contains_key("el") {
+            self.element(node, ctx);
+        } else if let Some(parts) = node.get("t") {
+            match static_text(parts) {
+                Some(text) => self.out.push_str(&escape(&text)),
+                None => {
+                    let n = self.bind(json!({ "t": parts }));
+                    self.out.push_str(&format!("<!--ui:{n}-->"));
+                }
+            }
+        } else if let Some(test) = node.get("if") {
+            self.template(json!({ "if": test }), node, ctx);
+        } else if let Some(list) = node.get("each") {
+            // An item's paths start at the item's own path, which the runtime
+            // binds to `at` once per item.
+            let key = &node["key"];
+            let path = join(&ctx.path, json!({ "sx": [{ "x": key }] }));
+            let at = format!("i{}", self.bindings.len());
+            let item = Ctx {
+                path: vec![json!({ "x": { "p": [at] } })],
+                paths: ctx.paths.clone(),
+            };
+            let binding = json!({
+                "each": list, "as": node["as"], "key": key, "path": normalize(path), "at": at,
+            });
+            self.template(binding, node, &item);
+        } else if let Some(seg) = node.get("seg") {
+            let inner = Ctx {
+                path: join(&ctx.path, segment_part(seg)),
+                paths: ctx.paths.clone(),
+            };
+            self.kids(node, &inner);
+        } else if let Some(source) = node.get("query") {
+            let binding = json!({ "query": source, "args": node["args"], "as": node["as"] });
+            self.template(binding, node, ctx);
+        } else {
+            unreachable!("a staged node of no known form: {node:?}");
+        }
+    }
+
+    fn element(&mut self, node: &Map<String, Json>, ctx: &Ctx) {
+        let tag = node["el"].as_str().expect("a tag");
+        let mut ctx = ctx.clone();
+        let mut attributes: Vec<(String, Json)> = Vec::new();
+        if let Some(id) = node.get("id") {
+            let path = join(&ctx.path, segment_part(id));
+            ctx.paths.push(path.clone());
+            attributes.push(("id".into(), normalize(path.clone())));
+            ctx.path = path;
+        }
+        if let Some(Json::Object(a)) = node.get("a") {
+            for (name, parts) in a {
+                attributes.push((name.clone(), resolve(parts, &ctx.paths)));
+            }
+        }
+        self.out.push('<');
+        self.out.push_str(tag);
+        let mut live = Map::new();
+        let mut live_attributes = Map::new();
+        for (name, parts) in attributes {
+            match static_text(&parts) {
+                Some(text) if name == "href" && !local_link(&text) => {}
+                Some(text) => self.out.push_str(&format!(" {name}=\"{}\"", escape(&text))),
+                None => {
+                    live_attributes.insert(name, parts);
+                }
+            }
+        }
+        let mut live_booleans = Map::new();
+        if let Some(Json::Object(b)) = node.get("b") {
+            for (name, value) in b {
+                match value {
+                    Json::Bool(true) => self.out.push_str(&format!(" {name}")),
+                    Json::Bool(false) => {}
+                    expr => {
+                        live_booleans.insert(name.clone(), expr.clone());
+                    }
+                }
+            }
+        }
+        if !live_attributes.is_empty() {
+            live.insert("a".into(), Json::Object(live_attributes));
+        }
+        if !live_booleans.is_empty() {
+            live.insert("b".into(), Json::Object(live_booleans));
+        }
+        for key in ["scope", "submit", "press"] {
+            if let Some(v) = node.get(key) {
+                live.insert(key.into(), v.clone());
+            }
+        }
+        if !live.is_empty() {
+            let n = self.bind(Json::Object(live));
+            self.out.push_str(&format!(" data-ui=\"{n}\""));
+        }
+        self.out.push('>');
+        if tag == "input" {
+            return;
+        }
+        self.kids(node, &ctx);
+        self.out.push_str(&format!("</{tag}>"));
+    }
+}
+
+/// The text of parts that hold no live part.
+fn static_text(parts: &Json) -> Option<String> {
+    match parts {
+        Json::String(s) => Some(s.clone()),
+        Json::Array(items) => items.iter().map(|p| p.as_str()).collect(),
+        _ => None,
+    }
+}
+
+/// A segment of an instance path from the parts of a local ID or a key.
+fn segment_part(parts: &Json) -> Json {
+    match static_text(parts) {
+        Some(text) => json!(segment(&text)),
+        None => json!({ "sx": parts }),
+    }
+}
+
+/// A segment of an instance path: letters, digits and `-` kept, every other
+/// byte written `_XX`; `_` for an empty text.
+fn segment(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b == b'-' {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("_{b:02X}"));
+        }
+    }
+    if out.is_empty() { "_".into() } else { out }
+}
+
+/// The path `path` with the segment `seg` below it.
+fn join(path: &[Json], seg: Json) -> Vec<Json> {
+    let mut out = path.to_vec();
+    if !out.is_empty() {
+        out.push(json!("."));
+    }
+    out.push(seg);
+    out
+}
+
+/// Attribute parts with each instance path (`{"path": k, "s": suffix}`, the
+/// k-th enclosing element with an ID, 0 the nearest) written out.
+fn resolve(parts: &Json, paths: &[Vec<Json>]) -> Json {
+    let Json::Array(items) = parts else {
+        return parts.clone();
+    };
+    let mut out = Vec::new();
+    for part in items {
+        match part.get("path").and_then(Json::as_u64) {
+            Some(k) => {
+                let k = usize::try_from(k).unwrap_or(usize::MAX);
+                if k < paths.len() {
+                    out.extend(paths[paths.len() - 1 - k].iter().cloned());
+                }
+                if let Some(suffix) = part.get("s") {
+                    out.push(suffix.clone());
+                }
+            }
+            None => out.push(part.clone()),
+        }
+    }
+    normalize(out)
+}
+
+/// Parts with adjacent texts joined; one text alone is that text.
+fn normalize(parts: Vec<Json>) -> Json {
+    let mut out: Vec<Json> = Vec::new();
+    for p in parts {
+        match (out.last_mut(), &p) {
+            (Some(Json::String(prev)), Json::String(next)) => prev.push_str(next),
+            _ => out.push(p),
+        }
+    }
+    match out.as_slice() {
+        [] => json!(""),
+        [Json::String(s)] => json!(s),
+        _ => Json::Array(out),
+    }
+}
+
+/// A link to a document of the site's root directory or an anchor of the
+/// page: `^([A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$`, as the runtime
+/// holds a live `href` to it.
+fn local_link(href: &str) -> bool {
+    let (document, anchor) = match href.split_once('#') {
+        Some((d, a)) => (d, Some(a)),
+        None => (href, None),
+    };
+    let name = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+    let document_ok = document.is_empty()
+        || document
+            .strip_suffix(".html")
+            .is_some_and(|stem| !stem.is_empty() && stem.bytes().all(name));
+    let anchor_ok = anchor.is_none_or(|a| a.bytes().all(|b| name(b) || b == b'.'));
+    document_ok && anchor_ok
+}
+
+/// Text as HTML writes it in content and in a quoted attribute value.
+pub(crate) fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_segment_escapes_every_byte_but_letters_digits_and_dashes() {
+        assert_eq!(segment("read-error"), "read-error");
+        assert_eq!(segment("task::milk"), "task_3A_3Amilk");
+        assert_eq!(segment("a.b c_d"), "a_2Eb_20c_5Fd");
+        assert_eq!(segment("é"), "_C3_A9");
+        assert_eq!(segment(""), "_");
+    }
+
+    #[test]
+    fn a_production_page_is_html_with_its_paths_and_no_binding() {
+        let root = vec![json!({
+            "el": "div", "id": "console", "a": { "class": "Column" },
+            "c": [
+                { "seg": "Ticket", "c": [
+                    { "el": "p", "id": "name", "c": [{ "t": "a < b" }] },
+                    { "el": "label", "a": { "for": [{ "path": 0, "s": "-input" }] }, "c": [{ "t": "x" }] },
+                    { "el": "input", "a": { "id": [{ "path": 0, "s": "-input" }], "type": "text" }, "b": { "required": true, "checked": false } },
+                ] },
+            ],
+        })];
+        let w = write(&root);
+        assert_eq!(
+            w.html,
+            "<div id=\"console\" class=\"Column\"><p id=\"console.Ticket.name\">a &lt; b</p>\
+             <label for=\"console-input\">x</label>\
+             <input id=\"console-input\" type=\"text\" required></div>"
+        );
+        assert!(w.bindings.is_empty());
+    }
+
+    #[test]
+    fn live_nodes_are_templates_and_live_places_are_marked() {
+        let key = json!({ "p": ["v1", "id"] });
+        let root = vec![json!({
+            "el": "ul", "id": "list",
+            "c": [
+                { "each": { "p": ["v0"] }, "as": "v1", "key": key, "c": [
+                    { "el": "li", "c": [
+                        { "el": "p", "id": "item", "a": { "class": "kit" }, "c": [{ "t": ["x = ", { "x": key }] }] },
+                    ] },
+                ] },
+                { "if": { "v": true }, "c": [{ "el": "li", "c": [{ "t": "none" }] }] },
+            ],
+        })];
+        let w = write(&root);
+        assert_eq!(
+            w.html,
+            "<ul id=\"list\"><template data-ui=\"0\"><li><p class=\"kit\" data-ui=\"1\"><!--ui:2--></p></li></template>\
+             <template data-ui=\"3\"><li>none</li></template></ul>"
+        );
+        assert_eq!(
+            w.bindings[0],
+            json!({
+                "each": { "p": ["v0"] }, "as": "v1", "key": key,
+                "path": ["list.", { "sx": [{ "x": key }] }], "at": "i0",
+            })
+        );
+        assert_eq!(
+            w.bindings[1],
+            json!({ "a": { "id": [{ "x": { "p": ["i0"] } }, ".item"] } })
+        );
+        assert_eq!(w.bindings[2], json!({ "t": ["x = ", { "x": key }] }));
+        assert_eq!(w.bindings[3], json!({ "if": { "v": true } }));
+    }
+
+    #[test]
+    fn a_production_href_outside_the_site_is_left_out() {
+        for (href, kept) in [
+            ("index.html", true),
+            ("guide.html#start", true),
+            ("#top", true),
+            ("", true),
+            ("https://example.org", false),
+            ("/index.html", false),
+            (".html", false),
+            ("a.html#b#c", false),
+        ] {
+            assert_eq!(local_link(href), kept, "{href}");
+        }
+    }
+}

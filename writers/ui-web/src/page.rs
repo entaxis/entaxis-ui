@@ -1,8 +1,9 @@
-//! The files of a page: `index.html` with the compiled program, and
-//! `app.css`, the theme's tokens above the fixed style sheet of the kit's
-//! variants.
+//! The files of a page: `index.html` with the page's HTML and its live
+//! program, and `app.css`, the theme's tokens above the fixed style sheet of
+//! the kit's variants.
 
 use crate::Refusal;
+use crate::html::escape;
 use crate::model::{Ir, Obj};
 
 /// The tokens of one theme.
@@ -95,31 +96,17 @@ pub(crate) fn app_css(themes: &[Tokens], fixed: &str) -> String {
     out
 }
 
-fn escape_html(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-/// `index.html`: the title, the style sheet, the runtime and the program,
-/// whose JSON is kept inert inside its script element.
-pub(crate) fn index_html(title: &str, program: &str) -> String {
-    let json = program.replace('<', "\\u003c");
+/// `index.html`: the title, the style sheet, the runtime, the page's HTML
+/// `body` in `<main>` and the live program, whose JSON is kept inert inside
+/// its script element.
+pub(crate) fn index_html(title: &str, body: &str, live: &str) -> String {
+    let json = live.replace('<', "\\u003c");
     format!(
         "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" \
          content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n<link \
          rel=\"stylesheet\" href=\"app.css\">\n<script type=\"module\" \
-         src=\"app.js\"></script>\n</head>\n<body>\n<main id=\"ui-root\"></main>\n<script \
-         type=\"application/json\" id=\"ui-program\">{json}</script>\n</body>\n</html>\n",
-        escape_html(title)
+         src=\"app.js\"></script>\n</head>\n<body>\n<main id=\"ui-root\">{body}</main>\n<script \
+         type=\"application/json\" id=\"ui-live\">{json}</script>\n</body>\n</html>\n",
+        escape(title)
     )
 }
