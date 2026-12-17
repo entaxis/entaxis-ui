@@ -21,11 +21,12 @@ type Page {
 
     check trim(title) != ""
     check unique(arguments)
-    # A document of the site's root directory (`index.html`).
+    # A document of the site, in its root directory (`index.html`) or below
+    # it (`guide/start.html`, records/console-design.md D58).
     check endsWith(file, ".html")
-    check count(split(file, "/")) == 1
-    # Open: the file is a page-safe document name ^[a-zA-Z0-9_-]+[.]html$.
-    # Needs a built-in that matches a text pattern.
+    # Open: the file is page-safe segments joined by `/`, the last a
+    # document name, ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html$. Needs a
+    # built-in that matches a text pattern.
     check pageFile(file)
     # Open: one argument per parameter of the entry other than a Service,
     # each naming a parameter and of its type. Needs quantifiers over list

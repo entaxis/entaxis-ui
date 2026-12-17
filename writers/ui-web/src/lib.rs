@@ -23,6 +23,11 @@
 //!   clones the templates, fills the live places from the service's data,
 //!   and handles the events and requests.
 //!
+//! A page's file may lie below the site's root directory (`guide/start.html`,
+//! records/console-design.md D58): its links to `app.css`, `app.js` and the
+//! site's documents go up as many directories, and its live program holds
+//! that way up as `root` for the links the runtime fills.
+//!
 //! The page calls its service by relative paths under `api/` on the origin
 //! that serves it. Nothing is laid out by the writer: until the layout
 //! library's built-ins exist (org adr-0040), the page flows in the browser.
@@ -132,6 +137,19 @@ pub fn write(request: &WriterRequest) -> WriterAnswer {
     }
 }
 
+/// A page's file: page-safe segments joined by `/`, the last a document
+/// name, `^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html$` (`ui::Page` rule
+/// pageFile, records/console-design.md D58).
+fn page_file(file: &str) -> bool {
+    let safe = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    };
+    let (dirs, name) = file.rsplit_once('/').unwrap_or(("", file));
+    name.strip_suffix(".html").is_some_and(safe) && (dirs.is_empty() || dirs.split('/').all(safe))
+}
+
 /// The files of the model's pages; the service view is the model's.
 pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
     render_pages(model, &mut || {
@@ -179,11 +197,16 @@ fn render_pages(
         if let Some(problem) = spec_protocol::path_problem(file) {
             return Err(p.invalid(format!("the file `{file}`: {problem}")));
         }
-        if file.contains('/') || !file.ends_with(".html") {
+        if !page_file(file) {
             return Err(p.invalid(format!(
-                "the file `{file}` is no document of the site's root directory"
+                "the file `{file}` is no document of the site: page-safe segments joined by `/`, \
+                 the last a document name, ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html$ (rule \
+                 pageFile)"
             )));
         }
+        // A page below the site's root directory reaches the style sheet,
+        // the runtime and the site's other documents up as many directories.
+        let root = "../".repeat(file.matches('/').count());
         if !names.insert(file) {
             return Err(p.invalid(format!("a second page is written to `{file}`")));
         }
@@ -198,20 +221,24 @@ fn render_pages(
             }
         }
         let title = p.req_text("title")?;
-        let program = compile::Compiler::new(&ir).page(p, &mut cached)?;
+        let program = compile::Compiler::new(&ir, &root).page(p, &mut cached)?;
         let written = html::write(&program.root);
-        let live = json!({
+        let mut live = json!({
             "schema": SCHEMA,
             "uses": program.uses,
             "types": program.types,
             "bindings": written.bindings,
         });
+        if !root.is_empty() {
+            live["root"] = json!(root);
+        }
         files.push(File {
             path: file.to_string(),
-            text: page::index_html(title, &written.html, &live.to_string()),
+            text: page::index_html(title, &written.html, &live.to_string(), &root),
         });
     }
     let themes = page::themes(&ir, theme.expect("a page has a theme"))?;
+    // app.css and app.js are written once, in the site's root directory.
     files.push(File {
         path: "app.css".into(),
         text: page::app_css(&themes, STYLE),

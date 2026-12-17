@@ -106,7 +106,7 @@ fn live(page: &str) -> serde_json::Value {
     serde_json::from_str(json).expect("the live program is JSON")
 }
 
-const GUIDE: &str = "guide.html";
+const GUIDE: &str = "docs/guide.html";
 
 #[test]
 fn the_guide_page_renders_its_document_kinds() {
@@ -903,4 +903,108 @@ fn a_language_that_is_unsafe_or_off_a_code_block_is_refused_by_name() {
         "{}",
         r.message
     );
+}
+
+/// A page written to `file` whose one element is a Column of links to the
+/// local `hrefs` and of a Link run to the first of them.
+fn links_page(file: &str, hrefs: &[&str]) -> String {
+    let mut kids = Vec::new();
+    let mut out = String::new();
+    for (i, href) in hrefs.iter().enumerate() {
+        kids.push(format!("probe_l{i}"));
+        out.push_str(&format!(
+            "\nprobe_l{i} : Body {{\n    form = Element\n    element = probe_l{i}_el\n}}\n\nprobe_l{i}_el : Element {{\n    id = \"l{i}\"\n    kind = Link\n    text = probe_l{i}_runs\n    destination = probe_l{i}_d\n    semantics = probe_sem\n}}\n\nprobe_l{i}_d : Destination {{\n    href = probe_l{i}_href\n}}\n"
+        ));
+        literal_runs(&format!("probe_l{i}_href"), href, &mut out);
+        literal_runs(&format!("probe_l{i}_runs"), "Go", &mut out);
+    }
+    kids.push("probe_t".into());
+    out.push_str(
+        "\nprobe_t : Body {\n    form = Element\n    element = probe_t_el\n}\n\nprobe_t_el : Element {\n    id = \"run\"\n    kind = Text\n    text = probe_t_runs\n}\n\nprobe_t_runs : TextRuns {\n    runs = [probe_t_r0]\n}\n\nprobe_t_r0 : Run {\n    form = Literal\n    literal = \"go\"\n    inline = Link\n    destination = probe_t_d\n}\n\nprobe_t_d : Destination {\n    href = probe_t_href\n}\n",
+    );
+    literal_runs("probe_t_href", hrefs[0], &mut out);
+    format!(
+        "spec 0.1
+
+use ui::{{Body, Component, Destination, Element, Page, Run, Semantics, TextRuns}}
+
+probePage : Page {{
+    file = {file:?}
+    title = \"Probe\"
+    entry = probe
+}}
+
+probe : Component {{
+    symbol = \"Probe\"
+    body = probe_n0
+}}
+
+probe_n0 : Body {{
+    form = Element
+    element = probe_root
+}}
+
+probe_root : Element {{
+    id = \"page\"
+    kind = Column
+    children = [{}]
+}}
+
+probe_sem : Semantics {{
+    role = Link
+}}
+{out}",
+        kids.join(", ")
+    )
+}
+
+#[test]
+fn a_page_below_the_site_root_goes_up_to_the_style_sheet_runtime_and_documents() {
+    let unit = links_page(
+        "docs/guide/start.html",
+        &["index.html", "docs/next.html#top", "#top"],
+    );
+    let files = render(&unit).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["docs/guide/start.html", "app.css", "app.js"]);
+    let page = file(&files, "docs/guide/start.html");
+    assert!(
+        page.contains(
+            "<link rel=\"stylesheet\" href=\"../../app.css\">\n<script type=\"module\" \
+             src=\"../../app.js\"></script>"
+        ),
+        "{page}"
+    );
+    assert_eq!(
+        body(page),
+        "<div id=\"page\" class=\"Column\"><a id=\"page.l0\" href=\"../../index.html\">Go</a><a \
+         id=\"page.l1\" href=\"../../docs/next.html#top\">Go</a><a id=\"page.l2\" \
+         href=\"#top\">Go</a><p id=\"page.run\"><a href=\"../../index.html\">go</a></p></div>"
+    );
+    assert_eq!(live(page)["root"], serde_json::json!("../../"));
+    let at_root = render(&links_page("index.html", &["docs/next.html"]))
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let index = file(&at_root, "index.html");
+    assert!(index.contains("href=\"app.css\"") && index.contains("src=\"app.js\""));
+    assert!(body(index).contains("<a id=\"page.l0\" href=\"docs/next.html\">Go</a>"));
+    assert_eq!(live(index).get("root"), None);
+}
+
+#[test]
+fn a_page_file_that_is_no_document_of_the_site_is_refused_by_name() {
+    for file_name in [
+        "a.b/c.html",
+        "a/.html",
+        "a b/c.html",
+        "a/b.c.html",
+        "a//b.html",
+    ] {
+        let r = refused(file_name, &links_page(file_name, &["index.html"]));
+        assert_eq!(r.code, "ui-web-invalid", "{file_name}: {}", r.message);
+        assert!(
+            r.message.contains(&format!("the file `{file_name}`")),
+            "{file_name}: {}",
+            r.message
+        );
+    }
 }

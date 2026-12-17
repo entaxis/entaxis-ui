@@ -8,7 +8,7 @@ spec 0.1
 use ui::{Page}
 
 guidePage : Page {
-    file = "guide.html"
+    file = "docs/guide.html"
     title = "Shop guide"
     entry = guide
 }

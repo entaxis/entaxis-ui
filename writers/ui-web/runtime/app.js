@@ -1004,24 +1004,25 @@ export function formStep(state, step) {
 
 const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "data-value"])
 const BOOLEANS = new Set(["required", "checked", "disabled"])
-const LOCAL_LINK = /^([A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
+const LOCAL_LINK = /^(([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
 const EXTERNAL_LINK = /^https?:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)?$/
+const ROOT = /^(\.\.\/)*$/
 const MARK = /^ui:([0-9]+)$/
 
 /**
- * The text of a live attribute. An href goes to a document of the site's root directory or an
- * anchor of the page (ui::Destination rule localPageLink), or, when `external` is set, to an
- * external address, an absolute http or https URL (rule externalLink); any other is refused by
- * name, never left out silently.
+ * The text of a live attribute. An href goes to a document of the site, named from the site's root
+ * directory, or an anchor of the page (ui::Destination rule localPageLink), written from the page's
+ * directory, `root` up from it; or, when `external` is set, to an external address, an absolute
+ * http or https URL (rule externalLink). Any other is refused by name, never left out silently.
  */
-export function liveAttribute(name, value, {external = false} = {}) {
+export function liveAttribute(name, value, {external = false, root = ""} = {}) {
   if (name !== "href") return value
   if (external) {
     if (!EXTERNAL_LINK.test(value)) throw new ValueError(`the external address ${show(value)} is no absolute http or https URL`)
-  } else if (!LOCAL_LINK.test(value)) {
-    throw new ValueError(`the href ${show(value)} is no document of the site's root directory and no anchor of the page`)
+    return value
   }
-  return value
+  if (!LOCAL_LINK.test(value)) throw new ValueError(`the href ${show(value)} is no document of the site and no anchor of the page`)
+  return value === "" || value.startsWith("#") ? value : root + value
 }
 
 function extend(env, name, value) {
@@ -1136,7 +1137,7 @@ function elementView(el, b, env, rt) {
     for (const [name, parts] of attributes) {
       let value
       try {
-        value = liveAttribute(name, partsText(parts, inner), {external: b.ext === true})
+        value = liveAttribute(name, partsText(parts, inner), {external: b.ext === true, root: rt.root})
       } catch (e) {
         el.removeAttribute(name)
         throw e
@@ -1396,9 +1397,12 @@ function queryView(anchor, b, env, rt) {
  */
 export function mount(program, root, io) {
   if (program?.schema !== SCHEMA) throw new ValueError(`the program is no ${SCHEMA}: ${show(program?.schema)}`)
+  const up = program.root ?? ""
+  if (typeof up !== "string" || !ROOT.test(up)) throw new ValueError(`the program's root ${show(up)} is no way up to the site's root directory`)
   const api = client(io.fetch)
   const rt = {
     program,
+    root: up,
     api,
     timers: io.timers,
     queries: new Set(),

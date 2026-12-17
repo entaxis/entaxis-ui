@@ -2,12 +2,13 @@
 // D51 to D58), served by the test's own server (server.mjs). A context with JavaScript disabled
 // sees the whole page, and an accessibility smoke check holds its structure: one h1, headings in
 // order without a skipped level, lists of list items, a table named by its caption whose header
-// cells have their scope, a code block naming its language. With JavaScript the runtime mounts the
-// page without an error.
+// cells have their scope, a code block naming its language; it lies below the site's root
+// directory and reaches app.css and app.js up one. With JavaScript the runtime mounts the page
+// without an error.
 import {expect, test as base} from "playwright/test"
 import {start} from "./server.mjs"
 
-const PAGE = "guide.html"
+const PAGE = "docs/guide.html"
 
 const test = base.extend({
   api: async ({}, use) => {
@@ -36,6 +37,8 @@ test("without JavaScript the guide shows its headings in order", async ({noScrip
     await expect(noScript.getByRole("heading", {name, level, exact: true})).toBeVisible()
   }
   expect(await noScript.locator("h3").evaluate(h => getComputedStyle(h).fontSize)).toBe("16px")
+  // The page lies below the site's root directory and reaches its style sheet up one directory.
+  expect(api.log.map(r => r.path)).toContain("/app.css")
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
 })
 
@@ -86,6 +89,7 @@ test("with JavaScript the runtime mounts the static page without an error", asyn
   await expect(page.getByRole("heading", {name: "Shop guide", level: 1})).toBeVisible()
   await page.waitForLoadState("networkidle")
   expect(errors).toEqual([])
+  expect(api.log.map(r => r.path)).toEqual(expect.arrayContaining(["/docs/guide.html", "/app.css", "/app.js"]))
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
   await context.close()
 })

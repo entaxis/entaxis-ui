@@ -261,9 +261,11 @@ type Destination {
     check present(route) implies absent(href) and absent(external)
     check present(href) implies absent(external)
     check present(route) or present(href) or present(external)
-    # Open: an href is a site-local document or fragment,
-    # ^([a-zA-Z0-9_-]+[.]html|#[a-zA-Z0-9_-]+)$ (page.spec supported_node),
-    # and an external address an absolute http or https URL,
+    # Open: an href is a document of the site, named from the site's root
+    # directory as Page.file is, an anchor of the page, or both,
+    # ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$
+    # (page.spec supported_node; records/console-design.md D58), and an
+    # external address an absolute http or https URL,
     # ^https?://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]*)?$.
     # Needs a built-in that matches a text pattern.
     check localPageLink(href)

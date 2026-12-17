@@ -12,8 +12,8 @@
 // /trace.html (tests/golden/trace-page) and answers its GET api/trace?limit=…&initial=… with the
 // last `limit` lines of `trace`, the initial ones only when `initial` is true, after checking each
 // query parameter as the service does (traceQuery). The log keeps each request's query. It also
-// serves the static guide page of writers/fixtures/jsx/document (tests/golden/document-page), which
-// calls no API.
+// serves the static guide page of writers/fixtures/jsx/document at /docs/guide.html, below the site's
+// root directory (tests/golden/document-page), which calls no API.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical} from "../../runtime/app.js"
@@ -23,7 +23,7 @@ const FILES = {
   "/": ["text/html; charset=utf-8", new URL("index.html", golden)],
   "/index.html": ["text/html; charset=utf-8", new URL("index.html", golden)],
   "/trace.html": ["text/html; charset=utf-8", new URL("../golden/trace-page/trace.html", import.meta.url)],
-  "/guide.html": ["text/html; charset=utf-8", new URL("../golden/document-page/guide.html", import.meta.url)],
+  "/docs/guide.html": ["text/html; charset=utf-8", new URL("../golden/document-page/docs/guide.html", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }

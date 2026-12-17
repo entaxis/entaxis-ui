@@ -129,11 +129,21 @@ test("a list keyed by identity keys each item by it; a repeated or absent key fa
 })
 
 test("a live href goes to a document of the site or an anchor of the page; any other fails by name", () => {
-  for (const href of ["guide.html", "guide.html#start", "#top", ""]) assert.equal(liveAttribute("href", href), href)
-  for (const href of ["https://example.org", "//example.org", "/index.html", "docs/guide.html", "javascript:alert(1)"]) {
-    assert.throws(() => liveAttribute("href", href), e => e instanceof ValueError && e.message.startsWith(`the href "${href}" is no document`), href)
+  for (const href of ["guide.html", "guide.html#start", "#top", "", "docs/guide.html", "docs/a-b/c_d.html#e"]) assert.equal(liveAttribute("href", href), href)
+  for (const href of ["https://example.org", "//example.org", "/index.html", "../index.html", "docs//guide.html", "docs/", "javascript:alert(1)"]) {
+    assert.throws(() => liveAttribute("href", href), e => e instanceof ValueError && e.message === `the href ${JSON.stringify(href)} is no document of the site and no anchor of the page`, href)
   }
   assert.equal(liveAttribute("class", "https://example.org"), "https://example.org")
+})
+
+test("a live href of a page below the site's root directory goes up to the document it names", () => {
+  const nested = {root: "../../"}
+  assert.equal(liveAttribute("href", "index.html", nested), "../../index.html")
+  assert.equal(liveAttribute("href", "docs/guide.html#top", nested), "../../docs/guide.html#top")
+  assert.equal(liveAttribute("href", "#top", nested), "#top")
+  assert.equal(liveAttribute("href", "", nested), "")
+  assert.equal(liveAttribute("href", "https://example.org/a.html", {external: true, root: "../"}), "https://example.org/a.html")
+  assert.throws(() => liveAttribute("href", "../x.html", nested), e => e instanceof ValueError && e.message.startsWith("the href"))
 })
 
 test("a live external address is an absolute http or https URL; any other fails by name", () => {
@@ -557,4 +567,11 @@ test("a FormScope steps as .model/live.spec: Busy while pending, nothing after d
 test("a program of another schema is refused before anything is bound", () => {
   assert.equal(SCHEMA, "ui-web/3")
   assert.throws(() => mount({schema: "ui-web/2", root: []}, null, {}), /no ui-web\/3/)
+})
+
+test("a program's root is a way up to the site's root directory, or it is refused before anything is bound", () => {
+  for (const root of ["/", "../x", "./", "..", "https://example.org/", 1]) {
+    assert.throws(() => mount({schema: SCHEMA, root, bindings: []}, null, {}),
+      e => e instanceof ValueError && e.message.startsWith("the program's root") && e.message.endsWith("is no way up to the site's root directory"), String(root))
+  }
 })

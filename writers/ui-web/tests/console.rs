@@ -848,7 +848,7 @@ fn a_link_outside_the_site_is_refused_by_name() {
         "https://example.org/guide.html",
         "//example.org",
         "/index.html",
-        "docs/guide.html",
+        "../guide.html",
         "mailto:someone@example.org",
     ] {
         let m = model(&[], &[("probe.spec", &link(href))]);

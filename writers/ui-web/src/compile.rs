@@ -222,6 +222,9 @@ enum Staged {
 
 pub(crate) struct Compiler<'m, 'i> {
     ir: &'i Ir<'m>,
+    /// The way up from the page's directory to the site's root directory:
+    /// `""`, or `../` once per directory (records/console-design.md D58).
+    root: String,
     vars: usize,
     uses: BTreeMap<String, Json>,
     use_names: BTreeMap<String, String>,
@@ -229,9 +232,12 @@ pub(crate) struct Compiler<'m, 'i> {
 }
 
 impl<'m, 'i> Compiler<'m, 'i> {
-    pub(crate) fn new(ir: &'i Ir<'m>) -> Self {
+    /// A compiler of a page whose file lies `root` below the site's root
+    /// directory.
+    pub(crate) fn new(ir: &'i Ir<'m>, root: &str) -> Self {
         Compiler {
             ir,
+            root: root.to_string(),
             vars: 0,
             uses: BTreeMap::new(),
             use_names: BTreeMap::new(),
@@ -712,6 +718,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
             _ => {}
         }
+        // A known document of the site is written from the page's directory
+        // (D58); a live one the runtime writes so, from the program's `root`.
+        let href = match href {
+            Json::String(text) if !external => json!(from_root(&self.root, &text)),
+            other => other,
+        };
         a.attr("href", href);
         if external {
             a.attr("rel", json!("noopener"));
@@ -2021,8 +2033,9 @@ fn parts_json(parts: Vec<Json>) -> Json {
     }
 }
 
-/// A link to a document of the site's root directory or an anchor of the
-/// page: `^([A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$`, the rule
+/// A link to a document of the site, named from the site's root directory
+/// as a page's file is, an anchor of the page, or both:
+/// `^(([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$`, the rule
 /// `localPageLink` of `ui::Destination` as the runtime holds a live `href`
 /// to it (`LOCAL_LINK`).
 fn local_link(href: &str) -> bool {
@@ -2031,12 +2044,26 @@ fn local_link(href: &str) -> bool {
         None => (href, None),
     };
     let name = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+    let segment = |s: &str| !s.is_empty() && s.bytes().all(name);
+    let html = |f: &str| f.strip_suffix(".html").is_some_and(segment);
     let document_ok = document.is_empty()
-        || document
-            .strip_suffix(".html")
-            .is_some_and(|stem| !stem.is_empty() && stem.bytes().all(name));
+        || match document.rsplit_once('/') {
+            None => html(document),
+            Some((dirs, file)) => html(file) && dirs.split('/').all(segment),
+        };
     let anchor_ok = anchor.is_none_or(|a| a.bytes().all(|b| name(b) || b == b'.'));
     document_ok && anchor_ok
+}
+
+/// A local link as the page at `root` below the site's root directory
+/// writes it: a document of the site up `root`, an anchor of the page as
+/// it is.
+fn from_root(root: &str, href: &str) -> String {
+    if href.is_empty() || href.starts_with('#') {
+        href.to_string()
+    } else {
+        format!("{root}{href}")
+    }
 }
 
 /// The tag of a staged element node.
@@ -2496,22 +2523,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_local_link_is_a_document_of_the_site_root_or_an_anchor_of_the_page() {
+    fn a_local_link_is_a_document_of_the_site_or_an_anchor_of_the_page() {
         for (href, local) in [
             ("index.html", true),
             ("guide.html#start", true),
             ("#top", true),
             ("", true),
+            ("docs/guide.html", true),
+            ("docs/a-b/c_d.html#e.f", true),
             ("https://example.org", false),
             ("mailto:someone@example.org", false),
             ("//example.org/index.html", false),
             ("/index.html", false),
-            ("docs/guide.html", false),
+            ("docs//guide.html", false),
+            ("docs/", false),
+            ("../index.html", false),
+            ("./index.html", false),
+            ("docs.v2/guide.html", false),
+            ("docs/.html", false),
             (".html", false),
             ("a.html#b#c", false),
         ] {
             assert_eq!(local_link(href), local, "{href}");
         }
+    }
+
+    #[test]
+    fn a_local_link_is_written_from_the_page_s_directory() {
+        assert_eq!(from_root("", "guide.html"), "guide.html");
+        assert_eq!(from_root("../", "index.html"), "../index.html");
+        assert_eq!(
+            from_root("../../", "docs/guide.html#top"),
+            "../../docs/guide.html#top"
+        );
+        assert_eq!(from_root("../", "#top"), "#top");
+        assert_eq!(from_root("../", ""), "");
     }
 
     #[test]
