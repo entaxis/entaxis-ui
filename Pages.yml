@@ -3,7 +3,7 @@ version: "3"
 vars:
   TUTORIAL: '{{.TUTORIAL | default (print .HOME "/entaxis/tutorial")}}'
   PAGE_PIN: 62f684aad1b2c7af6b49b6d3d103f7353752e14d
-  LEGACY: '{{.LEGACY | default (print .HOME "/entaxis/entaxis/dist/entaxis-0.3.0-x86_64-unknown-linux-gnu")}}'
+  LEGACY: '{{.LEGACY | default (print .RELEASES "/entaxis-0.3.0-x86_64-unknown-linux-gnu")}}'
   UX_TOOL: '{{.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")}}'
   OBSERVE: '"{{.RELEASE}}/bin/entaxis-systems" -w 0-spec -w 2-headless/entaxis-ui-page-check.spec --closure entaxis-ui-page-check'
 
@@ -16,6 +16,7 @@ tasks:
 
   book:
     desc: Realize the pinned tutorial with its own distribution
+    deps: [":releases"]
     vars:
       SAMPLE: '{{.SAMPLE | default "book"}}'
     requires:

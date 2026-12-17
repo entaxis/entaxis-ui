@@ -253,3 +253,7 @@ Judgement calls in the table:
 - The packages under `runner/` are the review models of Studio's browser runner. They move with the runner provider in phase 5.
 - `examples/pages/index.spec` is a part of the tutorial's package, which lives in the tutorial repository.
 - Each `app-theme` row is a separate world: the default theme of `3-web` and the starter theme of `website/hello`.
+
+## Parked feature work
+
+The freeze of the old format stops runner work begun on 2026-12-13: sharing development updates between open browser tabs. Its uncommitted changes to `runner/assets/dev.js`, `runner/assets/live.js`, `runner/entaxis-ui-runner.spec` and `runner/replay-test.mjs` over commit 8f0fe55 are kept as the `worktree` archive `eui-live-tabs` of this repository's managed worktrees. Never prune that archive. When runner work resumes after phase 5, apply its `dirty.patch` to 8f0fe55 and carry the behavior into the runner provider.
