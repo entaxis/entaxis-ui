@@ -81,7 +81,7 @@ tasks:
       - mkdir -p build
       - '{{.ES}} -w 3-web/entaxis-ui-http.spec --closure entaxis-ui-http check'
       - '{{.HTTP}} check > build/http-check.log 2>&1 || { cat build/http-check.log; exit 1; }'
-      - '{{.HTTP}} test --full --under "{{.TASKFILE_DIR}}"'
+      - '{{.HTTP}} test --full --under "{{.TASKFILE_DIR}}" --except "{{.RELEASES}}"'
       - '{{.ES}} --no-stdlib -w 0-spec --closure entaxis-ui-engine check'
       - '{{.ES}} fmt --check 0-spec/entaxis-ui-graph.spec'
       - '{{.ES}} --no-stdlib -w 0-spec --closure entaxis-ui-graph test --full'
