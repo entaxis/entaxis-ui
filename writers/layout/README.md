@@ -75,6 +75,64 @@ relative to the repository root.
 | `eui_place_chosen` | `0-spec/entaxis-ui-placement.spec:188` | `placement::eui_place_chosen` |
 | `eui_place_group` | `0-spec/entaxis-ui-placement.spec:230` | `placement::eui_place_group` |
 
+### entaxis-ui-fitting (9 and the system `Fit`)
+
+| 0.6.x function | 0.6.x source | Rust function |
+|---|---|---|
+| `eui_fit_grid` | `0-spec/entaxis-ui-fitting.spec:35` | `fitting::eui_fit_grid` |
+| `eui_fit_width` | `0-spec/entaxis-ui-fitting.spec:47` | `fitting::eui_fit_width` |
+| `eui_fit_rows` | `0-spec/entaxis-ui-fitting.spec:58` | `fitting::eui_fit_rows` |
+| `eui_fit_point` | `0-spec/entaxis-ui-fitting.spec:65` | `fitting::eui_fit_point` |
+| `eui_fit_start` | `0-spec/entaxis-ui-fitting.spec:82` | `fitting::eui_fit_start` |
+| `eui_fit_trial` | `0-spec/entaxis-ui-fitting.spec:88` | `fitting::eui_fit_trial` |
+| `eui_fit_winner` | `0-spec/entaxis-ui-fitting.spec:97` | `fitting::eui_fit_winner` |
+| `eui_fit_step` | `0-spec/entaxis-ui-fitting.spec:103` | `fitting::eui_fit_step` |
+| `eui_fit_climb` | `0-spec/entaxis-ui-fitting.spec:111` | `fitting::eui_fit_climb` |
+| system `Fit`: `params` | `0-spec/entaxis-ui-fitting.spec:136` | `fitting::FitParams`, `fitting::fit_params` |
+| `Fit`: `let cfg` | `0-spec/entaxis-ui-fitting.spec:148` | `fitting::fit_cfg` |
+| `Fit`: `let point`, measures `rows`, `min_width`, `feasible` | `0-spec/entaxis-ui-fitting.spec:149` | `fitting::fit_measures` |
+| `Fit`: operation `search` (the CLI's `hill-climb`) | `0-spec/entaxis-ui-fitting.spec:157` | `fitting::fit_search` |
+| `Fit`: objective `compact` (the CLI's `optimize`) | `0-spec/entaxis-ui-fitting.spec:215` | `fitting::fit_compact` |
+
+The page vocabulary fitting reads comes from `entaxis-ui`:
+
+| 0.6.x function | 0.6.x source | Rust function |
+|---|---|---|
+| `frame` | `0-spec/entaxis-ui/page.spec:48` | `page::frame` |
+| `page_frame` | `0-spec/entaxis-ui/page.spec:53` | `page::page_frame` |
+| `valid_layout` | `0-spec/entaxis-ui/page.spec:58` | `page::valid_layout` |
+
+### entaxis-ui-graph (7 and the system `GraphSearch`)
+
+| 0.6.x function | 0.6.x source | Rust function |
+|---|---|---|
+| `graph_limits` | `0-spec/entaxis-ui-graph.spec:88` | `graph::graph_limits` |
+| `graph_grid` | `0-spec/entaxis-ui-graph.spec:126` | `graph::graph_grid` |
+| `graph_clearance` | `0-spec/entaxis-ui-graph.spec:153` | `graph::graph_clearance` |
+| `graph_fit` | `0-spec/entaxis-ui-graph.spec:172` | `graph::graph_fit` |
+| `graph_center` | `0-spec/entaxis-ui-graph.spec:200` | `graph::graph_center` |
+| `graph_arrow` | `0-spec/entaxis-ui-graph.spec:209` | `graph::graph_arrow` |
+| `graph_rank` | `0-spec/entaxis-ui-graph.spec:234` | `graph::graph_rank` |
+| system `GraphSearch`: `params` | `0-spec/entaxis-ui-graph.spec:246` | `graph::GraphParams`, `graph::graph_search_params` |
+| `GraphSearch`: `let request` (state `offer`) | `0-spec/entaxis-ui-graph.spec:262` | `graph::graph_search_request` |
+| `GraphSearch`: the five invariants | `0-spec/entaxis-ui-graph.spec:275` | `graph::graph_search_invariants` |
+| `GraphSearch`: measures `room`, `clearance`, `pitch`, `rank`, `selected`, `feasible` | `0-spec/entaxis-ui-graph.spec:284` | `graph::graph_search_measures` |
+| `GraphSearch`: objective `readable` | `0-spec/entaxis-ui-graph.spec:427` | `graph::graph_search_readable` |
+
+The operation `resize` sets the state `offer`; the functions above take it
+as an argument.
+
+### The searches
+
+`fit_compact` and `graph_search_readable` run the objective's grid as
+`optimize` does: every combination of the `vary` ranges, the first key
+changing slowest (42 and 348 candidates). A candidate is feasible when its run
+breaks no invariant and meets `subject_to`. The best is the feasible candidate
+of least (`minimize`) or greatest (`maximize`) value; a tie keeps the earlier
+candidate in grid order, as `optimize` sorts its rows stably. Each result holds
+the candidate count, the feasible count, the best (absent when none is
+feasible) and every candidate in grid order with its value and measures.
+
 ### Built-ins and helpers
 
 | 0.6.x | Rust |
@@ -110,6 +168,23 @@ relative to the repository root.
 | `Placed` | `0-spec/entaxis-ui-placement.spec:30` | `placement::Placed` |
 | `entaxis-ui-engine::UiInstance` | `0-spec/entaxis-ui-engine/projection.spec:31` | `engine::UiInstance` |
 | `entaxis-ui-engine::UiTree` | `0-spec/entaxis-ui-engine/projection.spec:50` | `engine::UiTree` |
+| `FitInput` | `0-spec/entaxis-ui-fitting.spec:9` | `fitting::FitInput` |
+| `FitPoint` | `0-spec/entaxis-ui-fitting.spec:16` | `fitting::FitPoint` |
+| `FitReport` | `0-spec/entaxis-ui-fitting.spec:25` | `fitting::FitReport` |
+| `entaxis-ui::PageVariant` | `0-spec/entaxis-ui/page.spec:25` | `page::PageVariant` |
+| `entaxis-ui::PageLayout` | `0-spec/entaxis-ui/page.spec:35` | `page::PageLayout` |
+| `GraphLabel` | `0-spec/entaxis-ui-graph.spec:8` | `graph::GraphLabel` |
+| `GraphRequest` | `0-spec/entaxis-ui-graph.spec:14` | `graph::GraphRequest` |
+| `GraphLimits` | `0-spec/entaxis-ui-graph.spec:24` | `graph::GraphLimits` |
+| `GraphLayout` | `0-spec/entaxis-ui-graph.spec:38` | `graph::GraphLayout` |
+| `GraphFit` | `0-spec/entaxis-ui-graph.spec:56` | `graph::GraphFit` |
+| `GraphCell` | `0-spec/entaxis-ui-graph.spec:65` | `graph::GraphCell` |
+| `GraphPoint` | `0-spec/entaxis-ui-graph.spec:71` | `graph::GraphPoint` |
+| `GraphArrow` | `0-spec/entaxis-ui-graph.spec:77` | `graph::GraphArrow` |
+
+The systems' params, measures and search results are records of their own:
+`FitParams`, `FitMeasures`, `FitCandidate`, `FitOptimum`, `GraphParams`,
+`GraphMeasures`, `GraphCandidate`, `GraphOptimum`.
 
 ## Tests
 
@@ -122,7 +197,12 @@ relative to the repository root.
 | `layout_edges.rs` | `fixtures/layout/entaxis-layout-edges.spec`: `layout_edges_at_scale` 3, `layout_repeated_caps` 3, `layout_single_offset` 4 |
 | `placement_cases.rs` | `fixtures/layout/entaxis-placement-cases.spec`: `placement_chapter_case` 3, `placement_list_case` 2, `placement_bad_case` 5 |
 | `layout_examples.rs` | `examples eui_variant` of `0-spec/entaxis-ui-layout.spec`: 9 |
+| `fitting.rs` | the 6 scenarios of `Fit`; the objective `compact` at `min_card` 320, 360 and 385 as `ui-results.spec` (scenario `layouts`) checks the CLI's `optimize` and `hill-climb`; `examples valid_layout` of `0-spec/entaxis-ui/page.spec`: 3 |
+| `graph.rs` | the 7 scenarios of `GraphSearch`; the property `safe` over the 7 states `explore` reaches; the objective `readable` at widths 278, 333, 348, 428 and 496 as the portable check queries it (348 candidates, a feasible best, its value the selected rank) |
 | `builtins.rs` | the built-ins above, against the answers of the pinned Entaxis release |
+
+The searches' feasible counts and best candidates are also compared with the
+output of `optimize` from the pinned release.
 
 The placement fixture projects its trees with `entaxis-ui` and
 `entaxis-ui-engine`, which stay outside this library; its tests hold those
@@ -149,3 +229,5 @@ expectation and is ignored with the reason `f64 differs from 0.6.x`.
   without a value computes with 0 where 0.6.x fails; `eui_place_measured`
   reads absent measurements as none. `eui_layout` validates sizes before
   either can happen.
+- Where 0.6.x fails (a division by zero, `sqrt` of a negative number, a grid
+  without a variant for the width in `eui_fit_width`), the port panics.

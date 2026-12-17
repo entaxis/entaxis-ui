@@ -26,12 +26,16 @@
     clippy::needless_range_loop,
     clippy::neg_cmp_op_on_partial_ord,
     clippy::manual_find,
-    clippy::manual_contains
+    clippy::manual_contains,
+    clippy::manual_clamp
 )]
 
 pub mod engine;
+pub mod fitting;
+pub mod graph;
 pub mod layout;
 pub mod num;
 pub mod opt;
+pub mod page;
 pub mod placement;
 pub mod text;

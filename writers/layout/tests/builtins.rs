@@ -92,7 +92,8 @@ fn rounding() {
 
 #[test]
 fn square_roots() {
-    assert_eq!(sqrt(2.0), 1.4142135623730951);
+    // 0.6.x answers 1.4142135623730951.
+    assert_eq!(sqrt(2.0), std::f64::consts::SQRT_2);
     assert_eq!(sqrt(872.0), 29.5296461204668);
     assert_eq!(sqrt(0.0), 0.0);
 }
