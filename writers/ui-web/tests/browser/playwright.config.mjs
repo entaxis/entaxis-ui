@@ -1,0 +1,12 @@
+// The browser test of the writer ui-web: the console's output for the synthetic service of
+// writers/fixtures/console-kinds, served by the test's own server (server.mjs).
+import {defineConfig} from "playwright/test"
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: "*.spec.mjs",
+  outputDir: "../../../../build/writers/ui-web/browser-results",
+  reporter: "list",
+  timeout: 30000,
+  use: {browserName: "chromium", headless: true},
+})

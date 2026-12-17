@@ -1,0 +1,161 @@
+// The console in a browser (records/console-design.md §5.4), over the synthetic service of
+// writers/fixtures/console-kinds and the test server of server.mjs. Two browser contexts act as two
+// actors, each with the page clock installed, so a poll happens when the test runs the clock.
+import {expect, test as base} from "playwright/test"
+import {start} from "./server.mjs"
+
+const test = base.extend({
+  api: async ({}, use) => {
+    const api = await start()
+    await use(api)
+    await api.close()
+  },
+  actors: async ({browser, api}, use) => {
+    const contexts = [await browser.newContext(), await browser.newContext()]
+    const pages = []
+    for (const context of contexts) {
+      const page = await context.newPage()
+      await page.clock.install()
+      await page.goto(api.url)
+      pages.push(page)
+    }
+    await use(pages)
+    for (const context of contexts) await context.close()
+  },
+})
+
+test.describe.configure({mode: "parallel"})
+
+/** The card of an instance: the list item that holds its heading. */
+const card = (page, id) => page.getByRole("listitem").filter({has: page.getByRole("heading", {name: id, exact: true})})
+const form = (scope, event) => scope.getByRole("form", {name: event, exact: true})
+const state = scope => scope.locator('[id$=".head.state"]')
+
+async function fill(f, values) {
+  for (const [label, value] of Object.entries(values)) {
+    if (value === true) await f.getByLabel(label, {exact: true}).check()
+    else await f.getByLabel(label, {exact: true}).fill(value)
+  }
+}
+
+async function submit(f, event, values) {
+  await fill(f, values)
+  await f.getByRole("button", {name: event, exact: true}).click()
+}
+
+test("two actors: one sees the other's move after the poll, and a refusal is shown by name", async ({actors: [a, b], api}) => {
+  await expect(state(card(a, "t1"))).toHaveText("Absent")
+  await expect(state(card(b, "t1"))).toHaveText("Absent")
+
+  const open = form(card(a, "t1"), "open")
+  await submit(open, "open", {actor: "ann", title: "Fix login"})
+  await expect(open.getByRole("status")).toHaveText("Step 1: Absent to Open")
+  await expect(state(card(a, "t1"))).toHaveText("Open")
+  await expect(card(a, "t1").getByText('title = "Fix login"')).toBeVisible()
+
+  await expect(state(card(b, "t1"))).toHaveText("Absent")
+  await b.clock.runFor(2000)
+  await expect(state(card(b, "t1"))).toHaveText("Open")
+  await expect(card(b, "t1").getByText('title = "Fix login"')).toBeVisible()
+
+  const estimate = form(card(b, "t1"), "estimate")
+  await submit(estimate, "estimate", {actor: "carl", points: "3", urgent: true})
+  await expect(estimate.getByRole("status")).toHaveText("Step 2: refusal NotOwner")
+
+  const prioritize = form(card(a, "t1"), "prioritize")
+  await submit(prioritize, "prioritize", {actor: "ben", High: true})
+  await expect(prioritize.getByRole("status")).toHaveText("Step 3: Open to Open")
+  await expect(state(card(b, "t1"))).toHaveText("Open")
+  await expect(card(b, "t1").getByText("priority = High")).toHaveCount(0)
+  await b.clock.runFor(2000)
+  await expect(card(b, "t1").getByText("priority = High")).toBeVisible()
+
+  const posts = api.log.filter(r => r.method === "POST")
+  expect(posts.map(r => r.path)).toEqual(["/api/tickets/t1/open", "/api/tickets/t1/estimate", "/api/tickets/t1/prioritize"])
+  expect(JSON.parse(posts[1].body)).toEqual({
+    facts: {},
+    args: {actor: {kind: "text", value: "carl"}, points: {kind: "nat", value: 3}, urgent: {kind: "bool", value: true}},
+    out: {},
+  })
+  expect(JSON.parse(posts[2].body).args.priority).toEqual({kind: "member", name: "High"})
+  const keys = posts.map(r => r.headers["idempotency-key"])
+  for (const key of keys) expect(key).toMatch(/^[0-9]+:[A-Za-z0-9_-]{16}$/)
+  expect(new Set(keys).size).toBe(3)
+})
+
+test("an event refused by the machine, a type without a machine and an event without inputs", async ({actors: [a]}) => {
+  const open = form(card(a, "t2"), "open")
+  await submit(open, "open", {actor: "ann", title: ""})
+  await expect(open.getByRole("status")).toHaveText("Step 1: refusal EmptyTitle")
+  const close = form(card(a, "t2"), "close")
+  await close.getByRole("button", {name: "close", exact: true}).click()
+  await expect(close.getByRole("status")).toHaveText("Step 2: Refused in state Absent")
+
+  await a.locator("label", {hasText: /^Note$/}).click()
+  const note = card(a, "n1")
+  await expect(note.getByText('text = "first"')).toBeVisible()
+  const write = form(note, "write")
+  await submit(write, "write", {text: "second", pinned: true})
+  await expect(write.getByRole("status")).toHaveText(/^Step 3: Refused in state\s*$/)
+})
+
+test("a draft survives the polls that reload its list, with its focus", async ({actors: [a, b]}) => {
+  const title = form(card(a, "t2"), "open").getByLabel("title", {exact: true})
+  await title.fill("half a title")
+  await submit(form(card(b, "t1"), "open"), "open", {actor: "ben", title: "From B"})
+  await expect(state(card(b, "t1"))).toHaveText("Open")
+  await expect(title).toBeFocused()
+  await a.clock.runFor(2000)
+  await expect(state(card(a, "t1"))).toHaveText("Open")
+  await expect(title).toHaveValue("half a title")
+  await expect(title).toBeFocused()
+})
+
+test("failures: a list keeps its last values, a submission shows the code and the error", async ({actors: [a], api}) => {
+  await expect(state(card(a, "t1"))).toHaveText("Absent")
+  api.failing.get = true
+  await a.clock.runFor(2000)
+  await expect(a.getByText("Could not read tickets: HTTP 503: busy: the queue is full")).toBeVisible()
+  await expect(state(card(a, "t1"))).toHaveText("Absent")
+
+  api.failing.post = true
+  const open = form(card(a, "t1"), "open")
+  await submit(open, "open", {actor: "ann", title: "x"})
+  await expect(open.getByRole("status")).toHaveText("Request failed: HTTP 503: store-failed: the store failed")
+
+  api.failing.get = false
+  api.failing.post = false
+  await a.clock.runFor(2000)
+  await expect(a.getByText(/^Could not read tickets/)).toHaveCount(0)
+})
+
+test("only the API's list and event paths leave the page, one list read per poll", async ({actors: [a, b], api}) => {
+  await expect(state(card(a, "t1"))).toHaveText("Absent")
+  await expect(state(card(b, "t1"))).toHaveText("Absent")
+  const reads = () => api.log.filter(r => r.method === "GET" && r.path === "/api/tickets").length
+  expect(reads()).toBe(2)
+  const polled = a.waitForResponse(response => response.url().endsWith("/api/tickets"))
+  await a.clock.runFor(2000)
+  await polled
+  expect(reads()).toBe(3)
+  await submit(form(card(a, "t1"), "open"), "open", {actor: "ann", title: "x"})
+  await expect(state(card(a, "t1"))).toHaveText("Open")
+  expect(reads()).toBe(4)
+  for (const r of api.log) {
+    const ok = r.method === "GET"
+      ? ["/", "/app.css", "/app.js", "/api/tickets", "/api/notes"].includes(r.path)
+      : /^\/api\/tickets\/[^/]+\/[^/]+$/.test(r.path)
+    expect(ok, `${r.method} ${r.path}`).toBe(true)
+  }
+})
+
+test("every control has an accessible name and answers are status regions", async ({actors: [a]}) => {
+  const t1 = card(a, "t1")
+  for (const [event, labels] of [["open", ["actor", "title"]], ["estimate", ["actor", "points", "urgent"]], ["prioritize", ["actor", "Low", "High"]]]) {
+    for (const label of labels) await expect(form(t1, event).getByLabel(label, {exact: true})).toHaveCount(1)
+  }
+  await expect(form(t1, "estimate").getByLabel("points", {exact: true})).toHaveAttribute("inputmode", "numeric")
+  await expect(form(t1, "prioritize").getByLabel("High", {exact: true})).toHaveAttribute("required", "")
+  await expect(form(t1, "open").getByLabel("title", {exact: true})).not.toHaveAttribute("required", "")
+  await expect(a.getByRole("radio", {name: "Ticket"})).toBeChecked()
+})

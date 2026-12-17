@@ -1,0 +1,120 @@
+// Test harness, never part of a page: a local HTTP server that serves the writer's output for the
+// console over writers/fixtures/console-kinds at / (index.html and app.css as tests/golden holds
+// them, which the cargo test holds the writer's output to byte for byte, and app.js, the runtime
+// itself) and answers api/... from a fixture (api.json) as the service API of run.md rev 3 does:
+// GET api/<collection> the instances, POST api/<collection>/<id>/<event> with tagged arguments and
+// an Idempotency-Key one trace line. The fixture's rules stand in for the service's machine.
+import http from "node:http"
+import {readFileSync} from "node:fs"
+import {canonical} from "../../runtime/app.js"
+
+const golden = new URL("../golden/console-kinds/", import.meta.url)
+const FILES = {
+  "/": ["text/html; charset=utf-8", new URL("index.html", golden)],
+  "/index.html": ["text/html; charset=utf-8", new URL("index.html", golden)],
+  "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
+  "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
+}
+const FIXTURE = JSON.parse(readFileSync(new URL("api.json", import.meta.url), "utf8"))
+const KEY = /^[0-9]+:[A-Za-z0-9_-]{8,48}$/
+
+function isTagged(v) {
+  try {
+    canonical(v)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const sorted = values => Object.fromEntries(Object.keys(values).sort().map(k => [k, values[k]]))
+const texts = list => list?.kind === "list" ? list.items.filter(i => i.kind === "text").map(i => i.value) : []
+
+/** Starts a server on a free local port with a fresh copy of the fixture. */
+export async function start() {
+  const collections = structuredClone(FIXTURE)
+  const log = []
+  const failing = {get: false, post: false}
+  let step = 0
+
+  function answer(res, status, body) {
+    res.writeHead(status, {"content-type": "application/json"})
+    res.end(JSON.stringify(body))
+  }
+
+  function fire(collection, instance, event, args) {
+    const owner = ([arg, field]) => texts(instance.values[field]).includes(args[arg]?.value)
+    const rule = collection.rules.find(r =>
+      r.event === event &&
+      (r.from === undefined || r.from === instance.state) &&
+      (r.owner === undefined || owner(r.owner)) &&
+      (r.notOwner === undefined || !owner(r.notOwner)) &&
+      (r.filled === undefined || (args[r.filled]?.value ?? "") !== ""))
+    step += 1
+    const line = {step, instance: instance.name, event, from: instance.state, to: instance.state}
+    if (!rule) return {...line, outcome: "refused"}
+    if (rule.refusal) return {...line, outcome: "moved", refusal: rule.refusal}
+    const set = {}
+    for (const [field, arg] of Object.entries(rule.copy ?? {})) {
+      instance.values[field] = args[arg]
+      set[field] = canonical(args[arg])
+    }
+    instance.values = sorted(instance.values)
+    instance.state = rule.to
+    return {...line, to: rule.to, outcome: "moved", ...(Object.keys(set).length ? {set} : {})}
+  }
+
+  const server = http.createServer((req, res) => {
+    const chunks = []
+    req.on("data", c => chunks.push(c))
+    req.on("end", () => {
+      const path = new URL(req.url, "http://localhost").pathname
+      const body = Buffer.concat(chunks).toString("utf8")
+      log.push({method: req.method, path, headers: req.headers, body})
+      const file = FILES[path]
+      if (req.method === "GET" && file) {
+        res.writeHead(200, {"content-type": file[0]})
+        res.end(readFileSync(file[1]))
+        return
+      }
+      const parts = path.split("/").slice(1).map(decodeURIComponent)
+      if (parts[0] !== "api") return answer(res, 404, {code: "unknown-route", error: `no route ${path}`})
+      const collection = collections[parts[1]]
+      if (!collection) return answer(res, 404, {code: "unknown-collection", error: `no collection ${parts[1]}`})
+      if (req.method === "GET" && parts.length === 2) {
+        if (failing.get) return answer(res, 503, {code: "busy", error: "the queue is full", effect: "none"})
+        return answer(res, 200, collection.instances.map(i => ({name: i.name, type: collection.type, state: i.state, values: i.values})))
+      }
+      if (req.method !== "POST" || parts.length !== 4) return answer(res, 404, {code: "unknown-route", error: `no route ${req.method} ${path}`})
+      const key = req.headers["idempotency-key"]
+      if (typeof key !== "string" || key.length > 64 || !KEY.test(key)) return answer(res, 400, {code: "bad-key", error: "a missing or malformed Idempotency-Key"})
+      let json
+      try {
+        json = JSON.parse(body)
+      } catch {
+        return answer(res, 400, {code: "bad-body", error: "the body is no JSON object"})
+      }
+      if (json === null || typeof json !== "object" || Object.keys(json).some(k => !["facts", "args", "out"].includes(k))) {
+        return answer(res, 400, {code: "bad-body", error: "the body is no object of facts, args and out"})
+      }
+      const args = json.args ?? {}
+      for (const [name, value] of Object.entries(args)) {
+        if (!isTagged(value)) return answer(res, 400, {code: "bad-input", error: `args.${name} is no tagged value`})
+      }
+      if (failing.post) return answer(res, 503, {code: "store-failed", error: "the store failed", effect: "none"})
+      const instance = collection.instances.find(i => i.name === parts[2])
+      if (!instance) return answer(res, 404, {code: "unknown-instance", error: `no instance ${parts[2]}`})
+      answer(res, 200, fire(collection, instance, parts[3], args))
+    })
+  })
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+  return {
+    url: `http://127.0.0.1:${server.address().port}/`,
+    log,
+    failing,
+    close: () => new Promise(resolve => {
+      server.close(resolve)
+      server.closeAllConnections()
+    }),
+  }
+}

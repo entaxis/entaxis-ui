@@ -326,6 +326,13 @@ tasks:
     cmds:
       - node --test "ui-web/runtime/*.test.mjs"
 
+  writers:browser:
+    desc: Test the console's ui-web output in two browser contexts against the test server's API
+    dir: writers/ui-web/tests/browser
+    cmds:
+      - npm ci --no-audit --no-fund
+      - npx playwright test --workers=2
+
   check:
     desc: Run the conformance suite
     cmds:
@@ -334,7 +341,7 @@ tasks:
 
   check:build:
     desc: Check model, targets and CLI and build the pair used by Studio
-    deps: [writers:test, writers:runtime]
+    deps: [writers:test, writers:runtime, writers:browser]
     cmds:
       - task: build
       - task: http-browser

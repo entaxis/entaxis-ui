@@ -1,0 +1,56 @@
+{
+  "tickets": {
+    "type": "Ticket",
+    "instances": [
+      {
+        "name": "t1",
+        "state": "Absent",
+        "values": {
+          "cost": {"kind": "member", "name": "0.0"},
+          "owners": {"kind": "list", "items": [{"kind": "text", "value": "ann"}, {"kind": "text", "value": "ben"}]},
+          "points": {"kind": "nat", "value": 0},
+          "priority": {"kind": "member", "name": "Low"},
+          "title": {"kind": "text", "value": ""},
+          "urgent": {"kind": "bool", "value": false}
+        }
+      },
+      {
+        "name": "t2",
+        "state": "Absent",
+        "values": {
+          "cost": {"kind": "member", "name": "0.0"},
+          "owners": {"kind": "list", "items": [{"kind": "text", "value": "ann"}]},
+          "points": {"kind": "nat", "value": 0},
+          "priority": {"kind": "member", "name": "Low"},
+          "title": {"kind": "text", "value": ""},
+          "urgent": {"kind": "bool", "value": false}
+        }
+      }
+    ],
+    "rules": [
+      {"event": "open", "from": "Absent", "owner": ["actor", "owners"], "filled": "title", "to": "Open", "copy": {"title": "title"}},
+      {"event": "open", "from": "Absent", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
+      {"event": "open", "from": "Absent", "owner": ["actor", "owners"], "refusal": "EmptyTitle"},
+      {"event": "estimate", "from": "Open", "owner": ["actor", "owners"], "to": "Open", "copy": {"points": "points", "urgent": "urgent"}},
+      {"event": "estimate", "from": "Open", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
+      {"event": "prioritize", "from": "Open", "owner": ["actor", "owners"], "to": "Open", "copy": {"priority": "priority"}},
+      {"event": "prioritize", "from": "Open", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
+      {"event": "close", "from": "Open", "to": "Closed"},
+      {"event": "close", "from": "Closed", "refusal": "AlreadyClosed"}
+    ]
+  },
+  "notes": {
+    "type": "Note",
+    "instances": [
+      {
+        "name": "n1",
+        "state": "",
+        "values": {
+          "pinned": {"kind": "bool", "value": false},
+          "text": {"kind": "text", "value": "first"}
+        }
+      }
+    ],
+    "rules": []
+  }
+}
