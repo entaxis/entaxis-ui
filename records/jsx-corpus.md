@@ -336,3 +336,15 @@ keep `decl("component:<qualified>")`, or a replacement, resolvable by qualified 
 7. Positions: only declaration-level spans are consumed today. If the binding editor
    (`inspect`/`preview`/`apply`) moves from typed constructors to JSX, it needs byte ranges per
    attribute value and text run. Should the reader record them now?
+
+### Decisions taken
+
+Taken by this repository's session on 2026-12-17 under the owner's rule that no feature of UI 0.6.x is lost (records/migration.md, Feature parity). The reader covers every used row of sections 1 and 1b.
+
+1. **Host-drawn HTML components:** the reader lowers them to spec units like every other component: `let`, computed expressions, several roots and HTML kinds included. Core's HTML rendering ends at the cut-over, so the static web writer renders them.
+2. **`<style>`:** the reader refuses only what 0.6.x refuses. The vocabulary check stays with the checker, as a `require` on the spec side.
+3. **Whitespace between inline nodes:** kept as 0.6.x keeps it. Phase 4 compares the rendered output of every corpus component with 0.6.x, so a lost run fails the comparison.
+4. **Literal and expression attributes:** distinct node kinds for literal text and `{...}` bindings in attributes and children, so no escaping is needed. A phase 4 fixture pins Core 0.7.3's handling of `source="{}"`.
+5. **`.jsx` component files:** in scope, with their YAML field blocks. The catalog's 169 files are users of the 0.6.x reader.
+6. **Expressions inside braces:** the reader parses the expression syntax as authored and builds spec model expressions; operator spelling such as `!` for `not` is the reader's job. The spec 0.1 grammar (`docs/grammar.md:141-152`) has no closure, template literal, conditional expression, index, division, null or local binding. The reader refuses those with a diagnostic and they go to the spec session as language requests; the reader does not emulate them.
+7. **Positions:** the reader records byte ranges per attribute value and per text run now, beside the declaration spans Studio reads today.
