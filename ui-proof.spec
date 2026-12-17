@@ -108,14 +108,20 @@ fn ui_import_problems(source: String, imports: List<String>) -> List<String> {
 }
 
 /// Detect a new package or part left out of the measured world. The template for creation reads a
-/// per-consumer profile and is checked by the isolated runner.
+/// per-consumer profile and is checked by the isolated runner. The Entaxis Spec units under .model/
+/// are no packages of this world.
 fn ui_bound_source(path: String) -> Bool {
     let owners = ui_owners(path);
     endswith(path, ".spec") && path != "runner/collections/entaxis-ui-creation.spec"
         && !any(
             owners,
             |owner| contains(
-                ["ui-proof/project", "ui-proof/site", "ui-proof/demonstrations"],
+                [
+                    "ui-proof/project",
+                    "ui-proof/site",
+                    "ui-proof/demonstrations",
+                    "ui-proof/spec_model",
+                ],
                 owner,
             ),
         )
@@ -248,9 +254,12 @@ system Boundary {
     measure foreign_strings = sum(map(let.packages, |p| len(foreign_code(p))));
 
     /// entaxis:systems/1 is deprecated and frozen here (records/migration.md). A fix changes an
-    /// existing file; no new source file joins the old format.
+    /// existing file; no new source file joins the old format. The Entaxis Spec units under .model/
+    /// also end in .spec and are not counted.
     #[better(lower)]
-    measure spec_files = len(filter(let.files, |f| f.ext == "spec"));
+    measure spec_files = len(
+            filter(let.files, |f| f.ext == "spec" && !startswith(f.path, ".model/")),
+        );
 
     /// Keep a ceiling on the existing adapters. Expected HTML is checked in the independent markup
     /// fixture, outside the packages shipped to applications.
@@ -673,6 +682,12 @@ file-set assets {
         "website/assets/inter-deck.woff2",
         "website/runtime/entaxis_systems.wasm.gz",
     ];
+}
+
+/// The Entaxis Spec (spec 0.1) units of the migration and their manifest (records/migration.md).
+file-set spec_model {
+    kind: "ui-owner";
+    paths: [".model/**"];
 }
 
 /// Existing review records.

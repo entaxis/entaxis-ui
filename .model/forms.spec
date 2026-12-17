@@ -1,0 +1,209 @@
+spec 0.1
+
+# Forms and record editing of an interactive surface (0.6.x
+# entaxis-ui-surface): input rules, form layouts, references to components,
+# and the record stores a form writes through. Each application owns its
+# formats and any rule across records.
+
+package ui
+
+# An independent test oracle for an application's field component. When a
+# collision uses a formatted draft, `conflictCanonical` gives the wire value.
+type FieldExamples {
+    initial : Text
+    change : Text
+    canonical : Text
+    invalid : Option<Text>
+    conflict : Option<Text>
+    conflictCanonical : Option<Text>
+}
+
+# A field component binds a display hint, a checked input language and an
+# optional normalization: `max` characters, `limit` items of a labels
+# control, `pattern` the accepted input, `remove` what normalization strips,
+# `prefix` what it prepends, `message` the refusal shown, `duplicate` the
+# message for a duplicate refusal.
+type InputRule {
+    component : Option<Text>
+    required : Option<Bool>
+    max : Natural
+    limit : Option<Natural>
+    mode : Option<Text>
+    pattern : Option<Text>
+    remove : Option<Text>
+    prefix : Option<Text>
+    example : Option<Text>
+    help : Option<Text>
+    message : Text
+    duplicate : Option<Text>
+    samples : Option<FieldExamples>
+
+    check message != ""
+    # Open: `pattern` and `remove` are valid patterns and the samples obey the
+    # rule. Needs a built-in that matches a text pattern.
+    check samplesObeyRule(pattern, remove, prefix, samples)
+}
+
+# Inclusive limits on a whole number, which may be required, and its unit. A
+# blank is distinct from zero. The limits are open: 0.6.x types them Int, and
+# spec 0.1 has no signed integer (Natural and Decimal are never negative).
+type IntegerRange {
+    required : Bool
+    unit : Text
+}
+
+# A control in reading order. Its key is the owner's field name and the
+# form-local identity; `kind` is the input kind (text, number, choice, ...),
+# `control` the component that renders it.
+type FormControl {
+    key : Text
+    label : Text
+    kind : Text
+    control : Text
+    range : Option<IntegerRange>
+    nullable : Option<Bool>
+
+    check key != ""
+}
+
+# A group addresses members of one record in the loaded document.
+type FormGroup {
+    id : Text
+    prefix : Text
+}
+
+# The source and public controls of an authored form. Owner rules and
+# samples stay separate.
+type FormLayout {
+    owner : Text
+    name : Text
+    label : Text
+    fields : List<FormControl>
+    code : Text
+    group : Option<FormGroup>
+
+    check unique(fields)
+    # Open: one control per key. Needs a projection of a field over list
+    # items.
+    check distinctKeys(fields)
+}
+
+# Controls that share one record-update contract.
+type InputPolicy {
+    partial : Bool
+    fields : Map<Text, InputRule>
+    layout : Option<FormLayout>
+}
+
+# A reference to a control or component from a page, also in conditional
+# branches. The component namespace is local to the surface.
+type ComponentUse {
+    scope : Text
+    name : Text
+    source : Text
+    page : Text
+    command : Text
+    field : Text
+    kind : Option<Text>
+    range : Option<IntegerRange>
+    nullable : Option<Bool>
+
+    check name != ""
+}
+
+# How the mandatory inputs of a command are supplied: by an editable scalar
+# control, by a binding, or not inferable by the form. Missing metadata is
+# distinct from a command known to have no mandatory inputs.
+type FormRequirements {
+    known : Bool
+    controls : List<Text>
+    bindings : List<Text>
+    unresolved : List<Text>
+
+    check unique(controls)
+    check unique(bindings)
+    check unique(unresolved)
+    check not known implies empty(controls) and empty(bindings) and empty(unresolved)
+    # Open: the three lists are disjoint. Needs quantifiers over list items.
+    check disjointInputs(controls, bindings, unresolved)
+}
+
+# The transformations an owner declares for submitted fields.
+type RecordNormalization = Trim | Labels | LowercaseLabels
+
+# A collection field with generated member keys or an owner-defined order.
+# On replacement an edit starts from a complete, current copy.
+type RecordCollection {
+    ordered : Bool
+    generated : Option<Text>
+    replace : Option<Bool>
+}
+
+# A named collection and the record view its editor uses. An empty operation
+# name means unavailable. The key in a record can differ from an operation's
+# identity parameter; a parent scopes the read.
+type RecordStore {
+    rows : Text
+    detail : Text
+    key : Text
+    parameter : Text
+    parent : Text
+    create : Text
+    edit : Text
+    remove : Text
+    normalize : Option<Map<Text, RecordNormalization>>
+    writable : Option<List<Text>>
+    collections : Option<Map<Text, RecordCollection>>
+
+    # A list without a detail view cannot prove a save (record_checks).
+    check detail != "" implies rows != "" and rows != detail
+    check detail != "" and parent != "" implies parent != parameter
+    check create != "" implies create != edit and create != remove
+    check edit != "" implies edit != remove
+    # A write projection lists data fields only (record_fields_valid).
+    check unique(writable)
+    check not contains(writable, key) and not contains(writable, parameter) and not contains(writable, parent)
+    # Open: names resolve as target symbols ^[a-zA-Z_][a-zA-Z_0-9]*$ and are
+    # not __proto__, constructor or prototype. Needs a built-in that matches
+    # a text pattern.
+    check targetSymbols(key, parameter, parent, writable)
+    # Open: every normalized or collection field is writable, a generated
+    # collection is not trimmed, and a replaced collection is never keyed by
+    # the parent. Needs the keys of a map and quantifiers over them.
+    check policiesWritable(writable, normalize, collections)
+}
+
+# The check of one write: creation takes its identity from the answer, an
+# edit keeps the identity the caller submitted, a parent scopes the read.
+type RecordCheck {
+    view : Text
+    key : Text
+    parameter : Text
+    lookup : Text
+    parent : Text
+    created : Bool
+    normalize : Option<Map<Text, RecordNormalization>>
+    writable : Option<List<Text>>
+    collections : Option<Map<Text, RecordCollection>>
+
+    check view != ""
+    check unique(writable)
+}
+
+# Invalid or ambiguous associations never yield a partial plan.
+type RecordChecks {
+    valid : Bool
+    bindings : Map<Text, RecordCheck>
+
+    check not valid implies empty(bindings)
+}
+
+# The original values to check before a destructive replacement. The input
+# is open: 0.6.x types it Map<String, Any>, and spec 0.1 has no type for an
+# arbitrary value.
+type RecordPrecondition {
+    valid : Bool
+    needsRead : Bool
+
+    check needsRead implies valid
+}

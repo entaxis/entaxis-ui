@@ -1,0 +1,433 @@
+# IR mapping: the 0.6.x library contract in Entaxis Spec
+
+Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
+
+Checked with the spec command line at spec main 1a9594c: `spec check .model` reports 0 errors, 0 warnings and 42 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design.
+
+## Units
+
+| Unit | Holds |
+|---|---|
+| `.model/.spec` | the manifest: project `entaxis-ui`, sources `.` |
+| `ir.spec` | `Module`, `Component`, `Parameter`, `SlotDecl`, `Body`, `Element`, `Route`, `Destination`, `Argument`, `SlotFill`, `Call`, `TextRuns`, `Run`, `Message`, `Choose`, `Repeat`, `SlotRef`, `Binding`; the resolved `Instance`, `ResolvedRun`, `RouteIntent` |
+| `layout.spec` | the declared requests of entaxis-ui.md §6: `Size`, `Length`, `Layout`, `Track`, `Frame`, `Variants`. No layout computation. |
+| `appearance.spec` | `Token`, `Color`, `Theme`, `Appearance` |
+| `semantics.spec` | `Role`, `Control`, `Semantics` |
+| `interaction.spec` | `Action`, `EventBinding`; the machines `Offer`, `Panel`, `Menu`; `PagerFocus`, `FilterLayout`, `DisclosurePolicy` and the 0.6.x policy values as instances |
+| `forms.spec` | input rules, form layouts and record stores of the surface |
+| `surface.spec` | the expression graph of an interactive surface |
+| `http.spec` | the HTTP transport |
+| `chapter.spec` | the chapter card `ChapterLink` as 49 instances |
+
+## Readings
+
+- **Per-instance rules are `check`.** `spec check` holds every instance to a type's `check` clauses. It does not evaluate `require`, which is a state invariant the executors evaluate before the first step and after every step. The IR records are declared, not run, so their rules are `check`; the machines of `interaction.spec` keep `require` for their state invariants.
+- **Open obligations.** A rule spec 0.1 cannot decide is a call of a named predicate, or of `present` and `absent`, which are not evaluated at check time. Each is listed by `spec check --obligations` and carries a comment naming the missing feature.
+- **Unions are tagged records.** §5 has `Body = Element | Call | TextRuns | Choose | Repeat | SlotRef` and `TextRuns = List<Literal | Binding | Message>`. spec 0.1 refuses a union of record types (`unsupported-union`), and an instance of a refining type does not fit a field of the refined type (tried: `invalid-value`). `Body` and `Run` therefore hold a closed-set tag `form` and one optional field per form, the shape 0.6.x `UiNode` already has (a `kind` and optional fields). That the tag's field is present and no other is an open obligation.
+- **Paths through `Option`.** A check cannot read through an `Option<T>` field (`unknown-field`). A record field a check reads through is declared without `Option` (`Element.semantics`, `Length.token`); leaving it unassigned is its absence, as for any field.
+- **References, not nested values.** spec 0.1 has no record literal: every record is a named instance and a field refers to it by name. A node table (`UiDefinition.nodes`) becomes the instances reachable from the component's body.
+- **Literal or bound text is `TextRuns`.** An href, an accessible name and a variant may be literal or bound in JSX; each is `TextRuns`.
+- **Representation changes.** `String` is `Text`, `T?` is `Option<T>`, `Map<String, V>` is `Map<Text, V>`. Enum members are capitalized (`docked` is `Docked`). `Int` is `Natural` where 0.6.x refuses or never produces a negative value. A string with a fixed set of values is a closed set (`Term.op`, `BorrowView.available`, the track widths of `PageVariant`).
+
+## Spec 0.1 gaps
+
+| Gap | What waits on it |
+|---|---|
+| Collections and quantifiers: `all`, `any`, `map`, `filter`, `fold` over list items | distinct IDs, child shapes, slot and argument matching, control groups, page validity, track and bound rules |
+| Projection of a field over list items (`components.symbol`, spec library gap 7) | distinct symbols, names and keys |
+| Recursion or loops over a tree | rooted trees, descendants of a page, `PageWalk` |
+| `present` and `absent` at check time | the tagged unions `Body` and `Run`, the kinds that take text, a destination or `enabled`, labels of controls |
+| A built-in that matches a text pattern | safe IDs, local page links, selector names, target symbols, HTTP paths and field names |
+| Signed integers | `IntegerRange.minimum`, `IntegerRange.maximum` |
+| A type for an arbitrary value | `Term.value`, `RecordPrecondition.input` |
+| Rules over several instances, or over instances of another type | one effect per offer (§8 race fixture), an HTTP use against its binding |
+| Division and powers | the contrast of the theme's color pairs |
+| Unions of record types, or subtype fitting through `refines` | `Body` and `Run` as native sums |
+| Paths through `Option` fields in checks | `Option` on `Element.semantics` and `Length.token`, which checks read through |
+| Scenario arguments of a closed-set type: a step's arguments are texts, naturals, Booleans and lists, and a text never equals a member | driving with `spec sim` the focus overrides of `Panel` (its events' `current`) and the availability an `Offer` response carries; a trial run reproduced the rest of the §8 protocol of `Offer` |
+
+Two readings of the checker also shaped the units: a machine's state field must be an inline enum, so `PanelMode` is the inline enum of `Panel.mode`; and an inline enum of one name is an unknown type, so `Menu` has the states `Closed` and `Open`.
+
+## 0-spec/entaxis-ui.spec
+
+| 0.6.x | New | Status |
+|---|---|---|
+| struct `UiNode` | `ui::Element`; the kinds Choose, Repeat and Slot are `ui::Body` forms, Run is `ui::Run` | mapped |
+| `UiNode.id` | `Element.id`; `Call.id` for a call | mapped |
+| `UiNode.kind` | `Element.kind` (`ElementKind`); `Body.form` for Choose, Repeat, Slot; a `Run` for Run | mapped |
+| `UiNode.role` | `Appearance.variant` for the text roles label, title, body, secondary, status; `Semantics.role` for a role named after the kind | mapped |
+| `UiNode.label` | `Semantics.label` | mapped |
+| `UiNode.text` | `Element.text`; `Run.literal` for a Run | mapped |
+| `UiNode.route` | `Destination.route` (`ui::Route`) | mapped |
+| `UiNode.argument` | `Destination.argument` (Link); `EventBinding.arguments` (Button); `Semantics.label` (Image, its alternative text) | mapped |
+| `UiNode.action` | `EventBinding.action` (`ui::Action`) | mapped |
+| `UiNode.enabled` | `Element.enabled` | mapped |
+| `UiNode.children` | `Element.children`; `Choose.thenBody`, `Choose.elseBody`; `Repeat.body` | mapped |
+| `UiNode.layout` | `Element.layout`; the keys width, gap and padding are `Layout.width` (`Size`), `Layout.gap` and `Layout.padding` (`Length`) | mapped |
+| `UiNode.key` | `Repeat.key` | mapped |
+| `UiNode.source` | `Repeat.collection` (Repeat); `Run.binding` (Run) | mapped |
+| `UiNode.slot` | `SlotRef.name` | mapped |
+| `UiNode.test` | `Choose.predicate` | mapped |
+| `UiNode.decorative` | `Semantics.decorative` | mapped |
+| struct `UiDefinition` | `ui::Component` | mapped |
+| `UiDefinition.schema` | `Module.schema` | mapped |
+| `UiDefinition.symbol` | `Component.symbol` | mapped |
+| `UiDefinition.root` | `Component.body` | mapped |
+| `UiDefinition.nodes` | the `Body` and `Element` instances reachable from `Component.body` | mapped |
+| struct `UiRun` | `ui::ResolvedRun` | mapped |
+| `UiRun.id` | `ResolvedRun.node` | mapped |
+| `UiRun.role` | `ResolvedRun.variant` | mapped |
+| `UiRun.text` | `ResolvedRun.text` | mapped |
+| struct `UiRoute` | `ui::RouteIntent` | mapped |
+| `UiRoute.route` | `RouteIntent.route` (`ui::Route`) | mapped |
+| `UiRoute.id` | `RouteIntent.id` | mapped |
+| struct `ChapterView` | `ui::Instance` of kind Link | mapped |
+| `ChapterView.instance` | `Instance.path` | mapped |
+| `ChapterView.role` | `Instance.role` | mapped |
+| `ChapterView.name` | `Instance.name` | mapped |
+| `ChapterView.content` | `Instance.content` | mapped |
+| `ChapterView.destination` | `Instance.destination` | mapped |
+| `ChapterView.href` | `Instance.href` | mapped |
+| `ChapterView.available` | `Instance.available` | mapped |
+| struct `BorrowView` | `ui::Offer` | mapped |
+| `BorrowView.book` | `Offer.subject` | mapped |
+| `BorrowView.available` | `Offer.availability` (`OfferState`): `available` is Available, `unknown` Unknown, any other text Unavailable | mapped |
+| `BorrowView.message` | `Offer.message` | mapped |
+| `BorrowView.revision` | `Offer.revision` | mapped |
+| `BorrowView.label` | `Offer.label` | mapped |
+| `BorrowView.action` | `Offer.action` (`ui::Action`) | mapped |
+| `BorrowView.enabled` | `Offer.enabled`, derived: shown, available and with a subject | mapped |
+
+## 0-spec/entaxis-ui/page.spec
+
+| 0.6.x | New | Status |
+|---|---|---|
+| struct `PageNode` | `ui::Instance` | mapped |
+| `PageNode.id` | `Instance.id` | mapped |
+| `PageNode.kind` | `Instance.kind` (`InstanceKind`, which adds Slot and Card to the element kinds) | mapped |
+| `PageNode.control` | `Instance.control` | mapped |
+| `PageNode.role` | `Instance.role` | mapped |
+| `PageNode.style` | `Instance.variant` | mapped |
+| `PageNode.layout` | `Instance.layout` (`ui::Variants`, by reference instead of by name) | mapped |
+| `PageNode.text` | `Instance.text` | mapped |
+| `PageNode.label` | `Instance.name` | mapped |
+| `PageNode.href` | `Instance.href` | mapped |
+| `PageNode.current` | `Instance.current` | mapped |
+| `PageNode.slot` | `Instance.slot` | mapped |
+| `PageNode.children` | `Instance.children` | mapped |
+| `PageNode.card` | `Instance.card` | mapped |
+| struct `PageVariant` | `ui::Frame` | mapped |
+| `PageVariant.max` | `Frame.max` | mapped |
+| `PageVariant.tracks` | `Frame.tracks` (`ui::Track`): 0 is Share, n > 0 is Fixed n, -1 is Withheld | mapped |
+| `PageVariant.gap` | `Frame.gap` | mapped |
+| `PageVariant.limit` | `Frame.limit` | mapped |
+| `PageVariant.inset` | `Frame.inset` | mapped |
+| `PageVariant.leading` | `Frame.leading` | mapped |
+| struct `PageLayout` | `ui::Variants` | mapped |
+| `PageLayout.name` | `Variants.name` | mapped |
+| `PageLayout.variants` | `Variants.frames` | mapped |
+| struct `PageWalk` | the bounded walk of `page_walk` over sixteen levels; with loops, `valid_page` is a check over the descendants of an `Instance` and this record retires | open: loops or recursion |
+| `PageWalk.nodes` | as the struct | open: loops or recursion |
+| `PageWalk.frontier` | as the struct | open: loops or recursion |
+
+## 0-spec/entaxis-ui/controls.spec
+
+| 0.6.x | New | Status |
+|---|---|---|
+| enum `UiControl` | `ui::Control`, with the same twelve members: Form, TextField, Checkbox, SubmitButton, ActionButton, AccessNotice, Tabs, Tab, Dialog, Collection, Choice, Option | mapped, 12 members |
+
+## 0-spec/entaxis-ui-jsx.spec
+
+| 0.6.x | New | Status |
+|---|---|---|
+| element `portable` (abstract) | the fields every `ui::Element` has | mapped |
+| `portable.id` | `Element.id`; a bound id is `Element.anchor` | mapped |
+| `portable.role` | `Semantics.role` | mapped |
+| `portable.control` | `Semantics.control` | mapped |
+| `portable.variant` | `Appearance.variant` | mapped |
+| `portable.key` | `Repeat.key` of the repetition that holds the element | mapped |
+| `portable.label` | `Semantics.label` | mapped |
+| `portable.layout` | `Layout.responsive` (`ui::Variants`) | mapped |
+| element `Column` | `Element.kind` Column | mapped |
+| `Column.width` | `Layout.width` (`Size`) | mapped |
+| `Column.gap` | `Layout.gap` (`Length`) | mapped |
+| `Column.padding` | `Layout.padding` (`Length`) | mapped |
+| element `Row` | `Element.kind` Row | mapped |
+| element `Grid` | `Element.kind` Grid | mapped |
+| element `Text` | `Element.kind` Text; its body is `Element.text` | mapped |
+| element `Link` | `Element.kind` Link | mapped |
+| `Link.route` | `Destination.route` | mapped |
+| `Link.argument` | `Destination.argument` | mapped |
+| `Link.href` | `Destination.href` | mapped |
+| element `Host` | `Element.kind` Host | mapped |
+| `Host.name` | `Element.capability` | mapped |
+| `Host.href` | `Destination.href` | mapped |
+| `Host.text` | `Element.text` | mapped |
+| element `Include` | `ui::Call`, a `Body` of form Call | mapped |
+| `Include.name` | `Call.component` | mapped |
+| `Include.key` | `Call.key` | mapped |
+
+## 0-spec/entaxis-ui-surface.spec
+
+| 0.6.x | New | Status |
+|---|---|---|
+| enum `PanelMode` (docked, closed, opened) | the inline enum `Panel.mode`: Docked, Closed, Opened | mapped, 3 members |
+| enum `PanelEvent` (dock, compact, activate, escape, leave) | the events of `ui::Panel`, signatures taking the current focus | mapped, 5 members |
+| enum `PanelFocus` (keep, trigger, panel) | `ui::PanelFocus`: Keep, Trigger, Panel | mapped, 3 members |
+| struct `PanelChange` | a transition of `ui::Panel` | mapped |
+| `PanelChange.mode` | the transition's target state | mapped |
+| `PanelChange.focus` | the transition's update `set focus` | mapped |
+| struct `Profile` | `ui::SurfaceProfile` | mapped |
+| `Profile.controls` | `SurfaceProfile.controls` | mapped |
+| `Profile.bindings` | `SurfaceProfile.bindings` (`Map<Text, List<Natural>>`) | mapped |
+| struct `Term` | `ui::Term` | mapped |
+| `Term.op` | `Term.op` (`TermOp`, the fifteen operations of `surface_arity`) | mapped |
+| `Term.symbol` | `Term.symbol` | mapped |
+| `Term.args` | `Term.args` (`List<Natural>`) | mapped |
+| `Term.keys` | `Term.keys` | mapped |
+| `Term.value` | a literal of any kind (`Any`) | open: a type for an arbitrary value |
+| struct `Local` | `ui::Local` | mapped |
+| `Local.names` | `Local.names` | mapped |
+| `Local.source` | `Local.source` | mapped |
+| struct `Component` | `ui::SurfaceView` | mapped |
+| `Component.name` | `SurfaceView.name` | mapped |
+| `Component.bindings` | `SurfaceView.bindings` | mapped |
+| `Component.terms` | `SurfaceView.terms` | mapped |
+| `Component.root` | `SurfaceView.root` | mapped |
+| struct `Surface` | `ui::Surface` | mapped |
+| `Surface.area`, `.id`, `.main`, `.name`, `.views` | the same fields of `ui::Surface` | mapped, 5 fields |
+| struct `FieldExamples` | `ui::FieldExamples` | mapped |
+| `FieldExamples.initial`, `.change`, `.canonical`, `.invalid`, `.conflict`, `.conflictCanonical` | the same fields | mapped, 6 fields |
+| struct `InputRule` | `ui::InputRule` | mapped |
+| `InputRule.component`, `.required`, `.max`, `.limit`, `.mode`, `.pattern`, `.remove`, `.prefix`, `.example`, `.help`, `.message`, `.duplicate`, `.samples` | the same fields; `max` and `limit` are `Natural` | mapped, 13 fields |
+| struct `IntegerRange` | `ui::IntegerRange` | mapped |
+| `IntegerRange.minimum` | an inclusive limit that may be negative | open: signed integers |
+| `IntegerRange.maximum` | an inclusive limit that may be negative | open: signed integers |
+| `IntegerRange.required` | `IntegerRange.required` | mapped |
+| `IntegerRange.unit` | `IntegerRange.unit` | mapped |
+| struct `FormControl` | `ui::FormControl` | mapped |
+| `FormControl.key`, `.label`, `.kind`, `.control`, `.range`, `.nullable` | the same fields | mapped, 6 fields |
+| struct `FormGroup` | `ui::FormGroup` | mapped |
+| `FormGroup.id`, `.prefix` | the same fields | mapped, 2 fields |
+| struct `FormLayout` | `ui::FormLayout` | mapped |
+| `FormLayout.owner`, `.name`, `.label`, `.fields`, `.code`, `.group` | the same fields | mapped, 6 fields |
+| struct `InputPolicy` | `ui::InputPolicy` | mapped |
+| `InputPolicy.partial`, `.fields`, `.layout` | the same fields | mapped, 3 fields |
+| struct `ComponentUse` | `ui::ComponentUse` | mapped |
+| `ComponentUse.scope`, `.name`, `.source`, `.page`, `.command`, `.field`, `.kind`, `.range`, `.nullable` | the same fields | mapped, 9 fields |
+| struct `FormRequirements` | `ui::FormRequirements` | mapped |
+| `FormRequirements.known`, `.controls`, `.bindings`, `.unresolved` | the same fields | mapped, 4 fields |
+| enum `RecordNormalization` (trim, labels, lowercaseLabels) | `ui::RecordNormalization`: Trim, Labels, LowercaseLabels | mapped, 3 members |
+| struct `RecordCollection` | `ui::RecordCollection` | mapped |
+| `RecordCollection.ordered`, `.generated`, `.replace` | the same fields | mapped, 3 fields |
+| struct `RecordStore` | `ui::RecordStore` | mapped |
+| `RecordStore.rows`, `.detail`, `.key`, `.parameter`, `.parent`, `.create`, `.edit`, `.remove`, `.normalize`, `.writable`, `.collections` | the same fields | mapped, 11 fields |
+| struct `RecordCheck` | `ui::RecordCheck` | mapped |
+| `RecordCheck.view`, `.key`, `.parameter`, `.lookup`, `.parent`, `.created`, `.normalize`, `.writable`, `.collections` | the same fields | mapped, 9 fields |
+| struct `RecordChecks` | `ui::RecordChecks` | mapped |
+| `RecordChecks.valid`, `.bindings` | the same fields | mapped, 2 fields |
+| struct `RecordPrecondition` | `ui::RecordPrecondition` | mapped |
+| `RecordPrecondition.valid` | `RecordPrecondition.valid` | mapped |
+| `RecordPrecondition.needsRead` | `RecordPrecondition.needsRead` | mapped |
+| `RecordPrecondition.input` | the baseline values to compare (`Map<String, Any>`) | open: a type for an arbitrary value |
+| struct `FilterLayout` | `ui::FilterLayout` | mapped |
+| `FilterLayout.limit`, `.keep` | the same fields | mapped, 2 fields |
+| enum `RowPart` (primary, secondary, field) | `ui::RowPart`: Primary, Secondary, Field | mapped, 3 members |
+| enum `MenuKey` (up, down, home, end) | the events of `ui::Menu`; up and down take `atEdge` | mapped, 4 members |
+| enum `MenuMove` (first, last, previous, next) | `ui::MenuMove`: First, Last, Previous, Next | mapped, 4 members |
+| enum `PagerControl` (previous, next, size) | `ui::PagerControl`: Previous, Next, Size | mapped, 3 members |
+| struct `DisclosurePolicy` | `ui::DisclosurePolicy` and the machines `Menu` and `Panel` | mapped |
+| `DisclosurePolicy.compact_max_width` | `DisclosurePolicy.compact_max_width` | mapped |
+| `DisclosurePolicy.compact` | `DisclosurePolicy.compact` | mapped |
+| `DisclosurePolicy.wide` | `DisclosurePolicy.wide` | mapped |
+| `DisclosurePolicy.menu` | `DisclosurePolicy.menu` (`Map<RowPart, Bool>`) | mapped |
+| `DisclosurePolicy.edge` | the transitions of `Menu` with `atEdge` true, and home and end | mapped |
+| `DisclosurePolicy.inside` | the transitions of `Menu` with `atEdge` false, and home and end | mapped |
+| `DisclosurePolicy.changes` | the transitions of `Panel` | mapped |
+
+## 1-kit/entaxis-ui-kit.spec and its parts
+
+| 0.6.x | New | Status |
+|---|---|---|
+| struct `KitTheme` | `ui::Theme`, which adds `name` and `scheme` | mapped |
+| `KitTheme.background`, `.surface`, `.ink`, `.accent`, `.on_accent` | the same fields, each a `ui::Color` instead of a list of three integers | mapped, 5 fields |
+| `KitTheme.space`, `.radius` | the same fields | mapped, 2 fields |
+
+Each kit component is a `ui::Component`. Its `id` parameter is a `Parameter` that the root element binds as `Element.anchor`. Its `children` is a `SlotDecl` named `children`: Block for a Column, Row or Grid body, where a `Body` of form SlotRef shows it; Inline for a Text or Link body, where a `Run` of form SlotRef shows it. A `label` parameter binds `Semantics.label`.
+
+| Component | Parameters | Body | Status |
+|---|---|---|---|
+| `Code` | id, filename, language, children | Text; role Code; label `filename`; variant bound to `language` | mapped |
+| `Heading` | id, children | Text; role Heading; variant `kit-heading` | mapped |
+| `Subheading` | id, children | Text; role Subheading; variant `kit-subheading` | mapped |
+| `Paragraph` | id, children | Text; role Paragraph; variant `kit-paragraph` | mapped |
+| `Badge` | id, children | Text; role Paragraph; variant `kit-badge` | mapped |
+| `TextLink` | id, href, children | Link; `Destination.href` bound to `href`; variant `kit-text-link` | mapped |
+| `LinkButton` | id, href, children | Link; `Destination.href` bound to `href`; variant `kit-link` | mapped |
+| `InfoCard` | id, title_id, text_id, title, children | Column; role Group; variant `kit-card`; children: a Call of Subheading with `id` from `title_id` and its slot from `title`, a Call of Paragraph with `id` from `text_id` and its slot from `children` | mapped |
+| `Form` | id, label, children | Column; role Group; control Form; variant `kit-form` | mapped |
+| `TextField` | id, label, children | Text; role Field; control TextField; variant `kit-field` | mapped |
+| `Checkbox` | id, children | Text; role Checkbox; control Checkbox; variant `kit-checkbox` | mapped |
+| `SubmitButton` | id, children | Text; role Button; control SubmitButton; variant `kit-submit` | mapped |
+| `ActionButton` | id, children | Text; role Button; control ActionButton; variant `kit-action` | mapped |
+| `AccessNotice` | id, children | Text; role Status; control AccessNotice; variant `kit-notice` | mapped |
+| `Dialog` | id, label, children | Column; role Dialog; control Dialog; variant `kit-dialog` | mapped |
+| `Choice` | id, label, children | Column; role Choice; control Choice; variant `kit-choice` | mapped |
+| `Option` | id, children | Text; role Option; control Option | mapped |
+| `Stack` | id, children | Column; role Group; variant `kit-stack` | mapped |
+| `Inline` | id, children | Row; role Group; variant `kit-inline` | mapped |
+| `Tiles` | id, children | Grid; role Group; variant `kit-tiles` | mapped |
+| `Card` | id, children | Column; role Group; variant `kit-card` | mapped |
+| `Tabs` | id, label, children | Column; role Group; control Tabs; variant `kit-tabs` | mapped |
+| `Tab` | id, label, children | Column; role Group; control Tab; variant `kit-tab` | mapped |
+| `Access` | id, allowed, denied, children | a `Choose` on `allowed`: then a Column with role Group and variant `kit-access`, else a Call of AccessNotice with `id` and its slot from `denied` | mapped |
+| `Collection` | id, label, children | Column; role Collection; control Collection; variant `kit-collection` | mapped |
+
+## 3-web/entaxis-ui-http.spec
+
+| 0.6.x | New | Status |
+|---|---|---|
+| struct `HttpRoutePlan` | `ui::HttpRoutePlan` | mapped |
+| `HttpRoutePlan.name`, `.method`, `.path`, `.body` | the same fields | mapped, 4 fields |
+| struct `HttpBinding` | `ui::HttpBinding` | mapped |
+| `HttpBinding.route`, `.query`, `.fields`, `.required`, `.headers`, `.supported` | the same fields | mapped, 6 fields |
+| struct `HttpUse` | `ui::HttpUse` | mapped |
+| `HttpUse.name`, `.query`, `.fields`, `.opening` | the same fields | mapped, 4 fields |
+| struct `HttpSession` | `ui::HttpSession` | mapped |
+| `HttpSession.read`, `.input`, `.identity`, `.logout`, `.precondition`, `.readback` | the same fields | mapped, 6 fields |
+
+## Functions of the contract files
+
+The owner's rule names types and fields. Where the functions of these files went:
+
+- **Checks of the new types**, decided where spec 0.1 can and open obligations otherwise: `eui_valid_chapter` (Instance), `valid_layout` (Frame, Variants, Track), `supported_node` and `valid_page` (Instance, Destination, Element), `control_kind` (Element), `control_shape` (Semantics, Instance), `control_group` and `valid_controls` (Instance), `record_fields_valid` and `record_checks` (RecordStore, RecordChecks), `surface_arity`, `surface_term`, `surface_view`, `surface_captured`, `surface_closed`, `surface_valid`, `surface_symbol` (Term, SurfaceView, Surface), `kit_unsigned` and `kit_palette` (Color, Theme), `http_path_ok`, `http_id`, `http_session_problems`, `http_use_problems` (the HTTP types).
+- **Transitions**: `panel_change`, `disclosure_change`, `panel_transitions` (Panel), `menu_move` (Menu), and the §8 protocol behind `eui_borrow` (Offer).
+- **Instances**: `eui_chapter_definition` (`chapter.spec`), `pager_focus` and `pager_policy` (`pagerFromNext`, `pagerFromPrevious`, `pagerFromSize`), `filter_layout`, `row_in_menu` and `disclosure_policy` (`compactFilters`, `wideFilters`, `disclosure`), `frame` (a `Frame` instance). Not written in phase 1, and expressible with these types: `eui_borrow_definition`, the kit components of `kit_components`, the themes of `kit_theme` and `kit_dark_theme`.
+- **Projections and rules over values**, which need user-defined functions and collections, and for the record rules a type for an arbitrary value: `eui_node`, `eui_route_problem`, `eui_chapter`, `eui_chapter_run`, `eui_borrow`, `page_frame`, `page_walk`, `duplicate_feedback`, `record_content`, `record_input`, `record_identity`, `record_members`, `record_collection_matches`, `record_precondition`, `record_matches`, `surface_nonempty_text`, `requirement_control`, `input_sections`, `form_requirements`, `require_section`, `require_groups`, `form_with_requirements`, `public_inputs`, `valid_labels`, `normalized_input`, `surface_command`, `surface_group`, `group_reference`, `surface_library`, `http_identity_fields`, `http_precondition_ok`, `http_origin_ok`, `http_segments`. Their examples and the check functions `http_precondition_check`, `http_session_check`, `http_binding_check` also wait on project-level tests.
+
+## Totals
+
+| Item | Count | Mapped | Open |
+|---|--:|--:|--:|
+| Structs | 37 | 36 | 1 |
+| Struct fields | 199 | 193 | 6 |
+| Enums | 9 | 9 | 0 |
+| Enum members | 40 | 40 | 0 |
+| JSX elements | 8 | 8 | 0 |
+| JSX attributes | 18 | 18 | 0 |
+| Kit components | 25 | 25 | 0 |
+| Total | 336 | 329 | 7 |
+
+Open, and why:
+
+- `PageWalk`, `PageWalk.nodes`, `PageWalk.frontier`: loops or recursion. The record carries the bounded walk of `page_walk`.
+- `IntegerRange.minimum`, `IntegerRange.maximum`: signed integers. Natural and Decimal are never negative.
+- `Term.value`, `RecordPrecondition.input`: a type for an arbitrary value. 0.6.x types them `Any`.
+
+The 42 open obligations of `spec check .model` wait on the gaps above: 19 on collections, quantifiers, projections or recursion, 9 on `present` and `absent` at check time (one per type and predicate), 6 on a text pattern built-in, 2 on rules over several instances or over another type's instances, 1 on division and powers, and 5 on several of these.
+
+## Layout computation: the features entaxis-spec needs
+
+Org decision `adr-0017` of 2026-12-17 keeps layout computation in Entaxis Spec, held to the existing fixtures: no writer or host library computes it. The four packages move when spec has the features below. The requests they read are the phase 1 IR: the style keys `eui_known_style` admits are the fields of `ui::Layout` and `ui::Size`, except `writing`, of which only horizontal-tb passes; `Variant` is `ui::Variants`, which holds an ancestor and upper bounds but not yet the lower bound `min_width` or the per-branch layout overrides of `Responsive`. Their other records are computation: the resolved box `Layout`, `Child`, `Frame`, `Finding`, `Result`, `Measurement`, `Demand`, `Shares`, `Axis`, `Placement`, `Placed`, the `Fit` and `Graph` records. They carry signed decimals.
+
+| Feature | spec 0.1 today |
+|---|---|
+| **F** user-defined pure functions with typed parameters and a typed result | built-in calls only; any other call is a predicate obligation |
+| **R** record values in expressions: construct, return, compare | values are literals, lists and instance names |
+| **L** list functions: `map`, `filter`, `fold`, `range`, indexing, `slice`, `last`, `sum`, `flatten`, `find`, `sort_by`, field projection | `length`, `count`, `first`, `contains`, `append`, `remove`, `unique` |
+| **Q** quantifiers `all` and `any` | none |
+| **I** bounded iteration: a step repeated a bounded number of times (`fold` over `range`) | none |
+| **C** conditional expressions with non-Boolean values, and local bindings (`let`) | `implies` on Booleans; no bindings |
+| **N** signed decimals with division, and `min`, `max`, `abs`, `floor`, `ceil`, `round`, `sqrt`; division needs a declared precision (253⅓ in the §6 worked fixture) | Natural and Decimal, never negative, with `+`, `-`, `*` |
+| **O** optional values in expressions: `default`, null results, `present` and `absent` evaluated | `present` and `absent` are obligations |
+| **M** map lookup by a computed key, `has`, `keys`, `merge`; field access by a computed axis (`box[axis]`), or an axis enum in its place | `put`, `remove`; no lookup |
+| **T** text conversion: number to text, `parse_number`, `lower` | `+`, `split`, `trim`, `startsWith`, `endsWith` |
+| **S** systems with parameters, measures, objectives (minimize or maximize subject to a constraint over a varied design space), exploration and properties | machines with transitions and `require` |
+| **E** tests of functions: examples (arguments and the expected result) and scenarios with expectations | scenarios fire machine events only |
+
+Every function below needs **F** and every fixture needs **E**; the tables name the rest. The fixtures are in `fixtures/layout/`: `entaxis-layout-cases.spec` (cases), `entaxis-layout-edges.spec` (edges), `entaxis-placement-cases.spec` (placement).
+
+### entaxis-ui-layout (3 files, 26 functions)
+
+| Function | Needs | Fixture |
+|---|---|---|
+| `eui_variant` | R L Q M O | placement: `placement_chapter_case`, `placement_bad_case`; its own examples |
+| `eui_variant_valid` | C M O N | placement: `placement_bad_case`; the examples of `eui_variant` |
+| `eui_matches_offer` | M O | placement: `placement_chapter_case`; the examples of `eui_variant` |
+| `eui_demand` | R M O | cases: `eui_layout_cases`, `eui_sizes` |
+| `eui_clamp` | N O | cases: `eui_sizes`; edges: `layout_repeated_caps` |
+| `eui_reserve` | C N O | cases: `eui_sizes` (fraction, fixed) |
+| `eui_weight` | C O | cases: `eui_weighted`, `eui_sizes` |
+| `eui_redistribute` | R L N I | edges: `layout_repeated_caps`; cases: L02, `eui_sizes` |
+| `eui_offset` | C N | edges: `layout_single_offset` |
+| `eui_positions` | L N C | edges: `layout_single_offset`; cases: stack, column |
+| `eui_deficit` | R C N | cases: L03, `eui_layout_codes` (UI102) |
+| `eui_unresolved` | R L Q O | cases: L04 in `eui_layout_evidence`, `eui_layout_codes` (UI101) |
+| `eui_linear` | R L I N C O | cases: L01 to L03, `eui_sizes` |
+| `eui_intrinsic` | C O | cases: `eui_sizes` (hug column) |
+| `eui_shared` | R L N C | cases: stack, cross axes in `eui_sizes` |
+| `eui_axis` | R C M N | cases: scroll in `eui_sizes`, `eui_layout_codes` (UI100, UI101) |
+| `eui_size_valid` | C N O | cases: `eui_layout_codes` (UI100) |
+| `eui_child_valid` | L Q N O | cases: `eui_layout_codes` (UI100) |
+| `eui_box_problems` | R L C M N O | cases: `eui_layout_codes` (UI100, UI401, UI012) |
+| `eui_measured_height` | L N O | cases: wrap in `eui_sizes` |
+| `eui_frame` | R L N C O | cases: rtl in `eui_layout_cases` |
+| `eui_clip_problems` | R L N C O | cases: `eui_layout_codes` (UI104) |
+| `eui_reject_layout` | R N O | cases: `eui_layout_codes` |
+| `eui_place_layout` | R L N C | cases: `eui_layout_codes` (UI105), wrap in `eui_sizes` |
+| `eui_layout` | R L C O | cases, edges and placement; none reaches its limit of 1024 children (UI106) |
+| `eui_snap` | R N | edges: `layout_edges_at_scale` |
+
+### entaxis-ui-placement (11 functions)
+
+It also needs the projection types of `entaxis-ui-engine` (`UiTree`, `UiInstance`), a phase 1 rule package.
+
+| Function | Needs | Fixture |
+|---|---|---|
+| `eui_units` | M O T N | placement: `placement_bad_case` (missing token) |
+| `eui_axis_request` | R M L C T | placement: all three cases |
+| `eui_known_style` | M L Q | placement: `placement_bad_case` (UI401) |
+| `eui_to_child` | R M L O | placement: all three cases |
+| `eui_choose_layout` | L Q C O | placement: `placement_chapter_case`, `placement_bad_case` (UI103) |
+| `eui_group_extent` | C O | placement: `placement_bad_case` (UI101) |
+| `eui_to_box` | R M O T | placement: all three cases |
+| `eui_bad_group` | R | placement: `placement_bad_case` |
+| `eui_place_measured` | R L Q C O | placement: `placement_bad_case` (UI105) |
+| `eui_place_chosen` | R L Q M C O | placement: all three cases |
+| `eui_place_group` | R L Q C | placement: all three cases |
+
+### entaxis-ui-fitting (9 functions, 1 system)
+
+No fixture under `fixtures/layout/` tests it. Its system scenarios do, with `ui-results.spec` and the website's climb page.
+
+| Function | Needs | Test today |
+|---|---|---|
+| `eui_fit_grid` | R L | `Fit` scenarios tutorial, different-groups |
+| `eui_fit_width` | L N C | `Fit` scenarios, through `eui_fit_point` |
+| `eui_fit_rows` | L N | `Fit` scenarios, through `eui_fit_point` |
+| `eui_fit_point` | R L Q N C | `Fit` scenario trial |
+| `eui_fit_start` | R C | `Fit` scenarios climb, impossible |
+| `eui_fit_trial` | C N | `Fit` scenario climb |
+| `eui_fit_winner` | L C | `Fit` scenarios tutorial, wider |
+| `eui_fit_step` | L R C | `Fit` scenario climb |
+| `eui_fit_climb` | R L I C O | `Fit` scenarios climb, tutorial, wider, different-groups, impossible |
+| system `Fit` | S R O | its six scenarios and the objective `compact` |
+
+### entaxis-ui-graph (7 functions, 1 system)
+
+No fixture under `fixtures/layout/` tests it. Its system scenarios do.
+
+| Function | Needs | Test today |
+|---|---|---|
+| `graph_limits` | R L Q N C O | `GraphSearch` scenarios measured-labels, unsupported |
+| `graph_grid` | R N C | `GraphSearch` scenario projection |
+| `graph_clearance` | N C | `GraphSearch` scenarios resize, one-column |
+| `graph_fit` | R N C O | `GraphSearch` scenarios resize, one-column, many-columns |
+| `graph_center` | R N C O | `GraphSearch` scenarios resize, geometry |
+| `graph_arrow` | R N C O | `GraphSearch` scenario geometry |
+| `graph_rank` | N C | `GraphSearch` objective `readable` |
+| system `GraphSearch` | S R N O | its seven scenarios, the objective `readable` and the property `safe` |
+
+### Requests to entaxis-spec
+
+By the number of functions that need them: **F** (all 53), **C** (36), **R** (34), **N** (32), **O** (32), **L** (28), **M** (12), **Q** (10), **I** (3), **T** (3), **S** (the 2 systems), and **E** for the three fixtures and the systems' scenarios. Division needs a declared precision, as the §6 worked fixture divides into thirds.

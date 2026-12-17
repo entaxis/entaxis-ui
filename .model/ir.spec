@@ -1,0 +1,388 @@
+spec 0.1
+
+# The portable view IR (entaxis-ui.md §5): the typed contract between
+# authoring and realization. A definition keeps its bindings, branches and
+# repetitions; an Instance records one projection of it. Records refer to
+# each other by instance name, as spec 0.1 has no record literals.
+#
+# Conventions of this package:
+# - A rule over the values one instance declares is a `check`: `spec check`
+#   holds every instance to it. A `require` is a state invariant of the
+#   interaction machines (interaction.spec), evaluated by the executors.
+# - A rule spec 0.1 cannot decide is a call of a named predicate: an open
+#   obligation, with a comment naming the missing language feature.
+# - A record field that a check reads through (`semantics.control`) is
+#   declared without `Option`, because a path through `Option<T>` does not
+#   resolve (`unknown-field`); leaving it unassigned is its absence.
+
+package ui
+
+# A module: the schema it is written in, the capability names its
+# components need, the modules it imports, its components, routes and themes.
+type Module {
+    schema : Text = "entaxis:ui/1"
+    features : Set<Text> = []
+    imports : List<Module> = []
+    components : List<Component> = []
+    routes : List<Route> = []
+    themes : List<Theme> = []
+
+    check schema == "entaxis:ui/1"
+    check unique(components)
+    check unique(routes)
+    check unique(themes)
+    # Open: one symbol per component and one name per route. Needs a
+    # projection of a field over list items (components.symbol).
+    check distinctSymbols(components)
+    check distinctRouteNames(routes)
+}
+
+# What a component or a slot holds: a block of elements, or inline text
+# runs (§4: a string in a label slot becomes a text run).
+type ResultKind = Block | Inline
+
+# How often a slot may be filled.
+type Cardinality = One | Optional | Many
+
+# A typed parameter of a component or an action; `valueType` names a host
+# type (`ChapterCard`).
+type Parameter {
+    name : Text
+    valueType : Text
+
+    check name != ""
+    check valueType != ""
+}
+
+# A slot a component declares (§4, Named slots).
+type SlotDecl {
+    name : Text
+    content : ResultKind = Block
+    cardinality : Cardinality = One
+
+    check name != ""
+}
+
+# A component: its symbol, parameters, slots, result kind and body. The body
+# is the locally addressed root of the definition.
+type Component {
+    symbol : Text
+    parameters : List<Parameter> = []
+    slots : List<SlotDecl> = []
+    result : ResultKind = Block
+    body : Body
+
+    check symbol != ""
+    check unique(parameters)
+    check unique(slots)
+    # Open: parameter and slot names are distinct. Needs a projection of a
+    # field over list items.
+    check distinctNames(parameters, slots)
+    # Open: local IDs are unique in the definition and every node is reached
+    # once from the body (identity, §5). Needs quantifiers over the nodes a
+    # body reaches, and recursion.
+    check rootedTree(body)
+}
+
+# The forms of a body (§5: Body = Element | Call | TextRuns | Choose | Repeat
+# | SlotRef). spec 0.1 has no union of record types (`unsupported-union`),
+# and an instance of a refining type does not fit a field of the refined
+# type, so a Body is tagged by its form and holds the record of that form.
+type BodyForm = Element | Call | TextRuns | Choose | Repeat | SlotRef
+
+type Body {
+    form : BodyForm
+    element : Option<Element>
+    call : Option<Call>
+    runs : Option<TextRuns>
+    choose : Option<Choose>
+    repeat : Option<Repeat>
+    slot : Option<SlotRef>
+
+    # Open: the record the form names is present and no other. Needs
+    # `present` and `absent` evaluated at check time.
+    check form == Element implies present(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot)
+    check form == Call implies present(call) and absent(element) and absent(runs) and absent(choose) and absent(repeat) and absent(slot)
+    check form == TextRuns implies present(runs) and absent(element) and absent(call) and absent(choose) and absent(repeat) and absent(slot)
+    check form == Choose implies present(choose) and absent(element) and absent(call) and absent(runs) and absent(repeat) and absent(slot)
+    check form == Repeat implies present(repeat) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(slot)
+    check form == SlotRef implies present(slot) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat)
+}
+
+# The primitives an element can be (§6 Primitives, the JSX elements and the
+# 0.6.x node kinds).
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host
+
+# An element: its local ID, kind, content, destination, layout request,
+# appearance, semantics, event bindings and ordered children. `anchor` binds
+# the page-unique ID a caller supplies (a kit component's `id` parameter);
+# the resolved Instance takes it, else the local ID. `text` holds the runs
+# of a Text, Heading, Link or Host; `capability` names the leaf the
+# application supplies for a Host; `enabled` binds the availability of a
+# Button.
+type Element {
+    id : Text
+    kind : ElementKind
+    anchor : Option<Binding>
+    text : Option<TextRuns>
+    destination : Option<Destination>
+    capability : Option<Text>
+    enabled : Option<Binding>
+    layout : Option<Layout>
+    appearance : Option<Appearance>
+    semantics : Semantics
+    events : List<EventBinding> = []
+    children : List<Body> = []
+
+    check id != ""
+    check unique(children)
+    check unique(events)
+    # Text and headings hold runs, not children; images and host leaves have
+    # no children (§4).
+    check kind == Text or kind == Heading or kind == Image or kind == Host implies empty(children)
+    check kind == Link implies semantics.role == Link
+    check kind == Button implies semantics.role == Button
+    # Decorative imagery is explicitly marked, on an image (§7).
+    check semantics.decorative implies kind == Image
+    # Each control is declared on one kind of primitive, also in an
+    # unselected branch (controls.spec control_kind).
+    check semantics.control == Form or semantics.control == Tabs or semantics.control == Tab or semantics.control == Dialog or semantics.control == Collection or semantics.control == Choice implies kind == Column
+    check semantics.control == TextField or semantics.control == Checkbox or semantics.control == SubmitButton or semantics.control == ActionButton or semantics.control == AccessNotice or semantics.control == Option implies kind == Text
+    # Open: text, a destination, a capability and `enabled` appear only on
+    # the kinds that take them. Needs `present` evaluated at check time.
+    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host
+    check present(destination) implies kind == Link or kind == Host
+    check present(capability) implies kind == Host
+    check present(enabled) implies kind == Button
+    # Open: a layout container holds no bare text runs, and a link or button
+    # contains no other interactive control (§4). Needs quantifiers over the
+    # children and the descendants of an element.
+    check noBareRuns(kind, children)
+    check noNestedControl(kind, children)
+}
+
+# A registered application route (§2: the chapter route resolves a chapter
+# ID through the application's route table).
+type Route {
+    name : Text
+    parameter : Text = "id"
+
+    check name != ""
+    check parameter != ""
+}
+
+# Where a link goes: a registered route with its argument binding, or a
+# local page link, literal or bound.
+type Destination {
+    route : Option<Route>
+    argument : Option<Binding>
+    href : Option<TextRuns>
+
+    # Open: a route with its argument, or an href, never both. Needs
+    # `present` and `absent` evaluated at check time.
+    check present(route) == present(argument)
+    check present(route) == absent(href)
+    # Open: an href is a site-local document or fragment,
+    # ^([a-zA-Z0-9_-]+[.]html|#[a-zA-Z0-9_-]+)$ (page.spec supported_node).
+    # Needs a built-in that matches a text pattern.
+    check localPageLink(href)
+}
+
+# A typed argument of a call, an action or a message: the parameter it fills
+# and the binding that supplies it.
+type Argument {
+    parameter : Text
+    value : Binding
+
+    check parameter != ""
+}
+
+# The content a call supplies for one slot of the component it calls.
+type SlotFill {
+    slot : Text
+    content : List<Body> = []
+
+    check slot != ""
+    check unique(content)
+}
+
+# A call of another component, or an application's previously checked
+# subtree (JSX Include). `key` identifies the instance among its siblings.
+type Call {
+    id : Text = ""
+    component : Component
+    arguments : List<Argument> = []
+    slots : List<SlotFill> = []
+    key : Option<Binding>
+
+    check unique(arguments)
+    check unique(slots)
+    # Open: one argument per parameter of the called component, and slot
+    # fills that name its declared slots, each singleton slot once and every
+    # required slot filled (§4). Needs quantifiers over list items and a
+    # projection of their fields.
+    check argumentsMatch(component, arguments)
+    check slotsMatch(component, slots)
+}
+
+# Ordered text content (§4): literals, bindings, localized messages and the
+# content of an inline slot, in reading order. A text value that may be
+# literal or bound (an href, a variant) is TextRuns too.
+type TextRuns {
+    runs : List<Run>
+
+    check nonempty(runs)
+}
+
+# The forms of a run (§5: Literal | Binding | Message, and SlotRef for the
+# inline slot a component's text shows, as `<Text>{children}</Text>` of the
+# kit), tagged as Body is.
+type RunForm = Literal | Binding | Message | SlotRef
+
+type Run {
+    form : RunForm
+    literal : Option<Text>
+    binding : Option<Binding>
+    message : Option<Message>
+    slot : Option<SlotRef>
+
+    # Open: the value the form names is present and no other. Needs
+    # `present` and `absent` evaluated at check time.
+    check form == Literal implies present(literal) and absent(binding) and absent(message) and absent(slot)
+    check form == Binding implies present(binding) and absent(literal) and absent(message) and absent(slot)
+    check form == Message implies present(message) and absent(literal) and absent(binding) and absent(slot)
+    check form == SlotRef implies present(slot) and absent(literal) and absent(binding) and absent(message)
+}
+
+# A localized message with named typed arguments, so translators can reorder
+# phrases (§4).
+type Message {
+    key : Text
+    arguments : List<Argument> = []
+
+    check key != ""
+    check unique(arguments)
+}
+
+# A conditional: only the chosen branch is evaluated, and an absent branch
+# contributes no item or gap (§4, Dynamic composition).
+type Choose {
+    predicate : Binding
+    thenBody : Body
+    elseBody : Option<Body>
+}
+
+# A keyed repetition. A repeated stateful or actionable node needs a stable
+# key unique among its siblings (§4).
+type Repeat {
+    collection : Binding
+    item : Text
+    key : Binding
+    body : Body
+
+    check item != ""
+}
+
+# A place in a component's body where a slot's content appears.
+type SlotRef {
+    name : Text
+
+    check name != ""
+}
+
+# A host expression retained until the instance has its inputs: the
+# expression text, its result type and the snapshot fields it reads.
+type Binding {
+    expression : Text
+    resultType : Text = "Text"
+    dependencies : List<Text> = []
+
+    check expression != ""
+    check resultType != ""
+    check unique(dependencies)
+}
+
+# The kinds of a resolved instance: the element kinds, a host slot and an
+# embedded component instance (0.6.x page Card).
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | Slot | Card
+
+# One resolved text run: the definition node it came from, its presentation
+# variant and its text.
+type ResolvedRun {
+    node : Text
+    variant : Text = ""
+    text : Text
+
+    check node != ""
+    check length(text) <= 16384
+}
+
+# Route intent, independent of the web address.
+type RouteIntent {
+    route : Route
+    id : Text
+
+    check id != ""
+}
+
+# A resolved instance (§5 Instance): the result of one projection for one
+# input and state revision. `path` is the instance path, `id` the local ID
+# unique in its page, `name` the accessible name, `content` the resolved runs
+# in reading order, `href` the resolved local address of the destination.
+type Instance {
+    path : List<Text>
+    id : Text
+    kind : InstanceKind
+    role : Option<Role>
+    control : Option<Control>
+    variant : Text = ""
+    layout : Option<Variants>
+    text : Option<Text>
+    name : Text = ""
+    content : List<ResolvedRun> = []
+    destination : Option<RouteIntent>
+    href : Option<Text>
+    current : Bool = false
+    slot : Option<Text>
+    card : Option<Instance>
+    children : List<Instance> = []
+    available : Bool = true
+    revision : Natural = 0
+
+    check id != ""
+    check nonempty(path)
+    check unique(children)
+    check unique(content)
+    check kind == Text or kind == Slot or kind == Card implies empty(children)
+    check kind == Link implies role == Link
+    # A control's role, name and content (controls.spec control_shape).
+    check control == Form or control == Tabs or control == Tab implies role == Group
+    check control == Collection implies role == Collection
+    check control == Dialog implies role == Dialog
+    check control == Choice implies role == Choice
+    check control == Option implies role == Option
+    check control == TextField implies role == Field and trim(name) != ""
+    check control == Checkbox implies role == Checkbox
+    check control == SubmitButton or control == ActionButton implies role == Button
+    check control == AccessNotice implies role == Status
+    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Choice implies kind == Column and trim(name) != "" and nonempty(children)
+    check control == Collection implies kind == Column and trim(name) != ""
+    check control == TextField or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
+    # Open: an ID is unique in its page and the page is at most sixteen
+    # levels deep; a form or dialog holds no second one; tabs and options
+    # are the direct children of one tab set or choice and have distinct
+    # names (page.spec valid_page, controls.spec control_group). Needs
+    # quantifiers over the descendants of an instance and recursion.
+    check validPage(children)
+    check controlGroups(control, children)
+    # Open: the local ID is a page-safe name ^[a-zA-Z0-9_-]+$ and an href is
+    # a site-local document (page.spec, entaxis-ui.spec eui_valid_chapter).
+    # Needs a built-in that matches a text pattern.
+    check safeId(id)
+    check localPageLink(href)
+    # Open: a chapter link is available, its path is [chapters, id, open],
+    # its title run equals its name and its runs are label, title, body,
+    # secondary (eui_valid_chapter). Needs indexed access to list items and
+    # a projection of their fields.
+    check validChapter(kind, path, content, name, destination)
+}
