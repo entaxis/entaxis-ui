@@ -512,6 +512,58 @@ fn forms_the_writer_does_not_render_are_refused_by_name() {
     }
 }
 
+/// A page whose one element is a Link to `href`, a literal.
+fn link(href: &str) -> String {
+    probe(
+        "Body, Component, Destination, Element, Page, Run, Semantics, TextRuns",
+        &format!(
+            "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Link\n    text = probe_runs\n    destination = probe_d\n    semantics = probe_sem\n}}\n\nprobe_sem : Semantics {{\n    role = Link\n}}\n\nprobe_d : Destination {{\n    href = probe_href\n}}\n\nprobe_href : TextRuns {{\n    runs = [probe_h0]\n}}\n\nprobe_h0 : Run {{\n    form = Literal\n    literal = \"{href}\"\n}}\n\nprobe_runs : TextRuns {{\n    runs = [probe_r0]\n}}\n\nprobe_r0 : Run {{\n    form = Literal\n    literal = \"Guide\"\n}}\n"
+        ),
+    )
+}
+
+#[test]
+fn a_link_to_a_document_of_the_site_or_an_anchor_is_written_with_its_href() {
+    for href in ["guide.html", "guide.html#start", "#top"] {
+        let m = model(&[], &[("probe.spec", &link(href))]);
+        let files =
+            ui_web::render(&m).unwrap_or_else(|r| panic!("{href}: {}: {}", r.code, r.message));
+        assert_eq!(
+            body(file(&files, "index.html")),
+            format!("<a id=\"root\" href=\"{href}\">Guide</a>")
+        );
+    }
+}
+
+/// The IR has no external destination (the Destination rule
+/// `localPageLink`): an href outside the site is refused by name, never left
+/// out of the page.
+#[test]
+fn a_link_outside_the_site_is_refused_by_name() {
+    for href in [
+        "https://example.org/guide.html",
+        "//example.org",
+        "/index.html",
+        "docs/guide.html",
+        "mailto:someone@example.org",
+    ] {
+        let m = model(&[], &[("probe.spec", &link(href))]);
+        let r = match ui_web::render(&m) {
+            Ok(_) => panic!("{href}: written"),
+            Err(r) => r,
+        };
+        assert_eq!(r.code, "ui-web-invalid", "{href}: {}", r.message);
+        for part in [
+            "ui::Destination `probe_d`",
+            &format!("`{href}`"),
+            "localPageLink",
+        ] {
+            assert!(r.message.contains(part), "{href}: {part}: {}", r.message);
+        }
+        assert!(r.span.is_some(), "{href}: no span");
+    }
+}
+
 #[test]
 fn a_page_without_a_service_argument_needs_no_collection() {
     let unit = probe(

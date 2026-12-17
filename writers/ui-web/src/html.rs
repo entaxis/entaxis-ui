@@ -146,7 +146,6 @@ impl Writer {
         let mut live_attributes = Map::new();
         for (name, parts) in attributes {
             match static_text(&parts) {
-                Some(text) if name == "href" && !local_link(&text) => {}
                 Some(text) => self.out.push_str(&format!(" {name}=\"{}\"", escape(&text))),
                 None => {
                     live_attributes.insert(name, parts);
@@ -270,23 +269,6 @@ fn normalize(parts: Vec<Json>) -> Json {
     }
 }
 
-/// A link to a document of the site's root directory or an anchor of the
-/// page: `^([A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$`, as the runtime
-/// holds a live `href` to it.
-fn local_link(href: &str) -> bool {
-    let (document, anchor) = match href.split_once('#') {
-        Some((d, a)) => (d, Some(a)),
-        None => (href, None),
-    };
-    let name = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
-    let document_ok = document.is_empty()
-        || document
-            .strip_suffix(".html")
-            .is_some_and(|stem| !stem.is_empty() && stem.bytes().all(name));
-    let anchor_ok = anchor.is_none_or(|a| a.bytes().all(|b| name(b) || b == b'.'));
-    document_ok && anchor_ok
-}
-
 /// Text as HTML writes it in content and in a quoted attribute value.
 pub(crate) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -374,18 +356,12 @@ mod tests {
     }
 
     #[test]
-    fn a_production_href_outside_the_site_is_left_out() {
-        for (href, kept) in [
-            ("index.html", true),
-            ("guide.html#start", true),
-            ("#top", true),
-            ("", true),
-            ("https://example.org", false),
-            ("/index.html", false),
-            (".html", false),
-            ("a.html#b#c", false),
-        ] {
-            assert_eq!(local_link(href), kept, "{href}");
-        }
+    fn a_production_href_is_written_as_it_is() {
+        let root = vec![json!({
+            "el": "a", "a": { "href": "guide.html#start" }, "c": [{ "t": "Guide" }],
+        })];
+        let w = write(&root);
+        assert_eq!(w.html, "<a href=\"guide.html#start\">Guide</a>");
+        assert!(w.bindings.is_empty());
     }
 }

@@ -797,6 +797,18 @@ const BOOLEANS = new Set(["required", "checked", "disabled"])
 const LOCAL_LINK = /^([A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
 const MARK = /^ui:([0-9]+)$/
 
+/**
+ * The text of a live attribute: an href only to a document of the site's root directory or an
+ * anchor of the page (ui::Destination rule localPageLink: the IR has no external destination),
+ * any other refused by name, never left out silently.
+ */
+export function liveAttribute(name, value) {
+  if (name === "href" && !LOCAL_LINK.test(value)) {
+    throw new ValueError(`the href ${show(value)} is no document of the site's root directory and no anchor of the page`)
+  }
+  return value
+}
+
 function extend(env, name, value) {
   const inner = Object.create(env)
   inner[name] = value
@@ -907,9 +919,14 @@ function elementView(el, b, env, rt) {
   }
   function apply() {
     for (const [name, parts] of attributes) {
-      const value = partsText(parts, inner)
-      if (name === "href" && !LOCAL_LINK.test(value)) el.removeAttribute(name)
-      else if (el.getAttribute(name) !== value) el.setAttribute(name, value)
+      let value
+      try {
+        value = liveAttribute(name, partsText(parts, inner))
+      } catch (e) {
+        el.removeAttribute(name)
+        throw e
+      }
+      if (el.getAttribute(name) !== value) el.setAttribute(name, value)
     }
     for (const [name, expr] of booleans) {
       const on = typeof expr === "boolean" ? expr : truth(evaluate(expr, inner)) === true

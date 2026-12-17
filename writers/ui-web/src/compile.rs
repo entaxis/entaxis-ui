@@ -1184,8 +1184,21 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 let href = d
                     .reference("href")?
                     .ok_or_else(|| d.invalid("a destination without `href` or a route"))?;
+                // The IR has no external destination: a known href that breaks
+                // the Destination rule `localPageLink` is refused here, and a
+                // live one fails by name in the runtime.
+                let href = self.runs(href, scope)?;
+                if let Json::String(text) = &href
+                    && !local_link(text)
+                {
+                    return Err(d.invalid(format!(
+                        "the href `{text}`: a destination's href is a document of the site's \
+                         root directory or an anchor of the page (rule localPageLink); the IR \
+                         has no external destination"
+                    )));
+                }
                 node.tag = "a";
-                node.attr("href", self.runs(href, scope)?);
+                node.attr("href", href);
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
@@ -1321,6 +1334,24 @@ fn parts_json(parts: Vec<Json>) -> Json {
         [Json::String(s)] => json!(s),
         _ => Json::Array(out),
     }
+}
+
+/// A link to a document of the site's root directory or an anchor of the
+/// page: `^([A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$`, the rule
+/// `localPageLink` of `ui::Destination` as the runtime holds a live `href`
+/// to it (`LOCAL_LINK`).
+fn local_link(href: &str) -> bool {
+    let (document, anchor) = match href.split_once('#') {
+        Some((d, a)) => (d, Some(a)),
+        None => (href, None),
+    };
+    let name = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+    let document_ok = document.is_empty()
+        || document
+            .strip_suffix(".html")
+            .is_some_and(|stem| !stem.is_empty() && stem.bytes().all(name));
+    let anchor_ok = anchor.is_none_or(|a| a.bytes().all(|b| name(b) || b == b'.'));
+    document_ok && anchor_ok
 }
 
 /// Each item of a collection in its own list item: every element and text,
@@ -1515,6 +1546,30 @@ fn live(s: Staged) -> Result<Json, String> {
         Staged::Live(e) => Ok(e),
         Staged::Const(v) => {
             literal(&v).ok_or_else(|| "a build-time list or record beside a live value".into())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_local_link_is_a_document_of_the_site_root_or_an_anchor_of_the_page() {
+        for (href, local) in [
+            ("index.html", true),
+            ("guide.html#start", true),
+            ("#top", true),
+            ("", true),
+            ("https://example.org", false),
+            ("mailto:someone@example.org", false),
+            ("//example.org/index.html", false),
+            ("/index.html", false),
+            ("docs/guide.html", false),
+            (".html", false),
+            ("a.html#b#c", false),
+        ] {
+            assert_eq!(local_link(href), local, "{href}");
         }
     }
 }

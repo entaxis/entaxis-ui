@@ -7,7 +7,7 @@ import {test} from "node:test"
 import {
   HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, decodeAnswer,
   decodeInstance, decodeTraceLine, draftOf, errorText, evaluate, formStep, idempotencyKey, keyOf,
-  loadedStep, mount, partsText, same, segment, tagged, taggedRecord, textOf,
+  liveAttribute, loadedStep, mount, partsText, same, segment, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -91,6 +91,14 @@ test("a segment of an instance path keeps letters, digits and dashes and escapes
   assert.equal(keyOf(1), "nat:1")
   assert.equal(keyOf(new Member("Open")), "member:Open")
   assert.equal(keyOf(undefined), undefined)
+})
+
+test("a live href goes to a document of the site or an anchor of the page; any other fails by name", () => {
+  for (const href of ["guide.html", "guide.html#start", "#top", ""]) assert.equal(liveAttribute("href", href), href)
+  for (const href of ["https://example.org", "//example.org", "/index.html", "docs/guide.html", "javascript:alert(1)"]) {
+    assert.throws(() => liveAttribute("href", href), e => e instanceof ValueError && e.message.startsWith(`the href "${href}" is no document`), href)
+  }
+  assert.equal(liveAttribute("class", "https://example.org"), "https://example.org")
 })
 
 const BREAD = {
