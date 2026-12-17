@@ -8,10 +8,40 @@
 //! Entaxis 0.7.3 release.
 
 use ui_layout::fitting::{
-    FitParams, FitReport, eui_fit_climb, eui_fit_grid, fit_cfg, fit_compact, fit_measures,
-    fit_params, fit_search,
+    FitInput, FitMeasures, FitOptimum, FitParams, FitReport, eui_fit_grid, fit_cfg, fit_params,
 };
-use ui_layout::page::valid_layout;
+use ui_layout::page::PageLayout;
+
+/// The values below, each checked to come without an error.
+fn fit_search(p: &FitParams) -> FitReport {
+    let r = ui_layout::fitting::fit_search(p);
+    assert_eq!(r.error, "");
+    r.value
+}
+
+fn fit_measures(p: &FitParams) -> FitMeasures {
+    let r = ui_layout::fitting::fit_measures(p);
+    assert_eq!(r.error, "");
+    r.value
+}
+
+fn fit_compact(p: &FitParams) -> FitOptimum {
+    let r = ui_layout::fitting::fit_compact(p);
+    assert_eq!(r.error, "");
+    r.value
+}
+
+fn eui_fit_climb(cfg: &FitInput) -> FitReport {
+    let r = ui_layout::fitting::eui_fit_climb(cfg);
+    assert_eq!(r.error, "");
+    r.value
+}
+
+fn valid_layout(rule: &PageLayout) -> bool {
+    let r = ui_layout::page::valid_layout(rule);
+    assert_eq!(r.error, "");
+    r.value
+}
 
 fn scores(report: &FitReport) -> Vec<i64> {
     report.trace.iter().map(|p| p.score).collect()

@@ -163,19 +163,47 @@ pub struct OptAxis {
     pub value: Axis,
 }
 
-/// `Result?`: unknown (null) when a request lacks the value it needs.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptResult {
-    pub present: bool,
-    pub value: Result,
-}
-
 /// A frame or the error 0.6.x stops with: `error` holds its message, and is
 /// empty when `value` holds the frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CheckedFrame {
     pub error: String,
     pub value: Frame,
+}
+
+/// Shares or the error they are refused with (`error` empty for shares).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedShares {
+    pub error: String,
+    pub value: Shares,
+}
+
+/// Findings or the error they are refused with (`error` empty otherwise).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedFindings {
+    pub error: String,
+    pub value: Vec<Finding>,
+}
+
+/// A result, an unknown result (`present` false), or the error it is refused
+/// with (`error` holds its message, empty otherwise).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedResult {
+    pub error: String,
+    pub present: bool,
+    pub value: Result,
+}
+
+/// A frame of zeros, the value beside an error.
+fn zero_frame() -> Frame {
+    Frame {
+        id: String::new(),
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 0.0,
+        z: 0,
+    }
 }
 
 /// A present choice.
@@ -216,27 +244,6 @@ fn no_axis() -> OptAxis {
             inner: 0.0,
             sizes: Vec::new(),
             offsets: Vec::new(),
-            findings: Vec::new(),
-        },
-    }
-}
-
-/// A known result.
-fn some_result(value: Result) -> OptResult {
-    OptResult {
-        present: true,
-        value,
-    }
-}
-
-/// An unknown result.
-fn no_result() -> OptResult {
-    OptResult {
-        present: false,
-        value: Result {
-            width: 0.0,
-            height: 0.0,
-            frames: Vec::new(),
             findings: Vec::new(),
         },
     }
@@ -460,16 +467,33 @@ pub fn eui_weight(s: &Size, n: f64) -> f64 {
 }
 
 /// One round issues all shares simultaneously. Each incomplete round caps at
-/// least one child.
-pub fn eui_redistribute(demands: &[Demand], a: &Shares) -> Shares {
+/// least one child. Widths and demands of different lengths are refused (org
+/// decision P-L3).
+pub fn eui_redistribute(demands: &[Demand], a: &Shares) -> CheckedShares {
     let n = demands.len() as i64;
+    if a.widths.len() as i64 != n {
+        return CheckedShares {
+            error: format!(
+                "eui_redistribute(): {} demands, {} widths",
+                n,
+                a.widths.len() as i64
+            ),
+            value: Shares {
+                widths: Vec::new(),
+                remaining: 0.0,
+            },
+        };
+    }
     let mut weights = Vec::new();
     for i in 0..n {
         weights.push(eui_weight(&demands[i as usize].size, a.widths[i as usize]));
     }
     let total = num::sum(&weights);
     if total == 0.0 {
-        return a.clone();
+        return CheckedShares {
+            error: String::new(),
+            value: a.clone(),
+        };
     }
     let mut next = Vec::new();
     for i in 0..n {
@@ -480,9 +504,12 @@ pub fn eui_redistribute(demands: &[Demand], a: &Shares) -> Shares {
         ));
     }
     let remaining = num::max(0.0, a.remaining - (num::sum(&next) - num::sum(&a.widths)));
-    Shares {
-        widths: next,
-        remaining,
+    CheckedShares {
+        error: String::new(),
+        value: Shares {
+            widths: next,
+            remaining,
+        },
     }
 }
 
@@ -592,7 +619,11 @@ pub fn eui_linear(box_: &Layout, axis: &str, extent: &OptNum, ds: &[Demand]) -> 
     };
     for d in ds {
         if d.size.kind == "fill" && allocated.remaining > 0.0 {
-            allocated = eui_redistribute(ds, &allocated);
+            let shared = eui_redistribute(ds, &allocated);
+            if !shared.error.is_empty() {
+                panic!("eui_linear(): one width per demand");
+            }
+            allocated = shared.value;
         }
     }
     let offsets = eui_positions(
@@ -824,33 +855,81 @@ pub fn eui_measured_height(c: &Child, width: f64) -> OptNum {
     c.preferred_height.clone()
 }
 
-/// Keep identity and z-order independent of the reading direction.
-pub fn eui_frame(box_: &Layout, child: &Child, inset: f64, x: &Axis, y: &Axis, i: i64) -> Frame {
+/// Keep identity and z-order independent of the reading direction. A child
+/// index beyond an axis list is refused (org decision P-L3).
+pub fn eui_frame(
+    box_: &Layout,
+    child: &Child,
+    inset: f64,
+    x: &Axis,
+    y: &Axis,
+    i: i64,
+) -> CheckedFrame {
+    let mut entries = x.sizes.len() as i64;
+    if (x.offsets.len() as i64) < entries {
+        entries = x.offsets.len() as i64;
+    }
+    if (y.sizes.len() as i64) < entries {
+        entries = y.sizes.len() as i64;
+    }
+    if (y.offsets.len() as i64) < entries {
+        entries = y.offsets.len() as i64;
+    }
+    if i < 0 || i >= entries {
+        return CheckedFrame {
+            error: format!("eui_frame(): child index {}, {} axis entries", i, entries),
+            value: zero_frame(),
+        };
+    }
     let rtl = default_str(&box_.direction, "ltr") == "rtl";
     let right = default_num(&box_.width, x.inner + 2.0 * inset) - inset;
     let k = i as usize;
-    Frame {
-        id: child.id.clone(),
-        x: if rtl {
-            right - x.offsets[k] - x.sizes[k]
-        } else {
-            inset + x.offsets[k]
+    CheckedFrame {
+        error: String::new(),
+        value: Frame {
+            id: child.id.clone(),
+            x: if rtl {
+                right - x.offsets[k] - x.sizes[k]
+            } else {
+                inset + x.offsets[k]
+            },
+            y: inset + y.offsets[k],
+            width: x.sizes[k],
+            height: y.sizes[k],
+            z: i,
         },
-        y: inset + y.offsets[k],
-        width: x.sizes[k],
-        height: y.sizes[k],
-        z: i,
     }
 }
 
-/// A required action cannot be clipped or ellipsized out of reach.
+/// A required action cannot be clipped or ellipsized out of reach. Frames and
+/// children of different counts, or a frame whose `z` names no child, are
+/// refused (org decision P-L3).
 pub fn eui_clip_problems(
     box_: &Layout,
     cs: &[Child],
     frames: &[Frame],
     width: f64,
     height: f64,
-) -> Vec<Finding> {
+) -> CheckedFindings {
+    let n = cs.len() as i64;
+    if frames.len() as i64 != n {
+        return CheckedFindings {
+            error: format!(
+                "eui_clip_problems(): {} frames, {} children",
+                frames.len() as i64,
+                n
+            ),
+            value: Vec::new(),
+        };
+    }
+    for f in frames {
+        if f.z < 0 || f.z >= n {
+            return CheckedFindings {
+                error: format!("eui_clip_problems(): frame z {}, {} children", f.z, n),
+                value: Vec::new(),
+            };
+        }
+    }
     let overflow = &box_.overflow;
     let clip = overflow.present
         && (overflow.value == "clip" || overflow.value == "ellipsis")
@@ -862,8 +941,7 @@ pub fn eui_clip_problems(
         clip || (box_.kind == "scroll" && scroll_axis.present && scroll_axis.value == "width");
     let mut out = Vec::new();
     for f in frames {
-        let required =
-            f.z >= 0 && f.z < cs.len() as i64 && default_bool(&cs[f.z as usize].required, false);
+        let required = default_bool(&cs[f.z as usize].required, false);
         let hidden = f.width <= 0.0
             || f.height <= 0.0
             || (clip_x && (f.x < -0.0000001 || f.x + f.width > width + 0.0000001))
@@ -878,7 +956,10 @@ pub fn eui_clip_problems(
             ));
         }
     }
-    out
+    CheckedFindings {
+        error: String::new(),
+        value: out,
+    }
 }
 
 /// Invalid input and cycles carry no usable geometry.
@@ -892,8 +973,24 @@ pub fn eui_reject_layout(box_: &Layout, issues: &[Finding]) -> Result {
 }
 
 /// Resolve width first, then use measured text heights for the block axis.
-pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> OptResult {
+pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> CheckedResult {
     let n = cs.len() as i64;
+    let mut entries = x.sizes.len() as i64;
+    if (x.offsets.len() as i64) != entries {
+        entries = x.offsets.len() as i64;
+    }
+    if x.sizes.len() as i64 != n || entries != n {
+        let shown = if x.sizes.len() as i64 != n {
+            x.sizes.len() as i64
+        } else {
+            entries
+        };
+        return CheckedResult {
+            error: format!("eui_place_layout(): {} children, {} axis entries", n, shown),
+            present: false,
+            value: eui_reject_layout(box_, &Vec::new()),
+        };
+    }
     let mut missing = Vec::new();
     for i in 0..n {
         let k = i as usize;
@@ -935,11 +1032,15 @@ pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> Op
             f.reservations = some_nums(vec![x.sizes[k]]);
             issues.push(f);
         }
-        return some_result(eui_reject_layout(box_, &issues));
+        return known_result(eui_reject_layout(box_, &issues));
     }
     let known = eui_axis(box_, "height", inset, &ds);
     if !known.present {
-        return no_result();
+        return CheckedResult {
+            error: String::new(),
+            present: false,
+            value: eui_reject_layout(box_, &Vec::new()),
+        };
     }
     let y = known.value;
     let height = default_num(&box_.height, y.inner + 2.0 * inset);
@@ -948,21 +1049,38 @@ pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> Op
         findings.push(f.clone());
     }
     if y.sizes.len() != cs.len() {
-        return some_result(eui_reject_layout(box_, &findings));
+        return known_result(eui_reject_layout(box_, &findings));
     }
     let mut frames = Vec::new();
     for i in 0..n {
-        frames.push(eui_frame(box_, &cs[i as usize], inset, x, &y, i));
+        let framed = eui_frame(box_, &cs[i as usize], inset, x, &y, i);
+        if !framed.error.is_empty() {
+            panic!("eui_place_layout(): checked axis lists hold every child");
+        }
+        frames.push(framed.value);
     }
-    for f in &eui_clip_problems(box_, cs, &frames, width, height) {
+    let clipped = eui_clip_problems(box_, cs, &frames, width, height);
+    if !clipped.error.is_empty() {
+        panic!("eui_place_layout(): one frame per child");
+    }
+    for f in &clipped.value {
         findings.push(f.clone());
     }
-    some_result(Result {
+    known_result(Result {
         width,
         height,
         frames,
         findings,
     })
+}
+
+/// A known result.
+fn known_result(value: Result) -> CheckedResult {
+    CheckedResult {
+        error: String::new(),
+        present: true,
+        value,
+    }
 }
 
 /// Lay out one sibling group. Validate before measuring and preserve
@@ -996,7 +1114,7 @@ pub fn eui_layout(box_: &Layout, children: &[Child]) -> Result {
         return eui_reject_layout(box_, &x.findings);
     }
     let placed = eui_place_layout(box_, children, inset, &x);
-    if !placed.present {
+    if !placed.error.is_empty() || !placed.present {
         panic!("eui_layout(): a validated request lacks its value");
     }
     placed.value
@@ -1008,14 +1126,7 @@ pub fn eui_snap(f: &Frame, scale: f64) -> CheckedFrame {
     if scale == 0.0 {
         return CheckedFrame {
             error: "eui_snap(): division by zero".to_string(),
-            value: Frame {
-                id: String::new(),
-                x: 0.0,
-                y: 0.0,
-                width: 0.0,
-                height: 0.0,
-                z: 0,
-            },
+            value: zero_frame(),
         };
     }
     let x = num::round(f.x * scale);

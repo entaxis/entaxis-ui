@@ -62,6 +62,14 @@ pub struct CheckedNum {
     pub value: f64,
 }
 
+/// A Boolean or the error it is refused with (`error` holds the message,
+/// empty otherwise).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedBool {
+    pub error: String,
+    pub value: bool,
+}
+
 /// A known int.
 pub fn checked_int(value: i64) -> CheckedInt {
     CheckedInt {

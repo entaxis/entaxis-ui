@@ -2,7 +2,8 @@
 //! `0-spec/entaxis-ui/page.spec`): `PageVariant`, `PageLayout`, `frame`,
 //! `page_frame` and `valid_layout`.
 
-use crate::opt::OptBool;
+use crate::int;
+use crate::opt::{CheckedBool, OptBool};
 use crate::text::char_at;
 
 /// Logical pixels at the default text size. Tracks are equal shares (0), fixed
@@ -95,38 +96,60 @@ fn selector_name(name: &str) -> bool {
 }
 
 /// Reject ambiguous precedence, unsafe selector names and impossible tracks
-/// before emission.
-pub fn valid_layout(rule: &PageLayout) -> bool {
+/// before emission. `2 * inset` beyond 64 bits is refused (org decision
+/// P-L2).
+pub fn valid_layout(rule: &PageLayout) -> CheckedBool {
     let vs = &rule.variants;
     let n = vs.len() as i64;
     if !(selector_name(&rule.name) && n > 0 && vs[(n - 1) as usize].max == 0) {
-        return false;
+        return verdict(false);
     }
     for i in 0..n {
         let k = i as usize;
         if !(i == n - 1 || (vs[k].max > 0 && (i == 0 || vs[(i - 1) as usize].max < vs[k].max))) {
-            return false;
+            return verdict(false);
         }
     }
     for v in vs {
-        if !(v.gap >= 0 && v.inset >= 0 && (v.limit == 0 || v.limit > 2 * v.inset)) {
-            return false;
+        if !(v.gap >= 0 && v.inset >= 0) {
+            return verdict(false);
+        }
+        if v.limit != 0 {
+            let mut err = String::new();
+            let twice = int::mul(&mut err, "valid_layout", 2, v.inset);
+            if !err.is_empty() {
+                return CheckedBool {
+                    error: err,
+                    value: false,
+                };
+            }
+            if v.limit <= twice {
+                return verdict(false);
+            }
         }
         if v.tracks.is_empty() {
-            return false;
+            return verdict(false);
         }
         let mut sized = false;
         for w in &v.tracks {
             if *w < -1 {
-                return false;
+                return verdict(false);
             }
             if *w >= 0 {
                 sized = true;
             }
         }
         if !(sized || (v.tracks.len() == 1 && v.tracks[0] == -1)) {
-            return false;
+            return verdict(false);
         }
     }
-    true
+    verdict(true)
+}
+
+/// A known answer.
+fn verdict(value: bool) -> CheckedBool {
+    CheckedBool {
+        error: String::new(),
+        value,
+    }
 }

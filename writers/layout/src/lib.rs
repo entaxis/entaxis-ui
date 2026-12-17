@@ -28,7 +28,8 @@
     clippy::manual_find,
     clippy::manual_contains,
     clippy::manual_clamp,
-    clippy::same_item_push
+    clippy::same_item_push,
+    clippy::useless_vec
 )]
 
 pub mod case;
@@ -36,6 +37,7 @@ pub mod decimal;
 pub mod engine;
 pub mod fitting;
 pub mod graph;
+pub mod int;
 pub mod layout;
 pub mod num;
 pub mod opt;

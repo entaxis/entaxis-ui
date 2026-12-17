@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use crate::engine::{UiInstance, UiTree};
 use crate::layout::{
-    Child, Choice, Layout, OptChoice, OptListOfMeasurement, OptSize, Result, Size, Variant,
-    default_measurements, eui_layout, eui_reject_layout, eui_size_valid, eui_variant,
+    CheckedResult, Child, Choice, Layout, OptChoice, OptListOfMeasurement, OptSize, Result, Size,
+    Variant, default_measurements, eui_layout, eui_reject_layout, eui_size_valid, eui_variant,
     layout_extent, no_measurements, plain_finding, some_measurements, some_size,
 };
 use crate::opt::{
@@ -73,15 +73,6 @@ pub struct Placed {
 pub struct OptPlaced {
     pub present: bool,
     pub value: Placed,
-}
-
-/// A result, an unknown result (`present` false), or the error 0.6.x stops
-/// with (`error` holds its message, empty otherwise).
-#[derive(Clone, Debug, PartialEq)]
-pub struct CheckedResult {
-    pub error: String,
-    pub present: bool,
-    pub value: Result,
 }
 
 /// A placement with every field absent (`{}`).

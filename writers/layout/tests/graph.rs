@@ -10,10 +10,35 @@
 use std::collections::BTreeSet;
 
 use ui_layout::graph::{
-    GraphCell, GraphFit, GraphLabel, GraphParams, GraphPoint, GraphRequest, graph_arrow,
-    graph_center, graph_fit, graph_search_invariants, graph_search_measures, graph_search_params,
-    graph_search_readable, graph_search_request, no_label, some_label,
+    GraphCell, GraphFit, GraphLabel, GraphMeasures, GraphOptimum, GraphParams, GraphPoint,
+    GraphRequest, graph_arrow, graph_center, graph_search_params, graph_search_request, no_label,
+    some_label,
 };
+
+/// The values below, each checked to come without an error.
+fn graph_fit(q: &GraphRequest) -> GraphFit {
+    let r = ui_layout::graph::graph_fit(q);
+    assert_eq!(r.error, "");
+    r.value
+}
+
+fn graph_search_invariants(p: &GraphParams, offer: i64) -> bool {
+    let r = ui_layout::graph::graph_search_invariants(p, offer);
+    assert_eq!(r.error, "");
+    r.value
+}
+
+fn graph_search_measures(p: &GraphParams, offer: i64) -> GraphMeasures {
+    let r = ui_layout::graph::graph_search_measures(p, offer);
+    assert_eq!(r.error, "");
+    r.value
+}
+
+fn graph_search_readable(p: &GraphParams) -> GraphOptimum {
+    let r = ui_layout::graph::graph_search_readable(p);
+    assert_eq!(r.error, "");
+    r.value
+}
 
 /// `let.result` of `GraphSearch` in the state `offer`.
 fn result(p: &GraphParams, offer: i64) -> GraphFit {

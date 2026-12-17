@@ -5,9 +5,12 @@
 //! behind `optimize` (objective `compact`).
 //!
 //! Every Int stays an `i64`; a division is a float division, as in 0.6.x,
-//! before `floor` or `ceil` makes it an integer again.
+//! before `floor` or `ceil` makes it an integer again. A step that would leave
+//! 64 bits is refused (`int`, org decision P-L2): the function returns a
+//! `Checked` record whose `error` names the function, the operation and its
+//! operands, prefixed by each caller's name.
 
-use crate::num;
+use crate::int;
 use crate::opt::{CheckedInt, checked_int, failed_int};
 use crate::page::{OptPageLayout, PageLayout, frame, page_frame, valid_layout};
 
@@ -30,9 +33,18 @@ pub struct FitPoint {
     pub feasible: bool,
 }
 
-/// `List<FitPoint>?`.
+/// A point or the error it is refused with (`error` empty for a point).
 #[derive(Clone, Debug, PartialEq)]
-pub struct OptListOfFitPoint {
+pub struct CheckedFitPoint {
+    pub error: String,
+    pub value: FitPoint,
+}
+
+/// A trace, an unknown trace (`present` false), or the error it is refused
+/// with (`error` empty otherwise).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedListOfFitPoint {
+    pub error: String,
     pub present: bool,
     pub value: Vec<FitPoint>,
 }
@@ -46,6 +58,13 @@ pub struct FitReport {
     pub trace: Vec<FitPoint>,
     pub best: FitPoint,
     pub layout: OptPageLayout,
+}
+
+/// A report or the error it is refused with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedFitReport {
+    pub error: String,
+    pub value: FitReport,
 }
 
 /// The params of the system `Fit`.
@@ -64,6 +83,13 @@ pub struct FitMeasures {
     pub rows: i64,
     pub min_width: i64,
     pub feasible: i64,
+}
+
+/// Measures or the error they are refused with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedFitMeasures {
+    pub error: String,
+    pub value: FitMeasures,
 }
 
 /// One candidate of the objective `compact`: its varied params, its value
@@ -95,14 +121,48 @@ pub struct FitOptimum {
     pub rows: Vec<FitCandidate>,
 }
 
-/// `floor(a / b)` with a float division, for `b` other than 0.
-fn floor_quotient(a: i64, b: i64) -> i64 {
-    num::floor(a as f64 / b as f64) as i64
+/// A search or the error a candidate's run is refused with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedFitOptimum {
+    pub error: String,
+    pub value: FitOptimum,
 }
 
-/// `ceil(a / b)` with a float division, for `b` other than 0.
-fn ceil_quotient(a: i64, b: i64) -> i64 {
-    num::ceil(a as f64 / b as f64) as i64
+/// A point of zeros, the value beside an error.
+fn zero_point() -> FitPoint {
+    FitPoint {
+        one_until: 0,
+        two_until: 0,
+        score: 0,
+        min_width: 0,
+        feasible: false,
+    }
+}
+
+/// The point refused with `error`.
+fn refused_point(error: &str) -> CheckedFitPoint {
+    CheckedFitPoint {
+        error: error.to_string(),
+        value: zero_point(),
+    }
+}
+
+/// An empty report, the value beside an error.
+fn zero_report() -> FitReport {
+    FitReport {
+        min_card: 0,
+        gap: 0,
+        groups: Vec::new(),
+        trace: Vec::new(),
+        best: zero_point(),
+        layout: OptPageLayout {
+            present: false,
+            value: PageLayout {
+                name: String::new(),
+                variants: Vec::new(),
+            },
+        },
+    }
 }
 
 /// One, two and three equal columns using the portable page vocabulary.
@@ -121,6 +181,7 @@ pub fn eui_fit_grid(a: i64, b: i64, gap: i64) -> PageLayout {
 /// pixels. Unknown when no variant of the grid admits the width; a variant
 /// without tracks is 0.6.x's error `eui_fit_width(): division by zero`.
 pub fn eui_fit_width(grid: &PageLayout, width: i64) -> CheckedInt {
+    let f = "eui_fit_width";
     let overview = PageLayout {
         name: "overview".to_string(),
         variants: vec![
@@ -138,49 +199,97 @@ pub fn eui_fit_width(grid: &PageLayout, width: i64) -> CheckedInt {
         };
     }
     let n = row.value.tracks.len() as i64;
+    let mut err = String::new();
+    let inset = int::mul(&mut err, f, 2, host.value.inset);
+    let inner = int::sub(&mut err, f, width.min(host.value.limit), inset);
+    let gaps = int::sub(&mut err, f, n, 1);
+    let gaps = int::mul(&mut err, f, gaps, row.value.gap);
+    let span = int::sub(&mut err, f, inner, gaps);
+    if !err.is_empty() {
+        return failed_int(&err);
+    }
     if n == 0 {
         return failed_int("eui_fit_width(): division by zero");
     }
-    checked_int(floor_quotient(
-        width.min(host.value.limit) - 2 * host.value.inset - (n - 1) * row.value.gap,
-        n,
-    ))
+    let q = int::floor_div(&mut err, f, span, n);
+    if !err.is_empty() {
+        return failed_int(&err);
+    }
+    checked_int(q)
 }
 
 /// Each chapter group starts a fresh grid. Zero columns for a group is 0.6.x's
 /// error `eui_fit_rows(): division by zero`.
 pub fn eui_fit_rows(groups: &[i64], cols: i64) -> CheckedInt {
-    let mut rows = 0;
+    let f = "eui_fit_rows";
+    let mut err = String::new();
+    let mut quotients = Vec::new();
     for n in groups {
         if cols == 0 {
             return failed_int("eui_fit_rows(): division by zero");
         }
-        rows += ceil_quotient(*n, cols);
+        quotients.push(int::ceil_div(&mut err, f, *n, cols));
+        if !err.is_empty() {
+            return failed_int(&err);
+        }
+    }
+    let mut rows = 0;
+    for q in &quotients {
+        rows = int::add(&mut err, f, rows, *q);
+    }
+    if !err.is_empty() {
+        return failed_int(&err);
     }
     checked_int(rows)
-}
-
-/// The value of a result its caller's own inputs make known and valid.
-fn known(r: &CheckedInt) -> i64 {
-    if !r.error.is_empty() || !r.present {
-        panic!("eui_fit_point(): the fitted grid has tracks for every width");
-    }
-    r.value
 }
 
 /// Sum the rows over all 1121 integer viewports from 320 to 1440, counting each
 /// interval once. Each trial has a <= 864 < b. A track can shrink only at a
 /// column or inset change. A single column always uses the available width and
 /// is exempt from the multi-column minimum.
-pub fn eui_fit_point(a: i64, b: i64, cfg: &FitInput) -> FitPoint {
+pub fn eui_fit_point(a: i64, b: i64, cfg: &FitInput) -> CheckedFitPoint {
+    let f = "eui_fit_point";
+    let mut err = String::new();
     let grid = eui_fit_grid(a, b, cfg.gap);
-    let w0 = known(&eui_fit_width(&grid, a + 1));
-    let w1 = known(&eui_fit_width(&grid, 865));
-    let w2 = known(&eui_fit_width(&grid, b + 1));
-    let narrowest = w0.min(w1.min(w2));
+    let after_a = int::add(&mut err, f, a, 1);
+    let after_b = int::add(&mut err, f, b, 1);
+    if !err.is_empty() {
+        return refused_point(&err);
+    }
+    let mut widths = Vec::new();
+    for w in &vec![after_a, 865, after_b] {
+        let r = eui_fit_width(&grid, *w);
+        int::nested(&mut err, f, &r.error);
+        if !err.is_empty() {
+            return refused_point(&err);
+        }
+        widths.push(r.value);
+    }
+    let narrowest = widths[0].min(widths[1].min(widths[2]));
     let mut rows = Vec::new();
     for v in &grid.variants {
-        rows.push(known(&eui_fit_rows(&cfg.groups, v.tracks.len() as i64)));
+        let r = eui_fit_rows(&cfg.groups, v.tracks.len() as i64);
+        int::nested(&mut err, f, &r.error);
+        if !err.is_empty() {
+            return refused_point(&err);
+        }
+        rows.push(r.value);
+    }
+    let one = int::sub(&mut err, f, a, 319);
+    let one = int::mul(&mut err, f, one, rows[0]);
+    let two = int::sub(&mut err, f, b, a);
+    let two = int::mul(&mut err, f, two, rows[1]);
+    let score = int::add(&mut err, f, one, two);
+    let three = int::sub(&mut err, f, 1440, b);
+    let three = int::mul(&mut err, f, three, rows[2]);
+    let score = int::add(&mut err, f, score, three);
+    if !err.is_empty() {
+        return refused_point(&err);
+    }
+    let valid = valid_layout(&grid);
+    int::nested(&mut err, f, &valid.error);
+    if !err.is_empty() {
+        return refused_point(&err);
     }
     let mut positive = true;
     for n in &cfg.groups {
@@ -188,36 +297,59 @@ pub fn eui_fit_point(a: i64, b: i64, cfg: &FitInput) -> FitPoint {
             positive = false;
         }
     }
-    FitPoint {
-        one_until: a,
-        two_until: b,
-        score: (a - 319) * rows[0] + (b - a) * rows[1] + (1440 - b) * rows[2],
-        min_width: narrowest,
-        feasible: valid_layout(&grid)
-            && cfg.min_card > 0
-            && narrowest >= cfg.min_card
-            && !cfg.groups.is_empty()
-            && positive,
+    CheckedFitPoint {
+        error: String::new(),
+        value: FitPoint {
+            one_until: a,
+            two_until: b,
+            score,
+            min_width: narrowest,
+            feasible: valid.value
+                && cfg.min_card > 0
+                && narrowest >= cfg.min_card
+                && !cfg.groups.is_empty()
+                && positive,
+        },
     }
 }
 
 /// The published grid is the first choice. If necessary try the widest cards.
-pub fn eui_fit_start(cfg: &FitInput) -> FitPoint {
+pub fn eui_fit_start(cfg: &FitInput) -> CheckedFitPoint {
     let base = eui_fit_point(864, 1216, cfg);
-    if base.feasible {
-        base
-    } else {
-        eui_fit_point(864, 1280, cfg)
+    if !base.error.is_empty() {
+        return refused_point(&format!("eui_fit_start(): {}", base.error));
     }
+    if base.value.feasible {
+        return base;
+    }
+    let wide = eui_fit_point(864, 1280, cfg);
+    if !wide.error.is_empty() {
+        return refused_point(&format!("eui_fit_start(): {}", wide.error));
+    }
+    wide
 }
 
 /// Evaluate just one neighbor, so a host can stop between two trials.
-pub fn eui_fit_trial(p: &FitPoint, first: bool, cfg: &FitInput) -> FitPoint {
-    if first {
-        eui_fit_point((p.one_until - 64).max(544), p.two_until, cfg)
+pub fn eui_fit_trial(p: &FitPoint, first: bool, cfg: &FitInput) -> CheckedFitPoint {
+    let f = "eui_fit_trial";
+    let mut err = String::new();
+    let r = if first {
+        let a = int::sub(&mut err, f, p.one_until, 64);
+        if !err.is_empty() {
+            return refused_point(&err);
+        }
+        eui_fit_point(a.max(544), p.two_until, cfg)
     } else {
-        eui_fit_point(p.one_until, (p.two_until - 64).max(896), cfg)
+        let b = int::sub(&mut err, f, p.two_until, 64);
+        if !err.is_empty() {
+            return refused_point(&err);
+        }
+        eui_fit_point(p.one_until, b.max(896), cfg)
+    };
+    if !r.error.is_empty() {
+        return refused_point(&format!("eui_fit_trial(): {}", r.error));
     }
+    r
 }
 
 /// A tie keeps the earlier trial. Only feasible, strictly improving trials can
@@ -236,21 +368,34 @@ pub fn eui_fit_winner(p: &FitPoint, trials: &[FitPoint]) -> FitPoint {
 
 /// A batch step compares the same two trials as an interactive round. Unknown
 /// for an empty trace, which has no last point.
-pub fn eui_fit_step(trace: &[FitPoint], cfg: &FitInput) -> OptListOfFitPoint {
+pub fn eui_fit_step(trace: &[FitPoint], cfg: &FitInput) -> CheckedListOfFitPoint {
     if trace.is_empty() {
-        return OptListOfFitPoint {
+        return CheckedListOfFitPoint {
+            error: String::new(),
             present: false,
             value: Vec::new(),
         };
     }
     let p = trace[trace.len() - 1].clone();
-    let trials = vec![eui_fit_trial(&p, true, cfg), eui_fit_trial(&p, false, cfg)];
+    let mut trials = Vec::new();
+    for first in &vec![true, false] {
+        let t = eui_fit_trial(&p, *first, cfg);
+        if !t.error.is_empty() {
+            return CheckedListOfFitPoint {
+                error: format!("eui_fit_step(): {}", t.error),
+                present: false,
+                value: Vec::new(),
+            };
+        }
+        trials.push(t.value);
+    }
     let winner = eui_fit_winner(&p, &trials);
     let mut out = trace.to_vec();
     if winner != p {
         out.push(winner);
     }
-    OptListOfFitPoint {
+    CheckedListOfFitPoint {
+        error: String::new(),
         present: true,
         value: out,
     }
@@ -259,12 +404,26 @@ pub fn eui_fit_step(trace: &[FitPoint], cfg: &FitInput) -> OptListOfFitPoint {
 /// Start at the published grid when feasible, otherwise at the widest possible
 /// cards. A smaller breakpoint never adds rows. Five steps on the first axis
 /// and six on the second exhaust the path.
-pub fn eui_fit_climb(cfg: &FitInput) -> FitReport {
+pub fn eui_fit_climb(cfg: &FitInput) -> CheckedFitReport {
     let start = eui_fit_start(cfg);
+    if !start.error.is_empty() {
+        return CheckedFitReport {
+            error: format!("eui_fit_climb(): {}", start.error),
+            value: zero_report(),
+        };
+    }
+    let start = start.value;
     let mut path = vec![start.clone()];
     for i in 0..11 {
         if start.feasible && path.len() as i64 == i + 1 {
-            path = eui_fit_step(&path, cfg).value;
+            let step = eui_fit_step(&path, cfg);
+            if !step.error.is_empty() {
+                return CheckedFitReport {
+                    error: format!("eui_fit_climb(): {}", step.error),
+                    value: zero_report(),
+                };
+            }
+            path = step.value;
         }
     }
     let best = path[path.len() - 1].clone();
@@ -282,13 +441,16 @@ pub fn eui_fit_climb(cfg: &FitInput) -> FitReport {
             },
         }
     };
-    FitReport {
-        min_card: cfg.min_card,
-        gap: cfg.gap,
-        groups: cfg.groups.clone(),
-        trace: path,
-        best,
-        layout,
+    CheckedFitReport {
+        error: String::new(),
+        value: FitReport {
+            min_card: cfg.min_card,
+            gap: cfg.gap,
+            groups: cfg.groups.clone(),
+            trace: path,
+            best,
+            layout,
+        },
     }
 }
 
@@ -313,25 +475,47 @@ pub fn fit_cfg(p: &FitParams) -> FitInput {
 }
 
 /// The measures of `Fit`: `rows`, `min_width` and `feasible` of `let point`.
-pub fn fit_measures(p: &FitParams) -> FitMeasures {
+pub fn fit_measures(p: &FitParams) -> CheckedFitMeasures {
     let point = eui_fit_point(p.one_until, p.two_until, &fit_cfg(p));
-    FitMeasures {
-        rows: point.score,
-        min_width: point.min_width,
-        feasible: if point.feasible { 1 } else { 0 },
+    if !point.error.is_empty() {
+        return CheckedFitMeasures {
+            error: format!("fit_measures(): {}", point.error),
+            value: FitMeasures {
+                rows: 0,
+                min_width: 0,
+                feasible: 0,
+            },
+        };
+    }
+    let point = point.value;
+    CheckedFitMeasures {
+        error: String::new(),
+        value: FitMeasures {
+            rows: point.score,
+            min_width: point.min_width,
+            feasible: if point.feasible { 1 } else { 0 },
+        },
     }
 }
 
 /// The operation `search` of `Fit`: the report it stores.
-pub fn fit_search(p: &FitParams) -> FitReport {
-    eui_fit_climb(&fit_cfg(p))
+pub fn fit_search(p: &FitParams) -> CheckedFitReport {
+    let r = eui_fit_climb(&fit_cfg(p));
+    if !r.error.is_empty() {
+        return CheckedFitReport {
+            error: format!("fit_search(): {}", r.error),
+            value: zero_report(),
+        };
+    }
+    r
 }
 
 /// The objective `compact` of `Fit`: minimize `measures.rows` subject to
 /// `measures.feasible == 1`, over `one_until` from 544 to 864 and `two_until`
 /// from 896 to 1280, both by 64, the first key changing slowest. The best is
-/// the first feasible candidate of least value in that order.
-pub fn fit_compact(p: &FitParams) -> FitOptimum {
+/// the first feasible candidate of least value in that order. A candidate
+/// whose run is refused refuses the search.
+pub fn fit_compact(p: &FitParams) -> CheckedFitOptimum {
     let mut rows = Vec::new();
     let mut feasible = 0;
     let mut found = false;
@@ -344,7 +528,19 @@ pub fn fit_compact(p: &FitParams) -> FitOptimum {
             let mut trial = p.clone();
             trial.one_until = one;
             trial.two_until = two;
-            let measures = fit_measures(&trial);
+            let measured = fit_measures(&trial);
+            if !measured.error.is_empty() {
+                return CheckedFitOptimum {
+                    error: format!("fit_compact(): {}", measured.error),
+                    value: FitOptimum {
+                        candidates: 0,
+                        feasible: 0,
+                        best: no_candidate(),
+                        rows: Vec::new(),
+                    },
+                };
+            }
+            let measures = measured.value;
             let candidate = FitCandidate {
                 one_until: one,
                 two_until: two,
@@ -365,28 +561,39 @@ pub fn fit_compact(p: &FitParams) -> FitOptimum {
         }
         one += 64;
     }
-    let best = OptFitCandidate {
-        present: found,
-        value: if found {
-            rows[best as usize].clone()
-        } else {
-            FitCandidate {
-                one_until: 0,
-                two_until: 0,
-                value: 0,
-                feasible: false,
-                measures: FitMeasures {
-                    rows: 0,
-                    min_width: 0,
-                    feasible: 0,
-                },
-            }
-        },
+    let best = if found {
+        OptFitCandidate {
+            present: true,
+            value: rows[best as usize].clone(),
+        }
+    } else {
+        no_candidate()
     };
-    FitOptimum {
-        candidates: rows.len() as i64,
-        feasible,
-        best,
-        rows,
+    CheckedFitOptimum {
+        error: String::new(),
+        value: FitOptimum {
+            candidates: rows.len() as i64,
+            feasible,
+            best,
+            rows,
+        },
+    }
+}
+
+/// No candidate.
+fn no_candidate() -> OptFitCandidate {
+    OptFitCandidate {
+        present: false,
+        value: FitCandidate {
+            one_until: 0,
+            two_until: 0,
+            value: 0,
+            feasible: false,
+            measures: FitMeasures {
+                rows: 0,
+                min_width: 0,
+                feasible: 0,
+            },
+        },
     }
 }

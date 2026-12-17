@@ -28,6 +28,14 @@ The crate stays inside what cir `docs/cir.md` §6.4 reads:
   input returns an `Opt` record, absent there. One whose original stops with
   an error returns a `Checked` record whose `error` holds 0.6.x's message
   (`eui_snap(): division by zero`), empty otherwise.
+- Int arithmetic is exact within 64 bits (org decision P-L2): `int` checks
+  every step with comparisons, and a step that would leave `i64` is refused
+  with an error naming the function, the operation and its operands
+  (`graph_limits(): Int overflow in 3037000500 * 3037000500`), each caller
+  prefixing its own name. Nothing wraps or panics.
+- Lists that run in parallel (one entry per child or demand) and differ in
+  length are refused with an error naming the function and the two lengths
+  (org decision P-L3): `eui_place_layout(): 3 children, 2 axis entries`.
 - A parameter named `box` is `box_`, as cir/1 §0.7 renames reserved words.
 
 ## Functions
@@ -131,28 +139,46 @@ as an argument.
 
 ### Unknown results and errors
 
-The 0.6.x functions below give null (unknown) or stop with an error for some
-inputs; their Rust results carry that:
+The functions below give null (unknown) or an error for some inputs; their
+Rust results carry that. An `Opt` record can be unknown, a `Checked` record
+holds an error in `error` (empty otherwise) and, where it can also be unknown,
+`present`.
 
 | Rust function | Result | Unknown when | Error |
 |---|---|---|---|
 | `layout::eui_variant` | `OptChoice` | valid variants, none matching (a negative viewport offer) | |
 | `layout::eui_reserve`, `eui_intrinsic` | `OptNum` | a Fixed or Fraction request without its value | |
+| `layout::eui_redistribute` | `CheckedShares` | | widths and demands of different counts (P-L3) |
 | `layout::eui_linear`, `eui_shared`, `eui_axis` | `OptAxis` | a reservation is unknown | |
-| `layout::eui_place_layout` | `OptResult` | the block axis is unknown and no measurement is missing | |
+| `layout::eui_frame` | `CheckedFrame` | | a child index beyond an axis list (P-L3) |
+| `layout::eui_clip_problems` | `CheckedFindings` | | frames and children of different counts, or a `z` naming no child (P-L3) |
+| `layout::eui_place_layout` | `CheckedResult` | the block axis is unknown and no measurement is missing | axis lists and children of different counts (P-L3) |
 | `layout::eui_snap` | `CheckedFrame` | | scale 0: `eui_snap(): division by zero` |
 | `placement::eui_choose_layout` | `OptChoice` | `eui_variant` is unknown | |
 | `placement::eui_place_measured` | `CheckedResult` | an absent request makes the Hug test unknown, and no validation finding decides | absent measurements where the test reads them: `eui_place_measured(): let.missing: len() of null` |
 | `placement::eui_place_group` | `OptPlaced` | the choice is unknown | |
-| `fitting::eui_fit_width` | `CheckedInt` | no variant admits the width | a variant without tracks: `eui_fit_width(): division by zero` |
-| `fitting::eui_fit_rows` | `CheckedInt` | | zero columns and a group: `eui_fit_rows(): division by zero` |
-| `fitting::eui_fit_step` | `OptListOfFitPoint` | an empty trace | |
+| `fitting::eui_fit_width` | `CheckedInt` | no variant admits the width | a variant without tracks: `eui_fit_width(): division by zero`; Int overflow (P-L2) |
+| `fitting::eui_fit_rows` | `CheckedInt` | | zero columns and a group: `eui_fit_rows(): division by zero`; Int overflow |
+| `fitting::eui_fit_point`, `eui_fit_start`, `eui_fit_trial` | `CheckedFitPoint` | | Int overflow |
+| `fitting::eui_fit_step` | `CheckedListOfFitPoint` | an empty trace | Int overflow |
+| `fitting::eui_fit_climb`, `fit_search` | `CheckedFitReport` | | Int overflow |
+| `fitting::fit_measures` | `CheckedFitMeasures` | | Int overflow |
+| `fitting::fit_compact` | `CheckedFitOptimum` | | Int overflow in a candidate's run |
+| `page::valid_layout` | `CheckedBool` | | Int overflow |
+| `graph::graph_limits` | `CheckedGraphLimits` | | Int overflow |
+| `graph::graph_grid` | `CheckedGraphLayout` | | Int overflow |
+| `graph::graph_clearance`, `graph_rank` | `CheckedInt` | | Int overflow |
+| `graph::graph_fit` | `CheckedGraphFit` | | Int overflow |
+| `graph::graph_center` | `CheckedGraphPoint` | a cell outside the axes (absent) | Int overflow |
+| `graph::graph_arrow` | `CheckedGraphArrow` | an endpoint outside the axes, or a self-loop (absent) | Int overflow |
+| `graph::graph_search_invariants` | `CheckedBool` | | Int overflow |
+| `graph::graph_search_measures` | `CheckedGraphMeasures` | | Int overflow |
+| `graph::graph_search_readable` | `CheckedGraphOptimum` | | Int overflow in a run |
 | `num::sqrt` | `CheckedNum` | | a negative number: `sqrt(): argument must not be negative` |
 
-`eui_layout`, `eui_place_chosen`, `eui_fit_point`, `eui_fit_climb`,
-`graph_limits` and `graph_arrow` call these with inputs they build or have
-validated, so their results stay as in 0.6.x; each checks that and would
-panic otherwise.
+`eui_layout`, `eui_linear` and `eui_place_chosen` call these with inputs they
+build or have validated, so their results stay as in 0.6.x; each checks that
+and would panic otherwise. Validated layouts never reach a P-L3 error.
 
 ### The searches
 
@@ -217,9 +243,7 @@ feasible) and every candidate in grid order with its value and measures.
 The systems' params, measures and search results are records of their own:
 `FitParams`, `FitMeasures`, `FitCandidate`, `FitOptimum`, `GraphParams`,
 `GraphMeasures`, `GraphCandidate`, `GraphOptimum`. The unknown and failed
-results are `OptChoice`, `OptAxis`, `OptResult`, `OptPlaced`,
-`OptListOfFitPoint`, `CheckedFrame`, `CheckedResult`, `CheckedInt` and
-`CheckedNum`.
+results are the `Opt` and `Checked` records of the table above.
 
 ## Tests
 
@@ -235,7 +259,7 @@ results are `OptChoice`, `OptAxis`, `OptResult`, `OptPlaced`,
 | `fitting.rs` | the 6 scenarios of `Fit`; the objective `compact` at `min_card` 320, 360 and 385 as `ui-results.spec` (scenario `layouts`) checks the CLI's `optimize` and `hill-climb`; `examples valid_layout` of `0-spec/entaxis-ui/page.spec`: 3 |
 | `graph.rs` | the 7 scenarios of `GraphSearch`; the property `safe` over the 7 states `explore` reaches; the objective `readable` at widths 278, 333, 348, 428 and 496 as the portable check queries it (348 candidates, a feasible best, its value the selected rank) |
 | `builtins.rs` | the built-ins above, against the answers of the pinned Entaxis release; `parse_number` also against the IEEE nearest number on 20000 random decimals; `lower` on 400 random texts the release lowered (`data/lower_random.txt`) |
-| `direct_calls.rs` | inputs outside the fixtures, each as the pinned release answers it: unknown results, errors and their messages, absent optional fields, 64-bit integers, and the Int bound below |
+| `direct_calls.rs` | inputs outside the fixtures, each as the pinned release answers it: unknown results, errors and their messages, absent optional fields; and the deliberate differences: an overflowing input for every Int function (P-L2) and every function of parallel lists (P-L3) |
 
 The searches' feasible counts and best candidates are also compared with the
 output of `optimize` from the pinned release.
@@ -268,29 +292,30 @@ Closed, each tested against the pinned release's answer for the same input:
   `i̇`) and its Final_Sigma context. All 134076 characters of planes 0, 1 and
   14 (and samples of 2, 3, 15 and 16) were compared once, alone and in both
   sigma contexts; `data/lower_random.txt` stays as a test.
-- 64-bit integers: the square sums that `graph_limits` and `graph_arrow` pass
-  to `sqrt` follow 0.6.x's integers, exact up to 2^64 - 1 and in floats
-  beyond; the arrow keeps its centers as integers.
 
-Remaining:
+Remaining, decided by org as P-L1: Number is binary64 (cir/1 §0). 0.6.x
+keeps an integer-valued Number exact up to 64 bits and makes a float that
+overflows null; binary64 rounds an integer beyond 2^53 and overflows to
+infinity. So a length, a token value stored in a `Size`, or a `GraphPoint`
+coordinate beyond 2^53 in magnitude, and a Number beyond the binary64 range,
+differ. It goes to the numbers design of spec (an exact 64-bit Integer, a
+Number overflow as a named refusal) and to cir C-1. No test differs because
+of it; one that did would keep the 0.6.x expectation and be ignored naming
+P-L1.
 
-- Number is binary64 (cir/1 §0). 0.6.x keeps an integer-valued Number exact
-  up to 64 bits and makes a float that overflows null; binary64 rounds an
-  integer beyond 2^53 and overflows to infinity. So a length, a token value
-  stored in a `Size`, or a `GraphPoint` coordinate beyond 2^53 in magnitude,
-  and a Number beyond the binary64 range, differ. That is the decision that
-  cir/1 numbers are binary64, not this library's.
-- Int beyond a bound. With every Int input within 2^30 in magnitude (and the
-  `groups` of a fit totalling at most 2^30), no Int intermediate leaves
-  64 bits, so every Int result equals 0.6.x's (`int_bound_no_overflow` runs
-  the fitting and graph functions at those corners with overflow checks).
-  Beyond the bound an intermediate can leave the signed range, where 0.6.x
-  continues in the unsigned range and then in floats; an `i64` field cannot
-  hold that value, and the release build wraps.
-- Parallel lists of different lengths in a direct call (`Shares.widths`
-  shorter than the demands of `eui_redistribute`, `Axis` lists shorter than
-  the children of `eui_frame` or `eui_place_layout`): 0.6.x reads a missing
-  entry as null, which leaves a record field null, has no effect, or stops
-  with an error that prints its operands in 0.6.x's number format
-  (`eui_frame(): cannot subtract 12.5 and null`). The port panics on the
-  index: a null field does not fit the record, and §6.4 prints no float.
+Deliberate differences, decided by org:
+
+- P-L2, Int beyond 64 bits. An Int input or step whose result would leave
+  `i64` is refused with an error naming the function, the operation and its
+  operands. 0.6.x instead continues in the unsigned range up to 2^64 - 1 and
+  then in floats (`3037000500 * 3037000500` is 9223372037000250000 there;
+  here `graph_limits` refuses it). Within 2^30 in magnitude for every Int
+  input (and a fit's groups in total) nothing is refused except the square
+  of an arrow's span beyond 3037000499 units (`int_within_2_30`).
+- P-L3, parallel lists of different lengths in a direct call
+  (`eui_redistribute`, `eui_frame`, `eui_clip_problems`,
+  `eui_place_layout`). They are refused with an error naming the function
+  and the two lengths. 0.6.x reads a missing entry as null, which leaves a
+  record field null, has no effect, or stops with its own error
+  (`eui_frame(): cannot subtract 12.5 and null`). Validated layouts never
+  reach it.
