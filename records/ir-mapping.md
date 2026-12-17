@@ -403,7 +403,7 @@ The controls of IR-6 also need kit source the 0.6.x kit lacks: a `name` on TextF
 
 ## Document kinds (D51 to D58)
 
-Org decision of 2026-12-17 (decision B): ui-web renders the catalog contract `contracts::document` (Document, Section, Block: Paragraph, Bullets, Numbered, Code, Quote, Table; Row; the traits Tabled and Listed) as static pages, through a lowering of a document into this IR and ui-web's one mapping of elements to HTML. The lowering waits for the spec pin move (protocol 2) and the contract on spec main; the IR below does not. Each row is one change, with the 0.6.x source where one exists: `2-web/entaxis-ui-document.spec` (`DocumentNode`, `document_supported`) and `2-web/entaxis-ui-code-web.spec` (`CodeBlock`). Decisions: records/console-design.md D51 to D58.
+Org decision of 2026-12-17 (decision B): ui-web renders the catalog contract `contracts::document` (Document, Section, Block: Paragraph, Bullets, Numbered, Code, Quote, Table; Row; the traits Tabled and Listed) as static pages, through a lowering of a document into this IR and ui-web's one mapping of elements to HTML. The lowering is built at the pin 0078078 (records/console-design.md D70) and writes only instances of the types below; the tables and lists of Tabled and Listed wait on the shared expansion crate beside the contract (D71). Each row is one change, with the 0.6.x source where one exists: `2-web/entaxis-ui-document.spec` (`DocumentNode`, `document_supported`) and `2-web/entaxis-ui-code-web.spec` (`CodeBlock`). Decisions: records/console-design.md D51 to D58.
 
 | Change | Unit | New types and fields | 0.6.x source |
 |---|---|---|---|
