@@ -1,0 +1,226 @@
+//! Reading the instances of the entaxis-ui IR out of a checked model: each
+//! record by its instance name, a field's assigned value or else its declared
+//! default, and a refusal that names the instance and points at its span.
+
+use std::collections::HashMap;
+
+use spec_model::{Instance, Model, Span, TypeDecl, Value};
+
+use crate::Refusal;
+
+/// The instances and record types of a model, by name.
+pub(crate) struct Ir<'m> {
+    model: &'m Model,
+    instances: HashMap<&'m str, &'m Instance>,
+    types: HashMap<&'m str, &'m TypeDecl>,
+}
+
+impl<'m> Ir<'m> {
+    pub(crate) fn new(model: &'m Model) -> Self {
+        Ir {
+            model,
+            instances: model
+                .instances
+                .iter()
+                .map(|i| (i.name.as_str(), i))
+                .collect(),
+            types: model.types.iter().map(|t| (t.name.as_str(), t)).collect(),
+        }
+    }
+
+    pub(crate) fn span(&self, instance: &str) -> Option<Span> {
+        self.model
+            .spans
+            .get(&format!("instance:{instance}"))
+            .cloned()
+    }
+
+    /// The instance `name`, which must be a record of the IR type `ty`
+    /// (`ui::Body`).
+    pub(crate) fn obj(&self, name: &str, ty: &str) -> Result<Obj<'m, '_>, Refusal> {
+        let Some(inst) = self.instances.get(name) else {
+            return Err(Refusal::invalid(
+                format!("no instance `{name}`, which a {ty} is expected to be"),
+                None,
+            ));
+        };
+        if inst.ty != ty {
+            return Err(Refusal::invalid(
+                format!("`{name}` is a {}, where a {ty} is expected", inst.ty),
+                self.span(name),
+            ));
+        }
+        let Some(decl) = self.types.get(ty) else {
+            return Err(Refusal::invalid(
+                format!("the model declares no type {ty}"),
+                self.span(name),
+            ));
+        };
+        Ok(Obj {
+            ir: self,
+            inst,
+            decl,
+        })
+    }
+
+    /// Every instance of the type `ty`, in the model's order.
+    pub(crate) fn of_type(&self, ty: &str) -> Vec<Obj<'m, '_>> {
+        let Some(decl) = self.types.get(ty) else {
+            return Vec::new();
+        };
+        self.model
+            .instances
+            .iter()
+            .filter(|i| i.ty == ty)
+            .map(|inst| Obj {
+                ir: self,
+                inst,
+                decl,
+            })
+            .collect()
+    }
+}
+
+/// One record of the IR.
+pub(crate) struct Obj<'m, 'i> {
+    ir: &'i Ir<'m>,
+    inst: &'m Instance,
+    decl: &'m TypeDecl,
+}
+
+impl<'m> Obj<'m, '_> {
+    pub(crate) fn name(&self) -> &'m str {
+        &self.inst.name
+    }
+
+    pub(crate) fn span(&self) -> Option<Span> {
+        self.ir.span(&self.inst.name)
+    }
+
+    /// A refusal of class `invalid` at this record.
+    pub(crate) fn invalid(&self, what: impl AsRef<str>) -> Refusal {
+        Refusal::invalid(
+            format!("{} `{}`: {}", self.decl.name, self.inst.name, what.as_ref()),
+            self.span(),
+        )
+    }
+
+    /// A refusal of class `unsupported` at this record.
+    pub(crate) fn unsupported(&self, what: impl AsRef<str>) -> Refusal {
+        Refusal::unsupported(
+            format!("{} `{}`: {}", self.decl.name, self.inst.name, what.as_ref()),
+            self.span(),
+        )
+    }
+
+    /// The value of `field`: assigned, else the declared default.
+    pub(crate) fn value(&self, field: &str) -> Option<&'m Value> {
+        self.inst
+            .values
+            .iter()
+            .find(|a| a.field == field)
+            .map(|a| &a.value)
+            .or_else(|| self.decl.field(field).and_then(|f| f.default.as_ref()))
+    }
+
+    pub(crate) fn has(&self, field: &str) -> bool {
+        self.value(field).is_some()
+    }
+
+    fn wrong(&self, field: &str, expected: &str) -> Refusal {
+        self.invalid(format!("field `{field}` holds no {expected}"))
+    }
+
+    pub(crate) fn text(&self, field: &str) -> Result<Option<&'m str>, Refusal> {
+        match self.value(field) {
+            None => Ok(None),
+            Some(Value::Text { value }) => Ok(Some(value)),
+            Some(_) => Err(self.wrong(field, "text")),
+        }
+    }
+
+    pub(crate) fn req_text(&self, field: &str) -> Result<&'m str, Refusal> {
+        self.text(field)?
+            .ok_or_else(|| self.invalid(format!("field `{field}` is absent")))
+    }
+
+    pub(crate) fn member(&self, field: &str) -> Result<Option<&'m str>, Refusal> {
+        match self.value(field) {
+            None => Ok(None),
+            Some(Value::Member { name }) => Ok(Some(name)),
+            Some(_) => Err(self.wrong(field, "member")),
+        }
+    }
+
+    pub(crate) fn req_member(&self, field: &str) -> Result<&'m str, Refusal> {
+        self.member(field)?
+            .ok_or_else(|| self.invalid(format!("field `{field}` is absent")))
+    }
+
+    pub(crate) fn bool(&self, field: &str) -> Result<Option<bool>, Refusal> {
+        match self.value(field) {
+            None => Ok(None),
+            Some(Value::Bool { value }) => Ok(Some(*value)),
+            Some(_) => Err(self.wrong(field, "Boolean")),
+        }
+    }
+
+    pub(crate) fn nat(&self, field: &str) -> Result<Option<u64>, Refusal> {
+        match self.value(field) {
+            None => Ok(None),
+            Some(Value::Nat { value }) => Ok(Some(*value)),
+            Some(_) => Err(self.wrong(field, "natural")),
+        }
+    }
+
+    pub(crate) fn duration(&self, field: &str) -> Result<Option<u64>, Refusal> {
+        match self.value(field) {
+            None => Ok(None),
+            Some(Value::Duration { ms }) => Ok(Some(*ms)),
+            Some(_) => Err(self.wrong(field, "duration")),
+        }
+    }
+
+    pub(crate) fn reference(&self, field: &str) -> Result<Option<&'m str>, Refusal> {
+        match self.value(field) {
+            None => Ok(None),
+            Some(Value::Ref { name }) => Ok(Some(name)),
+            Some(_) => Err(self.wrong(field, "instance")),
+        }
+    }
+
+    pub(crate) fn req_reference(&self, field: &str) -> Result<&'m str, Refusal> {
+        self.reference(field)?
+            .ok_or_else(|| self.invalid(format!("field `{field}` is absent")))
+    }
+
+    /// The instances a list field names; an absent list is empty.
+    pub(crate) fn references(&self, field: &str) -> Result<Vec<&'m str>, Refusal> {
+        self.items(field)?
+            .iter()
+            .map(|v| match v {
+                Value::Ref { name } => Ok(name.as_str()),
+                _ => Err(self.wrong(field, "list of instances")),
+            })
+            .collect()
+    }
+
+    /// The texts a list field holds; an absent list is empty.
+    pub(crate) fn texts(&self, field: &str) -> Result<Vec<&'m str>, Refusal> {
+        self.items(field)?
+            .iter()
+            .map(|v| match v {
+                Value::Text { value } => Ok(value.as_str()),
+                _ => Err(self.wrong(field, "list of texts")),
+            })
+            .collect()
+    }
+
+    fn items(&self, field: &str) -> Result<&'m [Value], Refusal> {
+        match self.value(field) {
+            None => Ok(&[]),
+            Some(Value::List { items }) => Ok(items),
+            Some(_) => Err(self.wrong(field, "list")),
+        }
+    }
+}

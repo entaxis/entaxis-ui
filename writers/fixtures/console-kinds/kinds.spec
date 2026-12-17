@@ -1,0 +1,63 @@
+spec 0.1
+
+# Synthetic test fixture of the ui-web writer (records/console-design.md
+# §5.1, console-kinds): a service model with two service types, every input
+# kind the console edits (Text, Natural, Bool, a closed set), an event
+# without inputs, a Decimal field and a type without a machine. spec 0.1
+# declares no collection per type (gap S-1): the tests of writers/ui-web give
+# Ticket the collection `tickets` and Note `notes` until the model carries
+# them.
+
+# A ticket's priority, a closed-set input.
+type Priority = Low | High
+
+# Why a ticket's event is refused.
+type TicketRefusal = NotOwner | EmptyTitle | AlreadyClosed
+
+# A ticket its owners open, estimate, prioritize and close.
+type Ticket {
+    scope owners : List<Text> = []
+
+    open : (actor : Text, title : Text) -> () refuses TicketRefusal
+    estimate : (actor : Text, points : Natural, urgent : Bool) -> () refuses TicketRefusal
+    prioritize : (actor : Text, priority : Priority) -> () refuses TicketRefusal
+    close : () -> () refuses TicketRefusal
+
+    title : Text = ""
+    points : Natural = 0
+    urgent : Bool = false
+    priority : Priority = Low
+    cost : Decimal = 0.0
+
+    state : Absent | Open | Closed = Absent
+
+    Absent -> Open on open when contains(owners, open.in.actor) and open.in.title != "" set title = open.in.title
+    Absent -> Absent on open refused NotOwner when not contains(owners, open.in.actor)
+    Absent -> Absent on open refused EmptyTitle when contains(owners, open.in.actor) and open.in.title == ""
+    Open -> Open on estimate when contains(owners, estimate.in.actor) set points = estimate.in.points, urgent = estimate.in.urgent
+    Open -> Open on estimate refused NotOwner when not contains(owners, estimate.in.actor)
+    Open -> Open on prioritize when contains(owners, prioritize.in.actor) set priority = prioritize.in.priority
+    Open -> Open on prioritize refused NotOwner when not contains(owners, prioritize.in.actor)
+    Open -> Closed on close
+    Closed -> Closed on close refused AlreadyClosed
+}
+
+# A note without a machine: its events have no transitions.
+type Note {
+    text : Text = ""
+    pinned : Bool = false
+
+    write : (text : Text, pinned : Bool) -> ()
+}
+
+t1 : Ticket {
+    owners = ["ann", "ben"]
+}
+
+t2 : Ticket {
+    owners = ["ann"]
+}
+
+n1 : Note {
+    text = "first"
+}

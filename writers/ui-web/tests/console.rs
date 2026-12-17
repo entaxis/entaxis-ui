@@ -1,0 +1,446 @@
+//! The writer over the console (records/console-design.md §5.3): the seven
+//! console units of writers/fixtures/console, the kit's units (the
+//! hand-written stand-in of writers/fixtures/kit-stand-in until the reader
+//! reads kit/), `.model/`, `console/page.spec`, `console/console.spec` and
+//! the synthetic service model of writers/fixtures/console-kinds. The output
+//! is held byte for byte to tests/golden/console-kinds/ (`app.js` to the
+//! runtime itself) and also
+//! written to build/writers/ui-web/console-kinds/ for review and for the
+//! browser test. `UI_WEB_BLESS=1` writes the golden files anew.
+//!
+//! spec 0.1 carries no collection per type (gap S-1): the test fixture
+//! [`COLLECTIONS_UNTIL_S1`] gives the synthetic types theirs, and the writer
+//! request itself stops at the gap.
+
+use std::path::{Path, PathBuf};
+
+use spec_check::{SourceFile, check_sources};
+use spec_model::Model;
+use spec_protocol::{File, WriterRequest};
+use ui_model::ServiceView;
+
+/// Test fixture, until the model carries collections (gap S-1): the
+/// collection each type of writers/fixtures/console-kinds/kinds.spec would
+/// declare. Nothing derives them from the names.
+const COLLECTIONS_UNTIL_S1: [(&str, &str); 2] = [("Ticket", "tickets"), ("Note", "notes")];
+
+const KIT: &str = "writers/fixtures/kit-stand-in/kit.spec";
+const KINDS: &str = "writers/fixtures/console-kinds/kinds.spec";
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn text(rel: &str) -> String {
+    std::fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+}
+
+fn spec_files(dir: &str) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(root().join(dir))
+        .unwrap_or_else(|e| panic!("{dir}: {e}"))
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .filter(|n| n.ends_with(".spec") && n != ".spec")
+        .map(|n| format!("{dir}/{n}"))
+        .collect();
+    out.sort();
+    out
+}
+
+/// The checked model of `.model/` and the files `rel`, then the units
+/// `inline` (name, text).
+fn model(rel: &[&str], inline: &[(&str, &str)]) -> Model {
+    let mut sources: Vec<SourceFile> = spec_files(".model")
+        .into_iter()
+        .map(|name| SourceFile {
+            text: text(&name),
+            name,
+        })
+        .collect();
+    for name in rel {
+        sources.push(SourceFile {
+            name: (*name).into(),
+            text: text(name),
+        });
+    }
+    for (name, t) in inline {
+        sources.push(SourceFile {
+            name: (*name).into(),
+            text: (*t).into(),
+        });
+    }
+    let checked = check_sources(&sources);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| format!("{}: {} {:?}", d.code, d.message, d.span))
+        .collect();
+    assert_eq!(errors, Vec::<String>::new());
+    checked.model.expect("a model")
+}
+
+/// The console's build: its page, transport and units, a kit and a service.
+fn console(kit: &str, service: &[&str], inline: &[(&str, &str)]) -> Model {
+    let mut rel: Vec<String> = spec_files("writers/fixtures/console");
+    rel.push("console/page.spec".into());
+    rel.push("console/console.spec".into());
+    rel.push(kit.into());
+    rel.extend(service.iter().map(|s| s.to_string()));
+    let rel: Vec<&str> = rel.iter().map(String::as_str).collect();
+    model(&rel, inline)
+}
+
+/// The service view of `model` with the collections of the test fixture.
+fn with_collections(model: &Model, collections: &[(&str, &str)]) -> ServiceView {
+    let mut view = ui_model::service_view(model).expect("a service view");
+    for (name, collection) in collections {
+        let t = view
+            .types
+            .iter_mut()
+            .find(|t| t.name == *name)
+            .unwrap_or_else(|| panic!("no type {name}"));
+        t.collection = Some((*collection).into());
+    }
+    view
+}
+
+fn render_kinds() -> Vec<File> {
+    let m = console(KIT, &[KINDS], &[]);
+    ui_web::render_with_view(&m, &with_collections(&m, &COLLECTIONS_UNTIL_S1))
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+}
+
+fn file<'f>(files: &'f [File], path: &str) -> &'f str {
+    &files
+        .iter()
+        .find(|f| f.path == path)
+        .unwrap_or_else(|| panic!("no {path}"))
+        .text
+}
+
+/// The program `index.html` holds.
+fn program(index: &str) -> serde_json::Value {
+    let start = index
+        .find("<script type=\"application/json\" id=\"ui-program\">")
+        .expect("the program's script")
+        + "<script type=\"application/json\" id=\"ui-program\">".len();
+    let end = start + index[start..].find("</script>").expect("its end");
+    serde_json::from_str(&index[start..end]).expect("the program is JSON")
+}
+
+#[test]
+fn the_console_renders_over_the_synthetic_service() {
+    let files = render_kinds();
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["index.html", "app.css", "app.js"]);
+    let out = root().join("build/writers/ui-web/console-kinds");
+    std::fs::create_dir_all(&out).expect("the review directory");
+    for f in &files {
+        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+    }
+    let pretty = serde_json::to_string_pretty(&program(file(&files, "index.html"))).expect("JSON");
+    std::fs::write(out.join("program.json"), pretty).expect("the program written for review");
+    let golden = root().join("writers/ui-web/tests/golden/console-kinds");
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::create_dir_all(&golden).expect("the golden directory");
+        for name in ["index.html", "app.css"] {
+            std::fs::write(golden.join(name), file(&files, name)).expect("a golden file");
+        }
+    }
+    for name in ["index.html", "app.css"] {
+        let expected = std::fs::read_to_string(golden.join(name))
+            .unwrap_or_else(|e| panic!("golden {name}: {e}"));
+        assert!(
+            file(&files, name) == expected,
+            "{name} differs from tests/golden/console-kinds; see build/writers/ui-web/console-kinds"
+        );
+    }
+    assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
+}
+
+#[test]
+fn the_output_is_deterministic_and_the_runtime_is_the_same_bytes() {
+    let a = render_kinds();
+    let b = render_kinds();
+    assert_eq!(a, b);
+    let m = console(KIT, &["writers/fixtures/todo-docker/todo.spec"], &[]);
+    let other = ui_web::render_with_view(&m, &with_collections(&m, &[("TodoTask", "todotasks")]))
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    assert_eq!(file(&other, "app.js"), file(&a, "app.js"));
+    assert_eq!(file(&other, "app.css"), file(&a, "app.css"));
+    assert_ne!(file(&other, "index.html"), file(&a, "index.html"));
+}
+
+#[test]
+fn the_page_holds_the_model_but_none_of_its_instances() {
+    let files = render_kinds();
+    let index = file(&files, "index.html");
+    assert!(index.contains("<title>Service console</title>"), "{index}");
+    for instance in ["\"t1\"", "\"t2\"", "\"n1\"", "first"] {
+        assert!(!index.contains(instance), "{instance} in index.html");
+    }
+    let p = program(index);
+    assert_eq!(p["schema"], "ui-web/1");
+    assert_eq!(
+        p["uses"]["instances"]["path"],
+        serde_json::json!(["api/", { "f": "collection" }])
+    );
+    assert_eq!(p["uses"]["instances"]["refresh"], 2000);
+    assert_eq!(p["uses"]["instances"]["after"], serde_json::json!(["fire"]));
+    assert_eq!(p["uses"]["fire"]["timeout"], 10000);
+    let text = p.to_string();
+    for name in [
+        "tickets",
+        "notes",
+        "estimate",
+        "prioritize",
+        "AlreadyClosed",
+        "Decimal",
+    ] {
+        assert!(text.contains(name), "{name} is not in the program");
+    }
+    for absolute in ["http://", "https://", "\"/api"] {
+        assert!(!index.contains(absolute), "{absolute} in index.html");
+    }
+}
+
+#[test]
+fn app_css_holds_the_theme_light_and_dark() {
+    let files = render_kinds();
+    let css = file(&files, "app.css");
+    assert!(css.contains("color-scheme: light dark;"), "{css}");
+    assert!(css.contains("--ui-background: rgb(245 250 249);"), "{css}");
+    assert!(css.contains("@media (prefers-color-scheme: dark)"), "{css}");
+    assert!(css.contains("--ui-background: rgb(11 26 35);"), "{css}");
+    assert!(css.ends_with(ui_web::STYLE));
+}
+
+#[test]
+fn the_writer_request_stops_at_gap_s1() {
+    let m = console(KIT, &[KINDS], &[]);
+    let answer = ui_web::write(&WriterRequest::new("ui-web", m));
+    assert!(answer.files.is_empty());
+    assert_eq!(answer.diagnostics.len(), 1);
+    let d = &answer.diagnostics[0];
+    assert_eq!(d.code, "missing-collection");
+    assert!(
+        d.message.contains("`Ticket`") && d.message.contains("S-1"),
+        "{}",
+        d.message
+    );
+}
+
+#[test]
+fn an_option_is_refused() {
+    let m = console(KIT, &[KINDS], &[]);
+    let mut request = WriterRequest::new("ui-web", m);
+    request.options.insert("theme".into(), "dark".into());
+    let answer = ui_web::write(&request);
+    assert!(answer.files.is_empty());
+    assert_eq!(answer.diagnostics[0].code, "ui-web-invalid");
+    assert!(answer.diagnostics[0].message.contains("theme"));
+}
+
+fn refusal(m: &Model, collections: &[(&str, &str)]) -> ui_web::Refusal {
+    match ui_web::render_with_view(m, &with_collections(m, collections)) {
+        Ok(files) => panic!(
+            "written: {:?}",
+            files.iter().map(|f| &f.path).collect::<Vec<_>>()
+        ),
+        Err(r) => r,
+    }
+}
+
+/// A call of a Stack that declares no parameter `id`, as the deleted check
+/// stubs of writers/fixtures/kit-stubs were.
+#[test]
+fn an_argument_the_called_component_does_not_declare_is_refused() {
+    let unit = probe(
+        "Argument, Body, Call, Component, Element, Page",
+        "probe_n0 : Body {\n    form = Call\n    call = probe_call\n}\n\nprobe_call : Call {\n    component = probeStack\n    arguments = [probe_a_id]\n}\n\nprobe_a_id : Argument {\n    parameter = \"id\"\n    form = Literal\n    literal = \"console\"\n}\n\nprobeStack : Component {\n    symbol = \"Stack\"\n    body = probeStack_n0\n}\n\nprobeStack_n0 : Body {\n    form = Element\n    element = probeStack_el\n}\n\nprobeStack_el : Element {\n    id = \"root\"\n    kind = Column\n}\n",
+    );
+    let m = model(&[], &[("probe.spec", &unit)]);
+    let r = match ui_web::render(&m) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid");
+    assert!(
+        r.message.contains("argument `id`") && r.message.contains("Stack declares no parameter"),
+        "{}",
+        r.message
+    );
+    assert!(r.span.is_some());
+}
+
+const DURATION: &str = "spec 0.1
+
+type Timer {
+    wait : (span : Duration) -> ()
+}
+";
+
+#[test]
+fn an_input_of_another_type_is_refused_by_type_event_input_and_type() {
+    let m = console(KIT, &[], &[("timer.spec", DURATION)]);
+    let r = refusal(&m, &[("Timer", "timers")]);
+    assert_eq!(r.code, "ui-web-unsupported");
+    for part in ["`Timer`", "`wait`", "`span`", "Duration", "D7"] {
+        assert!(r.message.contains(part), "{part}: {}", r.message);
+    }
+}
+
+/// A page whose entry is the body `body` (the instances after the Body
+/// `probe_n0`).
+fn probe(uses: &str, body: &str) -> String {
+    format!(
+        "spec 0.1
+
+use ui::{{{uses}}}
+
+probePage : Page {{
+    file = \"index.html\"
+    title = \"Probe\"
+    entry = probe
+}}
+
+probe : Component {{
+    symbol = \"Probe\"
+    body = probe_n0
+}}
+
+{body}"
+    )
+}
+
+const ELEMENT: &str = "probe_n0 : Body {
+    form = Element
+    element = probe_el
+}
+";
+
+#[test]
+fn forms_the_writer_does_not_render_are_refused_by_name() {
+    let cases: [(&str, String, &str, &str); 8] = [
+        (
+            "a layout request",
+            probe(
+                "Body, Component, Element, Layout, Page",
+                &format!(
+                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Column\n    layout = probe_layout\n}}\n\nprobe_layout : Layout {{\n}}\n"
+                ),
+            ),
+            "ui-web-unsupported",
+            "adr-0040",
+        ),
+        (
+            "a host leaf",
+            probe(
+                "Body, Component, Element, Page",
+                &format!(
+                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Host\n    capability = \"map\"\n}}\n"
+                ),
+            ),
+            "ui-web-unsupported",
+            "the kind Host",
+        ),
+        (
+            "a localized message",
+            probe(
+                "Body, Component, Element, Message, Page, Run, TextRuns",
+                &format!(
+                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Text\n    text = probe_runs\n}}\n\nprobe_runs : TextRuns {{\n    runs = [probe_r0]\n}}\n\nprobe_r0 : Run {{\n    form = Message\n    message = probe_m\n}}\n\nprobe_m : Message {{\n    key = \"hello\"\n}}\n"
+                ),
+            ),
+            "ui-web-unsupported",
+            "localized message",
+        ),
+        (
+            "an event Change",
+            probe(
+                "Action, Body, Component, Element, EventBinding, Page, Semantics",
+                &format!(
+                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Text\n    semantics = probe_sem\n    events = [probe_change]\n}}\n\nprobe_sem : Semantics {{\n    role = Checkbox\n    control = Checkbox\n}}\n\nprobe_change : EventBinding {{\n    event = Change\n    action = probe_a\n}}\n\nprobe_a : Action {{\n    name = \"toggle\"\n}}\n"
+                ),
+            ),
+            "ui-web-unsupported",
+            "the event Change",
+        ),
+        (
+            "a Dialog",
+            probe(
+                "Body, Component, Element, Page, Run, Semantics, TextRuns",
+                &format!(
+                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Column\n    semantics = probe_sem\n}}\n\nprobe_sem : Semantics {{\n    role = Dialog\n    control = Dialog\n    label = probe_label\n}}\n\nprobe_label : TextRuns {{\n    runs = [probe_r0]\n}}\n\nprobe_r0 : Run {{\n    form = Literal\n    literal = \"Ask\"\n}}\n"
+                ),
+            ),
+            "ui-web-unsupported",
+            "the control Dialog",
+        ),
+        (
+            "an expression outside the evaluated forms",
+            probe(
+                "Binding, Body, Component, Element, Page, Run, TextRuns",
+                &format!(
+                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Text\n    text = probe_runs\n}}\n\nprobe_runs : TextRuns {{\n    runs = [probe_r0]\n}}\n\nprobe_r0 : Run {{\n    form = Binding\n    binding = probe_v\n}}\n\nprobe_v : Binding {{\n    expression = \"count(items)\"\n    dependencies = [\"items\"]\n}}\n"
+                ),
+            ),
+            "ui-web-unsupported",
+            "count(...)",
+        ),
+        (
+            "a binding whose root nothing binds",
+            probe(
+                "Binding, Body, Component, Element, Page, Run, TextRuns",
+                &format!(
+                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Text\n    text = probe_runs\n}}\n\nprobe_runs : TextRuns {{\n    runs = [probe_r0]\n}}\n\nprobe_r0 : Run {{\n    form = Binding\n    binding = probe_v\n}}\n\nprobe_v : Binding {{\n    expression = \"nothing.here\"\n    dependencies = [\"nothing.here\"]\n}}\n"
+                ),
+            ),
+            "ui-web-invalid",
+            "`nothing` names nothing in scope",
+        ),
+        (
+            "a query use without a route",
+            probe(
+                "Body, Component, Element, HttpUse, Page, Query",
+                "probe_n0 : Body {\n    form = Query\n    query = probe_q\n}\n\nprobe_q : Query {\n    source = probe_use\n    as = \"list\"\n    body = probe_n1\n}\n\nprobe_use : HttpUse {\n    name = \"list\"\n    query = true\n    fields = []\n    opening = false\n    answer = \"List<ui::ServiceInstance>\"\n}\n\nprobe_n1 : Body {\n    form = Element\n    element = probe_el\n}\n\nprobe_el : Element {\n    id = \"root\"\n    kind = Column\n}\n",
+            ),
+            "ui-web-unsupported",
+            "without a route of its own",
+        ),
+    ];
+    for (what, unit, code, part) in cases {
+        let m = model(&[], &[("probe.spec", &unit)]);
+        let r = match ui_web::render(&m) {
+            Ok(_) => panic!("{what}: written"),
+            Err(r) => r,
+        };
+        assert_eq!(r.code, code, "{what}: {}", r.message);
+        assert!(r.message.contains(part), "{what}: {}", r.message);
+        assert!(r.span.is_some(), "{what}: no span");
+    }
+}
+
+#[test]
+fn a_page_without_a_service_argument_needs_no_collection() {
+    let unit = probe(
+        "Body, Component, Element, Page, Run, Semantics, TextRuns",
+        &format!(
+            "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Text\n    text = probe_runs\n    semantics = probe_sem\n}}\n\nprobe_sem : Semantics {{\n    role = Heading\n}}\n\nprobe_runs : TextRuns {{\n    runs = [probe_r0]\n}}\n\nprobe_r0 : Run {{\n    form = Literal\n    literal = \"Hello\"\n}}\n"
+        ),
+    );
+    let m = model(&[KINDS], &[("probe.spec", &unit)]);
+    let answer = ui_web::write(&WriterRequest::new("ui-web", m));
+    assert_eq!(answer.diagnostics, vec![]);
+    let index = file(&answer.files, "index.html");
+    let p = program(index);
+    assert_eq!(
+        p["root"],
+        serde_json::json!([{ "el": "h1", "id": "root", "c": [{ "t": "Hello" }] }])
+    );
+}

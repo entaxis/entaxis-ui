@@ -675,8 +675,8 @@ dependencies = [
  "serde_json",
  "spec-check",
  "spec-protocol",
- "ui-model",
  "ui-reader",
+ "ui-web",
 ]
 
 [[package]]
@@ -748,6 +748,17 @@ dependencies = [
  "spec-check",
  "spec-model",
  "spec-protocol",
+]
+
+[[package]]
+name = "ui-web"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "spec-check",
+ "spec-model",
+ "spec-protocol",
+ "ui-model",
 ]
 
 [[package]]

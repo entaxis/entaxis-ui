@@ -1,0 +1,192 @@
+//! The build-time value of an entry argument of type `ui::Service`
+//! (records/console-design.md §2.1): the service types of the model's
+//! service view, as the records of `.model/service.spec`.
+//!
+//! A service type is a record type that declares a collection (D13). spec
+//! 0.1 declares none (gap S-1), so until the model carries collections a
+//! build of a page that binds a `ui::Service` stops with ui-model's
+//! `MissingCollection`, which names the first record type outside the IR's
+//! own package. No collection is derived from a type's name. An input of a
+//! type the page cannot edit refuses the build (D7).
+
+use spec_model::TypeRef;
+use ui_model::{FieldView, MissingCollection, ServiceType, ServiceView};
+
+use crate::Refusal;
+use crate::expr::PVal;
+
+/// The package of the entaxis-ui IR, whose types are the writer's own
+/// vocabulary and never service types.
+const IR_PACKAGE: &str = "ui";
+
+/// The service types of `view`: those with a collection.
+pub(crate) fn service_types(view: &ServiceView) -> Result<Vec<&ServiceType>, MissingCollection> {
+    let declared: Vec<&ServiceType> = view
+        .types
+        .iter()
+        .filter(|t| t.collection.is_some())
+        .collect();
+    if declared.is_empty()
+        && let Some(first) = view
+            .types
+            .iter()
+            .find(|t| t.package.as_deref() != Some(IR_PACKAGE))
+    {
+        first.collection_name()?;
+    }
+    Ok(declared)
+}
+
+/// The `ui::Service` of `view`.
+pub(crate) fn service_value(view: &ServiceView) -> Result<PVal, Refusal> {
+    let types = service_types(view).map_err(|e| Refusal {
+        code: e.code(),
+        message: e.to_string(),
+        span: None,
+    })?;
+    let mut out = Vec::new();
+    for t in types {
+        out.push(service_type(view, t)?);
+    }
+    Ok(PVal::record(vec![("types", PVal::list(out))]))
+}
+
+fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
+    let collection = t.collection.clone().unwrap_or_default();
+    let (state_field, states, transitions) = match &t.machine {
+        Some(m) => (
+            PVal::text(&m.field),
+            m.states.iter().map(PVal::text).collect(),
+            m.transitions
+                .iter()
+                .enumerate()
+                .map(|(index, tr)| {
+                    PVal::record(vec![
+                        ("index", PVal::Nat(index as u64)),
+                        ("from", PVal::text(&tr.from)),
+                        ("to", PVal::text(&tr.to)),
+                        ("event", PVal::text(&tr.event)),
+                        (
+                            "refusal",
+                            tr.refusal.as_ref().map_or(PVal::Absent, PVal::text),
+                        ),
+                    ])
+                })
+                .collect(),
+        ),
+        None => (PVal::Absent, Vec::new(), Vec::new()),
+    };
+    let fields = t.fields.iter().map(|f| field(view, f)).collect();
+    let mut events = Vec::new();
+    for e in &t.events {
+        let mut inputs = Vec::new();
+        for p in &e.inputs {
+            let (kind, members) = kind_of(view, &p.ty);
+            if kind == "Other" {
+                return Err(Refusal::unsupported(
+                    format!(
+                        "type `{}`, event `{}`, input `{}` of type {}: the page edits Text, \
+                         Natural, Bool and closed-set inputs only (records/console-design.md D7)",
+                        t.name,
+                        e.name,
+                        p.name,
+                        type_text(&p.ty)
+                    ),
+                    None,
+                ));
+            }
+            inputs.push(PVal::record(vec![
+                ("name", PVal::text(&p.name)),
+                ("typeText", PVal::text(type_text(&p.ty))),
+                ("kind", PVal::Member(kind.into())),
+                (
+                    "members",
+                    PVal::list(members.iter().map(PVal::text).collect()),
+                ),
+            ]));
+        }
+        let refusals = e
+            .refusal
+            .iter()
+            .flat_map(|r| &r.members)
+            .map(PVal::text)
+            .collect();
+        events.push(PVal::record(vec![
+            ("name", PVal::text(&e.name)),
+            ("inputs", PVal::list(inputs)),
+            ("refusals", PVal::list(refusals)),
+        ]));
+    }
+    Ok(PVal::record(vec![
+        ("name", PVal::text(&t.name)),
+        ("collection", PVal::Text(collection)),
+        ("stateField", state_field),
+        ("states", PVal::list(states)),
+        ("transitions", PVal::list(transitions)),
+        ("fields", PVal::list(fields)),
+        ("events", PVal::list(events)),
+        (
+            "refusals",
+            PVal::list(t.refusals.iter().map(PVal::text).collect()),
+        ),
+    ]))
+}
+
+fn field(view: &ServiceView, f: &FieldView) -> PVal {
+    let (kind, _) = kind_of(view, &f.ty);
+    PVal::record(vec![
+        ("name", PVal::text(&f.name)),
+        ("typeText", PVal::text(type_text(&f.ty))),
+        ("kind", PVal::Member(kind.into())),
+        ("scope", PVal::Bool(f.scope)),
+        ("derived", PVal::Bool(f.derived)),
+    ])
+}
+
+/// The `ui::ValueKind` of a type, with the members of a closed set or an
+/// inline enum.
+fn kind_of(view: &ServiceView, ty: &TypeRef) -> (&'static str, Vec<String>) {
+    match ty {
+        TypeRef::Enum { members } => ("Member", members.clone()),
+        TypeRef::Named { name, args } if args.is_empty() => match name.as_str() {
+            "Text" => ("Text", Vec::new()),
+            "Natural" => ("Natural", Vec::new()),
+            "Bool" => ("Bool", Vec::new()),
+            other => match view.closed_sets.get(other) {
+                Some(members) => ("Member", members.clone()),
+                None => ("Other", Vec::new()),
+            },
+        },
+        _ => ("Other", Vec::new()),
+    }
+}
+
+/// The canonical text of a type: `List<Text>`, `Low | High`.
+pub(crate) fn type_text(ty: &TypeRef) -> String {
+    match ty {
+        TypeRef::Named { name, args } if args.is_empty() => name.clone(),
+        TypeRef::Named { name, args } => format!(
+            "{name}<{}>",
+            args.iter().map(type_text).collect::<Vec<_>>().join(", ")
+        ),
+        TypeRef::Enum { members } => members.join(" | "),
+        TypeRef::Signature {
+            params,
+            results,
+            refuses,
+        } => {
+            let list = |ps: &[spec_model::Param]| {
+                ps.iter()
+                    .map(|p| format!("{} : {}", p.name, type_text(&p.ty)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let mut s = format!("({}) -> ({})", list(params), list(results));
+            if let Some(r) = refuses {
+                s.push_str(" refuses ");
+                s.push_str(r);
+            }
+            s
+        }
+    }
+}

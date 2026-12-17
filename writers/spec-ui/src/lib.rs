@@ -4,10 +4,10 @@
 //! exits 0. A request of another protocol, or no request, is refused on
 //! stderr with a nonzero exit.
 //!
-//! The writers are named by [`WRITERS`], the readers by [`READERS`].
-//! `ui-web` is not built yet: it reads the model's service view and answers
-//! one error diagnostic, `ui-web-not-built`, and no file. The reader `jsx`
-//! reads `.jsx` components into spec 0.1 units (crate `ui_reader`).
+//! The writers are named by [`WRITERS`], the readers by [`READERS`]. The
+//! writer `ui-web` writes a static page from the IR units of the model
+//! (crate `ui_web`); the reader `jsx` reads `.jsx` components into spec 0.1
+//! units (crate `ui_reader`).
 
 use spec_protocol::{
     CheckAnswer, Diagnostic, ProtocolError, ReaderAnswer, ReaderRequest, Request, WriterAnswer,
@@ -16,7 +16,7 @@ use spec_protocol::{
 
 /// The writers this program serves, by the name a plugin declaration gives
 /// them (`spec build --target <name>`).
-pub const WRITERS: &[&str] = &["ui-web"];
+pub const WRITERS: &[&str] = &[ui_web::WRITER];
 
 /// The readers this program serves (`spec read <name>`).
 pub const READERS: &[&str] = &[ui_reader::READER];
@@ -34,9 +34,12 @@ pub fn serve(text: &str) -> Result<String, ProtocolError> {
 
 /// The answer of the writer the request names.
 pub fn write(request: &WriterRequest) -> WriterAnswer {
-    match request.plugin.as_str() {
-        "ui-web" => ui_web(request),
-        other => refuse(unknown("writer", other)),
+    if request.plugin == ui_web::WRITER {
+        return ui_web::write(request);
+    }
+    WriterAnswer {
+        diagnostics: vec![unknown("writer", &request.plugin)],
+        ..WriterAnswer::new(Vec::new())
     }
 }
 
@@ -48,33 +51,6 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
     let mut answer = ReaderAnswer::new(Vec::new());
     answer.diagnostics.push(unknown("reader", &request.plugin));
     answer
-}
-
-/// Step 1: read the service view, then refuse, since the writer is not
-/// built yet.
-fn ui_web(request: &WriterRequest) -> WriterAnswer {
-    match ui_model::service_view(&request.model) {
-        Ok(view) => {
-            let types: Vec<&str> = view.types.iter().map(|t| t.name.as_str()).collect();
-            refuse(Diagnostic::error(
-                "ui-web-not-built",
-                format!(
-                    "the writer ui-web is not built yet: it read the service types [{}] and \
-                     writes no file",
-                    types.join(", ")
-                ),
-                None,
-            ))
-        }
-        Err(e) => refuse(Diagnostic::error(e.code(), e.to_string(), None)),
-    }
-}
-
-fn refuse(diagnostic: Diagnostic) -> WriterAnswer {
-    WriterAnswer {
-        diagnostics: vec![diagnostic],
-        ..WriterAnswer::new(Vec::new())
-    }
 }
 
 fn unknown(contribution: &str, name: &str) -> Diagnostic {

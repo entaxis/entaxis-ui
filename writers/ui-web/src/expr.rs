@@ -1,0 +1,460 @@
+//! The expressions of `ui::Binding`: the part of spec 0.1's expression
+//! language a binding of a screen uses, parsed from its canonical text, and
+//! the build-time values they evaluate to.
+//!
+//! The forms are a field path (`type.collection`), a text, natural or
+//! Boolean literal, a member (`Failed`), `==` and `!=`, `and`, `or`, `not` and
+//! parentheses. A one-name operand of `==` or `!=` that the binding does not
+//! list among its dependencies is a member (records/console-design.md D21);
+//! every other name is the root of a field path. Any other form of spec 0.1
+//! is refused by name, so nothing is evaluated that the runtime would
+//! evaluate differently.
+
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+/// A parsed binding expression.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Ast {
+    Path(Vec<String>),
+    Text(String),
+    Nat(u64),
+    Bool(bool),
+    Member(String),
+    Eq(Box<Ast>, Box<Ast>),
+    Ne(Box<Ast>, Box<Ast>),
+    And(Box<Ast>, Box<Ast>),
+    Or(Box<Ast>, Box<Ast>),
+    Not(Box<Ast>),
+}
+
+/// A value known when the page is built: a component argument, the service
+/// view of the model, an item of a build-time repetition. `Absent` is an
+/// absent option and the unknown result of a comparison with one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PVal {
+    Absent,
+    Text(String),
+    Nat(u64),
+    Bool(bool),
+    Member(String),
+    List(Rc<Vec<PVal>>),
+    Record(Rc<BTreeMap<String, PVal>>),
+}
+
+impl PVal {
+    pub(crate) fn text(s: impl Into<String>) -> PVal {
+        PVal::Text(s.into())
+    }
+
+    pub(crate) fn list(items: Vec<PVal>) -> PVal {
+        PVal::List(Rc::new(items))
+    }
+
+    pub(crate) fn record(fields: Vec<(&str, PVal)>) -> PVal {
+        PVal::Record(Rc::new(
+            fields
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect(),
+        ))
+    }
+
+    /// The truth value: a Boolean, else unknown.
+    pub(crate) fn truth(&self) -> Option<bool> {
+        match self {
+            PVal::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    /// The text a run shows for a scalar; a list or a record has none.
+    pub(crate) fn shown(&self) -> Option<String> {
+        match self {
+            PVal::Absent => Some(String::new()),
+            PVal::Text(s) | PVal::Member(s) => Some(s.clone()),
+            PVal::Nat(n) => Some(n.to_string()),
+            PVal::Bool(b) => Some(b.to_string()),
+            PVal::List(_) | PVal::Record(_) => None,
+        }
+    }
+
+    /// Three-valued equality of contracts §3: unknown when an operand is
+    /// absent, false between values of different kinds.
+    pub(crate) fn same(&self, other: &PVal) -> Option<bool> {
+        match (self, other) {
+            (PVal::Absent, _) | (_, PVal::Absent) => None,
+            (PVal::Text(a), PVal::Text(b)) | (PVal::Member(a), PVal::Member(b)) => Some(a == b),
+            (PVal::Nat(a), PVal::Nat(b)) => Some(a == b),
+            (PVal::Bool(a), PVal::Bool(b)) => Some(a == b),
+            (PVal::List(a), PVal::List(b)) => Some(a == b),
+            (PVal::Record(a), PVal::Record(b)) => Some(a == b),
+            _ => Some(false),
+        }
+    }
+}
+
+pub(crate) fn from_truth(t: Option<bool>) -> PVal {
+    t.map_or(PVal::Absent, PVal::Bool)
+}
+
+pub(crate) fn and(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    match (a, b) {
+        (Some(false), _) | (_, Some(false)) => Some(false),
+        (Some(true), Some(true)) => Some(true),
+        _ => None,
+    }
+}
+
+pub(crate) fn or(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    match (a, b) {
+        (Some(true), _) | (_, Some(true)) => Some(true),
+        (Some(false), Some(false)) => Some(false),
+        _ => None,
+    }
+}
+
+/// Parses `text`; `dependencies` are the field paths the binding lists.
+pub(crate) fn parse(text: &str, dependencies: &[&str]) -> Result<Ast, String> {
+    let tokens = lex(text)?;
+    let mut p = Parser {
+        tokens,
+        at: 0,
+        dependencies,
+    };
+    let ast = p.or()?;
+    if p.at != p.tokens.len() {
+        return Err(format!(
+            "`{text}`: {} is outside the expressions ui-web evaluates",
+            p.tokens[p.at].describe()
+        ));
+    }
+    Ok(ast)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Tok {
+    Name(String),
+    Text(String),
+    Nat(u64),
+    Dot,
+    EqEq,
+    Ne,
+    Open,
+    Close,
+    Other(String),
+}
+
+impl Tok {
+    fn describe(&self) -> String {
+        match self {
+            Tok::Name(n) => format!("`{n}`"),
+            Tok::Text(_) => "a text literal".into(),
+            Tok::Nat(n) => format!("`{n}`"),
+            Tok::Dot => "`.`".into(),
+            Tok::EqEq => "`==`".into(),
+            Tok::Ne => "`!=`".into(),
+            Tok::Open => "`(`".into(),
+            Tok::Close => "`)`".into(),
+            Tok::Other(s) => format!("`{s}`"),
+        }
+    }
+}
+
+fn lex(text: &str) -> Result<Vec<Tok>, String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() {
+            i += 1;
+        } else if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            out.push(Tok::Name(chars[start..i].iter().collect()));
+        } else if c.is_ascii_digit() {
+            let start = i;
+            while i < chars.len() && chars[i].is_ascii_digit() {
+                i += 1;
+            }
+            if i < chars.len() && (chars[i] == '.' || chars[i].is_ascii_alphabetic()) {
+                return Err(format!(
+                    "`{text}`: only natural literals are evaluated, not `{}`",
+                    chars[start..].iter().collect::<String>()
+                ));
+            }
+            let digits: String = chars[start..i].iter().collect();
+            let n = digits
+                .parse::<u64>()
+                .map_err(|_| format!("`{text}`: {digits} is no natural of spec 0.1"))?;
+            out.push(Tok::Nat(n));
+        } else if c == '"' {
+            i += 1;
+            let mut s = String::new();
+            loop {
+                match chars.get(i) {
+                    None => return Err(format!("`{text}`: an unterminated text literal")),
+                    Some('"') => {
+                        i += 1;
+                        break;
+                    }
+                    Some('\\') => {
+                        match chars.get(i + 1) {
+                            Some('"') => s.push('"'),
+                            Some('\\') => s.push('\\'),
+                            Some('n') => s.push('\n'),
+                            _ => {
+                                return Err(format!("`{text}`: an escape spec 0.1 does not write"));
+                            }
+                        }
+                        i += 2;
+                    }
+                    Some(&ch) => {
+                        s.push(ch);
+                        i += 1;
+                    }
+                }
+            }
+            out.push(Tok::Text(s));
+        } else if text[char_offset(&chars, i)..].starts_with("==") {
+            out.push(Tok::EqEq);
+            i += 2;
+        } else if text[char_offset(&chars, i)..].starts_with("!=") {
+            out.push(Tok::Ne);
+            i += 2;
+        } else {
+            let t = match c {
+                '.' => Tok::Dot,
+                '(' => Tok::Open,
+                ')' => Tok::Close,
+                other => Tok::Other(other.to_string()),
+            };
+            out.push(t);
+            i += 1;
+        }
+    }
+    Ok(out)
+}
+
+fn char_offset(chars: &[char], i: usize) -> usize {
+    chars[..i].iter().map(|c| c.len_utf8()).sum()
+}
+
+struct Parser<'d> {
+    tokens: Vec<Tok>,
+    at: usize,
+    dependencies: &'d [&'d str],
+}
+
+impl Parser<'_> {
+    fn peek(&self) -> Option<&Tok> {
+        self.tokens.get(self.at)
+    }
+
+    fn keyword(&self, word: &str) -> bool {
+        matches!(self.peek(), Some(Tok::Name(n)) if n == word)
+    }
+
+    fn or(&mut self) -> Result<Ast, String> {
+        let mut left = self.and()?;
+        while self.keyword("or") {
+            self.at += 1;
+            let right = self.and()?;
+            left = Ast::Or(Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    fn and(&mut self) -> Result<Ast, String> {
+        let mut left = self.not()?;
+        while self.keyword("and") {
+            self.at += 1;
+            let right = self.not()?;
+            left = Ast::And(Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    fn not(&mut self) -> Result<Ast, String> {
+        if self.keyword("not") {
+            self.at += 1;
+            return Ok(Ast::Not(Box::new(self.not()?)));
+        }
+        self.comparison()
+    }
+
+    fn comparison(&mut self) -> Result<Ast, String> {
+        let left = self.atom()?;
+        let op = match self.peek() {
+            Some(Tok::EqEq) => true,
+            Some(Tok::Ne) => false,
+            _ => return Ok(left),
+        };
+        self.at += 1;
+        let right = self.atom()?;
+        let (l, r) = (self.operand(left), self.operand(right));
+        Ok(if op {
+            Ast::Eq(Box::new(l), Box::new(r))
+        } else {
+            Ast::Ne(Box::new(l), Box::new(r))
+        })
+    }
+
+    /// A one-name operand that is no listed dependency is a member.
+    fn operand(&self, ast: Ast) -> Ast {
+        match ast {
+            Ast::Path(p) if p.len() == 1 && !self.dependencies.contains(&p[0].as_str()) => {
+                Ast::Member(p[0].clone())
+            }
+            other => other,
+        }
+    }
+
+    fn atom(&mut self) -> Result<Ast, String> {
+        let Some(tok) = self.peek().cloned() else {
+            return Err("an expression ends early".into());
+        };
+        self.at += 1;
+        match tok {
+            Tok::Name(n) if n == "true" => Ok(Ast::Bool(true)),
+            Tok::Name(n) if n == "false" => Ok(Ast::Bool(false)),
+            Tok::Name(n) if matches!(n.as_str(), "and" | "or" | "not" | "implies") => {
+                Err(format!("`{n}` where an operand is expected"))
+            }
+            Tok::Name(n) => {
+                if self.peek() == Some(&Tok::Open) {
+                    return Err(format!(
+                        "the call `{n}(...)` is outside the expressions ui-web evaluates"
+                    ));
+                }
+                let mut path = vec![n];
+                while self.peek() == Some(&Tok::Dot) {
+                    self.at += 1;
+                    match self.peek().cloned() {
+                        Some(Tok::Name(f)) => {
+                            self.at += 1;
+                            path.push(f);
+                        }
+                        _ => return Err("a field path ends in `.`".into()),
+                    }
+                }
+                Ok(Ast::Path(path))
+            }
+            Tok::Text(s) => Ok(Ast::Text(s)),
+            Tok::Nat(n) => Ok(Ast::Nat(n)),
+            Tok::Open => {
+                let inner = self.or()?;
+                if self.peek() != Some(&Tok::Close) {
+                    return Err("a `(` is not closed".into());
+                }
+                self.at += 1;
+                Ok(inner)
+            }
+            other => Err(format!(
+                "{} is outside the expressions ui-web evaluates",
+                other.describe()
+            )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn path(p: &str) -> Ast {
+        Ast::Path(p.split('.').map(String::from).collect())
+    }
+
+    #[test]
+    fn the_console_expressions_parse() {
+        assert_eq!(
+            parse("type.fields", &["type.fields"]),
+            Ok(path("type.fields"))
+        );
+        assert_eq!(
+            parse("list.phase == Failed", &["list.phase"]),
+            Ok(Ast::Eq(
+                Box::new(path("list.phase")),
+                Box::new(Ast::Member("Failed".into()))
+            ))
+        );
+        assert_eq!(
+            parse("move.refusal != \"\"", &["move.refusal"]),
+            Ok(Ast::Ne(
+                Box::new(path("move.refusal")),
+                Box::new(Ast::Text(String::new()))
+            ))
+        );
+        assert_eq!(parse("false", &[]), Ok(Ast::Bool(false)));
+        assert_eq!(parse("refusal", &["refusal"]), Ok(path("refusal")));
+    }
+
+    #[test]
+    fn a_listed_name_is_a_path_and_an_unlisted_one_a_member() {
+        assert_eq!(
+            parse("a == b", &["a", "b"]),
+            Ok(Ast::Eq(Box::new(path("a")), Box::new(path("b"))))
+        );
+        assert_eq!(
+            parse("a == b", &["a"]),
+            Ok(Ast::Eq(
+                Box::new(path("a")),
+                Box::new(Ast::Member("b".into()))
+            ))
+        );
+    }
+
+    #[test]
+    fn operators_bind_as_spec_binds_them() {
+        assert_eq!(
+            parse("not a or b and c == 1", &["a", "b", "c"]),
+            Ok(Ast::Or(
+                Box::new(Ast::Not(Box::new(path("a")))),
+                Box::new(Ast::And(
+                    Box::new(path("b")),
+                    Box::new(Ast::Eq(Box::new(path("c")), Box::new(Ast::Nat(1))))
+                ))
+            ))
+        );
+        assert_eq!(
+            parse("(a or b) and \"x\\\"y\" != c", &["a", "b", "c"]),
+            Ok(Ast::And(
+                Box::new(Ast::Or(Box::new(path("a")), Box::new(path("b")))),
+                Box::new(Ast::Ne(
+                    Box::new(Ast::Text("x\"y".into())),
+                    Box::new(path("c"))
+                ))
+            ))
+        );
+    }
+
+    #[test]
+    fn other_forms_are_refused_by_name() {
+        for (text, part) in [
+            ("count(a)", "count(...)"),
+            ("a < b", "`<`"),
+            ("a + 1", "`+`"),
+            ("1.5", "natural"),
+            ("a implies b", "`implies`"),
+            ("[a]", "`[`"),
+        ] {
+            let e = parse(text, &["a", "b"]).expect_err(text);
+            assert!(e.contains(part), "{text}: {e}");
+        }
+    }
+
+    #[test]
+    fn comparison_is_three_valued() {
+        assert_eq!(PVal::Absent.same(&PVal::text("")), None);
+        assert_eq!(PVal::text("a").same(&PVal::Member("a".into())), Some(false));
+        assert_eq!(PVal::Nat(2).same(&PVal::Nat(2)), Some(true));
+        assert_eq!(and(Some(false), None), Some(false));
+        assert_eq!(and(Some(true), None), None);
+        assert_eq!(or(Some(true), None), Some(true));
+        assert_eq!(or(Some(false), None), None);
+    }
+}

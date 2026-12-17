@@ -7,19 +7,23 @@
 //! with their declared values. Nothing is inferred from names: the actor of
 //! an event is an input like any other, since spec 0.1 has no actor.
 //!
-//! The REST collection of a type is not part of the model (gap G5): every
-//! [`ServiceType::collection`] is absent, and
-//! [`ServiceType::collection_name`] refuses with [`MissingCollection`],
-//! which names the type.
+//! The REST collection of a type is not part of the model (gap S-1 of
+//! records/console-design.md, G5 here): every [`ServiceType::collection`]
+//! is absent, and [`ServiceType::collection_name`] refuses with
+//! [`MissingCollection`], which names the type. No collection is derived
+//! from a type's name.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use spec_model::{Assignment, Model, Param, TypeDecl, TypeRef, Value};
 
-/// The service view of a model: its record types, in the model's order.
+/// The service view of a model: its record types, in the model's order, and
+/// the members of each of its closed sets by the set's name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServiceView {
     pub types: Vec<ServiceType>,
+    pub closed_sets: BTreeMap<String, Vec<String>>,
 }
 
 impl ServiceView {
@@ -145,7 +149,8 @@ impl InstanceView {
     }
 }
 
-/// The model carries no REST collection for the type `type_name` (gap G5).
+/// The model carries no REST collection for the type `type_name` (gap S-1,
+/// G5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MissingCollection {
     pub type_name: String,
@@ -162,7 +167,7 @@ impl fmt::Display for MissingCollection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "no REST collection for type `{}`: spec_model::Model carries none (gap G5)",
+            "no REST collection for type `{}`: spec_model::Model carries none (gap S-1, G5)",
             self.type_name
         )
     }
@@ -241,7 +246,13 @@ pub fn service_view(model: &Model) -> Result<ServiceView, ViewError> {
             values: instance.values.clone(),
         });
     }
-    Ok(ServiceView { types })
+    let closed_sets = model
+        .types
+        .iter()
+        .filter(|t| t.is_closed_set())
+        .map(|t| (t.name.clone(), t.closed.clone()))
+        .collect();
+    Ok(ServiceView { types, closed_sets })
 }
 
 fn service_type(model: &Model, decl: &TypeDecl) -> Result<ServiceType, ViewError> {

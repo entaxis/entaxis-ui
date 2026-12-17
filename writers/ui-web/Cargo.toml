@@ -1,0 +1,15 @@
+[package]
+name = "ui-web"
+description = "The writer ui-web: a static page, its style sheet and its runtime from units of the entaxis-ui IR"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+spec-model.workspace = true
+spec-protocol.workspace = true
+ui-model.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+spec-check.workspace = true

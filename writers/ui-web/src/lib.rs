@@ -1,0 +1,213 @@
+//! The writer `ui-web`: a static page from units of the entaxis-ui IR, as
+//! `spec build --target ui-web` writes it to `<out>/ui-web/` (spec
+//! `docs/plugins.md` §6.3): `index.html`, `app.css` and `app.js`.
+//!
+//! The writer renders whatever IR the model holds (org decision D-C1 = B,
+//! adr-0015): each `ui::Page`, its entry component and every unit it
+//! reaches, the Body forms, bindings, arguments, event bindings and actions
+//! with their HTTP uses, form scopes and Query scopes, and the page's theme.
+//! It holds no screen and no kit: the console is one such UI. What it does
+//! not render it refuses by name (`ui-web-unsupported`), and an IR that
+//! breaks a rule it relies on is `ui-web-invalid`; then nothing is written.
+//!
+//! - `index.html` holds the page's title and its compiled program
+//!   ([`compile`], schema `ui-web/1`) as JSON.
+//! - `app.css` is the theme's tokens, light and dark, above the fixed style
+//!   sheet of `runtime/app.css`.
+//! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
+//!   (records/console-design.md D12): it interprets the program in the
+//!   browser.
+//!
+//! The page calls its service by relative paths under `api/` on the origin
+//! that serves it. Nothing is laid out by the writer: until the layout
+//! library's built-ins exist (org adr-0040), the page flows in the browser.
+//!
+//! An entry argument of type `ui::Service` takes the service view of the
+//! model (records/console-design.md §2.1). spec 0.1 declares no collection
+//! per type (gap S-1), so [`write`] refuses such a page with
+//! `missing-collection`; [`render_with_view`] takes a view whose types carry
+//! their collections, as the tests' fixtures give them until S-1 lands.
+
+mod compile;
+mod expr;
+mod model;
+mod page;
+mod service;
+
+use std::collections::BTreeSet;
+
+use serde_json::json;
+use spec_model::{Model, Span};
+use spec_protocol::{Diagnostic, File, WriterAnswer, WriterRequest};
+use ui_model::ServiceView;
+
+use crate::expr::PVal;
+use crate::model::Ir;
+
+/// The writer's name (`spec build --target ui-web`).
+pub const WRITER: &str = "ui-web";
+
+/// The runtime, written as `app.js` for every page.
+pub const RUNTIME: &str = include_str!("../runtime/app.js");
+
+/// The fixed part of `app.css`, below the theme's tokens.
+pub const STYLE: &str = include_str!("../runtime/app.css");
+
+/// The schema of the compiled program in `index.html`.
+pub const SCHEMA: &str = "ui-web/1";
+
+/// The code of an IR that breaks a rule the writer relies on.
+pub const INVALID: &str = "ui-web-invalid";
+
+/// The code of an IR the writer does not render.
+pub const UNSUPPORTED: &str = "ui-web-unsupported";
+
+/// Why nothing is written: a code, a message that names the instance and
+/// the form, and the span of the instance when the model has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub code: &'static str,
+    pub message: String,
+    pub span: Option<Span>,
+}
+
+impl Refusal {
+    pub(crate) fn invalid(message: impl Into<String>, span: Option<Span>) -> Self {
+        Refusal {
+            code: INVALID,
+            message: message.into(),
+            span,
+        }
+    }
+
+    pub(crate) fn unsupported(message: impl Into<String>, span: Option<Span>) -> Self {
+        Refusal {
+            code: UNSUPPORTED,
+            message: message.into(),
+            span,
+        }
+    }
+
+    /// The refusal as the error diagnostic of a writer's answer.
+    pub fn diagnostic(&self) -> Diagnostic {
+        Diagnostic::error(self.code, self.message.clone(), self.span.clone())
+    }
+}
+
+/// The answer to a writer request: the files of every page of the model, or
+/// one error diagnostic and no file.
+pub fn write(request: &WriterRequest) -> WriterAnswer {
+    let result = if request.options.is_empty() {
+        render(&request.model)
+    } else {
+        Err(Refusal::invalid(
+            format!(
+                "the writer ui-web reads no option; given: {}",
+                request
+                    .options
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            None,
+        ))
+    };
+    match result {
+        Ok(files) => WriterAnswer::new(files),
+        Err(refusal) => WriterAnswer {
+            diagnostics: vec![refusal.diagnostic()],
+            ..WriterAnswer::new(Vec::new())
+        },
+    }
+}
+
+/// The files of the model's pages; the service view is the model's.
+pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
+    render_pages(model, &mut || {
+        let view = ui_model::service_view(model).map_err(|e| Refusal {
+            code: e.code(),
+            message: e.to_string(),
+            span: None,
+        })?;
+        service::service_value(&view)
+    })
+}
+
+/// The files of the model's pages, an entry argument of type `ui::Service`
+/// bound to the service types of `view` that carry a collection.
+pub fn render_with_view(model: &Model, view: &ServiceView) -> Result<Vec<File>, Refusal> {
+    render_pages(model, &mut || service::service_value(view))
+}
+
+fn render_pages(
+    model: &Model,
+    service: &mut dyn FnMut() -> Result<PVal, Refusal>,
+) -> Result<Vec<File>, Refusal> {
+    let ir = Ir::new(model);
+    let pages = ir.of_type("ui::Page");
+    if pages.is_empty() {
+        return Err(Refusal::invalid(
+            "the model holds no ui::Page: the writer ui-web has nothing to write",
+            None,
+        ));
+    }
+    let mut known: Option<PVal> = None;
+    let mut cached = || -> Result<PVal, Refusal> {
+        if let Some(v) = &known {
+            return Ok(v.clone());
+        }
+        let v = service()?;
+        known = Some(v.clone());
+        Ok(v)
+    };
+    let mut files = Vec::new();
+    let mut names = BTreeSet::new();
+    let mut theme: Option<&str> = None;
+    for p in &pages {
+        let file = p.req_text("file")?;
+        if let Some(problem) = spec_protocol::path_problem(file) {
+            return Err(p.invalid(format!("the file `{file}`: {problem}")));
+        }
+        if file.contains('/') || !file.ends_with(".html") {
+            return Err(p.invalid(format!(
+                "the file `{file}` is no document of the site's root directory"
+            )));
+        }
+        if !names.insert(file) {
+            return Err(p.invalid(format!("a second page is written to `{file}`")));
+        }
+        let page_theme = p.req_reference("theme")?;
+        match theme {
+            None => theme = Some(page_theme),
+            Some(t) if t == page_theme => {}
+            Some(t) => {
+                return Err(p.unsupported(format!(
+                    "the theme `{page_theme}` beside `{t}`: the pages share one app.css"
+                )));
+            }
+        }
+        let title = p.req_text("title")?;
+        let program = compile::Compiler::new(&ir).page(p, &mut cached)?;
+        let json = json!({
+            "schema": SCHEMA,
+            "title": title,
+            "uses": program.uses,
+            "root": program.root,
+        });
+        files.push(File {
+            path: file.to_string(),
+            text: page::index_html(title, &json.to_string()),
+        });
+    }
+    let themes = page::themes(&ir, theme.expect("a page has a theme"))?;
+    files.push(File {
+        path: "app.css".into(),
+        text: page::app_css(&themes, STYLE),
+    });
+    files.push(File {
+        path: "app.js".into(),
+        text: RUNTIME.into(),
+    });
+    Ok(files)
+}

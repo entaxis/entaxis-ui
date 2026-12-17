@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["jsx-syntax", "ui-model", "ui-reader", "spec-ui", "layout"]
+members = ["jsx-syntax", "ui-model", "ui-reader", "spec-ui", "layout", "ui-web"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,7 @@ publish = false
 jsx-syntax = { path = "jsx-syntax" }
 ui-model = { path = "ui-model" }
 ui-reader = { path = "ui-reader" }
+ui-web = { path = "ui-web" }
 spec-model = { git = "https://github.com/entaxis/spec", rev = "d871e023392f2ccac8fced1fdbbf851c73cfbb03" }
 spec-protocol = { git = "https://github.com/entaxis/spec", rev = "d871e023392f2ccac8fced1fdbbf851c73cfbb03" }
 spec-check = { git = "https://github.com/entaxis/spec", rev = "d871e023392f2ccac8fced1fdbbf851c73cfbb03" }

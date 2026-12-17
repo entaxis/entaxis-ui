@@ -1,0 +1,1514 @@
+//! Staging (records/console-design.md §2.3): the IR of a page compiled into
+//! the program `app.js` interprets.
+//!
+//! A binding is live when its root is a Query scope, a form scope
+//! (`Element.as`) or the item of a live repetition; every other binding is
+//! resolved here. Calls are inlined with their arguments bound; every
+//! repetition over a build-time list is expanded and every build-time Choose
+//! resolved, also inside a live template. What stays live becomes a node of
+//! the program: a text or attribute with live parts, a Choose (`if`), a
+//! repetition (`each`), a Query (`query`), a form scope with the action it
+//! submits. Elements become the HTML their kind and control map to
+//! (records/console-design.md §4.1, the 0.6.x mappings of
+//! 2-web/entaxis-ui-document); nothing is laid out here (org adr-0040).
+//!
+//! The program, as JSON (`schema` `ui-web/1`):
+//!
+//! - node: `{"el": tag, "id"?: parts, "a"?: {attribute: parts},
+//!   "b"?: {attribute: bool | expr}, "c"?: [node], "scope"?: var,
+//!   "submit"?: action, "press"?: action}`, `{"t": parts}`,
+//!   `{"if": expr, "then": [node], "else": [node]}`,
+//!   `{"each": expr, "as": var, "key": expr, "c": [node]}`,
+//!   `{"seg": parts, "c": [node]}` (an item of an expanded repetition, a
+//!   segment of the instance path), `{"query": use, "args": {field: expr},
+//!   "as": var, "c": [node]}`. `id` is the local ID; the runtime makes the
+//!   page-unique ID from the instance path (entaxis-ui.md §5).
+//! - parts: a text, or a list of texts, `{"x": expr}` and
+//!   `{"path": k, "s": suffix}` (the instance path of the k-th enclosing
+//!   element with an ID, 0 the nearest).
+//! - expr: `{"p": [var, field...]}`, `{"v": text | bool}`, `{"n": digits}`,
+//!   `{"m": member}`, `{"none": true}`, `{"eq" | "ne" | "and" | "or": [a, b]}`,
+//!   `{"not": e}`, `{"istrue": e}`.
+//! - action: `{"use": name, "args": {parameter: expr}, "exclusive": bool}`.
+//! - use: `{"method", "path": [text | {"f": field}], "body": [[member,
+//!   "empty" | "record" | "value"]], "answer", "refresh"?, "after", "timeout"?}`.
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use serde_json::{Map, Value as Json, json};
+
+use crate::Refusal;
+use crate::expr::{self, Ast, PVal, from_truth};
+use crate::model::{Ir, Obj};
+
+/// Calls nest at most this deep; a component that calls itself is refused.
+const MAX_DEPTH: usize = 64;
+
+/// The answer types the runtime decodes (IR-1), alone or as `List<T>`.
+pub(crate) const ANSWERS: [&str; 2] = ["ui::ServiceInstance", "ui::TraceLine"];
+
+/// A compiled page: its nodes and the HTTP uses they name.
+pub(crate) struct Program {
+    pub(crate) root: Vec<Json>,
+    pub(crate) uses: BTreeMap<String, Json>,
+}
+
+#[derive(Clone)]
+enum Bound {
+    Value(PVal),
+    Live(Json),
+}
+
+struct Frame {
+    name: String,
+    bound: Bound,
+    parent: Env,
+}
+
+type Env = Option<Rc<Frame>>;
+
+fn bind(env: &Env, name: &str, bound: Bound) -> Env {
+    Some(Rc::new(Frame {
+        name: name.to_string(),
+        bound,
+        parent: env.clone(),
+    }))
+}
+
+fn lookup<'e>(env: &'e Env, name: &str) -> Option<&'e Bound> {
+    let mut at = env.as_ref();
+    while let Some(frame) = at {
+        if frame.name == name {
+            return Some(&frame.bound);
+        }
+        at = frame.parent.as_ref();
+    }
+    None
+}
+
+/// The content a call gives one slot, with the scope it was written in.
+#[derive(Clone)]
+struct Fill {
+    scope: Scope,
+    bodies: Vec<String>,
+}
+
+/// What a body sees by its names: the component's arguments and the items
+/// and scopes around it, and the slot fills of the call.
+#[derive(Clone)]
+struct Scope {
+    env: Env,
+    component: String,
+    declared: Rc<BTreeSet<String>>,
+    slots: Rc<BTreeMap<String, Fill>>,
+    depth: usize,
+}
+
+/// What an element's position gives it, through calls and slots: the
+/// control it is directly inside of, and whether it is live.
+#[derive(Clone, Default)]
+struct Place {
+    parent: Option<Parent>,
+    live: bool,
+}
+
+#[derive(Clone)]
+enum Parent {
+    /// The tab set; `placed` tells whether its first tab is placed.
+    Tabs(Rc<Cell<bool>>),
+    /// The choice: its form key and whether an option is required.
+    Choice { field: Json, required: Json },
+}
+
+impl Place {
+    fn live(&self) -> Place {
+        Place {
+            parent: self.parent.clone(),
+            live: true,
+        }
+    }
+
+    fn inside(&self, parent: Option<Parent>) -> Place {
+        Place {
+            parent,
+            live: self.live,
+        }
+    }
+}
+
+enum Staged {
+    Const(PVal),
+    Live(Json),
+}
+
+pub(crate) struct Compiler<'m, 'i> {
+    ir: &'i Ir<'m>,
+    vars: usize,
+    uses: BTreeMap<String, Json>,
+    use_names: BTreeMap<String, String>,
+}
+
+impl<'m, 'i> Compiler<'m, 'i> {
+    pub(crate) fn new(ir: &'i Ir<'m>) -> Self {
+        Compiler {
+            ir,
+            vars: 0,
+            uses: BTreeMap::new(),
+            use_names: BTreeMap::new(),
+        }
+    }
+
+    /// The program of the page `page`; `service` gives the value of an
+    /// entry argument of type `ui::Service`.
+    pub(crate) fn page(
+        mut self,
+        page: &Obj<'m, 'i>,
+        service: &mut dyn FnMut() -> Result<PVal, Refusal>,
+    ) -> Result<Program, Refusal> {
+        let ir = self.ir;
+        let entry = ir.obj(page.req_reference("entry")?, "ui::Component")?;
+        let mut env: Env = None;
+        for p in entry.references("parameters")? {
+            let p = ir.obj(p, "ui::Parameter")?;
+            let name = p.req_text("name")?;
+            let ty = p.req_text("valueType")?;
+            if ty != "ui::Service" {
+                return Err(entry.invalid(format!(
+                    "parameter `{name}` of type {ty}: the entry of a page takes a build-time value \
+                     for an argument of type ui::Service only"
+                )));
+            }
+            env = bind(&env, name, Bound::Value(service()?));
+        }
+        let scope = Scope {
+            env,
+            component: entry.req_text("symbol")?.to_string(),
+            declared: Rc::new(self.declared_slots(&entry)?),
+            slots: Rc::new(BTreeMap::new()),
+            depth: 0,
+        };
+        let root = self.body(entry.req_reference("body")?, &scope, &Place::default())?;
+        Ok(Program {
+            root,
+            uses: self.uses,
+        })
+    }
+
+    fn fresh(&mut self) -> String {
+        self.vars += 1;
+        format!("v{}", self.vars)
+    }
+
+    fn declared_slots(&self, component: &Obj<'m, 'i>) -> Result<BTreeSet<String>, Refusal> {
+        let mut out = BTreeSet::new();
+        for s in component.references("slots")? {
+            let s = self.ir.obj(s, "ui::SlotDecl")?;
+            out.insert(s.req_text("name")?.to_string());
+        }
+        Ok(out)
+    }
+
+    fn body(&mut self, name: &str, scope: &Scope, place: &Place) -> Result<Vec<Json>, Refusal> {
+        let ir = self.ir;
+        let body = ir.obj(name, "ui::Body")?;
+        let form = body.req_member("form")?;
+        let field = match form {
+            "Element" => "element",
+            "Call" => "call",
+            "TextRuns" => "runs",
+            "Choose" => "choose",
+            "Repeat" => "repeat",
+            "SlotRef" => "slot",
+            "Query" => "query",
+            other => return Err(body.unsupported(format!("the body form {other}"))),
+        };
+        for other in [
+            "element", "call", "runs", "choose", "repeat", "slot", "query",
+        ] {
+            if other != field && body.has(other) {
+                return Err(body.invalid(format!("a body of form {form} holds `{other}`")));
+            }
+        }
+        let record = body.req_reference(field)?;
+        match form {
+            "Element" => self.element(&ir.obj(record, "ui::Element")?, scope, place),
+            "Call" => self.call(&ir.obj(record, "ui::Call")?, scope, place),
+            "TextRuns" => Ok(vec![json!({ "t": self.runs(record, scope)? })]),
+            "Choose" => self.choose(&ir.obj(record, "ui::Choose")?, scope, place),
+            "Repeat" => self.repeat(&ir.obj(record, "ui::Repeat")?, scope, place),
+            "SlotRef" => self.slot(&ir.obj(record, "ui::SlotRef")?, scope, place),
+            _ => self.query(&ir.obj(record, "ui::Query")?, scope, place),
+        }
+    }
+
+    fn bodies(
+        &mut self,
+        names: &[&str],
+        scope: &Scope,
+        place: &Place,
+    ) -> Result<Vec<Json>, Refusal> {
+        let mut out = Vec::new();
+        for name in names {
+            out.extend(self.body(name, scope, place)?);
+        }
+        Ok(out)
+    }
+
+    // ---- Bindings ----------------------------------------------------------
+
+    fn stage(&mut self, binding: &str, scope: &Scope) -> Result<Staged, Refusal> {
+        let b = self.ir.obj(binding, "ui::Binding")?;
+        let text = b.req_text("expression")?;
+        let deps = b.texts("dependencies")?;
+        let ast = expr::parse(text, &deps).map_err(|e| b.unsupported(e))?;
+        resolve(&ast, scope).map_err(|e| b.invalid(format!("`{text}`: {e}")))
+    }
+
+    /// A binding as an expression of the program.
+    fn expression(&mut self, binding: &str, scope: &Scope) -> Result<Json, Refusal> {
+        match self.stage(binding, scope)? {
+            Staged::Live(e) => Ok(e),
+            Staged::Const(v) => literal(&v).ok_or_else(|| {
+                self.ir
+                    .obj(binding, "ui::Binding")
+                    .map(|b| b.unsupported("a build-time list or record as a value of the page"))
+                    .unwrap_or_else(|e| e)
+            }),
+        }
+    }
+
+    /// A Boolean binding: a constant, or an expression that is true only
+    /// when the value is.
+    fn truth(&mut self, binding: &str, scope: &Scope, owner: &Obj) -> Result<Json, Refusal> {
+        match self.stage(binding, scope)? {
+            Staged::Const(PVal::Bool(b)) => Ok(json!(b)),
+            Staged::Const(v) => Err(owner.invalid(format!("{v:?} where a Boolean is expected"))),
+            Staged::Live(e) => Ok(json!({ "istrue": e })),
+        }
+    }
+
+    /// The value of an argument: its literal text, or its binding.
+    fn argument(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Staged, Refusal> {
+        match arg.req_member("form")? {
+            "Literal" => Ok(Staged::Const(PVal::text(arg.req_text("literal")?))),
+            "Binding" => self.stage(arg.req_reference("value")?, scope),
+            other => Err(arg.unsupported(format!("the argument form {other}"))),
+        }
+    }
+
+    fn argument_expression(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Json, Refusal> {
+        match self.argument(arg, scope)? {
+            Staged::Live(e) => Ok(e),
+            Staged::Const(v) => literal(&v).ok_or_else(|| {
+                arg.unsupported("a build-time list or record as a value of the page")
+            }),
+        }
+    }
+
+    // ---- Text --------------------------------------------------------------
+
+    /// The parts of a TextRuns.
+    fn runs(&mut self, name: &str, scope: &Scope) -> Result<Json, Refusal> {
+        let mut parts = Vec::new();
+        self.run_parts(name, scope, &mut parts)?;
+        Ok(parts_json(parts))
+    }
+
+    fn run_parts(&mut self, name: &str, scope: &Scope, out: &mut Vec<Json>) -> Result<(), Refusal> {
+        let ir = self.ir;
+        let runs = ir.obj(name, "ui::TextRuns")?;
+        for run in runs.references("runs")? {
+            let run = ir.obj(run, "ui::Run")?;
+            match run.req_member("form")? {
+                "Literal" => out.push(json!(run.req_text("literal")?)),
+                "Binding" => match self.stage(run.req_reference("binding")?, scope)? {
+                    Staged::Const(v) => out
+                        .push(json!(v.shown().ok_or_else(|| {
+                            run.invalid("a list or a record has no text")
+                        })?)),
+                    Staged::Live(e) => out.push(json!({ "x": e })),
+                },
+                "SlotRef" => {
+                    let slot = ir.obj(run.req_reference("slot")?, "ui::SlotRef")?;
+                    let slot_name = slot.req_text("name")?;
+                    let Some(fill) = self.fill(&slot, slot_name, scope)? else {
+                        continue;
+                    };
+                    for body in &fill.bodies {
+                        let body = ir.obj(body, "ui::Body")?;
+                        if body.req_member("form")? != "TextRuns" {
+                            return Err(body.invalid(format!(
+                                "the inline slot `{slot_name}` of {} takes text runs",
+                                scope.component
+                            )));
+                        }
+                        self.run_parts(body.req_reference("runs")?, &fill.scope, out)?;
+                    }
+                }
+                "Message" => {
+                    return Err(
+                        run.unsupported("a localized message: the page has no message catalog yet")
+                    );
+                }
+                other => return Err(run.unsupported(format!("the run form {other}"))),
+            }
+        }
+        Ok(())
+    }
+
+    // ---- Calls and slots ---------------------------------------------------
+
+    fn call(
+        &mut self,
+        call: &Obj<'m, 'i>,
+        scope: &Scope,
+        place: &Place,
+    ) -> Result<Vec<Json>, Refusal> {
+        let ir = self.ir;
+        let component = ir.obj(call.req_reference("component")?, "ui::Component")?;
+        let symbol = component.req_text("symbol")?;
+        if scope.depth >= MAX_DEPTH {
+            return Err(call.invalid(format!(
+                "calls of {symbol} nest deeper than {MAX_DEPTH}: a component calls itself"
+            )));
+        }
+        let mut parameters = BTreeSet::new();
+        for p in component.references("parameters")? {
+            parameters.insert(ir.obj(p, "ui::Parameter")?.req_text("name")?);
+        }
+        let mut env: Env = None;
+        let mut given = BTreeSet::new();
+        for arg in call.references("arguments")? {
+            let arg = ir.obj(arg, "ui::Argument")?;
+            let name = arg.req_text("parameter")?;
+            if !parameters.contains(name) {
+                return Err(call.invalid(format!(
+                    "argument `{name}`: {symbol} declares no parameter `{name}`"
+                )));
+            }
+            if !given.insert(name) {
+                return Err(call.invalid(format!("argument `{name}` is given twice")));
+            }
+            let bound = match self.argument(&arg, scope)? {
+                Staged::Const(v) => Bound::Value(v),
+                Staged::Live(e) => Bound::Live(e),
+            };
+            env = bind(&env, name, bound);
+        }
+        let declared = self.declared_slots(&component)?;
+        let mut slots = BTreeMap::new();
+        for fill in call.references("slots")? {
+            let fill = ir.obj(fill, "ui::SlotFill")?;
+            let name = fill.req_text("slot")?;
+            if !declared.contains(name) {
+                return Err(
+                    call.invalid(format!("slot `{name}`: {symbol} declares no slot `{name}`"))
+                );
+            }
+            let bodies = fill
+                .references("content")?
+                .into_iter()
+                .map(String::from)
+                .collect();
+            if slots
+                .insert(
+                    name.to_string(),
+                    Fill {
+                        scope: scope.clone(),
+                        bodies,
+                    },
+                )
+                .is_some()
+            {
+                return Err(call.invalid(format!("slot `{name}` is filled twice")));
+            }
+        }
+        let callee = Scope {
+            env,
+            component: symbol.to_string(),
+            declared: Rc::new(declared),
+            slots: Rc::new(slots),
+            depth: scope.depth + 1,
+        };
+        let mut nodes = self.body(component.req_reference("body")?, &callee, place)?;
+        if let Some(key) = call.reference("key")? {
+            let seg = self.segment(key, scope, call)?;
+            nodes = vec![json!({ "seg": seg, "c": nodes })];
+        }
+        let id = call.text("id")?.unwrap_or("");
+        if !id.is_empty() {
+            nodes = vec![json!({ "seg": id, "c": nodes })];
+        }
+        Ok(nodes)
+    }
+
+    /// A path segment: the text of a key binding.
+    fn segment(&mut self, key: &str, scope: &Scope, owner: &Obj) -> Result<Json, Refusal> {
+        match self.stage(key, scope)? {
+            Staged::Const(v) => {
+                Ok(json!(v.shown().ok_or_else(|| {
+                    owner.invalid("a key that is a list or a record")
+                })?))
+            }
+            Staged::Live(e) => Ok(json!([{ "x": e }])),
+        }
+    }
+
+    /// The fill of the slot `name` of the current call; none when the call
+    /// leaves a declared slot empty.
+    fn fill(&self, at: &Obj, name: &str, scope: &Scope) -> Result<Option<Fill>, Refusal> {
+        if !scope.declared.contains(name) {
+            return Err(at.invalid(format!("{} declares no slot `{name}`", scope.component)));
+        }
+        Ok(scope.slots.get(name).cloned())
+    }
+
+    fn slot(
+        &mut self,
+        slot: &Obj<'m, 'i>,
+        scope: &Scope,
+        place: &Place,
+    ) -> Result<Vec<Json>, Refusal> {
+        let name = slot.req_text("name")?;
+        let Some(fill) = self.fill(slot, name, scope)? else {
+            return Ok(Vec::new());
+        };
+        let bodies: Vec<&str> = fill.bodies.iter().map(String::as_str).collect();
+        self.bodies(&bodies, &fill.scope, place)
+    }
+
+    // ---- Choose, Repeat, Query ---------------------------------------------
+
+    fn choose(
+        &mut self,
+        choose: &Obj<'m, 'i>,
+        scope: &Scope,
+        place: &Place,
+    ) -> Result<Vec<Json>, Refusal> {
+        let then_body = choose.req_reference("thenBody")?;
+        let else_body = choose.reference("elseBody")?;
+        match self.stage(choose.req_reference("predicate")?, scope)? {
+            Staged::Const(v) => {
+                if v.truth() == Some(true) {
+                    self.body(then_body, scope, place)
+                } else if let Some(e) = else_body {
+                    self.body(e, scope, place)
+                } else {
+                    Ok(Vec::new())
+                }
+            }
+            Staged::Live(test) => {
+                let live = place.live();
+                let then_nodes = self.body(then_body, scope, &live)?;
+                let else_nodes = match else_body {
+                    Some(e) => self.body(e, scope, &live)?,
+                    None => Vec::new(),
+                };
+                Ok(vec![
+                    json!({ "if": test, "then": then_nodes, "else": else_nodes }),
+                ])
+            }
+        }
+    }
+
+    fn repeat(
+        &mut self,
+        repeat: &Obj<'m, 'i>,
+        scope: &Scope,
+        place: &Place,
+    ) -> Result<Vec<Json>, Refusal> {
+        let item = repeat.req_text("item")?;
+        let key = repeat.req_reference("key")?;
+        let body = repeat.req_reference("body")?;
+        match self.stage(repeat.req_reference("collection")?, scope)? {
+            Staged::Const(PVal::Absent) => Ok(Vec::new()),
+            Staged::Const(PVal::List(items)) => {
+                let mut out = Vec::new();
+                let mut seen = BTreeSet::new();
+                for value in items.iter() {
+                    let inner = Scope {
+                        env: bind(&scope.env, item, Bound::Value(value.clone())),
+                        ..scope.clone()
+                    };
+                    let seg = match self.stage(key, &inner)? {
+                        Staged::Const(k) => k
+                            .shown()
+                            .ok_or_else(|| repeat.invalid("a key that is a list or a record"))?,
+                        Staged::Live(_) => {
+                            return Err(repeat
+                                .invalid("the key of a build-time repetition is a live binding"));
+                        }
+                    };
+                    if !seen.insert(seg.clone()) {
+                        return Err(repeat.invalid(format!("the key `{seg}` occurs twice")));
+                    }
+                    let nodes = self.body(body, &inner, place)?;
+                    out.push(json!({ "seg": seg, "c": nodes }));
+                }
+                Ok(out)
+            }
+            Staged::Const(_) => Err(repeat.invalid("it repeats over a value that is no list")),
+            Staged::Live(collection) => {
+                let var = self.fresh();
+                let inner = Scope {
+                    env: bind(&scope.env, item, Bound::Live(json!({ "p": [var] }))),
+                    ..scope.clone()
+                };
+                let key = self.expression(key, &inner)?;
+                let nodes = self.body(body, &inner, &place.live())?;
+                Ok(vec![
+                    json!({ "each": collection, "as": var, "key": key, "c": nodes }),
+                ])
+            }
+        }
+    }
+
+    fn query(
+        &mut self,
+        query: &Obj<'m, 'i>,
+        scope: &Scope,
+        place: &Place,
+    ) -> Result<Vec<Json>, Refusal> {
+        let ir = self.ir;
+        let source = query.req_reference("source")?;
+        let use_obj = ir.obj(source, "ui::HttpUse")?;
+        if use_obj.bool("query")? != Some(true) {
+            return Err(query.invalid(format!("its source `{source}` is no query")));
+        }
+        let fields = use_obj.texts("fields")?;
+        let name = self.http_use(source)?;
+        let mut args = Map::new();
+        for arg in query.references("arguments")? {
+            let arg = ir.obj(arg, "ui::Argument")?;
+            let field = arg.req_text("parameter")?;
+            if !fields.contains(&field) {
+                return Err(query.invalid(format!(
+                    "argument `{field}`: the use `{name}` has no field `{field}`"
+                )));
+            }
+            let value = self.argument_expression(&arg, scope)?;
+            if args.insert(field.to_string(), value).is_some() {
+                return Err(query.invalid(format!("argument `{field}` is given twice")));
+            }
+        }
+        for field in placeholders(&self.uses[&name]) {
+            if !args.contains_key(&field) {
+                return Err(query.invalid(format!(
+                    "no argument for the placeholder `{{{field}}}` of the path of `{name}`"
+                )));
+            }
+        }
+        let as_name = query.req_text("as")?;
+        let var = self.fresh();
+        let inner = Scope {
+            env: bind(&scope.env, as_name, Bound::Live(json!({ "p": [var] }))),
+            ..scope.clone()
+        };
+        let nodes = self.body(query.req_reference("body")?, &inner, &place.live())?;
+        Ok(vec![
+            json!({ "query": name, "args": args, "as": var, "c": nodes }),
+        ])
+    }
+
+    // ---- Transport ---------------------------------------------------------
+
+    /// The use `name` in the program's table; its key is the use's name.
+    fn http_use(&mut self, name: &str) -> Result<String, Refusal> {
+        let ir = self.ir;
+        let u = ir.obj(name, "ui::HttpUse")?;
+        let key = u.req_text("name")?.to_string();
+        match self.use_names.get(&key) {
+            Some(owner) if owner == name => return Ok(key),
+            Some(owner) => {
+                return Err(u.invalid(format!(
+                    "the name `{key}` is also the name of the use `{owner}`"
+                )));
+            }
+            None => {}
+        }
+        self.use_names.insert(key.clone(), name.to_string());
+        let query = u
+            .bool("query")?
+            .ok_or_else(|| u.invalid("field `query` is absent"))?;
+        let fields = u.texts("fields")?;
+        let Some(route) = u.reference("route")? else {
+            return Err(u.unsupported(
+                "a use without a route of its own: the page calls its service's API directly \
+                 and names each route in its use",
+            ));
+        };
+        let route = ir.obj(route, "ui::HttpRoutePlan")?;
+        let method = route.req_text("method")?;
+        let expected = if query { "GET" } else { "POST" };
+        if method != expected {
+            return Err(route.invalid(format!(
+                "method {method}: a {} is sent as {expected}",
+                if query { "query" } else { "command" }
+            )));
+        }
+        let path = route_path(&route, &fields)?;
+        let empty = route.texts("emptyRecords")?;
+        let records = route.texts("records")?;
+        let mut body = Vec::new();
+        for member in route.texts("body")? {
+            if query {
+                return Err(route.invalid("a GET has no body"));
+            }
+            let kind = if empty.contains(&member) {
+                "empty"
+            } else if records.contains(&member) {
+                "record"
+            } else {
+                "value"
+            };
+            if kind != "empty" && !fields.contains(&member) {
+                return Err(route.invalid(format!(
+                    "the body member `{member}` is no field of the use `{key}`"
+                )));
+            }
+            body.push(json!([member, kind]));
+        }
+        let answer = u
+            .text("answer")?
+            .ok_or_else(|| u.invalid("it names no answer type"))?;
+        let base = answer
+            .strip_prefix("List<")
+            .and_then(|s| s.strip_suffix('>'))
+            .unwrap_or(answer);
+        if !ANSWERS.contains(&base) {
+            return Err(u.unsupported(format!(
+                "the answer type {answer}: the runtime decodes {} and lists of them (IR-1)",
+                ANSWERS.join(" and ")
+            )));
+        }
+        let refresh = u.duration("refresh")?;
+        if refresh.is_some() && !query {
+            return Err(u.invalid("only a query reads again"));
+        }
+        if refresh == Some(0) {
+            return Err(u.invalid("a refresh of 0ms"));
+        }
+        let mut after = Vec::new();
+        for command in u.references("after")? {
+            if !query {
+                return Err(u.invalid("only a query reloads after a command"));
+            }
+            let c = ir.obj(command, "ui::HttpUse")?;
+            if c.bool("query")? != Some(false) {
+                return Err(u.invalid(format!("`{command}` in `after` is no command")));
+            }
+            after.push(json!(self.http_use(command)?));
+        }
+        let timeout = u.duration("timeout")?;
+        if timeout == Some(0) {
+            return Err(u.invalid("a timeout of 0ms"));
+        }
+        let mut out = Map::new();
+        out.insert("method".into(), json!(method));
+        out.insert("path".into(), path);
+        out.insert("body".into(), json!(body));
+        out.insert("answer".into(), json!(answer));
+        out.insert("after".into(), json!(after));
+        if let Some(ms) = refresh {
+            out.insert("refresh".into(), json!(ms));
+        }
+        if let Some(ms) = timeout {
+            out.insert("timeout".into(), json!(ms));
+        }
+        self.uses.insert(key.clone(), Json::Object(out));
+        Ok(key)
+    }
+
+    /// An event binding as the action the runtime sends.
+    fn action(&mut self, binding: &Obj<'m, 'i>, scope: &Scope) -> Result<Json, Refusal> {
+        let ir = self.ir;
+        let action = ir.obj(binding.req_reference("action")?, "ui::Action")?;
+        let action_name = action.req_text("name")?;
+        let Some(transport) = action.reference("transport")? else {
+            return Err(action.unsupported(
+                "an action without a transport: the page reaches its service through an HttpUse",
+            ));
+        };
+        let transport_obj = ir.obj(transport, "ui::HttpUse")?;
+        if transport_obj.bool("query")? != Some(false) {
+            return Err(action.invalid(format!("its transport `{transport}` is no command")));
+        }
+        let name = self.http_use(transport)?;
+        let mut parameters = BTreeSet::new();
+        for p in action.references("parameters")? {
+            parameters.insert(ir.obj(p, "ui::Parameter")?.req_text("name")?);
+        }
+        let mut args = Map::new();
+        for arg in binding.references("arguments")? {
+            let arg = ir.obj(arg, "ui::Argument")?;
+            let p = arg.req_text("parameter")?;
+            if !parameters.contains(p) {
+                return Err(binding.invalid(format!(
+                    "argument `{p}`: the action {action_name} declares no parameter `{p}`"
+                )));
+            }
+            let value = self.argument_expression(&arg, scope)?;
+            if args.insert(p.to_string(), value).is_some() {
+                return Err(binding.invalid(format!("argument `{p}` is given twice")));
+            }
+        }
+        let wanted: Vec<String> = placeholders(&self.uses[&name])
+            .into_iter()
+            .chain(body_inputs(&self.uses[&name]))
+            .collect();
+        for field in wanted {
+            if !args.contains_key(&field) {
+                return Err(binding.invalid(format!(
+                    "no argument for `{field}`, an input of the use `{name}`"
+                )));
+            }
+        }
+        let exclusive = binding.req_member("concurrency")? == "Exclusive";
+        Ok(json!({ "use": name, "args": args, "exclusive": exclusive }))
+    }
+
+    // ---- Elements ----------------------------------------------------------
+
+    fn element(
+        &mut self,
+        el: &Obj<'m, 'i>,
+        scope: &Scope,
+        place: &Place,
+    ) -> Result<Vec<Json>, Refusal> {
+        let ir = self.ir;
+        let id = el.req_text("id")?;
+        if id.is_empty() {
+            return Err(el.invalid("an empty ID"));
+        }
+        let kind = el.req_member("kind")?;
+        if el.has("layout") {
+            return Err(el.unsupported(
+                "a layout request: layout is computed by the layout library (org adr-0040), whose \
+                 built-ins the writer does not have yet; the page flows in the browser",
+            ));
+        }
+        let local = match el.reference("anchor")? {
+            Some(anchor) => self.segment(anchor, scope, el)?,
+            None => json!(id),
+        };
+        let (role, control, label, decorative) = match el.reference("semantics")? {
+            Some(s) => {
+                let s = ir.obj(s, "ui::Semantics")?;
+                let label = match s.reference("label")? {
+                    Some(l) => Some(self.runs(l, scope)?),
+                    None => None,
+                };
+                (
+                    s.member("role")?,
+                    s.member("control")?,
+                    label,
+                    s.bool("decorative")?.unwrap_or(false),
+                )
+            }
+            None => (None, None, None, false),
+        };
+        let variant = match el.reference("appearance")? {
+            Some(a) => match ir.obj(a, "ui::Appearance")?.reference("variant")? {
+                Some(v) => Some(self.runs(v, scope)?),
+                None => None,
+            },
+            None => None,
+        };
+        let text = match el.reference("text")? {
+            Some(t) => Some(self.runs(t, scope)?),
+            None => None,
+        };
+        let field = match el.reference("field")? {
+            Some(f) => Some(self.runs(f, scope)?),
+            None => None,
+        };
+        let required = match el.reference("required")? {
+            Some(r) => self.truth(r, scope, el)?,
+            None => json!(true),
+        };
+        let value = match el.reference("value")? {
+            Some(v) => Some(self.runs(v, scope)?),
+            None => None,
+        };
+        let children = el.references("children")?;
+        let as_name = el.text("as")?;
+        let control = control.unwrap_or("");
+        let container = matches!(
+            kind,
+            "Column" | "Row" | "Grid" | "Stack" | "Scroll" | "Group"
+        );
+
+        // The rules of ui::Element the page relies on.
+        if matches!(kind, "Image" | "Host") {
+            return Err(el.unsupported(format!(
+                "the kind {kind}: {}",
+                if kind == "Image" {
+                    "an image needs a source, which the IR does not have"
+                } else {
+                    "a host leaf is supplied by the application, which a static page has not"
+                }
+            )));
+        }
+        if decorative {
+            return Err(el.invalid("only an image is decorative"));
+        }
+        if el.has("capability") {
+            return Err(el.invalid("a capability belongs to a Host"));
+        }
+        if text.is_some() && !matches!(kind, "Text" | "Heading" | "Link") {
+            return Err(el.invalid(format!("a {kind} holds no text")));
+        }
+        if matches!(kind, "Text" | "Heading") && !children.is_empty() {
+            return Err(el.invalid(format!("a {kind} holds runs, not children")));
+        }
+        if el.has("destination") && kind != "Link" {
+            return Err(el.invalid("a destination belongs to a Link"));
+        }
+        if el.has("enabled") && kind != "Button" {
+            return Err(el.invalid("`enabled` belongs to a Button"));
+        }
+        if as_name.is_some() && control != "Form" {
+            return Err(el.invalid("a form scope belongs to a Form"));
+        }
+        if field.is_some()
+            && !matches!(
+                control,
+                "TextField" | "NaturalField" | "Checkbox" | "Choice"
+            )
+        {
+            return Err(el.invalid("a form key belongs to a control that holds a value"));
+        }
+        if el.has("required") && !matches!(control, "TextField" | "NaturalField" | "Choice") {
+            return Err(el.invalid("`required` belongs to a control that may lack a value"));
+        }
+        if value.is_some() && control != "Option" {
+            return Err(el.invalid("a value belongs to an Option"));
+        }
+        let container_control = matches!(
+            control,
+            "Form" | "Tabs" | "Tab" | "Dialog" | "Collection" | "Choice"
+        );
+        if container_control && !container {
+            return Err(el.invalid(format!("the control {control} is declared on a {kind}")));
+        }
+        if !control.is_empty() && !container_control && kind != "Text" {
+            return Err(el.invalid(format!("the control {control} is declared on a {kind}")));
+        }
+
+        // Events.
+        let mut submit = None;
+        let mut press = None;
+        for eb in el.references("events")? {
+            let eb = ir.obj(eb, "ui::EventBinding")?;
+            let event = eb.req_member("event")?;
+            let slot = match event {
+                "Submit" if control == "Form" => &mut submit,
+                "Press" if kind == "Button" || control == "ActionButton" => &mut press,
+                "Submit" | "Press" => {
+                    return Err(eb.invalid(format!(
+                        "a {kind}{} does not raise {event}",
+                        if control.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" with the control {control}")
+                        }
+                    )));
+                }
+                other => {
+                    return Err(eb.unsupported(format!(
+                        "the event {other}: the page binds Submit on a form and Press on a button"
+                    )));
+                }
+            };
+            if slot.is_some() {
+                return Err(eb.invalid(format!("a second binding of {event}")));
+            }
+            if as_name.is_some() && eb.req_member("concurrency")? != "Exclusive" {
+                return Err(eb.invalid("a form with a scope submits exclusively"));
+            }
+            *slot = Some(eb);
+        }
+
+        let need_label = |what: &str| -> Result<Json, Refusal> {
+            label
+                .clone()
+                .ok_or_else(|| el.invalid(format!("a {what} needs a label")))
+        };
+        let need_field = |what: &str| -> Result<Json, Refusal> {
+            field
+                .clone()
+                .ok_or_else(|| el.invalid(format!("a {what} needs a form key (`field`)")))
+        };
+        let text_nodes = || -> Vec<Json> {
+            text.clone()
+                .map(|t| vec![json!({ "t": t })])
+                .unwrap_or_default()
+        };
+        let kind_class = |kind: &str| class(&[json!(kind)], &variant);
+        let variant_class = |base: &[Json]| class(base, &variant);
+
+        // Children, with the place their control gives them.
+        let mut scope_var = None;
+        let child_scope = match as_name {
+            Some(name) => {
+                let var = self.fresh();
+                let inner = Scope {
+                    env: bind(&scope.env, name, Bound::Live(json!({ "p": [var.clone()] }))),
+                    ..scope.clone()
+                };
+                scope_var = Some(var);
+                inner
+            }
+            None => scope.clone(),
+        };
+        // An event binding sees the element's own form scope (`args: form.draft`).
+        let submit = match submit {
+            Some(eb) => Some(self.action(&eb, &child_scope)?),
+            None => None,
+        };
+        let press = match press {
+            Some(eb) => Some(self.action(&eb, &child_scope)?),
+            None => None,
+        };
+        let parent = match control {
+            "Tabs" => Some(Parent::Tabs(Rc::new(Cell::new(false)))),
+            "Choice" => Some(Parent::Choice {
+                field: need_field("Choice")?,
+                required: required.clone(),
+            }),
+            _ => None,
+        };
+        let kids = self.bodies(&children, &child_scope, &place.inside(parent))?;
+
+        let mut node = El::new("div", Some(local));
+        match (kind, control) {
+            (_, "Form") => {
+                node.tag = "form";
+                node.attr("class", kind_class(kind));
+                node.attr("aria-label", need_label("Form")?);
+                node.kids = kids;
+            }
+            (_, "Collection") => {
+                node.tag = "ul";
+                node.attr("class", kind_class(kind));
+                node.attr("aria-label", need_label("Collection")?);
+                node.kids = wrap_items(kids);
+            }
+            (_, "Choice") => {
+                node.tag = "fieldset";
+                node.attr("class", class(&[json!(kind), json!("ui-choice")], &variant));
+                node.kids = vec![legend(need_label("Choice")?)];
+                node.kids.extend(kids);
+            }
+            (_, "Tabs") => {
+                node.tag = "fieldset";
+                node.attr("class", class(&[json!(kind), json!("ui-tabs")], &variant));
+                node.kids = vec![legend(need_label("Tabs")?)];
+                node.kids.extend(kids);
+            }
+            (_, "Tab") => {
+                let Some(Parent::Tabs(placed)) = &place.parent else {
+                    return Err(el.invalid("a Tab is a direct child of Tabs"));
+                };
+                let first = !placed.get() && !place.live;
+                placed.set(true);
+                node.attr("class", class(&[json!(kind), json!("ui-tab")], &variant));
+                let mut input = El::new("input", None);
+                input.attr("type", json!("radio"));
+                input.attr("id", json!([{ "path": 0, "s": "-tab" }]));
+                input.attr("name", json!([{ "path": 1 }]));
+                input.bools.insert("checked".into(), json!(first));
+                let input = input.json();
+                let tab_label = json!({
+                    "el": "label",
+                    "a": { "for": [{ "path": 0, "s": "-tab" }] },
+                    "c": [{ "t": need_label("Tab")? }],
+                });
+                let panel = json!({ "el": "div", "a": { "class": "ui-panel" }, "c": kids });
+                node.kids = vec![input, tab_label, panel];
+            }
+            (_, "Dialog") => {
+                return Err(el.unsupported(
+                    "the control Dialog: a dialog opens on a bound command, which the page does \
+                     not bind yet",
+                ));
+            }
+            (_, "") if container => {
+                if !matches!(role, None | Some("Group")) {
+                    return Err(el.unsupported(format!(
+                        "a {kind} of role {} without its control",
+                        role.unwrap_or_default()
+                    )));
+                }
+                node.attr("class", kind_class(kind));
+                node.kids = kids;
+            }
+            ("Text", "TextField" | "NaturalField") => {
+                let natural = control == "NaturalField";
+                node.attr("class", variant_class(&[json!("ui-field")]));
+                let mut input = El::new("input", None);
+                input.attr("type", json!("text"));
+                input.attr("id", json!([{ "path": 0, "s": "-input" }]));
+                input.attr("name", need_field(control)?);
+                input.attr("data-value", json!(if natural { "nat" } else { "text" }));
+                if natural {
+                    input.attr("inputmode", json!("numeric"));
+                    input.attr("pattern", json!("[0-9]+"));
+                }
+                input.bools.insert("required".into(), required.clone());
+                if text.is_some() {
+                    input.attr("aria-describedby", json!([{ "path": 0, "s": "-hint" }]));
+                }
+                let mut kids = vec![json!({
+                    "el": "label",
+                    "a": { "for": [{ "path": 0, "s": "-input" }] },
+                    "c": [{ "t": need_label(control)? }],
+                })];
+                kids.push(input.json());
+                if let Some(t) = &text {
+                    kids.push(json!({
+                        "el": "p",
+                        "a": { "id": [{ "path": 0, "s": "-hint" }] },
+                        "c": [{ "t": t }],
+                    }));
+                }
+                node.kids = kids;
+            }
+            ("Text", "Checkbox") => {
+                node.tag = "label";
+                node.attr("class", variant_class(&[json!("ui-checkbox")]));
+                let mut input = El::new("input", None);
+                input.attr("type", json!("checkbox"));
+                input.attr("id", json!([{ "path": 0, "s": "-input" }]));
+                input.attr("name", need_field("Checkbox")?);
+                input.attr("data-value", json!("bool"));
+                node.kids = vec![input.json()];
+                node.kids.extend(text_nodes());
+            }
+            ("Text", "Option") => {
+                let Some(Parent::Choice { field, required }) = &place.parent else {
+                    return Err(el.invalid("an Option is a direct child of a Choice"));
+                };
+                node.tag = "label";
+                node.attr("class", variant_class(&[json!("ui-option")]));
+                let mut input = El::new("input", None);
+                input.attr("type", json!("radio"));
+                input.attr("name", field.clone());
+                input.attr(
+                    "value",
+                    value.clone().unwrap_or_else(|| json!([{ "path": 0 }])),
+                );
+                input.attr("data-value", json!("member"));
+                input.bools.insert("required".into(), required.clone());
+                node.kids = vec![input.json()];
+                node.kids.extend(text_nodes());
+            }
+            ("Text", "SubmitButton" | "ActionButton") => {
+                node.tag = "button";
+                let submits = control == "SubmitButton";
+                node.attr("type", json!(if submits { "submit" } else { "button" }));
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = text_nodes();
+            }
+            ("Text", "AccessNotice") => {
+                node.tag = "p";
+                node.attr("role", json!("status"));
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = text_nodes();
+            }
+            ("Text", "") => {
+                let (tag, status) = match role {
+                    Some("Heading") => ("h1", false),
+                    Some("Subheading") => ("h2", false),
+                    None | Some("Paragraph") => ("p", false),
+                    Some("Status") => ("p", true),
+                    Some("Code") => ("pre", false),
+                    Some(other) => {
+                        return Err(el.unsupported(format!("a Text of role {other}")));
+                    }
+                };
+                node.tag = tag;
+                if status {
+                    node.attr("role", json!("status"));
+                }
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = if tag == "pre" {
+                    vec![json!({ "el": "code", "c": text_nodes() })]
+                } else {
+                    text_nodes()
+                };
+            }
+            ("Heading", "") => {
+                node.tag = match role {
+                    None | Some("Heading") => "h1",
+                    Some("Subheading") => "h2",
+                    Some(other) => {
+                        return Err(el.unsupported(format!("a Heading of role {other}")));
+                    }
+                };
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = text_nodes();
+            }
+            ("Link", "") => {
+                let d = ir.obj(
+                    el.req_reference("destination")
+                        .map_err(|_| el.invalid("a Link needs a destination"))?,
+                    "ui::Destination",
+                )?;
+                if d.has("route") {
+                    return Err(d.unsupported(
+                        "a route destination: the page has no route table; link with `href`",
+                    ));
+                }
+                let href = d
+                    .reference("href")?
+                    .ok_or_else(|| d.invalid("a destination without `href` or a route"))?;
+                node.tag = "a";
+                node.attr("href", self.runs(href, scope)?);
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = text_nodes();
+            }
+            ("Button", "") => {
+                node.tag = "button";
+                node.attr("type", json!("button"));
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                if let Some(enabled) = el.reference("enabled")? {
+                    let on = self.truth(enabled, scope, el)?;
+                    let off = match on {
+                        Json::Bool(b) => json!(!b),
+                        e => json!({ "not": e }),
+                    };
+                    node.bools.insert("disabled".into(), off);
+                }
+                node.kids = kids;
+            }
+            (kind, control) => {
+                return Err(el.unsupported(format!(
+                    "a {kind}{}",
+                    if control.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" with the control {control}")
+                    }
+                )));
+            }
+        }
+        if let Some(var) = scope_var {
+            node.extra.insert("scope".into(), json!(var));
+        }
+        if let Some(action) = submit {
+            node.extra.insert("submit".into(), action);
+        }
+        if let Some(action) = press {
+            node.extra.insert("press".into(), action);
+        }
+        Ok(vec![node.json()])
+    }
+}
+
+/// An element node under construction.
+struct El {
+    tag: &'static str,
+    id: Option<Json>,
+    attrs: Map<String, Json>,
+    bools: Map<String, Json>,
+    kids: Vec<Json>,
+    extra: Map<String, Json>,
+}
+
+impl El {
+    fn new(tag: &'static str, id: Option<Json>) -> Self {
+        El {
+            tag,
+            id,
+            attrs: Map::new(),
+            bools: Map::new(),
+            kids: Vec::new(),
+            extra: Map::new(),
+        }
+    }
+
+    fn attr(&mut self, name: &str, parts: Json) {
+        self.attrs.insert(name.into(), parts);
+    }
+
+    fn json(self) -> Json {
+        let mut out = Map::new();
+        out.insert("el".into(), json!(self.tag));
+        if let Some(id) = self.id {
+            out.insert("id".into(), id);
+        }
+        if !self.attrs.is_empty() {
+            out.insert("a".into(), Json::Object(self.attrs));
+        }
+        let bools: Map<String, Json> = self
+            .bools
+            .into_iter()
+            .filter(|(_, v)| *v != Json::Bool(false))
+            .collect();
+        if !bools.is_empty() {
+            out.insert("b".into(), Json::Object(bools));
+        }
+        if !self.kids.is_empty() {
+            out.insert("c".into(), Json::Array(self.kids));
+        }
+        out.extend(self.extra);
+        Json::Object(out)
+    }
+}
+
+fn legend(label: Json) -> Json {
+    json!({ "el": "legend", "c": [{ "t": label }] })
+}
+
+/// The class attribute: the given names, then the variant.
+fn class(base: &[Json], variant: &Option<Json>) -> Json {
+    let mut parts: Vec<Json> = Vec::new();
+    for (i, b) in base.iter().enumerate() {
+        if i > 0 {
+            parts.push(json!(" "));
+        }
+        parts.push(b.clone());
+    }
+    if let Some(v) = variant {
+        if !parts.is_empty() {
+            parts.push(json!(" "));
+        }
+        match v {
+            Json::Array(items) => parts.extend(items.iter().cloned()),
+            other => parts.push(other.clone()),
+        }
+    }
+    parts_json(parts)
+}
+
+/// Parts with adjacent texts joined; one text alone is that text.
+fn parts_json(parts: Vec<Json>) -> Json {
+    let mut out: Vec<Json> = Vec::new();
+    for p in parts {
+        match (out.last_mut(), &p) {
+            (Some(Json::String(prev)), Json::String(next)) => prev.push_str(next),
+            _ => out.push(p),
+        }
+    }
+    match out.as_slice() {
+        [] => json!(""),
+        [Json::String(s)] => json!(s),
+        _ => Json::Array(out),
+    }
+}
+
+/// Each item of a collection in its own list item: every element and text,
+/// and the items of each repetition, choice or query.
+fn wrap_items(nodes: Vec<Json>) -> Vec<Json> {
+    nodes
+        .into_iter()
+        .map(|mut node| {
+            let obj = node.as_object_mut().expect("a node is an object");
+            let mut descended = false;
+            for key in ["c", "then", "else"] {
+                if (obj.contains_key("each")
+                    || obj.contains_key("if")
+                    || obj.contains_key("seg")
+                    || obj.contains_key("query"))
+                    && let Some(Json::Array(kids)) = obj.remove(key)
+                {
+                    obj.insert(key.into(), Json::Array(wrap_items(kids)));
+                    descended = true;
+                }
+            }
+            if descended || obj.contains_key("if") {
+                node
+            } else {
+                json!({ "el": "li", "c": [node] })
+            }
+        })
+        .collect()
+}
+
+/// The path of a route as parts: literal text and whole-segment
+/// placeholders, which must be fields of the use.
+fn route_path(route: &Obj, fields: &[&str]) -> Result<Json, Refusal> {
+    let path = route.req_text("path")?;
+    if path.starts_with('/') || path.contains("://") {
+        return Err(route.invalid(format!(
+            "the path `{path}` is absolute: the page calls its service by relative paths on the \
+             origin that serves it"
+        )));
+    }
+    if !path.starts_with("api/") {
+        return Err(route.unsupported(format!(
+            "the path `{path}`: the service API is relative api/<collection>/… (run.md rev 3)"
+        )));
+    }
+    let mut parts = Vec::new();
+    for (i, segment) in path.split('/').enumerate() {
+        if i > 0 {
+            parts.push(json!("/"));
+        }
+        if let Some(field) = segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+            if !fields.contains(&field) {
+                return Err(route.invalid(format!(
+                    "the placeholder `{segment}` is no field of its use"
+                )));
+            }
+            parts.push(json!({ "f": field }));
+        } else if segment.is_empty()
+            || segment == "."
+            || segment == ".."
+            || !segment
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '-'))
+        {
+            return Err(route.invalid(format!(
+                "`{segment}` is no segment of a path (^[a-zA-Z0-9._~-]+$ or a placeholder)"
+            )));
+        } else {
+            parts.push(json!(segment));
+        }
+    }
+    Ok(parts_json(parts))
+}
+
+fn placeholders(http_use: &Json) -> Vec<String> {
+    match &http_use["path"] {
+        Json::Array(parts) => parts
+            .iter()
+            .filter_map(|p| p["f"].as_str().map(String::from))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn body_inputs(http_use: &Json) -> Vec<String> {
+    http_use["body"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m[1] != "empty")
+        .filter_map(|m| m[0].as_str().map(String::from))
+        .collect()
+}
+
+/// A build-time scalar as a literal of the program.
+fn literal(v: &PVal) -> Option<Json> {
+    Some(match v {
+        PVal::Absent => json!({ "none": true }),
+        PVal::Text(s) => json!({ "v": s }),
+        PVal::Bool(b) => json!({ "v": b }),
+        PVal::Nat(n) => json!({ "n": n.to_string() }),
+        PVal::Member(m) => json!({ "m": m }),
+        PVal::List(_) | PVal::Record(_) => return None,
+    })
+}
+
+/// A parsed expression resolved in `scope`: a constant where every operand
+/// is known at build time, else an expression of the program.
+fn resolve(ast: &Ast, scope: &Scope) -> Result<Staged, String> {
+    Ok(match ast {
+        Ast::Path(path) => {
+            let root = &path[0];
+            match lookup(&scope.env, root) {
+                None => {
+                    return Err(format!(
+                        "`{root}` names nothing in scope in {}",
+                        scope.component
+                    ));
+                }
+                Some(Bound::Value(v)) => {
+                    let mut at = v.clone();
+                    for (i, field) in path[1..].iter().enumerate() {
+                        at = match at {
+                            PVal::Absent => PVal::Absent,
+                            PVal::Record(fields) => match fields.get(field) {
+                                Some(v) => v.clone(),
+                                None => {
+                                    return Err(format!(
+                                        "`{}` has no field `{field}`",
+                                        path[..=i].join(".")
+                                    ));
+                                }
+                            },
+                            _ => {
+                                return Err(format!(
+                                    "`{}` is no record, so it has no field `{field}`",
+                                    path[..=i].join(".")
+                                ));
+                            }
+                        };
+                    }
+                    Staged::Const(at)
+                }
+                Some(Bound::Live(e)) => {
+                    if path.len() == 1 {
+                        Staged::Live(e.clone())
+                    } else if let Some(Json::Array(p)) = e.get("p") {
+                        let mut p = p.clone();
+                        p.extend(path[1..].iter().map(|f| json!(f)));
+                        Staged::Live(json!({ "p": p }))
+                    } else {
+                        return Err(format!("`{root}` is bound to an expression without fields"));
+                    }
+                }
+            }
+        }
+        Ast::Text(s) => Staged::Const(PVal::text(s)),
+        Ast::Nat(n) => Staged::Const(PVal::Nat(*n)),
+        Ast::Bool(b) => Staged::Const(PVal::Bool(*b)),
+        Ast::Member(m) => Staged::Const(PVal::Member(m.clone())),
+        Ast::Eq(a, b) | Ast::Ne(a, b) => {
+            let eq = matches!(ast, Ast::Eq(..));
+            let (a, b) = (resolve(a, scope)?, resolve(b, scope)?);
+            match (a, b) {
+                (Staged::Const(a), Staged::Const(b)) => {
+                    let same = a.same(&b);
+                    Staged::Const(from_truth(if eq { same } else { same.map(|s| !s) }))
+                }
+                (a, b) => Staged::Live(json!({
+                    (if eq { "eq" } else { "ne" }): [live(a)?, live(b)?]
+                })),
+            }
+        }
+        Ast::And(a, b) | Ast::Or(a, b) => {
+            let is_and = matches!(ast, Ast::And(..));
+            let (a, b) = (resolve(a, scope)?, resolve(b, scope)?);
+            match (a, b) {
+                (Staged::Const(a), Staged::Const(b)) => Staged::Const(from_truth(if is_and {
+                    expr::and(a.truth(), b.truth())
+                } else {
+                    expr::or(a.truth(), b.truth())
+                })),
+                (a, b) => Staged::Live(json!({
+                    (if is_and { "and" } else { "or" }): [live(a)?, live(b)?]
+                })),
+            }
+        }
+        Ast::Not(a) => match resolve(a, scope)? {
+            Staged::Const(a) => Staged::Const(from_truth(a.truth().map(|t| !t))),
+            a => Staged::Live(json!({ "not": live(a)? })),
+        },
+    })
+}
+
+fn live(s: Staged) -> Result<Json, String> {
+    match s {
+        Staged::Live(e) => Ok(e),
+        Staged::Const(v) => {
+            literal(&v).ok_or_else(|| "a build-time list or record beside a live value".into())
+        }
+    }
+}

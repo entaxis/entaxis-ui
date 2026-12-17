@@ -93,22 +93,82 @@ fn serves_the_writer_ui_web_and_the_reader_jsx() {
     assert_eq!(spec_ui::READERS, ["jsx"]);
 }
 
+/// The model of the console's build (records/console-design.md §2.5):
+/// `.model/`, `console/page.spec`, `console/console.spec`, the console's
+/// units, the kit's units (the hand-written stand-in until the reader reads
+/// kit/) and a service.
+fn console_model(service: &str) -> Model {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut names: Vec<String> = Vec::new();
+    for dir in [".model", "writers/fixtures/console"] {
+        let mut files: Vec<String> = std::fs::read_dir(root.join(dir))
+            .unwrap_or_else(|e| panic!("{dir}: {e}"))
+            .map(|e| {
+                e.expect("an entry")
+                    .file_name()
+                    .into_string()
+                    .expect("UTF-8")
+            })
+            .filter(|n| n.ends_with(".spec") && n != ".spec")
+            .map(|n| format!("{dir}/{n}"))
+            .collect();
+        files.sort();
+        names.extend(files);
+    }
+    names.push("console/page.spec".into());
+    names.push("console/console.spec".into());
+    names.push("writers/fixtures/kit-stand-in/kit.spec".into());
+    let mut sources: Vec<SourceFile> = names
+        .into_iter()
+        .map(|name| SourceFile {
+            text: std::fs::read_to_string(root.join(&name))
+                .unwrap_or_else(|e| panic!("{name}: {e}")),
+            name,
+        })
+        .collect();
+    sources.push(SourceFile {
+        name: "service.spec".into(),
+        text: service.into(),
+    });
+    let checked = check_sources(&sources);
+    checked
+        .model
+        .unwrap_or_else(|| panic!("the console's build checks: {:#?}", checked.diagnostics))
+}
+
 #[test]
-fn ui_web_refuses_until_it_is_built() {
-    for (fixture, text, service) in FIXTURES {
+fn ui_web_without_a_page_writes_nothing() {
+    for (fixture, text, _) in FIXTURES {
         let request = WriterRequest::new("ui-web", model(text));
         let answer = answer_of(&request, fixture);
         assert!(answer.files.is_empty(), "{fixture}: {:?}", answer.files);
         assert_eq!(answer.diagnostics.len(), 1, "{fixture}");
         let d = &answer.diagnostics[0];
         assert_eq!(d.severity, Severity::Error, "{fixture}");
-        assert_eq!(d.code, "ui-web-not-built", "{fixture}");
+        assert_eq!(d.code, "ui-web-invalid", "{fixture}");
         assert!(
-            d.message.contains(&format!("[{service}]")),
+            d.message.contains("no ui::Page"),
             "{fixture}: {}",
             d.message
         );
-        assert_eq!(d.span, None, "{fixture}");
+    }
+}
+
+#[test]
+fn ui_web_stops_at_gap_s1_for_the_console() {
+    for (fixture, text, service) in FIXTURES {
+        let request = WriterRequest::new("ui-web", console_model(text));
+        let answer = answer_of(&request, fixture);
+        assert!(answer.files.is_empty(), "{fixture}: {:?}", answer.files);
+        assert_eq!(answer.diagnostics.len(), 1, "{fixture}");
+        let d = &answer.diagnostics[0];
+        assert_eq!(d.severity, Severity::Error, "{fixture}");
+        assert_eq!(d.code, "missing-collection", "{fixture}");
+        assert!(
+            d.message.contains(&format!("`{service}`")) && d.message.contains("S-1"),
+            "{fixture}: {}",
+            d.message
+        );
     }
 }
 
