@@ -5,6 +5,8 @@
 //! and `float64`, but no `floor`, `ceil`, `round` or `sqrt`; these functions
 //! make them of those nodes, so every target computes the same bits.
 
+use crate::opt::CheckedNum;
+
 /// The least of two numbers (`min(a, b)`).
 pub fn min(a: f64, b: f64) -> f64 {
     if b < a { b } else { a }
@@ -55,17 +57,30 @@ pub fn round(x: f64) -> f64 {
     }
 }
 
-/// The square root of `x`, which must not be negative (`sqrt(x)`).
+/// The square root of `x` (`sqrt(x)`); a negative `x` is 0.6.x's error
+/// `sqrt(): argument must not be negative`.
 ///
 /// Newton's iteration from above, after scaling by powers of four, then one
 /// correction with the exact residual `x - r*r` (Dekker's product): the
 /// result is the binary64 number nearest the root, and exact for squares.
-pub fn sqrt(x: f64) -> f64 {
+pub fn sqrt(x: f64) -> CheckedNum {
     if x < 0.0 {
-        panic!("sqrt(): a negative number");
+        return CheckedNum {
+            error: "sqrt(): argument must not be negative".to_string(),
+            value: 0.0,
+        };
+    }
+    if x == 0.0 {
+        return CheckedNum {
+            error: String::new(),
+            value: 0.0,
+        };
     }
     if !(x > 0.0) || x > 1.7976931348623157e308 {
-        return x;
+        return CheckedNum {
+            error: String::new(),
+            value: x,
+        };
     }
     let mut y = x;
     let mut scale = 1.0;
@@ -91,7 +106,10 @@ pub fn sqrt(x: f64) -> f64 {
     let p = r * r;
     let e = ((hi * hi - p) + 2.0 * hi * lo) + lo * lo;
     let residual = (x - p) - e;
-    r + residual / (2.0 * r)
+    CheckedNum {
+        error: String::new(),
+        value: r + residual / (2.0 * r),
+    }
 }
 
 /// `sum(xs)`: added from the left, starting at zero.

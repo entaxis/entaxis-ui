@@ -107,7 +107,9 @@ fn placement_chapter_case(width: f64) -> Vec<f64> {
             },
         ],
     };
-    let placement = eui_place_group(&tree, &body.path, &env);
+    let placed = eui_place_group(&tree, &body.path, &env);
+    assert!(placed.present);
+    let placement = placed.value;
     let r = &placement.result;
     let ids: Vec<&str> = r.frames.iter().map(|f| f.id.as_str()).collect();
     let paths: Vec<&str> = kids.iter().map(|k| k.path.as_str()).collect();
@@ -208,7 +210,8 @@ fn placement_list_case(show: bool) -> Vec<f64> {
     let mut env = no_placement();
     env.width = some_num(200.0);
     let place = eui_place_group(&tree, &tree.nodes[0].path, &env);
-    place.result.frames.iter().map(|f| f.width).collect()
+    assert!(place.present);
+    place.value.result.frames.iter().map(|f| f.width).collect()
 }
 
 #[test]
@@ -225,7 +228,10 @@ fn placement_list_case_2() {
 fn placement_bad_case(env: &Placement) -> Vec<String> {
     let tree = placement_chapter();
     let parent = tree.nodes.iter().find(|n| n.id == "body").unwrap();
-    eui_place_group(&tree, &parent.path, env)
+    let placed = eui_place_group(&tree, &parent.path, env);
+    assert!(placed.present);
+    placed
+        .value
         .result
         .findings
         .iter()

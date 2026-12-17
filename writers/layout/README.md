@@ -20,7 +20,14 @@ The crate stays inside what cir `docs/cir.md` §6.4 reads:
   library call that cir/1 has no node for.
 - `num` builds `floor`, `ceil`, `round`, `sqrt`, `min`, `max`, `abs` and `sum`
   from `+ - * /`, comparisons and `as`. `text` builds `lower`, `trim` and
-  `parse_number` from slices at character boundaries and comparisons.
+  `parse_number` from slices at character boundaries and comparisons;
+  `decimal` rounds decimals with big integers of 32-bit limbs in `i64`; `case`
+  holds the lower-case tables as texts of fixed-width entries, searched by
+  comparing texts.
+- A function whose 0.6.x original gives an unknown value (null) for some
+  input returns an `Opt` record, absent there. One whose original stops with
+  an error returns a `Checked` record whose `error` holds 0.6.x's message
+  (`eui_snap(): division by zero`), empty otherwise.
 - A parameter named `box` is `box_`, as cir/1 §0.7 renames reserved words.
 
 ## Functions
@@ -122,6 +129,31 @@ The page vocabulary fitting reads comes from `entaxis-ui`:
 The operation `resize` sets the state `offer`; the functions above take it
 as an argument.
 
+### Unknown results and errors
+
+The 0.6.x functions below give null (unknown) or stop with an error for some
+inputs; their Rust results carry that:
+
+| Rust function | Result | Unknown when | Error |
+|---|---|---|---|
+| `layout::eui_variant` | `OptChoice` | valid variants, none matching (a negative viewport offer) | |
+| `layout::eui_reserve`, `eui_intrinsic` | `OptNum` | a Fixed or Fraction request without its value | |
+| `layout::eui_linear`, `eui_shared`, `eui_axis` | `OptAxis` | a reservation is unknown | |
+| `layout::eui_place_layout` | `OptResult` | the block axis is unknown and no measurement is missing | |
+| `layout::eui_snap` | `CheckedFrame` | | scale 0: `eui_snap(): division by zero` |
+| `placement::eui_choose_layout` | `OptChoice` | `eui_variant` is unknown | |
+| `placement::eui_place_measured` | `CheckedResult` | an absent request makes the Hug test unknown, and no validation finding decides | absent measurements where the test reads them: `eui_place_measured(): let.missing: len() of null` |
+| `placement::eui_place_group` | `OptPlaced` | the choice is unknown | |
+| `fitting::eui_fit_width` | `CheckedInt` | no variant admits the width | a variant without tracks: `eui_fit_width(): division by zero` |
+| `fitting::eui_fit_rows` | `CheckedInt` | | zero columns and a group: `eui_fit_rows(): division by zero` |
+| `fitting::eui_fit_step` | `OptListOfFitPoint` | an empty trace | |
+| `num::sqrt` | `CheckedNum` | | a negative number: `sqrt(): argument must not be negative` |
+
+`eui_layout`, `eui_place_chosen`, `eui_fit_point`, `eui_fit_climb`,
+`graph_limits` and `graph_arrow` call these with inputs they build or have
+validated, so their results stay as in 0.6.x; each checks that and would
+panic otherwise.
+
 ### The searches
 
 `fit_compact` and `graph_search_readable` run the objective's grid as
@@ -139,7 +171,7 @@ feasible) and every candidate in grid order with its value and measures.
 |---|---|
 | `min`, `max`, `abs`, `floor`, `ceil`, `round`, `sqrt`, `sum` of numbers | `num::min`, `num::max`, `num::abs`, `num::floor`, `num::ceil`, `num::round`, `num::sqrt`, `num::sum` |
 | `min`, `max` of ints | `i64::min`, `i64::max` |
-| `lower`, `trim`, `parse_number` | `text::lower`, `text::trim`, `text::parse_number` |
+| `lower`, `trim`, `parse_number` | `text::lower`, `text::trim`, `text::parse_number` (a `ParsedNumber`: absent, an Int kept exactly in `int_value`, or a binary64 number) |
 | `default(x, d)` | `opt::default_num`, `opt::default_str`, `opt::default_bool`, `opt::default_num_map`, `layout::default_measurements` |
 | `m[k]`, `has(m, k)` | `opt::lookup_num`, `opt::lookup_str` |
 | `contains`, `len(set(xs)) == len(xs)` of texts | `opt::contains_text`, `opt::distinct_texts` |
@@ -184,7 +216,10 @@ feasible) and every candidate in grid order with its value and measures.
 
 The systems' params, measures and search results are records of their own:
 `FitParams`, `FitMeasures`, `FitCandidate`, `FitOptimum`, `GraphParams`,
-`GraphMeasures`, `GraphCandidate`, `GraphOptimum`.
+`GraphMeasures`, `GraphCandidate`, `GraphOptimum`. The unknown and failed
+results are `OptChoice`, `OptAxis`, `OptResult`, `OptPlaced`,
+`OptListOfFitPoint`, `CheckedFrame`, `CheckedResult`, `CheckedInt` and
+`CheckedNum`.
 
 ## Tests
 
@@ -199,7 +234,8 @@ The systems' params, measures and search results are records of their own:
 | `layout_examples.rs` | `examples eui_variant` of `0-spec/entaxis-ui-layout.spec`: 9 |
 | `fitting.rs` | the 6 scenarios of `Fit`; the objective `compact` at `min_card` 320, 360 and 385 as `ui-results.spec` (scenario `layouts`) checks the CLI's `optimize` and `hill-climb`; `examples valid_layout` of `0-spec/entaxis-ui/page.spec`: 3 |
 | `graph.rs` | the 7 scenarios of `GraphSearch`; the property `safe` over the 7 states `explore` reaches; the objective `readable` at widths 278, 333, 348, 428 and 496 as the portable check queries it (348 candidates, a feasible best, its value the selected rank) |
-| `builtins.rs` | the built-ins above, against the answers of the pinned Entaxis release |
+| `builtins.rs` | the built-ins above, against the answers of the pinned Entaxis release; `parse_number` also against the IEEE nearest number on 20000 random decimals; `lower` on 400 random texts the release lowered (`data/lower_random.txt`) |
+| `direct_calls.rs` | inputs outside the fixtures, each as the pinned release answers it: unknown results, errors and their messages, absent optional fields, 64-bit integers, and the Int bound below |
 
 The searches' feasible counts and best candidates are also compared with the
 output of `optimize` from the pinned release.
@@ -209,25 +245,52 @@ The placement fixture projects its trees with `entaxis-ui` and
 projections as the pinned release evaluates them.
 
 A test whose f64 result differs from the 0.6.x expectation keeps the
-expectation and is ignored with the reason `f64 differs from 0.6.x`.
+expectation and is ignored with the reason `f64 differs from 0.6.x`; none is.
 
 ## Differences from 0.6.x
 
-- `parse_number` of an integer beyond 2^53: 0.6.x keeps 64-bit integers
-  exact, a binary64 number cannot (ignored test
-  `parse_number_integer_beyond_2_53`). A decimal whose digits exceed 2^53 or
-  whose exponent exceeds 22 in magnitude may differ in its last bits.
-- Int arithmetic: 0.6.x continues in floats when a 64-bit integer overflows;
-  `i64` wraps.
-- `lower` lowers ASCII letters and the Kelvin sign, the one character outside
-  ASCII whose lower case is ASCII. Other characters are kept. It lowers only
-  layout kinds in `eui_to_box`, and a kind outside ASCII is refused (UI401)
-  either way.
-- `eui_variant` of valid variants that all fail to match (a negative viewport
-  offer): 0.6.x selects null, the port selects `""`.
-- Inputs outside a function's contract: `eui_reserve` of a Fixed or Fraction
-  without a value computes with 0 where 0.6.x fails; `eui_place_measured`
-  reads absent measurements as none. `eui_layout` validates sizes before
-  either can happen.
-- Where 0.6.x fails (a division by zero, `sqrt` of a negative number, a grid
-  without a variant for the width in `eui_fit_width`), the port panics.
+Closed, each tested against the pinned release's answer for the same input:
+
+- `parse_number`: digits alone give an Int kept exactly within 64 bits, and
+  a `0x` or `0b` literal beyond 2^63 - 1 is no number; any other decimal is
+  the nearest binary64 number, ties to even, absent beyond the binary64 range.
+- `eui_variant` with valid variants of which none matches is unknown, and so
+  are `eui_choose_layout` and `eui_place_group` then.
+- Errors: a division by zero (`eui_snap`, `eui_fit_width`, `eui_fit_rows`)
+  and `sqrt` of a negative number return 0.6.x's message.
+- Unvalidated inputs: a Fixed or Fraction request without its value makes
+  `eui_reserve`, `eui_intrinsic`, `eui_linear`, `eui_shared`, `eui_axis` and
+  `eui_place_layout` unknown; `eui_place_measured` is unknown or stops with
+  0.6.x's error exactly where 0.6.x is or does; `eui_fit_width` without a
+  variant for the width and `eui_fit_step` of an empty trace are unknown.
+  Absent optional fields read as null in comparisons, as in 0.6.x.
+- `lower`: the full Unicode mapping 0.6.x applies (Unicode 17 data, `İ` to
+  `i̇`) and its Final_Sigma context. All 134076 characters of planes 0, 1 and
+  14 (and samples of 2, 3, 15 and 16) were compared once, alone and in both
+  sigma contexts; `data/lower_random.txt` stays as a test.
+- 64-bit integers: the square sums that `graph_limits` and `graph_arrow` pass
+  to `sqrt` follow 0.6.x's integers, exact up to 2^64 - 1 and in floats
+  beyond; the arrow keeps its centers as integers.
+
+Remaining:
+
+- Number is binary64 (cir/1 §0). 0.6.x keeps an integer-valued Number exact
+  up to 64 bits and makes a float that overflows null; binary64 rounds an
+  integer beyond 2^53 and overflows to infinity. So a length, a token value
+  stored in a `Size`, or a `GraphPoint` coordinate beyond 2^53 in magnitude,
+  and a Number beyond the binary64 range, differ. That is the decision that
+  cir/1 numbers are binary64, not this library's.
+- Int beyond a bound. With every Int input within 2^30 in magnitude (and the
+  `groups` of a fit totalling at most 2^30), no Int intermediate leaves
+  64 bits, so every Int result equals 0.6.x's (`int_bound_no_overflow` runs
+  the fitting and graph functions at those corners with overflow checks).
+  Beyond the bound an intermediate can leave the signed range, where 0.6.x
+  continues in the unsigned range and then in floats; an `i64` field cannot
+  hold that value, and the release build wraps.
+- Parallel lists of different lengths in a direct call (`Shares.widths`
+  shorter than the demands of `eui_redistribute`, `Axis` lists shorter than
+  the children of `eui_frame` or `eui_place_layout`): 0.6.x reads a missing
+  entry as null, which leaves a record field null, has no effect, or stops
+  with an error that prints its operands in 0.6.x's number format
+  (`eui_frame(): cannot subtract 12.5 and null`). The port panics on the
+  index: a null field does not fit the record, and §6.4 prints no float.

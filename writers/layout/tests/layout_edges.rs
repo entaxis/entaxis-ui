@@ -20,7 +20,15 @@ fn layout_edges_at_scale(width: f64, scale: f64) -> bool {
         })
         .collect();
     let r = eui_layout(&b, &children);
-    let fs: Vec<_> = r.frames.iter().map(|f| eui_snap(f, scale)).collect();
+    let fs: Vec<_> = r
+        .frames
+        .iter()
+        .map(|f| {
+            let s = eui_snap(f, scale);
+            assert!(s.error.is_empty());
+            s.value
+        })
+        .collect();
     let last = &fs[fs.len() - 1];
     r.findings.is_empty()
         && fs[0].x == 0.0

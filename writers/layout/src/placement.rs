@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 
 use crate::engine::{UiInstance, UiTree};
 use crate::layout::{
-    Child, Choice, Layout, OptListOfMeasurement, Result, Size, Variant, default_measurements,
-    eui_layout, eui_reject_layout, eui_size_valid, eui_variant, layout_extent, no_measurements,
-    plain_finding, some_measurements, some_size,
+    Child, Choice, Layout, OptChoice, OptListOfMeasurement, OptSize, Result, Size, Variant,
+    default_measurements, eui_layout, eui_reject_layout, eui_size_valid, eui_variant,
+    layout_extent, no_measurements, plain_finding, some_measurements, some_size,
 };
 use crate::opt::{
     OptMapOfNum, OptNum, OptStr, contains_text, default_num_map, default_str, lookup_num,
@@ -68,6 +68,22 @@ pub struct Placed {
     pub result: Result,
 }
 
+/// `Placed?`: unknown (null) when the responsive choice is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OptPlaced {
+    pub present: bool,
+    pub value: Placed,
+}
+
+/// A result, an unknown result (`present` false), or the error 0.6.x stops
+/// with (`error` holds its message, empty otherwise).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedResult {
+    pub error: String,
+    pub present: bool,
+    pub value: Result,
+}
+
 /// A placement with every field absent (`{}`).
 pub fn no_placement() -> Placement {
     Placement {
@@ -124,7 +140,7 @@ pub fn eui_units(text: &OptStr, tokens: &BTreeMap<String, f64>) -> OptNum {
     }
     let parsed = parse_number(&text.value);
     if parsed.present {
-        parsed
+        some_num(parsed.value)
     } else {
         some_num(-1.0)
     }
@@ -222,21 +238,27 @@ pub fn eui_to_child(x: &UiInstance, env: &Placement, actions: &[String]) -> Chil
 
 /// Select one matching responsive declaration in source order. The viewport
 /// and ancestors have already been offered their widths. A group cannot be its
-/// own named ancestor.
-pub fn eui_choose_layout(parent: &UiInstance, env: &Placement) -> Choice {
+/// own named ancestor. Unknown when `eui_variant` is.
+pub fn eui_choose_layout(parent: &UiInstance, env: &Placement) -> OptChoice {
     let vs = default_variants(env);
     if vs.is_empty() {
-        return Choice {
-            selected: String::new(),
-            code: String::new(),
+        return OptChoice {
+            present: true,
+            value: Choice {
+                selected: String::new(),
+                code: String::new(),
+            },
         };
     }
     for v in &vs {
         let ancestor = default_str(&v.when.ancestor, "");
         if ancestor == parent.path || ancestor == parent.id {
-            return Choice {
-                selected: String::new(),
-                code: "UI103".to_string(),
+            return OptChoice {
+                present: true,
+                value: Choice {
+                    selected: String::new(),
+                    code: "UI103".to_string(),
+                },
             };
         }
     }
@@ -301,34 +323,104 @@ pub fn eui_bad_group(path: &str, code: &str, correction: &str) -> Placed {
     }
 }
 
+/// Kleene `&&` of 0.6.x, its operands 1 (true), 0 (false) or -1 (unknown).
+fn and3(a: i64, b: i64) -> i64 {
+    if a == 0 || b == 0 {
+        0
+    } else if a == 1 && b == 1 {
+        1
+    } else {
+        -1
+    }
+}
+
+/// Whether an optional request is Hug: -1 (unknown) when it is absent, as
+/// 0.6.x reads a member of a missing field.
+fn hug3(s: &OptSize) -> i64 {
+    if !s.present {
+        -1
+    } else if s.value.kind == "hug" {
+        1
+    } else {
+        0
+    }
+}
+
 /// A projected child's intrinsic dimensions must come from the target. An
 /// omitted measurement never silently turns a requested text extent into a
 /// zero-size box.
-pub fn eui_place_measured(box_: &Layout, cs: &[Child]) -> Result {
+///
+/// Its filter reads `c.width.kind`, `c.height.kind` and
+/// `len(c.measurements)` as 0.6.x evaluates them: an absent request makes a
+/// test unknown, and `len` of absent measurements, when it is reached, is
+/// the error `eui_place_measured(): let.missing: len() of null`. An unknown
+/// test makes the result unknown unless a validation finding decides it.
+pub fn eui_place_measured(box_: &Layout, cs: &[Child]) -> CheckedResult {
     let r = eui_layout(box_, cs);
     let mut missing = Vec::new();
+    let mut unknown = false;
     for c in cs {
-        let width_hug =
-            c.width.present && c.width.value.kind == "hug" && !c.preferred_width.present;
-        let height_hug = c.height.present
-            && c.height.value.kind == "hug"
-            && !c.preferred_height.present
-            && default_measurements(&c.measurements).is_empty();
-        if width_hug || height_hug {
-            missing.push(c.id.clone());
-        }
-    }
-    let mut keep = missing.is_empty();
-    if !keep {
-        for f in &r.findings {
-            if f.code == "UI100" || f.code == "UI101" || f.code == "UI106" || f.code == "UI401" {
-                keep = true;
-                break;
+        let width_test = and3(
+            hug3(&c.width),
+            if c.preferred_width.present { 0 } else { 1 },
+        );
+        let mut test = width_test;
+        if width_test != 1 {
+            let mut height_test = and3(
+                hug3(&c.height),
+                if c.preferred_height.present { 0 } else { 1 },
+            );
+            if height_test != 0 {
+                if !c.measurements.present {
+                    return CheckedResult {
+                        error: "eui_place_measured(): let.missing: len() of null".to_string(),
+                        present: false,
+                        value: eui_reject_layout(box_, &Vec::new()),
+                    };
+                }
+                height_test = and3(
+                    height_test,
+                    if c.measurements.value.is_empty() {
+                        1
+                    } else {
+                        0
+                    },
+                );
             }
+            test = if width_test == 0 && height_test == 0 {
+                0
+            } else if height_test == 1 {
+                1
+            } else {
+                -1
+            };
+        }
+        if test == 1 {
+            missing.push(c.id.clone());
+        } else if test == -1 {
+            unknown = true;
         }
     }
-    if keep {
-        return r;
+    let mut decided = false;
+    for f in &r.findings {
+        if f.code == "UI100" || f.code == "UI101" || f.code == "UI106" || f.code == "UI401" {
+            decided = true;
+            break;
+        }
+    }
+    if (!unknown && missing.is_empty()) || decided {
+        return CheckedResult {
+            error: String::new(),
+            present: true,
+            value: r,
+        };
+    }
+    if unknown {
+        return CheckedResult {
+            error: String::new(),
+            present: false,
+            value: eui_reject_layout(box_, &Vec::new()),
+        };
     }
     let mut issues = Vec::new();
     for id in &missing {
@@ -340,7 +432,11 @@ pub fn eui_place_measured(box_: &Layout, cs: &[Child]) -> Result {
             "Supply intrinsic measurements for Hug dimensions.",
         ));
     }
-    eui_reject_layout(box_, &issues)
+    CheckedResult {
+        error: String::new(),
+        present: true,
+        value: eui_reject_layout(box_, &issues),
+    }
 }
 
 /// `axes[i]` of `["width", "height"]`.
@@ -429,16 +525,21 @@ pub fn eui_place_chosen(
     for x in children {
         cs.push(eui_to_child(x, env, actions));
     }
+    let placed = eui_place_measured(&box_, &cs);
+    if !placed.error.is_empty() || !placed.present {
+        panic!("eui_place_chosen(): projected children have requests and measurements");
+    }
     Placed {
         variant: variant.to_string(),
-        result: eui_place_measured(&box_, &cs),
+        result: placed.value,
     }
 }
 
 /// Place one projected row, column, stack or scroll viewport. The caller
 /// places each nested group again with its allocated frame. Inline runs stay
-/// with their text for measurement by the target.
-pub fn eui_place_group(tree: &UiTree, parent: &str, env: &Placement) -> Placed {
+/// with their text for measurement by the target. Unknown when the responsive
+/// choice is (no valid variant matches the offers).
+pub fn eui_place_group(tree: &UiTree, parent: &str, env: &Placement) -> OptPlaced {
     let n = tree.nodes.len() as i64;
     let mut at = -1;
     for i in 0..n {
@@ -448,19 +549,19 @@ pub fn eui_place_group(tree: &UiTree, parent: &str, env: &Placement) -> Placed {
         }
     }
     if at < 0 {
-        return eui_bad_group(
+        return some_placed(eui_bad_group(
             parent,
             "UI001",
             "Select a projected layout group by instance path.",
-        );
+        ));
     }
     let p = &tree.nodes[at as usize];
     if !(p.kind == "Column" || p.kind == "Row" || p.kind == "Stack" || p.kind == "Scroll") {
-        return eui_bad_group(
+        return some_placed(eui_bad_group(
             parent,
             "UI001",
             "Select a projected layout group by instance path.",
-        );
+        ));
     }
     let selection = eui_choose_layout(p, env);
     let mut children = Vec::new();
@@ -483,12 +584,32 @@ pub fn eui_place_group(tree: &UiTree, parent: &str, env: &Placement) -> Placed {
             }
         }
     }
-    if !selection.code.is_empty() {
-        return eui_bad_group(
-            parent,
-            &selection.code,
-            "Supply definite ancestor offers and a final unconditional branch.",
-        );
+    if !selection.present {
+        return OptPlaced {
+            present: false,
+            value: eui_bad_group(parent, "", ""),
+        };
     }
-    eui_place_chosen(p, &children, &actions, env, &selection.selected)
+    if !selection.value.code.is_empty() {
+        return some_placed(eui_bad_group(
+            parent,
+            &selection.value.code,
+            "Supply definite ancestor offers and a final unconditional branch.",
+        ));
+    }
+    some_placed(eui_place_chosen(
+        p,
+        &children,
+        &actions,
+        env,
+        &selection.value.selected,
+    ))
+}
+
+/// A known placement.
+fn some_placed(value: Placed) -> OptPlaced {
+    OptPlaced {
+        present: true,
+        value,
+    }
 }

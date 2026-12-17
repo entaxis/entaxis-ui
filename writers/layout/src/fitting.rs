@@ -8,6 +8,7 @@
 //! before `floor` or `ceil` makes it an integer again.
 
 use crate::num;
+use crate::opt::{CheckedInt, checked_int, failed_int};
 use crate::page::{OptPageLayout, PageLayout, frame, page_frame, valid_layout};
 
 /// Desired minimum width, inter-card gap and the number of cards in each grid.
@@ -27,6 +28,13 @@ pub struct FitPoint {
     pub score: i64,
     pub min_width: i64,
     pub feasible: bool,
+}
+
+/// `List<FitPoint>?`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OptListOfFitPoint {
+    pub present: bool,
+    pub value: Vec<FitPoint>,
 }
 
 /// A reproducible search trace and a replacement layout when feasible.
@@ -87,19 +95,13 @@ pub struct FitOptimum {
     pub rows: Vec<FitCandidate>,
 }
 
-/// `floor(a / b)` with a float division.
+/// `floor(a / b)` with a float division, for `b` other than 0.
 fn floor_quotient(a: i64, b: i64) -> i64 {
-    if b == 0 {
-        panic!("division by zero");
-    }
     num::floor(a as f64 / b as f64) as i64
 }
 
-/// `ceil(a / b)` with a float division.
+/// `ceil(a / b)` with a float division, for `b` other than 0.
 fn ceil_quotient(a: i64, b: i64) -> i64 {
-    if b == 0 {
-        panic!("division by zero");
-    }
     num::ceil(a as f64 / b as f64) as i64
 }
 
@@ -116,8 +118,9 @@ pub fn eui_fit_grid(a: i64, b: i64, gap: i64) -> PageLayout {
 }
 
 /// The overview has a bounded width. Its horizontal inset grows at 865 logical
-/// pixels.
-pub fn eui_fit_width(grid: &PageLayout, width: i64) -> i64 {
+/// pixels. Unknown when no variant of the grid admits the width; a variant
+/// without tracks is 0.6.x's error `eui_fit_width(): division by zero`.
+pub fn eui_fit_width(grid: &PageLayout, width: i64) -> CheckedInt {
     let overview = PageLayout {
         name: "overview".to_string(),
         variants: vec![
@@ -128,22 +131,41 @@ pub fn eui_fit_width(grid: &PageLayout, width: i64) -> i64 {
     let host = page_frame(&overview, width);
     let row = page_frame(grid, width);
     if !row.present {
-        panic!("page_frame(): no variant admits the width");
+        return CheckedInt {
+            error: String::new(),
+            present: false,
+            value: 0,
+        };
     }
     let n = row.value.tracks.len() as i64;
-    floor_quotient(
+    if n == 0 {
+        return failed_int("eui_fit_width(): division by zero");
+    }
+    checked_int(floor_quotient(
         width.min(host.value.limit) - 2 * host.value.inset - (n - 1) * row.value.gap,
         n,
-    )
+    ))
 }
 
-/// Each chapter group starts a fresh grid.
-pub fn eui_fit_rows(groups: &[i64], cols: i64) -> i64 {
+/// Each chapter group starts a fresh grid. Zero columns for a group is 0.6.x's
+/// error `eui_fit_rows(): division by zero`.
+pub fn eui_fit_rows(groups: &[i64], cols: i64) -> CheckedInt {
     let mut rows = 0;
     for n in groups {
+        if cols == 0 {
+            return failed_int("eui_fit_rows(): division by zero");
+        }
         rows += ceil_quotient(*n, cols);
     }
-    rows
+    checked_int(rows)
+}
+
+/// The value of a result its caller's own inputs make known and valid.
+fn known(r: &CheckedInt) -> i64 {
+    if !r.error.is_empty() || !r.present {
+        panic!("eui_fit_point(): the fitted grid has tracks for every width");
+    }
+    r.value
 }
 
 /// Sum the rows over all 1121 integer viewports from 320 to 1440, counting each
@@ -152,13 +174,13 @@ pub fn eui_fit_rows(groups: &[i64], cols: i64) -> i64 {
 /// is exempt from the multi-column minimum.
 pub fn eui_fit_point(a: i64, b: i64, cfg: &FitInput) -> FitPoint {
     let grid = eui_fit_grid(a, b, cfg.gap);
-    let w0 = eui_fit_width(&grid, a + 1);
-    let w1 = eui_fit_width(&grid, 865);
-    let w2 = eui_fit_width(&grid, b + 1);
+    let w0 = known(&eui_fit_width(&grid, a + 1));
+    let w1 = known(&eui_fit_width(&grid, 865));
+    let w2 = known(&eui_fit_width(&grid, b + 1));
     let narrowest = w0.min(w1.min(w2));
     let mut rows = Vec::new();
     for v in &grid.variants {
-        rows.push(eui_fit_rows(&cfg.groups, v.tracks.len() as i64));
+        rows.push(known(&eui_fit_rows(&cfg.groups, v.tracks.len() as i64)));
     }
     let mut positive = true;
     for n in &cfg.groups {
@@ -212,8 +234,15 @@ pub fn eui_fit_winner(p: &FitPoint, trials: &[FitPoint]) -> FitPoint {
     winner
 }
 
-/// A batch step compares the same two trials as an interactive round.
-pub fn eui_fit_step(trace: &[FitPoint], cfg: &FitInput) -> Vec<FitPoint> {
+/// A batch step compares the same two trials as an interactive round. Unknown
+/// for an empty trace, which has no last point.
+pub fn eui_fit_step(trace: &[FitPoint], cfg: &FitInput) -> OptListOfFitPoint {
+    if trace.is_empty() {
+        return OptListOfFitPoint {
+            present: false,
+            value: Vec::new(),
+        };
+    }
     let p = trace[trace.len() - 1].clone();
     let trials = vec![eui_fit_trial(&p, true, cfg), eui_fit_trial(&p, false, cfg)];
     let winner = eui_fit_winner(&p, &trials);
@@ -221,7 +250,10 @@ pub fn eui_fit_step(trace: &[FitPoint], cfg: &FitInput) -> Vec<FitPoint> {
     if winner != p {
         out.push(winner);
     }
-    out
+    OptListOfFitPoint {
+        present: true,
+        value: out,
+    }
 }
 
 /// Start at the published grid when feasible, otherwise at the widest possible
@@ -232,7 +264,7 @@ pub fn eui_fit_climb(cfg: &FitInput) -> FitReport {
     let mut path = vec![start.clone()];
     for i in 0..11 {
         if start.feasible && path.len() as i64 == i + 1 {
-            path = eui_fit_step(&path, cfg);
+            path = eui_fit_step(&path, cfg).value;
         }
     }
     let best = path[path.len() - 1].clone();

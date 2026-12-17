@@ -27,9 +27,12 @@
     clippy::neg_cmp_op_on_partial_ord,
     clippy::manual_find,
     clippy::manual_contains,
-    clippy::manual_clamp
+    clippy::manual_clamp,
+    clippy::same_item_push
 )]
 
+pub mod case;
+pub mod decimal;
 pub mod engine;
 pub mod fitting;
 pub mod graph;

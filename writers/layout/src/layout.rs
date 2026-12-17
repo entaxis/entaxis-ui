@@ -2,9 +2,9 @@
 //! units, all dimensions include padding (0.6.x `0-spec/entaxis-ui-layout.spec`
 //! and its parts `allocation.spec` and `placement.spec`).
 //!
-//! Every function expects what its 0.6.x original expects: `eui_layout`
-//! validates its input before it measures, and the functions it calls are
-//! given valid sizes only (a Fixed or Fraction request with its value).
+//! A function whose 0.6.x original gives an unknown value (null) for some input
+//! returns an `Opt` record, absent there; one whose original stops with an
+//! error returns a `Checked` record holding the error's message.
 
 use std::collections::BTreeMap;
 
@@ -149,6 +149,99 @@ pub struct Axis {
     pub findings: Vec<Finding>,
 }
 
+/// `Choice?`: 0.6.x's choice is unknown (null) when no variant matches.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OptChoice {
+    pub present: bool,
+    pub value: Choice,
+}
+
+/// `Axis?`: unknown (null) when a request lacks the value it needs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OptAxis {
+    pub present: bool,
+    pub value: Axis,
+}
+
+/// `Result?`: unknown (null) when a request lacks the value it needs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OptResult {
+    pub present: bool,
+    pub value: Result,
+}
+
+/// A frame or the error 0.6.x stops with: `error` holds its message, and is
+/// empty when `value` holds the frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedFrame {
+    pub error: String,
+    pub value: Frame,
+}
+
+/// A present choice.
+fn some_choice(selected: &str, code: &str) -> OptChoice {
+    OptChoice {
+        present: true,
+        value: Choice {
+            selected: selected.to_string(),
+            code: code.to_string(),
+        },
+    }
+}
+
+/// An unknown choice.
+pub fn no_choice() -> OptChoice {
+    OptChoice {
+        present: false,
+        value: Choice {
+            selected: String::new(),
+            code: String::new(),
+        },
+    }
+}
+
+/// A known axis.
+fn some_axis(value: Axis) -> OptAxis {
+    OptAxis {
+        present: true,
+        value,
+    }
+}
+
+/// An unknown axis.
+fn no_axis() -> OptAxis {
+    OptAxis {
+        present: false,
+        value: Axis {
+            inner: 0.0,
+            sizes: Vec::new(),
+            offsets: Vec::new(),
+            findings: Vec::new(),
+        },
+    }
+}
+
+/// A known result.
+fn some_result(value: Result) -> OptResult {
+    OptResult {
+        present: true,
+        value,
+    }
+}
+
+/// An unknown result.
+fn no_result() -> OptResult {
+    OptResult {
+        present: false,
+        value: Result {
+            width: 0.0,
+            height: 0.0,
+            frames: Vec::new(),
+            findings: Vec::new(),
+        },
+    }
+}
+
 /// A present size.
 pub fn some_size(value: &Size) -> OptSize {
     OptSize {
@@ -261,8 +354,9 @@ fn distinct_numbers(xs: &[f64]) -> bool {
 }
 
 /// Choose only from complete ordered predicates. The caller supplies ancestor
-/// bounds only.
-pub fn eui_variant(offers: &BTreeMap<String, f64>, variants: &[Variant]) -> Choice {
+/// bounds only. Valid variants of which none matches (a negative viewport
+/// offer fails even the fallback) give an unknown choice, as 0.6.x's null.
+pub fn eui_variant(offers: &BTreeMap<String, f64>, variants: &[Variant]) -> OptChoice {
     let n = variants.len() as i64;
     let mut names = Vec::new();
     for v in variants {
@@ -277,25 +371,15 @@ pub fn eui_variant(offers: &BTreeMap<String, f64>, variants: &[Variant]) -> Choi
             }
         }
     }
-    if valid {
-        for v in variants {
-            if eui_matches_offer(offers, v) {
-                return Choice {
-                    selected: v.name.clone(),
-                    code: String::new(),
-                };
-            }
-        }
-        Choice {
-            selected: String::new(),
-            code: String::new(),
-        }
-    } else {
-        Choice {
-            selected: String::new(),
-            code: "UI103".to_string(),
+    if !valid {
+        return some_choice("", "UI103");
+    }
+    for v in variants {
+        if eui_matches_offer(offers, v) {
+            return some_choice(&v.name, "");
         }
     }
+    no_choice()
 }
 
 /// A final unconditional fallback is mandatory and precedents need definite
@@ -346,9 +430,14 @@ pub fn eui_clamp(v: f64, s: &Size) -> f64 {
 }
 
 /// Fraction always uses the inner extent before gaps. Fill starts at its
-/// minimum.
-pub fn eui_reserve(d: &Demand, inner: f64) -> f64 {
+/// minimum. A Fraction or Fixed request without its value gives an unknown
+/// reservation, as in 0.6.x.
+pub fn eui_reserve(d: &Demand, inner: f64) -> OptNum {
     let s = &d.size;
+    let needs_value = s.kind == "fraction" || s.kind == "fixed";
+    if needs_value && !s.value.present {
+        return no_num();
+    }
     let v = if s.kind == "fill" {
         0.0
     } else if s.kind == "fraction" {
@@ -358,7 +447,7 @@ pub fn eui_reserve(d: &Demand, inner: f64) -> f64 {
     } else {
         default_num(&d.preferred, 0.0)
     };
-    eui_clamp(v, s)
+    some_num(eui_clamp(v, s))
 }
 
 /// Only unsaturated Fill children share the remaining budget.
@@ -483,13 +572,17 @@ pub fn eui_unresolved(box_: &Layout, axis: &str, ds: &[Demand], linear: bool) ->
 }
 
 /// Reserve the main axis, then repeatedly share remaining space, then
-/// distribute.
-pub fn eui_linear(box_: &Layout, axis: &str, extent: &OptNum, ds: &[Demand]) -> Axis {
+/// distribute. Unknown when a reservation is (a request without its value).
+pub fn eui_linear(box_: &Layout, axis: &str, extent: &OptNum, ds: &[Demand]) -> OptAxis {
     let gap = default_num(&box_.gap, 0.0);
     let gaps = ((ds.len() as i64 - 1).max(0) as f64) * gap;
     let mut base = Vec::new();
     for d in ds {
-        base.push(eui_reserve(d, default_num(extent, 0.0)));
+        let r = eui_reserve(d, default_num(extent, 0.0));
+        if !r.present {
+            return no_axis();
+        }
+        base.push(r.value);
     }
     let needed = num::sum(&base) + gaps;
     let inner = default_num(extent, needed);
@@ -508,39 +601,47 @@ pub fn eui_linear(box_: &Layout, axis: &str, extent: &OptNum, ds: &[Demand]) -> 
         &default_str(&box_.distribution, "start"),
         allocated.remaining,
     );
-    Axis {
+    some_axis(Axis {
         inner,
         sizes: allocated.widths,
         offsets,
         findings: eui_deficit(box_, axis, &base, gaps, needed - inner),
-    }
+    })
 }
 
 /// The intrinsic contribution of a Fill on the cross axis is measured before
-/// stretching.
-pub fn eui_intrinsic(d: &Demand) -> f64 {
+/// stretching. Unknown when the reservation is.
+pub fn eui_intrinsic(d: &Demand) -> OptNum {
     if d.size.kind == "fill" {
-        eui_clamp(default_num(&d.preferred, 0.0), &d.size)
+        some_num(eui_clamp(default_num(&d.preferred, 0.0), &d.size))
     } else {
         eui_reserve(d, 0.0)
     }
 }
 
 /// Stack and the cross axis of a linear container offer one rectangle to
-/// every child.
-pub fn eui_shared(box_: &Layout, axis: &str, extent: &OptNum, ds: &[Demand]) -> Axis {
+/// every child. Unknown when a reservation is.
+pub fn eui_shared(box_: &Layout, axis: &str, extent: &OptNum, ds: &[Demand]) -> OptAxis {
     let mut widest = 0.0;
     for d in ds {
-        widest = num::max(widest, eui_intrinsic(d));
+        let r = eui_intrinsic(d);
+        if !r.present {
+            return no_axis();
+        }
+        widest = num::max(widest, r.value);
     }
     let inner = default_num(extent, widest);
     let mut sizes = Vec::new();
     for d in ds {
-        sizes.push(if d.size.kind == "fill" {
-            eui_clamp(inner, &d.size)
+        if d.size.kind == "fill" {
+            sizes.push(eui_clamp(inner, &d.size));
         } else {
-            eui_reserve(d, inner)
-        });
+            let r = eui_reserve(d, inner);
+            if !r.present {
+                return no_axis();
+            }
+            sizes.push(r.value);
+        }
     }
     let mode = default_str(&box_.align, "start");
     let mut peak = 0.0;
@@ -552,16 +653,17 @@ pub fn eui_shared(box_: &Layout, axis: &str, extent: &OptNum, ds: &[Demand]) -> 
         offsets.push(eui_offset(&mode, num::max(0.0, inner - *size)));
     }
     let findings = eui_deficit(box_, axis, &sizes, 0.0, peak - inner);
-    Axis {
+    some_axis(Axis {
         inner,
         sizes,
         offsets,
         findings,
-    }
+    })
 }
 
 /// A scroll viewport does not constrain its content on the scrolling axis.
-pub fn eui_axis(box_: &Layout, axis: &str, inset: f64, ds: &[Demand]) -> Axis {
+/// Unknown when a reservation is.
+pub fn eui_axis(box_: &Layout, axis: &str, inset: f64, ds: &[Demand]) -> OptAxis {
     let scroll =
         box_.kind == "scroll" && box_.scroll_axis.present && box_.scroll_axis.value == axis;
     let linear = scroll
@@ -579,12 +681,12 @@ pub fn eui_axis(box_: &Layout, axis: &str, inset: f64, ds: &[Demand]) -> Axis {
         eui_unresolved(box_, axis, ds, linear)
     };
     if !issues.is_empty() {
-        Axis {
+        some_axis(Axis {
             inner: 0.0,
             sizes: Vec::new(),
             offsets: Vec::new(),
             findings: issues,
-        }
+        })
     } else if linear {
         eui_linear(box_, axis, &extent, ds)
     } else {
@@ -790,7 +892,7 @@ pub fn eui_reject_layout(box_: &Layout, issues: &[Finding]) -> Result {
 }
 
 /// Resolve width first, then use measured text heights for the block axis.
-pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> Result {
+pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> OptResult {
     let n = cs.len() as i64;
     let mut missing = Vec::new();
     for i in 0..n {
@@ -818,9 +920,7 @@ pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> Re
             &eui_measured_height(&cs[k], x.sizes[k]),
         ));
     }
-    let y = eui_axis(box_, "height", inset, &ds);
     let width = default_num(&box_.width, x.inner + 2.0 * inset);
-    let height = default_num(&box_.height, y.inner + 2.0 * inset);
     if !missing.is_empty() {
         let mut issues = Vec::new();
         for i in &missing {
@@ -835,14 +935,20 @@ pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> Re
             f.reservations = some_nums(vec![x.sizes[k]]);
             issues.push(f);
         }
-        return eui_reject_layout(box_, &issues);
+        return some_result(eui_reject_layout(box_, &issues));
     }
+    let known = eui_axis(box_, "height", inset, &ds);
+    if !known.present {
+        return no_result();
+    }
+    let y = known.value;
+    let height = default_num(&box_.height, y.inner + 2.0 * inset);
     let mut findings = x.findings.clone();
     for f in &y.findings {
         findings.push(f.clone());
     }
     if y.sizes.len() != cs.len() {
-        return eui_reject_layout(box_, &findings);
+        return some_result(eui_reject_layout(box_, &findings));
     }
     let mut frames = Vec::new();
     for i in 0..n {
@@ -851,12 +957,12 @@ pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> Re
     for f in &eui_clip_problems(box_, cs, &frames, width, height) {
         findings.push(f.clone());
     }
-    Result {
+    some_result(Result {
         width,
         height,
         frames,
         findings,
-    }
+    })
 }
 
 /// Lay out one sibling group. Validate before measuring and preserve
@@ -881,24 +987,48 @@ pub fn eui_layout(box_: &Layout, children: &[Child]) -> Result {
     for c in children {
         ds.push(eui_demand(c, "width", &c.preferred_width));
     }
-    let x = eui_axis(box_, "width", inset, &ds);
-    if x.sizes.len() != children.len() {
-        eui_reject_layout(box_, &x.findings)
-    } else {
-        eui_place_layout(box_, children, inset, &x)
+    let known = eui_axis(box_, "width", inset, &ds);
+    if !known.present {
+        panic!("eui_layout(): a validated request lacks its value");
     }
+    let x = known.value;
+    if x.sizes.len() != children.len() {
+        return eui_reject_layout(box_, &x.findings);
+    }
+    let placed = eui_place_layout(box_, children, inset, &x);
+    if !placed.present {
+        panic!("eui_layout(): a validated request lacks its value");
+    }
+    placed.value
 }
 
-/// Round boundary coordinates together on a declared physical scale.
-pub fn eui_snap(f: &Frame, scale: f64) -> Frame {
+/// Round boundary coordinates together on a declared physical scale. A zero
+/// scale is 0.6.x's error `eui_snap(): division by zero`.
+pub fn eui_snap(f: &Frame, scale: f64) -> CheckedFrame {
+    if scale == 0.0 {
+        return CheckedFrame {
+            error: "eui_snap(): division by zero".to_string(),
+            value: Frame {
+                id: String::new(),
+                x: 0.0,
+                y: 0.0,
+                width: 0.0,
+                height: 0.0,
+                z: 0,
+            },
+        };
+    }
     let x = num::round(f.x * scale);
     let y = num::round(f.y * scale);
-    Frame {
-        id: f.id.clone(),
-        x: x / scale,
-        y: y / scale,
-        width: (num::round((f.x + f.width) * scale) - x) / scale,
-        height: (num::round((f.y + f.height) * scale) - y) / scale,
-        z: f.z,
+    CheckedFrame {
+        error: String::new(),
+        value: Frame {
+            id: f.id.clone(),
+            x: x / scale,
+            y: y / scale,
+            width: (num::round((f.x + f.width) * scale) - x) / scale,
+            height: (num::round((f.y + f.height) * scale) - y) / scale,
+            z: f.z,
+        },
     }
 }

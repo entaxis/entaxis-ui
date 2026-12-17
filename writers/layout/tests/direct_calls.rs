@@ -1,0 +1,586 @@
+//! What the 0.6.x functions give for inputs outside the fixtures, each
+//! expectation as the pinned Entaxis 0.7.3 release answers the same call
+//! (`query ... | select to_json(<call>)`): an unknown result (null), the error
+//! it stops with, or a value.
+
+mod common;
+
+use common::{B, C, fixed, nums, size, variant};
+use ui_layout::fitting::{FitInput, eui_fit_point, eui_fit_rows, eui_fit_step, eui_fit_width};
+use ui_layout::graph::{
+    GraphCell, GraphLayout, GraphPoint, GraphRequest, graph_arrow, graph_center, graph_limits,
+    no_label, some_label,
+};
+use ui_layout::layout::{
+    Axis, Demand, Frame, Layout, eui_axis, eui_intrinsic, eui_linear, eui_place_layout,
+    eui_reserve, eui_shared, eui_snap, eui_unresolved, eui_variant,
+};
+use ui_layout::num::sqrt;
+use ui_layout::opt::{no_num, some_num};
+use ui_layout::page::{PageLayout, frame};
+use ui_layout::placement::{eui_place_measured, no_placement};
+
+fn demand(id: &str, s: ui_layout::layout::Size) -> Demand {
+    Demand {
+        id: id.to_string(),
+        size: s,
+        preferred: no_num(),
+    }
+}
+
+fn row() -> Layout {
+    B::new("p", "row").build()
+}
+
+fn axis(inner: f64, sizes: &[f64], offsets: &[f64]) -> Axis {
+    Axis {
+        inner,
+        sizes: sizes.to_vec(),
+        offsets: offsets.to_vec(),
+        findings: vec![],
+    }
+}
+
+// Item: a choice no valid variant matches is unknown.
+
+#[test]
+fn eui_variant_negative_viewport() {
+    let r = eui_variant(
+        &nums(&[("viewport", -5.0)]),
+        &[variant("base", None, None, None)],
+    );
+    assert!(!r.present);
+    let r = eui_variant(
+        &nums(&[("pane", 500.0), ("viewport", -5.0)]),
+        &[
+            variant("rail", Some("pane"), None, Some(360.0)),
+            variant("base", None, None, None),
+        ],
+    );
+    assert!(!r.present);
+}
+
+#[test]
+fn eui_place_group_negative_viewport() {
+    use ui_layout::placement::{OptListOfResponsive, Responsive, eui_place_group};
+    let body = r#"["ChapterLink","open","body"]"#;
+    let tree = common::tree(vec![common::instance(
+        "body",
+        body,
+        &[r#"["ChapterLink","open"]"#],
+        "Column",
+        "column",
+        ".1000",
+        "",
+        &[
+            ("gap", "space.sm"),
+            ("padding", "space.lg"),
+            ("width", "fill"),
+        ],
+    )]);
+    let mut env = no_placement();
+    env.width = some_num(320.0);
+    env.offers = ui_layout::opt::some_num_map(&nums(&[("viewport", -5.0)]));
+    env.variants = OptListOfResponsive {
+        present: true,
+        value: vec![Responsive {
+            when: variant("plain", None, None, None),
+            layout: Default::default(),
+        }],
+    };
+    assert!(!eui_place_group(&tree, body, &env).present);
+}
+
+// Item: errors.
+
+#[test]
+fn eui_snap_zero_scale() {
+    let f = Frame {
+        id: "a".to_string(),
+        x: 1.0,
+        y: 1.0,
+        width: 1.0,
+        height: 1.0,
+        z: 0,
+    };
+    assert_eq!(eui_snap(&f, 0.0).error, "eui_snap(): division by zero");
+    assert_eq!(eui_snap(&f, -0.0).error, "eui_snap(): division by zero");
+    assert_eq!(eui_snap(&f, 1.0).error, "");
+}
+
+#[test]
+fn eui_fit_rows_zero_columns() {
+    let r = eui_fit_rows(&[2, 3], 0);
+    assert_eq!(r.error, "eui_fit_rows(): division by zero");
+    let r = eui_fit_rows(&[], 0);
+    assert!(r.error.is_empty() && r.present && r.value == 0);
+    assert_eq!(eui_fit_rows(&[2, 3], -1).value, -5);
+}
+
+#[test]
+fn eui_fit_width_without_tracks_or_variant() {
+    let empty = PageLayout {
+        name: "g".to_string(),
+        variants: vec![frame(0, vec![], 0, 0, 0)],
+    };
+    assert_eq!(
+        eui_fit_width(&empty, 500).error,
+        "eui_fit_width(): division by zero"
+    );
+    let narrow = PageLayout {
+        name: "g".to_string(),
+        variants: vec![frame(100, vec![0], 0, 0, 0)],
+    };
+    let r = eui_fit_width(&narrow, 500);
+    assert!(r.error.is_empty() && !r.present);
+}
+
+#[test]
+fn eui_fit_step_empty_trace() {
+    let cfg = FitInput {
+        min_card: 320,
+        gap: 16,
+        groups: vec![2],
+    };
+    assert!(!eui_fit_step(&[], &cfg).present);
+}
+
+#[test]
+fn sqrt_negative() {
+    assert_eq!(sqrt(-1.0).error, "sqrt(): argument must not be negative");
+    let z = sqrt(-0.0);
+    assert!(z.error.is_empty() && z.value == 0.0 && z.value.is_sign_positive());
+}
+
+// Item: requests without their values, absent measurements.
+
+#[test]
+fn eui_reserve_without_value() {
+    assert!(!eui_reserve(&demand("a", size("fraction", None, None, None)), 100.0).present);
+    assert!(!eui_reserve(&demand("a", size("fixed", None, None, None)), 100.0).present);
+    assert!(!eui_reserve(&demand("a", size("fixed", None, Some(5.0), None)), 100.0).present);
+    assert!(!eui_reserve(&demand("a", size("fraction", None, None, Some(5.0))), 100.0).present);
+    assert_eq!(eui_reserve(&demand("a", fixed(5.0)), 100.0), some_num(5.0));
+}
+
+#[test]
+fn eui_axes_without_value() {
+    let no_fixed = demand("a", size("fixed", None, None, None));
+    let no_fraction = demand("b", size("fraction", None, None, None));
+    assert!(!eui_intrinsic(&no_fixed).present);
+    assert!(
+        !eui_linear(
+            &row(),
+            "width",
+            &some_num(100.0),
+            std::slice::from_ref(&no_fixed)
+        )
+        .present
+    );
+    assert!(
+        !eui_linear(
+            &row(),
+            "width",
+            &some_num(100.0),
+            &[demand("a", fixed(5.0)), no_fraction.clone()]
+        )
+        .present
+    );
+    assert!(!eui_linear(&row(), "width", &no_num(), std::slice::from_ref(&no_fixed)).present);
+    assert!(
+        !eui_shared(
+            &row(),
+            "height",
+            &some_num(100.0),
+            std::slice::from_ref(&no_fraction)
+        )
+        .present
+    );
+    assert!(
+        !eui_shared(
+            &row(),
+            "height",
+            &some_num(100.0),
+            &[
+                demand("a", common::fill()),
+                demand("b", size("fixed", None, None, None))
+            ]
+        )
+        .present
+    );
+    let wide = B::new("p", "row").width(100.0).build();
+    assert!(!eui_axis(&wide, "width", 0.0, std::slice::from_ref(&no_fixed)).present);
+    assert!(eui_unresolved(&row(), "width", &[no_fixed], false).is_empty());
+}
+
+#[test]
+fn eui_place_layout_without_value() {
+    let b = B::new("p", "row").width(100.0).build();
+    let unknown = [C::new("a")
+        .w(fixed(10.0))
+        .h(size("fixed", None, None, None))
+        .build()];
+    assert!(!eui_place_layout(&b, &unknown, 0.0, &axis(100.0, &[10.0], &[0.0])).present);
+    let missing = [C::new("a")
+        .w(fixed(10.0))
+        .h(size("fixed", None, None, None))
+        .ms(&[(30.0, 4.0)])
+        .build()];
+    let r = eui_place_layout(&b, &missing, 0.0, &axis(100.0, &[10.0], &[0.0]));
+    assert!(r.present);
+    assert_eq!((r.value.width, r.value.height), (100.0, 0.0));
+    assert!(r.value.frames.is_empty());
+    assert_eq!(r.value.findings.len(), 1);
+    assert_eq!(r.value.findings[0].code, "UI105");
+    assert_eq!(r.value.findings[0].reservations.value, vec![10.0]);
+}
+
+/// The outcome of `eui_place_measured`: its error, else `None` for unknown,
+/// else the codes and frame widths.
+type Outcome = Result<Option<(Vec<String>, Vec<f64>)>, String>;
+
+fn measured(b: &Layout, cs: &[ui_layout::layout::Child]) -> Outcome {
+    let r = eui_place_measured(b, cs);
+    if !r.error.is_empty() {
+        return Err(r.error);
+    }
+    if !r.present {
+        return Ok(None);
+    }
+    Ok(Some((
+        r.value.findings.iter().map(|f| f.code.clone()).collect(),
+        r.value.frames.iter().map(|f| f.width).collect(),
+    )))
+}
+
+const LEN_OF_NULL: &str = "eui_place_measured(): let.missing: len() of null";
+
+#[test]
+fn eui_place_measured_absent_measurements() {
+    let b = B::new("p", "row").width(100.0).build();
+    let hug = || size("hug", None, None, None);
+    let err = |cs: &[ui_layout::layout::Child]| measured(&b, cs);
+    assert_eq!(
+        err(&[C::new("a").pw(10.0).build()]),
+        Err(LEN_OF_NULL.to_string())
+    );
+    assert_eq!(
+        err(&[C::new("a").w(hug()).pw(10.0).build()]),
+        Err(LEN_OF_NULL.to_string())
+    );
+    assert_eq!(
+        err(&[C::new("a").w(hug()).build()]),
+        Ok(Some((vec!["UI105".to_string()], vec![])))
+    );
+    assert_eq!(
+        err(&[C::new("a").h(hug()).build()]),
+        Err(LEN_OF_NULL.to_string())
+    );
+    assert_eq!(err(&[C::new("a").build()]), Err(LEN_OF_NULL.to_string()));
+    assert_eq!(
+        err(&[C::new("a").w(fixed(5.0)).h(hug()).build()]),
+        Err(LEN_OF_NULL.to_string())
+    );
+    assert_eq!(
+        err(&[C::new("a").w(fixed(5.0)).h(hug()).ms(&[]).build()]),
+        Ok(Some((vec!["UI105".to_string()], vec![])))
+    );
+    assert_eq!(
+        err(&[
+            C::new("a").w(fixed(5.0)).h(fixed(3.0)).build(),
+            C::new("b").h(hug()).build()
+        ]),
+        Err(LEN_OF_NULL.to_string())
+    );
+    assert_eq!(
+        err(&[
+            C::new("a").w(hug()).build(),
+            C::new("b").w(fixed(5.0)).h(hug()).build()
+        ]),
+        Err(LEN_OF_NULL.to_string())
+    );
+    let invalid = B::new("p", "row").gap(-1.0).build();
+    assert_eq!(
+        measured(&invalid, &[C::new("a").w(fixed(5.0)).h(hug()).build()]),
+        Err(LEN_OF_NULL.to_string())
+    );
+    assert_eq!(
+        err(&[C::new("a").w(hug()).pw(10.0).ph(4.0).build()]),
+        Ok(Some((vec![], vec![10.0])))
+    );
+    assert_eq!(
+        err(&[C::new("a").pw(10.0).ph(4.0).build()]),
+        Ok(Some((vec![], vec![10.0])))
+    );
+}
+
+#[test]
+fn eui_place_measured_unknown_test() {
+    let b = B::new("p", "row").width(100.0).build();
+    let hug = || size("hug", None, None, None);
+    assert_eq!(
+        measured(&b, &[C::new("a").pw(10.0).ms(&[]).build()]),
+        Ok(None)
+    );
+    assert_eq!(measured(&b, &[C::new("a").ms(&[]).build()]), Ok(None));
+    assert_eq!(
+        measured(&b, &[C::new("a").w(hug()).pw(10.0).ms(&[]).build()]),
+        Ok(None)
+    );
+    assert_eq!(
+        measured(
+            &b,
+            &[C::new("a").w(hug()).pw(10.0).ms(&[(10.0, 3.0)]).build()]
+        ),
+        Ok(Some((vec![], vec![10.0])))
+    );
+    assert_eq!(
+        measured(
+            &b,
+            &[
+                C::new("a").pw(10.0).ms(&[]).build(),
+                C::new("b").w(hug()).build()
+            ]
+        ),
+        Ok(None)
+    );
+    let invalid = B::new("p", "row").gap(-1.0).build();
+    assert_eq!(
+        measured(&invalid, &[C::new("a").pw(10.0).ms(&[]).build()]),
+        Ok(Some((vec!["UI100".to_string()], vec![])))
+    );
+}
+
+// Item: 64-bit integers.
+
+/// A square beyond 2^63 that 0.6.x keeps as an unsigned integer.
+#[test]
+fn graph_limits_square_beyond_signed_range() {
+    let q = GraphRequest {
+        width: 100,
+        columns: 2,
+        rows: 2,
+        node: some_label(3037000500, 1),
+        column: no_label(),
+        row: no_label(),
+    };
+    let m = graph_limits(&q);
+    assert_eq!(
+        (m.bottom, m.column_y, m.down, m.left, m.min_pitch, m.radius),
+        (
+            1700720288, 17, 3037000526, 1700720315, 3037000526, 1518500253
+        )
+    );
+    assert_eq!((m.right, m.row_x, m.top), (1700720288, 18, 1700720314));
+    assert_eq!(m.reason, "pitch-limit");
+}
+
+fn grid(columns: i64, rows: i64, across: i64, down: i64, radius: i64) -> GraphLayout {
+    GraphLayout {
+        columns,
+        rows,
+        width: 0,
+        height: 0,
+        inset: 0,
+        left: 7,
+        right: 0,
+        top: 11,
+        bottom: 0,
+        across,
+        down,
+        radius,
+        column_y: 0,
+        row_x: 0,
+    }
+}
+
+fn point(x: f64, y: f64) -> GraphPoint {
+    GraphPoint { x, y }
+}
+
+fn cell(column: i64, row: i64) -> GraphCell {
+    GraphCell { column, row }
+}
+
+/// Arrows whose squares leave 64 bits (a float square), whose sum leaves 64
+/// bits (a float sum of exact squares), and whose square stays an unsigned
+/// integer.
+#[test]
+fn graph_arrow_large_grids() {
+    let a = graph_arrow(&grid(3, 2, 5000000000, 3, 1), &cell(0, 0), &cell(2, 1)).value;
+    assert_eq!(a.clearance, 9999999995.0);
+    assert_eq!(a.control, point(5000000007.0, 28.5));
+    assert_eq!(a.end, point(10000000003.0, 19.9999999988));
+    assert_eq!(a.start, point(7.9999999982, 17.0000000003));
+    assert_eq!((a.marker, a.stroke), (7, 3.0));
+
+    let a = graph_arrow(
+        &grid(2, 2, 4000000000, 3000000000, 1),
+        &cell(0, 0),
+        &cell(1, 1),
+    )
+    .value;
+    assert_eq!(a.clearance, 4999999995.0);
+    assert_eq!(a.control, point(1999999997.4, 1500000023.8));
+    assert_eq!(a.end, point(4000000000.2000003, 3000000013.4));
+    assert_eq!(a.start, point(4.2, 16.4));
+
+    let a = graph_arrow(&grid(2, 2, 3037000500, 1, 2), &cell(1, 1), &cell(0, 0)).value;
+    assert_eq!(a.clearance, 3037000493.0);
+    assert_eq!(a.control, point(1518500257.0, -4.5));
+    assert_eq!(a.end, point(12.000000001975634, 5.000000001646361));
+    assert_eq!(a.start, point(3037000505.0, 5.999999999341455));
+
+    assert_eq!(
+        graph_center(&grid(3, 2, 5000000000, 3, 1), 2, 1).value,
+        point(10000000007.0, 14.0)
+    );
+}
+
+/// A score near 2^62, beyond the documented bound yet inside 64 bits.
+#[test]
+fn eui_fit_point_large_breakpoints() {
+    let cfg = FitInput {
+        min_card: 1,
+        gap: 16,
+        groups: vec![2],
+    };
+    let p = eui_fit_point(4611686018427387904, 4611686018427387904, &cfg);
+    assert_eq!(p.score, 4611686018427388706);
+    assert_eq!(p.min_width, 384);
+    assert!(!p.feasible);
+}
+
+/// Every Int input within 2^30 in magnitude (and the groups' total too): no
+/// intermediate leaves 64 bits. The tests run with overflow checks, which
+/// stop at any overflow.
+#[test]
+fn int_bound_no_overflow() {
+    use ui_layout::fitting::{FitParams, eui_fit_climb, fit_compact, fit_search};
+    use ui_layout::graph::{
+        GraphLabel, GraphParams, graph_fit, graph_search_invariants, graph_search_measures,
+        graph_search_readable,
+    };
+    let big: i64 = 1 << 30;
+    for a in [big, -big, 0] {
+        for b in [big, -big, 0] {
+            for gap in [big, -big] {
+                for min_card in [big, -big] {
+                    let cfg = FitInput {
+                        min_card,
+                        gap,
+                        groups: vec![big / 2, -(big / 2)],
+                    };
+                    eui_fit_point(a, b, &cfg);
+                    eui_fit_climb(&cfg);
+                    let p = FitParams {
+                        min_card,
+                        gap,
+                        groups: vec![big],
+                        one_until: a,
+                        two_until: b,
+                    };
+                    fit_compact(&p);
+                    fit_search(&p);
+                }
+            }
+        }
+    }
+    let label = GraphLabel {
+        width: big,
+        height: big,
+    };
+    for width in [big, -big] {
+        for count in [big, -big, 1] {
+            for x in [big, -big] {
+                let p = GraphParams {
+                    width,
+                    columns: count,
+                    rows: count,
+                    node: label.clone(),
+                    column: label.clone(),
+                    row: label.clone(),
+                    across: x,
+                    inset: x,
+                    margin: x,
+                };
+                graph_search_measures(&p, width);
+                graph_search_invariants(&p, width);
+                graph_search_readable(&p);
+                let q = GraphRequest {
+                    width,
+                    columns: count,
+                    rows: count,
+                    node: no_label(),
+                    column: no_label(),
+                    row: no_label(),
+                };
+                let f = graph_fit(&q);
+                if f.layout.present {
+                    let g = &f.layout.value;
+                    let last = cell(g.columns - 1, g.rows - 1);
+                    graph_center(g, last.column, last.row);
+                    graph_arrow(g, &cell(0, 0), &last);
+                    graph_arrow(g, &last, &cell(0, 0));
+                }
+            }
+        }
+    }
+}
+
+// Absent optional fields read as null in comparisons, `contains` and
+// `default`, as in 0.6.x.
+
+#[test]
+fn absent_fields_read_as_null() {
+    use ui_layout::layout::{
+        eui_box_problems, eui_clip_problems, eui_layout, eui_matches_offer, eui_measured_height,
+    };
+    let r = eui_layout(
+        &B::new("p", "row").width(80.0).build(),
+        &[C::new("a").required(true).pw(100.0).ph(32.0).build()],
+    );
+    let codes: Vec<&str> = r.findings.iter().map(|f| f.code.as_str()).collect();
+    assert_eq!(codes, ["UI102"]);
+    assert_eq!(r.frames.len(), 1);
+    let scroll = B::new("p", "scroll").width(80.0).build();
+    assert_eq!(eui_layout(&scroll, &[]).findings[0].code, "UI100");
+    assert_eq!(eui_box_problems(&scroll, &[]).len(), 1);
+    let hidden = Frame {
+        id: "a".to_string(),
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 10.0,
+        z: 0,
+    };
+    assert!(
+        eui_clip_problems(
+            &row(),
+            &[C::new("a").required(true).build()],
+            std::slice::from_ref(&hidden),
+            50.0,
+            50.0
+        )
+        .is_empty()
+    );
+    let clipping = B::new("p", "row").overflow("clip").build();
+    assert!(
+        eui_clip_problems(&clipping, &[], std::slice::from_ref(&hidden), 50.0, 50.0).is_empty()
+    );
+    let hug = Demand {
+        id: "a".to_string(),
+        size: size("hug", None, None, None),
+        preferred: some_num(5.0),
+    };
+    let w = eui_axis(&scroll, "width", 0.0, std::slice::from_ref(&hug));
+    assert!(w.present);
+    assert_eq!((w.value.inner, w.value.sizes.clone()), (80.0, vec![5.0]));
+    let h = eui_axis(&scroll, "height", 0.0, std::slice::from_ref(&hug));
+    assert_eq!((h.value.inner, h.value.sizes.clone()), (5.0, vec![5.0]));
+    assert!(eui_matches_offer(
+        &Default::default(),
+        &variant("a", None, None, None)
+    ));
+    assert!(!eui_measured_height(&C::new("a").build(), 10.0).present);
+}

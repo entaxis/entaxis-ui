@@ -228,6 +228,53 @@ fn floor_quotient(a: i64, b: i64) -> i64 {
     num::floor(a as f64 / b as f64) as i64
 }
 
+/// `a * a + b * b` as 0.6.x computes it before `sqrt` reads it as a float:
+/// its integers are exact up to 2^64 - 1, and a square or a sum beyond that is
+/// computed in floats instead.
+fn square_sum(a: i64, b: i64) -> f64 {
+    let small_a = a >= -4294967295 && a <= 4294967295;
+    let small_b = b >= -4294967295 && b <= 4294967295;
+    let ua = if !small_a {
+        0
+    } else if a < 0 {
+        (-a) as u64
+    } else {
+        a as u64
+    };
+    let ub = if !small_b {
+        0
+    } else if b < 0 {
+        (-b) as u64
+    } else {
+        b as u64
+    };
+    let sa = ua * ua;
+    let sb = ub * ub;
+    if small_a && small_b && sa <= 18446744073709551615 - sb {
+        return (sa + sb) as f64;
+    }
+    let fa = if small_a {
+        sa as f64
+    } else {
+        (a as f64) * (a as f64)
+    };
+    let fb = if small_b {
+        sb as f64
+    } else {
+        (b as f64) * (b as f64)
+    };
+    fa + fb
+}
+
+/// The root of a square sum, which is never negative.
+fn root(x: f64) -> f64 {
+    let r = num::sqrt(x);
+    if !r.error.is_empty() {
+        panic!("graph: a square sum is never negative");
+    }
+    r.value
+}
+
 /// A label with a negative extent, or with exactly one zero extent.
 fn bad_label(b: &GraphLabel) -> bool {
     b.width < 0 || b.height < 0 || (b.width == 0) != (b.height == 0)
@@ -263,7 +310,7 @@ pub fn graph_limits(q: &GraphRequest) -> GraphLimits {
     let node = label_or(&q.node, 26, 14);
     let col = label_or(&q.column, 14, 14);
     let row = label_or(&q.row, 14, 14);
-    let diagonal = num::sqrt((node.width * node.width + node.height * node.height) as f64);
+    let diagonal = root(square_sum(node.width, node.height));
     let radius = (num::ceil(diagonal / 2.0) as i64 + 3).max(21);
     let ring = num::ceil(1.12 * radius as f64) as i64 + 2;
     let x = (ceil_quotient(row.width, 2) + 4).max(18);
@@ -424,11 +471,25 @@ pub fn graph_center(g: &GraphLayout, column: i64, row: i64) -> OptGraphPoint {
 }
 
 /// Opposite directions use opposite normals. Invalid endpoints and self-loops
-/// have no such arc.
+/// have no such arc. The centers are integers, as in 0.6.x, until the
+/// arithmetic turns to floats.
 pub fn graph_arrow(g: &GraphLayout, from: &GraphCell, to: &GraphCell) -> OptGraphArrow {
     let a = graph_center(g, from.column, from.row);
     let b = graph_center(g, to.column, to.row);
-    if !a.present || !b.present || a.value == b.value {
+    let inside = a.present && b.present;
+    let ax = if inside {
+        g.left + from.column * g.across
+    } else {
+        0
+    };
+    let ay = if inside { g.top + from.row * g.down } else { 0 };
+    let bx = if inside {
+        g.left + to.column * g.across
+    } else {
+        0
+    };
+    let by = if inside { g.top + to.row * g.down } else { 0 };
+    if !inside || (ax == bx && ay == by) {
         let origin = GraphPoint { x: 0.0, y: 0.0 };
         return OptGraphArrow {
             present: false,
@@ -442,31 +503,29 @@ pub fn graph_arrow(g: &GraphLayout, from: &GraphCell, to: &GraphCell) -> OptGrap
             },
         };
     }
-    let a = a.value;
-    let b = b.value;
-    let dx = b.x - a.x;
-    let dy = b.y - a.y;
-    let d = num::sqrt(dx * dx + dy * dy);
-    let x = dx / d;
-    let y = dy / d;
+    let dx = bx - ax;
+    let dy = by - ay;
+    let d = root(square_sum(dx, dy));
+    let x = dx as f64 / d;
+    let y = dy as f64 / d;
     let radius = g.radius as f64;
-    let shaft = d - 2.0 * radius - 3.0;
+    let shaft = d - (2 * g.radius) as f64 - 3.0;
     let bend = if shaft < 27.0 { 8.0 } else { 16.0 };
     let end_gap = (g.radius + 3) as f64;
     OptGraphArrow {
         present: true,
         value: GraphArrow {
             start: GraphPoint {
-                x: a.x + x * radius - y * 6.0,
-                y: a.y + y * radius + x * 6.0,
+                x: ax as f64 + x * radius - y * 6.0,
+                y: ay as f64 + y * radius + x * 6.0,
             },
             control: GraphPoint {
-                x: (a.x + b.x) / 2.0 - y * bend,
-                y: (a.y + b.y) / 2.0 + x * bend,
+                x: (ax + bx) as f64 / 2.0 - y * bend,
+                y: (ay + by) as f64 / 2.0 + x * bend,
             },
             end: GraphPoint {
-                x: b.x - x * end_gap - y * 6.0,
-                y: b.y - y * end_gap + x * 6.0,
+                x: bx as f64 - x * end_gap - y * 6.0,
+                y: by as f64 - y * end_gap + x * 6.0,
             },
             clearance: shaft,
             marker: if shaft < 27.0 { 5 } else { 7 },

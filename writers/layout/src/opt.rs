@@ -45,6 +45,41 @@ pub struct OptMapOfNum {
     pub value: BTreeMap<String, f64>,
 }
 
+/// An int, an unknown int (`present` false), or the error 0.6.x stops with
+/// (`error` holds its message, empty otherwise).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedInt {
+    pub error: String,
+    pub present: bool,
+    pub value: i64,
+}
+
+/// A number or the error 0.6.x stops with (`error` holds its message, empty
+/// otherwise).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedNum {
+    pub error: String,
+    pub value: f64,
+}
+
+/// A known int.
+pub fn checked_int(value: i64) -> CheckedInt {
+    CheckedInt {
+        error: String::new(),
+        present: true,
+        value,
+    }
+}
+
+/// The error `message` in place of an int.
+pub fn failed_int(message: &str) -> CheckedInt {
+    CheckedInt {
+        error: message.to_string(),
+        present: false,
+        value: 0,
+    }
+}
+
 /// A present number.
 pub fn some_num(value: f64) -> OptNum {
     OptNum {

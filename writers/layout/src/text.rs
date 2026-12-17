@@ -6,7 +6,57 @@
 //! the first characters of two, three and four bytes: UTF-8 orders texts as
 //! their code points, so no slice ever splits a character.
 
-use crate::opt::{OptNum, no_num, some_num};
+use crate::case::{is_cased, is_skipped, lower_char};
+use crate::decimal::nearest;
+
+/// What `parse_number` gives: absent, an integer kept exactly (`integer`,
+/// `int_value`), or a binary64 number. `value` is the binary64 value in both
+/// cases.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParsedNumber {
+    pub present: bool,
+    pub integer: bool,
+    pub int_value: i64,
+    pub value: f64,
+}
+
+/// No number.
+fn absent() -> ParsedNumber {
+    ParsedNumber {
+        present: false,
+        integer: false,
+        int_value: 0,
+        value: 0.0,
+    }
+}
+
+/// An integer.
+fn integer(v: i64) -> ParsedNumber {
+    ParsedNumber {
+        present: true,
+        integer: true,
+        int_value: v,
+        value: v as f64,
+    }
+}
+
+/// A binary64 number, absent when the decimal lies beyond its range.
+fn float(digits: &[i64], exp10: i64, negative: bool) -> ParsedNumber {
+    let r = nearest(digits, exp10);
+    if !r.present {
+        return absent();
+    }
+    let mut v = r.value;
+    if negative && v != 0.0 {
+        v = -v;
+    }
+    ParsedNumber {
+        present: true,
+        integer: false,
+        int_value: 0,
+        value: v,
+    }
+}
 
 /// The byte length of the character that starts at byte `i` of `s`.
 pub fn char_len(s: &str, i: i64) -> i64 {
@@ -28,6 +78,19 @@ pub fn char_at(s: &str, i: i64) -> String {
     s[i as usize..(i + n) as usize].to_string()
 }
 
+/// The characters of `s`, in order.
+pub fn chars(s: &str) -> Vec<String> {
+    let n = s.len() as i64;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < n {
+        let c = char_at(s, i);
+        i += c.len() as i64;
+        out.push(c);
+    }
+    out
+}
+
 /// The offset of the one-byte text `c` in the ASCII text `set`, or -1.
 fn index_in(c: &str, set: &str) -> i64 {
     let n = set.len() as i64;
@@ -39,32 +102,41 @@ fn index_in(c: &str, set: &str) -> i64 {
     -1
 }
 
-/// One character in lower case. Of the characters outside ASCII only the
-/// Kelvin sign lowers to ASCII (`k`); every other one is kept.
-fn lower_char(c: &str) -> String {
-    if c.len() == 1 {
-        let j = index_in(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
-        if j >= 0 {
-            return "abcdefghijklmnopqrstuvwxyz"[j as usize..(j + 1) as usize].to_string();
-        }
-        return c.to_string();
+/// Whether the capital sigma at `k` ends a word (Unicode Final_Sigma): a cased
+/// character comes before it and none after it, skipping case-ignorable ones.
+fn final_sigma(cs: &[String], k: i64) -> bool {
+    let n = cs.len() as i64;
+    let mut j = k - 1;
+    while j >= 0 && is_skipped(&cs[j as usize]) {
+        j -= 1;
     }
-    if c == "\u{212A}" {
-        return "k".to_string();
+    if j < 0 || !is_cased(&cs[j as usize]) {
+        return false;
     }
-    c.to_string()
+    j = k + 1;
+    while j < n && is_skipped(&cs[j as usize]) {
+        j += 1;
+    }
+    j >= n || !is_cased(&cs[j as usize])
 }
 
-/// `lower(s)` for the texts the packages lower (layout kinds): ASCII letters
-/// and the Kelvin sign. Other characters outside ASCII are kept as they are.
+/// `lower(s)`: `s` in lower case by the Unicode case mappings, a capital sigma
+/// that ends a word as `ς`.
 pub fn lower(s: &str) -> String {
-    let n = s.len() as i64;
+    let cs = chars(s);
+    let n = cs.len() as i64;
     let mut out = String::new();
-    let mut i = 0;
-    while i < n {
-        let c = char_at(s, i);
-        i += c.len() as i64;
-        out += &lower_char(&c);
+    for k in 0..n {
+        let c = &cs[k as usize];
+        if c == "\u{3a3}" {
+            if final_sigma(&cs, k) {
+                out += "\u{3c2}";
+            } else {
+                out += "\u{3c3}";
+            }
+        } else {
+            out += &lower_char(c);
+        }
     }
     out
 }
@@ -124,21 +196,13 @@ fn radix_digit(c: &str, base: i64) -> i64 {
     if d >= base { -1 } else { d }
 }
 
-/// 10^k, exact up to 10^22.
-fn pow10(k: i64) -> f64 {
-    let mut p = 1.0;
-    for _ in 0..k {
-        p *= 10.0;
-    }
-    p
-}
-
-/// The digits after a `0x` or `0b` prefix; `_` may stand between them.
-fn parse_radix(t: &str, base: i64) -> OptNum {
+/// The digits after a `0x` or `0b` prefix, `_` between them allowed: an
+/// integer up to 2^63 - 1, absent beyond it, as in 0.6.x.
+fn parse_radix(t: &str, base: i64) -> ParsedNumber {
     let n = t.len() as i64;
     let mut i = 2;
     let mut digits = 0;
-    let mut v = 0.0;
+    let mut v: i64 = 0;
     while i < n {
         let c = char_at(t, i);
         i += c.len() as i64;
@@ -146,23 +210,20 @@ fn parse_radix(t: &str, base: i64) -> OptNum {
             continue;
         }
         let d = radix_digit(&c, base);
-        if d < 0 {
-            return no_num();
+        if d < 0 || v > (9223372036854775807 - d) / base {
+            return absent();
         }
-        v = v * (base as f64) + (d as f64);
+        v = v * base + d;
         digits += 1;
     }
-    if digits == 0 { no_num() } else { some_num(v) }
+    if digits == 0 { absent() } else { integer(v) }
 }
 
 /// A decimal: a sign, digits with an optional point, an optional exponent.
-///
-/// The value is the nearest binary64 number when the digits make an integer
-/// below 2^53 and the decimal exponent is at most 22 in magnitude (one exact
-/// operand and one rounding); beyond that the digits and the scaling by
-/// powers of ten may round more than once. A value beyond the binary64 range
-/// is absent, as in 0.6.x.
-fn parse_decimal(t: &str) -> OptNum {
+/// Digits alone make an integer, kept exactly within 64 bits (0.6.x's Int);
+/// any other decimal, or an integer beyond 64 bits, is the nearest binary64
+/// number, absent beyond its range.
+fn parse_decimal(t: &str) -> ParsedNumber {
     let n = t.len() as i64;
     let mut i = 0;
     let mut negative = false;
@@ -171,43 +232,39 @@ fn parse_decimal(t: &str) -> OptNum {
         negative = sign == "-";
         i = 1;
     }
-    let mut m: i64 = 0;
-    let mut exp10: i64 = 0;
-    let mut digits = 0;
+    let mut digits = Vec::new();
+    let mut fraction = 0;
+    let mut point = false;
+    let mut exponent = false;
     while i < n {
         let d = decimal_digit(&char_at(t, i));
         if d < 0 {
             break;
         }
+        digits.push(d);
         i += 1;
-        digits += 1;
-        if m < 100000000000000000 {
-            m = m * 10 + d;
-        } else {
-            exp10 += 1;
-        }
     }
     if i < n && char_at(t, i) == "." {
+        point = true;
         i += 1;
         while i < n {
             let d = decimal_digit(&char_at(t, i));
             if d < 0 {
                 break;
             }
+            digits.push(d);
+            fraction += 1;
             i += 1;
-            digits += 1;
-            if m < 100000000000000000 {
-                m = m * 10 + d;
-                exp10 -= 1;
-            }
         }
     }
-    if digits == 0 {
-        return no_num();
+    if digits.is_empty() {
+        return absent();
     }
+    let mut power: i64 = 0;
     if i < n {
         let e = char_at(t, i);
         if e == "e" || e == "E" {
+            exponent = true;
             i += 1;
             let mut down = false;
             if i < n {
@@ -218,7 +275,6 @@ fn parse_decimal(t: &str) -> OptNum {
                 }
             }
             let mut count = 0;
-            let mut power: i64 = 0;
             while i < n {
                 let d = decimal_digit(&char_at(t, i));
                 if d < 0 {
@@ -226,58 +282,54 @@ fn parse_decimal(t: &str) -> OptNum {
                 }
                 i += 1;
                 count += 1;
-                if power < 100000 {
+                if power < 100000000 {
                     power = power * 10 + d;
                 }
             }
             if count == 0 {
-                return no_num();
+                return absent();
             }
             if down {
-                exp10 -= power;
-            } else {
-                exp10 += power;
+                power = -power;
             }
         }
     }
     if i < n {
-        return no_num();
+        return absent();
     }
-    let mut v = 0.0;
-    if m != 0 {
-        v = m as f64;
-        let mut k = exp10;
-        while k > 22 && v <= 1.7976931348623157e308 {
-            v *= 1e22;
-            k -= 22;
+    if !point && !exponent {
+        let mut v: i64 = 0;
+        let mut fits = true;
+        for d in &digits {
+            if negative {
+                if v < (-9223372036854775807 - 1 + *d) / 10 {
+                    fits = false;
+                    break;
+                }
+                v = v * 10 - *d;
+            } else {
+                if v > (9223372036854775807 - *d) / 10 {
+                    fits = false;
+                    break;
+                }
+                v = v * 10 + *d;
+            }
         }
-        while k < -22 && v > 0.0 {
-            v /= 1e22;
-            k += 22;
-        }
-        if k < 0 {
-            v /= pow10(-k);
-        } else {
-            v *= pow10(k);
+        if fits {
+            return integer(v);
         }
     }
-    if v > 1.7976931348623157e308 {
-        return no_num();
-    }
-    if negative && v != 0.0 {
-        v = -v;
-    }
-    some_num(v)
+    float(&digits, power - fraction, negative)
 }
 
 /// `parse_number(s)`: the number the text holds after trimming white space
 /// (decimal, `0x` hexadecimal or `0b` binary, `_` allowed in the last two),
 /// or absent.
-pub fn parse_number(s: &str) -> OptNum {
+pub fn parse_number(s: &str) -> ParsedNumber {
     let t = trim(s);
     let n = t.len() as i64;
     if n == 0 {
-        return no_num();
+        return absent();
     }
     if char_at(&t, 0) == "0" && n >= 2 {
         let c = char_at(&t, 1);
