@@ -27,8 +27,8 @@ type Action {
     check unique(parameters)
     # Open: a transport is a command whose inputs are the action's
     # parameters: not transport.query, and the parameter names are
-    # transport.fields. Needs paths through `Option` and a projection of a
-    # field over list items.
+    # transport.fields. Needs paths through `Option` (transport.query,
+    # transport.fields).
     check commandTransport(parameters, transport)
 }
 
@@ -41,9 +41,9 @@ type EventBinding {
     concurrency : Concurrency = Exclusive
 
     check unique(arguments)
-    # Open: one argument per parameter of the action. Needs quantifiers over
-    # list items and a projection of their fields.
-    check actionArgumentsMatch(action, arguments)
+    # One argument per parameter of the action.
+    check all a in arguments : contains(action.parameters.name, a.parameter)
+    check all p in action.parameters : count(arguments.parameter, p.name) == 1
 }
 
 # Whether an offer can be taken (§8: unavailable and unknown are distinct;
@@ -95,7 +95,9 @@ type Offer {
 
     require phase == Pending or phase == Unsettled implies availability == Available
     # Open: two readers activating the same offer yield exactly one effect
-    # (§8 race fixture). Needs a rule over several instances.
+    # (§8 race fixture). A property of concurrent activations at run time:
+    # needs a rule over several instances that executors evaluate; a check
+    # over all instances is read at check time only.
     require oneEffectPerOffer(subject, revision)
 }
 

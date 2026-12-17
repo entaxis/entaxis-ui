@@ -31,10 +31,9 @@ type Module {
     check unique(components)
     check unique(routes)
     check unique(themes)
-    # Open: one symbol per component and one name per route. Needs a
-    # projection of a field over list items (components.symbol).
-    check distinctSymbols(components)
-    check distinctRouteNames(routes)
+    # One symbol per component and one name per route.
+    check unique(components.symbol)
+    check unique(routes.name)
 }
 
 # What a component or a slot holds: a block of elements, or inline text
@@ -75,12 +74,13 @@ type Component {
     check symbol != ""
     check unique(parameters)
     check unique(slots)
-    # Open: parameter and slot names are distinct. Needs a projection of a
-    # field over list items.
-    check distinctNames(parameters, slots)
+    # Parameter and slot names are distinct.
+    check unique(parameters.name)
+    check unique(slots.name)
+    check all p in parameters : not contains(slots.name, p.name)
     # Open: local IDs are unique in the definition and every node is reached
-    # once from the body (identity, §5). Needs quantifiers over the nodes a
-    # body reaches, and recursion.
+    # once from the body (identity, §5). Needs recursion over the nodes a
+    # body reaches, and paths through `Option`.
     check rootedTree(body)
 }
 
@@ -195,19 +195,19 @@ type Element {
     check optionValue(semantics, value)
     # A language belongs to a code block and names it safely in a class:
     # present(language) implies semantics.role == Code, and the language
-    # is ^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$. Also needs a built-in that
-    # matches a text pattern.
+    # is ^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$. Also needs `present` evaluated
+    # at check time and the text of a bound run, known only at run time.
     check codeLanguage(semantics, language)
     # A form scope belongs to a form, which submits exclusively (§8):
     # present(as) implies semantics.control == Form, and each event binding
-    # of event Submit has concurrency Exclusive. Also needs quantifiers over
-    # list items.
+    # of event Submit has concurrency Exclusive. Also needs `present`
+    # evaluated at check time: both parts hold where `as` is present.
     check formScope(semantics, as, events)
     # An element binds only the events its kind raises (Core ES463, corpus
     # row 25):
     # Submit on a form (semantics.control == Form), Press on a Button or an
     # ActionButton, Change on a TextField, a NaturalField, a Checkbox or a
-    # Choice. Also needs quantifiers over list items.
+    # Choice.
     check raisedEvents(kind, semantics, events)
     # Open: text, a destination, a capability, `enabled` and a form scope
     # appear only on the kinds that take them. Needs `present` evaluated at
@@ -218,20 +218,22 @@ type Element {
     check present(language) implies kind == Text
     check present(enabled) implies kind == Button
     check present(as) implies kind == Column
-    # Open: a layout container holds no bare text runs, and a link or button
-    # contains no other interactive control (§4). Needs quantifiers over the
-    # children and the descendants of an element.
-    check noBareRuns(kind, children)
+    # A layout container (§6 Primitives) holds no bare text runs (§4).
+    check kind == Column or kind == Row or kind == Grid or kind == Stack or kind == Scroll implies all c in children : c.form != TextRuns
+    # Open: a link or button contains no other interactive control (§4).
+    # Needs recursion over the descendants of an element, and paths through
+    # `Option` (Body.element).
     check noNestedControl(kind, children)
     # Open: an ordered or unordered list holds list items, and a list item
-    # is a child of a list (records/console-design.md D52). Needs
-    # quantifiers over the children and the parent of an element.
+    # is a child of a list (records/console-design.md D52). Needs the parent
+    # of an element, recursion through the calls, slots, choices and
+    # repetitions between them, and paths through `Option`.
     check listItems(kind, children)
     # Open: a table holds at most one caption, its first child, then rows;
     # a row holds header cells and cells; a caption and a row are children
-    # of a table, a cell of a row (records/console-design.md D54). Needs
-    # quantifiers over the children and the parent of an element, and
-    # indexed access to list items.
+    # of a table, a cell of a row (records/console-design.md D54). Needs the
+    # parent of an element, recursion through what lies between them, paths
+    # through `Option` and indexed access to list items.
     check tableParts(kind, children)
 }
 
@@ -267,7 +269,8 @@ type Destination {
     # (page.spec supported_node; records/console-design.md D58), and an
     # external address an absolute http or https URL,
     # ^https?://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]*)?$.
-    # Needs a built-in that matches a text pattern.
+    # Needs paths through `Option` (the address is an Option of TextRuns)
+    # and the text of a bound run, known only at run time.
     check localPageLink(href)
     check externalLink(external)
 }
@@ -312,12 +315,14 @@ type Call {
 
     check unique(arguments)
     check unique(slots)
-    # Open: one argument per parameter of the called component, and slot
-    # fills that name its declared slots, each singleton slot once and every
-    # required slot filled (§4). Needs quantifiers over list items and a
-    # projection of their fields.
-    check argumentsMatch(component, arguments)
-    check slotsMatch(component, slots)
+    # One argument per parameter of the called component, and slot fills
+    # that name its declared slots, each singleton slot once and every
+    # required slot filled (§4).
+    check all a in arguments : contains(component.parameters.name, a.parameter)
+    check all p in component.parameters : count(arguments.parameter, p.name) == 1
+    check all f in slots : contains(component.slots.name, f.slot)
+    check all s in component.slots : s.cardinality != Many implies count(slots.slot, s.name) <= 1
+    check all s in component.slots : s.cardinality == One implies count(slots.slot, s.name) >= 1
 }
 
 # Ordered text content (§4): literals, bindings, localized messages and the
@@ -384,7 +389,8 @@ type Choose {
 # A key never takes a value that can repeat. An identity is the item itself
 # in a list its owner declares `unique`, or a field its record type declares
 # with `check identity(<field>)` (service.spec), an open obligation: that no
-# two items of a list share the field needs a rule over several instances.
+# two items of a list share the field needs a rule over each list that holds
+# the records; a rule over all instances of the type is another rule.
 # A position is no stable key (§5): a stateful or actionable node keeps
 # neither its draft nor its focus when the list moves, so a live list keyed
 # by position holds none.
@@ -427,9 +433,9 @@ type Query {
     check source.query
     check as != ""
     check unique(arguments)
-    # Open: one argument per input of the use, named by its fields. Needs
-    # quantifiers over list items and a projection of their fields.
-    check queryArgumentsMatch(source, arguments)
+    # One argument per input of the use, named by its fields.
+    check all a in arguments : contains(source.fields, a.parameter)
+    check all f in source.fields : count(arguments.parameter, f) == 1
 }
 
 # A host expression retained until the instance has its inputs: the
@@ -468,11 +474,16 @@ type ResolvedRun {
     # has one. Needs `present` and `absent` evaluated at check time.
     check (inline == Link) == (present(href) or present(external))
     check present(href) implies absent(external)
-    # Open: a local address is a site-local document or an anchor of the
-    # page, an external one an absolute http or https URL. Needs a built-in
-    # that matches a text pattern.
-    check localPageLink(href)
-    check externalLink(external)
+    # A local address is a document of the site, an anchor of the page, or
+    # both, ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$
+    # (Destination), written without groups: page-safe segments joined by
+    # `/`, the last a `.html` document.
+    check href == "" or matches(href, "#[a-zA-Z0-9_.-]*") or (matches(href, "[a-zA-Z0-9_/-]+[.]html") or matches(href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*")) and not startsWith(href, "/") and not contains(href, "//") and not contains(href, "/.")
+    # An external address is an absolute http or https URL (Destination):
+    # a host of dot-separated labels of letters, digits and `-`, an optional
+    # port of one to five digits, then an optional path, query or fragment.
+    check matches(external, "https?://[A-Za-z0-9.-]+") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") or matches(external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*")
+    check all l in split(replace(afterFirst(external, "://"), "[:/?#].*", ""), ".") : matches(l, "[A-Za-z0-9-]+")
 }
 
 # Route intent, independent of the web address.
@@ -553,21 +564,23 @@ type Instance {
     # levels deep; a form or dialog holds no second one; tabs and options
     # are the direct children of one tab set or choice and have distinct
     # names (page.spec valid_page, controls.spec control_group). Needs
-    # quantifiers over the descendants of an instance and recursion.
+    # recursion over the descendants of an instance.
     check validPage(children)
     check controlGroups(control, children)
-    # Open: the local ID is a page-safe name ^[a-zA-Z0-9_-]+$, an href is
-    # a site-local document (page.spec, entaxis-ui.spec eui_valid_chapter),
-    # an external address an absolute http or https URL and a code block's
-    # language ^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$. Needs a built-in that
-    # matches a text pattern.
-    check safeId(id)
-    check localPageLink(href)
-    check externalLink(external)
-    check codeLanguage(language)
+    # The local ID is a page-safe name.
+    check matches(id, "[a-zA-Z0-9_-]+")
+    # An href is a site-local document or an anchor of the page (page.spec,
+    # entaxis-ui.spec eui_valid_chapter), as ResolvedRun.href.
+    check href == "" or matches(href, "#[a-zA-Z0-9_.-]*") or (matches(href, "[a-zA-Z0-9_/-]+[.]html") or matches(href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*")) and not startsWith(href, "/") and not contains(href, "//") and not contains(href, "/.")
+    # An external address is an absolute http or https URL, as
+    # ResolvedRun.external.
+    check matches(external, "https?://[A-Za-z0-9.-]+") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") or matches(external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*")
+    check all l in split(replace(afterFirst(external, "://"), "[:/?#].*", ""), ".") : matches(l, "[A-Za-z0-9-]+")
+    # A code block's language is safe in a class.
+    check matches(language, "[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}")
     # Open: a chapter link is available, its path is [chapters, id, open],
     # its title run equals its name and its runs are label, title, body,
     # secondary (eui_valid_chapter). Needs indexed access to list items and
-    # a projection of their fields.
+    # paths through `Option` (destination.route).
     check validChapter(kind, path, content, name, destination)
 }

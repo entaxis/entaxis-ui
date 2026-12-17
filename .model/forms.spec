@@ -40,7 +40,9 @@ type InputRule {
 
     check message != ""
     # Open: `pattern` and `remove` are valid patterns and the samples obey the
-    # rule. Needs a built-in that matches a text pattern.
+    # rule. Needs paths through `Option` (samples.*) and a built-in that
+    # tells a well-formed pattern; the rules' patterns are regular
+    # expressions with anchors and groups, which spec patterns lack.
     check samplesObeyRule(pattern, remove, prefix, samples)
 }
 
@@ -83,9 +85,8 @@ type FormLayout {
     group : Option<FormGroup>
 
     check unique(fields)
-    # Open: one control per key. Needs a projection of a field over list
-    # items.
-    check distinctKeys(fields)
+    # One control per key.
+    check unique(fields.key)
 }
 
 # Controls that share one record-update contract.
@@ -124,8 +125,9 @@ type FormRequirements {
     check unique(bindings)
     check unique(unresolved)
     check not known implies empty(controls) and empty(bindings) and empty(unresolved)
-    # Open: the three lists are disjoint. Needs quantifiers over list items.
-    check disjointInputs(controls, bindings, unresolved)
+    # The three lists are disjoint.
+    check all c in controls : not contains(bindings, c) and not contains(unresolved, c)
+    check all b in bindings : not contains(unresolved, b)
 }
 
 # The transformations an owner declares for submitted fields.
@@ -163,14 +165,20 @@ type RecordStore {
     # A write projection lists data fields only (record_fields_valid).
     check unique(writable)
     check not contains(writable, key) and not contains(writable, parameter) and not contains(writable, parent)
-    # Open: names resolve as target symbols ^[a-zA-Z_][a-zA-Z_0-9]*$ and are
-    # not __proto__, constructor or prototype. Needs a built-in that matches
-    # a text pattern.
-    check targetSymbols(key, parameter, parent, writable)
-    # Open: every normalized or collection field is writable, a generated
-    # collection is not trimmed, and a replaced collection is never keyed by
-    # the parent. Needs the keys of a map and quantifiers over them.
-    check policiesWritable(writable, normalize, collections)
+    # Names resolve as target symbols ^[a-zA-Z_][a-zA-Z_0-9]*$ and are not
+    # __proto__, constructor or prototype; an empty parent is none.
+    check matches(key, "[a-zA-Z_][a-zA-Z_0-9]*") and key != "__proto__" and key != "constructor" and key != "prototype"
+    check matches(parameter, "[a-zA-Z_][a-zA-Z_0-9]*") and parameter != "__proto__" and parameter != "constructor" and parameter != "prototype"
+    check parent != "" implies matches(parent, "[a-zA-Z_][a-zA-Z_0-9]*") and parent != "__proto__" and parent != "constructor" and parent != "prototype"
+    check all w in writable : matches(w, "[a-zA-Z_][a-zA-Z_0-9]*") and w != "__proto__" and w != "constructor" and w != "prototype"
+    # Every normalized or collection field is writable, and a replaced
+    # collection is never keyed by the parent.
+    check all k in keys(normalize) : contains(writable, k)
+    check all k in keys(collections) : contains(writable, k)
+    check all k in keys(collections) : collections[k].replace implies key != parent
+    # Open: a generated collection is not trimmed. Needs `present`
+    # evaluated at check time (whether a collection's `generated` is given).
+    check policiesWritable(normalize, collections)
 }
 
 # The check of one write: creation takes its identity from the answer, an

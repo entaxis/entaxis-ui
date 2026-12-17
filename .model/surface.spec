@@ -42,7 +42,8 @@ type Term {
     # Open: operands refer to earlier terms only, a control and a binding
     # are named by the profile with a matching arity, and a reference
     # resolves to a slot or an earlier local (surface_term, surface_arity).
-    # Needs the term's index, the profile and quantifiers over list items.
+    # Needs the term's index in its view and a field that links a term to
+    # its profile.
     check earlierOperands(args)
     check knownToProfile(op, symbol, args)
 }
@@ -71,7 +72,8 @@ type SurfaceView {
     # Open: the root is a control, local names are distinct symbols bound in
     # increasing order before the root, and a slot parameter escapes only
     # through the term that binds it (surface_view, surface_captured). Needs
-    # indexed access to list items, quantifiers and a pattern built-in.
+    # indexed access to list items (the root term, the order of bindings)
+    # and a rule over the graph of slot parameters.
     check validView(terms, bindings, root)
 }
 
@@ -87,10 +89,15 @@ type Surface {
     check nonempty(views)
     check count(views) <= 128
     check unique(views)
-    # Open: names are symbols, `main` names one of the views, the views and
-    # the profile's controls have distinct names, and local component edges
-    # form a directed acyclic graph (surface_valid, surface_closed). Needs a
-    # pattern built-in, a projection of fields over list items, quantifiers
-    # and recursion.
-    check validSurface(area, id, main, name, views)
+    # Names are symbols (surface_valid, surface_symbol): the area, the name
+    # and each view's name; `main` names one of the views.
+    check matches(area, "[a-zA-Z_][a-zA-Z_0-9]*") and area != "__proto__" and area != "constructor" and area != "prototype"
+    check matches(name, "[a-zA-Z_][a-zA-Z_0-9]*") and name != "__proto__" and name != "constructor" and name != "prototype"
+    check all v in views : matches(v.name, "[a-zA-Z_][a-zA-Z_0-9]*") and v.name != "__proto__" and v.name != "constructor" and v.name != "prototype"
+    check contains(views.name, main)
+    # Open: the views and the profile's controls have distinct names, and
+    # local component edges form a directed acyclic graph (surface_valid,
+    # surface_closed). Needs the profile of the surface, which no field
+    # names, and recursion.
+    check validSurface(views)
 }

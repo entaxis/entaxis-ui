@@ -42,6 +42,14 @@ fn spec_files(dir: &str) -> Vec<String> {
 /// The checked model of `.model/`, the files `rel` and the units `inline`
 /// (name, text).
 fn model(rel: &[String], inline: &[(&str, &str)]) -> Model {
+    model_or_errors(rel, inline).unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
+/// The model of [`model`], or the errors of its check: since spec batch
+/// 2b the checker decides rules of the IR the writer holds too, such as a
+/// page's file, and refuses an IR that breaks one before any writer reads
+/// it.
+fn model_or_errors(rel: &[String], inline: &[(&str, &str)]) -> Result<Model, Vec<String>> {
     let mut names = spec_files(".model");
     names.extend(rel.iter().cloned());
     let mut sources: Vec<SourceFile> = names
@@ -62,10 +70,13 @@ fn model(rel: &[String], inline: &[(&str, &str)]) -> Model {
         .diagnostics
         .iter()
         .filter(|d| d.is_error())
-        .map(|d| format!("{}: {} {:?}", d.code, d.message, d.span))
+        .map(|d| format!("{}: {}", d.code, d.message))
         .collect();
-    assert_eq!(errors, Vec::<String>::new());
-    checked.model.expect("a model")
+    if errors.is_empty() {
+        Ok(checked.model.expect("a model"))
+    } else {
+        Err(errors)
+    }
 }
 
 fn render_guide() -> Vec<File> {
@@ -999,7 +1010,37 @@ fn a_page_file_that_is_no_document_of_the_site_is_refused_by_name() {
         "a/b.c.html",
         "a//b.html",
     ] {
-        let r = refused(file_name, &links_page(file_name, &["index.html"]));
+        // The checker decides the rule pageFile since spec batch 2b.
+        let errors = model_or_errors(
+            &[],
+            &[("probe.spec", &links_page(file_name, &["index.html"]))],
+        )
+        .expect_err("refused by the checker");
+        assert_eq!(errors.len(), 1, "{file_name}: {errors:#?}");
+        assert!(
+            errors[0].starts_with("check-failed: `probePage` fails the check `matches(file, "),
+            "{file_name}: {}",
+            errors[0]
+        );
+        // The writer holds it too, on an IR no checker gave.
+        let mut m = model(
+            &[],
+            &[("probe.spec", &links_page("index.html", &["index.html"]))],
+        );
+        let page = m
+            .instances
+            .iter_mut()
+            .find(|i| i.name == "probePage")
+            .expect("the page");
+        for a in page.values.iter_mut().filter(|a| a.field == "file") {
+            a.value = spec_model::Value::Text {
+                value: file_name.into(),
+            };
+        }
+        let r = match ui_web::render(&m) {
+            Ok(_) => panic!("{file_name}: written"),
+            Err(r) => r,
+        };
         assert_eq!(r.code, "ui-web-invalid", "{file_name}: {}", r.message);
         assert!(
             r.message.contains(&format!("the file `{file_name}`")),

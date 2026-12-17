@@ -29,9 +29,8 @@ type HttpRoutePlan {
     check unique(records)
     check unique(queryParameters)
     check nonempty(queryParameters) implies method == "GET"
-    # Open: the query parameters have distinct names. Needs a projection of
-    # a field over list items.
-    check distinctQueryParameters(queryParameters)
+    # The query parameters have distinct names.
+    check unique(queryParameters.name)
     # A path is absolute (http_path_ok), or relative to the page of a front
     # end served on the origin of its API (`api/{collection}`). It never
     # names another host (`//elsewhere`) and is outside the reserved
@@ -40,13 +39,14 @@ type HttpRoutePlan {
     check not startsWith(path, "//")
     check not startsWith(path, "/.entaxis") and not startsWith(path, ".entaxis")
     check not contains(split(path, "/"), ".") and not contains(split(path, "/"), "..")
-    # Open: every segment is a literal ^[a-zA-Z0-9._~-]+$ other than . and
-    # .., or a whole input placeholder {id}. Needs a built-in that matches a
-    # text pattern, and quantifiers over the segments.
-    check safePath(path)
-    # Open: the empty and record members are body members, and none is both.
-    # Needs quantifiers over list items.
-    check bodyMembers(body, emptyRecords, records)
+    # Every segment, after the leading `/` of an absolute path, is a literal
+    # ^[a-zA-Z0-9._~-]+$ other than . and .., or a whole input placeholder
+    # {id}, an input's name in braces (http_id).
+    check startsWith(path, "/") implies all s in split(slice(path, 1, length(path)), "/") : matches(s, "[a-zA-Z0-9._~-]+") and s != "." and s != ".." or matches(s, "[{][a-zA-Z_][a-zA-Z0-9_-]*[}]")
+    check not startsWith(path, "/") implies all s in split(path, "/") : matches(s, "[a-zA-Z0-9._~-]+") and s != "." and s != ".." or matches(s, "[{][a-zA-Z_][a-zA-Z0-9_-]*[}]")
+    # The empty and record members are body members, and none is both.
+    check all m in emptyRecords : contains(body, m) and not contains(records, m)
+    check all m in records : contains(body, m)
 }
 
 # The service declaration of a binding, projected before any target code is
@@ -62,9 +62,9 @@ type HttpBinding {
 
     check unique(fields)
     check unique(headers)
-    # Open: each field has one source (path, body or header) and every field
-    # is mapped (http_use_problems). Needs quantifiers over list items.
-    check fieldsMapped(route, fields, headers)
+    # Each field has one source, a path placeholder `{field}`, a body member
+    # or a header, so every field is mapped (http_use_problems).
+    check all f in fields : count(split(route.path, "/"), "{" + f + "}") + count(route.body, f) + count(headers, f) == 1
 }
 
 # One use of a binding by a screen. Opening is an explicitly selected
@@ -101,23 +101,24 @@ type HttpUse {
     check nonempty(queryArguments) implies query
     # Open: one argument per query parameter of the route, each a constant
     # of the parameter's type or a field of the use. Needs paths through
-    # `Option` and quantifiers over list items.
+    # `Option` (route.queryParameters) and the type of a binding's
+    # expression.
     check queryArgumentsBound(route, queryArguments, fields)
     # Open: needs `present` evaluated at check time.
     check present(refresh) implies query
     # Open: a use without a route of its own names one binding of its kind
     # with method GET for a query and POST for a command, no body on a GET,
-    # and the screen inputs match the request (http_use_problems). Needs a
-    # rule over the bindings, instances of another type.
+    # and the screen inputs match the request (http_use_problems). Needs
+    # `absent` evaluated at check time (a use without a route of its own);
+    # a rule over the bindings, instances of another type, is there.
     check matchesBinding(name, query, fields)
     # Open: a route of its own is held to the same rules: route.name ==
     # name, the method, no body on a GET, and the inputs are the path
     # placeholders and the body members other than the empty records. Needs
-    # paths through `Option` and quantifiers over list items.
+    # paths through `Option` (route.name, route.method, ...).
     check ownRoute(route, name, query, fields)
-    # Open: each use in `after` is a command. Needs quantifiers over list
-    # items.
-    check afterCommands(after)
+    # Each use in `after` is a command.
+    check all u in after : not u.query
 }
 
 # A session identified by a constant GET and required string fields of its
@@ -133,9 +134,15 @@ type HttpSession {
     check unique(identity)
     check read != "" implies nonempty(identity)
     check nonempty(identity) implies read != ""
+    # Field names are identifiers (http_id): the identity fields, the
+    # precondition and the readback.
+    check all f in identity : matches(f, "[a-zA-Z_][a-zA-Z0-9_-]*") and f != "__proto__" and f != "constructor" and f != "prototype"
+    check matches(precondition, "[a-zA-Z_][a-zA-Z0-9_-]*") and precondition != "__proto__" and precondition != "constructor" and precondition != "prototype"
+    check matches(readback, "[a-zA-Z_][a-zA-Z0-9_-]*") and readback != "__proto__" and readback != "constructor" and readback != "prototype"
     # Open: the read is a screen query with identical literal inputs and the
-    # identity fields are required string fields of its answer; field names
-    # are identifiers (http_session_problems, http_id). Needs a rule over
-    # the screen's queries and a pattern built-in.
-    check validSession(read, identity, precondition, readback)
+    # identity fields are required string fields of its answer
+    # (http_session_problems). Needs the fields of the answer's type, a host
+    # type the model names by text (HttpUse.answer), and a rule over the
+    # screen's queries.
+    check validSession(read, identity)
 }

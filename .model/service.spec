@@ -26,8 +26,9 @@ type ServiceField {
 
     check name != ""
     check typeText != ""
-    # Open: the name identifies a field among the fields of a list
-    # (ir.spec, RepeatKey). Needs a rule over several instances.
+    # Open: the name identifies a field among the fields of a list (ir.spec,
+    # RepeatKey). Needs a rule over each list that holds the records; a rule
+    # over all instances of the type is another rule.
     check identity(name)
 }
 
@@ -46,8 +47,9 @@ type ServiceInput {
     check kind == Member implies nonempty(members)
     check kind != Member implies empty(members)
     check unique(members)
-    # Open: the name identifies an input among the inputs of a list. Needs
-    # a rule over several instances.
+    # Open: the name identifies an input among the inputs of a list. Needs a
+    # rule over each list that holds the records; a rule over all instances
+    # of the type is another rule.
     check identity(name)
 }
 
@@ -61,11 +63,11 @@ type ServiceEvent {
     check name != ""
     check unique(inputs)
     check unique(refusals)
-    # Open: one input per name. Needs a projection of a field over list
-    # items.
-    check distinctInputs(inputs)
-    # Open: the name identifies an event among the events of a list. Needs
-    # a rule over several instances.
+    # One input per name.
+    check unique(inputs.name)
+    # Open: the name identifies an event among the events of a list. Needs a
+    # rule over each list that holds the records; a rule over all instances
+    # of the type is another rule.
     check identity(name)
 }
 
@@ -83,7 +85,8 @@ type ServiceTransition {
     check event != ""
     check refusal != ""
     # Open: the declaration index identifies a transition among the
-    # transitions of a list. Needs a rule over several instances.
+    # transitions of a list. Needs a rule over each list that holds the
+    # records; a rule over all instances of the type is another rule.
     check identity(index)
 }
 
@@ -114,16 +117,21 @@ type ServiceType {
     # Open: a machine has a state field and states, and no state field
     # none. Needs `present` evaluated at check time.
     check present(stateField) == nonempty(states)
-    # Open: the collection is one path segment ^[a-zA-Z0-9._~-]+$. Needs a
-    # built-in that matches a text pattern.
-    check collectionSegment(collection)
-    # Open: fields and events have distinct names, and each transition names
-    # declared states, an event and a refusal of the type, with indices in
-    # declaration order. Needs a projection of a field over list items,
-    # quantifiers and indexed access.
-    check declaredMembers(states, transitions, fields, events, refusals)
+    # The collection is one path segment.
+    check matches(collection, "[a-zA-Z0-9._~-]+")
+    # Fields and events have distinct names, and each transition names
+    # declared states, an event and a refusal of the type.
+    check unique(fields.name)
+    check unique(events.name)
+    check all f in fields : not contains(events.name, f.name)
+    check all t in transitions : contains(states, t.from) and contains(states, t.to) and contains(events.name, t.event)
+    check all t in transitions : contains(refusals, t.refusal)
+    # Open: the transitions' indices are in declaration order. Needs indexed
+    # access to list items.
+    check declaredMembers(transitions)
     # Open: the name identifies a service type among the types of a list.
-    # Needs a rule over several instances.
+    # Needs a rule over each list that holds the records; a rule over all
+    # instances of the type is another rule.
     check identity(name)
 }
 
@@ -132,9 +140,9 @@ type Service {
     types : List<ServiceType> = []
 
     check unique(types)
-    # Open: one type per name and per collection. Needs a projection of a
-    # field over list items.
-    check distinctTypes(types)
+    # One type per name and per collection.
+    check unique(types.name)
+    check unique(types.collection)
 }
 
 # One field value of an instance, as the API lists it: the field and its
@@ -146,7 +154,8 @@ type ValueEntry {
 
     check field != ""
     # Open: the field identifies an entry among the values of an instance.
-    # Needs a rule over several instances.
+    # Needs a rule over each list that holds the records; a rule over all
+    # instances of the type is another rule.
     check identity(field)
 }
 
@@ -161,7 +170,8 @@ type RunErrorEntry {
     check field != ""
     check runError != ""
     # Open: the field identifies an entry among the run errors of an
-    # instance. Needs a rule over several instances.
+    # instance. Needs a rule over each list that holds the records; a rule
+    # over all instances of the type is another rule.
     check identity(field)
 }
 
@@ -182,7 +192,8 @@ type ServiceInstance {
     check unique(values)
     check unique(runErrors)
     # Open: the name identifies an instance among the instances of a list.
-    # Needs a rule over several instances.
+    # Needs a rule over each list that holds the records; a rule over all
+    # instances of the type is another rule.
     check identity(name)
 }
 

@@ -104,9 +104,9 @@ type Frame {
 
     check nonempty(tracks)
     check limit == 0 or limit > 2 * inset
-    # Open: some track is not withheld, unless the only track is (a lone
-    # withheld track hides the region). Needs quantifiers over list items.
-    check showsTrack(tracks)
+    # Some track is not withheld, unless the only track is (a lone withheld
+    # track hides the region).
+    check count(tracks) == 1 or (some t in tracks : t.kind != Withheld)
 }
 
 # Responsive variants (0.6.x PageLayout): the first frame whose bound holds
@@ -122,10 +122,9 @@ type Variants {
     check name != ""
     check nonempty(frames)
     check unique(frames)
-    # Open: the name is a safe selector name ^[a-z][a-z0-9-]*$. Needs a
-    # built-in that matches a text pattern.
-    check selectorName(name)
+    # The name is a safe selector name.
+    check matches(name, "[a-z][a-z0-9-]*")
     # Open: bounds strictly increase and only the last frame has bound 0.
-    # Needs indexed access to list items and quantifiers.
+    # Needs indexed access to list items (each frame's neighbour).
     check increasingBounds(frames)
 }

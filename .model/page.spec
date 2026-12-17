@@ -24,12 +24,16 @@ type Page {
     # A document of the site, in its root directory (`index.html`) or below
     # it (`guide/start.html`, records/console-design.md D58).
     check endsWith(file, ".html")
-    # Open: the file is page-safe segments joined by `/`, the last a
-    # document name, ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html$. Needs a
-    # built-in that matches a text pattern.
-    check pageFile(file)
-    # Open: one argument per parameter of the entry other than a Service,
-    # each naming a parameter and of its type. Needs quantifiers over list
-    # items and a projection of their fields.
+    # The file is page-safe segments joined by `/`, the last a document
+    # name, ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html$, written without
+    # groups.
+    check matches(file, "[a-zA-Z0-9_/-]+[.]html") and not startsWith(file, "/") and not contains(file, "//") and not contains(file, "/.")
+    # One argument per parameter of the entry other than a Service, which
+    # takes none, each naming a parameter.
+    check all a in arguments : contains(entry.parameters.name, a.parameter)
+    check all p in entry.parameters : p.valueType != "ui::Service" implies count(arguments.parameter, p.name) == 1
+    check all p in entry.parameters : p.valueType == "ui::Service" implies not contains(arguments.parameter, p.name)
+    # Open: each argument is of its parameter's type. Needs paths through
+    # `Option` (Argument.value) and the type of a host expression.
     check entryArguments(entry, arguments)
 }

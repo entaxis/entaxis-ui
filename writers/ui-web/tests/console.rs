@@ -45,6 +45,14 @@ fn spec_files(dir: &str) -> Vec<String> {
 /// The checked model of `.model/` and the files `rel`, then the units
 /// `inline` (name, text).
 fn model(rel: &[&str], inline: &[(&str, &str)]) -> Model {
+    model_or_errors(rel, inline).unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
+/// The model of [`model`], or the errors of its check: since spec batch
+/// 2b the checker decides some rules of the IR the writer holds too
+/// (quantifiers, projections, patterns), and refuses an IR that breaks one
+/// before any writer reads it.
+fn model_or_errors(rel: &[&str], inline: &[(&str, &str)]) -> Result<Model, Vec<String>> {
     let mut sources: Vec<SourceFile> = spec_files(".model")
         .into_iter()
         .map(|name| SourceFile {
@@ -69,10 +77,41 @@ fn model(rel: &[&str], inline: &[(&str, &str)]) -> Model {
         .diagnostics
         .iter()
         .filter(|d| d.is_error())
-        .map(|d| format!("{}: {} {:?}", d.code, d.message, d.span))
+        .map(|d| format!("{}: {}", d.code, d.message))
         .collect();
-    assert_eq!(errors, Vec::<String>::new());
-    checked.model.expect("a model")
+    if errors.is_empty() {
+        Ok(checked.model.expect("a model"))
+    } else {
+        Err(errors)
+    }
+}
+
+/// `model` with the field `field` of its instance `name` set to `value`:
+/// an IR no checker gave, to hold the writer's own refusal of a rule the
+/// checker decides.
+fn with_value(mut model: Model, name: &str, field: &str, value: spec_model::Value) -> Model {
+    let i = model
+        .instances
+        .iter_mut()
+        .find(|i| i.name == name)
+        .unwrap_or_else(|| panic!("no instance {name}"));
+    i.values.retain(|a| a.field != field);
+    i.values.push(spec_model::Assignment {
+        field: field.into(),
+        value,
+    });
+    model
+}
+
+/// The checker refuses an IR that breaks the decided `rule`: one error,
+/// `check-failed`, naming it.
+fn assert_check_failed(errors: &[String], rule: &str, what: &str) {
+    assert_eq!(errors.len(), 1, "{what}: {errors:#?}");
+    assert!(
+        errors[0].starts_with("check-failed: ") && errors[0].contains(rule),
+        "{what}: {}",
+        errors[0]
+    );
 }
 
 /// The console's build: its page, transport and units, the kit's units and
@@ -661,10 +700,25 @@ fn refusal(m: &Model) -> ui_web::Refusal {
 #[test]
 fn an_argument_the_called_component_does_not_declare_is_refused() {
     let unit = probe(
-        "Argument, Body, Call, Component, Element, Page",
-        "probe_n0 : Body {\n    form = Call\n    call = probe_call\n}\n\nprobe_call : Call {\n    component = probeStack\n    arguments = [probe_a_id]\n}\n\nprobe_a_id : Argument {\n    parameter = \"id\"\n    form = Literal\n    literal = \"console\"\n}\n\nprobeStack : Component {\n    symbol = \"Stack\"\n    body = probeStack_n0\n}\n\nprobeStack_n0 : Body {\n    form = Element\n    element = probeStack_el\n}\n\nprobeStack_el : Element {\n    id = \"root\"\n    kind = Column\n}\n",
+        "Argument, Body, Call, Component, Element, Page, Parameter",
+        "probe_n0 : Body {\n    form = Call\n    call = probe_call\n}\n\nprobe_call : Call {\n    component = probeStack\n    arguments = [probe_a_id]\n}\n\nprobe_a_id : Argument {\n    parameter = \"id\"\n    form = Literal\n    literal = \"console\"\n}\n\nprobeStack : Component {\n    symbol = \"Stack\"\n    parameters = [probeStack_p_id]\n    body = probeStack_n0\n}\n\nprobeStack_p_id : Parameter {\n    name = \"id\"\n    valueType = \"Text\"\n}\n\nprobeStack_n0 : Body {\n    form = Element\n    element = probeStack_el\n}\n\nprobeStack_el : Element {\n    id = \"root\"\n    kind = Column\n}\n",
     );
-    let m = model(&[], &[("probe.spec", &unit)]);
+    // The checker decides the rule since spec batch 2b (Call: one argument
+    // per parameter of the component called).
+    let without = unit.replace("    parameters = [probeStack_p_id]\n", "");
+    let errors = model_or_errors(&[], &[("probe.spec", &without)]).expect_err("refused");
+    assert_check_failed(
+        &errors,
+        "`all a in arguments : contains(component.parameters.name, a.parameter)` of `ui::Call`",
+        "an undeclared argument",
+    );
+    // The writer holds it too, on an IR no checker gave.
+    let m = with_value(
+        model(&[], &[("probe.spec", &unit)]),
+        "probeStack",
+        "parameters",
+        spec_model::Value::List { items: vec![] },
+    );
     let r = match ui_web::render(&m) {
         Ok(_) => panic!("written"),
         Err(r) => r,
@@ -1278,9 +1332,8 @@ fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
             "an argument that names no parameter",
             &[("title", "Text")],
             &[("title", "Literal", "T"), ("colour", "Literal", "red")],
-            "ui-web-invalid",
-            "ui::Argument `probe_x1`: argument `colour` of the page `probePage`: its entry Probe \
-             declares no parameter `colour`",
+            "check-failed",
+            "`all a in arguments : contains(entry.parameters.name, a.parameter)` of `ui::Page`",
         ),
         (
             "a text for a Natural",
@@ -1315,24 +1368,25 @@ fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
             "a missing argument",
             &[("title", "Text")],
             &[],
-            "ui-web-invalid",
-            "ui::Page `probePage`: no argument for the parameter `title` of type Text of its \
-             entry Probe",
+            "check-failed",
+            "`all p in entry.parameters : p.valueType != \"ui::Service\" implies \
+             count(arguments.parameter, p.name) == 1` of `ui::Page`",
         ),
         (
             "an argument given twice",
             &[("title", "Text")],
             &[("title", "Literal", "A"), ("title", "Literal", "B")],
-            "ui-web-invalid",
-            "ui::Page `probePage`: argument `title` is given twice",
+            "check-failed",
+            "`all p in entry.parameters : p.valueType != \"ui::Service\" implies \
+             count(arguments.parameter, p.name) == 1` of `ui::Page`",
         ),
         (
             "an argument for the service view",
             &[("service", "ui::Service")],
             &[("service", "Literal", "x")],
-            "ui-web-invalid",
-            "the parameter `service` of type ui::Service takes the service view of the model, \
-             no argument",
+            "check-failed",
+            "`all p in entry.parameters : p.valueType == \"ui::Service\" implies not \
+             contains(arguments.parameter, p.name)` of `ui::Page`",
         ),
         (
             "a parameter of another type",
@@ -1344,7 +1398,16 @@ fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
         ),
     ];
     for (what, params, args, code, part) in cases {
-        let m = model(&[], &[("probe.spec", &entry_page(params, args, &[]))]);
+        // A rule the checker decides since spec batch 2b refuses the IR
+        // before the writer reads it.
+        let m = match model_or_errors(&[], &[("probe.spec", &entry_page(params, args, &[]))]) {
+            Ok(m) => m,
+            Err(errors) => {
+                assert_eq!(code, "check-failed", "{what}: {errors:#?}");
+                assert_check_failed(&errors, part, what);
+                continue;
+            }
+        };
         let r = match ui_web::render(&m) {
             Ok(_) => panic!("{what}: written"),
             Err(r) => r,
@@ -1465,7 +1528,7 @@ fn a_query_parameter_that_is_not_bound_once_by_its_type_is_refused_by_name() {
             "a name the service reads as a fact",
             &[("fact.done", "Bool")],
             &[("fact.done", "Binding", "true")],
-            &[],
+            &[("limit", "1")],
             "ui-web-invalid",
             "ui::HttpRoutePlan `probe_route`: the query parameter `fact.done` is no parameter \
              name ^[A-Za-z_][A-Za-z0-9_]*$",
@@ -1539,14 +1602,22 @@ fn a_query_parameter_that_is_not_bound_once_by_its_type_is_refused_by_name() {
             limit,
             &[("limit", "Binding", "limit")],
             &[],
-            "ui-web-invalid",
-            "ui::Query `probe_q`: no argument for the field `limit`, which a query parameter of \
-             `trace` takes",
+            "check-failed",
+            "`all f in source.fields : count(arguments.parameter, f) == 1` of `ui::Query`",
         ),
     ];
     for (what, params, args, given, code, part) in cases {
         let unit = trace_query_page(params, args, &["limit"], given);
-        let m = model(&[], &[("probe.spec", &unit)]);
+        // A rule the checker decides since spec batch 2b refuses the IR
+        // before the writer reads it.
+        let m = match model_or_errors(&[], &[("probe.spec", &unit)]) {
+            Ok(m) => m,
+            Err(errors) => {
+                assert_eq!(code, "check-failed", "{what}: {errors:#?}");
+                assert_check_failed(&errors, part, what);
+                continue;
+            }
+        };
         let r = match ui_web::render(&m) {
             Ok(_) => panic!("{what}: written"),
             Err(r) => r,
