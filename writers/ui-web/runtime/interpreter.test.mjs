@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
   HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, decodeAnswer,
-  decodeJson, draftOf, errorText, evaluate, formStep, holdChecks, idempotencyKey, itemKeys, keyOf, liveAttribute, loadedStep,
+  decodeJson, draftOf, equal, errorText, evaluate, formStep, holdChecks, idempotencyKey, itemKeys, keyOf, liveAttribute, loadedStep,
   mount, parseJson, partsText, queryString, runErrorOf, same, segment, tagged, taggedRecord, textOf,
 } from "./app.js"
 
@@ -144,23 +144,23 @@ const required = (name, type) => ({name, type, required: true})
 const optional = (name, type, value) => value === undefined ? {name, type, required: false} : {name, type, required: false, default: value}
 
 // The answer types of the console's uses as the writer declares them from .model/service.spec, with
-// their check clauses compiled into expressions of the program and those outside them unchecked.
+// all their check clauses compiled into expressions of the program; none is left unchecked.
 const check = (clause, test) => ({clause, test})
 const filled = name => check(`${name} != ""`, {ne: [p(name), {v: ""}]})
+const distinct = name => check(`unique(${name})`, {unique: p(name)})
+const identity = name => check(`identity(${name})`, {identity: p(name)})
 const TYPES = {
   "ui::ServiceInstance": {
     fields: [
       required("name", TEXT), optional("state", TEXT, ""), optional("values", named("List", named("ui::ValueEntry")), []),
       optional("runErrors", named("List", named("ui::RunErrorEntry")), []),
     ],
-    checks: [filled("name")],
-    unchecked: ["unique(values)", "unique(runErrors)", "identity(name)"],
+    checks: [filled("name"), distinct("values"), distinct("runErrors"), identity("name")],
   },
-  "ui::ValueEntry": {fields: [required("field", TEXT)], checks: [filled("field")], unchecked: ["identity(field)"]},
+  "ui::ValueEntry": {fields: [required("field", TEXT)], checks: [filled("field"), identity("field")]},
   "ui::RunErrorEntry": {
     fields: [required("field", TEXT), required("runError", TEXT)],
-    checks: [filled("field"), filled("runError")],
-    unchecked: ["identity(field)"],
+    checks: [filled("field"), filled("runError"), identity("field")],
   },
   "ui::StepOutcome": {members: ["Moved", "Refused", "Unknown", "Ambiguous", "Initial"]},
   "ui::TraceLine": {
@@ -172,14 +172,14 @@ const TYPES = {
     checks: [
       filled("instance"),
       filled("refusal"),
+      distinct("violations"),
       check("outcome != Moved implies to == from", {implies: [{ne: [p("outcome"), m("Moved")]}, {eq: [p("to"), p("from")]}]}),
       check('outcome == Initial implies step == 0 and event == ""', {implies: [
         {eq: [p("outcome"), m("Initial")]}, {and: [{eq: [p("step"), {n: "0"}]}, {eq: [p("event"), {v: ""}]}]},
       ]}),
       check("step == 0 implies outcome == Initial", {implies: [{eq: [p("step"), {n: "0"}]}, {eq: [p("outcome"), m("Initial")]}]}),
-      check('refusal != "" implies outcome == Moved', {implies: [{ne: [p("refusal"), {v: ""}]}, {eq: [p("outcome"), m("Moved")]}]}),
+      check("present(refusal) implies outcome == Moved", {implies: [{present: p("refusal")}, {eq: [p("outcome"), m("Moved")]}]}),
     ],
-    unchecked: ["unique(violations)"],
   },
 }
 
@@ -263,7 +263,8 @@ test("an answer is held to its type's checks: an empty name and a refusal on ano
     [{name: "a", runErrors: {total: ""}}, /^ui::ServiceInstance field runErrors entry "total": the check `runError != ""` of ui::RunErrorEntry fails$/],
   ])
   fails(line, [
-    [{...moved, outcome: "refused", refusal: "Stale"}, /^ui::TraceLine: the check `refusal != "" implies outcome == Moved` of ui::TraceLine fails$/],
+    [{...moved, outcome: "refused", refusal: "Stale"}, /^ui::TraceLine: the check `present\(refusal\) implies outcome == Moved` of ui::TraceLine fails$/],
+    [{...moved, violations: ["cursor <= limit", "cursor <= limit"]}, /^ui::TraceLine: the check `unique\(violations\)` of ui::TraceLine fails$/],
     [{...moved, refusal: ""}, /^ui::TraceLine: the check `refusal != ""` of ui::TraceLine fails$/],
     [{...moved, instance: ""}, /^ui::TraceLine: the check `instance != ""` of ui::TraceLine fails$/],
     [{...moved, outcome: "refused", to: "Closed"}, /^ui::TraceLine: the check `outcome != Moved implies to == from` of ui::TraceLine fails$/],
@@ -275,13 +276,52 @@ test("an answer is held to its type's checks: an empty name and a refusal on ano
   ])
 })
 
-test("a clause outside the compiled expressions is listed unchecked and not held; an unknown clause holds", () => {
-  const twice = decodeAnswer(TYPES, "ui::ServiceInstance", {name: "a", values: [{field: "x"}, {field: "x"}]})
-  assert.deepEqual(twice.values.map(v => v.field), ["x", "x"])
-  assert.deepEqual(TYPES["ui::ServiceInstance"].unchecked, ["unique(values)", "unique(runErrors)", "identity(name)"])
-  const scope = {refusal: undefined, outcome: new Member("Refused")}
-  assert.equal(evaluate(TYPES["ui::TraceLine"].checks[5].test, env(scope)), undefined)
-  assert.deepEqual(holdChecks(scope, "ui::TraceLine", TYPES["ui::TraceLine"]), scope)
+test("unique holds when no two items are equal, also records and tagged values; identity across each list", () => {
+  const one = json => decodeAnswer(TYPES, "ui::ServiceInstance", json)
+  const list = json => decodeAnswer(TYPES, "List<ui::ServiceInstance>", json)
+  assert.deepEqual(one({name: "a", values: {x: {kind: "nat", value: 1}, y: {kind: "nat", value: 1}}}).values.map(v => v.field), ["x", "y"])
+  assert.deepEqual(list([{name: "a"}, {name: "b"}]).map(i => i.name), ["a", "b"])
+  fails(one, [
+    [{name: "a", values: [{field: "x"}, {field: "x"}]}, /^ui::ServiceInstance field values: the check `identity\(field\)` of ui::ValueEntry fails: items 1 and 2 share "x"$/],
+    [{name: "a", values: {x: {kind: "nat", value: 1}, y: {kind: "nat", value: 2}}, runErrors: [{field: "z", runError: "e"}, {field: "z", runError: "e"}]},
+      /^ui::ServiceInstance field runErrors: the check `identity\(field\)` of ui::RunErrorEntry fails: items 1 and 2 share "z"$/],
+  ])
+  const SHOP_LINES = {
+    "shop::Order": {fields: [required("id", TEXT), optional("lines", named("List", named("shop::Line")), [])], checks: [distinct("lines")]},
+    "shop::Line": {fields: [required("sku", TEXT), required("count", NATURAL)]},
+  }
+  const order = json => decodeAnswer(SHOP_LINES, "shop::Order", json)
+  assert.equal(order({id: "o1", lines: [{sku: "a", count: 1}, {sku: "a", count: 2}]}).lines.length, 2)
+  fails(order, [
+    [{id: "o1", lines: [{sku: "a", count: 1}, {sku: "b", count: 1}, {sku: "a", count: 1}]}, /^shop::Order: the check `unique\(lines\)` of shop::Order fails$/],
+  ])
+  fails(list, [
+    [[{name: "a"}, {name: "b"}, {name: "a", state: "Open"}], /^List<ui::ServiceInstance>: the check `identity\(name\)` of ui::ServiceInstance fails: items 1 and 3 share "a"$/],
+  ])
+  const runErrors = named("List", named("ui::RunErrorEntry"))
+  fails(json => decodeJson(json, runErrors, TYPES, "runErrors"), [
+    [[{field: "total", runError: "number-overflow"}, {field: "total", runError: "number-undefined"}],
+      /^runErrors: the check `identity\(field\)` of ui::RunErrorEntry fails: items 1 and 2 share "total"$/],
+  ])
+  const ORDERS = {"shop::Order": {fields: [required("id", TEXT), optional("note", named("Option", TEXT))], checks: [identity("note")]}}
+  fails(json => decodeAnswer(ORDERS, "shop::Order", json), [[{id: "o1"}, /^shop::Order: the check `identity\(note\)` of shop::Order fails$/]])
+  assert.equal(equal({a: [1, new Member("X")], b: new Map([["k", "v"]])}, {b: new Map([["k", "v"]]), a: [1, new Member("X")]}), true)
+  assert.equal(equal({a: 1}, {a: 1, b: undefined}), false)
+  assert.equal(equal(new Tagged({kind: "nat", value: 2}), new Tagged({kind: "nat", value: 2})), true)
+  assert.equal(equal(9223372036854775807n, 9223372036854775807n), true)
+  assert.equal(equal("1", 1), false)
+})
+
+test("present and absent are decided on a decoded record; a clause outside the compiled expressions is listed unchecked", () => {
+  const e = env({refusal: undefined, outcome: new Member("Refused"), title: ""})
+  assert.equal(evaluate({present: p("refusal")}, e), false)
+  assert.equal(evaluate({absent: p("refusal")}, e), true)
+  assert.equal(evaluate({present: p("title")}, e), true)
+  assert.equal(evaluate({unique: p("refusal")}, e), undefined)
+  assert.equal(evaluate(TYPES["ui::TraceLine"].checks[6].test, e), true)
+  const shop = {"shop::Order": {fields: [required("total", NATURAL)], checks: [], unchecked: ["total > 0"]}}
+  assert.deepEqual(decodeAnswer(shop, "shop::Order", {total: 0}), {total: 0})
+  assert.deepEqual(holdChecks({total: 0}, "shop::Order", shop["shop::Order"]), {total: 0})
 })
 
 // A record type other than the console's: an order of a shop, with a nested record type given as an

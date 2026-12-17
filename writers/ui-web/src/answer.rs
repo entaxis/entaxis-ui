@@ -13,7 +13,8 @@
 //! answer gives such a value (a text, a number, a Boolean, a member's name, a
 //! list, an object for a map). The type's `check` clauses are compiled within
 //! the expressions the runtime evaluates (field paths, text, natural and
-//! Boolean literals, members, `==`, `!=`, `and`, `or`, `not`, `implies`):
+//! Boolean literals, members, `==`, `!=`, `and`, `or`, `not`, `implies`,
+//! `present`, `absent`, `unique` and `identity`, see [`test`]):
 //! `checks` hold each clause's canonical text and its `test`, an expression
 //! of the program the decoder holds every decoded record to; `unchecked`
 //! lists by their canonical text the clauses outside them, which the decoder
@@ -189,7 +190,12 @@ impl Answers {
 
 /// A check clause as an expression of the program, the root of each field
 /// path a field of the record it checks; none for a clause outside the
-/// expressions the runtime evaluates.
+/// expressions the runtime evaluates. `present(x)` and `absent(x)` are
+/// decided on a decoded record, whose fields are decoded or absent, never
+/// unknown; `unique(l)` holds when no two items of `l` are equal;
+/// `identity(f)` is `{"identity": path}`, which the decoder holds as
+/// `present(f)` on a record and as distinct values of `f` across each list
+/// of records of the type.
 fn test(clause: &Expr) -> Option<Json> {
     Some(match clause {
         Expr::Field { path } => json!({ "p": path.split('.').collect::<Vec<_>>() }),
@@ -213,7 +219,14 @@ fn test(clause: &Expr) -> Option<Json> {
             };
             json!({ op: [test(left)?, test(right)?] })
         }
-        Expr::Fact { .. } | Expr::Call { .. } | Expr::List { .. } => return None,
+        Expr::Call { func, args } => match (func.as_str(), args.as_slice()) {
+            ("present" | "absent" | "unique", [arg]) => json!({ func: test(arg)? }),
+            ("identity", [Expr::Field { path }]) => {
+                json!({ "identity": { "p": path.split('.').collect::<Vec<_>>() } })
+            }
+            _ => return None,
+        },
+        Expr::Fact { .. } | Expr::List { .. } => return None,
     })
 }
 

@@ -130,11 +130,11 @@ test("failures: a list keeps its last values, a submission shows the code and th
   await expect(a.getByText(/^Could not read tickets/)).toHaveCount(0)
 })
 
-test("an answer that lists an instance twice fails the read by its key and keeps the last values", async ({actors: [a], api}) => {
+test("an answer that lists an instance twice fails the read by the identity of its type and keeps the last values", async ({actors: [a], api}) => {
   await expect(state(card(a, "t1"))).toHaveText("Absent")
   api.failing.twice = "t1"
   await a.clock.runFor(2000)
-  await expect(a.getByText('Could not read tickets: bad answer: the key name "t1" occurs twice in the list')).toBeVisible()
+  await expect(a.getByText('Could not read tickets: bad answer: List<ui::ServiceInstance>: the check `identity(name)` of ui::ServiceInstance fails: items 1 and 2 share "t1"')).toBeVisible()
   await expect(card(a, "t1")).toHaveCount(1)
   await expect(state(card(a, "t1"))).toHaveText("Absent")
 

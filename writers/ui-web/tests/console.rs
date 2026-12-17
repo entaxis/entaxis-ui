@@ -353,55 +353,72 @@ fn clauses(p: &serde_json::Value, ty: &str, key: &str) -> Vec<String> {
 }
 
 /// Each answer type's check clauses within the expressions the runtime
-/// evaluates are compiled into the live program; the others are listed as
-/// unchecked (records/console-design.md D42).
+/// evaluates are compiled into the live program, `present`, `absent`,
+/// `unique` and `identity` among them; the others are listed as unchecked
+/// (records/console-design.md D42). Every clause of the console's answer
+/// types is compiled.
 #[test]
 fn the_check_clauses_of_the_answer_types_are_compiled_or_listed_unchecked() {
     let files = render_kinds();
     let p = live(file(&files, "index.html"));
     assert_eq!(
         clauses(&p, "ui::ServiceInstance", "checks"),
-        ["name != \"\""]
+        [
+            "name != \"\"",
+            "unique(values)",
+            "unique(runErrors)",
+            "identity(name)"
+        ]
     );
+    let instance = &p["types"]["ui::ServiceInstance"]["checks"];
     assert_eq!(
-        p["types"]["ui::ServiceInstance"]["checks"][0]["test"],
+        instance[0]["test"],
         serde_json::json!({ "ne": [{ "p": ["name"] }, { "v": "" }] })
     );
     assert_eq!(
-        clauses(&p, "ui::ServiceInstance", "unchecked"),
-        ["unique(values)", "unique(runErrors)", "identity(name)"]
+        instance[1]["test"],
+        serde_json::json!({ "unique": { "p": ["values"] } })
     );
-    assert_eq!(clauses(&p, "ui::ValueEntry", "checks"), ["field != \"\""]);
     assert_eq!(
-        clauses(&p, "ui::ValueEntry", "unchecked"),
-        ["identity(field)"]
+        instance[3]["test"],
+        serde_json::json!({ "identity": { "p": ["name"] } })
+    );
+    assert_eq!(
+        clauses(&p, "ui::ValueEntry", "checks"),
+        ["field != \"\"", "identity(field)"]
     );
     assert_eq!(
         clauses(&p, "ui::RunErrorEntry", "checks"),
-        ["field != \"\"", "runError != \"\""]
+        ["field != \"\"", "runError != \"\"", "identity(field)"]
     );
     assert_eq!(
         clauses(&p, "ui::TraceLine", "checks"),
         [
             "instance != \"\"",
             "refusal != \"\"",
+            "unique(violations)",
             "outcome != Moved implies to == from",
             "outcome == Initial implies step == 0 and event == \"\"",
             "step == 0 implies outcome == Initial",
-            "refusal != \"\" implies outcome == Moved",
+            "present(refusal) implies outcome == Moved",
         ]
     );
     assert_eq!(
-        p["types"]["ui::TraceLine"]["checks"][5]["test"],
+        p["types"]["ui::TraceLine"]["checks"][6]["test"],
         serde_json::json!({ "implies": [
-            { "ne": [{ "p": ["refusal"] }, { "v": "" }] },
+            { "present": { "p": ["refusal"] } },
             { "eq": [{ "p": ["outcome"] }, { "m": "Moved" }] },
         ] })
     );
-    assert_eq!(
-        clauses(&p, "ui::TraceLine", "unchecked"),
-        ["unique(violations)"]
-    );
+    for ty in [
+        "ui::ServiceInstance",
+        "ui::ValueEntry",
+        "ui::RunErrorEntry",
+        "ui::TraceLine",
+        "ui::StepOutcome",
+    ] {
+        assert!(p["types"][ty].get("unchecked").is_none(), "{ty}");
+    }
     assert!(p["types"]["ui::StepOutcome"].get("checks").is_none());
 }
 
@@ -435,6 +452,7 @@ type Order {
 
     check id != \"\"
     check paid implies status == Shipped or hold != Payment
+    check unique(lines) and absent(hold) implies present(stock)
     check total > 0
     check count(lines) <= 9
 }
@@ -470,7 +488,8 @@ fn a_record_type_outside_the_ir_is_an_answer_type() {
         clauses(&p, "Order", "checks"),
         [
             "id != \"\"",
-            "paid implies status == Shipped or hold != Payment"
+            "paid implies status == Shipped or hold != Payment",
+            "unique(lines) and absent(hold) implies present(stock)",
         ]
     );
     assert_eq!(

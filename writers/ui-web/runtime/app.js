@@ -526,6 +526,29 @@ export function same(a, b) {
   }
 }
 
+/**
+ * Whether two decoded values are equal, as `unique` compares the items of a list: of one kind and,
+ * for a list, a record or a map, equal part by part; an absent value equals only an absent one.
+ */
+export function equal(a, b) {
+  const ka = kindOfValue(a)
+  if (ka !== kindOfValue(b)) return false
+  if (a instanceof Map || b instanceof Map) {
+    if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) return false
+    for (const [k, v] of a) if (!b.has(k) || !equal(v, b.get(k))) return false
+    return true
+  }
+  switch (ka) {
+    case undefined: return true
+    case "list": return a.length === b.length && a.every((item, i) => equal(item, b[i]))
+    case "record": {
+      const keys = Object.keys(a)
+      return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && equal(a[k], b[k]))
+    }
+    default: return same(a, b) === true
+  }
+}
+
 const truth = v => typeof v === "boolean" ? v : undefined
 
 function fieldOf(value, field) {
@@ -562,6 +585,13 @@ export function evaluate(expr, env) {
     const b = truth(evaluate(expr.or[1], env))
     if (a === true || b === true) return true
     return a === undefined || b === undefined ? undefined : false
+  }
+  if (Object.hasOwn(expr, "present")) return evaluate(expr.present, env) !== undefined
+  if (Object.hasOwn(expr, "absent")) return evaluate(expr.absent, env) === undefined
+  if (Object.hasOwn(expr, "unique")) {
+    const items = evaluate(expr.unique, env)
+    if (!Array.isArray(items)) return undefined
+    return items.every((item, i) => items.slice(i + 1).every(other => !equal(item, other)))
   }
   if (Object.hasOwn(expr, "implies")) {
     const a = truth(evaluate(expr.implies[0], env))
@@ -635,11 +665,14 @@ export function keyOf(value) {
 // declares its key alone (ui::ValueEntry until spec gap S-2 types its value) keeps v as the value
 // the IR does not type, a Tagged under `value`. A decoded record, also an entry of such an object, is
 // held to its type's `checks`, the check clauses the writer compiled into expressions of the program
-// (field paths of the record, literals, members, ==, !=, and, or, not, implies), each evaluated
-// three-valued with the record as its scope: a clause that is false fails the answer by the type's
-// name and the clause, one that is unknown (an absent option) holds, as the checker holds it. The
-// clauses outside those expressions are listed in the type's `unchecked`, which the decoder does not
-// hold (records/console-design.md D42).
+// (field paths of the record, literals, members, ==, !=, and, or, not, implies, present, absent,
+// unique, identity), each evaluated three-valued with the record as its scope: a clause that is
+// false fails the answer by the type's name and the clause, one that is unknown (a comparison with
+// an absent option) holds, as the checker holds it. A decoded field is decoded or absent, never
+// unknown, so present(x) and absent(x) are decided; unique(l) holds when no two items of l are
+// equal; identity(f) holds on a record where f is present and across each list of such records
+// where no two share f (holdIdentities). The clauses outside those expressions are listed in the
+// type's `unchecked`, which the decoder does not hold (records/console-design.md D42).
 
 /** The type `name` of the program's `types`, or undefined. */
 function declared(types, name) {
@@ -668,9 +701,31 @@ function wireMember(json, members, what) {
 export function holdChecks(record, name, decl, what = name) {
   const scope = Object.assign(Object.create(null), record)
   for (const check of decl.checks ?? []) {
-    if (evaluate(check.test, scope) === false) throw new ValueError(`${what}: the check \`${check.clause}\` of ${name} fails`)
+    // On one record, identity(f) holds where f is present; holdIdentities holds it across a list.
+    const test = Object.hasOwn(check.test, "identity") ? {present: check.test.identity} : check.test
+    if (evaluate(test, scope) === false) throw new ValueError(`${what}: the check \`${check.clause}\` of ${name} fails`)
   }
   return record
+}
+
+/**
+ * The decoded items of a list of the record type `name` held to the type's `identity(f)` checks: no
+ * two items share the value of f.
+ */
+export function holdIdentities(items, name, decl, what = name) {
+  for (const check of decl?.checks ?? []) {
+    if (!Object.hasOwn(check.test, "identity")) continue
+    const seen = []
+    items.forEach((item, i) => {
+      const value = evaluate(check.test.identity, Object.assign(Object.create(null), item))
+      const first = seen.findIndex(v => equal(v, value))
+      if (first >= 0) {
+        throw new ValueError(`${what}: the check \`${check.clause}\` of ${name} fails: items ${first + 1} and ${i + 1} share ${show(textOf(value))}`)
+      }
+      seen.push(value)
+    })
+  }
+  return items
 }
 
 function decodeRecord(json, name, decl, types, what) {
@@ -704,11 +759,15 @@ function keyedEntry(key, value, name, decl, types, what) {
 }
 
 function decodeList(json, item, types, what) {
-  if (Array.isArray(json)) return json.map((v, i) => decodeJson(v, item, types, `${what} item ${i + 1}`))
   const decl = item?.kind === "named" ? declared(types, item.name) : undefined
+  if (Array.isArray(json)) {
+    const items = json.map((v, i) => decodeJson(v, item, types, `${what} item ${i + 1}`))
+    return Array.isArray(decl?.fields) ? holdIdentities(items, item.name, decl, what) : items
+  }
   const key = decl?.fields?.[0]?.type
   if (isRecord(json) && key?.kind === "named" && key.name === "Text" && !key.args?.length && decl.fields.length <= 2) {
-    return Object.entries(json).map(([k, v]) => keyedEntry(k, v, item.name, decl, types, `${what} entry ${show(k)}`))
+    const items = Object.entries(json).map(([k, v]) => keyedEntry(k, v, item.name, decl, types, `${what} entry ${show(k)}`))
+    return holdIdentities(items, item.name, decl, what)
   }
   throw new ValueError(`${what}: ${show(json)} is no list of ${typeText(item)}`)
 }

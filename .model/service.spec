@@ -209,8 +209,6 @@ type TraceLine {
     check outcome != Moved implies to == from
     check outcome == Initial implies step == 0 and event == ""
     check step == 0 implies outcome == Initial
-    # A refusal is on a moved line only. With `refusal != ""` above, this is
-    # `present(refusal) implies outcome == Moved` in a form the checker and
-    # the ui-web decoder evaluate (records/console-design.md D42).
-    check refusal != "" implies outcome == Moved
+    # Open: needs `present` evaluated at check time.
+    check present(refusal) implies outcome == Moved
 }
