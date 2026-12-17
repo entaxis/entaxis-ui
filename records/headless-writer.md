@@ -236,7 +236,7 @@ Every headless check of the 0.6.x gate. Status: **phase 2** the writer reproduce
 | P9 | `fixture_slot`: runs in caller order, UI001 twice, UI001 | `portable.spec:253-283` | phase 2 |
 | P10 | `fixture_recheck`: mutated digest UI401, empty text key UI004 | `portable.spec:286-306` | phase 2 (rows 2 and 4); rows 1 and 3: other |
 | P11 | `fixture_rebind`: a changed argument drops the draft and the old generation | `portable.spec:309-330` | phase 2 |
-| P12 | `fixture_bad`: 19 negative definitions for `headless/1` | `portable.spec:333-419` | phase 2, one unit per case (§6.8) |
+| P12 | `fixture_bad`: 17 negative definitions for `headless/1` (examples of `fixture_bad`, parity P-portable-23) | `portable.spec:333-419` | phase 2, one unit per case (§6.8) |
 | P13 | `fixture_asset`: empty asset key gives UI202 | `portable.spec:422-439` | phase 2 |
 | P14 | `fixture_malformed`, headless row | `delivery.spec:27-43` | phase 2; web and Swift rows: other |
 | P15 | `fixture_shared("headless/1")` | `delivery.spec:155-181` | phase 2 |

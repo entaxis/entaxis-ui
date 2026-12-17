@@ -6,7 +6,7 @@ Source: the full `task check` gate of commit 5e03c91 on Linux x86_64 with Entaxi
 
 Columns:
 
-- **id**: stable row id. `P-<task>-NN` for a gate check, `U-<kind>-NN` for a user-facing feature.
+- **id**: stable row id. `P-<task>-NN` for a gate check, `U-<kind>-NN` for a user-facing feature, `R-<area>-NN` for a reviewed record that no gate check produces.
 - **0.6.x evidence**: the task and the command or tested system. A tested system's scenario count is in bold; only bold counts enter the totals.
 - **feature**: what the check protects.
 - **packages**: from the [package table](migration.md#package-classes), with their phase. A used package is named when it raises the phase. Inputs outside the table (toolchain, catalog, tutorial repository, Qt reader) are named as such.
@@ -435,12 +435,18 @@ Columns:
 | U-guide-32 | grid experiment: P-commands-42 to 44 | `optimize` and `hill-climb --param min_card=320` report candidates and edit nothing | `entaxis-ui-command` (8), `entaxis-ui-fitting` (3) | 8 | open |
 | U-guide-33 | graph layout: P-portable-07 to 14 | `graph_fit` at render time; `GraphSearch` checks the choice against all 348 candidates | `entaxis-ui-graph` (3) | 3 | open |
 
+### Reviewed records outside the gate
+
+| id | 0.6.x evidence | feature | packages | phase | new line |
+|---|---|---|---|---|---|
+| R-headless-01 | `records/headless/offer.json`: `eui_observe_offer` over the one example of `eui_borrow` (command in `records/headless/README.md`) | The headless observation of an offer: a disabled offer with availability `unknown`; an enabled offer and a non-ASCII status have no 0.6.x example | `entaxis-ui-headless` (2) | 2 | open |
+
 ## Totals
 
 | phase | ledger rows | user-facing rows | scenarios |
 |---|--:|--:|--:|
 | 1 | 16 | 1 | 116 |
-| 2 | 2 | 0 | 2 |
+| 2 | 3 | 0 | 2 |
 | 3 | 36 | 5 | 3,748 |
 | 4 | 21 | 4 | 22 |
 | 5 | 55 | 16 | 64 |
@@ -448,7 +454,7 @@ Columns:
 | 7 | 0 | 0 | 0 |
 | 8 | 42 | 36 | 55 |
 | - | 4 | 0 | 8 |
-| total | 228 | 80 | 4,166 |
+| total | 229 | 80 | 4,166 |
 
 - The bold counts sum to 4,166, the gate's total over its 25 test runs. The difference is 0.
 - 3,646 of them are the tutorial repository's own suites on the two editions (P-tutorial-compare-01 and 02). The portable edition runs 12 more than the baseline; the log does not list them. 8 are catalog examples that load with the catalog.
