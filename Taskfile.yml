@@ -333,6 +333,18 @@ tasks:
       - npm ci --no-audit --no-fund
       - npx playwright test --workers=2
 
+  writers:service:
+    desc: Build the Go service of writers/fixtures/todo-docker with spec build and test the console in two browser contexts against it
+    vars:
+      SPEC: '{{.SPEC | default "spec"}}'
+      SERVICE: '{{.ROOT_DIR}}/build/writers/todo-docker-service'
+    cmds:
+      - mkdir -p "{{.SERVICE}}"
+      - '{{.SPEC}} model writers/fixtures/todo-docker/todo.spec > "{{.SERVICE}}/model.json"'
+      - CGO_ENABLED=0 {{.SPEC}} build --model "{{.SERVICE}}/model.json" --name todo --target go --entry service --out "{{.SERVICE}}/build"
+      - cd writers/ui-web/tests/browser && npm ci --no-audit --no-fund
+      - cd writers/ui-web/tests/browser && UI_WEB_SERVICE="{{.SERVICE}}/build/go/todo" npx playwright test --config playwright.service.config.mjs --workers=1
+
   check:
     desc: Run the conformance suite
     cmds:

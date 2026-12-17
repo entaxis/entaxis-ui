@@ -223,6 +223,51 @@ fn the_console_renders_over_the_synthetic_service() {
     assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
 }
 
+/// The console of spec's example todo-docker at the pin
+/// (writers/fixtures/todo-docker, records/console-design.md D68), held byte
+/// for byte to tests/golden/todo-docker/index.html: the page the browser
+/// test's real-service case serves in front of the Go service that
+/// `spec build --entry service` builds from the same unit. Its app.css is
+/// the console's, its app.js the runtime.
+#[test]
+fn the_console_of_the_todo_docker_service_is_its_golden_page() {
+    let m = console(&["writers/fixtures/todo-docker/todo.spec"], &[]);
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let out = root().join("build/writers/ui-web/todo-docker");
+    std::fs::create_dir_all(&out).expect("the review directory");
+    for f in &files {
+        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+    }
+    let golden = root().join("writers/ui-web/tests/golden/todo-docker");
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::create_dir_all(&golden).expect("the golden directory");
+        std::fs::write(golden.join("index.html"), file(&files, "index.html"))
+            .expect("a golden file");
+    }
+    let expected = std::fs::read_to_string(golden.join("index.html"))
+        .unwrap_or_else(|e| panic!("golden index.html: {e}"));
+    assert!(
+        file(&files, "index.html") == expected,
+        "index.html differs from tests/golden/todo-docker; see build/writers/ui-web/todo-docker"
+    );
+    let css = std::fs::read_to_string(golden.join("../console-kinds/app.css"))
+        .expect("the console's app.css");
+    assert_eq!(file(&files, "app.css"), css);
+    assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
+    let p = live(file(&files, "index.html"));
+    let reads: Vec<&serde_json::Value> = p["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter(|b| b.get("query").is_some())
+        .collect();
+    assert_eq!(reads.len(), 1);
+    assert_eq!(
+        reads[0]["args"],
+        serde_json::json!({ "collection": { "v": "todotasks" } })
+    );
+}
+
 #[test]
 fn the_output_is_deterministic_and_the_runtime_is_the_same_bytes() {
     let a = render_kinds();
