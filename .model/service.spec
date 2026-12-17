@@ -10,9 +10,11 @@ spec 0.1
 package ui
 
 # The kind of a field's or an input's value: the control it takes and how
-# the value is encoded. Other is any type a console does not edit (Decimal,
-# Duration, List, Map, Option, a record).
-type ValueKind = Text | Natural | Bool | Member | Other
+# the value is encoded (docs/contracts.md §1 of the spec repository):
+# Decimal as the member named by its canonical numeral, Duration in
+# milliseconds. Other is any type a console does not edit (List, Map,
+# Option, a record).
+type ValueKind = Text | Natural | Decimal | Duration | Bool | Member | Other
 
 # A field of a service type other than its machine field and signatures:
 # its name, the canonical text of its type, its kind, and whether it is a

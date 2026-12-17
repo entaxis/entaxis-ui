@@ -128,7 +128,10 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # form binds for its content (JSX `as="form"`). `field` is the key of a
 # control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
 # `required` binds whether a TextField, a NaturalField or a Choice needs a
-# value, which it does when absent (the 0.6.x kit TextField is required);
+# value, which it does when absent (the 0.6.x kit TextField is required); a
+# DecimalField and a DurationField always need one, written as contracts §1
+# reads a decimal or a duration, and take no `required`
+# (records/console-design.md D76);
 # `value` is the value an Option gives its Choice, else its resolved ID
 # (0.6.x Choice). `language` names the language of a code block, a Text of
 # role Code (records/console-design.md D57; 0.6.x CodeBlock `language`).
@@ -176,6 +179,8 @@ type Element {
     #   implies kind == Column
     check containerControlOnColumn(kind, semantics)
     # semantics.control == TextField or semantics.control == NaturalField
+    #   or semantics.control == DecimalField
+    #   or semantics.control == DurationField
     #   or semantics.control == Checkbox
     #   or semantics.control == SubmitButton
     #   or semantics.control == ActionButton
@@ -186,6 +191,8 @@ type Element {
     # that may lack one, and a value to an option (0.6.x form_controls):
     # present(field) implies semantics.control == TextField
     #   or semantics.control == NaturalField
+    #   or semantics.control == DecimalField
+    #   or semantics.control == DurationField
     #   or semantics.control == Checkbox or semantics.control == Choice
     check keyedControl(semantics, field)
     # present(required) implies semantics.control == TextField
@@ -206,8 +213,8 @@ type Element {
     # An element binds only the events its kind raises (Core ES463, corpus
     # row 25):
     # Submit on a form (semantics.control == Form), Press on a Button or an
-    # ActionButton, Change on a TextField, a NaturalField, a Checkbox or a
-    # Choice.
+    # ActionButton, Change on a TextField, a NaturalField, a DecimalField, a
+    # DurationField, a Checkbox or a Choice.
     check raisedEvents(kind, semantics, events)
     # Open: text, a destination, a capability, `enabled` and a form scope
     # appear only on the kinds that take them. Needs `present` evaluated at
@@ -541,21 +548,21 @@ type Instance {
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
     check control == Option implies role == Option
-    check control == TextField or control == NaturalField implies role == Field and trim(name) != ""
+    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField implies role == Field and trim(name) != ""
     check control == Checkbox implies role == Checkbox
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
     check control == Form or control == Tabs or control == Tab or control == Dialog or control == Choice implies kind == Column and trim(name) != "" and nonempty(children)
     check control == Collection implies kind == Column and trim(name) != ""
-    check control == TextField or control == NaturalField or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
+    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
     # A form key, a requirement and an option value on the controls that
     # take them (0.6.x form_controls).
     check trim(field) != ""
-    check required implies control == TextField or control == NaturalField or control == Choice
+    check required implies control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Choice
     # A heading's level is 1 to 6 (HTML h1 to h6).
     check level >= 1 and level <= 6
     # Open: needs `present` evaluated at check time.
-    check present(field) implies control == TextField or control == NaturalField or control == Checkbox or control == Choice
+    check present(field) implies control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Checkbox or control == Choice
     check present(value) implies control == Option
     check present(level) implies role == Heading
     check present(href) implies absent(external)

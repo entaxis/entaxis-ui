@@ -84,6 +84,87 @@ test("two actors: one sees the other's move after the poll, and a refusal is sho
   expect(new Set(keys).size).toBe(3)
 })
 
+test("decimal and duration entries: a bad one is named beside its field and blocks the POST; a good one is sent exactly as tagged values", async ({actors: [a, b], api}) => {
+  const t1 = card(a, "t1")
+  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await expect(state(t1)).toHaveText("Open")
+  const quote = form(t1, "quote")
+  const cost = quote.getByLabel("cost", {exact: true})
+  const effort = quote.getByLabel("effort", {exact: true})
+  const send = () => quote.getByRole("button", {name: "quote", exact: true}).click()
+  const messages = quote.getByRole("alert")
+  const posts = () => api.log.filter(r => r.method === "POST")
+  const decimalForm = "write digits, optionally a point and digits, such as 12.5"
+  const durationForm = "write a natural number and its unit ms, s, m or h, such as 90m"
+
+  await expect(messages).toHaveCount(0)
+  for (const [values, shown] of [
+    [{actor: "ann", cost: "1.2.3", effort: "-5s"}, [`cost: "1.2.3" is no decimal; ${decimalForm}`, 'effort: "-5s" is negative; a duration is 0 or more']],
+    [{cost: "", effort: "90"}, [`cost: no decimal given; ${decimalForm}`, `effort: "90" is no duration; ${durationForm}`]],
+    [{cost: "-0.5", effort: ""}, ['cost: "-0.5" is negative; a decimal is 0 or more', `effort: no duration given; ${durationForm}`]],
+    [{cost: "0.0000000001", effort: "9223372036854775808ms"}, ['cost: "0.0000000001" has more than 9 digits after the point', 'effort: "9223372036854775808ms" is above 9223372036854775807ms']],
+    [{cost: "9223372036.854775808", effort: "1.5h"}, ['cost: "9223372036.854775808" is above 9223372036.854775807', `effort: "1.5h" is no duration; ${durationForm}`]],
+  ]) {
+    await fill(quote, values)
+    await send()
+    await expect(messages).toHaveText(shown)
+    await expect(cost).toHaveAttribute("aria-invalid", "true")
+    await expect(effort).toHaveAttribute("aria-invalid", "true")
+    await expect(cost).toBeFocused()
+    await expect(cost).toHaveAccessibleDescription(`A decimal number, such as 12.5 ${shown[0]}`)
+    await expect(quote.getByRole("status")).toHaveCount(0)
+  }
+  expect(posts().map(r => r.path)).toEqual(["/api/tickets/t1/open"])
+
+  // A field in error is checked again as it changes: its message goes once its entry holds.
+  await cost.fill("0012.50")
+  await expect(messages).toHaveText(['effort: "1.5h" is no duration; ' + durationForm])
+  await expect(cost).not.toHaveAttribute("aria-invalid")
+  await effort.fill("2562047788015h")
+  await expect(messages).toHaveCount(0)
+  await send()
+  await expect(quote.getByRole("status")).toHaveText("Step 2: Open to Open")
+  expect(posts().map(r => r.path)).toEqual(["/api/tickets/t1/open", "/api/tickets/t1/quote"])
+  expect(posts()[1].body).toBe(
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"cost":{"kind":"member","name":"12.5"},' +
+      '"effort":{"kind":"duration","ms":9223372036854000000}},"out":{}}',
+  )
+  await expect(t1.getByText("cost = 12.5", {exact: true})).toBeVisible()
+  await expect(t1.getByText("effort = 9223372036854000000ms", {exact: true})).toBeVisible()
+  await b.clock.runFor(2000)
+  await expect(card(b, "t1").getByText("cost = 12.5", {exact: true})).toBeVisible()
+
+  // Zero and the largest decimal, sent exactly.
+  await fill(quote, {cost: "9223372036.854775807", effort: "0ms"})
+  await send()
+  await expect(quote.getByRole("status")).toHaveText("Step 3: Open to Open")
+  expect(posts()[2].body).toBe(
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"cost":{"kind":"member","name":"9223372036.854775807"},' +
+      '"effort":{"kind":"duration","ms":0}},"out":{}}',
+  )
+  await fill(quote, {cost: "0", effort: "90m"})
+  await send()
+  await expect(quote.getByRole("status")).toHaveText("Step 4: Open to Open")
+  expect(JSON.parse(posts()[3].body).args).toEqual({
+    actor: {kind: "text", value: "ann"}, cost: {kind: "member", name: "0.0"}, effort: {kind: "duration", ms: 5400000},
+  })
+  await expect(t1.getByText("effort = 5400000ms", {exact: true})).toBeVisible()
+
+  // The server takes a decimal only as its canonical numeral and a duration only in ms, as the service does.
+  const refused = async args => {
+    const response = await a.request.post(api.url + "api/tickets/t1/quote", {
+      headers: {"idempotency-key": "1:abcdefghijklmnop"},
+      data: {facts: {}, args: {actor: {kind: "text", value: "ann"}, ...args}, out: {}},
+    })
+    return [response.status(), (await response.json()).error]
+  }
+  const duration = {kind: "duration", ms: 1}
+  expect(await refused({cost: {kind: "member", name: "12.50"}, effort: duration})).toEqual([400, 'args.cost: {"kind":"member","name":"12.50"} is no Decimal'])
+  expect(await refused({cost: {kind: "text", value: "12.5"}, effort: duration})).toEqual([400, 'args.cost: {"kind":"text","value":"12.5"} is no Decimal'])
+  expect(await refused({cost: {kind: "member", name: "1.0"}, effort: {kind: "nat", value: 1}})).toEqual([400, 'args.effort: {"kind":"nat","value":1} is no Duration'])
+  expect(await refused({cost: {kind: "member", name: "1.0"}})).toEqual([400, "args.effort is missing"])
+})
+
 test("an event refused by the machine, a type without a machine and an event without inputs", async ({actors: [a]}) => {
   const open = form(card(a, "t2"), "open")
   await submit(open, "open", {actor: "ann", title: ""})
@@ -300,7 +381,7 @@ test("only the API's list and event paths leave the page, one list read per poll
 
 test("every control has an accessible name and answers are status regions", async ({actors: [a]}) => {
   const t1 = card(a, "t1")
-  for (const [event, labels] of [["open", ["actor", "title"]], ["estimate", ["actor", "points", "urgent"]], ["prioritize", ["actor", "Low", "High"]]]) {
+  for (const [event, labels] of [["open", ["actor", "title"]], ["estimate", ["actor", "points", "urgent"]], ["quote", ["actor", "cost", "effort"]], ["prioritize", ["actor", "Low", "High"]]]) {
     for (const label of labels) await expect(form(t1, event).getByLabel(label, {exact: true})).toHaveCount(1)
   }
   await expect(form(t1, "estimate").getByLabel("points", {exact: true})).toHaveAttribute("inputmode", "numeric")
@@ -326,10 +407,11 @@ test("without JavaScript the page shows its production content and no live part"
 
   const ticket = page.locator('[id="console.types.Ticket.type.screen"]')
   await expect(ticket.getByRole("heading", {name: "Ticket", level: 2})).toBeVisible()
-  await expect(ticket.getByRole("list", {name: "Fields"}).getByRole("listitem")).toHaveCount(6)
+  await expect(ticket.getByRole("list", {name: "Fields"}).getByRole("listitem")).toHaveCount(7)
   await expect(ticket.getByText("owners: List<Text>", {exact: true})).toBeVisible()
   await expect(ticket.getByRole("list", {name: "States"}).getByRole("listitem")).toHaveText(["Absent", "Open", "Closed"])
-  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(9)
+  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(11)
+  await expect(ticket.getByText("effort: Duration", {exact: true})).toBeVisible()
   await expect(ticket.getByText("Absent to Absent on open, refused EmptyTitle", {exact: true})).toBeVisible()
 
   await expect(page.getByRole("list", {name: "tickets"})).toHaveCount(0)

@@ -3,7 +3,12 @@
 // them, which the cargo test holds the writer's output to byte for byte, and app.js, the runtime
 // itself) and answers api/... from a fixture (api.json) as the service API of run.md rev 5 does:
 // GET api/<collection> the instances, POST api/<collection>/<id>/<event> with tagged arguments and
-// an Idempotency-Key one trace line. The fixture's rules stand in for the service's machine.
+// an Idempotency-Key one trace line. The fixture's rules stand in for the service's machine, and its
+// signatures for the events' parameters: a POST must give each parameter of its event once, as the
+// tagged value of its type (contracts §1: a text, a nat, a bool, a decimal as the member named by its
+// canonical numeral, a duration in ms, a member of the closed set), and nothing else, or it is
+// answered with bad-input naming the argument (argumentProblem), as the service refuses an
+// argument of another type. The body is read with its naturals exact (parseJson).
 // `failing` turns on the answers of a service in trouble: a GET or POST that fails with 503, a POST
 // whose step stops with the named run error `failing.runError` (500 run-error, run.md rev 5), per
 // instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
@@ -25,7 +30,7 @@
 // (tests/golden/documents); none calls an API.
 import http from "node:http"
 import {readFileSync} from "node:fs"
-import {canonical} from "../../runtime/app.js"
+import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
 
 const golden = new URL("../golden/console-kinds/", import.meta.url)
 const FILES = {
@@ -50,6 +55,30 @@ function isTagged(v) {
   } catch {
     return false
   }
+}
+
+const MAX_NATURAL = 9223372036854775807n
+const natural = n => (typeof n === "bigint" || Number.isSafeInteger(n)) && BigInt(n) >= 0n && BigInt(n) <= MAX_NATURAL
+const CANONICAL_DECIMAL = /^(0|[1-9][0-9]*)\.(0|[0-9]{0,8}[1-9])$/
+
+/** A decimal's canonical numeral (contracts §1): no leading or trailing zero, at most 9 digits after the point, at most 2^63 - 1 units. */
+function decimalNumeral(name) {
+  const match = typeof name === "string" ? CANONICAL_DECIMAL.exec(name) : null
+  return match !== null && BigInt(match[1]) * 1000000000n + BigInt(match[2].padEnd(9, "0")) <= MAX_NATURAL
+}
+
+/** Why the tagged value `v` is no value of the parameter type `type` of the fixture's signature; "" when it is one. */
+function argumentProblem(v, type) {
+  const fits = Array.isArray(type)
+    ? v?.kind === "member" && type.includes(v.name)
+    : {
+      Text: () => v?.kind === "text" && typeof v.value === "string",
+      Natural: () => v?.kind === "nat" && natural(v.value),
+      Bool: () => v?.kind === "bool" && typeof v.value === "boolean",
+      Decimal: () => v?.kind === "member" && decimalNumeral(v.name),
+      Duration: () => v?.kind === "duration" && natural(v.ms),
+    }[type]?.()
+  return fits ? "" : `${stringifyJson(v)} is no ${Array.isArray(type) ? type.join(" | ") : type}`
 }
 
 /**
@@ -101,7 +130,7 @@ export async function start() {
 
   function answer(res, status, body) {
     res.writeHead(status, {"content-type": "application/json"})
-    res.end(JSON.stringify(body))
+    res.end(stringifyJson(body))
   }
 
   // A path no route has is the router's 404, and 405 when another method has the path; neither
@@ -178,7 +207,7 @@ export async function start() {
       if (typeof key !== "string" || key.length > 64 || !KEY.test(key)) return answer(res, 400, {code: "bad-key", error: "a missing or malformed Idempotency-Key"})
       let json
       try {
-        json = JSON.parse(body)
+        json = parseJson(body)
       } catch {
         return answer(res, 400, {code: "bad-body", error: "the body is no JSON object"})
       }
@@ -193,6 +222,16 @@ export async function start() {
         for (const [name, value] of Object.entries(json[member] ?? {})) {
           if (!isTagged(value)) return answer(res, 400, {code: "bad-input", error: `${member}.${name} is no tagged value`})
         }
+      }
+      const signature = collection.signatures?.[parts[3]]
+      if (!signature) return answer(res, 404, {code: "unknown-event", error: `no event ${parts[3]}`})
+      for (const name of Object.keys(args)) {
+        if (!Object.hasOwn(signature, name)) return answer(res, 400, {code: "bad-input", error: `args.${name}: ${parts[3]} has no parameter ${name}`})
+      }
+      for (const [name, type] of Object.entries(signature)) {
+        if (!Object.hasOwn(args, name)) return answer(res, 400, {code: "bad-input", error: `args.${name} is missing`})
+        const problem = argumentProblem(args[name], type)
+        if (problem) return answer(res, 400, {code: "bad-input", error: `args.${name}: ${problem}`})
       }
       if (failing.post) return answer(res, 503, {code: "store-failed", error: "the store failed", effect: "none"})
       const instance = collection.instances.find(i => i.name === parts[2])

@@ -1555,7 +1555,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if field.is_some()
             && !matches!(
                 control,
-                "TextField" | "NaturalField" | "Checkbox" | "Choice"
+                "TextField"
+                    | "NaturalField"
+                    | "DecimalField"
+                    | "DurationField"
+                    | "Checkbox"
+                    | "Choice"
             )
         {
             return Err(el.invalid("a form key belongs to a control that holds a value"));
@@ -1638,7 +1643,15 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Some("an event binding".to_string())
             } else if matches!(
                 control,
-                "TextField" | "NaturalField" | "Checkbox" | "Choice" | "Option" | "Tabs" | "Tab"
+                "TextField"
+                    | "NaturalField"
+                    | "DecimalField"
+                    | "DurationField"
+                    | "Checkbox"
+                    | "Choice"
+                    | "Option"
+                    | "Tabs"
+                    | "Tab"
             ) {
                 Some(format!("the control {control}"))
             } else {
@@ -1766,21 +1779,50 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.attr("class", kind_class(kind));
                 node.kids = kids;
             }
-            ("Text", "TextField" | "NaturalField") => {
-                let natural = control == "NaturalField";
+            ("Text", "TextField" | "NaturalField" | "DecimalField" | "DurationField") => {
+                // A decimal and a duration always need a value, which the
+                // runtime reads as contracts §1 writes it when the form is
+                // submitted; an entry it does not take is named in the
+                // field's error message, which blocks the submission (D76).
+                let checked = matches!(control, "DecimalField" | "DurationField");
                 node.attr("class", variant_class(&[json!("ui-field")]));
                 let mut input = El::new("input", None);
                 input.attr("type", json!("text"));
                 input.attr("id", json!([{ "path": 0, "s": "-input" }]));
                 input.attr("name", need_field(control)?);
-                input.attr("data-value", json!(if natural { "nat" } else { "text" }));
-                if natural {
-                    input.attr("inputmode", json!("numeric"));
-                    input.attr("pattern", json!("[0-9]+"));
+                input.attr(
+                    "data-value",
+                    json!(match control {
+                        "NaturalField" => "nat",
+                        "DecimalField" => "decimal",
+                        "DurationField" => "duration",
+                        _ => "text",
+                    }),
+                );
+                match control {
+                    "NaturalField" => {
+                        input.attr("inputmode", json!("numeric"));
+                        input.attr("pattern", json!("[0-9]+"));
+                    }
+                    "DecimalField" => input.attr("inputmode", json!("decimal")),
+                    _ => {}
                 }
-                input.bools.insert("required".into(), required.clone());
+                let mut described: Vec<Json> = Vec::new();
                 if text.is_some() {
-                    input.attr("aria-describedby", json!([{ "path": 0, "s": "-hint" }]));
+                    described.push(json!({ "path": 0, "s": "-hint" }));
+                }
+                if checked {
+                    input.attr("aria-required", json!("true"));
+                    input.attr("aria-errormessage", json!([{ "path": 0, "s": "-error" }]));
+                    if !described.is_empty() {
+                        described.push(json!(" "));
+                    }
+                    described.push(json!({ "path": 0, "s": "-error" }));
+                } else {
+                    input.bools.insert("required".into(), required.clone());
+                }
+                if !described.is_empty() {
+                    input.attr("aria-describedby", Json::Array(described));
                 }
                 let mut kids = vec![json!({
                     "el": "label",
@@ -1793,6 +1835,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                         "el": "p",
                         "a": { "id": [{ "path": 0, "s": "-hint" }] },
                         "c": t,
+                    }));
+                }
+                if checked {
+                    kids.push(json!({
+                        "el": "p",
+                        "a": {
+                            "id": [{ "path": 0, "s": "-error" }],
+                            "class": "ui-error",
+                            "role": "alert",
+                        },
                     }));
                 }
                 node.kids = kids;

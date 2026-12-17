@@ -5,9 +5,10 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
-  HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, client, decodeAnswer,
-  decodeJson, draftOf, equal, errorText, evaluate, formStep, holdChecks, idempotencyKey, itemKeys, keyOf, keySkew, liveAttribute, loadedStep,
-  mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender, tagged, taggedRecord, textOf,
+  HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, client, decimalEntry, decodeAnswer,
+  decodeJson, draftOf, durationEntry, entryProblem, equal, errorText, evaluate, formStep, holdChecks, idempotencyKey, itemKeys,
+  keyOf, keySkew, liveAttribute, loadedStep, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
+  tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -462,6 +463,109 @@ test("a request goes to any relative path of its use, none under api/ assumed", 
   assert.deepEqual(buildRequest(sim, {type: "todo::Task"}), {method: "GET", path: "_/studio/sim/todo%3A%3ATask"})
   assert.equal(buildRequest(sim, {type: "a b/c"}).path, "_/studio/sim/a%20b%2Fc")
   for (const type of [undefined, "", ".", ".."]) assert.throws(() => buildRequest(sim, {type}), /path segment type/)
+})
+
+// Entries of a decimal and a duration field (records/console-design.md D76): what a person types,
+// read exactly as contracts §1 writes the value, or refused by the field's name.
+test("a decimal entry is its canonical numeral, read exactly; zero and the largest decimal too", () => {
+  for (const [entry, numeral] of [
+    ["12.50", "12.5"], ["7", "7.0"], ["0", "0.0"], ["000.000", "0.0"], ["007.250", "7.25"],
+    ["0.000000001", "0.000000001"], ["0.1000000000", "0.1"], ["12.000000001", "12.000000001"],
+    ["9223372036.854775807", "9223372036.854775807"], ["9223372036", "9223372036.0"],
+    ["9007199254740993", undefined],
+  ]) {
+    if (numeral === undefined) assert.throws(() => decimalEntry(entry, "cost"), /^ValueError: cost: "9007199254740993" is above 9223372036\.854775807$/)
+    else assert.equal(decimalEntry(entry, "cost"), numeral, entry)
+  }
+})
+
+test("a decimal entry that is empty, negative, malformed, too fine or too large is refused by name", () => {
+  for (const [entry, message] of [
+    ["", 'cost: no decimal given; write digits, optionally a point and digits, such as 12.5'],
+    ["-1.5", 'cost: "-1.5" is negative; a decimal is 0 or more'],
+    ["-0", 'cost: "-0" is negative; a decimal is 0 or more'],
+    ["1.2.3", 'cost: "1.2.3" is no decimal; write digits, optionally a point and digits, such as 12.5'],
+    ["1.", 'cost: "1." is no decimal; write digits, optionally a point and digits, such as 12.5'],
+    [".5", 'cost: ".5" is no decimal; write digits, optionally a point and digits, such as 12.5'],
+    ["1e3", 'cost: "1e3" is no decimal; write digits, optionally a point and digits, such as 12.5'],
+    ["1,5", 'cost: "1,5" is no decimal; write digits, optionally a point and digits, such as 12.5'],
+    [" 1.5", 'cost: " 1.5" is no decimal; write digits, optionally a point and digits, such as 12.5'],
+    ["+1.5", 'cost: "+1.5" is no decimal; write digits, optionally a point and digits, such as 12.5'],
+    ["١٢", 'cost: "١٢" is no decimal; write digits, optionally a point and digits, such as 12.5'],
+    ["0.0000000001", 'cost: "0.0000000001" has more than 9 digits after the point'],
+    ["9223372036.854775808", 'cost: "9223372036.854775808" is above 9223372036.854775807'],
+    ["9223372037", 'cost: "9223372037" is above 9223372036.854775807'],
+  ]) {
+    assert.throws(() => decimalEntry(entry, "cost"), e => e instanceof ValueError && e.message === message, entry)
+    assert.equal(entryProblem({name: "cost", kind: "decimal", value: entry}), message, entry)
+  }
+  assert.equal(entryProblem({name: "cost", kind: "decimal", value: "12.5"}), "")
+})
+
+test("a duration entry is its milliseconds by its unit, exact beyond 2^53 - 1 up to 2^63 - 1 ms", () => {
+  for (const [entry, ms] of [
+    ["90m", 5400000], ["2s", 2000], ["500ms", 500], ["1h", 3600000], ["0ms", 0], ["0h", 0], ["007s", 7000],
+    ["2562047788015h", 9223372036854000000n], ["9223372036854775807ms", 9223372036854775807n],
+    ["9007199254740991ms", 9007199254740991], ["9007199254740992ms", 9007199254740992n],
+  ]) {
+    assert.equal(durationEntry(entry, "effort"), ms, entry)
+  }
+})
+
+test("a duration entry that is empty, negative, without its unit, malformed or too long is refused by name", () => {
+  const form = "write a natural number and its unit ms, s, m or h, such as 90m"
+  for (const [entry, message] of [
+    ["", `effort: no duration given; ${form}`],
+    ["-5s", 'effort: "-5s" is negative; a duration is 0 or more'],
+    ["5", `effort: "5" is no duration; ${form}`],
+    ["5 s", `effort: "5 s" is no duration; ${form}`],
+    ["5S", `effort: "5S" is no duration; ${form}`],
+    ["1.5s", `effort: "1.5s" is no duration; ${form}`],
+    ["5min", `effort: "5min" is no duration; ${form}`],
+    ["2d", `effort: "2d" is no duration; ${form}`],
+    ["s", `effort: "s" is no duration; ${form}`],
+    ["9223372036854775808ms", 'effort: "9223372036854775808ms" is above 9223372036854775807ms'],
+    ["2562047788016h", 'effort: "2562047788016h" is above 9223372036854775807ms'],
+  ]) {
+    assert.throws(() => durationEntry(entry, "effort"), e => e instanceof ValueError && e.message === message, entry)
+    assert.equal(entryProblem({name: "effort", kind: "duration", value: entry}), message, entry)
+  }
+  assert.equal(entryProblem({name: "effort", kind: "duration", value: "90m"}), "")
+  for (const kind of ["text", "nat", "bool", "member"]) assert.equal(entryProblem({name: "x", kind, value: "-1"}), "", kind)
+})
+
+test("a draft holds a decimal and a duration as their tagged values, sent exactly; a bad entry is never sent", () => {
+  const draft = draftOf([
+    {name: "actor", kind: "text", value: "ann"},
+    {name: "cost", kind: "decimal", value: "0012.50"},
+    {name: "effort", kind: "duration", value: "2562047788015h"},
+  ])
+  assert.deepEqual(draft.cost, new Tagged({kind: "member", name: "12.5"}))
+  assert.deepEqual(draft.effort, new Tagged({kind: "duration", ms: 9223372036854000000n}))
+  assert.deepEqual(taggedRecord(draft), {
+    actor: {kind: "text", value: "ann"},
+    cost: {kind: "member", name: "12.5"},
+    effort: {kind: "duration", ms: 9223372036854000000n},
+  })
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "quote", args: draft}).body,
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"cost":{"kind":"member","name":"12.5"},' +
+      '"effort":{"kind":"duration","ms":9223372036854000000}},"out":{}}',
+  )
+  const zero = draftOf([{name: "cost", kind: "decimal", value: "0"}, {name: "effort", kind: "duration", value: "0ms"}])
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "quote", args: zero}).body,
+    '{"facts":{},"args":{"cost":{"kind":"member","name":"0.0"},"effort":{"kind":"duration","ms":0}},"out":{}}',
+  )
+  const large = draftOf([{name: "cost", kind: "decimal", value: "9223372036.854775807"}])
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "quote", args: large}).body,
+    '{"facts":{},"args":{"cost":{"kind":"member","name":"9223372036.854775807"}},"out":{}}',
+  )
+  for (const [kind, value] of [["decimal", "-1.5"], ["decimal", ""], ["decimal", "1.2.3"], ["duration", "-5s"], ["duration", ""], ["duration", "5"]]) {
+    assert.throws(() => draftOf([{name: "x", kind, value}]), e => e instanceof ValueError && e.message.startsWith("x: "), `${kind} ${value}`)
+  }
+  assert.throws(() => draftOf([{name: "when", kind: "date", value: "today"}]), /^ValueError: the control when holds a value of no kind the draft reads: "date"$/)
 })
 
 // A GET with query parameters (spec batch 2b, A-8): a stepper's trace, the last `limit` lines of an

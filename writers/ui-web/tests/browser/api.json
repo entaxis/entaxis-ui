@@ -7,6 +7,7 @@
         "state": "Absent",
         "values": {
           "cost": {"kind": "member", "name": "0.0"},
+          "effort": {"kind": "duration", "ms": 0},
           "owners": {"kind": "list", "items": [{"kind": "text", "value": "ann"}, {"kind": "text", "value": "ben"}]},
           "points": {"kind": "nat", "value": 0},
           "priority": {"kind": "member", "name": "Low"},
@@ -19,6 +20,7 @@
         "state": "Absent",
         "values": {
           "cost": {"kind": "member", "name": "0.0"},
+          "effort": {"kind": "duration", "ms": 0},
           "owners": {"kind": "list", "items": [{"kind": "text", "value": "ann"}]},
           "points": {"kind": "nat", "value": 0},
           "priority": {"kind": "member", "name": "Low"},
@@ -27,12 +29,21 @@
         }
       }
     ],
+    "signatures": {
+      "open": {"actor": "Text", "title": "Text"},
+      "estimate": {"actor": "Text", "points": "Natural", "urgent": "Bool"},
+      "quote": {"actor": "Text", "cost": "Decimal", "effort": "Duration"},
+      "prioritize": {"actor": "Text", "priority": ["Low", "High"]},
+      "close": {}
+    },
     "rules": [
       {"event": "open", "from": "Absent", "owner": ["actor", "owners"], "filled": "title", "to": "Open", "copy": {"title": "title"}},
       {"event": "open", "from": "Absent", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
       {"event": "open", "from": "Absent", "owner": ["actor", "owners"], "refusal": "EmptyTitle"},
       {"event": "estimate", "from": "Open", "owner": ["actor", "owners"], "to": "Open", "copy": {"points": "points", "urgent": "urgent"}},
       {"event": "estimate", "from": "Open", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
+      {"event": "quote", "from": "Open", "owner": ["actor", "owners"], "to": "Open", "copy": {"cost": "cost", "effort": "effort"}},
+      {"event": "quote", "from": "Open", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
       {"event": "prioritize", "from": "Open", "owner": ["actor", "owners"], "to": "Open", "copy": {"priority": "priority"}},
       {"event": "prioritize", "from": "Open", "notOwner": ["actor", "owners"], "refusal": "NotOwner"},
       {"event": "close", "from": "Open", "to": "Closed"},
@@ -51,6 +62,9 @@
         }
       }
     ],
+    "signatures": {
+      "write": {"text": "Text", "pinned": "Bool"}
+    },
     "rules": []
   }
 }

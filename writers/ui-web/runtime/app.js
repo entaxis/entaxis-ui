@@ -51,6 +51,14 @@
 // argument is refused with 400), so an argument is the tagged value of its input (argValue) and an
 // absent option is left out. Naturals reach 2^63 - 1, so parseJson and stringifyJson keep them
 // exact.
+//
+// Entries (records/console-design.md D76). A form's draft reads a decimal field's text as a decimal
+// (decimalEntry: digits, optionally a point and at most 9 digits after it, the member named by its
+// canonical numeral) and a duration field's text as a duration (durationEntry: a natural number and
+// its unit ms, s, m or h, in milliseconds), both exact, never through a JavaScript number. Before a
+// form submits, each such entry is checked (entryProblem): an entry the field does not take, the
+// empty and a negative one included, is named in the element the field's aria-errormessage names,
+// and the form does not submit; nothing is coerced.
 
 export const POLL_MS = 2000
 
@@ -829,10 +837,79 @@ export function decodeAnswer(types, type, json) {
   return decodeJson(json, list ? {kind: "named", name: "List", args: [record]} : record, types, type)
 }
 
+const DECIMAL_ENTRY = /^([0-9]+)(?:\.([0-9]+))?$/
+const DURATION_ENTRY = /^([0-9]+)(ms|s|m|h)$/
+const DURATION_UNITS = {ms: 1n, s: 1000n, m: 60000n, h: 3600000n}
+const negative = (text, entry) => text.startsWith("-") && entry.test(text.slice(1))
+
+/**
+ * The canonical numeral (contracts §1) of the decimal a person typed: digits, optionally a point and
+ * digits, at most 9 of them after the point once its trailing zeros are dropped, from 0 to
+ * 9223372036.854775807 (`12.50` is 12.5, `7` is 7.0, `000` is 0.0). Any other entry, the empty and
+ * a negative one included, is a ValueError naming `what`. The digits are never read as a JavaScript
+ * number.
+ */
+export function decimalEntry(text, what) {
+  const form = "write digits, optionally a point and digits, such as 12.5"
+  if (typeof text !== "string" || text === "") throw new ValueError(`${what}: no decimal given; ${form}`)
+  const match = DECIMAL_ENTRY.exec(text)
+  if (!match) {
+    if (negative(text, DECIMAL_ENTRY)) throw new ValueError(`${what}: ${show(text)} is negative; a decimal is 0 or more`)
+    throw new ValueError(`${what}: ${show(text)} is no decimal; ${form}`)
+  }
+  const fraction = (match[2] ?? "").replace(/0+$/, "")
+  if (fraction.length > 9) throw new ValueError(`${what}: ${show(text)} has more than 9 digits after the point`)
+  const whole = BigInt(match[1])
+  if (whole * DECIMAL_ONE + BigInt(fraction.padEnd(9, "0")) > MAX_NATURAL) {
+    throw new ValueError(`${what}: ${show(text)} is above 9223372036.854775807`)
+  }
+  return `${whole}.${fraction || "0"}`
+}
+
+/**
+ * The milliseconds (contracts §1) of the duration a person typed: a natural number directly followed
+ * by its unit ms, s, m or h, as a duration literal is written (`90m` is 5400000), at most
+ * 9223372036854775807 ms; a number, or a bigint above 2^53 - 1. Any other entry, the empty and a
+ * negative one included, is a ValueError naming `what`. The digits are never read as a JavaScript
+ * number.
+ */
+export function durationEntry(text, what) {
+  const form = "write a natural number and its unit ms, s, m or h, such as 90m"
+  if (typeof text !== "string" || text === "") throw new ValueError(`${what}: no duration given; ${form}`)
+  const match = DURATION_ENTRY.exec(text)
+  if (!match) {
+    if (negative(text, DURATION_ENTRY)) throw new ValueError(`${what}: ${show(text)} is negative; a duration is 0 or more`)
+    throw new ValueError(`${what}: ${show(text)} is no duration; ${form}`)
+  }
+  const ms = BigInt(match[1]) * DURATION_UNITS[match[2]]
+  if (ms > MAX_NATURAL) throw new ValueError(`${what}: ${show(text)} is above 9223372036854775807ms`)
+  return ms <= MAX_SAFE ? Number(ms) : ms
+}
+
+const ENTRIES = {decimal: decimalEntry, duration: durationEntry}
+
+/**
+ * The message of a control {name, kind, value} whose entry its kind does not take, as draftOf would
+ * refuse it; "" when it holds. The runtime checks a decimal's and a duration's entry; the browser
+ * checks a natural's digits and a member's selection.
+ */
+export function entryProblem(c) {
+  if (!Object.hasOwn(ENTRIES, c.kind)) return ""
+  try {
+    ENTRIES[c.kind](c.value, c.name)
+    return ""
+  } catch (e) {
+    if (e instanceof ValueError) return e.message
+    throw e
+  }
+}
+
 /**
  * A form's draft from its controls, each {name, kind, value, checked}: kind "text" the text,
- * "nat" its digits as a natural (absent when empty), "bool" whether it is checked, "member" the
- * value of the checked option. A control without a name gives nothing.
+ * "nat" its digits as a natural (absent when empty), "decimal" its entry as the tagged decimal,
+ * "duration" its entry as the tagged duration, "bool" whether it is checked, "member" the value of
+ * the checked option. A control without a name gives nothing; a decimal or a duration entry it does
+ * not take, and a control of another kind, is a ValueError by name.
  */
 export function draftOf(controls) {
   const draft = Object.create(null)
@@ -841,8 +918,11 @@ export function draftOf(controls) {
     switch (c.kind) {
       case "text": draft[c.name] = c.value; break
       case "nat": if (c.value !== "") draft[c.name] = natural(c.value, c.name); break
+      case "decimal": draft[c.name] = new Tagged({kind: "member", name: decimalEntry(c.value, c.name)}); break
+      case "duration": draft[c.name] = new Tagged({kind: "duration", ms: durationEntry(c.value, c.name)}); break
       case "bool": draft[c.name] = Boolean(c.checked); break
       case "member": if (c.checked) draft[c.name] = new Member(c.value); break
+      default: throw new ValueError(`the control ${c.name} holds a value of no kind the draft reads: ${show(c.kind)}`)
     }
   }
   return draft
@@ -1035,7 +1115,7 @@ export function formStep(state, step) {
   return null
 }
 
-const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "data-value"])
+const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "aria-errormessage", "data-value"])
 const BOOLEANS = new Set(["required", "checked", "disabled"])
 const LOCAL_LINK = /^(([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
 const EXTERNAL_LINK = /^https?:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)?$/
@@ -1079,6 +1159,29 @@ function controlsOf(form) {
     value: input.value,
     checked: input.checked,
   }))
+}
+
+/**
+ * Checks the entries of the controls of `form` that name the element of their error message
+ * (aria-errormessage), all of them or `only` that one: each shows the message of an entry its kind
+ * does not take (entryProblem) in that element, empty when it holds, and is aria-invalid while it
+ * shows one. Answers the first control in error, or null. A control whose message has no element
+ * is a ValueError by its name, so nothing is sent unchecked.
+ */
+function checkEntries(form, only = null) {
+  let first = null
+  for (const input of form.querySelectorAll("input[name][data-value][aria-errormessage]")) {
+    if (only && input !== only) continue
+    const name = input.getAttribute("name")
+    const shown = form.ownerDocument.getElementById(input.getAttribute("aria-errormessage"))
+    if (!shown) throw new ValueError(`the control ${name} names no element of its error message`)
+    const message = entryProblem({name, kind: input.getAttribute("data-value"), value: input.value})
+    if (shown.textContent !== message) shown.textContent = message
+    if (message) input.setAttribute("aria-invalid", "true")
+    else input.removeAttribute("aria-invalid")
+    if (message && !first) first = input
+  }
+  return first
 }
 
 const isLive = b => Object.hasOwn(b, "if") || Object.hasOwn(b, "each") || Object.hasOwn(b, "query")
@@ -1250,7 +1353,19 @@ function elementView(el, b, env, rt) {
       rt.reloadAfter(action.use)
     }
   }
-  if (b.submit) el.addEventListener("submit", event => { event.preventDefault(); act(b.submit) })
+  // A form submits only when every entry it checks holds; a field shown in error is checked again as
+  // it changes, so its message goes once the entry holds.
+  if (b.submit) {
+    el.addEventListener("submit", event => {
+      event.preventDefault()
+      const invalid = checkEntries(el)
+      if (invalid) invalid.focus()
+      else act(b.submit)
+    })
+    el.addEventListener("input", event => {
+      if (event.target.getAttribute?.("aria-invalid") === "true") checkEntries(el, event.target)
+    })
+  }
   if (b.press) el.addEventListener("click", () => act(b.press))
   return self
 }

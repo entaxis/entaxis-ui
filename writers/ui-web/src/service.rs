@@ -96,7 +96,8 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
                 return Err(Refusal::unsupported(
                     format!(
                         "type `{}`, event `{}`, input `{}` of type {}: the page edits Text, \
-                         Natural, Bool and closed-set inputs only (records/console-design.md D7)",
+                         Natural, Decimal, Duration, Bool and closed-set inputs only \
+                         (records/console-design.md D7, D76)",
                         t.name,
                         e.name,
                         p.name,
@@ -161,6 +162,8 @@ fn kind_of(view: &ServiceView, ty: &TypeRef) -> (&'static str, Vec<String>) {
         TypeRef::Named { name, args } if args.is_empty() => match name.as_str() {
             "Text" => ("Text", Vec::new()),
             "Natural" => ("Natural", Vec::new()),
+            "Decimal" => ("Decimal", Vec::new()),
+            "Duration" => ("Duration", Vec::new()),
             "Bool" => ("Bool", Vec::new()),
             other => match view.closed_sets.get(other) {
                 Some(members) => ("Member", members.clone()),

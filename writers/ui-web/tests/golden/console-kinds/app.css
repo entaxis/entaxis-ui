@@ -133,6 +133,8 @@ thead th { background: var(--ui-surface); }
 
 .ui-field { display: flex; flex-direction: column; gap: 0.125rem; }
 .ui-field > p { color: var(--ui-muted); font-size: 0.875rem; }
+.ui-field > p.ui-error { color: var(--ui-ink); font-weight: 600; }
+.ui-error:empty { display: none; }
 
 input[type="text"] {
   font: inherit;
@@ -142,6 +144,8 @@ input[type="text"] {
   border-radius: var(--ui-small-radius);
   padding: 0.25rem 0.5rem;
 }
+
+input[aria-invalid="true"] { border: 2px solid var(--ui-ink); }
 
 input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
 

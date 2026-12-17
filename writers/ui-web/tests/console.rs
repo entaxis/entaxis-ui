@@ -777,22 +777,100 @@ fn an_argument_the_called_component_does_not_declare_is_refused() {
     assert!(r.span.is_some());
 }
 
-const DURATION: &str = "spec 0.1
+const MAP: &str = "spec 0.1
 
-type Timer {
-    wait : (span : Duration) -> ()
+type Stock {
+    count : (levels : Map<Text, Natural>) -> ()
 }
 
-timerApi : Api {}
+stockApi : Api {}
 ";
 
 #[test]
 fn an_input_of_another_type_is_refused_by_type_event_input_and_type() {
-    let m = console(&[], &[("timer.spec", DURATION)]);
+    let m = console(&[], &[("stock.spec", MAP)]);
     let r = refusal(&m);
     assert_eq!(r.code, "ui-web-unsupported");
-    for part in ["`Timer`", "`wait`", "`span`", "Duration", "D7"] {
+    for part in ["`Stock`", "`count`", "`levels`", "Map<Text, Natural>", "D7"] {
         assert!(r.message.contains(part), "{part}: {}", r.message);
+    }
+}
+
+/// A Decimal input is a decimal field and a Duration input a duration field
+/// (records/console-design.md D76): a text input whose `data-value` tells
+/// the runtime how to read its entry, which needs a value, and names the
+/// element of its error message, empty until the runtime checks the entry;
+/// no native pattern or requirement checks it first.
+#[test]
+fn decimal_and_duration_inputs_are_fields_whose_entries_the_runtime_checks() {
+    let files = render_kinds();
+    let index = file(&files, "index.html");
+    let p = live(index);
+    let bindings = p["bindings"].as_array().expect("bindings");
+    for (name, kind, hint) in [
+        ("cost", "decimal", "A decimal number, such as 12.5"),
+        (
+            "effort",
+            "duration",
+            "A duration with its unit ms, s, m or h, such as 90m",
+        ),
+    ] {
+        let open = format!("<input aria-required=\"true\" data-value=\"{kind}\" ");
+        let at = index
+            .find(&open)
+            .unwrap_or_else(|| panic!("no {kind} input"));
+        let input = &index[at..at + index[at..].find('>').expect("its end")];
+        assert!(input.contains(&format!("name=\"{name}\"")), "{input}");
+        assert!(input.contains("type=\"text\""), "{input}");
+        assert_eq!(
+            input.contains("inputmode=\"decimal\""),
+            kind == "decimal",
+            "{input}"
+        );
+        for absent in ["pattern=", " required"] {
+            assert!(!input.contains(absent), "{absent} in {input}");
+        }
+        // The input, its hint and the empty element of its error message, in
+        // this order, each with its live ID inside the instances' template.
+        let binding = |html: &str| -> usize {
+            let at = html.rfind("data-ui=\"").expect("a binding") + "data-ui=\"".len();
+            html[at..html[at..].find('"').expect("its end") + at]
+                .parse()
+                .expect("a binding's index")
+        };
+        let field = &index[at..at + index[at..].find("</div>").expect("the field's end")];
+        let hint = format!(">{hint}</p>");
+        let hint_at = field
+            .find(&hint)
+            .unwrap_or_else(|| panic!("no hint of {name}"));
+        let error = &field[hint_at + hint.len()..];
+        assert!(
+            error.starts_with("<p class=\"ui-error\" role=\"alert\" data-ui=\"")
+                && error.ends_with("\"></p>"),
+            "the empty message of {name}: {error}"
+        );
+        let id = |html: &str| bindings[binding(html)]["a"]["id"].clone();
+        let input_ids = &bindings[binding(input)]["a"];
+        let (hint_id, error_id) = (id(&field[..hint_at]), id(error));
+        assert_eq!(input_ids["aria-errormessage"], error_id, "{name}");
+        // aria-describedby names the hint, then the message: the parts of
+        // both IDs, the space joined to the hint's last text.
+        let mut described = hint_id.as_array().expect("live parts").clone();
+        let last = described.pop().expect("a suffix");
+        described.push(serde_json::json!(format!(
+            "{} ",
+            last.as_str().expect("a text")
+        )));
+        described.extend(error_id.as_array().expect("live parts").iter().cloned());
+        assert_eq!(
+            input_ids["aria-describedby"],
+            serde_json::Value::Array(described),
+            "{name}"
+        );
+        assert!(
+            error_id.to_string().ends_with(&format!(".{kind}-error\"]")),
+            "{error_id}"
+        );
     }
 }
 

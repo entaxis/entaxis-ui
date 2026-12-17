@@ -210,7 +210,7 @@ inputControl_n5_choose : Choose {
 }
 
 inputControl_n5_test : Binding {
-    expression = "input.kind == Bool"
+    expression = "input.kind == Decimal"
     resultType = "Bool"
     dependencies = ["input.kind"]
 }
@@ -221,15 +221,15 @@ inputControl_n6 : Body {
 }
 
 inputControl_n6_call : Call {
-    component = ui::kit::kitCheckbox
-    arguments = [inputControl_n6_a_id, inputControl_n6_a_name]
+    component = ui::kit::kitDecimalField
+    arguments = [inputControl_n6_a_id, inputControl_n6_a_name, inputControl_n6_a_label]
     slots = [inputControl_n6_children]
 }
 
 inputControl_n6_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "bool"
+    literal = "decimal"
 }
 
 inputControl_n6_a_name : Argument {
@@ -239,6 +239,17 @@ inputControl_n6_a_name : Argument {
 }
 
 inputControl_n6_a_name_v : Binding {
+    expression = "input.name"
+    dependencies = ["input.name"]
+}
+
+inputControl_n6_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = inputControl_n6_a_label_v
+}
+
+inputControl_n6_a_label_v : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
 }
@@ -258,130 +269,269 @@ inputControl_n6_runs : TextRuns {
 }
 
 inputControl_n6_r0 : Run {
-    form = Binding
-    binding = inputControl_n6_r0_v
+    form = Literal
+    literal = "A decimal number, such as 12.5"
 }
 
-inputControl_n6_r0_v : Binding {
+inputControl_n7 : Body {
+    form = Choose
+    choose = inputControl_n7_choose
+}
+
+inputControl_n7_choose : Choose {
+    predicate = inputControl_n7_test
+    thenBody = inputControl_n8
+    elseBody = inputControl_n9
+}
+
+inputControl_n7_test : Binding {
+    expression = "input.kind == Duration"
+    resultType = "Bool"
+    dependencies = ["input.kind"]
+}
+
+inputControl_n8 : Body {
+    form = Call
+    call = inputControl_n8_call
+}
+
+inputControl_n8_call : Call {
+    component = ui::kit::kitDurationField
+    arguments = [inputControl_n8_a_id, inputControl_n8_a_name, inputControl_n8_a_label]
+    slots = [inputControl_n8_children]
+}
+
+inputControl_n8_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "duration"
+}
+
+inputControl_n8_a_name : Argument {
+    parameter = "name"
+    form = Binding
+    value = inputControl_n8_a_name_v
+}
+
+inputControl_n8_a_name_v : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
 }
 
-inputControl_n7 : Body {
+inputControl_n8_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = inputControl_n8_a_label_v
+}
+
+inputControl_n8_a_label_v : Binding {
+    expression = "input.name"
+    dependencies = ["input.name"]
+}
+
+inputControl_n8_children : SlotFill {
+    slot = "children"
+    content = [inputControl_n8_text]
+}
+
+inputControl_n8_text : Body {
+    form = TextRuns
+    runs = inputControl_n8_runs
+}
+
+inputControl_n8_runs : TextRuns {
+    runs = [inputControl_n8_r0]
+}
+
+inputControl_n8_r0 : Run {
+    form = Literal
+    literal = "A duration with its unit ms, s, m or h, such as 90m"
+}
+
+inputControl_n9 : Body {
+    form = Choose
+    choose = inputControl_n9_choose
+}
+
+inputControl_n9_choose : Choose {
+    predicate = inputControl_n9_test
+    thenBody = inputControl_n10
+    elseBody = inputControl_n11
+}
+
+inputControl_n9_test : Binding {
+    expression = "input.kind == Bool"
+    resultType = "Bool"
+    dependencies = ["input.kind"]
+}
+
+inputControl_n10 : Body {
     form = Call
-    call = inputControl_n7_call
+    call = inputControl_n10_call
 }
 
-inputControl_n7_call : Call {
+inputControl_n10_call : Call {
+    component = ui::kit::kitCheckbox
+    arguments = [inputControl_n10_a_id, inputControl_n10_a_name]
+    slots = [inputControl_n10_children]
+}
+
+inputControl_n10_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "bool"
+}
+
+inputControl_n10_a_name : Argument {
+    parameter = "name"
+    form = Binding
+    value = inputControl_n10_a_name_v
+}
+
+inputControl_n10_a_name_v : Binding {
+    expression = "input.name"
+    dependencies = ["input.name"]
+}
+
+inputControl_n10_children : SlotFill {
+    slot = "children"
+    content = [inputControl_n10_text]
+}
+
+inputControl_n10_text : Body {
+    form = TextRuns
+    runs = inputControl_n10_runs
+}
+
+inputControl_n10_runs : TextRuns {
+    runs = [inputControl_n10_r0]
+}
+
+inputControl_n10_r0 : Run {
+    form = Binding
+    binding = inputControl_n10_r0_v
+}
+
+inputControl_n10_r0_v : Binding {
+    expression = "input.name"
+    dependencies = ["input.name"]
+}
+
+inputControl_n11 : Body {
+    form = Call
+    call = inputControl_n11_call
+}
+
+inputControl_n11_call : Call {
     component = ui::kit::kitChoice
-    arguments = [inputControl_n7_a_id, inputControl_n7_a_name, inputControl_n7_a_label]
-    slots = [inputControl_n7_children]
+    arguments = [inputControl_n11_a_id, inputControl_n11_a_name, inputControl_n11_a_label]
+    slots = [inputControl_n11_children]
 }
 
-inputControl_n7_a_id : Argument {
+inputControl_n11_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "member"
 }
 
-inputControl_n7_a_name : Argument {
+inputControl_n11_a_name : Argument {
     parameter = "name"
     form = Binding
-    value = inputControl_n7_a_name_v
+    value = inputControl_n11_a_name_v
 }
 
-inputControl_n7_a_name_v : Binding {
+inputControl_n11_a_name_v : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
 }
 
-inputControl_n7_a_label : Argument {
+inputControl_n11_a_label : Argument {
     parameter = "label"
     form = Binding
-    value = inputControl_n7_a_label_v
+    value = inputControl_n11_a_label_v
 }
 
-inputControl_n7_a_label_v : Binding {
+inputControl_n11_a_label_v : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
 }
 
-inputControl_n7_children : SlotFill {
+inputControl_n11_children : SlotFill {
     slot = "children"
-    content = [inputControl_n8]
+    content = [inputControl_n12]
 }
 
-inputControl_n8 : Body {
+inputControl_n12 : Body {
     form = Repeat
-    repeat = inputControl_n8_repeat
+    repeat = inputControl_n12_repeat
 }
 
-inputControl_n8_repeat : Repeat {
-    collection = inputControl_n8_of
+inputControl_n12_repeat : Repeat {
+    collection = inputControl_n12_of
     item = "member"
-    key = inputControl_n9_key
-    body = inputControl_n9
+    key = inputControl_n13_key
+    body = inputControl_n13
 }
 
-inputControl_n8_of : Binding {
+inputControl_n12_of : Binding {
     expression = "input.members"
     resultType = "List"
     dependencies = ["input.members"]
 }
 
-inputControl_n9_key : Binding {
+inputControl_n13_key : Binding {
     expression = "member"
     dependencies = ["member"]
 }
 
-inputControl_n9 : Body {
+inputControl_n13 : Body {
     form = Call
-    call = inputControl_n9_call
+    call = inputControl_n13_call
 }
 
-inputControl_n9_call : Call {
+inputControl_n13_call : Call {
     component = ui::kit::kitOption
-    arguments = [inputControl_n9_a_id, inputControl_n9_a_value]
-    slots = [inputControl_n9_children]
+    arguments = [inputControl_n13_a_id, inputControl_n13_a_value]
+    slots = [inputControl_n13_children]
 }
 
-inputControl_n9_a_id : Argument {
+inputControl_n13_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "option"
 }
 
-inputControl_n9_a_value : Argument {
+inputControl_n13_a_value : Argument {
     parameter = "value"
     form = Binding
-    value = inputControl_n9_a_value_v
+    value = inputControl_n13_a_value_v
 }
 
-inputControl_n9_a_value_v : Binding {
+inputControl_n13_a_value_v : Binding {
     expression = "member"
     dependencies = ["member"]
 }
 
-inputControl_n9_children : SlotFill {
+inputControl_n13_children : SlotFill {
     slot = "children"
-    content = [inputControl_n9_text]
+    content = [inputControl_n13_text]
 }
 
-inputControl_n9_text : Body {
+inputControl_n13_text : Body {
     form = TextRuns
-    runs = inputControl_n9_runs
+    runs = inputControl_n13_runs
 }
 
-inputControl_n9_runs : TextRuns {
-    runs = [inputControl_n9_r0]
+inputControl_n13_runs : TextRuns {
+    runs = [inputControl_n13_r0]
 }
 
-inputControl_n9_r0 : Run {
+inputControl_n13_r0 : Run {
     form = Binding
-    binding = inputControl_n9_r0_v
+    binding = inputControl_n13_r0_v
 }
 
-inputControl_n9_r0_v : Binding {
+inputControl_n13_r0_v : Binding {
     expression = "member"
     dependencies = ["member"]
 }
