@@ -483,6 +483,18 @@ test("a GET sends each query parameter once, as the percent-encoded JSON text of
   assert.equal(queryString({...TRACE_USE, query: undefined}, {}), "")
 })
 
+test("a query of a service is GET api/<c>/{id}/queries/{query}, each argument the JSON text of one tagged value", () => {
+  // spec docs/queries.md §4.3 and §2.6, docs/e2e.md §4 at 0078078: the URLs as the service reads them.
+  const use = {
+    method: "GET", path: ["api/", {f: "collection"}, "/", {f: "id"}, "/queries/", {f: "query"}], body: [],
+    answer: "QueryLine", after: [], query: [["actor", "text", {f: "actor"}]],
+  }
+  assert.equal(buildRequest(use, {collection: "todolists", id: "home", query: "list", actor: "bob"}).path,
+    "api/todolists/home/queries/list?actor=%7B%22kind%22%3A%22text%22%2C%22value%22%3A%22bob%22%7D")
+  assert.equal(buildRequest(use, {collection: "todoitems", id: "home.items[t1]", query: "summary", actor: "alice"}).path,
+    "api/todoitems/home.items%5Bt1%5D/queries/summary?actor=%7B%22kind%22%3A%22text%22%2C%22value%22%3A%22alice%22%7D")
+})
+
 test("a query parameter without a value or with a value of another kind fails by name", () => {
   fails(args => buildRequest(TRACE_USE, args), [
     [{instance: "a"}, /^the query parameter limit has no value$/],

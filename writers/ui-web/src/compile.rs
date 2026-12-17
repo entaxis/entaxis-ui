@@ -2284,6 +2284,13 @@ fn query_parameters(
                 )));
             }
         };
+        if !parameter_name(name) {
+            return Err(route.invalid(format!(
+                "the query parameter `{name}` is no parameter name ^[A-Za-z_][A-Za-z0-9_]*$: the \
+                 service takes each argument of a query by its parameter's name, and a name \
+                 `fact.<f>` as a fact, true or false, not as a tagged value"
+            )));
+        }
         if declared.iter().any(|(n, ..)| *n == name) {
             return Err(route.invalid(format!(
                 "the query parameter `{name}` is declared twice; a parameter given twice is \
@@ -2365,6 +2372,18 @@ fn query_parameters(
         out.push(json!([name, kind, value]));
     }
     Ok(out)
+}
+
+/// Whether `name` names a parameter of a query's signature, as the service
+/// reads a URL parameter of `GET api/<c>/{id}/queries/{query}` (spec
+/// `docs/e2e.md` §4, `docs/build.md` §5): an identifier. Any other name is
+/// no argument of it; `fact.<f>` is a fact.
+fn parameter_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// The fields of a use whose values its query parameters take.

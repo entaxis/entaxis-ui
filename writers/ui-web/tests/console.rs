@@ -1455,7 +1455,16 @@ fn a_query_parameter_that_is_not_bound_once_by_its_type_is_refused_by_name() {
         &'c str,
     );
     let limit: &[(&str, &str)] = &[("limit", "Natural")];
-    let cases: [Case; 8] = [
+    let cases: [Case; 9] = [
+        (
+            "a name the service reads as a fact",
+            &[("fact.done", "Bool")],
+            &[("fact.done", "Binding", "true")],
+            &[],
+            "ui-web-invalid",
+            "ui::HttpRoutePlan `probe_route`: the query parameter `fact.done` is no parameter \
+             name ^[A-Za-z_][A-Za-z0-9_]*$",
+        ),
         (
             "a parameter of another type",
             &[("since", "Duration")],
