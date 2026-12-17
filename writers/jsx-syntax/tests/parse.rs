@@ -1,8 +1,9 @@
 //! The parser over the console screens, the refusal fixtures and the kit:
 //! every screen is in the slice with the spans of records/console-design.md
 //! §3.4, every fixture is refused once as writers/fixtures/jsx/refusals/
-//! expected.tsv says, and every kit component is in the slice's kit
-//! extension (§3.6).
+//! expected.tsv says, every kit component is in the slice's kit extension
+//! (§3.6), and the components of writers/fixtures/jsx/parameters, without
+//! `args` or with a plain-value parameter, are in the slice (D44).
 
 use std::path::{Path, PathBuf};
 
@@ -36,8 +37,37 @@ fn every_screen_is_in_the_slice() {
         let c = parsed.component.expect("a component");
         assert_eq!(c.root.preorder().len(), nodes, "{screen}");
         assert!(c.summary.is_some(), "{screen}");
-        assert!(!c.args.parameters.is_empty(), "{screen}");
+        assert!(!c.parameters().is_empty(), "{screen}");
     }
+}
+
+/// A field block without `args`, with a summary or empty, is a component
+/// without parameters (corpus row 72); nothing is inferred for it.
+#[test]
+fn a_component_without_args_has_no_parameters() {
+    for (file, summary) in [("Overview", true), ("Footer", false)] {
+        let src = text(&format!("writers/fixtures/jsx/parameters/{file}.jsx"));
+        let parsed = parse(&src);
+        assert_eq!(parsed.refusals, vec![], "{file}");
+        let c = parsed.component.expect("a component");
+        assert_eq!(c.args, None, "{file}");
+        assert!(c.parameters().is_empty() && c.slot().is_none(), "{file}");
+        assert_eq!(c.summary.is_some(), summary, "{file}");
+    }
+}
+
+/// A parameter of a plain value type keeps its type as written.
+#[test]
+fn a_plain_value_parameter_keeps_its_type() {
+    let src = text("writers/fixtures/jsx/parameters/Section.jsx");
+    let c = parse(&src).component.expect("Section reads");
+    let [p] = c.parameters() else {
+        panic!("one parameter")
+    };
+    assert_eq!((p.name.as_str(), p.value_type.as_str()), ("title", "Text"));
+    assert_eq!(p.span.text(&src), "title: Text");
+    assert_eq!(p.type_span.text(&src), "Text");
+    assert_eq!(c.slot(), None);
 }
 
 #[test]
@@ -46,7 +76,7 @@ fn typeview_has_the_spans_of_the_design() {
     let c = parse(&src).component.expect("TypeView reads");
     let at = |s: jsx_syntax::Span| (s.start, s.end);
     assert_eq!(at(c.span), (0, 1210));
-    assert_eq!(at(c.args.parameters[0].span), (91, 112));
+    assert_eq!(at(c.parameters()[0].span), (91, 112));
     assert_eq!(at(c.root.span()), (117, 1209));
     let Node::Call(stack) = &c.root else {
         panic!("a call")
@@ -89,7 +119,7 @@ fn spans_hold_their_constructs() {
     for (screen, _) in SCREENS {
         let src = text(&format!("console/screens/{screen}.jsx"));
         let c = parse(&src).component.expect("a component");
-        for p in &c.args.parameters {
+        for p in c.parameters() {
             assert_eq!(p.span.text(&src), format!("{}: {}", p.name, p.value_type));
         }
         for n in c.root.preorder() {
@@ -183,7 +213,7 @@ fn expected() -> Vec<Expected> {
 #[test]
 fn every_refusal_fixture_is_refused_once() {
     let rows = expected();
-    assert_eq!(rows.len(), 81);
+    assert_eq!(rows.len(), 87);
     let dir = root().join("writers/fixtures/jsx/refusals");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .expect("the fixtures")
@@ -253,7 +283,7 @@ fn every_kit_component_is_in_the_kit_extension() {
         let parsed = parse(&src);
         assert_eq!(parsed.refusals, vec![], "{name}");
         let c = parsed.component.expect("a component");
-        let slot = c.args.children.as_ref().expect("a slot");
+        let slot = c.slot().expect("a slot");
         assert_eq!(slot.span.text(&src), "children: html", "{name}");
         assert_eq!(slot.type_span.text(&src), "html", "{name}");
         let Node::Element(root) = &c.root else {
@@ -293,9 +323,9 @@ fn textfield_has_the_spans_of_its_source() {
     let c = parse(&src).component.expect("TextField reads");
     let at = |s: jsx_syntax::Span| (s.start, s.end);
     assert_eq!(at(c.span), (0, 366));
-    let params: Vec<(u32, u32)> = c.args.parameters.iter().map(|p| at(p.span)).collect();
+    let params: Vec<(u32, u32)> = c.parameters().iter().map(|p| at(p.span)).collect();
     assert_eq!(params, [(161, 169), (172, 182), (185, 196), (199, 213)]);
-    let slot = c.args.children.as_ref().expect("a slot");
+    let slot = c.slot().expect("a slot");
     assert_eq!(
         (at(slot.span), at(slot.name_span), at(slot.type_span)),
         ((216, 230), (216, 224), (226, 230))

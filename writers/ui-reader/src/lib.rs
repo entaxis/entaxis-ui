@@ -9,7 +9,9 @@
 //! `jsx-<class>` naming its corpus row or class; an error writes nothing
 //! (D9). The request carries no model (gap S-4), so a tag resolves only to
 //! an input component or to the kit ([`KIT`]); the vocabulary check of
-//! arguments stays with the checker.
+//! arguments stays with the checker. A parameter's type is written as
+//! authored, a plain value (`Text`) as well as an IR type (`ui::Service`),
+//! and a component without `args` has no parameters: nothing is inferred.
 //!
 //! Names (§3.1, D14, D20, D26): `X.jsx` is the Component `x` with symbol
 //! `X`, and a kit component's file `kit/X.jsx` the Component `kitX`; every
@@ -415,18 +417,17 @@ impl<'a> Lower<'a> {
             let entry = CoverageEntry::comment(self.location(s.span), "field-block:summary");
             self.coverage.push(entry);
         }
-        self.cover(c.args.span, "field-block:args");
+        // A component without `args` has no parameters (row 72): its
+        // Component states none, and no construct is covered for them.
+        if let Some(args) = &c.args {
+            self.cover(args.span, "field-block:args");
+        }
         let params: Vec<String> = c
-            .args
-            .parameters
+            .parameters()
             .iter()
             .map(|p| format!("{}_p_{}", self.comp, p.name))
             .collect();
-        let slot = c
-            .args
-            .children
-            .as_ref()
-            .map(|s| (format!("{}_s_{}", self.comp, s.name), s));
+        let slot = c.slot().map(|s| (format!("{}_s_{}", self.comp, s.name), s));
         let mut fields = vec![("symbol", text(self.stem))];
         if !params.is_empty() {
             fields.push(("parameters", list(&params)));
@@ -439,7 +440,7 @@ impl<'a> Lower<'a> {
         if let Some(s) = &c.summary {
             self.instances.last_mut().expect("the component").comment = Some(s.text.clone());
         }
-        for (p, name) in c.args.parameters.iter().zip(params) {
+        for (p, name) in c.parameters().iter().zip(params) {
             self.cover(p.span, "parameter");
             self.inst(
                 name,

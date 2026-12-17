@@ -55,15 +55,19 @@
 61-children-insertion.jsx	composition	unsupported	87	97	not in the slice: `{children}` is the one child of a Column, a Row or a Text
 61-children-twice.jsx	composition	unsupported	134	144	not in the slice: a second `{children}`
 61-children-undeclared.jsx	composition	invalid	71	81	`{children}` needs the slot `children: html` in args
+61-children-without-args.jsx	composition	invalid	55	65	`{children}` needs the slot `children: html` in args
 62-children-parameter.jsx	composition	unsupported	54	68	not in the slice: a `children` slot that no `{children}` shows
 62-children-type.jsx	composition	unsupported	54	68	not in the slice: `children` is the slot `children: html`
 62-html-parameter.jsx	composition	unsupported	54	64	not in the slice: a slot other than `children`
 63-slot.jsx	composition	unsupported	76	96	not in the slice: <Slot>
 65-include.jsx	composition	unsupported	76	99	not in the slice: <Include>
 66-host.jsx	composition	unsupported	76	102	not in the slice: <Host>
+68-no-field-block.jsx	declaration	unsupported	0	23	not in the slice: a component file starts with its field block `---`
 69-several-roots.jsx	declaration	unsupported	80	103	not in the slice: several roots
 71-let-field-block.jsx	expression:inexpressible	inexpressible	52	68	spec 0.1 has no local binding (docs/grammar.md)
-72-no-args.jsx	declaration	unsupported	0	39	not in the slice: a component without args
+72-args-empty.jsx	declaration	unsupported	36	41	not in the slice: an `args` entry without a parameter
+72-args-key-missing.jsx	field-block:form	unsupported	4	45	not in the slice: the slice reads plain one-line scalars
+72-args-slot-only.jsx	declaration	unsupported	36	58	not in the slice: an `args` entry without a parameter
 74-lone-expression.jsx	syntax	invalid	56	59	the construct is malformed: a template that is a lone `{expr}`
 attribute-portable-bound-role.jsx	attribute:portable	unsupported	71	79	not in the slice: a bound role
 attribute-portable-layout.jsx	attribute:portable	unsupported	71	78	not in the slice: a layout request
@@ -72,7 +76,9 @@ attribute-portable-unknown.jsx	attribute:portable	invalid	71	83	Column declares 
 call-unknown-component.jsx	call	invalid	56	73	no component of that name: <Widget>
 closure.jsx	expression:inexpressible	inexpressible	77	108	spec 0.1 has no closure (docs/grammar.md)
 division.jsx	expression:inexpressible	inexpressible	77	86	spec 0.1 has no division (docs/grammar.md)
+field-block-args-inline.jsx	field-block:form	unsupported	36	46	not in the slice: the slice reads plain one-line scalars
 field-block-key.jsx	field-block:takes	unsupported	52	72	not in the slice
+field-block-quoted-type.jsx	field-block:form	unsupported	44	53	not in the slice: the slice reads plain one-line scalars
 file-out-of-scope.txt	file	out-of-scope	0	31	the reader reads `.jsx` files
 file-stem.jsx	file	invalid	0	80	a component file is named [A-Z][A-Za-z0-9]*.jsx, not `file-stem.jsx`
 indexed-path.jsx	expression:inexpressible	inexpressible	77	87	spec 0.1 has no index (docs/grammar.md)

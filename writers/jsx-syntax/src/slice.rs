@@ -7,8 +7,8 @@ use crate::expr::{self, Place};
 use crate::header;
 use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, RawValue, syntax};
 use crate::{
-    Args, Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, If, Insertion,
-    Key, Node, PortableKind, Query, Refusal, Span, Tag, TextBody, TextRun, Value,
+    Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, If, Insertion, Key,
+    Node, PortableKind, Query, Refusal, Slot, Span, Tag, TextBody, TextRun, Value,
 };
 
 const NOT_IN_SLICE: &str = "not in the slice";
@@ -76,33 +76,28 @@ pub(crate) fn component(src: &str, refusals: &mut Vec<Refusal>) -> Option<Compon
             return None;
         }
     };
-    match &header.args {
-        None => refusals.push(unsupported(
+    // A component without `args` has no parameters (row 72). An `args`
+    // entry declares at least one parameter: empty or with the slot alone,
+    // it is refused, unless one of its lines is refused already.
+    if let Some(a) = &header.args
+        && a.parameters.is_empty()
+        && !refusals
+            .iter()
+            .any(|r| r.span.start >= a.span.start && r.span.end <= a.span.end)
+    {
+        refusals.push(unsupported(
             "declaration",
-            "a component without args",
-            header.span,
-        )),
-        Some(a)
-            if a.parameters.is_empty()
-                && !refusals
-                    .iter()
-                    .any(|r| r.span.start >= a.span.start && r.span.end <= a.span.end) =>
-        {
-            refusals.push(unsupported(
-                "declaration",
-                "a component without args",
-                a.span,
-            ))
-        }
-        _ => {}
+            "an `args` entry without a parameter",
+            a.span,
+        ));
     }
     let root = template(src, header.template, refusals)?;
-    let args = header.args?;
-    slot_rules(&root, &args, refusals);
+    let slot = header.args.as_ref().and_then(|a| a.children.as_ref());
+    slot_rules(&root, slot, refusals);
     Some(Component {
         span: Span::new(0, src.len()),
         summary: header.summary,
-        args,
+        args: header.args,
         root,
     })
 }
@@ -127,9 +122,9 @@ fn insertions(root: &Node) -> Vec<Span> {
 
 /// A declared slot is shown once, and `{children}` shows a declared slot
 /// (rows 61, 62; the 0.6.x projection's one insertion point, A:199).
-fn slot_rules(root: &Node, args: &Args, refusals: &mut Vec<Refusal>) {
+fn slot_rules(root: &Node, slot: Option<&Slot>, refusals: &mut Vec<Refusal>) {
     let shown = insertions(root);
-    match &args.children {
+    match slot {
         None => {
             for span in shown {
                 refusals.push(refusal(

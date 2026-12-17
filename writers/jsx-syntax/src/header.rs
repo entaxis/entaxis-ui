@@ -2,8 +2,9 @@
 //! mapping between two `---` lines. The slice reads the keys `summary` (a
 //! plain one-line scalar, kept as a comment) and `args` (one `name: Type`
 //! per indented line, and the slot `children: html` of row 62), both as
-//! plain one-line scalars. Every other key is refused; `let` as a local
-//! binding spec 0.1 lacks (row 71).
+//! plain one-line scalars. Both keys are optional: a block without `args`
+//! is a component without parameters (row 72). Every other key is refused;
+//! `let` as a local binding spec 0.1 lacks (row 71).
 
 use crate::markup::syntax;
 use crate::{Args, Class, Parameter, Refusal, Slot, Span, Summary};
@@ -13,8 +14,6 @@ use crate::{Args, Class, Parameter, Refusal, Slot, Span, Summary};
 pub(crate) struct Header {
     pub summary: Option<Summary>,
     pub args: Option<Args>,
-    /// The block from the first `---` to the end of the second.
-    pub span: Span,
     pub template: usize,
 }
 
@@ -112,7 +111,7 @@ pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Ref
         return Err(Refusal::new(
             "declaration",
             Class::Unsupported,
-            "not in the slice: a component file starts with its field block `---` holding args",
+            "not in the slice: a component file starts with its field block `---`",
             0,
             end,
         ));
@@ -130,7 +129,6 @@ pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Ref
     };
     let block = &all[1..close + 1];
     let close_line = &all[close + 1];
-    let span = Span::new(0, close_line.end);
     let template = after_line(src, close_line.end);
 
     let mut entries: Vec<Entry> = Vec::new();
@@ -255,7 +253,6 @@ pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Ref
     Ok(Header {
         summary,
         args,
-        span,
         template,
     })
 }

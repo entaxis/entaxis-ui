@@ -15,12 +15,16 @@
 //! let parsed = jsx_syntax::parse(file);
 //! assert!(parsed.refusals.is_empty());
 //! let component = parsed.component.unwrap();
-//! assert_eq!(component.args.parameters[0].name, "name");
+//! assert_eq!(component.parameters()[0].name, "name");
 //! assert_eq!(component.root.tag().unwrap().name, "Heading");
 //!
 //! let kit = "---\nsummary: Body text.\nargs:\n  id: Text\n  children: html\n---\n<Text id={id} role=\"paragraph\">{children}</Text>\n";
 //! let component = jsx_syntax::parse(kit).component.unwrap();
-//! assert_eq!(component.args.children.unwrap().name, "children");
+//! assert_eq!(component.slot().unwrap().name, "children");
+//!
+//! let page = "---\nsummary: A page.\n---\n<Heading id=\"t\">Overview</Heading>\n";
+//! let component = jsx_syntax::parse(page).component.unwrap();
+//! assert!(component.args.is_none() && component.parameters().is_empty());
 //! ```
 
 mod expr;
@@ -112,8 +116,22 @@ pub struct Component {
     /// The whole file.
     pub span: Span,
     pub summary: Option<Summary>,
-    pub args: Args,
+    /// `None` for a component without parameters (corpus row 72): its
+    /// field block has no `args` entry.
+    pub args: Option<Args>,
     pub root: Node,
+}
+
+impl Component {
+    /// The parameters of `args`, in source order; none without `args`.
+    pub fn parameters(&self) -> &[Parameter] {
+        self.args.as_ref().map_or(&[], |a| &a.parameters)
+    }
+
+    /// The slot `children: html` of `args`.
+    pub fn slot(&self) -> Option<&Slot> {
+        self.args.as_ref().and_then(|a| a.children.as_ref())
+    }
 }
 
 /// The `summary` entry: prose, kept as a comment.
@@ -125,7 +143,7 @@ pub struct Summary {
     pub text_span: Span,
 }
 
-/// The `args` entry.
+/// The `args` entry: at least one parameter, and the slot of row 62.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Args {
     /// From the key to the end of its last parameter.
