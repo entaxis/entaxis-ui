@@ -76,12 +76,16 @@ attribute-portable-column-language.jsx	attribute:portable	invalid	71	86	Column d
 attribute-portable-column-level.jsx	attribute:portable	invalid	71	80	Column declares no attribute `level`
 attribute-portable-level-text.jsx	attribute:portable	unsupported	101	110	not in the slice: level takes a natural or an expression: level={2}
 attribute-portable-layout.jsx	attribute:portable	unsupported	71	78	not in the slice: a layout request
+attribute-portable-row-add-label.jsx	attribute:portable	invalid	68	82	Row declares no attribute `addLabel`
 attribute-portable-row-as.jsx	attribute:portable	invalid	68	77	Row declares no attribute `as`
 attribute-portable-unknown.jsx	attribute:portable	invalid	71	83	Column declares no attribute `colour`
 call-unknown-component.jsx	call	invalid	56	73	no component of that name: <Widget>
 closure.jsx	expression:inexpressible	inexpressible	77	108	spec 0.1 has no closure (docs/grammar.md)
 division.jsx	expression:inexpressible	inexpressible	77	86	spec 0.1 has no division (docs/grammar.md)
 field-block-args-inline.jsx	field-block:form	unsupported	36	46	not in the slice: the slice reads plain one-line scalars
+field-block-default-empty.jsx	field-block:default	unsupported	44	56	not in the slice: an empty default
+field-block-default-type.jsx	field-block:default	unsupported	44	60	not in the slice: a default of a parameter that is no Text; only a Text parameter takes one
+field-block-default-unquoted.jsx	field-block:default	unsupported	44	57	not in the slice: a default is a text in double quotes: `name: Text = "text"`
 field-block-key.jsx	field-block:takes	unsupported	52	72	not in the slice
 field-block-quoted-type.jsx	field-block:form	unsupported	44	53	not in the slice: the slice reads plain one-line scalars
 file-out-of-scope.txt	file	out-of-scope	0	31	the reader reads `.jsx` files

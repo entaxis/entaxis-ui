@@ -71,6 +71,11 @@ const MAX_DEPTH: usize = 64;
 /// (records/console-design.md D77 to D79).
 const ENTRIES: [&str; 3] = ["OptionalField", "ListField", "MapField"];
 
+/// The refusal of a default where no call binds it (D80): a parameter of an
+/// action or of a query takes the value its caller sends.
+const NO_DEFAULT: &str = "a default belongs to a Text parameter of a component, which a call \
+                          that gives no argument binds to it";
+
 /// The tag of a heading of level 1 to 6.
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
@@ -288,11 +293,15 @@ impl<'m, 'i> Compiler<'m, 'i> {
             given.insert(name, arg);
         }
         let mut parameters = BTreeMap::new();
+        let mut defaults = BTreeMap::new();
         for p in entry.references("parameters")? {
             let p = ir.obj(p, "ui::Parameter")?;
             let name = p.req_text("name")?;
             if parameters.insert(name, p.req_text("valueType")?).is_some() {
                 return Err(entry.invalid(format!("it declares the parameter `{name}` twice")));
+            }
+            if let Some(d) = parameter_default(&p)? {
+                defaults.insert(name, d);
             }
         }
         for (name, arg) in &given {
@@ -316,12 +325,18 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 service()?
             } else {
-                let Some(arg) = given.get(name) else {
-                    return Err(page.invalid(format!(
-                        "no argument for the parameter `{name}` of type {ty} of its entry {symbol}"
-                    )));
-                };
-                self.entry_value(page, arg, name, ty)?
+                match (given.get(name), defaults.get(name)) {
+                    (Some(arg), _) => self.entry_value(page, arg, name, ty)?,
+                    // A Text parameter without an argument takes its
+                    // default (D80).
+                    (None, Some(d)) => PVal::text(*d),
+                    (None, None) => {
+                        return Err(page.invalid(format!(
+                            "no argument for the parameter `{name}` of type {ty} of its entry \
+                             {symbol}"
+                        )));
+                    }
+                }
             };
             env = bind(&env, name, Bound::Value(value), types::parse(ty));
         }
@@ -770,9 +785,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
             )));
         }
         let mut parameters = BTreeMap::new();
+        let mut defaults = Vec::new();
         for p in component.references("parameters")? {
             let p = ir.obj(p, "ui::Parameter")?;
-            parameters.insert(p.req_text("name")?, p.req_text("valueType")?);
+            let name = p.req_text("name")?;
+            parameters.insert(name, p.req_text("valueType")?);
+            if let Some(d) = parameter_default(&p)? {
+                defaults.push((name, d));
+            }
         }
         let mut env: Env = None;
         let mut given = BTreeSet::new();
@@ -792,6 +812,18 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Staged::Live(e) => Bound::Live(e),
             };
             env = bind(&env, name, bound, types::parse(ty));
+        }
+        // A Text parameter the call gives no argument binds its default
+        // (D80), the text its component declares.
+        for (name, d) in defaults {
+            if !given.contains(name) {
+                env = bind(
+                    &env,
+                    name,
+                    Bound::Value(PVal::text(d)),
+                    types::parse("Text"),
+                );
+            }
         }
         let declared = self.declared_slots(&component)?;
         let mut slots = BTreeMap::new();
@@ -1323,7 +1355,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let name = self.http_use(transport)?;
         let mut parameters = BTreeSet::new();
         for p in action.references("parameters")? {
-            parameters.insert(ir.obj(p, "ui::Parameter")?.req_text("name")?);
+            let p = ir.obj(p, "ui::Parameter")?;
+            if !p.text("default")?.unwrap_or_default().is_empty() {
+                return Err(p.invalid(NO_DEFAULT));
+            }
+            parameters.insert(p.req_text("name")?);
         }
         let mut args = Map::new();
         for arg in binding.references("arguments")? {
@@ -1430,10 +1466,20 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(anchor) => self.segment(anchor, scope, el)?,
             None => json!(id),
         };
-        let (role, control, label, decorative, level) = match el.reference("semantics")? {
+        let (role, control, label, buttons, decorative, level) = match el.reference("semantics")? {
             Some(s) => {
                 let s = ir.obj(s, "ui::Semantics")?;
                 let label = match s.reference("label")? {
+                    Some(l) => Some(self.runs(l, scope)?),
+                    None => None,
+                };
+                // The texts of the buttons that add and remove an entry of a
+                // list or a map (D80): UI text of the IR, none of the writer.
+                let add = match s.reference("addLabel")? {
+                    Some(l) => Some(self.runs(l, scope)?),
+                    None => None,
+                };
+                let remove = match s.reference("removeLabel")? {
                     Some(l) => Some(self.runs(l, scope)?),
                     None => None,
                 };
@@ -1454,11 +1500,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     role,
                     s.member("control")?,
                     label,
+                    (add, remove),
                     s.bool("decorative")?.unwrap_or(false),
                     level,
                 )
             }
-            None => (None, None, None, false, None),
+            None => (None, None, None, (None, None), false, None),
         };
         let heading = HEADINGS[level.unwrap_or(1) - 1];
         let variant = match el.reference("appearance")? {
@@ -1585,6 +1632,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         if el.has("required") && !matches!(control, "TextField" | "NaturalField" | "Choice") {
             return Err(el.invalid("`required` belongs to a control that may lack a value"));
+        }
+        if (buttons.0.is_some() || buttons.1.is_some())
+            && !matches!(control, "ListField" | "MapField")
+        {
+            return Err(el.invalid(
+                "the texts of the buttons that add and remove an entry (`addLabel`, \
+                 `removeLabel`) belong to a ListField or a MapField",
+            ));
         }
         if value.is_some() && control != "Option" {
             return Err(el.invalid("a value belongs to an Option"));
@@ -1799,9 +1854,21 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     node.attr("aria-describedby", json!([{ "path": 0, "s": "-error" }]));
                     node.attr("aria-errormessage", json!([{ "path": 0, "s": "-error" }]));
                 }
+                // The buttons show the texts the IR gives (D80); the writer
+                // has none of its own.
+                let need_button = |text: &Option<Json>, field: &str, what: &str| {
+                    text.clone().ok_or_else(|| {
+                        el.invalid(format!(
+                            "a {control} needs the text of its button that {what} an entry \
+                             (`{field}`)"
+                        ))
+                    })
+                };
+                let add_text = need_button(&buttons.0, "addLabel", "adds")?;
+                let remove_text = need_button(&buttons.1, "removeLabel", "removes")?;
                 let mut remove = El::new("button", Some(json!("remove")));
                 remove.attr("type", json!("button"));
-                remove.kids = vec![json!({ "t": "Remove" })];
+                remove.kids = vec![json!({ "t": remove_text })];
                 remove.extra.insert(
                     "remove".into(),
                     json!({ "of": var, "key": { "p": [item] } }),
@@ -1814,7 +1881,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 let mut add = El::new("button", None);
                 add.attr("type", json!("button"));
                 add.attr("id", json!([{ "path": 0, "s": "-add" }]));
-                add.kids = vec![json!({ "t": "Add" })];
+                add.kids = vec![json!({ "t": add_text })];
                 add.extra.insert("add".into(), json!(var));
                 node.kids = vec![
                     legend(need_label(control)?),
@@ -2222,6 +2289,23 @@ impl El {
     }
 }
 
+/// The default of the parameter `p` (D80): the text a call or a page that
+/// gives no argument binds a Text parameter to; none when it is empty, and
+/// a default of a parameter of another type is refused.
+fn parameter_default<'m>(p: &Obj<'m, '_>) -> Result<Option<&'m str>, Refusal> {
+    let d = p.text("default")?.unwrap_or_default();
+    if d.is_empty() {
+        return Ok(None);
+    }
+    let ty = p.req_text("valueType")?;
+    if ty != "Text" {
+        return Err(p.invalid(format!(
+            "a default of a parameter of type {ty}: only a Text parameter takes one"
+        )));
+    }
+    Ok(Some(d))
+}
+
 fn legend(label: Json) -> Json {
     json!({ "el": "legend", "c": [{ "t": label }] })
 }
@@ -2512,6 +2596,9 @@ fn query_parameters(
     let mut declared: Vec<(&str, &str, &str)> = Vec::new();
     for p in route.references("queryParameters")? {
         let p = route.ir().obj(p, "ui::Parameter")?;
+        if !p.text("default")?.unwrap_or_default().is_empty() {
+            return Err(p.invalid(NO_DEFAULT));
+        }
         let name = p.req_text("name")?;
         let ty = p.req_text("valueType")?;
         let kind = match ty {

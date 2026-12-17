@@ -1856,7 +1856,8 @@ fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
             &[],
             "check-failed",
             "`all p in entry.parameters : p.valueType != \"ui::Service\" implies \
-             count(arguments.parameter, p.name) == 1` of `ui::Page`",
+             count(arguments.parameter, p.name) == 1 or p.default != \"\" and \
+             count(arguments.parameter, p.name) == 0` of `ui::Page`",
         ),
         (
             "an argument given twice",
@@ -1864,7 +1865,8 @@ fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
             &[("title", "Literal", "A"), ("title", "Literal", "B")],
             "check-failed",
             "`all p in entry.parameters : p.valueType != \"ui::Service\" implies \
-             count(arguments.parameter, p.name) == 1` of `ui::Page`",
+             count(arguments.parameter, p.name) == 1 or p.default != \"\" and \
+             count(arguments.parameter, p.name) == 0` of `ui::Page`",
         ),
         (
             "an argument for the service view",

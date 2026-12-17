@@ -617,12 +617,15 @@ impl<'a> Lower<'a> {
         }
         for (p, name) in c.parameters().iter().zip(params) {
             self.cover(p.span, "parameter");
-            self.inst(
-                name,
-                "Parameter",
-                vec![("name", text(&p.name)), ("valueType", text(&p.value_type))],
-                p.span,
-            );
+            let mut fields = vec![("name", text(&p.name)), ("valueType", text(&p.value_type))];
+            // A Text parameter's default (D80): a literal in a plain field,
+            // placed as a literal attribute is (S-3).
+            if let Some(d) = &p.default {
+                self.cover(d.span, "literal");
+                self.values.push((name.clone(), "default", d.span));
+                fields.push(("default", text(&d.text)));
+            }
+            self.inst(name, "Parameter", fields, p.span);
         }
         if let Some((name, s)) = slot {
             // A Text or a list item shows the slot as a run (Inline), a kind
@@ -898,9 +901,16 @@ impl<'a> Lower<'a> {
                 _ => None,
             })
             .collect();
-        let semantics = ["role", "control", "label", "level"]
-            .iter()
-            .any(|a| get(a).is_some());
+        let semantics = [
+            "role",
+            "control",
+            "label",
+            "addLabel",
+            "removeLabel",
+            "level",
+        ]
+        .iter()
+        .any(|a| get(a).is_some());
 
         // A bound id is the anchor a caller supplies; the local ID beside it
         // is the node's own name `n<k>`, unique in the definition (D26).
@@ -994,12 +1004,26 @@ impl<'a> Lower<'a> {
             if get("label").is_some() {
                 sem.push(("label", format!("{n}_label")));
             }
+            // The texts of the buttons that add and remove an entry of a
+            // list or a map (D80).
+            if get("addLabel").is_some() {
+                sem.push(("addLabel", format!("{n}_addLabel")));
+            }
+            if get("removeLabel").is_some() {
+                sem.push(("removeLabel", format!("{n}_removeLabel")));
+            }
             if get("level").is_some() {
                 sem.push(("level", format!("{n}_level")));
             }
             self.inst(format!("{n}_sem"), "Semantics", sem, e.tag.start_tag);
             if let Some(a) = get("label") {
                 self.attribute_runs(format!("{n}_label"), a);
+            }
+            if let Some(a) = get("addLabel") {
+                self.attribute_runs(format!("{n}_addLabel"), a);
+            }
+            if let Some(a) = get("removeLabel") {
+                self.attribute_runs(format!("{n}_removeLabel"), a);
             }
             if let Some(Attribute {
                 value: Value::Expr { expr, .. },

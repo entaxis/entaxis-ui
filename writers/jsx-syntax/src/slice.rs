@@ -640,6 +640,10 @@ fn element(
                 Some(undeclared(&a.name, a.span))
             }
             "level" | "language" if kind != PortableKind::Text => Some(undeclared(&a.name, a.span)),
+            // The texts of a list's and a map's buttons (D80), on its Column.
+            "addLabel" | "removeLabel" if kind != PortableKind::Column => {
+                Some(undeclared(&a.name, a.span))
+            }
             "role" | "control" | "as" if !literal => Some(portable(
                 format!("a bound {}", a.name),
                 Class::Unsupported,
@@ -674,8 +678,9 @@ fn element(
                 Class::Unsupported,
                 a.span,
             )),
-            "id" | "role" | "control" | "as" | "variant" | "label" | "name" | "value"
-            | "required" | "level" | "language" | "onPress" | "onSubmit" | "onChange" => None,
+            "id" | "role" | "control" | "as" | "variant" | "label" | "addLabel" | "removeLabel"
+            | "name" | "value" | "required" | "level" | "language" | "onPress" | "onSubmit"
+            | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

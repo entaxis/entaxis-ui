@@ -44,13 +44,18 @@ type ResultKind = Block | Inline
 type Cardinality = One | Optional | Many
 
 # A typed parameter of a component or an action; `valueType` names a host
-# type (`ChapterCard`).
+# type (`ChapterCard`). `default` is the text a call that gives no argument
+# binds a Text parameter of a component to, written in its `.jsx` file as
+# `name: Text = "text"`; it is empty for a parameter every call gives
+# (records/console-design.md D80).
 type Parameter {
     name : Text
     valueType : Text
+    default : Text = ""
 
     check name != ""
     check valueType != ""
+    check default == "" or valueType == "Text"
 }
 
 # A slot a component declares (§4, Named slots).
@@ -337,11 +342,11 @@ type Call {
 
     check unique(arguments)
     check unique(slots)
-    # One argument per parameter of the called component, and slot fills
-    # that name its declared slots, each singleton slot once and every
-    # required slot filled (§4).
+    # One argument per parameter of the called component, or none for a
+    # parameter with a default (D80), and slot fills that name its declared
+    # slots, each singleton slot once and every required slot filled (§4).
     check all a in arguments : contains(component.parameters.name, a.parameter)
-    check all p in component.parameters : count(arguments.parameter, p.name) == 1
+    check all p in component.parameters : count(arguments.parameter, p.name) == 1 or (p.default != "" and count(arguments.parameter, p.name) == 0)
     check all f in slots : contains(component.slots.name, f.slot)
     check all s in component.slots : s.cardinality != Many implies count(slots.slot, s.name) <= 1
     check all s in component.slots : s.cardinality == One implies count(slots.slot, s.name) >= 1

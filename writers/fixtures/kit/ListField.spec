@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A list of values the person adds and removes, empty at first; each item is the control in the body, named item, and the draft holds the list of their values in their order under the form key. Put the control of one item in the body.
+# A list of values the person adds and removes, empty at first; each item is the control in the body, named item, and the draft holds the list of their values in their order under the form key. Put the control of one item in the body; addLabel and removeLabel are the texts of the buttons that add an item and remove one.
 kitListField : Component {
     symbol = "ListField"
-    parameters = [kitListField_p_id, kitListField_p_name, kitListField_p_label]
+    parameters = [kitListField_p_id, kitListField_p_name, kitListField_p_label, kitListField_p_addLabel, kitListField_p_removeLabel]
     slots = [kitListField_s_children]
     body = kitListField_n0
 }
@@ -25,6 +25,18 @@ kitListField_p_name : Parameter {
 kitListField_p_label : Parameter {
     name = "label"
     valueType = "Text"
+}
+
+kitListField_p_addLabel : Parameter {
+    name = "addLabel"
+    valueType = "Text"
+    default = "Add"
+}
+
+kitListField_p_removeLabel : Parameter {
+    name = "removeLabel"
+    valueType = "Text"
+    default = "Remove"
 }
 
 kitListField_s_children : SlotDecl {
@@ -83,6 +95,8 @@ kitListField_n0_sem : Semantics {
     role = Group
     control = ListField
     label = kitListField_n0_label
+    addLabel = kitListField_n0_addLabel
+    removeLabel = kitListField_n0_removeLabel
 }
 
 kitListField_n0_label : TextRuns {
@@ -97,6 +111,34 @@ kitListField_n0_label_r0 : Run {
 kitListField_n0_label_r0_v : Binding {
     expression = "label"
     dependencies = ["label"]
+}
+
+kitListField_n0_addLabel : TextRuns {
+    runs = [kitListField_n0_addLabel_r0]
+}
+
+kitListField_n0_addLabel_r0 : Run {
+    form = Binding
+    binding = kitListField_n0_addLabel_r0_v
+}
+
+kitListField_n0_addLabel_r0_v : Binding {
+    expression = "addLabel"
+    dependencies = ["addLabel"]
+}
+
+kitListField_n0_removeLabel : TextRuns {
+    runs = [kitListField_n0_removeLabel_r0]
+}
+
+kitListField_n0_removeLabel_r0 : Run {
+    form = Binding
+    binding = kitListField_n0_removeLabel_r0_v
+}
+
+kitListField_n0_removeLabel_r0_v : Binding {
+    expression = "removeLabel"
+    dependencies = ["removeLabel"]
 }
 
 kitListField_n1 : Body {

@@ -17,7 +17,9 @@ type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Co
 # belongs to the portable tree; a theme only changes its presentation.
 type Control = Form | TextField | NaturalField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Collection | Choice | Option | OptionalField | ListField | MapField
 
-# The semantics of an element: its role, control, accessible name, whether
+# The semantics of an element: its role, control, accessible name, the
+# texts of the buttons of a list or a map that add and remove an entry
+# (`addLabel`, `removeLabel`; records/console-design.md D80), whether
 # it is decorative, and the level of a heading. `level` binds a Natural from
 # 1 to 6, known when the page is built (a document's title is 1, a section
 # one deeper than the section that holds it); without it a heading is level
@@ -26,6 +28,8 @@ type Semantics {
     role : Option<Role>
     control : Option<Control>
     label : Option<TextRuns>
+    addLabel : Option<TextRuns>
+    removeLabel : Option<TextRuns>
     decorative : Bool = false
     level : Option<Binding>
 
@@ -46,6 +50,11 @@ type Semantics {
     # `absent` evaluated at check time.
     check decorative implies absent(role) and absent(label)
     check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField or control == MapField implies present(label)
+    # Open: a list and a map name the texts of their buttons that add and
+    # remove an entry, and only they do (records/console-design.md D80).
+    # Needs `present` evaluated at check time.
+    check control == ListField or control == MapField implies present(addLabel) and present(removeLabel)
+    check present(addLabel) or present(removeLabel) implies control == ListField or control == MapField
     # Open: a level belongs to a heading. Needs `present` evaluated at check
     # time.
     check present(level) implies role == Heading

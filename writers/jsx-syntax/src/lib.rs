@@ -166,7 +166,8 @@ pub struct Slot {
     pub type_span: Span,
 }
 
-/// `name: Type` of `args`.
+/// `name: Type` of `args`, or `name: Text = "text"` with the text a call
+/// that gives no argument binds (records/console-design.md D80).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parameter {
     /// The entry without its indentation.
@@ -176,6 +177,16 @@ pub struct Parameter {
     /// The type as written (`ui::FormScope<ui::TraceLine>`).
     pub value_type: String,
     pub type_span: Span,
+    /// The default of a Text parameter.
+    pub default: Option<ParameterDefault>,
+}
+
+/// `= "text"` after a parameter's type: `span` is the text between the
+/// quotes, as a literal attribute's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParameterDefault {
+    pub text: String,
+    pub span: Span,
 }
 
 /// A tag of any node.

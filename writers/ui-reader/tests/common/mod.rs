@@ -302,7 +302,10 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
             let (ty, fields) = &instances(units[p.unit.as_str()])[name];
             let value = &fields[field];
             let expected = match (ty.as_str(), field) {
-                ("Element", "id" | "as") | ("Repeat", "item") | ("Query", "as") => literal(value),
+                ("Element", "id" | "as")
+                | ("Repeat", "item")
+                | ("Query", "as")
+                | ("Parameter", "default") => literal(value),
                 ("Query", "source") => value.clone(),
                 other => panic!("{node}: a value of {other:?}"),
             };
@@ -335,9 +338,13 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
             "Parameter" => assert_eq!(
                 bytes,
                 format!(
-                    "{}: {}",
+                    "{}: {}{}",
                     literal(&fields["name"]),
-                    literal(&fields["valueType"])
+                    literal(&fields["valueType"]),
+                    fields
+                        .get("default")
+                        .map(|d| format!(" = \"{}\"", literal(d)))
+                        .unwrap_or_default()
                 ),
                 "{name}"
             ),

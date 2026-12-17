@@ -1,9 +1,11 @@
 ---
-summary: A map of distinct keys to values the person adds and removes, empty at first; each entry is the controls in the body, named key and value, and the draft holds the list of the entries, each its key and value, in their order under the form key. Put the controls of one entry in the body.
+summary: A map of distinct keys to values the person adds and removes, empty at first; each entry is the controls in the body, named key and value, and the draft holds the list of the entries, each its key and value, in their order under the form key. Put the controls of one entry in the body; addLabel and removeLabel are the texts of the buttons that add an entry and remove one.
 args:
   id: Text
   name: Text
   label: Text
+  addLabel: Text = "Add"
+  removeLabel: Text = "Remove"
   children: html
 ---
-<Column id={id} role="group" control="MapField" variant="kit-map" label={label} name={name}>{children}</Column>
+<Column id={id} role="group" control="MapField" variant="kit-map" label={label} addLabel={addLabel} removeLabel={removeLabel} name={name}>{children}</Column>

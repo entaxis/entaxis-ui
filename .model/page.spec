@@ -9,7 +9,8 @@ package ui
 
 # `arguments` bind the entry's parameters of plain values (Text, Natural,
 # Bool) when the page is built: each names a parameter and gives a literal
-# text or a binding of a constant (`50`, `true`). An entry parameter of type
+# text or a binding of a constant (`50`, `true`); a Text parameter with a
+# default takes it when no argument names it (D80). An entry parameter of type
 # `Service` takes the service view of the model and no argument
 # (records/console-design.md §2.1, D47).
 type Page {
@@ -29,9 +30,10 @@ type Page {
     # groups.
     check matches(file, "[a-zA-Z0-9_/-]+[.]html") and not startsWith(file, "/") and not contains(file, "//") and not contains(file, "/.")
     # One argument per parameter of the entry other than a Service, which
-    # takes none, each naming a parameter.
+    # takes none, or none for a Text parameter with its default
+    # (records/console-design.md D80), each naming a parameter.
     check all a in arguments : contains(entry.parameters.name, a.parameter)
-    check all p in entry.parameters : p.valueType != "ui::Service" implies count(arguments.parameter, p.name) == 1
+    check all p in entry.parameters : p.valueType != "ui::Service" implies (count(arguments.parameter, p.name) == 1 or (p.default != "" and count(arguments.parameter, p.name) == 0))
     check all p in entry.parameters : p.valueType == "ui::Service" implies not contains(arguments.parameter, p.name)
     # Open: each argument is of its parameter's type. Needs paths through
     # `Option` (Argument.value) and the type of a host expression.

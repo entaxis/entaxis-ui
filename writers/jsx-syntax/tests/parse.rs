@@ -67,7 +67,47 @@ fn a_plain_value_parameter_keeps_its_type() {
     assert_eq!((p.name.as_str(), p.value_type.as_str()), ("title", "Text"));
     assert_eq!(p.span.text(&src), "title: Text");
     assert_eq!(p.type_span.text(&src), "Text");
+    assert_eq!(p.default, None);
     assert_eq!(c.slot(), None);
+}
+
+/// A Text parameter keeps its default (records/console-design.md D80): the
+/// texts of the buttons of ListField and MapField, each with the range of
+/// its text between the quotes; the entry's range ends at the closing quote
+/// and the type's at the type.
+#[test]
+fn a_text_parameter_keeps_its_default() {
+    for name in ["ListField", "MapField"] {
+        let src = text(&format!("kit/{name}.jsx"));
+        let parsed = parse(&src);
+        assert_eq!(parsed.refusals, vec![], "{name}");
+        let c = parsed.component.expect("a component");
+        let defaults: Vec<(&str, &str, &str)> = c
+            .parameters()
+            .iter()
+            .filter_map(|p| {
+                let d = p.default.as_ref()?;
+                assert_eq!(d.span.text(&src), d.text, "{name}");
+                Some((p.name.as_str(), p.value_type.as_str(), d.text.as_str()))
+            })
+            .collect();
+        assert_eq!(
+            defaults,
+            vec![
+                ("addLabel", "Text", "Add"),
+                ("removeLabel", "Text", "Remove")
+            ],
+            "{name}"
+        );
+        for p in c.parameters() {
+            assert_eq!(p.type_span.text(&src), p.value_type, "{name}");
+            let entry = match &p.default {
+                Some(d) => format!("{}: {} = \"{}\"", p.name, p.value_type, d.text),
+                None => format!("{}: {}", p.name, p.value_type),
+            };
+            assert_eq!(p.span.text(&src), entry, "{name}");
+        }
+    }
 }
 
 #[test]
@@ -213,7 +253,7 @@ fn expected() -> Vec<Expected> {
 #[test]
 fn every_refusal_fixture_is_refused_once() {
     let rows = expected();
-    assert_eq!(rows.len(), 92);
+    assert_eq!(rows.len(), 96);
     let dir = root().join("writers/fixtures/jsx/refusals");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .expect("the fixtures")

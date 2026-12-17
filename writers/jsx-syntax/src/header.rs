@@ -1,13 +1,15 @@
 //! The field block of a `.jsx` component file (corpus row 68): a YAML
 //! mapping between two `---` lines. The slice reads the keys `summary` (a
 //! plain one-line scalar, kept as a comment) and `args` (one `name: Type`
-//! per indented line, and the slot `children: html` of row 62), both as
-//! plain one-line scalars. Both keys are optional: a block without `args`
-//! is a component without parameters (row 72). Every other key is refused;
-//! `let` as a local binding spec 0.1 lacks (row 71).
+//! per indented line, a Text parameter optionally with its default
+//! `name: Text = "text"` (records/console-design.md D80), and the slot
+//! `children: html` of row 62), both as plain one-line scalars. Both keys
+//! are optional: a block without `args` is a component without parameters
+//! (row 72). Every other key is refused; `let` as a local binding spec 0.1
+//! lacks (row 71).
 
 use crate::markup::syntax;
-use crate::{Args, Class, Parameter, Refusal, Slot, Span, Summary};
+use crate::{Args, Class, Parameter, ParameterDefault, Refusal, Slot, Span, Summary};
 
 /// The field block read: its parts, the offset where the template starts,
 /// and the refusals of its entries.
@@ -333,15 +335,68 @@ fn parameters(
             }
             (false, false) => {}
         }
+        // `name: Text = "text"`: the text a call that gives no argument
+        // binds (records/console-design.md D80).
+        let (value_type, default) = match value.split_once(" = ") {
+            None => (value, None),
+            Some((ty, quoted)) => match default_of(src, ty, quoted, type_start + ty.len() + 3) {
+                Ok(d) => (ty, Some(d)),
+                Err(reason) => {
+                    refusals.push(Refusal::new(
+                        "field-block:default",
+                        Class::Unsupported,
+                        format!("not in the slice: {reason}"),
+                        line.start,
+                        type_end,
+                    ));
+                    continue;
+                }
+            },
+        };
         out.push(Parameter {
             span: Span::new(line.start, type_end),
             name: name.to_string(),
             name_span: Span::new(line.start, line.start + colon),
-            value_type: value.to_string(),
-            type_span: Span::new(type_start, type_end),
+            value_type: value_type.to_string(),
+            type_span: Span::new(type_start, type_start + value_type.len()),
+            default,
         });
     }
     Ok((out, children))
+}
+
+/// The default `quoted`, which starts at `at`, of a parameter of type `ty`:
+/// a text in double quotes, of a Text parameter, as a literal attribute is
+/// written (no empty text, no braces, no entity).
+fn default_of(
+    src: &str,
+    ty: &str,
+    quoted: &str,
+    at: usize,
+) -> Result<ParameterDefault, &'static str> {
+    if ty != "Text" {
+        return Err("a default of a parameter that is no Text; only a Text parameter takes one");
+    }
+    let inner = quoted
+        .strip_prefix('"')
+        .and_then(|q| q.strip_suffix('"'))
+        .filter(|i| !i.contains('"'))
+        .ok_or("a default is a text in double quotes: `name: Text = \"text\"`")?;
+    if inner.is_empty() {
+        return Err("an empty default");
+    }
+    if inner.contains(['{', '}']) {
+        return Err("braces in a default");
+    }
+    if inner.contains('&') {
+        return Err("an entity in a default");
+    }
+    let span = Span::new(at + 1, at + 1 + inner.len());
+    debug_assert_eq!(span.text(src), inner);
+    Ok(ParameterDefault {
+        text: inner.to_string(),
+        span,
+    })
 }
 
 fn line_start(src: &str, at: usize) -> usize {
