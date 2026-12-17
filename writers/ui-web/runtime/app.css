@@ -135,8 +135,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
 .ui-choice > legend { padding: 0 0.25rem; }
 
 /* Entry controls: an optional value, its entry shown while the checkbox of its legend is checked,
-   and a list, an ordered list of entries, each with its Remove button, then the list's Add button. */
-.ui-optional, .ui-list {
+   and a list or a map, an ordered list of entries, each with its Remove button, then the Add button
+   and a map's error message. */
+.ui-optional, .ui-list, .ui-map {
   display: flex;
   flex-direction: column;
   gap: var(--ui-gap);
@@ -145,9 +146,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
   padding: var(--ui-gap) var(--ui-space);
 }
 
-.ui-optional > legend, .ui-list > legend { padding: 0 0.25rem; }
+.ui-optional > legend, .ui-list > legend, .ui-map > legend { padding: 0 0.25rem; }
 .ui-optional > legend > label { display: flex; align-items: center; gap: var(--ui-gap); }
 .ui-entry { display: flex; flex-direction: column; gap: var(--ui-gap); }
+.ui-map > p.ui-error { font-weight: 600; }
+fieldset[aria-invalid="true"] { border: 2px solid var(--ui-ink); }
 .ui-entries { display: flex; flex-direction: column; gap: var(--ui-gap); margin: 0; padding-inline-start: 1.5rem; }
 
 button {

@@ -14,9 +14,10 @@ package ui
 # Decimal as the member named by its canonical numeral, Duration in
 # milliseconds, Optional (an `Option`) as its value when it is given and
 # as no value when it is absent, which `args` leaves out (contracts.md §2),
-# List as the list of its items. Other is any type a console does not edit
-# (Map, Set, a record).
-type ValueKind = Text | Natural | Decimal | Duration | Bool | Member | Optional | List | Other
+# List as the list of its items, Map as the list of its entries, each the
+# list of its key and value, keys distinct (contracts.md §1). Other is any
+# type a console does not edit (Set, a record).
+type ValueKind = Text | Natural | Decimal | Duration | Bool | Member | Optional | List | Map | Other
 
 # A field of a service type other than its machine field and signatures:
 # its name, the canonical text of its type, its kind, and whether it is a
@@ -40,7 +41,8 @@ type ServiceField {
 # canonical text of its type, its kind, for a closed set or an inline enum
 # its members, and its parts, the inputs of the values it holds: an
 # Optional's value is its part `value` (records/console-design.md D77), each
-# item of a List its part `item` (D78). A
+# item of a List its part `item` (D78), each entry of a Map its parts `key`
+# and `value` (D79). A
 # parameter's name is its key in `args` and its label is its name; a part's
 # label is the label of the input that holds it and the part's name
 # (`budget value`). A part is never an Optional: an absent value has no
@@ -64,7 +66,9 @@ type ServiceInput {
     check kind == Optional or kind == List implies length(parts) == 1
     check all p in parts : kind == Optional implies p.name == "value"
     check all p in parts : kind == List implies p.name == "item"
-    check kind != Optional and kind != List implies empty(parts)
+    check kind == Map implies length(parts) == 2
+    check all p in parts : kind == Map implies p.name == "key" or p.name == "value"
+    check kind != Optional and kind != List and kind != Map implies empty(parts)
     check all p in parts : p.kind != Optional
     check unique(parts)
     check unique(parts.name)

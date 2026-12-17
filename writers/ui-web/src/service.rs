@@ -15,7 +15,8 @@
 //! would have no API to call. No collection is derived here from a type's
 //! name. An input of a type the page cannot edit refuses the build (D7); an
 //! Option input holds the input of its value as its part (D77), a List input
-//! the input of each item (D78).
+//! the input of each item (D78), a Map input the inputs of each entry's key
+//! and value (D79).
 
 use spec_model::TypeRef;
 use ui_model::{FieldView, ServiceType, ServiceView};
@@ -145,17 +146,18 @@ fn field(view: &ServiceView, f: &FieldView) -> PVal {
     ])
 }
 
-/// What the page edits (records/console-design.md D7, D76 to D78).
-const EDITS: &str = "the page edits Text, Natural, Decimal, Duration, Bool, closed-set, Option \
-                     and List inputs only (records/console-design.md D7, D76 to D78)";
+/// What the page edits (records/console-design.md D7, D76 to D79).
+const EDITS: &str = "the page edits Text, Natural, Decimal, Duration, Bool, closed-set, Option, \
+                     List and Map inputs only (records/console-design.md D7, D76 to D79)";
 
 /// The `ui::ServiceInput` of an event's parameter, or of a part of one
 /// (`part`), named `name` and labelled `label`, of type `ty`: its kind,
 /// members and parts (`.model/service.spec`); else why the page cannot
-/// edit it. A List's part is the input of each item, `item` (D78); an
-/// Option's part is its value, `value`, which is never an Option: an absent value has no tagged value inside another (contracts.md
-/// §1, absent is no kind), so only a parameter, which `args` leaves out, may
-/// be absent.
+/// edit it. A List's part is the input of each item, `item` (D78), a Map's
+/// parts the inputs of each entry's key and value, `key` and `value` (D79);
+/// an Option's part is its value, `value`. No part is an Option: an absent
+/// value has no tagged value inside another (contracts.md §1, absent is no
+/// kind), so only a parameter, which `args` leaves out, may be absent.
 fn input(
     view: &ServiceView,
     name: &str,
@@ -180,6 +182,14 @@ fn input(
                  records/console-design.md D77)",
                 type_text(ty)
             ));
+        }
+        "Map" => {
+            let TypeRef::Named { args, .. } = ty else {
+                unreachable!("a Map is a named type");
+            };
+            for (part, arg) in ["key", "value"].into_iter().zip(args) {
+                parts.push(input(view, part, &format!("{label} {part}"), arg, true)?);
+            }
         }
         "Optional" | "List" => {
             let TypeRef::Named { args, .. } = ty else {
@@ -218,6 +228,7 @@ fn kind_of(view: &ServiceView, ty: &TypeRef) -> (&'static str, Vec<String>) {
             ("Optional", Vec::new())
         }
         TypeRef::Named { name, args } if name == "List" && args.len() == 1 => ("List", Vec::new()),
+        TypeRef::Named { name, args } if name == "Map" && args.len() == 2 => ("Map", Vec::new()),
         TypeRef::Named { name, args } if args.is_empty() => match name.as_str() {
             "Text" => ("Text", Vec::new()),
             "Natural" => ("Natural", Vec::new()),

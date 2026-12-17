@@ -9,8 +9,9 @@
 // canonical numeral, a duration in ms, a member of the closed set), and nothing else, or it is
 // answered with bad-input naming the argument (argumentProblem), as the service refuses an
 // argument of another type. A parameter of type {"option": T} may be left out, the absent value of
-// an Option, and else is a value of T; one of type {"list": T} is a tagged list of values of T
-// (contracts §2, argument-type). The body is read with its naturals exact (parseJson).
+// an Option, and else is a value of T; one of type {"list": T} is a tagged list of values of T, one
+// of type {"map": [K, V]} a tagged list of entries, each the tagged list of a key of K and a value
+// of V, no two of one key (contracts §1, a Map; §2, argument-type). The body is read with its naturals exact (parseJson).
 // `failing` turns on the answers of a service in trouble: a GET or POST that fails with 503, a POST
 // whose step stops with the named run error `failing.runError` (500 run-error, run.md rev 5), per
 // instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
@@ -79,6 +80,13 @@ function fits(v, type) {
   if (Array.isArray(type)) return v?.kind === "member" && type.includes(v.name)
   if (Object.hasOwn(type, "option")) return fits(v, type.option)
   if (Object.hasOwn(type, "list")) return v?.kind === "list" && Array.isArray(v.items) && v.items.every(item => fits(item, type.list))
+  if (Object.hasOwn(type, "map")) {
+    const [key, value] = type.map
+    const entry = e => e?.kind === "list" && Array.isArray(e.items) && e.items.length === 2 && fits(e.items[0], key) && fits(e.items[1], value)
+    if (v?.kind !== "list" || !Array.isArray(v.items) || !v.items.every(entry)) return false
+    const keys = v.items.map(e => canonical(e.items[0]))
+    return new Set(keys).size === keys.length
+  }
   return {
     Text: () => v?.kind === "text" && typeof v.value === "string",
     Natural: () => v?.kind === "nat" && natural(v.value),
@@ -93,6 +101,7 @@ function typeName(type) {
   if (Array.isArray(type)) return type.join(" | ")
   if (Object.hasOwn(type, "option")) return `Option<${typeName(type.option)}>`
   if (Object.hasOwn(type, "list")) return `List<${typeName(type.list)}>`
+  if (Object.hasOwn(type, "map")) return `Map<${typeName(type.map[0])}, ${typeName(type.map[1])}>`
   return type
 }
 

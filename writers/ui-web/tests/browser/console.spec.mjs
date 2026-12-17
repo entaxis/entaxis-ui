@@ -313,6 +313,90 @@ test("lists: items are added and removed, nested lists and choices hold their ow
   expect([response.status(), (await response.json()).error]).toEqual([400, 'args.costs: {"kind":"list","items":[{"kind":"member","name":"1.5"}]} is no List<List<Decimal>>'])
 })
 
+test("maps: entries of keys and values are added and removed, a key given twice is named and blocks the POST, and the posted body is the exact list of entries", async ({actors: [a], api}) => {
+  const t1 = card(a, "t1")
+  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await expect(state(t1)).toHaveText("Open")
+  const stock = form(t1, "stock")
+  const send = () => stock.getByRole("button", {name: "stock", exact: true}).click()
+  const posts = () => api.log.filter(r => r.method === "POST")
+  const counts = stock.getByRole("group", {name: "counts", exact: true})
+  const rates = stock.getByRole("group", {name: "rates", exact: true})
+  const entries = map => map.locator(":scope > ol > li")
+  const add = map => map.locator(":scope > button").click()
+  const key = (map, i) => entries(map).nth(i).getByLabel(`${map === counts ? "counts" : "rates"} key`, {exact: true})
+  const value = (map, i) => entries(map).nth(i).getByLabel(`${map === counts ? "counts" : "rates"} value`, {exact: true})
+
+  // Empty maps, sent as empty lists.
+  await fill(stock, {actor: "ann"})
+  await send()
+  await expect(stock.getByRole("status")).toHaveText("Step 2: Open to Open")
+  expect(posts()[1].body).toBe(
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"counts":{"kind":"list","items":[]},' +
+      '"rates":{"kind":"list","items":[]}},"out":{}}',
+  )
+
+  // A key given twice is named in the map's message, the map is invalid, the later key takes the focus, and nothing is posted.
+  for (const [k, v] of [["milk", "2"], ["eggs", "12"], ["milk", "3"]]) {
+    await add(counts)
+    const i = await entries(counts).count() - 1
+    await key(counts, i).fill(k)
+    await value(counts, i).fill(v)
+  }
+  await send()
+  const message = 'counts: the key "milk" is given twice, in entries 1 and 3; a map\'s keys are distinct'
+  await expect(stock.getByRole("alert")).toHaveText([message])
+  await expect(counts).toHaveAttribute("aria-invalid", "true")
+  await expect(counts).toHaveAccessibleDescription(message)
+  await expect(key(counts, 2)).toBeFocused()
+  expect(posts()).toHaveLength(2)
+
+  // The map is checked again as its entries change: its message goes once its keys are distinct.
+  await key(counts, 2).fill("flour")
+  await expect(stock.getByRole("alert")).toHaveCount(0)
+  await expect(counts).not.toHaveAttribute("aria-invalid")
+  await entries(counts).nth(1).getByRole("button", {name: "Remove", exact: true}).click()
+
+  // A closed-set key is a choice of the entry's own; values in their order, decimals as canonical numerals.
+  await add(rates)
+  await add(rates)
+  await entries(rates).nth(0).getByRole("radio", {name: "High", exact: true}).check()
+  await value(rates, 0).fill("1.50")
+  await entries(rates).nth(1).getByRole("radio", {name: "Low", exact: true}).check()
+  await value(rates, 1).fill("2")
+  await expect(entries(rates).nth(0).getByRole("radio", {name: "High", exact: true})).toBeChecked()
+  await send()
+  await expect(stock.getByRole("status")).toHaveText("Step 3: Open to Open")
+  expect(posts()[2].body).toBe(
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"counts":{"kind":"list","items":[' +
+      '{"kind":"list","items":[{"kind":"text","value":"milk"},{"kind":"nat","value":2}]},' +
+      '{"kind":"list","items":[{"kind":"text","value":"flour"},{"kind":"nat","value":3}]}]},' +
+      '"rates":{"kind":"list","items":[' +
+      '{"kind":"list","items":[{"kind":"member","name":"High"},{"kind":"member","name":"1.5"}]},' +
+      '{"kind":"list","items":[{"kind":"member","name":"Low"},{"kind":"member","name":"2.0"}]}]}},"out":{}}',
+  )
+
+  // The same key twice, chosen: named, not posted.
+  await entries(rates).nth(1).getByRole("radio", {name: "High", exact: true}).check()
+  await send()
+  await expect(stock.getByRole("alert")).toHaveText(["rates: the key High is given twice, in entries 1 and 2; a map's keys are distinct"])
+  await expect(entries(rates).nth(1).getByRole("radio", {name: "Low", exact: true})).toBeFocused()
+  expect(posts()).toHaveLength(3)
+
+  // The server, as the service, refuses a map with a key given twice.
+  const pairOf = (k, n) => ({kind: "list", items: [{kind: "text", value: k}, {kind: "nat", value: n}]})
+  const response = await a.request.post(api.url + "api/tickets/t1/stock", {
+    headers: {"idempotency-key": "1:abcdefghijklmnop"},
+    data: {facts: {}, args: {
+      actor: {kind: "text", value: "ann"}, rates: {kind: "list", items: []},
+      counts: {kind: "list", items: [pairOf("milk", 1), pairOf("milk", 2)]},
+    }, out: {}},
+  })
+  expect([response.status(), (await response.json()).error]).toEqual([400,
+    'args.counts: {"kind":"list","items":[{"kind":"list","items":[{"kind":"text","value":"milk"},{"kind":"nat","value":1}]},' +
+      '{"kind":"list","items":[{"kind":"text","value":"milk"},{"kind":"nat","value":2}]}]} is no Map<Text, Natural>'])
+})
+
 test("an event refused by the machine, a type without a machine and an event without inputs", async ({actors: [a]}) => {
   const open = form(card(a, "t2"), "open")
   await submit(open, "open", {actor: "ann", title: ""})
@@ -558,7 +642,7 @@ test("without JavaScript the page shows its production content and no live part"
   await expect(ticket.getByRole("list", {name: "Fields"}).getByRole("listitem")).toHaveCount(7)
   await expect(ticket.getByText("owners: List<Text>", {exact: true})).toBeVisible()
   await expect(ticket.getByRole("list", {name: "States"}).getByRole("listitem")).toHaveText(["Absent", "Open", "Closed"])
-  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(15)
+  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(17)
   await expect(ticket.getByText("effort: Duration", {exact: true})).toBeVisible()
   await expect(ticket.getByText("Absent to Absent on open, refused EmptyTitle", {exact: true})).toBeVisible()
 

@@ -702,6 +702,83 @@ test("the checks before a submit name an item by the list's label and its positi
   ])
 })
 
+// Maps (records/console-design.md D79): a map holds one entry per key and value, its value the list
+// of each entry's [key, value] in their order (contracts §1, a Map); two entries of one key are
+// refused by name, never sent, nor merged.
+const map = (name, ...entries) => ({name, kind: "map", entries})
+const pair = (key, value) => [key, value]
+const textKey = value => ({name: "key", kind: "text", value})
+const natValue = value => ({name: "value", kind: "nat", value})
+
+test("a map is the list of its entries' keys and values in their order, the empty map without one", () => {
+  const draft = draftOf([
+    {name: "actor", kind: "text", value: "ann"},
+    map("counts", pair(textKey("milk"), natValue("2")), pair(textKey("eggs"), natValue("12"))),
+    map("rates"),
+  ])
+  assert.deepEqual(draft.counts, [["milk", 2], ["eggs", 12]])
+  assert.deepEqual(draft.rates, [])
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "stock", args: draft}).body,
+    '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"counts":{"kind":"list","items":[' +
+      '{"kind":"list","items":[{"kind":"text","value":"milk"},{"kind":"nat","value":2}]},' +
+      '{"kind":"list","items":[{"kind":"text","value":"eggs"},{"kind":"nat","value":12}]}]},' +
+      '"rates":{"kind":"list","items":[]}},"out":{}}',
+  )
+  const nested = draftOf([
+    map("rates",
+      pair({name: "key", kind: "member", value: "High", checked: true}, {name: "value", kind: "decimal", value: "1.50"}),
+      pair({name: "key", kind: "member", value: "Low", checked: true}, list("value", decimal("0"), decimal("2")))),
+  ])
+  assert.equal(
+    buildRequest(FIRE, {collection: "tickets", id: "t1", event: "stock", args: nested}).body,
+    '{"facts":{},"args":{"rates":{"kind":"list","items":[' +
+      '{"kind":"list","items":[{"kind":"member","name":"High"},{"kind":"member","name":"1.5"}]},' +
+      '{"kind":"list","items":[{"kind":"member","name":"Low"},{"kind":"list","items":[{"kind":"member","name":"0.0"},{"kind":"member","name":"2.0"}]}]}]}},"out":{}}',
+  )
+})
+
+test("a map with a key held by two entries is refused by name, also when the keys differ only in how they were written", () => {
+  for (const [controls, message] of [
+    [[map("counts", pair(textKey("milk"), natValue("2")), pair(textKey("eggs"), natValue("1")), pair(textKey("milk"), natValue("3")))],
+      'counts: the key "milk" is given twice, in entries 1 and 3; a map\'s keys are distinct'],
+    [[map("counts", pair(textKey(""), natValue("2")), pair(textKey(""), natValue("2")))],
+      'counts: the key "" is given twice, in entries 1 and 2; a map\'s keys are distinct'],
+    [[map("rates", pair({name: "key", kind: "decimal", value: "1.50"}, natValue("1")), pair({name: "key", kind: "decimal", value: "01.5"}, natValue("2")))],
+      "rates: the key 1.5 is given twice, in entries 1 and 2; a map's keys are distinct"],
+    [[map("rates", pair({name: "key", kind: "member", value: "Low", checked: true}, natValue("1")), pair({name: "key", kind: "member", value: "Low", checked: true}, natValue("2")))],
+      "rates: the key Low is given twice, in entries 1 and 2; a map's keys are distinct"],
+    [[map("counts", pair(textKey("milk"), natValue("")))], "counts value 1: no value given"],
+    [[map("counts", [natValue("1")])], "counts key 1: no value given"],
+    [[map("rates", pair({name: "key", kind: "decimal", value: "1.2.3"}, natValue("1")))],
+      'rates key 1: "1.2.3" is no decimal; write digits, optionally a point and digits, such as 12.5'],
+  ]) {
+    assert.throws(() => draftOf(controls), e => e instanceof ValueError && e.message === message, message)
+  }
+  // A map with distinct keys of equal values is taken.
+  assert.deepEqual(draftOf([map("counts", pair(textKey("a"), natValue("1")), pair(textKey("b"), natValue("1")))]).counts, [["a", 1], ["b", 1]])
+})
+
+test("the checks before a submit name a map's duplicate key and focus the later entry's key, after its entries' own checks", () => {
+  const first = {name: "key", kind: "decimal", value: "1.50"}
+  const later = {name: "key", kind: "decimal", value: "1.5"}
+  const value = {name: "value", kind: "decimal", value: "-1"}
+  const rates = map("rates", [first, {name: "value", kind: "decimal", value: "1"}], [later, value])
+  const checks = entryChecks([rates])
+  assert.deepEqual(checks.map(c => c.message), [
+    "", "", "", 'rates value 2: "-1" is negative; a decimal is 0 or more',
+    "rates: the key 1.5 is given twice, in entries 1 and 2; a map's keys are distinct",
+  ])
+  assert.equal(checks[4].control, rates)
+  assert.equal(checks[4].focus, later)
+  // A key that is not taken is no duplicate; distinct keys leave the map's message empty.
+  later.value = "x"
+  assert.deepEqual(entryChecks([rates]).at(-1), {control: rates, message: ""})
+  later.value = "2"
+  assert.deepEqual(entryChecks([rates]).at(-1), {control: rates, message: ""})
+  assert.deepEqual(entryChecks([map("counts")]), [{control: map("counts"), message: ""}])
+})
+
 test("the checks before a submit name an option's entry by its label, and pass over an absent one", () => {
   const budget = {name: "value", kind: "decimal", value: "-0.5"}
   const cost = {name: "cost", kind: "decimal", value: "1.5"}

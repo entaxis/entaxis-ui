@@ -60,10 +60,10 @@
 // empty and a negative one included, is named in the element the field's aria-errormessage names,
 // and the form does not submit; nothing is coerced.
 //
-// Entry controls (records/console-design.md D77, D78). An OptionalField holds the control of its
+// Entry controls (records/console-design.md D77 to D79). An OptionalField holds the control of its
 // value in an entry, an element marked data-entry that the writer's template shows while the
-// checkbox of its legend is checked; a ListField holds one entry per item, cloned from its template
-// once per key of its `items`. The writer's `local` binding holds that state (`present`, `items`),
+// checkbox of its legend is checked; a ListField holds one entry per item and a MapField one per key
+// and value, cloned from its template once per key of its `items`. The writer's `local` binding holds that state (`present`, `items`),
 // the checkbox's `present` binding sets it, a list's Add button (`add`) appends a new key and an
 // entry's Remove button (`remove`) takes its key out; a key is never used again, so an entry keeps
 // its controls and instance path. A form's draft reads its controls structurally (controlsOf): each
@@ -71,8 +71,11 @@
 // value of its checked radio), an entry control with the controls of each of its entries, whose
 // parts it reads by name: an option's value is the part `value` of its one entry, and an option
 // without an entry gives no value, so the draft leaves its key out of `args`; a list's value is
-// the part `item` of each entry in their order, `[]` without one. A part is named in a message by
-// its control's label and, in a list, its position (`budget value`, `steps item 2`).
+// the part `item` of each entry in their order, `[]` without one; a map's the list of each entry's
+// parts `key` and `value`, a key held by two entries refused by name (contracts §1: a Map's keys
+// are unique) and shown in the map's error message before a submit. A part is named in a message
+// by its control's label and, in a list or a map, its position (`budget value`, `steps item 2`,
+// `levels key 3`).
 
 export const POLL_MS = 2000
 
@@ -903,7 +906,7 @@ export function durationEntry(text, what) {
 const ENTRIES = {decimal: decimalEntry, duration: durationEntry}
 
 /** The kinds of the entry controls (records/console-design.md D77), whose values are their entries'. */
-const CONTAINERS = new Set(["option", "list"])
+const CONTAINERS = new Set(["option", "list", "map"])
 
 /**
  * The message of a control {name, kind, value} whose entry its kind does not take, as draftOf would
@@ -927,7 +930,8 @@ export function entryProblem(c) {
  * "duration" its entry as the tagged duration, "bool" whether it is checked, "member" the value of
  * the checked option; an entry control {name, kind, entries}, each entry the controls in it, kind
  * "option" the part `value` of its one entry, or nothing without one, kind "list" the part `item`
- * of each entry, in their order. A control without a name
+ * of each entry, in their order, kind "map" the parts `key` and `value` of each entry, in their
+ * order, two entries of one key refused. A control without a name
  * gives nothing; a decimal or a duration entry it does not take, an entry without its part, and a
  * control of another kind, is a ValueError named by `labelOf` of the control's name.
  */
@@ -948,31 +952,71 @@ export function draftOf(controls, labelOf = name => name) {
         if (value !== undefined) draft[c.name] = value
         break
       }
-      case "list": draft[c.name] = c.entries.map((entry, i) => partOf(entry, "item", `${what} item ${i + 1}`)); break
+      case "list": draft[c.name] = c.entries.map((entry, i) => partsOf(entry, ["item"], () => `${what} item ${i + 1}`)[0]); break
+      case "map": draft[c.name] = mapValue(c, what); break
       default: throw new ValueError(`the control ${what} holds a value of no kind the draft reads: ${show(c.kind)}`)
     }
   }
   return draft
 }
 
-/** The value of the part `part` of an entry, read from its controls, each named `what`. */
-function partOf(entry, part, what) {
-  const record = draftOf(entry, () => what)
-  if (!Object.hasOwn(record, part)) throw new ValueError(`${what}: no value given`)
-  return record[part]
+/** The values of the parts `parts` of an entry, read from its controls, each named `labelOf` of its name. */
+function partsOf(entry, parts, labelOf) {
+  const record = draftOf(entry, labelOf)
+  return parts.map(part => {
+    if (!Object.hasOwn(record, part)) throw new ValueError(`${labelOf(part)}: no value given`)
+    return record[part]
+  })
 }
 
 /** An option's value: the part `value` of its one entry, or nothing without one. */
 function optionValue(c, what) {
   if (c.entries.length > 1) throw new ValueError(`${what}: an option holds one value, not ${c.entries.length}`)
-  return c.entries.length ? partOf(c.entries[0], "value", `${what} value`) : undefined
+  return c.entries.length ? partsOf(c.entries[0], ["value"], () => `${what} value`)[0] : undefined
+}
+
+/** A map's value: the list of each entry's key and value, in their order; a key held twice is a ValueError. */
+function mapValue(c, what) {
+  const entries = c.entries.map((entry, i) => partsOf(entry, ["key", "value"], name => `${what} ${name} ${i + 1}`))
+  const twice = duplicateKey(entries.map(([key]) => canonical(tagged(key, what))), what)
+  if (twice) throw new ValueError(twice.message)
+  return entries
+}
+
+/**
+ * The first key of a map held by two entries, `keys` the canonical texts of the entries' keys
+ * (undefined for a key that is not taken): {message, at}, `at` the later entry's index; null when
+ * the keys are distinct.
+ */
+function duplicateKey(keys, what) {
+  const seen = new Map()
+  for (const [i, key] of keys.entries()) {
+    if (key === undefined) continue
+    if (seen.has(key)) {
+      return {message: `${what}: the key ${key} is given twice, in entries ${seen.get(key) + 1} and ${i + 1}; a map's keys are distinct`, at: i}
+    }
+    seen.set(key, i)
+  }
+  return null
+}
+
+/** The canonical text of the key of a map's entry, or undefined when its key is not taken. */
+function entryKey(entry, labelOf) {
+  try {
+    return canonical(tagged(partsOf(entry.filter(c => c.name === "key"), ["key"], labelOf)[0]))
+  } catch (e) {
+    if (e instanceof ValueError) return undefined
+    throw e
+  }
 }
 
 /**
  * The checks of the controls of a form before it submits, each {control, message}, in document
  * order: each decimal and duration field, also in the entries of an entry control, with the message
  * of an entry its kind does not take (entryProblem), "" when it holds; named by `labelOf` of the
- * control's name, a part by its label and, in a list, its position (`budget value`, `steps item 2`).
+ * control's name, a part by its label and, in a list or a map, its position (`budget value`,
+ * `steps item 2`, `levels key 3`); then each map with the message of a key two of its entries hold,
+ * "" when its keys are distinct, and the control of the later entry's key as its `focus`.
  */
 export function entryChecks(controls, labelOf = name => name) {
   const out = []
@@ -983,6 +1027,13 @@ export function entryChecks(controls, labelOf = name => name) {
       for (const entry of c.entries) out.push(...entryChecks(entry, () => `${what} value`))
     } else if (c.kind === "list") {
       c.entries.forEach((entry, i) => out.push(...entryChecks(entry, () => `${what} item ${i + 1}`)))
+    } else if (c.kind === "map") {
+      const labels = c.entries.map((entry, i) => name => `${what} ${name} ${i + 1}`)
+      c.entries.forEach((entry, i) => out.push(...entryChecks(entry, labels[i])))
+      const twice = duplicateKey(c.entries.map((entry, i) => entryKey(entry, labels[i])), what)
+      const check = {control: c, message: twice?.message ?? ""}
+      if (twice) check.focus = c.entries[twice.at].find(k => k.name === "key")
+      out.push(check)
     } else if (Object.hasOwn(ENTRIES, c.kind)) {
       out.push({control: c, message: entryProblem({name: what, kind: c.kind, value: c.value})})
     }
@@ -1250,25 +1301,31 @@ function entriesOf(control) {
 }
 
 /**
- * Checks the entries of the controls of `form` (entryChecks), all of them or `only` that one: each
- * shows its message in the element its aria-errormessage names, empty when it holds, and is
- * aria-invalid while it shows one. Answers the first control in error, or null. A checked control
+ * Checks the entries of the controls of `form` (entryChecks), all of them or the elements of the set
+ * `only`: each shows its message in the element its aria-errormessage names, empty when it holds,
+ * and is aria-invalid while it shows one. Answers the element of the first control in error that
+ * takes the focus, or null. A checked control
  * whose message has no element is a ValueError by its name, so nothing is sent unchecked.
  */
 function checkEntries(form, only = null) {
   let first = null
-  for (const {control, message} of entryChecks(controlsOf(form))) {
+  for (const {control, message, focus} of entryChecks(controlsOf(form))) {
     const el = control.el
-    if (only && el !== only) continue
+    if (only && !only.has(el)) continue
     const id = el.getAttribute("aria-errormessage")
     const shown = id === null ? null : form.ownerDocument.getElementById(id)
     if (!shown) throw new ValueError(`the control ${control.name} names no element of its error message`)
     if (shown.textContent !== message) shown.textContent = message
     if (message) el.setAttribute("aria-invalid", "true")
     else el.removeAttribute("aria-invalid")
-    if (message && !first) first = el
+    if (message && !first) first = focus ? focusable(focus.el) : el
   }
   return first
+}
+
+/** The element of a control that takes the focus: an input, or the first input of a Choice. */
+function focusable(el) {
+  return el.matches("input") ? el : el.querySelector("input") ?? el
 }
 
 // The local state of the entry controls (records/console-design.md D77), by the record a `local`
@@ -1472,8 +1529,14 @@ function elementView(el, b, env, rt) {
       if (invalid) invalid.focus()
       else act(b.submit)
     })
+    // A map shown in error is checked again as an entry in it changes.
     el.addEventListener("input", event => {
-      if (event.target.getAttribute?.("aria-invalid") === "true") checkEntries(el, event.target)
+      const only = new Set()
+      if (event.target.getAttribute?.("aria-invalid") === "true") only.add(event.target)
+      for (let at = event.target.parentElement; at && at !== el; at = at.parentElement) {
+        if (at.getAttribute("data-value") === "map" && at.getAttribute("aria-invalid") === "true") only.add(at)
+      }
+      if (only.size) checkEntries(el, only)
     })
   }
   if (b.press) el.addEventListener("click", () => act(b.press))

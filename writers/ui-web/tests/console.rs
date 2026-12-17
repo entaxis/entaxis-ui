@@ -777,10 +777,10 @@ fn an_argument_the_called_component_does_not_declare_is_refused() {
     assert!(r.span.is_some());
 }
 
-const MAP: &str = "spec 0.1
+const SET: &str = "spec 0.1
 
 type Stock {
-    count : (levels : Map<Text, Natural>) -> ()
+    count : (levels : Set<Text>) -> ()
 }
 
 stockApi : Api {}
@@ -788,10 +788,10 @@ stockApi : Api {}
 
 #[test]
 fn an_input_of_another_type_is_refused_by_type_event_input_and_type() {
-    let m = console(&[], &[("stock.spec", MAP)]);
+    let m = console(&[], &[("stock.spec", SET)]);
     let r = refusal(&m);
     assert_eq!(r.code, "ui-web-unsupported");
-    for part in ["`Stock`", "`count`", "`levels`", "Map<Text, Natural>", "D7"] {
+    for part in ["`Stock`", "`count`", "`levels`", "Set<Text>", "D7"] {
         assert!(r.message.contains(part), "{part}: {}", r.message);
     }
 }
@@ -1092,6 +1092,87 @@ fn a_list_input_is_a_fieldset_of_entries_added_and_removed_from_its_template() {
     }
 }
 
+/// A Map input is a map field (records/console-design.md D79): a list field
+/// whose entries hold the control of a key, keyed `key` and labelled
+/// `<input> key`, and of a value, keyed `value` and labelled `<input>
+/// value`, in this order, and whose fieldset names the empty element of its
+/// error message after the Add button, where the runtime names a key two
+/// entries hold. A closed-set key is a Choice, its radios a group of the
+/// entry's own.
+#[test]
+fn a_map_input_is_a_list_field_of_keys_and_values_with_its_error_message() {
+    let files = render_kinds();
+    let index = file(&files, "index.html");
+    let p = live(index);
+    let bindings = p["bindings"].as_array().expect("bindings");
+    let binding = |html: &str| -> &serde_json::Value {
+        let at = html.rfind("data-ui=\"").expect("a binding") + "data-ui=\"".len();
+        let digits: String = html[at..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        &bindings[digits.parse::<usize>().expect("a binding's index")]
+    };
+    for (name, key, value) in [
+        (
+            "counts",
+            "<input data-value=\"text\" name=\"key\" type=\"text\" data-ui=\"",
+            "<input data-value=\"nat\" inputmode=\"numeric\" name=\"value\" pattern=\"[0-9]+\" \
+             type=\"text\" required data-ui=\"",
+        ),
+        (
+            "rates",
+            "<fieldset class=\"Column ui-choice kit-choice\" data-value=\"member\" name=\"key\" \
+             data-ui=\"",
+            "<input aria-required=\"true\" data-value=\"decimal\" inputmode=\"decimal\" \
+             name=\"value\" type=\"text\" data-ui=\"",
+        ),
+    ] {
+        let open = format!(
+            "<fieldset class=\"Column ui-map kit-map\" data-value=\"map\" name=\"{name}\" \
+             data-ui=\""
+        );
+        let at = index
+            .find(&open)
+            .unwrap_or_else(|| panic!("no map field {name}"));
+        let set = &index[at..];
+        let fieldset = binding(&set[..set.find('>').expect("the tag's end")]);
+        let var = fieldset["local"].as_str().expect("the local state");
+        let entry = between(set, "<li class=\"ui-entry\" data-entry=\"\">", "</li>");
+        let (key_at, value_at) = (
+            entry
+                .find(key)
+                .unwrap_or_else(|| panic!("{name}: no key in {entry}")),
+            entry
+                .find(value)
+                .unwrap_or_else(|| panic!("{name}: no value in {entry}")),
+        );
+        assert!(key_at < value_at, "{name}: the key comes first");
+        assert!(entry.contains(&format!(">{name} key</")), "{entry}");
+        assert!(entry.contains(&format!(">{name} value</label>")), "{entry}");
+        let remove = binding(&entry[..entry.rfind(">Remove</button>").expect("Remove")]);
+        assert_eq!(remove["remove"]["of"], var);
+        let tail = between(set, "</ol>", "</fieldset>");
+        let add = binding(&tail[..tail.find(">Add</button>").expect("Add")]);
+        assert_eq!(add["add"], var);
+        let message = &tail[tail.find("</button>").expect("Add's end") + "</button>".len()..];
+        assert!(
+            message.starts_with("<p class=\"ui-error\" role=\"alert\" data-ui=\"")
+                && message.ends_with("\"></p>"),
+            "{name}: {message}"
+        );
+        let error_id = binding(message)["a"]["id"].clone();
+        assert!(
+            error_id
+                .to_string()
+                .ends_with(&format!(".{name}.input.map-error\"]")),
+            "{error_id}"
+        );
+        assert_eq!(fieldset["a"]["aria-errormessage"], error_id);
+        assert_eq!(fieldset["a"]["aria-describedby"], error_id);
+    }
+}
+
 const NESTED_OPTION: &str = "spec 0.1
 
 type Shelf {
@@ -1143,7 +1224,7 @@ fn an_option_of_an_option_or_of_a_record_is_refused_by_its_part() {
                 "`tag`",
                 "Option<Tag>",
                 "its part `value` of type Tag",
-                "D7, D76 to D78",
+                "D7, D76 to D79",
             ][..],
         ),
     ] {

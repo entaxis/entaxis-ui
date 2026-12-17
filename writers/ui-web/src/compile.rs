@@ -66,9 +66,10 @@ use crate::types;
 const MAX_DEPTH: usize = 64;
 
 /// The controls whose children are the template of an entry: an option's
-/// one entry, which the page shows while it holds a value, and a list's
-/// entries, one per item (records/console-design.md D77, D78).
-const ENTRIES: [&str; 2] = ["OptionalField", "ListField"];
+/// one entry, which the page shows while it holds a value, a list's
+/// entries, one per item, and a map's, one per key and value
+/// (records/console-design.md D77 to D79).
+const ENTRIES: [&str; 3] = ["OptionalField", "ListField", "MapField"];
 
 /// The tag of a heading of level 1 to 6.
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
@@ -1577,6 +1578,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "Choice"
                     | "OptionalField"
                     | "ListField"
+                    | "MapField"
             )
         {
             return Err(el.invalid("a form key belongs to a control that holds a value"));
@@ -1600,6 +1602,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 | "Choice"
                 | "OptionalField"
                 | "ListField"
+                | "MapField"
         );
         if container_control && !container {
             return Err(el.invalid(format!("the control {control} is declared on a {kind}")));
@@ -1677,6 +1680,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "Tab"
                     | "OptionalField"
                     | "ListField"
+                    | "MapField"
             ) {
                 Some(format!("the control {control}"))
             } else {
@@ -1768,19 +1772,33 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.kids = vec![legend(need_label("Choice")?)];
                 node.kids.extend(kids);
             }
-            (_, "ListField") => {
+            (_, "ListField" | "MapField") => {
                 // A list of values (D78): an ordered list of entries, empty at
                 // first, one per key of the writer's local state `items`; Add
                 // appends a new key, an entry's Remove takes its key out, and
                 // the draft reads the part `item` of each entry in their
                 // order. A key is never used again, so an entry's controls
-                // and its instance path stay with it.
+                // and its instance path stay with it. A map (D79) is such a
+                // list whose entries hold the parts `key` and `value`, and
+                // the empty element of its error message names an entry
+                // whose key another entry holds.
+                let map = control == "MapField";
                 let var = self.fresh();
                 let item = self.fresh();
                 node.tag = "fieldset";
-                node.attr("class", class(&[json!(kind), json!("ui-list")], &variant));
-                node.attr("name", need_field("ListField")?);
-                node.attr("data-value", json!("list"));
+                node.attr(
+                    "class",
+                    class(
+                        &[json!(kind), json!(if map { "ui-map" } else { "ui-list" })],
+                        &variant,
+                    ),
+                );
+                node.attr("name", need_field(control)?);
+                node.attr("data-value", json!(if map { "map" } else { "list" }));
+                if map {
+                    node.attr("aria-describedby", json!([{ "path": 0, "s": "-error" }]));
+                    node.attr("aria-errormessage", json!([{ "path": 0, "s": "-error" }]));
+                }
                 let mut remove = El::new("button", Some(json!("remove")));
                 remove.attr("type", json!("button"));
                 remove.kids = vec![json!({ "t": "Remove" })];
@@ -1799,7 +1817,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 add.kids = vec![json!({ "t": "Add" })];
                 add.extra.insert("add".into(), json!(var));
                 node.kids = vec![
-                    legend(need_label("ListField")?),
+                    legend(need_label(control)?),
                     json!({
                         "el": "ol",
                         "a": { "class": "ui-entries" },
@@ -1812,6 +1830,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     }),
                     add.json(),
                 ];
+                if map {
+                    node.kids.push(json!({
+                        "el": "p",
+                        "a": {
+                            "id": [{ "path": 0, "s": "-error" }],
+                            "class": "ui-error",
+                            "role": "alert",
+                        },
+                    }));
+                }
                 node.extra.insert("local".into(), json!(var));
             }
             (_, "OptionalField") => {
