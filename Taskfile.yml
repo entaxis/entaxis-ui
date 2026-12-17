@@ -350,6 +350,7 @@ tasks:
     cmds:
       - task: check:build
       - task: check:studio
+      - task: check:cir
 
   check:build:
     desc: Check model, targets and CLI and build the pair used by Studio
@@ -372,7 +373,6 @@ tasks:
 
   check:studio:
     desc: Check Studio and the installation against the pair from check:build
-    deps: [layout:cir:test]
     cmds:
       - task: studio
       - |
@@ -382,3 +382,8 @@ tasks:
       - task: library:check
       - task: pages:check
       - task: reviewed
+
+  check:cir:
+    desc: Run the tests of writers/layout on the cir interpreter
+    cmds:
+      - task: layout:cir:test
