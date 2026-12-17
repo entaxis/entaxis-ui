@@ -345,6 +345,12 @@ tasks:
       - cd writers/ui-web/tests/browser && npm ci --no-audit --no-fund
       - cd writers/ui-web/tests/browser && UI_WEB_SERVICE="{{.SERVICE}}/build/go/todo" npx playwright test --config playwright.service.config.mjs --workers=1
 
+  writers:serve:
+    desc: Test the development server writers/ui-web/serve.mjs against a stub upstream
+    dir: writers
+    cmds:
+      - node --test ui-web/serve.test.mjs
+
   check:
     desc: Run the conformance suite
     cmds:
@@ -354,7 +360,7 @@ tasks:
 
   check:build:
     desc: Check model, targets and CLI and build the pair used by Studio
-    deps: [writers:test, writers:runtime, writers:browser, layout:cir]
+    deps: [writers:test, writers:runtime, writers:serve, writers:browser, layout:cir]
     cmds:
       - task: build
       - task: http-browser
