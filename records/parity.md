@@ -117,6 +117,8 @@ Columns:
 | P-books-08 | `node runner/review.mjs --screen build/books`: widths 320, 375, 768, 1280, each 472 attempts, 88 paths, 20 states, 72 keyboard steps | Every reachable Books gesture gives the same outcome on Web and Headless at four widths | `entaxis-ui-screen-web` (5), `entaxis-ui-screen-headless` (2), `ui-preview` (5) | 5 | open |
 | P-books-09 | `ui-screen test --system ui-screen/Screen --full`, **6 scenarios** (same-outcomes, browser-evidence, keyboard, exploration, component-search, reject-incomplete) | Model graph and actual captures are both required; no sample receipt replaces them | `ui-screen` (5), uses `entaxis-ui-screen-tools` (6) | 6 | open |
 
+Note on the Books exploration rows P-books-05 and P-books-09 (its `exploration` scenario reads that run's `ok`): when the run moves from `entaxis-systems explore` to `spec explore`, the outcome at the depth bound changes. entaxis-systems answers `ok: true` and exits 0 when `--depth` leaves a node unexpanded; `spec explore` answers `unknown (depth <d>)` with `ok: null` and exits 3 (spec `docs/temporal.md` at d06abb3, §4.2 and §7). Only a complete graph gives `holds` and `ok: true`; the Books run is not truncated at depth 12 today (P-books-09 requires that). The change needs its own decision under the no-feature-loss rule before these rows move.
+
 ### `layout:analytic`
 
 | id | 0.6.x evidence | feature | packages | phase | new line |
@@ -359,6 +361,8 @@ Columns:
 | U-cli-13 | `hill-climb`: P-commands-42 to 44 | Print the grid search trace and the chosen layout | `entaxis-ui-command` (8), `entaxis-ui-fitting` (3) | 8 | open |
 | U-cli-14 | shared options and help: P-check-build-02, P-portable-46 | `PROJECT` defaults to the current directory; `--system`, `--scenario`, `--param key=value`; `ENTAXIS_HOME` selects the release; `--help` prints `CLI.txt` | `entaxis-ui-command` (8) | 8 | open |
 
+Note on the `random-walk` row U-cli-11 (P-commands-41 and 43): when `random-walk` moves from `entaxis-systems explore <system> --depth <d> --random <walks>` to `spec explore --depth <d> --random <n>`, its outcome at the depth bound changes from `ok: true` and exit 0 to `unknown (depth <d>)`, `ok: null` and exit 3, so `random-walk` exits 3 for a model whose graph is deeper than `<d>` (spec `docs/temporal.md` at d06abb3, §4.2 and §7). The form example's run is not truncated at depth 5 today (P-commands-43 requires that). As for the Books exploration rows, the change needs its own decision under the no-feature-loss rule before the row moves.
+
 ### Taskfile tasks a developer runs directly
 
 | id | 0.6.x evidence | feature | packages | phase | new line |
@@ -461,4 +465,5 @@ Columns:
 - 94 are repeats: the 18 `entaxis-ui` examples in four more worlds (72), the second discovery run (15) and the 7 declared command scenarios in `ui-install` (7). The gate runs 418 distinct scenarios of this repository.
 - Not in the 4,166: the `commands` plan runs 21 source checks, 16 of them test runs, and the gallery test inside its steps and logs only their exit codes (P-commands-14 to 36). Their rows exist; their scenarios are uncounted. Browser scripts, node checks and Go tests print no scenario count.
 - Phase 7 has no row. No gate check reads `systems-ui`, the only phase 7 package, and the roadmap's test world described in `roadmap.spec` is not part of `task check`.
+- 9 of the 0.6.x kit components are not yet in `kit/`, the new line's kit: Code, TextLink, LinkButton, InfoCard, Form, ActionButton, Dialog, Tiles and Access (records/console-design.md §3.6). They stay in the frozen `1-kit/` for 0.6.x users, and must be carried into `kit/` before the users switch (phase 7).
 - Not in the gate: `task releases` (added after 5e03c91), `inspect`, `preview`, `apply` and `library:demo`. Their user-facing rows have no 0.6.x check.
