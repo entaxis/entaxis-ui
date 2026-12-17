@@ -1,10 +1,9 @@
 //! The writer over the console (records/console-design.md §5.3): the seven
-//! console units of writers/fixtures/console, the kit's units (the
-//! hand-written stand-in of writers/fixtures/kit-stand-in until the reader
-//! reads kit/), `.model/`, `console/page.spec`, `console/console.spec` and
-//! the synthetic service model of writers/fixtures/console-kinds. The output
-//! is held byte for byte to tests/golden/console-kinds/ (`app.js` to the
-//! runtime itself) and also
+//! console units of writers/fixtures/console, the kit's units as the reader
+//! writes them from kit/ (writers/fixtures/kit), `.model/`,
+//! `console/page.spec`, `console/console.spec` and the synthetic service
+//! model of writers/fixtures/console-kinds. The output is held byte for byte
+//! to tests/golden/console-kinds/ (`app.js` to the runtime itself) and also
 //! written to build/writers/ui-web/console-kinds/ for review and for the
 //! browser test. `UI_WEB_BLESS=1` writes the golden files anew.
 //!
@@ -24,7 +23,6 @@ use ui_model::ServiceView;
 /// declare. Nothing derives them from the names.
 const COLLECTIONS_UNTIL_S1: [(&str, &str); 2] = [("Ticket", "tickets"), ("Note", "notes")];
 
-const KIT: &str = "writers/fixtures/kit-stand-in/kit.spec";
 const KINDS: &str = "writers/fixtures/console-kinds/kinds.spec";
 
 fn root() -> PathBuf {
@@ -84,12 +82,13 @@ fn model(rel: &[&str], inline: &[(&str, &str)]) -> Model {
     checked.model.expect("a model")
 }
 
-/// The console's build: its page, transport and units, a kit and a service.
-fn console(kit: &str, service: &[&str], inline: &[(&str, &str)]) -> Model {
+/// The console's build: its page, transport and units, the kit's units and
+/// a service.
+fn console(service: &[&str], inline: &[(&str, &str)]) -> Model {
     let mut rel: Vec<String> = spec_files("writers/fixtures/console");
     rel.push("console/page.spec".into());
     rel.push("console/console.spec".into());
-    rel.push(kit.into());
+    rel.extend(spec_files("writers/fixtures/kit"));
     rel.extend(service.iter().map(|s| s.to_string()));
     let rel: Vec<&str> = rel.iter().map(String::as_str).collect();
     model(&rel, inline)
@@ -110,7 +109,7 @@ fn with_collections(model: &Model, collections: &[(&str, &str)]) -> ServiceView 
 }
 
 fn render_kinds() -> Vec<File> {
-    let m = console(KIT, &[KINDS], &[]);
+    let m = console(&[KINDS], &[]);
     ui_web::render_with_view(&m, &with_collections(&m, &COLLECTIONS_UNTIL_S1))
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
@@ -168,7 +167,7 @@ fn the_output_is_deterministic_and_the_runtime_is_the_same_bytes() {
     let a = render_kinds();
     let b = render_kinds();
     assert_eq!(a, b);
-    let m = console(KIT, &["writers/fixtures/todo-docker/todo.spec"], &[]);
+    let m = console(&["writers/fixtures/todo-docker/todo.spec"], &[]);
     let other = ui_web::render_with_view(&m, &with_collections(&m, &[("TodoTask", "todotasks")]))
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     assert_eq!(file(&other, "app.js"), file(&a, "app.js"));
@@ -222,7 +221,7 @@ fn app_css_holds_the_theme_light_and_dark() {
 
 #[test]
 fn the_writer_request_stops_at_gap_s1() {
-    let m = console(KIT, &[KINDS], &[]);
+    let m = console(&[KINDS], &[]);
     let answer = ui_web::write(&WriterRequest::new("ui-web", m));
     assert!(answer.files.is_empty());
     assert_eq!(answer.diagnostics.len(), 1);
@@ -237,7 +236,7 @@ fn the_writer_request_stops_at_gap_s1() {
 
 #[test]
 fn an_option_is_refused() {
-    let m = console(KIT, &[KINDS], &[]);
+    let m = console(&[KINDS], &[]);
     let mut request = WriterRequest::new("ui-web", m);
     request.options.insert("theme".into(), "dark".into());
     let answer = ui_web::write(&request);
@@ -287,7 +286,7 @@ type Timer {
 
 #[test]
 fn an_input_of_another_type_is_refused_by_type_event_input_and_type() {
-    let m = console(KIT, &[], &[("timer.spec", DURATION)]);
+    let m = console(&[], &[("timer.spec", DURATION)]);
     let r = refusal(&m, &[("Timer", "timers")]);
     assert_eq!(r.code, "ui-web-unsupported");
     for part in ["`Timer`", "`wait`", "`span`", "Duration", "D7"] {

@@ -95,12 +95,12 @@ fn serves_the_writer_ui_web_and_the_reader_jsx() {
 
 /// The model of the console's build (records/console-design.md §2.5):
 /// `.model/`, `console/page.spec`, `console/console.spec`, the console's
-/// units, the kit's units (the hand-written stand-in until the reader reads
-/// kit/) and a service.
+/// units, the kit's units as the reader writes them from kit/
+/// (writers/fixtures/kit) and a service.
 fn console_model(service: &str) -> Model {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut names: Vec<String> = Vec::new();
-    for dir in [".model", "writers/fixtures/console"] {
+    for dir in [".model", "writers/fixtures/console", "writers/fixtures/kit"] {
         let mut files: Vec<String> = std::fs::read_dir(root.join(dir))
             .unwrap_or_else(|e| panic!("{dir}: {e}"))
             .map(|e| {
@@ -117,7 +117,6 @@ fn console_model(service: &str) -> Model {
     }
     names.push("console/page.spec".into());
     names.push("console/console.spec".into());
-    names.push("writers/fixtures/kit-stand-in/kit.spec".into());
     let mut sources: Vec<SourceFile> = names
         .into_iter()
         .map(|name| SourceFile {
