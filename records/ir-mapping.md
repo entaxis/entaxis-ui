@@ -2,14 +2,14 @@
 
 Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
 
-Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 85 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 3.
+Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 87 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 5.
 
 ## Units
 
 | Unit | Holds |
 |---|---|
 | `.model/.spec` | the manifest: project `entaxis-ui`, sources `.` |
-| `ir.spec` | `Module`, `Component`, `Parameter`, `SlotDecl`, `Body`, `Element`, `Route`, `Destination`, `ArgumentForm`, `Argument`, `SlotFill`, `Call`, `TextRuns`, `Run`, `Message`, `Choose`, `Repeat`, `SlotRef`, `Query`, `Binding`; the resolved `Instance`, `ResolvedRun`, `RouteIntent` |
+| `ir.spec` | `Module`, `Component`, `Parameter`, `SlotDecl`, `Body`, `Element`, `Route`, `Destination`, `ArgumentForm`, `Argument`, `SlotFill`, `Call`, `TextRuns`, `Run`, `InlineForm`, `Message`, `Choose`, `Repeat`, `SlotRef`, `Query`, `Binding`; the resolved `Instance`, `ResolvedRun`, `RouteIntent` |
 | `layout.spec` | the declared requests of entaxis-ui.md §6: `Size`, `Length`, `Layout`, `Track`, `Frame`, `Variants`. No layout computation. |
 | `appearance.spec` | `Token`, `Color`, `Theme`, `Appearance` |
 | `theme.spec` | the kit's default theme as instances: `kitTheme` (Light), `kitDarkTheme` (Dark) and their ten colors |
@@ -341,7 +341,7 @@ Open, and why:
 - `IntegerRange.minimum`, `IntegerRange.maximum`: signed integers. Natural and Decimal are never negative.
 - `Term.value`, `RecordPrecondition.input`: a type for an arbitrary value. 0.6.x types them `Any`.
 
-The 85 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 29 on collections, quantifiers, projections or recursion, 17 on `present` and `absent` at check time (one per type and predicate), 8 on a text pattern built-in, 10 on rules over several instances or over another type's instances, 1 on division and powers, 1 on the value of a binding at check time, and 10 on several of these.
+The 87 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 29 on collections, quantifiers, projections or recursion, 18 on `present` and `absent` at check time (one per type and predicate), 9 on a text pattern built-in, 10 on rules over several instances or over another type's instances, 1 on division and powers, 1 on the value of a binding at check time, and 10 on several of these.
 
 ## Console IR (IR-1 to IR-9)
 
@@ -411,8 +411,9 @@ Org decision of 2026-12-17 (decision B): ui-web renders the catalog contract `co
 | Lists (D52) | `ir.spec` | `ElementKind` and `InstanceKind` members OrderedList, UnorderedList and ListItem; a ListItem holds runs (`Element.text`), not children, as a Text does; rule `listItems(kind, children)`: a list holds list items and a list item is a child of a list | none: `document_supported` admits Text, Link, Row, Column and Grid, and a Collection is a control (`ul` with `list-style: none`), not a list of a document. The new kit components `BulletList` (UnorderedList), `NumberedList` (OrderedList) and `Item` (ListItem) |
 | Quote (D53) | `ir.spec` | `ElementKind` and `InstanceKind` member Quote, which holds runs, not children | none. The new kit component `Quotation` (Quote) |
 | Table (D54) | `ir.spec` | `ElementKind` and `InstanceKind` members Table, TableRow, HeaderCell, Cell and Caption; header cells, cells and captions hold runs, not children; rule `tableParts(kind, children)`: at most one caption, the table's first child, then rows; rows hold header cells and cells. A header cell's scope is no field: it is its row's, col in a row of header cells, else row | none. The new kit components `DataTable` (Table), `TableCaption` (Caption), `TableHeader` (HeaderCell) and `TableCell` (Cell); a screen writes the portable TableRow itself |
+| Inline run forms (D55) | `ir.spec` | `InlineForm` (Plain, Emphasis, Strong, Code, Link); `Run.inline : InlineForm = Plain`, apart from `Run.form`, and `Run.destination : Option<Destination>`, the destination of a Link run, with the rule `(inline == Link) == present(destination)`; the resolved `ResolvedRun.inline` and `ResolvedRun.href : Option<Text>` with `(inline == Link) == present(href)` and `localPageLink(href)` | none: a 0.6.x run (`UiRun`) is plain text with a role, its variant (`ResolvedRun.variant`); `CodeView` colors tokens of a whole listing, no run of a text. No JSX form: the slice reads one-line runs and refuses text beside elements (rows 34, 37) |
 
-The heading levels add 1 obligation: `headingLevel`, the value of a binding at check time. The lists add 1: `listItems`, quantifiers over the children and the parent of an element. The quote adds none. The table adds 1: `tableParts`, quantifiers and indexed access.
+The heading levels add 1 obligation: `headingLevel`, the value of a binding at check time. The lists add 1: `listItems`, quantifiers over the children and the parent of an element. The quote adds none. The table adds 1: `tableParts`, quantifiers and indexed access. The inline runs add 2, both of ResolvedRun: `present`, and `localPageLink`, a text pattern; Run's rule joins its `present` rules.
 
 ## Layout computation: the features entaxis-spec needs
 

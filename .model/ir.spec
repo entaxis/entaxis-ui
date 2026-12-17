@@ -316,12 +316,22 @@ type TextRuns {
 # kit), tagged as Body is.
 type RunForm = Literal | Binding | Message | SlotRef
 
+# How a run shows inline (records/console-design.md D55): Plain text, or
+# Emphasis, Strong, Code, or a Link to the run's destination. It is apart
+# from the run's form, which says where its text comes from, so a binding or
+# a slot's content may be emphasized. A document's text comes as such runs,
+# never as markup: a literal holding `*`, `_`, a backquote, `[`, `<` or `\`
+# is text with those characters.
+type InlineForm = Plain | Emphasis | Strong | Code | Link
+
 type Run {
     form : RunForm
     literal : Option<Text>
     binding : Option<Binding>
     message : Option<Message>
     slot : Option<SlotRef>
+    inline : InlineForm = Plain
+    destination : Option<Destination>
 
     # Open: the value the form names is present and no other. Needs
     # `present` and `absent` evaluated at check time.
@@ -329,6 +339,8 @@ type Run {
     check form == Binding implies present(binding) and absent(literal) and absent(message) and absent(slot)
     check form == Message implies present(message) and absent(literal) and absent(binding) and absent(slot)
     check form == SlotRef implies present(slot) and absent(literal) and absent(binding) and absent(message)
+    # Open: a link run goes to its destination, and no other run has one.
+    check (inline == Link) == present(destination)
 }
 
 # A localized message with named typed arguments, so translators can reorder
@@ -422,14 +434,23 @@ type Binding {
 type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
-# variant and its text.
+# variant, its text, how it shows inline and, for a link, its resolved local
+# address (Run.inline, Run.destination).
 type ResolvedRun {
     node : Text
     variant : Text = ""
     text : Text
+    inline : InlineForm = Plain
+    href : Option<Text>
 
     check node != ""
     check length(text) <= 16384
+    # Open: a link run has its address and no other run has one. Needs
+    # `present` evaluated at check time.
+    check (inline == Link) == present(href)
+    # Open: the address is a site-local document or an anchor of the page.
+    # Needs a built-in that matches a text pattern.
+    check localPageLink(href)
 }
 
 # Route intent, independent of the web address.

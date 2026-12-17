@@ -624,3 +624,153 @@ fn a_table_holds_its_caption_first_and_rows_of_cells() {
         assert!(r.message.contains(part), "{what}: {}", r.message);
     }
 }
+
+/// A run of a probe: its inline form, its literal text and the destination
+/// a link run goes to, by its field (`href`) and literal value.
+struct InlineRun<'a> {
+    form: &'a str,
+    text: &'a str,
+    to: Option<(&'a str, &'a str)>,
+}
+
+const fn run<'a>(form: &'a str, text: &'a str) -> InlineRun<'a> {
+    InlineRun {
+        form,
+        text,
+        to: None,
+    }
+}
+
+/// A page whose one element is of the kind `kind` with the runs `runs` as
+/// its text.
+fn runs_page(kind: &str, runs: &[InlineRun]) -> String {
+    let names: Vec<String> = (0..runs.len()).map(|i| format!("probe_r{i}")).collect();
+    let mut out = format!(
+        "probe_el : Element {{\n    id = \"root\"\n    kind = {kind}\n    text = probe_runs\n}}\n\nprobe_runs : TextRuns {{\n    runs = [{}]\n}}\n",
+        names.join(", ")
+    );
+    for (r, name) in runs.iter().zip(&names) {
+        out.push_str(&format!(
+            "\n{name} : Run {{\n    form = Literal\n    literal = {:?}\n",
+            r.text
+        ));
+        if r.form != "Plain" {
+            out.push_str(&format!("    inline = {}\n", r.form));
+        }
+        if let Some((field, value)) = r.to {
+            out.push_str(&format!("    destination = {name}_d\n}}\n\n{name}_d : Destination {{\n    {field} = {name}_to\n}}\n"));
+            literal_runs(&format!("{name}_to"), value, &mut out);
+        } else {
+            out.push_str("}\n");
+        }
+    }
+    probe(
+        "Body, Component, Destination, Element, Page, Run, Semantics, TextRuns",
+        &out,
+    )
+}
+
+#[test]
+fn inline_runs_are_em_strong_code_and_a_around_their_text() {
+    let runs = [
+        run("Plain", "Read "),
+        run("Emphasis", "this"),
+        run("Plain", ", "),
+        run("Strong", "that"),
+        run("Plain", ", run "),
+        run("Code", "spec check"),
+        run("Plain", " or see "),
+        InlineRun {
+            form: "Link",
+            text: "the guide",
+            to: Some(("href", "guide.html#start")),
+        },
+        run("Plain", "."),
+    ];
+    assert_eq!(
+        rendered("inline runs", &runs_page("Text", &runs)),
+        "<p id=\"root\">Read <em>this</em>, <strong>that</strong>, run <code>spec \
+         check</code> or see <a href=\"guide.html#start\">the guide</a>.</p>"
+    );
+}
+
+/// A literal is text: nothing in it is read as markup, until the lowering
+/// of a document, which refuses such text, writes structured runs.
+#[test]
+fn a_literal_with_markup_characters_stays_literal() {
+    let text = "*a* _b_ `c` [d](e.html) <f> \\g";
+    assert_eq!(
+        rendered(
+            "markup characters",
+            &runs_page("Text", &[run("Plain", text)])
+        ),
+        "<p id=\"root\">*a* _b_ `c` [d](e.html) &lt;f&gt; \\g</p>"
+    );
+    assert_eq!(
+        rendered(
+            "markup characters in code",
+            &runs_page("Text", &[run("Code", "<b>*x*</b>")])
+        ),
+        "<p id=\"root\"><code>&lt;b&gt;*x*&lt;/b&gt;</code></p>"
+    );
+}
+
+#[test]
+fn inline_forms_where_they_cannot_stand_are_refused_by_name() {
+    let link = InlineRun {
+        form: "Link",
+        text: "guide",
+        to: Some(("href", "guide.html")),
+    };
+    let cases = [
+        (
+            "a link run in a link",
+            runs_page("Link", &[link]).replace(
+                "    text = probe_runs\n}",
+                "    text = probe_runs\n    destination = probe_r0_d\n    semantics = probe_sem\n}\n\nprobe_sem : Semantics {\n    role = Link\n}",
+            ),
+            "ui-web-invalid",
+            "a link inside a link or a button",
+        ),
+        (
+            "a destination on an emphasis",
+            runs_page(
+                "Text",
+                &[InlineRun {
+                    form: "Emphasis",
+                    text: "guide",
+                    to: Some(("href", "guide.html")),
+                }],
+            ),
+            "ui-web-invalid",
+            "a destination belongs to a run of the inline form Link",
+        ),
+        (
+            "a link run without a destination",
+            runs_page("Text", &[run("Link", "guide")]),
+            "ui-web-invalid",
+            "a run of the inline form Link needs a destination",
+        ),
+    ];
+    for (what, unit, code, part) in cases {
+        let r = refused(what, &unit);
+        assert_eq!(r.code, code, "{what}: {}", r.message);
+        assert!(r.message.contains(part), "{what}: {}", r.message);
+    }
+    let label = page_of(
+        &El("Column", "page", None, vec![]),
+        "\nprobe_sem : Semantics {\n    label = probe_label\n}\n\nprobe_label : TextRuns {\n    runs = [probe_label_r0]\n}\n\nprobe_label_r0 : Run {\n    form = Literal\n    literal = \"Page\"\n    inline = Strong\n}\n",
+    )
+    .replace(
+        "    kind = Column\n",
+        "    kind = Column\n    semantics = probe_sem\n",
+    );
+    let r = refused("an emphasized label", &label);
+    assert_eq!(r.code, "ui-web-unsupported", "{}", r.message);
+    assert!(
+        r.message
+            .contains("the inline form Strong in a text that is plain"),
+        "{}",
+        r.message
+    );
+}

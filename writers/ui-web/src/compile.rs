@@ -151,13 +151,15 @@ struct Scope {
 }
 
 /// What an element's position gives it, through calls and slots: the
-/// control it is directly inside of, whether it is live, and the live
-/// repetition keyed by position it is in, if any.
+/// control it is directly inside of, whether it is live, the live
+/// repetition keyed by position it is in, if any, and whether it is inside
+/// a link or a button, which holds no link.
 #[derive(Clone, Default)]
 struct Place {
     parent: Option<Parent>,
     live: bool,
     by_position: Option<String>,
+    interactive: bool,
 }
 
 #[derive(Clone)]
@@ -402,7 +404,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
                         kinds_named(kinds)
                     )));
                 }
-                Ok(vec![json!({ "t": self.runs(record, scope)? })])
+                // Bare text runs stay one node: their text, or a `span` of
+                // their text and its inline forms (D55).
+                let mut nodes = self.inline(record, scope, !place.interactive)?;
+                Ok(match nodes.len() {
+                    0 => vec![json!({ "t": "" })],
+                    1 if nodes[0].get("t").is_some() => vec![nodes.remove(0)],
+                    _ => vec![json!({ "el": "span", "c": nodes })],
+                })
             }
             "Choose" => self.choose(&ir.obj(record, "ui::Choose")?, scope, place),
             "Repeat" => self.repeat(&ir.obj(record, "ui::Repeat")?, scope, place),
@@ -493,7 +502,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     // ---- Text --------------------------------------------------------------
 
-    /// The parts of a TextRuns.
+    /// The parts of a TextRuns that is plain text: an attribute's value, an
+    /// accessible name, a variant, an href, a form key or a value.
     fn runs(&mut self, name: &str, scope: &Scope) -> Result<Json, Refusal> {
         let mut parts = Vec::new();
         self.run_parts(name, scope, &mut parts)?;
@@ -505,40 +515,164 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let runs = ir.obj(name, "ui::TextRuns")?;
         for run in runs.references("runs")? {
             let run = ir.obj(run, "ui::Run")?;
-            match run.req_member("form")? {
-                "Literal" => out.push(json!(run.req_text("literal")?)),
-                "Binding" => match self.stage(run.req_reference("binding")?, scope)? {
-                    Staged::Const(v) => out
-                        .push(json!(v.shown().ok_or_else(|| {
-                            run.invalid("a list or a record has no text")
-                        })?)),
-                    Staged::Live(e) => out.push(json!({ "x": e })),
-                },
-                "SlotRef" => {
-                    let slot = ir.obj(run.req_reference("slot")?, "ui::SlotRef")?;
-                    let slot_name = slot.req_text("name")?;
-                    let Some(fill) = self.fill(&slot, slot_name, scope)? else {
-                        continue;
-                    };
-                    for body in &fill.bodies {
-                        let body = ir.obj(body, "ui::Body")?;
-                        if body.req_member("form")? != "TextRuns" {
-                            return Err(body.invalid(format!(
-                                "the inline slot `{slot_name}` of {} takes text runs",
-                                scope.component
-                            )));
-                        }
-                        self.run_parts(body.req_reference("runs")?, &fill.scope, out)?;
+            if let Some(form) = run.member("inline")?.filter(|f| *f != "Plain") {
+                return Err(run.unsupported(format!(
+                    "the inline form {form} in a text that is plain: an attribute's value, an \
+                     accessible name, a variant, an href, a form key or a value"
+                )));
+            }
+            if run.has("destination") {
+                return Err(run.invalid("a destination belongs to a run of the inline form Link"));
+            }
+            if run.req_member("form")? == "SlotRef" {
+                if let Some((fill, bodies)) = self.inline_fill(&run, scope)? {
+                    for runs in bodies {
+                        self.run_parts(runs, &fill, out)?;
                     }
                 }
-                "Message" => {
-                    return Err(
-                        run.unsupported("a localized message: the page has no message catalog yet")
-                    );
-                }
-                other => return Err(run.unsupported(format!("the run form {other}"))),
+            } else {
+                out.push(self.run_part(&run, scope)?);
             }
         }
+        Ok(())
+    }
+
+    /// The text of a run of form Literal or Binding as a part.
+    fn run_part(&mut self, run: &Obj<'m, 'i>, scope: &Scope) -> Result<Json, Refusal> {
+        match run.req_member("form")? {
+            "Literal" => Ok(json!(run.req_text("literal")?)),
+            "Binding" => match self.stage(run.req_reference("binding")?, scope)? {
+                Staged::Const(v) => {
+                    Ok(json!(v.shown().ok_or_else(|| {
+                        run.invalid("a list or a record has no text")
+                    })?))
+                }
+                Staged::Live(e) => Ok(json!({ "x": e })),
+            },
+            "Message" => {
+                Err(run.unsupported("a localized message: the page has no message catalog yet"))
+            }
+            other => Err(run.unsupported(format!("the run form {other}"))),
+        }
+    }
+
+    /// The TextRuns of the inline slot a run of form SlotRef shows, with the
+    /// scope they were written in; none when the call leaves the slot empty.
+    fn inline_fill(
+        &self,
+        run: &Obj<'m, 'i>,
+        scope: &Scope,
+    ) -> Result<Option<(Scope, Vec<&'m str>)>, Refusal> {
+        let ir = self.ir;
+        let slot = ir.obj(run.req_reference("slot")?, "ui::SlotRef")?;
+        let slot_name = slot.req_text("name")?;
+        let Some(fill) = self.fill(&slot, slot_name, scope)? else {
+            return Ok(None);
+        };
+        let mut runs = Vec::new();
+        for body in &fill.bodies {
+            let body = ir.obj(body, "ui::Body")?;
+            if body.req_member("form")? != "TextRuns" {
+                return Err(body.invalid(format!(
+                    "the inline slot `{slot_name}` of {} takes text runs",
+                    scope.component
+                )));
+            }
+            runs.push(body.req_reference("runs")?);
+        }
+        Ok(Some((fill.scope, runs)))
+    }
+
+    /// The content of a TextRuns as staged nodes (records/console-design.md
+    /// D55): plain runs as text, a run of an inline form as its element
+    /// around its text, `em`, `strong`, `code`, or `a` to its destination.
+    /// `links` is false inside a link or a button, which holds no link. A
+    /// literal is text whatever characters it holds: nothing is read as
+    /// markup.
+    fn inline(&mut self, name: &str, scope: &Scope, links: bool) -> Result<Vec<Json>, Refusal> {
+        let mut out = Vec::new();
+        self.inline_into(name, scope, links, &mut out)?;
+        Ok(merge_texts(out))
+    }
+
+    fn inline_into(
+        &mut self,
+        name: &str,
+        scope: &Scope,
+        links: bool,
+        out: &mut Vec<Json>,
+    ) -> Result<(), Refusal> {
+        let ir = self.ir;
+        let runs = ir.obj(name, "ui::TextRuns")?;
+        for run in runs.references("runs")? {
+            let run = ir.obj(run, "ui::Run")?;
+            let tag = match run.member("inline")?.unwrap_or("Plain") {
+                "Plain" => None,
+                "Emphasis" => Some("em"),
+                "Strong" => Some("strong"),
+                "Code" => Some("code"),
+                "Link" => Some("a"),
+                other => return Err(run.unsupported(format!("the inline form {other}"))),
+            };
+            if run.has("destination") && tag != Some("a") {
+                return Err(run.invalid("a destination belongs to a run of the inline form Link"));
+            }
+            if tag == Some("a") && !links {
+                return Err(run.invalid(
+                    "a link inside a link or a button: an interactive element holds no other",
+                ));
+            }
+            let mut content = Vec::new();
+            if run.req_member("form")? == "SlotRef" {
+                if let Some((fill, bodies)) = self.inline_fill(&run, scope)? {
+                    for runs in bodies {
+                        self.inline_into(runs, &fill, links && tag != Some("a"), &mut content)?;
+                    }
+                }
+            } else {
+                content.push(json!({ "t": self.run_part(&run, scope)? }));
+            }
+            let Some(tag) = tag else {
+                out.extend(content);
+                continue;
+            };
+            let mut el = El::new(tag, None);
+            if tag == "a" {
+                let d = run.reference("destination")?.ok_or_else(|| {
+                    run.invalid("a run of the inline form Link needs a destination")
+                })?;
+                self.link(&ir.obj(d, "ui::Destination")?, scope, &mut el)?;
+            }
+            el.kids = merge_texts(content);
+            out.push(el.json());
+        }
+        Ok(())
+    }
+
+    /// The `href` of a link to the destination `d`, on the element `a`: a
+    /// document of the site or an anchor of the page (rule localPageLink),
+    /// refused by name when known and outside it; a live one the runtime
+    /// holds to the rule.
+    fn link(&mut self, d: &Obj<'m, 'i>, scope: &Scope, a: &mut El) -> Result<(), Refusal> {
+        if d.has("route") {
+            return Err(d.unsupported(
+                "a route destination: the page has no route table; link with `href`",
+            ));
+        }
+        let href = d
+            .reference("href")?
+            .ok_or_else(|| d.invalid("a destination without `href` or a route"))?;
+        let href = self.runs(href, scope)?;
+        if let Json::String(text) = &href
+            && !local_link(text)
+        {
+            return Err(d.invalid(format!(
+                "the href `{text}`: a destination's href is a document of the site's root \
+                 directory or an anchor of the page (rule localPageLink); the IR has no external \
+                 destination"
+            )));
+        }
+        a.attr("href", href);
         Ok(())
     }
 
@@ -1202,8 +1336,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
             },
             None => None,
         };
+        // A link or a button holds no link, in its text or below it.
+        let holds_links = !place.interactive
+            && kind != "Link"
+            && !matches!(control, Some("SubmitButton" | "ActionButton"));
         let text = match el.reference("text")? {
-            Some(t) => Some(self.runs(t, scope)?),
+            Some(t) => Some(self.inline(t, scope, holds_links)?),
             None => None,
         };
         let field = match el.reference("field")? {
@@ -1362,11 +1500,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 .clone()
                 .ok_or_else(|| el.invalid(format!("a {what} needs a form key (`field`)")))
         };
-        let text_nodes = || -> Vec<Json> {
-            text.clone()
-                .map(|t| vec![json!({ "t": t })])
-                .unwrap_or_default()
-        };
+        let text_nodes = || -> Vec<Json> { text.clone().unwrap_or_default() };
         let kind_class = |kind: &str| class(&[json!(kind)], &variant);
         let variant_class = |base: &[Json]| class(base, &variant);
 
@@ -1441,7 +1575,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ("TableRow", _) => Some(Parent::Row),
             _ => None,
         };
-        let kids = self.bodies(&children, &child_scope, &place.inside(parent))?;
+        let mut child_place = place.inside(parent);
+        child_place.interactive |= matches!(kind, "Link" | "Button");
+        let kids = self.bodies(&children, &child_scope, &child_place)?;
 
         let mut node = El::new("div", Some(local));
         match (kind, control) {
@@ -1532,7 +1668,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     kids.push(json!({
                         "el": "p",
                         "a": { "id": [{ "path": 0, "s": "-hint" }] },
-                        "c": [{ "t": t }],
+                        "c": t,
                     }));
                 }
                 node.kids = kids;
@@ -1626,29 +1762,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                         .map_err(|_| el.invalid("a Link needs a destination"))?,
                     "ui::Destination",
                 )?;
-                if d.has("route") {
-                    return Err(d.unsupported(
-                        "a route destination: the page has no route table; link with `href`",
-                    ));
-                }
-                let href = d
-                    .reference("href")?
-                    .ok_or_else(|| d.invalid("a destination without `href` or a route"))?;
-                // The IR has no external destination: a known href that breaks
-                // the Destination rule `localPageLink` is refused here, and a
-                // live one fails by name in the runtime.
-                let href = self.runs(href, scope)?;
-                if let Json::String(text) = &href
-                    && !local_link(text)
-                {
-                    return Err(d.invalid(format!(
-                        "the href `{text}`: a destination's href is a document of the site's \
-                         root directory or an anchor of the page (rule localPageLink); the IR \
-                         has no external destination"
-                    )));
-                }
                 node.tag = "a";
-                node.attr("href", href);
+                self.link(&d, scope, &mut node)?;
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
@@ -1810,6 +1925,29 @@ fn class(base: &[Json], variant: &Option<Json>) -> Json {
         }
     }
     parts_json(parts)
+}
+
+/// Staged nodes with each run of adjacent text nodes joined into one, whose
+/// parts are joined as [`parts_json`] joins them.
+fn merge_texts(nodes: Vec<Json>) -> Vec<Json> {
+    let mut out = Vec::new();
+    let mut parts: Option<Vec<Json>> = None;
+    for node in nodes {
+        match node.get("t") {
+            Some(Json::Array(items)) => parts.get_or_insert_default().extend(items.iter().cloned()),
+            Some(part) => parts.get_or_insert_default().push(part.clone()),
+            None => {
+                if let Some(p) = parts.take() {
+                    out.push(json!({ "t": parts_json(p) }));
+                }
+                out.push(node);
+            }
+        }
+    }
+    if let Some(p) = parts {
+        out.push(json!({ "t": parts_json(p) }));
+    }
+    out
 }
 
 /// Parts with adjacent texts joined; one text alone is that text.
