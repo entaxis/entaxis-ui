@@ -272,9 +272,9 @@ system Boundary {
             measures.static_driver_files <= 3;
             measures.foreign_files <= 47 + measures.static_driver_files;
             measures.go_files <= 6;
-            measures.go_bytes <= 35032;
+            measures.go_bytes <= 35025;
             measures.go_host_bytes <= 30450;
-            measures.go_test_bytes <= 4582;
+            measures.go_test_bytes <= 4575;
             measures.go_bytes == measures.go_host_bytes + measures.go_test_bytes;
             measures.foreign_strings <= 21;
             measures.spec_files <= 135;

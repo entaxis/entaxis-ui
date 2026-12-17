@@ -12,7 +12,7 @@ func testRelease(t *testing.T) string {
 	t.Helper()
 	root := os.Getenv("ENTAXIS_HOME")
 	if root == "" {
-		t.Skip("set ENTAXIS_HOME to an unpacked Entaxis release")
+		t.Fatal("set ENTAXIS_HOME to an unpacked release")
 	}
 	return root
 }
