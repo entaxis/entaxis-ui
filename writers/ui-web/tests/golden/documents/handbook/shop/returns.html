@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Returns</title>
+<link rel="stylesheet" href="../../app.css">
+<script type="module" src="../../app.js"></script>
+</head>
+<body>
+<main id="ui-root"><div id="returns" class="Column"><h1 id="returns.title">Returns</h1><p id="returns.scope">How the shop takes goods back. Read <a href="../../handbook/index.html">the handbook</a> first, then <a href="#returns.refunds">the refunds</a>.</p><h2 id="returns.accept">Accepting a return</h2><ol id="returns.acceptSteps"><li id="returns.acceptSteps.1">Ask for the receipt</li><li id="returns.acceptSteps.2">Check the goods</li><li id="returns.acceptSteps.3">Record the return with <code>shop return</code></li></ol><pre id="returns.acceptCommand"><code class="language-shell">shop return --receipt 1042
+shop refund 1042
+</code></pre><p id="returns.contact">Ask the manager on duty when in doubt.</p><h3 id="returns.refunds">Refunds</h3><table id="returns.refundTable"><thead><tr id="returns.refundTable.head"><th id="returns.refundTable.head.1" scope="col">Paid with</th><th id="returns.refundTable.head.2" scope="col">Refunded to</th></tr></thead><tbody><tr id="returns.refundTable.cashRow"><td id="returns.refundTable.cashRow.1">Cash</td><td id="returns.refundTable.cashRow.2"><strong>cash</strong></td></tr><tr id="returns.refundTable.cardRow"><td id="returns.refundTable.cardRow.1">Card</td><td id="returns.refundTable.cardRow.2">the same card</td></tr><tr id="returns.refundTable.voucherRow"><td id="returns.refundTable.voucherRow.1"><code>VOUCHER</code></td><td id="returns.refundTable.voucherRow.2"><em>a new voucher</em></td></tr></tbody></table><blockquote id="returns.policy">The law sets the rest: see the <a href="https://example.org/consumer-rights" rel="noopener">consumer rights</a>.</blockquote><h4 id="returns.exceptions">Exceptions</h4><ul id="returns.exceptionList"><li id="returns.exceptionList.1">Opened software</li><li id="returns.exceptionList.2">Goods made to order</li></ul><h5 id="returns.perishables">Perishables</h5><h6 id="returns.approvals">Approvals</h6><p id="returns.contact-2">Ask the manager on duty when in doubt.</p></div></main>
+<script type="application/json" id="ui-live">{"bindings":[],"root":"../../","schema":"ui-web/3","types":{},"uses":{}}</script>
+</body>
+</html>

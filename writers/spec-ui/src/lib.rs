@@ -13,9 +13,10 @@
 //! cannot carry (`unsupported-protocol`).
 //!
 //! The writers are named by [`WRITERS`], the readers by [`READERS`]. The
-//! writer `ui-web` writes a static page from the IR units of the model
-//! (crate `ui_web`); the reader `jsx` reads `.jsx` components into spec 0.1
-//! units (crate `ui_reader`).
+//! writer `ui-web` writes a static page from the IR units of the model and
+//! from each document of `contracts::document`, which it lowers into the IR
+//! first (crate `ui_web`); the reader `jsx` reads `.jsx` components into
+//! spec 0.1 units (crate `ui_reader`).
 
 use spec_protocol::{
     CheckAnswer, Diagnostic, ProtocolError, ReaderAnswer, ReaderRequest, Request, Version,

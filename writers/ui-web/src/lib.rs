@@ -23,6 +23,13 @@
 //!   clones the templates, fills the live places from the service's data,
 //!   and handles the events and requests.
 //!
+//! A model may hold documents of the catalog contract `contracts::document`
+//! beside or instead of `ui::Page`s (records/console-design.md D70): before
+//! the compile step, [`lowering`] turns each Document into a `ui::Page` at
+//! `<path>.html`, its entry Component and its Elements, which the one
+//! mapping of elements to HTML renders as it renders any IR. The model must
+//! hold the IR, the package `ui`, whose default theme the pages take.
+//!
 //! A page's file may lie below the site's root directory (`guide/start.html`,
 //! records/console-design.md D58): its links to `app.css`, `app.js` and the
 //! site's documents go up as many directories, and its live program holds
@@ -47,6 +54,7 @@ mod answer;
 mod compile;
 mod expr;
 mod html;
+mod lowering;
 mod model;
 mod page;
 mod routes;
@@ -153,9 +161,11 @@ fn page_file(file: &str) -> bool {
     name.strip_suffix(".html").is_some_and(safe) && (dirs.is_empty() || dirs.split('/').all(safe))
 }
 
-/// The files of the model's pages; the service view is the model's.
+/// The files of the model's pages, the documents' lowered pages among them;
+/// the service view is the model's.
 pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
-    render_pages(model, &mut || {
+    let lowered = lowering::lower(model)?;
+    render_pages(lowered.as_ref().unwrap_or(model), &mut || {
         let view = ui_model::service_view(model).map_err(|e| Refusal {
             code: e.code(),
             message: e.to_string(),
@@ -173,7 +183,8 @@ fn render_pages(
     let pages = ir.of_type("ui::Page");
     if pages.is_empty() {
         return Err(Refusal::invalid(
-            "the model holds no ui::Page: the writer ui-web has nothing to write",
+            "the model holds no ui::Page and no document of contracts::document: the writer \
+             ui-web has nothing to write",
             None,
         ));
     }

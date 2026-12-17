@@ -2100,7 +2100,7 @@ fn parts_json(parts: Vec<Json>) -> Json {
 /// `^(([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$`, the rule
 /// `localPageLink` of `ui::Destination` as the runtime holds a live `href`
 /// to it (`LOCAL_LINK`).
-fn local_link(href: &str) -> bool {
+pub(crate) fn local_link(href: &str) -> bool {
     let (document, anchor) = match href.split_once('#') {
         Some((d, a)) => (d, Some(a)),
         None => (href, None),
@@ -2220,7 +2220,7 @@ fn table_parts(mut kids: Vec<Json>) -> Option<Vec<Json>> {
 /// 1 to 5 digits, then a path, query or fragment of URL characters, the rule
 /// `externalLink` of `ui::Destination` as the runtime holds a live address
 /// to it (`EXTERNAL_LINK`). No user name, no other scheme.
-fn external_link(href: &str) -> bool {
+pub(crate) fn external_link(href: &str) -> bool {
     let Some(rest) = href
         .strip_prefix("https://")
         .or_else(|| href.strip_prefix("http://"))
@@ -2244,7 +2244,7 @@ fn external_link(href: &str) -> bool {
 
 /// A code block's language, safe in a class: a letter or a digit, then at
 /// most 31 letters, digits and `_+#.-` (rule codeLanguage).
-fn code_language(language: &str) -> bool {
+pub(crate) fn code_language(language: &str) -> bool {
     let mut bytes = language.bytes();
     bytes.next().is_some_and(|b| b.is_ascii_alphanumeric())
         && language.len() <= 32

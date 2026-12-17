@@ -19,6 +19,10 @@
 // writers/fixtures/jsx/studio at /studio.html (tests/golden/studio-page), whose routes lie under
 // /_/studio, outside api/ (records/console-design.md D67): GET _/studio/types answers `studio.types`
 // and GET _/studio/sim/<type> the simulation `studio.sims[type]`, 404 for a type it has none of.
+// The lowered documents (records/console-design.md D70) lie below the root too: the contract's
+// scenario at /guides/getting-started.html (tests/golden/document-lowered) and the handbook of
+// writers/fixtures/documents at /handbook/index.html and /handbook/shop/returns.html
+// (tests/golden/documents); none calls an API.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical} from "../../runtime/app.js"
@@ -30,6 +34,9 @@ const FILES = {
   "/trace.html": ["text/html; charset=utf-8", new URL("../golden/trace-page/trace.html", import.meta.url)],
   "/docs/guide.html": ["text/html; charset=utf-8", new URL("../golden/document-page/docs/guide.html", import.meta.url)],
   "/studio.html": ["text/html; charset=utf-8", new URL("../golden/studio-page/studio.html", import.meta.url)],
+  "/guides/getting-started.html": ["text/html; charset=utf-8", new URL("../golden/document-lowered/guides/getting-started.html", import.meta.url)],
+  "/handbook/index.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/index.html", import.meta.url)],
+  "/handbook/shop/returns.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/shop/returns.html", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }

@@ -1,0 +1,819 @@
+//! The lowering of documents (records/console-design.md D70): documents of
+//! the catalog contract `contracts::document`, checked with the contract of
+//! the spec revision Cargo.lock pins and with `.model/`, the IR, rendered by
+//! ui-web. The contract and its scenario `spec/contracts/scenarios/
+//! document.spec` are read from the dependency's checkout, never copied; the
+//! documents of writers/fixtures/documents are authored contract instances.
+//! Each page is held byte for byte to its golden page under tests/golden
+//! (`document-lowered/` for the scenario, `documents/` for the fixtures),
+//! which `UI_WEB_BLESS=1` writes anew from the writer's output; the pages
+//! are also written to build/writers/ui-web/ for review, and the browser
+//! test serves the golden pages. Every refusal class has its case: the
+//! lowering refuses by name, at the instance's span, and writes nothing.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
+
+use spec_check::{Options, Phase, SourceFile, check_sources_with};
+use spec_model::{Model, Value};
+use spec_protocol::File;
+use ui_web::Refusal;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn text(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The checkout of the spec revision Cargo.lock pins, as Cargo fetched it
+/// for `spec-model`: its catalog holds the contract and its scenario.
+fn spec_checkout() -> &'static Path {
+    static CHECKOUT: OnceLock<PathBuf> = OnceLock::new();
+    CHECKOUT.get_or_init(|| {
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").into());
+        let out = Command::new(cargo)
+            .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+            .arg("--manifest-path")
+            .arg(root().join("writers/Cargo.toml"))
+            .output()
+            .expect("cargo metadata runs");
+        assert!(
+            out.status.success(),
+            "cargo metadata: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let metadata: serde_json::Value =
+            serde_json::from_slice(&out.stdout).expect("cargo metadata answers JSON");
+        let manifest = metadata["packages"]
+            .as_array()
+            .expect("packages")
+            .iter()
+            .find(|p| p["name"] == "spec-model")
+            .and_then(|p| p["manifest_path"].as_str())
+            .expect("the package spec-model");
+        // <checkout>/crates/model/Cargo.toml
+        Path::new(manifest)
+            .ancestors()
+            .nth(3)
+            .expect("the checkout")
+            .to_path_buf()
+    })
+}
+
+const CONTRACT: &str = "spec/contracts/document/document.spec";
+const SCENARIO: &str = "spec/contracts/scenarios/document.spec";
+const HANDBOOK: &str = "writers/fixtures/documents/handbook.spec";
+
+/// A source of the pinned spec checkout, named by its path there.
+fn from_spec(rel: &str) -> SourceFile {
+    SourceFile {
+        name: rel.into(),
+        text: text(&spec_checkout().join(rel)),
+    }
+}
+
+/// A source of this repository, named by its path here.
+fn from_here(rel: &str) -> SourceFile {
+    SourceFile {
+        name: rel.into(),
+        text: text(&root().join(rel)),
+    }
+}
+
+/// The `.spec` files of `.model/`, the IR.
+fn ir() -> Vec<SourceFile> {
+    let mut names: Vec<String> = std::fs::read_dir(root().join(".model"))
+        .expect(".model")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .filter(|n| n.ends_with(".spec") && n != ".spec")
+        .map(|n| format!(".model/{n}"))
+        .collect();
+    names.sort();
+    names.iter().map(|n| from_here(n)).collect()
+}
+
+/// The model of `sources`, with `phases` active, or the errors of its
+/// check.
+fn checked(sources: &[SourceFile], phases: &[Phase]) -> Result<Model, Vec<String>> {
+    let options = Options::active(phases.iter().copied(), Vec::<String>::new());
+    let checked = check_sources_with(sources, &options);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| format!("{}: {}", d.code, d.message))
+        .collect();
+    if errors.is_empty() {
+        Ok(checked.model.expect("a model"))
+    } else {
+        Err(errors)
+    }
+}
+
+/// The IR, the contract and `units` (name, text), checked with the phase
+/// `build` active, as `spec build` checks them; or the errors.
+fn documents_or_errors(units: &[(&str, &str)]) -> Result<Model, Vec<String>> {
+    let mut sources = ir();
+    sources.push(from_spec(CONTRACT));
+    for (name, t) in units {
+        sources.push(SourceFile {
+            name: (*name).into(),
+            text: (*t).into(),
+        });
+    }
+    checked(&sources, &[Phase::Build])
+}
+
+fn documents(units: &[(&str, &str)]) -> Model {
+    documents_or_errors(units).unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
+/// The model of the contract's scenario.
+fn scenario() -> Model {
+    let mut sources = ir();
+    sources.push(from_spec(CONTRACT));
+    sources.push(from_spec(SCENARIO));
+    checked(&sources, &[Phase::Build]).unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
+/// The model of the handbook fixture.
+fn handbook() -> Model {
+    let mut sources = ir();
+    sources.push(from_spec(CONTRACT));
+    sources.push(from_here(HANDBOOK));
+    checked(&sources, &[Phase::Build]).unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
+fn render(model: &Model) -> Vec<File> {
+    ui_web::render(model).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+}
+
+fn refused(what: &str, model: &Model) -> Refusal {
+    match ui_web::render(model) {
+        Ok(_) => panic!("{what}: written"),
+        Err(r) => r,
+    }
+}
+
+fn file<'f>(files: &'f [File], path: &str) -> &'f str {
+    &files
+        .iter()
+        .find(|f| f.path == path)
+        .unwrap_or_else(|| panic!("no {path}"))
+        .text
+}
+
+/// The text of `page` between `open` and the next `close`.
+fn between<'t>(page: &'t str, open: &str, close: &str) -> &'t str {
+    let start = page.find(open).unwrap_or_else(|| panic!("no {open}")) + open.len();
+    let end = start + page[start..].find(close).expect("its end");
+    &page[start..end]
+}
+
+/// The page's HTML.
+fn body(page: &str) -> &str {
+    between(page, "<main id=\"ui-root\">", "</main>")
+}
+
+/// The live program the page holds.
+fn live(page: &str) -> serde_json::Value {
+    let json = between(
+        page,
+        "<script type=\"application/json\" id=\"ui-live\">",
+        "</script>",
+    );
+    serde_json::from_str(json).expect("the live program is JSON")
+}
+
+/// Holds the pages `pages` of `files` to the golden pages of
+/// tests/golden/`golden`, after writing every file to
+/// build/writers/ui-web/`golden` for review; `UI_WEB_BLESS=1` writes the
+/// golden pages anew. app.css is the console's, the kit's theme, and app.js
+/// the runtime.
+fn hold_to_golden(files: &[File], golden: &str, pages: &[&str]) {
+    let out = root().join("build/writers/ui-web").join(golden);
+    for f in files {
+        let path = out.join(&f.path);
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("the review directory");
+        std::fs::write(path, &f.text).expect("a file written for review");
+    }
+    let dir = root().join("writers/ui-web/tests/golden").join(golden);
+    for page in pages {
+        if std::env::var_os("UI_WEB_BLESS").is_some() {
+            let path = dir.join(page);
+            std::fs::create_dir_all(path.parent().expect("a directory"))
+                .expect("the golden directory");
+            std::fs::write(path, file(files, page)).expect("a golden file");
+        }
+        let expected = std::fs::read_to_string(dir.join(page))
+            .unwrap_or_else(|e| panic!("golden {golden}/{page}: {e}"));
+        assert!(
+            file(files, page) == expected,
+            "{page} differs from tests/golden/{golden}; see build/writers/ui-web/{golden}"
+        );
+    }
+    let css = text(&root().join("writers/ui-web/tests/golden/console-kinds/app.css"));
+    assert_eq!(file(files, "app.css"), css);
+    assert_eq!(file(files, "app.js"), ui_web::RUNTIME);
+}
+
+const GUIDE: &str = "guides/getting-started.html";
+const INDEX: &str = "handbook/index.html";
+const RETURNS: &str = "handbook/shop/returns.html";
+
+#[test]
+fn the_contract_s_scenario_lowers_to_its_golden_page() {
+    let m = scenario();
+    // ui-web takes a model of documents that holds no ui::Page.
+    assert!(m.instances.iter().all(|i| i.ty != "ui::Page"));
+    let files = render(&m);
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
+    hold_to_golden(&files, "document-lowered", &[GUIDE]);
+}
+
+#[test]
+fn the_handbook_lowers_to_its_golden_pages() {
+    let files = render(&handbook());
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, [INDEX, RETURNS, "app.css", "app.js"]);
+    hold_to_golden(&files, "documents", &[INDEX, RETURNS]);
+}
+
+/// A lowered page is production content alone: no template, no binding, no
+/// use; below the site's root directory its program holds the way up.
+#[test]
+fn a_lowered_page_is_static() {
+    let files = render(&handbook());
+    for (page, up) in [(INDEX, "../"), (RETURNS, "../../")] {
+        let html = file(&files, page);
+        assert!(!body(html).contains("<template"), "{html}");
+        let p = live(html);
+        assert_eq!(p["bindings"], serde_json::json!([]), "{page}");
+        assert_eq!(p["uses"], serde_json::json!({}), "{page}");
+        assert_eq!(p["root"], serde_json::json!(up), "{page}");
+        assert!(html.contains(&format!("<link rel=\"stylesheet\" href=\"{up}app.css\">")));
+        assert!(html.contains(&format!("<script type=\"module\" src=\"{up}app.js\">")));
+    }
+}
+
+/// The title is level 1 and each section one level deeper than the section
+/// that holds it, in the document's order, each heading its section's name
+/// as its ID.
+#[test]
+fn headings_take_their_level_from_the_depth_of_their_section() {
+    let files = render(&scenario());
+    let page = body(file(&files, GUIDE));
+    assert!(page.starts_with("<div id=\"guide\" class=\"Column\"><h1 id=\"guide.title\">"));
+    let mut at = 0;
+    for (level, id, name) in [
+        (1, "title", "Getting started"),
+        (2, "install", "Install"),
+        (3, "notes", "Notes"),
+        (2, "catalog", "Catalog"),
+    ] {
+        let tag = format!("<h{level} id=\"guide.{id}\">{name}</h{level}>");
+        at += page[at..]
+            .find(&tag)
+            .unwrap_or_else(|| panic!("{tag} after byte {at}: {page}"))
+            + tag.len();
+    }
+    let files = render(&handbook());
+    let page = body(file(&files, RETURNS));
+    let mut at = 0;
+    for (level, id, name) in [
+        (1, "title", "Returns"),
+        (2, "accept", "Accepting a return"),
+        (3, "refunds", "Refunds"),
+        (4, "exceptions", "Exceptions"),
+        (5, "perishables", "Perishables"),
+        (6, "approvals", "Approvals"),
+    ] {
+        let tag = format!("<h{level} id=\"returns.{id}\">{name}</h{level}>");
+        at += page[at..]
+            .find(&tag)
+            .unwrap_or_else(|| panic!("{tag} after byte {at}: {page}"))
+            + tag.len();
+    }
+}
+
+/// Each block kind is the element its decision names, each run of the
+/// contract an inline form of the IR.
+#[test]
+fn blocks_and_runs_are_the_elements_and_inline_forms_of_the_ir() {
+    let files = render(&scenario());
+    let page = body(file(&files, GUIDE));
+    for html in [
+        // Paragraph: a Text of role Paragraph; runs Plain and Strong.
+        "<p id=\"guide.intro\">A shop sells <strong>products</strong>; this guide installs it.</p>",
+        // Numbered: an OrderedList of ListItems; a Code run.
+        "<ol id=\"guide.steps\"><li id=\"guide.steps.1\">Download the release</li><li \
+         id=\"guide.steps.2\">Run <code>shop serve</code></li></ol>",
+        // Code: a Text of role Code with its language, its line feed kept.
+        "<pre id=\"guide.serve\"><code class=\"language-sh\">shop serve --port 8080\n</code></pre>",
+        // Quote, with a Link run to an external address.
+        "<blockquote id=\"guide.note\">Read the <a href=\"https://example.org/shop/releases\" \
+         rel=\"noopener\">release notes</a></blockquote>",
+        // Bullets: an UnorderedList.
+        "<ul id=\"guide.platforms\"><li id=\"guide.platforms.1\">Linux</li><li \
+         id=\"guide.platforms.2\">macOS</li></ul>",
+        // Table: a header row of its columns, a row per Row, an Emphasis
+        // run, and a cell without runs.
+        "<table id=\"guide.support\"><thead><tr id=\"guide.support.head\"><th \
+         id=\"guide.support.head.1\" scope=\"col\">Platform</th><th id=\"guide.support.head.2\" \
+         scope=\"col\">Status</th></tr></thead><tbody><tr id=\"guide.support.linuxRow\"><td \
+         id=\"guide.support.linuxRow.1\">Linux</td><td \
+         id=\"guide.support.linuxRow.2\"><em>supported</em></td></tr><tr \
+         id=\"guide.support.macosRow\"><td id=\"guide.support.macosRow.1\">macOS</td><td \
+         id=\"guide.support.macosRow.2\"></td></tr></tbody></table>",
+    ] {
+        assert!(page.contains(html), "{html}\nin {page}");
+    }
+}
+
+/// A link to a document of the site is named from the site's root
+/// directory and written from the page's directory; an anchor of the page
+/// stays as it is; a block shown twice takes an ID of its own each time.
+#[test]
+fn links_are_written_from_the_page_s_directory() {
+    let files = render(&handbook());
+    let index = body(file(&files, INDEX));
+    for html in [
+        "<a href=\"../handbook/shop/returns.html\">Returns</a>",
+        "<a href=\"../handbook/shop/returns.html#returns.refunds\">Refunds</a>",
+    ] {
+        assert!(index.contains(html), "{html}\nin {index}");
+    }
+    let returns = body(file(&files, RETURNS));
+    for html in [
+        "<a href=\"../../handbook/index.html\">the handbook</a>",
+        "<a href=\"#returns.refunds\">the refunds</a>",
+        "<a href=\"https://example.org/consumer-rights\" rel=\"noopener\">consumer rights</a>",
+        "<p id=\"returns.contact\">Ask the manager on duty when in doubt.</p>",
+        "<p id=\"returns.contact-2\">Ask the manager on duty when in doubt.</p>",
+    ] {
+        assert!(returns.contains(html), "{html}\nin {returns}");
+    }
+}
+
+// ---- Refusals ----------------------------------------------------------
+
+/// Holds the refusal of `model` to `code`, at the span of the instance
+/// `node` (`instance:serve`, `impl:… for …`), naming each of `parts`.
+fn assert_refused(what: &str, model: &Model, code: &str, node: &str, parts: &[&str]) {
+    let r = refused(what, model);
+    assert_eq!(r.code, code, "{what}: {}", r.message);
+    for part in parts {
+        assert!(r.message.contains(part), "{what}: {part}: {}", r.message);
+    }
+    let span = model
+        .spans
+        .get(node)
+        .unwrap_or_else(|| panic!("{what}: no span of {node}"));
+    assert_eq!(r.span.as_ref(), Some(span), "{what}: {}", r.message);
+}
+
+/// `model` with the field `field` of its instance `name` set to `value`: a
+/// model no checker gave, to hold the lowering's own refusal of a rule the
+/// contract's checks decide.
+fn with_value(mut model: Model, name: &str, field: &str, value: Value) -> Model {
+    let i = model
+        .instances
+        .iter_mut()
+        .find(|i| i.name == name)
+        .unwrap_or_else(|| panic!("no instance {name}"));
+    i.values.retain(|a| a.field != field);
+    i.values.push(spec_model::Assignment {
+        field: field.into(),
+        value,
+    });
+    model
+}
+
+fn text_value(value: &str) -> Value {
+    Value::Text {
+        value: value.into(),
+    }
+}
+
+fn refs(names: &[&str]) -> Value {
+    Value::List {
+        items: names
+            .iter()
+            .map(|n| Value::Ref { name: (*n).into() })
+            .collect(),
+    }
+}
+
+/// A unit of one document `doc` at the path `guide` titled "Guide", with
+/// the declarations `more`.
+fn unit(doc_fields: &str, more: &str) -> String {
+    format!(
+        "spec 0.1\n\nuse contracts::document::{{Block, Document, Listed, Row, Run, Section, \
+         Tabled}}\n\ndoc : Document {{\n    path = \"guide\"\n    title = \"Guide\"\n{doc_fields}}}\n\n{more}"
+    )
+}
+
+/// A unit whose document holds the block `block` (declared in `more`).
+fn with_block(more: &str) -> String {
+    unit("    blocks = [block]\n", more)
+}
+
+#[test]
+fn a_section_below_level_6_is_refused() {
+    let mut more = String::new();
+    for n in 1..=6 {
+        let sub = if n < 6 {
+            format!("    sections = [s{}]\n", n + 1)
+        } else {
+            String::new()
+        };
+        more.push_str(&format!(
+            "s{n} : Section {{\n    title = \"Level {}\"\n{sub}}}\n\n",
+            n + 1
+        ));
+    }
+    let m = documents(&[("doc.spec", &unit("    sections = [s1]\n", &more))]);
+    assert_refused(
+        "a section of level 7",
+        &m,
+        "ui-web-unsupported",
+        "instance:s6",
+        &[
+            "contracts::document::Section `s6`",
+            "a section of level 7 in the document `doc`",
+            "levels 1 to 6",
+        ],
+    );
+    // Level 6 is the deepest a page has.
+    let five = more.replace("    sections = [s6]\n", "");
+    let files = render(&documents(&[(
+        "doc.spec",
+        &unit("    sections = [s1]\n", &five),
+    )]));
+    assert!(file(&files, "guide.html").contains("<h6 id=\"doc.s5\">Level 6</h6>"));
+}
+
+#[test]
+fn a_literal_holding_markup_characters_is_refused() {
+    for c in ["*", "_", "`", "[", "<", "\\"] {
+        let quoted = format!("{c}x{c}").replace('\\', "\\\\");
+        let run = format!(
+            "block : Block {{\n    text = [run]\n}}\n\nrun : Run {{\n    text = \"a {quoted} b\"\n}}\n"
+        );
+        let m = documents(&[("doc.spec", &with_block(&run))]);
+        assert_refused(
+            &format!("a run holding {c}"),
+            &m,
+            "ui-web-unsupported",
+            "instance:run",
+            &[
+                "contracts::document::Run `run`",
+                &format!("holds `{c}`"),
+                "rather than guess its markup",
+            ],
+        );
+    }
+    // A title, a section's title and a column are literals too.
+    let m = documents(&[(
+        "doc.spec",
+        &unit("", "").replace("\"Guide\"", "\"A *bold* guide\""),
+    )]);
+    assert_refused(
+        "a title holding *",
+        &m,
+        "ui-web-unsupported",
+        "instance:doc",
+        &[
+            "contracts::document::Document `doc`",
+            "the title",
+            "holds `*`",
+        ],
+    );
+    let m = documents(&[(
+        "doc.spec",
+        &unit(
+            "    sections = [s]\n",
+            "s : Section {\n    title = \"Use [this]\"\n}\n",
+        ),
+    )]);
+    assert_refused(
+        "a section's title holding [",
+        &m,
+        "ui-web-unsupported",
+        "instance:s",
+        &["contracts::document::Section `s`", "holds `[`"],
+    );
+    let m = documents(&[(
+        "doc.spec",
+        &with_block("block : Block {\n    kind = Table\n    columns = [\"a_b\"]\n}\n"),
+    )]);
+    assert_refused(
+        "a column holding _",
+        &m,
+        "ui-web-unsupported",
+        "instance:block",
+        &[
+            "contracts::document::Block `block`",
+            "the column \"a_b\"",
+            "holds `_`",
+        ],
+    );
+}
+
+#[test]
+fn a_code_language_that_is_not_safe_in_a_class_is_refused() {
+    for language in ["c c", "-x", "x\"y", "a/b", "<script>"] {
+        let block = format!(
+            "block : Block {{\n    kind = Code\n    text = [run]\n    language = {language:?}\n}}\n\nrun : Run {{\n    text = \"x\"\n}}\n"
+        );
+        let m = documents(&[("doc.spec", &with_block(&block))]);
+        assert_refused(
+            language,
+            &m,
+            "ui-web-invalid",
+            "instance:block",
+            &[
+                "contracts::document::Block `block`",
+                &format!("the language `{language}`"),
+                "rule codeLanguage",
+            ],
+        );
+    }
+}
+
+#[test]
+fn an_href_that_is_no_document_of_the_site_and_no_external_address_is_refused() {
+    for href in [
+        "javascript:alert(1)",
+        "//example.org/x",
+        "ftp://example.org/x",
+        "https://user@example.org/",
+        "../up.html",
+        "guide.md",
+        "/guide.html",
+        "guide",
+    ] {
+        let block = format!(
+            "block : Block {{\n    text = [run]\n}}\n\nrun : Run {{\n    kind = Link\n    text = \"x\"\n    href = {href:?}\n}}\n"
+        );
+        let m = documents(&[("doc.spec", &with_block(&block))]);
+        assert_refused(
+            href,
+            &m,
+            "ui-web-invalid",
+            "instance:run",
+            &[
+                "contracts::document::Run `run`",
+                &format!("the href `{href}`"),
+                "rule localPageLink",
+                "rule externalLink",
+            ],
+        );
+    }
+}
+
+#[test]
+fn a_path_outside_the_contract_s_segments_is_refused() {
+    for path in ["guides/start.md", "", "a//b", "a b"] {
+        // The contract's check decides it.
+        let bad = unit("", "").replace("\"guide\"", &format!("{path:?}"));
+        let errors = documents_or_errors(&[("doc.spec", &bad)]).expect_err("refused");
+        assert_eq!(errors.len(), 1, "{path}: {errors:#?}");
+        assert!(
+            errors[0].starts_with("check-failed: `doc` fails the check `all s in split(path, "),
+            "{path}: {}",
+            errors[0]
+        );
+        // The lowering holds it too, on a model no checker gave.
+        let m = with_value(
+            documents(&[("doc.spec", &unit("", ""))]),
+            "doc",
+            "path",
+            text_value(path),
+        );
+        assert_refused(
+            path,
+            &m,
+            "ui-web-invalid",
+            "instance:doc",
+            &[
+                "contracts::document::Document `doc`",
+                &format!("the path `{path}`"),
+                "<path>.html",
+            ],
+        );
+    }
+}
+
+#[test]
+fn a_row_whose_cells_do_not_match_the_columns_is_refused() {
+    let table = "block : Block {\n    kind = Table\n    columns = [\"A\", \"B\"]\n    rows = [row]\n}\n\nrow : Row {\n    cells = [[a], [b]]\n}\n\na : Run {\n    text = \"a\"\n}\n\nb : Run {\n    text = \"b\"\n}\n";
+    // The contract's check decides it.
+    let bad = table.replace("[[a], [b]]", "[[a]]");
+    let errors = documents_or_errors(&[("doc.spec", &with_block(&bad))]).expect_err("refused");
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert!(
+        errors[0].starts_with("check-failed: `block` fails the check `kind == Table implies"),
+        "{}",
+        errors[0]
+    );
+    // The lowering holds it too, on a model no checker gave.
+    let m = with_value(
+        documents(&[("doc.spec", &with_block(table))]),
+        "row",
+        "cells",
+        Value::List {
+            items: vec![refs(&["a"]), refs(&["b"]), refs(&["a"])],
+        },
+    );
+    assert_refused(
+        "three cells for two columns",
+        &m,
+        "ui-web-invalid",
+        "instance:row",
+        &[
+            "contracts::document::Row `row`",
+            "3 cells in a row of the table `block` of 2 columns",
+        ],
+    );
+}
+
+#[test]
+fn a_table_or_a_list_of_instances_waits_on_the_shared_expansion_crate() {
+    let types = "s : Section {\n    title = \"Catalog\"\n}\n\ntype Product {\n    name : Text\n}\n\nmug : Product {\n    name = \"Mug\"\n}\n\n";
+    for (trait_name, body, what) in [
+        (
+            "Tabled",
+            "        section = s\n        title = \"Products\"\n",
+            "the table",
+        ),
+        ("Listed", "        section = s\n", "the bullet list"),
+    ] {
+        let more =
+            format!("{types}build {{\n    impl {trait_name} for Product {{\n{body}    }}\n}}\n");
+        let m = documents(&[("doc.spec", &unit("    sections = [s]\n", &more))]);
+        assert_eq!(m.impls.len(), 1, "{trait_name}");
+        assert_refused(
+            trait_name,
+            &m,
+            "ui-web-unsupported",
+            &format!("impl:contracts::document::{trait_name} for Product"),
+            &[
+                &format!("impl {trait_name} for Product"),
+                &format!("{what} of the instances of Product in the section `s`"),
+                "waits on the shared expansion crate",
+            ],
+        );
+    }
+}
+
+#[test]
+fn documents_without_the_ir_are_refused() {
+    let sources = vec![
+        from_spec(CONTRACT),
+        SourceFile {
+            name: "doc.spec".into(),
+            text: unit("", ""),
+        },
+    ];
+    let m = checked(&sources, &[Phase::Build]).unwrap_or_else(|e| panic!("{e:#?}"));
+    assert_refused(
+        "no IR",
+        &m,
+        "ui-web-invalid",
+        "instance:doc",
+        &[
+            "contracts::document::Document `doc`",
+            "the IR, the package ui, as a dependency",
+        ],
+    );
+}
+
+#[test]
+fn an_empty_title_is_refused() {
+    let m = documents(&[("doc.spec", &unit("", "").replace("\"Guide\"", "\"  \""))]);
+    assert_refused(
+        "a blank title",
+        &m,
+        "ui-web-invalid",
+        "instance:doc",
+        &["contracts::document::Document `doc`", "an empty title"],
+    );
+}
+
+/// What the contract's checks refuse, the lowering refuses too on a model
+/// no checker gave: a field a block's kind does not read, a run of another
+/// kind than Plain in a code block, an href on a run that is no Link, a
+/// Link without one.
+#[test]
+fn what_the_contract_refuses_the_lowering_refuses_too() {
+    /// A change the contract's checks refuse: in the source, `from` written
+    /// as `to`; in a model no checker gave, the field `field` of `name` set
+    /// to `value`, which the lowering refuses at `node`, naming `part`.
+    struct Breach {
+        what: &'static str,
+        block: &'static str,
+        from: &'static str,
+        to: &'static str,
+        name: &'static str,
+        field: &'static str,
+        value: Value,
+        node: &'static str,
+        part: &'static str,
+    }
+    let paragraph = "block : Block {\n    text = [run]\n}\n\nrun : Run {\n    text = \"x\"\n}\n";
+    let code = "block : Block {\n    kind = Code\n    text = [run]\n}\n\nrun : Run {\n    text = \"x\"\n}\n";
+    let run_text = "    text = \"x\"\n";
+    for b in [
+        Breach {
+            what: "items on a paragraph",
+            block: paragraph,
+            from: "    text = [run]\n",
+            to: "    text = [run]\n    items = [[run]]\n",
+            name: "block",
+            field: "items",
+            value: Value::List {
+                items: vec![refs(&["run"])],
+            },
+            node: "instance:block",
+            part: "a Paragraph block holds `items`, which a Paragraph block does not read",
+        },
+        Breach {
+            what: "a Strong run in a code block",
+            block: code,
+            from: run_text,
+            to: "    kind = Strong\n    text = \"x\"\n",
+            name: "run",
+            field: "kind",
+            value: Value::Member {
+                name: "Strong".into(),
+            },
+            node: "instance:block",
+            part: "the run `run` of kind Strong: the runs of a Code block are Plain",
+        },
+        Breach {
+            what: "an href on a plain run",
+            block: paragraph,
+            from: run_text,
+            to: "    text = \"x\"\n    href = \"index.html\"\n",
+            name: "run",
+            field: "href",
+            value: text_value("index.html"),
+            node: "instance:run",
+            part: "the href `index.html` on a run of kind Plain: only a Link has an href",
+        },
+        Breach {
+            what: "a Link without an href",
+            block: paragraph,
+            from: run_text,
+            to: "    kind = Link\n    text = \"x\"\n",
+            name: "run",
+            field: "kind",
+            value: Value::Member {
+                name: "Link".into(),
+            },
+            node: "instance:run",
+            part: "a Link without an href",
+        },
+    ] {
+        let source = with_block(&b.block.replace(b.from, b.to));
+        let errors = documents_or_errors(&[("doc.spec", &source)]).expect_err("refused");
+        assert_eq!(errors.len(), 1, "{}: {errors:#?}", b.what);
+        assert!(
+            errors[0].starts_with("check-failed: "),
+            "{}: {}",
+            b.what,
+            errors[0]
+        );
+        let m = with_value(
+            documents(&[("doc.spec", &with_block(b.block))]),
+            b.name,
+            b.field,
+            b.value,
+        );
+        assert_refused(b.what, &m, "ui-web-invalid", b.node, &[b.part]);
+    }
+}
+
+/// A model with nothing to write says so, naming both.
+#[test]
+fn a_model_without_pages_or_documents_has_nothing_to_write() {
+    let m = checked(&ir(), &[]).unwrap_or_else(|e| panic!("{e:#?}"));
+    let r = refused("nothing", &m);
+    assert_eq!(r.code, "ui-web-invalid");
+    assert!(
+        r.message
+            .contains("no ui::Page and no document of contracts::document"),
+        "{}",
+        r.message
+    );
+}
