@@ -6,7 +6,7 @@ spec 0.1
 # of examples/todo (a task's title, version and done; edits by list members
 # only; a stale edit refused), made executable: each task is an instance
 # whose calls are the members' edits, and the deployed service answers them
-# (docs/e2e.md §4, `POST /instances/{name}/events/{event}`).
+# (docs/e2e.md §4, `POST /api/todotasks/{id}/{event}`).
 
 # Why an edit is refused. NotMember: the actor is not a member of the list;
 # Stale: the edit names another version than the task's (examples/todo
@@ -77,3 +77,6 @@ eggs : TodoTask {
 carolNotes : TodoTask {
     members = ["carol"]
 }
+
+# The HTTP API (docs/e2e.md §4): each task under /api/todotasks/<name>.
+todoApi : Api {}

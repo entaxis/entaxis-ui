@@ -2,15 +2,20 @@
 //! (records/console-design.md §2.1): the service types of the model's
 //! service view, as the records of `.model/service.spec`.
 //!
-//! A service type is a record type that declares a collection (D13). spec
-//! 0.1 declares none (gap S-1), so until the model carries collections a
-//! build of a page that binds a `ui::Service` stops with ui-model's
-//! `MissingCollection`, which names the first record type outside the IR's
-//! own package. No collection is derived from a type's name. An input of a
-//! type the page cannot edit refuses the build (D7).
+//! A service type is a record type the model gives a collection (D13), the
+//! path segment of its routes `api/<collection>` (spec batch 2b, S-1): the
+//! checker gives one to every type a unit's `std::build::Api` serves
+//! (`TypeDecl.collection`, docs/contracts.md §1, Service collections). The
+//! console's build joins the service with the IR, so the checker gives the
+//! IR's own record types collections too; they are the writer's
+//! vocabulary, never service types, and the writer leaves out every type of
+//! the IR's package `ui`. A page that binds a `ui::Service` in a model that
+//! serves no other type, a unit without an `Api`, is refused: the console
+//! would have no API to call. No collection is derived here from a type's
+//! name. An input of a type the page cannot edit refuses the build (D7).
 
 use spec_model::TypeRef;
-use ui_model::{FieldView, MissingCollection, ServiceType, ServiceView};
+use ui_model::{FieldView, ServiceType, ServiceView};
 
 use crate::Refusal;
 use crate::expr::PVal;
@@ -19,31 +24,35 @@ use crate::expr::PVal;
 /// vocabulary and never service types.
 const IR_PACKAGE: &str = "ui";
 
-/// The service types of `view`: those with a collection.
-pub(crate) fn service_types(view: &ServiceView) -> Result<Vec<&ServiceType>, MissingCollection> {
-    let declared: Vec<&ServiceType> = view
+/// The service types of `view`: those with a collection, outside the IR's
+/// package, in the model's order; refused when there is none.
+pub(crate) fn service_types(view: &ServiceView) -> Result<Vec<&ServiceType>, Refusal> {
+    let served: Vec<&ServiceType> = view
         .types
         .iter()
-        .filter(|t| t.collection.is_some())
+        .filter(|t| t.collection.is_some() && t.package.as_deref() != Some(IR_PACKAGE))
         .collect();
-    if declared.is_empty()
-        && let Some(first) = view
-            .types
-            .iter()
-            .find(|t| t.package.as_deref() != Some(IR_PACKAGE))
-    {
-        first.collection_name()?;
+    if served.is_empty() {
+        let why = if view.types.iter().any(|t| t.collection.is_some()) {
+            "its std::build::Api serves the IR's own types only"
+        } else {
+            "it declares no std::build::Api, which gives each type it serves its collection \
+             (docs/contracts.md §1, Service collections)"
+        };
+        return Err(Refusal::invalid(
+            format!(
+                "an entry argument of type ui::Service binds the service the model serves, and \
+                 the model serves no type: {why}"
+            ),
+            None,
+        ));
     }
-    Ok(declared)
+    Ok(served)
 }
 
 /// The `ui::Service` of `view`.
 pub(crate) fn service_value(view: &ServiceView) -> Result<PVal, Refusal> {
-    let types = service_types(view).map_err(|e| Refusal {
-        code: e.code(),
-        message: e.to_string(),
-        span: None,
-    })?;
+    let types = service_types(view)?;
     let mut out = Vec::new();
     for t in types {
         out.push(service_type(view, t)?);

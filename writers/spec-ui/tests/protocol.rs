@@ -166,22 +166,32 @@ fn ui_web_without_a_page_writes_nothing() {
     }
 }
 
+/// The console's build over each service fixture (S-1): todo-docker
+/// declares `todoApi : Api {}`, so its type has the collection
+/// `todotasks` and the writer answers the console's files; todo-demo
+/// declares no `Api` and serves nothing, so the writer refuses it.
 #[test]
-fn ui_web_stops_at_gap_s1_for_the_console() {
-    for (fixture, text, service) in FIXTURES {
-        let request = writer_request("ui-web", console_model(text));
-        let answer = answer_of(&request, fixture);
-        assert!(answer.files.is_empty(), "{fixture}: {:?}", answer.files);
-        assert_eq!(answer.diagnostics.len(), 1, "{fixture}");
-        let d = &answer.diagnostics[0];
-        assert_eq!(d.severity, Severity::Error, "{fixture}");
-        assert_eq!(d.code, "missing-collection", "{fixture}");
-        assert!(
-            d.message.contains(&format!("`{service}`")) && d.message.contains("S-1"),
-            "{fixture}: {}",
-            d.message
-        );
-    }
+fn ui_web_writes_the_console_of_a_model_that_serves_its_types() {
+    let answer = answer_of(
+        &writer_request("ui-web", console_model(FIXTURES[0].1)),
+        "todo-docker",
+    );
+    assert_eq!(answer.diagnostics, vec![]);
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["index.html", "app.css", "app.js"]);
+    let index = &answer.files[0].text;
+    assert!(index.contains("todotasks"), "{index}");
+
+    let answer = answer_of(
+        &writer_request("ui-web", console_model(FIXTURES[1].1)),
+        "todo-demo",
+    );
+    assert!(answer.files.is_empty(), "{:?}", answer.files);
+    assert_eq!(answer.diagnostics.len(), 1);
+    let d = &answer.diagnostics[0];
+    assert_eq!(d.severity, Severity::Error);
+    assert_eq!(d.code, "ui-web-invalid");
+    assert!(d.message.contains("no std::build::Api"), "{}", d.message);
 }
 
 /// A unit with a query and a quantifier: forms of batch 2b that

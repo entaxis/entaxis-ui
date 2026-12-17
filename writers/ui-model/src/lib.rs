@@ -7,11 +7,13 @@
 //! with their declared values. Nothing is inferred from names: the actor of
 //! an event is an input like any other, since spec 0.1 has no actor.
 //!
-//! The REST collection of a type is not part of the model (gap S-1 of
-//! records/console-design.md, G5 here): every [`ServiceType::collection`]
-//! is absent, and [`ServiceType::collection_name`] refuses with
-//! [`MissingCollection`], which names the type. No collection is derived
-//! from a type's name.
+//! The collection of a type, the path segment of its routes in the service
+//! API (`api/<collection>`), is the model's `TypeDecl.collection` (spec
+//! `docs/contracts.md` §1, Service collections; gap S-1 of
+//! records/console-design.md, G5 here, closed by spec batch 2b): the checker
+//! gives it to every type a unit's `std::build::Api` serves, and to none in
+//! a unit without one. [`ServiceType::collection`] is that field as the
+//! model holds it; nothing here derives one from a type's name.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -39,8 +41,9 @@ pub struct ServiceType {
     /// As in the model: qualified (`task::Task`) outside the root package.
     pub name: String,
     pub package: Option<String>,
-    /// The REST collection the type's instances are served under. The model
-    /// carries none yet (gap G5), so it is always absent.
+    /// The collection the type's instances are served under
+    /// (`TypeDecl.collection`); absent for a type no `std::build::Api` of
+    /// the unit serves.
     pub collection: Option<String>,
     pub machine: Option<MachineView>,
     /// The fields that are neither events nor the machine's state field, in
@@ -56,14 +59,6 @@ pub struct ServiceType {
 }
 
 impl ServiceType {
-    /// The REST collection, or the error that names the type whose
-    /// collection the model does not carry.
-    pub fn collection_name(&self) -> Result<&str, MissingCollection> {
-        self.collection.as_deref().ok_or_else(|| MissingCollection {
-            type_name: self.name.clone(),
-        })
-    }
-
     pub fn event(&self, name: &str) -> Option<&Event> {
         self.events.iter().find(|e| e.name == name)
     }
@@ -148,32 +143,6 @@ impl InstanceView {
             .map(|a| &a.value)
     }
 }
-
-/// The model carries no REST collection for the type `type_name` (gap S-1,
-/// G5).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MissingCollection {
-    pub type_name: String,
-}
-
-impl MissingCollection {
-    /// The diagnostic code of the error.
-    pub fn code(&self) -> &'static str {
-        "missing-collection"
-    }
-}
-
-impl fmt::Display for MissingCollection {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "no REST collection for type `{}`: spec_model::Model carries none (gap S-1, G5)",
-            self.type_name
-        )
-    }
-}
-
-impl std::error::Error for MissingCollection {}
 
 /// A model the view cannot be built from. A model spec checked holds none of
 /// these; a model read from JSON may.
@@ -305,7 +274,7 @@ fn service_type(model: &Model, decl: &TypeDecl) -> Result<ServiceType, ViewError
     Ok(ServiceType {
         name: decl.name.clone(),
         package: decl.package.clone(),
-        collection: None,
+        collection: decl.collection.clone(),
         machine,
         fields,
         events,

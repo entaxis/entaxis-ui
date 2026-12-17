@@ -4,8 +4,7 @@
 use spec_check::{SourceFile, check_sources};
 use spec_model::{Assignment, Model, Param, TypeRef, Value};
 use ui_model::{
-    FieldView, MissingCollection, Refusal, ServiceType, ServiceView, TransitionView, ViewError,
-    service_view,
+    FieldView, Refusal, ServiceType, ServiceView, TransitionView, ViewError, service_view,
 };
 
 const DOCKER: &str = include_str!("../../fixtures/todo-docker/todo.spec");
@@ -82,26 +81,19 @@ fn inputs(t: &ServiceType, event: &str) -> Vec<Param> {
         .clone()
 }
 
-/// The collection is absent, and asking for it names the type and the gap.
-fn collection_absent(t: &ServiceType) {
-    assert_eq!(t.collection, None);
-    let missing = t.collection_name().unwrap_err();
-    assert_eq!(
-        missing,
-        MissingCollection {
-            type_name: t.name.clone()
-        }
-    );
-    assert_eq!(missing.code(), "missing-collection");
-    let message = missing.to_string();
-    assert!(message.contains(&format!("`{}`", t.name)), "{message}");
-    assert!(message.contains("G5"), "{message}");
-}
-
 #[test]
 fn docker_todo_task() {
     let view = view(DOCKER);
-    assert_eq!(names(&view.types, |t| t.name.as_str()), ["TodoTask"]);
+    // The library's `Api`, which the unit uses, is a record type of the
+    // model like any other; it serves the others and has no collection.
+    assert_eq!(
+        names(&view.types, |t| t.name.as_str()),
+        ["std::build::Api", "TodoTask"]
+    );
+    let api = view.service_type("std::build::Api").expect("Api");
+    assert_eq!(api.package.as_deref(), Some("std::build"));
+    assert_eq!(api.collection, None);
+    assert_eq!(names(&api.instances, |i| i.name.as_str()), ["todoApi"]);
     let t = view.service_type("TodoTask").expect("TodoTask");
     assert_eq!(t.package, None);
 
@@ -187,7 +179,10 @@ fn docker_todo_task() {
     assert_eq!(carol.value("members"), Some(&texts(&["carol"])));
     assert_eq!(carol.value("title"), None);
 
-    collection_absent(t);
+    // The unit declares `todoApi : Api {}`: the checker gives the type the
+    // collection its name derives (docs/contracts.md §1, Service
+    // collections), and the view keeps it.
+    assert_eq!(t.collection.as_deref(), Some("todotasks"));
 }
 
 #[test]
@@ -268,7 +263,8 @@ fn demo_todo() {
         assert_eq!(i.values, members(&["ann", "ben"]), "{}", i.name);
     }
 
-    collection_absent(t);
+    // The unit declares no Api: no type has a collection.
+    assert_eq!(t.collection, None);
 }
 
 /// A model that is not checked may name a refusal set it lacks, or an

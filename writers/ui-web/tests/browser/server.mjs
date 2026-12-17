@@ -28,7 +28,7 @@ const FILES = {
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }
 const FIXTURE = JSON.parse(readFileSync(new URL("api.json", import.meta.url), "utf8"))
-const KEY = /^[0-9]+:[A-Za-z0-9_-]{8,48}$/
+const KEY = /^[0-9]{1,15}:[A-Za-z0-9_-]{8,48}$/
 
 function isTagged(v) {
   try {
@@ -90,6 +90,13 @@ export async function start() {
     res.end(JSON.stringify(body))
   }
 
+  // A path no route has is the router's 404, and 405 when another method has the path; neither
+  // body is part of the API (run.md rev 5, docs/e2e.md §4): the Go service's router answers a text.
+  function noRoute(res, status) {
+    res.writeHead(status, {"content-type": "text/plain; charset=utf-8"})
+    res.end(status === 405 ? "Method Not Allowed\n" : "404 page not found\n")
+  }
+
   function fire(collection, instance, event, args) {
     const owner = ([arg, field]) => texts(instance.values[field]).includes(args[arg]?.value)
     const rule = collection.rules.find(r =>
@@ -127,7 +134,7 @@ export async function start() {
         return
       }
       const parts = path.split("/").slice(1).map(decodeURIComponent)
-      if (parts[0] !== "api") return answer(res, 404, {code: "unknown-route", error: `no route ${path}`})
+      if (parts[0] !== "api") return noRoute(res, 404)
       if (req.method === "GET" && path === "/api/trace") {
         const query = traceQuery(url.search)
         if (query.error) return answer(res, 400, {code: "bad-input", error: query.error})
@@ -135,13 +142,14 @@ export async function start() {
         return answer(res, 200, lines.slice(-query.limit || lines.length))
       }
       const collection = collections[parts[1]]
-      if (!collection) return answer(res, 404, {code: "unknown-collection", error: `no collection ${parts[1]}`})
+      if (!collection) return noRoute(res, 404)
       if (req.method === "GET" && parts.length === 2) {
         if (failing.get) return answer(res, 503, {code: "busy", error: "the queue is full", effect: "none"})
         const listedTwice = collection.instances.flatMap(i => i.name === failing.twice ? [i, i] : [i])
         return answer(res, 200, listedTwice.map(i => listed(collection, i)))
       }
-      if (req.method !== "POST" || parts.length !== 4) return answer(res, 404, {code: "unknown-route", error: `no route ${req.method} ${path}`})
+      if (req.method === "POST" && parts.length === 3) return noRoute(res, 405)
+      if (req.method !== "POST" || parts.length !== 4) return noRoute(res, 404)
       const key = req.headers["idempotency-key"]
       if (typeof key !== "string" || key.length > 64 || !KEY.test(key)) return answer(res, 400, {code: "bad-key", error: "a missing or malformed Idempotency-Key"})
       let json
@@ -153,9 +161,14 @@ export async function start() {
       if (json === null || typeof json !== "object" || Object.keys(json).some(k => !["facts", "args", "out"].includes(k))) {
         return answer(res, 400, {code: "bad-body", error: "the body is no object of facts, args and out"})
       }
+      for (const [name, value] of Object.entries(json.facts ?? {})) {
+        if (typeof value !== "boolean") return answer(res, 400, {code: "bad-input", error: `facts.${name} is neither true nor false`})
+      }
       const args = json.args ?? {}
-      for (const [name, value] of Object.entries(args)) {
-        if (!isTagged(value)) return answer(res, 400, {code: "bad-input", error: `args.${name} is no tagged value`})
+      for (const member of ["args", "out"]) {
+        for (const [name, value] of Object.entries(json[member] ?? {})) {
+          if (!isTagged(value)) return answer(res, 400, {code: "bad-input", error: `${member}.${name} is no tagged value`})
+        }
       }
       if (failing.post) return answer(res, 503, {code: "store-failed", error: "the store failed", effect: "none"})
       const instance = collection.instances.find(i => i.name === parts[2])

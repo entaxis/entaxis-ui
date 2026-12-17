@@ -3,10 +3,8 @@ spec 0.1
 # Synthetic test fixture of the ui-web writer (records/console-design.md
 # §5.1, console-kinds): a service model with two service types, every input
 # kind the console edits (Text, Natural, Bool, a closed set), an event
-# without inputs, a Decimal field and a type without a machine. spec 0.1
-# declares no collection per type (gap S-1): the tests of writers/ui-web give
-# Ticket the collection `tickets` and Note `notes` until the model carries
-# them.
+# without inputs, a Decimal field and a type without a machine. Its `Api`
+# serves both types and names their collections (spec batch 2b, S-1).
 
 # A ticket's priority, a closed-set input.
 type Priority = Low | High
@@ -60,4 +58,10 @@ t2 : Ticket {
 
 n1 : Note {
     text = "first"
+}
+
+# The service API (docs/e2e.md §4): Ticket under /api/tickets, Note under
+# /api/notes.
+kindsApi : Api {
+    collections = [["Ticket", "tickets"], ["Note", "notes"]]
 }

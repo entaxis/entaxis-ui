@@ -7,21 +7,14 @@
 //! written to build/writers/ui-web/console-kinds/ for review and for the
 //! browser test. `UI_WEB_BLESS=1` writes the golden files anew.
 //!
-//! spec 0.1 carries no collection per type (gap S-1): the test fixture
-//! [`COLLECTIONS_UNTIL_S1`] gives the synthetic types theirs, and the writer
-//! request itself stops at the gap.
+//! Each service model declares its `std::build::Api`, which gives each type
+//! it serves its collection (`TypeDecl.collection`, spec batch 2b, S-1).
 
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
 use spec_protocol::{File, WriterRequest};
-use ui_model::ServiceView;
-
-/// Test fixture, until the model carries collections (gap S-1): the
-/// collection each type of writers/fixtures/console-kinds/kinds.spec would
-/// declare. Nothing derives them from the names.
-const COLLECTIONS_UNTIL_S1: [(&str, &str); 2] = [("Ticket", "tickets"), ("Note", "notes")];
 
 const KINDS: &str = "writers/fixtures/console-kinds/kinds.spec";
 
@@ -94,24 +87,9 @@ fn console(service: &[&str], inline: &[(&str, &str)]) -> Model {
     model(&rel, inline)
 }
 
-/// The service view of `model` with the collections of the test fixture.
-fn with_collections(model: &Model, collections: &[(&str, &str)]) -> ServiceView {
-    let mut view = ui_model::service_view(model).expect("a service view");
-    for (name, collection) in collections {
-        let t = view
-            .types
-            .iter_mut()
-            .find(|t| t.name == *name)
-            .unwrap_or_else(|| panic!("no type {name}"));
-        t.collection = Some((*collection).into());
-    }
-    view
-}
-
 fn render_kinds() -> Vec<File> {
     let m = console(&[KINDS], &[]);
-    ui_web::render_with_view(&m, &with_collections(&m, &COLLECTIONS_UNTIL_S1))
-        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+    ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
 fn file<'f>(files: &'f [File], path: &str) -> &'f str {
@@ -212,8 +190,7 @@ fn the_output_is_deterministic_and_the_runtime_is_the_same_bytes() {
     let b = render_kinds();
     assert_eq!(a, b);
     let m = console(&["writers/fixtures/todo-docker/todo.spec"], &[]);
-    let other = ui_web::render_with_view(&m, &with_collections(&m, &[("TodoTask", "todotasks")]))
-        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let other = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     assert_eq!(file(&other, "app.js"), file(&a, "app.js"));
     assert_eq!(file(&other, "app.css"), file(&a, "app.css"));
     assert_ne!(file(&other, "index.html"), file(&a, "index.html"));
@@ -609,19 +586,48 @@ fn app_css_holds_the_theme_light_and_dark() {
     assert!(css.ends_with(ui_web::STYLE));
 }
 
+/// The writer request carries the model's collections (S-1): the writer
+/// answers the console's files, the same as `render` gives them.
 #[test]
-fn the_writer_request_stops_at_gap_s1() {
+fn the_writer_request_writes_the_console_of_the_models_collections() {
     let m = console(&[KINDS], &[]);
     let answer = ui_web::write(&WriterRequest::new("ui-web", m));
-    assert!(answer.files.is_empty());
-    assert_eq!(answer.diagnostics.len(), 1);
-    let d = &answer.diagnostics[0];
-    assert_eq!(d.code, "missing-collection");
-    assert!(
-        d.message.contains("`Ticket`") && d.message.contains("S-1"),
-        "{}",
-        d.message
-    );
+    assert_eq!(answer.diagnostics, vec![]);
+    assert_eq!(answer.files, render_kinds());
+}
+
+const NO_API: &str = "spec 0.1
+
+type Note {
+    text : Text = \"\"
+
+    write : (text : Text) -> ()
+}
+";
+
+const IR_ONLY: &str = "spec 0.1
+
+uiApi : Api {}
+";
+
+/// A ui::Service binds the service the model serves: a unit without an
+/// `Api` serves none, and one whose `Api` serves no type outside the IR's
+/// package `ui` serves none the console shows; both are refused.
+#[test]
+fn a_console_of_a_model_that_serves_no_type_is_refused() {
+    for (unit, why) in [
+        (NO_API, "it declares no std::build::Api"),
+        (IR_ONLY, "serves the IR's own types only"),
+    ] {
+        let m = console(&[], &[("service.spec", unit)]);
+        let r = refusal(&m);
+        assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+        assert!(
+            r.message.contains("ui::Service") && r.message.contains(why),
+            "{}",
+            r.message
+        );
+    }
 }
 
 #[test]
@@ -635,8 +641,8 @@ fn an_option_is_refused() {
     assert!(answer.diagnostics[0].message.contains("theme"));
 }
 
-fn refusal(m: &Model, collections: &[(&str, &str)]) -> ui_web::Refusal {
-    match ui_web::render_with_view(m, &with_collections(m, collections)) {
+fn refusal(m: &Model) -> ui_web::Refusal {
+    match ui_web::render(m) {
         Ok(files) => panic!(
             "written: {:?}",
             files.iter().map(|f| &f.path).collect::<Vec<_>>()
@@ -672,12 +678,14 @@ const DURATION: &str = "spec 0.1
 type Timer {
     wait : (span : Duration) -> ()
 }
+
+timerApi : Api {}
 ";
 
 #[test]
 fn an_input_of_another_type_is_refused_by_type_event_input_and_type() {
     let m = console(&[], &[("timer.spec", DURATION)]);
-    let r = refusal(&m, &[("Timer", "timers")]);
+    let r = refusal(&m);
     assert_eq!(r.code, "ui-web-unsupported");
     for part in ["`Timer`", "`wait`", "`span`", "Duration", "D7"] {
         assert!(r.message.contains(part), "{part}: {}", r.message);
@@ -1087,8 +1095,7 @@ probe_v : Binding {
 }
 ";
     let m = model(&[KINDS], &[("probe.spec", unit)]);
-    let files = ui_web::render_with_view(&m, &with_collections(&m, &COLLECTIONS_UNTIL_S1))
-        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     assert_eq!(
         body(file(&files, "index.html")),
         "<div id=\"types\" class=\"Column\"><p id=\"types.0.name\">Ticket</p>\

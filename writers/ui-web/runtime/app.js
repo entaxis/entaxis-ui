@@ -27,7 +27,8 @@
 // one trace line (readTraceLine). There are no server-sent events: a poller reloads every POLL_MS
 // and after every POST (send). The program names each route in its HTTP uses (buildRequest), a GET's
 // query parameters each as the percent-encoded JSON text of one tagged value (queryString); a POST
-// carries an Idempotency-Key of a new nonce (run.md rev 3) and is never retried. An error answer is
+// carries an Idempotency-Key of a new nonce (run.md rev 5), its time corrected by the instance's
+// time a key-expired answer gave (keySkew), and is never retried. An error answer is
 // {"code", "error"}, shown as `HTTP <status>: <code>: <error>` (errorText). A step the service
 // stops with a named run error answers 500 {"code": "run-error", "error", "runError"} (run.md rev
 // 5, adr-0044), whose code a form scope keeps as its runError (runErrorOf); a read stays 200 and
@@ -923,11 +924,36 @@ export function buildRequest(use, args) {
 
 const NONCE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
-/** An Idempotency-Key `<ms>:<nonce>` (run.md rev 3), the nonce one character per random byte. */
+/**
+ * An Idempotency-Key `<ms>:<nonce>` (run.md rev 5, `^[0-9]{1,15}:[A-Za-z0-9_-]{8,48}$`), the nonce one
+ * character per random byte.
+ */
 export function idempotencyKey(ms, bytes) {
   let nonce = ""
   for (const byte of bytes) nonce += NONCE[byte & 63]
   return `${ms}:${nonce}`
+}
+
+/**
+ * The difference between the instance's time and the client's clock `now` that an answer 422
+ * {"code": "key-expired", "error", "time"} gives (run.md rev 5, Retries: a key whose time lies
+ * outside the window of the instance's time): `time` less `now`, which the client adds to the
+ * `<ms>` of every later key, so a client whose clock is off by more than the window is refused once,
+ * not on every POST; undefined for any other failure. Nothing is retried: the reload after the POST
+ * reads the instance again before the user acts anew.
+ */
+export function keySkew(e, now) {
+  if (!(e instanceof HttpError) || e.status !== 422) return undefined
+  let json
+  try {
+    json = parseJson(e.body ?? "")
+  } catch {
+    return undefined
+  }
+  if (!isRecord(json) || json.code !== "key-expired") return undefined
+  const time = json.time
+  if (!(typeof time === "number" && Number.isSafeInteger(time) && time >= 0)) return undefined
+  return time - now
 }
 
 /** The reason a failed request shows (console design §4.3, step 8). */
@@ -1400,6 +1426,9 @@ export function mount(program, root, io) {
   const up = program.root ?? ""
   if (typeof up !== "string" || !ROOT.test(up)) throw new ValueError(`the program's root ${show(up)} is no way up to the site's root directory`)
   const api = client(io.fetch)
+  // The difference between the service's time and this clock, from the last key-expired answer
+  // (keySkew); added to the time of every key.
+  let skew = 0
   const rt = {
     program,
     root: up,
@@ -1420,10 +1449,12 @@ export function mount(program, root, io) {
       const timer = use.timeout ? io.timers.setTimeout(() => { timedOut = true; controller.abort() }, use.timeout) : null
       try {
         return await api.post(request.path, request.body, {
-          headers: {"idempotency-key": idempotencyKey(io.now(), io.random(16))},
+          headers: {"idempotency-key": idempotencyKey(Math.max(0, io.now() + skew), io.random(16))},
           signal: controller.signal,
         })
       } catch (e) {
+        const difference = keySkew(e, io.now())
+        if (difference !== undefined) skew = difference
         throw timedOut ? new NoAnswer() : e
       } finally {
         if (timer !== null) io.timers.clearTimeout(timer)

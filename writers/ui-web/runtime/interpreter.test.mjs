@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
   HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, decodeAnswer,
-  decodeJson, draftOf, equal, errorText, evaluate, formStep, holdChecks, idempotencyKey, itemKeys, keyOf, liveAttribute, loadedStep,
+  decodeJson, draftOf, equal, errorText, evaluate, formStep, holdChecks, idempotencyKey, itemKeys, keyOf, keySkew, liveAttribute, loadedStep,
   mount, parseJson, partsText, queryString, runErrorOf, same, segment, tagged, taggedRecord, textOf,
 } from "./app.js"
 
@@ -502,7 +502,21 @@ test("an Idempotency-Key is the time and a nonce of 8 to 48 safe characters", ()
   const key = idempotencyKey(1765980000000, Uint8Array.from({length: 16}, (_, i) => i * 17))
   assert.match(key, /^1765980000000:[A-Za-z0-9_-]{16}$/)
   assert.ok(key.length <= 64)
+  assert.match(key, /^[0-9]{1,15}:[A-Za-z0-9_-]{8,48}$/)
   assert.equal(idempotencyKey(5, [0, 63, 64, 255]), "5:A_A_")
+})
+
+test("a key-expired answer gives the instance's time less the clock; any other failure nothing", () => {
+  const expired = new HttpError("POST", "api/todotasks/bread/rename", 422,
+    '{"code":"key-expired","error":"the Idempotency-Key\'s time is outside the window of instance \\"bread\\"","time":1765972800000}')
+  assert.equal(keySkew(expired, 1765972000000), 800000)
+  assert.equal(keySkew(expired, 1765973000000), -200000)
+  assert.equal(errorText(expired), 'HTTP 422: key-expired: the Idempotency-Key\'s time is outside the window of instance "bread"')
+  assert.equal(keySkew(new HttpError("POST", "api/t/x/e", 422, '{"code":"key-reused","error":"another body"}'), 0), undefined)
+  assert.equal(keySkew(new HttpError("POST", "api/t/x/e", 400, '{"code":"key-expired","error":"x","time":5}'), 0), undefined)
+  assert.equal(keySkew(new HttpError("POST", "api/t/x/e", 422, '{"code":"key-expired","error":"x","time":"5"}'), 0), undefined)
+  assert.equal(keySkew(new HttpError("POST", "api/t/x/e", 422, "not JSON"), 0), undefined)
+  assert.equal(keySkew(new NoAnswer(), 0), undefined)
 })
 
 test("a failure shows the status and the code and error of the answer, or what went wrong", () => {
