@@ -7,8 +7,10 @@
 // `failing` turns on the answers of a service in trouble: a GET or POST that fails with 503, a POST
 // whose step stops with the named run error `failing.runError` (500 run-error, run.md rev 5), per
 // instance the fields `failing.runErrors[name]` names in error, which a GET leaves out of the
-// instance's values and lists in its runErrors, and the instance `failing.twice`, which a GET lists
-// twice. Beside the console it serves the synthetic trace page of writers/fixtures/jsx/trace at
+// instance's values and lists in its runErrors, the instance `failing.twice`, which a GET lists
+// twice, and `failing.panic`, with which a GET or a POST ends as the Go service of spec 0078078 ends
+// a run error: in a panic that closes the connection without an answer (run.md rev 5, The Go
+// service; only the runner's service answers run-error and runErrors). Beside the console it serves the synthetic trace page of writers/fixtures/jsx/trace at
 // /trace.html (tests/golden/trace-page) and answers its GET api/trace?limit=…&initial=… with the
 // last `limit` lines of `trace`, the initial ones only when `initial` is true, after checking each
 // query parameter as the service does (traceQuery). The log keeps each request's query. It also
@@ -73,7 +75,7 @@ const texts = list => list?.kind === "list" ? list.items.filter(i => i.kind === 
 export async function start() {
   const collections = structuredClone(FIXTURE)
   const log = []
-  const failing = {get: false, post: false, runError: null, runErrors: {}, twice: null}
+  const failing = {get: false, post: false, runError: null, runErrors: {}, twice: null, panic: false}
   const trace = []
   let step = 0
 
@@ -143,6 +145,7 @@ export async function start() {
       }
       const collection = collections[parts[1]]
       if (!collection) return noRoute(res, 404)
+      if (failing.panic) return req.socket.destroy()
       if (req.method === "GET" && parts.length === 2) {
         if (failing.get) return answer(res, 503, {code: "busy", error: "the queue is full", effect: "none"})
         const listedTwice = collection.instances.flatMap(i => i.name === failing.twice ? [i, i] : [i])

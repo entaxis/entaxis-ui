@@ -231,6 +231,29 @@ test("run errors: a read names a field in error by name, a step stopped with one
   await expect(t1.getByText(/run error/i)).toHaveCount(0)
 })
 
+// The service spec 0078078 builds, the Go service, ends a step or a read that stops with a run error
+// in a panic that closes the connection (run.md rev 5, The Go service): the page names no run error
+// then, since it gets none, but shows the failure as one and keeps the last values; nothing is
+// dropped silently.
+test("a run error the Go service ends in a panic shows as a failure and keeps the last values", async ({actors: [a], api}) => {
+  const t1 = card(a, "t1")
+  await expect(state(t1)).toHaveText("Absent")
+  api.failing.panic = true
+  await a.clock.runFor(2000)
+  await expect(a.getByText(/^Could not read tickets: network: /)).toBeVisible()
+  await expect(state(t1)).toHaveText("Absent")
+  await expect(t1.getByText("points = 0", {exact: true})).toBeVisible()
+
+  const open = form(t1, "open")
+  await submit(open, "open", {actor: "ann", title: "Fix login"})
+  await expect(open.getByRole("status")).toHaveText(/^Request failed: network: /)
+  await expect(state(t1)).toHaveText("Absent")
+
+  api.failing.panic = false
+  await a.clock.runFor(2000)
+  await expect(a.getByText(/^Could not read tickets/)).toHaveCount(0)
+})
+
 test("only the API's list and event paths leave the page, one list read per poll", async ({actors: [a, b], api}) => {
   await expect(state(card(a, "t1"))).toHaveText("Absent")
   await expect(state(card(b, "t1"))).toHaveText("Absent")
