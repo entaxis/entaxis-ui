@@ -8,6 +8,41 @@ vars:
   LAYOUT_RUN: 'build/layout/run/.entaxis-run/process/entaxis-layout-browser.Browser.geometry.json'
 
 tasks:
+  cir:
+    desc: Read the Rust library writers/layout into cir/1 with cir-read-rust and fail on any function it refuses
+    preconditions:
+      - sh: command -v cir-read-rust > /dev/null
+        msg: "layout:cir: cir-read-rust is not on PATH: the task reads writers/layout into cir/1 with cir's Rust reader cir-read-rust"
+    cmds:
+      - rm -rf build/layout-cir
+      - cir-read-rust -out build/layout-cir writers/layout
+      - silent: true
+        cmd: |
+          node -e '
+            const file = process.argv[1]
+            const report = JSON.parse(require("fs").readFileSync(file, "utf8"))
+            const crates = Array.isArray(report.crates) ? report.crates : []
+            if (!crates.length) {
+              console.error(`layout:cir: ${file} lists no crate`)
+              process.exit(1)
+            }
+            let funcs = 0
+            let read = 0
+            const refused = []
+            for (const crate of crates) {
+              funcs += crate.funcs
+              read += (crate.read ?? []).length
+              refused.push(...(crate.refused ?? []))
+            }
+            for (const r of refused) console.error(`layout:cir: refused ${r.func} at ${r.pos}: ${r.code}: ${r.reason}`)
+            console.log(`layout:cir: cir-read-rust read ${read} of ${funcs} functions of writers/layout, ${refused.length} refused`)
+            if (refused.length) process.exit(1)
+            if (report.refused !== 0 || read !== funcs) {
+              console.error(`layout:cir: ${file} counts ${report.refused} refused and ${funcs - read} unread functions but lists none`)
+              process.exit(1)
+            }
+          ' build/layout-cir/report.json
+
   analytic:
     desc: Check projected geometry, sizing, snapping and diagnostics without a browser
     cmds:

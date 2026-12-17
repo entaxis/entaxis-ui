@@ -341,7 +341,7 @@ tasks:
 
   check:build:
     desc: Check model, targets and CLI and build the pair used by Studio
-    deps: [writers:test, writers:runtime, writers:browser]
+    deps: [writers:test, writers:runtime, writers:browser, layout:cir]
     cmds:
       - task: build
       - task: http-browser

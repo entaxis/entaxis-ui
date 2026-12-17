@@ -7,6 +7,10 @@ The crate has no dependencies.
 
 ## Reading rules
 
+`task layout:cir` reads the library (not its tests) with `cir-read-rust` into
+`build/layout-cir` and fails on every function the reader refuses, naming its
+position, code and reason; `check:build` runs it.
+
 The crate stays inside what cir `docs/cir.md` §6.4 reads:
 
 - Int is `i64`, Number is `f64` (binary64, as entaxis:systems/1 computes).
