@@ -61,5 +61,5 @@ eventInput : Parameter {
 
 argsInput : Parameter {
     name = "args"
-    valueType = "ui::FormDraft" # S-2
+    valueType = "Map<Text, Value>"
 }

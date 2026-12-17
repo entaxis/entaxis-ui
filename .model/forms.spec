@@ -198,10 +198,11 @@ type RecordChecks {
     check not valid implies empty(bindings)
 }
 
-# The original values to check before a destructive replacement. The input
-# is open: 0.6.x types it Map<String, Any>, and spec 0.1 has no type for an
-# arbitrary value.
+# The original values to check before a destructive replacement: `input`
+# the baseline values by field, each a value of any kind (0.6.x
+# `Map<String, Any>`; the built-in type Value, spec batch 2b).
 type RecordPrecondition {
+    input : Map<Text, Value> = []
     valid : Bool
     needsRead : Bool
 

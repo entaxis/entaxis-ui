@@ -291,3 +291,59 @@ fn a_request_without_a_model_is_refused_where_a_construct_needs_one() {
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.units.len(), 1);
 }
+
+const INSTANCE: &str = "  instance: ui::ServiceInstance\n";
+
+/// With the values typed (S-2: `ValueEntry.value`, `FormScope.draft` and
+/// the action's `args` are `Value`s), every path resolves: in a text run
+/// and in an action's argument too, and none reads into a `Value`.
+#[test]
+fn every_path_resolves_and_none_reads_into_a_value() {
+    let entries = |run: &str| {
+        format!(
+            "<Stack id=\"s\">\n  <Each of={{instance.values}} as=\"entry\">\n    <Paragraph id=\"v\" key={{entry.field}}>{run}</Paragraph>\n  </Each>\n</Stack>\n"
+        )
+    };
+    assert_eq!(
+        refusal(INSTANCE, &entries("{entry.field} = {entry.valeu}")),
+        (
+            "path: `entry.valeu`: `ui::ValueEntry` has no field `valeu`".into(),
+            "entry.valeu".into()
+        )
+    );
+    assert_eq!(
+        refusal(INSTANCE, &entries("{entry.value.kind}")),
+        (
+            "path: `entry.value.kind`: a Value has no field `kind`".into(),
+            "entry.value.kind".into()
+        )
+    );
+}
+
+/// A value given for a parameter is of its kind: an action's argument and
+/// a call's attribute.
+#[test]
+fn a_value_of_another_kind_than_its_parameter_is_refused() {
+    assert_eq!(
+        refusal(
+            TYPE,
+            "<Column id=\"f\" role=\"group\" control=\"Form\" label=\"Send\" as=\"form\" onSubmit={fireEvent(collection: type.states, id: type.name, event: type.name, args: form.draft)}>\n  <SubmitButton id=\"go\">Go</SubmitButton>\n</Column>\n"
+        ),
+        (
+            "argument: a List<Text> for the parameter `collection` of the action `fireEvent`, a \
+             Text"
+                .into(),
+            "collection: type.states".into()
+        )
+    );
+    assert_eq!(
+        refusal(
+            TYPE,
+            "<Tabs id=\"t\" label=\"Types\">\n  <Tab id=\"type\" label={type.states}>\n    <Badge id=\"b\">x</Badge>\n  </Tab>\n</Tabs>\n"
+        ),
+        (
+            "argument: a List<Text> for the parameter `label` of <Tab>, a Text".into(),
+            "label={type.states}".into()
+        )
+    );
+}

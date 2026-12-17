@@ -137,11 +137,12 @@ type Service {
     check distinctTypes(types)
 }
 
-# One field value of an instance, as the API lists it. Open: the value,
-# decoded from the tagged form of docs/contracts.md §1 and shown as its
-# canonical text, has no type: spec 0.1 has no type for an arbitrary value.
+# One field value of an instance, as the API lists it: the field and its
+# value, a value of any type in the tagged form of docs/contracts.md §1
+# (the built-in type Value, spec batch 2b), shown as its canonical text.
 type ValueEntry {
     field : Text
+    value : Value
 
     check field != ""
     # Open: the field identifies an entry among the values of an instance.

@@ -471,8 +471,8 @@ export class Member {
 }
 
 /**
- * A value of the service API that the IR does not type (gap S-2: ValueEntry.value): the tagged value
- * of contracts §1, shown as its canonical text.
+ * A value of the built-in type Value (contracts §1, The type Value: ui::ValueEntry.value): the tagged
+ * value of contracts §1 as the service gives it, of any kind, shown as its canonical text.
  */
 export class Tagged {
   constructor(value) {
@@ -662,9 +662,9 @@ export function keyOf(value) {
 // the first letter lowered (contracts §4: "moved" is Moved), Map<Text, V> a JSON object, List<T> a
 // JSON array. A List of a record type of a Text key and at most one more field may also be a JSON
 // object keyed by that key, entries in the object's order (run.md: an instance's `values` and
-// `runErrors`): the entry `k: v` is the record with k as its key and v as its other field; one that
-// declares its key alone (ui::ValueEntry until spec gap S-2 types its value) keeps v as the value
-// the IR does not type, a Tagged under `value`. A decoded record, also an entry of such an object, is
+// `runErrors`): the entry `k: v` is the record with k as its key and v as its other field, which
+// a record type of exactly two fields has. A Value (contracts §1, The type Value: ui::ValueEntry's
+// value) is a tagged value of any kind, kept as a Tagged. A decoded record, also an entry of such an object, is
 // held to its type's `checks`, the check clauses the writer compiled into expressions of the program
 // (field paths of the record, literals, members, ==, !=, and, or, not, implies, present, absent,
 // unique, identity), each evaluated three-valued with the record as its scope: a clause that is
@@ -743,19 +743,13 @@ function decodeRecord(json, name, decl, types, what) {
   return holdChecks(record, name, decl, what)
 }
 
-/** The entry `key: value` of a List of the record type `decl` given as an object keyed by its first field. */
+/**
+ * The entry `key: value` of a List of the record type `decl` of two fields given as an object keyed
+ * by its first field: the second field is `value`.
+ */
 function keyedEntry(key, value, name, decl, types, what) {
   const [first, second] = decl.fields
-  const entry = {[first.name]: key}
-  if (second) {
-    entry[second.name] = decodeJson(value, second.type, types, what)
-    return holdChecks(entry, name, decl, what)
-  }
-  try {
-    entry.value = new Tagged(value)
-  } catch (e) {
-    throw new ValueError(`${what}: ${e.message}`)
-  }
+  const entry = {[first.name]: key, [second.name]: decodeJson(value, second.type, types, what)}
   return holdChecks(entry, name, decl, what)
 }
 
@@ -766,7 +760,7 @@ function decodeList(json, item, types, what) {
     return Array.isArray(decl?.fields) ? holdIdentities(items, item.name, decl, what) : items
   }
   const key = decl?.fields?.[0]?.type
-  if (isRecord(json) && key?.kind === "named" && key.name === "Text" && !key.args?.length && decl.fields.length <= 2) {
+  if (isRecord(json) && key?.kind === "named" && key.name === "Text" && !key.args?.length && decl.fields.length === 2) {
     const items = Object.entries(json).map(([k, v]) => keyedEntry(k, v, item.name, decl, types, `${what} entry ${show(k)}`))
     return holdIdentities(items, item.name, decl, what)
   }
@@ -792,6 +786,13 @@ export function decodeJson(json, type, types, what = typeText(type)) {
       arity(type, 0, what)
       if (typeof json !== "boolean") throw new ValueError(`${what}: ${show(json)} is no Boolean`)
       return json
+    case "Value":
+      arity(type, 0, what)
+      try {
+        return new Tagged(json)
+      } catch (e) {
+        throw new ValueError(`${what}: ${e.message}`)
+      }
     case "Option": return decodeJson(json, arity(type, 1, what)[0], types, what)
     case "List": return decodeList(json, arity(type, 1, what)[0], types, what)
     case "Map": {

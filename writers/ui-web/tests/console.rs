@@ -260,7 +260,12 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
         field_names(&p, "ui::ServiceInstance"),
         ["name", "state", "values", "runErrors"]
     );
-    assert_eq!(field_names(&p, "ui::ValueEntry"), ["field"]);
+    assert_eq!(field_names(&p, "ui::ValueEntry"), ["field", "value"]);
+    // A value of any kind, the built-in type Value (S-2), required.
+    assert_eq!(
+        p["types"]["ui::ValueEntry"]["fields"][1],
+        serde_json::json!({ "name": "value", "type": { "kind": "named", "name": "Value" }, "required": true })
+    );
     assert_eq!(field_names(&p, "ui::RunErrorEntry"), ["field", "runError"]);
     assert_eq!(
         field_names(&p, "ui::TraceLine"),

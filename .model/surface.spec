@@ -20,13 +20,14 @@ type TermOp = Control | Binding | Record | List | NonemptyText | Field | Slot | 
 
 # A literal or a typed reference to earlier terms of the component: `args`
 # are indices of earlier terms, `keys` name the operands of a control or a
-# record. The literal value is open: 0.6.x types it Any, and spec 0.1 has no
-# type for an arbitrary value.
+# record, and `value` is the literal of a Literal term, a value of any kind
+# (0.6.x `Any`; the built-in type Value, spec batch 2b).
 type Term {
     op : TermOp
     symbol : Text = ""
     args : List<Natural> = []
     keys : List<Text> = []
+    value : Option<Value>
 
     check op == Not or op == NonemptyText or op == Field or op == Slot implies count(args) == 1
     check op == Literal or op == Missing or op == Reference implies empty(args)

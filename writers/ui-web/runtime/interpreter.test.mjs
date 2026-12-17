@@ -180,7 +180,7 @@ const TYPES = {
     ],
     checks: [filled("name"), distinct("values"), distinct("runErrors"), identity("name")],
   },
-  "ui::ValueEntry": {fields: [required("field", TEXT)], checks: [filled("field"), identity("field")]},
+  "ui::ValueEntry": {fields: [required("field", TEXT), required("value", named("Value"))], checks: [filled("field"), identity("field")]},
   "ui::RunErrorEntry": {
     fields: [required("field", TEXT), required("runError", TEXT)],
     checks: [filled("field"), filled("runError"), identity("field")],
@@ -239,6 +239,8 @@ test("an instance of the list decodes by the fields of ui::ServiceInstance, its 
     [{name: "a", state: 3}, /^ui::ServiceInstance field state: 3 is no text$/],
     [{name: "a", values: "x"}, /^ui::ServiceInstance field values: "x" is no list of ui::ValueEntry$/],
     [{name: "a", values: {x: {kind: "text"}}}, /^ui::ServiceInstance field values entry "x": not a value of spec-model\/1/],
+    [{name: "a", values: [{field: "x"}]}, /^ui::ServiceInstance field values item 1: no field value \(Value\) of ui::ValueEntry$/],
+    [{name: "a", values: [{field: "x", value: "plain"}]}, /^ui::ServiceInstance field values item 1 field value: not a value of spec-model\/1/],
     [{name: "a", runErrors: {total: 7}}, /^ui::ServiceInstance field runErrors entry "total": 7 is no text$/],
   ])
 })
@@ -305,7 +307,7 @@ test("unique holds when no two items are equal, also records and tagged values; 
   assert.deepEqual(one({name: "a", values: {x: {kind: "nat", value: 1}, y: {kind: "nat", value: 1}}}).values.map(v => v.field), ["x", "y"])
   assert.deepEqual(list([{name: "a"}, {name: "b"}]).map(i => i.name), ["a", "b"])
   fails(one, [
-    [{name: "a", values: [{field: "x"}, {field: "x"}]}, /^ui::ServiceInstance field values: the check `identity\(field\)` of ui::ValueEntry fails: items 1 and 2 share "x"$/],
+    [{name: "a", values: [{field: "x", value: {kind: "nat", value: 1}}, {field: "x", value: {kind: "nat", value: 2}}]}, /^ui::ServiceInstance field values: the check `identity\(field\)` of ui::ValueEntry fails: items 1 and 2 share "x"$/],
     [{name: "a", values: {x: {kind: "nat", value: 1}, y: {kind: "nat", value: 2}}, runErrors: [{field: "z", runError: "e"}, {field: "z", runError: "e"}]},
       /^ui::ServiceInstance field runErrors: the check `identity\(field\)` of ui::RunErrorEntry fails: items 1 and 2 share "z"$/],
   ])

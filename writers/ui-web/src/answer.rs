@@ -30,8 +30,9 @@ use crate::model::{Ir, Obj};
 use crate::service::type_text;
 
 /// What the runtime decodes an answer's values as.
-const DECODED: &str = "Text, Natural, Bool, a closed set or an inline enum, a record type of \
-                       the model, and Option, List and Map with Text keys of them";
+const DECODED: &str = "Text, Natural, Bool, Value (a tagged value of any kind), a closed set or \
+                       an inline enum, a record type of the model, and Option, List and Map \
+                       with Text keys of them";
 
 /// The declared answer types of a page, by qualified name.
 #[derive(Default)]
@@ -161,7 +162,9 @@ impl Answers {
             };
         };
         match (name.as_str(), args.as_slice()) {
-            ("Text" | "Natural" | "Bool", []) => Ok(()),
+            // A Value is a tagged value of any kind (docs/contracts.md §1, The
+            // type Value), which the runtime keeps as it is.
+            ("Text" | "Natural" | "Bool" | "Value", []) => Ok(()),
             ("Option" | "List", [item]) => self.type_ref(ir, item, answer, at, fail),
             (
                 "Map",

@@ -18,17 +18,20 @@
 //! - an event's action: a `ui::Action` of the model, each named argument a
 //!   parameter of it and every parameter given; a form scope (`as`) is
 //!   `ui::FormScope<A>`, `A` the `answer` of the action's transport;
-//! - the field paths a position types: a test, which is a `Bool`, an Each's
-//!   `of`, which is a list or a set whose item the Each binds, and each
-//!   operand of `==` and `!=`; every segment a field of the type reached,
-//!   through `Option` and the values of a `Map`;
+//! - every field path, in a test, which is a `Bool`, an Each's `of`, which
+//!   is a list or a set whose item the Each binds, an operand of `==` and
+//!   `!=`, a key, a text run, an attribute's value and an action's
+//!   argument: its root a name in scope, each further segment a field of
+//!   the type reached, through `Option` and the values of a `Map`;
+//! - a value given for a parameter, an attribute of a call or an argument
+//!   of an action, is of the kind of the parameter's type;
 //! - a bare name compared with a field (D21, D45): a member of the closed
 //!   set or inline enum of the other side's type; two sides of known types
 //!   are of one kind, since values of different kinds are unequal.
 //!
-//! A path in a text run, an attribute's value or an action's argument is
-//! typed once the values it reaches are (S-2: `ValueEntry.value`,
-//! `FormScope.draft`); a `Value` is of no type the resolver knows.
+//! A `Value` (S-2: `ValueEntry.value`, the values of `FormScope.draft`) is a
+//! value of any kind: no path reads into it, and it fits wherever a value
+//! does.
 
 use std::collections::BTreeMap;
 
@@ -44,8 +47,9 @@ pub(crate) struct Problem {
 }
 
 /// The components a template may call, by tag, with the parameters each
-/// declares: the inputs of the request (`instance`, parameter names).
-pub(crate) type Inputs = BTreeMap<String, (String, Vec<String>)>;
+/// declares: the inputs of the request (`instance`, each parameter's name
+/// and type as written).
+pub(crate) type Inputs = BTreeMap<String, (String, Vec<(String, String)>)>;
 
 /// A type the resolver knows, or none: the slot, a `Value`, a type argument
 /// it does not know.
@@ -141,18 +145,51 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// The comparisons of an attribute's value.
-    fn attribute(&mut self, a: &Attribute) {
-        if let Value::Expr { expr, .. } = &a.value {
-            self.compares(expr);
+    /// The expression of an attribute's value, typed: its paths resolve,
+    /// its comparisons hold (D45).
+    fn attribute(&mut self, a: &Attribute) -> Option<Ty> {
+        match &a.value {
+            Value::Expr { expr, .. } => self.type_of(expr),
+            Value::Text { .. } => Some(Some(TypeRef::named("Text"))),
+            Value::Action { .. } => Some(None),
         }
     }
 
-    /// Each comparison in `e` (D45): a member against the other side's
-    /// closed set, two typed sides of one kind.
-    fn compares(&mut self, e: &Expr) {
-        if let Expr::Compare { left, right, .. } = e {
-            self.compare(left, right);
+    /// The paths and comparisons of a text body.
+    fn runs(&mut self, t: &jsx_syntax::TextBody) {
+        for run in &t.runs {
+            if let jsx_syntax::TextRun::Expr { expr, .. } = run {
+                self.type_of(expr);
+            }
+        }
+    }
+
+    /// A value given for a parameter: of the parameter's kind where both
+    /// types are known, since values of different kinds are unequal.
+    fn fits(
+        &mut self,
+        given: Option<Ty>,
+        parameter: &str,
+        ty: &Option<TypeRef>,
+        of: &str,
+        span: Span,
+    ) {
+        let (Some(Some(given)), Some(ty)) = (given, ty) else {
+            return;
+        };
+        let (Some(a), Some(b)) = (class(self.model, &given), class(self.model, ty)) else {
+            return;
+        };
+        if a != b {
+            self.problem(
+                "argument",
+                format!(
+                    "a {} for the parameter `{parameter}` of {of}, a {}",
+                    type_text(&given),
+                    type_text(ty)
+                ),
+                span,
+            );
         }
     }
 
@@ -175,18 +212,16 @@ impl<'a> Resolver<'a> {
             for a in &e.attributes {
                 match &a.value {
                     Value::Action { call, .. } => r.action(call),
-                    _ => r.attribute(a),
+                    _ => {
+                        r.attribute(a);
+                    }
                 }
             }
             if let Some(k) = &e.key {
-                r.compares(&k.expr);
+                r.type_of(&k.expr);
             }
             if let Some(t) = &e.text {
-                for run in &t.runs {
-                    if let jsx_syntax::TextRun::Expr { expr, .. } = run {
-                        r.compares(expr);
-                    }
-                }
+                r.runs(t);
             }
             for child in &e.children {
                 r.node(child);
@@ -213,23 +248,25 @@ impl<'a> Resolver<'a> {
             );
             return;
         };
-        let parameters = self.parameter_names(action, "parameters");
+        let parameters = self.parameters(action, "parameters");
+        let of = format!("the action `{}`", call.action);
         for arg in &call.arguments {
-            if !parameters.contains(&arg.name) {
-                self.problem(
+            let given = self.type_of(&arg.value);
+            match parameters.iter().find(|(n, _)| n == &arg.name) {
+                Some((_, ty)) => self.fits(given, &arg.name, ty, &of, arg.span),
+                None => self.problem(
                     "argument",
                     format!(
                         "the action `{}` has no parameter `{}`; it takes {}",
                         call.action,
                         arg.name,
-                        names(&parameters)
+                        param_names(&parameters)
                     ),
                     arg.name_span,
-                );
+                ),
             }
-            self.compares(&arg.value);
         }
-        for p in &parameters {
+        for (p, _) in &parameters {
             if !call.arguments.iter().any(|a| &a.name == p) {
                 self.problem(
                     "argument",
@@ -243,66 +280,75 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// The `name`s of the `ui::Parameter`s the field `field` of `owner`
-    /// lists.
-    fn parameter_names(&self, owner: &Instance, field: &str) -> Vec<String> {
+    /// The `ui::Parameter`s the field `field` of `owner` lists: each name
+    /// and its type, when `valueType` names one of the model.
+    fn parameters(&self, owner: &Instance, field: &str) -> Vec<(String, Option<TypeRef>)> {
         references(owner, field)
             .into_iter()
             .filter_map(|r| self.instance_of(r, "ui::Parameter"))
-            .filter_map(|p| text(p, "name"))
-            .map(String::from)
+            .filter_map(|p| {
+                let name = text(p, "name")?.to_string();
+                let ty = text(p, "valueType")
+                    .and_then(parse_type)
+                    .filter(|t| self.known(t).is_ok());
+                Some((name, ty))
+            })
             .collect()
     }
 
     fn call(&mut self, c: &Call) {
         let tag = c.tag.name.as_str();
         let callee = if let Some((instance, params)) = self.inputs.get(tag) {
-            Some((instance.clone(), params.clone()))
+            let params = params
+                .iter()
+                .map(|(n, t)| (n.clone(), parse_type(t).filter(|t| self.known(t).is_ok())))
+                .collect();
+            Some((instance.clone(), params))
         } else {
             self.model
                 .instances
                 .iter()
                 .find(|i| i.ty == "ui::Component" && text(i, "symbol") == Some(tag))
-                .map(|i| (i.name.clone(), self.parameter_names(i, "parameters")))
+                .map(|i| (i.name.clone(), self.parameters(i, "parameters")))
         };
-        match callee {
+        let of = format!("<{tag}>");
+        let params: Vec<(String, Option<TypeRef>)> = match callee {
             Some((instance, params)) => {
                 self.calls.insert(tag.to_string(), instance);
-                for a in &c.attributes {
-                    if !params.contains(&a.name) {
-                        self.problem(
-                            "argument",
-                            format!(
-                                "<{tag}> declares no parameter `{}`; it takes {}",
-                                a.name,
-                                names(&params)
-                            ),
-                            a.span,
-                        );
-                    }
-                }
+                params
             }
-            None => self.problem(
-                "call",
-                format!("no component of that name: <{tag}>"),
-                c.tag.span,
-            ),
-        }
+            None => {
+                self.problem(
+                    "call",
+                    format!("no component of that name: <{tag}>"),
+                    c.tag.span,
+                );
+                Vec::new()
+            }
+        };
+        let known = !params.is_empty() || self.calls.contains_key(tag);
         for a in &c.attributes {
-            self.attribute(a);
+            let given = self.attribute(a);
+            match params.iter().find(|(n, _)| n == &a.name) {
+                Some((_, ty)) => self.fits(given, &a.name, ty, &of, a.span),
+                None if known => self.problem(
+                    "argument",
+                    format!(
+                        "<{tag}> declares no parameter `{}`; it takes {}",
+                        a.name,
+                        param_names(&params)
+                    ),
+                    a.span,
+                ),
+                None => {}
+            }
         }
         if let Some(k) = &c.key {
-            self.compares(&k.expr);
+            self.type_of(&k.expr);
         }
         match &c.body {
             jsx_syntax::CallBody::None => {}
-            jsx_syntax::CallBody::Text(t) => {
-                for run in &t.runs {
-                    if let jsx_syntax::TextRun::Expr { expr, .. } = run {
-                        self.compares(expr);
-                    }
-                }
-            }
+            jsx_syntax::CallBody::Text(t) => self.runs(t),
             jsx_syntax::CallBody::Children { nodes, .. } => {
                 for n in nodes {
                     self.node(n);
@@ -481,7 +527,6 @@ impl<'a> Resolver<'a> {
             ));
         };
         match t.as_str() {
-            "Value" => Ok(None),
             "Map" => Ok(args.get(1).cloned()),
             builtin if BUILTIN_TYPES.contains(&builtin) => {
                 Err(format!("a {} has no field `{name}`", type_text(ty)))
@@ -776,6 +821,10 @@ fn source(e: &Expr) -> String {
         Expr::Nat { value, .. } => value.to_string(),
         Expr::Compare { left, right, .. } => format!("{} == {}", source(left), source(right)),
     }
+}
+
+fn param_names(params: &[(String, Option<TypeRef>)]) -> String {
+    names(&params.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>())
 }
 
 fn names(items: &[String]) -> String {

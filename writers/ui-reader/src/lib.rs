@@ -158,7 +158,11 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
         .iter()
         .filter_map(|i| {
             let c = i.component.as_ref()?;
-            let params = c.parameters().iter().map(|p| p.name.clone()).collect();
+            let params = c
+                .parameters()
+                .iter()
+                .map(|p| (p.name.clone(), p.value_type.clone()))
+                .collect();
             Some((i.stem.to_string(), (component_ref(i.stem), params)))
         })
         .collect();

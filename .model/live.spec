@@ -43,11 +43,13 @@ type Loaded<T> {
 # A submission is an activation of the §8 protocol of `Offer`: refused while
 # one is pending (concurrency Exclusive); a failure, also a timeout whose
 # outcome is unknown, is reconciled by the reload of each source whose
-# `after` names the action. Open: the draft, the values of the form's
-# controls by their `field`, has no type: spec 0.1 has no type for an
-# arbitrary value.
+# `after` names the action. The draft is the values of the form's controls
+# by their `field` (Element.field), each a value of the type its control
+# edits (the built-in type Value, spec batch 2b), read when the form is
+# submitted and sent as the action's arguments.
 type FormScope<A> {
     phase : Idle | Pending | Answered | Failed | Disposed = Idle
+    draft : Map<Text, Value> = []
     answer : Option<A>
     error : Text = ""
     runError : Text = ""
