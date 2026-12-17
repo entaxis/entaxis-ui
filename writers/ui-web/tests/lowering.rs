@@ -529,6 +529,51 @@ fn a_literal_holding_markup_characters_is_refused() {
     );
 }
 
+/// A code block's text is verbatim code (D72): the characters a markup
+/// format reads in prose are text there, escaped as any text. The same text
+/// in a paragraph, a list item, a quote or a table cell is still refused.
+#[test]
+fn a_code_block_s_text_is_verbatim_code_escaped_as_any_text() {
+    let code = "<div class=\"a_b\">*x* [`y`] \\ z</div>\n";
+    let run = format!("run : Run {{\n    text = {code:?}\n}}\n");
+    let block = format!(
+        "block : Block {{\n    kind = Code\n    text = [run]\n    language = \"html\"\n}}\n\n{run}"
+    );
+    let files = render(&documents(&[("doc.spec", &with_block(&block))]));
+    let html = "<pre id=\"doc.block\"><code class=\"language-html\">&lt;div \
+                class=&quot;a_b&quot;&gt;*x* [`y`] \\ z&lt;/div&gt;\n</code></pre>";
+    let page = body(file(&files, "guide.html"));
+    assert!(page.contains(html), "{html}\nin {page}");
+    for (what, prose) in [
+        ("a paragraph", "block : Block {\n    text = [run]\n}\n"),
+        (
+            "a list item",
+            "block : Block {\n    kind = Bullets\n    items = [[run]]\n}\n",
+        ),
+        (
+            "a quote",
+            "block : Block {\n    kind = Quote\n    text = [run]\n}\n",
+        ),
+        (
+            "a table cell",
+            "block : Block {\n    kind = Table\n    columns = [\"Code\"]\n    rows = [row]\n}\n\nrow : Row {\n    cells = [[run]]\n}\n",
+        ),
+    ] {
+        let m = documents(&[("doc.spec", &with_block(&format!("{prose}\n{run}")))]);
+        assert_refused(
+            &format!("the code's text in {what}"),
+            &m,
+            "ui-web-unsupported",
+            "instance:run",
+            &[
+                "contracts::document::Run `run`",
+                "holds `<`",
+                "only a code block's text is verbatim",
+            ],
+        );
+    }
+}
+
 #[test]
 fn a_code_language_that_is_not_safe_in_a_class_is_refused() {
     for language in ["c c", "-x", "x\"y", "a/b", "<script>"] {

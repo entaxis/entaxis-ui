@@ -22,8 +22,10 @@
 //! - Runs (D55, D56): each run is a Run of form Literal whose inline form
 //!   is the run's kind; a Link goes to an href, a document of the site or
 //!   an anchor of the page, or to an external http or https address. A
-//!   literal holding `*`, `_`, a backquote, `[`, `<` or `\` is refused,
-//!   never read as markup.
+//!   literal of prose holding `*`, `_`, a backquote, `[`, `<` or `\` is
+//!   refused, never read as markup: the text of a paragraph, a list item, a
+//!   quote or a cell, a title and a column. A code block's text is verbatim
+//!   code, written as it is and escaped as any text (D72).
 //! - IDs: a block, a section's heading and a row take their instance's
 //!   name, the title's heading `title`, the header row `head`, an item and
 //!   a cell their position from 1; a name its siblings hold already takes
@@ -190,14 +192,15 @@ fn document_path(path: &str) -> bool {
     })
 }
 
-/// A literal of the contract, which holds no character a markup format
-/// reads; `what` names it (`the text`).
+/// A literal of prose, which holds no character a markup format reads
+/// there; `what` names it (`the text`). A code block's text is no prose.
 fn literal(at: &Obj, what: &str, value: &str) -> Result<(), Refusal> {
     match value.chars().find(|c| MARKUP.contains(c)) {
         Some(c) => Err(at.unsupported(format!(
-            "{what} {value:?} holds `{c}`: ui-web writes a document's text as the contract's \
-             runs and refuses a literal holding *, _, a backquote, [, < or \\, which a markup \
-             format reads, rather than guess its markup"
+            "{what} {value:?} holds `{c}`: ui-web writes a document's prose as the contract's \
+             runs and refuses a literal of prose holding *, _, a backquote, [, < or \\, which a \
+             markup format reads, rather than guess its markup; only a code block's text is \
+             verbatim"
         ))),
         None => Ok(()),
     }
@@ -553,7 +556,7 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
     }
 
     /// The text runs of the runs `names` of `at`, none without a run; the
-    /// runs of a code block are Plain.
+    /// runs of a code block are Plain and their text verbatim code.
     fn runs(
         &mut self,
         at: &Obj<'m, 'i>,
@@ -593,7 +596,11 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
         if value.is_empty() {
             return Err(r.invalid("an empty text"));
         }
-        literal(&r, "the text", value)?;
+        // A code block's text is verbatim code, which no markup format reads
+        // there: its characters are text, escaped as any text (D72).
+        if !code {
+            literal(&r, "the text", value)?;
+        }
         let href = r.text("href")?.unwrap_or_default();
         let span = r.span();
         let mut values = vec![("form", member("Literal")), ("literal", text(value))];
