@@ -1,0 +1,915 @@
+# Generic service console and the first JSX reader slice
+
+Design of the front end of the owner's golden path: a generic console for any Entaxis Spec service, written as entaxis-ui screens in JSX over the service model, read by the first slice of the JSX reader (org decision D-S1 A) and rendered by the writer `ui-web` to `index.html`, `app.css` and `app.js`. The service API is org decision ORG-20261217-62. Layout stays in Entaxis Spec (org adr-0017): the console uses browser flow only and computes no geometry. A missing capability is a gap (org adr-0010), listed in §6. The console is new, so it drops nothing of 0.6.x; it reuses the 0.6.x kit and form mappings. No code exists; nothing here was built.
+
+What was checked, with the spec command line at 4d19124 in a scratch directory:
+
+- The IR excerpt of §2.6: 57 instances for nodes 0 to 8 of `TypeView.jsx`, derived for this record by the rules of §3 (no reader exists; the golden records are captured from the reader, §5.2), with `.model/` and stubs of the five kit components they call: `spec check` 0 errors, 0 warnings, 48 open obligations (those of `.model/` alone).
+- The proposed types of IR-1, IR-2 and IR-5 (§2.1, §2.2) with `.model/`: 0 errors. A field of an arbitrary value fails with `unknown-type` (S-2).
+- An `HttpRoutePlan` with the path `api/{collection}` fails with `check-failed` on `startsWith(path, "/")` (IR-3).
+- The byte ranges of §3.4 were taken from `TypeView.jsx` as listed in §1.2.
+
+## 1. Screens
+
+### 1.1 Components
+
+Seven components, one `.jsx` file each under `console/screens/` (corpus row 68, decision D10). The page and the transport are one hand-written spec unit, `console/console.spec` (§1.3). Nothing of the reader's output is written by hand.
+
+| Component | Arguments | Shows | Gaps it needs |
+|---|---|---|---|
+| `Console` | `service: ui::Service` | the page: one `Tab` per service type | IR-1, IR-7, IR-8 |
+| `TypeScreen` | `type: ui::ServiceType` | one screen per type: its declaration, then its instances, polled | IR-2 |
+| `TypeView` | `type` | the type's declaration from the model: fields with their types, states, transitions (the machine view, lists only) | IR-8 |
+| `InstanceView` | `type`, `instance: ui::ServiceInstance` | one instance: id, state, every field value, one form per event | IR-1, S-2 |
+| `EventForm` | `type`, `instance`, `event: ui::ServiceEvent` | the form of one event: its possible refusals, every input, submit, the answer | IR-3, IR-4, IR-5 |
+| `InputControl` | `input: ui::ServiceInput` | one input as the control of its kind: text, natural, bool, closed set | IR-6 |
+| `TraceLine` | `form: ui::FormScope<ui::TraceLine>` | the answer: the step's move, a refusal by name, another outcome, violations, or the failure | IR-5 |
+
+Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subheading, Card, Inline, Collection, Paragraph, Badge, AccessNotice, TextField, Checkbox, SubmitButton, Choice, Option. Portable kind: Column. Control tags: If, Else, Each. New, each a gap: the control tag `Query` (IR-2), the kit component `NaturalField` and the attributes `name`, `required`, `value` on kit controls (IR-6), `as` and `onSubmit` on a portable kind (IR-4, IR-5).
+
+### 1.2 Listings
+
+`console/screens/Console.jsx`
+
+```jsx
+---
+summary: The console of a service model, one tab per service type.
+args:
+  service: ui::Service
+---
+<Stack id="console">
+  <Heading id="title">Service console</Heading>
+  <Tabs id="types" label="Service types">
+    <Each of={service.types} as="type">
+      <Tab id="type" key={type.name} label={type.name}>
+        <TypeScreen type={type} />
+      </Tab>
+    </Each>
+  </Tabs>
+</Stack>
+```
+
+`console/screens/TypeScreen.jsx`: `Query` reads `GET api/<collection>` through the use `instances` of §1.3, which polls every 2 s and reloads after each answer of `fire`.
+
+```jsx
+---
+summary: One service type, its declaration from the model and its instances from the service.
+args:
+  type: ui::ServiceType
+---
+<Stack id="screen">
+  <Subheading id="name">{type.name}</Subheading>
+  <TypeView type={type} />
+  <Query source="instances" collection={type.collection} as="list">
+    <Stack id="live">
+      <If test={list.phase == Failed}>
+        <AccessNotice id="read-error">Could not read {type.collection}: {list.error}</AccessNotice>
+      </If>
+      <Collection id="instances" label={type.collection}>
+        <Each of={list.data} as="instance">
+          <InstanceView key={instance.id} type={type} instance={instance} />
+        </Each>
+      </Collection>
+    </Stack>
+  </Query>
+</Stack>
+```
+
+`console/screens/TypeView.jsx`: build-time only. States and transitions are lists in declaration order, with no graph geometry.
+
+```jsx
+---
+summary: The declaration of a service type, read from the model at build time.
+args:
+  type: ui::ServiceType
+---
+<Stack id="declaration">
+  <Collection id="fields" label="Fields">
+    <Each of={type.fields} as="field">
+      <Inline id="field" key={field.name}>
+        <Paragraph id="field-type">{field.name}: {field.typeText}</Paragraph>
+        <If test={field.scope}>
+          <Badge id="scope">scope</Badge>
+        </If>
+        <If test={field.derived}>
+          <Badge id="derived">derived</Badge>
+        </If>
+      </Inline>
+    </Each>
+  </Collection>
+  <Collection id="states" label="States">
+    <Each of={type.states} as="state">
+      <Badge id="state" key={state}>{state}</Badge>
+    </Each>
+  </Collection>
+  <Collection id="transitions" label="Transitions">
+    <Each of={type.transitions} as="move">
+      <Stack id="transition" key={move.index}>
+        <If test={move.refusal == ""}>
+          <Paragraph id="move">{move.from} to {move.to} on {move.event}</Paragraph>
+          <Else>
+            <Paragraph id="refused">{move.from} to {move.to} on {move.event}, refused {move.refusal}</Paragraph>
+          </Else>
+        </If>
+      </Stack>
+    </Each>
+  </Collection>
+</Stack>
+```
+
+`console/screens/InstanceView.jsx`: the values are the API's, in its order (decision D2). `{entry.value}` renders as the value's canonical text (§4.3).
+
+```jsx
+---
+summary: One instance, its state, every field value and one form per event.
+args:
+  type: ui::ServiceType
+  instance: ui::ServiceInstance
+---
+<Card id="instance">
+  <Inline id="head">
+    <Subheading id="id">{instance.id}</Subheading>
+    <Badge id="state">{instance.state}</Badge>
+  </Inline>
+  <Collection id="values" label="Values">
+    <Each of={instance.values} as="entry">
+      <Paragraph id="value" key={entry.field}>{entry.field} = {entry.value}</Paragraph>
+    </Each>
+  </Collection>
+  <Stack id="events">
+    <Each of={type.events} as="event">
+      <EventForm key={event.name} type={type} instance={instance} event={event} />
+    </Each>
+  </Stack>
+</Card>
+```
+
+`console/screens/EventForm.jsx`: the form's root is the portable Column the kit Form renders (`1-kit/entaxis-ui-kit/forms.spec:4`), because an event binding cannot pass through a component's arguments, which are bindings. `as="form"` names the form's scope (IR-5). `onSubmit` binds the action with named arguments (IR-4). Every event shows its form in every state (D3).
+
+```jsx
+---
+summary: The form of one event of one instance, every input as a typed control, then the answer.
+args:
+  type: ui::ServiceType
+  instance: ui::ServiceInstance
+  event: ui::ServiceEvent
+---
+<Column id="event" role="group" control="Form" variant="kit-form" label={event.name} as="form" onSubmit={fireEvent(collection: type.collection, id: instance.id, event: event.name, args: form.draft)}>
+  <Collection id="refusals" label="Refusals">
+    <Each of={event.refusals} as="refusal">
+      <Badge id="refusal" key={refusal}>{refusal}</Badge>
+    </Each>
+  </Collection>
+  <Each of={event.inputs} as="input">
+    <InputControl key={input.name} input={input} />
+  </Each>
+  <SubmitButton id="fire">{event.name}</SubmitButton>
+  <TraceLine form={form} />
+</Column>
+```
+
+`console/screens/InputControl.jsx`: the kinds are the model's (§2.1); nothing is inferred from input names. `name` is the key of the input in `args`.
+
+```jsx
+---
+summary: One input of an event as the control its type takes.
+args:
+  input: ui::ServiceInput
+---
+<Stack id="input">
+  <If test={input.kind == Text}>
+    <TextField id="text" name={input.name} label={input.name} required={false}>Text</TextField>
+    <Else>
+      <If test={input.kind == Natural}>
+        <NaturalField id="natural" name={input.name} label={input.name}>A natural number</NaturalField>
+        <Else>
+          <If test={input.kind == Bool}>
+            <Checkbox id="bool" name={input.name}>{input.name}</Checkbox>
+            <Else>
+              <Choice id="member" name={input.name} label={input.name}>
+                <Each of={input.members} as="member">
+                  <Option id="option" key={member} value={member}>{member}</Option>
+                </Each>
+              </Choice>
+            </Else>
+          </If>
+        </Else>
+      </If>
+    </Else>
+  </If>
+</Stack>
+```
+
+`console/screens/TraceLine.jsx`: a refusal is shown by its member name; outcome `refused` (no transition), `unknown` and `ambiguous` are shown with the state they left.
+
+```jsx
+---
+summary: The answer to the last submission of an event form, a refusal by name, or the failure.
+args:
+  form: ui::FormScope<ui::TraceLine>
+---
+<Stack id="answer">
+  <If test={form.phase == Pending}>
+    <AccessNotice id="pending">Sending</AccessNotice>
+  </If>
+  <If test={form.phase == Failed}>
+    <AccessNotice id="failed">Request failed: {form.error}</AccessNotice>
+  </If>
+  <If test={form.phase == Answered}>
+    <Stack id="line">
+      <If test={form.answer.refusal != ""}>
+        <AccessNotice id="refusal">Step {form.answer.step}: refusal {form.answer.refusal}</AccessNotice>
+        <Else>
+          <If test={form.answer.outcome == "moved"}>
+            <AccessNotice id="moved">Step {form.answer.step}: {form.answer.from} to {form.answer.to}</AccessNotice>
+            <Else>
+              <AccessNotice id="outcome">Step {form.answer.step}: {form.answer.outcome} in state {form.answer.from}</AccessNotice>
+            </Else>
+          </If>
+        </Else>
+      </If>
+      <Each of={form.answer.violations} as="violation">
+        <Paragraph id="violation" key={violation}>Violates {violation}</Paragraph>
+      </Each>
+    </Stack>
+  </If>
+</Stack>
+```
+
+### 1.3 Page and transport
+
+`console/console.spec` is library source in spec 0.1, written once for every service; it is not reader output. The lines marked with a gap use proposed fields.
+
+```spec
+spec 0.1
+
+use ui::{Action, HttpRoutePlan, HttpUse, Page, Parameter}
+
+# IR-7
+consolePage : Page {
+    file = "index.html"
+    title = "Service console"
+    entry = console
+}
+
+listRoute : HttpRoutePlan {
+    name = "list"
+    method = "GET"
+    path = "api/{collection}"                        # IR-3: relative
+}
+
+fireRoute : HttpRoutePlan {
+    name = "fire"
+    method = "POST"
+    path = "api/{collection}/{id}/{event}"           # IR-3: relative
+    body = ["facts", "args", "out"]                  # IR-3: facts and out are {}
+}
+
+instances : HttpUse {
+    name = "instances"
+    query = true
+    fields = ["collection"]
+    opening = false
+    route = listRoute                                # IR-2
+    answer = "List<ui::ServiceInstance>"             # IR-2
+    refresh = 2s                                     # IR-2
+    after = [fire]                                   # IR-2
+}
+
+fire : HttpUse {
+    name = "fire"
+    query = false
+    fields = ["collection", "id", "event", "args"]
+    opening = false
+    route = fireRoute                                # IR-2
+    answer = "ui::TraceLine"                         # IR-2
+    timeout = 10s                                    # IR-3
+}
+
+fireEvent : Action {
+    name = "fireEvent"
+    parameters = [collectionInput, idInput, eventInput, argsInput]
+    transport = fire                                 # IR-3
+}
+
+collectionInput : Parameter {
+    name = "collection"
+    valueType = "Text"
+}
+
+idInput : Parameter {
+    name = "id"
+    valueType = "Text"
+}
+
+eventInput : Parameter {
+    name = "event"
+    valueType = "Text"
+}
+
+argsInput : Parameter {
+    name = "args"
+    valueType = "ui::FormDraft"                      # S-2
+}
+```
+
+### 1.4 Layout, identity, text
+
+- Browser flow only. No element carries a layout request; the kit variants (`kit-stack`, `kit-card`, `kit-inline`, ...) give block flow, wrapping rows, gaps and padding from the theme's tokens in `app.css`. Tabs are native radio groups with CSS, as 0.6.x renders them (`2-web/entaxis-ui-document/tabs.spec`). No size, position or graph is computed.
+- IDs are local and literal (`id="event"`); a page-unique DOM ID comes from the instance path (entaxis-ui.md §5: parent path, typed item key, local ID), so the repeated forms of every instance and event stay distinct without computed IDs.
+- The console's own texts are English literals in the JSX ("Service console", "Sending", "refusal"). Service names (types, fields, events, inputs, refusals, states) are shown as the model spells them.
+
+## 2. Generic over any service model
+
+### 2.1 Build-time parameters
+
+The console's only production input is the entry component's argument `service`. `ui-model` derives it from `model.types` of the writer request, as started in commit 0036f27 (`ServiceView`). The binding is directed by type: the entry argument of type `ui::Service` receives the view. No unit holds a `Service` instance, so nothing can drift from the model.
+
+| Parameter | Read from the model | Proposed IR (IR-1) | Used by |
+|---|---|---|---|
+| service types | every record type that declares a collection (S-1); a machine alone does not qualify, as `ui::Offer`, `ui::Panel` and `ui::Menu` have machines too (D13) | `Service.types` | Console: Repeat → one Tab and TypeScreen each |
+| name | `TypeDecl.name` | `ServiceType.name` | tab label, headings |
+| collection | the type's collection declaration (S-1; ui-model gap G5) | `ServiceType.collection` | Query argument → `api/<collection>`, action argument |
+| state field, states | `Machine.field`, `Machine.states` | `stateField`, `states` | TypeView |
+| transitions | `Machine.transitions` with their declaration index | `transitions: List<ServiceTransition>` | TypeView |
+| fields | the non-signature fields except the machine field, in declaration order, with `scope`, `derived` and the type's canonical text | `fields: List<ServiceField>` | TypeView |
+| events | the signature fields, in declaration order | `events: List<ServiceEvent>` | InstanceView: one EventForm each |
+| inputs | each signature's parameters; kind `Text`, `Natural`, `Bool`, or `Member` for a closed set or inline enum with its members | `ServiceEvent.inputs` | InputControl |
+| refusals | the members of the closed set a signature `refuses` | `ServiceEvent.refusals`, `ServiceType.refusals` | EventForm list; TypeView transitions |
+
+An input of any other type (Decimal, Duration, List, Map, Option, a record) is refused at build time: `ui-web` answers an error diagnostic `ui-web-unsupported` naming type, event, input and type, and writes nothing (D7). Signature results are not inputs: the console sends `"out":{}` (D8). The proposed types, checked with `.model/` (0 errors):
+
+```spec
+type ValueKind = Text | Natural | Bool | Member | Other
+
+type ServiceField {
+    name : Text
+    typeText : Text
+    kind : ValueKind
+    scope : Bool = false
+    derived : Bool = false
+}
+
+type ServiceInput {
+    name : Text
+    typeText : Text
+    kind : ValueKind
+    members : List<Text> = []
+
+    check kind != Other
+    check kind == Member implies nonempty(members)
+}
+
+type ServiceEvent {
+    name : Text
+    inputs : List<ServiceInput> = []
+    refusals : List<Text> = []
+}
+
+type ServiceTransition {
+    index : Natural
+    from : Text
+    to : Text
+    event : Text
+    refusal : Text = ""
+}
+
+type ServiceType {
+    name : Text
+    collection : Text
+    stateField : Text
+    states : List<Text>
+    transitions : List<ServiceTransition> = []
+    fields : List<ServiceField> = []
+    events : List<ServiceEvent> = []
+    refusals : List<Text> = []
+}
+
+type Service {
+    types : List<ServiceType> = []
+}
+```
+
+### 2.2 Runtime data
+
+| Data | API call | Scope and type (proposed) |
+|---|---|---|
+| instances | `GET api/<collection>`, every 2 s and after each answer of `fire` | `Query as="list"`: `Loaded<List<ServiceInstance>>` (IR-2) |
+| an instance's id, state, values | the items of that answer (shape: A-1) | `ServiceInstance {id, state, values: List<ValueEntry>}`; `ValueEntry {field, value}` with `value` an arbitrary spec value (S-2), decoded as contracts.md §1 encodes it |
+| the draft of a form | the controls of the form | `FormScope.draft` (IR-5, typed by S-2) |
+| the trace line | the answer of `POST api/<collection>/<id>/<event>` | `FormScope<TraceLine>.answer` (IR-5) |
+
+```spec
+type ServiceInstance {
+    id : Text
+    state : Text
+    values : List<ValueEntry> = []
+}
+
+type TraceLine {
+    step : Natural
+    instance : Text
+    event : Text
+    from : Text
+    to : Text
+    outcome : Text
+    refusal : Text = ""
+    violations : List<Text> = []
+}
+
+type Loaded<T> {
+    phase : Loading | Ready | Failed = Loading
+    data : T
+    error : Text = ""
+}
+
+type FormScope<A> {
+    phase : Idle | Pending | Answered | Failed = Idle
+    answer : Option<A>
+    error : Text = ""
+}
+```
+
+`ValueEntry.value` and `FormScope.draft` are left out of the checked proposal: spec 0.1 has no type for an arbitrary value (S-2). An absent `refusal` or `violations` decodes to its default, so the screens test `refusal != ""` and need no `present`.
+
+`GET api/<collection>/<id>` is not used: the instance view is inline in the type screen, and one source per type keeps one truth per instance (D1).
+
+### 2.3 Staging
+
+A binding is **live** when its root is a `Query` scope, a form scope (`as`) or the item of a live Repeat; otherwise it is **production**: a component argument bound at production or the item of a production Repeat. `ui-web` expands every production Repeat and resolves every production Choose at build time, also inside a live template; a live Repeat, Choose, text run or attribute becomes a template that `app.js` fills. The rule needs no new IR field: the writer resolves each binding's root through the enclosing scopes. A root that resolves nowhere is an error diagnostic `ui-web-invalid`.
+
+| Concern | Stage | IR construct |
+|---|---|---|
+| one tab per type | production | Repeat (`service.types`, item `type`, key `type.name`) over a Call of Tab |
+| fields, states, transitions | production | Repeat over `type.fields`, `type.states`, `type.transitions`; Choose on `field.scope`, `field.derived`, `move.refusal == ""` |
+| refusals of an event | production | Repeat over `event.refusals` |
+| control per input kind | production | Choose chain on `input.kind == Text`, `== Natural`, `== Bool`, else Member; Repeat over `input.members` |
+| instances | live | Query (IR-2) on HttpUse `instances`; Repeat over `list.data` keyed by `instance.id` |
+| values | live | Repeat over `instance.values` keyed by `entry.field`; Run of form Binding on `entry.value` |
+| one form per event | production inside live | Repeat over `type.events` keyed by `event.name`, inside the live instance template |
+| submit | live | `Element.events`: EventBinding {event Submit, action `fireEvent`, arguments `collection` (production), `id` (live), `event` (production), `args` (live draft), concurrency Exclusive} |
+| transport | data | Action `fireEvent` → HttpUse `fire` → HttpRoutePlan `POST api/{collection}/{id}/{event}`; HttpUse `instances` → `GET api/{collection}`, `refresh = 2s`, `after = [fire]` |
+| answer | live | `Element.as` (IR-5) → `FormScope<TraceLine>`; Choose on `form.phase`, `form.answer.refusal != ""`, `form.answer.outcome == "moved"`; Repeat over `form.answer.violations` |
+| texts | both | TextRuns of Literal and Binding runs; a live run inside production text is one hole |
+
+### 2.4 The four services
+
+The same seven screens and `console/console.spec` must serve each service unchanged. All four type the machine field `state`, use one refusal set for all events and assign their instances in the model; the console takes every name from the model.
+
+| Service | Type | Fields | States | Events (inputs) | Refusals | Instances, transitions, scenarios |
+|---|---|---|---|---|---|---|
+| `examples/todo/specs/todo.spec` of the demo (port 18080) | `Todo` | scope `members : List<Text>`; `title : Text`, `done : Bool`, `changes : Natural` | Absent, Active, Deleted | `create(actor : Text, title : Text)`, `edit(actor : Text, title : Text)`, `complete(actor : Text, done : Bool)`, `delete(actor : Text)` | `TodoRefusal`: NotMember, EmptyTitle | milk, bread; 10; shared-todo, refusals |
+| `examples/expenses/specs/expenses.spec` of the demo (port 18081) | `ExpenseClaim` | `submitter`, `firstApprover`, `secondApprover`, `rejecter`, `payer : Text`; `amount : Natural` | Absent, Submitted, FirstApproved, Approved, Rejected, Paid | `submit(actor : Text, amount : Natural)`, `approve(actor : Text)`, `reject(actor : Text)`, `pay(actor : Text)` | `ClaimRefusal`: SelfApproval, SameApprover, NotApproved, ZeroAmount | taxi, laptop (no values assigned); 17; small-claim, large-claim |
+| `examples/callbacks/specs/callback.spec` of the demo (port 18082) | `CallbackRequest` | scope `agents : List<Text>`; `customer`, `phone`, `holder : Text`; `misses : Natural` | Absent, Open, Held, Done, Failed | `request(customer : Text, phone : Text)`, `claim(agent : Text)`, `attempt(agent : Text, reached : Bool)` | `CallbackRefusal`: NotAgent, AlreadyHeld, NotHolder, Closed | r1, r2; 13; reached, failed |
+| `examples/e2e/todo-docker/todo.spec` of the spec repository | `TodoTask` | scope `members : List<Text>`; `title : Text`, `version : Natural`; derived `done : Bool = state == Done` | Absent, Open, Done, Deleted | `add(actor : Text, title : Text)`, `rename(actor : Text, expectedVersion : Natural, title : Text)`; `complete`, `reopen` and `delete`, each `(actor : Text, expectedVersion : Natural)` | `EditRefusal`: NotMember, Stale, EmptyTitle | milk, bread, eggs, carolNotes; 19; lifecycle, conflicts |
+
+What one service needs and the others do not:
+
+| Construct | todo demo | expenses | callbacks | todo-docker | Console part |
+|---|---|---|---|---|---|
+| `List<Text>` scope field (a list value, the `scope` badge) | yes | no | yes | yes | canonical text `["ann", "ben"]`; TypeView badge |
+| derived field | no | no | no | `done` | TypeView badge; whether the API lists it is A-1 |
+| Natural input | no | `submit.amount` | no | `expectedVersion` in 4 events | NaturalField (IR-6) |
+| Bool input | `complete.done` | no | `attempt.reached` | no | Checkbox |
+| three inputs in one event | no | no | no | `rename` | Repeat over inputs |
+| no field assigned by any instance | no | yes | no | no | values are the defaults |
+| no input named like an actor | no | no | `request(customer, phone)`, `claim(agent)` | no | none; no name is read |
+| terminal state without transitions | Deleted | Paid | none (Done and Failed refuse with Closed) | Deleted | outcome `refused` shown |
+| unguarded transition | no | `pay` | `request` | no | none |
+| six states | no | yes | no | no | TypeView list |
+
+None of the four has a closed-set input, two service types in one model, an input of an unsupported type, event results or facts. A synthetic fixture covers each (§5.1).
+
+### 2.5 Build path
+
+1. `spec read jsx console/screens --with .model --with console/console.spec --out build/console/units`: once, independent of any service.
+2. `spec build --target ui-web` of a Build whose sources are the service's spec, `.model/`, `console/console.spec` and `build/console/units/`: `<out>/ui-web/index.html`, `app.css`, `app.js`.
+3. Serve `<out>/ui-web/` at `/` on the origin of `api/` (A-4).
+
+### 2.6 IR excerpt
+
+What the reader writes into `TypeView.spec` for the root and the fields collection of `TypeView.jsx` (nodes 0 to 8 in preorder), derived by the rules of §3. The kit instance names are fixed by IR-8; the check used stubs named `kitStack`, `kitCollection`, `kitInline`, `kitParagraph`, `kitBadge`. Nodes 5 to 8 (the two Choose nodes) repeat the shape of node 4.
+
+```spec
+spec 0.1
+
+use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
+
+typeView : Component {
+    symbol = "TypeView"
+    parameters = [typeView_p_type]
+    body = typeView_n0
+}
+
+typeView_p_type : Parameter {
+    name = "type"
+    valueType = "ui::ServiceType"
+}
+
+typeView_n0 : Body {
+    form = Call
+    call = typeView_n0_call
+}
+
+typeView_n0_call : Call {
+    component = kitStack
+    arguments = [typeView_n0_a_id]
+    slots = [typeView_n0_children]
+}
+
+typeView_n0_a_id : Argument {
+    parameter = "id"
+    value = typeView_n0_a_id_v
+}
+
+typeView_n0_a_id_v : Binding {
+    expression = "\"declaration\""
+}
+
+typeView_n0_children : SlotFill {
+    slot = "children"
+    content = [typeView_n1]
+}
+
+typeView_n1 : Body {
+    form = Call
+    call = typeView_n1_call
+}
+
+typeView_n1_call : Call {
+    component = kitCollection
+    arguments = [typeView_n1_a_id, typeView_n1_a_label]
+    slots = [typeView_n1_children]
+}
+
+typeView_n1_children : SlotFill {
+    slot = "children"
+    content = [typeView_n2]
+}
+
+typeView_n2 : Body {
+    form = Repeat
+    repeat = typeView_n2_repeat
+}
+
+typeView_n2_repeat : Repeat {
+    collection = typeView_n2_of
+    item = "field"
+    key = typeView_n3_key
+    body = typeView_n3
+}
+
+typeView_n2_of : Binding {
+    expression = "type.fields"
+    resultType = "List"
+    dependencies = ["type.fields"]
+}
+
+typeView_n3_key : Binding {
+    expression = "field.name"
+    dependencies = ["field.name"]
+}
+
+typeView_n3_children : SlotFill {
+    slot = "children"
+    content = [typeView_n4, typeView_n5, typeView_n7]
+}
+
+typeView_n4_runs : TextRuns {
+    runs = [typeView_n4_r0, typeView_n4_r1, typeView_n4_r2]
+}
+
+typeView_n4_r0 : Run {
+    form = Binding
+    binding = typeView_n4_r0_v
+}
+
+typeView_n4_r0_v : Binding {
+    expression = "field.name"
+    dependencies = ["field.name"]
+}
+
+typeView_n4_r1 : Run {
+    form = Literal
+    literal = ": "
+}
+
+typeView_n5_choose : Choose {
+    predicate = typeView_n5_test
+    thenBody = typeView_n6
+}
+
+typeView_n5_test : Binding {
+    expression = "field.scope"
+    resultType = "Bool"
+    dependencies = ["field.scope"]
+}
+```
+
+Instances left out above: the label argument of node 1, the Inline call of node 3, the Paragraph call of node 4 and its third run, the Badge calls of nodes 6 and 8, the Choose of node 7. The live part needs the proposed fields; `EventForm.jsx` node 0 reads as:
+
+```spec
+eventForm_n0_el : Element {
+    id = "event"
+    kind = Column
+    as = "form"                                      # IR-5
+    appearance = eventForm_n0_app
+    semantics = eventForm_n0_sem
+    events = [eventForm_n0_submit]
+    children = [eventForm_n1, eventForm_n4, eventForm_n6, eventForm_n7]
+}
+
+eventForm_n0_sem : Semantics {
+    role = Group
+    control = Form
+    label = eventForm_n0_label
+}
+
+eventForm_n0_submit : EventBinding {
+    event = Submit
+    action = fireEvent
+    arguments = [eventForm_n0_x_collection, eventForm_n0_x_id, eventForm_n0_x_event, eventForm_n0_x_args]
+}
+
+eventForm_n0_x_id : Argument {
+    parameter = "id"
+    value = eventForm_n0_x_id_v
+}
+
+eventForm_n0_x_id_v : Binding {
+    expression = "instance.id"
+    dependencies = ["instance.id"]
+}
+```
+
+## 3. The reader slice
+
+### 3.1 Contract
+
+- **Plugin.** `jsx : Plugin { contributes = [Reader], program = <the built spec-ui> }` in the console project's manifest. `spec-ui` serves the reader by name beside the writers (records/headless-writer.md §7, 6.1). No option is read; an unknown option is refused with an error diagnostic `jsx-invalid`.
+- **Request** (`spec_protocol::ReaderRequest`, spec repository `docs/plugins.md` §6.2 and §6.5): `protocol` `spec-plugin/1` (another is refused by `Request::from_json`), `contribution` `reader`, `plugin`, `options`, `inputs`: the `.jsx` files as `spec read` names them, with their UTF-8 text. The request carries no model (S-4): the reader resolves only names of its own inputs, the portable kinds, the control tags and the kit (corpus §2).
+- **Answer** (`ReaderAnswer`): `units`: one `.spec` unit per input, `<Stem>.spec`, starting with `spec 0.1`, no package, `use ui::{...}` of the IR types it names; `provenance`: one entry per declaration (`instance:<name>`), §3.4; `coverage.entries`: one per construct of every input (`CoverageEntry`: `source`, `kind`, `status`, `class`, `reason`); `diagnostics`.
+- **Checking.** `spec read` formats the units, checks them as one unit with `--with .model --with console/console.spec`, holds every declaration to its provenance, and writes nothing on any error. The reader answers exit 0 whenever it writes an answer.
+- **Fail closed (D9).** A refused construct of class `unsupported`, `inexpressible` or `invalid` is a coverage entry and an error diagnostic, so nothing is written. Class `out-of-scope` is a coverage entry and a note.
+- **Names.** Component `X.jsx` is the instance `x` (first letter lowered) with symbol `X`; a stem that is not `[A-Z][A-Za-z0-9]*` is `jsx-invalid`. Every other instance is `<component>_<role>`: `_p_<arg>` a parameter, `_n<k>` the Body of the k-th node in preorder, `_n<k>_call`, `_repeat`, `_choose`, `_query`, `_el`, `_sem`, `_app`, `_children`, `_a_<attr>` an argument and `_v` its binding, `_x_<name>` an action argument, `_r<i>` the i-th run, `_test`, `_of`, `_key`. The names are stable under formatting and change only when the node order changes.
+- **Determinism.** The answer is a function of the inputs' paths and texts.
+
+### 3.2 Constructs
+
+The screens use 24 rows of corpus §1, three expression forms of §1b and five constructs that exist in neither the corpus nor the IR (gaps). Composition of accepted constructs is accepted at any depth (an If in an Else, an Each in a forwarding body).
+
+| Row | Construct | Where | IR |
+|---|---|---|---|
+| 1 | element tag with attributes | every element | Element or Call |
+| 3 | portable kind | `Column` in EventForm | Element `kind` |
+| 7 | self-closing tag | `<TypeView type={type} />` | Call without slots |
+| 12 | string attribute | `id="console"`, `label="Fields"`, `role`, `control`, `variant` | plain field, Semantics member, TextRuns literal, or literal argument |
+| 17 | expression attribute | `label={type.name}`, `of`, `test` | Binding |
+| 23 | `key` on the Each child | `key={type.name}`, `key={move.index}` | `Repeat.key` (also on a call: the Include precedent) |
+| 25 | event binding | `onSubmit={fireEvent(...)}` | `Element.events`, EventBinding; form with named arguments: IR-4 |
+| 27 | text child | `Service console` | Run Literal |
+| 28 | text and `{expr}` in one run | `Could not read {type.collection}: {list.error}` | TextRuns of Literal and Binding runs |
+| 29 | space beside an interpolation | `{move.from} to {move.to}` | kept in the Literal run |
+| 31 | expression child | `{type.name}` | Run Binding |
+| 36 | indentation-only whitespace between nodes | every listing | dropped |
+| 42 | `<If test={path}>` | `field.scope` | Choose |
+| 43 | If with Else | TypeView, InputControl, TraceLine | `Choose.elseBody` |
+| 45 | If directly inside Else | InputControl, TraceLine | nested Choose |
+| 47 | If test other than a field path | `list.phase == Failed`, `move.refusal == ""` | Binding with an operator expression |
+| 48 | `<Each of as>` | every list | Repeat |
+| 49 | Each with one keyed child | every list | `Repeat.key`, `Repeat.body` |
+| 56 | component call | kit and console components | Call |
+| 57 | call with no body | `<InputControl key={input.name} input={input} />` | Call without slots |
+| 58 | call with a text body | `<Heading id="title">Service console</Heading>` | SlotFill `children` of TextRuns |
+| 59 | call with an element body | `<Stack id="console">` | SlotFill `children` of Bodies |
+| 60 | call inside a call's body | `<Tab>` in `<Tabs>` | nested Call |
+| 68 | `.jsx` file with a YAML field block | every file: keys `summary` (a comment) and `args` | Component, Parameters |
+
+Expression forms (§1b), all parsed into spec 0.1 expressions and written in canonical spec text (decision 6 of the corpus):
+
+| Form | Example | Notes |
+|---|---|---|
+| field path | `type.collection`, `form.answer.refusal` | dependencies: the path |
+| operator expression `==`, `!=` | `input.kind == Natural`, `form.answer.outcome == "moved"` | operands: a field path, a text literal, or a bare name the writer resolves as a member (`Failed`, `Text`) |
+| `true` / `false` | `required={false}` | a component argument |
+
+Not in the corpus or the IR (refused as `unsupported`, reason naming the gap, until the gap is closed):
+
+| Construct | Example | Gap |
+|---|---|---|
+| control tag `Query` | `<Query source="instances" collection={type.collection} as="list">` | IR-2 |
+| named arguments in an action call | `fireEvent(collection: type.collection, ...)` | IR-4 |
+| `as` on a portable kind | `as="form"` | IR-5 |
+| kit `NaturalField` | `<NaturalField id="natural" ...>` | IR-6 |
+| `name`, `required`, `value` on kit controls | `name={input.name}`, `value={member}` | IR-6 |
+
+The reader writes the attributes of a kit call as arguments and does not check them against the kit's parameters (corpus decision 2: the vocabulary check is the checker's). Until the checker decides `argumentsMatch`, `ui-web` refuses an argument the called component does not declare with `ui-web-invalid`.
+
+### 3.3 Lowering
+
+| JSX | IR |
+|---|---|
+| file `X.jsx` | Component `x` {symbol `X`, parameters, body = the root's Body}; `summary` becomes a `#` comment above it |
+| `args: name: Type` | Parameter {name, valueType `Type`} |
+| portable kind | Body {form Element} and Element {id, kind}; `role`, `control` the Role and Control members (`group` → Group); `label` Semantics.label; `variant` Appearance.variant; `as` Element.as (IR-5); `onSubmit` Element.events |
+| kit or console component | Body {form Call} and Call {component, arguments, slots}; a literal attribute is a Binding of the text literal (IR-9); the body is the SlotFill `children` |
+| `<If test>` with optional `<Else>` | Body {form Choose} and Choose {predicate, thenBody, elseBody}; one child per branch, else `jsx-unsupported` |
+| `<Each of as>` with one keyed child | Body {form Repeat} and Repeat {collection, item, key, body} |
+| `<Query source as ...>` | Body {form Query} and Query {source, arguments, as, body} (IR-2) |
+| `onSubmit={a(n: e, ...)}` | EventBinding {event Submit, action `a`, arguments [Argument {parameter n, value Binding e}]}, concurrency Exclusive |
+| `{expr}` | Binding {expression, resultType by position: `Bool` for a test, `List` for `of`, `Text` elsewhere (IR-9), dependencies: the field paths} |
+| text body | TextRuns of Literal and Binding runs, line endings normalized to LF |
+
+### 3.4 Spans per node
+
+Byte ranges are half-open UTF-8 offsets into the input; `spec read` prints them as `file:line:col`. Every declaration has one provenance entry; every construct, also one that lands in a plain field, has one coverage entry.
+
+| Instance or construct | Range |
+|---|---|
+| Component | the whole file |
+| Parameter | the `name: Type` entry of `args` |
+| Body with its Element, Call, Choose, Repeat or Query | from `<` of the start tag to `>` of the end tag or of `/>` |
+| Semantics, Appearance | the start tag |
+| Argument, EventBinding | the attribute, name through the closing quote or brace |
+| Binding | the expression between the braces; for a literal argument, the text between the quotes |
+| TextRuns | the text body, or the attribute value |
+| Run | a Literal run's bytes; a Binding run's `{...}` |
+| SlotFill | from the end of the start tag to the start of the end tag |
+| coverage: attribute, text run, expression, tag, field-block key | its bytes |
+
+Provenance taken from `TypeView.jsx` as listed in §1.2 (`read.json`, compact):
+
+```json
+{"unit":"TypeView.spec","node":"instance:typeView","source":{"file":"console/screens/TypeView.jsx","start":0,"end":1210}}
+{"unit":"TypeView.spec","node":"instance:typeView_p_type","source":{"file":"console/screens/TypeView.jsx","start":91,"end":112}}
+{"unit":"TypeView.spec","node":"instance:typeView_n0","source":{"file":"console/screens/TypeView.jsx","start":117,"end":1209}}
+{"unit":"TypeView.spec","node":"instance:typeView_n0_a_id","source":{"file":"console/screens/TypeView.jsx","start":124,"end":140}}
+{"unit":"TypeView.spec","node":"instance:typeView_n0_a_id_v","source":{"file":"console/screens/TypeView.jsx","start":128,"end":139}}
+{"unit":"TypeView.spec","node":"instance:typeView_n2_of","source":{"file":"console/screens/TypeView.jsx","start":198,"end":209}}
+{"unit":"TypeView.spec","node":"instance:typeView_n4_r0","source":{"file":"console/screens/TypeView.jsx","start":301,"end":313}}
+{"unit":"TypeView.spec","node":"instance:typeView_n4_r0_v","source":{"file":"console/screens/TypeView.jsx","start":302,"end":312}}
+{"unit":"TypeView.spec","node":"instance:typeView_n4_r1","source":{"file":"console/screens/TypeView.jsx","start":313,"end":315}}
+{"unit":"TypeView.spec","node":"instance:typeView_n5","source":{"file":"console/screens/TypeView.jsx","start":352,"end":431}}
+{"unit":"TypeView.spec","node":"instance:typeView_n5_test","source":{"file":"console/screens/TypeView.jsx","start":362,"end":373}}
+```
+
+A literal attribute that lands in a plain field (`Element.id`, `Repeat.item` from `as`, `Query.source`, `Element.as`) has a coverage entry with its range but no provenance of its own: provenance names declarations only (S-3).
+
+### 3.5 Refusals
+
+Code `jsx-<class>`, severity error (note for `out-of-scope`), message `<construct>: <reason>`, span the construct's range; the coverage entry has `kind` (below), `status` `refused`, the class and the reason. `spec read` prints `refused <file>:<line>:<col>: <class>: <reason>` and exits 1.
+
+| Rows of corpus §1 and §1b | Kind | Class | Reason |
+|---|---|---|---|
+| 4, 5, 6 (HTML, SVG and undeclared kinds, `doctype`) | `element:html` | unsupported | the slice reads portable kinds, the kit and its own components |
+| 2 (a portable kind without `id`) | `element:portable` | invalid | a portable kind needs an `id` |
+| 8, 9, 11 (`<x></x>`, qualified tags, fragments) | `element:form` | unsupported | not in the slice |
+| 10, 44, 74 (mismatched closing tag, Else outside If, a lone `{expr}` template) and malformed JSX or YAML | `syntax` | invalid | the construct is malformed |
+| 13, 14, 15, 16, 18, 19, 20, 21, 22 (other attribute forms) | `attribute:form` | unsupported | the slice reads `a="text"` and `a={expr}` |
+| `key` not on the child of an Each | `attribute:key` | unsupported | a key belongs to the repeated child |
+| 32, 33, 34, 35, 37, 38, 39, 40 (other children and whitespace) | `text:form` | unsupported | the slice reads one-line text runs and expression children |
+| 41 (comments) | `comment` | unsupported | not in the slice |
+| 46, 50, 51, 53 (If as root, Each without a keyed child, several children, an Each over a non-path) | `control:form` | unsupported | not in the slice |
+| 54, 55, 70, 71, `let.x`, indexed paths, closures, template literals, division, `null` | `expression:inexpressible` | inexpressible | spec 0.1 has no conditional expression, local binding, index, closure, template literal, division or null (`docs/grammar.md`) |
+| other operators (`!`, `and`, `<`), function calls, string or number literals as a whole expression, list literals | `expression:form` | unsupported | spec 0.1 has the form; the slice does not read it |
+| 61, 62, 63, 64, 65, 66 (`children`, slots, Include, Host) | `composition` | unsupported | not in the slice |
+| 67, 69, 72, 73 (`component` in `.spec`, several roots, no `args`, view or state) | `declaration` | unsupported | not in the slice |
+| YAML keys other than `summary` and `args` | `field-block:<key>` | unsupported | not in the slice |
+| a tag naming no input component and no kit component | `call` | invalid | no component of that name |
+| an input that is not a `.jsx` file | `file` | out-of-scope | the reader reads `.jsx` files |
+
+The full reader of phase 4 replaces each `unsupported` row by a mapping; rows refused as `inexpressible` go to the spec session as language requests (corpus decision 6).
+
+## 4. ui-web runtime contract
+
+### 4.1 Files
+
+- **`index.html`**: the production part of every `ui::Page` (IR-7): the HTML of each element whose bindings are production, production Repeats expanded and production Chooses resolved; one `<template>` per live node with its production-resolved markup; one `<script type="application/json" id="ui-live">` holding the live program (§4.2); `app.css` and `app.js` linked. It holds no instance data. Controls map as 0.6.x maps them (`2-web/entaxis-ui-document/forms.spec:92-120`): Form → `<form aria-label>`, TextField → `<label>` and `<input type="text">`, NaturalField → `<input type="text" inputmode="numeric" pattern="[0-9]+" required>`, Checkbox → `<input type="checkbox">`, Choice → `<fieldset>` of `required` radio inputs whose values are the members, SubmitButton → `<button type="submit">`, AccessNotice → `<p role="status">`.
+- **`app.css`**: the kit variants and the tokens of the default theme (IR-8), flow layout only.
+- **`app.js`**: one fixed runtime, the same bytes for every page and service (D12). It interprets the live program; no code is generated per page.
+
+### 4.2 Live program
+
+Generated from the IR after production expansion: per source (each Query instance) its scope, `GET` path with production placeholders filled (`api/todos`), refresh interval, the actions after which it reloads and the answer type; per action (each EventBinding) its form, `POST` path as literal segments and live bindings (`api/todos/` + `instance.id` + `/create`), body (`facts` `{}`, `args` the draft, `out` `{}`), answer type, timeout and concurrency; per live node its template, Repeat key, Choose branches and bindings as expression trees (path, `==`, `!=`, literal); the decoders of `ServiceInstance` and `TraceLine` (IR-1).
+
+### 4.3 Behaviour
+
+1. **Boot.** Each source starts in phase `Loading`, fetches at once, then every `refresh` (2 s for the console, from `HttpUse.refresh`).
+2. **Fetch.** `GET` the relative path, `Accept: application/json`, same-origin credentials, no cache. A 200 answer that decodes sets phase `Ready`, `data`, `error` "". Anything else sets phase `Failed` and `error`, and keeps the last `data` (entaxis-ui.md §4: preserve the previous valid view).
+3. **Order.** At most one fetch per source is in flight; a tick during one is skipped; a reload requested during one runs once after it. Each fetch has a sequence number and a response older than the last applied one is dropped (§8, step 6).
+4. **Render.** Bindings are evaluated as contracts.md §3 evaluates expressions (three-valued; values of different kinds are unequal). A Choose takes its then branch only on true. A live Repeat is reconciled by its key (typed segments): a surviving item keeps its DOM nodes, focus and form draft; a new item is instantiated from its template; a removed one is disposed and its pending answers are ignored.
+5. **Submit.** The browser's constraint validation runs first (natural digits, a selected member). The draft is encoded per control kind: Text as a JSON string, Natural as its digits written verbatim as a JSON number, Bool as `true` or `false`, a member as A-2 decides. Body `{"facts":{},"args":{...},"out":{}}`; path segments from live bindings are percent-encoded. Concurrency Exclusive: while pending, the form's submit button is disabled, the form is `aria-busy` and further submits are ignored; phase `Pending`.
+6. **Answer.** A 200 answer that decodes as a trace line sets phase `Answered` and `answer`; anything else sets `Failed` and `error`. No answer within `timeout` (10 s) sets `Failed` with "no answer; the outcome is unknown" (§8, step 5). In every case each source whose `after` names the action reloads at once; that reconciles a timed-out request. No request is retried.
+7. **Trace line.** The runtime renders no trace line itself: `TraceLine.jsx` does, from `answer` (step, from, to, outcome, refusal by name, violations). `set` is not shown; the reload shows the new values (D5).
+8. **Errors.** `error` is `HTTP <status>: <the answer's text, at most 200 characters>`, `network: <reason>`, or `bad answer: <what did not decode>`; the screens show it in an AccessNotice (a polite live region).
+9. **Values.** A value is decoded from the tagged form of contracts.md §1 and rendered as its canonical text (`spec_model::Value::canonical`: a text quoted and escaped, a member bare, a natural as digits, a duration as `<n>ms`, a list as `[a, b]`, a reference by name, a decimal as its numeral), the form of the trace's `set` (D4). Naturals keep their digits end to end: they are read from the JSON source text, never through a JavaScript number (D16).
+10. **Safety.** Text through `textContent`, attributes through `setAttribute` from a closed list, no `innerHTML`, no `eval`, no storage, no cookies; requests only to the program's relative paths; compatible with `script-src 'self'`.
+
+## 5. Tests
+
+### 5.1 Fixtures
+
+| Fixture | Source | Purpose |
+|---|---|---|
+| `writers/fixtures/todo-demo/todo.spec` | the todo demo (exists since 0036f27) | service |
+| `writers/fixtures/todo-docker/todo.spec` | the spec repository (exists since 0036f27) | service |
+| `writers/fixtures/expenses-demo/expenses.spec` | `examples/expenses/specs/expenses.spec` of the demo | service |
+| `writers/fixtures/callbacks-demo/callback.spec` | `examples/callbacks/specs/callback.spec` of the demo | service |
+| each service's `scenarios/*.json` and `*.expected.jsonl` | the same sources (8 scenarios, 50 steps) | browser oracle |
+| `writers/fixtures/console-kinds/kinds.spec` | synthetic | two service types, a closed-set input, an event without inputs, a Decimal field |
+| `writers/fixtures/console-unsupported/*.spec` | synthetic | an input of type Duration; a type without collection |
+| `writers/fixtures/jsx/refusals/<row>-<name>.jsx` | synthetic | one input per refusal row of §3.5, with its expected code, class and range |
+| `console/.spec` | the console project | the `jsx` and `ui-web` plugins, one Build per service fixture |
+
+The services' collections come from S-1 once spec has it; until then every `ui-web` build of the console refuses with `missing-collection`, which is itself the first golden refusal.
+
+### 5.2 Reader
+
+- **Golden IR per screen.** `spec read jsx console/screens ...` writes seven units; `diff -r` against the reviewed `records/console/units/`, and `read.json` (provenance and coverage) against `records/console/read.json`. The records are captured from the reader and reviewed, never written by hand.
+- **Coverage.** The summary line is `read jsx: 7 units, <n> declarations; coverage <m> mapped, 7 as comments, 0 refused`.
+- **Spans.** For every provenance and coverage entry, the bytes of its range are what its kind says: a Literal run equals its `literal`, a Binding's range equals its source expression, a Body's range starts with `<` and ends with `>`.
+- **Refusals.** Each fixture of `jsx/refusals/` exits 1, writes nothing and prints its expected `refused <file>:<line>:<col>: <class>: <reason>`.
+- **Determinism.** Two reads into separate directories, `diff -r`.
+
+### 5.3 ui-web
+
+- **Golden output.** For each service fixture and `console-kinds`, `spec build --target ui-web` twice; `diff -r` between the two and against `records/console/web/<fixture>/`. `app.js` is one record for all fixtures (byte-equal). `index.html` contains no instance name of its model (`milk`, `taxi`, `r1` absent): instances are runtime data.
+- **Refusals.** `console-unsupported` gives `ui-web-unsupported` for the Duration input and `missing-collection` for the type without one; nothing is written.
+
+### 5.4 Browser
+
+One parametrized Playwright suite, two workers. Per service fixture and scenario: a fresh service, the console output served at `/` beside its `api/` (A-4), two browser contexts A and B, the page clock installed in both.
+
+- **Two actors.** Step i of the scenario is acted in A when i is odd and in B when even: the driver finds the card of `instance`, the form of `event`, fills each `args` entry in the control labelled with the input's name, and submits. The acting page's answer must equal the expected trace line: `refusal <name>` for a refusal, `<from> to <to>` for a move, `<outcome> in state <from>` otherwise. The other page, after its clock runs 2000 ms, shows the instance in state `to`. The expected lines come from `*.expected.jsonl`, the spec interpreter's traces, so the driver has no per-service data or code. Together the scenarios reach every refusal member of the four services by name (2 + 4 + 4 + 3), each acted in one page while the other watches.
+- **Drafts survive polls.** A types into a field; B's step makes A's list reload; A's text is unchanged and keeps focus.
+- **Polling.** With the clock, one `GET` per 2000 ms per type, none while one is in flight, one at once after each answer.
+- **Failures.** The service stops: the list shows `Could not read <collection>: ...` and keeps its last values; a submit shows `Request failed: ...`.
+- **Network.** Only `GET api/<collection>` and `POST api/<collection>/<id>/<event>` leave the page.
+- **Accessibility.** Every control has an accessible name (its input's name); answers and errors are announced through `role="status"`.
+
+### 5.5 Same screens on every service
+
+The console's JSX and `console/console.spec` are read once and built against every service fixture; the units' digest and `app.js` are equal across builds, and the browser suite is the same file for every service. A change to the console that needs a service-specific branch fails this rule by construction: no service name appears in `console/`.
+
+## 6. Gaps
+
+Each goes to entaxis-org for triage. "Blocks" names what cannot be built or checked until it is closed. What can start now: the reader on the rows of §3.2 for `TypeView.jsx`, read with `--with .model`, which needs only IR-8 (kit instances, work of this repository's phase 1).
+
+### 6.1 entaxis-ui IR (`.model/`)
+
+| ID | Gap | Blocks |
+|---|---|---|
+| IR-1 | No types for the service view (`Service`, `ServiceType`, `ServiceField`, `ServiceInput`, `ServiceEvent`, `ServiceTransition`, `ValueKind`) or the API's values (`ServiceInstance`, `ValueEntry`, `TraceLine`); proposal §2.1, §2.2 | the writer's type-directed binding of the service view; decoding the API's answers |
+| IR-2 | No live data source: Body form `Query` and its JSX control tag, `HttpUse.route`, `answer`, `refresh`, `after`, the scope type `Loaded<T>` | the instance list, values, polling, the reload after a POST |
+| IR-3 | An action has no transport: `Action.transport`, `HttpUse.timeout`; `HttpRoutePlan` requires an absolute path (`check startsWith(path, "/")` fails on `api/{collection}`); its `body` is a flat list of field names, with no constant `{}` members (`facts`, `out`) and no record member (`args`) | firing events; checking `console/console.spec` |
+| IR-4 | No event attribute in the JSX vocabulary or the kit (corpus row 25 is refused by the 0.6.x projection); the IR's `Element.events` exists. Proposal: `onSubmit={action(name: expr, ...)}` on a portable kind, with named arguments, since the reader sees no action declaration (S-4) | submitting a form |
+| IR-5 | No form scope: `as` on an element (`Element.as`) binding `FormScope<A>` {draft, phase, answer, error}; the draft as an action argument | sending inputs; the answer, refusal, pending and failure displays |
+| IR-6 | No typed form controls: no `name` (the key in `args`) on TextField, Checkbox, Choice; TextField is required by definition, while an empty text is a valid input (EmptyTitle must be reachable); no natural-number control (no Control member, `IntegerRange` limits open); no `value` on Option (the member, not the page ID) | every event form; NaturalField blocks `submit` of expenses and four events of todo-docker |
+| IR-7 | No page: `ui::Page {file, title, entry, theme}` | `ui-web` knowing the entry component and title of `index.html` |
+| IR-8 | The kit components and the default theme are not instances (records/ir-mapping.md: expressible, not written in phase 1) | the reader's units checking without stubs; `ui-web` rendering kit calls and `app.css` |
+| IR-9 | IR fields a reader without a model cannot fill: `Binding.resultType` is required, but only a test (`Bool`) or `of` (`List`) has a type by position; `Argument.value` is a Binding only, so a literal attribute of a call becomes a text-literal expression, against corpus decision 4 | exact result types in the units (the writer types bindings itself); spans of literal call arguments point into an expression |
+
+### 6.2 spec 0.1 (language, model, protocol)
+
+| ID | Gap | Blocks |
+|---|---|---|
+| S-1 | The model carries no collection per type (ui-model gap G5); the owner decided it comes from the model | every API path; telling service types from the IR's own machine types in one build model; every `ui-web` build of the console today |
+| S-2 | No type for an arbitrary value (`Any` is `unknown-type`; also records/ir-mapping.md) | typing `ValueEntry.value`, `FormScope.draft` and the `args` parameter |
+| S-3 | `ReaderAnswer.provenance` accepts declarations only; a value (`instance:<n>/value:<f>`) is refused by `provenance_problems` | the source span of a literal attribute that lands in a plain field (`id`, `as`, `source`) for Studio's revision-checked edits and diagnostics; coverage keeps the range but not the target |
+| S-4 | `ReaderRequest` carries no model, and `spec read` prints the units' check errors at the unwritten unit, not through the provenance at the input | resolving names and types in the reader (hence IR-4's named arguments, IR-9); authoring diagnostics (an unknown use, a misspelled field) at the JSX position |
+| S-5 | A manifest names sources by path relative to its project; there is no dependency on installed units | adding the console to a service project (the demo) without copying entaxis-ui's units or naming a machine path |
+| S-6 | No lookup by a computed key in expressions (feature M of records/ir-mapping.md) | values in the model's field order with an absent value shown; the console iterates the API's values instead (D2) |
+
+### 6.3 Service API
+
+| ID | Gap | Blocks |
+|---|---|---|
+| A-1 | The list item's shape is not fixed: the member names of id and state, `values` as a list of `{field, value}` (as the model's `Instance.values`) or an object, their order, and whether scope fields, derived fields (todo-docker `done`) and the machine field appear | decoding the list; the values display; the test's expected fields |
+| A-2 | The encoding of `args`: plain JSON as contracts.md §2, which the services decode today, has no closed-set member; the tagged values of §1 have one | closed-set inputs (no service of the four has one; `console-kinds` does) |
+| A-3 | The decided answer line omits `violations`, which contracts.md §4 has | nothing; it fixes the decoder and the violation display |
+| A-4 | Who serves the page at `/` on the origin of `api/` (the service from the `ui-web` output, or a host) is not decided | the golden path's deployment; the browser test's same-origin setup |
+| A-5 | The API cannot create an instance; the demo's services have `POST /instances` | a new todo, claim or request beyond the model's instances |
+| A-6 | Error answers (status and body for an unknown instance or event, a missing or mistyped input) are not specified | nothing; it fixes the error test |
+| A-7 | Prerequisite: the services generated today answer `/instances/{name}/events/{event}`, not `api/<collection>/...` | running the console against the demo |
+
+## 7. Decisions taken
+
+Taken by this repository's session on 2026-12-17 for the design.
+
+- **D1 One page.** One Tab per service type is the screen per type; the instance view is inline in the type screen; no client routing; `GET api/<collection>/<id>` is not used.
+- **D2 Values from the API.** InstanceView iterates the answer's `values`; the model's fields are the declaration list of TypeView. Model-ordered display waits on S-6.
+- **D3 Every form always.** Each event's form shows in every state; the answer tells `refused`. Filtering by the machine would mix stages.
+- **D4 Canonical text.** Values render as `spec_model::Value::canonical`, the form of the trace's `set`.
+- **D5 Trace display.** Step, from and to, outcome, refusal by name, violations; not `set`.
+- **D6 Polling.** 2 s, declared in `console/console.spec`; reload after each answer; stale answers dropped; one fetch in flight; no POST retry; POST timeout 10 s, then reconcile by reload.
+- **D7 Input kinds.** Text (empty allowed), Natural (digits, native constraint), Bool (unchecked at first), closed set (no preselection, required). Any other input type refuses the build.
+- **D8 No results.** Signature results get no control; `out` is `{}`.
+- **D9 Fail closed.** Every refused construct is an error diagnostic and a coverage entry; nothing is written; `out-of-scope` is a note.
+- **D10 Source format.** `.jsx` files with a YAML field block (row 68), one component per file, keys `summary` and `args`; spec 0.1 units cannot hold `component` declarations.
+- **D11 Named action arguments.** Proposed in IR-4 instead of positional arguments, which the reader cannot name without the action's declaration.
+- **D12 One runtime.** `app.js` is the same bytes for every page; the per-page part is JSON data in `index.html` generated from the IR.
+- **D13 Service types.** Types with a declared collection (S-1), not every type with a machine.
+- **D14 Unit names.** `<component>_<role>` by preorder position (§3.1).
+- **D15 Library unit.** Page and transport in the hand-written `console/console.spec`; `console/` gets a file set in `ui-proof` that leaves its `.spec` out of the count, as `.model/` and `writers/` do.
+- **D16 Naturals.** Digits kept end to end, never a JavaScript number.
+- **D17 Reloads.** An answer of `fire` reloads every source whose `after` names it, that is every type's list.
