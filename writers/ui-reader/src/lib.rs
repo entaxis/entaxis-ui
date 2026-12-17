@@ -1,0 +1,917 @@
+//! The reader `jsx` of entaxis-ui (records/console-design.md §3): `.jsx`
+//! component files read into spec 0.1 source units of the entaxis-ui IR
+//! (`.model/`, package `ui`), answered over `spec-plugin/1` (spec
+//! `docs/plugins.md` §6.2, §6.5) with the provenance of every declaration
+//! and the coverage of every construct.
+//!
+//! The first slice reads the constructs of §3.2 (crate `jsx_syntax`) and
+//! refuses every other one with a diagnostic `jsx-<class>` naming its
+//! corpus row or class; an error writes nothing (D9). The request carries no
+//! model (gap S-4), so a tag resolves only to an input component or to the
+//! kit ([`KIT`]); the vocabulary check of arguments stays with the checker.
+//!
+//! Names (§3.1, D14): `X.jsx` is the Component `x` with symbol `X`; every
+//! other instance is `<component>_<role>`, with `_n<k>` the Body of the
+//! k-th node in preorder (an Else is no node) and `_p_`, `_call`,
+//! `_repeat`, `_choose`, `_query`, `_el`, `_sem`, `_app`, `_children`,
+//! `_text` (the Body of a call's text body), `_runs`, `_r<i>`, `_a_<attr>`,
+//! `_x_<name>`, `_v`, `_test`, `_of`, `_key`, `_<attr>` (the TextRuns or
+//! Binding of a portable kind's attribute) and `_<event>` (an
+//! EventBinding).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use jsx_syntax::{
+    Attribute, Call, CallBody, Class, CompareOp, Component, Each, Element, Expr, If, Key, Node,
+    Query, Refusal, Span, TextBody, TextRun, Value,
+};
+use spec_model::{BinOp, Expr as SpecExpr, Value as SpecValue};
+use spec_protocol::{
+    CoverageEntry, Diagnostic, File, Location, Provenance, ReaderAnswer, ReaderRequest,
+    RefusalClass, Severity,
+};
+
+/// The reader's name in a plugin declaration (`spec read jsx`).
+pub const READER: &str = "jsx";
+
+/// The kit components a template may call: the components of `kit/`, each
+/// written as the instance `kit<Name>` by the kit's own reading (IR-8).
+pub const KIT: [&str; 17] = [
+    "AccessNotice",
+    "Badge",
+    "Card",
+    "Checkbox",
+    "Choice",
+    "Collection",
+    "Heading",
+    "Inline",
+    "NaturalField",
+    "Option",
+    "Paragraph",
+    "Stack",
+    "Subheading",
+    "SubmitButton",
+    "Tab",
+    "Tabs",
+    "TextField",
+];
+
+/// The answer to a request of the reader [`READER`].
+pub fn read(request: &ReaderRequest) -> ReaderAnswer {
+    let mut answer = ReaderAnswer::new(Vec::new());
+    for name in request.options.keys() {
+        answer.diagnostics.push(Diagnostic::error(
+            "jsx-invalid",
+            format!("option: the reader jsx reads no option; `{name}` is refused"),
+            None,
+        ));
+    }
+
+    struct Input<'r> {
+        file: &'r str,
+        stem: &'r str,
+        component: Option<Component>,
+    }
+    let mut inputs: Vec<Input<'_>> = Vec::new();
+    let mut stems: BTreeMap<&str, &str> = BTreeMap::new();
+    for input in &request.inputs {
+        let (file, text) = (input.path.as_str(), input.text.as_str());
+        let whole =
+            |class, kind: &str, reason: String| Refusal::new(kind, class, reason, 0, text.len());
+        let Some(stem) = file
+            .strip_suffix(".jsx")
+            .map(|p| p.rsplit('/').next().unwrap_or(p))
+        else {
+            refuse(
+                &mut answer,
+                file,
+                &whole(
+                    Class::OutOfScope,
+                    "file",
+                    "the reader reads `.jsx` files".into(),
+                ),
+            );
+            continue;
+        };
+        let refused = if !valid_stem(stem) {
+            Some(format!(
+                "a component file is named [A-Z][A-Za-z0-9]*.jsx, not `{stem}.jsx`"
+            ))
+        } else if KIT.contains(&stem) {
+            Some(format!("the kit has a component named {stem}"))
+        } else {
+            stems
+                .get(stem)
+                .map(|first| format!("a component named {stem} is read from {first}"))
+        };
+        if let Some(reason) = refused {
+            refuse(&mut answer, file, &whole(Class::Invalid, "file", reason));
+            continue;
+        }
+        stems.insert(stem, file);
+        let parsed = jsx_syntax::parse(text);
+        for r in &parsed.refusals {
+            refuse(&mut answer, file, r);
+        }
+        inputs.push(Input {
+            file,
+            stem,
+            component: parsed.component,
+        });
+    }
+
+    for input in &mut inputs {
+        let Some(component) = &input.component else {
+            continue;
+        };
+        let unknown: Vec<Refusal> = component
+            .root
+            .preorder()
+            .into_iter()
+            .filter_map(|n| match n {
+                Node::Call(c)
+                    if !stems.contains_key(c.tag.name.as_str())
+                        && !KIT.contains(&c.tag.name.as_str()) =>
+                {
+                    Some(Refusal {
+                        kind: "call".into(),
+                        class: Class::Invalid,
+                        reason: format!("no component of that name: <{}>", c.tag.name),
+                        span: c.tag.span,
+                    })
+                }
+                _ => None,
+            })
+            .collect();
+        for r in &unknown {
+            refuse(&mut answer, input.file, r);
+        }
+        if !unknown.is_empty() {
+            input.component = None;
+        }
+    }
+
+    let failed = answer
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == Severity::Error);
+    for input in &inputs {
+        let Some(component) = &input.component else {
+            continue;
+        };
+        let unit = Lower::new(input.file, input.stem).component(component);
+        answer.coverage.entries.extend(unit.coverage);
+        if !failed {
+            answer.units.push(File {
+                path: unit.path.clone(),
+                text: unit.text,
+            });
+            answer
+                .provenance
+                .extend(unit.instances.into_iter().map(|(name, span)| Provenance {
+                    unit: unit.path.clone(),
+                    node: format!("instance:{name}"),
+                    source: Location::range(input.file, span.start, span.end),
+                }));
+        }
+    }
+    answer
+}
+
+fn valid_stem(stem: &str) -> bool {
+    let mut chars = stem.chars();
+    chars.next().is_some_and(|c| c.is_ascii_uppercase()) && chars.all(|c| c.is_ascii_alphanumeric())
+}
+
+fn class(c: Class) -> RefusalClass {
+    match c {
+        Class::Unsupported => RefusalClass::Unsupported,
+        Class::Inexpressible => RefusalClass::Inexpressible,
+        Class::OutOfScope => RefusalClass::OutOfScope,
+        Class::Invalid => RefusalClass::Invalid,
+    }
+}
+
+/// A refused construct: a coverage entry and a diagnostic `jsx-<class>`,
+/// an error but for out-of-scope, which is a note (§3.5).
+fn refuse(answer: &mut ReaderAnswer, file: &str, r: &Refusal) {
+    let c = class(r.class);
+    let (start, end) = (r.span.start, r.span.end);
+    answer.coverage.entries.push(CoverageEntry::refused(
+        Location::range(file, start, end),
+        &r.kind,
+        c,
+        r.reason.clone(),
+    ));
+    let severity = if r.class == Class::OutOfScope {
+        Severity::Note
+    } else {
+        Severity::Error
+    };
+    answer.diagnostics.push(Diagnostic {
+        severity,
+        ..Diagnostic::error(
+            format!("jsx-{}", c.name()),
+            format!("{}: {}", r.kind, r.reason),
+            Some(spec_protocol::Span {
+                file: file.to_string(),
+                start,
+                end,
+            }),
+        )
+    });
+}
+
+/// The instance name of the component a tag names.
+fn component_ref(name: &str) -> String {
+    if KIT.contains(&name) {
+        format!("kit{name}")
+    } else {
+        lower_first(name)
+    }
+}
+
+fn lower_first(name: &str) -> String {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .map(|c| c.to_ascii_lowercase().to_string() + chars.as_str())
+        .unwrap_or_default()
+}
+
+fn upper_first(name: &str) -> String {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .map(|c| c.to_ascii_uppercase().to_string() + chars.as_str())
+        .unwrap_or_default()
+}
+
+/// A spec 0.1 text literal.
+fn text(s: &str) -> String {
+    SpecValue::Text {
+        value: s.to_string(),
+    }
+    .canonical()
+}
+
+fn list(items: &[String]) -> String {
+    format!("[{}]", items.join(", "))
+}
+
+/// The spec 0.1 expression of a slice expression. A one-name operand of
+/// `==` or `!=` is a bare name the writer resolves (a member); a one-name
+/// expression standing alone is a field path.
+fn spec_expr(e: &Expr, whole: bool) -> SpecExpr {
+    match e {
+        Expr::Path { segments, .. } if !whole && segments.len() == 1 => SpecExpr::Member {
+            name: segments[0].clone(),
+        },
+        Expr::Path { segments, .. } => SpecExpr::Field {
+            path: segments.join("."),
+        },
+        Expr::Text { value, .. } => SpecExpr::Lit {
+            value: SpecValue::Text {
+                value: value.clone(),
+            },
+        },
+        Expr::Bool { value, .. } => SpecExpr::Lit {
+            value: SpecValue::Bool { value: *value },
+        },
+        Expr::Compare {
+            op, left, right, ..
+        } => SpecExpr::Binary {
+            op: match op {
+                CompareOp::Eq => BinOp::Eq,
+                CompareOp::Ne => BinOp::Ne,
+            },
+            left: Box::new(spec_expr(left, false)),
+            right: Box::new(spec_expr(right, false)),
+        },
+    }
+}
+
+/// The field paths an expression reads.
+fn dependencies(e: &Expr) -> Vec<String> {
+    match e {
+        Expr::Path { segments, .. } => vec![segments.join(".")],
+        Expr::Compare { left, right, .. } => {
+            let mut out: Vec<String> = Vec::new();
+            for side in [left, right] {
+                if let Expr::Path { segments, .. } = side.as_ref()
+                    && segments.len() > 1
+                {
+                    let path = segments.join(".");
+                    if !out.contains(&path) {
+                        out.push(path);
+                    }
+                }
+            }
+            out
+        }
+        Expr::Text { .. } | Expr::Bool { .. } => Vec::new(),
+    }
+}
+
+fn count(n: &Node) -> usize {
+    n.preorder().len()
+}
+
+struct Instance {
+    name: String,
+    ty: &'static str,
+    fields: Vec<(&'static str, String)>,
+    comment: Option<String>,
+    span: Span,
+}
+
+/// One unit: its path, text, the source range of each instance, and the
+/// coverage of its input.
+struct Unit {
+    path: String,
+    text: String,
+    instances: Vec<(String, Span)>,
+    coverage: Vec<CoverageEntry>,
+}
+
+struct Lower<'a> {
+    file: &'a str,
+    stem: &'a str,
+    comp: String,
+    instances: Vec<Instance>,
+    coverage: Vec<CoverageEntry>,
+    uses: BTreeSet<&'static str>,
+}
+
+impl<'a> Lower<'a> {
+    fn new(file: &'a str, stem: &'a str) -> Lower<'a> {
+        Lower {
+            file,
+            stem,
+            comp: lower_first(stem),
+            instances: Vec::new(),
+            coverage: Vec::new(),
+            uses: BTreeSet::new(),
+        }
+    }
+
+    fn location(&self, span: Span) -> Location {
+        Location::range(self.file, span.start, span.end)
+    }
+
+    fn cover(&mut self, span: Span, kind: &str) {
+        let entry = CoverageEntry::mapped(self.location(span), kind);
+        self.coverage.push(entry);
+    }
+
+    fn inst(
+        &mut self,
+        name: String,
+        ty: &'static str,
+        fields: Vec<(&'static str, String)>,
+        span: Span,
+    ) {
+        self.uses.insert(ty);
+        self.instances.push(Instance {
+            name,
+            ty,
+            fields,
+            comment: None,
+            span,
+        });
+    }
+
+    fn nk(&self, k: usize) -> String {
+        format!("{}_n{k}", self.comp)
+    }
+
+    fn component(mut self, c: &Component) -> Unit {
+        if let Some(s) = &c.summary {
+            let entry = CoverageEntry::comment(self.location(s.span), "field-block:summary");
+            self.coverage.push(entry);
+        }
+        self.cover(c.args.span, "field-block:args");
+        let params: Vec<String> = c
+            .args
+            .parameters
+            .iter()
+            .map(|p| format!("{}_p_{}", self.comp, p.name))
+            .collect();
+        let mut fields = vec![("symbol", text(self.stem))];
+        if !params.is_empty() {
+            fields.push(("parameters", list(&params)));
+        }
+        fields.push(("body", self.nk(0)));
+        self.inst(self.comp.clone(), "Component", fields, c.span);
+        if let Some(s) = &c.summary {
+            self.instances.last_mut().expect("the component").comment = Some(s.text.clone());
+        }
+        for (p, name) in c.args.parameters.iter().zip(params) {
+            self.cover(p.span, "parameter");
+            self.inst(
+                name,
+                "Parameter",
+                vec![("name", text(&p.name)), ("valueType", text(&p.value_type))],
+                p.span,
+            );
+        }
+        self.node(&c.root, 0);
+        self.unit()
+    }
+
+    fn unit(self) -> Unit {
+        let mut out = String::from("spec 0.1\n\n");
+        let uses: Vec<&str> = self.uses.iter().copied().collect();
+        out.push_str(&format!("use ui::{{{}}}\n", uses.join(", ")));
+        for i in &self.instances {
+            out.push('\n');
+            if let Some(c) = &i.comment {
+                out.push_str(&format!("# {c}\n"));
+            }
+            out.push_str(&format!("{} : {} {{\n", i.name, i.ty));
+            for (k, v) in &i.fields {
+                out.push_str(&format!("    {k} = {v}\n"));
+            }
+            out.push_str("}\n");
+        }
+        Unit {
+            path: format!("{}.spec", self.stem),
+            text: out,
+            instances: self
+                .instances
+                .into_iter()
+                .map(|i| (i.name, i.span))
+                .collect(),
+            coverage: self.coverage,
+        }
+    }
+
+    fn node(&mut self, n: &Node, k: usize) {
+        match n {
+            Node::Element(e) => self.element(e, k),
+            Node::Call(c) => self.call(c, k),
+            Node::If(i) => self.choose(i, k),
+            Node::Each(e) => self.repeat(e, k),
+            Node::Query(q) => self.query(q, k),
+        }
+    }
+
+    /// The numbers of `children`, the first being `first`.
+    fn numbers(children: &[&Node], first: usize) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut k = first;
+        for c in children {
+            out.push(k);
+            k += count(c);
+        }
+        out
+    }
+
+    fn body(&mut self, n: &str, form: &str, field: &'static str, span: Span) {
+        let record = format!(
+            "{n}_{}",
+            match field {
+                "element" => "el",
+                other => other,
+            }
+        );
+        self.inst(
+            n.to_string(),
+            "Body",
+            vec![("form", form.to_string()), (field, record)],
+            span,
+        );
+    }
+
+    fn binding(&mut self, name: String, e: &Expr, result: Option<&str>) {
+        let mut fields = vec![("expression", text(&spec_expr(e, true).canonical()))];
+        if let Some(t) = result {
+            fields.push(("resultType", text(t)));
+        }
+        let deps: Vec<String> = dependencies(e).iter().map(|d| text(d)).collect();
+        if !deps.is_empty() {
+            fields.push(("dependencies", list(&deps)));
+        }
+        self.inst(name, "Binding", fields, e.span());
+    }
+
+    fn attribute_coverage(&mut self, a: &Attribute) {
+        match &a.value {
+            Value::Text { span, .. } => {
+                self.cover(a.span, "attribute:text");
+                self.cover(*span, "literal");
+            }
+            Value::Expr { expr, .. } => {
+                self.cover(a.span, "attribute:expression");
+                self.cover(expr.span(), &format!("expression:{}", expr.form()));
+            }
+            Value::Action { call, .. } => {
+                self.cover(a.span, "attribute:event");
+                self.cover(call.span, "expression:call");
+                for arg in &call.arguments {
+                    self.cover(arg.span, "argument:named");
+                    self.cover(
+                        arg.value.span(),
+                        &format!("expression:{}", arg.value.form()),
+                    );
+                }
+            }
+        }
+    }
+
+    fn key_coverage(&mut self, key: Option<&Key>) {
+        if let Some(k) = key {
+            self.cover(k.span, "attribute:key");
+            self.cover(k.expr.span(), &format!("expression:{}", k.expr.form()));
+        }
+    }
+
+    /// The TextRuns `name` of a portable kind's attribute: one run, literal
+    /// or bound.
+    fn attribute_runs(&mut self, name: String, a: &Attribute) {
+        let run = format!("{name}_r0");
+        self.inst(
+            name,
+            "TextRuns",
+            vec![("runs", list(std::slice::from_ref(&run)))],
+            a.value.span(),
+        );
+        match &a.value {
+            Value::Text { text: t, span, .. } => self.inst(
+                run,
+                "Run",
+                vec![("form", "Literal".into()), ("literal", text(t))],
+                *span,
+            ),
+            Value::Expr { expr, braces } => {
+                let v = format!("{run}_v");
+                self.inst(
+                    run,
+                    "Run",
+                    vec![("form", "Binding".into()), ("binding", v.clone())],
+                    *braces,
+                );
+                self.binding(v, expr, None);
+            }
+            Value::Action { .. } => {}
+        }
+    }
+
+    /// An argument of a call or a query: literal or bound (IR-9).
+    fn argument(&mut self, name: String, a: &Attribute) {
+        match &a.value {
+            Value::Text { text: t, .. } => self.inst(
+                name,
+                "Argument",
+                vec![
+                    ("parameter", text(&a.name)),
+                    ("form", "Literal".into()),
+                    ("literal", text(t)),
+                ],
+                a.span,
+            ),
+            Value::Expr { expr, .. } => {
+                let v = format!("{name}_v");
+                self.inst(
+                    name,
+                    "Argument",
+                    vec![
+                        ("parameter", text(&a.name)),
+                        ("form", "Binding".into()),
+                        ("value", v.clone()),
+                    ],
+                    a.span,
+                );
+                self.binding(v, expr, None);
+            }
+            Value::Action { .. } => {}
+        }
+    }
+
+    fn element(&mut self, e: &Element, k: usize) {
+        let n = self.nk(k);
+        let span = e.tag.span;
+        self.cover(span, "element:portable");
+        for a in &e.attributes {
+            self.attribute_coverage(a);
+        }
+        self.key_coverage(e.key.as_ref());
+        self.body(&n, "Element", "element", span);
+
+        let get = |name: &str| e.attribute(name);
+        let literal = |name: &str| match get(name).map(|a| &a.value) {
+            Some(Value::Text { text, .. }) => Some(text.clone()),
+            _ => None,
+        };
+        let children: Vec<&Node> = e.children.iter().collect();
+        let numbers = Self::numbers(&children, k + 1);
+        let events: Vec<(&Attribute, &jsx_syntax::ActionCall)> = e
+            .attributes
+            .iter()
+            .filter_map(|a| match &a.value {
+                Value::Action { call, .. } => Some((a, call)),
+                _ => None,
+            })
+            .collect();
+        let semantics = get("role").is_some() || get("control").is_some() || get("label").is_some();
+
+        let mut fields = vec![
+            ("id", text(&literal("id").unwrap_or_default())),
+            ("kind", "Column".to_string()),
+        ];
+        if let Some(scope) = literal("as") {
+            fields.push(("as", text(&scope)));
+        }
+        if get("name").is_some() {
+            fields.push(("field", format!("{n}_name")));
+        }
+        if get("required").is_some() {
+            fields.push(("required", format!("{n}_required")));
+        }
+        if get("value").is_some() {
+            fields.push(("value", format!("{n}_value")));
+        }
+        if get("variant").is_some() {
+            fields.push(("appearance", format!("{n}_app")));
+        }
+        if semantics {
+            fields.push(("semantics", format!("{n}_sem")));
+        }
+        if !events.is_empty() {
+            let names: Vec<String> = events
+                .iter()
+                .map(|(a, _)| format!("{n}_{}", lower_first(&a.name[2..])))
+                .collect();
+            fields.push(("events", list(&names)));
+        }
+        if !children.is_empty() {
+            let names: Vec<String> = numbers.iter().map(|&c| self.nk(c)).collect();
+            fields.push(("children", list(&names)));
+        }
+        self.inst(format!("{n}_el"), "Element", fields, span);
+
+        if let Some(a) = get("name") {
+            self.attribute_runs(format!("{n}_name"), a);
+        }
+        if let Some(Attribute {
+            value: Value::Expr { expr, .. },
+            ..
+        }) = get("required")
+        {
+            self.binding(format!("{n}_required"), expr, None);
+        }
+        if let Some(a) = get("value") {
+            self.attribute_runs(format!("{n}_value"), a);
+        }
+        if let Some(a) = get("variant") {
+            self.inst(
+                format!("{n}_app"),
+                "Appearance",
+                vec![("variant", format!("{n}_variant"))],
+                e.tag.start_tag,
+            );
+            self.attribute_runs(format!("{n}_variant"), a);
+        }
+        if semantics {
+            let mut sem = Vec::new();
+            if let Some(role) = literal("role") {
+                sem.push(("role", upper_first(&role)));
+            }
+            if let Some(control) = literal("control") {
+                sem.push(("control", control));
+            }
+            if get("label").is_some() {
+                sem.push(("label", format!("{n}_label")));
+            }
+            self.inst(format!("{n}_sem"), "Semantics", sem, e.tag.start_tag);
+            if let Some(a) = get("label") {
+                self.attribute_runs(format!("{n}_label"), a);
+            }
+        }
+        for (a, call) in events {
+            let args: Vec<String> = call
+                .arguments
+                .iter()
+                .map(|arg| format!("{n}_x_{}", arg.name))
+                .collect();
+            let mut fields = vec![
+                ("event", a.name[2..].to_string()),
+                ("action", call.action.clone()),
+            ];
+            if !args.is_empty() {
+                fields.push(("arguments", list(&args)));
+            }
+            fields.push(("concurrency", "Exclusive".to_string()));
+            self.inst(
+                format!("{n}_{}", lower_first(&a.name[2..])),
+                "EventBinding",
+                fields,
+                a.span,
+            );
+            for (arg, name) in call.arguments.iter().zip(args) {
+                let v = format!("{name}_v");
+                self.inst(
+                    name,
+                    "Argument",
+                    vec![
+                        ("parameter", text(&arg.name)),
+                        ("form", "Binding".into()),
+                        ("value", v.clone()),
+                    ],
+                    arg.span,
+                );
+                self.binding(v, &arg.value, None);
+            }
+        }
+        for (child, c) in children.into_iter().zip(numbers) {
+            self.node(child, c);
+        }
+    }
+
+    fn call(&mut self, call: &Call, k: usize) {
+        let n = self.nk(k);
+        let span = call.tag.span;
+        self.cover(span, "call");
+        for a in &call.attributes {
+            self.attribute_coverage(a);
+        }
+        self.key_coverage(call.key.as_ref());
+        self.body(&n, "Call", "call", span);
+        let args: Vec<String> = call
+            .attributes
+            .iter()
+            .map(|a| format!("{n}_a_{}", a.name))
+            .collect();
+        let mut fields = vec![("component", component_ref(&call.tag.name))];
+        if !args.is_empty() {
+            fields.push(("arguments", list(&args)));
+        }
+        if !matches!(call.body, CallBody::None) {
+            fields.push(("slots", list(&[format!("{n}_children")])));
+        }
+        self.inst(format!("{n}_call"), "Call", fields, span);
+        for (a, name) in call.attributes.iter().zip(args) {
+            self.argument(name, a);
+        }
+        match &call.body {
+            CallBody::None => {}
+            CallBody::Text(body) => {
+                self.inst(
+                    format!("{n}_children"),
+                    "SlotFill",
+                    vec![
+                        ("slot", text("children")),
+                        ("content", list(&[format!("{n}_text")])),
+                    ],
+                    body.span,
+                );
+                self.inst(
+                    format!("{n}_text"),
+                    "Body",
+                    vec![("form", "TextRuns".into()), ("runs", format!("{n}_runs"))],
+                    body.span,
+                );
+                self.text_runs(&n, body);
+            }
+            CallBody::Children { span: body, nodes } => {
+                let children: Vec<&Node> = nodes.iter().collect();
+                let numbers = Self::numbers(&children, k + 1);
+                let names: Vec<String> = numbers.iter().map(|&c| self.nk(c)).collect();
+                self.inst(
+                    format!("{n}_children"),
+                    "SlotFill",
+                    vec![("slot", text("children")), ("content", list(&names))],
+                    *body,
+                );
+                for (child, c) in children.into_iter().zip(numbers) {
+                    self.node(child, c);
+                }
+            }
+        }
+    }
+
+    fn text_runs(&mut self, n: &str, body: &TextBody) {
+        let names: Vec<String> = (0..body.runs.len()).map(|i| format!("{n}_r{i}")).collect();
+        self.inst(
+            format!("{n}_runs"),
+            "TextRuns",
+            vec![("runs", list(&names))],
+            body.span,
+        );
+        for (run, name) in body.runs.iter().zip(names) {
+            match run {
+                TextRun::Literal { text: t, span } => {
+                    self.cover(*span, "text:literal");
+                    self.inst(
+                        name,
+                        "Run",
+                        vec![("form", "Literal".into()), ("literal", text(t))],
+                        *span,
+                    );
+                }
+                TextRun::Expr { expr, braces } => {
+                    self.cover(*braces, "text:expression");
+                    self.cover(expr.span(), &format!("expression:{}", expr.form()));
+                    let v = format!("{name}_v");
+                    self.inst(
+                        name,
+                        "Run",
+                        vec![("form", "Binding".into()), ("binding", v.clone())],
+                        *braces,
+                    );
+                    self.binding(v, expr, None);
+                }
+            }
+        }
+    }
+
+    fn choose(&mut self, i: &If, k: usize) {
+        let n = self.nk(k);
+        let span = i.tag.span;
+        self.cover(span, "control:if");
+        self.attribute_coverage(&i.test);
+        self.body(&n, "Choose", "choose", span);
+        let then_k = k + 1;
+        let else_k = then_k + count(&i.then);
+        let mut fields = vec![
+            ("predicate", format!("{n}_test")),
+            ("thenBody", self.nk(then_k)),
+        ];
+        if i.otherwise.is_some() {
+            fields.push(("elseBody", self.nk(else_k)));
+        }
+        self.inst(format!("{n}_choose"), "Choose", fields, span);
+        if let Value::Expr { expr, .. } = &i.test.value {
+            self.binding(format!("{n}_test"), expr, Some("Bool"));
+        }
+        self.node(&i.then, then_k);
+        if let Some(e) = &i.otherwise {
+            self.cover(e.tag.span, "control:else");
+            self.node(&e.body, else_k);
+        }
+    }
+
+    fn repeat(&mut self, e: &Each, k: usize) {
+        let n = self.nk(k);
+        let span = e.tag.span;
+        self.cover(span, "control:each");
+        self.attribute_coverage(&e.of);
+        self.attribute_coverage(&e.item);
+        self.body(&n, "Repeat", "repeat", span);
+        let child = self.nk(k + 1);
+        let item = match &e.item.value {
+            Value::Text { text, .. } => text.clone(),
+            _ => String::new(),
+        };
+        self.inst(
+            format!("{n}_repeat"),
+            "Repeat",
+            vec![
+                ("collection", format!("{n}_of")),
+                ("item", text(&item)),
+                ("key", format!("{child}_key")),
+                ("body", child.clone()),
+            ],
+            span,
+        );
+        if let Value::Expr { expr, .. } = &e.of.value {
+            self.binding(format!("{n}_of"), expr, Some("List"));
+        }
+        if let Some(key) = e.body.key() {
+            self.binding(format!("{child}_key"), &key.expr, None);
+        }
+        self.node(&e.body, k + 1);
+    }
+
+    fn query(&mut self, q: &Query, k: usize) {
+        let n = self.nk(k);
+        let span = q.tag.span;
+        self.cover(span, "control:query");
+        self.attribute_coverage(&q.source);
+        for a in &q.arguments {
+            self.attribute_coverage(a);
+        }
+        self.attribute_coverage(&q.item);
+        self.body(&n, "Query", "query", span);
+        let literal = |a: &Attribute| match &a.value {
+            Value::Text { text, .. } => text.clone(),
+            _ => String::new(),
+        };
+        let args: Vec<String> = q
+            .arguments
+            .iter()
+            .map(|a| format!("{n}_a_{}", a.name))
+            .collect();
+        let mut fields = vec![("source", literal(&q.source))];
+        if !args.is_empty() {
+            fields.push(("arguments", list(&args)));
+        }
+        fields.push(("as", text(&literal(&q.item))));
+        fields.push(("body", self.nk(k + 1)));
+        self.inst(format!("{n}_query"), "Query", fields, span);
+        for (a, name) in q.arguments.iter().zip(args) {
+            self.argument(name, a);
+        }
+        self.node(&q.body, k + 1);
+    }
+}

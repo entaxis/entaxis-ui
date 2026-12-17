@@ -1,0 +1,8 @@
+[package]
+name = "jsx-syntax"
+description = "The JSX and expression parser of the entaxis-ui JSX reader slice, with spans and refusals"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

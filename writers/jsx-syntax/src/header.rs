@@ -1,0 +1,324 @@
+//! The field block of a `.jsx` component file (corpus row 68): a YAML
+//! mapping between two `---` lines. The slice reads the keys `summary` (a
+//! plain one-line scalar, kept as a comment) and `args` (one `name: Type`
+//! per indented line), both as plain one-line scalars. Every other key is
+//! refused; `let` as a local binding spec 0.1 lacks (row 71).
+
+use crate::markup::syntax;
+use crate::{Args, Class, Parameter, Refusal, Span, Summary};
+
+/// The field block read: its parts, the offset where the template starts,
+/// and the refusals of its entries.
+pub(crate) struct Header {
+    pub summary: Option<Summary>,
+    pub args: Option<Args>,
+    /// The block from the first `---` to the end of the second.
+    pub span: Span,
+    pub template: usize,
+}
+
+struct Line {
+    /// Content without the line feed and a carriage return before it.
+    start: usize,
+    end: usize,
+}
+
+fn lines(src: &str) -> Vec<Line> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, c) in src.char_indices() {
+        if c == '\n' {
+            let end = if i > start && src.as_bytes()[i - 1] == b'\r' {
+                i - 1
+            } else {
+                i
+            };
+            out.push(Line { start, end });
+            start = i + 1;
+        }
+    }
+    if start < src.len() {
+        out.push(Line {
+            start,
+            end: src.len(),
+        });
+    }
+    out
+}
+
+/// The offset after the line feed that ends the line at `end`, or the end
+/// of `src`.
+fn after_line(src: &str, end: usize) -> usize {
+    src[end..].find('\n').map_or(src.len(), |j| end + j + 1)
+}
+
+fn is_ident(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn is_key(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// Whether `v` is a YAML plain scalar of one line that holds no other YAML
+/// syntax: no quote, flow or block indicator, anchor, tag or comment.
+fn plain(v: &str) -> bool {
+    !v.is_empty()
+        && !v.starts_with([
+            '\'', '"', '[', ']', '{', '}', '>', '|', '*', '&', '!', '%', '@', '#', '`',
+        ])
+        && !v.starts_with("- ")
+        && v != "-"
+        && !v.contains(": ")
+        && !v.ends_with(':')
+        && !v.contains(" #")
+}
+
+fn form(start: usize, end: usize) -> Refusal {
+    Refusal::new(
+        "field-block:form",
+        Class::Unsupported,
+        "not in the slice: the slice reads plain one-line scalars",
+        start,
+        end,
+    )
+}
+
+struct Entry {
+    key: String,
+    span: Span,
+    /// The inline value and its range.
+    value: Option<(usize, usize)>,
+    /// The indented lines of a block value.
+    nested: Vec<Line>,
+}
+
+/// The field block of `src`, or the refusal that ends reading it; the
+/// refusals of single entries go to `refusals`.
+pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Refusal> {
+    let all = lines(src);
+    let opens = all.first().is_some_and(|l| &src[l.start..l.end] == "---");
+    if !opens {
+        let end = all.first().map_or(0, |l| l.end);
+        return Err(Refusal::new(
+            "declaration",
+            Class::Unsupported,
+            "not in the slice: a component file starts with its field block `---` holding args",
+            0,
+            end,
+        ));
+    }
+    let Some(close) = all
+        .iter()
+        .skip(1)
+        .position(|l| &src[l.start..l.end] == "---")
+    else {
+        return Err(syntax(
+            0,
+            src.len(),
+            "the field block is not closed by `---`",
+        ));
+    };
+    let block = &all[1..close + 1];
+    let close_line = &all[close + 1];
+    let span = Span::new(0, close_line.end);
+    let template = after_line(src, close_line.end);
+
+    let mut entries: Vec<Entry> = Vec::new();
+    for line in block {
+        let text = &src[line.start..line.end];
+        if text.trim().is_empty() {
+            continue;
+        }
+        let indent = text.len() - text.trim_start_matches([' ', '\t']).len();
+        let content_start = line.start + indent;
+        if text[..indent].contains('\t') {
+            return Err(syntax(
+                line.start,
+                line.end,
+                "a tab indents a field-block line",
+            ));
+        }
+        if text[indent..].starts_with('#') {
+            refusals.push(Refusal::new(
+                "comment",
+                Class::Unsupported,
+                "not in the slice",
+                content_start,
+                line.end,
+            ));
+            continue;
+        }
+        if indent > 0 {
+            let Some(entry) = entries.last_mut() else {
+                return Err(syntax(
+                    content_start,
+                    line.end,
+                    "an indented line belongs to no key",
+                ));
+            };
+            entry.span = Span::new(entry.span.start as usize, line.end);
+            entry.nested.push(Line {
+                start: content_start,
+                end: line.end,
+            });
+            continue;
+        }
+        let Some(colon) = text.find(':') else {
+            return Err(syntax(
+                line.start,
+                line.end,
+                "a field-block line is no `key: value`",
+            ));
+        };
+        let key = &text[..colon];
+        let after = &text[colon + 1..];
+        if !is_key(key) || !(after.is_empty() || after.starts_with(' ')) {
+            return Err(syntax(
+                line.start,
+                line.end,
+                "a field-block line is no `key: value`",
+            ));
+        }
+        if entries.iter().any(|e| e.key == key) {
+            return Err(syntax(
+                line.start,
+                line.start + colon,
+                format!("the key `{key}` occurs twice"),
+            ));
+        }
+        let value = (!after.trim().is_empty()).then(|| {
+            let lead = after.len() - after.trim_start().len();
+            let start = line.start + colon + 1 + lead;
+            (start, line.start + colon + 1 + after.trim_end().len())
+        });
+        entries.push(Entry {
+            key: key.to_string(),
+            span: Span::new(line.start, line.end),
+            value,
+            nested: Vec::new(),
+        });
+    }
+
+    let mut summary = None;
+    let mut args = None;
+    for entry in entries {
+        let (start, end) = (entry.span.start as usize, entry.span.end as usize);
+        match entry.key.as_str() {
+            "summary" => match entry.value {
+                Some((vs, ve)) if entry.nested.is_empty() && plain(&src[vs..ve]) => {
+                    summary = Some(Summary {
+                        span: entry.span,
+                        text: src[vs..ve].to_string(),
+                        text_span: Span::new(vs, ve),
+                    });
+                }
+                _ => refusals.push(form(start, end)),
+            },
+            "args" => {
+                if entry.value.is_some() {
+                    refusals.push(form(start, end));
+                    continue;
+                }
+                let parameters = parameters(src, &entry.nested, refusals)?;
+                args = Some(Args {
+                    span: entry.span,
+                    parameters,
+                });
+            }
+            "let" => refusals.push(Refusal::new(
+                "expression:inexpressible",
+                Class::Inexpressible,
+                "spec 0.1 has no local binding (docs/grammar.md)",
+                start,
+                end,
+            )),
+            key => refusals.push(Refusal::new(
+                format!("field-block:{key}"),
+                Class::Unsupported,
+                "not in the slice",
+                start,
+                end,
+            )),
+        }
+    }
+    Ok(Header {
+        summary,
+        args,
+        span,
+        template,
+    })
+}
+
+fn parameters(
+    src: &str,
+    nested: &[Line],
+    refusals: &mut Vec<Refusal>,
+) -> Result<Vec<Parameter>, Refusal> {
+    let mut out: Vec<Parameter> = Vec::new();
+    let indent = nested.first().map(|l| l.start - line_start(src, l.start));
+    for line in nested {
+        let text = &src[line.start..line.end];
+        if Some(line.start - line_start(src, line.start)) != indent {
+            refusals.push(form(line.start, line.end));
+            continue;
+        }
+        let Some(colon) = text.find(':') else {
+            refusals.push(form(line.start, line.end));
+            continue;
+        };
+        let name = &text[..colon];
+        let after = &text[colon + 1..];
+        let value = after.trim();
+        if !after.starts_with(' ') || !plain(value) {
+            refusals.push(form(line.start, line.end));
+            continue;
+        }
+        if !is_ident(name) {
+            return Err(syntax(
+                line.start,
+                line.start + colon,
+                format!("`{name}` is no parameter name"),
+            ));
+        }
+        if out.iter().any(|p| p.name == name) {
+            return Err(syntax(
+                line.start,
+                line.start + colon,
+                format!("the parameter `{name}` occurs twice"),
+            ));
+        }
+        let type_start = line.start + colon + 1 + (after.len() - after.trim_start().len());
+        let type_end = type_start + value.len();
+        if value == "html" || name == "children" {
+            refusals.push(Refusal::new(
+                "composition",
+                Class::Unsupported,
+                "not in the slice: a `children` slot",
+                line.start,
+                type_end,
+            ));
+            continue;
+        }
+        out.push(Parameter {
+            span: Span::new(line.start, type_end),
+            name: name.to_string(),
+            name_span: Span::new(line.start, line.start + colon),
+            value_type: value.to_string(),
+            type_span: Span::new(type_start, type_end),
+        });
+    }
+    Ok(out)
+}
+
+fn line_start(src: &str, at: usize) -> usize {
+    src[..at].rfind('\n').map_or(0, |j| j + 1)
+}

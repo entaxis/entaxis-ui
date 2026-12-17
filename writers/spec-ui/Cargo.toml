@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 spec-protocol.workspace = true
 ui-model.workspace = true
+ui-reader.workspace = true
 
 [dev-dependencies]
 spec-check.workspace = true

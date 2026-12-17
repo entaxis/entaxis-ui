@@ -1,0 +1,1053 @@
+//! The rules of the slice (records/console-design.md §3.2, §3.5) over the
+//! markup of crate::markup: what each tag, attribute and body may be, and
+//! the refusal of everything else, with the corpus row it falls under.
+
+use crate::expr::{self, Place};
+use crate::header;
+use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, RawValue, syntax};
+use crate::{
+    Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, If, Key, Node,
+    PortableKind, Query, Refusal, Span, Tag, TextBody, TextRun, Value,
+};
+
+const NOT_IN_SLICE: &str = "not in the slice";
+
+/// Where a node stands; some nodes are refused by their position.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Parent {
+    /// The template's root.
+    Root,
+    /// The body of an element or a call.
+    Body,
+    /// A branch of an If.
+    Branch,
+    /// The repeated child of an Each: it carries `key`.
+    Each,
+    /// The child of a Query.
+    Query,
+}
+
+/// What may carry an event attribute.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Host {
+    Portable,
+    Call,
+    Control,
+}
+
+fn refusal(kind: &str, class: Class, reason: impl Into<String>, span: Span) -> Refusal {
+    Refusal {
+        kind: kind.into(),
+        class,
+        reason: reason.into(),
+        span,
+    }
+}
+
+fn unsupported(kind: &str, what: &str, span: Span) -> Refusal {
+    refusal(
+        kind,
+        Class::Unsupported,
+        format!("{NOT_IN_SLICE}: {what}"),
+        span,
+    )
+}
+
+fn is_ident(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// The component of `src`, or `None` with its refusals in `refusals`.
+pub(crate) fn component(src: &str, refusals: &mut Vec<Refusal>) -> Option<Component> {
+    let header = match header::read(src, refusals) {
+        Ok(h) => h,
+        Err(r) => {
+            refusals.push(r);
+            return None;
+        }
+    };
+    match &header.args {
+        None => refusals.push(unsupported(
+            "declaration",
+            "a component without args",
+            header.span,
+        )),
+        Some(a)
+            if a.parameters.is_empty()
+                && !refusals
+                    .iter()
+                    .any(|r| r.span.start >= a.span.start && r.span.end <= a.span.end) =>
+        {
+            refusals.push(unsupported(
+                "declaration",
+                "a component without args",
+                a.span,
+            ))
+        }
+        _ => {}
+    }
+    let root = template(src, header.template, refusals)?;
+    Some(Component {
+        span: Span::new(0, src.len()),
+        summary: header.summary,
+        args: header.args?,
+        root,
+    })
+}
+
+fn skip_space(src: &str, mut i: usize) -> usize {
+    let b = src.as_bytes();
+    while i < b.len() && matches!(b[i], b' ' | b'\t' | b'\r' | b'\n') {
+        i += 1;
+    }
+    i
+}
+
+fn trimmed_end(src: &str) -> usize {
+    src.trim_end_matches([' ', '\t', '\r', '\n']).len()
+}
+
+fn template(src: &str, start: usize, refusals: &mut Vec<Refusal>) -> Option<Node> {
+    let i = skip_space(src, start);
+    let Some(&c) = src.as_bytes().get(i) else {
+        refusals.push(syntax(src.len(), src.len(), "the file has no template"));
+        return None;
+    };
+    match c {
+        b'<' => {
+            let (item, end) = match Markup::new(src).item(i, 0) {
+                Ok(x) => x,
+                Err(r) => {
+                    refusals.push(r);
+                    return None;
+                }
+            };
+            let rest = skip_space(src, end);
+            if rest < src.len() {
+                refusals.push(unsupported(
+                    "declaration",
+                    "several roots",
+                    Span::new(rest, trimmed_end(src).max(rest)),
+                ));
+            }
+            match item {
+                RawItem::Node(raw) => node(src, raw, Parent::Root, refusals),
+                RawItem::Comment { span } => {
+                    refusals.push(refusal("comment", Class::Unsupported, NOT_IN_SLICE, span));
+                    None
+                }
+                RawItem::Text { .. } | RawItem::Expr { .. } => None,
+            }
+        }
+        b'{' => {
+            let end = expr::close_brace(src, i).unwrap_or(src.len());
+            refusals.push(syntax(i, end, "a template that is a lone `{expr}`"));
+            None
+        }
+        _ => {
+            let end = src[i..].find('<').map_or(trimmed_end(src), |j| i + j);
+            refusals.push(unsupported(
+                "declaration",
+                "a template is one root element",
+                Span::new(i, end.max(i)),
+            ));
+            None
+        }
+    }
+}
+
+fn tag_of(raw: &RawNode) -> Tag {
+    Tag {
+        name: raw.name.clone(),
+        name_span: raw.name_span,
+        span: raw.span,
+        start_tag: raw.start_tag,
+        body: match &raw.body {
+            RawBody::SelfClosing => None,
+            RawBody::Content { span, .. } => Some(*span),
+        },
+    }
+}
+
+fn node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -> Option<Node> {
+    let span = raw.span;
+    let name = raw.name.clone();
+    if name.is_empty() {
+        refusals.push(unsupported("element:form", "a fragment", span));
+        return None;
+    }
+    if name.contains(['.', ':', '-']) {
+        refusals.push(unsupported(
+            "element:form",
+            "a qualified or hyphenated tag",
+            span,
+        ));
+        return None;
+    }
+    if name.starts_with(|c: char| c.is_ascii_lowercase()) {
+        refusals.push(refusal(
+            "element:html",
+            Class::Unsupported,
+            "the slice reads portable kinds, the kit and its own components",
+            span,
+        ));
+        return None;
+    }
+    match name.as_str() {
+        "Column" => element(src, raw, parent, refusals),
+        "Row" | "Grid" | "Text" | "Link" => {
+            refusals.push(unsupported(
+                "element:portable",
+                "the slice reads the portable kind Column",
+                span,
+            ));
+            None
+        }
+        "Host" | "Include" | "Slot" => {
+            refusals.push(unsupported("composition", &format!("<{name}>"), span));
+            None
+        }
+        "If" => if_node(src, raw, parent, refusals),
+        "Else" => {
+            refusals.push(syntax(
+                span.start as usize,
+                span.end as usize,
+                "an Else stands only as the last child of an If",
+            ));
+            None
+        }
+        "Each" => each(src, raw, parent, refusals),
+        "Query" => query(src, raw, parent, refusals),
+        _ => call(src, raw, parent, refusals),
+    }
+}
+
+/// Each attribute read by the slice's forms, in source order, or the
+/// refusal of its form; a name given twice is malformed.
+fn attributes(src: &str, raw: &[RawAttr], host: Host) -> Vec<Result<Attribute, Refusal>> {
+    let mut seen: Vec<&str> = Vec::new();
+    raw.iter()
+        .map(|a| {
+            let r = attribute(src, a, host);
+            if let RawAttrKind::Named { name, .. } = &a.kind {
+                if seen.contains(&name.as_str()) {
+                    return Err(syntax(
+                        a.span.start as usize,
+                        a.span.end as usize,
+                        format!("the attribute `{name}` occurs twice"),
+                    ));
+                }
+                seen.push(name);
+            }
+            r
+        })
+        .collect()
+}
+
+fn form(what: &str, span: Span) -> Refusal {
+    refusal(
+        "attribute:form",
+        Class::Unsupported,
+        format!("the slice reads a=\"text\" and a={{expr}}, not {what}"),
+        span,
+    )
+}
+
+fn is_event(name: &str) -> bool {
+    name.len() > 2
+        && name.starts_with("on")
+        && name[2..].starts_with(|c: char| c.is_ascii_uppercase())
+}
+
+fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal> {
+    let span = raw.span;
+    let (name, name_span, value) = match &raw.kind {
+        RawAttrKind::Comment => {
+            return Err(refusal("comment", Class::Unsupported, NOT_IN_SLICE, span));
+        }
+        RawAttrKind::Spread => return Err(form("a spread attribute", span)),
+        RawAttrKind::Named {
+            name,
+            name_span,
+            value,
+        } => (name, *name_span, value),
+    };
+    if name.contains('-') {
+        return Err(form("a hyphenated name", span));
+    }
+    if name.contains(':') {
+        return Err(form("a namespaced name", span));
+    }
+    if name.contains('.') {
+        return Err(form("a qualified name", span));
+    }
+    let event = is_event(name);
+    if event {
+        let refused = match host {
+            Host::Portable if matches!(name.as_str(), "onPress" | "onSubmit" | "onChange") => None,
+            Host::Portable => Some("the IR binds the events onPress, onSubmit and onChange"),
+            Host::Call | Host::Control => {
+                Some("an event binds on a portable kind, not through a component's arguments")
+            }
+        };
+        if let Some(what) = refused {
+            return Err(unsupported("attribute:event", what, span));
+        }
+    }
+    let value = match value {
+        RawValue::None => return Err(form("a name alone", span)),
+        RawValue::Bare => return Err(form("an unquoted literal", span)),
+        RawValue::Element => return Err(form("an element as the value", span)),
+        RawValue::Str { quote: b'\'', .. } => return Err(form("a single-quoted value", span)),
+        RawValue::Str { value: vs, .. } => {
+            let text = vs.text(src);
+            if event {
+                return Err(unsupported(
+                    "attribute:event",
+                    "an event binds an action call: onSubmit={action(name: expr, ...)}",
+                    span,
+                ));
+            }
+            let what = if text.is_empty() {
+                Some("an empty text")
+            } else if text == "true" || text == "false" {
+                Some("a text for a Boolean; write a={true} or a={false}")
+            } else if text.contains(['{', '}']) {
+                Some("braces in a text")
+            } else if text.contains('\n') {
+                Some("a text over several lines")
+            } else if text.contains('&') {
+                Some("an entity in a text")
+            } else {
+                None
+            };
+            if let Some(what) = what {
+                return Err(form(what, span));
+            }
+            Value::Text {
+                text: text.to_string(),
+                span: *vs,
+                quoted: Span::new(vs.start as usize - 1, vs.end as usize + 1),
+            }
+        }
+        RawValue::Expr { inner } => {
+            let braces = Span::new(inner.start as usize - 1, inner.end as usize + 1);
+            if event {
+                let call = expr::parse_action(src, inner.start as usize, inner.end as usize)?;
+                Value::Action { call, braces }
+            } else {
+                let expr = expr::parse(
+                    src,
+                    inner.start as usize,
+                    inner.end as usize,
+                    Place::Attribute,
+                )?;
+                Value::Expr { expr, braces }
+            }
+        }
+    };
+    Ok(Attribute {
+        name: name.clone(),
+        name_span,
+        span,
+        value,
+    })
+}
+
+/// The shape of a body: empty, one line of text runs, or nodes.
+enum Shape {
+    Empty,
+    Text(TextBody),
+    Nodes(Vec<RawNode>),
+}
+
+fn shape(src: &str, body: RawBody, refusals: &mut Vec<Refusal>) -> Option<Shape> {
+    let RawBody::Content { span, items } = body else {
+        return Some(Shape::Empty);
+    };
+    let before = refusals.len();
+    let has_nodes = items.iter().any(|i| matches!(i, RawItem::Node(_)));
+    let blank = items
+        .iter()
+        .all(|i| matches!(i, RawItem::Text { span } if span.text(src).trim().is_empty()));
+    if blank {
+        return Some(Shape::Empty);
+    }
+    if !has_nodes {
+        if span.text(src).contains('\n') {
+            refusals.push(unsupported(
+                "text:form",
+                "a text run over several lines; the slice reads one-line text runs and expression children",
+                span,
+            ));
+            return None;
+        }
+        let mut runs = Vec::new();
+        for item in items {
+            match item {
+                RawItem::Text { span } => {
+                    let text = span.text(src);
+                    if text.contains('&') {
+                        refusals.push(unsupported("text:form", "an entity in text", span));
+                    } else {
+                        runs.push(TextRun::Literal {
+                            text: text.to_string(),
+                            span,
+                        });
+                    }
+                }
+                RawItem::Expr { span, inner } => {
+                    match expr::parse(src, inner.start as usize, inner.end as usize, Place::Child) {
+                        Ok(expr) => runs.push(TextRun::Expr { expr, braces: span }),
+                        Err(r) => refusals.push(r),
+                    }
+                }
+                RawItem::Comment { span } => {
+                    refusals.push(refusal("comment", Class::Unsupported, NOT_IN_SLICE, span))
+                }
+                RawItem::Node(_) => {}
+            }
+        }
+        return (refusals.len() == before).then_some(Shape::Text(TextBody { span, runs }));
+    }
+    let mut nodes = Vec::new();
+    for item in items {
+        match item {
+            RawItem::Node(n) => nodes.push(n),
+            RawItem::Text { span } => {
+                let text = span.text(src);
+                if !text.trim().is_empty() {
+                    let lead = text.len() - text.trim_start().len();
+                    let s = span.start as usize + lead;
+                    refusals.push(unsupported(
+                        "text:form",
+                        "text beside elements",
+                        Span::new(s, s + text.trim().len()),
+                    ));
+                } else if !text.contains('\n') {
+                    refusals.push(unsupported(
+                        "text:form",
+                        "an inline whitespace run between nodes",
+                        span,
+                    ));
+                }
+            }
+            RawItem::Expr { span, inner } => {
+                match expr::parse(src, inner.start as usize, inner.end as usize, Place::Child) {
+                    Ok(_) => refusals.push(unsupported(
+                        "text:form",
+                        "an expression beside elements",
+                        span,
+                    )),
+                    Err(r) => refusals.push(r),
+                }
+            }
+            RawItem::Comment { span } => {
+                refusals.push(refusal("comment", Class::Unsupported, NOT_IN_SLICE, span))
+            }
+        }
+    }
+    (refusals.len() == before).then_some(Shape::Nodes(nodes))
+}
+
+/// The nodes of `raws`, each read below `parent`; `None` if any is refused.
+fn nodes(
+    src: &str,
+    raws: Vec<RawNode>,
+    parent: Parent,
+    refusals: &mut Vec<Refusal>,
+) -> Option<Vec<Node>> {
+    let mut out = Vec::new();
+    let mut ok = true;
+    for raw in raws {
+        match node(src, raw, parent, refusals) {
+            Some(n) => out.push(n),
+            None => ok = false,
+        }
+    }
+    ok.then_some(out)
+}
+
+/// The key of the repeated child of an Each, from its `key` attribute.
+fn key(attr: Attribute, parent: Parent) -> Result<Key, Refusal> {
+    if parent != Parent::Each {
+        return Err(unsupported(
+            "attribute:key",
+            "a key belongs to the repeated child of an Each",
+            attr.span,
+        ));
+    }
+    match attr.value {
+        Value::Expr { expr, braces } => Ok(Key {
+            span: attr.span,
+            expr,
+            braces,
+        }),
+        _ => Err(unsupported(
+            "attribute:key",
+            "a key is an expression: key={…}",
+            attr.span,
+        )),
+    }
+}
+
+fn portable(what: impl Into<String>, class: Class, span: Span) -> Refusal {
+    let what = what.into();
+    let reason = if class == Class::Unsupported {
+        format!("{NOT_IN_SLICE}: {what}")
+    } else {
+        what
+    };
+    refusal("attribute:portable", class, reason, span)
+}
+
+fn element(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -> Option<Node> {
+    let tag = tag_of(&raw);
+    let mut ok = true;
+    let mut attrs = Vec::new();
+    let mut the_key = None;
+    for a in attributes(src, &raw.attrs, Host::Portable) {
+        let a = match a {
+            Ok(a) => a,
+            Err(r) => {
+                refusals.push(r);
+                ok = false;
+                continue;
+            }
+        };
+        let literal = matches!(a.value, Value::Text { .. });
+        let text = match &a.value {
+            Value::Text { text, .. } => text.as_str(),
+            _ => "",
+        };
+        let problem = match a.name.as_str() {
+            "id" if !literal => Some(portable(
+                "a bound id needs a literal local ID beside it (IR-8)",
+                Class::Unsupported,
+                a.span,
+            )),
+            "role" | "control" | "as" if !literal => Some(portable(
+                format!("a bound {}", a.name),
+                Class::Unsupported,
+                a.span,
+            )),
+            "role" if !text.starts_with(|c: char| c.is_ascii_alphabetic()) || !is_ident(text) => {
+                Some(portable(
+                    "role names a member of ui::Role",
+                    Class::Invalid,
+                    a.span,
+                ))
+            }
+            "control" if !text.starts_with(|c: char| c.is_ascii_uppercase()) || !is_ident(text) => {
+                Some(portable(
+                    "control names a member of ui::Control",
+                    Class::Invalid,
+                    a.span,
+                ))
+            }
+            "as" if !is_ident(text) => Some(portable(
+                "as names the form scope with an identifier",
+                Class::Invalid,
+                a.span,
+            )),
+            "required" if literal => Some(portable(
+                "required takes {true}, {false} or an expression",
+                Class::Unsupported,
+                a.span,
+            )),
+            "id" | "role" | "control" | "as" | "variant" | "label" | "name" | "value"
+            | "required" | "onPress" | "onSubmit" | "onChange" => None,
+            "key" => {
+                match key(a, parent) {
+                    Ok(k) => the_key = Some(k),
+                    Err(r) => {
+                        refusals.push(r);
+                        ok = false;
+                    }
+                }
+                continue;
+            }
+            "layout" | "width" | "gap" | "padding" => {
+                Some(portable("a layout request", Class::Unsupported, a.span))
+            }
+            other => Some(portable(
+                format!("Column declares no attribute `{other}`"),
+                Class::Invalid,
+                a.span,
+            )),
+        };
+        let second_event = matches!(a.value, Value::Action { .. })
+            && attrs
+                .iter()
+                .any(|b: &Attribute| matches!(b.value, Value::Action { .. }));
+        let problem = problem.or_else(|| {
+            second_event
+                .then(|| unsupported("attribute:event", "a second event on one element", a.span))
+        });
+        match problem {
+            Some(r) => {
+                refusals.push(r);
+                ok = false;
+            }
+            None => attrs.push(a),
+        }
+    }
+    if !attrs.iter().any(|a| a.name == "id")
+        && !raw
+            .attrs
+            .iter()
+            .any(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == "id"))
+    {
+        refusals.push(refusal(
+            "element:portable",
+            Class::Invalid,
+            "a portable kind needs an `id`",
+            tag.span,
+        ));
+        ok = false;
+    }
+    let children = match shape(src, raw.body, refusals) {
+        None => None,
+        Some(Shape::Empty) if tag.body.is_some() => {
+            refusals.push(unsupported(
+                "element:form",
+                "an empty element with a closing tag",
+                tag.span,
+            ));
+            None
+        }
+        Some(Shape::Empty) => Some(Vec::new()),
+        Some(Shape::Text(t)) => {
+            refusals.push(unsupported(
+                "text:form",
+                "a Column holds elements, not text",
+                t.span,
+            ));
+            None
+        }
+        Some(Shape::Nodes(raws)) => nodes(src, raws, Parent::Body, refusals),
+    };
+    let children = children?;
+    ok.then_some(Node::Element(Element {
+        tag,
+        kind: PortableKind::Column,
+        attributes: attrs,
+        key: the_key,
+        children,
+    }))
+}
+
+fn call(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -> Option<Node> {
+    let tag = tag_of(&raw);
+    let mut ok = true;
+    let mut attrs = Vec::new();
+    let mut the_key = None;
+    for a in attributes(src, &raw.attrs, Host::Call) {
+        match a {
+            Ok(a) if a.name == "key" => match key(a, parent) {
+                Ok(k) => the_key = Some(k),
+                Err(r) => {
+                    refusals.push(r);
+                    ok = false;
+                }
+            },
+            Ok(a) => attrs.push(a),
+            Err(r) => {
+                refusals.push(r);
+                ok = false;
+            }
+        }
+    }
+    let body = match shape(src, raw.body, refusals) {
+        None => None,
+        Some(Shape::Empty) if tag.body.is_some() => {
+            refusals.push(unsupported(
+                "element:form",
+                "an empty element with a closing tag",
+                tag.span,
+            ));
+            None
+        }
+        Some(Shape::Empty) => Some(CallBody::None),
+        Some(Shape::Text(t)) => Some(CallBody::Text(t)),
+        Some(Shape::Nodes(raws)) => {
+            let span = tag.body.unwrap_or(tag.span);
+            nodes(src, raws, Parent::Body, refusals).map(|nodes| CallBody::Children { span, nodes })
+        }
+    };
+    let body = body?;
+    ok.then_some(Node::Call(Call {
+        tag,
+        attributes: attrs,
+        key: the_key,
+        body,
+    }))
+}
+
+fn control(what: &str, class: Class, span: Span) -> Refusal {
+    let reason = if class == Class::Unsupported {
+        format!("{NOT_IN_SLICE}: {what}")
+    } else {
+        what.to_string()
+    };
+    refusal("control:form", class, reason, span)
+}
+
+/// The control tag's attributes by name, refusing keys, events and names
+/// outside `names`.
+fn control_attributes(
+    src: &str,
+    raw: &RawNode,
+    names: &[&str],
+    tag: &str,
+    refusals: &mut Vec<Refusal>,
+    map: impl Fn(&str, Refusal) -> Refusal,
+) -> Option<Vec<Attribute>> {
+    let mut ok = true;
+    let mut out = Vec::new();
+    for (a, r) in raw
+        .attrs
+        .iter()
+        .zip(attributes(src, &raw.attrs, Host::Control))
+    {
+        let name = match &a.kind {
+            RawAttrKind::Named { name, .. } => name.as_str(),
+            _ => "",
+        };
+        let problem = match r {
+            Err(e) => Some(map(name, e)),
+            Ok(attr) if attr.name == "key" => Some(unsupported(
+                "attribute:key",
+                "a key belongs to the repeated child of an Each",
+                attr.span,
+            )),
+            Ok(attr) if names.is_empty() || names.contains(&attr.name.as_str()) => {
+                out.push(attr);
+                None
+            }
+            Ok(attr) => Some(control(
+                &format!("<{tag}> takes only {}", names.join(" and ")),
+                Class::Invalid,
+                attr.span,
+            )),
+        };
+        if let Some(p) = problem {
+            refusals.push(p);
+            ok = false;
+        }
+    }
+    ok.then_some(out)
+}
+
+fn identifier_value(attr: &Attribute) -> bool {
+    matches!(&attr.value, Value::Text { text, .. } if is_ident(text))
+}
+
+fn if_node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -> Option<Node> {
+    let tag = tag_of(&raw);
+    if parent == Parent::Root {
+        refusals.push(control(
+            "an If as the template root",
+            Class::Unsupported,
+            tag.span,
+        ));
+        return None;
+    }
+    let attrs = control_attributes(src, &raw, &["test"], "If", refusals, |_, e| e);
+    let mut ok = attrs.is_some();
+    let test = attrs.and_then(|mut a| a.pop());
+    match &test {
+        Some(Attribute {
+            value: Value::Expr { .. },
+            ..
+        }) => {}
+        Some(t) => {
+            refusals.push(control(
+                "an If test is an expression: test={…}",
+                Class::Unsupported,
+                t.span,
+            ));
+            ok = false;
+        }
+        None if ok => {
+            refusals.push(control(
+                "an If needs test={…}",
+                Class::Invalid,
+                tag.start_tag,
+            ));
+            ok = false;
+        }
+        None => {}
+    }
+    let one_child = "an If holds one child per branch";
+    let raws = match shape(src, raw.body, refusals) {
+        None => return None,
+        Some(Shape::Empty) => {
+            refusals.push(control(one_child, Class::Unsupported, tag.span));
+            return None;
+        }
+        Some(Shape::Text(t)) => {
+            refusals.push(unsupported("text:form", "text in an If", t.span));
+            return None;
+        }
+        Some(Shape::Nodes(raws)) => raws,
+    };
+    let elses: Vec<usize> = raws
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.name == "Else")
+        .map(|(i, _)| i)
+        .collect();
+    let last = raws.len() - 1;
+    if let Some(&bad) = elses.iter().find(|&&i| i != last).or(elses.get(1)) {
+        let s = raws[bad].span;
+        refusals.push(syntax(
+            s.start as usize,
+            s.end as usize,
+            "an Else stands only as the last child of an If",
+        ));
+        return None;
+    }
+    let mut raws = raws;
+    let else_raw = if elses.is_empty() { None } else { raws.pop() };
+    if raws.len() != 1 {
+        refusals.push(control(one_child, Class::Unsupported, tag.span));
+        return None;
+    }
+    let then = node(src, raws.pop()?, Parent::Branch, refusals);
+    let otherwise = match else_raw {
+        None => Some(None),
+        Some(e) => else_node(src, e, refusals).map(Some),
+    };
+    let (then, otherwise, test) = (then?, otherwise?, test?);
+    ok.then(|| {
+        Node::If(If {
+            tag,
+            test,
+            then: Box::new(then),
+            otherwise,
+        })
+    })
+}
+
+fn else_node(src: &str, raw: RawNode, refusals: &mut Vec<Refusal>) -> Option<Else> {
+    let tag = tag_of(&raw);
+    if !raw.attrs.is_empty() {
+        refusals.push(syntax(
+            tag.start_tag.start as usize,
+            tag.start_tag.end as usize,
+            "an Else takes no attribute",
+        ));
+        return None;
+    }
+    let one_child = "an If holds one child per branch";
+    match shape(src, raw.body, refusals)? {
+        Shape::Empty => {
+            refusals.push(control(one_child, Class::Unsupported, tag.span));
+            None
+        }
+        Shape::Text(t) => {
+            refusals.push(unsupported("text:form", "text in an Else", t.span));
+            None
+        }
+        Shape::Nodes(mut raws) => {
+            if raws.len() != 1 {
+                refusals.push(control(one_child, Class::Unsupported, tag.span));
+                return None;
+            }
+            let body = node(src, raws.pop()?, Parent::Branch, refusals)?;
+            Some(Else {
+                tag,
+                body: Box::new(body),
+            })
+        }
+    }
+}
+
+fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -> Option<Node> {
+    let tag = tag_of(&raw);
+    if parent == Parent::Root {
+        refusals.push(control(
+            "an Each as the template root",
+            Class::Unsupported,
+            tag.span,
+        ));
+        return None;
+    }
+    let computed = "an Each over a computed list";
+    let attrs = control_attributes(src, &raw, &["of", "as"], "Each", refusals, |name, e| {
+        if name == "of" && e.class != Class::Invalid {
+            control(computed, Class::Unsupported, e.span)
+        } else {
+            e
+        }
+    });
+    let mut ok = attrs.is_some();
+    let attrs = attrs.unwrap_or_default();
+    let of = attrs.iter().find(|a| a.name == "of").cloned();
+    let item = attrs.iter().find(|a| a.name == "as").cloned();
+    match &of {
+        Some(Attribute {
+            value:
+                Value::Expr {
+                    expr: Expr::Path { .. },
+                    ..
+                },
+            ..
+        }) => {}
+        Some(a) => {
+            let span = match &a.value {
+                Value::Expr { expr, .. } => expr.span(),
+                v => v.span(),
+            };
+            refusals.push(control(computed, Class::Unsupported, span));
+            ok = false;
+        }
+        None => {}
+    }
+    if let Some(a) = item.as_ref().filter(|a| !identifier_value(a)) {
+        refusals.push(control(
+            "as names the item with an identifier",
+            Class::Invalid,
+            a.span,
+        ));
+        ok = false;
+    }
+    if ok && (of.is_none() || item.is_none()) {
+        refusals.push(control(
+            "an Each needs of={…} and as=\"…\"",
+            Class::Invalid,
+            tag.start_tag,
+        ));
+        ok = false;
+    }
+    let keyed = "an Each holds one keyed element or call";
+    let child = match shape(src, raw.body, refusals)? {
+        Shape::Empty => {
+            refusals.push(control(keyed, Class::Unsupported, tag.span));
+            return None;
+        }
+        Shape::Text(t) => {
+            refusals.push(unsupported("text:form", "text in an Each", t.span));
+            return None;
+        }
+        Shape::Nodes(mut raws) => {
+            if raws.len() > 1 {
+                refusals.push(control(
+                    "an Each with several children",
+                    Class::Unsupported,
+                    tag.span,
+                ));
+                return None;
+            }
+            raws.pop()?
+        }
+    };
+    if matches!(child.name.as_str(), "If" | "Else" | "Each" | "Query") {
+        refusals.push(control(keyed, Class::Unsupported, child.span));
+        return None;
+    }
+    let has_key = child
+        .attrs
+        .iter()
+        .any(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == "key"));
+    if !has_key {
+        refusals.push(control(
+            "an Each child without key",
+            Class::Unsupported,
+            child.span,
+        ));
+        return None;
+    }
+    let body = node(src, child, Parent::Each, refusals)?;
+    if !ok {
+        return None;
+    }
+    Some(Node::Each(Each {
+        tag,
+        of: of?,
+        item: item?,
+        body: Box::new(body),
+    }))
+}
+
+fn query(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -> Option<Node> {
+    let tag = tag_of(&raw);
+    if parent == Parent::Root {
+        refusals.push(control(
+            "a Query as the template root",
+            Class::Unsupported,
+            tag.span,
+        ));
+        return None;
+    }
+    let attrs = control_attributes(src, &raw, &[], "Query", refusals, |_, e| e);
+    let mut ok = attrs.is_some();
+    let mut source = None;
+    let mut item = None;
+    let mut arguments = Vec::new();
+    for a in attrs.unwrap_or_default() {
+        match a.name.as_str() {
+            "source" | "as" if !identifier_value(&a) => {
+                refusals.push(control(
+                    &format!(
+                        "{} names {} with an identifier",
+                        a.name,
+                        if a.name == "source" {
+                            "a query use"
+                        } else {
+                            "the scope"
+                        }
+                    ),
+                    Class::Invalid,
+                    a.span,
+                ));
+                ok = false;
+            }
+            "source" => source = Some(a),
+            "as" => item = Some(a),
+            _ => arguments.push(a),
+        }
+    }
+    if ok && (source.is_none() || item.is_none()) {
+        refusals.push(control(
+            "a Query needs source=\"…\" and as=\"…\"",
+            Class::Invalid,
+            tag.start_tag,
+        ));
+        ok = false;
+    }
+    let one = "a Query holds one child";
+    let child = match shape(src, raw.body, refusals)? {
+        Shape::Empty => {
+            refusals.push(control(one, Class::Unsupported, tag.span));
+            return None;
+        }
+        Shape::Text(t) => {
+            refusals.push(unsupported("text:form", "text in a Query", t.span));
+            return None;
+        }
+        Shape::Nodes(mut raws) => {
+            if raws.len() != 1 {
+                refusals.push(control(one, Class::Unsupported, tag.span));
+                return None;
+            }
+            raws.pop()?
+        }
+    };
+    let body = node(src, child, Parent::Query, refusals)?;
+    if !ok {
+        return None;
+    }
+    Some(Node::Query(Query {
+        tag,
+        source: source?,
+        item: item?,
+        arguments,
+        body: Box::new(body),
+    }))
+}

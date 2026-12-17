@@ -1,15 +1,19 @@
 //! The program `spec-ui` over `spec-plugin/1`: a writer request built from a
-//! fixture's checked model goes to its stdin, and its stdout is held to the
-//! JSON Schema of a writer answer (`spec_protocol::schemas`, which spec keeps
-//! equal to `crates/protocol/schemas/writer-answer.schema.json`) and to the
-//! protocol's rules (`WriterAnswer::from_json`).
+//! fixture's checked model, or a reader request of the console screens, goes
+//! to its stdin, and its stdout is held to the JSON Schema of the answer
+//! (`spec_protocol::schemas`, which spec keeps equal to
+//! `crates/protocol/schemas/`) and to the protocol's rules
+//! (`WriterAnswer::from_json`, `ReaderAnswer::from_json`).
 
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
 use serde_json::Value;
 use spec_check::{SourceFile, check_sources};
-use spec_protocol::{Model, Severity, WriterAnswer, WriterRequest, schemas, to_json};
+use spec_protocol::{
+    File, Model, ReaderAnswer, ReaderRequest, Severity, WriterAnswer, WriterRequest, schemas,
+    to_json,
+};
 
 const FIXTURES: [(&str, &str, &str); 2] = [
     (
@@ -83,8 +87,9 @@ fn answer_of(request: &WriterRequest, what: &str) -> WriterAnswer {
 }
 
 #[test]
-fn serves_the_writer_ui_web() {
+fn serves_the_writer_ui_web_and_the_reader_jsx() {
     assert_eq!(spec_ui::WRITERS, ["ui-web"]);
+    assert_eq!(spec_ui::READERS, ["jsx"]);
 }
 
 #[test]
@@ -125,4 +130,94 @@ fn another_protocol_is_refused() {
     assert!(out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("protocol-mismatch"), "{stderr}");
+}
+
+const SCREENS: [(&str, &str); 7] = [
+    (
+        "Console",
+        include_str!("../../../console/screens/Console.jsx"),
+    ),
+    (
+        "EventForm",
+        include_str!("../../../console/screens/EventForm.jsx"),
+    ),
+    (
+        "InputControl",
+        include_str!("../../../console/screens/InputControl.jsx"),
+    ),
+    (
+        "InstanceView",
+        include_str!("../../../console/screens/InstanceView.jsx"),
+    ),
+    (
+        "TraceLine",
+        include_str!("../../../console/screens/TraceLine.jsx"),
+    ),
+    (
+        "TypeScreen",
+        include_str!("../../../console/screens/TypeScreen.jsx"),
+    ),
+    (
+        "TypeView",
+        include_str!("../../../console/screens/TypeView.jsx"),
+    ),
+];
+
+fn reader_answer(request: &ReaderRequest, what: &str) -> ReaderAnswer {
+    let input = to_json(request);
+    assert_valid("reader-request", &input, what);
+    let out = run(&input);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{what}: {:?}: {stderr}", out.status);
+    let stdout = String::from_utf8(out.stdout).expect("UTF-8");
+    assert_valid("reader-answer", &stdout, what);
+    ReaderAnswer::from_json(&stdout, request)
+        .unwrap_or_else(|e| panic!("{what}: {}: {e}", e.code()))
+}
+
+#[test]
+fn the_reader_jsx_reads_the_console_screens() {
+    let inputs = SCREENS
+        .iter()
+        .map(|(name, text)| File {
+            path: format!("console/screens/{name}.jsx"),
+            text: (*text).into(),
+        })
+        .collect();
+    let request = ReaderRequest::new("jsx", inputs);
+    let answer = reader_answer(&request, "jsx");
+    assert_eq!(answer.diagnostics, vec![]);
+    let units: Vec<&str> = answer.units.iter().map(|u| u.path.as_str()).collect();
+    assert_eq!(
+        units,
+        [
+            "Console.spec",
+            "EventForm.spec",
+            "InputControl.spec",
+            "InstanceView.spec",
+            "TraceLine.spec",
+            "TypeScreen.spec",
+            "TypeView.spec"
+        ]
+    );
+    assert!(
+        answer
+            .units
+            .iter()
+            .all(|u| u.text.starts_with("spec 0.1\n"))
+    );
+}
+
+#[test]
+fn an_unknown_reader_is_refused() {
+    let request = ReaderRequest::new("tsx", Vec::new());
+    let answer = reader_answer(&request, "tsx");
+    assert!(answer.units.is_empty());
+    assert_eq!(answer.diagnostics.len(), 1);
+    assert_eq!(answer.diagnostics[0].code, "unknown-plugin");
+    assert!(
+        answer.diagnostics[0].message.contains("`tsx`"),
+        "{}",
+        answer.diagnostics[0].message
+    );
 }

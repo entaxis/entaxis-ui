@@ -1,0 +1,401 @@
+//! The JSX and expression parser of the first slice of the entaxis-ui JSX
+//! reader (records/console-design.md §3.2): a `.jsx` component file with a
+//! field block, read into a tree of the slice's constructs with the byte
+//! range of every node, attribute, value and text run, or refused construct
+//! by construct with the row of records/jsx-corpus.md §1 it falls under
+//! (§3.5). Literal text and `{…}` bindings are distinct kinds. Nothing is
+//! emulated: a form spec 0.1 lacks is refused as inexpressible.
+//!
+//! The parser decides only what the text of one file decides. Which
+//! component a tag names (an input, the kit or none) is the reader's.
+//!
+//! ```
+//! let file = "---\nsummary: A title.\nargs:\n  name: Text\n---\n<Heading id=\"t\">{name}</Heading>\n";
+//! let parsed = jsx_syntax::parse(file);
+//! assert!(parsed.refusals.is_empty());
+//! let component = parsed.component.unwrap();
+//! assert_eq!(component.args.parameters[0].name, "name");
+//! assert_eq!(component.root.tag().name, "Heading");
+//! ```
+
+mod expr;
+mod header;
+mod markup;
+mod slice;
+
+pub use expr::{ActionCall, CompareOp, Expr, NamedArgument};
+
+/// A half-open byte range `start..end` of the input, in UTF-8 bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Span {
+    pub start: u32,
+    pub end: u32,
+}
+
+impl Span {
+    /// The range `start..end`; offsets beyond `u32::MAX` are clamped, and
+    /// [`parse`] refuses an input that long before any span is made.
+    pub fn new(start: usize, end: usize) -> Span {
+        let clamp = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        Span {
+            start: clamp(start),
+            end: clamp(end),
+        }
+    }
+
+    /// The bytes of `src` in the range.
+    pub fn text(self, src: &str) -> &str {
+        &src[self.start as usize..self.end as usize]
+    }
+}
+
+/// Why a construct is refused (spec `RefusalClass`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Class {
+    /// spec 0.1 can express it; the slice does not read it.
+    Unsupported,
+    /// spec 0.1 has no form for it.
+    Inexpressible,
+    /// It is no part of what a spec describes.
+    OutOfScope,
+    /// It is malformed.
+    Invalid,
+}
+
+impl Class {
+    /// `unsupported`, `inexpressible`, `out-of-scope` or `invalid`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Class::Unsupported => "unsupported",
+            Class::Inexpressible => "inexpressible",
+            Class::OutOfScope => "out-of-scope",
+            Class::Invalid => "invalid",
+        }
+    }
+}
+
+/// A construct the slice does not read: its kind (`element:html`,
+/// `attribute:form`, ...), class, reason and range (console-design §3.5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub kind: String,
+    pub class: Class,
+    pub reason: String,
+    pub span: Span,
+}
+
+impl Refusal {
+    pub fn new(
+        kind: impl Into<String>,
+        class: Class,
+        reason: impl Into<String>,
+        start: usize,
+        end: usize,
+    ) -> Refusal {
+        Refusal {
+            kind: kind.into(),
+            class,
+            reason: reason.into(),
+            span: Span::new(start, end),
+        }
+    }
+}
+
+/// A component file of the slice.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Component {
+    /// The whole file.
+    pub span: Span,
+    pub summary: Option<Summary>,
+    pub args: Args,
+    pub root: Node,
+}
+
+/// The `summary` entry: prose, kept as a comment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Summary {
+    /// The entry, key through value.
+    pub span: Span,
+    pub text: String,
+    pub text_span: Span,
+}
+
+/// The `args` entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Args {
+    /// From the key to the end of its last parameter.
+    pub span: Span,
+    pub parameters: Vec<Parameter>,
+}
+
+/// `name: Type` of `args`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Parameter {
+    /// The entry without its indentation.
+    pub span: Span,
+    pub name: String,
+    pub name_span: Span,
+    /// The type as written (`ui::FormScope<ui::TraceLine>`).
+    pub value_type: String,
+    pub type_span: Span,
+}
+
+/// A tag of any node.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tag {
+    pub name: String,
+    pub name_span: Span,
+    /// From `<` of the start tag to `>` of the end tag or of `/>`.
+    pub span: Span,
+    /// The start tag.
+    pub start_tag: Span,
+    /// From the end of the start tag to the start of the end tag; `None`
+    /// for a self-closing tag.
+    pub body: Option<Span>,
+}
+
+/// A node of a template.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Node {
+    /// A portable kind (corpus row 3; the slice reads Column).
+    Element(Element),
+    /// A component call (rows 56 to 60).
+    Call(Call),
+    /// `<If test>` with an optional `<Else>` (rows 42, 43, 45, 47).
+    If(If),
+    /// `<Each of as>` with one keyed child (rows 48, 49).
+    Each(Each),
+    /// `<Query source as ...>` with one child (IR-2).
+    Query(Query),
+}
+
+impl Node {
+    pub fn tag(&self) -> &Tag {
+        match self {
+            Node::Element(n) => &n.tag,
+            Node::Call(n) => &n.tag,
+            Node::If(n) => &n.tag,
+            Node::Each(n) => &n.tag,
+            Node::Query(n) => &n.tag,
+        }
+    }
+
+    pub fn span(&self) -> Span {
+        self.tag().span
+    }
+
+    /// The `key` of the repeated child of an Each.
+    pub fn key(&self) -> Option<&Key> {
+        match self {
+            Node::Element(n) => n.key.as_ref(),
+            Node::Call(n) => n.key.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// The node and every node below it, in preorder; an Else is no node,
+    /// its child is.
+    pub fn preorder(&self) -> Vec<&Node> {
+        let mut out = Vec::new();
+        self.walk(&mut out);
+        out
+    }
+
+    fn walk<'n>(&'n self, out: &mut Vec<&'n Node>) {
+        out.push(self);
+        for child in self.children() {
+            child.walk(out);
+        }
+    }
+
+    /// The nodes directly below this one, in source order; the child of an
+    /// Else follows the then branch.
+    pub fn children(&self) -> Vec<&Node> {
+        match self {
+            Node::Element(n) => n.children.iter().collect(),
+            Node::Call(n) => match &n.body {
+                CallBody::Children { nodes, .. } => nodes.iter().collect(),
+                _ => Vec::new(),
+            },
+            Node::If(n) => {
+                let mut out = vec![n.then.as_ref()];
+                out.extend(n.otherwise.as_ref().map(|e| e.body.as_ref()));
+                out
+            }
+            Node::Each(n) => vec![n.body.as_ref()],
+            Node::Query(n) => vec![n.body.as_ref()],
+        }
+    }
+}
+
+/// An attribute: its name, its range (name through the closing quote or
+/// brace) and its value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Attribute {
+    pub name: String,
+    pub name_span: Span,
+    pub span: Span,
+    pub value: Value,
+}
+
+/// An attribute's value: a literal text and a binding are distinct kinds,
+/// so no escaping is needed (corpus decision 4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Value {
+    /// `a="text"` (row 12): `span` is the text between the quotes,
+    /// `quoted` the value with its quotes.
+    Text {
+        text: String,
+        span: Span,
+        quoted: Span,
+    },
+    /// `a={expr}` (row 17); `braces` is the value with its braces, the
+    /// expression's own span the text between them.
+    Expr { expr: Expr, braces: Span },
+    /// `onSubmit={action(name: expr, ...)}` (row 25, IR-4).
+    Action { call: ActionCall, braces: Span },
+}
+
+impl Value {
+    /// The value with its quotes or braces.
+    pub fn span(&self) -> Span {
+        match self {
+            Value::Text { quoted, .. } => *quoted,
+            Value::Expr { braces, .. } | Value::Action { braces, .. } => *braces,
+        }
+    }
+}
+
+/// `key={expr}` on the repeated child of an Each (row 23).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Key {
+    /// The attribute.
+    pub span: Span,
+    pub expr: Expr,
+    pub braces: Span,
+}
+
+/// The portable kinds the slice reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PortableKind {
+    Column,
+}
+
+/// A portable kind with its attributes in source order (`id` among them,
+/// `key` apart) and its child nodes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Element {
+    pub tag: Tag,
+    pub kind: PortableKind,
+    pub attributes: Vec<Attribute>,
+    pub key: Option<Key>,
+    pub children: Vec<Node>,
+}
+
+impl Element {
+    pub fn attribute(&self, name: &str) -> Option<&Attribute> {
+        self.attributes.iter().find(|a| a.name == name)
+    }
+}
+
+/// A component call: its attributes in source order (`key` apart) and its
+/// body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Call {
+    pub tag: Tag,
+    pub attributes: Vec<Attribute>,
+    pub key: Option<Key>,
+    pub body: CallBody,
+}
+
+/// The body of a call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallBody {
+    /// A self-closing call (row 57).
+    None,
+    /// One line of text and `{expr}` runs (rows 27 to 29, 31, 58).
+    Text(TextBody),
+    /// Elements, indentation between them dropped (rows 36, 59, 60).
+    Children { span: Span, nodes: Vec<Node> },
+}
+
+/// A text body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextBody {
+    pub span: Span,
+    pub runs: Vec<TextRun>,
+}
+
+/// A run of a text body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TextRun {
+    /// Literal text, spaces beside an interpolation kept.
+    Literal { text: String, span: Span },
+    /// `{expr}`; `braces` with the braces.
+    Expr { expr: Expr, braces: Span },
+}
+
+/// `<If test={...}>` then `<Else>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct If {
+    pub tag: Tag,
+    /// The `test` attribute; its value is [`Value::Expr`].
+    pub test: Attribute,
+    pub then: Box<Node>,
+    pub otherwise: Option<Else>,
+}
+
+/// `<Else>` and its one child.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Else {
+    pub tag: Tag,
+    pub body: Box<Node>,
+}
+
+/// `<Each of={path} as="item">` and its one keyed child.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Each {
+    pub tag: Tag,
+    /// The `of` attribute; its value is a [`Value::Expr`] of a path.
+    pub of: Attribute,
+    /// The `as` attribute; its value is a [`Value::Text`] identifier.
+    pub item: Attribute,
+    pub body: Box<Node>,
+}
+
+/// `<Query source="use" ... as="scope">` and its one child.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Query {
+    pub tag: Tag,
+    /// The `source` attribute, a [`Value::Text`] identifier.
+    pub source: Attribute,
+    /// The `as` attribute, a [`Value::Text`] identifier.
+    pub item: Attribute,
+    /// The other attributes: the inputs of the use.
+    pub arguments: Vec<Attribute>,
+    pub body: Box<Node>,
+}
+
+/// What [`parse`] makes of a file: the component when nothing is refused,
+/// and every refusal found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Parsed {
+    pub component: Option<Component>,
+    pub refusals: Vec<Refusal>,
+}
+
+/// Read the text of a `.jsx` component file.
+pub fn parse(src: &str) -> Parsed {
+    if u32::try_from(src.len()).is_err() {
+        return Parsed {
+            component: None,
+            refusals: vec![markup::syntax(0, 0, "the file is longer than 4 GiB")],
+        };
+    }
+    let mut refusals = Vec::new();
+    let component = slice::component(src, &mut refusals);
+    Parsed {
+        component: component.filter(|_| refusals.is_empty()),
+        refusals,
+    }
+}

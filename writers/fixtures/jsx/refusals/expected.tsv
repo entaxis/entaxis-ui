@@ -1,0 +1,71 @@
+# file	kind	class	start	end	reason
+02-portable-without-id.jsx	element:portable	invalid	56	79	a portable kind needs an `id`
+03-row-kind.jsx	element:portable	unsupported	56	72	not in the slice: the slice reads the portable kind Column
+04-html-kind.jsx	element:html	unsupported	76	92	the slice reads portable kinds, the kit and its own components
+05-undeclared-kind.jsx	element:html	unsupported	76	95	the slice reads portable kinds, the kit and its own components
+06-doctype.jsx	element:html	unsupported	56	67	the slice reads portable kinds, the kit and its own components
+08-empty-with-closing-tag.jsx	element:form	unsupported	56	78	not in the slice: an empty element with a closing tag
+09-qualified-tag.jsx	element:form	unsupported	56	85	not in the slice: a qualified or hyphenated tag
+10-mismatched-closing-tag.jsx	syntax	invalid	91	100	the construct is malformed: `</Inline>` closes <Badge>
+11-fragment.jsx	element:form	unsupported	56	88	not in the slice: a fragment
+13-text-for-bool.jsx	attribute:form	unsupported	70	83	the slice reads a="text" and a={expr}, not a text for a Boolean; write a={true} or a={false}
+14-empty-text.jsx	attribute:form	unsupported	70	80	the slice reads a="text" and a={expr}, not an empty text
+15-braces-in-text.jsx	attribute:form	unsupported	70	81	the slice reads a="text" and a={expr}, not braces in a text
+16-single-quoted.jsx	attribute:form	unsupported	63	69	the slice reads a="text" and a={expr}, not a single-quoted value
+18-name-alone.jsx	attribute:form	unsupported	70	75	the slice reads a="text" and a={expr}, not a name alone
+19-unquoted-literal.jsx	attribute:form	unsupported	70	77	the slice reads a="text" and a={expr}, not an unquoted literal
+20-spread-attribute.jsx	attribute:form	unsupported	70	76	the slice reads a="text" and a={expr}, not a spread attribute
+21-hyphenated-name.jsx	attribute:form	unsupported	70	80	the slice reads a="text" and a={expr}, not a hyphenated name
+22-namespaced-name.jsx	attribute:form	unsupported	70	84	the slice reads a="text" and a={expr}, not a namespaced name
+23-key-outside-each.jsx	attribute:key	unsupported	70	77	not in the slice: a key belongs to the repeated child of an Each
+25-event-on-call.jsx	attribute:event	unsupported	70	92	not in the slice: an event binds on a portable kind, not through a component's arguments
+25-event-positional.jsx	attribute:event	unsupported	114	115	the slice reads an action call with named arguments: action(name: expr, ...)
+25-event-unknown.jsx	attribute:event	unsupported	71	92	not in the slice: the IR binds the events onPress, onSubmit and onChange
+25-event-second.jsx	attribute:event	unsupported	122	144	not in the slice: a second event on one element
+32-string-literal-child.jsx	text:form	unsupported	71	74	the slice reads one-line text runs and expression children, not a string-literal child
+33-component-as-function.jsx	text:form	unsupported	71	78	the slice reads one-line text runs and expression children, not a component called as a function
+34-text-beside-elements.jsx	text:form	unsupported	73	78	not in the slice: text beside elements
+35-spread-child.jsx	text:form	unsupported	71	75	the slice reads one-line text runs and expression children, not a spread child
+37-inline-whitespace.jsx	text:form	unsupported	96	97	not in the slice: an inline whitespace run between nodes
+38-text-over-lines.jsx	text:form	unsupported	74	81	not in the slice: a text run over several lines; the slice reads one-line text runs and expression children
+39-entity.jsx	text:form	unsupported	74	91	not in the slice: an entity in text
+40-doubled-braces.jsx	text:form	unsupported	75	78	the slice reads one-line text runs and expression children, not doubled braces
+41-comment-in-braces.jsx	comment	unsupported	77	89	not in the slice
+41-markup-comment.jsx	comment	unsupported	76	91	not in the slice
+43-if-two-children.jsx	control:form	unsupported	76	153	not in the slice: an If holds one child per branch
+44-else-outside-if.jsx	syntax	invalid	76	120	the construct is malformed: an Else stands only as the last child of an If
+46-if-root.jsx	control:form	unsupported	56	101	not in the slice: an If as the template root
+47-negation.jsx	expression:form	unsupported	86	93	spec 0.1 has the form; the slice does not read it: the operator `!`
+47-and-operator.jsx	expression:form	unsupported	77	88	spec 0.1 has the form; the slice does not read it: the operator `and`
+47-function-call.jsx	expression:form	unsupported	77	91	spec 0.1 has the form; the slice does not read it: a function call
+47-text-literal-attribute.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a text literal as a whole expression
+47-number-literal.jsx	expression:form	unsupported	77	79	spec 0.1 has the form; the slice does not read it: a number literal
+47-list-literal.jsx	expression:form	unsupported	77	87	spec 0.1 has the form; the slice does not read it: a list literal
+50-each-unkeyed.jsx	control:form	unsupported	110	138	not in the slice: an Each child without key
+51-each-several-children.jsx	control:form	unsupported	76	203	not in the slice: an Each with several children
+53-each-computed-list.jsx	control:form	unsupported	86	95	not in the slice: an Each over a computed list
+54-value-conditional.jsx	expression:inexpressible	inexpressible	77	92	spec 0.1 has no conditional expression (docs/grammar.md)
+55-markup-in-expression.jsx	expression:inexpressible	inexpressible	75	103	spec 0.1 has no markup inside an expression (docs/grammar.md)
+61-children-insertion.jsx	composition	unsupported	71	79	not in the slice: `children`
+62-children-parameter.jsx	composition	unsupported	54	68	not in the slice: a `children` slot
+63-slot.jsx	composition	unsupported	76	96	not in the slice: <Slot>
+65-include.jsx	composition	unsupported	76	99	not in the slice: <Include>
+66-host.jsx	composition	unsupported	76	102	not in the slice: <Host>
+69-several-roots.jsx	declaration	unsupported	80	103	not in the slice: several roots
+71-let-field-block.jsx	expression:inexpressible	inexpressible	52	68	spec 0.1 has no local binding (docs/grammar.md)
+72-no-args.jsx	declaration	unsupported	0	39	not in the slice: a component without args
+74-lone-expression.jsx	syntax	invalid	56	59	the construct is malformed: a template that is a lone `{expr}`
+attribute-portable-bound-id.jsx	attribute:portable	unsupported	64	70	not in the slice: a bound id needs a literal local ID beside it (IR-8)
+attribute-portable-layout.jsx	attribute:portable	unsupported	71	78	not in the slice: a layout request
+attribute-portable-unknown.jsx	attribute:portable	invalid	71	83	Column declares no attribute `colour`
+call-unknown-component.jsx	call	invalid	56	73	no component of that name: <Widget>
+closure.jsx	expression:inexpressible	inexpressible	77	108	spec 0.1 has no closure (docs/grammar.md)
+division.jsx	expression:inexpressible	inexpressible	77	86	spec 0.1 has no division (docs/grammar.md)
+field-block-key.jsx	field-block:takes	unsupported	52	72	not in the slice
+file-out-of-scope.txt	file	out-of-scope	0	31	the reader reads `.jsx` files
+file-stem.jsx	file	invalid	0	80	a component file is named [A-Z][A-Za-z0-9]*.jsx, not `file-stem.jsx`
+indexed-path.jsx	expression:inexpressible	inexpressible	77	87	spec 0.1 has no index (docs/grammar.md)
+let-reference.jsx	expression:inexpressible	inexpressible	77	82	spec 0.1 has no local binding (docs/grammar.md)
+null.jsx	expression:inexpressible	inexpressible	77	81	spec 0.1 has no null (docs/grammar.md)
+syntax-field-block.jsx	syntax	invalid	4	34	the construct is malformed: a field-block line is no `key: value`
+template-literal.jsx	expression:inexpressible	inexpressible	77	84	spec 0.1 has no template literal (docs/grammar.md)
