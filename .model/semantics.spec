@@ -13,13 +13,17 @@ type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Co
 # theme only changes its presentation.
 type Control = Form | TextField | NaturalField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Collection | Choice | Option
 
-# The semantics of an element: its role, control, accessible name and
-# whether it is decorative.
+# The semantics of an element: its role, control, accessible name, whether
+# it is decorative, and the level of a heading. `level` binds a Natural from
+# 1 to 6, known when the page is built (a document's title is 1, a section
+# one deeper than the section that holds it); without it a heading is level
+# 1 and a subheading level 2 (0.6.x roles heading and subheading).
 type Semantics {
     role : Option<Role>
     control : Option<Control>
     label : Option<TextRuns>
     decorative : Bool = false
+    level : Option<Binding>
 
     # The roles of the controls (controls.spec control_shape).
     check control == Form or control == Tabs or control == Tab implies role == Group
@@ -37,4 +41,10 @@ type Semantics {
     # `absent` evaluated at check time.
     check decorative implies absent(role) and absent(label)
     check control == TextField or control == NaturalField or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection implies present(label)
+    # Open: a level belongs to a heading. Needs `present` evaluated at check
+    # time.
+    check present(level) implies role == Heading
+    # Open: the level is a constant Natural from 1 to 6. Needs the value of
+    # a binding at check time.
+    check headingLevel(level)
 }

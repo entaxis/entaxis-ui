@@ -432,12 +432,14 @@ type RouteIntent {
 # unique in its page, `name` the accessible name, `content` the resolved runs
 # in reading order, `href` the resolved local address of the destination.
 # `field`, `required` and `value` are the resolved form key, requirement and
-# option value of Element.
+# option value of Element; `level` the resolved level of a heading
+# (Semantics.level).
 type Instance {
     path : List<Text>
     id : Text
     kind : InstanceKind
     role : Option<Role>
+    level : Option<Natural>
     control : Option<Control>
     variant : Text = ""
     layout : Option<Variants>
@@ -479,9 +481,12 @@ type Instance {
     # take them (0.6.x form_controls).
     check trim(field) != ""
     check required implies control == TextField or control == NaturalField or control == Choice
+    # A heading's level is 1 to 6 (HTML h1 to h6).
+    check level >= 1 and level <= 6
     # Open: needs `present` evaluated at check time.
     check present(field) implies control == TextField or control == NaturalField or control == Checkbox or control == Choice
     check present(value) implies control == Option
+    check present(level) implies role == Heading
     # Open: an ID is unique in its page and the page is at most sixteen
     # levels deep; a form or dialog holds no second one; tabs and options
     # are the direct children of one tab set or choice and have distinct

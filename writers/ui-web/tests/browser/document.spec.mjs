@@ -1,0 +1,52 @@
+// The static guide page of writers/fixtures/jsx/document in a browser (records/console-design.md
+// D51 to D58), served by the test's own server (server.mjs). A context with JavaScript disabled
+// sees the whole page, and an accessibility smoke check holds its structure: one h1, headings in
+// order without a skipped level. With JavaScript the runtime mounts the page without an error.
+import {expect, test as base} from "playwright/test"
+import {start} from "./server.mjs"
+
+const PAGE = "guide.html"
+
+const test = base.extend({
+  api: async ({}, use) => {
+    const api = await start()
+    await use(api)
+    await api.close()
+  },
+  noScript: async ({browser, api}, use) => {
+    const context = await browser.newContext({javaScriptEnabled: false})
+    const page = await context.newPage()
+    await page.goto(new URL(PAGE, api.url).href)
+    await use(page)
+    await context.close()
+  },
+})
+
+test.describe.configure({mode: "parallel"})
+
+test("without JavaScript the guide shows its headings in order", async ({noScript, api}) => {
+  await expect(noScript).toHaveTitle("Shop guide")
+  const levels = await noScript.locator("h1, h2, h3, h4, h5, h6").evaluateAll(hs => hs.map(h => Number(h.tagName.slice(1))))
+  expect(levels).toEqual([1, 2, 3, 4, 5, 6])
+  expect(levels.filter(l => l === 1)).toHaveLength(1)
+  for (let i = 1; i < levels.length; i++) expect(levels[i]).toBeLessThanOrEqual(levels[i - 1] + 1)
+  for (const [level, name] of [[1, "Shop guide"], [2, "Catalog"], [3, "Products"], [4, "Prices"], [5, "Taxes"], [6, "Rounding"]]) {
+    await expect(noScript.getByRole("heading", {name, level, exact: true})).toBeVisible()
+  }
+  expect(await noScript.locator("h3").evaluate(h => getComputedStyle(h).fontSize)).toBe("16px")
+  expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
+})
+
+test("with JavaScript the runtime mounts the static page without an error", async ({browser, api}) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = []
+  page.on("pageerror", e => errors.push(e.message))
+  page.on("console", m => { if (m.type() === "error") errors.push(m.text()) })
+  await page.goto(new URL(PAGE, api.url).href)
+  await expect(page.getByRole("heading", {name: "Shop guide", level: 1})).toBeVisible()
+  await page.waitForLoadState("networkidle")
+  expect(errors).toEqual([])
+  expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
+  await context.close()
+})

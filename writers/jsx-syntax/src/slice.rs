@@ -637,6 +637,7 @@ fn element(
             "name" | "value" | "required" if kind == PortableKind::Row => {
                 Some(undeclared(&a.name, a.span))
             }
+            "level" if kind != PortableKind::Text => Some(undeclared(&a.name, a.span)),
             "role" | "control" | "as" if !literal => Some(portable(
                 format!("a bound {}", a.name),
                 Class::Unsupported,
@@ -666,8 +667,13 @@ fn element(
                 Class::Unsupported,
                 a.span,
             )),
+            "level" if literal => Some(portable(
+                "level takes a natural or an expression: level={2}",
+                Class::Unsupported,
+                a.span,
+            )),
             "id" | "role" | "control" | "as" | "variant" | "label" | "name" | "value"
-            | "required" | "onPress" | "onSubmit" | "onChange" => None,
+            | "required" | "level" | "onPress" | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

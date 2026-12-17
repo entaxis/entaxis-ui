@@ -2,7 +2,7 @@
 
 Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
 
-Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 82 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21 and the changes [after it](#after-the-console) 13.
+Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 83 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 1.
 
 ## Units
 
@@ -47,6 +47,7 @@ Checked with the spec command line at spec d871e02, the writers' pinned revision
 | A type for an arbitrary value | `Term.value`, `RecordPrecondition.input`, `ValueEntry.value`, `FormScope.draft` |
 | Rules over several instances, or over instances of another type | one effect per offer (§8 race fixture), an HTTP use against its binding |
 | Division and powers | the contrast of the theme's color pairs |
+| The value of a binding at check time | a heading's level from 1 to 6 (`headingLevel`) |
 | Unions of record types, or subtype fitting through `refines` | `Body`, `Run` and `Argument` as native sums |
 | Paths through `Option` fields in checks | the role, decoration, control, form key, requirement, option value, form scope and event rules of `Element` through `semantics` (10), the spacing rule of `Length` through `token` (1), an action's transport (1), an HTTP use's own route (1) |
 | Scenario arguments of a closed-set type: a step's arguments are texts, naturals, Booleans and lists, and a text never equals a member | driving with `spec sim` the focus overrides of `Panel` (its events' `current`) and the availability an `Offer` response carries; a trial run reproduced the rest of the §8 protocol of `Offer` |
@@ -340,7 +341,7 @@ Open, and why:
 - `IntegerRange.minimum`, `IntegerRange.maximum`: signed integers. Natural and Decimal are never negative.
 - `Term.value`, `RecordPrecondition.input`: a type for an arbitrary value. 0.6.x types them `Any`.
 
-The 82 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 27 on collections, quantifiers, projections or recursion, 17 on `present` and `absent` at check time (one per type and predicate), 8 on a text pattern built-in, 10 on rules over several instances or over another type's instances, 1 on division and powers, and 10 on several of these.
+The 83 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 27 on collections, quantifiers, projections or recursion, 17 on `present` and `absent` at check time (one per type and predicate), 8 on a text pattern built-in, 10 on rules over several instances or over another type's instances, 1 on division and powers, 1 on the value of a binding at check time, and 10 on several of these.
 
 ## Console IR (IR-1 to IR-9)
 
@@ -399,6 +400,16 @@ The rows the extension was planned with, of records/jsx-corpus.md §1:
 | 46 | If as the template root | Access | `Component.body` of form Choose |
 
 The controls of IR-6 also need kit source the 0.6.x kit lacks: a `name` on TextField, Checkbox and Choice, `required` on TextField, `value` on Option, and the component NaturalField, written with the portable attributes `name`, `required` and `value` (`Element.field`, `.required`, `.value`). The 0.6.x projection refuses any attribute outside its closed sets (A:166, A:301, UI401), so these cannot join `1-kit/` while 0.6.x users read it. They live in `kit/` (console-design D19), which the extension reads.
+
+## Document kinds (D51 to D58)
+
+Org decision of 2026-12-17 (decision B): ui-web renders the catalog contract `contracts::document` (Document, Section, Block: Paragraph, Bullets, Numbered, Code, Quote, Table; Row; the traits Tabled and Listed) as static pages, through a lowering of a document into this IR and ui-web's one mapping of elements to HTML. The lowering waits for the spec pin move (protocol 2) and the contract on spec main; the IR below does not. Each row is one change, with the 0.6.x source where one exists: `2-web/entaxis-ui-document.spec` (`DocumentNode`, `document_supported`) and `2-web/entaxis-ui-code-web.spec` (`CodeBlock`). Decisions: records/console-design.md D51 to D58.
+
+| Change | Unit | New types and fields | 0.6.x source |
+|---|---|---|---|
+| Heading levels (D51) | `semantics.spec`, `ir.spec` | `Semantics.level : Option<Binding>`, a constant Natural from 1 to 6; rules `present(level) implies role == Heading` and `headingLevel(level)`; the resolved `Instance.level : Option<Natural>` with `check level >= 1 and level <= 6` and `present(level) implies role == Heading` | `DocumentNode` writes a Text of role `heading` as `h1` and of role `subheading` or `title` as `h2`; `document_supported` admits no other heading. The new kit component `SectionHeading` (id, level, children) is a Text of role heading with `level={level}` |
+
+The heading levels add 1 obligation: `headingLevel`, the value of a binding at check time.
 
 ## Layout computation: the features entaxis-spec needs
 

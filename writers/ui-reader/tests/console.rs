@@ -29,7 +29,7 @@ fn the_units_check_with_the_read_kit_and_every_declaration_has_its_provenance() 
     let (_, screens) = answer("console/screens");
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
-    assert_eq!(kit.units.len(), 17);
+    assert_eq!(kit.units.len(), ui_reader::KIT.len());
     assert_check(
         &[("console", &screens), ("kit", &kit)],
         &["console/console.spec", "console/page.spec"],
@@ -136,8 +136,13 @@ fn a_kit_name_outside_kit_and_another_name_in_kit_are_refused() {
         .filter(|d| d.message.starts_with("file: the kit has a component named"))
         .map(|d| d.span.as_ref().expect("a span").file.as_str())
         .collect();
-    assert_eq!(named.len(), 17, "{:#?}", answer.diagnostics);
-    assert_eq!(answer.diagnostics.len(), 17);
+    assert_eq!(
+        named.len(),
+        ui_reader::KIT.len(),
+        "{:#?}",
+        answer.diagnostics
+    );
+    assert_eq!(answer.diagnostics.len(), ui_reader::KIT.len());
 
     let request = ReaderRequest::new(
         "jsx",

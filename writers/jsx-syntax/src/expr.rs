@@ -1,7 +1,8 @@
 //! Expressions inside braces (records/jsx-corpus.md §1b). The slice reads a
 //! field path, `==` and `!=` between a field path, a text literal and a bare
-//! name, `true` and `false`, and in an event attribute an action call with
-//! named arguments. Every other form is refused: `inexpressible` where spec
+//! name, `true` and `false`, a natural number as the whole value of an
+//! attribute (records/console-design.md D51), and in an event attribute an
+//! action call with named arguments. Every other form is refused: `inexpressible` where spec
 //! 0.1 has no form for it (docs/grammar.md), `unsupported` where it has one
 //! that the slice does not read.
 
@@ -17,6 +18,10 @@ pub enum Expr {
     Text { value: String, span: Span },
     /// `true` or `false`.
     Bool { value: bool, span: Span },
+    /// A natural number in its canonical digits (`2`, no sign, no leading
+    /// zero), as the whole value of an attribute: a constant such as a
+    /// heading's `level={2}`.
+    Nat { value: u64, span: Span },
     /// `left == right` or `left != right`.
     Compare {
         op: CompareOp,
@@ -40,18 +45,20 @@ impl Expr {
             Expr::Path { span, .. }
             | Expr::Text { span, .. }
             | Expr::Bool { span, .. }
+            | Expr::Nat { span, .. }
             | Expr::Compare { span, .. } => *span,
         }
     }
 
     /// The form's name in the coverage kinds: `path`, `operator`, `text`,
-    /// `bool`.
+    /// `bool`, `natural`.
     pub fn form(&self) -> &'static str {
         match self {
             Expr::Path { .. } => "path",
             Expr::Compare { .. } => "operator",
             Expr::Text { .. } => "text",
             Expr::Bool { .. } => "bool",
+            Expr::Nat { .. } => "natural",
         }
     }
 }
@@ -88,7 +95,7 @@ pub(crate) enum Place {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Tok {
     Ident(String),
-    Number,
+    Number(String),
     /// A quoted text; `value` is `None` when it holds an escape other than
     /// `\"`, `\\` and `\n`.
     Str {
@@ -184,7 +191,7 @@ fn lex(src: &str, start: usize, end: usize) -> Result<Vec<Token>, Refusal> {
                 .find(|&(_, c)| !(c.is_ascii_alphanumeric() || c == '.' || c == '_'))
                 .map_or(rest.len(), |(j, _)| j);
             out.push(Token {
-                tok: Tok::Number,
+                tok: Tok::Number(rest[..len].to_string()),
                 start: at,
                 end: at + len,
             });
@@ -420,6 +427,17 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
             });
         }
     }
+    if place == Place::Attribute
+        && let [
+            Token {
+                tok: Tok::Number(digits),
+                ..
+            },
+        ] = tokens
+        && natural(digits).is_some()
+    {
+        return None;
+    }
     for (i, t) in tokens.iter().enumerate() {
         let next = tokens.get(i + 1);
         let what = match &t.tok {
@@ -431,7 +449,7 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
                 format!("the operator `{n}`")
             }
             Tok::Ident(_) if next.is_some_and(|n| is_punct(n, "(")) => "a function call".into(),
-            Tok::Number => "a number literal".into(),
+            Tok::Number(_) => "a number literal".into(),
             Tok::Punct("[") => "a list literal".into(),
             Tok::Punct("{") => "an object literal".into(),
             Tok::Punct("...") => "a spread".into(),
@@ -453,6 +471,15 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
         return Some(unsupported(span, "a text literal as a whole expression"));
     }
     None
+}
+
+/// The value of a natural number's canonical digits: no sign, no leading
+/// zero, no fraction, exponent or separator, at most `u64::MAX`.
+fn natural(digits: &str) -> Option<u64> {
+    let canonical = !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && (digits == "0" || !digits.starts_with('0'));
+    canonical.then(|| digits.parse().ok()).flatten()
 }
 
 struct Cursor<'t> {
@@ -506,6 +533,10 @@ fn operand(c: &mut Cursor<'_>) -> Option<Expr> {
             single: false,
         } => Some(Expr::Text {
             value: v.clone(),
+            span: Span::new(t.start, t.end),
+        }),
+        Tok::Number(digits) => Some(Expr::Nat {
+            value: natural(digits)?,
             span: Span::new(t.start, t.end),
         }),
         _ => None,
@@ -751,6 +782,14 @@ mod tests {
             }
         );
         assert_eq!(p(" a.b ").unwrap().span(), Span::new(1, 4));
+        assert_eq!(
+            p("2").unwrap(),
+            Expr::Nat {
+                value: 2,
+                span: Span::new(0, 1)
+            }
+        );
+        assert_eq!(p("0").unwrap().form(), "natural");
     }
 
     #[test]
@@ -779,7 +818,10 @@ mod tests {
             "a && b",
             "a < b",
             "f(x)",
-            "12",
+            "1.5",
+            "012",
+            "1e3",
+            "a == 2",
             "[a]",
             "'x'",
             "\"x\"",
@@ -795,6 +837,10 @@ mod tests {
                 "{t}"
             );
         }
+        assert_eq!(
+            refused("2", Place::Child),
+            ("expression:form".into(), Class::Unsupported)
+        );
         for t in ["\" \"", "Icon(x)", "...xs", "{x}"] {
             assert_eq!(
                 refused(t, Place::Child),

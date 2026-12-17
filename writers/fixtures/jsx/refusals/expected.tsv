@@ -44,7 +44,7 @@
 47-and-operator.jsx	expression:form	unsupported	77	88	spec 0.1 has the form; the slice does not read it: the operator `and`
 47-function-call.jsx	expression:form	unsupported	77	91	spec 0.1 has the form; the slice does not read it: a function call
 47-text-literal-attribute.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a text literal as a whole expression
-47-number-literal.jsx	expression:form	unsupported	77	79	spec 0.1 has the form; the slice does not read it: a number literal
+47-number-literal.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a number literal
 47-list-literal.jsx	expression:form	unsupported	77	87	spec 0.1 has the form; the slice does not read it: a list literal
 49-each-key-by-index-with-key.jsx	attribute:key	invalid	138	148	a key by position (keyBy="index") takes no key on the repeated child
 49-each-key-by-other.jsx	attribute:key	invalid	105	117	keyBy="index" keys the items by their position; keyBy takes no other value
@@ -72,6 +72,8 @@
 72-args-slot-only.jsx	declaration	unsupported	36	58	not in the slice: an `args` entry without a parameter
 74-lone-expression.jsx	syntax	invalid	56	59	the construct is malformed: a template that is a lone `{expr}`
 attribute-portable-bound-role.jsx	attribute:portable	unsupported	71	79	not in the slice: a bound role
+attribute-portable-column-level.jsx	attribute:portable	invalid	71	80	Column declares no attribute `level`
+attribute-portable-level-text.jsx	attribute:portable	unsupported	101	110	not in the slice: level takes a natural or an expression: level={2}
 attribute-portable-layout.jsx	attribute:portable	unsupported	71	78	not in the slice: a layout request
 attribute-portable-row-as.jsx	attribute:portable	invalid	68	77	Row declares no attribute `as`
 attribute-portable-unknown.jsx	attribute:portable	invalid	71	83	Column declares no attribute `colour`

@@ -27,7 +27,7 @@ fn the_kit_units_check_with_the_model_alone() {
 fn coverage_maps_every_construct_and_keeps_summaries_as_comments() {
     let (_, answer) = answer("kit");
     let (mapped, comments, refused) = answer.coverage.counts();
-    assert_eq!(comments, 17);
+    assert_eq!(comments, ui_reader::KIT.len());
     assert!(refused.is_empty(), "{refused:?}");
     assert_eq!(mapped + comments, answer.coverage.entries.len());
     println!(
@@ -145,5 +145,5 @@ fn the_kit_reads_beside_the_screens() {
     request.inputs.extend(common::request("kit").inputs);
     let answer = ui_reader::read(&request);
     assert_eq!(answer.diagnostics, vec![]);
-    assert_eq!(answer.units.len(), 24);
+    assert_eq!(answer.units.len(), 7 + ui_reader::KIT.len());
 }

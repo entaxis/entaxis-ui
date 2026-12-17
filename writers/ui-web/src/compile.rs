@@ -55,6 +55,9 @@ use crate::types;
 /// Calls nest at most this deep; a component that calls itself is refused.
 const MAX_DEPTH: usize = 64;
 
+/// The tag of a heading of level 1 to 6.
+const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
+
 /// A compiled page: its nodes, the HTTP uses they name and the declared
 /// types of those uses' answers ([`crate::answer`]).
 pub(crate) struct Program {
@@ -290,17 +293,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ("Text", PVal::Text(_)) | ("Natural", PVal::Nat(_)) | ("Bool", PVal::Bool(_))
         );
         if !fits {
-            let given = match &value {
-                PVal::Text(s) => format!("the text \"{s}\""),
-                PVal::Nat(n) => format!("the natural {n}"),
-                PVal::Bool(b) => format!("the Boolean {b}"),
-                PVal::Member(m) => format!("the member {m}"),
-                PVal::Absent => "no value".into(),
-                PVal::List(_) | PVal::Record(_) => "a list or a record".into(),
-            };
             return Err(arg.invalid(format!(
-                "{}: {given} is no {ty}, the type of the parameter `{name}`",
-                at()
+                "{}: {} is no {ty}, the type of the parameter `{name}`",
+                at(),
+                described(&value)
             )));
         }
         Ok(value)
@@ -396,6 +392,22 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Staged::Const(PVal::Bool(b)) => Ok(json!(b)),
             Staged::Const(v) => Err(owner.invalid(format!("{v:?} where a Boolean is expected"))),
             Staged::Live(e) => Ok(json!({ "istrue": e })),
+        }
+    }
+
+    /// The level of a heading (`ui::Semantics.level`): a Natural from 1 to 6
+    /// known when the page is built.
+    fn level(&mut self, binding: &str, scope: &Scope, owner: &Obj) -> Result<usize, Refusal> {
+        match self.stage(binding, scope)? {
+            Staged::Const(PVal::Nat(n @ 1..=6)) => Ok(n as usize),
+            Staged::Const(v) => Err(owner.invalid(format!(
+                "the level {}: a heading's level is a Natural from 1 to 6",
+                described(&v)
+            ))),
+            Staged::Live(_) => Err(owner.unsupported(
+                "a heading level known only at run time: the level is the heading's tag, written \
+                 when the page is built",
+            )),
         }
     }
 
@@ -1090,22 +1102,37 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(anchor) => self.segment(anchor, scope, el)?,
             None => json!(id),
         };
-        let (role, control, label, decorative) = match el.reference("semantics")? {
+        let (role, control, label, decorative, level) = match el.reference("semantics")? {
             Some(s) => {
                 let s = ir.obj(s, "ui::Semantics")?;
                 let label = match s.reference("label")? {
                     Some(l) => Some(self.runs(l, scope)?),
                     None => None,
                 };
+                let role = s.member("role")?;
+                let level = match s.reference("level")? {
+                    Some(l) if role == Some("Heading") => Some(self.level(l, scope, &s)?),
+                    Some(_) => {
+                        return Err(s.invalid(format!(
+                            "a level belongs to a heading (role Heading), not to {}",
+                            role.map_or("an element without a role".into(), |r| format!(
+                                "an element of role {r}"
+                            ))
+                        )));
+                    }
+                    None => None,
+                };
                 (
-                    s.member("role")?,
+                    role,
                     s.member("control")?,
                     label,
                     s.bool("decorative")?.unwrap_or(false),
+                    level,
                 )
             }
-            None => (None, None, None, false),
+            None => (None, None, None, false, None),
         };
+        let heading = HEADINGS[level.unwrap_or(1) - 1];
         let variant = match el.reference("appearance")? {
             Some(a) => match ir.obj(a, "ui::Appearance")?.reference("variant")? {
                 Some(v) => Some(self.runs(v, scope)?),
@@ -1458,7 +1485,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
             ("Text", "") => {
                 let (tag, status) = match role {
-                    Some("Heading") => ("h1", false),
+                    Some("Heading") => (heading, false),
                     Some("Subheading") => ("h2", false),
                     None | Some("Paragraph") => ("p", false),
                     Some("Status") => ("p", true),
@@ -1482,7 +1509,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
             ("Heading", "") => {
                 node.tag = match role {
-                    None | Some("Heading") => "h1",
+                    None | Some("Heading") => heading,
                     Some("Subheading") => "h2",
                     Some(other) => {
                         return Err(el.unsupported(format!("a Heading of role {other}")));
@@ -1883,6 +1910,18 @@ fn body_inputs(http_use: &Json) -> Vec<String> {
         .filter(|m| m[1] != "empty")
         .filter_map(|m| m[0].as_str().map(String::from))
         .collect()
+}
+
+/// A build-time value as a refusal names it.
+fn described(v: &PVal) -> String {
+    match v {
+        PVal::Text(s) => format!("the text \"{s}\""),
+        PVal::Nat(n) => format!("the natural {n}"),
+        PVal::Bool(b) => format!("the Boolean {b}"),
+        PVal::Member(m) => format!("the member {m}"),
+        PVal::Absent => "no value".into(),
+        PVal::List(_) | PVal::Record(_) => "a list or a record".into(),
+    }
 }
 
 /// A build-time scalar as a literal of the program.

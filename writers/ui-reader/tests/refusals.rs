@@ -89,7 +89,7 @@ fn every_fixture_is_refused_as_expected() {
         );
         count += 1;
     }
-    assert_eq!(count, 89);
+    assert_eq!(count, 91);
 }
 
 #[test]

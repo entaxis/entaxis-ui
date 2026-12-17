@@ -47,7 +47,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 17] = [
+pub const KIT: [&str; 18] = [
     "AccessNotice",
     "Badge",
     "Card",
@@ -59,6 +59,7 @@ pub const KIT: [&str; 17] = [
     "NaturalField",
     "Option",
     "Paragraph",
+    "SectionHeading",
     "Stack",
     "Subheading",
     "SubmitButton",
@@ -308,6 +309,9 @@ fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
         Expr::Bool { value, .. } => SpecExpr::Lit {
             value: SpecValue::Bool { value: *value },
         },
+        Expr::Nat { value, .. } => SpecExpr::Lit {
+            value: SpecValue::Nat { value: *value },
+        },
         Expr::Compare {
             op, left, right, ..
         } => SpecExpr::Binary {
@@ -339,7 +343,7 @@ fn dependencies(e: &Expr, scope: &[String]) -> Vec<String> {
             }
             out
         }
-        Expr::Text { .. } | Expr::Bool { .. } => Vec::new(),
+        Expr::Text { .. } | Expr::Bool { .. } | Expr::Nat { .. } => Vec::new(),
     }
 }
 
@@ -724,7 +728,9 @@ impl<'a> Lower<'a> {
                 _ => None,
             })
             .collect();
-        let semantics = get("role").is_some() || get("control").is_some() || get("label").is_some();
+        let semantics = ["role", "control", "label", "level"]
+            .iter()
+            .any(|a| get(a).is_some());
 
         // A bound id is the anchor a caller supplies; the local ID beside it
         // is the node's own name `n<k>`, unique in the definition (D26).
@@ -810,9 +816,19 @@ impl<'a> Lower<'a> {
             if get("label").is_some() {
                 sem.push(("label", format!("{n}_label")));
             }
+            if get("level").is_some() {
+                sem.push(("level", format!("{n}_level")));
+            }
             self.inst(format!("{n}_sem"), "Semantics", sem, e.tag.start_tag);
             if let Some(a) = get("label") {
                 self.attribute_runs(format!("{n}_label"), a);
+            }
+            if let Some(Attribute {
+                value: Value::Expr { expr, .. },
+                ..
+            }) = get("level")
+            {
+                self.binding(format!("{n}_level"), expr, None);
             }
         }
         for (a, call) in events {
