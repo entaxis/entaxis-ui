@@ -179,8 +179,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
-    /// The program of the page `page`; `service` gives the value of an
-    /// entry argument of type `ui::Service`.
+    /// The program of the page `page`: its entry's parameters bound to the
+    /// page's arguments, plain values known when the page is built, and a
+    /// parameter of type `ui::Service` to the value `service` gives.
     pub(crate) fn page(
         mut self,
         page: &Obj<'m, 'i>,
@@ -188,22 +189,57 @@ impl<'m, 'i> Compiler<'m, 'i> {
     ) -> Result<Program, Refusal> {
         let ir = self.ir;
         let entry = ir.obj(page.req_reference("entry")?, "ui::Component")?;
-        let mut env: Env = None;
+        let symbol = entry.req_text("symbol")?;
+        let mut given: BTreeMap<&str, Obj<'m, 'i>> = BTreeMap::new();
+        for arg in page.references("arguments")? {
+            let arg = ir.obj(arg, "ui::Argument")?;
+            let name = arg.req_text("parameter")?;
+            if given.contains_key(name) {
+                return Err(page.invalid(format!("argument `{name}` is given twice")));
+            }
+            given.insert(name, arg);
+        }
+        let mut parameters = BTreeMap::new();
         for p in entry.references("parameters")? {
             let p = ir.obj(p, "ui::Parameter")?;
             let name = p.req_text("name")?;
-            let ty = p.req_text("valueType")?;
-            if ty != "ui::Service" {
-                return Err(entry.invalid(format!(
-                    "parameter `{name}` of type {ty}: the entry of a page takes a build-time value \
-                     for an argument of type ui::Service only"
+            if parameters.insert(name, p.req_text("valueType")?).is_some() {
+                return Err(entry.invalid(format!("it declares the parameter `{name}` twice")));
+            }
+        }
+        for (name, arg) in &given {
+            if !parameters.contains_key(name) {
+                return Err(arg.invalid(format!(
+                    "argument `{name}` of the page `{}`: its entry {symbol} declares no parameter \
+                     `{name}`",
+                    page.name()
                 )));
             }
-            env = bind(&env, name, Bound::Value(service()?), types::parse(ty));
+        }
+        let mut env: Env = None;
+        for (name, ty) in parameters {
+            let value = if ty == "ui::Service" {
+                if let Some(arg) = given.get(name) {
+                    return Err(arg.invalid(format!(
+                        "argument `{name}` of the page `{}`: the parameter `{name}` of type \
+                         ui::Service takes the service view of the model, no argument",
+                        page.name()
+                    )));
+                }
+                service()?
+            } else {
+                let Some(arg) = given.get(name) else {
+                    return Err(page.invalid(format!(
+                        "no argument for the parameter `{name}` of type {ty} of its entry {symbol}"
+                    )));
+                };
+                self.entry_value(page, arg, name, ty)?
+            };
+            env = bind(&env, name, Bound::Value(value), types::parse(ty));
         }
         let scope = Scope {
             env,
-            component: entry.req_text("symbol")?.to_string(),
+            component: symbol.to_string(),
             declared: Rc::new(self.declared_slots(&entry)?),
             slots: Rc::new(BTreeMap::new()),
             depth: 0,
@@ -214,6 +250,59 @@ impl<'m, 'i> Compiler<'m, 'i> {
             uses: self.uses,
             types: self.answers.types,
         })
+    }
+
+    /// The value the page's argument `arg` gives the entry's parameter
+    /// `name` of type `ty`: a literal text, or a binding of a constant; a
+    /// value of another type is refused by name.
+    fn entry_value(
+        &mut self,
+        page: &Obj<'m, 'i>,
+        arg: &Obj<'m, 'i>,
+        name: &str,
+        ty: &str,
+    ) -> Result<PVal, Refusal> {
+        let at = || format!("argument `{name}` of the page `{}`", page.name());
+        if !matches!(ty, "Text" | "Natural" | "Bool") {
+            return Err(arg.unsupported(format!(
+                "{}: the parameter `{name}` of type {ty}: an entry's parameter takes a plain \
+                 value (Text, Natural, Bool) from the page's arguments, or the service view for a \
+                 ui::Service",
+                at()
+            )));
+        }
+        let constant = Scope {
+            env: None,
+            component: format!("the arguments of the page `{}`", page.name()),
+            declared: Rc::new(BTreeSet::new()),
+            slots: Rc::new(BTreeMap::new()),
+            depth: 0,
+        };
+        let value = match self.argument(arg, &constant)? {
+            Staged::Const(v) => v,
+            Staged::Live(_) => {
+                return Err(arg.invalid(format!("{}: a live value", at())));
+            }
+        };
+        let fits = matches!(
+            (ty, &value),
+            ("Text", PVal::Text(_)) | ("Natural", PVal::Nat(_)) | ("Bool", PVal::Bool(_))
+        );
+        if !fits {
+            let given = match &value {
+                PVal::Text(s) => format!("the text \"{s}\""),
+                PVal::Nat(n) => format!("the natural {n}"),
+                PVal::Bool(b) => format!("the Boolean {b}"),
+                PVal::Member(m) => format!("the member {m}"),
+                PVal::Absent => "no value".into(),
+                PVal::List(_) | PVal::Record(_) => "a list or a record".into(),
+            };
+            return Err(arg.invalid(format!(
+                "{}: {given} is no {ty}, the type of the parameter `{name}`",
+                at()
+            )));
+        }
+        Ok(value)
     }
 
     fn fresh(&mut self) -> String {

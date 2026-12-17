@@ -1006,3 +1006,221 @@ fn a_stateful_node_in_a_live_list_keyed_by_position_is_refused() {
     );
     ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
 }
+
+/// A page whose entry declares the parameters `params` (name, type) and
+/// shows the bindings `shown`, and whose page gives the arguments `args`
+/// (parameter, form `Literal` or `Binding`, the literal text or the
+/// binding's expression).
+fn entry_page(params: &[(&str, &str)], args: &[(&str, &str, &str)], shown: &[&str]) -> String {
+    let mut units = String::new();
+    let list = |names: Vec<String>| {
+        if names.is_empty() {
+            String::new()
+        } else {
+            format!("[{}]", names.join(", "))
+        }
+    };
+    let param_names: Vec<String> = params
+        .iter()
+        .map(|(name, _)| format!("probe_p_{name}"))
+        .collect();
+    let arg_names: Vec<String> = (0..args.len()).map(|i| format!("probe_x{i}")).collect();
+    for (name, ty) in params {
+        units.push_str(&format!(
+            "probe_p_{name} : Parameter {{\n    name = \"{name}\"\n    valueType = \"{ty}\"\n}}\n\n"
+        ));
+    }
+    for (i, (parameter, form, value)) in args.iter().enumerate() {
+        if *form == "Literal" {
+            units.push_str(&format!(
+                "probe_x{i} : Argument {{\n    parameter = \"{parameter}\"\n    form = Literal\n    literal = \"{value}\"\n}}\n\n"
+            ));
+        } else {
+            let escaped = value.replace('"', "\\\"");
+            units.push_str(&format!(
+                "probe_x{i} : Argument {{\n    parameter = \"{parameter}\"\n    form = Binding\n    value = probe_x{i}_v\n}}\n\nprobe_x{i}_v : Binding {{\n    expression = \"{escaped}\"\n}}\n\n"
+            ));
+        }
+    }
+    let mut runs = Vec::new();
+    for (i, path) in shown.iter().enumerate() {
+        if i > 0 {
+            runs.push(format!("probe_s{i}"));
+            units.push_str(&format!(
+                "probe_s{i} : Run {{\n    form = Literal\n    literal = \" | \"\n}}\n\n"
+            ));
+        }
+        runs.push(format!("probe_r{i}"));
+        units.push_str(&format!(
+            "probe_r{i} : Run {{\n    form = Binding\n    binding = probe_r{i}_v\n}}\n\nprobe_r{i}_v : Binding {{\n    expression = \"{path}\"\n    dependencies = [\"{path}\"]\n}}\n\n"
+        ));
+    }
+    if runs.is_empty() {
+        runs.push("probe_r".into());
+        units.push_str("probe_r : Run {\n    form = Literal\n    literal = \"Probe\"\n}\n\n");
+    }
+    let field = |name: &str, value: String| {
+        if value.is_empty() {
+            String::new()
+        } else {
+            format!("    {name} = {value}\n")
+        }
+    };
+    format!(
+        "spec 0.1
+
+use ui::{{Argument, Binding, Body, Component, Element, Page, Parameter, Run, TextRuns}}
+
+probePage : Page {{
+    file = \"index.html\"
+    title = \"Probe\"
+    entry = probe
+{}}}
+
+probe : Component {{
+    symbol = \"Probe\"
+{}    body = probe_n0
+}}
+
+{units}probe_n0 : Body {{
+    form = Element
+    element = probe_el
+}}
+
+probe_el : Element {{
+    id = \"root\"
+    kind = Text
+    text = probe_runs
+}}
+
+probe_runs : TextRuns {{
+    runs = [{}]
+}}
+",
+        field("arguments", list(arg_names)),
+        field("parameters", list(param_names)),
+        runs.join(", ")
+    )
+}
+
+/// The page's arguments bind its entry's parameters of plain values, which
+/// the page shows as they are, without script (records/console-design.md
+/// D47).
+#[test]
+fn plain_entry_arguments_are_bound_and_shown_as_they_are() {
+    let unit = entry_page(
+        &[("title", "Text"), ("limit", "Natural"), ("verbose", "Bool")],
+        &[
+            ("title", "Literal", "Session trace"),
+            ("limit", "Binding", "50"),
+            ("verbose", "Binding", "true"),
+        ],
+        &["title", "limit", "verbose"],
+    );
+    let m = model(&[], &[("probe.spec", &unit)]);
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let index = file(&files, "index.html");
+    assert_eq!(body(index), "<p id=\"root\">Session trace | 50 | true</p>");
+    assert_eq!(live(index)["bindings"], serde_json::json!([]));
+}
+
+#[test]
+fn an_entry_without_parameters_takes_no_arguments() {
+    let m = model(&[], &[("probe.spec", &entry_page(&[], &[], &[]))]);
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    assert_eq!(body(file(&files, "index.html")), "<p id=\"root\">Probe</p>");
+}
+
+/// An argument that names no parameter, or whose value is not of the
+/// parameter's type, is refused by name; so are a missing argument, one
+/// given twice, one for the service view and a parameter of another type.
+#[test]
+fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
+    type Case<'c> = (
+        &'c str,
+        &'c [(&'c str, &'c str)],
+        &'c [(&'c str, &'c str, &'c str)],
+        &'c str,
+        &'c str,
+    );
+    let cases: [Case; 9] = [
+        (
+            "an argument that names no parameter",
+            &[("title", "Text")],
+            &[("title", "Literal", "T"), ("colour", "Literal", "red")],
+            "ui-web-invalid",
+            "ui::Argument `probe_x1`: argument `colour` of the page `probePage`: its entry Probe \
+             declares no parameter `colour`",
+        ),
+        (
+            "a text for a Natural",
+            &[("limit", "Natural")],
+            &[("limit", "Literal", "50")],
+            "ui-web-invalid",
+            "ui::Argument `probe_x0`: argument `limit` of the page `probePage`: the text \"50\" is \
+             no Natural, the type of the parameter `limit`",
+        ),
+        (
+            "a Boolean for a Text",
+            &[("title", "Text")],
+            &[("title", "Binding", "true")],
+            "ui-web-invalid",
+            "the Boolean true is no Text, the type of the parameter `title`",
+        ),
+        (
+            "a natural for a Bool",
+            &[("verbose", "Bool")],
+            &[("verbose", "Binding", "1")],
+            "ui-web-invalid",
+            "the natural 1 is no Bool, the type of the parameter `verbose`",
+        ),
+        (
+            "a binding of a name",
+            &[("title", "Text")],
+            &[("title", "Binding", "other")],
+            "ui-web-invalid",
+            "`other` names nothing in scope in the arguments of the page `probePage`",
+        ),
+        (
+            "a missing argument",
+            &[("title", "Text")],
+            &[],
+            "ui-web-invalid",
+            "ui::Page `probePage`: no argument for the parameter `title` of type Text of its \
+             entry Probe",
+        ),
+        (
+            "an argument given twice",
+            &[("title", "Text")],
+            &[("title", "Literal", "A"), ("title", "Literal", "B")],
+            "ui-web-invalid",
+            "ui::Page `probePage`: argument `title` is given twice",
+        ),
+        (
+            "an argument for the service view",
+            &[("service", "ui::Service")],
+            &[("service", "Literal", "x")],
+            "ui-web-invalid",
+            "the parameter `service` of type ui::Service takes the service view of the model, \
+             no argument",
+        ),
+        (
+            "a parameter of another type",
+            &[("type", "ui::ServiceType")],
+            &[("type", "Literal", "Ticket")],
+            "ui-web-unsupported",
+            "the parameter `type` of type ui::ServiceType: an entry's parameter takes a plain \
+             value (Text, Natural, Bool)",
+        ),
+    ];
+    for (what, params, args, code, part) in cases {
+        let m = model(&[], &[("probe.spec", &entry_page(params, args, &[]))]);
+        let r = match ui_web::render(&m) {
+            Ok(_) => panic!("{what}: written"),
+            Err(r) => r,
+        };
+        assert_eq!(r.code, code, "{what}: {}", r.message);
+        assert!(r.message.contains(part), "{what}: {}", r.message);
+        assert!(r.span.is_some(), "{what}: no span");
+    }
+}

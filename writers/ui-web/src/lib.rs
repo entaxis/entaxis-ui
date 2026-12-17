@@ -27,7 +27,9 @@
 //! that serves it. Nothing is laid out by the writer: until the layout
 //! library's built-ins exist (org adr-0040), the page flows in the browser.
 //!
-//! An entry argument of type `ui::Service` takes the service view of the
+//! The page's arguments bind its entry's parameters of plain values (Text,
+//! Natural, Bool), which the page shows as they are (records/console-design.md
+//! D47). An entry argument of type `ui::Service` takes the service view of the
 //! model (records/console-design.md §2.1). spec 0.1 declares no collection
 //! per type (gap S-1), so [`write`] refuses such a page with
 //! `missing-collection`; [`render_with_view`] takes a view whose types carry

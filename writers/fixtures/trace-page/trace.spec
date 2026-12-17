@@ -2,22 +2,36 @@ spec 0.1
 
 # A synthetic page for the writer ui-web and its browser test
 # (writers/ui-web/tests/trace.rs and tests/browser): the trace of a session,
-# as a stepper reads it from its service. No field of a trace line
-# identifies it, since step 0 is the initial line of every instance, so the
-# list is keyed by position (.model/ir.spec, RepeatKey). Hand-written IR of
-# the writer's tests, no reader output.
+# as a stepper reads it from its service. Its entry takes its title from the
+# page's arguments, as the screens of a stepper take `title: Text`. No field
+# of a trace line identifies it, since step 0 is the initial line of every
+# instance, so the list is keyed by position (.model/ir.spec, RepeatKey).
+# Hand-written IR of the writer's tests, no reader output.
 
-use ui::{Binding, Body, Component, Element, HttpRoutePlan, HttpUse, Page, Query, Repeat, Run, Semantics, TextRuns}
+use ui::{Argument, Binding, Body, Component, Element, HttpRoutePlan, HttpUse, Page, Parameter, Query, Repeat, Run, Semantics, TextRuns}
 
 tracePage : Page {
     file = "trace.html"
     title = "Session trace"
     entry = trace
+    arguments = [tracePage_title]
+}
+
+tracePage_title : Argument {
+    parameter = "title"
+    form = Literal
+    literal = "Session trace"
 }
 
 trace : Component {
     symbol = "Trace"
+    parameters = [trace_p_title]
     body = trace_n0
+}
+
+trace_p_title : Parameter {
+    name = "title"
+    valueType = "Text"
 }
 
 trace_n0 : Body {
@@ -52,8 +66,13 @@ trace_n1_runs : TextRuns {
 }
 
 trace_n1_r0 : Run {
-    form = Literal
-    literal = "Session trace"
+    form = Binding
+    binding = trace_n1_r0_v
+}
+
+trace_n1_r0_v : Binding {
+    expression = "title"
+    dependencies = ["title"]
 }
 
 trace_n2 : Body {
