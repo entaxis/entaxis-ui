@@ -346,3 +346,16 @@ Options: one unit per `fixture_bad` case with its expected diagnostic code (reco
 ### 6.9 Source map
 
 `source-map.json` stays with 0.6.x and Studio (phase 6). Confirm that phase 2 excludes it.
+
+## 7. Decisions taken
+
+Taken by this repository's session on 2026-12-17. 6.1 and the access to the spec repository went to org, because they choose the architecture and a publication.
+
+- **6.2 Build:** A. A `writers` task inside the existing `check:build` job, with `spec` built from a pinned commit in the same task. It waits on 6.1 and on the spec repository being reachable from the gate.
+- **6.3 Comparison:** A. A `headless` task in its own include file inside `check:build`; `task reviewed` adds the diffs of §2.4.
+- **6.4 Refusals:** the writer refuses with error diagnostics whose code names the class. It writes no `coverage.json`: a side file outside `WriterAnswer` is a workaround (org decision `adr-0010`). `coverage` in `WriterAnswer` goes to the spec session as a protocol request.
+- **6.5 Records:** A. Capture the offer observation, the `headless/1` fixture results and the Books plan once with entaxis-systems 0.7.3 on a clean commit into `records/headless/`, and review them.
+- **6.6 Owners:** a file set for the new line's files is boundary data, not growth of the old format. Phase 1 adds `file-set spec_model` for `.model/**` and keeps those files out of the `.spec` count.
+- **6.7 Books:** A. Books stays on 0.6.x through phase 2. State graph, derived witnesses, exploration and `uniform` of 0.7.3 go to the spec session with the layout requests of §4.3.
+- **6.8 Negative fixtures:** A. One unit per `fixture_bad` case with its expected diagnostic code.
+- **6.9 Source map:** confirmed. `source-map.json` stays with 0.6.x and Studio until phase 6.
