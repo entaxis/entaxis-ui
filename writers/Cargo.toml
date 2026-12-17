@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["jsx-syntax", "ui-model", "ui-reader", "spec-ui"]
+members = ["jsx-syntax", "ui-model", "ui-reader", "spec-ui", "layout"]
 
 [workspace.package]
 version = "0.1.0"

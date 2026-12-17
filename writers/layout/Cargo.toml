@@ -1,0 +1,9 @@
+[package]
+name = "ui-layout"
+description = "Layout, placement, fitting and graph layout of entaxis-ui, in the Rust that cir-read-rust reads into cir/1"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ui_layout"
