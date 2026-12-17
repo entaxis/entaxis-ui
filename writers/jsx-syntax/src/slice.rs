@@ -14,7 +14,7 @@ use crate::{
 const NOT_IN_SLICE: &str = "not in the slice";
 
 /// Where `{children}` may stand (rows 31, 61; A:199-247).
-const INSERTION: &str = "`{children}` is the one child of a Column, a Row or a Text";
+const INSERTION: &str = "`{children}` is the one child of a portable kind";
 
 /// The value of `keyBy` on an Each that keys its items by their position.
 const BY_POSITION: &str = "index";
@@ -258,14 +258,14 @@ fn node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         ));
         return None;
     }
+    if let Some(kind) = PortableKind::of(&name) {
+        return element(src, raw, kind, parent, refusals);
+    }
     match name.as_str() {
-        "Column" => element(src, raw, PortableKind::Column, parent, refusals),
-        "Row" => element(src, raw, PortableKind::Row, parent, refusals),
-        "Text" => element(src, raw, PortableKind::Text, parent, refusals),
         "Grid" | "Link" => {
             refusals.push(unsupported(
                 "element:portable",
-                "the slice reads the portable kinds Column, Row and Text",
+                &format!("the portable kind {name}"),
                 span,
             ));
             None
@@ -633,6 +633,8 @@ fn element(
             _ => "",
         };
         let problem = match a.name.as_str() {
+            "id" | "variant" if kind.is_document() => None,
+            other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
             "as" if kind != PortableKind::Column => Some(undeclared(&a.name, a.span)),
             "name" | "value" | "required" if kind == PortableKind::Row => {
                 Some(undeclared(&a.name, a.span))
@@ -729,7 +731,7 @@ fn element(
             ));
             None
         }
-        Some(Shape::Insertion(span)) if kind == PortableKind::Text => Some((
+        Some(Shape::Insertion(span)) if kind.holds_text() => Some((
             Vec::new(),
             Some(TextBody {
                 span,
@@ -737,10 +739,10 @@ fn element(
             }),
         )),
         Some(Shape::Insertion(span)) => Some((vec![Node::Insertion(Insertion { span })], None)),
-        Some(_) if kind == PortableKind::Text => {
+        Some(_) if kind.holds_text() => {
             refusals.push(unsupported(
                 "text:form",
-                "a Text holds `{children}`",
+                &format!("a {} holds `{{children}}`", kind.name()),
                 tag.body.unwrap_or(tag.span),
             ));
             None

@@ -206,7 +206,8 @@ pub enum Node {
     Each(Each),
     /// `<Query source as ...>` with one child (IR-2).
     Query(Query),
-    /// `{children}`, the one child of a Column or a Row (row 61).
+    /// `{children}`, the one child of a portable kind that holds nodes (row
+    /// 61).
     Insertion(Insertion),
 }
 
@@ -332,28 +333,66 @@ pub struct Key {
 }
 
 /// The portable kinds the slice reads: Column, and with the kit extension
-/// Row and Text (row 3).
+/// Row and Text (row 3); and the kinds of a document's blocks
+/// (records/console-design.md D52 to D54): the lists and their items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
     Row,
     Text,
+    OrderedList,
+    UnorderedList,
+    ListItem,
 }
 
 impl PortableKind {
-    /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`.
+    /// Every portable kind of the slice.
+    pub const ALL: [PortableKind; 6] = [
+        PortableKind::Column,
+        PortableKind::Row,
+        PortableKind::Text,
+        PortableKind::OrderedList,
+        PortableKind::UnorderedList,
+        PortableKind::ListItem,
+    ];
+
+    /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
+    /// `OrderedList`, `UnorderedList`, `ListItem`.
     pub fn name(self) -> &'static str {
         match self {
             PortableKind::Column => "Column",
             PortableKind::Row => "Row",
             PortableKind::Text => "Text",
+            PortableKind::OrderedList => "OrderedList",
+            PortableKind::UnorderedList => "UnorderedList",
+            PortableKind::ListItem => "ListItem",
         }
+    }
+
+    /// The kind a tag names.
+    pub fn of(tag: &str) -> Option<PortableKind> {
+        PortableKind::ALL.into_iter().find(|k| k.name() == tag)
+    }
+
+    /// Whether the kind holds runs, exactly `{children}`, as a Text does;
+    /// every other kind holds nodes.
+    pub fn holds_text(self) -> bool {
+        matches!(self, PortableKind::Text | PortableKind::ListItem)
+    }
+
+    /// Whether the kind is a block of a document, which takes `id`,
+    /// `variant` and `key` alone: its kind is its semantics.
+    pub fn is_document(self) -> bool {
+        !matches!(
+            self,
+            PortableKind::Column | PortableKind::Row | PortableKind::Text
+        )
     }
 }
 
 /// A portable kind with its attributes in source order (`id` among them,
-/// `key` apart), its child nodes (a Column or a Row) or its text (a Text,
-/// whose one run is `{children}`).
+/// `key` apart), its child nodes (a Column, a Row, a list) or its text (a
+/// Text or a list item, whose one run is `{children}`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Element {
     pub tag: Tag,

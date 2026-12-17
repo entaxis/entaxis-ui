@@ -64,7 +64,7 @@ fn every_component_declares_its_slot_and_anchors_its_root() {
         let (_, anchor) = &all[&format!("{comp}_n0_id")];
         assert_eq!(anchor["expression"], "\"id\"", "{name}");
         let (_, slot) = &all[&format!("{comp}_s_children")];
-        let inline = el["kind"] == "Text";
+        let inline = el.contains_key("text");
         assert_eq!(
             slot["content"],
             if inline { "Inline" } else { "Block" },

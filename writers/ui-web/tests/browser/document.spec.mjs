@@ -1,7 +1,8 @@
 // The static guide page of writers/fixtures/jsx/document in a browser (records/console-design.md
 // D51 to D58), served by the test's own server (server.mjs). A context with JavaScript disabled
 // sees the whole page, and an accessibility smoke check holds its structure: one h1, headings in
-// order without a skipped level. With JavaScript the runtime mounts the page without an error.
+// order without a skipped level, lists of list items. With JavaScript the runtime mounts the page
+// without an error.
 import {expect, test as base} from "playwright/test"
 import {start} from "./server.mjs"
 
@@ -35,6 +36,19 @@ test("without JavaScript the guide shows its headings in order", async ({noScrip
   }
   expect(await noScript.locator("h3").evaluate(h => getComputedStyle(h).fontSize)).toBe("16px")
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
+})
+
+test("without JavaScript the guide's lists are lists of items with their markers", async ({noScript}) => {
+  const lists = noScript.getByRole("list")
+  await expect(lists).toHaveCount(2)
+  const bullets = lists.nth(0)
+  const steps = lists.nth(1)
+  await expect(bullets.getByRole("listitem")).toHaveText(["Fruit", "Bread", "Cheese"])
+  await expect(steps.getByRole("listitem")).toHaveText(["Weigh the goods", "Price them by weight"])
+  expect(await bullets.evaluate(l => [l.tagName, getComputedStyle(l).listStyleType])).toEqual(["UL", "disc"])
+  expect(await steps.evaluate(l => [l.tagName, getComputedStyle(l).listStyleType])).toEqual(["OL", "decimal"])
+  const items = await noScript.getByRole("listitem").evaluateAll(lis => lis.map(li => li.parentElement.tagName))
+  expect(new Set(items)).toEqual(new Set(["UL", "OL"]))
 })
 
 test("with JavaScript the runtime mounts the static page without an error", async ({browser, api}) => {

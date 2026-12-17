@@ -313,3 +313,156 @@ fn a_level_outside_1_to_6_or_off_a_heading_is_refused_by_name() {
         r.message
     );
 }
+
+/// A node of a probe's tree: an element of a kind with its local ID, its
+/// text when it holds runs and its children; or bare text runs.
+enum Node<'a> {
+    El(&'a str, &'a str, Option<&'a str>, Vec<Node<'a>>),
+    Runs(&'a str),
+}
+
+use Node::{El, Runs};
+
+/// An element without children.
+fn leaf<'a>(kind: &'a str, id: &'a str, text: &'a str) -> Node<'a> {
+    El(kind, id, Some(text), Vec::new())
+}
+
+/// The TextRuns `name` of one literal run.
+fn literal_runs(name: &str, text: &str, out: &mut String) {
+    out.push_str(&format!(
+        "\n{name} : TextRuns {{\n    runs = [{name}_r0]\n}}\n\n{name}_r0 : Run {{\n    form = Literal\n    literal = {text:?}\n}}\n"
+    ));
+}
+
+/// The instances of `node` as the Body `name`.
+fn tree(name: &str, node: &Node, out: &mut String) {
+    match node {
+        Runs(text) => {
+            out.push_str(&format!(
+                "\n{name} : Body {{\n    form = TextRuns\n    runs = {name}_runs\n}}\n"
+            ));
+            literal_runs(&format!("{name}_runs"), text, out);
+        }
+        El(kind, id, text, kids) => {
+            out.push_str(&format!(
+                "\n{name} : Body {{\n    form = Element\n    element = {name}_el\n}}\n\n{name}_el : Element {{\n    id = {id:?}\n    kind = {kind}\n"
+            ));
+            if text.is_some() {
+                out.push_str(&format!("    text = {name}_runs\n"));
+            }
+            if !kids.is_empty() {
+                let names: Vec<String> = (0..kids.len()).map(|i| format!("{name}_{i}")).collect();
+                out.push_str(&format!("    children = [{}]\n", names.join(", ")));
+            }
+            out.push_str("}\n");
+            if let Some(t) = text {
+                literal_runs(&format!("{name}_runs"), t, out);
+            }
+            for (i, k) in kids.iter().enumerate() {
+                tree(&format!("{name}_{i}"), k, out);
+            }
+        }
+    }
+}
+
+/// A page whose entry is the tree `root`, and the units `more` after it.
+fn page_of(root: &Node, more: &str) -> String {
+    let mut out = String::new();
+    tree("probe_n0", root, &mut out);
+    format!(
+        "spec 0.1
+
+use ui::{{Body, Component, Element, Page, Run, Semantics, TextRuns}}
+
+probePage : Page {{
+    file = \"index.html\"
+    title = \"Probe\"
+    entry = probe
+}}
+
+probe : Component {{
+    symbol = \"Probe\"
+    body = probe_n0
+}}
+{out}{more}"
+    )
+}
+
+#[test]
+fn lists_are_ol_and_ul_of_li() {
+    for (kind, tag) in [("OrderedList", "ol"), ("UnorderedList", "ul")] {
+        let root = El(
+            kind,
+            "steps",
+            None,
+            vec![
+                leaf("ListItem", "weigh", "Weigh"),
+                leaf("ListItem", "price", "Price"),
+            ],
+        );
+        assert_eq!(
+            rendered(kind, &page_of(&root, "")),
+            format!(
+                "<{tag} id=\"steps\"><li id=\"steps.weigh\">Weigh</li><li \
+                 id=\"steps.price\">Price</li></{tag}>"
+            )
+        );
+    }
+}
+
+#[test]
+fn a_list_holds_list_items_and_an_item_stands_in_a_list() {
+    let cases = [
+        (
+            "a paragraph in a list",
+            El(
+                "UnorderedList",
+                "kinds",
+                None,
+                vec![leaf("Text", "fruit", "Fruit")],
+            ),
+            "ui-web-invalid",
+            "a Text in a list, which holds elements of the kind ListItem",
+        ),
+        (
+            "text runs in a list",
+            El("OrderedList", "steps", None, vec![Runs("Weigh")]),
+            "ui-web-invalid",
+            "text runs in a list, which holds elements of the kind ListItem",
+        ),
+        (
+            "an item outside a list",
+            El(
+                "Column",
+                "page",
+                None,
+                vec![leaf("ListItem", "fruit", "Fruit")],
+            ),
+            "ui-web-invalid",
+            "a ListItem is a child of an OrderedList or an UnorderedList",
+        ),
+    ];
+    for (what, root, code, part) in cases {
+        let r = refused(what, &page_of(&root, ""));
+        assert_eq!(r.code, code, "{what}: {}", r.message);
+        assert!(r.message.contains(part), "{what}: {}", r.message);
+    }
+    let with_role = page_of(
+        &El("UnorderedList", "kinds", None, vec![]),
+        "\nprobe_sem : Semantics {\n    role = Collection\n}\n",
+    )
+    .replace(
+        "    kind = UnorderedList\n",
+        "    kind = UnorderedList\n    semantics = probe_sem\n",
+    );
+    let r = refused("a role on a list", &with_role);
+    assert_eq!(r.code, "ui-web-unsupported", "{}", r.message);
+    assert!(
+        r.message.contains(
+            "a UnorderedList with a role: the kind of a document's block is its semantics"
+        ),
+        "{}",
+        r.message
+    );
+}

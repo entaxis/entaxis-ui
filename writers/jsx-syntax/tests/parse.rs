@@ -294,27 +294,24 @@ fn every_kit_component_is_in_the_kit_extension() {
             matches!(&id.value, Value::Expr { expr, .. } if expr.span().text(&src) == "id"),
             "{name}"
         );
-        match root.kind {
-            PortableKind::Text => {
-                assert!(root.children.is_empty(), "{name}");
-                let body = root.text.as_ref().expect("a text");
-                let [TextRun::Children { span }] = body.runs.as_slice() else {
-                    panic!("{name}: one run {{children}}")
-                };
-                assert_eq!(span.text(&src), "{children}", "{name}");
-            }
-            PortableKind::Column | PortableKind::Row => {
-                assert_eq!(root.text, None, "{name}");
-                let [Node::Insertion(i)] = root.children.as_slice() else {
-                    panic!("{name}: one node {{children}}")
-                };
-                assert_eq!(i.span.text(&src), "{children}", "{name}");
-            }
+        if root.kind.holds_text() {
+            assert!(root.children.is_empty(), "{name}");
+            let body = root.text.as_ref().expect("a text");
+            let [TextRun::Children { span }] = body.runs.as_slice() else {
+                panic!("{name}: one run {{children}}")
+            };
+            assert_eq!(span.text(&src), "{children}", "{name}");
+        } else {
+            assert_eq!(root.text, None, "{name}");
+            let [Node::Insertion(i)] = root.children.as_slice() else {
+                panic!("{name}: one node {{children}}")
+            };
+            assert_eq!(i.span.text(&src), "{children}", "{name}");
         }
         assert_eq!(c.root.preorder().len(), 1 + root.children.len(), "{name}");
         names.push(name);
     }
-    assert_eq!(names.len(), 18);
+    assert_eq!(names.len(), 21);
 }
 
 #[test]

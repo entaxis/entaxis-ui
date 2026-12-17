@@ -21,7 +21,7 @@ body {
   color: var(--ui-ink);
 }
 
-h1, h2, h3, h4, h5, h6, p, ul, pre, fieldset { margin: 0; }
+h1, h2, h3, h4, h5, h6, p, ul, ol, pre, fieldset { margin: 0; }
 h1 { font-size: 1.5rem; line-height: 1.25; }
 h2 { font-size: 1.125rem; line-height: 1.3; }
 h3 { font-size: 1rem; line-height: 1.4; }
@@ -46,6 +46,9 @@ a { color: var(--ui-accent); }
 .Scroll { overflow: auto; }
 
 ul.Column { list-style: none; padding: 0; }
+
+/* The blocks of a document: lists keep their markers, numbers or bullets. */
+ol, ul:not(.Column) { padding-inline-start: 1.5rem; }
 
 .kit-stack { gap: var(--ui-gap); }
 

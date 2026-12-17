@@ -1,6 +1,6 @@
 # file	kind	class	start	end	reason
 02-portable-without-id.jsx	element:portable	invalid	56	79	a portable kind needs an `id`
-03-grid-kind.jsx	element:portable	unsupported	56	74	not in the slice: the slice reads the portable kinds Column, Row and Text
+03-grid-kind.jsx	element:portable	unsupported	56	74	not in the slice: the portable kind Grid
 03-text-element-child.jsx	text:form	unsupported	69	92	not in the slice: a Text holds `{children}`
 03-text-self-closing.jsx	text:form	unsupported	56	71	not in the slice: a Text holds `{children}`
 04-html-kind.jsx	element:html	unsupported	76	92	the slice reads portable kinds, the kit and its own components
@@ -25,7 +25,7 @@
 25-event-row.jsx	attribute:event	unsupported	68	86	not in the slice: the slice binds events on a Column
 25-event-unknown.jsx	attribute:event	unsupported	71	92	not in the slice: the IR binds the events onPress, onSubmit and onChange
 25-event-second.jsx	attribute:event	unsupported	122	144	not in the slice: a second event on one element
-31-text-children-beside.jsx	composition	unsupported	91	101	not in the slice: `{children}` is the one child of a Column, a Row or a Text
+31-text-children-beside.jsx	composition	unsupported	91	101	not in the slice: `{children}` is the one child of a portable kind
 31-text-literal.jsx	text:form	unsupported	69	70	not in the slice: a Text holds `{children}`
 32-string-literal-child.jsx	text:form	unsupported	71	74	the slice reads one-line text runs and expression children, not a string-literal child
 33-component-as-function.jsx	text:form	unsupported	71	78	the slice reads one-line text runs and expression children, not a component called as a function
@@ -53,8 +53,8 @@
 53-each-computed-list.jsx	control:form	unsupported	86	95	not in the slice: an Each over a computed list
 54-value-conditional.jsx	expression:inexpressible	inexpressible	77	92	spec 0.1 has no conditional expression (docs/grammar.md)
 55-markup-in-expression.jsx	expression:inexpressible	inexpressible	75	103	spec 0.1 has no markup inside an expression (docs/grammar.md)
-61-children-beside.jsx	composition	unsupported	91	101	not in the slice: `{children}` is the one child of a Column, a Row or a Text
-61-children-insertion.jsx	composition	unsupported	87	97	not in the slice: `{children}` is the one child of a Column, a Row or a Text
+61-children-beside.jsx	composition	unsupported	91	101	not in the slice: `{children}` is the one child of a portable kind
+61-children-insertion.jsx	composition	unsupported	87	97	not in the slice: `{children}` is the one child of a portable kind
 61-children-twice.jsx	composition	unsupported	134	144	not in the slice: a second `{children}`
 61-children-undeclared.jsx	composition	invalid	71	81	`{children}` needs the slot `children: html` in args
 61-children-without-args.jsx	composition	invalid	55	65	`{children}` needs the slot `children: html` in args

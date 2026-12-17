@@ -141,6 +141,19 @@ enum Parent {
     Tabs(Rc<Cell<bool>>),
     /// The choice: its form key and whether an option is required.
     Choice { field: Json, required: Json },
+    /// An ordered or unordered list, which holds list items.
+    List,
+}
+
+impl Parent {
+    /// What a parent of a document's structure holds, when it holds only
+    /// elements of one kind: a list its list items.
+    fn holds(&self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Parent::List => Some(("a list", "ListItem")),
+            Parent::Tabs(_) | Parent::Choice { .. } => None,
+        }
+    }
 }
 
 impl Place {
@@ -341,7 +354,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
         match form {
             "Element" => self.element(&ir.obj(record, "ui::Element")?, scope, place),
             "Call" => self.call(&ir.obj(record, "ui::Call")?, scope, place),
-            "TextRuns" => Ok(vec![json!({ "t": self.runs(record, scope)? })]),
+            "TextRuns" => {
+                if let Some((what, kind)) = place.parent.as_ref().and_then(Parent::holds) {
+                    return Err(body.invalid(format!(
+                        "text runs in {what}, which holds elements of the kind {kind}"
+                    )));
+                }
+                Ok(vec![json!({ "t": self.runs(record, scope)? })])
+            }
             "Choose" => self.choose(&ir.obj(record, "ui::Choose")?, scope, place),
             "Repeat" => self.repeat(&ir.obj(record, "ui::Repeat")?, scope, place),
             "SlotRef" => self.slot(&ir.obj(record, "ui::SlotRef")?, scope, place),
@@ -1181,11 +1201,32 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if el.has("capability") {
             return Err(el.invalid("a capability belongs to a Host"));
         }
-        if text.is_some() && !matches!(kind, "Text" | "Heading" | "Link") {
+        if text.is_some() && !matches!(kind, "Text" | "Heading" | "Link" | "ListItem") {
             return Err(el.invalid(format!("a {kind} holds no text")));
         }
-        if matches!(kind, "Text" | "Heading") && !children.is_empty() {
+        if matches!(kind, "Text" | "Heading" | "ListItem") && !children.is_empty() {
             return Err(el.invalid(format!("a {kind} holds runs, not children")));
+        }
+        // The structure of a document: a list holds list items, and a list
+        // item is a child of a list (calls, slots, repetitions and choices
+        // between them are transparent).
+        let within = place.parent.as_ref().and_then(Parent::holds);
+        if let Some((what, holds)) = within
+            && kind != holds
+        {
+            return Err(el.invalid(format!(
+                "a {kind} in {what}, which holds elements of the kind {holds}"
+            )));
+        }
+        if kind == "ListItem" && within.is_none() {
+            return Err(el.invalid("a ListItem is a child of an OrderedList or an UnorderedList"));
+        }
+        let document = matches!(kind, "OrderedList" | "UnorderedList" | "ListItem");
+        if document && (role.is_some() || label.is_some()) {
+            return Err(el.unsupported(format!(
+                "a {kind} with {}: the kind of a document's block is its semantics",
+                if role.is_some() { "a role" } else { "a label" }
+            )));
         }
         if el.has("destination") && kind != "Link" {
             return Err(el.invalid("a destination belongs to a Link"));
@@ -1333,12 +1374,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(eb) => Some(self.action(&eb, &child_scope)?),
             None => None,
         };
-        let parent = match control {
-            "Tabs" => Some(Parent::Tabs(Rc::new(Cell::new(false)))),
-            "Choice" => Some(Parent::Choice {
+        let parent = match (kind, control) {
+            (_, "Tabs") => Some(Parent::Tabs(Rc::new(Cell::new(false)))),
+            (_, "Choice") => Some(Parent::Choice {
                 field: need_field("Choice")?,
                 required: required.clone(),
             }),
+            ("OrderedList" | "UnorderedList", _) => Some(Parent::List),
             _ => None,
         };
         let kids = self.bodies(&children, &child_scope, &place.inside(parent))?;
@@ -1549,6 +1591,20 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 node.tag = "a";
                 node.attr("href", href);
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = text_nodes();
+            }
+            ("OrderedList" | "UnorderedList", "") => {
+                node.tag = if kind == "OrderedList" { "ol" } else { "ul" };
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = kids;
+            }
+            ("ListItem", "") => {
+                node.tag = "li";
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }

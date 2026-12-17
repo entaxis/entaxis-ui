@@ -47,16 +47,19 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 18] = [
+pub const KIT: [&str; 21] = [
     "AccessNotice",
     "Badge",
+    "BulletList",
     "Card",
     "Checkbox",
     "Choice",
     "Collection",
     "Heading",
     "Inline",
+    "Item",
     "NaturalField",
+    "NumberedList",
     "Option",
     "Paragraph",
     "SectionHeading",
@@ -470,8 +473,9 @@ impl<'a> Lower<'a> {
             );
         }
         if let Some((name, s)) = slot {
-            // A Text shows the slot as a run (Inline), a Column or a Row as a
-            // body (Block); jsx_syntax admits one `{children}`.
+            // A Text or a list item shows the slot as a run (Inline), a kind
+            // that holds nodes as a body (Block); jsx_syntax admits one
+            // `{children}`.
             let content = if inline_slot(&c.root) {
                 "Inline"
             } else {
@@ -543,7 +547,7 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// `{children}` in a Column or a Row: a Body of form SlotRef.
+    /// `{children}` in a kind that holds nodes: a Body of form SlotRef.
     fn insertion(&mut self, span: Span, k: usize) {
         let n = self.nk(k);
         self.cover(span, "insertion");
