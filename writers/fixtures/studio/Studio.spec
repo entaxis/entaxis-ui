@@ -1,5 +1,7 @@
 spec 0.1
 
+package studio
+
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
 # The types a studio serves and a simulation of each, read from the studio's own routes under _/studio, none of them under api/.
@@ -20,7 +22,7 @@ studio_n0 : Body {
 }
 
 studio_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [studio_n0_a_id]
     slots = [studio_n0_children]
 }
@@ -42,7 +44,7 @@ studio_n1 : Body {
 }
 
 studio_n1_call : Call {
-    component = kitHeading
+    component = ui::kit::kitHeading
     arguments = [studio_n1_a_id]
     slots = [studio_n1_children]
 }
@@ -94,7 +96,7 @@ studio_n3 : Body {
 }
 
 studio_n3_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [studio_n3_a_id]
     slots = [studio_n3_children]
 }
@@ -132,7 +134,7 @@ studio_n5 : Body {
 }
 
 studio_n5_call : Call {
-    component = kitAccessNotice
+    component = ui::kit::kitAccessNotice
     arguments = [studio_n5_a_id]
     slots = [studio_n5_children]
 }
@@ -178,7 +180,7 @@ studio_n6 : Body {
 }
 
 studio_n6_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [studio_n6_a_id, studio_n6_a_label]
     slots = [studio_n6_children]
 }
@@ -229,7 +231,7 @@ studio_n8 : Body {
 }
 
 studio_n8_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [studio_n8_a_id]
     slots = [studio_n8_children]
 }
@@ -251,7 +253,7 @@ studio_n9 : Body {
 }
 
 studio_n9_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [studio_n9_a_id]
     slots = [studio_n9_children]
 }
@@ -315,7 +317,7 @@ studio_n11 : Body {
 }
 
 studio_n11_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [studio_n11_a_id]
     slots = [studio_n11_children]
 }
@@ -353,7 +355,7 @@ studio_n13 : Body {
 }
 
 studio_n13_call : Call {
-    component = kitAccessNotice
+    component = ui::kit::kitAccessNotice
     arguments = [studio_n13_a_id]
     slots = [studio_n13_children]
 }
@@ -430,7 +432,7 @@ studio_n15 : Body {
 }
 
 studio_n15_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [studio_n15_a_id]
     slots = [studio_n15_children]
 }

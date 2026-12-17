@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Binding, Body, Component, Element, Parameter, Run, SlotDecl, SlotRef, TextRuns}
 
 # One item of a BulletList or a NumberedList.

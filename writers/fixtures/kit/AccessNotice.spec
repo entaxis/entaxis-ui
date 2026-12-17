@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
 # Announce the public status of an action or an access decision.

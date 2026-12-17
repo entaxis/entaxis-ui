@@ -1,5 +1,7 @@
 spec 0.1
 
+package scope
+
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
 # The states of a machine, the initial one marked.
@@ -20,7 +22,7 @@ stateList_n0 : Body {
 }
 
 stateList_n0_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [stateList_n0_a_id, stateList_n0_a_label]
     slots = [stateList_n0_children]
 }
@@ -71,7 +73,7 @@ stateList_n2 : Body {
 }
 
 stateList_n2_call : Call {
-    component = kitInline
+    component = ui::kit::kitInline
     arguments = [stateList_n2_a_id]
     slots = [stateList_n2_children]
 }
@@ -93,7 +95,7 @@ stateList_n3 : Body {
 }
 
 stateList_n3_call : Call {
-    component = kitBadge
+    component = ui::kit::kitBadge
     arguments = [stateList_n3_a_id]
     slots = [stateList_n3_children]
 }
@@ -150,7 +152,7 @@ stateList_n5 : Body {
 }
 
 stateList_n5_call : Call {
-    component = kitBadge
+    component = ui::kit::kitBadge
     arguments = [stateList_n5_a_id]
     slots = [stateList_n5_children]
 }

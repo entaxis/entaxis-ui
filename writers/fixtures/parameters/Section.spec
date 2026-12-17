@@ -1,5 +1,7 @@
 spec 0.1
 
+package parameters
+
 use ui::{Argument, Binding, Body, Call, Component, Parameter, Run, SlotFill, TextRuns}
 
 # One section under the title its caller passes as a plain text.
@@ -20,7 +22,7 @@ section_n0 : Body {
 }
 
 section_n0_call : Call {
-    component = kitCard
+    component = ui::kit::kitCard
     arguments = [section_n0_a_id]
     slots = [section_n0_children]
 }
@@ -42,7 +44,7 @@ section_n1 : Body {
 }
 
 section_n1_call : Call {
-    component = kitSubheading
+    component = ui::kit::kitSubheading
     arguments = [section_n1_a_id]
     slots = [section_n1_children]
 }
@@ -83,7 +85,7 @@ section_n2 : Body {
 }
 
 section_n2_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [section_n2_a_id, section_n2_a_label]
     slots = [section_n2_children]
 }
@@ -116,7 +118,7 @@ section_n3 : Body {
 }
 
 section_n3_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [section_n3_a_id]
     slots = [section_n3_children]
 }

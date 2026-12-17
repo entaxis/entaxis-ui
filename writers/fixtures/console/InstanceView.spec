@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::console
+
 use ui::{Argument, Binding, Body, Call, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
 # One instance, its state, every field value or the run error of a field in error, and one form per event.
@@ -25,7 +27,7 @@ instanceView_n0 : Body {
 }
 
 instanceView_n0_call : Call {
-    component = kitCard
+    component = ui::kit::kitCard
     arguments = [instanceView_n0_a_id]
     slots = [instanceView_n0_children]
 }
@@ -47,7 +49,7 @@ instanceView_n1 : Body {
 }
 
 instanceView_n1_call : Call {
-    component = kitInline
+    component = ui::kit::kitInline
     arguments = [instanceView_n1_a_id]
     slots = [instanceView_n1_children]
 }
@@ -69,7 +71,7 @@ instanceView_n2 : Body {
 }
 
 instanceView_n2_call : Call {
-    component = kitSubheading
+    component = ui::kit::kitSubheading
     arguments = [instanceView_n2_a_id]
     slots = [instanceView_n2_children]
 }
@@ -110,7 +112,7 @@ instanceView_n3 : Body {
 }
 
 instanceView_n3_call : Call {
-    component = kitBadge
+    component = ui::kit::kitBadge
     arguments = [instanceView_n3_a_id]
     slots = [instanceView_n3_children]
 }
@@ -151,7 +153,7 @@ instanceView_n4 : Body {
 }
 
 instanceView_n4_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [instanceView_n4_a_id, instanceView_n4_a_label]
     slots = [instanceView_n4_children]
 }
@@ -202,7 +204,7 @@ instanceView_n6 : Body {
 }
 
 instanceView_n6_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [instanceView_n6_a_id]
     slots = [instanceView_n6_children]
 }
@@ -281,7 +283,7 @@ instanceView_n8 : Body {
 }
 
 instanceView_n8_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [instanceView_n8_a_id]
     slots = [instanceView_n8_children]
 }
@@ -337,7 +339,7 @@ instanceView_n9 : Body {
 }
 
 instanceView_n9_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [instanceView_n9_a_id]
     slots = [instanceView_n9_children]
 }

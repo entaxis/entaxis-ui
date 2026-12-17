@@ -1,9 +1,12 @@
 spec 0.1
 
 # The page of the synthetic trace screen Trace.jsx, which the reader writes
-# as the component `trace` (records/console-design.md D50). As
+# as the component `trace` (records/console-design.md D50) of the package
+# `trace`, the one it is read into and this page declares (D73). As
 # console/page.spec, it is library source in spec 0.1: no JSX form writes a
 # page.
+
+package trace
 
 use ui::{Argument, Binding, Page}
 

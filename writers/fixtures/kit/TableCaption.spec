@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Binding, Body, Component, Element, Parameter, Run, SlotDecl, SlotRef, TextRuns}
 
 # The title of a DataTable, which names it.

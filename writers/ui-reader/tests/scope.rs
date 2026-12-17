@@ -102,6 +102,7 @@ fn read_probe(args: &str, template: &str) -> spec_protocol::ReaderAnswer {
             text,
         }],
         common::with_of("console/screens"),
+        common::package_of("console/screens"),
     );
     ui_reader::read(&request)
 }

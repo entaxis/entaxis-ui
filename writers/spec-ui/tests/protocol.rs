@@ -23,9 +23,12 @@ fn writer_request(plugin: &str, model: Model) -> WriterRequest {
     WriterRequest::of_version(PROTOCOL, plugin, model)
 }
 
-/// A reader request of the version the program reads, without a model.
-fn reader_request(plugin: &str, inputs: Vec<File>) -> ReaderRequest {
-    ReaderRequest::of_version(PROTOCOL, plugin, inputs)
+/// A reader request of the version the program reads, without a model, with
+/// the option `package` of the units (records/console-design.md D73).
+fn reader_request(plugin: &str, inputs: Vec<File>, package: &str) -> ReaderRequest {
+    let mut request = ReaderRequest::of_version(PROTOCOL, plugin, inputs);
+    request.options.insert("package".into(), package.into());
+    request
 }
 
 /// The model `spec read` sends with a reader's request for the `--with`
@@ -369,7 +372,7 @@ fn the_reader_jsx_reads_the_console_screens() {
             text: (*text).into(),
         })
         .collect();
-    let mut request = reader_request("jsx", inputs);
+    let mut request = reader_request("jsx", inputs, "ui::console");
     request.model = Some(with_model(&[
         ".model",
         "console/console.spec",
@@ -394,7 +397,7 @@ fn the_reader_jsx_reads_the_console_screens() {
         answer
             .units
             .iter()
-            .all(|u| u.text.starts_with("spec 0.1\n"))
+            .all(|u| u.text.starts_with("spec 0.1\n\npackage ui::console\n"))
     );
 }
 
@@ -410,7 +413,7 @@ fn the_reader_jsx_refuses_the_screens_without_a_model() {
             text: (*text).into(),
         })
         .collect();
-    let request = reader_request("jsx", inputs);
+    let request = reader_request("jsx", inputs, "ui::console");
     assert!(to_json(&request).contains("\"model\":null"));
     let answer = reader_answer(&request, "jsx without a model");
     assert!(answer.units.is_empty());
@@ -420,7 +423,7 @@ fn the_reader_jsx_refuses_the_screens_without_a_model() {
 
 #[test]
 fn an_unknown_reader_is_refused() {
-    let request = reader_request("tsx", Vec::new());
+    let request = reader_request("tsx", Vec::new(), "ui::console");
     let answer = reader_answer(&request, "tsx");
     assert!(answer.units.is_empty());
     assert_eq!(answer.diagnostics.len(), 1);
@@ -452,7 +455,7 @@ fn the_reader_jsx_reads_the_kit() {
             text: std::fs::read_to_string(dir.join(name)).expect("a kit component"),
         })
         .collect();
-    let mut request = reader_request("jsx", inputs);
+    let mut request = reader_request("jsx", inputs, "ui::kit");
     request.model = Some(with_model(&[".model"]));
     let answer = reader_answer(&request, "jsx kit");
     assert_eq!(answer.diagnostics, vec![]);
@@ -463,6 +466,6 @@ fn the_reader_jsx_reads_the_kit() {
         answer
             .units
             .iter()
-            .all(|u| u.text.starts_with("spec 0.1\n"))
+            .all(|u| u.text.starts_with("spec 0.1\n\npackage ui::kit\n"))
     );
 }

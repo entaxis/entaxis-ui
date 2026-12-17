@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
 # Each child is one entry in reading order. An empty collection remains addressable.

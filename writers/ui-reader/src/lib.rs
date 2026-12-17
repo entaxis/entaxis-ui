@@ -22,6 +22,14 @@
 //! scope (a parameter, the slot, an enclosing Each item, Query or form
 //! scope), and a closed-set member otherwise (D21, D45).
 //!
+//! Package (D73): every unit declares the package the request's one
+//! option, `package`, names (`spec read jsx kit --option package=ui::kit`),
+//! so `spec install` takes it (spec `docs/manifest.md` §11, `root-package`);
+//! a request without it is refused. The units name each other bare, a
+//! component of the model in another package by its qualified name, and an
+//! action or a use as written, which spec resolves in the units' package and
+//! then in the root package, as the reader does.
+//!
 //! Names (§3.1, D14, D20, D26): `X.jsx` is the Component `x` with symbol
 //! `X`, and a kit component's file `kit/X.jsx` the Component `kitX`; every
 //! other instance is `<component>_<role>`, with `_n<k>` the Body of the
@@ -85,16 +93,49 @@ pub const KIT: [&str; 27] = [
     "TextField",
 ];
 
+/// The reader's one option: the package every unit of the request declares
+/// (D73), `--option package=<name>` of `spec read`.
+pub const PACKAGE: &str = "package";
+
 /// The answer to a request of the reader [`READER`].
 pub fn read(request: &ReaderRequest) -> ReaderAnswer {
     let mut answer = ReaderAnswer::new(Vec::new());
-    for name in request.options.keys() {
+    for name in request.options.keys().filter(|n| *n != PACKAGE) {
         answer.diagnostics.push(Diagnostic::error(
             "jsx-invalid",
-            format!("option: the reader jsx reads no option; `{name}` is refused"),
+            format!(
+                "option: the reader jsx reads the option `{PACKAGE}` alone; `{name}` is refused"
+            ),
             None,
         ));
     }
+    // Without a package no name resolves as spec would resolve it in the
+    // units, so the reader resolves none and writes nothing.
+    let package = match request.options.get(PACKAGE) {
+        Some(name) => match package_problem(name) {
+            None => name.as_str(),
+            Some(why) => {
+                answer.diagnostics.push(Diagnostic::error(
+                    "jsx-invalid",
+                    format!("option: the package `{name}` {why}"),
+                    None,
+                ));
+                ""
+            }
+        },
+        None => {
+            answer.diagnostics.push(Diagnostic::error(
+                "jsx-invalid",
+                format!(
+                    "option: the reader jsx needs the option `{PACKAGE}`, the package every unit \
+                     declares (`--option {PACKAGE}=<name>`): spec install refuses a unit without \
+                     one (root-package, spec docs/manifest.md §11)"
+                ),
+                None,
+            ));
+            ""
+        }
+    };
 
     struct Input<'r> {
         file: &'r str,
@@ -171,12 +212,15 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
         let Some(component) = &input.component else {
             continue;
         };
+        if package.is_empty() {
+            continue;
+        }
         // Names resolve against the model the units join (S-4); a request
         // without one is refused where a construct needs it.
         match &request.model {
             Some(model) => {
                 let (problems, resolved) =
-                    resolve::Resolver::new(model, &callable).component(component);
+                    resolve::Resolver::new(model, &callable, package).component(component);
                 for p in &problems {
                     let r = Refusal::new(p.kind, Class::Invalid, p.reason.clone(), 0, 0);
                     refuse(&mut answer, input.file, &Refusal { span: p.span, ..r });
@@ -216,18 +260,21 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
             continue;
         };
         let resolved = calls.remove(input.file).unwrap_or_default();
-        let unit = Lower::new(input.file, input.stem, resolved).component(component);
+        let unit = Lower::new(input.file, input.stem, package, resolved).component(component);
         answer.coverage.entries.extend(unit.coverage);
         if !failed {
             answer.units.push(File {
                 path: unit.path.clone(),
                 text: unit.text,
             });
+            // A declaration's node is its qualified name, as the model's
+            // spans name it (`instance:ui::kit::kitStack`).
+            let node = |name: &str| format!("instance:{package}::{name}");
             answer
                 .provenance
                 .extend(unit.instances.into_iter().map(|(name, span)| Provenance {
                     unit: unit.path.clone(),
-                    node: format!("instance:{name}"),
+                    node: node(&name),
                     source: Location::range(input.file, span.start, span.end),
                 }));
             // A literal attribute in a plain field has the provenance of its
@@ -240,7 +287,7 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
                         .into_iter()
                         .map(|(name, field, span)| Provenance {
                             unit: unit.path.clone(),
-                            node: format!("instance:{name}/value:{field}"),
+                            node: format!("{}/value:{field}", node(&name)),
                             source: Location::range(input.file, span.start, span.end),
                         }),
                 );
@@ -260,6 +307,34 @@ fn in_kit(file: &str) -> bool {
 fn valid_stem(stem: &str) -> bool {
     let mut chars = stem.chars();
     chars.next().is_some_and(|c| c.is_ascii_uppercase()) && chars.all(|c| c.is_ascii_alphanumeric())
+}
+
+/// Why `name` is no package the units may declare, if it is not (D73): a
+/// package name of spec's grammar (identifiers joined by `::`, spec
+/// `docs/grammar.md`), outside the standard library, which every unit pins,
+/// and other than the IR's own package `ui`, which holds the IR alone.
+fn package_problem(name: &str) -> Option<&'static str> {
+    const KEYWORDS: [&str; 11] = [
+        "type", "connect", "require", "on", "when", "implies", "and", "or", "not", "true", "false",
+    ];
+    let identifier = |s: &str| {
+        let mut chars = s.chars();
+        chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !KEYWORDS.contains(&s)
+    };
+    let segments: Vec<&str> = name.split("::").collect();
+    if !segments.iter().all(|s| identifier(s)) {
+        Some("is no package name: identifiers joined by `::`")
+    } else if segments[0] == "std" {
+        Some("is a package of spec's standard library")
+    } else if name == "ui" {
+        Some("is the IR's package, which holds the IR alone")
+    } else {
+        None
+    }
 }
 
 fn class(c: Class) -> RefusalClass {
@@ -438,6 +513,8 @@ struct Unit {
 struct Lower<'a> {
     file: &'a str,
     stem: &'a str,
+    /// The package the unit declares (D73).
+    package: &'a str,
     comp: String,
     instances: Vec<Instance>,
     coverage: Vec<CoverageEntry>,
@@ -455,10 +532,16 @@ struct Lower<'a> {
 }
 
 impl<'a> Lower<'a> {
-    fn new(file: &'a str, stem: &'a str, calls: BTreeMap<String, String>) -> Lower<'a> {
+    fn new(
+        file: &'a str,
+        stem: &'a str,
+        package: &'a str,
+        calls: BTreeMap<String, String>,
+    ) -> Lower<'a> {
         Lower {
             file,
             stem,
+            package,
             comp: component_ref(stem),
             instances: Vec::new(),
             coverage: Vec::new(),
@@ -574,7 +657,7 @@ impl<'a> Lower<'a> {
     }
 
     fn unit(self) -> Unit {
-        let mut out = String::from("spec 0.1\n\n");
+        let mut out = format!("spec 0.1\n\npackage {}\n\n", self.package);
         let uses: Vec<&str> = self.uses.iter().copied().collect();
         out.push_str(&format!("use ui::{{{}}}\n", uses.join(", ")));
         for i in &self.instances {
@@ -975,11 +1058,16 @@ impl<'a> Lower<'a> {
             .iter()
             .map(|a| format!("{n}_a_{}", a.name))
             .collect();
-        let component = self
-            .calls
-            .get(&call.tag.name)
-            .cloned()
-            .unwrap_or_else(|| component_ref(&call.tag.name));
+        // A component of the units' package is named bare, one of another
+        // package of the model by its qualified name (D73).
+        let own = format!("{}::", self.package);
+        let component = match self.calls.get(&call.tag.name) {
+            Some(name) => match name.strip_prefix(&own) {
+                Some(bare) if !bare.contains("::") => bare.to_string(),
+                _ => name.clone(),
+            },
+            None => component_ref(&call.tag.name),
+        };
         let mut fields = vec![("component", component)];
         if !args.is_empty() {
             fields.push(("arguments", list(&args)));

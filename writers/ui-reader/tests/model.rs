@@ -7,7 +7,10 @@
 
 mod common;
 
-use spec_protocol::{File, ReaderRequest, Status};
+use spec_protocol::{File, Status};
+
+/// The package of the console's units (D73), where its transport lies.
+const PACKAGE: &str = "ui::console";
 
 /// The console's `--with` sources: `.model/`, its transport and the kit's
 /// units.
@@ -26,7 +29,7 @@ fn probe_file(args: &str, template: &str) -> File {
 /// which the coverage entry names too.
 fn refusal(args: &str, template: &str) -> (String, String) {
     let file = probe_file(args, template);
-    let request = common::request_with(vec![file.clone()], with());
+    let request = common::request_with(vec![file.clone()], with(), PACKAGE);
     let answer = ui_reader::read(&request);
     assert!(answer.units.is_empty(), "{:#?}", answer.units);
     assert_eq!(answer.diagnostics.len(), 1, "{:#?}", answer.diagnostics);
@@ -262,7 +265,7 @@ fn a_request_without_a_model_is_refused_where_a_construct_needs_one() {
             path,
         })
         .collect();
-    let request = ReaderRequest::new("jsx", inputs.clone());
+    let request = common::request_in(inputs.clone(), PACKAGE);
     assert_eq!(request.model, None);
     let answer = ui_reader::read(&request);
     assert!(answer.units.is_empty());
@@ -287,7 +290,7 @@ fn a_request_without_a_model_is_refused_where_a_construct_needs_one() {
         path: "Plain.jsx".into(),
         text: "---\n---\n<Column id=\"plain\" role=\"group\" label=\"Read only\" />\n".into(),
     };
-    let answer = ui_reader::read(&ReaderRequest::new("jsx", vec![plain]));
+    let answer = ui_reader::read(&common::request_in(vec![plain], PACKAGE));
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.units.len(), 1);
 }

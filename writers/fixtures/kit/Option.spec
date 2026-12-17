@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
 # One member of a Choice; its value is what the Choice gives the draft, its visible text can change independently.

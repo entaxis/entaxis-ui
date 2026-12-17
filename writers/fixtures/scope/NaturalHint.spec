@@ -1,5 +1,7 @@
 spec 0.1
 
+package scope
+
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Run, SlotFill, TextRuns}
 
 # A hint while the input its caller passes takes a natural number.
@@ -20,7 +22,7 @@ naturalHint_n0 : Body {
 }
 
 naturalHint_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [naturalHint_n0_a_id]
     slots = [naturalHint_n0_children]
 }
@@ -58,7 +60,7 @@ naturalHint_n2 : Body {
 }
 
 naturalHint_n2_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [naturalHint_n2_a_id]
     slots = [naturalHint_n2_children]
 }

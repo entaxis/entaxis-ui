@@ -10,7 +10,7 @@
 mod common;
 
 use common::{answer, assert_check, assert_expected_units, assert_spans, files, request, text};
-use spec_protocol::{File, ReaderRequest};
+use spec_protocol::File;
 
 #[test]
 fn the_screens_read_into_the_expected_units() {
@@ -68,7 +68,7 @@ fn typeview_has_the_provenance_of_the_design() {
         answer
             .provenance
             .iter()
-            .find(|p| p.unit == "TypeView.spec" && p.node == format!("instance:{node}"))
+            .find(|p| p.unit == "TypeView.spec" && p.node == common::node("ui::console", node))
             .map(|p| {
                 (
                     p.source.file.as_str(),
@@ -145,7 +145,8 @@ fn literal_attributes_in_plain_fields_have_the_provenance_of_their_value() {
                     _ => {}
                 }
                 for f in wanted {
-                    expected.insert((unit.path.clone(), format!("instance:{name}/value:{f}")));
+                    let node = common::node(common::package_in(&unit.text), &name);
+                    expected.insert((unit.path.clone(), format!("{node}/value:{f}")));
                 }
             }
         }
@@ -183,7 +184,7 @@ fn a_kit_name_outside_kit_and_another_name_in_kit_are_refused() {
             path: path.replace("kit/", "console/screens/"),
         })
         .collect();
-    let answer = ui_reader::read(&ReaderRequest::new("jsx", inputs));
+    let answer = ui_reader::read(&common::request_in(inputs, "ui::console"));
     assert!(answer.units.is_empty());
     let named: Vec<&str> = answer
         .diagnostics
@@ -199,12 +200,12 @@ fn a_kit_name_outside_kit_and_another_name_in_kit_are_refused() {
     );
     assert_eq!(answer.diagnostics.len(), ui_reader::KIT.len());
 
-    let request = ReaderRequest::new(
-        "jsx",
+    let request = common::request_in(
         vec![File {
             path: "kit/TypeView.jsx".into(),
             text: text("console/screens/TypeView.jsx"),
         }],
+        "ui::kit",
     );
     let answer = ui_reader::read(&request);
     assert!(answer.units.is_empty());

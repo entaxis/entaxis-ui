@@ -101,15 +101,36 @@ pub fn model_of(with: &[&str]) -> Model {
     checked.model.expect("a model")
 }
 
-/// A request of `inputs` with the model of the `--with` sources `with`.
-pub fn request_with(inputs: Vec<File>, with: &[&str]) -> ReaderRequest {
+/// The package the units of `spec read jsx <dir>` declare, its option
+/// `package` (records/console-design.md D73): the kit's `ui::kit`, the
+/// console's `ui::console`, a fixture's the name of its directory.
+pub fn package_of(dir: &str) -> &str {
+    match dir {
+        "kit" => "ui::kit",
+        "console/screens" => "ui::console",
+        _ => dir.rsplit('/').next().expect("a directory"),
+    }
+}
+
+/// A request of `inputs` with the option `package` and no model.
+pub fn request_in(inputs: Vec<File>, package: &str) -> ReaderRequest {
     let mut request = ReaderRequest::new("jsx", inputs);
+    request
+        .options
+        .insert(ui_reader::PACKAGE.into(), package.into());
+    request
+}
+
+/// A request of `inputs` with the option `package` and the model of the
+/// `--with` sources `with`.
+pub fn request_with(inputs: Vec<File>, with: &[&str], package: &str) -> ReaderRequest {
+    let mut request = request_in(inputs, package);
     request.model = Some(model_of(with));
     request
 }
 
-/// The request `spec read jsx <dir>` sends: every `.jsx` file, sorted, and
-/// the model of its `--with` sources.
+/// The request `spec read jsx <dir> --option package=<package_of(dir)>`
+/// sends: every `.jsx` file, sorted, and the model of its `--with` sources.
 pub fn request(dir: &str) -> ReaderRequest {
     let inputs = files(dir, ".jsx")
         .into_iter()
@@ -118,7 +139,7 @@ pub fn request(dir: &str) -> ReaderRequest {
             path,
         })
         .collect();
-    request_with(inputs, with_of(dir))
+    request_with(inputs, with_of(dir), package_of(dir))
 }
 
 /// The reader's answer to `spec read jsx <dir>`.
@@ -194,6 +215,19 @@ pub fn assert_check(answers: &[(&str, &ReaderAnswer)], with: &[&str]) {
     }
 }
 
+/// The package a unit declares (D73): its `package` line.
+pub fn package_in(unit: &str) -> &str {
+    unit.lines()
+        .find_map(|l| l.strip_prefix("package "))
+        .expect("a package line")
+}
+
+/// The instance `name` of a unit of `package` as the model and the
+/// provenance name it: qualified.
+pub fn node(package: &str, name: &str) -> String {
+    format!("instance:{package}::{name}")
+}
+
 /// The instances of a unit: name to (type, fields).
 pub fn instances(unit: &str) -> BTreeMap<String, (String, BTreeMap<String, String>)> {
     let mut out = BTreeMap::new();
@@ -260,6 +294,10 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
         let src = request.input(&p.source.file).expect("an input");
         let bytes = &src[p.source.start.unwrap() as usize..p.source.end.unwrap() as usize];
         let node = p.node.strip_prefix("instance:").expect("an instance");
+        let own = format!("{}::", package_in(units[p.unit.as_str()]));
+        let node = node
+            .strip_prefix(&own)
+            .expect("a name of the unit's package");
         if let Some((name, field)) = node.split_once("/value:") {
             let (ty, fields) = &instances(units[p.unit.as_str()])[name];
             let value = &fields[field];

@@ -1,5 +1,7 @@
 spec 0.1
 
+package parameters
+
 use ui::{Argument, Body, Call, Component, Run, SlotFill, TextRuns}
 
 footer : Component {
@@ -13,7 +15,7 @@ footer_n0 : Body {
 }
 
 footer_n0_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [footer_n0_a_id]
     slots = [footer_n0_children]
 }

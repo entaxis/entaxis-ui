@@ -1,9 +1,12 @@
 spec 0.1
 
 # The page of the synthetic studio screen Studio.jsx, which the reader
-# writes as the component `studio` (records/console-design.md D67). As
+# writes as the component `studio` (records/console-design.md D67) of the
+# package `studio`, the one it is read into and this page declares (D73). As
 # console/page.spec, it is library source in spec 0.1: no JSX form writes a
 # page.
+
+package studio
 
 use ui::{Argument, Page}
 

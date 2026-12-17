@@ -5,9 +5,11 @@ spec 0.1
 # definition, before a chapter is supplied. The bindings and their
 # dependencies are those of records/chapter/source-map.json; each reads a
 # text field of the chapter card (fixtures/entaxis-ui-chapter-jsx.spec
-# ChapterCard).
+# ChapterCard). They are the library's own instances, as 0.6.x
+# `eui_chapter_definition` is one of the package entaxis-ui, so they belong
+# to the IR's package, beside the kit's theme of theme.spec.
 
-use ui::{Appearance, Binding, Body, Component, Destination, Element, Layout, Length, Module, Parameter, Route, Run, Semantics, Size, TextRuns, Token}
+package ui
 
 chapterModule : Module {
     components = [chapterLink]

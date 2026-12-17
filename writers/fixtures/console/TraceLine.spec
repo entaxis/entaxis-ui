@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::console
+
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
 # The answer to the last submission of an event form, a refusal by name, or the failure, with a run error by name.
@@ -20,7 +22,7 @@ traceLine_n0 : Body {
 }
 
 traceLine_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [traceLine_n0_a_id]
     slots = [traceLine_n0_children]
 }
@@ -58,7 +60,7 @@ traceLine_n2 : Body {
 }
 
 traceLine_n2_call : Call {
-    component = kitAccessNotice
+    component = ui::kit::kitAccessNotice
     arguments = [traceLine_n2_a_id]
     slots = [traceLine_n2_children]
 }
@@ -127,7 +129,7 @@ traceLine_n5 : Body {
 }
 
 traceLine_n5_call : Call {
-    component = kitAccessNotice
+    component = ui::kit::kitAccessNotice
     arguments = [traceLine_n5_a_id]
     slots = [traceLine_n5_children]
 }
@@ -188,7 +190,7 @@ traceLine_n6 : Body {
 }
 
 traceLine_n6_call : Call {
-    component = kitAccessNotice
+    component = ui::kit::kitAccessNotice
     arguments = [traceLine_n6_a_id]
     slots = [traceLine_n6_children]
 }
@@ -250,7 +252,7 @@ traceLine_n8 : Body {
 }
 
 traceLine_n8_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [traceLine_n8_a_id]
     slots = [traceLine_n8_children]
 }
@@ -289,7 +291,7 @@ traceLine_n10 : Body {
 }
 
 traceLine_n10_call : Call {
-    component = kitAccessNotice
+    component = ui::kit::kitAccessNotice
     arguments = [traceLine_n10_a_id]
     slots = [traceLine_n10_children]
 }
@@ -367,7 +369,7 @@ traceLine_n12 : Body {
 }
 
 traceLine_n12_call : Call {
-    component = kitAccessNotice
+    component = ui::kit::kitAccessNotice
     arguments = [traceLine_n12_a_id]
     slots = [traceLine_n12_children]
 }
@@ -443,7 +445,7 @@ traceLine_n13 : Body {
 }
 
 traceLine_n13_call : Call {
-    component = kitAccessNotice
+    component = ui::kit::kitAccessNotice
     arguments = [traceLine_n13_a_id]
     slots = [traceLine_n13_children]
 }
@@ -542,7 +544,7 @@ traceLine_n15 : Body {
 }
 
 traceLine_n15_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [traceLine_n15_a_id]
     slots = [traceLine_n15_children]
 }

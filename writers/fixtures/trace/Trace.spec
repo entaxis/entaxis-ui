@@ -1,5 +1,7 @@
 spec 0.1
 
+package trace
+
 use ui::{Argument, Binding, Body, Call, Component, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
 # The trace of a session, its last lines read with query parameters; step 0 repeats per instance, so the lines are keyed by position.
@@ -25,7 +27,7 @@ trace_n0 : Body {
 }
 
 trace_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [trace_n0_a_id]
     slots = [trace_n0_children]
 }
@@ -47,7 +49,7 @@ trace_n1 : Body {
 }
 
 trace_n1_call : Call {
-    component = kitHeading
+    component = ui::kit::kitHeading
     arguments = [trace_n1_a_id]
     slots = [trace_n1_children]
 }
@@ -88,7 +90,7 @@ trace_n2 : Body {
 }
 
 trace_n2_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [trace_n2_a_id]
     slots = [trace_n2_children]
 }
@@ -162,7 +164,7 @@ trace_n4 : Body {
 }
 
 trace_n4_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [trace_n4_a_id, trace_n4_a_label]
     slots = [trace_n4_children]
 }
@@ -208,7 +210,7 @@ trace_n6 : Body {
 }
 
 trace_n6_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [trace_n6_a_id]
     slots = [trace_n6_children]
 }

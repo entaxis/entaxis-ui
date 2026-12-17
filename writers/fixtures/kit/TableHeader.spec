@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Binding, Body, Component, Element, Parameter, Run, SlotDecl, SlotRef, TextRuns}
 
 # A header cell of a TableRow; it heads its column in a row of header cells, else its row.

@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
 # A single-line text field, required unless required is false; the draft holds its text under its form key. Put the instructions in the body.

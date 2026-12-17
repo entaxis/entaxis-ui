@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Binding, Body, Component, Element, Parameter, SlotDecl, SlotRef}
 
 # A table of rows and columns; its first child may be its TableCaption, then TableRow elements of TableHeader and TableCell components. Leading rows of header cells head the columns; a header cell in another row heads its row.

@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
 # An optional choice, initially unchecked; the draft holds true or false under its form key. The body supplies its visible name.

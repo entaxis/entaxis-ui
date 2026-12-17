@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
 # A required, single-line field for a natural number, written as digits; the draft holds them under its form key. Put the instructions in the body.

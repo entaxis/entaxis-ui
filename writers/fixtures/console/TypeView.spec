@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::console
+
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
 # The declaration of a service type, read from the model at build time.
@@ -20,7 +22,7 @@ typeView_n0 : Body {
 }
 
 typeView_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [typeView_n0_a_id]
     slots = [typeView_n0_children]
 }
@@ -42,7 +44,7 @@ typeView_n1 : Body {
 }
 
 typeView_n1_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [typeView_n1_a_id, typeView_n1_a_label]
     slots = [typeView_n1_children]
 }
@@ -93,7 +95,7 @@ typeView_n3 : Body {
 }
 
 typeView_n3_call : Call {
-    component = kitInline
+    component = ui::kit::kitInline
     arguments = [typeView_n3_a_id]
     slots = [typeView_n3_children]
 }
@@ -115,7 +117,7 @@ typeView_n4 : Body {
 }
 
 typeView_n4_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [typeView_n4_a_id]
     slots = [typeView_n4_children]
 }
@@ -187,7 +189,7 @@ typeView_n6 : Body {
 }
 
 typeView_n6_call : Call {
-    component = kitBadge
+    component = ui::kit::kitBadge
     arguments = [typeView_n6_a_id]
     slots = [typeView_n6_children]
 }
@@ -239,7 +241,7 @@ typeView_n8 : Body {
 }
 
 typeView_n8_call : Call {
-    component = kitBadge
+    component = ui::kit::kitBadge
     arguments = [typeView_n8_a_id]
     slots = [typeView_n8_children]
 }
@@ -275,7 +277,7 @@ typeView_n9 : Body {
 }
 
 typeView_n9_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [typeView_n9_a_id, typeView_n9_a_label]
     slots = [typeView_n9_children]
 }
@@ -326,7 +328,7 @@ typeView_n11 : Body {
 }
 
 typeView_n11_call : Call {
-    component = kitBadge
+    component = ui::kit::kitBadge
     arguments = [typeView_n11_a_id]
     slots = [typeView_n11_children]
 }
@@ -367,7 +369,7 @@ typeView_n12 : Body {
 }
 
 typeView_n12_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [typeView_n12_a_id, typeView_n12_a_label]
     slots = [typeView_n12_children]
 }
@@ -418,7 +420,7 @@ typeView_n14 : Body {
 }
 
 typeView_n14_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [typeView_n14_a_id]
     slots = [typeView_n14_children]
 }
@@ -457,7 +459,7 @@ typeView_n16 : Body {
 }
 
 typeView_n16_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [typeView_n16_a_id]
     slots = [typeView_n16_children]
 }
@@ -543,7 +545,7 @@ typeView_n17 : Body {
 }
 
 typeView_n17_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [typeView_n17_a_id]
     slots = [typeView_n17_children]
 }

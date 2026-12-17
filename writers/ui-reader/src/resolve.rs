@@ -18,6 +18,9 @@
 //! - an event's action: a `ui::Action` of the model, each named argument a
 //!   parameter of it and every parameter given; a form scope (`as`) is
 //!   `ui::FormScope<A>`, `A` the `answer` of the action's transport;
+//! - the name of a source or an action as spec resolves it in a unit of the
+//!   request (D73): a bare name in the units' package, else in the root
+//!   package; a qualified name as written;
 //! - every field path, in a test, which is a `Bool`, an Each's `of`, which
 //!   is a list or a set whose item the Each binds, an operand of `==` and
 //!   `!=`, a key, a text run, an attribute's value and an action's
@@ -58,6 +61,9 @@ type Ty = Option<TypeRef>;
 pub(crate) struct Resolver<'a> {
     model: &'a Model,
     inputs: &'a Inputs,
+    /// The package the units declare (D73), where a bare name of an action
+    /// or a use resolves first.
+    package: &'a str,
     /// The names in scope, innermost last (D45).
     scope: Vec<(String, Ty)>,
     problems: Vec<Problem>,
@@ -66,10 +72,11 @@ pub(crate) struct Resolver<'a> {
 }
 
 impl<'a> Resolver<'a> {
-    pub(crate) fn new(model: &'a Model, inputs: &'a Inputs) -> Resolver<'a> {
+    pub(crate) fn new(model: &'a Model, inputs: &'a Inputs, package: &'a str) -> Resolver<'a> {
         Resolver {
             model,
             inputs,
+            package,
             scope: Vec::new(),
             problems: Vec::new(),
             calls: BTreeMap::new(),
@@ -232,7 +239,7 @@ impl<'a> Resolver<'a> {
     /// The `answer` of the transport of the action `name`, if the model
     /// has both and the answer is a type of it.
     fn action_answer(&self, name: &str) -> Option<TypeRef> {
-        let action = self.instance_of(name, "ui::Action")?;
+        let action = self.named(name, "ui::Action")?;
         let transport = reference(action, "transport")?;
         let http_use = self.instance_of(transport, "ui::HttpUse")?;
         let answer = parse_type(text(http_use, "answer")?)?;
@@ -240,7 +247,7 @@ impl<'a> Resolver<'a> {
     }
 
     fn action(&mut self, call: &jsx_syntax::ActionCall) {
-        let Some(action) = self.instance_of(&call.action, "ui::Action") else {
+        let Some(action) = self.named(&call.action, "ui::Action") else {
             self.problem(
                 "action",
                 format!("the model has no ui::Action `{}`", call.action),
@@ -411,7 +418,7 @@ impl<'a> Resolver<'a> {
             _ => String::new(),
         };
         let mut scope_ty = None;
-        match self.instance_of(&source_name, "ui::HttpUse") {
+        match self.named(&source_name, "ui::HttpUse") {
             None => self.problem(
                 "source",
                 format!("the model has no ui::HttpUse `{source_name}`"),
@@ -466,11 +473,24 @@ impl<'a> Resolver<'a> {
         self.scoped(Some((item, scope_ty)), |r| r.node(&q.body));
     }
 
+    /// The instance `name` of type `ty`, `name` qualified as the model's
+    /// references give it.
     fn instance_of(&self, name: &str, ty: &str) -> Option<&'a Instance> {
         self.model
             .instances
             .iter()
             .find(|i| i.name == name && i.ty == ty)
+    }
+
+    /// The instance of type `ty` a name written in a unit names, as spec
+    /// resolves it there (D73): a qualified name as written, a bare one in
+    /// the units' package, else in the root package.
+    fn named(&self, name: &str, ty: &str) -> Option<&'a Instance> {
+        if name.contains("::") || self.package.is_empty() {
+            return self.instance_of(name, ty);
+        }
+        self.instance_of(&format!("{}::{name}", self.package), ty)
+            .or_else(|| self.instance_of(name, ty))
     }
 
     /// The type of `e`: `None` after a problem, `Some(None)` for a type the

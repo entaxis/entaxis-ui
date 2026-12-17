@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::console
+
 use ui::{Appearance, Argument, Binding, Body, Call, Component, Element, EventBinding, Parameter, Repeat, Run, Semantics, SlotFill, TextRuns}
 
 # The form of one event of one instance, every input as a typed control, then the answer.
@@ -129,7 +131,7 @@ eventForm_n1 : Body {
 }
 
 eventForm_n1_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [eventForm_n1_a_id, eventForm_n1_a_label]
     slots = [eventForm_n1_children]
 }
@@ -180,7 +182,7 @@ eventForm_n3 : Body {
 }
 
 eventForm_n3_call : Call {
-    component = kitBadge
+    component = ui::kit::kitBadge
     arguments = [eventForm_n3_a_id]
     slots = [eventForm_n3_children]
 }
@@ -265,7 +267,7 @@ eventForm_n6 : Body {
 }
 
 eventForm_n6_call : Call {
-    component = kitSubmitButton
+    component = ui::kit::kitSubmitButton
     arguments = [eventForm_n6_a_id]
     slots = [eventForm_n6_children]
 }

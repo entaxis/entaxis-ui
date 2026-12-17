@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::console
+
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
 # One service type, its declaration from the model and its instances from the service.
@@ -20,7 +22,7 @@ typeScreen_n0 : Body {
 }
 
 typeScreen_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [typeScreen_n0_a_id]
     slots = [typeScreen_n0_children]
 }
@@ -42,7 +44,7 @@ typeScreen_n1 : Body {
 }
 
 typeScreen_n1_call : Call {
-    component = kitSubheading
+    component = ui::kit::kitSubheading
     arguments = [typeScreen_n1_a_id]
     slots = [typeScreen_n1_children]
 }
@@ -127,7 +129,7 @@ typeScreen_n4 : Body {
 }
 
 typeScreen_n4_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [typeScreen_n4_a_id]
     slots = [typeScreen_n4_children]
 }
@@ -165,7 +167,7 @@ typeScreen_n6 : Body {
 }
 
 typeScreen_n6_call : Call {
-    component = kitAccessNotice
+    component = ui::kit::kitAccessNotice
     arguments = [typeScreen_n6_a_id]
     slots = [typeScreen_n6_children]
 }
@@ -226,7 +228,7 @@ typeScreen_n7 : Body {
 }
 
 typeScreen_n7_call : Call {
-    component = kitCollection
+    component = ui::kit::kitCollection
     arguments = [typeScreen_n7_a_id, typeScreen_n7_a_label]
     slots = [typeScreen_n7_children]
 }

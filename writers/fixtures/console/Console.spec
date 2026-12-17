@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::console
+
 use ui::{Argument, Binding, Body, Call, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
 # The console of a service model, one tab per service type.
@@ -20,7 +22,7 @@ console_n0 : Body {
 }
 
 console_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [console_n0_a_id]
     slots = [console_n0_children]
 }
@@ -42,7 +44,7 @@ console_n1 : Body {
 }
 
 console_n1_call : Call {
-    component = kitHeading
+    component = ui::kit::kitHeading
     arguments = [console_n1_a_id]
     slots = [console_n1_children]
 }
@@ -78,7 +80,7 @@ console_n2 : Body {
 }
 
 console_n2_call : Call {
-    component = kitTabs
+    component = ui::kit::kitTabs
     arguments = [console_n2_a_id, console_n2_a_label]
     slots = [console_n2_children]
 }
@@ -129,7 +131,7 @@ console_n4 : Body {
 }
 
 console_n4_call : Call {
-    component = kitTab
+    component = ui::kit::kitTab
     arguments = [console_n4_a_id, console_n4_a_label]
     slots = [console_n4_children]
 }

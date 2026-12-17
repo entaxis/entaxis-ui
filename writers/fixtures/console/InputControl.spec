@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::console
+
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
 # One input of an event as the control its type takes.
@@ -20,7 +22,7 @@ inputControl_n0 : Body {
 }
 
 inputControl_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [inputControl_n0_a_id]
     slots = [inputControl_n0_children]
 }
@@ -59,7 +61,7 @@ inputControl_n2 : Body {
 }
 
 inputControl_n2_call : Call {
-    component = kitTextField
+    component = ui::kit::kitTextField
     arguments = [inputControl_n2_a_id, inputControl_n2_a_name, inputControl_n2_a_label, inputControl_n2_a_required]
     slots = [inputControl_n2_children]
 }
@@ -144,7 +146,7 @@ inputControl_n4 : Body {
 }
 
 inputControl_n4_call : Call {
-    component = kitNaturalField
+    component = ui::kit::kitNaturalField
     arguments = [inputControl_n4_a_id, inputControl_n4_a_name, inputControl_n4_a_label]
     slots = [inputControl_n4_children]
 }
@@ -219,7 +221,7 @@ inputControl_n6 : Body {
 }
 
 inputControl_n6_call : Call {
-    component = kitCheckbox
+    component = ui::kit::kitCheckbox
     arguments = [inputControl_n6_a_id, inputControl_n6_a_name]
     slots = [inputControl_n6_children]
 }
@@ -271,7 +273,7 @@ inputControl_n7 : Body {
 }
 
 inputControl_n7_call : Call {
-    component = kitChoice
+    component = ui::kit::kitChoice
     arguments = [inputControl_n7_a_id, inputControl_n7_a_name, inputControl_n7_a_label]
     slots = [inputControl_n7_children]
 }
@@ -338,7 +340,7 @@ inputControl_n9 : Body {
 }
 
 inputControl_n9_call : Call {
-    component = kitOption
+    component = ui::kit::kitOption
     arguments = [inputControl_n9_a_id, inputControl_n9_a_value]
     slots = [inputControl_n9_children]
 }

@@ -1,5 +1,7 @@
 spec 0.1
 
+package document
+
 use ui::{Argument, Binding, Body, Call, Component, Element, Run, SlotFill, TextRuns}
 
 # A static guide in the kinds of a document's blocks, which ui-web renders without script.
@@ -14,7 +16,7 @@ guide_n0 : Body {
 }
 
 guide_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [guide_n0_a_id]
     slots = [guide_n0_children]
 }
@@ -36,7 +38,7 @@ guide_n1 : Body {
 }
 
 guide_n1_call : Call {
-    component = kitSectionHeading
+    component = ui::kit::kitSectionHeading
     arguments = [guide_n1_a_id, guide_n1_a_level]
     slots = [guide_n1_children]
 }
@@ -82,7 +84,7 @@ guide_n2 : Body {
 }
 
 guide_n2_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [guide_n2_a_id]
     slots = [guide_n2_children]
 }
@@ -118,7 +120,7 @@ guide_n3 : Body {
 }
 
 guide_n3_call : Call {
-    component = kitSectionHeading
+    component = ui::kit::kitSectionHeading
     arguments = [guide_n3_a_id, guide_n3_a_level]
     slots = [guide_n3_children]
 }
@@ -164,7 +166,7 @@ guide_n4 : Body {
 }
 
 guide_n4_call : Call {
-    component = kitBulletList
+    component = ui::kit::kitBulletList
     arguments = [guide_n4_a_id]
     slots = [guide_n4_children]
 }
@@ -186,7 +188,7 @@ guide_n5 : Body {
 }
 
 guide_n5_call : Call {
-    component = kitItem
+    component = ui::kit::kitItem
     arguments = [guide_n5_a_id]
     slots = [guide_n5_children]
 }
@@ -222,7 +224,7 @@ guide_n6 : Body {
 }
 
 guide_n6_call : Call {
-    component = kitItem
+    component = ui::kit::kitItem
     arguments = [guide_n6_a_id]
     slots = [guide_n6_children]
 }
@@ -258,7 +260,7 @@ guide_n7 : Body {
 }
 
 guide_n7_call : Call {
-    component = kitItem
+    component = ui::kit::kitItem
     arguments = [guide_n7_a_id]
     slots = [guide_n7_children]
 }
@@ -294,7 +296,7 @@ guide_n8 : Body {
 }
 
 guide_n8_call : Call {
-    component = kitSectionHeading
+    component = ui::kit::kitSectionHeading
     arguments = [guide_n8_a_id, guide_n8_a_level]
     slots = [guide_n8_children]
 }
@@ -340,7 +342,7 @@ guide_n9 : Body {
 }
 
 guide_n9_call : Call {
-    component = kitDataTable
+    component = ui::kit::kitDataTable
     arguments = [guide_n9_a_id]
     slots = [guide_n9_children]
 }
@@ -362,7 +364,7 @@ guide_n10 : Body {
 }
 
 guide_n10_call : Call {
-    component = kitTableCaption
+    component = ui::kit::kitTableCaption
     arguments = [guide_n10_a_id]
     slots = [guide_n10_children]
 }
@@ -409,7 +411,7 @@ guide_n12 : Body {
 }
 
 guide_n12_call : Call {
-    component = kitTableHeader
+    component = ui::kit::kitTableHeader
     arguments = [guide_n12_a_id]
     slots = [guide_n12_children]
 }
@@ -445,7 +447,7 @@ guide_n13 : Body {
 }
 
 guide_n13_call : Call {
-    component = kitTableHeader
+    component = ui::kit::kitTableHeader
     arguments = [guide_n13_a_id]
     slots = [guide_n13_children]
 }
@@ -492,7 +494,7 @@ guide_n15 : Body {
 }
 
 guide_n15_call : Call {
-    component = kitTableHeader
+    component = ui::kit::kitTableHeader
     arguments = [guide_n15_a_id]
     slots = [guide_n15_children]
 }
@@ -528,7 +530,7 @@ guide_n16 : Body {
 }
 
 guide_n16_call : Call {
-    component = kitTableCell
+    component = ui::kit::kitTableCell
     arguments = [guide_n16_a_id]
     slots = [guide_n16_children]
 }
@@ -575,7 +577,7 @@ guide_n18 : Body {
 }
 
 guide_n18_call : Call {
-    component = kitTableHeader
+    component = ui::kit::kitTableHeader
     arguments = [guide_n18_a_id]
     slots = [guide_n18_children]
 }
@@ -611,7 +613,7 @@ guide_n19 : Body {
 }
 
 guide_n19_call : Call {
-    component = kitTableCell
+    component = ui::kit::kitTableCell
     arguments = [guide_n19_a_id]
     slots = [guide_n19_children]
 }
@@ -647,7 +649,7 @@ guide_n20 : Body {
 }
 
 guide_n20_call : Call {
-    component = kitSectionHeading
+    component = ui::kit::kitSectionHeading
     arguments = [guide_n20_a_id, guide_n20_a_level]
     slots = [guide_n20_children]
 }
@@ -693,7 +695,7 @@ guide_n21 : Body {
 }
 
 guide_n21_call : Call {
-    component = kitNumberedList
+    component = ui::kit::kitNumberedList
     arguments = [guide_n21_a_id]
     slots = [guide_n21_children]
 }
@@ -715,7 +717,7 @@ guide_n22 : Body {
 }
 
 guide_n22_call : Call {
-    component = kitItem
+    component = ui::kit::kitItem
     arguments = [guide_n22_a_id]
     slots = [guide_n22_children]
 }
@@ -751,7 +753,7 @@ guide_n23 : Body {
 }
 
 guide_n23_call : Call {
-    component = kitItem
+    component = ui::kit::kitItem
     arguments = [guide_n23_a_id]
     slots = [guide_n23_children]
 }
@@ -787,7 +789,7 @@ guide_n24 : Body {
 }
 
 guide_n24_call : Call {
-    component = kitSectionHeading
+    component = ui::kit::kitSectionHeading
     arguments = [guide_n24_a_id, guide_n24_a_level]
     slots = [guide_n24_children]
 }
@@ -833,7 +835,7 @@ guide_n25 : Body {
 }
 
 guide_n25_call : Call {
-    component = kitQuotation
+    component = ui::kit::kitQuotation
     arguments = [guide_n25_a_id]
     slots = [guide_n25_children]
 }
@@ -869,7 +871,7 @@ guide_n26 : Body {
 }
 
 guide_n26_call : Call {
-    component = kitSectionHeading
+    component = ui::kit::kitSectionHeading
     arguments = [guide_n26_a_id, guide_n26_a_level]
     slots = [guide_n26_children]
 }
@@ -915,7 +917,7 @@ guide_n27 : Body {
 }
 
 guide_n27_call : Call {
-    component = kitParagraph
+    component = ui::kit::kitParagraph
     arguments = [guide_n27_a_id]
     slots = [guide_n27_children]
 }
@@ -951,7 +953,7 @@ guide_n28 : Body {
 }
 
 guide_n28_call : Call {
-    component = kitCode
+    component = ui::kit::kitCode
     arguments = [guide_n28_a_id, guide_n28_a_language]
     slots = [guide_n28_children]
 }

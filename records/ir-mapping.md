@@ -1,6 +1,6 @@
 # IR mapping: the 0.6.x library contract in Entaxis Spec
 
-Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
+Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances of the same package. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
 
 Checked with the spec command line at spec 0078078 (spec batch 2b), the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 66 open obligations (94 at d871e02; records/console-design.md D66); `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 12.
 
@@ -21,7 +21,7 @@ Checked with the spec command line at spec 0078078 (spec batch 2b), the writers'
 | `live.spec` | the live scopes a screen binds, as machines: `Loaded<T>` of a Query, `FormScope<A>` of a form |
 | `service.spec` | the service view and the service API's values: `ValueKind`, `ServiceField`, `ServiceInput`, `ServiceEvent`, `ServiceTransition`, `ServiceType`, `Service`, `ValueEntry`, `ServiceInstance`, `StepOutcome`, `TraceLine` |
 | `page.spec` | `Page`: a published page |
-| `chapter.spec` | the chapter card `ChapterLink` as 49 instances |
+| `chapter.spec` | the chapter card `ChapterLink` as 49 instances of the package `ui`, the library's own as 0.6.x `eui_chapter_definition` is (records/console-design.md D73) |
 
 ## Readings
 

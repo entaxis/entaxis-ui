@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::kit
+
 use ui::{Binding, Body, Component, Element, Parameter, SlotDecl, SlotRef}
 
 # An unordered list; each child is one item, marked by a bullet.

@@ -83,7 +83,7 @@ fn textfield_and_stack_have_the_provenance_of_their_source() {
         answer
             .provenance
             .iter()
-            .find(|p| p.unit == unit && p.node == format!("instance:{node}"))
+            .find(|p| p.unit == unit && p.node == common::node("ui::kit", node))
             .map(|p| {
                 (
                     p.source.file.as_str(),

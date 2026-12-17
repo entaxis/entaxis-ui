@@ -1,5 +1,7 @@
 spec 0.1
 
+package ui::console
+
 use ui::{Action, HttpRoutePlan, HttpUse, Parameter}
 
 listRoute : HttpRoutePlan {

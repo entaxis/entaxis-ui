@@ -1,5 +1,7 @@
 spec 0.1
 
+package parameters
+
 use ui::{Argument, Body, Call, Component, Run, SlotFill, TextRuns}
 
 # A page of two sections and a footer; it takes no parameters.
@@ -14,7 +16,7 @@ overview_n0 : Body {
 }
 
 overview_n0_call : Call {
-    component = kitStack
+    component = ui::kit::kitStack
     arguments = [overview_n0_a_id]
     slots = [overview_n0_children]
 }
@@ -36,7 +38,7 @@ overview_n1 : Body {
 }
 
 overview_n1_call : Call {
-    component = kitHeading
+    component = ui::kit::kitHeading
     arguments = [overview_n1_a_id]
     slots = [overview_n1_children]
 }
