@@ -1005,15 +1005,20 @@ export function formStep(state, step) {
 const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "data-value"])
 const BOOLEANS = new Set(["required", "checked", "disabled"])
 const LOCAL_LINK = /^([A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
+const EXTERNAL_LINK = /^https?:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)?$/
 const MARK = /^ui:([0-9]+)$/
 
 /**
- * The text of a live attribute: an href only to a document of the site's root directory or an
- * anchor of the page (ui::Destination rule localPageLink: the IR has no external destination),
- * any other refused by name, never left out silently.
+ * The text of a live attribute. An href goes to a document of the site's root directory or an
+ * anchor of the page (ui::Destination rule localPageLink), or, when `external` is set, to an
+ * external address, an absolute http or https URL (rule externalLink); any other is refused by
+ * name, never left out silently.
  */
-export function liveAttribute(name, value) {
-  if (name === "href" && !LOCAL_LINK.test(value)) {
+export function liveAttribute(name, value, {external = false} = {}) {
+  if (name !== "href") return value
+  if (external) {
+    if (!EXTERNAL_LINK.test(value)) throw new ValueError(`the external address ${show(value)} is no absolute http or https URL`)
+  } else if (!LOCAL_LINK.test(value)) {
     throw new ValueError(`the href ${show(value)} is no document of the site's root directory and no anchor of the page`)
   }
   return value
@@ -1131,7 +1136,7 @@ function elementView(el, b, env, rt) {
     for (const [name, parts] of attributes) {
       let value
       try {
-        value = liveAttribute(name, partsText(parts, inner))
+        value = liveAttribute(name, partsText(parts, inner), {external: b.ext === true})
       } catch (e) {
         el.removeAttribute(name)
         throw e

@@ -838,9 +838,10 @@ fn a_link_to_a_document_of_the_site_or_an_anchor_is_written_with_its_href() {
     }
 }
 
-/// The IR has no external destination (the Destination rule
-/// `localPageLink`): an href outside the site is refused by name, never left
-/// out of the page.
+/// An href is a document of the site or an anchor of the page (the
+/// Destination rule `localPageLink`): one outside the site is refused by name,
+/// never left out of the page; an address outside the site is an external
+/// destination (tests/document.rs).
 #[test]
 fn a_link_outside_the_site_is_refused_by_name() {
     for href in [

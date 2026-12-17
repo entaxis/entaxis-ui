@@ -651,28 +651,54 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     /// The `href` of a link to the destination `d`, on the element `a`: a
     /// document of the site or an anchor of the page (rule localPageLink),
-    /// refused by name when known and outside it; a live one the runtime
-    /// holds to the rule.
+    /// or an external address, an absolute http or https URL (rule
+    /// externalLink, records/console-design.md D56), which opens with
+    /// `rel="noopener"` and no target. A known href that breaks its rule is
+    /// refused by name; a live one the runtime holds to it (`ext` marks a
+    /// live external address).
     fn link(&mut self, d: &Obj<'m, 'i>, scope: &Scope, a: &mut El) -> Result<(), Refusal> {
         if d.has("route") {
             return Err(d.unsupported(
                 "a route destination: the page has no route table; link with `href`",
             ));
         }
-        let href = d
-            .reference("href")?
-            .ok_or_else(|| d.invalid("a destination without `href` or a route"))?;
+        let (href, external) = match (d.reference("href")?, d.reference("external")?) {
+            (Some(href), None) => (href, false),
+            (None, Some(address)) => (address, true),
+            (Some(_), Some(_)) => {
+                return Err(d.invalid("a destination with both an href and an external address"));
+            }
+            (None, None) => {
+                return Err(
+                    d.invalid("a destination without an href, an external address or a route")
+                );
+            }
+        };
         let href = self.runs(href, scope)?;
-        if let Json::String(text) = &href
-            && !local_link(text)
-        {
-            return Err(d.invalid(format!(
-                "the href `{text}`: a destination's href is a document of the site's root \
-                 directory or an anchor of the page (rule localPageLink); the IR has no external \
-                 destination"
-            )));
+        match &href {
+            Json::String(text) if external && !external_link(text) => {
+                return Err(d.invalid(format!(
+                    "the external address `{text}`: an external address is an absolute http or \
+                     https URL (rule externalLink)"
+                )));
+            }
+            Json::String(text) if !external && !local_link(text) => {
+                return Err(d.invalid(format!(
+                    "the href `{text}`: a destination's href is a document of the site or an \
+                     anchor of the page (rule localPageLink); an address outside the site is an \
+                     external destination, an absolute http or https URL"
+                )));
+            }
+            Json::String(_) => {}
+            _ if external => {
+                a.extra.insert("ext".into(), json!(true));
+            }
+            _ => {}
         }
         a.attr("href", href);
+        if external {
+            a.attr("rel", json!("noopener"));
+        }
         Ok(())
     }
 
@@ -2071,6 +2097,33 @@ fn table_parts(mut kids: Vec<Json>) -> Option<Vec<Json>> {
     Some(out)
 }
 
+/// An external address, an absolute http or https URL: `^https?://`, a host
+/// of dot-separated labels of letters, digits and `-`, an optional port of
+/// 1 to 5 digits, then a path, query or fragment of URL characters, the rule
+/// `externalLink` of `ui::Destination` as the runtime holds a live address
+/// to it (`EXTERNAL_LINK`). No user name, no other scheme.
+fn external_link(href: &str) -> bool {
+    let Some(rest) = href
+        .strip_prefix("https://")
+        .or_else(|| href.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let (host, port) = match authority.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (authority, None),
+    };
+    let label =
+        |l: &str| !l.is_empty() && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let port_ok =
+        port.is_none_or(|p| (1..=5).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()));
+    let tail_ok = tail
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"._~:/?#[]@!$&'()*+,;=%-".contains(&b));
+    host.split('.').all(label) && port_ok && tail_ok
+}
+
 /// Each item of a collection in its own list item: every element and text,
 /// and the items of each repetition, choice or query.
 fn wrap_items(nodes: Vec<Json>) -> Vec<Json> {
@@ -2420,6 +2473,37 @@ mod tests {
             ("a.html#b#c", false),
         ] {
             assert_eq!(local_link(href), local, "{href}");
+        }
+    }
+
+    #[test]
+    fn an_external_address_is_an_absolute_http_or_https_url() {
+        for (href, external) in [
+            ("https://example.org", true),
+            ("http://example.org/", true),
+            (
+                "https://docs.example.org:8443/guide/a-b_c.html?q=1&r=%20#top",
+                true,
+            ),
+            ("https://example.org/a(b)!$'*+,;=~@:[x]", true),
+            ("https://", false),
+            ("https://example..org", false),
+            ("https://.example.org", false),
+            ("https://user@example.org", false),
+            ("https://example.org:123456", false),
+            ("https://example.org:", false),
+            ("https://exa mple.org", false),
+            ("https://example.org/a b", false),
+            ("https://example.org/\"x\"", false),
+            ("https://example.org/<x>", false),
+            ("https://example.org\\x", false),
+            ("HTTPS://example.org", false),
+            ("ftp://example.org", false),
+            ("javascript:alert(1)", false),
+            ("//example.org", false),
+            ("guide.html", false),
+        ] {
+            assert_eq!(external_link(href), external, "{href}");
         }
     }
 }

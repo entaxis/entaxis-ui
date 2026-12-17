@@ -774,3 +774,77 @@ fn inline_forms_where_they_cannot_stand_are_refused_by_name() {
         r.message
     );
 }
+
+/// A page whose one element is a Link to the destination field `field`
+/// (`href` or `external`) of the literal value `value`.
+fn link_to(field: &str, value: &str) -> String {
+    let mut out = format!(
+        "probe_el : Element {{\n    id = \"root\"\n    kind = Link\n    text = probe_runs\n    destination = probe_d\n    semantics = probe_sem\n}}\n\nprobe_sem : Semantics {{\n    role = Link\n}}\n\nprobe_d : Destination {{\n    {field} = probe_to\n}}\n"
+    );
+    literal_runs("probe_to", value, &mut out);
+    literal_runs("probe_runs", "Site", &mut out);
+    probe(
+        "Body, Component, Destination, Element, Page, Run, Semantics, TextRuns",
+        &out,
+    )
+}
+
+#[test]
+fn an_external_address_opens_with_noopener_and_no_target() {
+    for address in [
+        "https://example.org",
+        "https://docs.example.org:8443/guide/start.html?lang=en#top",
+    ] {
+        assert_eq!(
+            rendered(address, &link_to("external", address)),
+            format!("<a id=\"root\" href=\"{address}\" rel=\"noopener\">Site</a>")
+        );
+    }
+    let runs = [
+        run("Plain", "See "),
+        InlineRun {
+            form: "Link",
+            text: "the site",
+            to: Some(("external", "http://example.org/a&b")),
+        },
+    ];
+    assert_eq!(
+        rendered("an external link run", &runs_page("Text", &runs)),
+        "<p id=\"root\">See <a href=\"http://example.org/a&amp;b\" rel=\"noopener\">the \
+         site</a></p>"
+    );
+}
+
+#[test]
+fn an_external_address_that_is_no_absolute_http_url_is_refused_by_name() {
+    for address in [
+        "javascript:alert(1)",
+        "//example.org",
+        "ftp://example.org",
+        "https://user@example.org",
+        "https://example.org/a b",
+        "guide.html",
+    ] {
+        let r = refused(address, &link_to("external", address));
+        assert_eq!(r.code, "ui-web-invalid", "{address}: {}", r.message);
+        for part in [
+            "ui::Destination `probe_d`",
+            &format!("the external address `{address}`"),
+            "rule externalLink",
+        ] {
+            assert!(r.message.contains(part), "{address}: {part}: {}", r.message);
+        }
+    }
+    let both = link_to("href", "guide.html").replace(
+        "    href = probe_to\n",
+        "    href = probe_to\n    external = probe_to\n",
+    );
+    let r = refused("an href and an external address", &both);
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("a destination with both an href and an external address"),
+        "{}",
+        r.message
+    );
+}

@@ -237,21 +237,29 @@ type Route {
     check parameter != ""
 }
 
-# Where a link goes: a registered route with its argument binding, or a
-# local page link, literal or bound.
+# Where a link goes: a registered route with its argument binding, a local
+# page link, or an external address outside the site
+# (records/console-design.md D56); a link and an address are literal or
+# bound.
 type Destination {
     route : Option<Route>
     argument : Option<Binding>
     href : Option<TextRuns>
+    external : Option<TextRuns>
 
-    # Open: a route with its argument, or an href, never both. Needs
-    # `present` and `absent` evaluated at check time.
+    # Open: a route with its argument, an href or an external address, one
+    # of them. Needs `present` and `absent` evaluated at check time.
     check present(route) == present(argument)
-    check present(route) == absent(href)
+    check present(route) implies absent(href) and absent(external)
+    check present(href) implies absent(external)
+    check present(route) or present(href) or present(external)
     # Open: an href is a site-local document or fragment,
-    # ^([a-zA-Z0-9_-]+[.]html|#[a-zA-Z0-9_-]+)$ (page.spec supported_node).
+    # ^([a-zA-Z0-9_-]+[.]html|#[a-zA-Z0-9_-]+)$ (page.spec supported_node),
+    # and an external address an absolute http or https URL,
+    # ^https?://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]*)?$.
     # Needs a built-in that matches a text pattern.
     check localPageLink(href)
+    check externalLink(external)
 }
 
 # A typed argument of a call, an action or a message: the parameter it fills
@@ -435,22 +443,26 @@ type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local
-# address (Run.inline, Run.destination).
+# address or its external address (Run.inline, Run.destination).
 type ResolvedRun {
     node : Text
     variant : Text = ""
     text : Text
     inline : InlineForm = Plain
     href : Option<Text>
+    external : Option<Text>
 
     check node != ""
     check length(text) <= 16384
-    # Open: a link run has its address and no other run has one. Needs
-    # `present` evaluated at check time.
-    check (inline == Link) == present(href)
-    # Open: the address is a site-local document or an anchor of the page.
-    # Needs a built-in that matches a text pattern.
+    # Open: a link run has one address, local or external, and no other run
+    # has one. Needs `present` and `absent` evaluated at check time.
+    check (inline == Link) == (present(href) or present(external))
+    check present(href) implies absent(external)
+    # Open: a local address is a site-local document or an anchor of the
+    # page, an external one an absolute http or https URL. Needs a built-in
+    # that matches a text pattern.
     check localPageLink(href)
+    check externalLink(external)
 }
 
 # Route intent, independent of the web address.
@@ -464,7 +476,8 @@ type RouteIntent {
 # A resolved instance (§5 Instance): the result of one projection for one
 # input and state revision. `path` is the instance path, `id` the local ID
 # unique in its page, `name` the accessible name, `content` the resolved runs
-# in reading order, `href` the resolved local address of the destination.
+# in reading order, `href` the resolved local address of the destination
+# and `external` its external address.
 # `field`, `required` and `value` are the resolved form key, requirement and
 # option value of Element; `level` the resolved level of a heading
 # (Semantics.level).
@@ -482,6 +495,7 @@ type Instance {
     content : List<ResolvedRun> = []
     destination : Option<RouteIntent>
     href : Option<Text>
+    external : Option<Text>
     current : Bool = false
     slot : Option<Text>
     card : Option<Instance>
@@ -521,6 +535,7 @@ type Instance {
     check present(field) implies control == TextField or control == NaturalField or control == Checkbox or control == Choice
     check present(value) implies control == Option
     check present(level) implies role == Heading
+    check present(href) implies absent(external)
     # Open: an ID is unique in its page and the page is at most sixteen
     # levels deep; a form or dialog holds no second one; tabs and options
     # are the direct children of one tab set or choice and have distinct
@@ -528,11 +543,13 @@ type Instance {
     # quantifiers over the descendants of an instance and recursion.
     check validPage(children)
     check controlGroups(control, children)
-    # Open: the local ID is a page-safe name ^[a-zA-Z0-9_-]+$ and an href is
-    # a site-local document (page.spec, entaxis-ui.spec eui_valid_chapter).
+    # Open: the local ID is a page-safe name ^[a-zA-Z0-9_-]+$, an href is
+    # a site-local document (page.spec, entaxis-ui.spec eui_valid_chapter)
+    # and an external address an absolute http or https URL.
     # Needs a built-in that matches a text pattern.
     check safeId(id)
     check localPageLink(href)
+    check externalLink(external)
     # Open: a chapter link is available, its path is [chapters, id, open],
     # its title run equals its name and its runs are label, title, body,
     # secondary (eui_valid_chapter). Needs indexed access to list items and

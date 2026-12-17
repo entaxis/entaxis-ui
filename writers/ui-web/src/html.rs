@@ -17,8 +17,9 @@
 //!   Query scope).
 //! - `data-ui="<n>"` on another element: `{"a"?: {attribute: parts}, "b"?:
 //!   {attribute: expr}, "scope"?: var, "submit"?: action, "press"?:
-//!   action}`, its live attributes, Boolean attributes, form scope and
-//!   event bindings.
+//!   action, "ext"?: true}`, its live attributes, Boolean attributes, form
+//!   scope and event bindings, and `ext` when its live `href` is an external
+//!   address (records/console-design.md D56).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
 //! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
@@ -174,7 +175,7 @@ impl Writer {
         if !live_booleans.is_empty() {
             live.insert("b".into(), Json::Object(live_booleans));
         }
-        for key in ["scope", "submit", "press"] {
+        for key in ["scope", "submit", "press", "ext"] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());
             }
@@ -357,6 +358,17 @@ mod tests {
         );
         assert_eq!(w.bindings[2], json!({ "t": ["x = ", { "x": key }] }));
         assert_eq!(w.bindings[3], json!({ "if": { "v": true } }));
+    }
+
+    #[test]
+    fn a_live_external_address_is_marked_for_the_runtime() {
+        let href = json!([{ "x": { "p": ["v1", "url"] } }]);
+        let root = vec![json!({
+            "el": "a", "a": { "href": href, "rel": "noopener" }, "ext": true, "c": [{ "t": "Site" }],
+        })];
+        let w = write(&root);
+        assert_eq!(w.html, "<a rel=\"noopener\" data-ui=\"0\">Site</a>");
+        assert_eq!(w.bindings, [json!({ "a": { "href": href }, "ext": true })]);
     }
 
     #[test]

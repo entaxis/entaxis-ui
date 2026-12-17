@@ -136,6 +136,19 @@ test("a live href goes to a document of the site or an anchor of the page; any o
   assert.equal(liveAttribute("class", "https://example.org"), "https://example.org")
 })
 
+test("a live external address is an absolute http or https URL; any other fails by name", () => {
+  const external = {external: true}
+  for (const href of ["https://example.org", "http://example.org/", "https://docs.example.org:8443/a-b_c.html?q=1&r=%20#top", "https://example.org/a(b)!$'*+,;=~@:[x]"]) {
+    assert.equal(liveAttribute("href", href, external), href)
+  }
+  for (const href of ["https://", "https://example..org", "https://user@example.org", "https://example.org:123456", "https://exa mple.org",
+    "https://example.org/a b", "https://example.org/<x>", "HTTPS://example.org", "ftp://example.org", "javascript:alert(1)", "//example.org", "guide.html"]) {
+    assert.throws(() => liveAttribute("href", href, external),
+      e => e instanceof ValueError && e.message === `the external address ${JSON.stringify(href)} is no absolute http or https URL`, href)
+  }
+  assert.throws(() => liveAttribute("href", "https://example.org", {external: false}), e => e instanceof ValueError && e.message.startsWith("the href"))
+})
+
 const named = (name, ...args) => args.length ? {kind: "named", name, args} : {kind: "named", name}
 const TEXT = named("Text")
 const NATURAL = named("Natural")
