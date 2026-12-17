@@ -114,21 +114,23 @@ type Body {
 
 # The primitives an element can be (§6 Primitives, the JSX elements and the
 # 0.6.x node kinds), and the blocks of a document (records/console-design.md
-# D51 to D58): an ordered or unordered list of list items, a quote.
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote
+# D51 to D58): an ordered or unordered list of list items, a quote, a table
+# of an optional caption and rows of header cells and cells.
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
 # the page-unique ID a caller supplies (a kit component's `id` parameter);
 # the resolved Instance takes it, else the local ID. `text` holds the runs
-# of a Text, Heading, Link, Host, ListItem or Quote; `capability` names the
-# leaf the application supplies for a Host; `enabled` binds the availability
-# of a Button. `as` names the FormScope a form binds for its content (JSX
-# `as="form"`). `field` is the key of a control's value in its form's draft
-# (JSX `name`; 0.6.x FormControl.key); `required` binds whether a
-# TextField, a NaturalField or a Choice needs a value, which it does when
-# absent (the 0.6.x kit TextField is required); `value` is the value an
-# Option gives its Choice, else its resolved ID (0.6.x Choice).
+# of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell or
+# Caption; `capability` names the leaf the application supplies for a Host;
+# `enabled` binds the availability of a Button. `as` names the FormScope a
+# form binds for its content (JSX `as="form"`). `field` is the key of a
+# control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
+# `required` binds whether a TextField, a NaturalField or a Choice needs a
+# value, which it does when absent (the 0.6.x kit TextField is required);
+# `value` is the value an Option gives its Choice, else its resolved ID
+# (0.6.x Choice).
 type Element {
     id : Text
     kind : ElementKind
@@ -151,9 +153,9 @@ type Element {
     check as != ""
     check unique(children)
     check unique(events)
-    # Text, headings, list items and quotes hold runs, not children; images
-    # and host leaves have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote implies empty(children)
+    # Text, headings, list items, quotes, cells and captions hold runs, not
+    # children; images and host leaves have no children (§4).
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption implies empty(children)
     # Open: the rules below read through the optional semantics. Needs paths
     # through `Option` in checks. Each predicate stands for the expression
     # in its comment.
@@ -203,7 +205,7 @@ type Element {
     # Open: text, a destination, a capability, `enabled` and a form scope
     # appear only on the kinds that take them. Needs `present` evaluated at
     # check time.
-    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote
+    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
     check present(enabled) implies kind == Button
@@ -217,6 +219,12 @@ type Element {
     # is a child of a list (records/console-design.md D52). Needs
     # quantifiers over the children and the parent of an element.
     check listItems(kind, children)
+    # Open: a table holds at most one caption, its first child, then rows;
+    # a row holds header cells and cells; a caption and a row are children
+    # of a table, a cell of a row (records/console-design.md D54). Needs
+    # quantifiers over the children and the parent of an element, and
+    # indexed access to list items.
+    check tableParts(kind, children)
 }
 
 # A registered application route (§2: the chapter route resolves a chapter
@@ -411,7 +419,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant and its text.
@@ -467,7 +475,7 @@ type Instance {
     check nonempty(path)
     check unique(children)
     check unique(content)
-    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote implies empty(children)
+    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption implies empty(children)
     check kind == Link implies role == Link
     # A control's role, name and content (controls.spec control_shape).
     check control == Form or control == Tabs or control == Tab implies role == Group

@@ -496,3 +496,131 @@ fn a_list_holds_list_items_and_an_item_stands_in_a_list() {
         r.message
     );
 }
+
+/// A row of `cells`, each (kind, local ID, text).
+fn row<'a>(id: &'a str, cells: &[(&'a str, &'a str, &'a str)]) -> Node<'a> {
+    El(
+        "TableRow",
+        id,
+        None,
+        cells.iter().map(|&(k, i, t)| leaf(k, i, t)).collect(),
+    )
+}
+
+#[test]
+fn a_table_has_its_caption_a_head_of_header_rows_and_a_body() {
+    let table = El(
+        "Table",
+        "t",
+        None,
+        vec![
+            leaf("Caption", "cap", "Prices"),
+            row(
+                "head",
+                &[
+                    ("HeaderCell", "name", "Product"),
+                    ("HeaderCell", "price", "Price"),
+                ],
+            ),
+            row(
+                "apple",
+                &[("HeaderCell", "name", "Apple"), ("Cell", "price", "2")],
+            ),
+        ],
+    );
+    assert_eq!(
+        rendered("a table", &page_of(&table, "")),
+        "<table id=\"t\"><caption id=\"t.cap\">Prices</caption><thead><tr id=\"t.head\"><th \
+         id=\"t.head.name\" scope=\"col\">Product</th><th id=\"t.head.price\" \
+         scope=\"col\">Price</th></tr></thead><tbody><tr id=\"t.apple\"><th id=\"t.apple.name\" \
+         scope=\"row\">Apple</th><td id=\"t.apple.price\">2</td></tr></tbody></table>"
+    );
+    let body_only = El(
+        "Table",
+        "t",
+        None,
+        vec![row(
+            "apple",
+            &[("Cell", "name", "Apple"), ("Cell", "price", "2")],
+        )],
+    );
+    assert_eq!(
+        rendered("a table without a head", &page_of(&body_only, "")),
+        "<table id=\"t\"><tbody><tr id=\"t.apple\"><td id=\"t.apple.name\">Apple</td><td \
+         id=\"t.apple.price\">2</td></tr></tbody></table>"
+    );
+}
+
+#[test]
+fn a_table_holds_its_caption_first_and_rows_of_cells() {
+    let cases = [
+        (
+            "a caption after a row",
+            El(
+                "Table",
+                "t",
+                None,
+                vec![
+                    row("apple", &[("Cell", "name", "Apple")]),
+                    leaf("Caption", "cap", "Prices"),
+                ],
+            ),
+            "a Caption of a Table is its first child, once and outside any repetition or choice",
+        ),
+        (
+            "a second caption",
+            El(
+                "Table",
+                "t",
+                None,
+                vec![leaf("Caption", "a", "A"), leaf("Caption", "b", "B")],
+            ),
+            "a Caption of a Table is its first child",
+        ),
+        (
+            "a cell in a table",
+            El("Table", "t", None, vec![leaf("Cell", "name", "Apple")]),
+            "a Cell in a table, which holds elements of the kinds Caption and TableRow",
+        ),
+        (
+            "text runs in a row",
+            El(
+                "Table",
+                "t",
+                None,
+                vec![El("TableRow", "apple", None, vec![Runs("Apple")])],
+            ),
+            "text runs in a row, which holds elements of the kinds HeaderCell and Cell",
+        ),
+        (
+            "a row outside a table",
+            El(
+                "Column",
+                "page",
+                None,
+                vec![row("apple", &[("Cell", "name", "Apple")])],
+            ),
+            "a TableRow is a child of a Table",
+        ),
+        (
+            "a cell outside a row",
+            El("Column", "page", None, vec![leaf("Cell", "name", "Apple")]),
+            "a Cell is a child of a TableRow",
+        ),
+        (
+            "a caption outside a table",
+            El(
+                "Column",
+                "page",
+                None,
+                vec![leaf("Caption", "cap", "Prices")],
+            ),
+            "a Caption is a child of a Table",
+        ),
+    ];
+    for (what, root, part) in cases {
+        let r = refused(what, &page_of(&root, ""));
+        assert_eq!(r.code, "ui-web-invalid", "{what}: {}", r.message);
+        assert!(r.message.contains(part), "{what}: {}", r.message);
+    }
+}

@@ -2,7 +2,7 @@
 
 Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
 
-Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 84 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 2.
+Checked with the spec command line at spec d871e02, the writers' pinned revision: `spec check .model` reports 0 errors, 0 warnings and 85 open obligations; `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 3.
 
 ## Units
 
@@ -341,7 +341,7 @@ Open, and why:
 - `IntegerRange.minimum`, `IntegerRange.maximum`: signed integers. Natural and Decimal are never negative.
 - `Term.value`, `RecordPrecondition.input`: a type for an arbitrary value. 0.6.x types them `Any`.
 
-The 84 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 28 on collections, quantifiers, projections or recursion, 17 on `present` and `absent` at check time (one per type and predicate), 8 on a text pattern built-in, 10 on rules over several instances or over another type's instances, 1 on division and powers, 1 on the value of a binding at check time, and 10 on several of these.
+The 85 open obligations of `spec check .model` wait on the gaps above: 9 on paths through `Option` in checks, 29 on collections, quantifiers, projections or recursion, 17 on `present` and `absent` at check time (one per type and predicate), 8 on a text pattern built-in, 10 on rules over several instances or over another type's instances, 1 on division and powers, 1 on the value of a binding at check time, and 10 on several of these.
 
 ## Console IR (IR-1 to IR-9)
 
@@ -410,8 +410,9 @@ Org decision of 2026-12-17 (decision B): ui-web renders the catalog contract `co
 | Heading levels (D51) | `semantics.spec`, `ir.spec` | `Semantics.level : Option<Binding>`, a constant Natural from 1 to 6; rules `present(level) implies role == Heading` and `headingLevel(level)`; the resolved `Instance.level : Option<Natural>` with `check level >= 1 and level <= 6` and `present(level) implies role == Heading` | `DocumentNode` writes a Text of role `heading` as `h1` and of role `subheading` or `title` as `h2`; `document_supported` admits no other heading. The new kit component `SectionHeading` (id, level, children) is a Text of role heading with `level={level}` |
 | Lists (D52) | `ir.spec` | `ElementKind` and `InstanceKind` members OrderedList, UnorderedList and ListItem; a ListItem holds runs (`Element.text`), not children, as a Text does; rule `listItems(kind, children)`: a list holds list items and a list item is a child of a list | none: `document_supported` admits Text, Link, Row, Column and Grid, and a Collection is a control (`ul` with `list-style: none`), not a list of a document. The new kit components `BulletList` (UnorderedList), `NumberedList` (OrderedList) and `Item` (ListItem) |
 | Quote (D53) | `ir.spec` | `ElementKind` and `InstanceKind` member Quote, which holds runs, not children | none. The new kit component `Quotation` (Quote) |
+| Table (D54) | `ir.spec` | `ElementKind` and `InstanceKind` members Table, TableRow, HeaderCell, Cell and Caption; header cells, cells and captions hold runs, not children; rule `tableParts(kind, children)`: at most one caption, the table's first child, then rows; rows hold header cells and cells. A header cell's scope is no field: it is its row's, col in a row of header cells, else row | none. The new kit components `DataTable` (Table), `TableCaption` (Caption), `TableHeader` (HeaderCell) and `TableCell` (Cell); a screen writes the portable TableRow itself |
 
-The heading levels add 1 obligation: `headingLevel`, the value of a binding at check time. The lists add 1: `listItems`, quantifiers over the children and the parent of an element. The quote adds none.
+The heading levels add 1 obligation: `headingLevel`, the value of a binding at check time. The lists add 1: `listItems`, quantifiers over the children and the parent of an element. The quote adds none. The table adds 1: `tableParts`, quantifiers and indexed access.
 
 ## Layout computation: the features entaxis-spec needs
 

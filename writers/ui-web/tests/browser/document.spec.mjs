@@ -1,8 +1,8 @@
 // The static guide page of writers/fixtures/jsx/document in a browser (records/console-design.md
 // D51 to D58), served by the test's own server (server.mjs). A context with JavaScript disabled
 // sees the whole page, and an accessibility smoke check holds its structure: one h1, headings in
-// order without a skipped level, lists of list items. With JavaScript the runtime mounts the page
-// without an error.
+// order without a skipped level, lists of list items, a table named by its caption whose header
+// cells have their scope. With JavaScript the runtime mounts the page without an error.
 import {expect, test as base} from "playwright/test"
 import {start} from "./server.mjs"
 
@@ -55,6 +55,17 @@ test("without JavaScript the guide's quote is a block quote set apart", async ({
   const quote = noScript.getByRole("blockquote")
   await expect(quote).toHaveText("Every price includes the tax of the day it is paid.")
   expect(await quote.evaluate(q => [q.tagName, getComputedStyle(q).borderInlineStartStyle])).toEqual(["BLOCKQUOTE", "solid"])
+})
+
+test("without JavaScript the guide's table is named by its caption and its header cells have their scope", async ({noScript}) => {
+  const table = noScript.getByRole("table", {name: "Products and their prices"})
+  await expect(table).toBeVisible()
+  await expect(table.getByRole("columnheader")).toHaveText(["Product", "Price"])
+  await expect(table.getByRole("rowheader")).toHaveText(["Apple", "Rye bread"])
+  await expect(table.getByRole("cell")).toHaveText(["2 per kilo", "4 per loaf"])
+  const scopes = await table.locator("th").evaluateAll(ths => ths.map(th => [th.parentElement.parentElement.tagName, th.getAttribute("scope")]))
+  expect(scopes).toEqual([["THEAD", "col"], ["THEAD", "col"], ["TBODY", "row"], ["TBODY", "row"]])
+  await expect(table.getByRole("row")).toHaveCount(3)
 })
 
 test("with JavaScript the runtime mounts the static page without an error", async ({browser, api}) => {

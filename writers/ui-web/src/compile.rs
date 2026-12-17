@@ -59,11 +59,29 @@ const MAX_DEPTH: usize = 64;
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
 /// The element kinds that hold runs, not children (`.model/ir.spec`).
-const HOLDS_RUNS: [&str; 4] = ["Text", "Heading", "ListItem", "Quote"];
+const HOLDS_RUNS: [&str; 7] = [
+    "Text",
+    "Heading",
+    "ListItem",
+    "Quote",
+    "HeaderCell",
+    "Cell",
+    "Caption",
+];
 
 /// The element kinds of a document's blocks (records/console-design.md D52
 /// to D54), whose kind is their semantics: they take no role and no label.
-const DOCUMENT: [&str; 4] = ["OrderedList", "UnorderedList", "ListItem", "Quote"];
+const DOCUMENT: [&str; 9] = [
+    "OrderedList",
+    "UnorderedList",
+    "ListItem",
+    "Quote",
+    "Table",
+    "TableRow",
+    "HeaderCell",
+    "Cell",
+    "Caption",
+];
 
 /// A compiled page: its nodes, the HTTP uses they name and the declared
 /// types of those uses' answers ([`crate::answer`]).
@@ -150,16 +168,32 @@ enum Parent {
     Choice { field: Json, required: Json },
     /// An ordered or unordered list, which holds list items.
     List,
+    /// A table, which holds its caption and its rows.
+    Table,
+    /// A row of a table, which holds header cells and cells.
+    Row,
 }
 
 impl Parent {
-    /// What a parent of a document's structure holds, when it holds only
-    /// elements of one kind: a list its list items.
-    fn holds(&self) -> Option<(&'static str, &'static str)> {
+    /// What a parent of a document's structure holds, when it holds
+    /// elements of given kinds only: a list its list items, a table its
+    /// caption and rows, a row its cells.
+    fn holds(&self) -> Option<(&'static str, &'static [&'static str])> {
         match self {
-            Parent::List => Some(("a list", "ListItem")),
+            Parent::List => Some(("a list", &["ListItem"])),
+            Parent::Table => Some(("a table", &["Caption", "TableRow"])),
+            Parent::Row => Some(("a row", &["HeaderCell", "Cell"])),
             Parent::Tabs(_) | Parent::Choice { .. } => None,
         }
+    }
+}
+
+/// The kinds a parent holds, as a refusal names them.
+fn kinds_named(kinds: &[&str]) -> String {
+    match kinds {
+        [one] => format!("the kind {one}"),
+        [rest @ .., last] => format!("the kinds {} and {last}", rest.join(", ")),
+        [] => "no element".into(),
     }
 }
 
@@ -362,9 +396,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
             "Element" => self.element(&ir.obj(record, "ui::Element")?, scope, place),
             "Call" => self.call(&ir.obj(record, "ui::Call")?, scope, place),
             "TextRuns" => {
-                if let Some((what, kind)) = place.parent.as_ref().and_then(Parent::holds) {
+                if let Some((what, kinds)) = place.parent.as_ref().and_then(Parent::holds) {
                     return Err(body.invalid(format!(
-                        "text runs in {what}, which holds elements of the kind {kind}"
+                        "text runs in {what}, which holds elements of {}",
+                        kinds_named(kinds)
                     )));
                 }
                 Ok(vec![json!({ "t": self.runs(record, scope)? })])
@@ -1214,19 +1249,33 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if HOLDS_RUNS.contains(&kind) && !children.is_empty() {
             return Err(el.invalid(format!("a {kind} holds runs, not children")));
         }
-        // The structure of a document: a list holds list items, and a list
-        // item is a child of a list (calls, slots, repetitions and choices
-        // between them are transparent).
-        let within = place.parent.as_ref().and_then(Parent::holds);
-        if let Some((what, holds)) = within
-            && kind != holds
+        // The structure of a document: a list holds list items, a table its
+        // caption and rows, a row its cells, and each of these is a child of
+        // its parent (calls, slots, repetitions and choices between them are
+        // transparent).
+        if let Some((what, holds)) = place.parent.as_ref().and_then(Parent::holds)
+            && !holds.contains(&kind)
         {
             return Err(el.invalid(format!(
-                "a {kind} in {what}, which holds elements of the kind {holds}"
+                "a {kind} in {what}, which holds elements of {}",
+                kinds_named(holds)
             )));
         }
-        if kind == "ListItem" && within.is_none() {
-            return Err(el.invalid("a ListItem is a child of an OrderedList or an UnorderedList"));
+        let parent_of = match kind {
+            "ListItem" => Some((
+                "an OrderedList or an UnorderedList",
+                matches!(place.parent, Some(Parent::List)),
+            )),
+            "Caption" | "TableRow" => {
+                Some(("a Table", matches!(place.parent, Some(Parent::Table))))
+            }
+            "HeaderCell" | "Cell" => {
+                Some(("a TableRow", matches!(place.parent, Some(Parent::Row))))
+            }
+            _ => None,
+        };
+        if let Some((parent, false)) = parent_of {
+            return Err(el.invalid(format!("a {kind} is a child of {parent}")));
         }
         let document = DOCUMENT.contains(&kind);
         if document && (role.is_some() || label.is_some()) {
@@ -1388,6 +1437,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 required: required.clone(),
             }),
             ("OrderedList" | "UnorderedList", _) => Some(Parent::List),
+            ("Table", _) => Some(Parent::Table),
+            ("TableRow", _) => Some(Parent::Row),
             _ => None,
         };
         let kids = self.bodies(&children, &child_scope, &place.inside(parent))?;
@@ -1603,22 +1654,43 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 node.kids = text_nodes();
             }
-            ("OrderedList" | "UnorderedList", "") => {
-                node.tag = if kind == "OrderedList" { "ol" } else { "ul" };
+            ("OrderedList" | "UnorderedList" | "TableRow", "") => {
+                node.tag = match kind {
+                    "OrderedList" => "ol",
+                    "UnorderedList" => "ul",
+                    _ => "tr",
+                };
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
                 node.kids = kids;
+                // A header cell heads its column in a row of header cells,
+                // else its row.
+                if kind == "TableRow" {
+                    let scope = if header_row(&node.kids) { "col" } else { "row" };
+                    scope_headers(&mut node.kids, scope);
+                }
             }
-            ("Quote", "") => {
-                node.tag = "blockquote";
+            ("Table", "") => {
+                node.tag = "table";
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
-                node.kids = text_nodes();
+                node.kids = table_parts(kids).ok_or_else(|| {
+                    el.invalid(
+                        "a Caption of a Table is its first child, once and outside any \
+                         repetition or choice",
+                    )
+                })?;
             }
-            ("ListItem", "") => {
-                node.tag = "li";
+            ("Quote" | "ListItem" | "HeaderCell" | "Cell" | "Caption", "") => {
+                node.tag = match kind {
+                    "Quote" => "blockquote",
+                    "ListItem" => "li",
+                    "HeaderCell" => "th",
+                    "Cell" => "td",
+                    _ => "caption",
+                };
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
@@ -1772,6 +1844,93 @@ fn local_link(href: &str) -> bool {
             .is_some_and(|stem| !stem.is_empty() && stem.bytes().all(name));
     let anchor_ok = anchor.is_none_or(|a| a.bytes().all(|b| name(b) || b == b'.'));
     document_ok && anchor_ok
+}
+
+/// The tag of a staged element node.
+fn tag_of(node: &Json) -> Option<&str> {
+    node.get("el").and_then(Json::as_str)
+}
+
+/// The staged children of a node.
+fn kids_of(node: &Json) -> &[Json] {
+    node.get("c")
+        .and_then(Json::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// The tags of a row's cells, through the items of expanded repetitions and
+/// keyed calls; none when a cell is live (in a template) or a node is no
+/// element.
+fn cell_tags(nodes: &[Json]) -> Option<Vec<&str>> {
+    let mut out = Vec::new();
+    for n in nodes {
+        match tag_of(n) {
+            Some(tag) => out.push(tag),
+            None if n.get("seg").is_some() => out.extend(cell_tags(kids_of(n))?),
+            None => return None,
+        }
+    }
+    Some(out)
+}
+
+/// Whether a row's staged cells are header cells, every one, known when the
+/// page is built.
+fn header_row(cells: &[Json]) -> bool {
+    cell_tags(cells).is_some_and(|tags| !tags.is_empty() && tags.iter().all(|t| *t == "th"))
+}
+
+/// Gives every header cell of `nodes` the scope `scope`, also the cells of
+/// expanded repetitions and of templates.
+fn scope_headers(nodes: &mut [Json], scope: &str) {
+    for n in nodes {
+        let Some(node) = n.as_object_mut() else {
+            continue;
+        };
+        match node.get("el").and_then(Json::as_str) {
+            Some("th") => {
+                let attributes = node.entry("a").or_insert_with(|| json!({}));
+                attributes["scope"] = json!(scope);
+            }
+            Some(_) => {}
+            None => {
+                if let Some(Json::Array(kids)) = node.get_mut("c") {
+                    scope_headers(kids, scope);
+                }
+            }
+        }
+    }
+}
+
+/// Whether a staged element `tag` stands in `nodes` or in their groups.
+fn holds_tag(nodes: &[Json], tag: &str) -> bool {
+    nodes.iter().any(|n| match tag_of(n) {
+        Some(t) => t == tag,
+        None => holds_tag(kids_of(n), tag),
+    })
+}
+
+/// A table's staged children as its parts: the caption, when its first
+/// child is one, the leading rows of header cells known when the page is
+/// built as `thead`, and every other row, template or item as `tbody`; none
+/// when a caption stands anywhere else.
+fn table_parts(mut kids: Vec<Json>) -> Option<Vec<Json>> {
+    let caption = (kids.first().and_then(tag_of) == Some("caption")).then(|| kids.remove(0));
+    if holds_tag(&kids, "caption") {
+        return None;
+    }
+    let head = kids
+        .iter()
+        .take_while(|k| tag_of(k) == Some("tr") && header_row(kids_of(k)))
+        .count();
+    let body = kids.split_off(head);
+    let mut out: Vec<Json> = caption.into_iter().collect();
+    if !kids.is_empty() {
+        out.push(json!({ "el": "thead", "c": kids }));
+    }
+    if !body.is_empty() {
+        out.push(json!({ "el": "tbody", "c": body }));
+    }
+    Some(out)
 }
 
 /// Each item of a collection in its own list item: every element and text,

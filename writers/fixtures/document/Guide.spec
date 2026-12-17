@@ -1,6 +1,6 @@
 spec 0.1
 
-use ui::{Argument, Binding, Body, Call, Component, Run, SlotFill, TextRuns}
+use ui::{Argument, Binding, Body, Call, Component, Element, Run, SlotFill, TextRuns}
 
 # A static guide in the kinds of a document's blocks, which ui-web renders without script.
 guide : Component {
@@ -27,7 +27,7 @@ guide_n0_a_id : Argument {
 
 guide_n0_children : SlotFill {
     slot = "children"
-    content = [guide_n1, guide_n2, guide_n3, guide_n4, guide_n8, guide_n9, guide_n10, guide_n13, guide_n14, guide_n15]
+    content = [guide_n1, guide_n2, guide_n3, guide_n4, guide_n8, guide_n9, guide_n20, guide_n21, guide_n24, guide_n25, guide_n26]
 }
 
 guide_n1 : Body {
@@ -340,44 +340,20 @@ guide_n9 : Body {
 }
 
 guide_n9_call : Call {
-    component = kitSectionHeading
-    arguments = [guide_n9_a_id, guide_n9_a_level]
+    component = kitDataTable
+    arguments = [guide_n9_a_id]
     slots = [guide_n9_children]
 }
 
 guide_n9_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "prices"
-}
-
-guide_n9_a_level : Argument {
-    parameter = "level"
-    form = Binding
-    value = guide_n9_a_level_v
-}
-
-guide_n9_a_level_v : Binding {
-    expression = "4"
+    literal = "table"
 }
 
 guide_n9_children : SlotFill {
     slot = "children"
-    content = [guide_n9_text]
-}
-
-guide_n9_text : Body {
-    form = TextRuns
-    runs = guide_n9_runs
-}
-
-guide_n9_runs : TextRuns {
-    runs = [guide_n9_r0]
-}
-
-guide_n9_r0 : Run {
-    form = Literal
-    literal = "Prices"
+    content = [guide_n10, guide_n11, guide_n14, guide_n17]
 }
 
 guide_n10 : Body {
@@ -386,7 +362,7 @@ guide_n10 : Body {
 }
 
 guide_n10_call : Call {
-    component = kitNumberedList
+    component = kitTableCaption
     arguments = [guide_n10_a_id]
     slots = [guide_n10_children]
 }
@@ -394,48 +370,37 @@ guide_n10_call : Call {
 guide_n10_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "steps"
+    literal = "caption"
 }
 
 guide_n10_children : SlotFill {
     slot = "children"
-    content = [guide_n11, guide_n12]
+    content = [guide_n10_text]
+}
+
+guide_n10_text : Body {
+    form = TextRuns
+    runs = guide_n10_runs
+}
+
+guide_n10_runs : TextRuns {
+    runs = [guide_n10_r0]
+}
+
+guide_n10_r0 : Run {
+    form = Literal
+    literal = "Products and their prices"
 }
 
 guide_n11 : Body {
-    form = Call
-    call = guide_n11_call
+    form = Element
+    element = guide_n11_el
 }
 
-guide_n11_call : Call {
-    component = kitItem
-    arguments = [guide_n11_a_id]
-    slots = [guide_n11_children]
-}
-
-guide_n11_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "weigh"
-}
-
-guide_n11_children : SlotFill {
-    slot = "children"
-    content = [guide_n11_text]
-}
-
-guide_n11_text : Body {
-    form = TextRuns
-    runs = guide_n11_runs
-}
-
-guide_n11_runs : TextRuns {
-    runs = [guide_n11_r0]
-}
-
-guide_n11_r0 : Run {
-    form = Literal
-    literal = "Weigh the goods"
+guide_n11_el : Element {
+    id = "head"
+    kind = TableRow
+    children = [guide_n12, guide_n13]
 }
 
 guide_n12 : Body {
@@ -444,7 +409,7 @@ guide_n12 : Body {
 }
 
 guide_n12_call : Call {
-    component = kitItem
+    component = kitTableHeader
     arguments = [guide_n12_a_id]
     slots = [guide_n12_children]
 }
@@ -452,7 +417,7 @@ guide_n12_call : Call {
 guide_n12_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "price"
+    literal = "name"
 }
 
 guide_n12_children : SlotFill {
@@ -471,7 +436,7 @@ guide_n12_runs : TextRuns {
 
 guide_n12_r0 : Run {
     form = Literal
-    literal = "Price them by weight"
+    literal = "Product"
 }
 
 guide_n13 : Body {
@@ -480,25 +445,15 @@ guide_n13 : Body {
 }
 
 guide_n13_call : Call {
-    component = kitSectionHeading
-    arguments = [guide_n13_a_id, guide_n13_a_level]
+    component = kitTableHeader
+    arguments = [guide_n13_a_id]
     slots = [guide_n13_children]
 }
 
 guide_n13_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "taxes"
-}
-
-guide_n13_a_level : Argument {
-    parameter = "level"
-    form = Binding
-    value = guide_n13_a_level_v
-}
-
-guide_n13_a_level_v : Binding {
-    expression = "5"
+    literal = "price"
 }
 
 guide_n13_children : SlotFill {
@@ -517,43 +472,18 @@ guide_n13_runs : TextRuns {
 
 guide_n13_r0 : Run {
     form = Literal
-    literal = "Taxes"
+    literal = "Price"
 }
 
 guide_n14 : Body {
-    form = Call
-    call = guide_n14_call
+    form = Element
+    element = guide_n14_el
 }
 
-guide_n14_call : Call {
-    component = kitQuotation
-    arguments = [guide_n14_a_id]
-    slots = [guide_n14_children]
-}
-
-guide_n14_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "rule"
-}
-
-guide_n14_children : SlotFill {
-    slot = "children"
-    content = [guide_n14_text]
-}
-
-guide_n14_text : Body {
-    form = TextRuns
-    runs = guide_n14_runs
-}
-
-guide_n14_runs : TextRuns {
-    runs = [guide_n14_r0]
-}
-
-guide_n14_r0 : Run {
-    form = Literal
-    literal = "Every price includes the tax of the day it is paid."
+guide_n14_el : Element {
+    id = "apple"
+    kind = TableRow
+    children = [guide_n15, guide_n16]
 }
 
 guide_n15 : Body {
@@ -562,25 +492,15 @@ guide_n15 : Body {
 }
 
 guide_n15_call : Call {
-    component = kitSectionHeading
-    arguments = [guide_n15_a_id, guide_n15_a_level]
+    component = kitTableHeader
+    arguments = [guide_n15_a_id]
     slots = [guide_n15_children]
 }
 
 guide_n15_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "rounding"
-}
-
-guide_n15_a_level : Argument {
-    parameter = "level"
-    form = Binding
-    value = guide_n15_a_level_v
-}
-
-guide_n15_a_level_v : Binding {
-    expression = "6"
+    literal = "name"
 }
 
 guide_n15_children : SlotFill {
@@ -598,6 +518,393 @@ guide_n15_runs : TextRuns {
 }
 
 guide_n15_r0 : Run {
+    form = Literal
+    literal = "Apple"
+}
+
+guide_n16 : Body {
+    form = Call
+    call = guide_n16_call
+}
+
+guide_n16_call : Call {
+    component = kitTableCell
+    arguments = [guide_n16_a_id]
+    slots = [guide_n16_children]
+}
+
+guide_n16_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "price"
+}
+
+guide_n16_children : SlotFill {
+    slot = "children"
+    content = [guide_n16_text]
+}
+
+guide_n16_text : Body {
+    form = TextRuns
+    runs = guide_n16_runs
+}
+
+guide_n16_runs : TextRuns {
+    runs = [guide_n16_r0]
+}
+
+guide_n16_r0 : Run {
+    form = Literal
+    literal = "2 per kilo"
+}
+
+guide_n17 : Body {
+    form = Element
+    element = guide_n17_el
+}
+
+guide_n17_el : Element {
+    id = "rye"
+    kind = TableRow
+    children = [guide_n18, guide_n19]
+}
+
+guide_n18 : Body {
+    form = Call
+    call = guide_n18_call
+}
+
+guide_n18_call : Call {
+    component = kitTableHeader
+    arguments = [guide_n18_a_id]
+    slots = [guide_n18_children]
+}
+
+guide_n18_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "name"
+}
+
+guide_n18_children : SlotFill {
+    slot = "children"
+    content = [guide_n18_text]
+}
+
+guide_n18_text : Body {
+    form = TextRuns
+    runs = guide_n18_runs
+}
+
+guide_n18_runs : TextRuns {
+    runs = [guide_n18_r0]
+}
+
+guide_n18_r0 : Run {
+    form = Literal
+    literal = "Rye bread"
+}
+
+guide_n19 : Body {
+    form = Call
+    call = guide_n19_call
+}
+
+guide_n19_call : Call {
+    component = kitTableCell
+    arguments = [guide_n19_a_id]
+    slots = [guide_n19_children]
+}
+
+guide_n19_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "price"
+}
+
+guide_n19_children : SlotFill {
+    slot = "children"
+    content = [guide_n19_text]
+}
+
+guide_n19_text : Body {
+    form = TextRuns
+    runs = guide_n19_runs
+}
+
+guide_n19_runs : TextRuns {
+    runs = [guide_n19_r0]
+}
+
+guide_n19_r0 : Run {
+    form = Literal
+    literal = "4 per loaf"
+}
+
+guide_n20 : Body {
+    form = Call
+    call = guide_n20_call
+}
+
+guide_n20_call : Call {
+    component = kitSectionHeading
+    arguments = [guide_n20_a_id, guide_n20_a_level]
+    slots = [guide_n20_children]
+}
+
+guide_n20_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "prices"
+}
+
+guide_n20_a_level : Argument {
+    parameter = "level"
+    form = Binding
+    value = guide_n20_a_level_v
+}
+
+guide_n20_a_level_v : Binding {
+    expression = "4"
+}
+
+guide_n20_children : SlotFill {
+    slot = "children"
+    content = [guide_n20_text]
+}
+
+guide_n20_text : Body {
+    form = TextRuns
+    runs = guide_n20_runs
+}
+
+guide_n20_runs : TextRuns {
+    runs = [guide_n20_r0]
+}
+
+guide_n20_r0 : Run {
+    form = Literal
+    literal = "Prices"
+}
+
+guide_n21 : Body {
+    form = Call
+    call = guide_n21_call
+}
+
+guide_n21_call : Call {
+    component = kitNumberedList
+    arguments = [guide_n21_a_id]
+    slots = [guide_n21_children]
+}
+
+guide_n21_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "steps"
+}
+
+guide_n21_children : SlotFill {
+    slot = "children"
+    content = [guide_n22, guide_n23]
+}
+
+guide_n22 : Body {
+    form = Call
+    call = guide_n22_call
+}
+
+guide_n22_call : Call {
+    component = kitItem
+    arguments = [guide_n22_a_id]
+    slots = [guide_n22_children]
+}
+
+guide_n22_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "weigh"
+}
+
+guide_n22_children : SlotFill {
+    slot = "children"
+    content = [guide_n22_text]
+}
+
+guide_n22_text : Body {
+    form = TextRuns
+    runs = guide_n22_runs
+}
+
+guide_n22_runs : TextRuns {
+    runs = [guide_n22_r0]
+}
+
+guide_n22_r0 : Run {
+    form = Literal
+    literal = "Weigh the goods"
+}
+
+guide_n23 : Body {
+    form = Call
+    call = guide_n23_call
+}
+
+guide_n23_call : Call {
+    component = kitItem
+    arguments = [guide_n23_a_id]
+    slots = [guide_n23_children]
+}
+
+guide_n23_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "price"
+}
+
+guide_n23_children : SlotFill {
+    slot = "children"
+    content = [guide_n23_text]
+}
+
+guide_n23_text : Body {
+    form = TextRuns
+    runs = guide_n23_runs
+}
+
+guide_n23_runs : TextRuns {
+    runs = [guide_n23_r0]
+}
+
+guide_n23_r0 : Run {
+    form = Literal
+    literal = "Price them by weight"
+}
+
+guide_n24 : Body {
+    form = Call
+    call = guide_n24_call
+}
+
+guide_n24_call : Call {
+    component = kitSectionHeading
+    arguments = [guide_n24_a_id, guide_n24_a_level]
+    slots = [guide_n24_children]
+}
+
+guide_n24_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "taxes"
+}
+
+guide_n24_a_level : Argument {
+    parameter = "level"
+    form = Binding
+    value = guide_n24_a_level_v
+}
+
+guide_n24_a_level_v : Binding {
+    expression = "5"
+}
+
+guide_n24_children : SlotFill {
+    slot = "children"
+    content = [guide_n24_text]
+}
+
+guide_n24_text : Body {
+    form = TextRuns
+    runs = guide_n24_runs
+}
+
+guide_n24_runs : TextRuns {
+    runs = [guide_n24_r0]
+}
+
+guide_n24_r0 : Run {
+    form = Literal
+    literal = "Taxes"
+}
+
+guide_n25 : Body {
+    form = Call
+    call = guide_n25_call
+}
+
+guide_n25_call : Call {
+    component = kitQuotation
+    arguments = [guide_n25_a_id]
+    slots = [guide_n25_children]
+}
+
+guide_n25_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "rule"
+}
+
+guide_n25_children : SlotFill {
+    slot = "children"
+    content = [guide_n25_text]
+}
+
+guide_n25_text : Body {
+    form = TextRuns
+    runs = guide_n25_runs
+}
+
+guide_n25_runs : TextRuns {
+    runs = [guide_n25_r0]
+}
+
+guide_n25_r0 : Run {
+    form = Literal
+    literal = "Every price includes the tax of the day it is paid."
+}
+
+guide_n26 : Body {
+    form = Call
+    call = guide_n26_call
+}
+
+guide_n26_call : Call {
+    component = kitSectionHeading
+    arguments = [guide_n26_a_id, guide_n26_a_level]
+    slots = [guide_n26_children]
+}
+
+guide_n26_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "rounding"
+}
+
+guide_n26_a_level : Argument {
+    parameter = "level"
+    form = Binding
+    value = guide_n26_a_level_v
+}
+
+guide_n26_a_level_v : Binding {
+    expression = "6"
+}
+
+guide_n26_children : SlotFill {
+    slot = "children"
+    content = [guide_n26_text]
+}
+
+guide_n26_text : Body {
+    form = TextRuns
+    runs = guide_n26_runs
+}
+
+guide_n26_runs : TextRuns {
+    runs = [guide_n26_r0]
+}
+
+guide_n26_r0 : Run {
     form = Literal
     literal = "Rounding"
 }

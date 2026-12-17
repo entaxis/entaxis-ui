@@ -11,6 +11,21 @@ summary: A static guide in the kinds of a document's blocks, which ui-web render
     <Item id="cheese">Cheese</Item>
   </BulletList>
   <SectionHeading id="products" level={3}>Products</SectionHeading>
+  <DataTable id="table">
+    <TableCaption id="caption">Products and their prices</TableCaption>
+    <TableRow id="head">
+      <TableHeader id="name">Product</TableHeader>
+      <TableHeader id="price">Price</TableHeader>
+    </TableRow>
+    <TableRow id="apple">
+      <TableHeader id="name">Apple</TableHeader>
+      <TableCell id="price">2 per kilo</TableCell>
+    </TableRow>
+    <TableRow id="rye">
+      <TableHeader id="name">Rye bread</TableHeader>
+      <TableCell id="price">4 per loaf</TableCell>
+    </TableRow>
+  </DataTable>
   <SectionHeading id="prices" level={4}>Prices</SectionHeading>
   <NumberedList id="steps">
     <Item id="weigh">Weigh the goods</Item>

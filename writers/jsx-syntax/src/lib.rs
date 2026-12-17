@@ -335,7 +335,7 @@ pub struct Key {
 /// The portable kinds the slice reads: Column, and with the kit extension
 /// Row and Text (row 3); and the kinds of a document's blocks
 /// (records/console-design.md D52 to D54): the lists and their items, the
-/// quote.
+/// quote, the table, its rows, cells and caption.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
@@ -345,11 +345,16 @@ pub enum PortableKind {
     UnorderedList,
     ListItem,
     Quote,
+    Table,
+    TableRow,
+    HeaderCell,
+    Cell,
+    Caption,
 }
 
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 7] = [
+    pub const ALL: [PortableKind; 12] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
@@ -357,10 +362,16 @@ impl PortableKind {
         PortableKind::UnorderedList,
         PortableKind::ListItem,
         PortableKind::Quote,
+        PortableKind::Table,
+        PortableKind::TableRow,
+        PortableKind::HeaderCell,
+        PortableKind::Cell,
+        PortableKind::Caption,
     ];
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
-    /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`.
+    /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`, `Table`, `TableRow`,
+    /// `HeaderCell`, `Cell`, `Caption`.
     pub fn name(self) -> &'static str {
         match self {
             PortableKind::Column => "Column",
@@ -370,6 +381,11 @@ impl PortableKind {
             PortableKind::UnorderedList => "UnorderedList",
             PortableKind::ListItem => "ListItem",
             PortableKind::Quote => "Quote",
+            PortableKind::Table => "Table",
+            PortableKind::TableRow => "TableRow",
+            PortableKind::HeaderCell => "HeaderCell",
+            PortableKind::Cell => "Cell",
+            PortableKind::Caption => "Caption",
         }
     }
 
@@ -383,7 +399,12 @@ impl PortableKind {
     pub fn holds_text(self) -> bool {
         matches!(
             self,
-            PortableKind::Text | PortableKind::ListItem | PortableKind::Quote
+            PortableKind::Text
+                | PortableKind::ListItem
+                | PortableKind::Quote
+                | PortableKind::HeaderCell
+                | PortableKind::Cell
+                | PortableKind::Caption
         )
     }
 
