@@ -2,12 +2,12 @@ spec 0.1
 
 package ui::console
 
-use ui::{Argument, Binding, Body, Call, Choose, Component, EventBinding, Parameter, Repeat, Run, SlotFill, TextRuns}
+use ui::{Argument, Binding, Body, Call, Choose, Component, EventBinding, Message, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# The form of one event of one instance in a disclosure that its name opens, whether the instance's state has a transition on the event, the refusals the event may answer, every input as a typed control, then the answer, in the kit's Form, whose messages of a failed submission name its status, code, reason or detail.
+# The form of one event of one instance in a disclosure that its name opens, named for a screen reader by the message disclosureName with the event's and the instance's names, whether the instance's state has a transition on the event, the refusals the event may answer, every input as a typed control, then the answer, in the kit's Form, whose messages of a failed submission name its status, code, reason or detail.
 eventForm : Component {
     symbol = "EventForm"
-    parameters = [eventForm_p_type, eventForm_p_instance, eventForm_p_event]
+    parameters = [eventForm_p_type, eventForm_p_instance, eventForm_p_event, eventForm_p_disclosureName]
     body = eventForm_n0
 }
 
@@ -26,6 +26,12 @@ eventForm_p_event : Parameter {
     valueType = "ui::ServiceEvent"
 }
 
+eventForm_p_disclosureName : Parameter {
+    name = "disclosureName"
+    valueType = "Text"
+    default = "{event} {instance}"
+}
+
 eventForm_n0 : Body {
     form = Call
     call = eventForm_n0_call
@@ -33,7 +39,7 @@ eventForm_n0 : Body {
 
 eventForm_n0_call : Call {
     component = ui::kit::kitDisclosure
-    arguments = [eventForm_n0_a_id, eventForm_n0_a_label]
+    arguments = [eventForm_n0_a_id, eventForm_n0_a_label, eventForm_n0_a_accessibleName]
     slots = [eventForm_n0_children]
 }
 
@@ -52,6 +58,39 @@ eventForm_n0_a_label : Argument {
 eventForm_n0_a_label_v : Binding {
     expression = "event.name"
     dependencies = ["event.name"]
+}
+
+eventForm_n0_a_accessibleName : Argument {
+    parameter = "accessibleName"
+    form = Message
+    message = eventForm_n0_a_accessibleName_message
+}
+
+eventForm_n0_a_accessibleName_message : Message {
+    key = "disclosureName"
+    arguments = [eventForm_n0_a_accessibleName_message_event, eventForm_n0_a_accessibleName_message_instance]
+}
+
+eventForm_n0_a_accessibleName_message_event : Argument {
+    parameter = "event"
+    form = Binding
+    value = eventForm_n0_a_accessibleName_message_event_v
+}
+
+eventForm_n0_a_accessibleName_message_event_v : Binding {
+    expression = "event.name"
+    dependencies = ["event.name"]
+}
+
+eventForm_n0_a_accessibleName_message_instance : Argument {
+    parameter = "instance"
+    form = Binding
+    value = eventForm_n0_a_accessibleName_message_instance_v
+}
+
+eventForm_n0_a_accessibleName_message_instance_v : Binding {
+    expression = "instance.name"
+    dependencies = ["instance.name"]
 }
 
 eventForm_n0_children : SlotFill {

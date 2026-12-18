@@ -1,11 +1,12 @@
 ---
-summary: The form of one event of one instance in a disclosure that its name opens, whether the instance's state has a transition on the event, the refusals the event may answer, every input as a typed control, then the answer, in the kit's Form, whose messages of a failed submission name its status, code, reason or detail.
+summary: The form of one event of one instance in a disclosure that its name opens, named for a screen reader by the message disclosureName with the event's and the instance's names, whether the instance's state has a transition on the event, the refusals the event may answer, every input as a typed control, then the answer, in the kit's Form, whose messages of a failed submission name its status, code, reason or detail.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
   event: ui::ServiceEvent
+  disclosureName: Text = "{event} {instance}"
 ---
-<Disclosure id="event" label={event.name}>
+<Disclosure id="event" label={event.name} accessibleName={disclosureName(event: event.name, instance: instance.name)}>
   <Form id="form" label={event.name} as="form" onSubmit={fireEvent(collection: type.collection, id: instance.name, event: event.name, args: form.draft)}>
     <If test={type.stateField != ""}>
       <Inline id="availability">

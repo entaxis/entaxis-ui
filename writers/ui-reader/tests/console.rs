@@ -243,3 +243,44 @@ fn an_option_is_refused_and_another_file_is_a_note() {
     );
     assert_eq!(answer.problems(&request), Vec::<String>::new());
 }
+
+/// An event's disclosure is named by its event and its instance (D152): the
+/// kit's Disclosure takes an optional `accessibleName`, its Semantics'
+/// `accessibleName`, and EventForm gives it the message `disclosureName`,
+/// `{event} {instance}`, a Text parameter with its default authored in the
+/// JSX, whose placeholders bind the event's and the instance's names.
+#[test]
+fn an_event_disclosure_is_named_by_a_message_of_its_event_and_instance() {
+    let (_, kit) = answer("kit");
+    let disclosure = &kit
+        .units
+        .iter()
+        .find(|u| u.path == "Disclosure.spec")
+        .expect("the unit")
+        .text;
+    for part in [
+        "kitDisclosure_p_accessibleName : Parameter {\n    name = \"accessibleName\"\n    \
+         valueType = \"Option<Text>\"\n}",
+        "    label = kitDisclosure_n0_label\n    accessibleName = kitDisclosure_n0_accessibleName\n}",
+    ] {
+        assert!(disclosure.contains(part), "{part}: {disclosure}");
+    }
+    let (_, console) = answer("console/screens");
+    let form = &console
+        .units
+        .iter()
+        .find(|u| u.path == "EventForm.spec")
+        .expect("the unit")
+        .text;
+    for part in [
+        "eventForm_p_disclosureName : Parameter {\n    name = \"disclosureName\"\n    \
+         valueType = \"Text\"\n    default = \"{event} {instance}\"\n}",
+        "eventForm_n0_a_accessibleName : Argument {\n    parameter = \"accessibleName\"\n    \
+         form = Message\n    message = eventForm_n0_a_accessibleName_message\n}",
+        "    key = \"disclosureName\"\n",
+        "    expression = \"event.name\"\n",
+        "    expression = \"instance.name\"\n",
+    ] {
+        assert!(form.contains(part), "{part}: {form}");
+    }
+}

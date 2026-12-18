@@ -112,3 +112,4 @@ event-call-scope-bound.jsx	attribute:event	invalid	70	76	as names the form scope
 attribute-portable-emphasis.jsx	attribute:portable	invalid	123	138	emphasis names primary, secondary or quiet
 attribute-portable-emphasis-column.jsx	attribute:portable	invalid	71	87	Column declares no attribute `emphasis`
 attribute-portable-row-closed-set.jsx	attribute:portable	invalid	68	85	Row declares no attribute `closedSet`
+attribute-portable-row-accessible-name.jsx	attribute:portable	invalid	68	86	Row declares no attribute `accessibleName`

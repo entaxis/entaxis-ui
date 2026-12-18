@@ -1104,6 +1104,7 @@ impl<'a> Lower<'a> {
             "label",
             "addLabel",
             "removeLabel",
+            "accessibleName",
             "level",
         ]
         .iter()
@@ -1281,6 +1282,10 @@ impl<'a> Lower<'a> {
             if get("removeLabel").is_some() {
                 sem.push(("removeLabel", format!("{n}_removeLabel")));
             }
+            // A Disclosure's accessible name apart from its label (D152).
+            if get("accessibleName").is_some() {
+                sem.push(("accessibleName", format!("{n}_accessibleName")));
+            }
             let messages: Vec<String> = message_attributes
                 .iter()
                 .map(|a| format!("{n}_{}", a.name))
@@ -1301,6 +1306,9 @@ impl<'a> Lower<'a> {
             }
             if let Some(a) = get("removeLabel") {
                 self.attribute_runs(format!("{n}_removeLabel"), a);
+            }
+            if let Some(a) = get("accessibleName") {
+                self.attribute_runs(format!("{n}_accessibleName"), a);
             }
             if let Some(Attribute {
                 value: Value::Expr { expr, .. },
