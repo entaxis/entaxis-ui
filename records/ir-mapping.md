@@ -2,7 +2,7 @@
 
 Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances of the same package. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.
 
-Checked with the spec command line at spec d0572a4, the writers' pinned revision (records/console-design.md D81), as at 0078078 (spec batch 2b): `spec check .model` reports 0 errors, 0 warnings and 66 open obligations (94 at d871e02; records/console-design.md D66); `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 12.
+Checked with the spec command line at spec d0572a4, the writers' pinned revision (records/console-design.md D81), as at 0078078 (spec batch 2b): `spec check .model` reports 0 errors, 0 warnings and 66 open obligations (94 at d871e02; records/console-design.md D66); `spec fmt --check .model` finds every unit canonical; `spec check .model/.spec` checks the manifest. Since records/console-design.md D85 the token's value adds one obligation (`tokenValue`): 67. `spec fmt` leaves a manifest out by design. Phase 1 ended at 48 obligations; the console IR (records/console-design.md §6.1, [below](#console-ir-ir-1-to-ir-9)) adds 21, the changes [after it](#after-the-console) 13 and the [document kinds](#document-kinds-d51-to-d58) 12.
 
 ## Units
 
@@ -11,8 +11,8 @@ Checked with the spec command line at spec d0572a4, the writers' pinned revision
 | `.model/.spec` | the manifest: project `entaxis-ui`, sources `.` |
 | `ir.spec` | `Module`, `Component`, `Parameter`, `SlotDecl`, `Body`, `Element`, `Route`, `Destination`, `ArgumentForm`, `Argument`, `SlotFill`, `Call`, `TextRuns`, `Run`, `InlineForm`, `Message`, `Choose`, `Repeat`, `SlotRef`, `Query`, `Binding`; the resolved `Instance`, `ResolvedRun`, `RouteIntent` |
 | `layout.spec` | the declared requests of entaxis-ui.md §6: `Size`, `Length`, `Layout`, `Track`, `Frame`, `Variants`. No layout computation. |
-| `appearance.spec` | `Token`, `Color`, `Theme`, `Appearance` |
-| `theme.spec` | the kit's default theme as instances: `kitTheme` (Light), `kitDarkTheme` (Dark) and their ten colors |
+| `appearance.spec` | `TokenKind`, `Token` with its value, `Color`, `ColorScheme`, `Theme` as a list of tokens, `Appearance` |
+| `theme.spec` | the kit's default theme as instances: `kitTheme` (Light), `kitDarkTheme` (Dark), the tokens of their colors and the tokens of the type, spacing, radii, borders, elevation and motion both share ([Tokens](#tokens-d85)) |
 | `semantics.spec` | `Role`, `Control`, `Semantics` |
 | `interaction.spec` | `Action`, `EventBinding`; the machines `Offer`, `Panel`, `Menu`; `PagerFocus`, `FilterLayout`, `DisclosurePolicy` and the 0.6.x policy values as instances |
 | `forms.spec` | input rules, form layouts and record stores of the surface |
@@ -255,9 +255,9 @@ Two readings of the checker also shaped the units: a machine's state field must 
 
 | 0.6.x | New | Status |
 |---|---|---|
-| struct `KitTheme` | `ui::Theme`, which adds `name` and `scheme` | mapped |
-| `KitTheme.background`, `.surface`, `.ink`, `.accent`, `.on_accent` | the same fields, each a `ui::Color` instead of a list of three integers | mapped, 5 fields |
-| `KitTheme.space`, `.radius` | the same fields | mapped, 2 fields |
+| struct `KitTheme` | `ui::Theme`, which adds `name` and `scheme` and holds its values as `tokens` (records/console-design.md D85) | mapped |
+| `KitTheme.background`, `.surface`, `.ink`, `.accent`, `.on_accent` | the Color tokens `background`, `surface`, `ink`, `accent`, `on-accent` of `Theme.tokens`, each a `ui::Color` instead of a list of three integers | mapped, 5 fields |
+| `KitTheme.space`, `.radius` | the Spacing token `space-lg` and the Radius token `radius-lg` | mapped, 2 fields |
 
 Each kit component is a `ui::Component`. Its `id` parameter is a `Parameter` that the root element binds as `Element.anchor`. Its `children` is a `SlotDecl` named `children`: Block for a Column, Row or Grid body, where a `Body` of form SlotRef shows it; Inline for a Text or Link body, where a `Run` of form SlotRef shows it. A `label` parameter binds `Semantics.label`.
 
@@ -431,6 +431,20 @@ Org decision of 2026-12-17 (decision B): ui-web renders the catalog contract `co
 | Nested page paths (D58) | `page.spec`, `ir.spec` | `Page.file` is page-safe segments joined by `/`, the last a document name: the decided `check count(split(file, "/")) == 1` is gone, and the open `pageFile(file)` is `^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html$`; `localPageLink` names a document of the site from the site's root directory, as `Page.file` does: `^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$` | a producer's `files` key names a document of the output directory (`index.html`); `DocumentPage` links `theme.css` beside it |
 
 The heading levels add 1 obligation: `headingLevel`, the value of a binding at check time. The lists add 1: `listItems`, quantifiers over the children and the parent of an element. The quote adds none. The table adds 1: `tableParts`, quantifiers and indexed access. The inline runs add 2, both of ResolvedRun: `present`, and `localPageLink`, a text pattern; Run's rule joins its `present` rules. The external destinations add 5: `externalLink`, a text pattern, of Destination, Instance and ResolvedRun, and `absent` of Instance and ResolvedRun. The code language adds 2: `codeLanguage` of Element (a path through `Option` and a text pattern) and of Instance (a text pattern). The nested page paths add none: the two rules they change are open already.
+
+## Tokens (D85)
+
+Every value of a page's look is a token of the IR (records/console-design.md D85, entaxis-ui.md §7). 0.6.x held a theme as `KitTheme` (five colors, `space`, `radius`) and, in the engine, as `UiToken {kind, ref, rgb, face, value}` maps merged in layers (`eui_palette`); the new IR holds a theme as its tokens.
+
+| Change | Unit | New types and fields | 0.6.x source |
+|---|---|---|---|
+| Token kinds | `appearance.spec` | `TokenKind` gains Border: Color, Spacing, Typography, Radius, Border, Elevation, Motion | `eui_token_ok`'s kinds color, spacing, typography, radius, elevation, motion |
+| Token values | `appearance.spec` | `Token` gains one optional field per form of value: `color : Option<Color>`, `units : Option<Natural>` (logical pixels), `face : Option<Text>`, `weight : Option<Natural>`, `leading : Option<Decimal>`, `tracking : Option<Decimal>`, `duration : Option<Duration>`; the decided `check` of its name, lowercase words joined by `-`, and the open `tokenValue`: the fields of its kind and no other, within their bounds | `UiToken.rgb`, `.face`, `.value` (lengths in logical units, motion in ms); `ref` is not mapped: a theme names each token's value |
+| Themes as tokens | `appearance.spec` | `Theme {name, scheme, tokens : List<Token>}`: `background`, `surface`, `ink`, `accent`, `on_accent`, `space` and `radius` are gone into its tokens; `check unique(tokens)`, `unique(tokens.name)`; `contrastHolds(tokens)` stays open | `KitTheme`; `ThemePair`'s rule that both modes have one geometry |
+| The kit's tokens | `theme.spec` | `kitTheme` and `kitDarkTheme`: the colors `background`, `surface`, `line`, `ink`, `muted`, `accent`, `on-accent` of each mode (`line` and `muted` the mixes of ink into surface the style sheet computed, 24 and 72 %), and the tokens both share: `font-body`, `font-code`, `text-body`, `text-small`, `text-h1` to `text-h6`, `leading-body`, `leading-heading`, `weight-strong`, `space-2xs` to `space-xl`, `radius-sm`, `radius-lg`, `border`, `border-strong`, `elevation-panel`, `motion-fast` | `kit_theme`, `kit_dark_theme` |
+| The chapter's lengths | `chapter.spec` | `smallSpace` and `largeSpace` name the kit's tokens `space-sm` and `space-lg` (0.6.x `space.sm`, `space.lg`: a token name now joins its words with `-`, the name of the page's custom property `--ui-<name>`) | `eui_chapter_definition`'s layout |
+
+Lengths are logical pixels, as 0.6.x writes them. The writer decides `tokenValue` for the tokens of a page's theme and the rule that the two modes of a theme share their geometry, type and motion; `contrastHolds` stays open. The token adds 1 obligation (`tokenValue`); `Theme`'s `contrastHolds` takes the tokens and stays 1.
 
 ## Layout computation: the features entaxis-spec needs
 

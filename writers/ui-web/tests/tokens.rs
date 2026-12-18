@@ -1,0 +1,656 @@
+//! The tokens of the IR are the only source of a page's look
+//! (records/console-design.md D85): the fixed style sheet
+//! `runtime/app.css` holds no literal color, size, radius, weight, line
+//! height, opacity or duration, only the custom properties `--ui-<name>`
+//! the writer writes from the page's theme, and each property it reads is a
+//! token of the kit's theme; the written `app.css` holds literals only in
+//! its token blocks, above the fixed style sheet. A token whose value does
+//! not fit its kind is refused by name.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use spec_check::{SourceFile, check_sources};
+use spec_model::Model;
+use spec_protocol::File;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn text(rel: &str) -> String {
+    std::fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+}
+
+/// The `.spec` files of `dir`, sorted, as `dir/<name>`.
+fn spec_files(dir: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(root().join(dir))
+        .unwrap_or_else(|e| panic!("{dir}: {e}"))
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .filter(|n| n.ends_with(".spec") && n != ".spec")
+        .map(|n| format!("{dir}/{n}"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// The checked model of the console over the synthetic service, each text
+/// through `edit` (name, text), or the errors of its check.
+fn console(edit: &dyn Fn(&str, String) -> String) -> Result<Model, Vec<String>> {
+    let mut names = spec_files(".model");
+    names.extend(spec_files("writers/fixtures/console"));
+    names.push("console/page.spec".into());
+    names.push("console/console.spec".into());
+    names.extend(spec_files("writers/fixtures/kit"));
+    names.push("writers/fixtures/console-kinds/kinds.spec".into());
+    let sources: Vec<SourceFile> = names
+        .into_iter()
+        .map(|name| SourceFile {
+            text: edit(&name, text(&name)),
+            name,
+        })
+        .collect();
+    let checked = check_sources(&sources);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| format!("{}: {}", d.code, d.message))
+        .collect();
+    if errors.is_empty() {
+        Ok(checked.model.expect("a model"))
+    } else {
+        Err(errors)
+    }
+}
+
+fn file<'f>(files: &'f [File], path: &str) -> &'f str {
+    &files
+        .iter()
+        .find(|f| f.path == path)
+        .unwrap_or_else(|| panic!("no {path}"))
+        .text
+}
+
+fn app_css() -> String {
+    let m = console(&|_, t| t).unwrap_or_else(|e| panic!("{e:#?}"));
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    file(&files, "app.css").to_string()
+}
+
+/// `css` without its comments.
+fn uncommented(css: &str) -> String {
+    let mut out = String::new();
+    let mut rest = css;
+    while let Some(at) = rest.find("/*") {
+        out.push_str(&rest[..at]);
+        let end = rest[at..].find("*/").expect("a closed comment");
+        rest = &rest[at + end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The declarations of the rules of `css` (no at-rules), each its
+/// property and value.
+fn declarations(css: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for rule in uncommented(css).split('}') {
+        let Some((_, body)) = rule.split_once('{') else {
+            continue;
+        };
+        for d in body.split(';') {
+            let d = d.trim();
+            if d.is_empty() {
+                continue;
+            }
+            let (p, v) = d
+                .split_once(':')
+                .unwrap_or_else(|| panic!("no declaration: {d}"));
+            out.push((p.trim().to_string(), v.trim().to_string()));
+        }
+    }
+    out
+}
+
+/// The CSS named colors (CSS Color 4 §6.1), `transparent` and
+/// `currentcolor` aside, which name no color of their own.
+const NAMED_COLORS: [&str; 148] = [
+    "aliceblue",
+    "antiquewhite",
+    "aqua",
+    "aquamarine",
+    "azure",
+    "beige",
+    "bisque",
+    "black",
+    "blanchedalmond",
+    "blue",
+    "blueviolet",
+    "brown",
+    "burlywood",
+    "cadetblue",
+    "chartreuse",
+    "chocolate",
+    "coral",
+    "cornflowerblue",
+    "cornsilk",
+    "crimson",
+    "cyan",
+    "darkblue",
+    "darkcyan",
+    "darkgoldenrod",
+    "darkgray",
+    "darkgreen",
+    "darkgrey",
+    "darkkhaki",
+    "darkmagenta",
+    "darkolivegreen",
+    "darkorange",
+    "darkorchid",
+    "darkred",
+    "darksalmon",
+    "darkseagreen",
+    "darkslateblue",
+    "darkslategray",
+    "darkslategrey",
+    "darkturquoise",
+    "darkviolet",
+    "deeppink",
+    "deepskyblue",
+    "dimgray",
+    "dimgrey",
+    "dodgerblue",
+    "firebrick",
+    "floralwhite",
+    "forestgreen",
+    "fuchsia",
+    "gainsboro",
+    "ghostwhite",
+    "gold",
+    "goldenrod",
+    "gray",
+    "green",
+    "greenyellow",
+    "grey",
+    "honeydew",
+    "hotpink",
+    "indianred",
+    "indigo",
+    "ivory",
+    "khaki",
+    "lavender",
+    "lavenderblush",
+    "lawngreen",
+    "lemonchiffon",
+    "lightblue",
+    "lightcoral",
+    "lightcyan",
+    "lightgoldenrodyellow",
+    "lightgray",
+    "lightgreen",
+    "lightgrey",
+    "lightpink",
+    "lightsalmon",
+    "lightseagreen",
+    "lightskyblue",
+    "lightslategray",
+    "lightslategrey",
+    "lightsteelblue",
+    "lightyellow",
+    "lime",
+    "limegreen",
+    "linen",
+    "magenta",
+    "maroon",
+    "mediumaquamarine",
+    "mediumblue",
+    "mediumorchid",
+    "mediumpurple",
+    "mediumseagreen",
+    "mediumslateblue",
+    "mediumspringgreen",
+    "mediumturquoise",
+    "mediumvioletred",
+    "midnightblue",
+    "mintcream",
+    "mistyrose",
+    "moccasin",
+    "navajowhite",
+    "navy",
+    "oldlace",
+    "olive",
+    "olivedrab",
+    "orange",
+    "orangered",
+    "orchid",
+    "palegoldenrod",
+    "palegreen",
+    "paleturquoise",
+    "palevioletred",
+    "papayawhip",
+    "peachpuff",
+    "peru",
+    "pink",
+    "plum",
+    "powderblue",
+    "purple",
+    "rebeccapurple",
+    "red",
+    "rosybrown",
+    "royalblue",
+    "saddlebrown",
+    "salmon",
+    "sandybrown",
+    "seagreen",
+    "seashell",
+    "sienna",
+    "silver",
+    "skyblue",
+    "slateblue",
+    "slategray",
+    "slategrey",
+    "snow",
+    "springgreen",
+    "steelblue",
+    "tan",
+    "teal",
+    "thistle",
+    "tomato",
+    "turquoise",
+    "violet",
+    "wheat",
+    "white",
+    "whitesmoke",
+    "yellow",
+    "yellowgreen",
+];
+
+/// The color functions of CSS: each takes literal channels.
+const COLOR_FUNCTIONS: [&str; 13] = [
+    "rgb(",
+    "rgba(",
+    "hsl(",
+    "hsla(",
+    "hwb(",
+    "lab(",
+    "lch(",
+    "oklab(",
+    "oklch(",
+    "color(",
+    "color-mix(",
+    "light-dark(",
+    "contrast-color(",
+];
+
+fn ident(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '-' || c == '_'
+}
+
+/// The numbers of `value` outside identifiers (`--ui-space-2xs` holds
+/// none), each with its sign and unit as written (`-1px`, `100%`, `0`).
+fn numbers(value: &str) -> Vec<String> {
+    let chars: Vec<char> = value.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let starts = c.is_ascii_digit()
+            || (c == '.' && chars.get(i + 1).is_some_and(|d| d.is_ascii_digit()));
+        let before = if i == 0 { None } else { Some(chars[i - 1]) };
+        let signed = before == Some('-') && (i < 2 || !ident(chars[i - 2])) && starts;
+        let free = before.is_none_or(|b| !ident(b) || b == '-' && signed);
+        if starts && free {
+            let start = if signed { i - 1 } else { i };
+            let mut j = i;
+            while j < chars.len()
+                && (chars[j].is_ascii_alphanumeric() || chars[j] == '.' || chars[j] == '%')
+            {
+                j += 1;
+            }
+            out.push(chars[start..j].iter().collect());
+            i = j;
+        } else if c == '-'
+            && chars
+                .get(i + 1)
+                .is_some_and(|d| d.is_ascii_digit() || *d == '.')
+            && before.is_none_or(|b| !ident(b))
+        {
+            // A sign: the number follows.
+            i += 1;
+        } else if ident(c) {
+            while i < chars.len() && ident(chars[i]) {
+                i += 1;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Whether the number `n` is a zero, with or without a unit.
+fn zero(n: &str) -> bool {
+    let digits: String = n
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+        .collect();
+    digits
+        .trim_start_matches('-')
+        .chars()
+        .all(|c| c == '0' || c == '.')
+}
+
+/// The literals of the declaration `property: value` that are a look's
+/// value: a hex color, a color function, a named color, and a number other
+/// than 0, but for the layout's own numbers, the order `1` of a tab's panel
+/// after its tab, the panel's whole line (`flex-basis: 100%`) and the
+/// clipping of a visually hidden legend (`inset(50%)`), none of which is a
+/// size, a color or a radius of the look.
+fn literals(property: &str, value: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let lower = value.to_ascii_lowercase();
+    if let Some(at) = lower.find('#') {
+        found.push(format!("the hex color {}", &value[at..]));
+    }
+    for f in COLOR_FUNCTIONS {
+        if lower.contains(f) {
+            found.push(format!("the color function {f}"));
+        }
+    }
+    for word in lower.split(|c: char| !ident(c)) {
+        if NAMED_COLORS.contains(&word) {
+            found.push(format!("the named color {word}"));
+        }
+    }
+    for n in numbers(value) {
+        let layout = (property == "order" && n == "1")
+            || (property == "flex-basis" && n == "100%")
+            || (property == "clip-path" && n == "50%" && value == "inset(50%)");
+        if !zero(&n) && !layout {
+            found.push(format!("the number {n}"));
+        }
+    }
+    found
+}
+
+#[test]
+fn the_scan_finds_every_kind_of_literal() {
+    for (p, v) in [
+        ("color", "#fff"),
+        ("color", "rgb(1 2 3)"),
+        (
+            "background",
+            "color-mix(in srgb, var(--ui-ink) 24%, var(--ui-surface))",
+        ),
+        ("border-color", "white"),
+        ("padding", "0 0.25rem"),
+        ("margin", "-1px"),
+        ("font-weight", "600"),
+        ("line-height", "1.5"),
+        ("opacity", "0.6"),
+        ("gap", "calc(var(--ui-space-md) / 2)"),
+        ("transition", "color 120ms"),
+        ("flex-basis", "50%"),
+        ("order", "2"),
+    ] {
+        assert!(!literals(p, v).is_empty(), "{p}: {v}");
+    }
+    for (p, v) in [
+        ("padding", "var(--ui-space-2xs) var(--ui-space-lg)"),
+        ("margin", "0"),
+        ("border", "var(--ui-border) solid var(--ui-line)"),
+        ("opacity", "0"),
+        ("order", "1"),
+        ("flex-basis", "100%"),
+        ("clip-path", "inset(50%)"),
+        ("background", "transparent"),
+        ("color", "currentcolor"),
+    ] {
+        assert_eq!(literals(p, v), Vec::<String>::new(), "{p}: {v}");
+    }
+}
+
+/// The names of the custom properties `--ui-<name>` that `css` reads.
+fn read_properties(css: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut rest = css;
+    while let Some(at) = rest.find("var(--ui-") {
+        rest = &rest[at + "var(--ui-".len()..];
+        let name: String = rest.chars().take_while(|c| ident(*c)).collect();
+        out.insert(name);
+    }
+    out
+}
+
+/// The token blocks above the fixed style sheet: rules of `:root` that
+/// declare `color-scheme` and the custom properties `--ui-<name>`, alone or
+/// inside an `@media` rule of a preferred color scheme or of reduced
+/// motion; the names each block declares.
+fn token_blocks(head: &str) -> Vec<(String, BTreeSet<String>)> {
+    let mut out = Vec::new();
+    let mut rest = uncommented(head);
+    loop {
+        let r = rest.trim_start().to_string();
+        if r.is_empty() {
+            break;
+        }
+        let (media, body, tail) = if let Some(m) = r.strip_prefix("@media ") {
+            let open = m.find('{').expect("a media block");
+            let query = m[..open].trim().to_string();
+            assert!(
+                [
+                    "(prefers-color-scheme: light)",
+                    "(prefers-color-scheme: dark)",
+                    "(prefers-reduced-motion: reduce)",
+                ]
+                .contains(&query.as_str()),
+                "{query}"
+            );
+            let inner = m[open + 1..].trim_start();
+            let inner = inner
+                .strip_prefix(":root {")
+                .expect(":root in the media block");
+            let close = inner.find('}').expect("the end of :root");
+            let after = inner[close + 1..].trim_start();
+            let after = after.strip_prefix('}').expect("the end of the media block");
+            (query, inner[..close].to_string(), after.to_string())
+        } else {
+            let inner = r.strip_prefix(":root {").expect("a :root block");
+            let close = inner.find('}').expect("the end of :root");
+            (
+                String::new(),
+                inner[..close].to_string(),
+                inner[close + 1..].to_string(),
+            )
+        };
+        let mut names = BTreeSet::new();
+        for d in body.split(';').map(str::trim).filter(|d| !d.is_empty()) {
+            let (p, _) = d.split_once(':').expect("a declaration");
+            match p.trim().strip_prefix("--ui-") {
+                Some(name) => {
+                    names.insert(name.to_string());
+                }
+                None => assert_eq!(p.trim(), "color-scheme", "{d}"),
+            }
+        }
+        out.push((media, names));
+        rest = tail;
+    }
+    out
+}
+
+#[test]
+fn the_fixed_style_sheet_holds_no_literal_outside_the_tokens() {
+    let mut found = Vec::new();
+    for (p, v) in declarations(ui_web::STYLE) {
+        assert!(!p.starts_with("--"), "the fixed style sheet defines {p}");
+        for l in literals(&p, &v) {
+            found.push(format!("{p}: {v}: {l}"));
+        }
+    }
+    assert_eq!(found, Vec::<String>::new());
+}
+
+#[test]
+fn app_css_is_the_token_blocks_above_the_fixed_style_sheet_and_reads_only_tokens() {
+    let css = app_css();
+    let head = css
+        .strip_suffix(ui_web::STYLE)
+        .expect("app.css ends with the fixed style sheet");
+    let blocks = token_blocks(head);
+    assert_eq!(blocks[0].0, "", "the first block is the page theme's");
+    let declared = &blocks[0].1;
+    for (media, names) in &blocks[1..] {
+        assert!(
+            names.is_subset(declared),
+            "{media} declares more: {names:?}"
+        );
+    }
+    let read = read_properties(ui_web::STYLE);
+    let missing: Vec<&String> = read.difference(declared).collect();
+    assert_eq!(missing, Vec::<&String>::new(), "read but no token");
+    let unread: Vec<&String> = declared.difference(&read).collect();
+    assert_eq!(unread, Vec::<&String>::new(), "a token no rule reads");
+}
+
+/// Each kind of token as its custom property: a color as `rgb()`, a length
+/// in pixels, a font size in rem, a face's families, a weight, a line
+/// height, a motion, an elevation of depth 0 as none; a reader who prefers
+/// reduced motion gets a motion of 0 ms.
+#[test]
+fn each_kind_of_token_is_written_as_its_custom_property() {
+    let css = app_css();
+    for line in [
+        "  --ui-ink: rgb(11 31 42);",
+        "  --ui-space-sm: 8px;",
+        "  --ui-radius-lg: 14px;",
+        "  --ui-border: 1px;",
+        "  --ui-text-small: 0.875rem;",
+        "  --ui-text-body: 1rem;",
+        "  --ui-font-body: system-ui, sans-serif;",
+        "  --ui-weight-strong: 600;",
+        "  --ui-leading-body: 1.5;",
+        "  --ui-elevation-panel: none;",
+        "  --ui-motion-fast: 120ms;",
+        "    --ui-motion-fast: 0ms;",
+    ] {
+        assert!(css.lines().any(|l| l == line), "{line}\n{css}");
+    }
+}
+
+/// `theme.spec` with the token `instance`'s body replaced by `body`.
+fn retoken(name: &str, text: String, instance: &str, body: &str) -> String {
+    if name != ".model/theme.spec" {
+        return text;
+    }
+    let open = format!("{instance} : Token {{\n");
+    let at = text.find(&open).unwrap_or_else(|| panic!("no {instance}"));
+    let end = at + text[at..].find("\n}\n").expect("the end of the token");
+    format!("{}{open}{body}{}", &text[..at], &text[end..])
+}
+
+fn refusal_of(edit: &dyn Fn(&str, String) -> String) -> ui_web::Refusal {
+    let m = console(edit).unwrap_or_else(|e| panic!("{e:#?}"));
+    match ui_web::render(&m) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    }
+}
+
+/// A token whose value does not fit its kind, out of its bounds or under a
+/// name no custom property takes is refused, naming it; so is a font family
+/// that is no name.
+#[test]
+fn a_token_whose_value_does_not_fit_its_kind_is_refused_by_name() {
+    for (instance, body, why) in [
+        (
+            "kitSpaceSm",
+            "    name = \"space-sm\"\n    kind = Spacing\n    face = \"serif\"",
+            "the token `space-sm` of kind Spacing holds a length (`units`) and no other value; it \
+             holds `face`",
+        ),
+        (
+            "kitTextBody",
+            "    name = \"text-body\"\n    kind = Typography\n    units = 16\n    weight = 400",
+            "holds `units`, `weight`",
+        ),
+        (
+            "kitBorder",
+            "    name = \"border\"\n    kind = Border\n    units = 17",
+            "the token `border` of kind Border is 17 units, above 16",
+        ),
+        (
+            "kitMotionFast",
+            "    name = \"motion-fast\"\n    kind = Motion\n    duration = 600ms",
+            "the motion `motion-fast` is 600 ms, above 500 ms",
+        ),
+        (
+            "kitFontBody",
+            "    name = \"font-body\"\n    kind = Typography\n    face = \"x; } body { color: red\"",
+            "the face `font-body` names the family `x; } body { color: red`",
+        ),
+        (
+            "kitWeightStrong",
+            "    name = \"weight-strong\"\n    kind = Typography\n    weight = 1200",
+            "the weight `weight-strong` is 1200, outside 1 to 1000",
+        ),
+        (
+            "kitElevationPanel",
+            "    name = \"elevation-panel\"\n    kind = Elevation\n    units = 2",
+            "the elevation `elevation-panel` of depth above 0 needs the color of its shadow",
+        ),
+    ] {
+        let r = refusal_of(&|n, t| retoken(n, t, instance, body));
+        assert_eq!(r.code, "ui-web-invalid", "{instance}: {}", r.message);
+        assert!(r.message.contains(why), "{instance}: {}", r.message);
+    }
+}
+
+/// The two modes of one theme share their geometry, type and motion: a
+/// spacing of another value in one mode, and a token one mode lacks, are
+/// refused by name.
+#[test]
+fn the_modes_of_a_theme_share_their_geometry() {
+    let other_space = |n: &str, t: String| {
+        if n != ".model/theme.spec" {
+            return t;
+        }
+        let at = t.find("kitDarkTheme : Theme").expect("the dark theme");
+        let (head, tail) = t.split_at(at);
+        format!(
+            "{head}{}\nkitDarkSpaceSm : Token {{\n    name = \"space-sm\"\n    kind = Spacing\n    \
+             units = 10\n}}\n",
+            tail.replacen(", kitSpaceSm,", ", kitDarkSpaceSm,", 1)
+        )
+    };
+    let r = refusal_of(&other_space);
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("the token `space-sm` of the theme `kit` is `8px` in its light mode and `10px` in its dark mode"),
+        "{}",
+        r.message
+    );
+    let lacking = |n: &str, t: String| {
+        if n != ".model/theme.spec" {
+            return t;
+        }
+        let at = t.find("kitDarkTheme : Theme").expect("the dark theme");
+        let (head, tail) = t.split_at(at);
+        format!("{head}{}", tail.replacen(", kitMotionFast", "", 1))
+    };
+    let r = refusal_of(&lacking);
+    assert!(
+        r.message.contains(
+            "the dark mode of the theme `kit` lacks the token `motion-fast` of its light mode"
+        ),
+        "{}",
+        r.message
+    );
+}

@@ -82,21 +82,11 @@ fill : Size {
 }
 
 smallSpace : Length {
-    token = spaceSm
+    token = kitSpaceSm
 }
 
 largeSpace : Length {
-    token = spaceLg
-}
-
-spaceSm : Token {
-    name = "space.sm"
-    kind = Spacing
-}
-
-spaceLg : Token {
-    name = "space.lg"
-    kind = Spacing
+    token = kitSpaceLg
 }
 
 numberBody : Body {
