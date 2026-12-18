@@ -2,9 +2,9 @@ spec 0.1
 
 package ui::console
 
-use ui::{Appearance, Argument, Binding, Body, Call, Choose, Component, Element, EventBinding, MessageText, Parameter, Repeat, Run, Semantics, SlotFill, TextRuns}
+use ui::{Argument, Binding, Body, Call, Choose, Component, EventBinding, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# The form of one event of one instance in a disclosure that its name opens, whether the instance's state has a transition on the event, the refusals the event may answer, every input as a typed control, then the answer; the messages of a failed submission name its status, code, reason or detail.
+# The form of one event of one instance in a disclosure that its name opens, whether the instance's state has a transition on the event, the refusals the event may answer, every input as a typed control, then the answer, in the kit's Form, whose messages of a failed submission name its status, code, reason or detail.
 eventForm : Component {
     symbol = "EventForm"
     parameters = [eventForm_p_type, eventForm_p_instance, eventForm_p_event]
@@ -60,148 +60,31 @@ eventForm_n0_children : SlotFill {
 }
 
 eventForm_n1 : Body {
-    form = Element
-    element = eventForm_n1_el
+    form = Call
+    call = eventForm_n1_call
 }
 
-eventForm_n1_el : Element {
-    id = "form"
-    kind = Column
+eventForm_n1_call : Call {
+    component = ui::kit::kitForm
+    arguments = [eventForm_n1_a_id, eventForm_n1_a_label]
+    slots = [eventForm_n1_children]
     as = "form"
-    appearance = eventForm_n1_app
-    semantics = eventForm_n1_sem
     events = [eventForm_n1_submit]
-    children = [eventForm_n2, eventForm_n10, eventForm_n13, eventForm_n15, eventForm_n16]
 }
 
-eventForm_n1_app : Appearance {
-    variant = eventForm_n1_variant
-}
-
-eventForm_n1_variant : TextRuns {
-    runs = [eventForm_n1_variant_r0]
-}
-
-eventForm_n1_variant_r0 : Run {
+eventForm_n1_a_id : Argument {
+    parameter = "id"
     form = Literal
-    literal = "kit-form"
+    literal = "form"
 }
 
-eventForm_n1_sem : Semantics {
-    role = Group
-    control = Form
-    label = eventForm_n1_label
-    messages = [eventForm_n1_httpMessage, eventForm_n1_httpTextMessage, eventForm_n1_httpEmptyMessage, eventForm_n1_networkMessage, eventForm_n1_answerMessage, eventForm_n1_inputMessage, eventForm_n1_timeoutMessage]
-}
-
-eventForm_n1_httpMessage : MessageText {
-    code = "http"
-    text = eventForm_n1_httpMessage_text
-}
-
-eventForm_n1_httpMessage_text : TextRuns {
-    runs = [eventForm_n1_httpMessage_text_r0]
-}
-
-eventForm_n1_httpMessage_text_r0 : Run {
-    form = Literal
-    literal = "HTTP {status}: {code}: {error}"
-}
-
-eventForm_n1_httpTextMessage : MessageText {
-    code = "httpText"
-    text = eventForm_n1_httpTextMessage_text
-}
-
-eventForm_n1_httpTextMessage_text : TextRuns {
-    runs = [eventForm_n1_httpTextMessage_text_r0]
-}
-
-eventForm_n1_httpTextMessage_text_r0 : Run {
-    form = Literal
-    literal = "HTTP {status}: {text}"
-}
-
-eventForm_n1_httpEmptyMessage : MessageText {
-    code = "httpEmpty"
-    text = eventForm_n1_httpEmptyMessage_text
-}
-
-eventForm_n1_httpEmptyMessage_text : TextRuns {
-    runs = [eventForm_n1_httpEmptyMessage_text_r0]
-}
-
-eventForm_n1_httpEmptyMessage_text_r0 : Run {
-    form = Literal
-    literal = "HTTP {status}"
-}
-
-eventForm_n1_networkMessage : MessageText {
-    code = "network"
-    text = eventForm_n1_networkMessage_text
-}
-
-eventForm_n1_networkMessage_text : TextRuns {
-    runs = [eventForm_n1_networkMessage_text_r0]
-}
-
-eventForm_n1_networkMessage_text_r0 : Run {
-    form = Literal
-    literal = "network: {reason}"
-}
-
-eventForm_n1_answerMessage : MessageText {
-    code = "answer"
-    text = eventForm_n1_answerMessage_text
-}
-
-eventForm_n1_answerMessage_text : TextRuns {
-    runs = [eventForm_n1_answerMessage_text_r0]
-}
-
-eventForm_n1_answerMessage_text_r0 : Run {
-    form = Literal
-    literal = "bad answer: {detail}"
-}
-
-eventForm_n1_inputMessage : MessageText {
-    code = "input"
-    text = eventForm_n1_inputMessage_text
-}
-
-eventForm_n1_inputMessage_text : TextRuns {
-    runs = [eventForm_n1_inputMessage_text_r0]
-}
-
-eventForm_n1_inputMessage_text_r0 : Run {
-    form = Literal
-    literal = "bad input: {detail}"
-}
-
-eventForm_n1_timeoutMessage : MessageText {
-    code = "timeout"
-    text = eventForm_n1_timeoutMessage_text
-}
-
-eventForm_n1_timeoutMessage_text : TextRuns {
-    runs = [eventForm_n1_timeoutMessage_text_r0]
-}
-
-eventForm_n1_timeoutMessage_text_r0 : Run {
-    form = Literal
-    literal = "no answer; the outcome is unknown"
-}
-
-eventForm_n1_label : TextRuns {
-    runs = [eventForm_n1_label_r0]
-}
-
-eventForm_n1_label_r0 : Run {
+eventForm_n1_a_label : Argument {
+    parameter = "label"
     form = Binding
-    binding = eventForm_n1_label_r0_v
+    value = eventForm_n1_a_label_v
 }
 
-eventForm_n1_label_r0_v : Binding {
+eventForm_n1_a_label_v : Binding {
     expression = "event.name"
     dependencies = ["event.name"]
 }
@@ -255,6 +138,11 @@ eventForm_n1_x_args : Argument {
 eventForm_n1_x_args_v : Binding {
     expression = "form.draft"
     dependencies = ["form.draft"]
+}
+
+eventForm_n1_children : SlotFill {
+    slot = "children"
+    content = [eventForm_n2, eventForm_n10, eventForm_n13, eventForm_n15, eventForm_n16]
 }
 
 eventForm_n2 : Body {
