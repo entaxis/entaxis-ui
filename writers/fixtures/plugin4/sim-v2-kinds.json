@@ -1,0 +1,523 @@
+{
+ "description": "Real answers of spec's spec-model/2 interpreter (spec w16-embed at 6c0b98a, which holds w16-sim-v2 52835e2) over writers/fixtures/console-kinds/kinds.spec: `spec sim kinds.spec --v2 --scenario` of `scenario` gives `trace`; `spec sim kinds.spec --v2 --step --initial` gives `initial`; `spec sim kinds.spec --v2 --step --event` of `event` gives `step`. writers/ui-web/tests/plugin4.rs holds `trace` to trace-line.schema.json, `initial` to sim-initial.schema.json, `step` to sim-step.schema.json of spec-plugin/4 at the pin, and each value of the states to the Value definition; the runtime's node tests read the trace, the step and the initial state (app.test.mjs, interpreter.test.mjs, values.test.mjs): its decimals, durations, members and lists are real spec-model/2 values. Regenerate with that command line when the interpreter changes.",
+ "scenario": {
+  "name": "kinds-v2",
+  "description": "The value kinds of console-kinds on spec-model/2: an open, a quote with a decimal cost and a duration effort, a stock with maps of naturals and of decimal rates, a plan with lists of decimals and members, a quote refused for a stranger, and a close.",
+  "steps": [
+   {
+    "instance": "t1",
+    "event": "open",
+    "args": {
+     "actor": "ann",
+     "title": "Fix the gate"
+    }
+   },
+   {
+    "instance": "t1",
+    "event": "quote",
+    "args": {
+     "actor": "ann",
+     "cost": {
+      "kind": "member",
+      "name": "12.5"
+     },
+     "effort": {
+      "kind": "duration",
+      "ms": 90000
+     }
+    }
+   },
+   {
+    "instance": "t1",
+    "event": "stock",
+    "args": {
+     "actor": "ben",
+     "counts": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "list",
+        "items": [
+         {
+          "kind": "text",
+          "value": "bolts"
+         },
+         {
+          "kind": "nat",
+          "value": 4
+         }
+        ]
+       }
+      ]
+     },
+     "rates": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "list",
+        "items": [
+         {
+          "kind": "member",
+          "name": "Low"
+         },
+         {
+          "kind": "member",
+          "name": "0.5"
+         }
+        ]
+       },
+       {
+        "kind": "list",
+        "items": [
+         {
+          "kind": "member",
+          "name": "High"
+         },
+         {
+          "kind": "member",
+          "name": "1.25"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "instance": "t1",
+    "event": "plan",
+    "args": {
+     "actor": "ann",
+     "steps": [
+      "measure",
+      "cut"
+     ],
+     "costs": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "list",
+        "items": [
+         {
+          "kind": "member",
+          "name": "1.5"
+         },
+         {
+          "kind": "member",
+          "name": "2.0"
+         }
+        ]
+       },
+       {
+        "kind": "list",
+        "items": []
+       }
+      ]
+     },
+     "levels": [
+      {
+       "kind": "member",
+       "name": "High"
+      },
+      {
+       "kind": "member",
+       "name": "Low"
+      }
+     ]
+    }
+   },
+   {
+    "instance": "t1",
+    "event": "quote",
+    "args": {
+     "actor": "cid",
+     "cost": {
+      "kind": "member",
+      "name": "1.0"
+     },
+     "effort": {
+      "kind": "duration",
+      "ms": 3600000
+     }
+    }
+   },
+   {
+    "instance": "t1",
+    "event": "close",
+    "args": {}
+   }
+  ]
+ },
+ "event": {
+  "instance": "t1",
+  "event": "open",
+  "args": {
+   "actor": "ann",
+   "title": "Fix the gate"
+  }
+ },
+ "trace": [
+  {
+   "step": 1,
+   "instance": "t1",
+   "event": "open",
+   "transition": "system:Ticket/operation:open/outcome:0",
+   "from": "Absent",
+   "to": "Open",
+   "outcome": "moved",
+   "set": {
+    "title": "\"Fix the gate\""
+   }
+  },
+  {
+   "step": 2,
+   "instance": "t1",
+   "event": "quote",
+   "transition": "system:Ticket/operation:quote/outcome:0",
+   "from": "Open",
+   "to": "Open",
+   "outcome": "moved",
+   "set": {
+    "cost": "12.5",
+    "effort": "90s"
+   }
+  },
+  {
+   "step": 3,
+   "instance": "t1",
+   "event": "stock",
+   "transition": "system:Ticket/operation:stock/outcome:0",
+   "from": "Open",
+   "to": "Open",
+   "outcome": "moved"
+  },
+  {
+   "step": 4,
+   "instance": "t1",
+   "event": "plan",
+   "transition": "system:Ticket/operation:plan/outcome:0",
+   "from": "Open",
+   "to": "Open",
+   "outcome": "moved"
+  },
+  {
+   "step": 5,
+   "instance": "t1",
+   "event": "quote",
+   "transition": "system:Ticket/operation:quote/require:0",
+   "from": "Open",
+   "to": "Open",
+   "outcome": "refused",
+   "refusal": "NotOwner"
+  },
+  {
+   "step": 6,
+   "instance": "t1",
+   "event": "close",
+   "transition": "system:Ticket/operation:close/outcome:0",
+   "from": "Open",
+   "to": "Closed",
+   "outcome": "moved"
+  }
+ ],
+ "initial": {
+  "state": {
+   "kindsApi": {
+    "state": {
+     "collections": {
+      "kind": "map",
+      "entries": [
+       {
+        "key": {
+         "kind": "string",
+         "value": "Ticket"
+        },
+        "value": {
+         "kind": "string",
+         "value": "tickets"
+        }
+       },
+       {
+        "key": {
+         "kind": "string",
+         "value": "Note"
+        },
+        "value": {
+         "kind": "string",
+         "value": "notes"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "n1": {
+    "state": {
+     "pinned": {
+      "kind": "bool",
+      "value": false
+     },
+     "text": {
+      "kind": "string",
+      "value": "first"
+     }
+    }
+   },
+   "t1": {
+    "lifecycle": "Absent",
+    "params": {
+     "owners": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "ann"
+       },
+       {
+        "kind": "string",
+        "value": "ben"
+       }
+      ]
+     }
+    },
+    "state": {
+     "cost": {
+      "kind": "decimal",
+      "value": "0.0"
+     },
+     "effort": {
+      "kind": "duration",
+      "seconds": "0"
+     },
+     "points": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     },
+     "priority": {
+      "kind": "member",
+      "type": "Priority",
+      "name": "Low"
+     },
+     "state": {
+      "kind": "member",
+      "type": "Ticket.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "urgent": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "t2": {
+    "lifecycle": "Absent",
+    "params": {
+     "owners": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "ann"
+       }
+      ]
+     }
+    },
+    "state": {
+     "cost": {
+      "kind": "decimal",
+      "value": "0.0"
+     },
+     "effort": {
+      "kind": "duration",
+      "seconds": "0"
+     },
+     "points": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     },
+     "priority": {
+      "kind": "member",
+      "type": "Priority",
+      "name": "Low"
+     },
+     "state": {
+      "kind": "member",
+      "type": "Ticket.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "urgent": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   }
+  },
+  "initial": []
+ },
+ "step": {
+  "outcome": "moved",
+  "state": {
+   "kindsApi": {
+    "state": {
+     "collections": {
+      "kind": "map",
+      "entries": [
+       {
+        "key": {
+         "kind": "string",
+         "value": "Ticket"
+        },
+        "value": {
+         "kind": "string",
+         "value": "tickets"
+        }
+       },
+       {
+        "key": {
+         "kind": "string",
+         "value": "Note"
+        },
+        "value": {
+         "kind": "string",
+         "value": "notes"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "n1": {
+    "state": {
+     "pinned": {
+      "kind": "bool",
+      "value": false
+     },
+     "text": {
+      "kind": "string",
+      "value": "first"
+     }
+    }
+   },
+   "t1": {
+    "lifecycle": "Open",
+    "params": {
+     "owners": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "ann"
+       },
+       {
+        "kind": "string",
+        "value": "ben"
+       }
+      ]
+     }
+    },
+    "state": {
+     "cost": {
+      "kind": "decimal",
+      "value": "0.0"
+     },
+     "effort": {
+      "kind": "duration",
+      "seconds": "0"
+     },
+     "points": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     },
+     "priority": {
+      "kind": "member",
+      "type": "Priority",
+      "name": "Low"
+     },
+     "state": {
+      "kind": "member",
+      "type": "Ticket.state",
+      "name": "Open"
+     },
+     "title": {
+      "kind": "string",
+      "value": "Fix the gate"
+     },
+     "urgent": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "t2": {
+    "lifecycle": "Absent",
+    "params": {
+     "owners": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "ann"
+       }
+      ]
+     }
+    },
+    "state": {
+     "cost": {
+      "kind": "decimal",
+      "value": "0.0"
+     },
+     "effort": {
+      "kind": "duration",
+      "seconds": "0"
+     },
+     "points": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     },
+     "priority": {
+      "kind": "member",
+      "type": "Priority",
+      "name": "Low"
+     },
+     "state": {
+      "kind": "member",
+      "type": "Ticket.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "urgent": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   }
+  },
+  "line": {
+   "step": 1,
+   "instance": "t1",
+   "event": "open",
+   "transition": "system:Ticket/operation:open/outcome:0",
+   "from": "Absent",
+   "to": "Open",
+   "outcome": "moved",
+   "set": {
+    "title": "\"Fix the gate\""
+   }
+  }
+ }
+}

@@ -2,7 +2,8 @@
 // canonical text, the type-directed decoder and encoder, a draft's values in a body, a use's model
 // and the page's unknown text. The values and their texts are writers/fixtures/plugin4/values.json,
 // which writers/ui-web/tests/plugin4.rs holds to the Value and V1Value definitions of spec's
-// schemas/4/spec-model.schema.json; the state of a real simulation is sim-v2-todo.json.
+// schemas/4/spec-model.schema.json; the states and lines of real simulations are sim-v2-todo.json and
+// sim-v2-kinds.json.
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {test} from "node:test"
@@ -16,6 +17,7 @@ const fixture = name => new URL(`../../fixtures/plugin4/${name}`, import.meta.ur
 // Read as the runtime reads an answer: an integer beyond 2^53 - 1 as a bigint.
 const VALUES = parseJson(readFileSync(fixture("values.json"), "utf8"))
 const SIM = parseJson(readFileSync(fixture("sim-v2-todo.json"), "utf8"))
+const KINDS_SIM = parseJson(readFileSync(fixture("sim-v2-kinds.json"), "utf8"))
 const V2 = {model: MODEL2, unknown: "unknown"}
 const named = (name, ...args) => ({kind: "named", name, args})
 
@@ -177,4 +179,44 @@ test("the state of a real simulation (spec sim --v2, todo-docker) decodes by its
     }
     assert.equal(decodeValue(instance.state.state, types.state, sets, name, V2), instance.lifecycle)
   }
+})
+
+test("the state of a real simulation of console-kinds decodes by its types: decimals, durations, members", () => {
+  const sets = {Priority: ["Low", "High"], "Ticket.state": ["Absent", "Open", "Closed"]}
+  const types = {
+    owners: named("List", named("String")), title: named("String"), points: named("Natural"), urgent: named("Bool"),
+    priority: named("Priority"), cost: named("decimal"), effort: named("Duration"), state: named("Ticket.state"),
+    text: named("String"), pinned: named("Bool"),
+  }
+  const seen = new Set()
+  for (const state of [KINDS_SIM.initial.state, KINDS_SIM.step.state]) {
+    for (const [name, instance] of Object.entries(state).filter(([n]) => n !== "kindsApi")) {
+      for (const [field, value] of Object.entries({...instance.params, ...instance.state, ...instance.lets})) {
+        const js = decodeValue(value, types[field], sets, `${name}.${field}`, V2)
+        assert.deepEqual(encodeValue(js, types[field], sets, field, V2), value, `${name}.${field}`)
+        seen.add(value.kind)
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(), ["bool", "decimal", "duration", "int", "list", "member", "string"])
+  assert.equal(decodeValue(KINDS_SIM.initial.state.t1.state.effort, types.effort, sets, "effort", V2), "0")
+  assert.equal(canonical(KINDS_SIM.initial.state.t1.state.effort, MODEL2), "0s")
+})
+
+test("a step's set texts are the canonical texts of the values the step leaves", () => {
+  for (const sim of [SIM, KINDS_SIM]) {
+    const {line, state} = sim.step
+    const instance = state[line.instance]
+    const parts = {...instance.params, ...instance.state, ...instance.lets}
+    assert.ok(Object.keys(line.set ?? {}).length > 0, line.instance)
+    for (const [field, text] of Object.entries(line.set)) assert.equal(canonical(parts[field], MODEL2), text, field)
+  }
+})
+
+test("the set texts of a real trace hold a decimal and a duration as spec-model/2 writes them", () => {
+  const quote = KINDS_SIM.trace.find(l => l.event === "quote" && l.outcome === "moved")
+  assert.deepEqual(quote.set, {
+    cost: canonical({kind: "decimal", value: "12.5"}, MODEL2),
+    effort: canonical({kind: "duration", seconds: seconds(90000)}, MODEL2),
+  })
 })

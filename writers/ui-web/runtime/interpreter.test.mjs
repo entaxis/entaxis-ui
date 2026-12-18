@@ -286,10 +286,11 @@ test("a derived field in error is no value of the instance and is named in its r
   assert.deepEqual(acct.runErrors, [{field: "doubled", runError: "number-overflow"}, {field: "ratio", runError: "number-undefined"}])
 })
 
-test("each line spec sim --v2 writes for todo-docker decodes as a ui::TraceLine and holds its checks", () => {
-  const sim = JSON.parse(readFileSync(new URL("../../fixtures/plugin4/sim-v2-todo.json", import.meta.url), "utf8"))
+test("each line spec sim --v2 writes for todo-docker and console-kinds decodes as a ui::TraceLine and holds its checks", () => {
+  const read = name => JSON.parse(readFileSync(new URL(`../../fixtures/plugin4/${name}`, import.meta.url), "utf8"))
+  const [todo, kinds] = [read("sim-v2-todo.json"), read("sim-v2-kinds.json")]
   const outcomes = {moved: "Moved", refused: "Refused", unknown: "Unknown", answered: "Answered", initial: "Initial"}
-  for (const json of [...sim.trace, sim.step.line]) {
+  for (const json of [...todo.trace, todo.step.line, ...kinds.trace, kinds.step.line]) {
     const line = decodeAnswer(TYPES, "ui::TraceLine", json)
     assert.deepEqual(line.outcome, new Member(outcomes[json.outcome]))
     assert.equal(line.transition, json.transition)
