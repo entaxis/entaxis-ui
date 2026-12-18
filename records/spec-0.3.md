@@ -2,9 +2,10 @@
 
 Inventory for the move to entaxis:systems/2 (systems/N) and its spec profile `spec 0.3`. Every
 item below reads or writes spec today, at the pin d0572a4 (spec main). This branch pins
-`w16-writers4` cbbfe66, which holds `w16-sysn` a578054 and the writers of `spec-plugin/4`
-(§ Pinned branch build). § Status at a578054 lists what this branch codes on the deliveries and
-what still waits; § Delivery d at cbbfe66 the writer over `/4`. Each item says:
+`w16-sysn` 09fe8e8, which holds the writers of `spec-plugin/4` (cbbfe66) and the fixes of
+`spec-service/4` (§ Pinned branch build). § Status at a578054 lists what this branch codes on
+the deliveries and what still waits; § Delivery d at cbbfe66 the writer over `/4`;
+§ spec-service/4 at 09fe8e8 the commands that can move. Each item says:
 
 - **(a)** what changes with `spec-model/2` and with `spec 0.3`;
 - **(b)** what is missing on spec's branches, with the reference: a gap;
@@ -22,7 +23,7 @@ what still waits; § Delivery d at cbbfe66 the writer over `/4`. Each item says:
 | `contracts` | spec `w16-embed` 6c0b98a `docs/contracts.md` (§1 `spec-model/2`: Values, Canonical text, Lifecycles; §4 the trace on `spec-model/2`) |
 | `schemas/4` | spec `w16-embed` 6c0b98a `crates/protocol/schemas/4/` (`spec_protocol::v4::schemas`) |
 | `sim-v2` | `spec sim --v2`: spec `w16-sim-v2` bd22aa9, then 52835e2 merged into `w16-embed` 6c0b98a |
-| `build §x` | spec `w16-sysn` a578054 `docs/build.md` (§5.1 `spec-service/4`, §4.9 the lowering; first written on `w16-lower-v2` d233857) |
+| `build §x` | spec `w16-sysn` a578054 `docs/build.md` (§5.1 `spec-service/4`, §4.9 the lowering; first written on `w16-lower-v2` d233857); `build 09fe8e8 :<line>` the same file at 09fe8e8 |
 | `plugins §x` | spec `w16-writers4` cbbfe66 `docs/plugins.md` (§6.7 the draft `spec-plugin/4`, **Writers (built)**) |
 
 What the branches held when this inventory was written: `spec_model::v2` (types, JSON, canonical
@@ -52,7 +53,7 @@ has `spec upgrade`.
 | c | `spec sim` on `spec-model/2` | A5 | `w16-sim-v2` 52835e2 (G2 `on_refuse`), merged into `w16-embed` 6c0b98a: `--v2`, `--v2 --step`, `--initial`, `--scenario`. `console-kinds` simulates there (decimals, durations). Not on spec main |
 | d | writer and reader requests carrying `spec-model/2` | A4 + B2 | writers delivered at `w16-writers4` cbbfe66: `spec build --target <writer>` calls a writer of `protocol = 4` over `spec-plugin/4`, the model in `spec-model/2` (a 0.1 unit embedded, its spans under the node ids of `spec-model/2`), and holds its coverage to those spans. ui-web speaks it (§ Delivery d at cbbfe66). Checks and readers of `/4` are not built (plugins §6.7) |
 | e | `spec upgrade` 0.1 to 0.3 | B11 | not yet: no branch has it (§ `spec upgrade`) |
-| — | the Go service on `spec-model/2` | A6 | built on `w16-sysn` a578054: `spec build --v2 --model <model.json> --target go --entry service` writes `spec-service/4` (build §4.9, §5.1). `task writers:service` runs the console against it |
+| — | the Go service on `spec-model/2` | A6 | built on `w16-sysn` a578054: `spec build --v2 --model <model.json> --target go --entry service` writes `spec-service/4` (build §4.9, §5.1). `task writers:service` runs the console against it. At 09fe8e8 its `commands` list what can move (§ spec-service/4 at 09fe8e8) |
 
 ## Org's answers to this inventory (2026-12-18)
 
@@ -313,7 +314,7 @@ No task runs `spec sim` or `spec test`.
 | B10 | G4 `check` clauses (384 in `.model`, ui-web's decoders and keys); G7 generics (2); G8 the surface of instances, `impl` and the manifest |
 | B11 / e | `spec upgrade` |
 | B12 | G21 readers of `/1` and `/2` after the switch |
-| A6 | the Go service on `spec-model/2`: built at a578054, and `task writers:service` runs the console against it (§ Status) |
+| A6 | the Go service on `spec-model/2`: built at a578054, its `commands` what can move at 09fe8e8, and `task writers:service` runs the console against it (§ Status, § spec-service/4 at 09fe8e8) |
 | not planned | `spec-document` on `spec-model/2` |
 
 Org's order after the checker (answer 6): B10 and B3, then B4, then B9 and B7.
@@ -323,13 +324,16 @@ Org's order after the checker (answer 6): B10 and B3, then B4, then B9 and B7.
 `writers/Cargo.toml` pins `spec-model`, `spec-protocol`, `spec-check` and `spec-document` to one
 spec revision: first `w14-model-embed` 3d87b31 (65fbdb2), the commit that holds
 `spec_model::v2`, then `w16-plugin-4` 1eb126a (80cab5b) and 2346679 (06f45e6), now `w16-embed`
-6c0b98a (cacb83b), then `w16-sysn` a578054 (9b5e6e1), now `w16-writers4` cbbfe66
-(0158159). The API drift at 2346679: a `spec-model/2` duration is
+6c0b98a (cacb83b), then `w16-sysn` a578054 (9b5e6e1), then `w16-writers4` cbbfe66
+(0158159), now `w16-sysn` 09fe8e8 (b91ed9e). The API drift at 2346679: a `spec-model/2` duration is
 `Duration { seconds }`, so `ui_model::value_v1` converts the seconds back to `spec-model/1`'s
 milliseconds. 6c0b98a builds with no change; the view reads its `compat.collection` and the
 lifecycle's `inferred`. a578054 builds with no change, and `spec model --v2` gives the
 declarations of 6c0b98a, the spans now covering instances. cbbfe66 builds with no change: it
-adds `v4::coverage_problems` and `spec build`'s writers over `/4`. All four crates come from one revision: `spec-check`, `spec-protocol`
+adds `v4::coverage_problems` and `spec build`'s writers over `/4`. The API drift at 09fe8e8:
+an instance of `spec-model/2` holds values of `spec-model/2` (B2f, `v2::FieldValue`), so the
+service view gives them as `spec-model/1`'s with `ui_model::value_v1`, as it does the other
+values, and the reader's resolver with spec's `v2::step_value_of_v1`. All four crates come from one revision: `spec-check`, `spec-protocol`
 and `spec-document` depend on `spec-model`, so two
 revisions in one graph would give two incompatible `spec-model` types. `w14-syntax-n` 9e35c79
 changes only `spec-syntax`, `spec-check`'s language-line dispatch and `spec-cli`. The writers
@@ -483,7 +487,8 @@ them G20's, so the `spec-model/1` console refused its own service's lines), and 
    the page's `unknownText` and each stopped let with its code and message. The use
    `instances4` is on `values = SpecModel2` and names `type` unread.
 2. **Availability.** A form is shown for each operation the instance's `commands` or `queries`
-   list now, with a badge when a require is unknown; an operation not listed has no form. No
+   list now; an operation not listed has no form. One listed `unknown` carries a neutral note,
+   since 09fe8e8 no longer a badge (§ spec-service/4 at 09fe8e8). No
    transition table is read. Not shown: "Unavailable" for an operation the list leaves out (the
    binding slice has no membership test), and an availability's `runError`. D116 is on
    `eui-batch-b`, not on this branch; its `spec-model/1` path stays as it is there.
@@ -508,9 +513,11 @@ Found on spec's side (sent to spec by the coordinator, 2026-12-18):
 - build §5.1 (An instance, `commands`): outcomes and the lifecycle take no part, so for an
   embedded `spec 0.1` unit, whose requires are guarded by the state, an operation with no outcome
   from the instance's state is listed: at `Absent` `rename`, `complete`, `reopen` and `delete`,
-  at `Open` `add`. Each answers `no-outcome`. The console therefore shows their forms.
+  at `Open` `add`. Each answers `no-outcome`. The console therefore shows their forms. Fixed at
+  09fe8e8 (§ spec-service/4 at 09fe8e8).
 - build §5.1 (A step, the canonical texts of fact keys) writes a duration `1500ms`; contracts §1
-  (`spec-model/2`, Canonical text) writes `1.5s` (G9).
+  (`spec-model/2`, Canonical text) writes `1.5s` (G9). Fixed at 09fe8e8: seconds and `s`,
+  `late(1.5s)` (build 09fe8e8 :997).
 - build §4.9: writer plugins on `spec-model/2` (`spec-plugin/4`) are not built, and `spec build`
   refuses a plugin that declares protocol 4 (docs/plugins.md §6.7). The console on
   `spec-service/4` is therefore built by the writer's own tests (`tests/golden/todo-docker-v2`),
@@ -598,6 +605,75 @@ Nothing. Neither build hit `unsupported-construct`: every unit set of ours embed
 the console with a service as one model included. Neither hit `bad-answer`: every coverage
 entry is the span of a node, and no entry names `Natural` or `TodoTask.state`, which have no
 span.
+
+## spec-service/4 at 09fe8e8
+
+`w16-sysn` 09fe8e8 holds cbbfe66's writers over `/4`, B2f's checker fixes, B4's checker and
+interpreter, and these `spec-service/4` fixes (build 09fe8e8 :967-984, :997):
+
+- `commands` lists what can move: the command's requires hold and one of its outcomes can be
+  taken from the instance's state. It is `unknown: true` when either is unknown. A command
+  whose inputs are not yet given therefore comes back unknown.
+- A command the list leaves out still answers `200`, refused with `no-outcome`.
+- A fact key's duration is its seconds and `s`: `late(1.5s)`.
+
+The pin moves to 09fe8e8 (b91ed9e); the console follows in a4c5c84.
+
+### What the Go services list
+
+What the services list, read from the binaries `spec build --v2 … --entry service` writes at
+09fe8e8 (`?` is `unknown: true`):
+
+| Service | State | `commands` |
+|---|---|---|
+| todo-docker, `milk` | `Absent` | `add?` |
+| | `Open` | `rename?`, `complete?`, `delete?` |
+| | `Done` | `reopen?`, `delete?` |
+| console-kinds, `t1` | `Absent` | `open?` |
+| | `Open` | `estimate?`, `quote?`, `comment?`, `plan?`, `stock?`, `prioritize?`, `close` |
+| | `Closed` | none |
+
+`complete` at `Done` and `estimate` at `Closed`, neither listed, answer `200` with `{"outcome":
+"refused", "refusal": "no-outcome"}`.
+
+### The console
+
+- **The note.** An operation listed `unknown` shows a neutral note in its place, a paragraph,
+  where it showed a badge "<name>: a require is unknown". `InstanceView4.jsx` authors the note's
+  text as the parameter `unknownNote: Text = "depends on your inputs"`. The reader writes it
+  into the IR as that parameter's default (`writers/fixtures/console/InstanceView4.spec`), and
+  the writer renders it at build time. The runtime holds no text for it. The goldens
+  `todo-docker-v2` and `console-kinds-v2` change only there.
+- **Forms.** A form is shown for each listed operation. A step that moves the instance out of
+  the states where its command can move takes that command's form away with the refresh after
+  the fire. `add` goes at `Open`, `complete` at `Done`, `open` at `Open`.
+- **Tests.**
+  - `service.spec.mjs` holds the forms and notes of each card to the lists above, for both
+    actors, at each state. It reads the moves from the state and the trace page, since the form
+    that fired may be gone. A `complete` at `Done` gets `200` refused `no-outcome`.
+  - The test server's stand-in of `spec-service/4` (`api4.json`) lists console-kinds' `t1` at
+    `Open` as the real service does.
+  - `writers/fixtures/plugin4/service4-todo.json` is recaptured from the todo service at
+    09fe8e8; the runtime's test of it reads `add` alone at `Absent`.
+
+### Checks at 09fe8e8, all through the pool
+
+| Check | Where | Result |
+|---|---|---|
+| `cargo test --locked` | build-1d | 55 suites, 438 tests pass |
+| `cargo clippy --all-targets -D warnings`, `cargo fmt --check` | build-1d, here | clean |
+| `node --test ui-web/runtime/*.test.mjs` | `slot --here` | 116 pass |
+| `task writers:browser` (test server, its `/v2/` stand-in) | `slot --here` | 52 pass |
+| `task writers:console4` (`spec build --target ui-web` over `/4`, CLI of the pin) | `slot --here`, within `writers:service` | todo `ok … 213623 bytes; coverage 11 mapped, 0 as comments, 0 refused`, `index.html` 88919 bytes; kinds `ok … 307249 bytes; coverage 21 mapped, 0 as comments, 0 refused`, 182545 bytes; each byte for byte its golden |
+| `task writers:service` | `slot --here` | 3 of 3: the `spec-model/1` console, the console on `spec-service/4`, console-kinds on `spec-service/4` |
+
+`task spec-cli` built the pin's CLI in its own target directory (`build/spec-cli/target/09fe8e8…`),
+a fresh build, as intended (§ Delivery d at cbbfe66).
+
+### What spec refused
+
+Nothing. Neither real build hit `unsupported-construct` (plugins §6.7) or `bad-answer`
+(`v4::coverage_problems`). The Go services answered every step as build §5.1 says.
 
 ## `spec upgrade`
 
