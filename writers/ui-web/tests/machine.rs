@@ -224,9 +224,8 @@ fn a_known_mark_is_written() {
 }
 
 /// A graph known only at run time needs ui-layout's wasm module beside the
-/// runtime, which a writer's answer cannot hold until spec's writer protocol
-/// answers binary files (D125, S-11): without a host that serves it, it is
-/// refused by name.
+/// runtime (D125): a writer that does not carry it refuses such a graph by
+/// name (D165).
 #[test]
 fn a_live_graph_is_refused_by_name() {
     let model = checked(&|name, t| {
@@ -251,10 +250,29 @@ fn a_live_graph_is_refused_by_name() {
         r.message.contains("a state graph known only at run time")
             && r.message.contains("graph.wasm")
             && r.message.contains("D125")
-            && r.message.contains("S-11"),
+            && r.message.contains("D165"),
         "{}",
         r.message
     );
+}
+
+/// A writer that carries ui-layout's wasm module answers it only beside a
+/// page that draws a graph known at run time alone: the machine page draws
+/// its graphs when it is built, so nothing joins its files (D165).
+#[test]
+fn a_graph_known_when_built_ships_no_layout_module() {
+    let options = ui_web::Options {
+        layout: Some(ui_web::LayoutModule {
+            glue: "export async function init(source) {}\n",
+            wasm: b"\0asm\x01\0\0\0",
+        }),
+        ..on_machine()
+    };
+    let model = checked(&|_, t| t).unwrap_or_else(|e| panic!("{e:#?}"));
+    let files = ui_web::render_with(&model, &options)
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
+    assert_eq!(paths, ["machines.html", "app.css", "app.js", "routes.json"]);
 }
 
 /// The layout library refuses a grid whose node labels need a pitch above

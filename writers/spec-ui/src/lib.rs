@@ -19,11 +19,20 @@
 //! from each document of `contracts::document`, which it lowers into the IR
 //! first (crate `ui_web`); the reader `jsx` reads `.jsx` components into
 //! spec 0.1 units (crate `ui_reader`).
+//!
+//! The program carries ui-layout's wasm module and its glue, [`LAYOUT`],
+//! built in when the program is built (`build.rs`, `task layout:wasm`
+//! first): the writer `ui-web` answers them beside the pages, the module a
+//! binary file, when a page draws a graph known at run time alone
+//! (records/console-design.md D125, D165). The module belongs to the writer,
+//! not to a project: no project declares it, and every build of one program
+//! answers the same bytes.
 
 use spec_protocol::{
     CheckAnswer, Diagnostic, ProtocolError, ReaderAnswer, ReaderRequest, Request, Version,
     WriterAnswer, WriterRequest, to_json,
 };
+use ui_web::LayoutModule;
 
 /// The version of the protocol the program reads and answers, the number
 /// its plugin declaration names (`protocol = 3`).
@@ -35,6 +44,21 @@ pub const WRITERS: &[&str] = &[ui_web::WRITER];
 
 /// The readers this program serves (`spec read <name>`).
 pub const READERS: &[&str] = &[ui_reader::READER];
+
+/// ui-layout's wasm module and its glue as `task layout:wasm` wrote them
+/// when the program was built (`build/layout-wasm/`, cir's wasm writer in
+/// library mode), which the writer `ui-web` answers beside the pages that
+/// need them (records/console-design.md D165).
+pub const LAYOUT: LayoutModule = LayoutModule {
+    glue: include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build/layout-wasm/graph.mjs"
+    )),
+    wasm: include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build/layout-wasm/graph.wasm"
+    )),
+};
 
 /// The answer to the request `text`, as one line of JSON. A request of
 /// another version than [`PROTOCOL`] is refused (`protocol-mismatch`).
@@ -53,7 +77,7 @@ pub fn serve(text: &str) -> Result<String, ProtocolError> {
 /// The answer of the writer the request names.
 pub fn write(request: &WriterRequest) -> WriterAnswer {
     let mut answer = if request.plugin == ui_web::WRITER {
-        ui_web::write(request)
+        ui_web::write_with(request, Some(LAYOUT))
     } else {
         WriterAnswer {
             diagnostics: vec![unknown("writer", &request.plugin)],

@@ -309,13 +309,15 @@ tasks:
       - '{{.STUDIO}} run "{{.WORKSPACE}}/plan.json" --execute --out "{{.WORKSPACE}}/run.json"'
 
   writers:
-    desc: Build the Entaxis Spec writers program spec-ui into build/writers
+    desc: Build the Entaxis Spec writers program spec-ui into build/writers, after ui-layout's wasm module, which spec-ui builds in
     dir: writers
+    deps: [layout:wasm]
     cmds:
       - cargo build --locked --release --target-dir "{{.ROOT_DIR}}/build/writers"
 
   install:
-    desc: Build spec-ui in release mode and install it to ~/.local/bin, or to <prefix>/bin with PREFIX=<prefix>
+    desc: Build spec-ui in release mode, after ui-layout's wasm module, which it builds in, and install it to ~/.local/bin, or to <prefix>/bin with PREFIX=<prefix>
+    deps: [layout:wasm]
     vars:
       PREFIX: '{{.PREFIX | default (print .HOME "/.local")}}'
     cmds:
@@ -323,8 +325,9 @@ tasks:
       - install -D -m 0755 build/writers/release/spec-ui "{{.PREFIX}}/bin/spec-ui"
 
   writers:test:
-    desc: Test the service view and the spec-plugin/3 answers of spec-ui
+    desc: Test the service view and the spec-plugin/3 answers of spec-ui, after ui-layout's wasm module, which spec-ui builds in
     dir: writers
+    deps: [layout:wasm]
     cmds:
       - cargo test --locked --target-dir "{{.ROOT_DIR}}/build/writers"
 
@@ -402,18 +405,50 @@ tasks:
         {{if .PROFILES}}for p in {{.PROFILES}}; do profiles="$profiles --profile $p"; done{{end}}
         CGO_ENABLED=0 "$spec" build build.spec routes.spec --target go --entry service $profiles --out "$dir/service"
 
+  writers:livegraph:
+    desc: Build the synthetic live graph page of writers/fixtures/jsx/livegraph into DIR/site with a real spec build --target ui-web of the spec command line SPEC and spec-ui, which answers ui-layout's wasm module and its glue beside the page
+    internal: true
+    deps: [writers]
+    cmds:
+      - |
+        set -eu
+        dir="{{.DIR}}"
+        spec=$(command -v "{{.SPEC}}")
+        case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
+        rm -rf "$dir"
+        mkdir -p "$dir/project/model" "$dir/project/kit"
+        cp .model/*.spec "$dir/project/model/"
+        cp writers/fixtures/kit/*.spec "$dir/project/kit/"
+        cp writers/fixtures/livegraph/Live.spec writers/fixtures/jsx/livegraph/page.spec writers/fixtures/jsx/livegraph/transport.spec "$dir/project/"
+        printf '%s\n' 'spec 0.1' '' \
+          'live : Build {' '    sources = ["model", "kit", "Live.spec", "page.spec", "transport.spec"]' '    out = "out"' '}' '' \
+          'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 3' '    contributes = [Writer]' \
+          '    program = "{{.ROOT_DIR}}/build/writers/release/spec-ui"' '}' > "$dir/project/live.spec"
+        cd "$dir/project"
+        "$spec" build live.spec --target ui-web
+        mv out/ui-web "$dir/site"
+
   writers:service:
     desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, on the binding moved alone too
     deps: [spec-cli]
     vars:
       SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
       DIR: '{{.ROOT_DIR}}/build/writers/todo-console'
+      LIVE: '{{.ROOT_DIR}}/build/writers/livegraph-site'
     cmds:
       - task: writers:todo
         vars:
           SPEC: '{{.SPEC}}'
           DIR: '{{.DIR}}'
           PROFILES: moved renamed
+      - task: writers:livegraph
+        vars:
+          SPEC: '{{.SPEC}}'
+          DIR: '{{.LIVE}}'
+      - cmp "{{.LIVE}}/site/live.html" writers/ui-web/tests/golden/livegraph-page/live.html
+      - cmp "{{.LIVE}}/site/app.js" writers/ui-web/runtime/app.js
+      - cmp "{{.LIVE}}/site/graph.mjs" build/layout-wasm/graph.mjs
+      - cmp "{{.LIVE}}/site/graph.wasm" build/layout-wasm/graph.wasm
       - cmp "{{.DIR}}/default/index.html" writers/ui-web/tests/golden/todo-docker/index.html
       - cmp "{{.DIR}}/default/routes.json" writers/ui-web/tests/golden/todo-docker/routes.json
       - cmp "{{.DIR}}/moved/app.css" writers/ui-web/tests/golden/console-kinds/app.css
@@ -425,7 +460,7 @@ tasks:
         spec=$(command -v "{{.SPEC}}")
         case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
         cd writers/ui-web/tests/browser
-        UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/renamed" UI_WEB_CONSOLE_MOVED="{{.DIR}}/moved" UI_WEB_PROJECT="{{.DIR}}/project" UI_WEB_SPEC="$spec" npx playwright test --config playwright.service.config.mjs --workers=1
+        UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/renamed" UI_WEB_CONSOLE_MOVED="{{.DIR}}/moved" UI_WEB_PROJECT="{{.DIR}}/project" UI_WEB_SPEC="$spec" UI_WEB_SITE="{{.LIVE}}/site" npx playwright test --config playwright.service.config.mjs --workers=1
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream

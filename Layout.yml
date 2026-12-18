@@ -54,7 +54,8 @@ tasks:
           ' build/layout-cir/report.json
 
   wasm:
-    desc: Write ui-layout as a WebAssembly library with cir's wasm writer in library mode, build/layout-wasm/graph.wasm and its glue graph.mjs, which ui-web's runtime loads beside app.js for a graph known at run time alone
+    desc: Write ui-layout as a WebAssembly library with cir's wasm writer in library mode, build/layout-wasm/graph.wasm and its glue graph.mjs, which spec-ui builds in and ui-web answers beside a page that draws a graph known at run time alone, and which ui-web's runtime loads beside app.js
+    run: once
     preconditions:
       - sh: command -v cir > /dev/null
         msg: "layout:wasm: cir is not on PATH: the task writes writers/layout as a wasm library with cir translate --to wasm --library"

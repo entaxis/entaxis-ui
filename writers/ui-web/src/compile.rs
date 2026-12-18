@@ -183,6 +183,9 @@ pub(crate) struct Program {
     pub(crate) brand: bool,
     /// Whether a use exchanges values of spec-model/2 (`ui::HttpUse.values`).
     pub(crate) model2: bool,
+    /// Whether the page draws a graph known at run time alone, which the
+    /// runtime places with ui-layout's wasm module (D125, D165).
+    pub(crate) live_graph: bool,
 }
 
 /// The brand of a branding overlay as a page's Brand shows it (D118): its
@@ -409,6 +412,8 @@ pub(crate) struct Compiler<'m, 'i> {
     main: bool,
     /// Whether a use exchanges values of spec-model/2.
     model2: bool,
+    /// Whether the page draws a graph known at run time alone (D165).
+    live_graph: bool,
     /// The refusal of the first Header or Footer, should the page hold no
     /// Main: the page's own `main` would hold it, where it is no landmark.
     outside_main: Option<Refusal>,
@@ -455,6 +460,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             answers: Answers::default(),
             main: false,
             model2: false,
+            live_graph: false,
             outside_main: None,
             header: false,
             brand: false,
@@ -559,6 +565,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             header: self.header,
             brand: self.brand,
             model2: self.model2,
+            live_graph: self.live_graph,
         })
     }
 
@@ -2288,8 +2295,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// the positions' JSON ([`diagram`]) as one SVG, its nodes and edges
     /// named by the IR's messages, its marks written when they are known and
     /// bound for the runtime when they are live (`marks`). A graph known at
-    /// run time alone needs a host that serves ui-layout's wasm module beside
-    /// the runtime ([`crate::Serving`], D125): it is an empty SVG bound as
+    /// run time alone needs ui-layout's wasm module beside the runtime, which
+    /// the writer answers when it carries it ([`crate::LayoutModule`], D125,
+    /// D165): it is an empty SVG bound as
     /// `graph` (its value, the IR's messages as parts and the labels' line
     /// height), which the runtime fills with clones of the parts the template
     /// beside it holds and places with the module, and the paragraph that
@@ -2308,14 +2316,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 return Err(d.unsupported(format!(
                     "a state graph known only at run time: the runtime places it with ui-layout's \
                      wasm module, {} and its glue {} beside app.js (the owner's decision A, \
-                     records/console-design.md D125), which a writer's answer cannot hold until \
-                     spec's writer protocol answers binary files (spec-plugin/3, S-11); a graph \
-                     known when the page is built is drawn",
+                     records/console-design.md D125), which this writer does not carry: spec-ui \
+                     builds them in (task layout:wasm, D165), and a single file is the page \
+                     alone; a graph known when the page is built is drawn",
                     crate::LAYOUT_WASM,
                     crate::LAYOUT_MODULE
                 )));
             }
-            Staged::Live(e) => (None, Some(e)),
+            Staged::Live(e) => {
+                self.live_graph = true;
+                (None, Some(e))
+            }
         };
         // The texts of its nodes and edges (D121), each known when the page
         // is built and filled with the machine values of its node or edge.

@@ -61,7 +61,8 @@
 //! the writer takes from the layout library ui-layout itself
 //! (`ui_layout::diagram::graph_place`) when the graph is known as the page
 //! is built; a graph known at run time alone the runtime places with
-//! ui-layout's wasm module, when the host serves it ([`Serving`], D125).
+//! ui-layout's wasm module (D125), which the writer answers beside the pages
+//! when its build carries it ([`LayoutModule`], D165).
 //!
 //! A build may name a branding overlay, the writer's option `overlay`
 //! (records/console-design.md D99): the `ui::Overlay` of that name, whose
@@ -128,24 +129,28 @@ pub const STYLE: &str = include_str!("../runtime/app.css");
 /// The schema of the live program in `index.html`.
 pub const SCHEMA: &str = "ui-web/8";
 
-/// The glue of ui-layout's wasm module, which cir's wasm writer writes in
-/// library mode (`task layout:wasm`), served beside `app.js`
+/// The file of the glue of ui-layout's wasm module beside `app.js`
 /// (records/console-design.md D125).
 pub const LAYOUT_MODULE: &str = "graph.mjs";
 
-/// ui-layout's wasm module, served beside `app.js` and its glue (D125).
+/// The file of ui-layout's wasm module beside `app.js` and its glue (D125).
 pub const LAYOUT_WASM: &str = "graph.wasm";
 
-/// What the host that serves the pages serves beside them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Serving {
-    /// ui-layout's wasm module and its glue, [`LAYOUT_WASM`] and
-    /// [`LAYOUT_MODULE`], beside `app.js`: a page may then draw a graph
-    /// known at run time alone, which the runtime places with the module
-    /// (records/console-design.md D125). spec's writer protocol answers text
-    /// files alone (spec S-11, spec-plugin/3), so a writer request cannot
-    /// ship them: [`write`] serves none and refuses such a graph by name.
-    pub layout_module: bool,
+/// ui-layout's wasm module and its glue, as cir's wasm writer writes them in
+/// library mode (`cir translate writers/layout --to wasm --library`, `task
+/// layout:wasm`), which the runtime loads to place a graph known at run
+/// time alone (records/console-design.md D125). A writer that carries them
+/// ([`Options::layout`]) holds [`LAYOUT_MODULE`] and [`LAYOUT_WASM`] as
+/// files of its front end, so no call and no route takes their paths, and
+/// answers them beside the pages, the glue a text file and the module a
+/// binary file (spec-plugin/3), when a page draws such a graph; without
+/// them such a graph is refused by name (D165).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayoutModule {
+    /// The glue, an ES module that loads the wasm module (`graph.mjs`).
+    pub glue: &'static str,
+    /// The wasm module (`graph.wasm`).
+    pub wasm: &'static [u8],
 }
 
 /// The code of an IR that breaks a rule the writer relies on.
@@ -255,6 +260,11 @@ pub struct Options {
     /// names the served build in `routesOf` and gets its table, whose paths
     /// the service view takes (records/console-design.md D160).
     pub routes: Option<RouteTable>,
+    /// ui-layout's wasm module and its glue, which the writer answers beside
+    /// the pages when a page draws a graph known at run time alone
+    /// (records/console-design.md D165): spec-ui builds them in; a build
+    /// without them refuses such a graph by name.
+    pub layout: Option<LayoutModule>,
 }
 
 impl Options {
@@ -281,6 +291,7 @@ impl Options {
             overlay: options.get(OVERLAY).cloned(),
             resources: Vec::new(),
             routes: None,
+            layout: None,
         })
     }
 }
@@ -290,12 +301,21 @@ impl Options {
 /// diagnostic and no file. A served build beside its front end, whose model
 /// holds no page and no document, is written as nothing, with a note
 /// (records/console-design.md D160): spec runs the writer on every Build of
-/// the unit, the served one too (spec docs/plugins.md §6.3).
+/// the unit, the served one too (spec docs/plugins.md §6.3). The writer
+/// carries no layout module: a graph known at run time alone is refused.
 pub fn write(request: &WriterRequest) -> WriterAnswer {
+    write_with(request, None)
+}
+
+/// The answer of [`write`] by a writer that carries `layout`, ui-layout's
+/// wasm module and its glue, which it answers beside the pages when a page
+/// draws a graph known at run time alone (records/console-design.md D165).
+pub fn write_with(request: &WriterRequest, layout: Option<LayoutModule>) -> WriterAnswer {
     let result = Options::of(&request.options).and_then(|o| {
         let options = Options {
             routes: request.routes.clone(),
             resources: request.resources.clone(),
+            layout,
             ..o
         };
         render_with(&request.model, &options)
@@ -343,41 +363,24 @@ fn page_file(file: &str) -> bool {
 }
 
 /// The files of the model's pages, the documents' lowered pages among them,
-/// written as a site; the service view is the model's. Nothing is served
-/// beside them ([`Serving`]).
+/// written as a site; the service view is the model's. The writer carries
+/// no layout module ([`LayoutModule`]).
 pub fn render(model: &Model) -> Result<Vec<WrittenFile>, Refusal> {
     render_with(model, &Options::default())
 }
 
 /// The files of [`render`] with the build's `options`: the pages written as
 /// a site or each as a single file (records/console-design.md D104), the
-/// overlay laid over every page (D99).
+/// overlay laid over every page (D99), and ui-layout's wasm module beside
+/// the pages when the options carry it and a page draws a graph known at
+/// run time alone (D165). It renders on a thread of the writer's own with
+/// its stack of [`STACK`] bytes (D137).
 pub fn render_with(model: &Model, options: &Options) -> Result<Vec<WrittenFile>, Refusal> {
-    render_serving(model, options, Serving::default())
-}
-
-/// The stack the writer renders on (records/console-design.md D137). It
-/// writes a page by recursion over its tree, an element through its
-/// children and a call through its component's body, as deep as the page
-/// nests and up to 64 calls; an unoptimized build takes some 80 KB of stack
-/// per element, and a caller's thread, such as a test's of 2 MiB, does not
-/// bound the pages the writer can write. Memory the thread does not touch
-/// is not committed.
-const STACK: usize = 64 * 1024 * 1024;
-
-/// The files of [`render_with`] for a host that serves `serving` beside
-/// them (records/console-design.md D125), rendered on a thread of the
-/// writer's own with its stack of [`STACK`] bytes (D137).
-pub fn render_serving(
-    model: &Model,
-    options: &Options,
-    serving: Serving,
-) -> Result<Vec<WrittenFile>, Refusal> {
     std::thread::scope(|s| {
         let rendering = std::thread::Builder::new()
             .name(WRITER.into())
             .stack_size(STACK)
-            .spawn_scoped(s, || render_on_this_thread(model, options, serving))
+            .spawn_scoped(s, || render_on_this_thread(model, options))
             .map_err(|e| Refusal {
                 code: UNSUPPORTED,
                 message: format!("the writer cannot start the thread it renders on: {e}"),
@@ -389,26 +392,26 @@ pub fn render_serving(
     })
 }
 
-/// The files of [`render_serving`], rendered on the calling thread.
-fn render_on_this_thread(
-    model: &Model,
-    options: &Options,
-    serving: Serving,
-) -> Result<Vec<WrittenFile>, Refusal> {
+/// The stack the writer renders on (records/console-design.md D137). It
+/// writes a page by recursion over its tree, an element through its
+/// children and a call through its component's body, as deep as the page
+/// nests and up to 64 calls; an unoptimized build takes some 80 KB of stack
+/// per element, and a caller's thread, such as a test's of 2 MiB, does not
+/// bound the pages the writer can write. Memory the thread does not touch
+/// is not committed.
+const STACK: usize = 64 * 1024 * 1024;
+
+/// The files of [`render_with`], rendered on the calling thread.
+fn render_on_this_thread(model: &Model, options: &Options) -> Result<Vec<WrittenFile>, Refusal> {
     let lowered = lowering::lower(model)?;
-    render_pages(
-        lowered.as_ref().unwrap_or(model),
-        options,
-        serving,
-        &mut || {
-            let view = ui_model::service_view(model).map_err(|e| Refusal {
-                code: e.code(),
-                message: e.to_string(),
-                span: None,
-            })?;
-            service::service_value(&view, options.routes.as_ref())
-        },
-    )
+    render_pages(lowered.as_ref().unwrap_or(model), options, &mut || {
+        let view = ui_model::service_view(model).map_err(|e| Refusal {
+            code: e.code(),
+            message: e.to_string(),
+            span: None,
+        })?;
+        service::service_value(&view, options.routes.as_ref())
+    })
 }
 
 /// The brand of the overlay `o`: its name and the picture of its logo, a
@@ -454,7 +457,6 @@ fn text_file(path: impl Into<String>, text: impl Into<String>) -> WrittenFile {
 fn render_pages(
     model: &Model,
     options: &Options,
-    serving: Serving,
     service: &mut dyn FnMut() -> Result<PVal, Refusal>,
 ) -> Result<Vec<WrittenFile>, Refusal> {
     let ir = Ir::new(model);
@@ -503,9 +505,10 @@ fn render_pages(
         Output::Site => vec!["app.css", "app.js"],
         Output::SingleFile => Vec::new(),
     };
-    // ui-layout's wasm module and its glue beside the runtime, when the host
-    // serves them (D125); a single file is the page alone.
-    if serving.layout_module && options.output == Output::Site {
+    // ui-layout's wasm module and its glue beside the runtime, when the
+    // writer carries them (D125, D165); a single file is the page alone.
+    let layout = options.layout.filter(|_| options.output == Output::Site);
+    if layout.is_some() {
         written.extend([LAYOUT_MODULE, LAYOUT_WASM]);
     }
     // The pictures written beside the pages: a raster Image's and the
@@ -564,6 +567,7 @@ fn render_pages(
     // Each page's file, title, HTML and live program, written once the
     // style sheet is known.
     let mut staged = Vec::new();
+    let mut live_graph = false;
     let mut names = BTreeSet::new();
     let mut theme: Option<(&str, &str)> = None;
     for p in &pages {
@@ -670,6 +674,7 @@ fn render_pages(
             root,
             program.header,
         ));
+        live_graph |= program.live_graph;
     }
     let (theme, mode) = theme.expect("a page has a theme");
     let themes = page::themes(&ir, theme, mode, STYLE, layer.as_ref())?;
@@ -713,6 +718,13 @@ fn render_pages(
             }
             for (path, picture) in &beside {
                 files.push(binary_file(*path, picture.bytes.clone()));
+            }
+            // ui-layout's wasm module and its glue, once, in the site's root
+            // directory, when a page draws a graph known at run time alone
+            // (D165): the glue a text file, the module a binary one.
+            if let Some(module) = layout.filter(|_| live_graph) {
+                files.push(text_file(LAYOUT_MODULE, module.glue));
+                files.push(binary_file(LAYOUT_WASM, module.wasm.to_vec()));
             }
         }
         Output::SingleFile => {

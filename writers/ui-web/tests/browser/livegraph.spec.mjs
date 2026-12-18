@@ -6,26 +6,8 @@
 // parts, measures the labels in Chromium's face, has the module place the graph, and marks it by id.
 import {readFileSync} from "node:fs"
 import {expect, test} from "playwright/test"
+import {ARTICLE} from "./article.mjs"
 import {start} from "./server.mjs"
-
-/** The Article's graph as the service view derives it (writers/fixtures/jsx/machine). */
-const ARTICLE = {
-  nodes: [
-    {id: "Draft", initial: true},
-    {id: "Review", initial: false},
-    {id: "Approved", initial: false},
-    {id: "Published", initial: false},
-    {id: "Archived", initial: false},
-  ],
-  edges: [
-    {from: "Draft", to: "Review", labels: ["submit"], transitions: [0]},
-    {from: "Review", to: "Draft", labels: ["revise"], transitions: [1]},
-    {from: "Review", to: "Review", labels: ["comment"], transitions: [2]},
-    {from: "Review", to: "Approved", labels: ["approve"], transitions: [3]},
-    {from: "Approved", to: "Published", labels: ["publish"], transitions: [4]},
-    {from: "Published", to: "Archived", labels: ["archive", "retire"], transitions: [5, 6]},
-  ],
-}
 
 /** The Article with a node added: Retired, which Archived reaches by purge. */
 const RETIRED = {

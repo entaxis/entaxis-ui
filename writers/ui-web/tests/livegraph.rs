@@ -3,13 +3,16 @@
 //! writes it (writers/fixtures/livegraph, captured from the reader), the
 //! kit's units of writers/fixtures/kit, and the screen's page and transport
 //! beside the screen. Its graph is known at run time alone, from the
-//! simulation its Query reads: for a host that serves ui-layout's wasm module
-//! beside the runtime (`ui_web::Serving`) the page holds an empty SVG bound
-//! as `graph`, the template of the parts the runtime clones and the paragraph
-//! that says why the graph is not drawn; without one it is refused by name.
-//! The output is held byte for byte to tests/golden/livegraph-page/ and also
-//! written to build/writers/ui-web/livegraph-page/ for review; the browser
-//! test serves it. `UI_WEB_BLESS=1` writes the golden file anew.
+//! simulation its Query reads: for a writer that carries ui-layout's wasm
+//! module (`ui_web::LayoutModule`, D165) the page holds an empty SVG bound as
+//! `graph`, the template of the parts the runtime clones and the paragraph
+//! that says why the graph is not drawn, and the module and its glue lie
+//! beside it; without the module it is refused by name. The output is held
+//! byte for byte to tests/golden/livegraph-page/ and also written to
+//! build/writers/ui-web/livegraph-page/ for review; the browser test serves
+//! it. `UI_WEB_BLESS=1` writes the golden file anew.
+
+mod common;
 
 use std::path::{Path, PathBuf};
 
@@ -17,7 +20,7 @@ use serde_json::{Value as Json, json};
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
 use spec_protocol::WrittenFile;
-use ui_web::{Options, Serving};
+use ui_web::{LayoutModule, Options};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -90,13 +93,24 @@ fn edited(file: &str, from: &str, to: &str) -> Model {
     .unwrap_or_else(|e| panic!("{e:#?}"))
 }
 
-const SERVED: Serving = Serving {
-    layout_module: true,
+/// A stand-in of ui-layout's wasm module and its glue: the writer answers
+/// the bytes it carries as they are, whatever they hold. spec-ui's test holds
+/// the module spec-ui builds in (writers/spec-ui/tests/protocol.rs).
+const MODULE: LayoutModule = LayoutModule {
+    glue: "export async function init(source) {}\n",
+    wasm: b"\0asm\x01\0\0\0",
 };
 
+/// The options of a writer that carries [`MODULE`].
+fn carrying() -> Options {
+    Options {
+        layout: Some(MODULE),
+        ..Options::default()
+    }
+}
+
 fn render(model: &Model) -> Vec<WrittenFile> {
-    ui_web::render_serving(model, &Options::default(), SERVED)
-        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+    ui_web::render_with(model, &carrying()).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
 fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
@@ -129,11 +143,27 @@ fn graph_binding(page: &str) -> Json {
     found[0].clone()
 }
 
+/// The live page, and beside it the module and its glue the writer carries:
+/// the glue a text file, the module a binary one, each as it is (D165).
 #[test]
-fn the_live_page_renders_for_a_host_that_serves_the_layout_module() {
+fn the_live_page_is_written_with_the_layout_module_beside_it() {
     let files = render(&model());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["live.html", "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        ["live.html", "app.css", "app.js", "graph.mjs", "graph.wasm"]
+    );
+    let glue = files
+        .iter()
+        .find(|f| f.path() == "graph.mjs")
+        .expect("the glue");
+    assert_eq!(glue.text(), Some(MODULE.glue));
+    let wasm = files
+        .iter()
+        .find(|f| f.path() == "graph.wasm")
+        .expect("the module");
+    assert!(matches!(wasm, WrittenFile::Bytes(_)), "a binary file");
+    assert_eq!(wasm.bytes(), MODULE.wasm);
     let out = root().join("build/writers/ui-web/livegraph-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
@@ -211,20 +241,28 @@ fn the_graph_is_bound_and_its_parts_are_a_template() {
     );
 }
 
-/// `write`, the writer's answer to spec, serves nothing beside the pages
-/// (spec S-11): a graph known at run time alone is refused by name.
+/// A writer that does not carry the module, `write` among them, answers
+/// nothing beside the pages: a graph known at run time alone is refused by
+/// name, and so it is in a single file, which is the page alone (D165).
 #[test]
 fn without_the_layout_module_a_live_graph_is_refused() {
-    let r = ui_web::render(&model()).expect_err("a live graph is refused");
-    assert_eq!(r.code, ui_web::UNSUPPORTED);
-    assert!(
-        r.message.contains("graph.wasm")
-            && r.message.contains("graph.mjs")
-            && r.message.contains("spec-plugin/3")
-            && r.message.contains("D125"),
-        "{}",
-        r.message
-    );
+    let single = Options {
+        output: ui_web::Output::SingleFile,
+        ..carrying()
+    };
+    for options in [Options::default(), single] {
+        let r = ui_web::render_with(&model(), &options).expect_err("a live graph is refused");
+        assert_eq!(r.code, ui_web::UNSUPPORTED);
+        assert!(
+            r.message.contains("graph.wasm")
+                && r.message.contains("graph.mjs")
+                && r.message.contains("spec-ui builds them in")
+                && r.message.contains("D125")
+                && r.message.contains("D165"),
+            "{}",
+            r.message
+        );
+    }
 }
 
 /// A graph known at run time alone needs the message that says why it is
@@ -236,8 +274,7 @@ fn a_live_graph_needs_its_layout_message_and_live_marks() {
         ", kitMachineGraph_n0_layoutMessage]",
         "]",
     );
-    let r =
-        ui_web::render_serving(&model, &Options::default(), SERVED).expect_err("no layout message");
+    let r = ui_web::render_with(&model, &carrying()).expect_err("no layout message");
     assert_eq!(r.code, ui_web::INVALID);
     assert!(r.message.contains("(`layoutMessage`)"), "{}", r.message);
     let model = edited(
@@ -245,17 +282,34 @@ fn a_live_graph_needs_its_layout_message_and_live_marks() {
         "expression = \"sim.data.state\"",
         "expression = \"\\\"Draft\\\"\"",
     );
-    let r = ui_web::render_serving(&model, &Options::default(), SERVED).expect_err("a known mark");
+    let r = ui_web::render_with(&model, &carrying()).expect_err("a known mark");
     assert_eq!(r.code, ui_web::UNSUPPORTED);
     assert!(r.message.contains("the mark `current`"), "{}", r.message);
 }
 
-/// The layout module's files are the front end's: no call of a page takes
-/// their paths.
+/// The layout module's files are the front end's: no route of the table
+/// the pages call takes their paths (front-end-route, spec docs/routes.md
+/// §3.1).
 #[test]
 fn the_layout_module_is_a_file_of_the_front_end() {
-    let files = render(&model());
-    assert!(files.iter().all(|f| !f.path().starts_with("graph.")));
     assert_eq!(ui_web::LAYOUT_MODULE, "graph.mjs");
     assert_eq!(ui_web::LAYOUT_WASM, "graph.wasm");
+    for path in ["/graph.wasm", "/graph.mjs"] {
+        let unit = format!(
+            "spec 0.1\n\nservice : Build {{\n    sources = [\"live.spec\"]\n}}\n\n\
+             moduleRoute : Route {{\n    build = service\n    method = GET\n    path = \"{path}\"\n    \
+             target = \"list Article\"\n}}\n"
+        );
+        let options = Options {
+            routes: Some(common::table_of(
+                &[("routes.spec".into(), unit)],
+                "service",
+                &[],
+            )),
+            ..carrying()
+        };
+        let r = ui_web::render_with(&model(), &options).expect_err("the route is refused");
+        assert_eq!(r.code, "front-end-route", "{}", r.message);
+        assert!(r.message.contains(path), "{}", r.message);
+    }
 }
