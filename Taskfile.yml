@@ -312,9 +312,9 @@ tasks:
     desc: Build entaxis-host's page host and cir's interpreter for the browser at the revisions writers/run-host/Cargo.toml pins into build/run-host, which spec-ui builds in and ui-web answers beside a page that runs a program (records/run-host-design.md §5.2); the host's files must have the SHA-256 writers/run-host/run-host.sha256 records, and the interpreter is built once cir's pin links that host; up to date while build/run-host holds the files its record names for the pinned revisions
     run: once
     status:
-      - node writers/run-host/locate.mjs current build/run-host writers/run-host/Cargo.toml
+      - cargo run --locked --quiet --manifest-path writers/Cargo.toml --target-dir build/writers -p run-host -- current
     cmds:
-      - writers/run-host/build.sh
+      - cargo run --locked --quiet --manifest-path writers/Cargo.toml --target-dir build/writers -p run-host -- build
 
   writers:
     desc: Build the Entaxis Spec writers program spec-ui into build/writers, after ui-layout's wasm module and the run host, which spec-ui builds in

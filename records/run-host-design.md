@@ -732,3 +732,9 @@ One entry per step of §11, with what it built and how it was checked.
   - The refusal of a secret bound to a page run: spec B14 secret type.
   - HOST-7: the bytes the host holds at a run's end, entaxis-host.
   - The refusal of `Program` by each writer of another target, once that writer exists here (none yet besides ui-web).
+
+- **The run host tool replaces the scripts (owner rule, relayed by org on 2026-12-18).** The rule: no Python or shell script in the repository on any branch, and no shell logic in a Taskfile `cmds` block. `writers/run-host/build.sh` and its node helper `locate.mjs` are gone. In their place is `run-host`, a Rust binary of the writers workspace (`writers/run-host-tool`), which `task run-host` calls as one command:
+  - `run-host build` does what the script did: it checks for wasm-bindgen 0.2.130; reads the pinned crates from `cargo metadata`; builds the host with web:build's path remapping; holds its three files to `run-host.sha256`; builds the interpreter only when it links the pinned page module; fails on a file that names a path of the machine; and writes `run-host.json`.
+  - `run-host current` is the task's `status`.
+
+  Its unit tests cover the metadata, the pins, the digest file, the path scan and the current check. Rebuilt on the build node with `task --force run-host`, the host's three files have the pinned digests byte for byte. `cargo fmt --all` now leaves the writers workspace unchanged; the Rust files of steps 2 to 7 were formatted.

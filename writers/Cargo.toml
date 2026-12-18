@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["jsx-syntax", "ui-model", "ui-reader", "spec-ui", "layout", "ui-web"]
+members = ["jsx-syntax", "ui-model", "ui-reader", "spec-ui", "layout", "ui-web", "run-host-tool"]
 exclude = ["run-host"]
 
 [workspace.package]

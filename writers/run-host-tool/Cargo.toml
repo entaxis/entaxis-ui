@@ -1,0 +1,10 @@
+[package]
+name = "run-host"
+description = "Builds entaxis-host's page host and cir's interpreter for the browser at the revisions writers/run-host/Cargo.toml pins into build/run-host, holds them to their recorded digests and records them, for spec-ui to build in (records/run-host-design.md §5.2)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+sha2.workspace = true
