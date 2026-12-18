@@ -1,16 +1,19 @@
 //! The paths a page calls (records/console-design.md D67): any relative path
 //! a `ui::HttpRoutePlan` names, held to the rules of spec `docs/routes.md`
 //! (rev 2, adr-0046, "Any path") and to nothing else. ui-web assumes no
-//! `api/`: the console's plan puts its service's types under
-//! `api/{collection}` (`console/console.spec`), filled from the model's
-//! collections, and entaxis-studio's under `_/studio`.
+//! `api/`: the console's plans take each call's whole path from the route
+//! table of the writer's request (`{path...}`, `console/console.spec`,
+//! records/console-design.md D110), and entaxis-studio's routes lie under
+//! `_/studio`.
 //!
 //! - [`template`] reads a plan's path: segments joined by `/`, each a name of
 //!   the characters of routes.md §3 (ASCII letters, digits and `-._~`) other
 //!   than `.` and `..`, or a whole placeholder `{field}` naming a field of the
-//!   use once; a path that is no such text is `invalid-route`: an absolute
-//!   URL, another host (`//`), a rooted path, an empty segment, a query or a
-//!   fragment, a character outside the grammar.
+//!   use once; or one placeholder of a whole path, `{field...}`, whose value
+//!   each call gives when the page is built, itself such a path; a path that
+//!   is no such text is `invalid-route`: an absolute URL, another host
+//!   (`//`), a rooted path, an empty segment, a query or a fragment, a
+//!   character outside the grammar.
 //! - [`held`] holds a call's path, each placeholder the value its call gives
 //!   when the page is built or any segment when the value is known only at
 //!   run time, to the paths routes.md §3.1 holds for something other than a
@@ -50,6 +53,10 @@ pub(crate) enum Segment {
     Name(String),
     /// A whole placeholder `{field}`: the value of a field of the use.
     Field(String),
+    /// The placeholder of a whole path `{field...}`, the plan's only
+    /// segment: each call's value of the field, known when the page is
+    /// built, is the path (records/console-design.md D110).
+    Path(String),
 }
 
 /// The segments of the path `path` of a plan, or what makes it no
@@ -78,11 +85,27 @@ pub(crate) fn template(path: &str) -> Result<Vec<Segment>, String> {
                 .into(),
         );
     }
+    if let Some(field) = path
+        .strip_prefix('{')
+        .and_then(|s| s.strip_suffix("...}"))
+        .filter(|f| field_name(f))
+    {
+        return Ok(vec![Segment::Path(field.to_string())]);
+    }
     let mut segments = Vec::new();
     let mut fields = BTreeSet::new();
     for segment in path.split('/') {
         if segment.is_empty() {
             return Err("an empty segment".into());
+        }
+        if let Some(field) = segment
+            .strip_prefix('{')
+            .and_then(|s| s.strip_suffix("...}"))
+        {
+            return Err(format!(
+                "`{segment}` holds the placeholder of a whole path, `{{{field}...}}`, which is the \
+                 whole path or none of it"
+            ));
         }
         if let Some(field) = segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
             if !field_name(field) {
@@ -127,6 +150,48 @@ pub(crate) struct FrontEnd {
 }
 
 impl FrontEnd {
+    /// The file or the directory of the front end the path `call` takes,
+    /// each segment a name or `None` for any segment, and how: `is the path
+    /// of the file app.css`, or `matches admin, a directory`.
+    fn matched(&self, call: &[Option<String>]) -> Option<String> {
+        for (kind, set) in [("file", &self.files), ("directory", &self.dirs)] {
+            for path in set {
+                let parts: Vec<&str> = path.split('/').collect();
+                if parts.len() != call.len() {
+                    continue;
+                }
+                let matches = parts
+                    .iter()
+                    .zip(call)
+                    .all(|(part, segment)| segment.as_ref().is_none_or(|name| name == part));
+                if !matches {
+                    continue;
+                }
+                return Some(if call.iter().all(Option::is_some) {
+                    format!("is the path of the {kind} {path}")
+                } else {
+                    format!("matches {path}, a {kind}")
+                });
+            }
+        }
+        None
+    }
+
+    /// How the template `path` of a route of the table (`/admin/{id}`)
+    /// takes a file or a directory of the front end, each parameter any
+    /// segment (spec docs/routes.md §3.1, front-end-route): `is the path of
+    /// the directory admin of the front end ui-web writes`.
+    pub(crate) fn taken_by(&self, path: &str) -> Option<String> {
+        let call: Vec<Option<String>> = path
+            .strip_prefix('/')
+            .unwrap_or(path)
+            .split('/')
+            .map(|s| (!s.starts_with('{')).then(|| s.to_string()))
+            .collect();
+        self.matched(&call)
+            .map(|how| format!("{how} of the front end ui-web writes"))
+    }
+
     pub(crate) fn new<'f>(files: impl IntoIterator<Item = &'f str>) -> Self {
         let mut front = FrontEnd::default();
         for file in files {
@@ -196,35 +261,15 @@ pub(crate) fn held(
             Some(_) => {}
         }
     }
-    let joined = |path: &str| path.split('/').map(String::from).collect::<Vec<_>>();
-    for (kind, set) in [("file", &front.files), ("directory", &front.dirs)] {
-        for path in set {
-            let parts = joined(path);
-            if parts.len() != call.len() {
-                continue;
-            }
-            let matches = parts
-                .iter()
-                .zip(call)
-                .all(|(part, segment)| segment.as_ref().is_none_or(|name| name == part));
-            if !matches {
-                continue;
-            }
-            let how = if call.iter().all(Option::is_some) {
-                format!("is the path of the {kind} {path}")
-            } else {
-                format!("matches {path}, a {kind}")
-            };
-            return Some((
-                FRONT_END_ROUTE,
-                format!(
-                    "the path `{shown}` {how} of the front end ui-web writes: move the route \
-                     or the page (spec docs/routes.md §3.1)"
-                ),
-            ));
-        }
-    }
-    None
+    front.matched(call).map(|how| {
+        (
+            FRONT_END_ROUTE,
+            format!(
+                "the path `{shown}` {how} of the front end ui-web writes: move the route or the \
+                 page (spec docs/routes.md §3.1)"
+            ),
+        )
+    })
 }
 
 #[cfg(test)]
@@ -250,6 +295,10 @@ mod tests {
         );
         assert!(template("api/{collection}/{id}/{event}").is_ok());
         assert!(template("todos").is_ok());
+        assert_eq!(
+            template("{path...}"),
+            Ok(vec![Segment::Path("path".into())])
+        );
         for (path, part) in [
             ("", "empty path"),
             ("https://elsewhere/x", "absolute URL"),
@@ -265,9 +314,31 @@ mod tests {
             ("api/t{id}", "character outside"),
             ("api/{a}/{a}", "twice"),
             ("api/{1a}", "no placeholder"),
+            ("api/{path...}", "whole path"),
+            ("{path...}/x", "whole path"),
+            ("{1a...}", "whole path"),
         ] {
             let problem = template(path).expect_err(path);
             assert!(problem.contains(part), "{path}: {problem}");
+        }
+    }
+
+    #[test]
+    fn a_route_of_the_table_on_a_file_or_a_directory_of_the_front_end_is_named() {
+        let front = FrontEnd::new(["index.html", "admin/index.html", "routes.json"]);
+        for (path, taken) in [
+            ("/admin", Some("is the path of the directory admin")),
+            ("/admin/{id}", Some("matches admin/index.html, a file")),
+            ("/{id}", Some("matches index.html, a file")),
+            ("/routes.json", Some("is the path of the file routes.json")),
+            ("/api/todotasks", None),
+            ("/admin/x/{id}", None),
+        ] {
+            let how = front.taken_by(path);
+            assert_eq!(how.is_some(), taken.is_some(), "{path}: {how:?}");
+            if let (Some(how), Some(part)) = (how, taken) {
+                assert!(how.contains(part), "{path}: {how}");
+            }
         }
     }
 

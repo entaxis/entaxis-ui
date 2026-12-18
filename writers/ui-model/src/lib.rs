@@ -7,13 +7,11 @@
 //! with their declared values. Nothing is inferred from names: the actor of
 //! an event is an input like any other, since spec 0.1 has no actor.
 //!
-//! The collection of a type, the path segment of its routes in the service
-//! API (`api/<collection>`), is the model's `TypeDecl.collection` (spec
-//! `docs/contracts.md` §1, Service collections; gap S-1 of
-//! records/console-design.md, G5 here, closed by spec batch 2b): the checker
-//! gives it to every type a unit's `std::build::Api` serves, and to none in
-//! a unit without one. [`ServiceType::collection`] is that field as the
-//! model holds it; nothing here derives one from a type's name.
+//! Which types a service serves, and on which paths, is no part of the view:
+//! the route table of a writer's request says it (spec-plugin/3, spec
+//! `docs/routes.md` §8.4, records/console-design.md D110). The view reads no
+//! `TypeDecl.collection`, which spec-plugin/4 removes, and derives no path
+//! from a type's name.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -41,10 +39,6 @@ pub struct ServiceType {
     /// As in the model: qualified (`task::Task`) outside the root package.
     pub name: String,
     pub package: Option<String>,
-    /// The collection the type's instances are served under
-    /// (`TypeDecl.collection`); absent for a type no `std::build::Api` of
-    /// the unit serves.
-    pub collection: Option<String>,
     pub machine: Option<MachineView>,
     /// The fields that are neither events nor the machine's state field, in
     /// declaration order.
@@ -274,7 +268,6 @@ fn service_type(model: &Model, decl: &TypeDecl) -> Result<ServiceType, ViewError
     Ok(ServiceType {
         name: decl.name.clone(),
         package: decl.package.clone(),
-        collection: decl.collection.clone(),
         machine,
         fields,
         events,

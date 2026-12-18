@@ -1,0 +1,100 @@
+//! The route table of a build as spec writes it into a writer's request of
+//! spec-plugin/3 (`WriterRequest.routes`, spec docs/routes.md §7.1, §7.4):
+//! the `std::build::Route` instances that name the build, in declaration
+//! order, read from the checked unit that declares them, and the table's
+//! digest, `sha256:` and the hex SHA-256 of its routes written compactly.
+//! `task writers:service` holds a table of this reading to the one a real
+//! `spec build` writes into `routes.json` (records/console-design.md D110).
+
+#![allow(dead_code)]
+
+use std::path::Path;
+
+use sha2::{Digest, Sha256};
+use spec_check::{Options, SourceFile, check_sources_with};
+use spec_protocol::Model;
+use spec_protocol::routes::{FORMAT, Method, Route, RouteTable};
+
+/// The table of the build `build` that the unit of the files `rel`
+/// (relative to the repository's root) declares, with the profiles
+/// `profiles` active (spec docs/routes.md §2: a profile block may amend a
+/// route).
+pub fn table(rel: &[&str], build: &str, profiles: &[&str]) -> RouteTable {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sources: Vec<(String, String)> = rel
+        .iter()
+        .map(|name| {
+            let text =
+                std::fs::read_to_string(root.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+            (name.to_string(), text)
+        })
+        .collect();
+    table_of(&sources, build, profiles)
+}
+
+/// The table of the build `build` that the unit of the sources `units`
+/// (name, text) declares, with the profiles `profiles` active.
+pub fn table_of(units: &[(String, String)], build: &str, profiles: &[&str]) -> RouteTable {
+    let sources: Vec<SourceFile> = units
+        .iter()
+        .map(|(name, text)| SourceFile {
+            name: name.clone(),
+            text: text.clone(),
+        })
+        .collect();
+    let options = Options::active(std::iter::empty(), profiles.iter().copied());
+    let checked = check_sources_with(&sources, &options);
+    let model = checked
+        .model
+        .unwrap_or_else(|| panic!("the routes check: {:#?}", checked.diagnostics));
+    table_in(&model, build)
+}
+
+/// The table of the build `build` whose routes the model `model` declares.
+pub fn table_in(model: &Model, build: &str) -> RouteTable {
+    let instances = serde_json::to_value(model).expect("a model serializes")["instances"].clone();
+    let routes: Vec<Route> = instances
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|i| i["type"] == "std::build::Route")
+        .filter(|i| value(i, "build") == serde_json::json!({"kind": "ref", "name": build}))
+        .map(|i| {
+            let name = i["name"].as_str().expect("a name");
+            let text = |field: &str| {
+                let v = value(i, field);
+                match (v["kind"].as_str(), v["value"].as_str(), v["name"].as_str()) {
+                    (Some("text"), Some(text), _) | (Some("member"), _, Some(text)) => {
+                        text.to_string()
+                    }
+                    _ => panic!("route {name}: {field} is {v}"),
+                }
+            };
+            Route {
+                route: name.to_string(),
+                method: Method::from_name(&text("method")).expect("a method"),
+                path: text("path"),
+                target: text("target"),
+            }
+        })
+        .collect();
+    let hash = Sha256::digest(serde_json::to_vec(&routes).expect("routes serialize"));
+    let digest: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    RouteTable {
+        format: FORMAT.into(),
+        build: build.into(),
+        digest: format!("sha256:{digest}"),
+        routes,
+    }
+}
+
+/// The value of the field `field` of the instance `instance` (JSON).
+fn value(instance: &serde_json::Value, field: &str) -> serde_json::Value {
+    instance["values"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|a| a["field"] == field)
+        .map(|a| a["value"].clone())
+        .unwrap_or_default()
+}

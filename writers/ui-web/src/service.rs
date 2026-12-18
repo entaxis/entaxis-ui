@@ -1,52 +1,118 @@
 //! The build-time value of an entry argument of type `ui::Service`
 //! (records/console-design.md §2.1): the service types of the model's
-//! service view, as the records of `.model/service.spec`.
+//! service view, as the records of `.model/service.spec`, with the paths of
+//! the service's route table.
 //!
-//! A service type is a record type the model gives a collection (D13), the
-//! segment of its routes the console's route plan puts under `api/` (spec
-//! batch 2b, S-1; `console/console.spec`, records/console-design.md D67): the
-//! checker gives one to every type a unit's `std::build::Api` serves
-//! (`TypeDecl.collection`, docs/contracts.md §1, Service collections). The
-//! console's build joins the service with the IR, so the checker gives the
-//! IR's own record types collections too; they are the writer's
-//! vocabulary, never service types, and the writer leaves out every type of
-//! the IR's package `ui`. A page that binds a `ui::Service` in a model that
-//! serves no other type, a unit without an `Api`, is refused: the console
-//! would have no API to call. No collection is derived here from a type's
-//! name. An input of a type the page cannot edit refuses the build (D7); an
-//! Option input holds the input of its value as its part (D77), a List input
-//! the input of each item (D78), a Map input the inputs of each entry's key
-//! and value (D79).
+//! The route table of the writer's request says which types the service
+//! serves and on which paths (spec-plugin/3, spec docs/routes.md §8.4,
+//! records/console-design.md D110): a console's Build names the served build
+//! in `routesOf`, and its request carries that build's table. A service type
+//! is a type of the model that a route's target names (`list TodoTask`), in
+//! the model's order; its `listPath` is the path of its first `list` route,
+//! and each event's `firePath` the path of the first route that fires it, a
+//! `fire T.e` route before a `fire T` route (routes.md §4), each written
+//! relative without its leading `/`. A served type without a `list` route,
+//! or an event no route fires, is refused by name, and so is a page that
+//! binds a `ui::Service` in a request without a table: the console would
+//! have no path to call. Nothing here reads `TypeDecl.collection` or
+//! derives a path from a type's name. An input of a type the page cannot
+//! edit refuses the build (D7); an Option input holds the input of its value
+//! as its part (D77), a List input the input of each item (D78), a Map input
+//! the inputs of each entry's key and value (D79).
 
 use spec_model::TypeRef;
+use spec_protocol::routes::RouteTable;
 use ui_model::{FieldView, ServiceType, ServiceView};
 
 use crate::Refusal;
 use crate::expr::PVal;
 
-/// The package of the entaxis-ui IR, whose types are the writer's own
-/// vocabulary and never service types.
-const IR_PACKAGE: &str = "ui";
+/// A route's target, `<action> <type>` or `<action> <type>.<name>` (spec
+/// docs/routes.md §4).
+struct Target<'t> {
+    action: &'t str,
+    ty: &'t str,
+    name: Option<&'t str>,
+}
 
-/// The service types of `view`: those with a collection, outside the IR's
-/// package, in the model's order; refused when there is none.
-pub(crate) fn service_types(view: &ServiceView) -> Result<Vec<&ServiceType>, Refusal> {
-    let served: Vec<&ServiceType> = view
+impl<'t> Target<'t> {
+    fn of(target: &'t str) -> Option<Target<'t>> {
+        let (action, rest) = target.split_once(' ')?;
+        let (ty, name) = match rest.rsplit_once('.') {
+            Some((ty, name)) => (ty, Some(name)),
+            None => (rest, None),
+        };
+        Some(Target { action, ty, name })
+    }
+}
+
+/// The path a call takes of the route path `path`: written relative,
+/// without its leading `/` (spec docs/routes.md §8.4).
+fn relative(path: &str) -> &str {
+    path.strip_prefix('/').unwrap_or(path)
+}
+
+/// The service types of `view`: those a target of `table` names, in the
+/// model's order, each with the path of its first `list` route; refused
+/// when there is none, or when a served type has no `list` route.
+pub(crate) fn service_types<'v>(
+    view: &'v ServiceView,
+    table: &RouteTable,
+) -> Result<Vec<(&'v ServiceType, String)>, Refusal> {
+    let build = &table.build;
+    let mut targets = Vec::new();
+    for route in &table.routes {
+        let target = Target::of(&route.target).ok_or_else(|| {
+            Refusal::invalid(
+                format!(
+                    "the route {} of the table of build {build} has the target `{}`, which is no \
+                     `<action> <type>` (spec docs/routes.md §4)",
+                    route.route, route.target
+                ),
+                None,
+            )
+        })?;
+        if view.service_type(target.ty).is_none() {
+            return Err(Refusal::invalid(
+                format!(
+                    "the route {} of the table of build {build} names {}, which is no type of the \
+                     model: a console's Build holds the sources of the build it names in \
+                     routesOf (spec docs/routes.md §2)",
+                    route.route, target.ty
+                ),
+                None,
+            ));
+        }
+        targets.push(target.ty);
+    }
+    let mut served = Vec::new();
+    for t in view
         .types
         .iter()
-        .filter(|t| t.collection.is_some() && t.package.as_deref() != Some(IR_PACKAGE))
-        .collect();
-    if served.is_empty() {
-        let why = if view.types.iter().any(|t| t.collection.is_some()) {
-            "its std::build::Api serves the IR's own types only"
-        } else {
-            "it declares no std::build::Api, which gives each type it serves its collection \
-             (docs/contracts.md §1, Service collections)"
+        .filter(|t| targets.contains(&t.name.as_str()))
+    {
+        let list = table
+            .routes
+            .iter()
+            .find(|r| Target::of(&r.target).is_some_and(|x| x.action == "list" && x.ty == t.name));
+        let Some(list) = list else {
+            return Err(Refusal::invalid(
+                format!(
+                    "the service type {} has no `list` route in the table of build {build}: the \
+                     console reads its instances from the first `list {}` route (spec \
+                     docs/routes.md §8.4)",
+                    t.name, t.name
+                ),
+                None,
+            ));
         };
+        served.push((t, relative(&list.path).to_string()));
+    }
+    if served.is_empty() {
         return Err(Refusal::invalid(
             format!(
-                "an entry argument of type ui::Service binds the service the model serves, and \
-                 the model serves no type: {why}"
+                "an entry argument of type ui::Service binds the types the service serves, and the \
+                 table of build {build} has no route"
             ),
             None,
         ));
@@ -54,18 +120,57 @@ pub(crate) fn service_types(view: &ServiceView) -> Result<Vec<&ServiceType>, Ref
     Ok(served)
 }
 
-/// The `ui::Service` of `view`.
-pub(crate) fn service_value(view: &ServiceView) -> Result<PVal, Refusal> {
-    let types = service_types(view)?;
+/// The path of the route of `table` that fires the event `event` of the
+/// type `ty`: the first `fire ty.event` route, else the first `fire ty`
+/// route (spec docs/routes.md §4), relative.
+fn fire_path(table: &RouteTable, ty: &str, event: &str) -> Option<String> {
+    let fires = |fixed: bool| {
+        table.routes.iter().find(|r| {
+            Target::of(&r.target).is_some_and(|x| {
+                x.action == "fire"
+                    && x.ty == ty
+                    && if fixed {
+                        x.name == Some(event)
+                    } else {
+                        x.name.is_none()
+                    }
+            })
+        })
+    };
+    fires(true)
+        .or_else(|| fires(false))
+        .map(|r| relative(&r.path).to_string())
+}
+
+/// The `ui::Service` of `view` on the routes of `table`, the table the
+/// writer's request carries; refused without one.
+pub(crate) fn service_value(
+    view: &ServiceView,
+    table: Option<&RouteTable>,
+) -> Result<PVal, Refusal> {
+    let Some(table) = table else {
+        return Err(Refusal::invalid(
+            "an entry argument of type ui::Service binds the types the service serves on the \
+             paths of its route table, and the writer's request carries none: name the served \
+             build in the routesOf of the console's Build, whose unit declares std::build::Api \
+             (spec docs/routes.md §2, §8.4)",
+            None,
+        ));
+    };
+    let types = service_types(view, table)?;
     let mut out = Vec::new();
-    for t in types {
-        out.push(service_type(view, t)?);
+    for (t, list) in types {
+        out.push(service_type(view, t, list, table)?);
     }
     Ok(PVal::record(vec![("types", PVal::list(out))]))
 }
 
-fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
-    let collection = t.collection.clone().unwrap_or_default();
+fn service_type(
+    view: &ServiceView,
+    t: &ServiceType,
+    list: String,
+    table: &RouteTable,
+) -> Result<PVal, Refusal> {
     let (state_field, states, transitions) = match &t.machine {
         Some(m) => (
             PVal::text(&m.field),
@@ -92,6 +197,17 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
     let fields = t.fields.iter().map(|f| field(view, f)).collect();
     let mut events = Vec::new();
     for e in &t.events {
+        let fire = fire_path(table, &t.name, &e.name).ok_or_else(|| {
+            Refusal::invalid(
+                format!(
+                    "the event {} of {} has no route in the table of build {} that fires it, \
+                     neither `fire {}.{}` nor `fire {}`: the console sends each event to the first \
+                     route that fires it (spec docs/routes.md §4, §8.4)",
+                    e.name, t.name, table.build, t.name, e.name, t.name
+                ),
+                None,
+            )
+        })?;
         let mut inputs = Vec::new();
         for p in &e.inputs {
             let value = input(view, &p.name, &p.name, &p.ty, false).map_err(|why| {
@@ -116,13 +232,14 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
             .collect();
         events.push(PVal::record(vec![
             ("name", PVal::text(&e.name)),
+            ("firePath", PVal::Text(fire)),
             ("inputs", PVal::list(inputs)),
             ("refusals", PVal::list(refusals)),
         ]));
     }
     Ok(PVal::record(vec![
         ("name", PVal::text(&t.name)),
-        ("collection", PVal::Text(collection)),
+        ("listPath", PVal::Text(list)),
         ("stateField", state_field),
         ("states", PVal::list(states)),
         ("transitions", PVal::list(transitions)),

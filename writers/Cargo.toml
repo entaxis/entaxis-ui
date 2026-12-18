@@ -18,3 +18,4 @@ spec-check = { git = "https://github.com/entaxis/spec", rev = "b09f2d9f7f083e69a
 spec-document = { git = "https://github.com/entaxis/spec", rev = "b09f2d9f7f083e69abf9274e28eb80394af63ff2" }
 serde_json = "1"
 jsonschema = { version = "0.63", default-features = false }
+sha2 = "0.10"

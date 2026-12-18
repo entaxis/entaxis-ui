@@ -16,12 +16,27 @@
 //! and messages follow its IR's texts when they change.
 
 use std::collections::BTreeSet;
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
 use spec_protocol::WrittenFile;
+
+/// The console's build on the route table of the synthetic service's build
+/// (records/console-design.md D110).
+fn on_kinds() -> ui_web::Options {
+    ui_web::Options {
+        routes: Some(common::table(
+            &["writers/fixtures/console-kinds/routes/build.spec"],
+            "kinds",
+            &[],
+        )),
+        ..ui_web::Options::default()
+    }
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -113,8 +128,15 @@ fn same(_: &str, text: String) -> String {
     text
 }
 
+/// The files of the model's pages: the console's on the synthetic service's
+/// table, the German page on none.
 fn render(m: &Model) -> Vec<WrittenFile> {
-    ui_web::render(m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+    let options = if m.type_decl("Ticket").is_some() {
+        on_kinds()
+    } else {
+        ui_web::Options::default()
+    };
+    ui_web::render_with(m, &options).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
 fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {

@@ -160,9 +160,9 @@ fn the_scope_shadows_a_member() {
 /// again, which a Text has none of.
 #[test]
 fn query_and_form_scopes_are_in_scope() {
-    let form = "<Column id=\"f\" role=\"group\" control=\"Form\" label=\"Send\" as=\"form\" onSubmit={fireEvent(collection: type.collection, id: type.name, event: type.name, args: form.draft)}>\n      <If test={form.error != list.error}>\n        <Badge id=\"c\">c</Badge>\n      </If>\n    </Column>";
+    let form = "<Column id=\"f\" role=\"group\" control=\"Form\" label=\"Send\" as=\"form\" onSubmit={fireEvent(path: type.listPath, id: type.name, event: type.name, args: form.draft)}>\n      <If test={form.error != list.error}>\n        <Badge id=\"c\">c</Badge>\n      </If>\n    </Column>";
     let inside = format!(
-        "<Stack id=\"s\">\n  <Query source=\"instances\" collection={{type.collection}} as=\"list\">\n    {form}\n  </Query>\n</Stack>\n"
+        "<Stack id=\"s\">\n  <Query source=\"instances\" path={{type.listPath}} as=\"list\">\n    {form}\n  </Query>\n</Stack>\n"
     );
     let unit = probe("  type: ui::ServiceType\n", &inside);
     assert_eq!(
@@ -173,7 +173,7 @@ fn query_and_form_scopes_are_in_scope() {
         )
     );
     let outside = format!(
-        "<Stack id=\"s\">\n  <Query source=\"instances\" collection={{type.collection}} as=\"list\">\n    {form}\n  </Query>\n  <If test={{type.name == list}}>\n    <Badge id=\"d\">d</Badge>\n  </If>\n</Stack>\n"
+        "<Stack id=\"s\">\n  <Query source=\"instances\" path={{type.listPath}} as=\"list\">\n    {form}\n  </Query>\n  <If test={{type.name == list}}>\n    <Badge id=\"d\">d</Badge>\n  </If>\n</Stack>\n"
     );
     let d = refused("  type: ui::ServiceType\n", &outside);
     assert_eq!(

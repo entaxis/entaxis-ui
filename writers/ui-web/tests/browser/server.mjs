@@ -1,9 +1,10 @@
 // Test harness, never part of a page: a local HTTP server that serves the writer's output for the
 // console over writers/fixtures/console-kinds at / (index.html and app.css as tests/golden holds
 // them, which the cargo test holds the writer's output to byte for byte, and app.js, the runtime
-// itself) and answers api/... from a fixture (api.json) as the service API of run.md rev 5 does:
-// GET api/<collection> the instances, POST api/<collection>/<id>/<event> with tagged arguments and
-// an Idempotency-Key one trace line. The fixture's rules stand in for the service's machine, and its
+// itself) and answers api/... from a fixture (api.json) as the service API of run.md rev 5 does, on
+// the default route table the console was built with (writers/fixtures/console-kinds/routes,
+// records/console-design.md D110): GET api/<collection> the instances, POST
+// api/<collection>/<id>/<event> with tagged arguments and an Idempotency-Key one trace line. The fixture's rules stand in for the service's machine, and its
 // signatures for the events' parameters: a POST must give each parameter of its event once, as the
 // tagged value of its type (contracts §1: a text, a nat, a bool, a decimal as the member named by its
 // canonical numeral, a duration in ms, a member of the closed set), and nothing else, or it is

@@ -107,21 +107,21 @@ typeScreen_n3 : Body {
 
 typeScreen_n3_query : Query {
     source = instances
-    arguments = [typeScreen_n3_a_collection]
+    arguments = [typeScreen_n3_a_path]
     as = "list"
     body = typeScreen_n4
     messages = [typeScreen_n3_httpMessage, typeScreen_n3_httpTextMessage, typeScreen_n3_httpEmptyMessage, typeScreen_n3_networkMessage, typeScreen_n3_answerMessage, typeScreen_n3_inputMessage]
 }
 
-typeScreen_n3_a_collection : Argument {
-    parameter = "collection"
+typeScreen_n3_a_path : Argument {
+    parameter = "path"
     form = Binding
-    value = typeScreen_n3_a_collection_v
+    value = typeScreen_n3_a_path_v
 }
 
-typeScreen_n3_a_collection_v : Binding {
-    expression = "type.collection"
-    dependencies = ["type.collection"]
+typeScreen_n3_a_path_v : Binding {
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
 }
 
 typeScreen_n3_httpMessage : MessageText {
@@ -288,8 +288,8 @@ typeScreen_n6_r1 : Run {
 }
 
 typeScreen_n6_r1_v : Binding {
-    expression = "type.collection"
-    dependencies = ["type.collection"]
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
 }
 
 typeScreen_n6_r2 : Run {
@@ -331,8 +331,8 @@ typeScreen_n7_a_label : Argument {
 }
 
 typeScreen_n7_a_label_v : Binding {
-    expression = "type.collection"
-    dependencies = ["type.collection"]
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
 }
 
 typeScreen_n7_children : SlotFill {

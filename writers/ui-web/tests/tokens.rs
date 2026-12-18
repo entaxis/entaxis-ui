@@ -8,11 +8,26 @@
 //! not fit its kind is refused by name.
 
 use std::collections::BTreeSet;
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
 use spec_protocol::WrittenFile;
+
+/// The console's build on the route table of the synthetic service's build
+/// (records/console-design.md D110).
+fn on_kinds() -> ui_web::Options {
+    ui_web::Options {
+        routes: Some(common::table(
+            &["writers/fixtures/console-kinds/routes/build.spec"],
+            "kinds",
+            &[],
+        )),
+        ..ui_web::Options::default()
+    }
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -80,7 +95,8 @@ fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
 
 fn app_css() -> String {
     let m = console(&|_, t| t).unwrap_or_else(|e| panic!("{e:#?}"));
-    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = ui_web::render_with(&m, &on_kinds())
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     file(&files, "app.css").to_string()
 }
 
@@ -572,7 +588,7 @@ fn retoken(name: &str, text: String, instance: &str, body: &str) -> String {
 
 fn refusal_of(edit: &dyn Fn(&str, String) -> String) -> ui_web::Refusal {
     let m = console(edit).unwrap_or_else(|e| panic!("{e:#?}"));
-    match ui_web::render(&m) {
+    match ui_web::render_with(&m, &on_kinds()) {
         Ok(_) => panic!("written"),
         Err(r) => r,
     }
@@ -732,7 +748,8 @@ fn a_page_follows_the_preferred_color_scheme_or_keeps_one_mode() {
     ] {
         let m = console(&|n, t| page_with(n, t, &format!("mode = {mode}")))
             .unwrap_or_else(|e| panic!("{e:#?}"));
-        let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+        let files = ui_web::render_with(&m, &on_kinds())
+            .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
         let css = file(&files, "app.css");
         assert!(
             css.contains(&format!(

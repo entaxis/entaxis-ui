@@ -358,18 +358,55 @@ tasks:
         cargo install --locked --git "$1" --rev "$2" spec-cli --root "{{.ROOT_DIR}}/build/spec-cli" --target-dir "{{.ROOT_DIR}}/build/spec-cli/target"
         "{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version
 
+  writers:todo:
+    desc: Build the project of writers/fixtures/todo-docker into DIR with the spec command line SPEC, the console of a Build that names the served build todo in routesOf with spec build --target ui-web, for the default table into DIR/default and for the profile moved into DIR/moved, and the Go service of todo for PROFILE into DIR/service
+    internal: true
+    deps: [writers]
+    vars:
+      PROFILE: '{{.PROFILE | default ""}}'
+    cmds:
+      - |
+        set -eu
+        dir="{{.DIR}}"
+        spec=$(command -v "{{.SPEC}}")
+        case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
+        rm -rf "$dir"
+        mkdir -p "$dir/project"
+        for f in todo.spec moved.spec build.spec routes.spec; do cp "writers/fixtures/todo-docker/$f" "$dir/project/$f"; done
+        export XDG_DATA_HOME="$dir/data"
+        "$spec" install console > "$dir/dependency"
+        digest=$(sed -n 's/^ *digest = "\(sha256:[0-9a-f]*\)"$/\1/p' "$dir/dependency")
+        [ -n "$digest" ] || { echo "writers:todo: spec install console printed no digest" >&2; exit 1; }
+        printf '%s\n' 'spec 0.1' '' \
+          'entaxisUiConsole : Dependency {' '    name = "entaxis-ui-console"' "    digest = \"$digest\"" '}' '' \
+          'console : Build {' '    sources = ["todo.spec", "moved.spec"]' '    deps = [entaxisUiConsole]' '    out = "out"' '    routesOf = todo' '}' '' \
+          'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 3' '    contributes = [Writer]' \
+          '    program = "{{.ROOT_DIR}}/build/writers/release/spec-ui"' '}' > "$dir/project/console.spec"
+        cd "$dir/project"
+        "$spec" build console.spec build.spec routes.spec --target ui-web
+        mv out/ui-web "$dir/default"
+        "$spec" build console.spec build.spec routes.spec --target ui-web --profile moved
+        mv out/ui-web "$dir/moved"
+        CGO_ENABLED=0 "$spec" build build.spec routes.spec --target go --entry service {{if .PROFILE}}--profile {{.PROFILE}}{{end}} --out "$dir/service"
+
   writers:service:
-    desc: Build the Go service of writers/fixtures/todo-docker with the pinned spec command line, or the one SPEC names, and test the console in two browser contexts against it
+    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos (profile moved), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page and test the moved one in two browser contexts against the service
     deps: [spec-cli]
     vars:
       SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
-      SERVICE: '{{.ROOT_DIR}}/build/writers/todo-docker-service'
+      DIR: '{{.ROOT_DIR}}/build/writers/todo-console'
     cmds:
-      - mkdir -p "{{.SERVICE}}"
-      - '{{.SPEC}} model writers/fixtures/todo-docker/todo.spec > "{{.SERVICE}}/model.json"'
-      - CGO_ENABLED=0 {{.SPEC}} build --model "{{.SERVICE}}/model.json" --name todo --target go --entry service --out "{{.SERVICE}}/build"
+      - task: writers:todo
+        vars:
+          SPEC: '{{.SPEC}}'
+          DIR: '{{.DIR}}'
+          PROFILE: moved
+      - cmp "{{.DIR}}/default/index.html" writers/ui-web/tests/golden/todo-docker/index.html
+      - cmp "{{.DIR}}/default/routes.json" writers/ui-web/tests/golden/todo-docker/routes.json
+      - cmp "{{.DIR}}/moved/app.css" writers/ui-web/tests/golden/console-kinds/app.css
+      - cmp "{{.DIR}}/moved/app.js" writers/ui-web/runtime/app.js
       - cd writers/ui-web/tests/browser && npm ci --no-audit --no-fund
-      - cd writers/ui-web/tests/browser && UI_WEB_SERVICE="{{.SERVICE}}/build/go/todo" npx playwright test --config playwright.service.config.mjs --workers=1
+      - cd writers/ui-web/tests/browser && UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/moved" npx playwright test --config playwright.service.config.mjs --workers=1
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream
@@ -390,36 +427,18 @@ tasks:
       - task: demo:todo:build
         vars:
           SPEC: '{{.SPEC}}'
-      - node writers/ui-web/serve.mjs --root build/demo/todo/console/out/ui-web --upstream 127.0.0.1:{{.SERVICE_PORT}} --port {{.PORT}} -- build/demo/todo/service/go/todo --addr 127.0.0.1:{{.SERVICE_PORT}}
+      - node writers/ui-web/serve.mjs --root build/demo/todo/default --upstream 127.0.0.1:{{.SERVICE_PORT}} --port {{.PORT}} -- build/demo/todo/service/go/todo --addr 127.0.0.1:{{.SERVICE_PORT}}
 
   demo:todo:build:
-    desc: Build spec-ui, the console of writers/fixtures/todo-docker with spec build --target ui-web, and its Go service into build/demo/todo
+    desc: Build spec-ui, the console of writers/fixtures/todo-docker with spec build --target ui-web on the default route table, and its Go service into build/demo/todo
     vars:
       SPEC: '{{.SPEC | default "spec"}}'
     preconditions: *needSpec
     cmds:
-      - task: writers
-      - |
-        set -eu
-        dir="{{.ROOT_DIR}}/build/demo/todo"
-        spec=$(command -v "{{.SPEC}}")
-        case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
-        rm -rf "$dir"
-        mkdir -p "$dir/console" "$dir/service"
-        cp writers/fixtures/todo-docker/todo.spec "$dir/console/todo.spec"
-        export XDG_DATA_HOME="$dir/data"
-        "$spec" install console > "$dir/console/dependency"
-        digest=$(sed -n 's/^ *digest = "\(sha256:[0-9a-f]*\)"$/\1/p' "$dir/console/dependency")
-        [ -n "$digest" ] || { echo "demo:todo: spec install console printed no digest" >&2; exit 1; }
-        printf '%s\n' 'spec 0.1' '' 'version = 2' '' \
-          'entaxisUiConsole : Dependency {' '    name = "entaxis-ui-console"' "    digest = \"$digest\"" '}' '' \
-          'project : Project {' '    name = "todo-console"' '    sources = ["todo.spec"]' '}' '' \
-          'todo : Build {' '    sources = ["todo.spec"]' '    deps = [entaxisUiConsole]' '    out = "out"' '}' '' \
-          'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 3' '    contributes = [Writer]' \
-          '    program = "../../../writers/release/spec-ui"' '}' > "$dir/console/.spec"
-        "$spec" build "$dir/console" --target ui-web
-        "$spec" model "$dir/console/todo.spec" > "$dir/service/model.json"
-        CGO_ENABLED=0 "$spec" build --model "$dir/service/model.json" --name todo --target go --entry service --out "$dir/service"
+      - task: writers:todo
+        vars:
+          SPEC: '{{.SPEC}}'
+          DIR: '{{.ROOT_DIR}}/build/demo/todo'
 
   check:
     desc: Run the conformance suite

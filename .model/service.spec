@@ -3,9 +3,10 @@ spec 0.1
 # The service view and the values of the service API: what a generic
 # console reads from a service model at build time, and what it decodes
 # from the API at run time (records/console-design.md §2.1, §2.2). A writer
-# derives the Service from the checked model and binds it to an entry
-# argument of its type; no unit holds one, so nothing drifts from the model.
-# Nothing is inferred from names.
+# derives the Service from the checked model and the route table of its
+# request (spec-plugin/3, spec docs/routes.md §8.4) and binds it to an entry
+# argument of its type; no unit holds one, so nothing drifts from the model
+# or the table. Nothing is inferred from names, and no path from a type.
 
 package ui
 
@@ -79,14 +80,23 @@ type ServiceInput {
     check identity(name)
 }
 
-# A signature field of a service type: its inputs in declaration order and
-# the members of the closed set it refuses with. Its results are no inputs.
+# A signature field of a service type: its inputs in declaration order, the
+# members of the closed set it refuses with, and the path of the route that
+# fires it: the first route of the service's route table that fires it
+# (spec docs/routes.md §4, §8.4), a `fire T.e` route before a `fire T`
+# route, written relative without its leading `/` (`api/todotasks/{id}/
+# {event}`, `todos/{id}/done`); its `{id}` takes the instance and the
+# `{event}` of a `fire T` route the event's name (records/console-design.md
+# D110). Its results are no inputs.
 type ServiceEvent {
     name : Text
+    firePath : Text
     inputs : List<ServiceInput> = []
     refusals : List<Text> = []
 
     check name != ""
+    check firePath != ""
+    check not startsWith(firePath, "/")
     check unique(inputs)
     check unique(refusals)
     # One input per name.
@@ -116,14 +126,16 @@ type ServiceTransition {
     check identity(index)
 }
 
-# A record type that declares a collection: its name, the collection of its
-# API paths (`api/<collection>`), its machine field, states and
+# A type the service serves, one the targets of its route table name (spec
+# docs/routes.md §4): its name, the path of its first `list` route, written
+# relative without its leading `/` (`api/todotasks`, spec docs/routes.md
+# §8.4, records/console-design.md D110), its machine field, states and
 # transitions, its fields and events in declaration order, and the refusal
 # members of its events. A type without a machine has no state field and no
 # states.
 type ServiceType {
     name : Text
-    collection : Text
+    listPath : Text
     stateField : Option<Text>
     states : List<Text> = []
     transitions : List<ServiceTransition> = []
@@ -132,7 +144,8 @@ type ServiceType {
     refusals : List<Text> = []
 
     check name != ""
-    check collection != ""
+    check listPath != ""
+    check not startsWith(listPath, "/")
     check stateField != ""
     check unique(states)
     check unique(transitions)
@@ -143,8 +156,6 @@ type ServiceType {
     # Open: a machine has a state field and states, and no state field
     # none. Needs `present` evaluated at check time.
     check present(stateField) == nonempty(states)
-    # The collection is one path segment.
-    check matches(collection, "[a-zA-Z0-9._~-]+")
     # Fields and events have distinct names, and each transition names
     # declared states, an event and a refusal of the type.
     check unique(fields.name)
@@ -166,9 +177,9 @@ type Service {
     types : List<ServiceType> = []
 
     check unique(types)
-    # One type per name and per collection.
+    # One type per name and per list path.
     check unique(types.name)
-    check unique(types.collection)
+    check unique(types.listPath)
 }
 
 # One field value of an instance, as the API lists it: the field and its

@@ -4,16 +4,21 @@ package ui::console
 
 use ui::{Action, HttpRoutePlan, HttpUse, Parameter}
 
+# The console's two routes take their paths from the service's route table
+# (spec docs/routes.md §8.4, records/console-design.md D110): each call
+# gives the whole path, a type's `listPath` or an event's `firePath`, which
+# the writer fills in when the page is built; nothing here names a path.
+
 listRoute : HttpRoutePlan {
     name = "instances"
     method = "GET"
-    path = "api/{collection}"
+    path = "{path...}"
 }
 
 fireRoute : HttpRoutePlan {
     name = "fire"
     method = "POST"
-    path = "api/{collection}/{id}/{event}"
+    path = "{path...}"
     body = ["facts", "args", "out"]
     emptyRecords = ["facts", "out"]
     records = ["args"]
@@ -22,7 +27,7 @@ fireRoute : HttpRoutePlan {
 instances : HttpUse {
     name = "instances"
     query = true
-    fields = ["collection"]
+    fields = ["path"]
     opening = false
     route = listRoute
     answer = "List<ui::ServiceInstance>"
@@ -34,7 +39,7 @@ instances : HttpUse {
 fire : HttpUse {
     name = "fire"
     query = false
-    fields = ["collection", "id", "event", "args"]
+    fields = ["path", "id", "event", "args"]
     opening = false
     route = fireRoute
     answer = "ui::TraceLine"
@@ -43,12 +48,12 @@ fire : HttpUse {
 
 fireEvent : Action {
     name = "fireEvent"
-    parameters = [collectionInput, idInput, eventInput, argsInput]
+    parameters = [pathInput, idInput, eventInput, argsInput]
     transport = fire
 }
 
-collectionInput : Parameter {
-    name = "collection"
+pathInput : Parameter {
+    name = "path"
     valueType = "Text"
 }
 

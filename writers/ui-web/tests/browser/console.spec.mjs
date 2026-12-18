@@ -470,7 +470,7 @@ test("failures: a list keeps its last values, a submission shows the code and th
   api.failing.get = true
   await a.clock.runFor(2000)
   const read = await queryMessages(a)
-  await expect(a.getByText("Could not read tickets: " + said(read.http, {status: 503, code: "busy", error: "the queue is full"}))).toBeVisible()
+  await expect(a.getByText("Could not read api/tickets: " + said(read.http, {status: 503, code: "busy", error: "the queue is full"}))).toBeVisible()
   await expect(state(card(a, "t1"))).toHaveText("Absent")
 
   api.failing.post = true
@@ -482,7 +482,7 @@ test("failures: a list keeps its last values, a submission shows the code and th
   api.failing.get = false
   api.failing.post = false
   await a.clock.runFor(2000)
-  await expect(a.getByText(/^Could not read tickets/)).toHaveCount(0)
+  await expect(a.getByText(/^Could not read api\/tickets/)).toHaveCount(0)
 })
 
 test("an answer that lists an instance twice fails the read by the identity of its type and keeps the last values", async ({actors: [a], api}) => {
@@ -490,13 +490,13 @@ test("an answer that lists an instance twice fails the read by the identity of i
   api.failing.twice = "t1"
   await a.clock.runFor(2000)
   const detail = 'List<ui::ServiceInstance>: the check `identity(name)` of ui::ServiceInstance fails: items 1 and 2 share "t1"'
-  await expect(a.getByText("Could not read tickets: " + said((await queryMessages(a)).answer, {detail}))).toBeVisible()
+  await expect(a.getByText("Could not read api/tickets: " + said((await queryMessages(a)).answer, {detail}))).toBeVisible()
   await expect(card(a, "t1")).toHaveCount(1)
   await expect(state(card(a, "t1"))).toHaveText("Absent")
 
   api.failing.twice = null
   await a.clock.runFor(2000)
-  await expect(a.getByText(/^Could not read tickets/)).toHaveCount(0)
+  await expect(a.getByText(/^Could not read api\/tickets/)).toHaveCount(0)
   await expect(card(a, "t1")).toHaveCount(1)
 })
 
@@ -621,7 +621,7 @@ test("a run error the Go service ends in a panic shows as a failure and keeps th
   await expect(state(t1)).toHaveText("Absent")
   api.failing.panic = true
   await a.clock.runFor(2000)
-  await expect(a.getByText(startOf("Could not read tickets: ", (await queryMessages(a)).network))).toBeVisible()
+  await expect(a.getByText(startOf("Could not read api/tickets: ", (await queryMessages(a)).network))).toBeVisible()
   await expect(state(t1)).toHaveText("Absent")
   await expect(t1.getByText("points = 0", {exact: true})).toBeVisible()
 
@@ -632,7 +632,7 @@ test("a run error the Go service ends in a panic shows as a failure and keeps th
 
   api.failing.panic = false
   await a.clock.runFor(2000)
-  await expect(a.getByText(/^Could not read tickets/)).toHaveCount(0)
+  await expect(a.getByText(/^Could not read api\/tickets/)).toHaveCount(0)
 })
 
 test("only the API's list and event paths leave the page, one list read per poll", async ({actors: [a, b], api}) => {
@@ -690,7 +690,7 @@ test("without JavaScript the page shows its production content and no live part"
   await expect(ticket.getByText("effort: Duration", {exact: true})).toBeVisible()
   await expect(ticket.getByText("Absent to Absent on open, refused EmptyTitle", {exact: true})).toBeVisible()
 
-  await expect(page.getByRole("list", {name: "tickets"})).toHaveCount(0)
+  await expect(page.getByRole("list", {name: "api/tickets"})).toHaveCount(0)
   await expect(page.getByRole("form")).toHaveCount(0)
   await expect(page.getByRole("status")).toHaveCount(0)
 

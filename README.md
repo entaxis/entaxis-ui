@@ -125,9 +125,14 @@ repository. Run steps 1 and 2 in the checkout, steps 3 and 4 in your project.
    ```
 
    `program = "spec-ui"` finds the installed writer on `PATH`. For a service's console, the
-   Build depends on `entaxis-ui-console` alone, in place of `contracts` and `entaxisUi`.
+   Build depends on `entaxis-ui-console` alone, in place of `contracts` and `entaxisUi`, and
+   names the service's own Build in `routesOf`. The service's Build sits in the same unit with
+   the `Route` instances that name it; `spec routes --default --build <name>` prints a table to
+   start from. The console calls the paths of that table and nothing else, and ui-web writes
+   nothing for the service's Build.
 
-4. Build. The pages, `app.css` and `app.js` go to `out/ui-web/`.
+4. Build. The pages, `app.css` and `app.js` go to `out/ui-web/`, and for a console
+   `routes.json`, the route table it calls.
 
    ```sh
    spec check
