@@ -670,26 +670,59 @@ pub(crate) fn app_css(themes: &[Tokens], fixed: &str) -> String {
     out
 }
 
+/// Where a page takes its style sheet and its runtime from: `app.css` and
+/// `app.js` in the site's root directory, `root` up from the page's
+/// directory (`""` or `../` once per directory), or their texts inline in
+/// the page, a single file (records/console-design.md D104).
+pub(crate) enum Assets<'a> {
+    Linked { root: &'a str },
+    Inline { css: &'a str, js: &'a str },
+}
+
+/// Whether `text` may stand inside the raw text element `tag` (`style`,
+/// `script`) of a page as it is: it holds neither the element's end tag nor,
+/// in a script, the start of a comment or of another script, which would
+/// change how the browser reads it (HTML, script data states).
+pub(crate) fn inline_safe(text: &str, tag: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    !lower.contains(&format!("</{tag}"))
+        && (tag != "script" || !(lower.contains("<!--") || lower.contains("<script")))
+}
+
 /// `index.html`: the title, the style sheet, the runtime, the page's HTML
 /// `body` in `<main>` and the live program, whose JSON is kept inert inside
-/// its script element. `root` is the way up from the page's directory to
-/// the site's root directory, where `app.css` and `app.js` are (`""` or
-/// `../` once per directory).
+/// its script element. `assets` says whether the style sheet and the
+/// runtime are linked or inline; the caller holds an inline text to
+/// [`inline_safe`]. `brand`, of an overlay, puts its banner above the
+/// page's content; its logo lies in the site's root directory, so a single
+/// file holds a brand without one (records/console-design.md D104).
 pub(crate) fn index_html(
     title: &str,
     body: &str,
     live: &str,
-    root: &str,
+    assets: &Assets,
     brand: Option<&Brand>,
 ) -> String {
     let json = live.replace('<', "\\u003c");
+    let (head, root) = match assets {
+        Assets::Linked { root } => (
+            format!(
+                "<link rel=\"stylesheet\" href=\"{root}app.css\">\n<script type=\"module\" \
+                 src=\"{root}app.js\"></script>"
+            ),
+            *root,
+        ),
+        Assets::Inline { css, js } => (
+            format!("<style>\n{css}</style>\n<script type=\"module\">\n{js}</script>"),
+            "",
+        ),
+    };
     let header = brand.map(|b| b.header(root)).unwrap_or_default();
     format!(
         "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" \
-         content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n<link \
-         rel=\"stylesheet\" href=\"{root}app.css\">\n<script type=\"module\" \
-         src=\"{root}app.js\"></script>\n</head>\n<body>\n{header}<main id=\"ui-root\">{body}</main>\n<script \
-         type=\"application/json\" id=\"ui-live\">{json}</script>\n</body>\n</html>\n",
+         content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n{head}\n</head>\n<body>\n\
+         {header}<main id=\"ui-root\">{body}</main>\n<script type=\"application/json\" \
+         id=\"ui-live\">{json}</script>\n</body>\n</html>\n",
         escape(title)
     )
 }
@@ -713,5 +746,27 @@ impl Brand {
             "<header class=\"ui-brand\">{logo}<span class=\"ui-brand-name\">{}</span></header>\n",
             escape(&self.name)
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inline_safe;
+
+    #[test]
+    fn a_text_inline_holds_no_end_tag_of_its_element_and_a_script_no_comment_or_script() {
+        assert!(inline_safe(crate::RUNTIME, "script"));
+        assert!(inline_safe(crate::STYLE, "style"));
+        assert!(inline_safe("a < b && c > d; x = \"<div>\"", "script"));
+        for (text, tag) in [
+            ("x = \"</script>\"", "script"),
+            ("x = \"</SCRIPT \"", "script"),
+            ("// <!-- old", "script"),
+            ("y = \"<Script>\"", "script"),
+            ("a { } </style>", "style"),
+            ("a { } </STYLE", "style"),
+        ] {
+            assert!(!inline_safe(text, tag), "{text}");
+        }
     }
 }

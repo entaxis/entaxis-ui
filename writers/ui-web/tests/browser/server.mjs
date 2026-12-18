@@ -39,6 +39,9 @@
 // /figures.html and calls no API. The synthetic page of tones a mapping gives (D101,
 // tests/golden/tones-page) lies at /tones.html and reads GET api/tickets; a test changes an
 // instance's state through `collections`, the fixture's live data, to see its badge's tone follow.
+// The console's page written as a single file (records/console-design.md D104,
+// tests/golden/single-file) lies at /single-file.html, which holds its style sheet and its runtime
+// and reads the same API.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -61,6 +64,7 @@ const FILES = {
   "/brand/app.css": ["text/css; charset=utf-8", new URL("../golden/brand-console/app.css", import.meta.url)],
   "/brand/logo.svg": ["image/svg+xml", new URL("../golden/brand-console/logo.svg", import.meta.url)],
   "/brand/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
+  "/single-file.html": ["text/html; charset=utf-8", new URL("../golden/single-file/index.html", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }

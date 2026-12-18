@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
 use spec_protocol::{File, WriterRequest};
-use ui_web::{Options, Refusal};
+use ui_web::{Options, Output, Refusal};
 
 const OVERLAY: &str = "brand::exampleCo";
 
@@ -83,6 +83,7 @@ fn options(overlay: &str) -> Options {
     Options {
         overlay: Some(overlay.into()),
         project: root(),
+        ..Options::default()
     }
 }
 
@@ -572,10 +573,60 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
     assert!(answer.files.is_empty());
     assert_eq!(answer.diagnostics[0].code, "ui-web-invalid");
     assert!(
-        answer.diagnostics[0]
-            .message
-            .contains("reads the option overlay alone; given: brand"),
+        answer.diagnostics[0].message.contains(
+            "reads the options `output` (`site` or `single-file`) and `overlay` alone; \
+                 given: `brand`"
+        ),
         "{}",
         answer.diagnostics[0].message
+    );
+}
+
+/// A single file is the page alone (records/console-design.md D104): an
+/// overlay lays its tokens, its mode and its brand's banner over it as over
+/// a site; its logo, written beside the pages as logo.svg, is refused by
+/// name.
+#[test]
+fn a_single_file_takes_the_brand_and_refuses_the_logo() {
+    let single = |overlay: &str| Options {
+        output: Output::SingleFile,
+        ..options(overlay)
+    };
+    let r = match ui_web::render_with(&console(&[]), &single(OVERLAY)) {
+        Ok(files) => panic!(
+            "written: {:?}",
+            files.iter().map(|f| &f.path).collect::<Vec<_>>()
+        ),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-unsupported");
+    assert!(
+        r.message.contains(
+            "ui::Overlay `brand::exampleCo`: its logo is written beside the pages as logo.svg, \
+             and a single file (output = single-file) is the page alone"
+        ),
+        "{}",
+        r.message
+    );
+    let m = console(&[(
+        "writers/fixtures/brand/probe.spec",
+        probe("    brand = \"Example Co\"\n    mode = Dark", ""),
+    )]);
+    let files = ui_web::render_with(&m, &single("probe::probeOverlay"))
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["index.html"]);
+    let page = file(&files, "index.html");
+    assert!(
+        page.contains(
+            "<header class=\"ui-brand\"><span class=\"ui-brand-name\">Example Co</span></header>\n\
+             <main id=\"ui-root\">"
+        ),
+        "{page}"
+    );
+    assert!(page.contains("  color-scheme: dark;\n"), "{page}");
+    assert!(
+        !page.contains("logo.svg") && !page.contains("<link "),
+        "{page}"
     );
 }

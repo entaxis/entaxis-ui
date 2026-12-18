@@ -23,6 +23,12 @@
 //!   clones the templates, fills the live places from the service's data,
 //!   and handles the events and requests.
 //!
+//! The plugin's option `output` (records/console-design.md D104) writes each
+//! page as `single-file` instead: the page alone, its `<style>` the text of
+//! `app.css` and its module script the runtime, byte for byte, so a report
+//! mailed or archived as one file shows as it does in the site. Its live
+//! parts call the same relative paths, on the origin that serves the file.
+//!
 //! A model may hold documents of the catalog contract `contracts::document`
 //! beside or instead of `ui::Page`s (records/console-design.md D70): before
 //! the compile step, [`lowering`] turns each Document into a `ui::Page` at
@@ -69,7 +75,7 @@ mod routes;
 mod service;
 mod types;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
@@ -129,9 +135,54 @@ impl Refusal {
     }
 }
 
+/// The option that says how the pages are written, [`Output`]
+/// (records/console-design.md D104).
+pub const OUTPUT: &str = "output";
+
+/// The option that names the `ui::Overlay` laid over every page
+/// (records/console-design.md D99).
+pub const OVERLAY: &str = "overlay";
+
+/// The options the writer reads, of its plugin's declaration
+/// (`std::plugin::Plugin.options`, spec `docs/plugins.md` §6.1), which a
+/// context block amends per profile: [`OUTPUT`] and [`OVERLAY`].
+pub const OPTIONS: [&str; 2] = [OUTPUT, OVERLAY];
+
+/// How the pages are written: a site, each page beside `app.css` and
+/// `app.js` in the site's root directory (`site`, the default), or each page
+/// one self-contained file that holds the style sheet and the runtime
+/// (`single-file`), for a report mailed or archived as one file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Output {
+    #[default]
+    Site,
+    SingleFile,
+}
+
+impl Output {
+    /// The output the option `output` names, `site` when it is absent;
+    /// another value is refused by name.
+    pub fn of(value: Option<&str>) -> Result<Output, Refusal> {
+        match value {
+            None | Some("site") => Ok(Output::Site),
+            Some("single-file") => Ok(Output::SingleFile),
+            Some(value) => Err(Refusal::invalid(
+                format!(
+                    "the option `{OUTPUT}` is `{value}`: it is `site`, each page beside app.css and \
+                     app.js, or `single-file`, each page one file that holds both"
+                ),
+                None,
+            )),
+        }
+    }
+}
+
 /// What a build asks of the writer beside its model.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// How the pages are written, the option `output`
+    /// (records/console-design.md D104).
+    pub output: Output,
     /// The name of the `ui::Overlay` laid over every page, the option
     /// `overlay` (records/console-design.md D99).
     pub overlay: Option<String>,
@@ -141,36 +192,37 @@ pub struct Options {
     pub project: PathBuf,
 }
 
-/// The options the writer reads: `overlay`, the name of a `ui::Overlay`.
-pub const OPTIONS: [&str; 1] = ["overlay"];
+impl Options {
+    /// The options of a writer request, [`OPTIONS`]; any other option, and
+    /// another value of `output`, is refused by name.
+    pub fn of(options: &BTreeMap<String, String>) -> Result<Options, Refusal> {
+        let unknown: Vec<String> = options
+            .keys()
+            .filter(|k| !OPTIONS.contains(&k.as_str()))
+            .map(|k| format!("`{k}`"))
+            .collect();
+        if !unknown.is_empty() {
+            return Err(Refusal::invalid(
+                format!(
+                    "the writer ui-web reads the options `{OUTPUT}` (`site` or `single-file`) and \
+                     `{OVERLAY}` alone; given: {}",
+                    unknown.join(", ")
+                ),
+                None,
+            ));
+        }
+        Ok(Options {
+            output: Output::of(options.get(OUTPUT).map(String::as_str))?,
+            overlay: options.get(OVERLAY).cloned(),
+            project: PathBuf::new(),
+        })
+    }
+}
 
-/// The answer to a writer request: the files of every page of the model, or
-/// one error diagnostic and no file. The option `overlay` names the
-/// overlay laid over the pages; another option is refused by name.
+/// The answer to a writer request: the files of every page of the model, as
+/// its options say, or one error diagnostic and no file.
 pub fn write(request: &WriterRequest) -> WriterAnswer {
-    let unknown: Vec<String> = request
-        .options
-        .keys()
-        .filter(|k| !OPTIONS.contains(&k.as_str()))
-        .cloned()
-        .collect();
-    let result = if unknown.is_empty() {
-        render_with(
-            &request.model,
-            &Options {
-                overlay: request.options.get("overlay").cloned(),
-                project: PathBuf::new(),
-            },
-        )
-    } else {
-        Err(Refusal::invalid(
-            format!(
-                "the writer ui-web reads the option overlay alone; given: {}",
-                unknown.join(", ")
-            ),
-            None,
-        ))
-    };
+    let result = Options::of(&request.options).and_then(|o| render_with(&request.model, &o));
     match result {
         Ok(files) => WriterAnswer::new(files),
         Err(refusal) => WriterAnswer {
@@ -193,14 +245,15 @@ fn page_file(file: &str) -> bool {
     name.strip_suffix(".html").is_some_and(safe) && (dirs.is_empty() || dirs.split('/').all(safe))
 }
 
-/// The files of the model's pages, the documents' lowered pages among them;
-/// the service view is the model's.
+/// The files of the model's pages, the documents' lowered pages among them,
+/// written as a site; the service view is the model's.
 pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
     render_with(model, &Options::default())
 }
 
-/// The files of [`render`] with the build's `options`: the overlay laid over
-/// every page.
+/// The files of [`render`] with the build's `options`: the pages written as
+/// a site or each as a single file (records/console-design.md D104), the
+/// overlay laid over every page (D99).
 pub fn render_with(model: &Model, options: &Options) -> Result<Vec<File>, Refusal> {
     let lowered = lowering::lower(model)?;
     render_pages(lowered.as_ref().unwrap_or(model), options, &mut || {
@@ -339,6 +392,15 @@ fn render_pages(
         Some(o) => brand(o, &options.project)?,
         None => None,
     };
+    // A single file is the page alone (D104): an overlay's logo, a file
+    // beside the pages, has no place in it.
+    if let (Output::SingleFile, Some(o), Some((_, Some(_)))) = (options.output, &overlay, &branded)
+    {
+        return Err(o.unsupported(
+            "its logo is written beside the pages as logo.svg, and a single file (output = \
+             single-file) is the page alone: lay an overlay without a logo over single files",
+        ));
+    }
     let pages = ir.of_type("ui::Page");
     if pages.is_empty() {
         return Err(Refusal::invalid(
@@ -357,8 +419,12 @@ fn render_pages(
         Ok(v)
     };
     // The files ui-web writes, whose paths no call of a page takes (spec
-    // docs/routes.md §3.1, front-end-route).
-    let mut written = vec!["app.css", "app.js"];
+    // docs/routes.md §3.1, front-end-route): a single file holds the style
+    // sheet and the runtime.
+    let mut written = match options.output {
+        Output::Site => vec!["app.css", "app.js"],
+        Output::SingleFile => Vec::new(),
+    };
     if let Some((_, Some(_))) = &branded {
         written.push(LOGO);
     }
@@ -366,7 +432,9 @@ fn render_pages(
         written.push(p.req_text("file")?);
     }
     let front = routes::FrontEnd::new(written);
-    let mut files = Vec::new();
+    // Each page's file, title, HTML and live program, written once the
+    // style sheet is known.
+    let mut staged = Vec::new();
     let mut names = BTreeSet::new();
     let mut theme: Option<(&str, &str)> = None;
     for p in &pages {
@@ -414,33 +482,65 @@ fn render_pages(
         if !root.is_empty() {
             live["root"] = json!(root);
         }
-        files.push(File {
-            path: file.to_string(),
-            text: page::index_html(
-                title,
-                &written.html,
-                &live.to_string(),
-                &root,
-                branded.as_ref().map(|(b, _)| b),
-            ),
-        });
+        staged.push((file, title, written.html, live.to_string(), root));
     }
     let (theme, mode) = theme.expect("a page has a theme");
     let themes = page::themes(&ir, theme, mode, STYLE, layer.as_ref())?;
-    // app.css and app.js are written once, in the site's root directory.
-    files.push(File {
-        path: "app.css".into(),
-        text: page::app_css(&themes, STYLE),
-    });
-    files.push(File {
-        path: "app.js".into(),
-        text: RUNTIME.into(),
-    });
-    if let Some((_, Some(svg))) = branded {
-        files.push(File {
-            path: LOGO.into(),
-            text: svg,
-        });
+    let css = page::app_css(&themes, STYLE);
+    let brand = branded.as_ref().map(|(b, _)| b);
+    let mut files = Vec::new();
+    match options.output {
+        Output::Site => {
+            for (file, title, html, live, root) in &staged {
+                files.push(File {
+                    path: file.to_string(),
+                    text: page::index_html(
+                        title,
+                        html,
+                        live,
+                        &page::Assets::Linked { root },
+                        brand,
+                    ),
+                });
+            }
+            // app.css and app.js are written once, in the site's root
+            // directory, and so is the overlay's logo.
+            files.push(File {
+                path: "app.css".into(),
+                text: css,
+            });
+            files.push(File {
+                path: "app.js".into(),
+                text: RUNTIME.into(),
+            });
+            if let Some((_, Some(svg))) = &branded {
+                files.push(File {
+                    path: LOGO.into(),
+                    text: svg.clone(),
+                });
+            }
+        }
+        Output::SingleFile => {
+            // Each page holds the style sheet and the runtime as they are,
+            // which neither may close nor confuse their elements.
+            if !page::inline_safe(&css, "style") || !page::inline_safe(RUNTIME, "script") {
+                return Err(Refusal::invalid(
+                    "the style sheet or the runtime holds the end tag of its element, a comment's \
+                     start or a script's: it cannot stand inline in a single file",
+                    None,
+                ));
+            }
+            let assets = page::Assets::Inline {
+                css: &css,
+                js: RUNTIME,
+            };
+            for (file, title, html, live, _) in &staged {
+                files.push(File {
+                    path: file.to_string(),
+                    text: page::index_html(title, html, live, &assets, brand),
+                });
+            }
+        }
     }
     Ok(files)
 }
