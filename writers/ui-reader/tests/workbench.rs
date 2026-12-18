@@ -260,16 +260,20 @@ fn a_form_call_binds_its_scope_and_its_action() {
         .filter(|(_, (ty, f))| ty == "Call" && f["component"] == "ui::kit::kitForm")
         .map(|(n, (_, f))| (n, f))
         .collect();
-    assert_eq!(calls.len(), 4, "{unit}");
+    assert_eq!(calls.len(), 5, "{unit}");
     let mut scopes: Vec<&str> = calls.iter().map(|(_, f)| f["as"].as_str()).collect();
     scopes.sort();
-    assert_eq!(scopes, ["\"redo\"", "\"run\"", "\"seed\"", "\"undo\""]);
+    assert_eq!(
+        scopes,
+        ["\"plan\"", "\"redo\"", "\"run\"", "\"seed\"", "\"undo\""]
+    );
     for (name, fields) in &calls {
         let n = name.strip_suffix("_call").expect("a call");
         let (action, arguments) = match fields["as"].as_str() {
             "\"undo\"" => ("workbenchUndo", None),
             "\"redo\"" => ("workbenchRedo", None),
             "\"seed\"" => ("workbenchSeed", Some(format!("[{n}_x_args]"))),
+            "\"plan\"" => ("workbenchPlan", Some(format!("[{n}_x_args]"))),
             _ => ("workbenchRun", Some(format!("[{n}_x_scenario]"))),
         };
         assert_eq!(fields["events"], format!("[{n}_submit]"), "{name}");
@@ -287,7 +291,7 @@ fn a_form_call_binds_its_scope_and_its_action() {
     assert_eq!(
         unit.matches("parameter = \"variant\"\n    form = Literal\n    literal = \"secondary\"")
             .count(),
-        3,
+        4,
         "{unit}"
     );
     let (_, kit) = answer("kit");
@@ -482,4 +486,37 @@ fn each_row_names_its_run_form_and_button_by_a_message() {
     }
     named.sort();
     assert_eq!(named, ["ui::kit::kitForm", "ui::kit::kitSubmitButton"]);
+}
+
+/// A Choice names its closed set (D150): the kit's Choice takes an optional
+/// `closedSet`, the attribute `closedSet` of its Column, which the reader
+/// maps to `ui::Element.closedSet`; the plan's three Choices give it as a
+/// literal, alone, in a list's item and in a map's key.
+#[test]
+fn a_choice_names_its_closed_set() {
+    let (_, kit) = answer("kit");
+    let choice = &kit
+        .units
+        .iter()
+        .find(|u| u.path == "Choice.spec")
+        .expect("the unit")
+        .text;
+    for part in [
+        "kitChoice_p_closedSet : Parameter {\n    name = \"closedSet\"\n    valueType = \
+         \"Option<Text>\"\n}",
+        "    closedSet = kitChoice_n0_closedSet\n",
+        "kitChoice_n0_closedSet_r0_v : Binding {\n    expression = \"closedSet\"",
+    ] {
+        assert!(choice.contains(part), "{part}: {choice}");
+    }
+    let (_, units) = answer(DIR);
+    let all = common::instances(&units.units[0].text);
+    let mut given = Vec::new();
+    for (ty, fields) in all.values() {
+        if ty == "Argument" && fields["parameter"] == "\"closedSet\"" {
+            assert_eq!(fields["form"], "Literal");
+            given.push(fields["literal"].clone());
+        }
+    }
+    assert_eq!(given, ["\"WorkbenchPriority\""; 3]);
 }

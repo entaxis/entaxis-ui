@@ -111,3 +111,4 @@ event-call-scope-alone.jsx	attribute:event	invalid	70	78	a call's form scope, as
 event-call-scope-bound.jsx	attribute:event	invalid	70	76	as names the form scope a call binds with an identifier: as="name"
 attribute-portable-emphasis.jsx	attribute:portable	invalid	123	138	emphasis names primary, secondary or quiet
 attribute-portable-emphasis-column.jsx	attribute:portable	invalid	71	87	Column declares no attribute `emphasis`
+attribute-portable-row-closed-set.jsx	attribute:portable	invalid	68	85	Row declares no attribute `closedSet`

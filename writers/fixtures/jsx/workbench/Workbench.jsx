@@ -1,5 +1,5 @@
 ---
-summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run.
+summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run; and a plan of spec-model/2, a priority, a list of levels and a map of rates keyed by priority, each a Choice that names its closed set, so the service takes each member whole.
 args:
   service: ui::Service
   runLabel: Text = "Run {name}"
@@ -59,4 +59,26 @@ args:
       </Each>
     </DataTable>
   </Query>
+  <Form id="plan" label="Plan" as="plan" onSubmit={workbenchPlan(args: plan.draft)}>
+    <Choice id="priority" name="priority" label="Priority" closedSet="WorkbenchPriority">
+      <Option id="low" value="Low">Low</Option>
+      <Option id="high" value="High">High</Option>
+    </Choice>
+    <ListField id="levels" name="levels" label="Levels">
+      <Choice id="level" name="item" label="Level" closedSet="WorkbenchPriority">
+        <Option id="low" value="Low">Low</Option>
+        <Option id="high" value="High">High</Option>
+      </Choice>
+    </ListField>
+    <MapField id="rates" name="rates" label="Rates">
+      <Choice id="key" name="key" label="Priority of the rate" closedSet="WorkbenchPriority">
+        <Option id="low" value="Low">Low</Option>
+        <Option id="high" value="High">High</Option>
+      </Choice>
+      <NaturalField id="value" name="value" label="Rate">A natural number</NaturalField>
+    </MapField>
+    <SubmitButton id="go" variant="secondary">Plan</SubmitButton>
+    <Paragraph id="planned">{plan.answer.priority}</Paragraph>
+    <Paragraph id="failed">{plan.error}</Paragraph>
+  </Form>
 </Stack>

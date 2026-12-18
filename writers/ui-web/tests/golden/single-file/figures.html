@@ -1564,6 +1564,10 @@ function encodeValue2(js, type, sets, what, opts) {
 /** The tagged value of spec-model/2 of a runtime value a draft holds. */
 function tagged2(value, what) {
   if (value instanceof Tagged) return value.model === MODEL2 ? value.value : model2Of(value.value, what)
+  if (value instanceof Map) {
+    return {kind: "map", entries: [...value].map(([k, v], i) =>
+      ({key: tagged2(k, `${what} key ${i + 1}`), value: tagged2(v, `${what} value ${i + 1}`)}))}
+  }
   switch (kindOfValue(value)) {
     case "text": return {kind: "string", value}
     case "bool": return {kind: "bool", value}
@@ -2678,7 +2682,7 @@ export function draftOf(controls, labelOf = c => c.label) {
       case "decimal": draft[c.name] = new Tagged({kind: "member", name: entry(() => decimalEntry(c.value))}); break
       case "duration": draft[c.name] = new Tagged({kind: "duration", ms: entry(() => durationEntry(c.value))}); break
       case "bool": draft[c.name] = Boolean(c.checked); break
-      case "member": if (c.checked) draft[c.name] = new Member(c.value); break
+      case "member": if (c.checked) draft[c.name] = new Member(c.value, c.closedSet); break
       case "option": {
         const value = optionValue(c, what())
         if (value !== undefined) draft[c.name] = value
@@ -2711,12 +2715,15 @@ function optionValue(c, label) {
   return c.entries.length ? partsOf(c.entries[0], ["value"], partLabels(c, label, 0), c)[0] : undefined
 }
 
-/** A map's value: the list of each entry's key and value, in their order; a key held twice is an EntryError. */
+/**
+ * A map's value: a Map of each entry's key to its value, in their order, which spec-model/1 sends as
+ * the list of its entries and spec-model/2 as a map (tagged); a key held twice is an EntryError.
+ */
 function mapValue(c, label) {
   const entries = c.entries.map((entry, i) => partsOf(entry, ["key", "value"], partLabels(c, label, i), c))
   const twice = duplicateKey(entries.map(([key]) => canonical(tagged(key, c.name))), c, label)
   if (twice) throw new EntryError(twice.message)
-  return entries
+  return new Map(entries)
 }
 
 /**
@@ -2781,10 +2788,15 @@ export function entryChecks(controls, labelOf = c => c.label) {
 
 /**
  * The tagged value (contracts §1) of a runtime value of the model `model`: a text, natural, Boolean,
- * member or list, and of spec-model/2 the decimal and duration a draft holds.
+ * member, list or map (a draft's Map), and of spec-model/2 the decimal and duration a draft holds.
  */
 export function tagged(value, what = "a value", model = MODEL1) {
   if (model === MODEL2) return tagged2(value, what)
+  // A map is the list of its entries, each the list of its key and value (contracts §1).
+  if (value instanceof Map) {
+    return {kind: "list", items: [...value].map(([k, v], i) =>
+      ({kind: "list", items: [tagged(k, `${what} key ${i + 1}`), tagged(v, `${what} value ${i + 1}`)]}))}
+  }
   switch (kindOfValue(value)) {
     case "text": return {kind: "text", value}
     case "bool": return {kind: "bool", value}
@@ -3248,7 +3260,7 @@ export function indentation(text, start) {
   return " ".repeat(INDENT - (column % INDENT))
 }
 
-const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-labelledby", "aria-describedby", "aria-errormessage", "data-value", "min", "max", "low", "high", "optimum", "data-bar"])
+const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-labelledby", "aria-describedby", "aria-errormessage", "data-value", "data-closed-set", "min", "max", "low", "high", "optimum", "data-bar"])
 // A meter's range, parts and best value (records/console-design.md D105): an absent one is left out,
 // as the writer leaves it out of a meter it knows.
 const METER = new Set(["min", "max", "low", "high", "optimum"])
@@ -3350,10 +3362,15 @@ function controlsOf(scope) {
   return out
 }
 
-/** A Choice, its fieldset: the value of its checked radio, checked when one is. */
+/**
+ * A Choice, its fieldset: the value of its checked radio, checked when one is, and the closed set
+ * its members belong to when the writer names it (data-closed-set, records/console-design.md D150),
+ * which a member of spec-model/2 names.
+ */
 function memberControl(el, name) {
   const radio = [...el.querySelectorAll('input[type="radio"]')].find(r => r.checked)
-  return {name, kind: "member", value: radio?.value ?? "", checked: radio !== undefined, el}
+  const closedSet = el.getAttribute("data-closed-set") || undefined
+  return {name, kind: "member", value: radio?.value ?? "", checked: radio !== undefined, closedSet, el}
 }
 
 /** The entries an entry control holds: the elements marked data-entry outside another control. */

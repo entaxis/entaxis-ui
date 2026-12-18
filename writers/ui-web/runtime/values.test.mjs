@@ -353,3 +353,42 @@ test("a draft holds an integer as the int of spec-model/2, sent exactly on a use
     e => e instanceof EntryError && e.message === 'seed: "12.5" is no whole number; write digits, optionally after a minus, such as -12')
 })
 
+
+// A Choice names its closed set (data-closed-set, records/console-design.md D150): the member a draft
+// holds carries it, and a body on spec-model/2 sends {kind: member, type, name}, alone, as a list's
+// item and as a map's key, whose map the draft holds as a Map and sends as spec-model/2's map.
+// Without a closed set the member is refused by name on spec-model/2 and sent alone on spec-model/1,
+// whose map is the list of its entries, as before.
+test("a member a Choice gives is sent with its closed set on spec-model/2, alone on spec-model/1", () => {
+  const M = {item: ["{label} item"], key: ["{label} key"], value: ["{label} value"], missing: ["no {label}"], duplicate: ["{key} twice"]}
+  const choice = (name, value, closedSet) => ({name, kind: "member", value, checked: true, closedSet})
+  const nat = (name, value) => ({name, kind: "nat", value})
+  const controls = closedSet => [
+    choice("priority", "High", closedSet),
+    {name: "levels", kind: "list", label: "levels", messages: M, entries: [[choice("item", "Low", closedSet)], [choice("item", "High", closedSet)]]},
+    {name: "rates", kind: "map", label: "rates", messages: M, entries: [[choice("key", "High", closedSet), nat("value", "3")]]},
+  ]
+  const draft = draftOf(controls("WorkbenchPriority"))
+  assert.deepEqual(draft.priority, new Member("High", "WorkbenchPriority"))
+  assert.ok(draft.rates instanceof Map)
+  const use = {method: "POST", path: ["api/workbench/plan"], body: [["args", "record"]], answer: "P", after: []}
+  const member = name => ({kind: "member", type: "WorkbenchPriority", name})
+  const body = JSON.parse(buildRequest({...use, values: MODEL2}, {args: draft}).body).args
+  assert.deepEqual(body, {
+    priority: member("High"),
+    levels: {kind: "list", items: [member("Low"), member("High")]},
+    rates: {kind: "map", entries: [{key: member("High"), value: {kind: "int", value: 3}}]},
+  })
+  for (const [name, value] of Object.entries(body)) assert.equal(typeof canonical(value, MODEL2), "string", name)
+  // Without a closed set: refused by name on spec-model/2, in each place; spec-model/1 sends it alone.
+  for (const [name, control] of Object.entries({priority: controls(undefined)[0], levels: controls(undefined)[1], rates: controls(undefined)[2]})) {
+    const plain = draftOf([control])
+    assert.throws(() => buildRequest({...use, values: MODEL2}, {args: plain}), /the member (High|Low) names no enum/, name)
+  }
+  const plain = draftOf(controls(undefined))
+  assert.deepEqual(JSON.parse(buildRequest(use, {args: plain}).body).args, {
+    priority: {kind: "member", name: "High"},
+    levels: {kind: "list", items: [{kind: "member", name: "Low"}, {kind: "member", name: "High"}]},
+    rates: {kind: "list", items: [{kind: "list", items: [{kind: "member", name: "High"}, {kind: "nat", value: 3}]}]},
+  })
+})

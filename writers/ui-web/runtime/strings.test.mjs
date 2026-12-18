@@ -55,6 +55,8 @@ const MACHINE = new Set([
   "String", "Url", "Secret", "Int", "Number", "Time", "Any", "Stream",
   // HTML: the attributes the runtime reads or sets and their values.
   "id", "class", "role", "for", "href", "pattern", "inputmode", "aria", "describedby", "errormessage", "invalid",
+  // The closed set of a Choice's members (data-closed-set, D150), which a member of spec-model/2 names.
+  "closed",
   "busy", "true", "required", "checked", "disabled", "radio", "submit", "button", "click", "change", "live",
   "root",
   // A meter's numbers and a bar's value and fill (D105, D107).

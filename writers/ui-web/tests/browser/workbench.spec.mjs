@@ -71,7 +71,7 @@ test("the number of the model's types and its tone show without JavaScript", asy
   const context = await browser.newContext({javaScriptEnabled: false})
   const page = await context.newPage()
   await page.goto(new URL("workbench.html", api.url).href)
-  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("6 types")
+  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("7 types")
   await expect(page.locator('[id="workbench.model.types"]')).toHaveAttribute("data-tone", "info")
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
   await context.close()
@@ -266,6 +266,59 @@ test("the seed's IntegerField names an entry it does not take and sends a whole 
     ["/api/workbench/seed", '{"args":{"seed":{"kind":"int","value":9223372036854775807}}}'],
   ])
   expect(api.workbench.seed).toEqual({kind: "int", value: 9223372036854775807n})
+})
+
+// The plan (D150): a form of spec-model/2 whose Choices name their closed set (data-closed-set). A
+// member is sent with its enum alone, as a list's item and as a map's key, as spec-service/4 takes
+// it; a Choice that names none gives a member the runtime refuses by name on spec-model/2, in each
+// place, and nothing is sent.
+test("the plan sends each member with its closed set, alone, as a list's item and as a map's key", async ({page, api}) => {
+  seed(api)
+  await page.clock.install()
+  await page.goto(new URL("workbench.html", api.url).href)
+  const form = page.getByRole("form", {name: "Plan"})
+  const group = (scope, name) => scope.getByRole("group", {name, exact: true})
+  const entries = list => list.locator(":scope > ol > li")
+  const add = list => list.locator(":scope > button").click()
+  const radio = (scope, name) => scope.getByRole("radio", {name, exact: true})
+  const levels = group(form, "Levels")
+  const rates = group(form, "Rates")
+  const posts = () => api.log.filter(r => r.method === "POST").map(r => [r.path, r.body])
+  const send = () => form.getByRole("button", {name: "Plan", exact: true}).click()
+  const failed = page.locator('[id="workbench.plan.failed"]')
+
+  await radio(group(form, "Priority"), "High").check()
+  await add(levels)
+  await add(levels)
+  await radio(entries(levels).nth(0), "Low").check()
+  await radio(entries(levels).nth(1), "High").check()
+  await add(rates)
+  await radio(entries(rates).nth(0), "High").check()
+  await entries(rates).nth(0).getByLabel("Rate", {exact: true}).fill("3")
+  await expect(form.locator("[data-closed-set]")).toHaveCount(4)
+
+  // Without its closed set, each Choice's member is refused by name before a request.
+  for (const [choice, what] of [
+    [group(form, "Priority"), "args.priority: the member High"],
+    [entries(levels).nth(1).locator("fieldset"), "args.levels item 2: the member High"],
+    [entries(rates).nth(0).locator("fieldset"), "args.rates key 1: the member High"],
+  ]) {
+    await choice.evaluate(el => el.removeAttribute("data-closed-set"))
+    await send()
+    await expect(failed).toContainText(`${what} names no enum`)
+    await choice.evaluate(el => el.setAttribute("data-closed-set", "WorkbenchPriority"))
+  }
+  expect(posts()).toEqual([])
+
+  await send()
+  await expect(page.locator('[id="workbench.plan.planned"]')).toHaveText("WorkbenchPriority.High")
+  const member = name => ({kind: "member", type: "WorkbenchPriority", name})
+  expect(posts().map(([path, body]) => [path, JSON.parse(body)])).toEqual([["/api/workbench/plan", {args: {
+    priority: member("High"),
+    levels: {kind: "list", items: [member("Low"), member("High")]},
+    rates: {kind: "map", entries: [{key: member("High"), value: {kind: "int", value: 3}}]},
+  }}]])
+  expect(api.workbench.plan.priority).toEqual(member("High"))
 })
 
 test("the workbench at 1400 px in the dark mode", async ({browser, api}) => {

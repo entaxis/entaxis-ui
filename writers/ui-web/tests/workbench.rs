@@ -153,7 +153,7 @@ fn a_count_known_when_built_is_folded() {
     let html = page(&files);
     assert!(
         html.contains(
-            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">6 types</p>"
+            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">7 types</p>"
         ),
         "{html}"
     );
@@ -195,19 +195,19 @@ fn a_count_of_live_data_is_the_runtime_s() {
 }
 
 /// Every comparison of values known when the page is built is folded into
-/// the tone its mapping gives: the model has 6 types (5 before the seed of
-/// D145), and the types' badge is `info` where the comparison holds and
+/// the tone its mapping gives: the model has 7 types (6 before the plan of
+/// D150, 5 before the seed of D145), and the types' badge is `info` where the comparison holds and
 /// `warn` where it does not.
 #[test]
 fn a_comparison_known_when_built_is_folded_into_its_tone() {
     for (comparison, tone) in [
         ("count(service.types) > 0", "info"),
-        ("count(service.types) > 6", "warn"),
-        ("count(service.types) >= 6", "info"),
-        ("count(service.types) < 6", "warn"),
-        ("count(service.types) <= 6", "info"),
-        ("count(service.types) == 6", "info"),
-        ("count(service.types) != 6", "warn"),
+        ("count(service.types) > 7", "warn"),
+        ("count(service.types) >= 7", "info"),
+        ("count(service.types) < 7", "warn"),
+        ("count(service.types) <= 7", "info"),
+        ("count(service.types) == 7", "info"),
+        ("count(service.types) != 7", "warn"),
         ("3 < 2", "warn"),
     ] {
         let edit = |n: &str, t: String| {
@@ -225,7 +225,7 @@ fn a_comparison_known_when_built_is_folded_into_its_tone() {
         let html = page(&files);
         assert!(
             html.contains(&format!(
-                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">6 types</p>"
+                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">7 types</p>"
             )),
             "{comparison}: {html}"
         );
@@ -351,7 +351,7 @@ fn a_decimal_or_a_duration_compares_like_with_like_or_is_refused() {
         let html = page(&files);
         assert!(
             html.contains(&format!(
-                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">6 types</p>"
+                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">7 types</p>"
             )),
             "{comparison}: {html}"
         );
@@ -415,7 +415,7 @@ fn a_form_call_binds_its_scope_and_its_action_and_its_button_is_secondary() {
         .iter()
         .map(|s| s["use"].as_str().expect("a use"))
         .collect();
-    assert_eq!(uses, ["undo", "redo", "seed", "run"], "{program}");
+    assert_eq!(uses, ["undo", "redo", "seed", "run", "plan"], "{program}");
     for s in submits {
         assert_eq!(s["exclusive"], true, "{s}");
     }
@@ -629,6 +629,94 @@ fn a_message_filled_per_row_read_as_a_value_is_refused() {
         "{}",
         r.message
     );
+}
+
+/// The plan is a form of spec-model/2 (D150): each Choice names its closed
+/// set, `data-closed-set` on its fieldset, the priority's in the page and
+/// the level's and the rate's key in the templates of a list's and a map's
+/// entry, so the runtime's member carries it; the plan's use names its
+/// model, and a Choice given none writes none.
+#[test]
+fn a_choice_names_its_closed_set_on_its_fieldset() {
+    let files = rendered();
+    let html = page(&files);
+    let set = "data-closed-set=\"WorkbenchPriority\"";
+    assert_eq!(html.matches(set).count(), 3, "{html}");
+    assert!(
+        html.contains(&format!(
+            "<fieldset id=\"workbench.plan.priority\" class=\"Column ui-choice kit-choice\" \
+             {set} data-value=\"member\" name=\"priority\">"
+        )),
+        "{html}"
+    );
+    for name in ["item", "key"] {
+        let fieldset = format!("{set} data-value=\"member\" name=\"{name}\" data-ui=");
+        assert!(html.contains(&fieldset), "{fieldset}: {html}");
+    }
+    let program = live(html);
+    assert_eq!(program["uses"]["plan"]["values"], "spec-model/2");
+    let console = ui_web::render(&model(&|n, t| {
+        if n.ends_with("Workbench.spec") {
+            t.replace(
+                "    literal = \"WorkbenchPriority\"\n",
+                "    literal = \"\"\n",
+            )
+        } else {
+            t
+        }
+    }))
+    .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    assert!(!page(&console).contains("data-closed-set"));
+}
+
+/// A closed set belongs to a Choice and is written when the page is built:
+/// one on another control, or one known only at run time, is refused by
+/// name.
+#[test]
+fn a_closed_set_elsewhere_or_live_is_refused_by_name() {
+    let elsewhere = |n: &str, t: String| {
+        if n.ends_with("kit/Form.spec") {
+            t.replace(
+                "    semantics = kitForm_n0_sem\n    children = [kitForm_n1]\n}\n",
+                "    semantics = kitForm_n0_sem\n    closedSet = kitForm_n0_set\n    children = \
+                 [kitForm_n1]\n}\n\nkitForm_n0_set : TextRuns {\n    runs = [kitForm_n0_set_r0]\n}\n\n\
+                 kitForm_n0_set_r0 : Run {\n    form = Literal\n    literal = \"Phase\"\n}\n",
+            )
+        } else {
+            t
+        }
+    };
+    let live = |n: &str, t: String| {
+        if n.ends_with("Workbench.spec") {
+            t.replacen(
+                "    form = Literal\n    literal = \"WorkbenchPriority\"\n}\n",
+                "    form = Binding\n    value = workbench_live_set\n}\n\nworkbench_live_set : \
+                 Binding {\n    expression = \"plan.error\"\n    dependencies = [\"plan.error\"]\n}\n",
+                1,
+            )
+        } else {
+            t
+        }
+    };
+    for (edit, code, why) in [
+        (
+            &elsewhere as &dyn Fn(&str, String) -> String,
+            "ui-web-invalid",
+            "a closed set belongs to a Choice",
+        ),
+        (
+            &live,
+            "ui-web-unsupported",
+            "a Choice's closed set known only at run time: it is written when the page is built",
+        ),
+    ] {
+        let r = match render(edit) {
+            Ok(_) => panic!("{why}: written"),
+            Err(r) => r,
+        };
+        assert_eq!(r.code, code, "{}", r.message);
+        assert!(r.message.contains(why), "{}", r.message);
+    }
 }
 
 /// A data cell holds its runs or its children, not both: the kit's
