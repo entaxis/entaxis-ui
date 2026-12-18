@@ -15,7 +15,7 @@
 //!   maps each element to HTML, [`html`] writes everything production as
 //!   HTML the browser shows without script, one `<template>` per live node,
 //!   and the bindings and declared answer types of the live program (schema
-//!   `ui-web/6`) as JSON.
+//!   `ui-web/7`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
 //!   sheet of `runtime/app.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
@@ -106,7 +106,7 @@ pub const RUNTIME: &str = include_str!("../runtime/app.js");
 pub const STYLE: &str = include_str!("../runtime/app.css");
 
 /// The schema of the live program in `index.html`.
-pub const SCHEMA: &str = "ui-web/6";
+pub const SCHEMA: &str = "ui-web/7";
 
 /// The glue of ui-layout's wasm module, which cir's wasm writer writes in
 /// library mode (`task layout:wasm`), served beside `app.js`
@@ -290,9 +290,41 @@ pub fn render_with(model: &Model, options: &Options) -> Result<Vec<File>, Refusa
     render_serving(model, options, Serving::default())
 }
 
+/// The stack the writer renders on (records/console-design.md D137). It
+/// writes a page by recursion over its tree, an element through its
+/// children and a call through its component's body, as deep as the page
+/// nests and up to 64 calls; an unoptimized build takes some 80 KB of stack
+/// per element, and a caller's thread, such as a test's of 2 MiB, does not
+/// bound the pages the writer can write. Memory the thread does not touch
+/// is not committed.
+const STACK: usize = 64 * 1024 * 1024;
+
 /// The files of [`render_with`] for a host that serves `serving` beside
-/// them (records/console-design.md D125).
+/// them (records/console-design.md D125), rendered on a thread of the
+/// writer's own with its stack of [`STACK`] bytes (D137).
 pub fn render_serving(
+    model: &Model,
+    options: &Options,
+    serving: Serving,
+) -> Result<Vec<File>, Refusal> {
+    std::thread::scope(|s| {
+        let rendering = std::thread::Builder::new()
+            .name(WRITER.into())
+            .stack_size(STACK)
+            .spawn_scoped(s, || render_on_this_thread(model, options, serving))
+            .map_err(|e| Refusal {
+                code: UNSUPPORTED,
+                message: format!("the writer cannot start the thread it renders on: {e}"),
+                span: None,
+            })?;
+        rendering
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+/// The files of [`render_serving`], rendered on the calling thread.
+fn render_on_this_thread(
     model: &Model,
     options: &Options,
     serving: Serving,

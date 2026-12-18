@@ -66,7 +66,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 69] = [
+pub const KIT: [&str; 70] = [
     "AccessNotice",
     "ActionRow",
     "AppShell",
@@ -80,6 +80,7 @@ pub const KIT: [&str; 69] = [
     "ChipRow",
     "Choice",
     "Code",
+    "CodeEditor",
     "Collection",
     "DataTable",
     "DecimalField",
@@ -1110,6 +1111,14 @@ impl<'a> Lower<'a> {
         if graph {
             fields.push(("diagram", format!("{n}_diagram")));
         }
+        // A code editor's markers and the Tab key's indentation (D129,
+        // D131).
+        if get("markers").is_some() {
+            fields.push(("markers", format!("{n}_markers")));
+        }
+        if get("tabIndents").is_some() {
+            fields.push(("tabIndents", format!("{n}_tabIndents")));
+        }
         if get("variant").is_some() || get("tone").is_some() || get("tones").is_some() {
             fields.push(("appearance", format!("{n}_app")));
         }
@@ -1160,6 +1169,15 @@ impl<'a> Lower<'a> {
         }
         if graph {
             self.diagram(&n, e, &graph_messages);
+        }
+        for attr in ["markers", "tabIndents"] {
+            if let Some(Attribute {
+                value: Value::Expr { expr, .. },
+                ..
+            }) = get(attr)
+            {
+                self.binding(format!("{n}_{attr}"), expr, None);
+            }
         }
         // The variant and the tone of a badge or a trend (D100), and the
         // mapping of a value to its tone (D101).

@@ -55,6 +55,17 @@ const MAP: &[Code] = &[
 /// without it (D77).
 const OPTION: &[Code] = &[("value", &["label"]), ("missing", &["label"])];
 
+/// A CodeEditor (D129): the heading of the list of its markers, the names of
+/// the severities, and a marker in the list, its severity named by its
+/// message, its place counted from 1 (D130).
+const CODE_EDITOR: &[Code] = &[
+    ("heading", &[]),
+    ("error", &[]),
+    ("warning", &[]),
+    ("note", &[]),
+    ("marker", &["severity", "line", "column", "message"]),
+];
+
 /// A Query: the failures of a read, the texts of its scope's `error`.
 pub(crate) const QUERY: &[Code] = &[
     ("http", &["status", "code", "error"]),
@@ -86,6 +97,7 @@ pub(crate) fn codes(control: &str) -> Option<&'static [Code]> {
         "ListField" => Some(LIST),
         "MapField" => Some(MAP),
         "OptionalField" => Some(OPTION),
+        "CodeEditor" => Some(CODE_EDITOR),
         "Form" => Some(FORM),
         _ => None,
     }

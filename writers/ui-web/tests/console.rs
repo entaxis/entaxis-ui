@@ -299,7 +299,7 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
         assert!(!index.contains(instance), "{instance} in index.html");
     }
     let p = live(index);
-    assert_eq!(p["schema"], "ui-web/6");
+    assert_eq!(p["schema"], "ui-web/7");
     assert_eq!(
         p["uses"]["instances"]["path"],
         serde_json::json!(["api/", { "f": "collection" }])

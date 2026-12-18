@@ -41,7 +41,7 @@ const MACHINE = new Set([
   // run-error).
   "GET", "POST", "HTTP", "application", "json", "content", "type", "idempotency", "no", "store",
   "expired", "run",
-  // The live program: its schema, binding forms, expression forms and types (schema ui-web/6,
+  // The live program: its schema, binding forms, expression forms and types (schema ui-web/7,
   // spec-model/1).
   "ui", "web", "if", "each", "query", "sx", "tone", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
   "absent", "unique", "identity", "named", "enum", "null", "false",
@@ -61,6 +61,12 @@ const MACHINE = new Set([
   "graph", "mjs", "wasm", "scope", "template", "parts", "fault", "defs", "nodes", "edge", "edges",
   "tspan", "circle", "path", "marker", "markerWidth", "markerHeight", "viewBox", "width", "height",
   "cx", "cy", "stroke", "end", "url", "layout",
+  // A code editor (D129 to D132): the codes of its messages and the severities of its markers
+  // (data-severity), its parts (data-editor), the end of a line a mark covers (data-end), the events
+  // and keys it handles, the editing command that inserts indentation where Tab indents, and the
+  // granularity of the characters a mark never splits, and how a marker's mark is scrolled into view.
+  "warning", "note", "marker", "severity", "editor", "overlay", "numbers", "sizer", "line", "mark", "gutter",
+  "icon", "end", "labelledby", "scroll", "keydown", "Tab", "Escape", "insertText", "grapheme", "nearest",
   // The results of typeof.
   "bigint", "boolean", "function", "number", "object", "string", "undefined",
   // The 64 characters of a nonce of an Idempotency-Key.

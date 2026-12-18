@@ -1240,9 +1240,10 @@ test("the tones page's live program maps each state to its tone, its default for
 })
 
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/6")
-  assert.throws(() => mount({schema: "ui-web/5", root: []}, null, {}), /no ui-web\/6/)
-  assert.throws(() => mount({schema: "ui-web/4", root: []}, null, {}), /no ui-web\/6/)
+  assert.equal(SCHEMA, "ui-web/7")
+  assert.throws(() => mount({schema: "ui-web/6", root: []}, null, {}), /no ui-web\/7/)
+  assert.throws(() => mount({schema: "ui-web/5", root: []}, null, {}), /no ui-web\/7/)
+  assert.throws(() => mount({schema: "ui-web/4", root: []}, null, {}), /no ui-web\/7/)
 })
 
 test("a program's root is a way up to the site's root directory, or it is refused before anything is bound", () => {

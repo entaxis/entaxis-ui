@@ -21,20 +21,21 @@
 //!   "remove"?: {"of": var, "key": expr}, "messages"?: messages, "label"?:
 //!   parts, "bars"?: true, "marks"?: {"current"?: expr, "enabled"?: expr,
 //!   "taken"?: expr}, "graph"?: {"value": expr, "messages": messages,
-//!   "line": n}}`, its live attributes, Boolean attributes, form scope and
-//!   event bindings, `ext` when its live `href` is an external address
+//!   "line": n}, "editor"?: {"markers"?: expr, "tab": bool}}`, its live
+//!   attributes, Boolean attributes, form scope and event bindings, `ext`
+//!   when its live `href` is an external address
 //!   (records/console-design.md D56), the local state of an entry control
-//!   and the controls that change it (D77, D78), and the IR's messages of
+//!   and the controls that change it (D77, D78), the IR's messages of
 //!   the cases a control, a form or a Query meets with the label they fill
 //!   (D83): `{code: [text | {"ph": name}]}`; `"tone"?: {"of": parts,
 //!   "cases": {value: tone}, "default": tone}`, its attribute `data-tone`,
 //!   the tone the mapping gives the value of `of`, the default for any other
 //!   (D101); `bars` on a bar list whose bars the runtime measures once
 //!   it fills them (D107); the live marks of a Graph's SVG (D121, D123),
-//!   which the runtime sets on its nodes and edges by id; and a graph known
+//!   which the runtime sets on its nodes and edges by id; a graph known
 //!   at run time alone with its messages and its labels' line height
 //!   (D125), which the runtime places with ui-layout's wasm module and
-//!   draws.
+//!   draws; and a code editor's markers and Tab key (D129 to D131).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
 //! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
@@ -195,7 +196,7 @@ impl Writer {
         }
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
-            "label", "tone", "bars", "marks", "graph",
+            "label", "tone", "bars", "marks", "graph", "editor",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());
