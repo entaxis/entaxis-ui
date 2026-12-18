@@ -357,20 +357,23 @@ tasks:
         "{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version
 
   writers:service:
-    desc: Build the Go services of writers/fixtures/todo-docker with the pinned spec command line, on spec-model/1 and on spec-model/2 (spec-service/4), and test the console in two browser contexts against each
+    desc: Build the Go services of writers/fixtures/todo-docker with the pinned spec command line, on spec-model/1 and on spec-model/2 (spec-service/4), and that of writers/fixtures/console-kinds on spec-model/2, and test the console in browser contexts against each
     deps: [spec-cli]
     vars:
       SPEC: '{{.ROOT_DIR}}/build/spec-cli/bin/spec'
       SERVICE: '{{.ROOT_DIR}}/build/writers/todo-docker-service'
       SERVICE4: '{{.ROOT_DIR}}/build/writers/todo-docker-service-v2'
+      KINDS4: '{{.ROOT_DIR}}/build/writers/console-kinds-service-v2'
     cmds:
-      - mkdir -p "{{.SERVICE}}" "{{.SERVICE4}}"
+      - mkdir -p "{{.SERVICE}}" "{{.SERVICE4}}" "{{.KINDS4}}"
       - '{{.SPEC}} model writers/fixtures/todo-docker/todo.spec > "{{.SERVICE}}/model.json"'
       - CGO_ENABLED=0 {{.SPEC}} build --model "{{.SERVICE}}/model.json" --name todo --target go --entry service --out "{{.SERVICE}}/build"
       - '{{.SPEC}} model writers/fixtures/todo-docker/todo.spec > "{{.SERVICE4}}/model.json"'
       - CGO_ENABLED=0 {{.SPEC}} build --v2 --model "{{.SERVICE4}}/model.json" --name todo --target go --entry service --out "{{.SERVICE4}}/build"
+      - '{{.SPEC}} model writers/fixtures/console-kinds/kinds.spec > "{{.KINDS4}}/model.json"'
+      - CGO_ENABLED=0 {{.SPEC}} build --v2 --model "{{.KINDS4}}/model.json" --name kinds --target go --entry service --out "{{.KINDS4}}/build"
       - cd writers/ui-web/tests/browser && npm ci --no-audit --no-fund
-      - cd writers/ui-web/tests/browser && UI_WEB_SERVICE="{{.SERVICE}}/build/go/todo" UI_WEB_SERVICE4="{{.SERVICE4}}/build/go/todo" npx playwright test --config playwright.service.config.mjs --workers=1
+      - cd writers/ui-web/tests/browser && UI_WEB_SERVICE="{{.SERVICE}}/build/go/todo" UI_WEB_SERVICE4="{{.SERVICE4}}/build/go/todo" UI_WEB_SERVICE4_KINDS="{{.KINDS4}}/build/go/kinds" npx playwright test --config playwright.service.config.mjs --workers=1
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream

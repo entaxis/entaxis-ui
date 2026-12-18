@@ -854,22 +854,23 @@ test("the checks before a submit name an item by the list's message and its posi
   ])
 })
 
-// Maps (records/console-design.md D79): a map holds one entry per key and value, its value the list
-// of each entry's [key, value] in their order (contracts §1, a Map); two entries of one key are
-// refused by name, never sent, nor merged.
+// Maps (records/console-design.md D79): a map holds one entry per key and value, its value a Map of
+// each entry's key to its value in their order, sent on spec-model/1 as the list of each entry's
+// [key, value] (contracts §1, a Map); two entries of one key are refused by name, never sent, nor
+// merged.
 const map = (name, ...entries) => ({name, label: name, kind: "map", entries, messages: M_MAP})
 const pair = (key, value) => [key, value]
 const textKey = value => ({name: "key", kind: "text", value})
 const natValue = value => part("value", "nat", value)
 
-test("a map is the list of its entries' keys and values in their order, the empty map without one", () => {
+test("a map holds its entries' keys and values in their order, sent as the list of its entries, the empty map without one", () => {
   const draft = draftOf([
     {name: "actor", kind: "text", value: "ann"},
     map("counts", pair(textKey("milk"), natValue("2")), pair(textKey("eggs"), natValue("12"))),
     map("rates"),
   ])
-  assert.deepEqual(draft.counts, [["milk", 2], ["eggs", 12]])
-  assert.deepEqual(draft.rates, [])
+  assert.deepEqual(draft.counts, new Map([["milk", 2], ["eggs", 12]]))
+  assert.deepEqual(draft.rates, new Map())
   assert.equal(
     buildRequest(FIRE, {collection: "tickets", id: "t1", event: "stock", args: draft}).body,
     '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"counts":{"kind":"list","items":[' +
@@ -908,7 +909,7 @@ test("a map with a key held by two entries is refused by its message, also when 
     assert.throws(() => draftOf(controls), e => e instanceof EntryError && e.message === message, message)
   }
   // A map with distinct keys of equal values is taken.
-  assert.deepEqual(draftOf([map("counts", pair(textKey("a"), natValue("1")), pair(textKey("b"), natValue("1")))]).counts, [["a", 1], ["b", 1]])
+  assert.deepEqual(draftOf([map("counts", pair(textKey("a"), natValue("1")), pair(textKey("b"), natValue("1")))]).counts, new Map([["a", 1], ["b", 1]]))
 })
 
 test("the checks before a submit name a map's duplicate key and focus the later entry's key, after its entries' own checks", () => {

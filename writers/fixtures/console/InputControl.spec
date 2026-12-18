@@ -910,7 +910,7 @@ inputControl_n26 : Body {
 
 inputControl_n26_call : Call {
     component = ui::kit::kitChoice
-    arguments = [inputControl_n26_a_id, inputControl_n26_a_name, inputControl_n26_a_label]
+    arguments = [inputControl_n26_a_id, inputControl_n26_a_name, inputControl_n26_a_label, inputControl_n26_a_closedSet]
     slots = [inputControl_n26_children]
 }
 
@@ -940,6 +940,17 @@ inputControl_n26_a_label : Argument {
 inputControl_n26_a_label_v : Binding {
     expression = "label"
     dependencies = ["label"]
+}
+
+inputControl_n26_a_closedSet : Argument {
+    parameter = "closedSet"
+    form = Binding
+    value = inputControl_n26_a_closedSet_v
+}
+
+inputControl_n26_a_closedSet_v : Binding {
+    expression = "input.closedSet"
+    dependencies = ["input.closedSet"]
 }
 
 inputControl_n26_children : SlotFill {

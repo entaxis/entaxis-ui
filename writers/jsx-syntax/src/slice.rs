@@ -668,8 +668,9 @@ fn element(
             {
                 Some(undeclared(&a.name, a.span))
             }
-            // The texts of a list's and a map's buttons (D80), on its Column.
-            "addLabel" | "removeLabel" if kind != PortableKind::Column => {
+            // The texts of a list's and a map's buttons (D80), and the closed
+            // set of a Choice's members (records/spec-0.3.md), on its Column.
+            "addLabel" | "removeLabel" | "closedSet" if kind != PortableKind::Column => {
                 Some(undeclared(&a.name, a.span))
             }
             "role" | "control" | "as" if !literal => Some(portable(
@@ -713,10 +714,9 @@ fn element(
                 a.span,
             )),
             "id" | "role" | "control" | "as" | "variant" | "tone" | "tones" | "label"
-            | "addLabel" | "removeLabel" | "name" | "value" | "required" | "level" | "language"
-            | "min" | "max" | "low" | "high" | "optimum" | "onPress" | "onSubmit" | "onChange" => {
-                None
-            }
+            | "addLabel" | "removeLabel" | "closedSet" | "name" | "value" | "required"
+            | "level" | "language" | "min" | "max" | "low" | "high" | "optimum" | "onPress"
+            | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

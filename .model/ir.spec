@@ -155,7 +155,10 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # the value of a Bar, each a number written as digits with an optional
 # point and digits (D105, D107). `language` names the language of a code
 # block, a Text of role Code (records/console-design.md D57; 0.6.x
-# CodeBlock `language`). `min` and `max` bound a meter's range, `low` and
+# CodeBlock `language`). `closedSet` names the closed set or enum the members
+# of a Choice belong to, which a member of spec-model/2 names beside its own
+# name (spec docs/contracts.md §1, `member{type, name}`); a Choice without one
+# gives spec-model/1's member, its name alone (records/spec-0.3.md). `min` and `max` bound a meter's range, `low` and
 # `high` its low and high part, and `optimum` is its best value, each such
 # a number; an absent one takes the browser's default (HTML meter, D105).
 type Element {
@@ -171,6 +174,7 @@ type Element {
     required : Option<Binding>
     value : Option<TextRuns>
     language : Option<TextRuns>
+    closedSet : Option<TextRuns>
     min : Option<TextRuns>
     max : Option<TextRuns>
     low : Option<TextRuns>
@@ -265,6 +269,7 @@ type Element {
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
     check present(language) implies kind == Text
+    check present(closedSet) implies kind == Column
     check present(enabled) implies kind == Button
     check present(as) implies kind == Column
     # A layout container (§6 Primitives) holds no bare text runs (§4).

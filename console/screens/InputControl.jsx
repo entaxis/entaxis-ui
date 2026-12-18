@@ -51,7 +51,7 @@ args:
                                   </Each>
                                 </MapField>
                                 <Else>
-                                  <Choice id="member" name={input.name} label={label}>
+                                  <Choice id="member" name={input.name} label={label} closedSet={input.closedSet}>
                                     <Each of={input.members} as="member">
                                       <Option id="option" key={member} value={member}>{member}</Option>
                                     </Each>

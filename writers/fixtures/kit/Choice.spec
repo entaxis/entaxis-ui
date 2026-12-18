@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# One required member of a closed set, none selected at first; the draft holds the value of the selected option under its form key.
+# One required member of a closed set, none selected at first; the draft holds the value of the selected option under its form key, with the name of its closed set when closedSet names one (empty for spec-model/1), as a member of spec-model/2 needs.
 kitChoice : Component {
     symbol = "Choice"
-    parameters = [kitChoice_p_id, kitChoice_p_name, kitChoice_p_label]
+    parameters = [kitChoice_p_id, kitChoice_p_name, kitChoice_p_label, kitChoice_p_closedSet]
     slots = [kitChoice_s_children]
     body = kitChoice_n0
 }
@@ -27,6 +27,11 @@ kitChoice_p_label : Parameter {
     valueType = "Text"
 }
 
+kitChoice_p_closedSet : Parameter {
+    name = "closedSet"
+    valueType = "Text"
+}
+
 kitChoice_s_children : SlotDecl {
     name = "children"
     content = Block
@@ -42,6 +47,7 @@ kitChoice_n0_el : Element {
     kind = Column
     anchor = kitChoice_n0_id
     field = kitChoice_n0_name
+    closedSet = kitChoice_n0_closedSet
     appearance = kitChoice_n0_app
     semantics = kitChoice_n0_sem
     children = [kitChoice_n1]
@@ -64,6 +70,20 @@ kitChoice_n0_name_r0 : Run {
 kitChoice_n0_name_r0_v : Binding {
     expression = "name"
     dependencies = ["name"]
+}
+
+kitChoice_n0_closedSet : TextRuns {
+    runs = [kitChoice_n0_closedSet_r0]
+}
+
+kitChoice_n0_closedSet_r0 : Run {
+    form = Binding
+    binding = kitChoice_n0_closedSet_r0_v
+}
+
+kitChoice_n0_closedSet_r0_v : Binding {
+    expression = "closedSet"
+    dependencies = ["closedSet"]
 }
 
 kitChoice_n0_app : Appearance {

@@ -1055,6 +1055,9 @@ impl<'a> Lower<'a> {
         if get("language").is_some() {
             fields.push(("language", format!("{n}_language")));
         }
+        if get("closedSet").is_some() {
+            fields.push(("closedSet", format!("{n}_closedSet")));
+        }
         // A meter's numbers (records/console-design.md D105).
         for number in METER {
             if get(number).is_some() {
@@ -1103,6 +1106,9 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("language") {
             self.attribute_runs(format!("{n}_language"), a);
+        }
+        if let Some(a) = get("closedSet") {
+            self.attribute_runs(format!("{n}_closedSet"), a);
         }
         for number in METER {
             if let Some(a) = get(number) {

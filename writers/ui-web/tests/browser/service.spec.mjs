@@ -11,7 +11,10 @@
 // spec docs/build.md §5.1) that `spec build --v2 --entry service` builds from the same unit, named by
 // UI_WEB_SERVICE4, in front of the console built for it (tests/golden/todo-docker-v2): instances with
 // their lifecycle, state and lets, the operations each admits now, bodies of spec-model/2, the trace
-// page on /api/_trace (tests/golden/trace-page) and the route document /api/_routes.
+// page on /api/_trace (tests/golden/trace-page) and the route document /api/_routes. The third
+// sends the members a Choice gives (console-kinds' prioritize, plan and stock) to the service on
+// spec-model/2 that the same command builds from writers/fixtures/console-kinds, named by
+// UI_WEB_SERVICE4_KINDS, in front of tests/golden/console-kinds-v2: each with its closed set.
 import {spawn} from "node:child_process"
 import http from "node:http"
 import {readFileSync} from "node:fs"
@@ -22,6 +25,13 @@ const FILES = {
   "/index.html": ["text/html; charset=utf-8", new URL("../golden/todo-docker/index.html", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("../golden/console-kinds/app.css", import.meta.url)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
+}
+
+/** The console of console-kinds on spec-service/4. */
+const FILES4_KINDS = {
+  ...FILES,
+  "/": ["text/html; charset=utf-8", new URL("../golden/console-kinds-v2/index.html", import.meta.url)],
+  "/index.html": ["text/html; charset=utf-8", new URL("../golden/console-kinds-v2/index.html", import.meta.url)],
 }
 
 /** The console on spec-service/4 and the trace page, which reads /api/_trace. */
@@ -109,6 +119,17 @@ const test = base.extend({
     const service = await startService("UI_WEB_SERVICE4")
     const proxy = await startProxy(service, FILES4)
     await use(proxy)
+    await proxy.close()
+    await service.stop()
+  },
+  kinds4: async ({browser}, use) => {
+    const service = await startService("UI_WEB_SERVICE4_KINDS")
+    const proxy = await startProxy(service, FILES4_KINDS)
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await page.goto(proxy.url)
+    await use({page, api: proxy})
+    await context.close()
     await proxy.close()
     await service.stop()
   },
@@ -238,4 +259,38 @@ test("two actors against the real todo service on spec-service/4: the operations
   expect(routes.systems.TodoTask.collection).toBe("todotasks")
   expect(routes.routes.map(r => `${r.method} ${r.path}`)).toEqual(expect.arrayContaining(
     ["GET /api/todotasks", "POST /api/todotasks/{id}/{event}"]))
+})
+
+test("members a Choice gives reach the real console-kinds service on spec-service/4 with their closed set", async ({kinds4: {page, api}}) => {
+  const t1 = card(page, "t1")
+  await expect(state(t1)).toHaveText("Absent")
+  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix the gate"})
+  await expect(form(t1, "open").getByRole("status")).toHaveText("Step 1: Absent to Open")
+  await expect(state(t1)).toHaveText("Open")
+
+  const prioritize = form(t1, "prioritize")
+  await prioritize.getByLabel("High", {exact: true}).check()
+  await submit(prioritize, "prioritize", {actor: "ann"})
+  await expect(prioritize.getByRole("status")).toHaveText("Step 2: Open to Open")
+  await expect(t1.getByText("priority = Priority.High", {exact: true})).toBeVisible()
+
+  const entries = scope => scope.locator(":scope > ol > li")
+  const add = scope => scope.locator(":scope > button").click()
+  const plan = form(t1, "plan")
+  const levels = plan.getByRole("group", {name: "levels", exact: true})
+  await add(levels)
+  await entries(levels).nth(0).getByRole("radio", {name: "Low", exact: true}).check()
+  await submit(plan, "plan", {actor: "ann"})
+  await expect(plan.getByRole("status")).toHaveText("Step 3: Open to Open")
+
+  const stock = form(t1, "stock")
+  const rates = stock.getByRole("group", {name: "rates", exact: true})
+  await add(rates)
+  await entries(rates).nth(0).getByRole("radio", {name: "High", exact: true}).check()
+  await entries(rates).nth(0).getByLabel("rates value", {exact: true}).fill("1.25")
+  await submit(stock, "stock", {actor: "ben"})
+  await expect(stock.getByRole("status")).toHaveText("Step 4: Open to Open")
+
+  const posts = api.log.filter(r => r.method === "POST").map(r => r.path)
+  expect(posts).toEqual(["/api/tickets/t1/open", "/api/tickets/t1/prioritize", "/api/tickets/t1/plan", "/api/tickets/t1/stock"])
 })
