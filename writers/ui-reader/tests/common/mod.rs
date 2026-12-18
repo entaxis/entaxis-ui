@@ -205,6 +205,14 @@ pub fn assert_expected_units(answer: &ReaderAnswer, fixtures: &str, review: &str
     for unit in &answer.units {
         std::fs::write(out.join(&unit.path), &unit.text).expect("a unit written for review");
     }
+    // `UI_READER_BLESS=1` writes the expected units anew from the reader,
+    // to be reviewed in the diff before they are committed.
+    if std::env::var_os("UI_READER_BLESS").is_some() {
+        for unit in &answer.units {
+            std::fs::write(root().join(fixtures).join(&unit.path), &unit.text)
+                .expect("an expected unit written");
+        }
+    }
     let expected = files(fixtures, ".spec");
     let names: Vec<String> = answer
         .units

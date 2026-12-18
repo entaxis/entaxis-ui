@@ -2,8 +2,8 @@
 ;; §9.2, B1): a boundary module of entaxis-wasm/1, modelled on entaxis-host's
 ;; T2 module echo.wat. It writes `starting` on standard error, the
 ;; environment's NAME and the address it listens on on standard output, then
-;; answers every request on the listener `api` with the tagged text of its
-;; target, `{"kind":"text","value":"<target>"}`, writing the target and the
+;; answers every request on the listener `api` with the record of its target,
+;; `{"target":"<target>"}`, the Echo of transport.spec, writing the target and the
 ;; body on standard output, until `http_accept` answers a failure, `stopped`
 ;; after the page's Stop; then it writes `stopped` and returns, status 0.
 ;;
@@ -24,7 +24,7 @@
   (data (i32.const 16) "starting\n")
   (data (i32.const 32) "NAME")
   (data (i32.const 48) "api")
-  (data (i32.const 64) "{\"kind\":\"text\",\"value\":\"")
+  (data (i32.const 64) "{\"target\":\"")
   (data (i32.const 96) "\"}")
   (data (i32.const 104) "\n")
   (data (i32.const 112) " ")
@@ -73,11 +73,11 @@
         (call $line (call $addr (i32.const 1056)) (call $len (i32.const 1056)))
         ;; The answer: the prefix, the target, the suffix.
         (local.set $n (call $len (i32.const 1040)))
-        (memory.copy (i32.const 2048) (i32.const 64) (i32.const 24))
-        (memory.copy (i32.const 2072) (call $addr (i32.const 1040)) (local.get $n))
-        (memory.copy (i32.add (i32.const 2072) (local.get $n)) (i32.const 96) (i32.const 2))
+        (memory.copy (i32.const 2048) (i32.const 64) (i32.const 11))
+        (memory.copy (i32.const 2059) (call $addr (i32.const 1040)) (local.get $n))
+        (memory.copy (i32.add (i32.const 2059) (local.get $n)) (i32.const 96) (i32.const 2))
         (call $respond
           (i64.load (i32.const 1024)) (i64.const 200) (i32.const 0) (i32.const 0)
-          (i32.const 2048) (i32.add (local.get $n) (i32.const 26)) (i32.const 1100))
+          (i32.const 2048) (i32.add (local.get $n) (i32.const 13)) (i32.const 1100))
         (br $next)))
     (call $stdout (i32.const 120) (i32.const 8))))

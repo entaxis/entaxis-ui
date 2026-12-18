@@ -906,38 +906,38 @@ button {
 
 button:hover { background: var(--ui-control-hover); }
 
-.kit-submit {
+.kit-submit, .kit-action {
   color: var(--ui-on-accent);
   background: var(--ui-accent);
   border-color: var(--ui-accent);
   font-weight: var(--ui-weight-strong);
 }
 
-.kit-submit:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
+.kit-submit:hover, .kit-action:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
 
 /* A submit button's emphasis (D142): primary on the accent above; secondary on the control color, as
    any other button; quiet in the accent without a ground or an outline until the pointer is on it.
    Each weighs no more than a disabled button, which keeps its muted look. */
-.kit-submit:where([data-emphasis="secondary"]) {
+.kit-submit:where([data-emphasis="secondary"]), .kit-action:where([data-emphasis="secondary"]) {
   color: var(--ui-ink);
   background: var(--ui-control);
   border-color: var(--ui-control-line);
   font-weight: var(--ui-weight-control);
 }
 
-.kit-submit:where([data-emphasis="secondary"]):hover {
+.kit-submit:where([data-emphasis="secondary"]):hover, .kit-action:where([data-emphasis="secondary"]):hover {
   background: var(--ui-control-hover);
   border-color: var(--ui-control-line);
 }
 
-.kit-submit:where([data-emphasis="quiet"]) {
+.kit-submit:where([data-emphasis="quiet"]), .kit-action:where([data-emphasis="quiet"]) {
   color: var(--ui-accent);
   background: none;
   border-color: transparent;
   font-weight: var(--ui-weight-control);
 }
 
-.kit-submit:where([data-emphasis="quiet"]):hover {
+.kit-submit:where([data-emphasis="quiet"]):hover, .kit-action:where([data-emphasis="quiet"]):hover {
   color: var(--ui-ink);
   background: var(--ui-control-hover);
   border-color: transparent;
@@ -951,6 +951,31 @@ button:disabled, button:disabled:hover {
 }
 
 form[aria-busy="true"] { cursor: progress; }
+
+/* A run in the page (records/run-host-design.md §3.2). Its log scrolls, no taller than a card is
+   wide, and keeps its end in view while lines arrive: the scroller is laid out from its end (a
+   column in reverse around one block of lines), so the browser holds the bottom and leaves the
+   position alone once the person scrolls up. A line keeps its spaces and breaks where it must;
+   standard error and the host's channel take the tone of their stream. */
+.kit-run { gap: var(--ui-space-sm); }
+.kit-run-log {
+  display: flex;
+  flex-direction: column-reverse;
+  max-block-size: var(--ui-measure-card);
+  overflow: auto;
+  padding: var(--ui-space-sm);
+  background: var(--ui-control);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-sm);
+}
+.kit-run-lines { gap: 0; }
+.kit-run-line {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kit-run-line[data-tone="error"] { color: var(--ui-error); }
+.kit-run-line[data-tone="warn"] { color: var(--ui-warn); }
 
 /* Tabs: a native radio group per tab set; each tab's panel shows while its radio is checked, the
    first one while none is. The legend and the radios are hidden from sight, not from assistive

@@ -102,6 +102,16 @@ pub(crate) const QUERY: &[Code] = &[
     ("input", &["detail"]),
 ];
 
+/// A Program scope: the failures and ends of the page's run of a program
+/// (records/run-host-design.md §2, `ui::ProgramScope.messages`).
+pub(crate) const RUN: &[Code] = &[
+    ("isolation", &["detail"]),
+    ("start", &["code", "detail"]),
+    ("load", &["detail"]),
+    ("refused", &["primitive", "refused", "detail"]),
+    ("trap", &["detail"]),
+];
+
 /// A form: the failures of a submission, a Query's and the timeout.
 const FORM: &[Code] = &[
     ("http", &["status", "code", "error"]),

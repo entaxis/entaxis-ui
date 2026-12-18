@@ -31,14 +31,14 @@ args:
       <If test={items.phase == Failed}>
         <AccessNotice id="read-error">{items.error}</AccessNotice>
       </If>
-      <Paragraph id="answer">{items.data}</Paragraph>
+      <Paragraph id="answer">{items.data.target}</Paragraph>
     </Stack>
   </Query>
   <Form id="add" label="Add" as="form" onSubmit={addItem(args: form.draft)} httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" timeoutMessage="no answer">
     <TextField id="text" name="text" label="Text" required={false}>Text</TextField>
     <SubmitButton id="send">Send</SubmitButton>
     <If test={form.phase == Answered}>
-      <Paragraph id="answer">{form.answer}</Paragraph>
+      <Paragraph id="answer">{form.answer.target}</Paragraph>
     </If>
     <If test={form.phase == Failed}>
       <AccessNotice id="send-error">{form.error}</AccessNotice>

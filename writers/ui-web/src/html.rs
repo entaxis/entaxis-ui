@@ -16,7 +16,9 @@
 //!   use, "args": {field: expr}, "as": var, "path"?: parts, "messages"?:
 //!   messages}` (its content once, in the Query scope; `path` the call's own
 //!   path, of a use whose plan takes a whole path, records/console-design.md
-//!   D160).
+//!   D160), or `{"program": run, "as": var, "messages"?: messages}` (its
+//!   content once, in the scope of the page's run `run`, an index of the
+//!   live program's `runs`, records/run-host-design.md §4.1).
 //! - `data-ui="<n>"` on another element: `{"a"?: {attribute: parts}, "b"?:
 //!   {attribute: expr}, "scope"?: var, "submit"?: action, "press"?:
 //!   action, "ext"?: true, "local"?: var, "present"?: var, "add"?: var,
@@ -157,6 +159,14 @@ impl Writer {
             if let Some(path) = node.get("path") {
                 binding["path"] = path.clone();
             }
+            if let Some(messages) = node.get("messages") {
+                binding["messages"] = messages.clone();
+            }
+            self.template(binding, node, ctx);
+        } else if let Some(run) = node.get("program") {
+            // The scope of the page's run of a program
+            // (records/run-host-design.md §4.1).
+            let mut binding = json!({ "program": run, "as": node["as"] });
             if let Some(messages) = node.get("messages") {
                 binding["messages"] = messages.clone();
             }

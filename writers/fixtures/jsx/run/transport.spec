@@ -5,12 +5,16 @@ spec 0.1
 # echo-api.wat beside it, run in the page on the grant its requirement names,
 # its Start and Stop, and two uses whose requests the page sends to its
 # listener `api` in place of the page's origin (page.spec, `bases`). As the
-# other fixtures' transports, it is library source in spec 0.1 and checks with
-# `.model/` alone: no JSX form writes a program run, a use or an action.
-
-package run
+# other fixtures' transports, it is library source in spec 0.1 of the root
+# package and checks with `.model/` alone: no JSX form writes a type, a
+# program run, a use or an action.
 
 use ui::{Action, HttpRoutePlan, HttpUse, Parameter, ProgramRun, RunGrant, RunListener}
+
+# What the program answers each request: its target.
+type Echo {
+    target : Text
+}
 
 echoModule : Resource {
     path = "echo-api.wasm"
@@ -59,7 +63,7 @@ items : HttpUse {
     query = true
     opening = false
     route = itemsRoute
-    answer = "Text"
+    answer = "Echo"
     after = [add]
 }
 
@@ -78,7 +82,7 @@ add : HttpUse {
     fields = ["args"]
     opening = false
     route = addRoute
-    answer = "Text"
+    answer = "Echo"
     timeout = 10s
 }
 

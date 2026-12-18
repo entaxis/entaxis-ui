@@ -763,8 +763,8 @@ echo_n19_r0 : Run {
 }
 
 echo_n19_r0_v : Binding {
-    expression = "items.data"
-    dependencies = ["items.data"]
+    expression = "items.data.target"
+    dependencies = ["items.data.target"]
 }
 
 echo_n20 : Body {
@@ -1004,8 +1004,8 @@ echo_n24_r0 : Run {
 }
 
 echo_n24_r0_v : Binding {
-    expression = "form.answer"
-    dependencies = ["form.answer"]
+    expression = "form.answer.target"
+    dependencies = ["form.answer.target"]
 }
 
 echo_n25 : Body {
