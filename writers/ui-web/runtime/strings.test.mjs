@@ -41,7 +41,7 @@ const MACHINE = new Set([
   // run-error).
   "GET", "POST", "HTTP", "application", "json", "content", "type", "idempotency", "no", "store",
   "expired", "run",
-  // The live program: its schema, binding forms, expression forms and types (schema ui-web/7,
+  // The live program: its schema, binding forms, expression forms and types (schema ui-web/8,
   // spec-model/1).
   "ui", "web", "if", "each", "query", "sx", "tone", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
   // A count of a list or a map (D140) and the orderings (D141).
