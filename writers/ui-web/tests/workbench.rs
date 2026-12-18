@@ -10,7 +10,8 @@
 //! the live program, which the runtime evaluates (D140). A comparison of
 //! values known when the page is built is folded into the tone its mapping
 //! gives; a live one is the ordering of the live program, whose Boolean the
-//! mapping maps (D141).
+//! mapping maps (D141). Undo and Redo are the kit's Form called with the
+//! scope and the action it binds, each with a secondary SubmitButton (D142).
 
 use std::path::{Path, PathBuf};
 
@@ -152,7 +153,7 @@ fn a_count_known_when_built_is_folded() {
     let html = page(&files);
     assert!(
         html.contains(
-            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">4 types</p>"
+            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">5 types</p>"
         ),
         "{html}"
     );
@@ -194,18 +195,18 @@ fn a_count_of_live_data_is_the_runtime_s() {
 }
 
 /// Every comparison of values known when the page is built is folded into
-/// the tone its mapping gives: the model has 4 types, and the types' badge
+/// the tone its mapping gives: the model has 5 types, and the types' badge
 /// is `info` where the comparison holds and `warn` where it does not.
 #[test]
 fn a_comparison_known_when_built_is_folded_into_its_tone() {
     for (comparison, tone) in [
         ("count(service.types) > 0", "info"),
-        ("count(service.types) > 4", "warn"),
-        ("count(service.types) >= 4", "info"),
-        ("count(service.types) < 4", "warn"),
-        ("count(service.types) <= 4", "info"),
-        ("count(service.types) == 4", "info"),
-        ("count(service.types) != 4", "warn"),
+        ("count(service.types) > 5", "warn"),
+        ("count(service.types) >= 5", "info"),
+        ("count(service.types) < 5", "warn"),
+        ("count(service.types) <= 5", "info"),
+        ("count(service.types) == 5", "info"),
+        ("count(service.types) != 5", "warn"),
         ("3 < 2", "warn"),
     ] {
         let edit = |n: &str, t: String| {
@@ -223,7 +224,7 @@ fn a_comparison_known_when_built_is_folded_into_its_tone() {
         let html = page(&files);
         assert!(
             html.contains(&format!(
-                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">4 types</p>"
+                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">5 types</p>"
             )),
             "{comparison}: {html}"
         );
@@ -260,4 +261,108 @@ fn a_live_comparison_carries_its_ordering_and_the_mapping_of_its_boolean() {
         );
         assert_eq!(tone["default"], "neutral");
     }
+}
+
+/// Undo and Redo are the kit's Form, which the screen calls with its scope
+/// and its action: each a `form` named by its label, its submit button a
+/// secondary one, and in the live program its scope and the use it submits.
+#[test]
+fn a_form_call_binds_its_scope_and_its_action_and_its_button_is_secondary() {
+    let files = rendered();
+    let html = page(&files);
+    for (id, label) in [("undo", "Undo"), ("redo", "Redo")] {
+        let form = format!(
+            "<form id=\"workbench.model.history.{id}\" aria-label=\"{label}\" \
+             class=\"Column kit-form\" data-ui="
+        );
+        assert!(html.contains(&form), "{form}: {html}");
+        let button = format!(
+            "<button id=\"workbench.model.history.{id}.go\" class=\"kit-submit\" \
+             data-emphasis=\"secondary\" type=\"submit\">{label}</button>"
+        );
+        assert!(html.contains(&button), "{button}: {html}");
+    }
+    let program = live(html);
+    let mut submits = Vec::new();
+    operations(&program, "submit", &mut submits);
+    let uses: Vec<&str> = submits
+        .iter()
+        .map(|s| s["use"].as_str().expect("a use"))
+        .collect();
+    assert_eq!(uses, ["undo", "redo"], "{program}");
+    for s in submits {
+        assert_eq!(s["exclusive"], true, "{s}");
+    }
+    for name in ["diagnostics", "scenarios"] {
+        assert_eq!(
+            program["uses"][name]["after"],
+            serde_json::json!(["undo", "redo"]),
+            "{program}"
+        );
+    }
+}
+
+/// A primary button has the look of its variant alone, as the console's
+/// buttons have; an emphasis that is none of the three is refused by name.
+#[test]
+fn a_primary_button_writes_no_emphasis_and_another_is_refused_by_name() {
+    let variant = |to: &'static str| {
+        move |n: &str, t: String| {
+            if n.ends_with("Workbench.spec") {
+                t.replace("literal = \"secondary\"", &format!("literal = \"{to}\""))
+            } else {
+                t
+            }
+        }
+    };
+    let files = render(&variant("primary")).unwrap_or_else(|r| panic!("{}", r.message));
+    assert!(
+        page(&files).contains(
+            "<button id=\"workbench.model.history.undo.go\" class=\"kit-submit\" \
+             type=\"submit\">Undo</button>"
+        ),
+        "{}",
+        page(&files)
+    );
+    let r = match render(&variant("loud")) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("the emphasis `loud`: a button's emphasis is primary, secondary or quiet"),
+        "{}",
+        r.message
+    );
+}
+
+/// A call binds a form scope and Submit only on a component whose body is a
+/// form: a Disclosure's is no form.
+#[test]
+fn a_form_call_of_no_form_is_refused_by_name() {
+    let edit = |n: &str, t: String| {
+        if n.ends_with("Workbench.spec") {
+            t.replacen(
+                "component = ui::kit::kitForm",
+                "component = ui::kit::kitDisclosure",
+                1,
+            )
+        } else {
+            t
+        }
+    };
+    let r = match render(&edit) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message.contains(
+            "a call of Disclosure binds a form scope and Submit on the root of its body, which is \
+             no Form"
+        ),
+        "{}",
+        r.message
+    );
 }

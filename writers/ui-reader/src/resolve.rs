@@ -17,7 +17,10 @@
 //!   use's `answer`;
 //! - an event's action: a `ui::Action` of the model, each named argument a
 //!   parameter of it and every parameter given; a form scope (`as`) is
-//!   `ui::FormScope<A>`, `A` the `answer` of the action's transport;
+//!   `ui::FormScope<A>`, `A` the `answer` of the action's transport; a call
+//!   that binds a scope and onSubmit (records/console-design.md D142) calls
+//!   a component of the model whose body is a form, and its content and its
+//!   action see the scope;
 //! - the name of a source or an action as spec resolves it in a unit of the
 //!   request (D73): a bare name in the units' package, else in the root
 //!   package; a qualified name as written;
@@ -375,7 +378,16 @@ impl<'a> Resolver<'a> {
             }
         };
         let known = !params.is_empty() || self.calls.contains_key(tag);
+        // The form scope and the submission a call of a form binds (D142)
+        // are no arguments.
+        let submit = c.attributes.iter().find_map(|a| match &a.value {
+            Value::Action { call, .. } => Some((a, call)),
+            _ => None,
+        });
         for a in &c.attributes {
+            if a.name == "as" || matches!(a.value, Value::Action { .. }) {
+                continue;
+            }
             let given = self.attribute(a);
             match params.iter().find(|(n, _)| n == &a.name) {
                 Some((_, ty)) => self.fits(given, &a.name, ty, &of, a.span),
@@ -394,15 +406,61 @@ impl<'a> Resolver<'a> {
         if let Some(k) = &c.key {
             self.type_of(&k.expr);
         }
-        match &c.body {
-            jsx_syntax::CallBody::None => {}
-            jsx_syntax::CallBody::Text(t) => self.runs(t),
-            jsx_syntax::CallBody::Children { nodes, .. } => {
-                for n in nodes {
-                    self.node(n);
+        let scope = match (c.attributes.iter().find(|a| a.name == "as"), submit) {
+            (
+                Some(Attribute {
+                    value: Value::Text { text: name, .. },
+                    ..
+                }),
+                Some((a, call)),
+            ) => {
+                if let Some(instance) = self.calls.get(tag).cloned()
+                    && !self.inputs.contains_key(tag)
+                    && !self.is_form(&instance)
+                {
+                    self.problem(
+                        "call",
+                        format!(
+                            "<{tag}> binds onSubmit and its scope on the root of its body, which \
+                             is no Form"
+                        ),
+                        a.span,
+                    );
+                }
+                let answer = self.action_answer(&call.action);
+                Some((
+                    name.clone(),
+                    answer.map(|a| generic("ui::FormScope", vec![a])),
+                ))
+            }
+            _ => None,
+        };
+        self.scoped(scope, |r| {
+            if let Some((_, call)) = submit {
+                r.action(call);
+            }
+            match &c.body {
+                jsx_syntax::CallBody::None => {}
+                jsx_syntax::CallBody::Text(t) => r.runs(t),
+                jsx_syntax::CallBody::Children { nodes, .. } => {
+                    for n in nodes {
+                        r.node(n);
+                    }
                 }
             }
-        }
+        });
+    }
+
+    /// Whether the body of the component `instance` is one element, a form
+    /// (records/console-design.md D142).
+    fn is_form(&self, instance: &str) -> bool {
+        let at = |name: &str, ty: &str| self.instance_of(name, ty);
+        let control = at(instance, "ui::Component")
+            .and_then(|c| at(reference(c, "body")?, "ui::Body"))
+            .and_then(|b| at(reference(b, "element")?, "ui::Element"))
+            .and_then(|e| at(reference(e, "semantics")?, "ui::Semantics"))
+            .and_then(|s| value(s, "control"));
+        matches!(control, Some(SpecValue::Member { name }) if name == "Form")
     }
 
     fn choose(&mut self, i: &If) {

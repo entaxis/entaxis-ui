@@ -118,15 +118,21 @@ type Overlay {
 # info since D119). With `tones`, `tone` is a value and `tones` maps
 # values to tones, `value=tone` entries joined by `,`, one of them
 # `*=tone`, the tone of any other value: a value known only at run time
-# takes its tone there (D101).
+# takes its tone there (D101). `emphasis` is a button's: primary, on the
+# accent, the default; secondary, on the control color; or quiet, without
+# a ground (D142).
 type Appearance {
     variant : Option<TextRuns>
     tone : Option<TextRuns>
     tones : Option<TextRuns>
+    emphasis : Option<TextRuns>
 
     # Open: a tone is neutral, ok, info, warn or error; a mapping's entries
     # name distinct values and tones and its default. Needs paths through
     # `Option`, the value of a binding at check time and a rule over the
     # parts of a text.
     check toneName(tone, tones)
+    # Open: an emphasis is primary, secondary or quiet. Needs paths through
+    # `Option` and the value of a binding at check time.
+    check emphasisName(emphasis)
 }

@@ -20,7 +20,7 @@
 21-hyphenated-name.jsx	attribute:form	unsupported	70	80	the slice reads a="text" and a={expr}, not a hyphenated name
 22-namespaced-name.jsx	attribute:form	unsupported	70	84	the slice reads a="text" and a={expr}, not a namespaced name
 23-key-outside-each.jsx	attribute:key	unsupported	70	77	not in the slice: a key belongs to the repeated child of an Each
-25-event-on-call.jsx	attribute:event	unsupported	70	92	not in the slice: an event binds on a portable kind, not through a component's arguments
+25-event-on-call.jsx	attribute:event	unsupported	70	91	not in the slice: a call binds onSubmit alone, on the form its component's body is; the IR binds onPress and onChange on a portable kind
 25-event-positional.jsx	attribute:event	unsupported	114	115	the slice reads an action call with named arguments: action(name: expr, ...)
 25-event-row.jsx	attribute:event	unsupported	68	86	not in the slice: the slice binds events on a Column
 25-event-unknown.jsx	attribute:event	unsupported	71	92	not in the slice: the IR binds the events onPress, onSubmit and onChange
@@ -104,3 +104,8 @@ let-reference.jsx	expression:inexpressible	inexpressible	77	82	spec 0.1 has no l
 null.jsx	expression:inexpressible	inexpressible	77	81	spec 0.1 has no null (docs/grammar.md)
 syntax-field-block.jsx	syntax	invalid	4	34	the construct is malformed: a field-block line is no `key: value`
 template-literal.jsx	expression:inexpressible	inexpressible	77	84	spec 0.1 has no template literal (docs/grammar.md)
+event-call-without-scope.jsx	attribute:event	invalid	70	92	a call's onSubmit binds the form scope it names: as="name"
+event-call-scope-alone.jsx	attribute:event	invalid	70	78	a call's form scope, as, belongs to the onSubmit it binds
+event-call-scope-bound.jsx	attribute:event	invalid	70	76	as names the form scope a call binds with an identifier: as="name"
+attribute-portable-emphasis.jsx	attribute:portable	invalid	123	138	emphasis names primary, secondary or quiet
+attribute-portable-emphasis-column.jsx	attribute:portable	invalid	71	87	Column declares no attribute `emphasis`

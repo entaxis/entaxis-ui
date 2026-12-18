@@ -6,11 +6,14 @@
 //! a count of anything but a list, a set or a map is refused at its path
 //! (D140). An ordering, `<`, `<=`, `>` or `>=`, is spec's, between values of
 //! one kind of number, and a chip's tone, a Value, takes its Boolean (D141).
+//! A call of the kit's Form names its scope and binds its action (D142).
 //! The answer is also written to build/writers/workbench-units/ for review.
 
 mod common;
 
 use common::{answer, assert_check, assert_expected_units, assert_spans, request_with, with_of};
+use std::collections::BTreeMap;
+
 use spec_protocol::File;
 
 const DIR: &str = "writers/fixtures/jsx/workbench";
@@ -171,4 +174,75 @@ fn an_ordering_of_no_two_numbers_is_refused() {
         "<Paragraph id=\"p\">{count(items) <= Failed}</Paragraph>",
     );
     assert_eq!(d.message, "path: `Failed` names nothing in scope");
+}
+
+/// A call of the kit's Form names its scope and binds its action: the Call
+/// holds `as` and its EventBinding, and neither is an argument; the
+/// SubmitButton inside takes its variant as an argument.
+#[test]
+fn a_form_call_binds_its_scope_and_its_action() {
+    let (_, units) = answer(DIR);
+    let unit = &units.units[0].text;
+    let all = common::instances(unit);
+    let calls: Vec<(&String, &BTreeMap<String, String>)> = all
+        .iter()
+        .filter(|(_, (ty, f))| ty == "Call" && f["component"] == "ui::kit::kitForm")
+        .map(|(n, (_, f))| (n, f))
+        .collect();
+    assert_eq!(calls.len(), 2, "{unit}");
+    let mut scopes: Vec<&str> = calls.iter().map(|(_, f)| f["as"].as_str()).collect();
+    scopes.sort();
+    assert_eq!(scopes, ["\"redo\"", "\"undo\""]);
+    for (name, fields) in &calls {
+        let action = if fields["as"] == "\"undo\"" {
+            "workbenchUndo"
+        } else {
+            "workbenchRedo"
+        };
+        let n = name.strip_suffix("_call").expect("a call");
+        assert_eq!(fields["events"], format!("[{n}_submit]"), "{name}");
+        assert!(!fields["arguments"].contains("_a_as"), "{name}");
+        assert!(!fields["arguments"].contains("_a_onSubmit"), "{name}");
+        let (ty, binding) = &all[&format!("{n}_submit")];
+        assert_eq!(ty, "EventBinding");
+        assert_eq!(binding["event"], "Submit");
+        assert_eq!(binding["action"], action);
+        assert_eq!(binding["concurrency"], "Exclusive");
+    }
+    assert_eq!(
+        unit.matches("parameter = \"variant\"\n    form = Literal\n    literal = \"secondary\"")
+            .count(),
+        2,
+        "{unit}"
+    );
+    let (_, kit) = answer("kit");
+    let button = &kit
+        .units
+        .iter()
+        .find(|u| u.path == "SubmitButton.spec")
+        .expect("the unit")
+        .text;
+    assert!(
+        button.contains("name = \"variant\"\n    valueType = \"Text\"\n    default = \"primary\""),
+        "{button}"
+    );
+    assert!(
+        button.contains("emphasis = kitSubmitButton_n0_emphasis"),
+        "{button}"
+    );
+}
+
+/// A call that binds a scope and an action on a component whose body is no
+/// form is refused at its onSubmit.
+#[test]
+fn a_form_call_of_no_form_is_refused() {
+    let d = refused(
+        "  x: Text\n",
+        "<Badge id=\"b\" as=\"run\" onSubmit={workbenchUndo()}>x</Badge>",
+    );
+    assert_eq!(d.code, "jsx-invalid");
+    assert_eq!(
+        d.message,
+        "call: <Badge> binds onSubmit and its scope on the root of its body, which is no Form"
+    );
 }

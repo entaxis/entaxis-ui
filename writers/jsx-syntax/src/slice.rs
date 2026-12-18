@@ -355,7 +355,14 @@ fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal>
             Host::Portable if matches!(name.as_str(), "onPress" | "onSubmit" | "onChange") => None,
             Host::Portable => Some("the IR binds the events onPress, onSubmit and onChange"),
             Host::Plain => Some("the slice binds events on a Column"),
-            Host::Call | Host::Control => {
+            // A call binds onSubmit on the form its component's body is
+            // (records/console-design.md D142).
+            Host::Call if name == "onSubmit" => None,
+            Host::Call => Some(
+                "a call binds onSubmit alone, on the form its component's body is; the IR binds \
+                 onPress and onChange on a portable kind",
+            ),
+            Host::Control => {
                 Some("an event binds on a portable kind, not through a component's arguments")
             }
         };
@@ -612,6 +619,10 @@ fn portable(what: impl Into<String>, class: Class, span: Span) -> Refusal {
 /// D100).
 pub const TONES: [&str; 4] = ["neutral", "ok", "warn", "error"];
 
+/// The emphases of a button (`ui::Appearance.emphasis`,
+/// records/console-design.md D142).
+pub const EMPHASES: [&str; 3] = ["primary", "secondary", "quiet"];
+
 fn element(
     src: &str,
     raw: RawNode,
@@ -750,6 +761,14 @@ fn element(
                 Class::Invalid,
                 a.span,
             )),
+            // The emphasis of a button (D142), on its Text.
+            "emphasis" if kind != PortableKind::Text => Some(undeclared(&a.name, a.span)),
+            "emphasis" if literal && !EMPHASES.contains(&text) => Some(portable(
+                "emphasis names primary, secondary or quiet",
+                Class::Invalid,
+                a.span,
+            )),
+            "emphasis" => None,
             "id" | "role" | "control" | "as" | "variant" | "tone" | "tones" | "label"
             | "addLabel" | "removeLabel" | "name" | "value" | "required" | "level" | "language"
             | "min" | "max" | "low" | "high" | "optimum" | "markers" | "tabIndents" | "lines"
@@ -881,6 +900,31 @@ fn call(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
                 ok = false;
             }
         }
+    }
+    // A call binds the submission of the form its component's body is with
+    // the scope it names, both or neither (records/console-design.md D142).
+    let submit = attrs
+        .iter()
+        .find(|a: &&Attribute| matches!(a.value, Value::Action { .. }));
+    let scope = attrs.iter().find(|a: &&Attribute| a.name == "as");
+    let problem = match (submit, scope) {
+        (_, Some(a)) if !identifier_value(a) => Some((
+            "as names the form scope a call binds with an identifier: as=\"name\"",
+            a.span,
+        )),
+        (Some(a), None) => Some((
+            "a call's onSubmit binds the form scope it names: as=\"name\"",
+            a.span,
+        )),
+        (None, Some(a)) => Some((
+            "a call's form scope, as, belongs to the onSubmit it binds",
+            a.span,
+        )),
+        _ => None,
+    };
+    if let Some((why, span)) = problem {
+        refusals.push(refusal("attribute:event", Class::Invalid, why, span));
+        ok = false;
     }
     let body = match shape(src, raw.body, refusals) {
         None => None,

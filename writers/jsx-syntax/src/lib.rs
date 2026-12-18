@@ -551,8 +551,9 @@ impl Element {
     }
 }
 
-/// A component call: its attributes in source order (`key` apart) and its
-/// body.
+/// A component call: its attributes in source order (`key` apart; among
+/// them `as` and `onSubmit`, the form scope and the submission a call of a
+/// form binds, records/console-design.md D142) and its body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
     pub tag: Tag,

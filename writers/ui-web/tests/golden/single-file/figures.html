@@ -580,6 +580,9 @@ th {
 
 .ui-disclosure-body > .kit-form { border-block-start: 0; padding-block-start: 0; }
 
+/* A form that is one action of a row, such as Undo beside Redo, is no section of its own (D142). */
+.kit-actions > .kit-form, .kit-toolbar > .kit-form { border-block-start: 0; padding-block-start: 0; }
+
 /* Availability (records/console-design.md D116): a disclosure that holds an Available note is
    available; closed, one that holds none is hidden from its row of actions, and open, it stays with
    its answer, its summary muted, and shows its Unavailable note. The first available disclosure of
@@ -917,6 +920,34 @@ button:hover { background: var(--ui-control-hover); }
 }
 
 .kit-submit:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
+
+/* A submit button's emphasis (D142): primary on the accent above; secondary on the control color, as
+   any other button; quiet in the accent without a ground or an outline until the pointer is on it.
+   Each weighs no more than a disabled button, which keeps its muted look. */
+.kit-submit:where([data-emphasis="secondary"]) {
+  color: var(--ui-ink);
+  background: var(--ui-control);
+  border-color: var(--ui-control-line);
+  font-weight: var(--ui-weight-control);
+}
+
+.kit-submit:where([data-emphasis="secondary"]):hover {
+  background: var(--ui-control-hover);
+  border-color: var(--ui-control-line);
+}
+
+.kit-submit:where([data-emphasis="quiet"]) {
+  color: var(--ui-accent);
+  background: none;
+  border-color: transparent;
+  font-weight: var(--ui-weight-control);
+}
+
+.kit-submit:where([data-emphasis="quiet"]):hover {
+  color: var(--ui-ink);
+  background: var(--ui-control-hover);
+  border-color: transparent;
+}
 
 button:disabled, button:disabled:hover {
   color: var(--ui-muted);

@@ -420,15 +420,30 @@ type SlotFill {
 
 # A call of another component, or an application's previously checked
 # subtree (JSX Include). `key` identifies the instance among its siblings.
+# A call of a component whose body is a form binds that form's scope and
+# its submission (records/console-design.md D142): `as` names the
+# FormScope the content it gives sees, and `events` the action it submits,
+# so a screen binds a form without writing its element (JSX
+# `<Form as="run" onSubmit={action(...)}>`).
 type Call {
     id : Text = ""
     component : Component
     arguments : List<Argument> = []
     slots : List<SlotFill> = []
     key : Option<Binding>
+    as : Option<Text>
+    events : List<EventBinding> = []
 
     check unique(arguments)
     check unique(slots)
+    check unique(events)
+    check as != ""
+    # Open: a call binds a scope and events only on a component whose body
+    # is one element, a form (semantics.control == Form) that binds neither
+    # of its own; it binds Submit once, with its scope, exclusively (§8).
+    # Needs paths through `Option` (Body.element, Element.semantics) and
+    # `present` evaluated at check time.
+    check formCall(component, as, events)
     # One argument per parameter of the called component, or none for a
     # parameter with a default (D80) or of type `Option<T>`, which a call
     # that gives no argument leaves absent (D105), and slot fills that name

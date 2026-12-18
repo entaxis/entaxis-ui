@@ -57,7 +57,9 @@
 // The synthetic workbench page of writers/fixtures/jsx/workbench lies at /workbench.html
 // (tests/golden/workbench-page); its GET api/workbench/diagnostics answers `workbench.diagnostics`,
 // the model's errors, warnings and open obligations, and its GET api/workbench/scenarios
-// `workbench.scenarios` (records/console-design.md D140).
+// `workbench.scenarios` (records/console-design.md D140). POST api/workbench/undo and
+// api/workbench/redo move the diagnostics back to the last of `workbench.past` or forward to the
+// last of `workbench.future` and answer the steps left of each (D142).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -186,7 +188,7 @@ export async function start() {
   const studio = {types: [], sims: {}}
   const report = {jobs: []}
   const machine = {sims: {}, live: {}}
-  const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}}, scenarios: []}
+  const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}}, scenarios: [], past: [], future: []}
   let step = 0
 
   /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */
@@ -275,6 +277,17 @@ export async function start() {
       if (req.method === "GET" && path === "/api/report/jobs") return answer(res, 200, report.jobs)
       if (req.method === "GET" && path === "/api/workbench/diagnostics") return answer(res, 200, workbench.diagnostics)
       if (req.method === "GET" && path === "/api/workbench/scenarios") return answer(res, 200, workbench.scenarios)
+      if (req.method === "POST" && (path === "/api/workbench/undo" || path === "/api/workbench/redo")) {
+        const key = req.headers["idempotency-key"]
+        if (typeof key !== "string" || !KEY.test(key)) return answer(res, 400, {code: "bad-key", error: "a missing or malformed Idempotency-Key"})
+        if (body !== "{}") return answer(res, 400, {code: "bad-body", error: "undo and redo take no input"})
+        const [from, to] = path.endsWith("/undo") ? [workbench.past, workbench.future] : [workbench.future, workbench.past]
+        if (from.length) {
+          to.push(workbench.diagnostics)
+          workbench.diagnostics = from.pop()
+        }
+        return answer(res, 200, {undo: workbench.past.length, redo: workbench.future.length})
+      }
       if (req.method === "GET" && path === "/api/_trace") {
         const query = traceQuery(url.search)
         if (query.error) return answer(res, 400, {code: "bad-input", error: query.error})
