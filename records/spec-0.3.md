@@ -6,7 +6,8 @@ item below reads or writes spec today, at the pin d0572a4 (spec main). This bran
 `spec-service/4` (09fe8e8), B6's numbers and spec main 67f83c4 (§ Pinned branch build).
 § Status at a578054 lists what this branch codes on the deliveries and what still waits;
 § Delivery d at cbbfe66 the writer over `/4`; § spec-service/4 at 09fe8e8 the commands that
-can move; § `embed` and the checks at bec9bb4 what embeds now. Each item says:
+can move; § `embed` and the checks at bec9bb4 what embeds now; § On main b951db0 how the
+branch was brought onto entaxis-ui main and what changed on the way. Each item says:
 
 - **(a)** what changes with `spec-model/2` and with `spec 0.3`;
 - **(b)** what is missing on spec's branches, with the reference: a gap;
@@ -259,7 +260,8 @@ machine, fields (`scope`, `derived`, `default`), signature events (`params`, `re
 ### 8. Plugin protocol: `writers/spec-ui`
 
 `PROTOCOL = Version::V2`, and for the writer since delivery d `PROTOCOL_4 = Version::V4`
-(`spec-ui/src/lib.rs`). Protocol types used:
+(`spec-ui/src/lib.rs`). On main b951db0 `PROTOCOL = Version::V3` (D160) beside
+`PROTOCOL_4`; `/2` is gone (§ On main b951db0). Protocol types used:
 
 - spec-ui: `Request::from_json_as`, `WriterRequest`/`WriterAnswer`, `ReaderRequest`/`ReaderAnswer`,
   `CheckAnswer`, `Diagnostic`, `ProtocolError`, `to_json`;
@@ -284,7 +286,7 @@ README step 3, and in entaxis-studio's `ui/.spec`.
 | `spec model <file>` | `Taskfile.yml:367`, `:419` | gives `spec-model/2` for a `spec 0.3` file | b |
 | `spec build --model … --target go --entry service` | `Taskfile.yml:368`, `:420` | the `spec-model/2` lowering and Go service | A6 |
 | `spec install console` | `Taskfile.yml:409`, README | manifest as `spec 0.3` | B10 (G8), e |
-| manifest written by `printf` (`Dependency`, `Project`, `Build`, `Plugin protocol = 2`) | `demo:todo:build` | `spec 0.3` surface, protocol /4 | B10; `/4` done in `writers:console4` (d), `demo:todo:build` keeps `/2` |
+| manifest written by `printf` (`Dependency`, `Project`, `Build`, `Plugin protocol = 2`) | `demo:todo:build` | `spec 0.3` surface, protocol /4 | B10; `/4` done in `writers:console4` (d), `demo:todo:build` keeps `/3` since main's D160 |
 | `spec build <dir> --target ui-web` | `demo:todo:build`, `writers:console4`, README | model/2 to the writer | done over `/4` in `writers:console4` (d) |
 | `spec install .model`, `spec install spec/contracts` | README | manifests as `spec 0.3` | B10, e |
 | `spec read jsx … --with … --option package=…` | fixture READMEs; reader tests send the same request | reader over /4, output `spec 0.3` | d, B10 |
@@ -671,8 +673,8 @@ What the services list, read from the binaries `spec build --v2 … --entry serv
 
 | Check | Where | Result |
 |---|---|---|
-| `cargo test --locked` | build-1d | 55 suites, 438 tests pass |
-| `cargo clippy --all-targets -D warnings`, `cargo fmt --check` | build-1d, here | clean |
+| `cargo test --locked` | the build node | 55 suites, 438 tests pass |
+| `cargo clippy --all-targets -D warnings`, `cargo fmt --check` | the build node, here | clean |
 | `node --test ui-web/runtime/*.test.mjs` | `slot --here` | 116 pass |
 | `task writers:browser` (test server, its `/v2/` stand-in) | `slot --here` | 52 pass |
 | `task writers:console4` (`spec build --target ui-web` over `/4`, CLI of the pin) | `slot --here`, within `writers:service` | todo `ok … 213623 bytes; coverage 11 mapped, 0 as comments, 0 refused`, `index.html` 88919 bytes; kinds `ok … 307249 bytes; coverage 21 mapped, 0 as comments, 0 refused`, 182545 bytes; each byte for byte its golden |
@@ -766,8 +768,8 @@ The API drift at bec9bb4, fixed in 07caa3d:
 
 | Check | Where | Result |
 |---|---|---|
-| `cargo test --locked` | build-1d | 55 suites, 438 tests pass |
-| `cargo clippy --all-targets -D warnings`, `cargo fmt --check` | build-1d, here | clean |
+| `cargo test --locked` | the build node | 55 suites, 438 tests pass |
+| `cargo clippy --all-targets -D warnings`, `cargo fmt --check` | the build node, here | clean |
 | `node --test ui-web/runtime/*.test.mjs` | `slot --here` | 116 pass |
 | `task writers:browser` | `slot --here` | 52 pass |
 | `task writers:console4` (`spec build --target ui-web` over `/4`, the pin's CLI) | `slot --here`, within `writers:service` | todo `coverage 11 mapped, 0 as comments, 0 refused`, kinds `coverage 21 mapped, 0 as comments, 0 refused`; each page, `app.css` and `app.js` byte for byte as before |
@@ -782,6 +784,110 @@ pool: neither build sees a `.git` (cargo's git checkout, slot's synced tree).
 Nothing. `spec model --v2` embeds all 19 sets. Neither real build hit `unsupported-construct`
 (plugins §6.7) or `bad-answer` (`v4::coverage_problems`). The Go services answered as at
 09fe8e8.
+
+## On main b951db0
+
+The branch was brought onto entaxis-ui main b951db0 by cherry-pick, in order, from its base
+20b8dd0. Main had moved on by 54 commits:
+- the compact console (D110 to D120);
+- the graph (D121 to D128) and the editor (D129 to D137);
+- the kit's gaps (D140 to D143), the runtime's values of spec-model/2 (D144, taken from this
+  branch's 9cf4578) and IntegerField (D145);
+- follow-ups (D146 to D152);
+- spec-plugin/3 at spec main d458bb2 (D160 to D165) and live-graph marks (D166).
+
+### What was taken, dropped or cut
+
+- **Pin.** The eight pin steps become one commit that pins w16-sysn bec9bb4. It holds spec main
+  67f83c4, which is later than main's d458bb2. The pin-only commits 65fbdb2, 80cab5b, 9b5e6e1
+  and 0158159 are dropped. 06f45e6, cacb83b, b91ed9e and 07caa3d keep their code alone.
+- **Already on main.**
+  - b768d2f, the trace at `api/_trace`, is main's own fix and is dropped.
+  - 9cf4578 is D144, except its tests of schemas/4. Those tests are taken: the values and the
+    simulated lines against `schemas/4`.
+  - 38a0e0c, the Choice's closed set, is main's D150 and D151 in the IR, the reader, the kit,
+    the writer and the runtime. Main's version is taken. The branch keeps one meaning beyond
+    it: `ServiceInput.closedSet`, the closed set of a member input in the service view of
+    spec-model/2, which InputControl gives its Choice.
+  - 07caa3d's `Absent`, written files, schemas of `/3` and resource files are on main
+    (`writers/fixtures/shipped`). Only its `/4` part is taken, and
+    `writers/fixtures/resources` is not.
+- **Decisions.** The branch added no D-number to console-design.md, so none was renumbered.
+
+### What changed to fit main
+
+- **Routes over `/4`.**
+  - On main a service type names its list path and an event its fire path from the route
+    table (D160). Uses `instances` and `fire` name no path; each call gives its own.
+    `service_value` refuses a view without a table.
+  - `/4`'s request carries no route table, so `ui_web::v4::default_table` derives the default
+    table of routes.md §5 from the model. Each type outside the IR with a collection (a
+    system's `collection`, a struct's `compat.collection`) gets its five routes, in view order.
+    The console calls those paths.
+  - The model2 tests hold it equal to the default table of todo-docker and console-kinds.
+    No `routes.json` is written over `/4`.
+  - The service view of spec-model/2 no longer reads `collection`, as main's view does not.
+- **The console on spec-service/4.**
+  - `instances4` and `fire4` take the whole path, as `instances` and `fire` do on main.
+  - TypeScreen reads `instances4` at `type.listPath` when `type.model == SpecModel2`. Otherwise
+    it reads main's `instances`, decided when the page is built. EventForm4 fires at
+    `event.firePath`.
+  - The v1 pages are main's byte for byte.
+- **Protocols.** spec-ui speaks `/3` (main dropped `/2`, D160) and `/4` side by side. The graph
+  module of ui-layout (D165) is built into spec-ui and answered over `/3`. An answer of `/4`
+  holds text files alone (`schemas/4/writer-answer`), so the module does not travel over it,
+  and `ui_web::v4` refuses a binary file by name.
+- **The writer's thread.** The `/4` writer renders on main's writer thread with its own stack
+  (D137), through `render_with_view`.
+- **The order of transitions is open again.**
+  - Main decided `ServiceType`'s `declaredMembers(transitions)` as the rule
+    `all t in transitions : t.index < count(transitions) and transitions[t.index] == t`, the
+    index of a list of spec-plugin/3 (D164).
+  - `embed` at bec9bb4 refuses the index of a list: "the index of a list, which
+    spec-model/2's index does not keep apart from a map's (B2)". The console's build over `/4`
+    embeds `.model/` with it, so `writers:console4` stopped with `unsupported-construct`.
+  - The rule is the open predicate again, as D128 kept it while spec-plugin/2 could not carry
+    it, until B2 carries the index of a list. It is a gap for spec (B2).
+  - records/ir-mapping.md and console-design.md D164 describe main's line.
+- **A text is shown as it is (D117).** The value tests of spec-service/4 expect a string
+  without quotes.
+- **spec-cli.** The task builds the pinned revision with `SPEC_COMMIT=<rev>` in the build's
+  environment, then checks that `spec --version` names it. The job runs here, so `slot` needs
+  no `SLOT_ENV`. It prints `spec 0.1.0 (bec9bb4953a6fce84476aa22858a8768ab0a909d)`.
+
+### Checks on the merged line
+
+Every check ran through the pool. The CLI is bec9bb4's, from `task spec-cli`.
+
+| Check | Where | Result |
+|---|---|---|
+| `task layout:wasm` | `slot --here` | built `build/layout-wasm` (graph.mjs, graph.wasm) |
+| `spec check` of `.model/`, the console and the kit, each service, each reader fixture, the documents with spec's contract | here | 0 errors in every set; `.model/` 84 open obligations (main 78 with the same CLI) |
+| `spec fmt --check` of `.model`, `console`, the console's and the kit's units | here | canonical |
+| `spec read jsx` with spec-ui of this tree over `/3` | here | console 10 units, 1521 declarations, 0 refused; kit 73 units, 0 refused; the fourteen sets of `writers/fixtures/jsx` unchanged |
+| `node --test` of the runtime and `serve.test.mjs` | `slot --here` | 165 pass |
+| `task writers:browser` | `slot --here` | 102 pass |
+| `task writers:console4` | `slot --here` | todo `coverage 11 mapped, 0 as comments, 0 refused`, kinds `coverage 21 mapped, 0 as comments, 0 refused`; each page as its golden |
+| `task writers:service` | `slot --here` | 5 of 5: todo on its moved routes; the binding moved alone; the live graph's site; todo and console-kinds on spec-service/4 |
+| `task layout:cir` | `slot --here` | 600 of 600 functions, 0 refused |
+| ui-proof `Boundary` (`task -n portable`) | `slot --here` | 3 scenarios, 0 failed |
+
+The 84 open obligations are main's 78 and six more:
+- identity of `Availability`, `LetRunError` and `ServiceInstance4`;
+- `present` and `absent` of `TraceLine4`'s transition;
+- `declaredMembers` of `ServiceType`, open again.
+
+**Pages through spec-ui over `/3`.** spec-ui of this tree wrote each model the writer's tests
+render: `spec model` of the same units, and the tests' route table from `spec routes --json`.
+- Equal to main's goldens: figures, console-kinds, todo-docker (`index.html`, `routes.json`),
+  messages, workbench, tones, editor, studio, report and the document's guide.
+- `single-file/figures.html` differs from main's only by the runtime it embeds.
+- `trace-page` differs only by TraceLine4 and StepOutcome4, as on the branch.
+- The v2 pages `todo-docker-v2` and `console-kinds-v2` are what `spec build --target ui-web`
+  writes over `/4`.
+
+**Owed.** `cargo test --locked`, `cargo clippy --all-targets -D warnings` and their goldens wait
+on a build node: every node was gone. `cargo fmt --check` is clean.
 
 ## `spec upgrade`
 
