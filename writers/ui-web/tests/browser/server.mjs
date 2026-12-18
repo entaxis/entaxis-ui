@@ -56,8 +56,9 @@
 // the run (records/console-design.md D107).
 // The synthetic workbench page of writers/fixtures/jsx/workbench lies at /workbench.html
 // (tests/golden/workbench-page); its GET api/workbench/diagnostics answers `workbench.diagnostics`,
-// the model's errors, warnings and open obligations, and its GET api/workbench/scenarios
-// `workbench.scenarios` (records/console-design.md D140). POST api/workbench/undo and
+// the model's errors, warnings and open obligations and since D148 the share decided, a tagged
+// decimal, and its GET api/workbench/scenarios `workbench.scenarios`, each since D148 with the time
+// its last run took, a tagged duration (records/console-design.md D140). POST api/workbench/undo and
 // api/workbench/redo move the diagnostics back to the last of `workbench.past` or forward to the
 // last of `workbench.future` and answer the steps left of each (D142). POST
 // api/workbench/scenarios/{scenario}/run sets the scenario's status to `workbench.outcome`, else
@@ -191,7 +192,7 @@ export async function start() {
   const studio = {types: [], sims: {}}
   const report = {jobs: []}
   const machine = {sims: {}, live: {}}
-  const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}}, scenarios: [], past: [], future: [], seed: null}
+  const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}, decided: {kind: "member", name: "1.0"}}, scenarios: [], past: [], future: [], seed: null}
   let step = 0
 
   /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */

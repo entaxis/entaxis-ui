@@ -234,8 +234,9 @@ fn a_comparison_known_when_built_is_folded_into_its_tone() {
 
 /// A comparison of live data is the runtime's: each chip's tone binding
 /// holds the ordering of the count and a natural, and the mapping of its
-/// Boolean, an unknown one taking the default. The fourth tone is a
-/// scenario's status chip (D143).
+/// Boolean, an unknown one taking the default. The others are the share of
+/// obligations decided (D148), a scenario's status chip (D143) and its
+/// time (D148).
 #[test]
 fn a_live_comparison_carries_its_ordering_and_the_mapping_of_its_boolean() {
     let files = rendered();
@@ -246,7 +247,7 @@ fn a_live_comparison_carries_its_ordering_and_the_mapping_of_its_boolean() {
         .iter()
         .filter_map(|b| b.get("tone"))
         .collect();
-    assert_eq!(tones.len(), 4, "{program}");
+    assert_eq!(tones.len(), 6, "{program}");
     let field = |path: &serde_json::Value| path["count"]["p"][2].as_str().map(String::from);
     for (tone, (op, of, n, yes)) in tones.iter().zip([
         ("gt", "errors", "0", "error"),
@@ -262,6 +263,129 @@ fn a_live_comparison_carries_its_ordering_and_the_mapping_of_its_boolean() {
             "{tone}"
         );
         assert_eq!(tone["default"], "neutral");
+    }
+}
+
+/// A decimal and a duration literal (D148): a live comparison with one names
+/// the kind it compares, `of`, the literal its canonical numeral or its
+/// milliseconds; the share of obligations decided is a Value beside the
+/// decimal `0.75`, and a scenario's time a Value beside `1.5s`, written
+/// `1500ms`.
+#[test]
+fn a_live_comparison_with_a_decimal_or_a_duration_names_its_kind() {
+    let files = rendered();
+    let program = live(page(&files));
+    let bindings = program["bindings"].as_array().expect("the bindings");
+    let row = bindings
+        .iter()
+        .find_map(|b| b.get("each").and(b["as"].as_str()))
+        .expect("the live rows");
+    let query = bindings
+        .iter()
+        .find_map(|b| {
+            (b["query"] == "diagnostics")
+                .then(|| b["as"].as_str())
+                .flatten()
+        })
+        .expect("the diagnostics' scope");
+    let tests: Vec<&serde_json::Value> = bindings
+        .iter()
+        .filter_map(|b| b.get("tone"))
+        .map(|t| &t["of"][0]["x"])
+        .filter(|x| x.get("of").is_some())
+        .collect();
+    assert_eq!(
+        tests,
+        [
+            &serde_json::json!({
+                "ge": [{ "p": [query, "data", "decided"] }, { "dec": "0.75" }],
+                "of": "decimal",
+            }),
+            &serde_json::json!({
+                "gt": [{ "p": [row, "took"] }, { "dur": "1500" }],
+                "of": "duration",
+            }),
+        ]
+    );
+    // The writer has no text of a value of its own: the chips show the
+    // data's, the decided share as "<numeral> decided".
+    let decided = bindings
+        .iter()
+        .find(|b| b["t"].get(1) == Some(&serde_json::json!(" decided")))
+        .expect("the decided share's text");
+    assert_eq!(
+        decided["t"][0],
+        serde_json::json!({ "x": { "p": [query, "data", "decided"] } })
+    );
+}
+
+/// A comparison of a decimal or a duration known when the page is built is
+/// folded into the tone; one of a decimal or a duration with a value of
+/// another kind is refused by name, as an ordering of two kinds that are
+/// not one kind of number is, and a literal spec 0.1 does not write.
+#[test]
+fn a_decimal_or_a_duration_compares_like_with_like_or_is_refused() {
+    let at = |comparison: &'static str| {
+        move |n: &str, t: String| {
+            if n.ends_with("Workbench.spec") {
+                t.replacen(
+                    "expression = \"count(service.types) > 0\"",
+                    &format!("expression = \"{comparison}\""),
+                    1,
+                )
+            } else {
+                t
+            }
+        }
+    };
+    for (comparison, tone) in [
+        ("0.8 >= 0.75", "info"),
+        ("0.5 >= 0.75", "warn"),
+        ("1.0 == 1.0", "info"),
+        ("1500ms < 90000ms", "info"),
+        ("2m == 120000ms", "info"),
+        ("1h <= 59m", "warn"),
+    ] {
+        let files =
+            render(&at(comparison)).unwrap_or_else(|r| panic!("{comparison}: {}", r.message));
+        let html = page(&files);
+        assert!(
+            html.contains(&format!(
+                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">6 types</p>"
+            )),
+            "{comparison}: {html}"
+        );
+    }
+    for (comparison, code, why) in [
+        (
+            "count(service.types) > 0.5",
+            "ui-web-invalid",
+            "`count(service.types)` is a Natural and `0.5` a Decimal: `>` orders two naturals, \
+             two decimals or two durations",
+        ),
+        (
+            "count(service.types) == 1500ms",
+            "ui-web-invalid",
+            "`count(service.types)` is a Natural and `1500ms` a Duration: `==` compares a \
+             decimal with a decimal and a duration with a duration",
+        ),
+        (
+            "0.5 < 1500ms",
+            "ui-web-invalid",
+            "`0.5` is a Decimal and `1500ms` a Duration",
+        ),
+        (
+            "count(service.types) > 1.5s",
+            "ui-web-unsupported",
+            "only natural, decimal and duration literals are evaluated, not `1.5s`",
+        ),
+    ] {
+        let r = match render(&at(comparison)) {
+            Ok(_) => panic!("{comparison}: written"),
+            Err(r) => r,
+        };
+        assert_eq!(r.code, code, "{comparison}: {}", r.message);
+        assert!(r.message.contains(why), "{comparison}: {}", r.message);
     }
 }
 
@@ -380,6 +504,7 @@ fn a_data_cell_holds_a_chip_and_a_form_and_a_header_cell_its_text() {
         ("name", "Scenario"),
         ("status", "Status"),
         ("steps", "Steps"),
+        ("took", "Time"),
         ("run", "Run"),
     ] {
         let th = format!("<th id=\"workbench.scenarios.head.{id}\" scope=\"col\">{text}</th>");
@@ -388,10 +513,14 @@ fn a_data_cell_holds_a_chip_and_a_form_and_a_header_cell_its_text() {
     let at = html.find("<tr data-ui=").expect("the row's template");
     let row = &html[at..at + html[at..].find("</tr>").expect("its end")];
     let cells: Vec<&str> = row.split("<td data-ui=").skip(1).collect();
-    assert_eq!(cells.len(), 4, "{row}");
+    assert_eq!(cells.len(), 5, "{row}");
     assert!(cells[0].contains("><!--ui:"), "{row}");
     assert!(
         cells[1].contains("><p class=\"kit-badge\" data-ui="),
+        "{row}"
+    );
+    assert!(
+        cells[3].contains("><p class=\"kit-badge\" data-ui="),
         "{row}"
     );
     for part in [
@@ -399,7 +528,7 @@ fn a_data_cell_holds_a_chip_and_a_form_and_a_header_cell_its_text() {
         "><button class=\"kit-submit\" data-emphasis=\"quiet\" type=\"submit\" data-ui=",
         ">Run</button></form></td>",
     ] {
-        assert!(cells[3].contains(part), "{part}: {row}");
+        assert!(cells[4].contains(part), "{part}: {row}");
     }
     let program = live(html);
     let bindings = program["bindings"].as_array().expect("the bindings");

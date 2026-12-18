@@ -4,7 +4,7 @@ package workbench
 
 use ui::{Argument, Binding, Body, Call, Component, Element, EventBinding, Message, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run.
+# A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run.
 workbench : Component {
     symbol = "Workbench"
     parameters = [workbench_p_service, workbench_p_runLabel]
@@ -41,7 +41,7 @@ workbench_n0_a_id : Argument {
 
 workbench_n0_children : SlotFill {
     slot = "children"
-    content = [workbench_n1, workbench_n2, workbench_n13, workbench_n18]
+    content = [workbench_n1, workbench_n2, workbench_n13, workbench_n19]
 }
 
 workbench_n1 : Body {
@@ -558,7 +558,7 @@ workbench_n14_a_label : Argument {
 
 workbench_n14_children : SlotFill {
     slot = "children"
-    content = [workbench_n15, workbench_n16, workbench_n17]
+    content = [workbench_n15, workbench_n16, workbench_n17, workbench_n18]
 }
 
 workbench_n15 : Body {
@@ -751,36 +751,77 @@ workbench_n17_r1 : Run {
 }
 
 workbench_n18 : Body {
-    form = Query
-    query = workbench_n18_query
+    form = Call
+    call = workbench_n18_call
 }
 
-workbench_n18_query : Query {
-    source = workbenchScenarios
-    as = "scenarios"
-    body = workbench_n19
+workbench_n18_call : Call {
+    component = ui::kit::kitBadge
+    arguments = [workbench_n18_a_id, workbench_n18_a_tone, workbench_n18_a_tones]
+    slots = [workbench_n18_children]
+}
+
+workbench_n18_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "decided"
+}
+
+workbench_n18_a_tone : Argument {
+    parameter = "tone"
+    form = Binding
+    value = workbench_n18_a_tone_v
+}
+
+workbench_n18_a_tone_v : Binding {
+    expression = "report.data.decided >= 0.75"
+    dependencies = ["report.data.decided"]
+}
+
+workbench_n18_a_tones : Argument {
+    parameter = "tones"
+    form = Literal
+    literal = "true=ok, false=warn, *=neutral"
+}
+
+workbench_n18_children : SlotFill {
+    slot = "children"
+    content = [workbench_n18_text]
+}
+
+workbench_n18_text : Body {
+    form = TextRuns
+    runs = workbench_n18_runs
+}
+
+workbench_n18_runs : TextRuns {
+    runs = [workbench_n18_r0, workbench_n18_r1]
+}
+
+workbench_n18_r0 : Run {
+    form = Binding
+    binding = workbench_n18_r0_v
+}
+
+workbench_n18_r0_v : Binding {
+    expression = "report.data.decided"
+    dependencies = ["report.data.decided"]
+}
+
+workbench_n18_r1 : Run {
+    form = Literal
+    literal = " decided"
 }
 
 workbench_n19 : Body {
-    form = Call
-    call = workbench_n19_call
+    form = Query
+    query = workbench_n19_query
 }
 
-workbench_n19_call : Call {
-    component = ui::kit::kitDataTable
-    arguments = [workbench_n19_a_id]
-    slots = [workbench_n19_children]
-}
-
-workbench_n19_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "scenarios"
-}
-
-workbench_n19_children : SlotFill {
-    slot = "children"
-    content = [workbench_n20, workbench_n21, workbench_n26]
+workbench_n19_query : Query {
+    source = workbenchScenarios
+    as = "scenarios"
+    body = workbench_n20
 }
 
 workbench_n20 : Body {
@@ -789,7 +830,7 @@ workbench_n20 : Body {
 }
 
 workbench_n20_call : Call {
-    component = ui::kit::kitTableCaption
+    component = ui::kit::kitDataTable
     arguments = [workbench_n20_a_id]
     slots = [workbench_n20_children]
 }
@@ -797,83 +838,69 @@ workbench_n20_call : Call {
 workbench_n20_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "caption"
+    literal = "scenarios"
 }
 
 workbench_n20_children : SlotFill {
     slot = "children"
-    content = [workbench_n20_text]
+    content = [workbench_n21, workbench_n22, workbench_n28]
 }
 
-workbench_n20_text : Body {
+workbench_n21 : Body {
+    form = Call
+    call = workbench_n21_call
+}
+
+workbench_n21_call : Call {
+    component = ui::kit::kitTableCaption
+    arguments = [workbench_n21_a_id]
+    slots = [workbench_n21_children]
+}
+
+workbench_n21_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "caption"
+}
+
+workbench_n21_children : SlotFill {
+    slot = "children"
+    content = [workbench_n21_text]
+}
+
+workbench_n21_text : Body {
     form = TextRuns
-    runs = workbench_n20_runs
+    runs = workbench_n21_runs
 }
 
-workbench_n20_runs : TextRuns {
-    runs = [workbench_n20_r0, workbench_n20_r1]
+workbench_n21_runs : TextRuns {
+    runs = [workbench_n21_r0, workbench_n21_r1]
 }
 
-workbench_n20_r0 : Run {
+workbench_n21_r0 : Run {
     form = Binding
-    binding = workbench_n20_r0_v
+    binding = workbench_n21_r0_v
 }
 
-workbench_n20_r0_v : Binding {
+workbench_n21_r0_v : Binding {
     expression = "count(scenarios.data)"
     dependencies = ["scenarios.data"]
 }
 
-workbench_n20_r1 : Run {
+workbench_n21_r1 : Run {
     form = Literal
     literal = " scenarios"
 }
 
-workbench_n21 : Body {
+workbench_n22 : Body {
     form = Element
-    element = workbench_n21_el
+    element = workbench_n22_el
 }
 
-workbench_n21_el : Element {
+workbench_n22_el : Element {
     id = "head"
     kind = TableRow
-    children = [workbench_n22, workbench_n23, workbench_n24, workbench_n25]
-}
-
-workbench_n22 : Body {
-    form = Call
-    call = workbench_n22_call
-}
-
-workbench_n22_call : Call {
-    component = ui::kit::kitTableHeader
-    arguments = [workbench_n22_a_id]
-    slots = [workbench_n22_children]
-}
-
-workbench_n22_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "name"
-}
-
-workbench_n22_children : SlotFill {
-    slot = "children"
-    content = [workbench_n22_text]
-}
-
-workbench_n22_text : Body {
-    form = TextRuns
-    runs = workbench_n22_runs
-}
-
-workbench_n22_runs : TextRuns {
-    runs = [workbench_n22_r0]
-}
-
-workbench_n22_r0 : Run {
-    form = Literal
-    literal = "Scenario"
+    children = [workbench_n23, workbench_n24, workbench_n25, workbench_n26, workbench_n27]
 }
 
 workbench_n23 : Body {
@@ -890,7 +917,7 @@ workbench_n23_call : Call {
 workbench_n23_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "status"
+    literal = "name"
 }
 
 workbench_n23_children : SlotFill {
@@ -909,7 +936,7 @@ workbench_n23_runs : TextRuns {
 
 workbench_n23_r0 : Run {
     form = Literal
-    literal = "Status"
+    literal = "Scenario"
 }
 
 workbench_n24 : Body {
@@ -926,7 +953,7 @@ workbench_n24_call : Call {
 workbench_n24_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "steps"
+    literal = "status"
 }
 
 workbench_n24_children : SlotFill {
@@ -945,7 +972,7 @@ workbench_n24_runs : TextRuns {
 
 workbench_n24_r0 : Run {
     form = Literal
-    literal = "Steps"
+    literal = "Status"
 }
 
 workbench_n25 : Body {
@@ -962,7 +989,7 @@ workbench_n25_call : Call {
 workbench_n25_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "run"
+    literal = "steps"
 }
 
 workbench_n25_children : SlotFill {
@@ -981,104 +1008,113 @@ workbench_n25_runs : TextRuns {
 
 workbench_n25_r0 : Run {
     form = Literal
-    literal = "Run"
+    literal = "Steps"
 }
 
 workbench_n26 : Body {
+    form = Call
+    call = workbench_n26_call
+}
+
+workbench_n26_call : Call {
+    component = ui::kit::kitTableHeader
+    arguments = [workbench_n26_a_id]
+    slots = [workbench_n26_children]
+}
+
+workbench_n26_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "took"
+}
+
+workbench_n26_children : SlotFill {
+    slot = "children"
+    content = [workbench_n26_text]
+}
+
+workbench_n26_text : Body {
+    form = TextRuns
+    runs = workbench_n26_runs
+}
+
+workbench_n26_runs : TextRuns {
+    runs = [workbench_n26_r0]
+}
+
+workbench_n26_r0 : Run {
+    form = Literal
+    literal = "Time"
+}
+
+workbench_n27 : Body {
+    form = Call
+    call = workbench_n27_call
+}
+
+workbench_n27_call : Call {
+    component = ui::kit::kitTableHeader
+    arguments = [workbench_n27_a_id]
+    slots = [workbench_n27_children]
+}
+
+workbench_n27_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "run"
+}
+
+workbench_n27_children : SlotFill {
+    slot = "children"
+    content = [workbench_n27_text]
+}
+
+workbench_n27_text : Body {
+    form = TextRuns
+    runs = workbench_n27_runs
+}
+
+workbench_n27_runs : TextRuns {
+    runs = [workbench_n27_r0]
+}
+
+workbench_n27_r0 : Run {
+    form = Literal
+    literal = "Run"
+}
+
+workbench_n28 : Body {
     form = Repeat
-    repeat = workbench_n26_repeat
+    repeat = workbench_n28_repeat
 }
 
-workbench_n26_repeat : Repeat {
-    collection = workbench_n26_of
+workbench_n28_repeat : Repeat {
+    collection = workbench_n28_of
     item = "scenario"
-    key = workbench_n27_key
-    body = workbench_n27
+    key = workbench_n29_key
+    body = workbench_n29
 }
 
-workbench_n26_of : Binding {
+workbench_n28_of : Binding {
     expression = "scenarios.data"
     resultType = "List"
     dependencies = ["scenarios.data"]
 }
 
-workbench_n27_key : Binding {
-    expression = "scenario.name"
-    dependencies = ["scenario.name"]
-}
-
-workbench_n27 : Body {
-    form = Element
-    element = workbench_n27_el
-}
-
-workbench_n27_el : Element {
-    id = "scenario"
-    kind = TableRow
-    children = [workbench_n28, workbench_n29, workbench_n31, workbench_n32]
-}
-
-workbench_n28 : Body {
-    form = Call
-    call = workbench_n28_call
-}
-
-workbench_n28_call : Call {
-    component = ui::kit::kitTableCell
-    arguments = [workbench_n28_a_id]
-    slots = [workbench_n28_children]
-}
-
-workbench_n28_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "name"
-}
-
-workbench_n28_children : SlotFill {
-    slot = "children"
-    content = [workbench_n28_text]
-}
-
-workbench_n28_text : Body {
-    form = TextRuns
-    runs = workbench_n28_runs
-}
-
-workbench_n28_runs : TextRuns {
-    runs = [workbench_n28_r0]
-}
-
-workbench_n28_r0 : Run {
-    form = Binding
-    binding = workbench_n28_r0_v
-}
-
-workbench_n28_r0_v : Binding {
+workbench_n29_key : Binding {
     expression = "scenario.name"
     dependencies = ["scenario.name"]
 }
 
 workbench_n29 : Body {
-    form = Call
-    call = workbench_n29_call
+    form = Element
+    element = workbench_n29_el
 }
 
-workbench_n29_call : Call {
-    component = ui::kit::kitTableCell
-    arguments = [workbench_n29_a_id]
-    slots = [workbench_n29_children]
-}
-
-workbench_n29_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "status"
-}
-
-workbench_n29_children : SlotFill {
-    slot = "children"
-    content = [workbench_n30]
+workbench_n29_el : Element {
+    id = "scenario"
+    kind = TableRow
+    children = [workbench_n30, workbench_n31, workbench_n33, workbench_n34, workbench_n36]
 }
 
 workbench_n30 : Body {
@@ -1087,32 +1123,15 @@ workbench_n30 : Body {
 }
 
 workbench_n30_call : Call {
-    component = ui::kit::kitBadge
-    arguments = [workbench_n30_a_id, workbench_n30_a_tone, workbench_n30_a_tones]
+    component = ui::kit::kitTableCell
+    arguments = [workbench_n30_a_id]
     slots = [workbench_n30_children]
 }
 
 workbench_n30_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "chip"
-}
-
-workbench_n30_a_tone : Argument {
-    parameter = "tone"
-    form = Binding
-    value = workbench_n30_a_tone_v
-}
-
-workbench_n30_a_tone_v : Binding {
-    expression = "scenario.status"
-    dependencies = ["scenario.status"]
-}
-
-workbench_n30_a_tones : Argument {
-    parameter = "tones"
-    form = Literal
-    literal = "passed=ok, failed=error, *=neutral"
+    literal = "name"
 }
 
 workbench_n30_children : SlotFill {
@@ -1135,8 +1154,8 @@ workbench_n30_r0 : Run {
 }
 
 workbench_n30_r0_v : Binding {
-    expression = "scenario.status"
-    dependencies = ["scenario.status"]
+    expression = "scenario.name"
+    dependencies = ["scenario.name"]
 }
 
 workbench_n31 : Body {
@@ -1153,31 +1172,12 @@ workbench_n31_call : Call {
 workbench_n31_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "steps"
+    literal = "status"
 }
 
 workbench_n31_children : SlotFill {
     slot = "children"
-    content = [workbench_n31_text]
-}
-
-workbench_n31_text : Body {
-    form = TextRuns
-    runs = workbench_n31_runs
-}
-
-workbench_n31_runs : TextRuns {
-    runs = [workbench_n31_r0]
-}
-
-workbench_n31_r0 : Run {
-    form = Binding
-    binding = workbench_n31_r0_v
-}
-
-workbench_n31_r0_v : Binding {
-    expression = "scenario.steps"
-    dependencies = ["scenario.steps"]
+    content = [workbench_n32]
 }
 
 workbench_n32 : Body {
@@ -1186,20 +1186,56 @@ workbench_n32 : Body {
 }
 
 workbench_n32_call : Call {
-    component = ui::kit::kitTableCell
-    arguments = [workbench_n32_a_id]
+    component = ui::kit::kitBadge
+    arguments = [workbench_n32_a_id, workbench_n32_a_tone, workbench_n32_a_tones]
     slots = [workbench_n32_children]
 }
 
 workbench_n32_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "run"
+    literal = "chip"
+}
+
+workbench_n32_a_tone : Argument {
+    parameter = "tone"
+    form = Binding
+    value = workbench_n32_a_tone_v
+}
+
+workbench_n32_a_tone_v : Binding {
+    expression = "scenario.status"
+    dependencies = ["scenario.status"]
+}
+
+workbench_n32_a_tones : Argument {
+    parameter = "tones"
+    form = Literal
+    literal = "passed=ok, failed=error, *=neutral"
 }
 
 workbench_n32_children : SlotFill {
     slot = "children"
-    content = [workbench_n33]
+    content = [workbench_n32_text]
+}
+
+workbench_n32_text : Body {
+    form = TextRuns
+    runs = workbench_n32_runs
+}
+
+workbench_n32_runs : TextRuns {
+    runs = [workbench_n32_r0]
+}
+
+workbench_n32_r0 : Run {
+    form = Binding
+    binding = workbench_n32_r0_v
+}
+
+workbench_n32_r0_v : Binding {
+    expression = "scenario.status"
+    dependencies = ["scenario.status"]
 }
 
 workbench_n33 : Body {
@@ -1208,62 +1244,39 @@ workbench_n33 : Body {
 }
 
 workbench_n33_call : Call {
-    component = ui::kit::kitForm
-    arguments = [workbench_n33_a_id, workbench_n33_a_label]
+    component = ui::kit::kitTableCell
+    arguments = [workbench_n33_a_id]
     slots = [workbench_n33_children]
-    as = "run"
-    events = [workbench_n33_submit]
 }
 
 workbench_n33_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "run"
-}
-
-workbench_n33_a_label : Argument {
-    parameter = "label"
-    form = Message
-    message = workbench_n33_a_label_message
-}
-
-workbench_n33_a_label_message : Message {
-    key = "runLabel"
-    arguments = [workbench_n33_a_label_message_name]
-}
-
-workbench_n33_a_label_message_name : Argument {
-    parameter = "name"
-    form = Binding
-    value = workbench_n33_a_label_message_name_v
-}
-
-workbench_n33_a_label_message_name_v : Binding {
-    expression = "scenario.name"
-    dependencies = ["scenario.name"]
-}
-
-workbench_n33_submit : EventBinding {
-    event = Submit
-    action = workbenchRun
-    arguments = [workbench_n33_x_scenario]
-    concurrency = Exclusive
-}
-
-workbench_n33_x_scenario : Argument {
-    parameter = "scenario"
-    form = Binding
-    value = workbench_n33_x_scenario_v
-}
-
-workbench_n33_x_scenario_v : Binding {
-    expression = "scenario.name"
-    dependencies = ["scenario.name"]
+    literal = "steps"
 }
 
 workbench_n33_children : SlotFill {
     slot = "children"
-    content = [workbench_n34]
+    content = [workbench_n33_text]
+}
+
+workbench_n33_text : Body {
+    form = TextRuns
+    runs = workbench_n33_runs
+}
+
+workbench_n33_runs : TextRuns {
+    runs = [workbench_n33_r0]
+}
+
+workbench_n33_r0 : Run {
+    form = Binding
+    binding = workbench_n33_r0_v
+}
+
+workbench_n33_r0_v : Binding {
+    expression = "scenario.steps"
+    dependencies = ["scenario.steps"]
 }
 
 workbench_n34 : Body {
@@ -1272,60 +1285,226 @@ workbench_n34 : Body {
 }
 
 workbench_n34_call : Call {
-    component = ui::kit::kitSubmitButton
-    arguments = [workbench_n34_a_id, workbench_n34_a_variant, workbench_n34_a_label]
+    component = ui::kit::kitTableCell
+    arguments = [workbench_n34_a_id]
     slots = [workbench_n34_children]
 }
 
 workbench_n34_a_id : Argument {
     parameter = "id"
     form = Literal
+    literal = "took"
+}
+
+workbench_n34_children : SlotFill {
+    slot = "children"
+    content = [workbench_n35]
+}
+
+workbench_n35 : Body {
+    form = Call
+    call = workbench_n35_call
+}
+
+workbench_n35_call : Call {
+    component = ui::kit::kitBadge
+    arguments = [workbench_n35_a_id, workbench_n35_a_tone, workbench_n35_a_tones]
+    slots = [workbench_n35_children]
+}
+
+workbench_n35_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "chip"
+}
+
+workbench_n35_a_tone : Argument {
+    parameter = "tone"
+    form = Binding
+    value = workbench_n35_a_tone_v
+}
+
+workbench_n35_a_tone_v : Binding {
+    expression = "scenario.took > 1500ms"
+    dependencies = ["scenario.took"]
+}
+
+workbench_n35_a_tones : Argument {
+    parameter = "tones"
+    form = Literal
+    literal = "true=warn, false=ok, *=neutral"
+}
+
+workbench_n35_children : SlotFill {
+    slot = "children"
+    content = [workbench_n35_text]
+}
+
+workbench_n35_text : Body {
+    form = TextRuns
+    runs = workbench_n35_runs
+}
+
+workbench_n35_runs : TextRuns {
+    runs = [workbench_n35_r0]
+}
+
+workbench_n35_r0 : Run {
+    form = Binding
+    binding = workbench_n35_r0_v
+}
+
+workbench_n35_r0_v : Binding {
+    expression = "scenario.took"
+    dependencies = ["scenario.took"]
+}
+
+workbench_n36 : Body {
+    form = Call
+    call = workbench_n36_call
+}
+
+workbench_n36_call : Call {
+    component = ui::kit::kitTableCell
+    arguments = [workbench_n36_a_id]
+    slots = [workbench_n36_children]
+}
+
+workbench_n36_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "run"
+}
+
+workbench_n36_children : SlotFill {
+    slot = "children"
+    content = [workbench_n37]
+}
+
+workbench_n37 : Body {
+    form = Call
+    call = workbench_n37_call
+}
+
+workbench_n37_call : Call {
+    component = ui::kit::kitForm
+    arguments = [workbench_n37_a_id, workbench_n37_a_label]
+    slots = [workbench_n37_children]
+    as = "run"
+    events = [workbench_n37_submit]
+}
+
+workbench_n37_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "run"
+}
+
+workbench_n37_a_label : Argument {
+    parameter = "label"
+    form = Message
+    message = workbench_n37_a_label_message
+}
+
+workbench_n37_a_label_message : Message {
+    key = "runLabel"
+    arguments = [workbench_n37_a_label_message_name]
+}
+
+workbench_n37_a_label_message_name : Argument {
+    parameter = "name"
+    form = Binding
+    value = workbench_n37_a_label_message_name_v
+}
+
+workbench_n37_a_label_message_name_v : Binding {
+    expression = "scenario.name"
+    dependencies = ["scenario.name"]
+}
+
+workbench_n37_submit : EventBinding {
+    event = Submit
+    action = workbenchRun
+    arguments = [workbench_n37_x_scenario]
+    concurrency = Exclusive
+}
+
+workbench_n37_x_scenario : Argument {
+    parameter = "scenario"
+    form = Binding
+    value = workbench_n37_x_scenario_v
+}
+
+workbench_n37_x_scenario_v : Binding {
+    expression = "scenario.name"
+    dependencies = ["scenario.name"]
+}
+
+workbench_n37_children : SlotFill {
+    slot = "children"
+    content = [workbench_n38]
+}
+
+workbench_n38 : Body {
+    form = Call
+    call = workbench_n38_call
+}
+
+workbench_n38_call : Call {
+    component = ui::kit::kitSubmitButton
+    arguments = [workbench_n38_a_id, workbench_n38_a_variant, workbench_n38_a_label]
+    slots = [workbench_n38_children]
+}
+
+workbench_n38_a_id : Argument {
+    parameter = "id"
+    form = Literal
     literal = "go"
 }
 
-workbench_n34_a_variant : Argument {
+workbench_n38_a_variant : Argument {
     parameter = "variant"
     form = Literal
     literal = "quiet"
 }
 
-workbench_n34_a_label : Argument {
+workbench_n38_a_label : Argument {
     parameter = "label"
     form = Message
-    message = workbench_n34_a_label_message
+    message = workbench_n38_a_label_message
 }
 
-workbench_n34_a_label_message : Message {
+workbench_n38_a_label_message : Message {
     key = "runLabel"
-    arguments = [workbench_n34_a_label_message_name]
+    arguments = [workbench_n38_a_label_message_name]
 }
 
-workbench_n34_a_label_message_name : Argument {
+workbench_n38_a_label_message_name : Argument {
     parameter = "name"
     form = Binding
-    value = workbench_n34_a_label_message_name_v
+    value = workbench_n38_a_label_message_name_v
 }
 
-workbench_n34_a_label_message_name_v : Binding {
+workbench_n38_a_label_message_name_v : Binding {
     expression = "scenario.name"
     dependencies = ["scenario.name"]
 }
 
-workbench_n34_children : SlotFill {
+workbench_n38_children : SlotFill {
     slot = "children"
-    content = [workbench_n34_text]
+    content = [workbench_n38_text]
 }
 
-workbench_n34_text : Body {
+workbench_n38_text : Body {
     form = TextRuns
-    runs = workbench_n34_runs
+    runs = workbench_n38_runs
 }
 
-workbench_n34_runs : TextRuns {
-    runs = [workbench_n34_r0]
+workbench_n38_runs : TextRuns {
+    runs = [workbench_n38_r0]
 }
 
-workbench_n34_r0 : Run {
+workbench_n38_r0 : Run {
     form = Literal
     literal = "Run"
 }

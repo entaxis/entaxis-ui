@@ -3,7 +3,9 @@
 //! and a bare name, the orderings `<`, `<=`, `>` and `>=` between field
 //! paths, naturals and counts (records/console-design.md D141), `true` and
 //! `false`, a natural number in its canonical digits as an operand or as the
-//! whole value of an attribute (D51, D141), `count(path)`, the number of
+//! whole value of an attribute (D51, D141), a decimal in its canonical
+//! numeral (`1.5`) and a duration (`90s`, `1.5s`, `250ms`) as an operand of
+//! a comparison (D148), `count(path)`, the number of
 //! items of a list or entries of a map (D140), and in an event attribute an
 //! action call with named arguments. A comparison does not chain, as spec's
 //! does not. Every other form is refused: `inexpressible` where spec
@@ -26,6 +28,17 @@ pub enum Expr {
     /// zero), as the whole value of an attribute: a constant such as a
     /// heading's `level={2}`.
     Nat { value: u64, span: Span },
+    /// A decimal in its canonical numeral (spec contracts §1: the whole
+    /// part, `.`, the digits after the point without trailing zeros, at
+    /// least one, such as `1.5` and `1.0`), an operand of a comparison
+    /// (records/console-design.md D148).
+    Decimal { numeral: String, span: Span },
+    /// A duration, a natural or a decimal numeral in canonical form directly
+    /// followed by its unit `ms`, `s`, `m` or `h` (`90s`, `1.5s`, `250ms`),
+    /// a whole number of milliseconds as spec holds a duration (contracts
+    /// §1: `{"kind": "duration", "ms": 1500}`, canonical text `1500ms`), an
+    /// operand of a comparison (D148). `text` is the literal as written.
+    Duration { ms: u64, text: String, span: Span },
     /// `count(path)`: the number of items of the list or entries of the map
     /// a field path reads (spec's built-in `count`, records/console-design.md
     /// D140); `of` is the path.
@@ -81,13 +94,15 @@ impl Expr {
             | Expr::Text { span, .. }
             | Expr::Bool { span, .. }
             | Expr::Nat { span, .. }
+            | Expr::Decimal { span, .. }
+            | Expr::Duration { span, .. }
             | Expr::Count { span, .. }
             | Expr::Compare { span, .. } => *span,
         }
     }
 
     /// The form's name in the coverage kinds: `path`, `operator`, `text`,
-    /// `bool`, `natural`, `count`.
+    /// `bool`, `natural`, `decimal`, `duration`, `count`.
     pub fn form(&self) -> &'static str {
         match self {
             Expr::Path { .. } => "path",
@@ -95,6 +110,8 @@ impl Expr {
             Expr::Text { .. } => "text",
             Expr::Bool { .. } => "bool",
             Expr::Nat { .. } => "natural",
+            Expr::Decimal { .. } => "decimal",
+            Expr::Duration { .. } => "duration",
             Expr::Count { .. } => "count",
         }
     }
@@ -488,16 +505,23 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
                 "a count of anything but one field path, count(path)".into()
             }
             Tok::Ident(_) if next.is_some_and(|n| is_punct(n, "(")) => "a function call".into(),
-            // A natural in its canonical digits is an operand (D141); a
-            // decimal, a sign, a leading zero or an exponent is not read.
-            Tok::Number(digits) if natural(digits).is_some() => {
-                if place == Place::Child && tokens.len() == 1 {
+            // A natural in its canonical digits is an operand (D141), and a
+            // decimal or a duration in its canonical form an operand of a
+            // comparison (D148); a sign, a leading zero, a trailing zero
+            // after the point or an exponent is not read, and a value spec
+            // has not is inexpressible.
+            Tok::Number(text) => match number(text) {
+                Ok(Number::Natural(_)) if place == Place::Child && tokens.len() == 1 => {
                     "a number literal as a whole child".into()
-                } else {
-                    continue;
                 }
-            }
-            Tok::Number(_) => "a number other than a natural in its canonical digits".into(),
+                Ok(Number::Natural(_)) => continue,
+                Ok(_) if compared(prev) || compared(next) => continue,
+                Ok(_) => "a decimal or a duration outside a comparison; it is an operand of \
+                          ==, !=, <, <=, > or >="
+                    .into(),
+                Err(Bad::Form) => NUMBER_FORM.into(),
+                Err(Bad::Value(what)) => return Some(inexpressible(span, what)),
+            },
             Tok::Punct("[") => "a list literal".into(),
             Tok::Punct("{") => "an object literal".into(),
             Tok::Punct("...") => "a spread".into(),
@@ -542,6 +566,123 @@ fn natural(digits: &str) -> Option<u64> {
         && digits.bytes().all(|b| b.is_ascii_digit())
         && (digits == "0" || !digits.starts_with('0'));
     canonical.then(|| digits.parse().ok()).flatten()
+}
+
+/// The refusal of a number the slice does not read (D141, D148).
+const NUMBER_FORM: &str = "a number other than a natural, a decimal or a duration in its \
+                           canonical form, such as 2, 1.5, 90s, 1.5s or 250ms";
+
+/// The largest natural spec holds, and a duration's most milliseconds
+/// (contracts §1, Values): 2^63 - 1.
+const MAX_MS: u128 = i64::MAX as u128;
+
+/// A number of the slice: a natural (D141), a decimal or a duration in
+/// milliseconds (D148).
+enum Number {
+    Natural(u64),
+    Decimal(String),
+    Duration(u64),
+}
+
+/// Why a number token is no number of the slice: not in a canonical form,
+/// or a value spec has not, which is inexpressible.
+enum Bad {
+    Form,
+    Value(&'static str),
+}
+
+/// Whether `t` compares its operands: `==`, `!=`, `<`, `<=`, `>` or `>=`.
+fn compared(t: Option<&Token>) -> bool {
+    matches!(
+        t.map(|t| &t.tok),
+        Some(Tok::Punct("==" | "!=" | "<" | "<=" | ">" | ">="))
+    )
+}
+
+/// The parts of a numeral in canonical form, digits and optionally a point
+/// and digits: the whole part in its canonical digits, and the digits after
+/// the point, none when it has no point; `zero` allows the one digit `0`
+/// after the point, which a decimal's canonical numeral writes (`1.0`) and
+/// a duration's does not (`1s`).
+fn numeral(text: &str, zero: bool) -> Option<(&str, &str)> {
+    let (whole, fraction) = match text.split_once('.') {
+        Some((w, f)) => (w, Some(f)),
+        None => (text, None),
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(whole) || (whole.len() > 1 && whole.starts_with('0')) {
+        return None;
+    }
+    match fraction {
+        None => Some((whole, "")),
+        Some(f) if digits(f) && (!f.ends_with('0') || (zero && f == "0")) => Some((whole, f)),
+        Some(_) => None,
+    }
+}
+
+/// What a number token is (D141, D148): a natural in its canonical digits;
+/// a decimal in its canonical numeral of contracts §1, at most 9 digits
+/// after the point and at most 9223372036.854775807; a duration, a natural
+/// or a decimal numeral without a trailing zero after the point directly
+/// followed by `ms`, `s`, `m` or `h`, a whole number of milliseconds of at
+/// most 2^63 - 1.
+fn number(text: &str) -> Result<Number, Bad> {
+    if let Some(n) = natural(text) {
+        return Ok(Number::Natural(n));
+    }
+    let (body, factor) = if let Some(b) = text.strip_suffix("ms") {
+        (b, Some(1u128))
+    } else if let Some(b) = text.strip_suffix('s') {
+        (b, Some(1_000))
+    } else if let Some(b) = text.strip_suffix('m') {
+        (b, Some(60_000))
+    } else if let Some(b) = text.strip_suffix('h') {
+        (b, Some(3_600_000))
+    } else {
+        (text, None)
+    };
+    let Some(factor) = factor else {
+        let (whole, fraction) = numeral(text, true).ok_or(Bad::Form)?;
+        if fraction.is_empty() {
+            return Err(Bad::Form);
+        }
+        if fraction.len() > 9 {
+            return Err(Bad::Value(
+                "decimal with more than 9 digits after the point",
+            ));
+        }
+        let units = whole
+            .parse::<u128>()
+            .ok()
+            .and_then(|w| w.checked_mul(1_000_000_000))
+            .zip(format!("{fraction:0<9}").parse::<u128>().ok())
+            .and_then(|(w, f)| w.checked_add(f));
+        if units.is_none_or(|u| u > MAX_MS) {
+            return Err(Bad::Value("decimal above 9223372036.854775807"));
+        }
+        return Ok(Number::Decimal(text.to_string()));
+    };
+    let (whole, fraction) = numeral(body, false).ok_or(Bad::Form)?;
+    if fraction.len() > 9 {
+        return Err(Bad::Value("duration of a fraction of a millisecond"));
+    }
+    let scale = 10u128.pow(fraction.len() as u32);
+    let above = Bad::Value("duration above 9223372036854775807ms");
+    let given = whole
+        .parse::<u128>()
+        .ok()
+        .and_then(|w| w.checked_mul(scale))
+        .zip(format!("0{fraction}").parse::<u128>().ok())
+        .and_then(|(w, f)| w.checked_add(f))
+        .and_then(|n| n.checked_mul(factor))
+        .ok_or(above)?;
+    if given % scale != 0 {
+        return Err(Bad::Value("duration of a fraction of a millisecond"));
+    }
+    match u64::try_from(given / scale) {
+        Ok(ms) if u128::from(ms) <= MAX_MS => Ok(Number::Duration(ms)),
+        _ => Err(Bad::Value("duration above 9223372036854775807ms")),
+    }
 }
 
 struct Cursor<'t> {
@@ -607,10 +748,18 @@ fn operand(c: &mut Cursor<'_>) -> Option<Expr> {
             value: v.clone(),
             span: Span::new(t.start, t.end),
         }),
-        Tok::Number(digits) => Some(Expr::Nat {
-            value: natural(digits)?,
-            span: Span::new(t.start, t.end),
-        }),
+        Tok::Number(text) => {
+            let span = Span::new(t.start, t.end);
+            Some(match number(text).ok()? {
+                Number::Natural(value) => Expr::Nat { value, span },
+                Number::Decimal(numeral) => Expr::Decimal { numeral, span },
+                Number::Duration(ms) => Expr::Duration {
+                    ms,
+                    text: text.clone(),
+                    span,
+                },
+            })
+        }
         _ => None,
     }
 }
@@ -945,10 +1094,11 @@ mod tests {
             "{}",
             r.reason
         );
-        let r = p("a < 1.5").unwrap_err();
+        let r = p("a < 1.50").unwrap_err();
         assert!(
-            r.reason
-                .contains("a number other than a natural in its canonical digits"),
+            r.reason.contains(
+                "a number other than a natural, a decimal or a duration in its canonical form"
+            ),
             "{}",
             r.reason
         );
@@ -957,6 +1107,117 @@ mod tests {
             refused("a <b", Place::Attribute),
             ("expression:inexpressible".into(), Class::Inexpressible)
         );
+    }
+
+    /// A decimal in its canonical numeral and a duration of a unit are
+    /// operands of a comparison (D148), a duration a whole number of
+    /// milliseconds; any other number is refused by name, a value spec has
+    /// not as inexpressible.
+    #[test]
+    fn decimals_and_durations_are_operands_of_a_comparison() {
+        let right = |text: &str| match p(text) {
+            Ok(Expr::Compare { right, .. }) => *right,
+            other => panic!("{text}: {other:?}"),
+        };
+        for (text, numeral) in [
+            ("a > 1.5", "1.5"),
+            ("a == 0.25", "0.25"),
+            ("a >= 1.0", "1.0"),
+            ("a < 9223372036.854775807", "9223372036.854775807"),
+            ("a != 0.000000001", "0.000000001"),
+        ] {
+            let at = text.rfind(' ').unwrap() + 1;
+            assert_eq!(
+                right(text),
+                Expr::Decimal {
+                    numeral: numeral.into(),
+                    span: Span::new(at, text.len())
+                },
+                "{text}"
+            );
+        }
+        for (literal, ms) in [
+            ("90s", 90_000),
+            ("1.5s", 1_500),
+            ("250ms", 250),
+            ("0s", 0),
+            ("2m", 120_000),
+            ("1.25m", 75_000),
+            ("0.5h", 1_800_000),
+            ("1.001s", 1_001),
+            ("0.00001h", 36),
+            ("9223372036854775807ms", 9_223_372_036_854_775_807),
+        ] {
+            let text = format!("a.wait > {literal}");
+            assert_eq!(
+                right(&text),
+                Expr::Duration {
+                    ms,
+                    text: literal.into(),
+                    span: Span::new(9, text.len())
+                },
+                "{text}"
+            );
+        }
+        let Expr::Compare { left, .. } = p("1.5s <= x").unwrap() else {
+            panic!()
+        };
+        assert_eq!(left.form(), "duration");
+        assert_eq!(p("0.5 == x").unwrap().form(), "operator");
+        // Outside a comparison a decimal or a duration is no value of the
+        // slice: neither as a whole attribute, nor a child, nor an argument.
+        for (text, place) in [("1.5", Place::Attribute), ("90s", Place::Child)] {
+            let r = parse(text, 0, text.len(), place).unwrap_err();
+            assert_eq!(
+                (r.kind.as_str(), r.class),
+                ("expression:form", Class::Unsupported),
+                "{text}"
+            );
+            assert!(r.reason.contains("outside a comparison"), "{}", r.reason);
+        }
+        let r = parse_action("f(x: 1.5s)", 0, 10).unwrap_err();
+        assert!(r.reason.contains("outside a comparison"), "{}", r.reason);
+        // Not canonical: a trailing zero after the point, a leading zero,
+        // no digit after the point, a unit spec has not, an exponent, a
+        // duration of a point and no fraction; `.5`, a point before a
+        // number, is malformed.
+        for literal in [
+            "1.50", "01.5", "1.", "1.5us", "1e3", "1.0s", "090s", "1.s", "1.5sec", "2d",
+        ] {
+            let text = format!("a < {literal}");
+            let r = p(&text).unwrap_err();
+            assert_eq!(
+                (r.kind.as_str(), r.class),
+                ("expression:form", Class::Unsupported),
+                "{text}"
+            );
+            assert!(r.reason.contains(NUMBER_FORM), "{text}: {}", r.reason);
+        }
+        assert_eq!(refused("a < .5", Place::Attribute).0, "syntax");
+        // A value spec has not (contracts §1): inexpressible, by name.
+        for (literal, what) in [
+            (
+                "0.0000000001",
+                "decimal with more than 9 digits after the point",
+            ),
+            ("9223372036.854775808", "decimal above 9223372036.854775807"),
+            ("1.5ms", "duration of a fraction of a millisecond"),
+            ("0.0001s", "duration of a fraction of a millisecond"),
+            (
+                "9223372036854775808ms",
+                "duration above 9223372036854775807ms",
+            ),
+            ("9223372036854776s", "duration above 9223372036854775807ms"),
+        ] {
+            let text = format!("a < {literal}");
+            let r = p(&text).unwrap_err();
+            assert_eq!(
+                (r.kind.as_str(), r.class),
+                ("expression:inexpressible", Class::Inexpressible),
+                "{text}"
+            );
+            assert!(r.reason.contains(what), "{text}: {}", r.reason);
+        }
     }
 
     #[test]

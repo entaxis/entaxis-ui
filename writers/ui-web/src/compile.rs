@@ -42,10 +42,14 @@
 //!   `{"path": k, "s": suffix}` (the instance path of the k-th enclosing
 //!   element with an ID, 0 the nearest).
 //! - expr: `{"p": [var, field...]}`, `{"v": text | bool}`, `{"n": digits}`,
+//!   `{"dec": numeral}` (a decimal's canonical numeral) and `{"dur":
+//!   digits}` (a duration's milliseconds, records/console-design.md D148),
 //!   `{"m": member}`, `{"none": true}`, `{"eq" | "ne" | "and" | "or": [a, b]}`,
 //!   `{"not": e}`, `{"istrue": e}`, `{"count": e}` (the number of items of
 //!   a list or entries of a map, records/console-design.md D140),
-//!   `{"lt" | "le" | "gt" | "ge": [a, b]}` (an ordering, D141).
+//!   `{"lt" | "le" | "gt" | "ge": [a, b]}` (an ordering, D141); a
+//!   comparison of a decimal or a duration names that kind, `"of":
+//!   "decimal" | "duration"`, which the runtime reads both sides as (D148).
 //! - local state (records/console-design.md D77, D78): an entry control's
 //!   element binds `local`, a record of the runtime's own whose field
 //!   `present` tells whether an optional value is given and `items` lists
@@ -678,7 +682,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let text = b.req_text("expression")?;
         let deps = b.texts("dependencies")?;
         let ast = expr::parse(text, &deps).map_err(|e| b.unsupported(e))?;
-        resolve(&ast, scope).map_err(|e| b.invalid(format!("`{text}`: {e}")))
+        resolve(&ast, scope, self.ir).map_err(|e| b.invalid(format!("`{text}`: {e}")))
     }
 
     /// A binding as an expression of the program.
@@ -1796,12 +1800,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// The declared type of the field path `path` in `scope`, when the model
     /// gives its root a type and every field one.
     fn path_type(&self, path: &[String], scope: &Scope) -> Option<TypeRef> {
-        let (root, fields) = path.split_first()?;
-        let mut ty = frame(&scope.env, root)?.ty.clone()?;
-        for f in fields {
-            ty = types::field(self.ir, &ty, f)?;
-        }
-        Some(ty)
+        path_type(path, scope, self.ir)
     }
 
     /// The declared type of a binding that is a field path.
@@ -4605,6 +4604,8 @@ fn described(v: &PVal) -> String {
     match v {
         PVal::Text(s) => format!("the text \"{s}\""),
         PVal::Nat(n) => format!("the natural {n}"),
+        PVal::Decimal(_) => format!("the decimal {}", v.shown().unwrap_or_default()),
+        PVal::Duration(_) => format!("the duration {}", v.shown().unwrap_or_default()),
         PVal::Bool(b) => format!("the Boolean {b}"),
         PVal::Member(m) => format!("the member {m}"),
         PVal::Absent => "no value".into(),
@@ -4619,14 +4620,105 @@ fn literal(v: &PVal) -> Option<Json> {
         PVal::Text(s) => json!({ "v": s }),
         PVal::Bool(b) => json!({ "v": b }),
         PVal::Nat(n) => json!({ "n": n.to_string() }),
+        // A decimal by its canonical numeral, a duration by its milliseconds
+        // (contracts §1, Values; D148).
+        PVal::Decimal(_) => json!({ "dec": v.shown() }),
+        PVal::Duration(ms) => json!({ "dur": ms.to_string() }),
         PVal::Member(m) => json!({ "m": m }),
         PVal::List(_) | PVal::Record(_) => return None,
     })
 }
 
+/// The declared type of the field path `path` in `scope`, when the model
+/// gives its root a type and every field one.
+fn path_type(path: &[String], scope: &Scope, ir: &Ir) -> Option<TypeRef> {
+    let (root, fields) = path.split_first()?;
+    let mut ty = frame(&scope.env, root)?.ty.clone()?;
+    for f in fields {
+        ty = types::field(ir, &ty, f)?;
+    }
+    Some(ty)
+}
+
+/// The kind of an operand of a comparison known when the page is built, as
+/// a refusal names it (D148): a constant's, else a field path's by its
+/// declared type, a count's (`Natural`) and a comparison's (`Bool`); none
+/// for a Value, which holds a value of any kind, an absent value and a path
+/// of no declared type.
+fn operand_kind(ast: &Ast, staged: &Staged, scope: &Scope, ir: &Ir) -> Option<String> {
+    match (staged, ast) {
+        (Staged::Const(v), _) => v.kind().map(String::from),
+        (Staged::Live(_), Ast::Path(p)) => {
+            let ty = path_type(p, scope, ir)?;
+            match types::unwrap_option(&ty) {
+                TypeRef::Named { name, .. } => match name.as_str() {
+                    "Value" => None,
+                    "Text" | "Path" | "Digest" => Some("Text".into()),
+                    other => Some(other.into()),
+                },
+                _ => None,
+            }
+        }
+        (Staged::Live(_), Ast::Count(_)) => Some("Natural".into()),
+        (Staged::Live(_), Ast::Eq(..) | Ast::Ne(..) | Ast::Order(..)) => Some("Bool".into()),
+        _ => None,
+    }
+}
+
+/// What a comparison of `x` and `y` compares (D148): `decimal` or
+/// `duration` when one side is a decimal or a duration, which the live
+/// program's `of` names, so the runtime reads both sides as that kind;
+/// none for any other. Like is compared with like only: a decimal or a
+/// duration beside a value of another known kind is refused by name, and so
+/// is an ordering of two known kinds that are not two naturals, two
+/// decimals or two durations (contracts §3; D141).
+fn compared(
+    symbol: &str,
+    (x, a): (&Ast, &Staged),
+    (y, b): (&Ast, &Staged),
+    scope: &Scope,
+    ir: &Ir,
+) -> Result<Option<&'static str>, String> {
+    let (ka, kb) = (operand_kind(x, a, scope, ir), operand_kind(y, b, scope, ir));
+    let of = [&ka, &kb].into_iter().find_map(|k| match k.as_deref() {
+        Some("Decimal") => Some("decimal"),
+        Some("Duration") => Some("duration"),
+        _ => None,
+    });
+    let orders = !matches!(symbol, "==" | "!=");
+    if let (Some(ka), Some(kb)) = (&ka, &kb) {
+        let number = matches!(ka.as_str(), "Natural" | "Decimal" | "Duration");
+        if (of.is_some() || orders) && (ka != kb || (orders && !number)) {
+            return Err(format!(
+                "`{}` is a {ka} and `{}` a {kb}: {}",
+                x.text(),
+                y.text(),
+                if orders {
+                    format!("`{symbol}` orders two naturals, two decimals or two durations")
+                } else {
+                    format!(
+                        "`{symbol}` compares a decimal with a decimal and a duration with a duration"
+                    )
+                }
+            ));
+        }
+    }
+    Ok(of)
+}
+
+/// A live comparison `{key: [a, b]}`, with the kind it compares, `of`,
+/// where it is a decimal or a duration (D148).
+fn comparison(key: &str, a: Json, b: Json, of: Option<&str>) -> Json {
+    let mut node = json!({ key: [a, b] });
+    if let Some(of) = of {
+        node["of"] = json!(of);
+    }
+    node
+}
+
 /// A parsed expression resolved in `scope`: a constant where every operand
 /// is known at build time, else an expression of the program.
-fn resolve(ast: &Ast, scope: &Scope) -> Result<Staged, String> {
+fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, String> {
     Ok(match ast {
         Ast::Path(path) => {
             let root = &path[0];
@@ -4684,24 +4776,30 @@ fn resolve(ast: &Ast, scope: &Scope) -> Result<Staged, String> {
         }
         Ast::Text(s) => Staged::Const(PVal::text(s)),
         Ast::Nat(n) => Staged::Const(PVal::Nat(*n)),
+        Ast::Decimal(units) => Staged::Const(PVal::Decimal(*units)),
+        Ast::Duration(ms) => Staged::Const(PVal::Duration(*ms)),
         Ast::Bool(b) => Staged::Const(PVal::Bool(*b)),
         Ast::Member(m) => Staged::Const(PVal::Member(m.clone())),
-        Ast::Eq(a, b) | Ast::Ne(a, b) => {
+        Ast::Eq(x, y) | Ast::Ne(x, y) => {
             let eq = matches!(ast, Ast::Eq(..));
-            let (a, b) = (resolve(a, scope)?, resolve(b, scope)?);
+            let (a, b) = (resolve(x, scope, ir)?, resolve(y, scope, ir)?);
+            let of = compared(if eq { "==" } else { "!=" }, (x, &a), (y, &b), scope, ir)?;
             match (a, b) {
                 (Staged::Const(a), Staged::Const(b)) => {
                     let same = a.same(&b);
                     Staged::Const(from_truth(if eq { same } else { same.map(|s| !s) }))
                 }
-                (a, b) => Staged::Live(json!({
-                    (if eq { "eq" } else { "ne" }): [live(a)?, live(b)?]
-                })),
+                (a, b) => Staged::Live(comparison(
+                    if eq { "eq" } else { "ne" },
+                    live(a)?,
+                    live(b)?,
+                    of,
+                )),
             }
         }
         Ast::And(a, b) | Ast::Or(a, b) => {
             let is_and = matches!(ast, Ast::And(..));
-            let (a, b) = (resolve(a, scope)?, resolve(b, scope)?);
+            let (a, b) = (resolve(a, scope, ir)?, resolve(b, scope, ir)?);
             match (a, b) {
                 (Staged::Const(a), Staged::Const(b)) => Staged::Const(from_truth(if is_and {
                     expr::and(a.truth(), b.truth())
@@ -4713,24 +4811,29 @@ fn resolve(ast: &Ast, scope: &Scope) -> Result<Staged, String> {
                 })),
             }
         }
-        Ast::Not(a) => match resolve(a, scope)? {
+        Ast::Not(a) => match resolve(a, scope, ir)? {
             Staged::Const(a) => Staged::Const(from_truth(a.truth().map(|t| !t))),
             a => Staged::Live(json!({ "not": live(a)? })),
         },
         // The number of items of a list known when the page is built is
         // folded; a live list's is the runtime's (D140).
-        Ast::Count(a) => match resolve(a, scope)? {
+        Ast::Count(a) => match resolve(a, scope, ir)? {
             Staged::Const(a) => Staged::Const(a.count()),
             Staged::Live(e) => Staged::Live(json!({ "count": e })),
         },
         // An ordering of values known when the page is built is folded; the
-        // runtime orders the rest (D141).
-        Ast::Order(order, a, b) => match (resolve(a, scope)?, resolve(b, scope)?) {
-            (Staged::Const(a), Staged::Const(b)) => {
-                Staged::Const(from_truth(a.ordered(*order, &b)))
+        // runtime orders the rest (D141), a decimal and a duration as the
+        // kind its `of` names (D148).
+        Ast::Order(order, x, y) => {
+            let (a, b) = (resolve(x, scope, ir)?, resolve(y, scope, ir)?);
+            let of = compared(order.symbol(), (x, &a), (y, &b), scope, ir)?;
+            match (a, b) {
+                (Staged::Const(a), Staged::Const(b)) => {
+                    Staged::Const(from_truth(a.ordered(*order, &b)))
+                }
+                (a, b) => Staged::Live(comparison(order.key(), live(a)?, live(b)?, of)),
             }
-            (a, b) => Staged::Live(json!({ order.key(): [live(a)?, live(b)?] })),
-        },
+        }
     })
 }
 

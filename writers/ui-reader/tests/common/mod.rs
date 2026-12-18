@@ -280,6 +280,61 @@ pub fn instances(unit: &str) -> BTreeMap<String, (String, BTreeMap<String, Strin
     out
 }
 
+/// `source` with each duration literal of a JSX expression written as spec
+/// writes it, its milliseconds (contracts §1: `1.5s` is `1500ms`, `90s`
+/// `90000ms`; records/console-design.md D148); every other byte as it is.
+pub fn canonical_durations(source: &str) -> String {
+    let b = source.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < b.len() {
+        // A text literal is copied as it is, escapes and all.
+        if b[i] == b'"' {
+            let mut j = i + 1;
+            while j < b.len() && b[j] != b'"' {
+                j += if b[j] == b'\\' { 2 } else { 1 };
+            }
+            let end = (j + 1).min(b.len());
+            out.push_str(&source[i..end]);
+            i = end;
+            continue;
+        }
+        let after_word = i > 0 && (b[i - 1].is_ascii_alphanumeric() || b"_.".contains(&b[i - 1]));
+        if !b[i].is_ascii_digit() || after_word {
+            let c = source[i..].chars().next().expect("a character");
+            out.push(c);
+            i += c.len_utf8();
+            continue;
+        }
+        let end = (i..b.len())
+            .find(|&j| !(b[j].is_ascii_alphanumeric() || b[j] == b'.'))
+            .unwrap_or(b.len());
+        let word = &source[i..end];
+        let unit = word.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+        let factor: Option<u128> = match unit {
+            "ms" => Some(1),
+            "s" => Some(1_000),
+            "m" => Some(60_000),
+            "h" => Some(3_600_000),
+            _ => None,
+        };
+        match factor {
+            Some(factor) => {
+                let numeral = &word[..word.len() - unit.len()];
+                let (whole, fraction) = numeral.split_once('.').unwrap_or((numeral, ""));
+                let scale = 10u128.pow(fraction.len() as u32);
+                let given = (whole.parse::<u128>().unwrap() * scale
+                    + format!("0{fraction}").parse::<u128>().unwrap())
+                    * factor;
+                out.push_str(&format!("{}ms", given / scale));
+            }
+            None => out.push_str(word),
+        }
+        i = end;
+    }
+    out
+}
+
 /// The text a spec text literal holds.
 pub fn literal(v: &str) -> String {
     let inner = v
@@ -361,7 +416,13 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
             "Semantics" | "Appearance" | "Diagram" => {
                 assert!(tagged && !bytes.contains("</"), "{name}: {bytes}")
             }
-            "Binding" => assert_eq!(bytes, literal(&fields["expression"]), "{name}"),
+            // A duration literal is written in its canonical text, its
+            // milliseconds (`1.5s` is `1500ms`, records/console-design.md D148).
+            "Binding" => assert_eq!(
+                canonical_durations(bytes),
+                literal(&fields["expression"]),
+                "{name}"
+            ),
             "Run" if fields["form"] == "Literal" => {
                 assert_eq!(bytes, literal(&fields["literal"]), "{name}")
             }

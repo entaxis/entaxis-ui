@@ -32,7 +32,9 @@
 //! - `count(path)` (records/console-design.md D140): its path a list, a set
 //!   or a map, its value a `Natural`;
 //! - an ordering, `<`, `<=`, `>` or `>=` (D141): its operands are values,
-//!   never members, of one kind of natural, decimal or duration;
+//!   never members, of one kind of natural, decimal or duration; a decimal
+//!   literal is a `Decimal` and a duration literal a `Duration` (D148), so
+//!   a comparison of one with a value of another kind is refused by name;
 //! - a value given for a parameter, an attribute of a call or an argument
 //!   of an action, is of the kind of the parameter's type;
 //! - a bare name compared with a field (D21, D45): a member of the closed
@@ -603,6 +605,8 @@ impl<'a> Resolver<'a> {
             Expr::Text { .. } => Some(Some(TypeRef::named("Text"))),
             Expr::Bool { .. } => Some(Some(TypeRef::named("Bool"))),
             Expr::Nat { .. } => Some(Some(TypeRef::named("Natural"))),
+            Expr::Decimal { .. } => Some(Some(TypeRef::named("Decimal"))),
+            Expr::Duration { .. } => Some(Some(TypeRef::named("Duration"))),
             Expr::Count { of, .. } => {
                 if let Some(Some(t)) = self.type_of(of)
                     && !matches!(
@@ -1006,6 +1010,8 @@ fn source(e: &Expr) -> String {
         Expr::Text { value, .. } => format!("{value:?}"),
         Expr::Bool { value, .. } => value.to_string(),
         Expr::Nat { value, .. } => value.to_string(),
+        Expr::Decimal { numeral, .. } => numeral.clone(),
+        Expr::Duration { text, .. } => text.clone(),
         Expr::Count { of, .. } => format!("count({})", source(of)),
         Expr::Compare {
             op, left, right, ..

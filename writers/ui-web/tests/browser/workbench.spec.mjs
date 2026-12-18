@@ -27,10 +27,11 @@ function seed(api) {
     errors: [],
     warnings: ["unused field `note`", "state `Paused` is unreachable"],
     obligations: {identity: "ticket.spec", contrastHolds: "theme.spec", toneName: "appearance.spec"},
+    decided: {kind: "member", name: "0.8"},
   }
   api.workbench.scenarios = [
-    {name: "open-and-close", status: "passed", steps: 4},
-    {name: "reopen", status: "failed", steps: 6},
+    {name: "open-and-close", status: "passed", steps: 4, took: {kind: "duration", ms: 1200}},
+    {name: "reopen", status: "failed", steps: 6, took: {kind: "duration", ms: 2400}},
   ]
 }
 
@@ -87,7 +88,7 @@ const token = (page, name) => page.evaluate(n => getComputedStyle(document.docum
 // input and reloads the diagnostics at once, with no tick of the clock.
 test("Undo and Redo are secondary buttons whose forms submit and reload the diagnostics", async ({page, api}) => {
   seed(api)
-  api.workbench.past = [{errors: ["no initial state"], warnings: [], obligations: {}}]
+  api.workbench.past = [{errors: ["no initial state"], warnings: [], obligations: {}, decided: {kind: "member", name: "1.0"}}]
   await page.clock.install()
   await page.goto(new URL("workbench.html", api.url).href)
   const errors = page.locator('[id="workbench.summary.errors"]')
@@ -120,15 +121,15 @@ test("each scenario's row holds its status chip and a quiet Run button that runs
   await page.clock.install()
   await page.goto(new URL("workbench.html", api.url).href)
   const table = page.getByRole("table", {name: "2 scenarios"})
-  await expect(table.getByRole("columnheader")).toHaveText(["Scenario", "Status", "Steps", "Run"])
+  await expect(table.getByRole("columnheader")).toHaveText(["Scenario", "Status", "Steps", "Time", "Run"])
   const rows = table.locator("tbody > tr")
   await expect(rows).toHaveCount(2)
-  await expect(rows.first().locator(".kit-badge")).toHaveAttribute("data-tone", "ok")
+  await expect(rows.first().getByRole("cell").nth(1).locator(".kit-badge")).toHaveAttribute("data-tone", "ok")
   const row = rows.filter({hasText: "reopen"})
-  await expect(row.getByRole("cell")).toHaveText(["reopen", "failed", "6", "Run"])
+  await expect(row.getByRole("cell")).toHaveText(["reopen", "failed", "6", "2400ms", "Run"])
   const chip = row.getByRole("cell").nth(1).locator(".kit-badge")
   await expect(chip).toHaveAttribute("data-tone", "error")
-  const form = row.getByRole("cell").nth(3).getByRole("form", {name: "Run reopen", exact: true})
+  const form = row.getByRole("cell").nth(4).getByRole("form", {name: "Run reopen", exact: true})
   const run = form.getByRole("button", {name: "Run reopen", exact: true})
   await expect(run).toHaveAttribute("type", "submit")
   await expect(run).toHaveAttribute("data-emphasis", "quiet")
@@ -173,7 +174,7 @@ test("a role query by name finds each row's Run button and its form", async ({pa
     await expect(table.getByRole("button", {name: /^Run /})).toHaveCount(names.length)
   }
   await named(["open-and-close", "reopen"])
-  api.workbench.scenarios.push({name: "archive", status: "unknown", steps: 2})
+  api.workbench.scenarios.push({name: "archive", status: "unknown", steps: 2, took: {kind: "duration", ms: 0}})
   await page.clock.runFor(2000)
   await expect(table).toHaveAccessibleName("3 scenarios")
   await named(["open-and-close", "reopen", "archive"])
@@ -182,6 +183,46 @@ test("a role query by name finds each row's Run button and its form", async ({pa
   await expect(table.getByRole("row", {name: /open-and-close/}).getByRole("cell").nth(1)).toHaveText("failed")
   const posts = api.log.filter(r => r.method === "POST").map(r => [r.path, r.body])
   expect(posts).toEqual([["/api/workbench/scenarios/open-and-close/run", "{}"]])
+})
+
+// Decimal and duration literals (D148): the share of the obligations decided, a tagged decimal of
+// spec-model/1, is ok at 0.75 and above and warn below; a scenario's time, a tagged duration, is warn
+// above 1.5s, the literal the writer wrote as 1500 ms. Each chip shows its value's canonical text,
+// and its tone follows the data on the next poll, exactly at the literal's value.
+test("a chip's tone follows its comparison with a decimal or a duration literal", async ({page, api}) => {
+  seed(api)
+  await page.clock.install()
+  await page.goto(new URL("workbench.html", api.url).href)
+  const decided = page.locator('[id="workbench.summary.decided"]')
+  const took = name => page.getByRole("row").filter({has: page.getByRole("cell", {name, exact: true})}).getByRole("cell").nth(3).locator(".kit-badge")
+  const chips = async expected => {
+    for (const [chip, text, tone] of expected) {
+      await expect(chip).toHaveText(text)
+      await expect(chip).toHaveAttribute("data-tone", tone)
+    }
+  }
+  await chips([
+    [decided, "0.8 decided", "ok"],
+    [took("open-and-close"), "1200ms", "ok"],
+    [took("reopen"), "2400ms", "warn"],
+  ])
+  api.workbench.diagnostics.decided = {kind: "member", name: "0.75"}
+  api.workbench.scenarios[0].took = {kind: "duration", ms: 1500}
+  api.workbench.scenarios[1].took = {kind: "duration", ms: 1501}
+  await page.clock.runFor(2000)
+  await chips([
+    [decided, "0.75 decided", "ok"],
+    [took("open-and-close"), "1500ms", "ok"],
+    [took("reopen"), "1501ms", "warn"],
+  ])
+  api.workbench.diagnostics.decided = {kind: "member", name: "0.749999999"}
+  api.workbench.scenarios[0].took = {kind: "text", value: "slow"}
+  await page.clock.runFor(2000)
+  // A value of another kind is no duration: its comparison is unknown, the mapping's default.
+  await chips([
+    [decided, "0.749999999 decided", "warn"],
+    [took("open-and-close"), "slow", "neutral"],
+  ])
 })
 
 // The seed (D145): an IntegerField in the kit's Form of a use on spec-model/2. An entry it does not

@@ -1310,11 +1310,12 @@ test("the tones page's live program maps each state to its tone, its default for
 })
 
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/8")
-  assert.throws(() => mount({schema: "ui-web/7", root: []}, null, {}), /no ui-web\/8/)
-  assert.throws(() => mount({schema: "ui-web/6", root: []}, null, {}), /no ui-web\/8/)
-  assert.throws(() => mount({schema: "ui-web/5", root: []}, null, {}), /no ui-web\/8/)
-  assert.throws(() => mount({schema: "ui-web/4", root: []}, null, {}), /no ui-web\/8/)
+  assert.equal(SCHEMA, "ui-web/9")
+  assert.throws(() => mount({schema: "ui-web/8", root: []}, null, {}), /no ui-web\/9/)
+  assert.throws(() => mount({schema: "ui-web/7", root: []}, null, {}), /no ui-web\/9/)
+  assert.throws(() => mount({schema: "ui-web/6", root: []}, null, {}), /no ui-web\/9/)
+  assert.throws(() => mount({schema: "ui-web/5", root: []}, null, {}), /no ui-web\/9/)
+  assert.throws(() => mount({schema: "ui-web/4", root: []}, null, {}), /no ui-web\/9/)
 })
 
 test("a program's root is a way up to the site's root directory, or it is refused before anything is bound", () => {

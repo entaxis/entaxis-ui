@@ -179,6 +179,74 @@ fn an_ordering_of_no_two_numbers_is_refused() {
     assert_eq!(d.message, "path: `Failed` names nothing in scope");
 }
 
+/// A decimal and a duration literal are spec's literals of a comparison
+/// (D148): the reader writes a decimal in its canonical numeral and a
+/// duration as its milliseconds, `1.5s` as `1500ms`, contracts §1's
+/// canonical texts; a Value compares with either. A decimal or a duration
+/// beside a value of another kind is refused at the comparison by name.
+#[test]
+fn a_decimal_and_a_duration_literal_compare_like_with_like() {
+    let (_, units) = answer(DIR);
+    let unit = &units.units[0].text;
+    for (comparison, path) in [
+        ("report.data.decided >= 0.75", "report.data.decided"),
+        ("scenario.took > 1500ms", "scenario.took"),
+    ] {
+        assert!(
+            unit.contains(&format!(
+                "expression = \"{comparison}\"\n    dependencies = [\"{path}\"]"
+            )),
+            "{comparison}: {unit}"
+        );
+    }
+    for (args, test, message) in [
+        (
+            "  steps: Natural\n",
+            "steps > 1.5",
+            "comparison: `steps` is a Natural and `1.5` a Decimal: `>` orders two naturals, two \
+             decimals or two durations",
+        ),
+        (
+            "  wait: Duration\n",
+            "wait < 0.5",
+            "comparison: `wait` is a Duration and `0.5` a Decimal: `<` orders two naturals, two \
+             decimals or two durations",
+        ),
+        (
+            "  name: Text\n",
+            "name == 90s",
+            "comparison: `name` is a Text and `90s` a Duration: values of different kinds are \
+             unequal",
+        ),
+        (
+            "  steps: Natural\n",
+            "250ms <= steps",
+            "comparison: `250ms` is a Duration and `steps` a Natural: `<=` orders two naturals, \
+             two decimals or two durations",
+        ),
+    ] {
+        let d = refused(args, &format!("<Paragraph id=\"p\">{{{test}}}</Paragraph>"));
+        assert_eq!(d.code, "jsx-invalid", "{test}");
+        assert_eq!(d.message, message, "{test}");
+    }
+    // Like with like: a Decimal with a decimal, a Duration with a duration.
+    for (args, test) in [
+        ("  share: Decimal\n", "share >= 0.5"),
+        ("  wait: Duration\n", "1.5s < wait"),
+        ("  wait: Option<Duration>\n", "wait != 90s"),
+    ] {
+        let src = format!(
+            "---\nsummary: A probe.\nargs:\n{args}---\n<Paragraph id=\"p\">{{{test}}}</Paragraph>\n"
+        );
+        let file = File {
+            path: format!("{DIR}/Probe.jsx"),
+            text: src,
+        };
+        let answer = ui_reader::read(&request_with(vec![file], with_of(DIR), "workbench"));
+        assert_eq!(answer.diagnostics, vec![], "{test}");
+    }
+}
+
 /// A call of the kit's Form names its scope and binds its action: the Call
 /// holds `as` and its EventBinding, and neither is an argument; the
 /// SubmitButton inside takes its variant as an argument.
@@ -214,7 +282,7 @@ fn a_form_call_binds_its_scope_and_its_action() {
         assert_eq!(binding["concurrency"], "Exclusive");
         assert_eq!(binding.get("arguments"), arguments.as_ref(), "{name}");
     }
-    let (_, scenario) = &all["workbench_n33_x_scenario_v"];
+    let (_, scenario) = &all["workbench_n37_x_scenario_v"];
     assert_eq!(scenario["expression"], "\"scenario.name\"");
     assert_eq!(
         unit.matches("parameter = \"variant\"\n    form = Literal\n    literal = \"secondary\"")
@@ -270,7 +338,11 @@ fn a_table_cell_holds_kit_elements_and_a_header_cell_its_text() {
     }
     let (_, units) = answer(DIR);
     let screen = &units.units[0].text;
-    for (cell, body, component) in [("n29", "n30", "kitBadge"), ("n32", "n33", "kitForm")] {
+    for (cell, body, component) in [
+        ("n31", "n32", "kitBadge"),
+        ("n34", "n35", "kitBadge"),
+        ("n36", "n37", "kitForm"),
+    ] {
         let part = format!(
             "workbench_{cell}_call : Call {{\n    component = ui::kit::kitTableCell\n    arguments \
              = [workbench_{cell}_a_id]\n    slots = [workbench_{cell}_children]\n}}"

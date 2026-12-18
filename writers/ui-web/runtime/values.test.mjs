@@ -214,6 +214,81 @@ test("a value of spec-model/2 equals a value of another type by its kind, its pa
   assert.equal(order(v({kind: "number", value: 1.5}), 1), undefined)
 })
 
+// Decimal and duration literals (records/console-design.md D148): `{dec}` is a decimal's canonical
+// numeral and `{dur}` a duration's milliseconds, as a field of Decimal and of Duration of
+// spec-model/1 holds them. A comparison whose `of` names a decimal or a duration reads both sides as
+// that kind, whatever their form: a numeral, the milliseconds of spec-model/1, the seconds of
+// spec-model/2, a tagged value of either model; exactly, beyond 2^53. A value of another kind is
+// unequal and unordered, an absent one or one nobody knows unknown.
+test("a decimal and a duration literal compare like with like, in either model, exactly", () => {
+  const t1 = value => new Tagged(value, MODEL1)
+  const t2 = value => new Tagged(value, MODEL2)
+  const e = Object.assign(Object.create(null), {r: {
+    share: "0.8",
+    m1: t1({kind: "member", name: "0.8"}),
+    m2: t2({kind: "decimal", value: "0.80"}),
+    low: t2({kind: "decimal", value: "-0.5"}),
+    whole: t2({kind: "decimal", value: "2"}),
+    top: "9223372036.854775807",
+    ms: 2000,
+    big: 9223372036854775807n,
+    s2: "1.5",
+    d1: t1({kind: "duration", ms: 2400}),
+    d2: t2({kind: "duration", seconds: "2.4"}),
+    text: "0.8x",
+    count: 3,
+    nobody: new Unknown("unknown"),
+  }})
+  const p = (...path) => ({p: ["r", ...path]})
+  const dec = numeral => ({dec: numeral})
+  const dur = ms => ({dur: ms})
+  assert.equal(evaluate(dec("1.5"), e), "1.5")
+  assert.equal(evaluate(dur("1500"), e), 1500)
+  assert.equal(evaluate(dur("9223372036854775807"), e), 9223372036854775807n)
+  const cases = [
+    [{ge: [p("share"), dec("0.75")], of: "decimal"}, true],
+    [{ge: [p("m1"), dec("0.75")], of: "decimal"}, true],
+    [{ge: [p("m2"), dec("0.75")], of: "decimal"}, true],
+    [{lt: [p("low"), dec("0.0")], of: "decimal"}, true],
+    [{gt: [p("whole"), dec("1.999999999")], of: "decimal"}, true],
+    [{gt: [p("top"), dec("9223372036.854775806")], of: "decimal"}, true],
+    [{eq: [p("m2"), dec("0.8")], of: "decimal"}, true],
+    [{eq: [p("share"), p("m1")], of: "decimal"}, true],
+    [{ne: [p("share"), dec("0.8")], of: "decimal"}, false],
+    [{gt: [p("ms"), dur("1500")], of: "duration"}, true],
+    [{lt: [p("s2"), dur("1501")], of: "duration"}, true],
+    [{eq: [p("s2"), dur("1500")], of: "duration"}, true],
+    [{eq: [p("d1"), p("d2")], of: "duration"}, true],
+    [{gt: [p("d2"), dur("2399")], of: "duration"}, true],
+    [{le: [p("d1"), dur("2400")], of: "duration"}, true],
+    [{gt: [p("big"), dur("9223372036854775806")], of: "duration"}, true],
+    // Another kind: unequal and unordered; absent or nobody knows it: unknown.
+    [{eq: [p("text"), dec("0.8")], of: "decimal"}, false],
+    [{ne: [p("d1"), dec("0.8")], of: "decimal"}, true],
+    [{gt: [p("text"), dec("0.5")], of: "decimal"}, undefined],
+    [{gt: [p("count"), dec("0.5")], of: "decimal"}, undefined],
+    [{lt: [p("m1"), dur("1")], of: "duration"}, undefined],
+    [{eq: [p("missing"), dec("0.8")], of: "decimal"}, undefined],
+    [{eq: [p("nobody"), dur("1500")], of: "duration"}, undefined],
+    [{lt: [p("nobody"), dur("1500")], of: "duration"}, undefined],
+  ]
+  for (const [expr, expected] of cases) assert.equal(evaluate(expr, e), expected, stringifyJson(expr))
+  // Without `of`, two tagged decimals or durations order by their values, a duration of either model.
+  assert.equal(order(e.r.m1, e.r.low), 1)
+  assert.equal(order(e.r.m2, e.r.m1), 0)
+  assert.equal(order(e.r.d1, e.r.d2), 0)
+  assert.equal(order(t2({kind: "duration", seconds: "0.5"}), e.r.d2), -1)
+  assert.equal(order(e.r.d1, e.r.m1), undefined)
+  assert.equal(order("0.8", "0.9"), undefined, "two texts")
+  // A tone follows such a comparison through its mapping.
+  const tone = {of: [{x: {gt: [p("d1"), dur("1500")], of: "duration"}}], cases: {true: "warn", false: "ok"}, default: "neutral"}
+  assert.equal(evaluate(tone.of[0].x, e), true)
+  // A literal of another form or a kind the program does not name is refused by name.
+  for (const bad of [{dec: "1.50"}, {dec: "1"}, {dec: 1.5}, {dur: "1.5"}, {dur: "-1"}, {lt: [dec("1.5"), dec("2.0")], of: "number"}]) {
+    assert.throws(() => evaluate(bad, e), ValueError, stringifyJson(bad))
+  }
+})
+
 // An IntegerField (records/console-design.md D145): a whole number of spec-model/2's Int, typed as
 // digits after an optional minus, read exactly as a bigint, or an EntryProblem of its case, which the
 // IR's message of the case names. The messages are the kit's English defaults as the writer renders
