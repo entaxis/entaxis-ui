@@ -7,6 +7,10 @@
 //   node locate.mjs record <out dir> <metadata.json>
 //     writes <out dir>/run-host.json: the revision of each source and the
 //     size and SHA-256 of each file build.sh wrote, which spec-ui builds in.
+//   node locate.mjs current <out dir> <Cargo.toml>
+//     exits 0 when <out dir>/run-host.json names the revisions the manifest
+//     pins and each file it lists has its size and SHA-256, else 1 naming
+//     what differs: `task run-host` is then up to date.
 import {createHash} from "node:crypto"
 import {readFileSync, readdirSync, writeFileSync} from "node:fs"
 import path from "node:path"
@@ -61,7 +65,35 @@ if (mode === "dirs") {
   }
   writeFileSync(path.join(out, "run-host.json"), JSON.stringify(record, null, 2) + "\n")
   for (const [name, f] of Object.entries(files)) console.log(`${name} ${f.bytes} bytes sha256:${f.sha256}`)
+} else if (mode === "current") {
+  const [out, manifest] = args
+  const pins = readFileSync(manifest, "utf8")
+  const pinned = name => (new RegExp(`^${name} = \\{ git = "[^"]+", rev = "([0-9a-f]{40})" \\}$`, "m").exec(pins) ?? [])[1]
+  let record
+  try {
+    record = JSON.parse(readFileSync(path.join(out, "run-host.json"), "utf8"))
+  } catch (e) {
+    console.error(`run-host: ${e.message}`)
+    process.exit(1)
+  }
+  const stale = []
+  if (record.host?.revision !== pinned("entaxis-host-web")) stale.push("the host's revision")
+  if (record.interpreter?.revision !== pinned("cir-run-web")) stale.push("the interpreter's revision")
+  for (const [name, f] of Object.entries(record.files ?? {})) {
+    let bytes
+    try {
+      bytes = readFileSync(path.join(out, name))
+    } catch {
+      stale.push(name)
+      continue
+    }
+    if (bytes.length !== f.bytes || createHash("sha256").update(bytes).digest("hex") !== f.sha256) stale.push(name)
+  }
+  if (stale.length) {
+    console.error(`run-host: ${out} is not the pinned build: ${stale.join(", ")}`)
+    process.exit(1)
+  }
 } else {
-  console.error("usage: node locate.mjs dirs <metadata.json> | record <out dir> <metadata.json>")
+  console.error("usage: node locate.mjs dirs <metadata.json> | record <out dir> <metadata.json> | current <out dir> <Cargo.toml>")
   process.exit(2)
 }

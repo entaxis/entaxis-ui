@@ -695,3 +695,24 @@ One entry per step of §11, with what it built and how it was checked.
   Tests: `runtime/run.test.mjs` has 10 node tests covering the machine's steps and refusals, the ends and failures with their messages, the digests and the version, start options against a stand-in of the page module, output batching and the kept window, stop with and without its grace, a refused start and a restart, and runFetch (target, headers, body, waiting, not running, end, abort). The rule of `strings.test.mjs` (IR-11) counts a RunFailure's values and a TypeError's or DOMException's reason as diagnostics, as it counts a ValueError's, and adds the run's machine tokens. Runtime node tests: 155 pass.
 
 - **Step 6, serve.mjs.** Each file and each answer of the server's own carries `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: same-origin` (`ISOLATION`). Forwarded answers stay byte for byte, without them. `--upstream` is optional: without it every path is a file, and a seed or a command after `--` is refused by name. `serve.test.mjs` checks the headers on files and refusals, their absence on forwarded answers, a site without an upstream, and the refusal: 13 pass.
+
+- **Step 7, the browser tests.** The run fixtures grew to four screens of the package `run`:
+  - `Echo.jsx` (B1);
+  - `Actors.jsx`, two calls of `Actor.jsx`, each a read and a form (B3);
+  - `Pair.jsx`, two Program scopes of two runs of the program, `echoRun` and `otherRun` (B4);
+  - `Narrow.jsx`, a run on a grant without the environment name the program requires (`narrowRun`).
+
+  `echo-api.wat` now counts the POSTs a run took and answers `{"target", "posts"}`, so a post of one actor shows in the other. The four pages are golden pages of `ui-web/tests/run.rs`. That test writes them with the run host `task run-host` built, each file held to `run-host.sha256`, so their `host` digests are the pin's and the browser can load what the server serves. `tests/browser/server.mjs` serves the pages beside `build/run-host/` and the program, cross-origin isolated while `run.isolated` holds, with `run.csp` and `run.program` for the failure cases. `tests/browser/run.spec.mjs`, all passing in Chromium:
+  - B1: autostart reaches Running; the log shows stderr toned as an error, NAME, and one line per request; the Query and the form answer; Stop ends with `exit 0` and the last line `stopped`; then the form and the Query show `network: the run echo is not running`; Start runs a fresh window in a second worker and the failed Query reads again. No request of the uses reaches the server.
+  - Without the headers the isolation message shows and no worker starts.
+  - A changed program shows `Not loaded: echo-api.wasm has the digest <changed>, not <built> of the page`.
+  - The narrow grant shows `Not started: requirement-mismatch: refused (requirement-mismatch): requirement-mismatch: ProcessInfo is derived and not required`. With the declared grant passed as `requirement` (HOST-3), a grant wider than the module needs is never `over-granted`; a narrower one is refused as a requirement mismatch, so the case the design listed as `over-granted` is this one.
+  - CSP (HOST-9): served with `Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'` on the page and on the worker's script, the page runs, its Query and form answer, and Chromium reports no violation.
+  - B3: two actors in one page share one worker; a post of either shows `posts 1`, then `posts 2`, in both.
+  - B4: two runs, three workers over the test; each use reaches its own run; stopping `other` leaves `echo` serving while `other`'s read fails as `network`; restarting it reads `other posts 0`.
+
+  The expected failures follow D163's rule:
+  - B2 (`cir pin and CIR-1, expected to fail`) fails first at `run-host.json`'s `interpreter.pending`.
+  - B5 (`SPEC-1 and HOST-4, expected to fail`, in `service.spec.mjs`, `task writers:service`) builds the todo service with `spec build build.spec routes.spec --target cir --entry service`. That build succeeds, writing a cir/1 module of the service's functions, but no `main`, and the test fails there (SPEC-1). Next would come HOST-4, then the console's page beside its run, written once the program exists, since its resource must exist for `spec check`.
+
+  Changes along the way: the runtime reloads a Query of a based use only when it had failed, once its run listens again (a waiting Query read twice before); `task run-host` is up to date while `build/run-host` holds the files its record names for the pinned revisions (`locate.mjs current`), so the browser task does not rebuild it on a machine with another wasm-bindgen; `build.sh` names the wasm-bindgen version it needs, 0.2.130. Results: `task writers:browser` 109 passed (B2 as expected), `task writers:service` 4 passed (B5 as expected), every writer test, the runtime's 155 node tests.

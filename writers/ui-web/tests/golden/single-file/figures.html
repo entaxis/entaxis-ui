@@ -4778,7 +4778,7 @@ function queryView(anchor, b, env, rt) {
     every: use.refresh ?? null,
     timers: rt.timers,
   })
-  const entry = {use, reload: () => poll.reload()}
+  const entry = {use, reload: () => poll.reload(), failed: () => holder.state.phase.name === "Failed"}
   rt.queries.add(entry)
   const view = {
     update() {
@@ -4818,8 +4818,8 @@ function queryView(anchor, b, env, rt) {
  * `timers` (setTimeout and clearTimeout), `now` (milliseconds since 1970) and `random` (n random
  * bytes); a page that runs a program also `import` (an ES module by its address), `subtle` (Web
  * Crypto's) and `microtask`. Each run whose `autostart` holds starts before the page is bound, so
- * a use with a base waits for its listener rather than failing; a Query of such a use reloads once
- * the run listens again.
+ * a use with a base waits for its listener rather than failing; a Query of such a use that failed,
+ * as one does while its run is not running, reloads once the run listens again.
  */
 export function mount(program, root, io) {
   if (program?.schema !== SCHEMA) throw new ValueError(`the program is no ${SCHEMA}: ${show(program?.schema)}`)
@@ -4867,7 +4867,7 @@ export function mount(program, root, io) {
   runs.forEach((run, i) => run.watch(s => {
     if (s.event !== "listened") return
     const name = s.names[s.names.length - 1]
-    for (const q of rt.queries) if (q.use.base?.run === i && q.use.base.listener === name) q.reload()
+    for (const q of rt.queries) if (q.use.base?.run === i && q.use.base.listener === name && q.failed()) q.reload()
   }))
   for (const [i, run] of runs.entries()) if (program.runs[i].autostart !== false) run.start()
   return bind([...root.childNodes], Object.create(null), rt)

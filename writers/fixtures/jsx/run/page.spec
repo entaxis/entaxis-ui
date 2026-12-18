@@ -1,9 +1,10 @@
 spec 0.1
 
-# The page of the synthetic screen Echo.jsx, which the reader writes as the
-# component `echo` of the package `run` (records/run-host-design.md §9.2). Its
-# bases send the requests of the uses `items` and `add` to the listener `api`
-# of the program run `echoRun` in place of the page's origin (§8). As
+# The pages of the synthetic screens of the run host, which the reader writes
+# as components of the package `run` (records/run-host-design.md §9.2): Echo.jsx
+# (B1), Actors.jsx (B3, two actors of one run), Pair.jsx (B4, two runs) and
+# Narrow.jsx (a refused start). Their bases send the requests of a use to the
+# listener `api` of a program run in place of the page's origin (§8). As
 # console/page.spec, it is library source in spec 0.1: no JSX form writes a
 # page.
 
@@ -35,4 +36,30 @@ addHere : ApiBase {
     use = add
     run = echoRun
     listener = "api"
+}
+
+actorsPage : Page {
+    file = "actors.html"
+    title = "Actors"
+    entry = actors
+    bases = [itemsHere, addHere]
+}
+
+pairPage : Page {
+    file = "pair.html"
+    title = "Pair"
+    entry = pair
+    bases = [itemsHere, addHere, otherItemsThere]
+}
+
+otherItemsThere : ApiBase {
+    use = otherItems
+    run = otherRun
+    listener = "api"
+}
+
+narrowPage : Page {
+    file = "narrow.html"
+    title = "Narrow"
+    entry = narrow
 }

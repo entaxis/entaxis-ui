@@ -25,6 +25,12 @@
 # wasm-bindgen 0.2.130 and node; run through the build pool: `task run-host`.
 set -euo pipefail
 
+bindgen=0.2.130
+if [ "$(wasm-bindgen --version 2>/dev/null)" != "wasm-bindgen $bindgen" ]; then
+  echo "run-host: wasm-bindgen $bindgen is needed, the version of the pinned crates' wasm-bindgen; found: $(wasm-bindgen --version 2>&1 || true)" >&2
+  exit 1
+fi
+
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 out=$root/build/run-host

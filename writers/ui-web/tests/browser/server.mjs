@@ -75,6 +75,16 @@
 // The synthetic page of pictures of writers/fixtures/images lies at /images.html
 // (tests/golden/images-page) beside its raster image /photo.png, the resource's bytes as the writer
 // writes them; its SVG stands in the page (D161).
+// The synthetic pages of programs run in the page (records/run-host-design.md §9.2,
+// tests/golden/run-page) lie at /echo.html, /actors.html, /pair.html and /narrow.html, beside
+// entaxis-host's page module, its glue and its wasm as `task run-host` writes them to
+// build/run-host/ (404 while they are not built) and the program /echo-api.wasm, the fixture's
+// bytes. They and their files come cross-origin isolated (Cross-Origin-Opener-Policy: same-origin,
+// Cross-Origin-Embedder-Policy: require-corp, Cross-Origin-Resource-Policy: same-origin, as
+// serve.mjs sends them) while `run.isolated` holds; `run.csp` adds a Content-Security-Policy to the
+// pages and to the module, the worker's script; `run.program` replaces the program's bytes, a file
+// changed after the build. The runs' requests never reach this server: the page sends them to the
+// program in its worker.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -109,6 +119,23 @@ const FILES = {
   "/photo.png": ["image/png", new URL("../../../fixtures/images/photo.png", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
+}
+const RUN_PAGES = new URL("../golden/run-page/", import.meta.url)
+const RUN_HOST = new URL("../../../../build/run-host/", import.meta.url)
+const RUN_FILES = {
+  "/echo.html": ["text/html; charset=utf-8", new URL("echo.html", RUN_PAGES)],
+  "/actors.html": ["text/html; charset=utf-8", new URL("actors.html", RUN_PAGES)],
+  "/pair.html": ["text/html; charset=utf-8", new URL("pair.html", RUN_PAGES)],
+  "/narrow.html": ["text/html; charset=utf-8", new URL("narrow.html", RUN_PAGES)],
+  "/entaxis-host-web.js": ["text/javascript; charset=utf-8", new URL("entaxis-host-web.js", RUN_HOST)],
+  "/entaxis_host_web.js": ["text/javascript; charset=utf-8", new URL("entaxis_host_web.js", RUN_HOST)],
+  "/entaxis_host_web_bg.wasm": ["application/wasm", new URL("entaxis_host_web_bg.wasm", RUN_HOST)],
+  "/echo-api.wasm": ["application/wasm", new URL("../../../fixtures/jsx/run/echo-api.wasm", import.meta.url)],
+}
+const ISOLATION = {
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-embedder-policy": "require-corp",
+  "cross-origin-resource-policy": "same-origin",
 }
 const FIXTURE = JSON.parse(readFileSync(new URL("api.json", import.meta.url), "utf8"))
 const KEY = /^[0-9]{1,15}:[A-Za-z0-9_-]{8,48}$/
@@ -206,6 +233,7 @@ export async function start() {
   const studio = {types: [], sims: {}}
   const report = {jobs: []}
   const machine = {sims: {}, live: {}}
+  const run = {isolated: true, csp: null, program: null}
   const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}, decided: {kind: "member", name: "1.0"}}, scenarios: [], past: [], future: [], seed: null, plan: null, params: [], fired: null}
   let step = 0
 
@@ -259,6 +287,20 @@ export async function start() {
       const path = url.pathname
       const body = Buffer.concat(chunks).toString("utf8")
       log.push({method: req.method, path, query: url.search, headers: req.headers, body})
+      const runFile = RUN_FILES[path]
+      if (req.method === "GET" && runFile) {
+        let bytes
+        try {
+          bytes = path === "/echo-api.wasm" && run.program ? run.program : readFileSync(runFile[1])
+        } catch {
+          return noRoute(res, 404)
+        }
+        const headers = {"content-type": runFile[0], ...(run.isolated ? ISOLATION : {})}
+        if (run.csp && (path.endsWith(".html") || path === "/entaxis-host-web.js")) headers["content-security-policy"] = run.csp
+        res.writeHead(200, headers)
+        res.end(bytes)
+        return
+      }
       const file = FILES[path]
       if (req.method === "GET" && file) {
         let bytes
@@ -444,6 +486,7 @@ export async function start() {
     report,
     machine,
     workbench,
+    run,
     close: () => new Promise(resolve => {
       server.close(resolve)
       server.closeAllConnections()

@@ -309,8 +309,10 @@ tasks:
       - '{{.STUDIO}} run "{{.WORKSPACE}}/plan.json" --execute --out "{{.WORKSPACE}}/run.json"'
 
   run-host:
-    desc: Build entaxis-host's page host and cir's interpreter for the browser at the revisions writers/run-host/Cargo.toml pins into build/run-host, which spec-ui builds in and ui-web answers beside a page that runs a program (records/run-host-design.md §5.2); the host's files must have the SHA-256 writers/run-host/run-host.sha256 records, and the interpreter is built once cir's pin links that host
+    desc: Build entaxis-host's page host and cir's interpreter for the browser at the revisions writers/run-host/Cargo.toml pins into build/run-host, which spec-ui builds in and ui-web answers beside a page that runs a program (records/run-host-design.md §5.2); the host's files must have the SHA-256 writers/run-host/run-host.sha256 records, and the interpreter is built once cir's pin links that host; up to date while build/run-host holds the files its record names for the pinned revisions
     run: once
+    status:
+      - node writers/run-host/locate.mjs current build/run-host writers/run-host/Cargo.toml
     cmds:
       - writers/run-host/build.sh
 
@@ -344,10 +346,11 @@ tasks:
       - node --test "ui-web/runtime/*.test.mjs"
 
   writers:browser:
-    desc: Test the console's ui-web output in two browser contexts against the test server's API, ui-layout's wasm module beside the runtime
+    desc: Test the console's ui-web output in two browser contexts against the test server's API, ui-layout's wasm module beside the runtime, and the pages that run a program on entaxis-host's page host as task run-host builds it
     dir: writers/ui-web/tests/browser
     cmds:
       - task: layout:wasm
+      - task: run-host
       - npm ci --no-audit --no-fund
       - npx playwright test --workers=2
 

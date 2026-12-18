@@ -1,19 +1,23 @@
 spec 0.1
 
-# The transport of the synthetic screen Echo.jsx (records/run-host-design.md
+# The transport of the synthetic screens of the run host (records/run-host-design.md
 # §3, §9.2): the program echo-api.wasm, a boundary module compiled from
-# echo-api.wat beside it, run in the page on the grant its requirement names,
-# its Start and Stop, and two uses whose requests the page sends to its
-# listener `api` in place of the page's origin (page.spec, `bases`). As the
+# echo-api.wat beside it, run in the page on the grant its requirement names
+# (`echoRun`), a second run of it (`otherRun`), and a third on a grant that
+# lacks what it requires (`narrowRun`); their Start and Stop; and the uses whose
+# requests a page sends to a run's listener `api` in place of its origin
+# (page.spec, `bases`). As the
 # other fixtures' transports, it is library source in spec 0.1 of the root
 # package and checks with `.model/` alone: no JSX form writes a type, a
 # program run, a use or an action.
 
 use ui::{Action, HttpRoutePlan, HttpUse, Parameter, ProgramRun, RunGrant, RunListener}
 
-# What the program answers each request: its target.
+# What the program answers each request: its target, and the POSTs the run
+# took so far.
 type Echo {
     target : Text
+    posts : Natural
 }
 
 echoModule : Resource {
@@ -40,6 +44,29 @@ echoRun : ProgramRun {
     listeners = [echoListener]
 }
 
+otherRun : ProgramRun {
+    name = "other"
+    form = Compiled
+    program = echoModule
+    grant = echoGrant
+    env = [["NAME", "other"]]
+    listeners = [echoListener]
+}
+
+# A grant of the listener alone: the program requires the environment's NAME
+# too, so its start is refused.
+narrowGrant : RunGrant {
+    listeners = ["api"]
+}
+
+narrowRun : ProgramRun {
+    name = "narrow"
+    form = Compiled
+    program = echoModule
+    grant = narrowGrant
+    listeners = [echoListener]
+}
+
 startEcho : Action {
     name = "startEcho"
     run = echoRun
@@ -52,6 +79,18 @@ stopEcho : Action {
     command = Stop
 }
 
+startOther : Action {
+    name = "startOther"
+    run = otherRun
+    command = Start
+}
+
+stopOther : Action {
+    name = "stopOther"
+    run = otherRun
+    command = Stop
+}
+
 itemsRoute : HttpRoutePlan {
     name = "items"
     method = "GET"
@@ -60,6 +99,16 @@ itemsRoute : HttpRoutePlan {
 
 items : HttpUse {
     name = "items"
+    query = true
+    opening = false
+    route = itemsRoute
+    answer = "Echo"
+    after = [add]
+}
+
+# The same read, sent to another run by the page that holds both.
+otherItems : HttpUse {
+    name = "otherItems"
     query = true
     opening = false
     route = itemsRoute

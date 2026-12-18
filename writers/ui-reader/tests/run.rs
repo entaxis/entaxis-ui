@@ -1,6 +1,8 @@
-//! The reader over the synthetic screen of a program run in the page
+//! The reader over the synthetic screens of a program run in the page
 //! (records/run-host-design.md §3, §9.1): writers/fixtures/jsx/run/Echo.jsx
-//! reads into the expected unit of writers/fixtures/run byte for byte, which
+//! and the screens of the browser test beside it (Actor, Actors, Pair,
+//! Narrow) read into the expected units of writers/fixtures/run byte for
+//! byte, which
 //! checks with `.model/`, the kit's units as the reader writes them from
 //! `kit/`, the screen's transport and its page. Its `<Program>` is a Body of
 //! form Program whose ProgramScope names the run, the scope and the five
@@ -40,7 +42,7 @@ fn the_units_check_with_the_read_kit_the_transport_and_the_page() {
 fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
-    assert_eq!(comments, 1);
+    assert_eq!(comments, answer.units.len());
     assert!(refused.is_empty(), "{refused:?}");
     assert_eq!(mapped + comments, answer.coverage.entries.len());
     assert!(
@@ -59,13 +61,17 @@ fn spans_hold_what_their_kind_says() {
     assert_spans(&request, &answer);
 }
 
+/// The unit of Echo.jsx.
+fn echo(answer: &spec_protocol::ReaderAnswer) -> &spec_protocol::File {
+    answer.units.iter().find(|u| u.path == "Echo.spec").expect("the unit of Echo.jsx")
+}
+
 /// The Program is a Body of its own form, its scope the run it names, and
 /// its messages the five codes of a run's error, in source order.
 #[test]
 fn the_program_names_its_run_its_scope_and_its_messages() {
     let (_, answer) = answer(DIR);
-    let unit = &answer.units[0];
-    let all = instances(&unit.text);
+    let all = instances(&echo(&answer).text);
     let (_, scope) = all
         .iter()
         .find(|(_, (ty, _))| ty == "ProgramScope")
@@ -91,7 +97,7 @@ fn the_program_names_its_run_its_scope_and_its_messages() {
 #[test]
 fn a_call_of_the_button_binds_press() {
     let (_, answer) = answer(DIR);
-    let all = instances(&answer.units[0].text);
+    let all = instances(&echo(&answer).text);
     let mut actions: Vec<String> = all
         .values()
         .filter(|(ty, f)| ty == "EventBinding" && f["event"] == "Press")

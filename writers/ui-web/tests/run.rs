@@ -20,6 +20,7 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use serde_json::{Value as Json, json};
 use spec_check::{SourceFile, check_sources};
@@ -107,21 +108,51 @@ fn edited(file: &str, edits: &[(&str, &str)]) -> Model {
     .unwrap_or_else(|e| panic!("{e:#?}"))
 }
 
-/// A stand-in of the run host: the writer answers the bytes it carries as
-/// they are, whatever they hold.
-const HOST: RunHost = RunHost {
-    module: "export const VERSION = \"entaxis-host-web/1\"\n",
-    host_glue: "export default async function init() {}\n",
-    host_wasm: b"\0asm\x01\0\0\0",
-    interpreter: None,
-};
+/// The run host `task run-host` built at the pinned revisions, its files
+/// held to the SHA-256 of writers/run-host/run-host.sha256 (the interpreter
+/// when it is there): the page's `host` digests are those of the pin, which
+/// the browser test serves beside the golden pages.
+fn host() -> RunHost {
+    static HOST: OnceLock<RunHost> = OnceLock::new();
+    *HOST.get_or_init(|| {
+        let dir = root().join("build/run-host");
+        let read = |name: &str| -> &'static [u8] {
+            let bytes = std::fs::read(dir.join(name))
+                .unwrap_or_else(|e| panic!("build/run-host/{name}: {e}: run `task run-host` first"));
+            Box::leak(bytes.into_boxed_slice())
+        };
+        let text = |name: &str| std::str::from_utf8(read(name)).expect("UTF-8");
+        let sums = std::fs::read_to_string(root().join("writers/run-host/run-host.sha256")).expect("the digests");
+        for line in sums.lines() {
+            let (sum, name) = line.split_once("  ").expect("<sha256>  <file>");
+            assert_eq!(&digest(read(name))[7..], sum, "build/run-host/{name} is not the pinned build");
+        }
+        let interpreter = dir.join(ui_web::RUN_INTERPRETER_WASM).is_file().then(|| ui_web::RunInterpreter {
+            glue: text(ui_web::RUN_INTERPRETER_GLUE),
+            wasm: read(ui_web::RUN_INTERPRETER_WASM),
+        });
+        RunHost {
+            module: text(ui_web::RUN_MODULE),
+            host_glue: text(ui_web::RUN_HOST_GLUE),
+            host_wasm: read(ui_web::RUN_HOST_WASM),
+            interpreter,
+        }
+    })
+}
 
-/// The options of a writer that carries [`HOST`], for a site served
+/// `sha256:<hex>` of `bytes`.
+fn digest(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let hex: String = Sha256::digest(bytes).iter().map(|x| format!("{x:02x}")).collect();
+    format!("sha256:{hex}")
+}
+
+/// The options of a writer that carries [`host`], for a site served
 /// isolated, with the program's bytes from the request.
 fn carrying(model: &Model) -> Options {
     Options {
         serving: Serving::Isolated,
-        run_host: Some(HOST),
+        run_host: Some(host()),
         resources: common::resources(model),
         ..Options::default()
     }
@@ -153,29 +184,32 @@ fn live(page: &str) -> Json {
     serde_json::from_str(&page[start..end]).expect("the live program is JSON")
 }
 
-/// The page, the style sheet and the runtime, the run host's module, its
-/// glue and its wasm, and the program, each once; the page is the golden
-/// one.
+/// The pages of the run fixtures, in the order the writer answers them.
+const PAGES: [&str; 4] = ["echo.html", "actors.html", "pair.html", "narrow.html"];
+
+/// The pages, the style sheet and the runtime, the run host's module, its
+/// glue and its wasm, and the program, each once; each page is its golden
+/// one, which the browser test serves.
 #[test]
-fn the_page_is_written_with_the_run_host_and_the_program_beside_it() {
+fn the_pages_are_written_with_the_run_host_and_the_program_beside_them() {
     let m = model();
     let files = render(&m, &carrying(&m));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(
-        paths,
-        [
-            "echo.html",
-            "app.css",
-            "app.js",
-            ui_web::RUN_MODULE,
-            ui_web::RUN_HOST_GLUE,
-            ui_web::RUN_HOST_WASM,
-            "echo-api.wasm",
-        ]
-    );
-    assert_eq!(file(&files, ui_web::RUN_MODULE).text(), Some(HOST.module));
-    assert_eq!(file(&files, ui_web::RUN_HOST_GLUE).text(), Some(HOST.host_glue));
+    let mut expected = PAGES.to_vec();
+    expected.extend([
+        "app.css",
+        "app.js",
+        ui_web::RUN_MODULE,
+        ui_web::RUN_HOST_GLUE,
+        ui_web::RUN_HOST_WASM,
+        "echo-api.wasm",
+    ]);
+    assert_eq!(paths, expected);
+    let host = host();
+    assert_eq!(file(&files, ui_web::RUN_MODULE).text(), Some(host.module));
+    assert_eq!(file(&files, ui_web::RUN_HOST_GLUE).text(), Some(host.host_glue));
     assert!(matches!(file(&files, ui_web::RUN_HOST_WASM), WrittenFile::Bytes(_)));
+    assert_eq!(file(&files, ui_web::RUN_HOST_WASM).bytes(), host.host_wasm);
     let program = file(&files, "echo-api.wasm");
     assert!(matches!(program, WrittenFile::Bytes(_)), "a binary file");
     assert_eq!(program.bytes(), std::fs::read(root().join(PROGRAM)).expect("the program"));
@@ -185,13 +219,15 @@ fn the_page_is_written_with_the_run_host_and_the_program_beside_it() {
         std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/run-page");
-    let page = file(&files, "echo.html").text().expect("a page");
-    if std::env::var_os("UI_WEB_BLESS").is_some() {
-        std::fs::create_dir_all(&golden).expect("the golden directory");
-        std::fs::write(golden.join("echo.html"), page).expect("a golden file");
+    for name in PAGES {
+        let page = file(&files, name).text().expect("a page");
+        if std::env::var_os("UI_WEB_BLESS").is_some() {
+            std::fs::create_dir_all(&golden).expect("the golden directory");
+            std::fs::write(golden.join(name), page).expect("a golden file");
+        }
+        let expected = std::fs::read_to_string(golden.join(name)).unwrap_or_else(|e| panic!("golden {name}: {e}"));
+        assert!(page == expected, "{name} differs from its golden file; see build/writers/ui-web/run-page");
     }
-    let expected = std::fs::read_to_string(golden.join("echo.html")).expect("golden echo.html");
-    assert!(page == expected, "echo.html differs from its golden file");
 }
 
 /// The live program's `runs`: the run as the transport declares it, its
@@ -205,11 +241,7 @@ fn the_live_program_names_the_run_its_digests_and_the_bases() {
     let program = live(file(&files, "echo.html").text().expect("a page"));
     assert_eq!(program["schema"], "ui-web/10");
     let bytes = std::fs::read(root().join(PROGRAM)).expect("the program");
-    let digest = |b: &[u8]| {
-        use sha2::{Digest, Sha256};
-        let hex: String = Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect();
-        format!("sha256:{hex}")
-    };
+    let host = host();
     assert_eq!(
         program["runs"],
         json!([{
@@ -230,9 +262,9 @@ fn the_live_program_names_the_run_its_digests_and_the_bases() {
     assert_eq!(
         program["host"],
         json!({
-            ui_web::RUN_MODULE: digest(HOST.module.as_bytes()),
-            ui_web::RUN_HOST_GLUE: digest(HOST.host_glue.as_bytes()),
-            ui_web::RUN_HOST_WASM: digest(HOST.host_wasm),
+            ui_web::RUN_MODULE: digest(host.module.as_bytes()),
+            ui_web::RUN_HOST_GLUE: digest(host.host_glue.as_bytes()),
+            ui_web::RUN_HOST_WASM: digest(host.host_wasm),
         })
     );
     assert_eq!(program["uses"]["items"]["base"], json!({"run": 0, "listener": "api"}));
@@ -252,6 +284,29 @@ fn the_live_program_names_the_run_its_digests_and_the_bases() {
         .collect();
     commands.sort();
     assert_eq!(commands, ["0 start", "0 stop"]);
+}
+
+/// A page names its runs in the order it meets them, each once: the pair's
+/// two runs, the second through its scope and its base; the actors' one run
+/// through two calls' bases alone; the narrow page's run on its own grant.
+#[test]
+fn each_page_names_the_runs_it_holds() {
+    let m = model();
+    let files = render(&m, &carrying(&m));
+    let names = |page: &str| -> Vec<String> {
+        let program = live(file(&files, page).text().expect("a page"));
+        program["runs"].as_array().expect("runs").iter().map(|r| r["name"].as_str().expect("a name").to_string()).collect()
+    };
+    assert_eq!(names("pair.html"), ["echo", "other"]);
+    assert_eq!(names("actors.html"), ["echo"]);
+    assert_eq!(names("narrow.html"), ["narrow"]);
+    let pair = live(file(&files, "pair.html").text().expect("a page"));
+    assert_eq!(pair["uses"]["items"]["base"], json!({"run": 0, "listener": "api"}));
+    assert_eq!(pair["uses"]["otherItems"]["base"], json!({"run": 1, "listener": "api"}));
+    assert_eq!(pair["runs"][1]["env"], json!({"NAME": "other"}));
+    let narrow = live(file(&files, "narrow.html").text().expect("a page"));
+    assert_eq!(narrow["runs"][0]["grant"], json!({"stdio": {}, "httpIn": {"listeners": ["api"]}}));
+    assert_eq!(narrow["uses"], json!({}));
 }
 
 /// The log is a polite live region named by its label.
@@ -309,8 +364,26 @@ fn a_page_without_its_host_or_interpreter_is_refused_by_name() {
     };
     let (_, message) = refusal(&m, &bare);
     assert!(message.contains("this writer carries no run host"), "{message}");
-    let cir = std::fs::read_to_string(root().join("writers/fixtures/jsx/run/transport.spec")).expect("the transport");
-    assert!(cir.contains("form = Compiled"));
+    // A cir/1 program needs cir's interpreter, which waits for cir's pin.
+    if host().interpreter.is_none() {
+        // Every run of the fixture's one program, which holds the bytes of a cir/1 document.
+        let m = edited("writers/fixtures/jsx/run/transport.spec", &[("form = Compiled", "form = Interpreted")]);
+        let mut options = carrying(&m);
+        for f in &mut options.resources {
+            if f.path == "echo-api.wasm" {
+                f.bytes = br#"{"format": "cir/1"}"#.to_vec();
+            }
+        }
+        let (code, message) = refusal(&m, &options);
+        assert_eq!(code, ui_web::UNSUPPORTED);
+        assert!(
+            message.contains(
+                "which cir's interpreter runs in the page, and this writer carries none that links \
+                 its page host: the interpreter waits for cir's pin"
+            ),
+            "{message}"
+        );
+    }
 }
 
 /// The refusals of the run's declaration (§5.1, §7): bytes that are not
@@ -327,8 +400,7 @@ fn a_run_the_page_cannot_start_is_refused_by_name() {
         ),
         (
             &[("    listeners = [\"api\"]\n}", "    listeners = [\"api\"]\n    records = [\"instances\"]\n}")],
-            "the run `echo` is granted the record collections instances: no host in a page provides \
-             a RecordStore",
+            "is granted the record collections instances: no host in a page provides a RecordStore",
         ),
         (
             &[("    name = \"api\"\n}", "    name = \"api\"\n    table = Served\n}")],

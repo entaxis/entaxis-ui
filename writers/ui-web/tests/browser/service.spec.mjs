@@ -14,7 +14,8 @@
 // console's routes.json matches, as a deployment's proxy routes by the table's paths, not by a
 // prefix (spec docs/routes.md §8.5), and answers anything else 404. Two browser contexts act as two
 // actors, each with the page clock installed, so a poll happens when the test runs the clock.
-// Without its variables a test fails.
+// Without its variables a test fails. The todo console against a todo service run in the page
+// (records/run-host-design.md §9.2, B5) runs as an expected failure until its gaps close.
 import {execFileSync, spawn} from "node:child_process"
 import http from "node:http"
 import {readFileSync, rmSync} from "node:fs"
@@ -220,4 +221,35 @@ test("binding moved alone: two actors against the real todo service on a route m
     throw new Error(`spec build of the Go service on the binding moved alone failed:\n${e.stdout}${e.stderr}`)
   }
   await twoActors(browser, join(out, "go", "todo"), env("UI_WEB_CONSOLE_MOVED"))
+})
+
+// B5, the todo console against a todo service run in the page (records/run-host-design.md §9.2,
+// §9.3): the runner's service main of the served build `todo` as a cir/1 program, run by cir's
+// interpreter on entaxis-host's page host, behind the console whose uses the page sends to it.
+// Blocked by named gaps, so it runs as an expected failure (records/console-design.md D163), failing
+// first where the first gap does: spec writes the cir/1 module of `--entry service` without the
+// service main (SPEC-1, spec docs/run.md §1.5, design, not built); its main needs `records`, which
+// the page host refuses (HOST-4, entaxis-host-web's `unknown-provider`); and the page of the
+// console beside its run is written with that program, the resource its run declares, once it
+// builds. The marker comes off when they close.
+test.fail("SPEC-1 and HOST-4, expected to fail: B5, the todo console against a todo service run in the page", {
+  annotation: {
+    type: "gap",
+    description: "SPEC-1: spec docs/run.md §1.5, the runner's service main, design, not built; HOST-4: entaxis-host-web refuses records, unknown-provider (records/run-host-design.md §10.2)",
+  },
+}, async () => {
+  test.setTimeout(180000)
+  const project = env("UI_WEB_PROJECT")
+  const out = join(project, "..", "page-service")
+  rmSync(out, {recursive: true, force: true})
+  try {
+    execFileSync(env("UI_WEB_SPEC"), [
+      "build", "build.spec", "routes.spec", "--target", "cir", "--entry", "service", "--out", out,
+    ], {cwd: project, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]})
+  } catch (e) {
+    throw new Error(`spec build of the todo service as cir/1 failed:\n${e.stdout}${e.stderr}`)
+  }
+  const module = JSON.parse(readFileSync(join(out, "cir", "todo.cir.json"), "utf8"))
+  expect(module.funcs.map(f => f.name), "SPEC-1: the runner's service main").toContain("main")
+  throw new Error("HOST-4: the page host provides no records; the console's page beside the run is written with the program once it builds")
 })
