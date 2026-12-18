@@ -434,6 +434,9 @@ pub(crate) struct Compiler<'m, 'i> {
     /// The form scope and the submission a call of a form binds, which the
     /// root element of its body takes (records/console-design.md D142).
     forward: Option<Box<Forward>>,
+    /// The action a call of a button binds on Press, which the root element
+    /// of its body takes (records/run-host-design.md §3.1).
+    press: Option<Json>,
 }
 
 /// What a call of a form gives the form its body is (D142): the name of its
@@ -475,6 +478,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             brand: false,
             fill: None,
             forward: None,
+            press: None,
         }
     }
 
@@ -1525,9 +1529,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         // A call of a form binds its scope for the content it gives and the
         // action it submits on the form its body is (D142).
-        let forward = self
-            .forward_of(call, &component, scope, &mut slots)?
-            .map(Box::new);
+        let press = self.press_of(call, &component, scope)?;
+        let forward = match press {
+            Some(_) => None,
+            None => self
+                .forward_of(call, &component, scope, &mut slots)?
+                .map(Box::new),
+        };
         let callee = Scope {
             env,
             component: symbol.to_string(),
@@ -1536,6 +1544,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             depth: scope.depth + 1,
         };
         self.forward = forward;
+        self.press = press;
         let mut nodes = self.body(component.req_reference("body")?, &callee, place)?;
         if let Some(key) = call.reference("key")? {
             let seg = self.segment(key, scope, call)?;
@@ -1546,6 +1555,53 @@ impl<'m, 'i> Compiler<'m, 'i> {
             nodes = vec![json!({ "seg": id, "c": nodes })];
         }
         Ok(nodes)
+    }
+
+    /// The action a call of a button binds on Press (`Call.events`,
+    /// records/run-host-design.md §3.1), none when it binds no Press: the
+    /// body of its component is one element, a Text of the control
+    /// ActionButton, and the call binds Press once and no scope.
+    #[inline(never)]
+    fn press_of(
+        &mut self,
+        call: &Obj<'m, 'i>,
+        component: &Obj<'m, 'i>,
+        scope: &Scope,
+    ) -> Result<Option<Json>, Refusal> {
+        let ir = self.ir;
+        let events = call.references("events")?;
+        let [event] = events.as_slice() else {
+            return Ok(None);
+        };
+        let eb = ir.obj(event, "ui::EventBinding")?;
+        if eb.req_member("event")? != "Press" {
+            return Ok(None);
+        }
+        let symbol = component.req_text("symbol")?;
+        if call.has("as") {
+            return Err(call.invalid(format!(
+                "a call of {symbol} binds a scope (`as`) beside Press: a scope belongs to a form's Submit"
+            )));
+        }
+        let body = ir.obj(component.req_reference("body")?, "ui::Body")?;
+        let root = match body.req_member("form")? {
+            "Element" => Some(ir.obj(body.req_reference("element")?, "ui::Element")?),
+            _ => None,
+        };
+        let control = match root
+            .as_ref()
+            .map(|r| r.reference("semantics"))
+            .transpose()?
+        {
+            Some(Some(s)) => ir.obj(s, "ui::Semantics")?.member("control")?,
+            _ => None,
+        };
+        if root.is_none() || control != Some("ActionButton") {
+            return Err(call.invalid(format!(
+                "a call of {symbol} binds Press on the root of its body, which is no ActionButton"
+            )));
+        }
+        Ok(Some(self.action(&eb, scope)?))
     }
 
     /// The form scope and the submission a call binds (`Call.as`,
@@ -2592,6 +2648,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // The form scope and the submission a call of this form binds
         // (D142): the root element of the called body takes them.
         let forward = self.forward.take();
+        let pressed = self.press.take();
         let id = el.req_text("id")?;
         if id.is_empty() {
             return Err(el.invalid("an empty ID"));
@@ -3067,8 +3124,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
             None => forward.map(|f| f.submit),
         };
         let press = match press {
+            Some(eb) if pressed.is_some() => {
+                return Err(eb.invalid(
+                    "a button binds Press of its own, which a call that binds its Press would hide",
+                ));
+            }
             Some(eb) => Some(self.action(&eb, &child_scope)?),
-            None => None,
+            None => pressed,
         };
         let parent = match (kind, control) {
             (_, "Tabs") => Some(Parent::Tabs(Rc::new(Cell::new(false)))),

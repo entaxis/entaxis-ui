@@ -901,7 +901,7 @@ Refusals of the near misses, beyond §3.5 and D23 (`writers/fixtures/jsx/refusal
 | a literal message attribute with a brace outside its placeholders (D83) | `attribute:form` | unsupported | not a `{` without its `}` |
 | a call with positional arguments as an attribute value; a message call names its arguments, `{key(name: value)}` (D83) | `expression:form` | unsupported | a function call |
 | an event on a Row or a Text | `attribute:event` | unsupported | the slice binds events on a Column |
-| an event on a call other than `onSubmit`; `onSubmit` on a call without `as`, `as` without `onSubmit`, or a bound `as` (D142) | `attribute:event` | unsupported; invalid | a call binds onSubmit alone, on the form its component's body is; a call's onSubmit binds the form scope it names; a call's form scope, as, belongs to the onSubmit it binds; as names the form scope a call binds with an identifier |
+| an event on a call other than `onSubmit` and `onPress` (records/run-host-design.md §3.1); `onSubmit` on a call without `as`, `as` without `onSubmit`, or a bound `as` (D142) | `attribute:event` | unsupported; invalid | a call binds onSubmit on the form its component's body is, or onPress on its button; a call's onSubmit binds the form scope it names; a call's form scope, as, belongs to the onSubmit it binds; as names the form scope a call binds with an identifier |
 | `kit/X.jsx` with `X` no kit component | `file` | invalid | the kit has no component named X |
 
 ## 4. ui-web runtime contract

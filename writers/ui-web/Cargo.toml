@@ -12,8 +12,9 @@ spec-document.workspace = true
 ui-model.workspace = true
 ui-layout.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 spec-check.workspace = true
 jsonschema.workspace = true
-sha2.workspace = true
+wat.workspace = true

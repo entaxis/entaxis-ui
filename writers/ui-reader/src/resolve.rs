@@ -15,6 +15,8 @@
 //! - a Query's `source`: a `ui::HttpUse` of the model that is a query, each
 //!   argument one of its `fields`; its scope is `ui::Loaded<A>`, `A` the
 //!   use's `answer`;
+//! - a Program's `run`: a `ui::ProgramRun` of the model; its scope is
+//!   `ui::RunState` (records/run-host-design.md §2);
 //! - an event's action: a `ui::Action` of the model, each named argument a
 //!   parameter of it and every parameter given; a form scope (`as`) is
 //!   `ui::FormScope<A>`, `A` the `answer` of the action's transport; a call
@@ -51,7 +53,9 @@
 
 use std::collections::BTreeMap;
 
-use jsx_syntax::{Attribute, Call, Component, Each, Element, Expr, If, Node, Query, Span, Value};
+use jsx_syntax::{
+    Attribute, Call, Component, Each, Element, Expr, If, Node, Program, Query, Span, Value,
+};
 use spec_model::{BUILTIN_TYPES, Instance, Model, TypeRef, Value as SpecValue};
 
 /// What does not resolve: the coverage kind of its construct, why, and its
@@ -161,6 +165,7 @@ impl<'a> Resolver<'a> {
             Node::If(i) => self.choose(i),
             Node::Each(e) => self.repeat(e),
             Node::Query(q) => self.query(q),
+            Node::Program(p) => self.program(p),
             Node::Insertion(_) => {}
         }
     }
@@ -437,6 +442,19 @@ impl<'a> Resolver<'a> {
             }
             _ => None,
         };
+        // A call binds onPress on the button its component's body is
+        // (records/run-host-design.md §3.1).
+        if let Some((a, _)) = submit.filter(|(a, _)| a.name == "onPress")
+            && let Some(instance) = self.calls.get(tag).cloned()
+            && !self.inputs.contains_key(tag)
+            && !self.is_button(&instance)
+        {
+            self.problem(
+                "call",
+                format!("<{tag}> binds onPress on the root of its body, which is no button"),
+                a.span,
+            );
+        }
         self.scoped(scope, |r| {
             if let Some((_, call)) = submit {
                 r.action(call);
@@ -463,6 +481,18 @@ impl<'a> Resolver<'a> {
             .and_then(|e| at(reference(e, "semantics")?, "ui::Semantics"))
             .and_then(|s| value(s, "control"));
         matches!(control, Some(SpecValue::Member { name }) if name == "Form")
+    }
+
+    /// Whether the body of the component `instance` is one element, a button
+    /// (an ActionButton, records/run-host-design.md §3.1).
+    fn is_button(&self, instance: &str) -> bool {
+        let at = |name: &str, ty: &str| self.instance_of(name, ty);
+        let control = at(instance, "ui::Component")
+            .and_then(|c| at(reference(c, "body")?, "ui::Body"))
+            .and_then(|b| at(reference(b, "element")?, "ui::Element"))
+            .and_then(|e| at(reference(e, "semantics")?, "ui::Semantics"))
+            .and_then(|s| value(s, "control"));
+        matches!(control, Some(SpecValue::Member { name }) if name == "ActionButton")
     }
 
     fn choose(&mut self, i: &If) {
@@ -575,6 +605,31 @@ impl<'a> Resolver<'a> {
             _ => String::new(),
         };
         self.scoped(Some((item, scope_ty)), |r| r.node(&q.body));
+    }
+
+    /// A Program's `run` names a `ui::ProgramRun` of the model; its scope is
+    /// a `ui::RunState` (records/run-host-design.md §2).
+    fn program(&mut self, p: &Program) {
+        let run_name = match &p.run.value {
+            Value::Text { text, .. } => text.clone(),
+            _ => String::new(),
+        };
+        if self.named(&run_name, "ui::ProgramRun").is_none() {
+            self.problem(
+                "run",
+                format!("the model has no ui::ProgramRun `{run_name}`"),
+                p.run.span,
+            );
+        }
+        for a in &p.messages {
+            self.attribute(a);
+        }
+        let item = match &p.item.value {
+            Value::Text { text, .. } => text.clone(),
+            _ => String::new(),
+        };
+        let scope_ty = Some(TypeRef::named("ui::RunState"));
+        self.scoped(Some((item, scope_ty)), |r| r.node(&p.body));
     }
 
     /// The instance `name` of type `ty`, `name` qualified as the model's
@@ -1094,6 +1149,7 @@ pub(crate) fn needs_model(c: &Component, inputs: &Inputs) -> Option<(Span, &'sta
             Node::If(i) => Some((i.test.span, "a test")),
             Node::Each(e) => Some((e.of.span, "an Each")),
             Node::Query(q) => Some((q.source.span, "a Query")),
+            Node::Program(p) => Some((p.run.span, "a Program")),
             Node::Element(e) => e.attributes.iter().find_map(|a| match &a.value {
                 Value::Action { .. } => Some((a.span, "an event")),
                 Value::Expr {

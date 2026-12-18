@@ -272,6 +272,7 @@ fn spans_hold_their_constructs() {
                     .chain(&q.arguments)
                     .chain(&q.messages)
                     .collect(),
+                Node::Program(p) => [&p.run, &p.item].into_iter().chain(&p.messages).collect(),
                 Node::Insertion(_) => Vec::new(),
             };
             for a in attrs {
@@ -351,7 +352,7 @@ fn expected() -> Vec<Expected> {
 #[test]
 fn every_refusal_fixture_is_refused_once() {
     let rows = expected();
-    assert_eq!(rows.len(), 114);
+    assert_eq!(rows.len(), 117);
     let dir = root().join("writers/fixtures/jsx/refusals");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .expect("the fixtures")
@@ -408,7 +409,9 @@ fn every_refusal_fixture_is_refused_once() {
 /// Every kit component: a slot `children: html` and one portable root that
 /// binds `id` and shows the slot, as a run of a Text or as the one node of
 /// a Column or a Row. MachineGraph's root is a Graph (records/console-design.md
-/// D121): it binds `id`, holds nothing and declares no slot.
+/// D121): it binds `id`, holds nothing and declares no slot. RunLog and
+/// RunStatus compose the kit's components under a portable root that binds
+/// `id` and declare no slot (records/run-host-design.md §3.2).
 #[test]
 fn every_kit_component_is_in_the_kit_extension() {
     let mut names = Vec::new();
@@ -431,6 +434,23 @@ fn every_kit_component_is_in_the_kit_extension() {
             assert!(
                 matches!(&id.value, Value::Expr { expr, .. } if expr.span().text(&src) == "id")
             );
+            names.push(name);
+            continue;
+        }
+        // The views of a run in the page compose the kit's own components
+        // under one portable root that binds `id`, and declare no slot
+        // (records/run-host-design.md §3.2).
+        if ["RunLog.jsx", "RunStatus.jsx"].contains(&name.as_str()) {
+            assert!(c.slot().is_none(), "{name}");
+            let Node::Element(root) = &c.root else {
+                panic!("{name}: a portable root")
+            };
+            let id = root.attribute("id").expect("an id");
+            assert!(
+                matches!(&id.value, Value::Expr { expr, .. } if expr.span().text(&src) == "id"),
+                "{name}"
+            );
+            assert!(!root.children.is_empty(), "{name}");
             names.push(name);
             continue;
         }
@@ -462,7 +482,7 @@ fn every_kit_component_is_in_the_kit_extension() {
         assert_eq!(c.root.preorder().len(), 1 + root.children.len(), "{name}");
         names.push(name);
     }
-    assert_eq!(names.len(), 73);
+    assert_eq!(names.len(), 77);
 }
 
 #[test]

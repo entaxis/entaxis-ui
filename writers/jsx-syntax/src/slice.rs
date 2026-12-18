@@ -8,7 +8,8 @@ use crate::header;
 use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, RawValue, syntax};
 use crate::{
     Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, GRAPH_BINDINGS,
-    GRAPH_MESSAGES, If, Insertion, Key, Node, PortableKind, Query, Refusal, Slot, Span, Tag,
+    GRAPH_MESSAGES, If, Insertion, Key, Node, PortableKind, Program, Query, RUN_MESSAGES, Refusal, Slot,
+    Span, Tag,
     TextBody, TextRun, Value, is_message, message_code, placeholder_problem,
 };
 
@@ -33,6 +34,8 @@ enum Parent {
     Each,
     /// The child of a Query.
     Query,
+    /// The child of a Program.
+    Program,
 }
 
 /// What may carry an event attribute: a Column binds events, a Row or a
@@ -286,6 +289,7 @@ fn node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         }
         "Each" => each(src, raw, parent, refusals),
         "Query" => query(src, raw, parent, refusals),
+        "Program" => program(src, raw, parent, refusals),
         _ => call(src, raw, parent, refusals),
     }
 }
@@ -356,11 +360,12 @@ fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal>
             Host::Portable => Some("the IR binds the events onPress, onSubmit and onChange"),
             Host::Plain => Some("the slice binds events on a Column"),
             // A call binds onSubmit on the form its component's body is
-            // (records/console-design.md D142).
-            Host::Call if name == "onSubmit" => None,
+            // (records/console-design.md D142), or onPress on its button
+            // (records/run-host-design.md §3.1).
+            Host::Call if name == "onSubmit" || name == "onPress" => None,
             Host::Call => Some(
-                "a call binds onSubmit alone, on the form its component's body is; the IR binds \
-                 onPress and onChange on a portable kind",
+                "a call binds onSubmit on the form its component's body is, or onPress on its \
+                 button; the IR binds onChange on a portable kind",
             ),
             Host::Control => {
                 Some("an event binds on a portable kind, not through a component's arguments")
@@ -907,11 +912,19 @@ fn call(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         }
     }
     // A call binds the submission of the form its component's body is with
-    // the scope it names, both or neither (records/console-design.md D142).
+    // the scope it names, both or neither (records/console-design.md D142);
+    // a press of its button binds no scope (records/run-host-design.md §3.1).
     let submit = attrs
         .iter()
-        .find(|a: &&Attribute| matches!(a.value, Value::Action { .. }));
+        .find(|a: &&Attribute| matches!(a.value, Value::Action { .. }) && a.name == "onSubmit");
+    let press = attrs
+        .iter()
+        .find(|a: &&Attribute| matches!(a.value, Value::Action { .. }) && a.name == "onPress");
     let scope = attrs.iter().find(|a: &&Attribute| a.name == "as");
+    if let (Some(_), Some(b)) = (submit, press) {
+        refusals.push(unsupported("attribute:event", "a second event on one element", b.span));
+        ok = false;
+    }
     let problem = match (submit, scope) {
         (_, Some(a)) if !identifier_value(a) => Some((
             "as names the form scope a call binds with an identifier: as=\"name\"",
@@ -1255,7 +1268,7 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
             raws.pop()?
         }
     };
-    if matches!(child.name.as_str(), "If" | "Else" | "Each" | "Query") {
+    if matches!(child.name.as_str(), "If" | "Else" | "Each" | "Query" | "Program") {
         refusals.push(control(keyed, Class::Unsupported, child.span));
         return None;
     }
@@ -1377,6 +1390,109 @@ fn query(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -
         source: source?,
         item: item?,
         arguments,
+        messages,
+        body: Box::new(body),
+    }))
+}
+
+/// `<Program run="todoRun" as="run" ...Message>` and its one child, the scope
+/// of the page's run of a declared program (records/run-host-design.md §3.1):
+/// `run` names a `ui::ProgramRun` and `as` the scope, each with an identifier;
+/// every other attribute is a message of the run's `error`, its code one of
+/// [`RUN_MESSAGES`].
+fn program(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) -> Option<Node> {
+    let tag = tag_of(&raw);
+    if parent == Parent::Root {
+        refusals.push(control(
+            "a Program as the template root",
+            Class::Unsupported,
+            tag.span,
+        ));
+        return None;
+    }
+    let attrs = control_attributes(src, &raw, &[], "Program", refusals, |_, e| e);
+    let mut ok = attrs.is_some();
+    let mut run = None;
+    let mut item = None;
+    let mut messages = Vec::new();
+    for a in attrs.unwrap_or_default() {
+        match a.name.as_str() {
+            "run" | "as" if !identifier_value(&a) => {
+                refusals.push(control(
+                    &format!(
+                        "{} names {} with an identifier",
+                        a.name,
+                        if a.name == "run" {
+                            "a program run"
+                        } else {
+                            "the scope"
+                        }
+                    ),
+                    Class::Invalid,
+                    a.span,
+                ));
+                ok = false;
+            }
+            "run" => run = Some(a),
+            "as" => item = Some(a),
+            name if message_code(name).is_some_and(|c| RUN_MESSAGES.contains(&c)) => {
+                messages.push(a)
+            }
+            name => {
+                refusals.push(control(
+                    &format!(
+                        "a Program takes run, as and the messages {}; not `{name}`",
+                        RUN_MESSAGES
+                            .iter()
+                            .map(|c| format!("{c}Message"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                    Class::Invalid,
+                    a.span,
+                ));
+                ok = false;
+            }
+        }
+    }
+    if ok && (run.is_none() || item.is_none()) {
+        refusals.push(control(
+            "a Program needs run=\"…\" and as=\"…\"",
+            Class::Invalid,
+            tag.start_tag,
+        ));
+        ok = false;
+    }
+    let one = "a Program holds one child";
+    let child = match shape(src, raw.body, refusals)? {
+        Shape::Empty => {
+            refusals.push(control(one, Class::Unsupported, tag.span));
+            return None;
+        }
+        Shape::Text(t) => {
+            refusals.push(unsupported("text:form", "text in a Program", t.span));
+            return None;
+        }
+        Shape::Insertion(span) => {
+            refusals.push(misplaced(span));
+            return None;
+        }
+        Shape::Nodes(mut raws) => {
+            if raws.len() != 1 {
+                refusals.push(control(one, Class::Unsupported, tag.span));
+                return None;
+            }
+            raws.pop()?
+        }
+    };
+    let body = node(src, child, Parent::Program, refusals)?;
+    if !ok {
+        return None;
+    }
+    Some(Node::Program(Program {
+        tag,
+        run: run?,
+        item: item?,
         messages,
         body: Box::new(body),
     }))
