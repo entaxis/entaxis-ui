@@ -7,9 +7,9 @@ use crate::expr::{self, Place};
 use crate::header;
 use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, RawValue, syntax};
 use crate::{
-    Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, If, Insertion, Key,
-    Node, PortableKind, Query, Refusal, Slot, Span, Tag, TextBody, TextRun, Value, is_message,
-    placeholder_problem,
+    Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, GRAPH_BINDINGS,
+    GRAPH_MESSAGES, If, Insertion, Key, Node, PortableKind, Query, Refusal, Slot, Span, Tag,
+    TextBody, TextRun, Value, is_message, message_code, placeholder_problem,
 };
 
 const NOT_IN_SLICE: &str = "not in the slice";
@@ -649,7 +649,22 @@ fn element(
             Value::Text { text, .. } => text.as_str(),
             _ => "",
         };
+        let graph = kind == PortableKind::Graph;
         let problem = match a.name.as_str() {
+            // A Graph (records/console-design.md D121) takes its ID, variant
+            // and label, the expressions of what it draws and marks, and the
+            // messages that name its nodes and edges.
+            "id" | "variant" | "label" if graph => None,
+            other if graph && GRAPH_BINDINGS.contains(&other) && literal => Some(portable(
+                format!("{other} takes an expression: {other}={{…}}"),
+                Class::Unsupported,
+                a.span,
+            )),
+            other if graph && GRAPH_BINDINGS.contains(&other) => None,
+            other if graph && message_code(other).is_some_and(|c| GRAPH_MESSAGES.contains(&c)) => {
+                None
+            }
+            other if graph && other != "key" => Some(undeclared(other, a.span)),
             "id" | "variant" if kind.is_document() => None,
             other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
             // A bar list takes its label and a bar its value beside `id`,
@@ -775,6 +790,14 @@ fn element(
                 "element:form",
                 "an empty element with a closing tag",
                 tag.span,
+            ));
+            None
+        }
+        Some(s) if kind == PortableKind::Graph && !matches!(s, Shape::Empty) => {
+            refusals.push(unsupported(
+                "element:form",
+                "a Graph holds no children: it draws the graph its attributes bind",
+                tag.body.unwrap_or(tag.span),
             ));
             None
         }

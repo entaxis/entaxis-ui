@@ -397,8 +397,9 @@ pub struct Key {
 /// Row and Text (row 3); the kinds of a document's blocks
 /// (records/console-design.md D52 to D54): the lists and their items, the
 /// quote, the table, its rows, cells and caption; a bar list and its
-/// bars (D107); and the description list, its groups, each a term and
-/// its details (D111).
+/// bars (D107); the description list, its groups, each a term and
+/// its details (D111); and the graph of a state machine (D121), an empty
+/// element whose attributes bind its graph and marks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
@@ -419,11 +420,20 @@ pub enum PortableKind {
     DescriptionGroup,
     DescriptionTerm,
     DescriptionDetails,
+    Graph,
 }
+
+/// The attributes of a Graph that bind what it draws and marks (`ui::Diagram`,
+/// records/console-design.md D121), each an expression.
+pub const GRAPH_BINDINGS: [&str; 4] = ["graph", "current", "enabled", "taken"];
+
+/// The codes of a Graph's messages (`ui::Diagram.messages`, D121): the
+/// attributes `nodeMessage`, `initialMessage` and `edgeMessage`.
+pub const GRAPH_MESSAGES: [&str; 3] = ["node", "initial", "edge"];
 
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 18] = [
+    pub const ALL: [PortableKind; 19] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
@@ -442,12 +452,13 @@ impl PortableKind {
         PortableKind::DescriptionGroup,
         PortableKind::DescriptionTerm,
         PortableKind::DescriptionDetails,
+        PortableKind::Graph,
     ];
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
     /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`, `Table`, `TableRow`,
     /// `HeaderCell`, `Cell`, `Caption`, `BarList`, `Bar`, `DescriptionList`,
-    /// `DescriptionGroup`, `DescriptionTerm`, `DescriptionDetails`.
+    /// `DescriptionGroup`, `DescriptionTerm`, `DescriptionDetails`, `Graph`.
     pub fn name(self) -> &'static str {
         match self {
             PortableKind::Column => "Column",
@@ -468,6 +479,7 @@ impl PortableKind {
             PortableKind::DescriptionGroup => "DescriptionGroup",
             PortableKind::DescriptionTerm => "DescriptionTerm",
             PortableKind::DescriptionDetails => "DescriptionDetails",
+            PortableKind::Graph => "Graph",
         }
     }
 
@@ -503,6 +515,7 @@ impl PortableKind {
                 | PortableKind::Text
                 | PortableKind::BarList
                 | PortableKind::Bar
+                | PortableKind::Graph
         )
     }
 

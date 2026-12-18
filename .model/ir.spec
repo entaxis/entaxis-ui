@@ -124,10 +124,10 @@ type Body {
 # D51 to D58): an ordered or unordered list of list items, a quote, a table
 # of an optional caption and rows of header cells and cells; a bar
 # list, the bars of label and value pairs in the order given, each as long
-# as its value's share of the largest value (D107); and a description
+# as its value's share of the largest value (D107); a description
 # list of groups, each a name and its value: a description term and its
-# description details (D111).
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails
+# description details (D111); and the graph of a state machine (D121).
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -160,6 +160,9 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # CodeBlock `language`). `min` and `max` bound a meter's range, `low` and
 # `high` its low and high part, and `optimum` is its best value, each such
 # a number; an absent one takes the browser's default (HTML meter, D105).
+# `diagram` is what a Graph draws and marks: a state machine's graph and
+# its current node, enabled and taken transitions (graph.spec Diagram,
+# records/console-design.md D121).
 type Element {
     id : Text
     kind : ElementKind
@@ -178,6 +181,7 @@ type Element {
     low : Option<TextRuns>
     high : Option<TextRuns>
     optimum : Option<TextRuns>
+    diagram : Option<Diagram>
     layout : Option<Layout>
     appearance : Option<Appearance>
     semantics : Option<Semantics>
@@ -190,8 +194,11 @@ type Element {
     check unique(events)
     # Text, headings, list items, quotes, cells, captions, bars and the
     # terms and details of a description list hold runs, not children;
-    # images and host leaves have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
+    # images, host leaves and graphs have no children (§4).
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails or kind == Graph implies empty(children)
+    # Open: a graph, and only a graph, draws a diagram. Needs `present`
+    # evaluated at check time.
+    check present(diagram) == (kind == Graph)
     # Open: the rules below read through the optional semantics. Needs paths
     # through `Option` in checks. Each predicate stands for the expression
     # in its comment.
@@ -559,7 +566,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local

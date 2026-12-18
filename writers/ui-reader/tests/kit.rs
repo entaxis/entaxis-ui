@@ -41,7 +41,8 @@ fn spans_hold_what_their_kind_says() {
 
 /// Each component is `kit<Name>` with its `children` slot, shown inline by
 /// a Text and as a block by a Column or a Row, and its root binds `id` as
-/// the anchor beside the local ID `n0`.
+/// the anchor beside the local ID `n0`. MachineGraph's root is a Graph,
+/// which holds no children, so it declares no slot (D121).
 #[test]
 fn every_component_declares_its_slot_and_anchors_its_root() {
     let (_, answer) = answer("kit");
@@ -52,13 +53,19 @@ fn every_component_declares_its_slot_and_anchors_its_root() {
         let (ty, fields) = &all[&comp];
         assert_eq!(ty, "Component", "{name}");
         assert_eq!(literal(&fields["symbol"]), name);
-        assert_eq!(fields["slots"], format!("[{comp}_s_children]"), "{name}");
         assert_eq!(fields["body"], format!("{comp}_n0"), "{name}");
         let (_, el) = &all[&format!("{comp}_n0_el")];
         assert_eq!(el["id"], "\"n0\"", "{name}");
         assert_eq!(el["anchor"], format!("{comp}_n0_id"), "{name}");
         let (_, anchor) = &all[&format!("{comp}_n0_id")];
         assert_eq!(anchor["expression"], "\"id\"", "{name}");
+        if el["kind"] == "Graph" {
+            assert_eq!(name, "MachineGraph");
+            assert!(!fields.contains_key("slots") && !el.contains_key("children"));
+            assert_eq!(el["diagram"], format!("{comp}_n0_diagram"));
+            continue;
+        }
+        assert_eq!(fields["slots"], format!("[{comp}_s_children]"), "{name}");
         let (_, slot) = &all[&format!("{comp}_s_children")];
         let inline = el.contains_key("text");
         assert_eq!(

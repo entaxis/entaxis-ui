@@ -407,7 +407,8 @@ fn every_refusal_fixture_is_refused_once() {
 
 /// Every kit component: a slot `children: html` and one portable root that
 /// binds `id` and shows the slot, as a run of a Text or as the one node of
-/// a Column or a Row.
+/// a Column or a Row. MachineGraph's root is a Graph (records/console-design.md
+/// D121): it binds `id`, holds nothing and declares no slot.
 #[test]
 fn every_kit_component_is_in_the_kit_extension() {
     let mut names = Vec::new();
@@ -421,6 +422,18 @@ fn every_kit_component_is_in_the_kit_extension() {
         let parsed = parse(&src);
         assert_eq!(parsed.refusals, vec![], "{name}");
         let c = parsed.component.expect("a component");
+        if let Node::Element(root) = &c.root
+            && root.kind == jsx_syntax::PortableKind::Graph
+        {
+            assert_eq!(name, "MachineGraph.jsx");
+            assert!(c.slot().is_none() && root.children.is_empty() && root.text.is_none());
+            let id = root.attribute("id").expect("an id");
+            assert!(
+                matches!(&id.value, Value::Expr { expr, .. } if expr.span().text(&src) == "id")
+            );
+            names.push(name);
+            continue;
+        }
         let slot = c.slot().expect("a slot");
         assert_eq!(slot.span.text(&src), "children: html", "{name}");
         assert_eq!(slot.type_span.text(&src), "html", "{name}");
@@ -449,7 +462,7 @@ fn every_kit_component_is_in_the_kit_extension() {
         assert_eq!(c.root.preorder().len(), 1 + root.children.len(), "{name}");
         names.push(name);
     }
-    assert_eq!(names.len(), 68);
+    assert_eq!(names.len(), 69);
 }
 
 #[test]

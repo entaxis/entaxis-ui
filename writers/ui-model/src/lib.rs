@@ -83,6 +83,73 @@ pub struct MachineView {
     pub transitions: Vec<TransitionView>,
 }
 
+impl MachineView {
+    /// The machine as a state graph (entaxis-ui `ui::StateGraph`,
+    /// records/console-design.md D121), as entaxis-studio's data holds a
+    /// machine's `graph`: the states as nodes in declaration order, the
+    /// initial one marked, and one edge per ordered pair of states a
+    /// transition joins, in the order of its first transition, with the
+    /// label `event`, or `event refused R` for a refusal, once each, and the
+    /// indices of its transitions.
+    pub fn graph(&self) -> StateGraph {
+        let nodes = self
+            .states
+            .iter()
+            .map(|s| GraphNode {
+                id: s.clone(),
+                initial: *s == self.initial,
+            })
+            .collect();
+        let mut edges: Vec<GraphEdge> = Vec::new();
+        for (index, t) in self.transitions.iter().enumerate() {
+            let label = match &t.refusal {
+                Some(r) => format!("{} refused {r}", t.event),
+                None => t.event.clone(),
+            };
+            match edges.iter_mut().find(|e| e.from == t.from && e.to == t.to) {
+                Some(e) => {
+                    if !e.labels.contains(&label) {
+                        e.labels.push(label);
+                    }
+                    e.transitions.push(index);
+                }
+                None => edges.push(GraphEdge {
+                    from: t.from.clone(),
+                    to: t.to.clone(),
+                    labels: vec![label],
+                    transitions: vec![index],
+                }),
+            }
+        }
+        StateGraph { nodes, edges }
+    }
+}
+
+/// A state machine's graph: its states as nodes and one edge per ordered
+/// pair of states a transition joins ([`MachineView::graph`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StateGraph {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+}
+
+/// A state, by its name, and whether it is the machine's initial state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GraphNode {
+    pub id: String,
+    pub initial: bool,
+}
+
+/// The transitions from one state to another (or to itself): their labels,
+/// each once, and their indices in the machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GraphEdge {
+    pub from: String,
+    pub to: String,
+    pub labels: Vec<String>,
+    pub transitions: Vec<usize>,
+}
+
 /// `from -> to on event`, refused for `refusal` when it is a refusal
 /// transition.
 #[derive(Clone, Debug, PartialEq, Eq)]
