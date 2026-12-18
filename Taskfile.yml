@@ -346,7 +346,7 @@ tasks:
       - npx playwright test --workers=2
 
   spec-cli:
-    desc: Build the spec command line of the spec revision writers/Cargo.lock pins into build/spec-cli, unless SPEC names one built from that revision
+    desc: Build the spec command line of the spec revision writers/Cargo.lock pins into build/spec-cli, the revision named to its build as SPEC_COMMIT so that spec --version names it, unless SPEC names one built from that revision
     run: once
     status:
       - test -n "$SPEC"
@@ -359,7 +359,7 @@ tasks:
           exit 1
         fi
         set -- $pin
-        cargo install --locked --git "$1" --rev "$2" spec-cli --root "{{.ROOT_DIR}}/build/spec-cli" --target-dir "{{.ROOT_DIR}}/build/spec-cli/target-$2"
+        SPEC_COMMIT="$2" cargo install --locked --git "$1" --rev "$2" spec-cli --root "{{.ROOT_DIR}}/build/spec-cli" --target-dir "{{.ROOT_DIR}}/build/spec-cli/target-$2"
         installed=$(node -e 'const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(Object.keys(d.installs || {}).filter(k => k.startsWith("spec-cli ")).join("\n"))' "{{.ROOT_DIR}}/build/spec-cli/.crates2.json")
         case "$installed" in
           *"?rev=$2#$2)") ;;
@@ -368,7 +368,15 @@ tasks:
             exit 1
             ;;
         esac
-        "{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version
+        version=$("{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version)
+        case "$version" in
+          "spec "*" ($2)") ;;
+          *)
+            echo "spec-cli: build/spec-cli/bin/spec prints $version, which does not name the pinned revision $2: remove build/spec-cli and build it again" >&2
+            exit 1
+            ;;
+        esac
+        echo "$version"
 
   writers:todo:
     desc: Build the project of writers/fixtures/todo-docker into DIR with the spec command line SPEC, the console of a Build that names the served build todo in routesOf with spec build --target ui-web, for the default table into DIR/default, for the binding moved alone (profile moved) into DIR/moved and with the collection renamed too (profiles moved and renamed) into DIR/renamed, and the Go service of todo for the profiles PROFILES into DIR/service
