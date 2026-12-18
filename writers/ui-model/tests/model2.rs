@@ -335,3 +335,30 @@ fn renamed(mut view: ServiceView) -> ServiceView {
     }
     view
 }
+
+/// A default of `spec-model/2` as its `spec-model/1` value: a decimal as
+/// the member named by its canonical numeral, a duration's seconds as
+/// milliseconds; one that `spec-model/1` cannot hold is refused.
+#[test]
+fn a_decimal_and_a_duration_of_model2_read_as_their_model1_values() {
+    let decimal = |v: &str| ui_model::value_v1(&v2::Value::Decimal { value: v.into() });
+    let member = |n: &str| Ok(Value::Member { name: n.into() });
+    assert_eq!(decimal("12.50"), member("12.5"));
+    assert_eq!(decimal("7"), member("7.0"));
+    assert_eq!(decimal("007.000"), member("7.0"));
+    assert_eq!(
+        decimal("9223372036.854775807"),
+        member("9223372036.854775807")
+    );
+    for refused in ["-1.50", "0.0000000001", "9223372036.854775808"] {
+        assert!(decimal(refused).is_err(), "{refused}");
+    }
+    let duration = |s: &str| ui_model::value_v1(&v2::Value::Duration { seconds: s.into() });
+    let ms = |ms: u64| Ok(Value::Duration { ms });
+    assert_eq!(duration("1.5"), ms(1500));
+    assert_eq!(duration("7200"), ms(7_200_000));
+    assert_eq!(duration("0.001"), ms(1));
+    for refused in ["-1", "0.0005", "9223372036854775.808"] {
+        assert!(duration(refused).is_err(), "{refused}");
+    }
+}

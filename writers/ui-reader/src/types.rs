@@ -149,8 +149,9 @@ impl<'a> Types<'a> {
                     .map(|l| (l.item.name.clone(), Some(l.item.ty.clone()))),
             );
             fields.extend(s.operations.iter().map(|o| (o.item.name.clone(), None)));
+            // A generic system's type parameters (G7, decided A).
             let decl = Decl {
-                params: Vec::new(),
+                params: s.type_params.clone(),
                 shape: Shape::Record(fields),
             };
             decls.insert(s.name.clone(), decl);
@@ -159,6 +160,30 @@ impl<'a> Types<'a> {
             instances: &model.instances,
             decls,
             version: Version::V2,
+        }
+    }
+
+    /// The type a component's frontmatter or an instance of the IR writes
+    /// (`spec 0.1` text: the reader's units and the IR are `spec 0.1`
+    /// until G8) as the model names it: in `spec-model/2` with the names
+    /// spec's `embed` gives the built-in types of `spec 0.1` (`Text` is
+    /// `String`, `Decimal` `decimal`, `Value` `Any`; `Natural` the alias the
+    /// model declares), in `spec-model/1` as written.
+    pub(crate) fn surface(&self, ty: TypeRef) -> TypeRef {
+        if self.version == Version::V1 {
+            return ty;
+        }
+        match ty {
+            TypeRef::Named { name, args } => TypeRef::Named {
+                name: match name.as_str() {
+                    "Text" => "String".into(),
+                    "Decimal" => "decimal".into(),
+                    "Value" => "Any".into(),
+                    _ => name,
+                },
+                args: args.into_iter().map(|a| self.surface(a)).collect(),
+            },
+            other => other,
         }
     }
 

@@ -88,7 +88,7 @@ impl<'a> Resolver<'a> {
     /// The problems of `c`.
     pub(crate) fn component(mut self, c: &Component) -> (Vec<Problem>, BTreeMap<String, String>) {
         for p in c.parameters() {
-            let ty = match parse_type(&p.value_type) {
+            let ty = match self.parse(&p.value_type) {
                 Some(t) => match self.known(&t) {
                     Ok(()) => Some(t),
                     Err(why) => {
@@ -279,7 +279,7 @@ impl<'a> Resolver<'a> {
         let action = self.named(name, "ui::Action")?;
         let transport = reference(action, "transport")?;
         let http_use = self.instance_of(transport, "ui::HttpUse")?;
-        let answer = parse_type(text(http_use, "answer")?)?;
+        let answer = self.parse(text(http_use, "answer")?)?;
         self.known(&answer).ok().map(|()| answer)
     }
 
@@ -333,7 +333,7 @@ impl<'a> Resolver<'a> {
             .filter_map(|p| {
                 let name = text(p, "name")?.to_string();
                 let ty = text(p, "valueType")
-                    .and_then(parse_type)
+                    .and_then(|t| self.parse(t))
                     .filter(|t| self.known(t).is_ok());
                 Some((name, ty))
             })
@@ -345,7 +345,7 @@ impl<'a> Resolver<'a> {
         let callee = if let Some((instance, params)) = self.inputs.get(tag) {
             let params = params
                 .iter()
-                .map(|(n, t)| (n.clone(), parse_type(t).filter(|t| self.known(t).is_ok())))
+                .map(|(n, t)| (n.clone(), self.parse(t).filter(|t| self.known(t).is_ok())))
                 .collect();
             Some((instance.clone(), params))
         } else {
@@ -483,7 +483,7 @@ impl<'a> Resolver<'a> {
                         );
                     }
                 }
-                match text(u, "answer").and_then(parse_type) {
+                match text(u, "answer").and_then(|t| self.parse(t)) {
                     Some(answer) => match self.known(&answer) {
                         Ok(()) => scope_ty = Some(generic("ui::Loaded", vec![answer])),
                         Err(why) => self.problem(
@@ -606,6 +606,12 @@ impl<'a> Resolver<'a> {
                 }
             }
         }
+    }
+
+    /// The type the text `text` writes, as the model names it
+    /// ([`Types::surface`]).
+    fn parse(&self, text: &str) -> Option<TypeRef> {
+        parse_type(text).map(|t| self.types.surface(t))
     }
 
     /// Why `ty` is no type of the model, if it is not.

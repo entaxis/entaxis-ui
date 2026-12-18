@@ -330,6 +330,30 @@ fn ms_of(seconds: &str) -> Option<u64> {
     (ms <= spec_model::builtin::MAX_NATURAL).then_some(ms)
 }
 
+/// The canonical numeral of a `spec-model/1` Decimal (contracts §1: digits,
+/// a point, digits, the trailing zeros of the fraction dropped down to one
+/// digit, at most 9 after the point), the member that holds it there, of a
+/// decimal of `spec-model/2`, which holds its numeral as written
+/// (`-1.50`, `7`); none for a negative one, one of more digits after the
+/// point, or one above the bound.
+fn numeral_v1(value: &str) -> Option<String> {
+    let (whole, frac) = value.split_once('.').unwrap_or((value, ""));
+    let frac = frac.trim_end_matches('0');
+    if whole.is_empty() || !whole.bytes().all(|b| b.is_ascii_digit()) || frac.len() > 9 {
+        return None;
+    }
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let frac = if frac.is_empty() { "0" } else { frac };
+    // At most 9223372036.854775807, the bound of a Decimal there.
+    let scaled = whole
+        .parse::<u128>()
+        .ok()?
+        .checked_mul(1_000_000_000)?
+        .checked_add(format!("{frac:0<9}").parse::<u128>().ok()?)?;
+    (scaled <= u128::from(spec_model::builtin::MAX_NATURAL)).then(|| format!("{whole}.{frac}"))
+}
+
 /// The `spec-model/1` form of a `spec-model/2` value, or what it is when it
 /// has none.
 pub fn value_v1(v: &v2::Value) -> Result<Value, String> {
@@ -343,7 +367,9 @@ pub fn value_v1(v: &v2::Value) -> Result<Value, String> {
         },
         v2::Value::Int { .. } => return Err("an Int".into()),
         v2::Value::Number { .. } => return Err("a Number".into()),
-        v2::Value::Decimal { .. } => return Err("a decimal".into()),
+        v2::Value::Decimal { value } => Value::Member {
+            name: numeral_v1(value).ok_or("a decimal that spec-model/1 cannot hold")?,
+        },
         v2::Value::String { value } => Value::Text {
             value: value.clone(),
         },
