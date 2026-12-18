@@ -21,7 +21,7 @@
 //!   "b"?: {attribute: bool | expr}, "c"?: [node], "scope"?: var,
 //!   "submit"?: action, "press"?: action, "local"?: var, "present"?: var,
 //!   "add"?: var, "remove"?: {"of": var, "key": expr}, "messages"?:
-//!   messages, "label"?: parts}`,
+//!   messages, "label"?: parts, "editor"?: editor}`,
 //!   `{"t": parts}`,
 //!   `{"if": expr, "c": [node]}`,
 //!   `{"each": expr, "as": var, "key": expr, "pos"?: var, "c": [node]}`
@@ -49,6 +49,11 @@
 //!   `present` to set it, a list's Add button `add` (the local state) to
 //!   append a new key, and an entry's Remove button `remove` (`{"of": var,
 //!   "key": expr}`) to take its key out.
+//! - editor (records/console-design.md D105 to D108): `{"markers"?: expr,
+//!   "tab": bool}` on the element of a CodeEditor, the live list of the
+//!   markers it draws and whether the Tab key inserts indentation; its
+//!   parts are elements and `<template>`s of the writer, marked
+//!   `data-editor`, which the runtime clones and fills.
 //! - action: `{"use": name, "args": {parameter: expr}, "exclusive": bool}`.
 //! - use: `{"method", "path": [text | {"f": field}], "query"?: [[name,
 //!   "text" | "nat" | "bool", expr | {"f": field}]], "body": [[member,
@@ -77,6 +82,11 @@ const MAX_DEPTH: usize = 64;
 /// entries, one per item, and a map's, one per key and value
 /// (records/console-design.md D77 to D79).
 const ENTRIES: [&str; 3] = ["OptionalField", "ListField", "MapField"];
+
+/// The type of the markers a CodeEditor draws (records/console-design.md
+/// D105): a list of `ui::Marker` (`.model/editor.spec`), or of a record type
+/// of the same fields.
+const MARKERS: &str = "List<ui::Marker>";
 
 /// The refusal of a default where no call binds it (D80): a parameter of an
 /// action or of a query takes the value its caller sends.
@@ -549,6 +559,58 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
+    /// The binding of a CodeEditor `el` (records/console-design.md D105 to
+    /// D107): `markers`, the live list of the markers it draws, a field path
+    /// whose declared type fits `List<ui::Marker>`, and `tab`, whether the Tab
+    /// key inserts indentation, a Bool known when the page is built (false
+    /// without `tabIndents`: Tab moves the focus).
+    fn editor(
+        &mut self,
+        el: &Obj<'m, 'i>,
+        markers: Option<&'m str>,
+        tab_indents: Option<&'m str>,
+        scope: &Scope,
+    ) -> Result<Json, Refusal> {
+        let mut editor = Map::new();
+        if let Some(b) = markers {
+            let text = self.ir.obj(b, "ui::Binding")?.req_text("expression")?;
+            let expected = types::parse(MARKERS).expect("the type of a CodeEditor's markers");
+            let refuse = |why: String| {
+                el.invalid(format!(
+                    "the markers `{text}` of a CodeEditor: {why}; a CodeEditor draws a list of \
+                     ui::Marker"
+                ))
+            };
+            let Some(ty) = self.binding_type(b, scope)? else {
+                return Err(refuse("a field path of no type the model declares".into()));
+            };
+            types::fits(self.ir, types::unwrap_option(&ty), &expected).map_err(refuse)?;
+            match self.stage(b, scope)? {
+                Staged::Live(e) => editor.insert("markers".into(), e),
+                Staged::Const(_) => {
+                    return Err(el.unsupported(format!(
+                        "the markers `{text}` of a CodeEditor known when the page is built: its \
+                         markers come from the data, a field of a Query's answer"
+                    )));
+                }
+            };
+        }
+        let tab = match tab_indents {
+            Some(t) => match self.truth(t, scope, el)? {
+                Json::Bool(b) => b,
+                _ => {
+                    return Err(el.unsupported(
+                        "the Tab key's indentation of a CodeEditor known only at run time: the \
+                         author chooses it when the page is built (`tabIndents={true}`)",
+                    ));
+                }
+            },
+            None => false,
+        };
+        editor.insert("tab".into(), json!(tab));
+        Ok(Json::Object(editor))
+    }
+
     /// The value of an argument: its literal text, its binding, or the text
     /// of its message filled when the page is built (D83).
     fn argument(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Staged, Refusal> {
@@ -936,11 +998,31 @@ impl<'m, 'i> Compiler<'m, 'i> {
             if !given.insert(name) {
                 return Err(call.invalid(format!("argument `{name}` is given twice")));
             }
+            // A list given for a parameter of a list type is of a type the
+            // model declares, whose items have the fields of the parameter's
+            // items (D105): a CodeEditor's markers.
+            let declared = types::parse(ty);
+            if let Some(wanted) = declared.as_ref().filter(
+                |t| matches!(t, TypeRef::Named { name, .. } if name == "List" || name == "Set"),
+            ) {
+                let given = match arg.req_member("form")? {
+                    "Binding" => self.binding_type(arg.req_reference("value")?, scope)?,
+                    _ => None,
+                };
+                let Some(given) = given else {
+                    return Err(call.invalid(format!(
+                        "argument `{name}` of {symbol}: a value of no type the model declares, \
+                         for a parameter of type {ty}"
+                    )));
+                };
+                types::fits(ir, types::unwrap_option(&given), wanted)
+                    .map_err(|why| call.invalid(format!("argument `{name}` of {symbol}: {why}")))?;
+            }
             let bound = match self.argument(&arg, scope)? {
                 Staged::Const(v) => Bound::Value(v),
                 Staged::Live(e) => Bound::Live(e),
             };
-            env = bind(&env, name, bound, types::parse(ty));
+            env = bind(&env, name, bound, declared);
         }
         // A Text parameter the call gives no argument binds its default
         // (D80), the text its component declares.
@@ -1685,6 +1767,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(l) => Some(self.language(l, scope, el)?),
             None => None,
         };
+        // A code editor's markers and the Tab key's indentation (D105, D107).
+        let markers = el.reference("markers")?;
+        let tab_indents = el.reference("tabIndents")?;
         let children = el.references("children")?;
         let as_name = el.text("as")?;
         let control = control.unwrap_or("");
@@ -1767,6 +1852,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "NaturalField"
                     | "DecimalField"
                     | "DurationField"
+                    | "CodeEditor"
                     | "Checkbox"
                     | "Choice"
                     | "OptionalField"
@@ -1789,6 +1875,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         if value.is_some() && control != "Option" {
             return Err(el.invalid("a value belongs to an Option"));
+        }
+        if (markers.is_some() || tab_indents.is_some()) && control != "CodeEditor" {
+            return Err(el.invalid(
+                "the markers and the Tab key's indentation (`markers`, `tabIndents`) belong to a \
+                 CodeEditor",
+            ));
         }
         if language.is_some() && !(kind == "Text" && role == Some("Code") && control.is_empty()) {
             return Err(el.invalid("a language belongs to a code block, a Text of role Code"));
@@ -1821,7 +1913,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             None if !message_refs.is_empty() => {
                 return Err(el.invalid(
                     "messages belong to a NaturalField, a DecimalField, a DurationField, a \
-                     ListField, a MapField, an OptionalField or a Form",
+                     ListField, a MapField, an OptionalField, a CodeEditor or a Form",
                 ));
             }
             None => Map::new(),
@@ -1895,6 +1987,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "NaturalField"
                     | "DecimalField"
                     | "DurationField"
+                    | "CodeEditor"
                     | "Checkbox"
                     | "Choice"
                     | "Option"
@@ -2255,6 +2348,19 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 node.kids = kids;
             }
+            ("Text", "CodeEditor") => {
+                let label = need_label(control)?;
+                let field = need_field(control)?;
+                let editor = self.editor(el, markers, tab_indents, scope)?;
+                node.attr("class", variant_class(&[json!("ui-editor")]));
+                node.kids = editor_parts(label, field, text.clone(), &texts)
+                    .map_err(|why| el.invalid(format!("a CodeEditor: {why}")))?;
+                node.extra.insert("editor".into(), editor);
+                // The IR's texts of its list's heading, its severities and its
+                // markers (D105).
+                node.extra
+                    .insert("messages".into(), Json::Object(texts.clone()));
+            }
             ("Text", "Checkbox") => {
                 node.tag = "label";
                 node.attr("class", variant_class(&[json!("ui-checkbox")]));
@@ -2531,6 +2637,127 @@ fn parameter_default<'m>(p: &Obj<'m, '_>) -> Result<Option<&'m str>, Refusal> {
 
 fn legend(label: Json) -> Json {
     json!({ "el": "legend", "c": [{ "t": label }] })
+}
+
+/// The parts of a CodeEditor (records/console-design.md D105, D108): its
+/// label; its frame, the gutter of the line numbers and the markers' icons
+/// beside the code, which is the textarea that holds the draft under an
+/// overlay of the same text that shows the markers' ranges; its hint, the
+/// body; and the list of its markers' messages below it, in a group the
+/// IR's heading names, each a button that moves the caret to its marker's
+/// range. The gutter and the overlay are hidden from assistive technology,
+/// which reads the list's messages as the textarea's description: the list
+/// itself bears no name, which a description would read in place of its
+/// items. Each part the runtime
+/// fills is marked `data-editor`, each piece it clones a `<template>` of
+/// its own (D12, D33): an overlay's line and a marked range in it, a line
+/// of the gutter, an item of the list. Why not, when the heading is no
+/// text known when the page is built.
+fn editor_parts(
+    label: Json,
+    field: Json,
+    hint: Option<Vec<Json>>,
+    texts: &Map<String, Json>,
+) -> Result<Vec<Json>, String> {
+    let heading: String = match texts.get("heading") {
+        Some(Json::Array(parts)) => parts
+            .iter()
+            .map(Json::as_str)
+            .collect::<Option<String>>()
+            .ok_or("its heading holds a placeholder, which no case fills")?,
+        _ => return Err("it names no heading (`headingMessage`)".into()),
+    };
+    let own = |suffix: &str| json!([{ "path": 0, "s": suffix }]);
+    let template = |part: &str, piece: Json| json!({ "el": "template", "a": { "data-editor": part }, "c": [piece] });
+    let mut described = Vec::new();
+    if hint.is_some() {
+        described.extend([json!({ "path": 0, "s": "-hint" }), json!(" ")]);
+    }
+    described.push(json!({ "path": 0, "s": "-markers" }));
+    let icon = json!({ "el": "span", "a": { "class": "ui-editor-icon", "data-editor": "icon" } });
+    let gutter = json!({
+        "el": "div",
+        "a": { "class": "ui-editor-gutter", "aria-hidden": "true" },
+        "c": [
+            { "el": "div", "a": { "class": "ui-editor-sizer", "data-editor": "sizer" } },
+            { "el": "div", "a": { "class": "ui-editor-numbers", "data-editor": "numbers" } },
+            template("gutter", json!({
+                "el": "div",
+                "a": { "class": "ui-editor-gutter-line" },
+                "c": [
+                    { "el": "span", "a": { "class": "ui-editor-number", "data-editor": "number" } },
+                    icon,
+                ],
+            })),
+        ],
+    });
+    let code = json!({
+        "el": "div",
+        "a": { "class": "ui-editor-code" },
+        "c": [
+            {
+                "el": "div",
+                "a": { "class": "ui-editor-overlay", "aria-hidden": "true", "data-editor": "overlay" },
+            },
+            template("line", json!({ "el": "div", "a": { "class": "ui-editor-line" } })),
+            template("mark", json!({ "el": "mark", "a": { "class": "ui-editor-mark" } })),
+            {
+                "el": "textarea",
+                "a": {
+                    "id": own("-input"),
+                    "class": "ui-editor-input",
+                    "name": field,
+                    "data-value": "text",
+                    "data-editor": "input",
+                    "wrap": "off",
+                    "spellcheck": "false",
+                    "autocomplete": "off",
+                    "autocapitalize": "off",
+                    "aria-describedby": Json::Array(described),
+                },
+            },
+        ],
+    });
+    let mut kids = vec![
+        json!({ "el": "label", "a": { "for": own("-input") }, "c": [{ "t": label }] }),
+        json!({ "el": "div", "a": { "class": "ui-editor-frame" }, "c": [gutter, code] }),
+    ];
+    if let Some(hint) = hint {
+        kids.push(
+            json!({ "el": "p", "a": { "id": own("-hint"), "class": "ui-editor-hint" }, "c": hint }),
+        );
+    }
+    kids.push(json!({
+        "el": "div",
+        "a": {
+            "class": "ui-editor-markers",
+            "role": "group",
+            "aria-labelledby": own("-markers-heading"),
+        },
+        "c": [
+            {
+                "el": "p",
+                "a": { "id": own("-markers-heading"), "class": "ui-editor-heading" },
+                "c": [{ "t": heading }],
+            },
+            {
+                "el": "ol",
+                "a": { "id": own("-markers"), "class": "ui-editor-list", "data-editor": "list" },
+            },
+            template("marker", json!({
+                "el": "li",
+                "a": { "class": "ui-editor-item" },
+                "c": [
+                    icon,
+                    {
+                        "el": "button",
+                        "a": { "type": "button", "class": "ui-editor-marker", "data-editor": "button" },
+                    },
+                ],
+            })),
+        ],
+    }));
+    Ok(kids)
 }
 
 /// The class attribute: the given names, then the variant.

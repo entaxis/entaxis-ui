@@ -653,6 +653,24 @@ fn element(
                 Some(undeclared(&a.name, a.span))
             }
             "level" | "language" if kind != PortableKind::Text => Some(undeclared(&a.name, a.span)),
+            // A code editor's markers and the Tab key's indentation (D105,
+            // D107), on its Text, each a binding.
+            "markers" | "tabIndents" if kind != PortableKind::Text => {
+                Some(undeclared(&a.name, a.span))
+            }
+            "markers" | "tabIndents" if literal => Some(portable(
+                format!(
+                    "{} takes an expression: {}",
+                    a.name,
+                    if a.name == "markers" {
+                        "markers={check.data.markers}"
+                    } else {
+                        "tabIndents={true}"
+                    }
+                ),
+                Class::Unsupported,
+                a.span,
+            )),
             // The texts of a list's and a map's buttons (D80), on its Column.
             "addLabel" | "removeLabel" if kind != PortableKind::Column => {
                 Some(undeclared(&a.name, a.span))
@@ -692,8 +710,8 @@ fn element(
                 a.span,
             )),
             "id" | "role" | "control" | "as" | "variant" | "label" | "addLabel" | "removeLabel"
-            | "name" | "value" | "required" | "level" | "language" | "onPress" | "onSubmit"
-            | "onChange" => None,
+            | "name" | "value" | "required" | "level" | "language" | "markers" | "tabIndents"
+            | "onPress" | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

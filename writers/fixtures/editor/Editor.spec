@@ -1,0 +1,678 @@
+spec 0.1
+
+package editor
+
+use ui::{Appearance, Argument, Binding, Body, Call, Choose, Component, Element, EventBinding, MessageText, Parameter, Query, Run, Semantics, SlotFill, TextRuns}
+
+# A source and its notes, each in a code editor whose markers come from a check read from _/editor/check - the source's of ui::Marker, the notes' of findings of the same fields - and saved together by a form to _/editor/source; Tab indents in the source and moves on from the notes.
+editor : Component {
+    symbol = "Editor"
+    parameters = [editor_p_title]
+    body = editor_n0
+}
+
+editor_p_title : Parameter {
+    name = "title"
+    valueType = "Text"
+}
+
+editor_n0 : Body {
+    form = Call
+    call = editor_n0_call
+}
+
+editor_n0_call : Call {
+    component = ui::kit::kitStack
+    arguments = [editor_n0_a_id]
+    slots = [editor_n0_children]
+}
+
+editor_n0_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "editor"
+}
+
+editor_n0_children : SlotFill {
+    slot = "children"
+    content = [editor_n1, editor_n2]
+}
+
+editor_n1 : Body {
+    form = Call
+    call = editor_n1_call
+}
+
+editor_n1_call : Call {
+    component = ui::kit::kitHeading
+    arguments = [editor_n1_a_id]
+    slots = [editor_n1_children]
+}
+
+editor_n1_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "title"
+}
+
+editor_n1_children : SlotFill {
+    slot = "children"
+    content = [editor_n1_text]
+}
+
+editor_n1_text : Body {
+    form = TextRuns
+    runs = editor_n1_runs
+}
+
+editor_n1_runs : TextRuns {
+    runs = [editor_n1_r0]
+}
+
+editor_n1_r0 : Run {
+    form = Binding
+    binding = editor_n1_r0_v
+}
+
+editor_n1_r0_v : Binding {
+    expression = "title"
+    dependencies = ["title"]
+}
+
+editor_n2 : Body {
+    form = Query
+    query = editor_n2_query
+}
+
+editor_n2_query : Query {
+    source = editorCheck
+    as = "check"
+    body = editor_n3
+    messages = [editor_n2_httpMessage, editor_n2_httpTextMessage, editor_n2_httpEmptyMessage, editor_n2_networkMessage, editor_n2_answerMessage, editor_n2_inputMessage]
+}
+
+editor_n2_httpMessage : MessageText {
+    code = "http"
+    text = editor_n2_httpMessage_text
+}
+
+editor_n2_httpMessage_text : TextRuns {
+    runs = [editor_n2_httpMessage_text_r0]
+}
+
+editor_n2_httpMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {code}: {error}"
+}
+
+editor_n2_httpTextMessage : MessageText {
+    code = "httpText"
+    text = editor_n2_httpTextMessage_text
+}
+
+editor_n2_httpTextMessage_text : TextRuns {
+    runs = [editor_n2_httpTextMessage_text_r0]
+}
+
+editor_n2_httpTextMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {text}"
+}
+
+editor_n2_httpEmptyMessage : MessageText {
+    code = "httpEmpty"
+    text = editor_n2_httpEmptyMessage_text
+}
+
+editor_n2_httpEmptyMessage_text : TextRuns {
+    runs = [editor_n2_httpEmptyMessage_text_r0]
+}
+
+editor_n2_httpEmptyMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}"
+}
+
+editor_n2_networkMessage : MessageText {
+    code = "network"
+    text = editor_n2_networkMessage_text
+}
+
+editor_n2_networkMessage_text : TextRuns {
+    runs = [editor_n2_networkMessage_text_r0]
+}
+
+editor_n2_networkMessage_text_r0 : Run {
+    form = Literal
+    literal = "network: {reason}"
+}
+
+editor_n2_answerMessage : MessageText {
+    code = "answer"
+    text = editor_n2_answerMessage_text
+}
+
+editor_n2_answerMessage_text : TextRuns {
+    runs = [editor_n2_answerMessage_text_r0]
+}
+
+editor_n2_answerMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad answer: {detail}"
+}
+
+editor_n2_inputMessage : MessageText {
+    code = "input"
+    text = editor_n2_inputMessage_text
+}
+
+editor_n2_inputMessage_text : TextRuns {
+    runs = [editor_n2_inputMessage_text_r0]
+}
+
+editor_n2_inputMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad input: {detail}"
+}
+
+editor_n3 : Body {
+    form = Call
+    call = editor_n3_call
+}
+
+editor_n3_call : Call {
+    component = ui::kit::kitStack
+    arguments = [editor_n3_a_id]
+    slots = [editor_n3_children]
+}
+
+editor_n3_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "live"
+}
+
+editor_n3_children : SlotFill {
+    slot = "children"
+    content = [editor_n4, editor_n6]
+}
+
+editor_n4 : Body {
+    form = Choose
+    choose = editor_n4_choose
+}
+
+editor_n4_choose : Choose {
+    predicate = editor_n4_test
+    thenBody = editor_n5
+}
+
+editor_n4_test : Binding {
+    expression = "check.phase == Failed"
+    resultType = "Bool"
+    dependencies = ["check.phase"]
+}
+
+editor_n5 : Body {
+    form = Call
+    call = editor_n5_call
+}
+
+editor_n5_call : Call {
+    component = ui::kit::kitAccessNotice
+    arguments = [editor_n5_a_id]
+    slots = [editor_n5_children]
+}
+
+editor_n5_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "check-error"
+}
+
+editor_n5_children : SlotFill {
+    slot = "children"
+    content = [editor_n5_text]
+}
+
+editor_n5_text : Body {
+    form = TextRuns
+    runs = editor_n5_runs
+}
+
+editor_n5_runs : TextRuns {
+    runs = [editor_n5_r0, editor_n5_r1]
+}
+
+editor_n5_r0 : Run {
+    form = Literal
+    literal = "Could not read the check: "
+}
+
+editor_n5_r1 : Run {
+    form = Binding
+    binding = editor_n5_r1_v
+}
+
+editor_n5_r1_v : Binding {
+    expression = "check.error"
+    dependencies = ["check.error"]
+}
+
+editor_n6 : Body {
+    form = Element
+    element = editor_n6_el
+}
+
+editor_n6_el : Element {
+    id = "form"
+    kind = Column
+    as = "form"
+    appearance = editor_n6_app
+    semantics = editor_n6_sem
+    events = [editor_n6_submit]
+    children = [editor_n7, editor_n8, editor_n9, editor_n10]
+}
+
+editor_n6_app : Appearance {
+    variant = editor_n6_variant
+}
+
+editor_n6_variant : TextRuns {
+    runs = [editor_n6_variant_r0]
+}
+
+editor_n6_variant_r0 : Run {
+    form = Literal
+    literal = "kit-form"
+}
+
+editor_n6_sem : Semantics {
+    role = Group
+    control = Form
+    label = editor_n6_label
+    messages = [editor_n6_httpMessage, editor_n6_httpTextMessage, editor_n6_httpEmptyMessage, editor_n6_networkMessage, editor_n6_answerMessage, editor_n6_inputMessage, editor_n6_timeoutMessage]
+}
+
+editor_n6_httpMessage : MessageText {
+    code = "http"
+    text = editor_n6_httpMessage_text
+}
+
+editor_n6_httpMessage_text : TextRuns {
+    runs = [editor_n6_httpMessage_text_r0]
+}
+
+editor_n6_httpMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {code}: {error}"
+}
+
+editor_n6_httpTextMessage : MessageText {
+    code = "httpText"
+    text = editor_n6_httpTextMessage_text
+}
+
+editor_n6_httpTextMessage_text : TextRuns {
+    runs = [editor_n6_httpTextMessage_text_r0]
+}
+
+editor_n6_httpTextMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {text}"
+}
+
+editor_n6_httpEmptyMessage : MessageText {
+    code = "httpEmpty"
+    text = editor_n6_httpEmptyMessage_text
+}
+
+editor_n6_httpEmptyMessage_text : TextRuns {
+    runs = [editor_n6_httpEmptyMessage_text_r0]
+}
+
+editor_n6_httpEmptyMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}"
+}
+
+editor_n6_networkMessage : MessageText {
+    code = "network"
+    text = editor_n6_networkMessage_text
+}
+
+editor_n6_networkMessage_text : TextRuns {
+    runs = [editor_n6_networkMessage_text_r0]
+}
+
+editor_n6_networkMessage_text_r0 : Run {
+    form = Literal
+    literal = "network: {reason}"
+}
+
+editor_n6_answerMessage : MessageText {
+    code = "answer"
+    text = editor_n6_answerMessage_text
+}
+
+editor_n6_answerMessage_text : TextRuns {
+    runs = [editor_n6_answerMessage_text_r0]
+}
+
+editor_n6_answerMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad answer: {detail}"
+}
+
+editor_n6_inputMessage : MessageText {
+    code = "input"
+    text = editor_n6_inputMessage_text
+}
+
+editor_n6_inputMessage_text : TextRuns {
+    runs = [editor_n6_inputMessage_text_r0]
+}
+
+editor_n6_inputMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad input: {detail}"
+}
+
+editor_n6_timeoutMessage : MessageText {
+    code = "timeout"
+    text = editor_n6_timeoutMessage_text
+}
+
+editor_n6_timeoutMessage_text : TextRuns {
+    runs = [editor_n6_timeoutMessage_text_r0]
+}
+
+editor_n6_timeoutMessage_text_r0 : Run {
+    form = Literal
+    literal = "no answer; the outcome is unknown"
+}
+
+editor_n6_label : TextRuns {
+    runs = [editor_n6_label_r0]
+}
+
+editor_n6_label_r0 : Run {
+    form = Literal
+    literal = "Source and notes"
+}
+
+editor_n6_submit : EventBinding {
+    event = Submit
+    action = saveSource
+    arguments = [editor_n6_x_args]
+    concurrency = Exclusive
+}
+
+editor_n6_x_args : Argument {
+    parameter = "args"
+    form = Binding
+    value = editor_n6_x_args_v
+}
+
+editor_n6_x_args_v : Binding {
+    expression = "form.draft"
+    dependencies = ["form.draft"]
+}
+
+editor_n7 : Body {
+    form = Call
+    call = editor_n7_call
+}
+
+editor_n7_call : Call {
+    component = ui::kit::kitCodeEditor
+    arguments = [editor_n7_a_id, editor_n7_a_name, editor_n7_a_label, editor_n7_a_markers, editor_n7_a_tabIndents]
+    slots = [editor_n7_children]
+}
+
+editor_n7_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "source"
+}
+
+editor_n7_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "source"
+}
+
+editor_n7_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Source"
+}
+
+editor_n7_a_markers : Argument {
+    parameter = "markers"
+    form = Binding
+    value = editor_n7_a_markers_v
+}
+
+editor_n7_a_markers_v : Binding {
+    expression = "check.data.markers"
+    dependencies = ["check.data.markers"]
+}
+
+editor_n7_a_tabIndents : Argument {
+    parameter = "tabIndents"
+    form = Binding
+    value = editor_n7_a_tabIndents_v
+}
+
+editor_n7_a_tabIndents_v : Binding {
+    expression = "true"
+}
+
+editor_n7_children : SlotFill {
+    slot = "children"
+    content = [editor_n7_text]
+}
+
+editor_n7_text : Body {
+    form = TextRuns
+    runs = editor_n7_runs
+}
+
+editor_n7_runs : TextRuns {
+    runs = [editor_n7_r0]
+}
+
+editor_n7_r0 : Run {
+    form = Literal
+    literal = "The unit to check. Tab indents; press Escape, then Tab, to move on."
+}
+
+editor_n8 : Body {
+    form = Call
+    call = editor_n8_call
+}
+
+editor_n8_call : Call {
+    component = ui::kit::kitCodeEditor
+    arguments = [editor_n8_a_id, editor_n8_a_name, editor_n8_a_label, editor_n8_a_markers, editor_n8_a_tabIndents]
+    slots = [editor_n8_children]
+}
+
+editor_n8_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "notes"
+}
+
+editor_n8_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "notes"
+}
+
+editor_n8_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Notes"
+}
+
+editor_n8_a_markers : Argument {
+    parameter = "markers"
+    form = Binding
+    value = editor_n8_a_markers_v
+}
+
+editor_n8_a_markers_v : Binding {
+    expression = "check.data.findings"
+    dependencies = ["check.data.findings"]
+}
+
+editor_n8_a_tabIndents : Argument {
+    parameter = "tabIndents"
+    form = Binding
+    value = editor_n8_a_tabIndents_v
+}
+
+editor_n8_a_tabIndents_v : Binding {
+    expression = "false"
+}
+
+editor_n8_children : SlotFill {
+    slot = "children"
+    content = [editor_n8_text]
+}
+
+editor_n8_text : Body {
+    form = TextRuns
+    runs = editor_n8_runs
+}
+
+editor_n8_runs : TextRuns {
+    runs = [editor_n8_r0]
+}
+
+editor_n8_r0 : Run {
+    form = Literal
+    literal = "Notes on the unit, checked for their wording."
+}
+
+editor_n9 : Body {
+    form = Call
+    call = editor_n9_call
+}
+
+editor_n9_call : Call {
+    component = ui::kit::kitSubmitButton
+    arguments = [editor_n9_a_id]
+    slots = [editor_n9_children]
+}
+
+editor_n9_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "save"
+}
+
+editor_n9_children : SlotFill {
+    slot = "children"
+    content = [editor_n9_text]
+}
+
+editor_n9_text : Body {
+    form = TextRuns
+    runs = editor_n9_runs
+}
+
+editor_n9_runs : TextRuns {
+    runs = [editor_n9_r0]
+}
+
+editor_n9_r0 : Run {
+    form = Literal
+    literal = "Save and check"
+}
+
+editor_n10 : Body {
+    form = Call
+    call = editor_n10_call
+}
+
+editor_n10_call : Call {
+    component = ui::kit::kitStack
+    arguments = [editor_n10_a_id]
+    slots = [editor_n10_children]
+}
+
+editor_n10_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "answer"
+}
+
+editor_n10_children : SlotFill {
+    slot = "children"
+    content = [editor_n11]
+}
+
+editor_n11 : Body {
+    form = Choose
+    choose = editor_n11_choose
+}
+
+editor_n11_choose : Choose {
+    predicate = editor_n11_test
+    thenBody = editor_n12
+}
+
+editor_n11_test : Binding {
+    expression = "form.phase == Failed"
+    resultType = "Bool"
+    dependencies = ["form.phase"]
+}
+
+editor_n12 : Body {
+    form = Call
+    call = editor_n12_call
+}
+
+editor_n12_call : Call {
+    component = ui::kit::kitAccessNotice
+    arguments = [editor_n12_a_id]
+    slots = [editor_n12_children]
+}
+
+editor_n12_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "failed"
+}
+
+editor_n12_children : SlotFill {
+    slot = "children"
+    content = [editor_n12_text]
+}
+
+editor_n12_text : Body {
+    form = TextRuns
+    runs = editor_n12_runs
+}
+
+editor_n12_runs : TextRuns {
+    runs = [editor_n12_r0, editor_n12_r1]
+}
+
+editor_n12_r0 : Run {
+    form = Literal
+    literal = "Could not save: "
+}
+
+editor_n12_r1 : Run {
+    form = Binding
+    binding = editor_n12_r1_v
+}
+
+editor_n12_r1_v : Binding {
+    expression = "form.error"
+    dependencies = ["form.error"]
+}

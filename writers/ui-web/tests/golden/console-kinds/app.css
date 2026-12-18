@@ -18,6 +18,11 @@
   --ui-code-surface: rgb(10 19 34);
   --ui-code-ink: rgb(212 228 242);
   --ui-error: rgb(255 145 122);
+  --ui-editor-warning: rgb(232 192 113);
+  --ui-editor-note: rgb(157 184 242);
+  --ui-editor-error-ground: rgb(59 29 34);
+  --ui-editor-warning-ground: rgb(54 44 23);
+  --ui-editor-note-ground: rgb(27 43 71);
   --ui-font-body: system-ui, sans-serif;
   --ui-font-code: ui-monospace, monospace;
   --ui-text-body: 0.875rem;
@@ -50,6 +55,7 @@
   --ui-border-strong: 2px;
   --ui-elevation-panel: none;
   --ui-motion-fast: 120ms;
+  --ui-editor-height: 240px;
 }
 
 @media (prefers-color-scheme: light) {
@@ -70,6 +76,11 @@
     --ui-code-surface: rgb(238 242 247);
     --ui-code-ink: rgb(27 42 61);
     --ui-error: rgb(168 50 31);
+    --ui-editor-warning: rgb(138 90 0);
+    --ui-editor-note: rgb(53 87 173);
+    --ui-editor-error-ground: rgb(251 226 220);
+    --ui-editor-warning-ground: rgb(247 235 207);
+    --ui-editor-note-ground: rgb(223 232 248);
     --ui-elevation-panel: none;
   }
 }
@@ -89,7 +100,8 @@
    a thin line and rounded; small muted labels; secondary buttons on the control color and the
    primary one, a form's submission, on the accent (D86). Everything flows in the browser: nothing
    here positions, sizes or measures an element, as layout computation belongs to the layout
-   library (org adr-0040). */
+   library (org adr-0040), but a code editor's overlay and line numbers, laid over the box of its
+   textarea and its gutter, and the textarea's least height, a token (D108). */
 
 body {
   margin: 0;
@@ -288,6 +300,189 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-e
   margin: 0;
   padding-inline-start: var(--ui-space-xl);
 }
+
+/* A code editor (records/console-design.md D105, D108): a frame on the code's ground, the gutter
+   of the line numbers and the markers' icons beside the code. The code is the textarea that holds
+   the draft, laid over an overlay of the same text in the same font, size, line height and padding,
+   whose text is transparent and whose marks show the markers' ranges under the characters they
+   mark; the runtime keeps the overlay's and the line numbers' scroll position the textarea's, and
+   their space past the end lets them follow it to the end beside its scroll bars. An icon's shape
+   tells its severity besides its tone: a disc an error, a square a warning, a ring a note. Below the
+   frame, the list of the markers' messages, gone while there are none. */
+.ui-editor { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
+.ui-editor-hint { color: var(--ui-muted); font-size: var(--ui-text-small); }
+
+.ui-editor-frame {
+  display: flex;
+  align-items: stretch;
+  min-inline-size: 0;
+  color: var(--ui-code-ink);
+  background: var(--ui-code-surface);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+}
+
+.ui-editor-frame:has(.ui-editor-input:focus-visible) {
+  outline: var(--ui-border-strong) solid var(--ui-focus);
+  outline-offset: var(--ui-border-strong);
+}
+
+.ui-editor-gutter {
+  position: relative;
+  color: var(--ui-muted);
+  border-inline-end: var(--ui-border) solid var(--ui-line);
+  user-select: none;
+}
+
+.ui-editor-sizer { visibility: hidden; }
+
+.ui-editor-code {
+  position: relative;
+  display: flex;
+  flex: auto;
+  min-inline-size: 0;
+}
+
+.ui-editor-numbers, .ui-editor-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-block-end: calc(var(--ui-space-sm) + var(--ui-space-xl));
+}
+
+.ui-editor-overlay {
+  align-items: flex-start;
+  padding-inline: var(--ui-space-md) calc(var(--ui-space-md) + var(--ui-space-xl));
+  color: transparent;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.ui-editor-line:empty::before { content: " "; }
+
+.ui-editor-gutter-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-xs);
+  padding-inline: var(--ui-space-sm);
+  white-space: pre;
+}
+
+.ui-editor-input {
+  position: relative;
+  font: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+  flex: auto;
+  min-inline-size: 0;
+  min-block-size: var(--ui-editor-height);
+  margin: 0;
+  padding-inline: var(--ui-space-md);
+  color: var(--ui-code-ink);
+  caret-color: var(--ui-code-ink);
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  resize: vertical;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow: auto;
+}
+
+.ui-editor-input:focus-visible { outline: none; }
+
+/* The overlay, the line numbers and the textarea share their type and their padding above and
+   below, so their lines lie on one another. */
+.ui-editor-sizer, .ui-editor-numbers, .ui-editor-overlay, .ui-editor-input {
+  font-family: var(--ui-font-code);
+  font-size: var(--ui-text-body);
+  line-height: var(--ui-leading-body);
+  padding-block-start: var(--ui-space-sm);
+}
+
+.ui-editor-sizer, .ui-editor-input { padding-block-end: var(--ui-space-sm); }
+
+.ui-editor-mark {
+  color: transparent;
+  background: transparent;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: var(--ui-border-strong);
+  text-decoration-skip-ink: none;
+}
+
+.ui-editor-mark[data-end]::after { content: " "; }
+
+.ui-editor-mark[data-severity="error"] {
+  background: var(--ui-editor-error-ground);
+  text-decoration-color: var(--ui-error);
+}
+
+.ui-editor-mark[data-severity="warning"] {
+  background: var(--ui-editor-warning-ground);
+  text-decoration-color: var(--ui-editor-warning);
+}
+
+.ui-editor-mark[data-severity="note"] {
+  background: var(--ui-editor-note-ground);
+  text-decoration-color: var(--ui-editor-note);
+}
+
+.ui-editor-icon {
+  flex: none;
+  inline-size: var(--ui-space-sm);
+  block-size: var(--ui-space-sm);
+  border: var(--ui-border) solid transparent;
+}
+
+.ui-editor-icon[data-severity="error"] {
+  background: var(--ui-error);
+  border-color: var(--ui-error);
+  border-radius: var(--ui-radius-lg);
+}
+
+.ui-editor-icon[data-severity="warning"] {
+  background: var(--ui-editor-warning);
+  border-color: var(--ui-editor-warning);
+}
+
+.ui-editor-icon[data-severity="note"] {
+  border-color: var(--ui-editor-note);
+  border-radius: var(--ui-radius-lg);
+}
+
+.ui-editor-markers { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
+.ui-editor-markers:not(:has(li)) { display: none; }
+
+.ui-editor-heading {
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+  font-weight: var(--ui-weight-strong);
+}
+
+.ui-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-editor-item { display: flex; align-items: center; gap: var(--ui-space-sm); }
+
+.ui-editor-marker {
+  text-align: start;
+  font-weight: inherit;
+  background: transparent;
+  border-color: transparent;
+  padding: var(--ui-space-2xs) var(--ui-space-xs);
+}
+
+.ui-editor-marker:hover { background: var(--ui-control-hover); }
 
 /* Buttons: a secondary one on the control color, a form's submission the primary one on the
    accent; a disabled one in muted ink. */

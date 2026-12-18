@@ -133,6 +133,68 @@ pub(crate) fn declares_unique(decl: &TypeDecl, field: &str) -> bool {
     declares(decl, "unique", field)
 }
 
+/// Whether a value of the declared type `actual` is a value of `expected`
+/// as the page reads it (records/console-design.md D105): the same type; a
+/// list or a set whose items fit; a record type that declares each field of
+/// the expected record type with a type that fits, other fields left
+/// unread; a closed set or an inline enum whose members are each a member
+/// of the expected one. An `Option` fits only an `Option`, of a type that
+/// fits. The error names the first place that does not fit.
+pub(crate) fn fits(ir: &Ir<'_>, actual: &TypeRef, expected: &TypeRef) -> Result<(), String> {
+    let refused = || format!("a {} is no {}", text(actual), text(expected));
+    let members = |ty: &TypeRef| -> Option<Vec<String>> {
+        match ty {
+            TypeRef::Enum { members } => Some(members.clone()),
+            TypeRef::Named { name, args } if args.is_empty() => ir
+                .type_decl(name)
+                .filter(|d| !d.closed.is_empty())
+                .map(|d| d.closed.clone()),
+            _ => None,
+        }
+    };
+    if actual == expected {
+        return Ok(());
+    }
+    if let (Some(given), Some(taken)) = (members(actual), members(expected)) {
+        return match given.iter().find(|m| !taken.contains(m)) {
+            Some(m) => Err(format!(
+                "{}: the member {m} is none of {}",
+                refused(),
+                taken.join(", ")
+            )),
+            None => Ok(()),
+        };
+    }
+    let (TypeRef::Named { name: a, args: aa }, TypeRef::Named { name: e, args: ea }) =
+        (actual, expected)
+    else {
+        return Err(refused());
+    };
+    if a == e && matches!(e.as_str(), "List" | "Set" | "Option") && aa.len() == 1 && ea.len() == 1 {
+        return fits(ir, &aa[0], &ea[0]).map_err(|why| {
+            if e == "Option" {
+                why
+            } else {
+                format!("an item: {why}")
+            }
+        });
+    }
+    match (record(ir, actual), record(ir, expected)) {
+        (Some(_), Some((taken, _))) if a != "Option" && e != "Option" => {
+            for f in &taken.fields {
+                let Some(given) = field(ir, actual, &f.name) else {
+                    return Err(format!("{a} declares no field `{}` of {e}", f.name));
+                };
+                let wanted = field(ir, expected, &f.name).ok_or_else(refused)?;
+                fits(ir, &given, &wanted)
+                    .map_err(|why| format!("the field `{}` of {a}: {why}", f.name))?;
+            }
+            Ok(())
+        }
+        _ => Err(refused()),
+    }
+}
+
 /// The text of a TypeRef as spec writes it: `List<Text>`.
 pub(crate) fn text(ty: &TypeRef) -> String {
     crate::service::type_text(ty)

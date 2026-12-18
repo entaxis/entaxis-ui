@@ -392,8 +392,11 @@ pub(crate) fn read_tokens(style: &str) -> Vec<&str> {
 /// The pairs of a foreground and a background color whose contrast the
 /// writer holds to a floor: text on its ground at 4.5:1 (WCAG 2.2 1.4.3; the
 /// first five are 0.6.x kit_palette's), and the focus ring on its ground at
-/// 3:1 (1.4.11). A pair is checked when the theme holds both tokens.
-const CONTRAST: [(&str, &str, f64); 18] = [
+/// 3:1 (1.4.11); a code editor's line numbers and its code on the grounds
+/// of its marked ranges at 4.5:1, and the tones of its markers, graphics,
+/// on the grounds they are drawn on at 3:1 (records/console-design.md
+/// D108). A pair is checked when the theme holds both tokens.
+const CONTRAST: [(&str, &str, f64); 32] = [
     ("ink", "background", 4.5),
     ("ink", "surface", 4.5),
     ("accent", "background", 4.5),
@@ -412,6 +415,20 @@ const CONTRAST: [(&str, &str, f64); 18] = [
     ("error", "surface", 4.5),
     ("focus", "background", 3.0),
     ("focus", "surface", 3.0),
+    ("muted", "code-surface", 4.5),
+    ("code-ink", "editor-error-ground", 4.5),
+    ("code-ink", "editor-warning-ground", 4.5),
+    ("code-ink", "editor-note-ground", 4.5),
+    ("error", "code-surface", 3.0),
+    ("error", "editor-error-ground", 3.0),
+    ("editor-warning", "background", 3.0),
+    ("editor-warning", "surface", 3.0),
+    ("editor-warning", "code-surface", 3.0),
+    ("editor-warning", "editor-warning-ground", 3.0),
+    ("editor-note", "background", 3.0),
+    ("editor-note", "surface", 3.0),
+    ("editor-note", "code-surface", 3.0),
+    ("editor-note", "editor-note-ground", 3.0),
 ];
 
 /// The relative luminance of an sRGB color (WCAG 2.2).

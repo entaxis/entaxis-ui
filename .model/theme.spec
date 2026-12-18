@@ -8,14 +8,16 @@ spec 0.1
 # nightTheme and follows the reader's preferred color scheme
 # (records/console-design.md D86). Every value a page's look takes is one
 # of these tokens (D85): the colors of each mode, and the type, spacing,
-# radii, borders, elevation and motion both modes share.
+# radii, borders, elevation and motion both modes share. A code editor's
+# tones and the grounds of its marked code are colors of each mode, its
+# least height a spacing both share (D108).
 
 package ui
 
 nightTheme : Theme {
     name = "night"
     scheme = Dark
-    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
+    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkEditorWarning, nightDarkEditorNote, nightDarkEditorErrorGround, nightDarkEditorWarningGround, nightDarkEditorNoteGround, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightEditorHeight]
 }
 
 nightDarkBackground : Token {
@@ -210,10 +212,70 @@ nightDarkErrorRgb : Color {
     blue = 122
 }
 
+nightDarkEditorWarning : Token {
+    name = "editor-warning"
+    kind = Color
+    color = nightDarkEditorWarningRgb
+}
+
+nightDarkEditorWarningRgb : Color {
+    red = 232
+    green = 192
+    blue = 113
+}
+
+nightDarkEditorNote : Token {
+    name = "editor-note"
+    kind = Color
+    color = nightDarkEditorNoteRgb
+}
+
+nightDarkEditorNoteRgb : Color {
+    red = 157
+    green = 184
+    blue = 242
+}
+
+nightDarkEditorErrorGround : Token {
+    name = "editor-error-ground"
+    kind = Color
+    color = nightDarkEditorErrorGroundRgb
+}
+
+nightDarkEditorErrorGroundRgb : Color {
+    red = 59
+    green = 29
+    blue = 34
+}
+
+nightDarkEditorWarningGround : Token {
+    name = "editor-warning-ground"
+    kind = Color
+    color = nightDarkEditorWarningGroundRgb
+}
+
+nightDarkEditorWarningGroundRgb : Color {
+    red = 54
+    green = 44
+    blue = 23
+}
+
+nightDarkEditorNoteGround : Token {
+    name = "editor-note-ground"
+    kind = Color
+    color = nightDarkEditorNoteGroundRgb
+}
+
+nightDarkEditorNoteGroundRgb : Color {
+    red = 27
+    green = 43
+    blue = 71
+}
+
 nightLightTheme : Theme {
     name = "night"
     scheme = Light
-    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
+    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightEditorWarning, nightLightEditorNote, nightLightEditorErrorGround, nightLightEditorWarningGround, nightLightEditorNoteGround, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightEditorHeight]
 }
 
 nightLightBackground : Token {
@@ -408,6 +470,66 @@ nightLightErrorRgb : Color {
     blue = 31
 }
 
+nightLightEditorWarning : Token {
+    name = "editor-warning"
+    kind = Color
+    color = nightLightEditorWarningRgb
+}
+
+nightLightEditorWarningRgb : Color {
+    red = 138
+    green = 90
+    blue = 0
+}
+
+nightLightEditorNote : Token {
+    name = "editor-note"
+    kind = Color
+    color = nightLightEditorNoteRgb
+}
+
+nightLightEditorNoteRgb : Color {
+    red = 53
+    green = 87
+    blue = 173
+}
+
+nightLightEditorErrorGround : Token {
+    name = "editor-error-ground"
+    kind = Color
+    color = nightLightEditorErrorGroundRgb
+}
+
+nightLightEditorErrorGroundRgb : Color {
+    red = 251
+    green = 226
+    blue = 220
+}
+
+nightLightEditorWarningGround : Token {
+    name = "editor-warning-ground"
+    kind = Color
+    color = nightLightEditorWarningGroundRgb
+}
+
+nightLightEditorWarningGroundRgb : Color {
+    red = 247
+    green = 235
+    blue = 207
+}
+
+nightLightEditorNoteGround : Token {
+    name = "editor-note-ground"
+    kind = Color
+    color = nightLightEditorNoteGroundRgb
+}
+
+nightLightEditorNoteGroundRgb : Color {
+    red = 223
+    green = 232
+    blue = 248
+}
+
 nightFontBody : Token {
     name = "font-body"
     kind = Typography
@@ -598,4 +720,10 @@ nightMotionFast : Token {
     name = "motion-fast"
     kind = Motion
     duration = 120ms
+}
+
+nightEditorHeight : Token {
+    name = "editor-height"
+    kind = Spacing
+    units = 240
 }

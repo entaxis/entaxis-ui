@@ -65,7 +65,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 32] = [
+pub const KIT: [&str; 33] = [
     "AccessNotice",
     "Badge",
     "BulletList",
@@ -73,6 +73,7 @@ pub const KIT: [&str; 32] = [
     "Checkbox",
     "Choice",
     "Code",
+    "CodeEditor",
     "Collection",
     "DataTable",
     "DecimalField",
@@ -1023,6 +1024,14 @@ impl<'a> Lower<'a> {
         if get("language").is_some() {
             fields.push(("language", format!("{n}_language")));
         }
+        // A code editor's markers and the Tab key's indentation (D105,
+        // D107).
+        if get("markers").is_some() {
+            fields.push(("markers", format!("{n}_markers")));
+        }
+        if get("tabIndents").is_some() {
+            fields.push(("tabIndents", format!("{n}_tabIndents")));
+        }
         if get("variant").is_some() {
             fields.push(("appearance", format!("{n}_app")));
         }
@@ -1065,6 +1074,15 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("language") {
             self.attribute_runs(format!("{n}_language"), a);
+        }
+        for attr in ["markers", "tabIndents"] {
+            if let Some(Attribute {
+                value: Value::Expr { expr, .. },
+                ..
+            }) = get(attr)
+            {
+                self.binding(format!("{n}_{attr}"), expr, None);
+            }
         }
         if let Some(a) = get("variant") {
             self.inst(

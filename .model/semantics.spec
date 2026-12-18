@@ -13,9 +13,11 @@ type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Co
 # number, a decimal and a duration; OptionalField, a group whose value the
 # person gives or leaves absent, records/console-design.md D77; ListField, a
 # group of the items the person adds and removes, D78; MapField, a group of
-# the entries of distinct keys the person adds and removes, D79). Behavior
-# belongs to the portable tree; a theme only changes its presentation.
-type Control = Form | TextField | NaturalField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Collection | Choice | Option | OptionalField | ListField | MapField
+# the entries of distinct keys the person adds and removes, D79; CodeEditor,
+# a field of many lines of code whose value is its text, with the markers of
+# a check drawn over it, D105). Behavior belongs to the portable tree; a
+# theme only changes its presentation.
+type Control = Form | TextField | NaturalField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Collection | Choice | Option | OptionalField | ListField | MapField | CodeEditor
 
 # The semantics of an element: its role, control, accessible name, the
 # texts of the buttons of a list or a map that add and remove an entry
@@ -37,7 +39,11 @@ type Control = Form | TextField | NaturalField | DecimalField | DurationField | 
 # an entry without its value; a MapField `key` and `value` (`label`,
 # `position`), `missing` and `duplicate` (`label`, `key`, `earlier`,
 # `later`), a key two entries hold; an OptionalField `value` (`label`) and
-# `missing`; a Form the texts of its scope's `error`, as a Query's (ir.spec)
+# `missing`; a CodeEditor `heading` (none), the heading of the list of its
+# markers, `error`, `warning` and `note` (none), the names of the
+# severities, and `marker` (`severity`, `line`, `column`, `message`), a
+# marker in the list, its severity named by its message (D105); a Form the
+# texts of its scope's `error`, as a Query's (ir.spec)
 # and `timeout` (none) when no answer arrives within the use's timeout. The
 # label of a control is its accessible name; a part in an entry is named by
 # its holder's message.
@@ -57,7 +63,7 @@ type Semantics {
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
     check control == Option implies role == Option
-    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField implies role == Field
+    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == CodeEditor implies role == Field
     check control == Checkbox implies role == Checkbox
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
@@ -67,7 +73,7 @@ type Semantics {
     # every control has a role and a localized name). Needs `present` and
     # `absent` evaluated at check time.
     check decorative implies absent(role) and absent(label)
-    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField or control == MapField implies present(label)
+    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == CodeEditor or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField or control == MapField implies present(label)
     # Open: a list and a map name the texts of their buttons that add and
     # remove an entry, and only they do (records/console-design.md D80).
     # Needs `present` evaluated at check time.
@@ -83,13 +89,15 @@ type Semantics {
     check control == ListField implies contains(messages.code, "item") and contains(messages.code, "missing")
     check control == MapField implies contains(messages.code, "key") and contains(messages.code, "value") and contains(messages.code, "missing") and contains(messages.code, "duplicate")
     check control == OptionalField implies contains(messages.code, "value") and contains(messages.code, "missing")
-    check all m in messages : control == NaturalField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == Form
+    check control == CodeEditor implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker")
+    check all m in messages : control == NaturalField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == Form
     check all m in messages : control == NaturalField implies m.code == "above"
     check all m in messages : control == DecimalField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "fraction" or m.code == "above"
     check all m in messages : control == DurationField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "above"
     check all m in messages : control == ListField implies m.code == "item" or m.code == "missing"
     check all m in messages : control == MapField implies m.code == "key" or m.code == "value" or m.code == "missing" or m.code == "duplicate"
     check all m in messages : control == OptionalField implies m.code == "value" or m.code == "missing"
+    check all m in messages : control == CodeEditor implies m.code == "heading" or m.code == "error" or m.code == "warning" or m.code == "note" or m.code == "marker"
     check all m in messages : control == Form implies m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input" or m.code == "timeout"
     # Open: a level belongs to a heading. Needs `present` evaluated at check
     # time.
