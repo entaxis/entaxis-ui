@@ -30,6 +30,10 @@ pub struct SystemLifecycle {
     /// The system's name, qualified as in the model.
     pub system: String,
     pub field: String,
+    /// Whether spec inferred the field (G11): the system names no
+    /// `lifecycle`. Left out when false.
+    #[serde(default)]
+    pub inferred: bool,
     pub states: Vec<String>,
     pub initial: String,
     pub transitions: Vec<LifecycleTransition>,

@@ -362,3 +362,41 @@ fn a_decimal_and_a_duration_of_model2_read_as_their_model1_values() {
         assert!(duration(refused).is_err(), "{refused}");
     }
 }
+
+/// A served record of `spec 0.1` is a struct that keeps its collection
+/// (`compat.collection`, spec w16-embed 6c0b98a): the view reads it as the
+/// record type's collection. A lifecycle that spec inferred (G11, the
+/// document's `inferred`) is the machine of a system that names none, its
+/// field no plain field.
+#[test]
+fn a_served_struct_keeps_its_collection_and_an_inferred_lifecycle_is_read() {
+    let mut doc = door();
+    doc["types"].as_array_mut().expect("types").push(
+        json!({"name": "Visit", "kind": "struct", "compat": {"collection": "visits"},
+                     "fields": [{"name": "at", "type": named("String")}]}),
+    );
+    doc["systems"][0]
+        .as_object_mut()
+        .expect("a system")
+        .remove("lifecycle");
+    assert_valid("spec-model", &doc);
+    let model: v2::Model = serde_json::from_value(doc).expect("spec-model/2");
+    let mut lifecycle = door_lifecycle();
+    lifecycle["systems"][0]["inferred"] = json!(true);
+    assert_valid("lifecycle", &lifecycle);
+    let lifecycle = Lifecycle::from_json(&lifecycle.to_string()).expect("a lifecycle");
+    assert!(lifecycle.systems[0].inferred);
+    let view = service_view_v2(&model, &lifecycle).expect("a service view");
+    let visit = view.service_type("Visit").expect("Visit");
+    assert_eq!(visit.collection.as_deref(), Some("visits"));
+    assert!(visit.machine.is_none());
+    let door = view.service_type("Door").expect("Door");
+    assert_eq!(
+        door.machine.as_ref().expect("the inferred machine").field,
+        "phase"
+    );
+    assert!(
+        door.field("phase").is_none(),
+        "the lifecycle field is no plain field"
+    );
+}

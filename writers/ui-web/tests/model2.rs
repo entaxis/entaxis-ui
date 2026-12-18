@@ -170,15 +170,20 @@ fn graph(html: &str) -> (String, Vec<String>, Vec<String>) {
 }
 
 /// The console over each service of the browser and golden tests, its
-/// `ui::Service` read from the service's model embedded into `spec-model/2`
-/// by spec's own `embed` (what `spec model --v2` prints for the unit, the
-/// same digest) and from the lifecycle document of spec's `lifecycles` (what
-/// `spec model --lifecycle` prints): every event's form edits the same
-/// inputs as with the `spec-model/1` view, and the page is the
-/// `spec-model/1` page but for two things. A type is named as
-/// `spec-model/2` names it (`Text` is `String`, `Decimal` `decimal`).
-/// The state graph shows the moves alone: `spec-model/2` has no refusal
-/// transitions (a refusal is an operation's, not a state's).
+/// `ui::Service` read from `spec-model/2`: the service's unit alone, and the
+/// console's build (the IR, the kit, the console and the service) as one
+/// model, each embedded by spec's own `embed` (what `spec model --v2`
+/// prints, the same digest), with the lifecycle document of spec's
+/// `lifecycles` (what `spec model --lifecycle` prints). In the one model
+/// the records the service's `std::build::Api` serves are structs that keep
+/// their collection (`compat.collection`), the IR's among them; the console
+/// lists only the served types outside the IR's package, as with
+/// `spec-model/1`. Every event's form edits the same inputs as with the
+/// `spec-model/1` view, and the page is the `spec-model/1` page but for two
+/// things. A type is named as `spec-model/2` names it (`Text` is `String`,
+/// `Decimal` `decimal`). The state graph shows the moves alone:
+/// `spec-model/2` has no refusal transitions (a refusal is an operation's,
+/// not a state's).
 #[test]
 fn the_console_renders_with_the_service_view_of_model2() {
     for (service, refusals) in [(TODO, 13), (KINDS, 9)] {
@@ -190,32 +195,59 @@ fn the_console_renders_with_the_service_view_of_model2() {
         rel.push(service.into());
         let ir = checked(&rel);
         let v1 = ui_web::render(&ir).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
-
-        let unit = checked(&[service.into()]);
-        let embedded = v2::embed(&unit).unwrap_or_else(|e| panic!("{service} embeds: {e:#?}"));
-        let document = serde_json::to_value(v2::lifecycles(&embedded)).expect("JSON");
-        assert_valid("lifecycle", &document);
-        let lifecycle = Lifecycle::from_json(&document.to_string()).expect("a lifecycle");
-        let view = service_view_v2(&embedded, &lifecycle).expect("a v2 view");
-        assert_eq!(view.version, ModelVersion::V2);
-        let v2 = ui_web::render_with_service(&ir, &view, &ui_web::Options::default())
-            .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
-
-        let (old, new) = (index(&v1), index(&v2));
-        assert_eq!(inputs(new), inputs(old), "{service}");
-        let (old_page, old_moves, old_refused) = graph(old);
-        let (new_page, new_moves, new_refused) = graph(new);
-        assert_eq!(new_moves, old_moves, "{service}");
-        assert_eq!(old_refused.len(), refusals, "{service}");
-        assert_eq!(new_refused, Vec::<String>::new(), "{service}");
-        let renamed = old_page
-            .replace(": Text</p>", ": String</p>")
-            .replace("&lt;Text&gt;", "&lt;String&gt;")
-            .replace(": Decimal</p>", ": decimal</p>");
-        assert_ne!(renamed, old_page, "{service}: a type to rename");
-        assert!(
-            new_page == renamed,
-            "{service}: the page differs beyond names and refusals"
-        );
+        let served = |view: &ui_model::ServiceView| -> Vec<String> {
+            view.types
+                .iter()
+                .filter(|t| t.collection.is_some() && t.package.as_deref() != Some("ui"))
+                .map(|t| t.name.clone())
+                .collect()
+        };
+        let mut alone = Vec::new();
+        for (what, model) in [
+            ("alone", checked(&[service.into()])),
+            ("one model", ir.clone()),
+        ] {
+            let embedded =
+                v2::embed(&model).unwrap_or_else(|e| panic!("{service} {what} embeds: {e:#?}"));
+            let document = serde_json::to_value(v2::lifecycles(&embedded)).expect("JSON");
+            assert_valid("lifecycle", &document);
+            let lifecycle = Lifecycle::from_json(&document.to_string()).expect("a lifecycle");
+            let view = service_view_v2(&embedded, &lifecycle)
+                .unwrap_or_else(|e| panic!("{service} {what}: {e}"));
+            assert_eq!(view.version, ModelVersion::V2);
+            if what == "alone" {
+                alone = served(&view);
+            } else {
+                assert_eq!(served(&view), alone, "{service}: the served types");
+                let compat = embedded
+                    .types
+                    .iter()
+                    .filter(|t| t.compat.is_some() && t.package.as_deref() == Some("ui"))
+                    .count();
+                assert!(
+                    compat > 0,
+                    "{service}: the IR's served records keep a collection"
+                );
+            }
+            let v2 = ui_web::render_with_service(&ir, &view, &ui_web::Options::default())
+                .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+            let what = format!("{service} {what}");
+            let (old, new) = (index(&v1), index(&v2));
+            assert_eq!(inputs(new), inputs(old), "{what}");
+            let (old_page, old_moves, old_refused) = graph(old);
+            let (new_page, new_moves, new_refused) = graph(new);
+            assert_eq!(new_moves, old_moves, "{what}");
+            assert_eq!(old_refused.len(), refusals, "{what}");
+            assert_eq!(new_refused, Vec::<String>::new(), "{what}");
+            let renamed = old_page
+                .replace(": Text</p>", ": String</p>")
+                .replace("&lt;Text&gt;", "&lt;String&gt;")
+                .replace(": Decimal</p>", ": decimal</p>");
+            assert_ne!(renamed, old_page, "{what}: a type to rename");
+            assert!(
+                new_page == renamed,
+                "{what}: the page differs beyond names and refusals"
+            );
+        }
     }
 }

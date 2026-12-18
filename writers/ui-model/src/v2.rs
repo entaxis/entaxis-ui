@@ -7,10 +7,12 @@
 //! What it reads of the model:
 //!
 //! - `types`: an `enum` is a closed set, its members without payload; a
-//!   `struct` that is not `lifted` is a record type without a machine; a
+//!   `struct` that is not `lifted` is a record type without a machine, its
+//!   `compat.collection` the collection a served record of `spec 0.1` keeps; a
 //!   `lifted` struct is the result of the operation that returns it; an
 //!   `alias` (such as `Natural`, `natural`) is no record type;
-//! - `systems`: `name`, `package`, `collection`, `lifecycle`; `params` are
+//! - `systems`: `name`, `package`, `collection`, `lifecycle` (or the field the
+//!   lifecycle document says spec inferred, G11); `params` are
 //!   the fields fixed by an instance (`scope`), `state` the fields (the
 //!   lifecycle field left out), `lets` the computed ones (`derived`), each
 //!   with its `type` and its `default`; `operations` are the events, each
@@ -108,7 +110,10 @@ fn record(t: &Type) -> Result<ServiceType, ViewError> {
     Ok(ServiceType {
         name: t.name.clone(),
         package: t.package.clone(),
-        collection: None,
+        // A served record of spec 0.1 is a struct that keeps its collection
+        // (`compat.collection`): list and show of its instances. The
+        // console reads it only to list the served types and their routes.
+        collection: t.compat.as_ref().map(|c| c.collection.clone()),
         machine: None,
         fields,
         events: Vec::new(),
@@ -123,7 +128,15 @@ fn system(
     lifecycle: &Lifecycle,
     closed_sets: &BTreeMap<String, Vec<String>>,
 ) -> Result<ServiceType, ViewError> {
-    let machine = match &s.lifecycle {
+    // The lifecycle field the system names, or the one spec inferred for
+    // it (G11, the document's `inferred`).
+    let lifecycle_field = s.lifecycle.clone().or_else(|| {
+        lifecycle
+            .system(&s.name)
+            .filter(|l| l.inferred)
+            .map(|l| l.field.clone())
+    });
+    let machine = match &lifecycle_field {
         Some(field) => {
             let Some(l) = lifecycle.system(&s.name) else {
                 return Err(ViewError::NoLifecycle {
@@ -164,7 +177,7 @@ fn system(
     for f in s
         .state
         .iter()
-        .filter(|f| s.lifecycle.as_deref() != Some(f.item.name.as_str()))
+        .filter(|f| lifecycle_field.as_deref() != Some(f.item.name.as_str()))
     {
         let n = node("state", &f.item.name);
         if f.item.init.is_some() {
