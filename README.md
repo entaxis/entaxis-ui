@@ -66,13 +66,17 @@ serve on another port. The service listens on 127.0.0.1:7431 (`SERVICE_PORT`).
 ui-web is the writer of `spec build --target ui-web`. It writes a model's pages, a service's
 console and the documents of `contracts::document` as HTML with `app.css` and `app.js`. A project
 outside this repository needs the [spec command line](https://github.com/entaxis/spec) at the
-revision `writers/Cargo.toml` pins, Rust, [Task](https://taskfile.dev), cir with cir-read-rust on
-`PATH` and a checkout of this repository. Run steps 1 and 2 in the checkout, steps 3 and 4 in your project.
+revision `writers/Cargo.toml` pins, Rust with the target `wasm32-unknown-unknown`, wasm-bindgen
+0.2.130, Node.js, [Task](https://taskfile.dev), cir with cir-read-rust on `PATH` and a checkout of
+this repository. Run steps 1 and 2 in the checkout, steps 3 and 4 in your project.
 
 1. Install the writer, the program `spec-ui`. The task writes ui-layout's wasm module with cir
-   (`task layout:wasm`), builds `spec-ui` with the module inside in release mode and installs it
-   to `~/.local/bin`, or to `<prefix>/bin` with `PREFIX`. That directory must be on `PATH`. The
-   writer puts `graph.wasm` and `graph.mjs` beside a page that draws a graph known only at run time.
+   (`task layout:wasm`), builds entaxis-host's page host and cir's interpreter for the browser at
+   the revisions `writers/run-host/Cargo.toml` pins (`task run-host`), builds `spec-ui` with
+   both inside in release mode and installs it to `~/.local/bin`, or to `<prefix>/bin` with
+   `PREFIX`. That directory must be on `PATH`. The writer puts `graph.wasm` and `graph.mjs`
+   beside a page that draws a graph known only at run time, and the host's files beside a page
+   that runs a program.
 
    ```sh
    task install

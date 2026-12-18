@@ -26,13 +26,16 @@
 //! binary file, when a page draws a graph known at run time alone
 //! (records/console-design.md D125, D165). The module belongs to the writer,
 //! not to a project: no project declares it, and every build of one program
-//! answers the same bytes.
+//! answers the same bytes. So does it carry entaxis-host's page host and
+//! cir's interpreter, [`RUN_HOST`] (`task run-host` first), which `ui-web`
+//! answers beside a page that runs a program (records/run-host-design.md
+//! §5.2).
 
 use spec_protocol::{
     CheckAnswer, Diagnostic, ProtocolError, ReaderAnswer, ReaderRequest, Request, Version,
     WriterAnswer, WriterRequest, to_json,
 };
-use ui_web::LayoutModule;
+use ui_web::{LayoutModule, RunHost};
 
 /// The version of the protocol the program reads and answers, the number
 /// its plugin declaration names (`protocol = 3`).
@@ -60,6 +63,41 @@ pub const LAYOUT: LayoutModule = LayoutModule {
     )),
 };
 
+/// entaxis-host's page host and cir's interpreter for the browser as `task
+/// run-host` built them at the revisions `writers/run-host/Cargo.toml` pins
+/// (`build/run-host/`), which the writer `ui-web` answers beside a page that
+/// runs a program (records/run-host-design.md §5.2).
+pub const RUN_HOST: RunHost = RunHost {
+    module: include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build/run-host/entaxis-host-web.js"
+    )),
+    host_glue: include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build/run-host/entaxis_host_web.js"
+    )),
+    host_wasm: include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build/run-host/entaxis_host_web_bg.wasm"
+    )),
+    interpreter_glue: include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build/run-host/cir_run_web.js"
+    )),
+    interpreter_wasm: include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../build/run-host/cir_run_web_bg.wasm"
+    )),
+};
+
+/// The record `task run-host` wrote beside the files: the revisions they
+/// were built from and the size and SHA-256 of each (`run-host.json`,
+/// schema `run-host/1`).
+pub const RUN_HOST_RECORD: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../build/run-host/run-host.json"
+));
+
 /// The answer to the request `text`, as one line of JSON. A request of
 /// another version than [`PROTOCOL`] is refused (`protocol-mismatch`).
 pub fn serve(text: &str) -> Result<String, ProtocolError> {
@@ -77,7 +115,7 @@ pub fn serve(text: &str) -> Result<String, ProtocolError> {
 /// The answer of the writer the request names.
 pub fn write(request: &WriterRequest) -> WriterAnswer {
     let mut answer = if request.plugin == ui_web::WRITER {
-        ui_web::write_with(request, Some(LAYOUT))
+        ui_web::write_carrying(request, Some(LAYOUT), Some(RUN_HOST))
     } else {
         WriterAnswer {
             diagnostics: vec![unknown("writer", &request.plugin)],
