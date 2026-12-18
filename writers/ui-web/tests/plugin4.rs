@@ -113,29 +113,38 @@ fn the_values_hold_to_the_model_schema() {
     }
 }
 
-/// The real answers of spec's interpreter (sim-v2-todo.json): each line of
-/// the scenario's trace and the step's line valid trace lines, the step a
-/// valid sim-step, and each value of the initial state a Value.
+/// The real answers of spec's interpreter over todo-docker and console-kinds
+/// (sim-v2-todo.json, sim-v2-kinds.json): each line of the scenario's trace
+/// and the step's line valid trace lines, the initial answer a valid
+/// sim-initial, the step a valid sim-step, and each value of both states a
+/// Value.
 #[test]
 fn the_simulation_answers_hold_to_the_schemas() {
-    let f = fixture("sim-v2-todo.json");
     let line = schema("trace-line");
-    for l in entries(&f, "trace") {
-        let found = errors(&line, l);
-        assert!(found.is_empty(), "trace {l}: {found:#?}");
-    }
-    let found = errors(&schema("sim-step"), &f["step"]);
-    assert!(found.is_empty(), "step: {found:#?}");
     let value = definition("Value");
-    let instances = f["initial"]["state"]
-        .as_object()
-        .expect("the initial state");
-    assert!(!instances.is_empty());
-    for (name, instance) in instances {
-        for part in ["params", "state", "lets"] {
-            for (field, v) in instance[part].as_object().into_iter().flatten() {
-                let found = errors(&value, v);
-                assert!(found.is_empty(), "{name}.{part}.{field}: {found:#?}");
+    for name in ["sim-v2-todo.json", "sim-v2-kinds.json"] {
+        let f = fixture(name);
+        for l in entries(&f, "trace") {
+            let found = errors(&line, l);
+            assert!(found.is_empty(), "{name} trace {l}: {found:#?}");
+        }
+        let found = errors(&schema("sim-initial"), &f["initial"]);
+        assert!(found.is_empty(), "{name} initial: {found:#?}");
+        let found = errors(&schema("sim-step"), &f["step"]);
+        assert!(found.is_empty(), "{name} step: {found:#?}");
+        for state in [&f["initial"]["state"], &f["step"]["state"]] {
+            let instances = state.as_object().expect("a state");
+            assert!(!instances.is_empty());
+            for (instance, parts) in instances {
+                for part in ["params", "state", "lets"] {
+                    for (field, v) in parts[part].as_object().into_iter().flatten() {
+                        let found = errors(&value, v);
+                        assert!(
+                            found.is_empty(),
+                            "{name} {instance}.{part}.{field}: {found:#?}"
+                        );
+                    }
+                }
             }
         }
     }
