@@ -2,8 +2,10 @@ spec 0.1
 
 # A published page (0.6.x entaxis-ui-publication Document and the files of
 # its producers): the file a writer emits, its title, the entry component it
-# projects with the values of the entry's arguments, and the theme of its
-# appearance.
+# projects with the values of the entry's arguments, the theme of its
+# appearance and the mode of that theme it shows (records/console-design.md
+# D86): by default the kit's `night` theme, dark, in the mode the reader's
+# system prefers.
 
 package ui
 
@@ -18,7 +20,8 @@ type Page {
     title : Text
     entry : Component
     arguments : List<Argument> = []
-    theme : Theme = kitTheme
+    theme : Theme = nightTheme
+    mode : ThemeMode = System
 
     check trim(title) != ""
     check unique(arguments)

@@ -3,13 +3,15 @@
    each mode, and the type, spacing, radii, borders, elevation and motion both modes share), and
    every value of a rule here is one of them: no color, size or radius is written here
    (records/console-design.md D85). The kit's variants (kit-stack, kit-card, ...) and the classes
-   ui-* of the controls' structure take their look from the tokens. Everything flows in the
-   browser: nothing here positions, sizes or measures an element, as layout computation belongs to
-   the layout library (org adr-0040). */
+   ui-* of the controls' structure take their look from the tokens: panels on the surface, ruled by
+   a thin line and rounded; small muted labels; secondary buttons on the control color and the
+   primary one, a form's submission, on the accent (D86). Everything flows in the browser: nothing
+   here positions, sizes or measures an element, as layout computation belongs to the layout
+   library (org adr-0040). */
 
 body {
   margin: 0;
-  padding: var(--ui-space-lg);
+  padding: var(--ui-space-xl);
   background: var(--ui-background);
   color: var(--ui-ink);
   font-family: var(--ui-font-body);
@@ -18,7 +20,12 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6, p, ul, ol, pre, fieldset { margin: 0; }
-h1, h2, h3, h4, h5, h6 { line-height: var(--ui-leading-heading); }
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: var(--ui-weight-heading);
+  line-height: var(--ui-leading-heading);
+}
+
 h1 { font-size: var(--ui-text-h1); }
 h2 { font-size: var(--ui-text-h2); }
 h3 { font-size: var(--ui-text-h3); }
@@ -26,24 +33,25 @@ h4 { font-size: var(--ui-text-h4); }
 h5 { font-size: var(--ui-text-h5); }
 h6 { font-size: var(--ui-text-h6); }
 pre, code { font-family: var(--ui-font-code); }
-a { color: var(--ui-accent); }
+a { color: var(--ui-link); }
+a:hover { color: var(--ui-accent); }
 
 :focus-visible {
-  outline: var(--ui-border-strong) solid var(--ui-accent);
+  outline: var(--ui-border-strong) solid var(--ui-focus);
   outline-offset: var(--ui-border-strong);
 }
 
 .Column, .Stack, .Group, .Grid, .Scroll {
   display: flex;
   flex-direction: column;
-  gap: var(--ui-space-sm);
+  gap: var(--ui-space-md);
 }
 
 .Row {
   display: flex;
   flex-flow: row wrap;
   align-items: baseline;
-  gap: var(--ui-space-sm);
+  gap: var(--ui-space-md);
 }
 
 .Scroll { overflow: auto; }
@@ -51,25 +59,35 @@ a { color: var(--ui-accent); }
 ul.Column { list-style: none; padding: 0; }
 
 /* The blocks of a document: lists keep their markers, numbers or bullets; a quote is set apart by
-   a rule at its start; a code block is framed; a table rules its cells and shades the header of
-   its columns. */
+   a rule at its start; a code block is framed on its own ground; a table rules its rows and sets
+   the header of its columns in small muted type. A code block and a table wider than the page
+   scroll in their own box, the page does not: the table is a block box around its rows and
+   caption, which keep their table semantics. */
 ol, ul:not(.Column) { padding-inline-start: var(--ui-space-xl); }
 
 blockquote {
   margin: 0;
   padding-inline-start: var(--ui-space-lg);
   border-inline-start: var(--ui-border-strong) solid var(--ui-line);
+  color: var(--ui-muted);
 }
 
 pre {
-  padding: var(--ui-space-sm);
-  background: var(--ui-surface);
+  padding: var(--ui-space-md);
+  color: var(--ui-code-ink);
+  background: var(--ui-code-surface);
   border: var(--ui-border) solid var(--ui-line);
-  border-radius: var(--ui-radius-sm);
+  border-radius: var(--ui-radius-md);
   overflow-x: auto;
+  min-inline-size: 0;
 }
 
-table { border-collapse: collapse; }
+table {
+  display: block;
+  overflow-x: auto;
+  min-inline-size: 0;
+  border-collapse: collapse;
+}
 
 caption {
   text-align: start;
@@ -78,15 +96,19 @@ caption {
 }
 
 th, td {
-  border: var(--ui-border) solid var(--ui-line);
+  border-block-end: var(--ui-border) solid var(--ui-line);
   padding: var(--ui-space-xs) var(--ui-space-sm);
   text-align: start;
   vertical-align: top;
 }
 
-thead th { background: var(--ui-surface); }
+th {
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+  font-weight: var(--ui-weight-strong);
+}
 
-.kit-stack { gap: var(--ui-space-sm); }
+.kit-stack { gap: var(--ui-space-md); }
 
 .kit-card {
   background: var(--ui-surface);
@@ -98,7 +120,7 @@ thead th { background: var(--ui-surface); }
 
 .kit-form {
   border-top: var(--ui-border) solid var(--ui-line);
-  padding-top: var(--ui-space-sm);
+  padding-top: var(--ui-space-md);
 }
 
 .kit-heading { font-size: var(--ui-text-h1); }
@@ -107,29 +129,40 @@ thead th { background: var(--ui-surface); }
 
 .kit-badge {
   display: inline-block;
-  padding: 0 var(--ui-space-sm);
-  border: var(--ui-border) solid var(--ui-line);
-  border-radius: var(--ui-radius-lg);
-  font-size: var(--ui-text-small);
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  color: var(--ui-muted);
+  background: var(--ui-control);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-text-badge);
+  font-weight: var(--ui-weight-badge);
+  letter-spacing: var(--ui-tracking-badge);
+  line-height: var(--ui-leading-heading);
+  text-transform: uppercase;
 }
 
-.kit-notice { font-size: var(--ui-text-small); }
+.kit-notice { color: var(--ui-muted); font-size: var(--ui-text-small); }
 
 .ui-field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
 .ui-field > p { color: var(--ui-muted); font-size: var(--ui-text-small); }
-.ui-field > p.ui-error { color: var(--ui-ink); font-weight: var(--ui-weight-strong); }
+
+.ui-field > p.ui-error, .ui-map > p.ui-error {
+  color: var(--ui-error);
+  font-weight: var(--ui-weight-strong);
+}
+
 .ui-error:empty { display: none; }
 
 input[type="text"] {
   font: inherit;
+  font-size: var(--ui-text-control);
   color: inherit;
-  background: var(--ui-surface);
-  border: var(--ui-border) solid var(--ui-line);
-  border-radius: var(--ui-radius-sm);
-  padding: var(--ui-space-xs) var(--ui-space-sm);
+  background: var(--ui-background);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-md);
 }
 
-input[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-ink); }
+input[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
 
 input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
 
@@ -137,7 +170,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
 
 .ui-choice {
   border: var(--ui-border) solid var(--ui-line);
-  border-radius: var(--ui-radius-sm);
+  border-radius: var(--ui-radius-md);
   padding: var(--ui-space-sm) var(--ui-space-lg);
 }
 
@@ -151,7 +184,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
   flex-direction: column;
   gap: var(--ui-space-sm);
   border: var(--ui-border) solid var(--ui-line);
-  border-radius: var(--ui-radius-sm);
+  border-radius: var(--ui-radius-md);
   padding: var(--ui-space-sm) var(--ui-space-lg);
 }
 
@@ -164,8 +197,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
 }
 
 .ui-entry { display: flex; flex-direction: column; gap: var(--ui-space-sm); }
-.ui-map > p.ui-error { font-weight: var(--ui-weight-strong); }
-fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-ink); }
+fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
 
 .ui-entries {
   display: flex;
@@ -175,22 +207,37 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-i
   padding-inline-start: var(--ui-space-xl);
 }
 
+/* Buttons: a secondary one on the control color, a form's submission the primary one on the
+   accent; a disabled one in muted ink. */
 button {
   align-self: flex-start;
   font: inherit;
-  color: var(--ui-on-accent);
-  background: var(--ui-accent);
-  border: var(--ui-border) solid var(--ui-accent);
-  border-radius: var(--ui-radius-sm);
-  padding: var(--ui-space-xs) var(--ui-space-md);
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
+  color: var(--ui-ink);
+  background: var(--ui-control);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-md);
   cursor: pointer;
   transition: background-color var(--ui-motion-fast), color var(--ui-motion-fast);
 }
 
-button:disabled {
+button:hover { background: var(--ui-control-hover); }
+
+.kit-submit {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  font-weight: var(--ui-weight-strong);
+}
+
+.kit-submit:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
+
+button:disabled, button:disabled:hover {
   color: var(--ui-muted);
-  background: var(--ui-surface);
-  border-color: var(--ui-line);
+  background: var(--ui-control);
+  border-color: var(--ui-control-line);
   cursor: progress;
 }
 
@@ -202,7 +249,7 @@ form[aria-busy="true"] { cursor: progress; }
 .ui-tabs {
   display: flex;
   flex-flow: row wrap;
-  gap: var(--ui-space-sm);
+  gap: var(--ui-space-xs);
   border: 0;
   padding: 0;
   min-inline-size: 0;
@@ -225,21 +272,26 @@ form[aria-busy="true"] { cursor: progress; }
 }
 
 .ui-tab > label {
-  padding: var(--ui-space-2xs) var(--ui-space-lg);
+  padding: var(--ui-space-xs) var(--ui-space-lg);
+  color: var(--ui-muted);
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
   border: var(--ui-border) solid var(--ui-line);
-  border-radius: var(--ui-radius-lg);
+  border-radius: var(--ui-radius-md);
   cursor: pointer;
   transition: background-color var(--ui-motion-fast), color var(--ui-motion-fast);
 }
 
+.ui-tab > label:hover { color: var(--ui-ink); }
+
 .ui-tab > input:checked + label {
-  color: var(--ui-on-accent);
-  background: var(--ui-accent);
-  border-color: var(--ui-accent);
+  color: var(--ui-ink);
+  background: var(--ui-control-hover);
+  border-color: var(--ui-control-line);
 }
 
 .ui-tab > input:focus-visible + label {
-  outline: var(--ui-border-strong) solid var(--ui-accent);
+  outline: var(--ui-border-strong) solid var(--ui-focus);
   outline-offset: var(--ui-border-strong);
 }
 
@@ -248,7 +300,8 @@ form[aria-busy="true"] { cursor: progress; }
   flex-basis: 100%;
   display: none;
   flex-direction: column;
-  gap: var(--ui-space-sm);
+  gap: var(--ui-space-md);
+  padding-block-start: var(--ui-space-sm);
 }
 
 .ui-tab > input:checked ~ .ui-panel,

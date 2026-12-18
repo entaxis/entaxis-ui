@@ -52,7 +52,7 @@ test("without JavaScript the scenario's headings are the title and its sections 
     await expect(noScript.getByRole("heading", {name, level, exact: true})).toBeVisible()
   }
   // One directory deep, the page reaches app.css up one and its style applies.
-  expect(await noScript.locator("h1").evaluate(h => getComputedStyle(h).fontSize)).toBe("24px")
+  expect(await noScript.locator("h1").evaluate(h => getComputedStyle(h).fontSize)).toBe("20px")
   const paths = api.log.map(r => r.path)
   expect(paths).toContain("/app.css")
   expect(paths).not.toContain("/guides/app.css")

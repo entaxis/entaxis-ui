@@ -207,7 +207,7 @@ fn render_pages(
     let front = routes::FrontEnd::new(written);
     let mut files = Vec::new();
     let mut names = BTreeSet::new();
-    let mut theme: Option<&str> = None;
+    let mut theme: Option<(&str, &str)> = None;
     for p in &pages {
         let file = p.req_text("file")?;
         if let Some(problem) = spec_protocol::path_problem(file) {
@@ -226,13 +226,18 @@ fn render_pages(
         if !names.insert(file) {
             return Err(p.invalid(format!("a second page is written to `{file}`")));
         }
-        let page_theme = p.req_reference("theme")?;
+        let page_theme = (
+            p.req_reference("theme")?,
+            p.member("mode")?.unwrap_or("System"),
+        );
         match theme {
             None => theme = Some(page_theme),
             Some(t) if t == page_theme => {}
-            Some(t) => {
+            Some((t, m)) => {
                 return Err(p.unsupported(format!(
-                    "the theme `{page_theme}` beside `{t}`: the pages share one app.css"
+                    "the theme `{}` in the mode {} beside `{t}` in the mode {m}: the pages share \
+                     one app.css",
+                    page_theme.0, page_theme.1
                 )));
             }
         }
@@ -253,7 +258,8 @@ fn render_pages(
             text: page::index_html(title, &written.html, &live.to_string(), &root),
         });
     }
-    let themes = page::themes(&ir, theme.expect("a page has a theme"))?;
+    let (theme, mode) = theme.expect("a page has a theme");
+    let themes = page::themes(&ir, theme, mode, STYLE)?;
     // app.css and app.js are written once, in the site's root directory.
     files.push(File {
         path: "app.css".into(),

@@ -521,21 +521,24 @@ fn app_css_is_the_token_blocks_above_the_fixed_style_sheet_and_reads_only_tokens
 
 /// Each kind of token as its custom property: a color as `rgb()`, a length
 /// in pixels, a font size in rem, a face's families, a weight, a line
-/// height, a motion, an elevation of depth 0 as none; a reader who prefers
-/// reduced motion gets a motion of 0 ms.
+/// height, letter spacing, a motion, an elevation of depth 0 as none; a
+/// reader who prefers reduced motion gets a motion of 0 ms.
 #[test]
 fn each_kind_of_token_is_written_as_its_custom_property() {
     let css = app_css();
     for line in [
-        "  --ui-ink: rgb(11 31 42);",
-        "  --ui-space-sm: 8px;",
-        "  --ui-radius-lg: 14px;",
+        "  --ui-ink: rgb(234 241 255);",
+        "  --ui-space-sm: 6px;",
+        "  --ui-radius-lg: 12px;",
         "  --ui-border: 1px;",
-        "  --ui-text-small: 0.875rem;",
-        "  --ui-text-body: 1rem;",
+        "  --ui-text-small: 0.75rem;",
+        "  --ui-text-body: 0.875rem;",
+        "  --ui-text-control: 0.8125rem;",
+        "  --ui-text-h1: 1.25rem;",
         "  --ui-font-body: system-ui, sans-serif;",
-        "  --ui-weight-strong: 600;",
-        "  --ui-leading-body: 1.5;",
+        "  --ui-weight-strong: 700;",
+        "  --ui-leading-body: 1.45;",
+        "  --ui-tracking-badge: 1.1px;",
         "  --ui-elevation-panel: none;",
         "  --ui-motion-fast: 120ms;",
         "    --ui-motion-fast: 0ms;",
@@ -570,38 +573,38 @@ fn refusal_of(edit: &dyn Fn(&str, String) -> String) -> ui_web::Refusal {
 fn a_token_whose_value_does_not_fit_its_kind_is_refused_by_name() {
     for (instance, body, why) in [
         (
-            "kitSpaceSm",
+            "nightSpaceSm",
             "    name = \"space-sm\"\n    kind = Spacing\n    face = \"serif\"",
             "the token `space-sm` of kind Spacing holds a length (`units`) and no other value; it \
              holds `face`",
         ),
         (
-            "kitTextBody",
+            "nightTextBody",
             "    name = \"text-body\"\n    kind = Typography\n    units = 16\n    weight = 400",
             "holds `units`, `weight`",
         ),
         (
-            "kitBorder",
+            "nightBorder",
             "    name = \"border\"\n    kind = Border\n    units = 17",
             "the token `border` of kind Border is 17 units, above 16",
         ),
         (
-            "kitMotionFast",
+            "nightMotionFast",
             "    name = \"motion-fast\"\n    kind = Motion\n    duration = 600ms",
             "the motion `motion-fast` is 600 ms, above 500 ms",
         ),
         (
-            "kitFontBody",
+            "nightFontBody",
             "    name = \"font-body\"\n    kind = Typography\n    face = \"x; } body { color: red\"",
             "the face `font-body` names the family `x; } body { color: red`",
         ),
         (
-            "kitWeightStrong",
+            "nightWeightStrong",
             "    name = \"weight-strong\"\n    kind = Typography\n    weight = 1200",
             "the weight `weight-strong` is 1200, outside 1 to 1000",
         ),
         (
-            "kitElevationPanel",
+            "nightElevationPanel",
             "    name = \"elevation-panel\"\n    kind = Elevation\n    units = 2",
             "the elevation `elevation-panel` of depth above 0 needs the color of its shadow",
         ),
@@ -621,19 +624,19 @@ fn the_modes_of_a_theme_share_their_geometry() {
         if n != ".model/theme.spec" {
             return t;
         }
-        let at = t.find("kitDarkTheme : Theme").expect("the dark theme");
+        let at = t.find("nightLightTheme : Theme").expect("the light theme");
         let (head, tail) = t.split_at(at);
         format!(
-            "{head}{}\nkitDarkSpaceSm : Token {{\n    name = \"space-sm\"\n    kind = Spacing\n    \
+            "{head}{}\nnightLightSpaceSm : Token {{\n    name = \"space-sm\"\n    kind = Spacing\n    \
              units = 10\n}}\n",
-            tail.replacen(", kitSpaceSm,", ", kitDarkSpaceSm,", 1)
+            tail.replacen(", nightSpaceSm,", ", nightLightSpaceSm,", 1)
         )
     };
     let r = refusal_of(&other_space);
     assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
     assert!(
         r.message
-            .contains("the token `space-sm` of the theme `kit` is `8px` in its light mode and `10px` in its dark mode"),
+            .contains("the token `space-sm` of the theme `night` is `6px` in its dark mode and `10px` in its light mode"),
         "{}",
         r.message
     );
@@ -641,15 +644,108 @@ fn the_modes_of_a_theme_share_their_geometry() {
         if n != ".model/theme.spec" {
             return t;
         }
-        let at = t.find("kitDarkTheme : Theme").expect("the dark theme");
+        let at = t.find("nightLightTheme : Theme").expect("the light theme");
         let (head, tail) = t.split_at(at);
-        format!("{head}{}", tail.replacen(", kitMotionFast", "", 1))
+        format!("{head}{}", tail.replacen(", nightMotionFast", "", 1))
     };
     let r = refusal_of(&lacking);
     assert!(
         r.message.contains(
-            "the dark mode of the theme `kit` lacks the token `motion-fast` of its light mode"
+            "the light mode of the theme `night` lacks the token `motion-fast` of its dark mode"
         ),
+        "{}",
+        r.message
+    );
+}
+
+/// The contrast floor of the theme's color pairs (`contrastHolds`, 0.6.x
+/// kit_palette), decided for the modes a page takes: muted ink on the
+/// surface of the light mode below 4.5:1 is refused, naming the mode, the
+/// pair and the ratio.
+#[test]
+fn a_color_pair_below_the_contrast_floor_is_refused_by_name() {
+    let edit = |n: &str, t: String| {
+        if n != ".model/theme.spec" {
+            return t;
+        }
+        let at = t
+            .find("nightLightMutedRgb : Color {")
+            .expect("the light muted ink");
+        let end = at + t[at..].find("\n}\n").expect("its end");
+        format!(
+            "{}nightLightMutedRgb : Color {{\n    red = 160\n    green = 170\n    blue = 180{}",
+            &t[..at],
+            &t[end..]
+        )
+    };
+    let r = refusal_of(&edit);
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message.contains(
+            "the light mode of the theme `night` sets `muted` on `background` at a contrast of 2."
+        ),
+        "{}",
+        r.message
+    );
+    assert!(r.message.contains("below 4.5:1"), "{}", r.message);
+}
+
+/// `console/page.spec` with `line` added to its page.
+fn page_with(name: &str, text: String, line: &str) -> String {
+    if name != "console/page.spec" {
+        return text;
+    }
+    text.replacen(
+        "    entry = console\n",
+        &format!("    entry = console\n    {line}\n"),
+        1,
+    )
+}
+
+/// A page shows its theme in the mode the reader's system prefers by
+/// default: the dark tokens first, the light ones under
+/// `prefers-color-scheme: light`. In the mode Dark or Light it shows that
+/// mode alone, the page theme's or the other of its name.
+#[test]
+fn a_page_follows_the_preferred_color_scheme_or_keeps_one_mode() {
+    let css = app_css();
+    assert!(
+        css.contains("  color-scheme: dark light;\n  --ui-background: rgb(9 15 26);"),
+        "{css}"
+    );
+    assert!(css.contains("@media (prefers-color-scheme: light) {\n  :root {\n    --ui-background: rgb(243 246 250);"), "{css}");
+    for (mode, scheme, background) in [
+        ("Dark", "dark", "rgb(9 15 26)"),
+        ("Light", "light", "rgb(243 246 250)"),
+    ] {
+        let m = console(&|n, t| page_with(n, t, &format!("mode = {mode}")))
+            .unwrap_or_else(|e| panic!("{e:#?}"));
+        let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+        let css = file(&files, "app.css");
+        assert!(
+            css.contains(&format!(
+                "  color-scheme: {scheme};\n  --ui-background: {background};"
+            )),
+            "{mode}: {css}"
+        );
+        assert!(!css.contains("prefers-color-scheme"), "{mode}: {css}");
+    }
+}
+
+/// A theme that lacks a token the fixed style sheet reads is refused,
+/// naming the token: the page would show without that value.
+#[test]
+fn a_theme_without_a_token_the_style_sheet_reads_is_refused_by_name() {
+    let edit = |n: &str, t: String| {
+        if n != ".model/theme.spec" {
+            return t;
+        }
+        t.replace(", nightRadiusMd", "")
+    };
+    let r = refusal_of(&edit);
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message.contains("the dark mode of the theme `night` lacks the token `radius-md`, which the style sheet reads"),
         "{}",
         r.message
     );

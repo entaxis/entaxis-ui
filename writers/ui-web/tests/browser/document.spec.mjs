@@ -36,7 +36,7 @@ test("without JavaScript the guide shows its headings in order", async ({noScrip
   for (const [level, name] of [[1, "Shop guide"], [2, "Catalog"], [3, "Products"], [4, "Prices"], [5, "Taxes"], [6, "Rounding"]]) {
     await expect(noScript.getByRole("heading", {name, level, exact: true})).toBeVisible()
   }
-  expect(await noScript.locator("h3").evaluate(h => getComputedStyle(h).fontSize)).toBe("16px")
+  expect(await noScript.locator("h3").evaluate(h => getComputedStyle(h).fontSize)).toBe("14px")
   // The page lies below the site's root directory and reaches its style sheet up one directory.
   expect(api.log.map(r => r.path)).toContain("/app.css")
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])

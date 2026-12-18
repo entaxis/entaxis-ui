@@ -665,13 +665,16 @@ fn the_production_content_is_html_and_each_live_node_a_template() {
 }
 
 #[test]
-fn app_css_holds_the_theme_light_and_dark() {
+fn app_css_holds_the_theme_dark_and_light() {
     let files = render_kinds();
     let css = file(&files, "app.css");
-    assert!(css.contains("color-scheme: light dark;"), "{css}");
-    assert!(css.contains("--ui-background: rgb(245 250 249);"), "{css}");
-    assert!(css.contains("@media (prefers-color-scheme: dark)"), "{css}");
-    assert!(css.contains("--ui-background: rgb(11 26 35);"), "{css}");
+    assert!(css.contains("color-scheme: dark light;"), "{css}");
+    assert!(css.contains("--ui-background: rgb(9 15 26);"), "{css}");
+    assert!(
+        css.contains("@media (prefers-color-scheme: light)"),
+        "{css}"
+    );
+    assert!(css.contains("--ui-background: rgb(243 246 250);"), "{css}");
     assert!(css.ends_with(ui_web::STYLE));
 }
 

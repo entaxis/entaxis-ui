@@ -82,11 +82,11 @@ fill : Size {
 }
 
 smallSpace : Length {
-    token = kitSpaceSm
+    token = nightSpaceSm
 }
 
 largeSpace : Length {
-    token = kitSpaceLg
+    token = nightSpaceLg
 }
 
 numberBody : Body {

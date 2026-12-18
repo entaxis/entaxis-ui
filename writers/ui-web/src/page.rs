@@ -47,6 +47,8 @@ pub(crate) struct Token {
     pub(crate) name: String,
     pub(crate) kind: String,
     pub(crate) css: String,
+    /// A color's channels.
+    pub(crate) rgb: Option<[u64; 3]>,
 }
 
 impl Token {
@@ -79,7 +81,7 @@ fn token(ir: &Ir, t: &Obj) -> Result<Token, Refusal> {
         "color", "units", "face", "weight", "leading", "tracking", "duration",
     ];
     let given: Vec<&str> = fields.iter().copied().filter(|f| t.has(f)).collect();
-    let holds = |allowed: &[&[&str]]| allowed.iter().any(|set| *set == given.as_slice());
+    let holds = |allowed: &[&[&str]]| allowed.contains(&given.as_slice());
     let form = match kind {
         "Color" => "a color (`color`)",
         "Spacing" | "Radius" | "Border" => "a length (`units`)",
@@ -179,10 +181,15 @@ fn token(ir: &Ir, t: &Obj) -> Result<Token, Refusal> {
             format!("{ms}ms")
         }
     };
+    let rgb = match kind {
+        "Color" => Some(rgb(ir, t.req_reference("color")?)?),
+        _ => None,
+    };
     Ok(Token {
         name: name.to_string(),
         kind: kind.to_string(),
         css,
+        rgb,
     })
 }
 
@@ -295,28 +302,160 @@ pub(crate) fn tokens(ir: &Ir, theme: &Obj) -> Result<Tokens, Refusal> {
     })
 }
 
-/// The theme of the page and, when the model has one, the theme of the same
-/// name for the other scheme, which names the same tokens and gives those
-/// of the geometry, the type and the motion the same values.
-pub(crate) fn themes(ir: &Ir, theme: &str) -> Result<Vec<Tokens>, Refusal> {
+/// The themes `app.css` writes for a page of the theme `theme` in the mode
+/// `mode` (`ui::ThemeMode`, records/console-design.md D86): in the mode
+/// System, the page's theme by default and, when the model has one, the
+/// theme of the same name for the other scheme, which the reader's
+/// preferred color scheme selects; in the mode Light or Dark, the theme of
+/// that scheme alone, the page's or the other of its name. Each holds every
+/// token `style` reads and meets the contrast floor; two modes name the same
+/// tokens and give those of the geometry, the type and the motion the same
+/// values.
+pub(crate) fn themes(
+    ir: &Ir,
+    theme: &str,
+    mode: &str,
+    style: &str,
+) -> Result<Vec<Tokens>, Refusal> {
     let main = ir.obj(theme, "ui::Theme")?;
     let name = main.req_text("name")?;
     let scheme = main.member("scheme")?.unwrap_or("Light");
-    let first = tokens(ir, &main)?;
-    let mut out = Vec::new();
-    for other in ir.of_type("ui::Theme") {
-        if other.name() != main.name()
-            && other.req_text("name")? == name
-            && other.member("scheme")?.unwrap_or("Light") != scheme
+    let mut other = None;
+    for o in ir.of_type("ui::Theme") {
+        if o.name() != main.name()
+            && o.req_text("name")? == name
+            && o.member("scheme")?.unwrap_or("Light") != scheme
         {
-            let second = tokens(ir, &other)?;
-            same_geometry(&first, &second, name, &other)?;
-            out.push(second);
+            other = Some(o);
             break;
         }
     }
-    out.insert(0, first);
+    let first = tokens(ir, &main)?;
+    let second = match &other {
+        Some(o) => {
+            let second = tokens(ir, o)?;
+            same_geometry(&first, &second, name, o)?;
+            Some(second)
+        }
+        None => None,
+    };
+    let chosen: Vec<(Tokens, &Obj)> = match (mode, second) {
+        ("System", Some(second)) => {
+            vec![(first, &main), (second, other.as_ref().expect("its theme"))]
+        }
+        ("System", None) => vec![(first, &main)],
+        (m, _) if m == scheme => vec![(first, &main)],
+        ("Light" | "Dark", Some(second)) => vec![(second, other.as_ref().expect("its theme"))],
+        (m @ ("Light" | "Dark"), None) => {
+            return Err(main.invalid(format!(
+                "the mode {m}: the theme `{name}` has no {} mode",
+                m.to_lowercase()
+            )));
+        }
+        (m, _) => return Err(main.invalid(format!("the mode {m} is no ThemeMode"))),
+    };
+    let read = read_tokens(style);
+    let mut out = Vec::new();
+    for (t, at) in chosen {
+        if let Some(missing) = read
+            .iter()
+            .find(|r| !t.tokens.iter().any(|o| o.name == **r))
+        {
+            return Err(at.invalid(format!(
+                "the {} mode of the theme `{name}` lacks the token `{missing}`, which the style \
+                 sheet reads",
+                t.scheme
+            )));
+        }
+        contrast(&t, name, at)?;
+        out.push(t);
+    }
     Ok(out)
+}
+
+/// The names of the tokens `style` reads, `var(--ui-<name>)`.
+pub(crate) fn read_tokens(style: &str) -> Vec<&str> {
+    let mut out: Vec<&str> = Vec::new();
+    let mut rest = style;
+    while let Some(at) = rest.find("var(--ui-") {
+        rest = &rest[at + "var(--ui-".len()..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+            .unwrap_or(rest.len());
+        if !out.contains(&&rest[..end]) {
+            out.push(&rest[..end]);
+        }
+    }
+    out
+}
+
+/// The pairs of a foreground and a background color whose contrast the
+/// writer holds to a floor: text on its ground at 4.5:1 (WCAG 2.2 1.4.3; the
+/// first five are 0.6.x kit_palette's), and the focus ring on its ground at
+/// 3:1 (1.4.11). A pair is checked when the theme holds both tokens.
+const CONTRAST: [(&str, &str, f64); 18] = [
+    ("ink", "background", 4.5),
+    ("ink", "surface", 4.5),
+    ("accent", "background", 4.5),
+    ("accent", "surface", 4.5),
+    ("on-accent", "accent", 4.5),
+    ("on-accent", "accent-hover", 4.5),
+    ("muted", "background", 4.5),
+    ("muted", "surface", 4.5),
+    ("ink", "control", 4.5),
+    ("ink", "control-hover", 4.5),
+    ("muted", "control", 4.5),
+    ("link", "background", 4.5),
+    ("link", "surface", 4.5),
+    ("code-ink", "code-surface", 4.5),
+    ("error", "background", 4.5),
+    ("error", "surface", 4.5),
+    ("focus", "background", 3.0),
+    ("focus", "surface", 3.0),
+];
+
+/// The relative luminance of an sRGB color (WCAG 2.2).
+fn luminance([r, g, b]: [u64; 3]) -> f64 {
+    let linear = |c: u64| {
+        let c = c as f64 / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+/// The contrast ratio of two colors, from 1 to 21.
+pub(crate) fn ratio(a: [u64; 3], b: [u64; 3]) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// Every pair of [`CONTRAST`] the theme holds meets its floor (the open rule
+/// `contrastHolds` of `ui::Theme`, decided for the themes a page takes).
+fn contrast(t: &Tokens, name: &str, at: &Obj) -> Result<(), Refusal> {
+    let rgb_of = |token: &str| {
+        t.tokens
+            .iter()
+            .find(|o| o.name == token)
+            .and_then(|o| o.rgb)
+    };
+    for (fg, bg, floor) in CONTRAST {
+        if let (Some(f), Some(b)) = (rgb_of(fg), rgb_of(bg)) {
+            let r = ratio(f, b);
+            if r < floor {
+                return Err(at.invalid(format!(
+                    "the {} mode of the theme `{name}` sets `{fg}` on `{bg}` at a contrast of \
+                     {:.2}:1, below {floor:.1}:1",
+                    t.scheme,
+                    (r * 100.0).floor() / 100.0
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The two modes of one theme name the same tokens, and those of every kind

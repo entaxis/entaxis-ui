@@ -53,6 +53,12 @@ type Color {
 # The mode a theme supplies values for.
 type ColorScheme = Light | Dark
 
+# Which mode of its theme a page shows (0.6.x ThemeMode bright, dark, sys):
+# always the light or the dark one, or the one the reader's system prefers
+# (`prefers-color-scheme`), the mode of the page's theme where it prefers
+# neither.
+type ThemeMode = Light | Dark | System
+
 # A theme for one mode (0.6.x KitTheme, entaxis-ui.md §7): its tokens, one
 # per name. Two themes of one name are the two modes of one theme: they name
 # the same tokens, and those of kind Spacing, Typography, Radius, Border and

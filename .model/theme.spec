@@ -1,339 +1,600 @@
 spec 0.1
 
-# The default theme of the kit in its two modes (0.6.x kit_theme and
-# kit_dark_theme): a light canvas with white cards, and a dark canvas with a
-# lighter accent for links. A Page without a theme takes kitTheme. Every
-# value a page's look takes is one of these tokens (records/console-design.md
-# D85): the colors of each mode, and the type, spacing, radii, borders,
-# elevation and motion both modes share.
+# The default theme of the kit, `night`, in its two modes: a dark canvas with
+# panels, ruled by thin lines, a green accent for the primary action and
+# small muted labels, the default mode (nightTheme); and a light canvas
+# with white panels, its colors chosen for the same roles above the
+# contrast floor (nightLightTheme). A Page without a theme takes
+# nightTheme and follows the reader's preferred color scheme
+# (records/console-design.md D86). Every value a page's look takes is one
+# of these tokens (D85): the colors of each mode, and the type, spacing,
+# radii, borders, elevation and motion both modes share.
 
 package ui
 
-kitTheme : Theme {
-    name = "kit"
-    scheme = Light
-    tokens = [kitLightBackground, kitLightSurface, kitLightLine, kitLightInk, kitLightMuted, kitLightAccent, kitLightOnAccent, kitFontBody, kitFontCode, kitTextBody, kitTextSmall, kitTextH1, kitTextH2, kitTextH3, kitTextH4, kitTextH5, kitTextH6, kitLeadingBody, kitLeadingHeading, kitWeightStrong, kitSpace2xs, kitSpaceXs, kitSpaceSm, kitSpaceMd, kitSpaceLg, kitSpaceXl, kitRadiusSm, kitRadiusLg, kitBorder, kitBorderStrong, kitElevationPanel, kitMotionFast]
-}
-
-kitLightBackground : Token {
-    name = "background"
-    kind = Color
-    color = kitLightBackgroundRgb
-}
-
-kitLightBackgroundRgb : Color {
-    red = 245
-    green = 250
-    blue = 249
-}
-
-kitLightSurface : Token {
-    name = "surface"
-    kind = Color
-    color = kitLightSurfaceRgb
-}
-
-kitLightSurfaceRgb : Color {
-    red = 255
-    green = 255
-    blue = 255
-}
-
-kitLightLine : Token {
-    name = "line"
-    kind = Color
-    color = kitLightLineRgb
-}
-
-kitLightLineRgb : Color {
-    red = 196
-    green = 201
-    blue = 204
-}
-
-kitLightInk : Token {
-    name = "ink"
-    kind = Color
-    color = kitLightInkRgb
-}
-
-kitLightInkRgb : Color {
-    red = 11
-    green = 31
-    blue = 42
-}
-
-kitLightMuted : Token {
-    name = "muted"
-    kind = Color
-    color = kitLightMutedRgb
-}
-
-kitLightMutedRgb : Color {
-    red = 79
-    green = 94
-    blue = 102
-}
-
-kitLightAccent : Token {
-    name = "accent"
-    kind = Color
-    color = kitLightAccentRgb
-}
-
-kitLightAccentRgb : Color {
-    red = 0
-    green = 95
-    blue = 83
-}
-
-kitLightOnAccent : Token {
-    name = "on-accent"
-    kind = Color
-    color = kitLightOnAccentRgb
-}
-
-kitLightOnAccentRgb : Color {
-    red = 255
-    green = 255
-    blue = 255
-}
-
-kitDarkTheme : Theme {
-    name = "kit"
+nightTheme : Theme {
+    name = "night"
     scheme = Dark
-    tokens = [kitDarkBackground, kitDarkSurface, kitDarkLine, kitDarkInk, kitDarkMuted, kitDarkAccent, kitDarkOnAccent, kitFontBody, kitFontCode, kitTextBody, kitTextSmall, kitTextH1, kitTextH2, kitTextH3, kitTextH4, kitTextH5, kitTextH6, kitLeadingBody, kitLeadingHeading, kitWeightStrong, kitSpace2xs, kitSpaceXs, kitSpaceSm, kitSpaceMd, kitSpaceLg, kitSpaceXl, kitRadiusSm, kitRadiusLg, kitBorder, kitBorderStrong, kitElevationPanel, kitMotionFast]
+    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
 }
 
-kitDarkBackground : Token {
+nightDarkBackground : Token {
     name = "background"
     kind = Color
-    color = kitDarkBackgroundRgb
+    color = nightDarkBackgroundRgb
 }
 
-kitDarkBackgroundRgb : Color {
-    red = 11
-    green = 26
-    blue = 35
+nightDarkBackgroundRgb : Color {
+    red = 9
+    green = 15
+    blue = 26
 }
 
-kitDarkSurface : Token {
+nightDarkSurface : Token {
     name = "surface"
     kind = Color
-    color = kitDarkSurfaceRgb
+    color = nightDarkSurfaceRgb
 }
 
-kitDarkSurfaceRgb : Color {
-    red = 21
-    green = 40
-    blue = 52
+nightDarkSurfaceRgb : Color {
+    red = 16
+    green = 26
+    blue = 41
 }
 
-kitDarkLine : Token {
+nightDarkLine : Token {
     name = "line"
     kind = Color
-    color = kitDarkLineRgb
+    color = nightDarkLineRgb
 }
 
-kitDarkLineRgb : Color {
-    red = 71
-    green = 87
-    blue = 98
+nightDarkLineRgb : Color {
+    red = 36
+    green = 50
+    blue = 72
 }
 
-kitDarkInk : Token {
+nightDarkInk : Token {
     name = "ink"
     kind = Color
-    color = kitDarkInkRgb
+    color = nightDarkInkRgb
 }
 
-kitDarkInkRgb : Color {
-    red = 230
-    green = 237
-    blue = 243
+nightDarkInkRgb : Color {
+    red = 234
+    green = 241
+    blue = 255
 }
 
-kitDarkMuted : Token {
+nightDarkMuted : Token {
     name = "muted"
     kind = Color
-    color = kitDarkMutedRgb
+    color = nightDarkMutedRgb
 }
 
-kitDarkMutedRgb : Color {
-    red = 171
-    green = 182
-    blue = 190
+nightDarkMutedRgb : Color {
+    red = 161
+    green = 177
+    blue = 200
 }
 
-kitDarkAccent : Token {
+nightDarkAccent : Token {
     name = "accent"
     kind = Color
-    color = kitDarkAccentRgb
+    color = nightDarkAccentRgb
 }
 
-kitDarkAccentRgb : Color {
-    red = 104
-    green = 229
-    blue = 206
+nightDarkAccentRgb : Color {
+    red = 115
+    green = 239
+    blue = 189
 }
 
-kitDarkOnAccent : Token {
+nightDarkOnAccent : Token {
     name = "on-accent"
     kind = Color
-    color = kitDarkOnAccentRgb
+    color = nightDarkOnAccentRgb
 }
 
-kitDarkOnAccentRgb : Color {
-    red = 11
-    green = 26
-    blue = 35
+nightDarkOnAccentRgb : Color {
+    red = 5
+    green = 38
+    blue = 29
 }
 
-kitFontBody : Token {
+nightDarkAccentHover : Token {
+    name = "accent-hover"
+    kind = Color
+    color = nightDarkAccentHoverRgb
+}
+
+nightDarkAccentHoverRgb : Color {
+    red = 162
+    green = 255
+    blue = 218
+}
+
+nightDarkControl : Token {
+    name = "control"
+    kind = Color
+    color = nightDarkControlRgb
+}
+
+nightDarkControlRgb : Color {
+    red = 24
+    green = 38
+    blue = 58
+}
+
+nightDarkControlLine : Token {
+    name = "control-line"
+    kind = Color
+    color = nightDarkControlLineRgb
+}
+
+nightDarkControlLineRgb : Color {
+    red = 45
+    green = 64
+    blue = 91
+}
+
+nightDarkControlHover : Token {
+    name = "control-hover"
+    kind = Color
+    color = nightDarkControlHoverRgb
+}
+
+nightDarkControlHoverRgb : Color {
+    red = 38
+    green = 58
+    blue = 84
+}
+
+nightDarkLink : Token {
+    name = "link"
+    kind = Color
+    color = nightDarkLinkRgb
+}
+
+nightDarkLinkRgb : Color {
+    red = 143
+    green = 189
+    blue = 237
+}
+
+nightDarkFocus : Token {
+    name = "focus"
+    kind = Color
+    color = nightDarkFocusRgb
+}
+
+nightDarkFocusRgb : Color {
+    red = 122
+    green = 233
+    blue = 195
+}
+
+nightDarkCodeSurface : Token {
+    name = "code-surface"
+    kind = Color
+    color = nightDarkCodeSurfaceRgb
+}
+
+nightDarkCodeSurfaceRgb : Color {
+    red = 10
+    green = 19
+    blue = 34
+}
+
+nightDarkCodeInk : Token {
+    name = "code-ink"
+    kind = Color
+    color = nightDarkCodeInkRgb
+}
+
+nightDarkCodeInkRgb : Color {
+    red = 212
+    green = 228
+    blue = 242
+}
+
+nightDarkError : Token {
+    name = "error"
+    kind = Color
+    color = nightDarkErrorRgb
+}
+
+nightDarkErrorRgb : Color {
+    red = 255
+    green = 145
+    blue = 122
+}
+
+nightLightTheme : Theme {
+    name = "night"
+    scheme = Light
+    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
+}
+
+nightLightBackground : Token {
+    name = "background"
+    kind = Color
+    color = nightLightBackgroundRgb
+}
+
+nightLightBackgroundRgb : Color {
+    red = 243
+    green = 246
+    blue = 250
+}
+
+nightLightSurface : Token {
+    name = "surface"
+    kind = Color
+    color = nightLightSurfaceRgb
+}
+
+nightLightSurfaceRgb : Color {
+    red = 255
+    green = 255
+    blue = 255
+}
+
+nightLightLine : Token {
+    name = "line"
+    kind = Color
+    color = nightLightLineRgb
+}
+
+nightLightLineRgb : Color {
+    red = 213
+    green = 221
+    blue = 232
+}
+
+nightLightInk : Token {
+    name = "ink"
+    kind = Color
+    color = nightLightInkRgb
+}
+
+nightLightInkRgb : Color {
+    red = 14
+    green = 23
+    blue = 38
+}
+
+nightLightMuted : Token {
+    name = "muted"
+    kind = Color
+    color = nightLightMutedRgb
+}
+
+nightLightMutedRgb : Color {
+    red = 75
+    green = 91
+    blue = 112
+}
+
+nightLightAccent : Token {
+    name = "accent"
+    kind = Color
+    color = nightLightAccentRgb
+}
+
+nightLightAccentRgb : Color {
+    red = 10
+    green = 122
+    blue = 85
+}
+
+nightLightOnAccent : Token {
+    name = "on-accent"
+    kind = Color
+    color = nightLightOnAccentRgb
+}
+
+nightLightOnAccentRgb : Color {
+    red = 255
+    green = 255
+    blue = 255
+}
+
+nightLightAccentHover : Token {
+    name = "accent-hover"
+    kind = Color
+    color = nightLightAccentHoverRgb
+}
+
+nightLightAccentHoverRgb : Color {
+    red = 8
+    green = 100
+    blue = 70
+}
+
+nightLightControl : Token {
+    name = "control"
+    kind = Color
+    color = nightLightControlRgb
+}
+
+nightLightControlRgb : Color {
+    red = 237
+    green = 241
+    blue = 246
+}
+
+nightLightControlLine : Token {
+    name = "control-line"
+    kind = Color
+    color = nightLightControlLineRgb
+}
+
+nightLightControlLineRgb : Color {
+    red = 185
+    green = 197
+    blue = 212
+}
+
+nightLightControlHover : Token {
+    name = "control-hover"
+    kind = Color
+    color = nightLightControlHoverRgb
+}
+
+nightLightControlHoverRgb : Color {
+    red = 223
+    green = 230
+    blue = 238
+}
+
+nightLightLink : Token {
+    name = "link"
+    kind = Color
+    color = nightLightLinkRgb
+}
+
+nightLightLinkRgb : Color {
+    red = 31
+    green = 95
+    blue = 166
+}
+
+nightLightFocus : Token {
+    name = "focus"
+    kind = Color
+    color = nightLightFocusRgb
+}
+
+nightLightFocusRgb : Color {
+    red = 10
+    green = 122
+    blue = 85
+}
+
+nightLightCodeSurface : Token {
+    name = "code-surface"
+    kind = Color
+    color = nightLightCodeSurfaceRgb
+}
+
+nightLightCodeSurfaceRgb : Color {
+    red = 238
+    green = 242
+    blue = 247
+}
+
+nightLightCodeInk : Token {
+    name = "code-ink"
+    kind = Color
+    color = nightLightCodeInkRgb
+}
+
+nightLightCodeInkRgb : Color {
+    red = 27
+    green = 42
+    blue = 61
+}
+
+nightLightError : Token {
+    name = "error"
+    kind = Color
+    color = nightLightErrorRgb
+}
+
+nightLightErrorRgb : Color {
+    red = 168
+    green = 50
+    blue = 31
+}
+
+nightFontBody : Token {
     name = "font-body"
     kind = Typography
     face = "system-ui, sans-serif"
 }
 
-kitFontCode : Token {
+nightFontCode : Token {
     name = "font-code"
     kind = Typography
     face = "ui-monospace, monospace"
 }
 
-kitTextBody : Token {
+nightTextBody : Token {
     name = "text-body"
     kind = Typography
-    units = 16
+    units = 14
 }
 
-kitTextSmall : Token {
+nightTextSmall : Token {
     name = "text-small"
     kind = Typography
-    units = 14
+    units = 12
 }
 
-kitTextH1 : Token {
+nightTextControl : Token {
+    name = "text-control"
+    kind = Typography
+    units = 13
+}
+
+nightTextBadge : Token {
+    name = "text-badge"
+    kind = Typography
+    units = 10
+}
+
+nightTextH1 : Token {
     name = "text-h1"
     kind = Typography
-    units = 24
+    units = 20
 }
 
-kitTextH2 : Token {
+nightTextH2 : Token {
     name = "text-h2"
-    kind = Typography
-    units = 18
-}
-
-kitTextH3 : Token {
-    name = "text-h3"
     kind = Typography
     units = 16
 }
 
-kitTextH4 : Token {
+nightTextH3 : Token {
+    name = "text-h3"
+    kind = Typography
+    units = 14
+}
+
+nightTextH4 : Token {
     name = "text-h4"
     kind = Typography
-    units = 14
+    units = 13
 }
 
-kitTextH5 : Token {
+nightTextH5 : Token {
     name = "text-h5"
     kind = Typography
-    units = 14
+    units = 12
 }
 
-kitTextH6 : Token {
+nightTextH6 : Token {
     name = "text-h6"
     kind = Typography
-    units = 14
+    units = 12
 }
 
-kitLeadingBody : Token {
+nightLeadingBody : Token {
     name = "leading-body"
     kind = Typography
-    leading = 1.5
+    leading = 1.45
 }
 
-kitLeadingHeading : Token {
+nightLeadingHeading : Token {
     name = "leading-heading"
     kind = Typography
     leading = 1.25
 }
 
-kitWeightStrong : Token {
-    name = "weight-strong"
+nightWeightHeading : Token {
+    name = "weight-heading"
     kind = Typography
-    weight = 600
+    weight = 700
 }
 
-kitSpace2xs : Token {
+nightWeightStrong : Token {
+    name = "weight-strong"
+    kind = Typography
+    weight = 700
+}
+
+nightWeightControl : Token {
+    name = "weight-control"
+    kind = Typography
+    weight = 520
+}
+
+nightWeightBadge : Token {
+    name = "weight-badge"
+    kind = Typography
+    weight = 650
+}
+
+nightTrackingBadge : Token {
+    name = "tracking-badge"
+    kind = Typography
+    tracking = 1.1
+}
+
+nightSpace2xs : Token {
     name = "space-2xs"
     kind = Spacing
     units = 2
 }
 
-kitSpaceXs : Token {
+nightSpaceXs : Token {
     name = "space-xs"
     kind = Spacing
     units = 4
 }
 
-kitSpaceSm : Token {
+nightSpaceSm : Token {
     name = "space-sm"
     kind = Spacing
-    units = 8
+    units = 6
 }
 
-kitSpaceMd : Token {
+nightSpaceMd : Token {
     name = "space-md"
     kind = Spacing
-    units = 12
+    units = 10
 }
 
-kitSpaceLg : Token {
+nightSpaceLg : Token {
     name = "space-lg"
     kind = Spacing
     units = 16
 }
 
-kitSpaceXl : Token {
+nightSpaceXl : Token {
     name = "space-xl"
     kind = Spacing
     units = 24
 }
 
-kitRadiusSm : Token {
+nightRadiusSm : Token {
     name = "radius-sm"
+    kind = Radius
+    units = 4
+}
+
+nightRadiusMd : Token {
+    name = "radius-md"
     kind = Radius
     units = 7
 }
 
-kitRadiusLg : Token {
+nightRadiusLg : Token {
     name = "radius-lg"
     kind = Radius
-    units = 14
+    units = 12
 }
 
-kitBorder : Token {
+nightBorder : Token {
     name = "border"
     kind = Border
     units = 1
 }
 
-kitBorderStrong : Token {
+nightBorderStrong : Token {
     name = "border-strong"
     kind = Border
     units = 2
 }
 
-kitElevationPanel : Token {
+nightElevationPanel : Token {
     name = "elevation-panel"
     kind = Elevation
     units = 0
 }
 
-kitMotionFast : Token {
+nightMotionFast : Token {
     name = "motion-fast"
     kind = Motion
     duration = 120ms
