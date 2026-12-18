@@ -4,7 +4,7 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A short note why an action is unavailable; it shows only in a Disclosure that holds no Available note, and a closed Disclosure in an ActionRow that holds none is hidden.
+# A short note why an action is unavailable; it shows only in a Disclosure that is not available, neither given available true nor holding an Available note, and a closed Disclosure in an ActionRow that is not available is hidden.
 kitUnavailable : Component {
     symbol = "Unavailable"
     parameters = [kitUnavailable_p_id]

@@ -2768,6 +2768,24 @@ impl<'m, 'i> Compiler<'m, 'i> {
             },
             None => None,
         };
+        // Whether a Disclosure's action is available (D170): a Boolean known
+        // when the page is built, or an expression of the program the
+        // runtime evaluates on each change; none when absent, which leaves
+        // it to the Available notes the disclosure holds (D116).
+        let available = match el.reference("available")? {
+            Some(a) => match self.stage(a, scope)? {
+                Staged::Const(PVal::Absent) => None,
+                Staged::Const(PVal::Bool(b)) => Some(json!(b)),
+                Staged::Const(v) => {
+                    return Err(el.invalid(format!(
+                        "the availability of a Disclosure is {}; it is a Bool",
+                        described(&v)
+                    )));
+                }
+                Staged::Live(e) => Some(json!({ "istrue": e })),
+            },
+            None => None,
+        };
         // The closed set of a Choice's members, which a member of
         // spec-model/2 names (D150): a text known when the page is built,
         // none when empty or absent, or the parts of one known only at run
@@ -2971,6 +2989,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
             return Err(el.invalid(
                 "an accessible name apart from the label belongs to a Disclosure, whose summary \
                  shows the label",
+            ));
+        }
+        if available.is_some() && control != "Disclosure" {
+            return Err(el.invalid(
+                "an availability belongs to a Disclosure, which a row of actions shows or hides \
+                 by it",
             ));
         }
         if closed_set.is_some() && control != "Choice" {
@@ -3210,6 +3234,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             language,
             closed_set,
             accessible_name,
+            available,
             numbers,
             meter,
             code,
@@ -3260,6 +3285,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             language,
             closed_set,
             accessible_name,
+            available,
             numbers,
             meter,
             code,
@@ -3490,12 +3516,19 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // content in a body below. The browser keeps it open or closed
                 // while the runtime fills the live places around it. An
                 // accessible name apart from the label (D152) names the group
-                // and its summary, which still shows the label.
+                // and its summary, which still shows the label. An available
+                // one (D170) carries the state `data-available`, written when
+                // it is true when the page is built and set by the runtime
+                // while its expression is; the style sheet reads it beside an
+                // Available note it holds (D116).
                 node.tag = "details";
                 node.attr(
                     "class",
                     class(&[json!(kind), json!("ui-disclosure")], &variant),
                 );
+                if let Some(on) = &available {
+                    node.bools.insert("data-available".into(), on.clone());
+                }
                 let mut summary =
                     json!({ "el": "summary", "c": [{ "t": need_label("Disclosure")? }] });
                 if let Some(name) = &accessible_name {
@@ -4094,6 +4127,7 @@ struct Before<'m> {
     language: Option<String>,
     closed_set: Option<Json>,
     accessible_name: Option<Json>,
+    available: Option<Json>,
     numbers: Vec<(&'static str, Json)>,
     meter: bool,
     code: CodeRefs<'m>,

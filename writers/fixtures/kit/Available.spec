@@ -4,7 +4,7 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A short note that an action is available, such as the state an event leaves; a Disclosure that holds one is available, and the first available one in an ActionRow is its primary action.
+# A short note that an action is available, such as the state an event leaves; a Disclosure that holds one is available, as one given available is, and the first available one in an ActionRow is its primary action.
 kitAvailable : Component {
     symbol = "Available"
     parameters = [kitAvailable_p_id]
