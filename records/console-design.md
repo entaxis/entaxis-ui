@@ -23,7 +23,7 @@ Seven components, one `.jsx` file each under `console/screens/` (corpus row 68, 
 
 | Component | Arguments | Shows | Gaps it needs |
 |---|---|---|---|
-| `Console` | `service: ui::Service` | the page in an application frame: its header, then one segment per service type (D113) | IR-1, IR-7, IR-8 |
+| `Console` | `service: ui::Service` | the page in an application frame: its banner with its Brand (D118), then its main content, one segment per service type (D113) | IR-1, IR-7, IR-8 |
 | `TypeScreen` | `type: ui::ServiceType` | one screen per type: a toolbar of its facts, its declaration, then its instances as a grid of cards under the status of their read, polled (D110, D113) | IR-2 |
 | `TypeView` | `type` | the type's declaration from the model in a grid of panels: fields as ruled rows of name and type, states as chips with the transitions in a table in a disclosure closed at first, events with their inputs (D110, D113) | IR-8 |
 | `InstanceView` | `type`, `instance: ui::ServiceInstance` | one instance as a card: id, state, every field value in a description list (D111), a list as one chip per item, a flag as a chip, an empty text as a muted note (D117), a row of one disclosure per event (D110), those the state takes (D116) | IR-1, S-2 |
@@ -31,7 +31,7 @@ Seven components, one `.jsx` file each under `console/screens/` (corpus row 68, 
 | `InputControl` | `input: ui::ServiceInput` | one input as the control of its kind: text, natural, decimal, duration (D76), bool, option (D77), list (D78), map (D79), closed set | IR-6 |
 | `TraceLine` | `form: ui::FormScope<ui::TraceLine>` | the answer: the step's move, a refusal by name, another outcome, violations, or the failure | IR-5 |
 
-Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subheading, Card, Inline, Collection, Paragraph, Badge, AccessNotice, TextField, Checkbox, SubmitButton, Choice, Option, DecimalField and DurationField since D76, OptionalField since D77, ListField since D78, MapField since D79, since D110 to D112 SectionHeading, Disclosure, CardGrid, Label, ActionRow, Properties, Property, PropertyName and PropertyValue, and the document kit's DataTable, TableHeader and TableCell with the portable kind TableRow, and since D113 AppShell, Header, Brand, Status, Toolbar, StatTile, Panel, PanelHeader, PanelGrid, FieldTable, ChipRow and SegmentedTabs, since D116 Available and Unavailable, and since D117 PropertyChip and PropertyNote. Portable kind: Column. Control tags: If, Else, Each. New, each a closed IR gap (§6.1): the control tag `Query` (IR-2), the kit component `NaturalField` and the attributes `name`, `required`, `value` on kit controls (IR-6, with the kit source of IR-8), `as` and `onSubmit` on a portable kind (IR-4, IR-5).
+Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subheading, Card, Inline, Collection, Paragraph, Badge, AccessNotice, TextField, Checkbox, SubmitButton, Choice, Option, DecimalField and DurationField since D76, OptionalField since D77, ListField since D78, MapField since D79, since D110 to D112 SectionHeading, Disclosure, CardGrid, Label, ActionRow, Properties, Property, PropertyName and PropertyValue, and the document kit's DataTable, TableHeader and TableCell with the portable kind TableRow, and since D113 AppShell, Brand (the Brand of D118 since then), Status, Toolbar, StatTile, Panel, PanelHeader, PanelGrid, FieldTable, ChipRow and SegmentedTabs, since D116 Available and Unavailable, since D117 PropertyChip and PropertyNote, and since D118 PageHeader and PageMain in place of the Header of D113. Portable kind: Column. Control tags: If, Else, Each. New, each a closed IR gap (§6.1): the control tag `Query` (IR-2), the kit component `NaturalField` and the attributes `name`, `required`, `value` on kit controls (IR-6, with the kit source of IR-8), `as` and `onSubmit` on a portable kind (IR-4, IR-5).
 
 ### 1.2 Listings
 
@@ -39,22 +39,24 @@ Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subh
 
 ```jsx
 ---
-summary: The console of a service model in an application frame, its header, then one segment per service type.
+summary: The console of a service model in an application frame, its banner with its brand and a note, then its main content, one segment per service type.
 args:
   service: ui::Service
 ---
 <AppShell id="console">
-  <Header id="header">
+  <PageHeader id="header">
     <Brand id="title">Service console</Brand>
     <Label id="source">Generated from the service model</Label>
-  </Header>
-  <SegmentedTabs id="types" label="Service types">
-    <Each of={service.types} as="type">
-      <Tab id="type" key={type.name} label={type.name}>
-        <TypeScreen type={type} />
-      </Tab>
-    </Each>
-  </SegmentedTabs>
+  </PageHeader>
+  <PageMain id="main">
+    <SegmentedTabs id="types" label="Service types">
+      <Each of={service.types} as="type">
+        <Tab id="type" key={type.name} label={type.name}>
+          <TypeScreen type={type} />
+        </Tab>
+      </Each>
+    </SegmentedTabs>
+  </PageMain>
 </AppShell>
 ```
 
@@ -291,67 +293,53 @@ args:
 <Stack id="input">
   <If test={input.kind == Text}>
     <TextField id="text" name={input.name} label={label} required={false}>Text</TextField>
-    <Else>
-      <If test={input.kind == Natural}>
-        <NaturalField id="natural" name={input.name} label={label}>A natural number</NaturalField>
-        <Else>
-          <If test={input.kind == Decimal}>
-            <DecimalField id="decimal" name={input.name} label={label}>A decimal number, such as 12.5</DecimalField>
+  </If>
+  <If test={input.kind == Natural}>
+    <NaturalField id="natural" name={input.name} label={label}>A natural number</NaturalField>
+  </If>
+  <If test={input.kind == Decimal}>
+    <DecimalField id="decimal" name={input.name} label={label}>A decimal number, such as 12.5</DecimalField>
+  </If>
+  <If test={input.kind == Duration}>
+    <DurationField id="duration" name={input.name} label={label}>A duration with its unit ms, s, m or h, such as 90m</DurationField>
+  </If>
+  <If test={input.kind == Bool}>
+    <Checkbox id="bool" name={input.name}>{label}</Checkbox>
+  </If>
+  <If test={input.kind == Optional}>
+    <OptionalField id="optional" name={input.name} label={label}>
+      <Each of={input.parts} as="part">
+        <InputControl key={part.name} input={part} label={valueLabel(label: label)} />
+      </Each>
+    </OptionalField>
+  </If>
+  <If test={input.kind == List}>
+    <ListField id="list" name={input.name} label={label}>
+      <Each of={input.parts} as="part">
+        <InputControl key={part.name} input={part} label={itemLabel(label: label)} />
+      </Each>
+    </ListField>
+  </If>
+  <If test={input.kind == Map}>
+    <MapField id="map" name={input.name} label={label}>
+      <Each of={input.parts} as="part">
+        <Stack id="part" key={part.name}>
+          <If test={part.name == "key"}>
+            <InputControl input={part} label={keyLabel(label: label)} />
             <Else>
-              <If test={input.kind == Duration}>
-                <DurationField id="duration" name={input.name} label={label}>A duration with its unit ms, s, m or h, such as 90m</DurationField>
-                <Else>
-                  <If test={input.kind == Bool}>
-                    <Checkbox id="bool" name={input.name}>{label}</Checkbox>
-                    <Else>
-                      <If test={input.kind == Optional}>
-                        <OptionalField id="optional" name={input.name} label={label}>
-                          <Each of={input.parts} as="part">
-                            <InputControl key={part.name} input={part} label={valueLabel(label: label)} />
-                          </Each>
-                        </OptionalField>
-                        <Else>
-                          <If test={input.kind == List}>
-                            <ListField id="list" name={input.name} label={label}>
-                              <Each of={input.parts} as="part">
-                                <InputControl key={part.name} input={part} label={itemLabel(label: label)} />
-                              </Each>
-                            </ListField>
-                            <Else>
-                              <If test={input.kind == Map}>
-                                <MapField id="map" name={input.name} label={label}>
-                                  <Each of={input.parts} as="part">
-                                    <Stack id="part" key={part.name}>
-                                      <If test={part.name == "key"}>
-                                        <InputControl input={part} label={keyLabel(label: label)} />
-                                        <Else>
-                                          <InputControl input={part} label={valueLabel(label: label)} />
-                                        </Else>
-                                      </If>
-                                    </Stack>
-                                  </Each>
-                                </MapField>
-                                <Else>
-                                  <Choice id="member" name={input.name} label={label}>
-                                    <Each of={input.members} as="member">
-                                      <Option id="option" key={member} value={member}>{member}</Option>
-                                    </Each>
-                                  </Choice>
-                                </Else>
-                              </If>
-                            </Else>
-                          </If>
-                        </Else>
-                      </If>
-                    </Else>
-                  </If>
-                </Else>
-              </If>
+              <InputControl input={part} label={valueLabel(label: label)} />
             </Else>
           </If>
-        </Else>
-      </If>
-    </Else>
+        </Stack>
+      </Each>
+    </MapField>
+  </If>
+  <If test={input.kind == Member}>
+    <Choice id="member" name={input.name} label={label}>
+      <Each of={input.members} as="member">
+        <Option id="option" key={member} value={member}>{member}</Option>
+      </Each>
+    </Choice>
   </If>
 </Stack>
 ```
@@ -1233,7 +1221,7 @@ Taken for the report page on 2026-12-18 (from D104): what a report page needs of
 
 - **D105 Meter, and parameters a call may leave out.** A report shows a measured value within its known range, such as the checks passed of all checks. `ui::Role` gains Meter (`.model/semantics.spec`), and `ui::Element` gains `min`, `max`, `low`, `high` and `optimum` (TextRuns, literal or bound; the resolved `Instance` the same as Text), beside `value`, which a meter takes for its measured value (`.model/ir.spec`). ui-web writes a Text of role Meter as `meter` with its `value`, `min`, `max`, `low`, `high` and `optimum`, named by its label (`aria-label`), its text runs inside it, what a browser without the gauge shows. Each number known when the page is built is digits, optionally a point and one to nine digits after it, at most the largest natural before the point, else `ui-web-invalid` naming the field and the text (`the meter's min `one``); a known `min` above a known `max` is refused; a meter without its value or its label, and a number on anything but a meter, are refused by name. A live number is an attribute the runtime fills (its closed list of attributes gains the five), an absent one left out; an absent known number (an empty text) is left out too, so the browser takes its default. JSX: `min`, `max`, `low`, `high` and `optimum` on a Text, literal or bound, refused elsewhere (`attribute:portable`, `attribute-portable-column-min.jsx`). The kit component `Meter` (`id`, `label`, `value`, `min` and `max` of type Natural, `low`, `high` and `optimum` of type `Option<Natural>`, `children`) is a Text of role meter that binds all of them. Optional thresholds need a parameter a call may leave out, which the IR had only for a Text with a default (D80): a parameter of type `Option<T>` now takes no argument from a call that gives none (the decided rule of `ui::Call` reads `p.default != "" or startsWith(p.valueType, "Option<")`), and ui-web binds it to no value, so an attribute bound to it alone is left out; the reader already read `Option<Natural>` as a type and an argument of its inner type as one of its kind. The kit reads into 39 units (`read jsx: 39 units, 673 declarations, 22 other nodes; coverage 599 mapped, 39 as comments, 0 refused`, the 32 units before it unchanged). One more open obligation, `meterParts` of Element (paths through `Option` and `present`). Tests: the report screen `writers/fixtures/jsx/report/Report.jsx` calls Meter once with every number and once without `low`, `high` and `optimum`; it reads into `writers/fixtures/report/Report.spec` (`read jsx: 1 unit, 184 declarations, 3 other nodes; coverage 143 mapped, 1 as comments, 0 refused`, captured with `spec read` at d0572a4 and the built spec-ui), whose second call gives five arguments and checks (`writers/ui-reader/tests/report.rs`); `writers/ui-web/tests/report.rs` holds both meters in the golden `tests/golden/report-page/report.html` and refuses on probe pages a meter without its value or its label, each malformed number (`-1`, `1.`, `one`, ten digits after the point, a number above the largest natural before it), a min above the max and a number on a paragraph; the browser test reads both meters by their role and name and their numbers, and the left-out ones absent.
 
-- **D106 Landmarks of a page; headings of every level.** A report in the owner's look has a banner, a main content and a content information. `ui::Role` gains Header, Footer, Main and Navigation. ui-web writes a container (Column, Row, Group) of one of these roles and no control as `header`, `footer`, `main` or `nav`, its label as `aria-label`. The page wrote its body in `<main id="ui-root">`, so no `header` in it was a banner; a page that holds its Main is now written in `<div id="ui-root">` and keeps one `main`, and every page without one is the same bytes as before. ui-web refuses by name a second Main, a Header, Main or Footer inside another of them or inside a Navigation (a page's landmarks lie apart; a Navigation may lie in a Header, a Main or a Footer), a Header or a Footer in a page without a Main (the page's own `main` would hold it, where it is no landmark), and a Header, Main or Footer known only at run time (`ui-web-unsupported`, inside a Query, a live repetition or a live choice). The kit gains `PageHeader` and `PageFooter` (Columns of their roles with the variants `kit-header` and `kit-footer`, which the style sheet sets apart by a rule of `--ui-border` in the decorative `--ui-line`, D103), `PageMain` and `PageNav` (with its `label`). An overlay's banner (D99) stands before `#ui-root`, outside the page's landmarks, so a page that holds its own Header under an overlay with a brand has two banners; the writer does not refuse it. They are named for the page because a kit name is no screen's (D18), and screens name their own parts `Header` and `Footer` (`writers/fixtures/jsx/parameters/Footer.jsx`). Headings: the kit wrote h1 to h6 before, `Heading` an h1, `Subheading` an h2 and `SectionHeading` the level its call gives, 1 to 6 (D51; the guide page holds all six), so no level was missing and no heading component changed; the report page holds all six through the kit, its h1 in its banner. No IR rule and no obligation: the roles are members. Tests: `writers/ui-web/tests/report.rs` holds the report's root `div`, its one `main`, its banner with its named set of links before its main and its footer after it, and its six heading levels; on probe pages a Header with a Navigation beside a Main writes, and each refusal above is refused; the browser test finds one banner, one main, one content information and the named navigation by their roles, with JavaScript disabled.
+- **D106 Landmarks of a page; headings of every level.** A report in the owner's look has a banner, a main content and a content information. `ui::Role` gains Header, Footer, Main and Navigation. ui-web writes a container (Column, Row, Group) of one of these roles and no control as `header`, `footer`, `main` or `nav`, its label as `aria-label`. The page wrote its body in `<main id="ui-root">`, so no `header` in it was a banner; a page that holds its Main is now written in `<div id="ui-root">` and keeps one `main`, and every page without one is the same bytes as before. ui-web refuses by name a second Main, a Header, Main or Footer inside another of them or inside a Navigation (a page's landmarks lie apart; a Navigation may lie in a Header, a Main or a Footer), a Header or a Footer in a page without a Main (the page's own `main` would hold it, where it is no landmark), and a Header, Main or Footer known only at run time (`ui-web-unsupported`, inside a Query, a live repetition or a live choice). The kit gains `PageHeader` and `PageFooter` (Columns of their roles with the variants `kit-header` and `kit-footer`, which the style sheet sets apart by a rule of `--ui-border` in the decorative `--ui-line`, D103), `PageMain` and `PageNav` (with its `label`). An overlay's banner (D99) stands before `#ui-root`, outside the page's landmarks, so a page that holds its own Header under an overlay with a brand has two banners; the writer does not refuse it. Revised by D118: the overlay's brand fills the Brand of the page's Header, and a Header without a Brand is refused under a brand. They are named for the page because a kit name is no screen's (D18), and screens name their own parts `Header` and `Footer` (`writers/fixtures/jsx/parameters/Footer.jsx`). Headings: the kit wrote h1 to h6 before, `Heading` an h1, `Subheading` an h2 and `SectionHeading` the level its call gives, 1 to 6 (D51; the guide page holds all six), so no level was missing and no heading component changed; the report page holds all six through the kit, its h1 in its banner. No IR rule and no obligation: the roles are members. Tests: `writers/ui-web/tests/report.rs` holds the report's root `div`, its one `main`, its banner with its named set of links before its main and its footer after it, and its six heading levels; on probe pages a Header with a Navigation beside a Main writes, and each refusal above is refused; the browser test finds one banner, one main, one content information and the named navigation by their roles, with JavaScript disabled.
 
 - **D107 Ranked bars.** A report shows label and value pairs as horizontal bars, in the order given, with the values shown. `ui::ElementKind` and `InstanceKind` gain BarList and Bar: a bar list holds bars, calls, slots, repetitions and choices between them transparent as in a list (D52), and is named by its label; a bar holds runs, its label, and its `value`, a number as a meter's. ui-web writes a bar list as `ol` with the class `ui-bars` and its variant, named by `aria-label`, and each bar as `li` with the class `ui-bar` and its value in `data-bar`, holding its label, a track with its fill, which `aria-hidden` keeps from an assistive technology, and its value shown: the list reads `Timeout 42, Refused 21, Parse 0` and is no canvas. The bar's length is the one rule, plain proportion to the largest value: the fill's width is the value's share of the largest value of its list, in percent with two digits after the point, rounded down, every bar 0 when the largest value is 0 (`bar_widths` in `writers/ui-web/src/compile.rs`). It is no layout of boxes the layout library computes (`writers/layout` ports the 0.6.x placement, fitting and graph functions, which have no such rule), so the writer computes it when every value is known and writes it as the fill's `style="width: 42.50%"`, and for a list of live bars it marks the list (`bars` in its binding) and writes no length, and the runtime computes the same rule once it fills the list and on every update (`barWidths` in `runtime/app.js`, exact on big integers of billionths as the writer's on `u128`). ui-web refuses by name a bar outside a bar list, another kind or text runs in one, a bar list without its label, a bar without its value or its label, a role on either, a label on a bar, and a known value that is no such number. The style sheet lays a list out as one grid whose bars are subgrid rows, so all tracks share one column and their lengths compare; every value comes from the theme's tokens (D85): the track is the decorative `--ui-line` (D103), the fill the `--ui-accent`, its height and the gaps `--ui-space-*` and its corners `--ui-radius-sm`. The token scan of the fixed style sheet (`writers/ui-web/tests/tokens.rs`) takes the grid's own numbers, the columns `auto 1fr auto` and a bar's span `1 / -1`, as layout, as it takes a key figure's growth (D100). JSX: the portable kinds BarList (`id`, `variant`, `key`, `label`) and Bar (`id`, `variant`, `key`, `value`, holding exactly `{children}`), any other attribute `attribute:portable` (`attribute-portable-barlist-value.jsx`, `attribute-portable-bar-label.jsx`; the refusal fixtures are 103 rows); the kit components `RankedBars` (`id`, `label`, `children`; variant `kit-bars`) and `RankedBar` (`id`, `value` of type Natural, `children`). One more open obligation, `barParts` of Element (an element's parent and paths through `Option`). Tests: the Rust and the node test hold the same cases of the rule; the report page holds a known list of three bars, 100.00%, 50.00% and 0.00%, and a live list of the run's slowest jobs from `GET api/report/jobs`, a template marked for the runtime with no length; each refusal has a probe page; the browser test measures each fill against its track, finds the tracks aligned, and, with JavaScript, reads the live list from the test server and its fills at 100%, 75% and 25%.
 
@@ -1257,5 +1245,9 @@ Taken after org's review of the application layout on 2026-12-18 (D115 to D117).
 - **D115 The demo's seed through the service's own API.** `serve.mjs --seed <file>` sends the requests of a JSON file (`[{method, path, headers, body}]`, POST by default, the body as JSON) to the upstream once, in order, as soon as it accepts a connection, and ends with an error naming the first request answered with another status than 2xx; the first request is tried again while the upstream refuses the connection, since a command started beside the server may not listen yet. `task demo:todo` passes `writers/fixtures/todo-seed/seed.json`: `add` of `milk` and `bread`, `add` then `complete` of `eggs`, each with its own `Idempotency-Key`, so the console opens on two open tasks with titles, one done and one absent (`carolNotes`). spec's fixture stays as it is; the seed is a client of the API as the page is. serve.test.mjs checks the order, the JSON bodies and headers, the wait for an upstream that starts later, and the error of a refused request.
 - **D116 Events follow the state (revises D3).** `ui::ServiceEvent` gains `from` (`.model/service.spec`): the states a transition on the event starts from, refused or not, in the machine's order; ui-web's service view fills it from the machine at build time, and an event of a type without a machine has none. EventForm says inside its disclosure whether the instance's current state is one of them: the kit Available note (`Available in Open`) when it is, the kit Unavailable note (`No transition on open from Open`) when it is not, `Available in every state` for a type without a machine; the texts are the console's. The style sheet reads only that structure: in a row of actions a closed disclosure without an Available note is hidden, the first one with it is the primary action, its summary on the accent, open or closed, and the others stay secondary. Hidden, not disabled: the console has no disabled summary to explain, and the two-user flow keeps what matters, since an open form stays open with its draft and its answer when another actor's move takes its event away, its summary muted and its Unavailable note showing, and the service still refuses a stale event by name (the browser tests submit one from a stale view and read `Refused in state Open`). The runtime holds no rule of its own: it evaluates `from == instance.state` as any test, on each poll. An absent todo shows `add` alone; an open one `rename`, `complete` and `delete`; a done one `reopen` and `delete`.
 - **D117 A value by its kind.** A binding reads two parts of a `Value`, as its model JSON holds them (spec docs/contracts.md §1): `kind`, a `Text` naming its kind, and `items`, a `List<Value>` of the items of a list, absent for every other kind; the reader types them and refuses another field by name, and the runtime reads them from the tagged value. A `Value` equals a value of another type by its kind, as contracts.md §3 evaluates it (`entry.value == ""` holds for an empty text and is false for a list). A text value shows as it is, as a `Text` does; every other kind as its canonical text. Kit: PropertyChip, a DescriptionDetails shown as a chip, several of which may follow one PropertyName (HTML allows several details per term), and PropertyNote, a muted DescriptionDetails. InstanceView shows a list as one PropertyChip per item keyed by position, a Boolean as a PropertyChip, an empty text as the PropertyNote `empty`, and any other value as its PropertyValue. An empty list shows its name with no chip: the slice has no test for an empty list. Browser expectations read a text value without quotes and an empty title as `empty`.
+
+Taken for the integration with the report page and the overlay on 2026-12-18 (D118). Org: one header component, no duplicate banner; when a page has its own Header, the overlay's brand fills that Header's Brand (name and SVG logo), and only a page without a Header gets the overlay's own banner.
+
+- **D118 One banner per page; the overlay's brand fills the page's Brand (revises D106 and D113).** The kit's Header of D113 is gone: PageHeader (D106) is the one header component, a Row of the role Header with the variant `kit-header`, its first part, the page's Brand or title, at the start and the rest at the end, set apart by its decorative rule. `ui::Role` gains Brand (`.model/semantics.spec`): the brand of a page in its Header, which ui-web writes as the page's `h1` and refuses outside a Header, twice in a page or known only at run time. The kit's Brand takes it. Under an overlay with a brand, ui-web fills the page's Brand with the overlay's logo, decorative, and its name, in place of the Brand's own text, and the style sheet drops the kit's mark beside it; a page without a Header takes the overlay's banner above its content as before; a page whose Header holds no Brand is refused by name under a brand, since it would show two banners (the report page, whose Header holds its title as a heading, takes an overlay without a brand). The console is an AppShell of its PageHeader (the Brand `Service console` and its note) and its PageMain, which holds the types; its elements' paths gain the segment `main`, which two browser locators and two expectations of tests/console.rs follow. InputControl tests each kind as a sibling instead of in a chain of else branches: each else branch was a level of the writer's recursion, a list of lists of decimals passed 18 of them, and the console's PageMain took the last of a test thread's stack; the page is the same. tests/overlay.rs checks one banner, the Brand filled on the console, the banner of the figures page, the refusal of the report page under a brand and the report under an overlay without one; look.spec.mjs reads the brand in the console's one banner.
 
 What still waits: the routes table of spec batch 2c (D69); a package that depends on another installed package (D73, S-10); a record input (D76, S-8); an update from an absent option (D77, S-7).

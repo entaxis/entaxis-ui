@@ -4,7 +4,7 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# The console of a service model in an application frame, its header, then one segment per service type.
+# The console of a service model in an application frame, its banner with its brand and a note, then its main content, one segment per service type.
 console : Component {
     symbol = "Console"
     parameters = [console_p_service]
@@ -44,7 +44,7 @@ console_n1 : Body {
 }
 
 console_n1_call : Call {
-    component = ui::kit::kitHeader
+    component = ui::kit::kitPageHeader
     arguments = [console_n1_a_id]
     slots = [console_n1_children]
 }
@@ -138,21 +138,15 @@ console_n4 : Body {
 }
 
 console_n4_call : Call {
-    component = ui::kit::kitSegmentedTabs
-    arguments = [console_n4_a_id, console_n4_a_label]
+    component = ui::kit::kitPageMain
+    arguments = [console_n4_a_id]
     slots = [console_n4_children]
 }
 
 console_n4_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "types"
-}
-
-console_n4_a_label : Argument {
-    parameter = "label"
-    form = Literal
-    literal = "Service types"
+    literal = "main"
 }
 
 console_n4_children : SlotFill {
@@ -161,59 +155,54 @@ console_n4_children : SlotFill {
 }
 
 console_n5 : Body {
+    form = Call
+    call = console_n5_call
+}
+
+console_n5_call : Call {
+    component = ui::kit::kitSegmentedTabs
+    arguments = [console_n5_a_id, console_n5_a_label]
+    slots = [console_n5_children]
+}
+
+console_n5_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "types"
+}
+
+console_n5_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Service types"
+}
+
+console_n5_children : SlotFill {
+    slot = "children"
+    content = [console_n6]
+}
+
+console_n6 : Body {
     form = Repeat
-    repeat = console_n5_repeat
+    repeat = console_n6_repeat
 }
 
-console_n5_repeat : Repeat {
-    collection = console_n5_of
+console_n6_repeat : Repeat {
+    collection = console_n6_of
     item = "type"
-    key = console_n6_key
-    body = console_n6
+    key = console_n7_key
+    body = console_n7
 }
 
-console_n5_of : Binding {
+console_n6_of : Binding {
     expression = "service.types"
     resultType = "List"
     dependencies = ["service.types"]
 }
 
-console_n6_key : Binding {
+console_n7_key : Binding {
     expression = "type.name"
     dependencies = ["type.name"]
-}
-
-console_n6 : Body {
-    form = Call
-    call = console_n6_call
-}
-
-console_n6_call : Call {
-    component = ui::kit::kitTab
-    arguments = [console_n6_a_id, console_n6_a_label]
-    slots = [console_n6_children]
-}
-
-console_n6_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "type"
-}
-
-console_n6_a_label : Argument {
-    parameter = "label"
-    form = Binding
-    value = console_n6_a_label_v
-}
-
-console_n6_a_label_v : Binding {
-    expression = "type.name"
-    dependencies = ["type.name"]
-}
-
-console_n6_children : SlotFill {
-    slot = "children"
-    content = [console_n7]
 }
 
 console_n7 : Body {
@@ -222,17 +211,50 @@ console_n7 : Body {
 }
 
 console_n7_call : Call {
-    component = typeScreen
-    arguments = [console_n7_a_type]
+    component = ui::kit::kitTab
+    arguments = [console_n7_a_id, console_n7_a_label]
+    slots = [console_n7_children]
 }
 
-console_n7_a_type : Argument {
+console_n7_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "type"
+}
+
+console_n7_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = console_n7_a_label_v
+}
+
+console_n7_a_label_v : Binding {
+    expression = "type.name"
+    dependencies = ["type.name"]
+}
+
+console_n7_children : SlotFill {
+    slot = "children"
+    content = [console_n8]
+}
+
+console_n8 : Body {
+    form = Call
+    call = console_n8_call
+}
+
+console_n8_call : Call {
+    component = typeScreen
+    arguments = [console_n8_a_type]
+}
+
+console_n8_a_type : Argument {
     parameter = "type"
     form = Binding
-    value = console_n7_a_type_v
+    value = console_n8_a_type_v
 }
 
-console_n7_a_type_v : Binding {
+console_n8_a_type_v : Binding {
     expression = "type"
     dependencies = ["type"]
 }

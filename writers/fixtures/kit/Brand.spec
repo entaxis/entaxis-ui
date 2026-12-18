@@ -4,7 +4,7 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# The title of an application page beside its mark.
+# The brand of a page in its PageHeader, its name beside its mark and the page's heading of level 1; a branding overlay's brand fills it with its own name and logo.
 kitBrand : Component {
     symbol = "Brand"
     parameters = [kitBrand_p_id]
@@ -68,5 +68,5 @@ kitBrand_n0_variant_r0 : Run {
 }
 
 kitBrand_n0_sem : Semantics {
-    role = Heading
+    role = Brand
 }

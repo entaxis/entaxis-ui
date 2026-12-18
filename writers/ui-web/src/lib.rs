@@ -53,9 +53,11 @@
 //! A build may name a branding overlay, the writer's option `overlay`
 //! (records/console-design.md D99): the `ui::Overlay` of that name, whose
 //! tokens lie over the page's theme, whose mode the pages show, and whose
-//! brand and SVG logo every page shows in a banner above its content; the
-//! logo is read from the directory of the unit that declares the overlay
-//! and written beside the pages as `logo.svg`.
+//! brand and SVG logo every page shows: in the Brand of the page's own
+//! Header, or in a banner above the content of a page without a Header, so
+//! a page shows one banner (D118); a page whose Header holds no Brand is
+//! refused under a brand. The logo is read from the directory of the unit
+//! that declares the overlay and written beside the pages as `logo.svg`.
 //!
 //! The page's arguments bind its entry's parameters of plain values (Text,
 //! Natural, Bool), which the page shows as they are (records/console-design.md
@@ -473,7 +475,27 @@ fn render_pages(
             }
         }
         let title = p.req_text("title")?;
-        let program = compile::Compiler::new(&ir, &root, &front).page(p, &mut cached)?;
+        // An overlay's brand fills the page's Brand in its own Header, and
+        // stands in a banner of its own only above a page without a Header:
+        // a page shows one banner (records/console-design.md D118).
+        let fill = branded.as_ref().map(|(b, _)| compile::BrandFill {
+            name: b.name.clone(),
+            logo: b.logo.as_ref().map(|f| format!("{root}{f}")),
+        });
+        let program = compile::Compiler::new(&ir, &root, &front)
+            .with_brand(fill.as_ref())
+            .page(p, &mut cached)?;
+        if let Some((b, _)) = &branded
+            && program.header
+            && !program.brand
+        {
+            return Err(p.invalid(format!(
+                "the page `{file}` holds its own Header without a Brand: the overlay's brand \
+                 `{}` fills the Brand of a page's Header, and a page shows one banner \
+                 (records/console-design.md D118)",
+                b.name
+            )));
+        }
         let written = html::write(&program.root);
         // A single file opened from file:// is a static report with no API;
         // a page that talks to an API is served same-origin by the service
@@ -508,6 +530,7 @@ fn render_pages(
             program.main,
             live.to_string(),
             root,
+            program.header,
         ));
     }
     let (theme, mode) = theme.expect("a page has a theme");
@@ -517,7 +540,7 @@ fn render_pages(
     let mut files = Vec::new();
     match options.output {
         Output::Site => {
-            for (file, title, html, main, live, root) in &staged {
+            for (file, title, html, main, live, root, header) in &staged {
                 files.push(File {
                     path: file.to_string(),
                     text: page::index_html(
@@ -526,7 +549,7 @@ fn render_pages(
                         *main,
                         live,
                         &page::Assets::Linked { root },
-                        brand,
+                        brand.filter(|_| !header),
                     ),
                 });
             }
@@ -561,10 +584,17 @@ fn render_pages(
                 css: &css,
                 js: RUNTIME,
             };
-            for (file, title, html, main, live, _) in &staged {
+            for (file, title, html, main, live, _, header) in &staged {
                 files.push(File {
                     path: file.to_string(),
-                    text: page::index_html(title, html, *main, live, &assets, brand),
+                    text: page::index_html(
+                        title,
+                        html,
+                        *main,
+                        live,
+                        &assets,
+                        brand.filter(|_| !header),
+                    ),
                 });
             }
         }

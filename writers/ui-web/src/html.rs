@@ -200,7 +200,8 @@ impl Writer {
             self.out.push_str(&format!(" data-ui=\"{n}\""));
         }
         self.out.push('>');
-        if tag == "input" {
+        // A void element has no end tag: an input, and the logo of a brand (D118).
+        if matches!(tag, "input" | "img") {
             return;
         }
         self.kids(node, &ctx);

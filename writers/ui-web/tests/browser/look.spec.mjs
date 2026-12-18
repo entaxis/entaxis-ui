@@ -5,10 +5,10 @@
 // dark values. Each page is also written as a screenshot to build/writers/ui-web/screenshots/ for
 // review of the visual difference. At 375 px a table wider than the page scrolls in its own box,
 // keeping its caption and its table semantics, and the page does not scroll sideways. The console
-// with the synthetic overlay Example Co (D99) shows the brand's banner and takes the overlay's
-// dark accent whatever the reader prefers (D114). The page of key figures and toned badges (D100)
-// gives each tone its tokens' ink and ground and a figure its size, its label and trend on lines of
-// their own.
+// with the synthetic overlay Example Co (D99) shows the brand in its one banner, its own Header
+// (D118), and takes the overlay's dark accent whatever the reader prefers (D114). The page of key
+// figures and toned badges (D100) gives each tone its tokens' ink and ground and a figure its size,
+// its label and trend on lines of their own.
 import {mkdirSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {expect, test as base} from "playwright/test"
@@ -91,7 +91,7 @@ for (const [width, columns] of [[1280, 2], [375, 1]]) {
     const context = await browser.newContext({viewport: {width, height: 900}})
     const page = await context.newPage()
     await page.goto(api.url)
-    const cards = page.locator('[id="console.types.Ticket.type.screen"] .kit-card-grid > li')
+    const cards = page.locator('[id="console.main.types.Ticket.type.screen"] .kit-card-grid > li')
     await expect(cards).toHaveCount(2)
     const [first, second] = [await cards.nth(0).boundingBox(), await cards.nth(1).boundingBox()]
     if (columns === 2) {
@@ -137,7 +137,9 @@ for (const scheme of ["dark", "light"]) {
     const context = await browser.newContext({colorScheme: scheme, javaScriptEnabled: false, viewport: {width: 1280, height: 900}})
     const page = await context.newPage()
     await page.goto(new URL("brand/index.html", api.url).href)
-    const banner = page.locator("header.ui-brand")
+    // One banner (D118): the console's own Header, whose Brand the overlay's brand fills.
+    await expect(page.getByRole("banner")).toHaveCount(1)
+    const banner = page.getByRole("banner").locator(".kit-brand")
     await expect(banner).toHaveText("Example Co")
     const logo = banner.locator("img")
     await expect(logo).toHaveAttribute("alt", "")

@@ -770,7 +770,7 @@ test("an event's disclosure opens and closes from the keyboard, keeps its focus 
 test("every element's ID is unique once the instances are shown", async ({actors: [a]}) => {
   await expect(state(card(a, "t1"))).toHaveText("Absent")
   const ids = await a.locator("[id]").evaluateAll(elements => elements.map(e => e.id))
-  expect(ids).toContain("console.types.Ticket.type.screen.live.instances.t1.instance.head.state")
+  expect(ids).toContain("console.main.types.Ticket.type.screen.live.instances.t1.instance.head.state")
   expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])
 })
 
@@ -782,7 +782,7 @@ test("without JavaScript the page shows its production content and no live part"
   await expect(page.getByRole("radio", {name: "Ticket"})).toBeChecked()
   await expect(page.getByRole("radio", {name: "Note"})).not.toBeChecked()
 
-  const ticket = page.locator('[id="console.types.Ticket.type.screen"]')
+  const ticket = page.locator('[id="console.main.types.Ticket.type.screen"]')
   await expect(ticket.getByRole("heading", {name: "Ticket", level: 2})).toBeVisible()
   await expect(ticket.getByRole("list", {name: "Fields"}).getByRole("listitem")).toHaveCount(7)
   await expect(field(ticket, "owners", "List<Text>")).toBeVisible()
@@ -798,7 +798,7 @@ test("without JavaScript the page shows its production content and no live part"
 
   await page.locator("label", {hasText: /^Note$/}).click()
   await expect(page.getByRole("radio", {name: "Note"})).toBeChecked()
-  const note = page.locator('[id="console.types.Note.type.screen"]')
+  const note = page.locator('[id="console.main.types.Note.type.screen"]')
   await expect(note.getByRole("heading", {name: "Note", level: 2})).toBeVisible()
   await expect(field(note, "pinned", "Bool")).toBeVisible()
   await expect(ticket.getByRole("heading", {name: "Ticket", level: 2})).toBeHidden()

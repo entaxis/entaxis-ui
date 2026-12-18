@@ -227,8 +227,11 @@ th {
 .ui-bar-value { text-align: end; font-variant-numeric: tabular-nums; }
 
 /* The landmarks of a page (D106): its banner and its content information are set apart from its
-   main content by a decorative rule (D103). */
+   main content by a decorative rule (D103). The banner is one row, its first part, the page's Brand
+   or title, at the start and the rest at the end (D113, D118). */
 .kit-header {
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-lg);
   border-block-end: var(--ui-border) solid var(--ui-line);
   padding-block-end: var(--ui-space-md);
 }
@@ -327,12 +330,6 @@ th {
    color; a fact as a small label over its value. */
 .kit-app { gap: var(--ui-space-lg); }
 
-.kit-header {
-  align-items: center;
-  gap: var(--ui-space-sm) var(--ui-space-lg);
-  padding-block-end: var(--ui-space-xs);
-}
-
 .kit-header > :first-child, .kit-panel-header > :first-child { margin-inline-end: auto; }
 
 .kit-brand {
@@ -351,6 +348,9 @@ th {
   border-radius: var(--ui-radius-md);
   box-shadow: inset 0 0 0 var(--ui-space-xs) var(--ui-background);
 }
+
+/* An overlay's brand fills the Brand with its logo and name (D118): the kit's mark gives way. */
+.kit-brand:has(.ui-brand-name)::before { display: none; }
 
 .kit-status {
   padding: var(--ui-space-xs) var(--ui-space-sm);

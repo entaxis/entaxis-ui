@@ -137,6 +137,17 @@ pub(crate) struct Program {
     pub(crate) types: BTreeMap<String, Json>,
     /// Whether the page holds its Main (D106), so its root is no `main`.
     pub(crate) main: bool,
+    /// Whether the page holds its own Header (D106), and whether that holds
+    /// its Brand (D118), which an overlay's brand fills.
+    pub(crate) header: bool,
+    pub(crate) brand: bool,
+}
+
+/// The brand of a branding overlay as a page's Brand shows it (D118): its
+/// name, and the address of its logo from the page, when it has one.
+pub(crate) struct BrandFill {
+    pub(crate) name: String,
+    pub(crate) logo: Option<String>,
 }
 
 #[derive(Clone)]
@@ -253,6 +264,26 @@ impl Parent {
     }
 }
 
+/// The nodes of a page's Brand that an overlay's brand fills (D118): its
+/// logo, decorative beside its name, then its name. Apart from the element's
+/// compile, whose frame each level of a page's nesting takes.
+#[inline(never)]
+fn brand_nodes(fill: &BrandFill) -> Vec<Json> {
+    let mut kids = Vec::new();
+    if let Some(src) = &fill.logo {
+        let mut logo = El::new("img", None);
+        logo.attr("class", json!("ui-brand-logo"));
+        logo.attr("src", json!(src));
+        logo.attr("alt", json!(""));
+        kids.push(logo.json());
+    }
+    let mut name = El::new("span", None);
+    name.attr("class", json!("ui-brand-name"));
+    name.kids = vec![json!({ "t": fill.name })];
+    kids.push(name.json());
+    kids
+}
+
 /// The kinds a parent holds, as a refusal names them.
 fn kinds_named(kinds: &[&str]) -> String {
     match kinds {
@@ -301,6 +332,11 @@ pub(crate) struct Compiler<'m, 'i> {
     /// The refusal of the first Header or Footer, should the page hold no
     /// Main: the page's own `main` would hold it, where it is no landmark.
     outside_main: Option<Refusal>,
+    /// The page's Header and its Brand, once the compile met them (D118).
+    header: bool,
+    brand: bool,
+    /// The overlay's brand, which fills the page's Brand.
+    fill: Option<&'i BrandFill>,
 }
 
 impl<'m, 'i> Compiler<'m, 'i> {
@@ -318,7 +354,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
             answers: Answers::default(),
             main: false,
             outside_main: None,
+            header: false,
+            brand: false,
+            fill: None,
         }
+    }
+
+    /// The compiler with the brand `fill` of a branding overlay, which fills
+    /// the page's Brand (D118).
+    pub(crate) fn with_brand(mut self, fill: Option<&'i BrandFill>) -> Self {
+        self.fill = fill;
+        self
     }
 
     /// The program of the page `page`: its entry's parameters bound to the
@@ -407,6 +453,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             uses: self.uses,
             types: self.answers.types,
             main: self.main,
+            header: self.header,
+            brand: self.brand,
         })
     }
 
@@ -2144,6 +2192,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     "a {l} inside a {outer}: a page's Header, Main and Footer lie apart from one                      another and from its Navigation"
                 )));
             }
+            if l == "Header" {
+                self.header = true;
+            }
             if l == "Main" {
                 if self.main {
                     return Err(el.invalid("a second Main: a page has one main content"));
@@ -2556,6 +2607,34 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     node.attr("class", variant_class(&[]));
                 }
                 node.kids = text_nodes();
+            }
+            ("Text", "") if role == Some("Brand") => {
+                // The brand of the page (D118): its heading of level 1 in its
+                // Header, once per page, which an overlay's brand fills with
+                // its logo, decorative beside its name.
+                if place.landmark != Some("Header") {
+                    return Err(el.invalid(
+                        "a Brand outside a Header: the brand of a page stands in its banner",
+                    ));
+                }
+                if place.live {
+                    return Err(el.unsupported(
+                        "a Brand known only at run time: the brand of a page is written when it \
+                         is built",
+                    ));
+                }
+                if self.brand {
+                    return Err(el.invalid("a second Brand: a page has one brand"));
+                }
+                self.brand = true;
+                node.tag = "h1";
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = match self.fill {
+                    Some(fill) => brand_nodes(fill),
+                    None => text_nodes(),
+                };
             }
             ("Text", "") => {
                 let (tag, status) = match role {

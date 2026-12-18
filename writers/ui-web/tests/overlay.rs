@@ -149,8 +149,12 @@ fn file<'f>(files: &'f [File], path: &str) -> &'f str {
         .text
 }
 
-const HEADER: &str = "<header class=\"ui-brand\"><img class=\"ui-brand-logo\" src=\"logo.svg\" \
-                      alt=\"\"><span class=\"ui-brand-name\">Example Co</span></header>\n";
+/// The console's Brand, in its own Header, as the page shows it, and as the
+/// overlay's brand fills it (records/console-design.md D118).
+const BRAND: &str = "<h1 id=\"console.header.title\" class=\"kit-brand\">Service console</h1>";
+const FILLED: &str = "<h1 id=\"console.header.title\" class=\"kit-brand\"><img alt=\"\" \
+                      class=\"ui-brand-logo\" src=\"logo.svg\"><span \
+                      class=\"ui-brand-name\">Example Co</span></h1>";
 
 #[test]
 fn the_console_with_the_example_overlay_is_its_golden_page() {
@@ -187,17 +191,21 @@ fn the_console_with_the_example_overlay_is_its_golden_page() {
 }
 
 /// The overlay changes no screen and no component: the page is the console's
-/// own with the brand's banner above its content, and its style sheet the
-/// console's with the overlay's tokens in place of the theme's, in both modes
-/// of a page that follows the reader's color scheme.
+/// own, its one banner the console's Header, whose Brand the overlay's brand
+/// fills with its logo and name (records/console-design.md D118), and its
+/// style sheet the console's with the overlay's tokens in place of the
+/// theme's, in both modes of a page that follows the reader's color scheme.
 #[test]
-fn the_overlay_adds_the_banner_and_its_tokens_and_changes_no_screen() {
+fn the_overlay_fills_the_brand_and_lays_its_tokens_and_changes_no_screen() {
     let m = console_of_both_modes(&[]);
     let plain = ui_web::render(&m).unwrap_or_else(|r| panic!("{}", r.message));
     let branded = render(&m, OVERLAY);
     let index = file(&branded, "index.html");
-    assert_eq!(index.matches(HEADER).count(), 1, "{index}");
-    assert_eq!(index.replacen(HEADER, "", 1), file(&plain, "index.html"));
+    assert_eq!(index.matches("<header").count(), 1, "{index}");
+    assert!(!index.contains("ui-brand\"><"), "{index}");
+    assert_eq!(index.matches(FILLED).count(), 1, "{index}");
+    assert_eq!(file(&plain, "index.html").matches(BRAND).count(), 1);
+    assert_eq!(index.replacen(FILLED, BRAND, 1), file(&plain, "index.html"));
     let css = file(&branded, "app.css");
     let dark = css.split("@media").next().expect("the dark block");
     let light = css
@@ -580,11 +588,64 @@ fn the_overlay_sets_the_mode_and_a_brand_may_have_no_logo() {
     let index = file(&files, "index.html");
     assert!(
         index.contains(
-            "<header class=\"ui-brand\"><span class=\"ui-brand-name\">Example Co</span></header>"
+            "<h1 id=\"console.header.title\" class=\"kit-brand\"><span \
+             class=\"ui-brand-name\">Example Co</span></h1>"
         ),
         "{index}"
     );
     assert!(!files.iter().any(|f| f.path == "logo.svg"));
+}
+
+/// A page shows one banner (records/console-design.md D118): a page without
+/// a Header takes the overlay's banner above its content, one whose Header
+/// holds a Brand has its Brand filled, and one whose Header holds no Brand is
+/// refused by name under a brand, as it would show two banners; without a
+/// brand the overlay leaves it as it is.
+#[test]
+fn a_page_shows_one_banner_and_a_header_without_a_brand_is_refused() {
+    let files = render(&figures(&[]), OVERLAY);
+    let page = file(&files, "figures.html");
+    assert_eq!(page.matches("<header").count(), 1, "{page}");
+    assert!(
+        page.contains(
+            "<header class=\"ui-brand\"><img class=\"ui-brand-logo\" src=\"logo.svg\" \
+             alt=\"\"><span class=\"ui-brand-name\">Example Co</span></header>\n<main \
+             id=\"ui-root\">"
+        ),
+        "{page}"
+    );
+    let index = file(&render(&console(&[]), OVERLAY), "index.html").to_string();
+    assert_eq!(index.matches("<header").count(), 1, "{index}");
+    assert_eq!(index.matches(FILLED).count(), 1, "{index}");
+
+    let report = |inline: &[(&str, String)]| {
+        let mut names = spec_files(".model");
+        names.extend(spec_files("writers/fixtures/report"));
+        names.extend(spec_files("writers/fixtures/kit"));
+        names.push("writers/fixtures/jsx/report/transport.spec".into());
+        names.push("writers/fixtures/jsx/report/page.spec".into());
+        names.extend(spec_files("writers/fixtures/brand"));
+        checked(names, inline)
+    };
+    let r = match ui_web::render_with(&report(&[]), &options(OVERLAY)) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("holds its own Header without a Brand: the overlay's brand `Example Co`")
+            && r.message.contains("a page shows one banner"),
+        "{}",
+        r.message
+    );
+    let unbranded = report(&[(
+        "writers/fixtures/brand/probe.spec",
+        probe("    mode = Dark", ""),
+    )]);
+    let files = render(&unbranded, "probe::probeOverlay");
+    let page = file(&files, "report.html");
+    assert_eq!(page.matches("<header").count(), 1, "{page}");
 }
 
 /// The writer request's option `overlay` names the overlay; another option is

@@ -156,9 +156,19 @@ fn live(index: &str) -> serde_json::Value {
     serde_json::from_str(json).expect("the live program is JSON")
 }
 
-/// The page's HTML in `index.html`.
+/// The page's HTML in `index.html`, in its root: a `main`, or a `div` when
+/// the page holds its own Main (records/console-design.md D106), as the
+/// console does since D118.
 fn body(index: &str) -> &str {
-    between(index, "<main id=\"ui-root\">", "</main>")
+    if index.contains("<div id=\"ui-root\">") {
+        between(
+            index,
+            "<div id=\"ui-root\">",
+            "</div>\n<script type=\"application/json\"",
+        )
+    } else {
+        between(index, "<main id=\"ui-root\">", "</main>")
+    }
 }
 
 /// What the browser shows of `html` without script: `html` without its
@@ -640,9 +650,9 @@ fn the_production_content_is_html_and_each_live_node_a_template() {
     for part in [
         "<h1 id=\"console.header.title\" class=\"kit-brand\">Service console</h1>",
         "<legend>Service types</legend>",
-        "<input id=\"console.types.Ticket.type-tab\" name=\"console.types\" type=\"radio\" \
-         checked><label for=\"console.types.Ticket.type-tab\">Ticket</label>",
-        "<label for=\"console.types.Note.type-tab\">Note</label>",
+        "<input id=\"console.main.types.Ticket.type-tab\" name=\"console.main.types\" type=\"radio\" \
+         checked><label for=\"console.main.types.Ticket.type-tab\">Ticket</label>",
+        "<label for=\"console.main.types.Note.type-tab\">Note</label>",
         "fields.owners.field.name\" class=\"kit-paragraph\">owners</p>",
         "fields.owners.field.type.type-text\" class=\"kit-paragraph\">List&lt;Text&gt;</p>",
         "class=\"Column ui-disclosure kit-disclosure\"><summary>Transitions</summary>",

@@ -4,7 +4,7 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# The banner of a page, before its PageMain, which holds what every page of the site begins with; a page with a PageHeader has a PageMain.
+# The banner of a page, before its PageMain, which holds what every page of the site begins with, its first part, such as its Brand or title, at the start of the row and the rest at its end; a page with a PageHeader has a PageMain.
 kitPageHeader : Component {
     symbol = "PageHeader"
     parameters = [kitPageHeader_p_id]
@@ -29,7 +29,7 @@ kitPageHeader_n0 : Body {
 
 kitPageHeader_n0_el : Element {
     id = "n0"
-    kind = Column
+    kind = Row
     anchor = kitPageHeader_n0_id
     appearance = kitPageHeader_n0_app
     semantics = kitPageHeader_n0_sem
