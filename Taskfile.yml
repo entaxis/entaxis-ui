@@ -429,12 +429,13 @@ tasks:
         mv out/ui-web "$dir/site"
 
   writers:service:
-    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, on the binding moved alone too
+    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, on the binding moved alone too; build the Go service of todo-docker on spec-model/2 (spec-service/4) and test the console on spec-service/4 in two browser contexts against it
     deps: [spec-cli]
     vars:
       SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
       DIR: '{{.ROOT_DIR}}/build/writers/todo-console'
       LIVE: '{{.ROOT_DIR}}/build/writers/livegraph-site'
+      SERVICE4: '{{.ROOT_DIR}}/build/writers/todo-docker-service-v2'
     cmds:
       - task: writers:todo
         vars:
@@ -456,12 +457,19 @@ tasks:
       - cmp "{{.DIR}}/moved/app.js" writers/ui-web/runtime/app.js
       - for: [index.html, app.css, app.js, routes.json]
         cmd: cmp "{{.DIR}}/moved/{{.ITEM}}" "{{.DIR}}/renamed/{{.ITEM}}"
+      - |
+        set -eu
+        spec=$(command -v "{{.SPEC}}")
+        rm -rf "{{.SERVICE4}}"
+        mkdir -p "{{.SERVICE4}}"
+        "$spec" model writers/fixtures/todo-docker/todo.spec > "{{.SERVICE4}}/model.json"
+        CGO_ENABLED=0 "$spec" build --v2 --model "{{.SERVICE4}}/model.json" --name todo --target go --entry service --out "{{.SERVICE4}}/build"
       - cd writers/ui-web/tests/browser && npm ci --no-audit --no-fund
       - |
         spec=$(command -v "{{.SPEC}}")
         case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
         cd writers/ui-web/tests/browser
-        UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/renamed" UI_WEB_CONSOLE_MOVED="{{.DIR}}/moved" UI_WEB_PROJECT="{{.DIR}}/project" UI_WEB_SPEC="$spec" UI_WEB_SITE="{{.LIVE}}/site" npx playwright test --config playwright.service.config.mjs --workers=1
+        UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/renamed" UI_WEB_CONSOLE_MOVED="{{.DIR}}/moved" UI_WEB_PROJECT="{{.DIR}}/project" UI_WEB_SPEC="$spec" UI_WEB_SITE="{{.LIVE}}/site" UI_WEB_SERVICE4="{{.SERVICE4}}/build/go/todo" npx playwright test --config playwright.service.config.mjs --workers=1
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream

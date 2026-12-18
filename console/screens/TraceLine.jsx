@@ -17,7 +17,7 @@ args:
   </If>
   <If test={form.phase == Answered}>
     <Stack id="line">
-      <If test={form.answer.outcome == Refused}>
+      <If test={form.answer.refusal != ""}>
         <AccessNotice id="refusal">Step {form.answer.step}: refusal {form.answer.refusal}</AccessNotice>
         <Else>
           <If test={form.answer.outcome == Moved}>
@@ -30,12 +30,6 @@ args:
       </If>
       <Each of={form.answer.violations} as="violation">
         <Paragraph id="violation" key={violation}>Violates {violation}</Paragraph>
-      </Each>
-      <Each of={form.answer.unknown} as="unknownInvariant">
-        <Paragraph id="unknown" key={unknownInvariant}>Leaves unknown {unknownInvariant}</Paragraph>
-      </Each>
-      <Each of={form.answer.open} as="openInvariant">
-        <Paragraph id="open" key={openInvariant}>Leaves open {openInvariant}</Paragraph>
       </Each>
     </Stack>
   </If>

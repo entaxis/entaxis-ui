@@ -148,10 +148,14 @@ type ServiceTransition {
 # transitions that are no refusal (records/console-design.md D126): the
 # same nodes, and one edge per ordered pair of states a move joins, with
 # the label `event` and the indices of its moves; a refusal changes no
-# state, and the console's table of transitions lists it.
+# state, and the console's table of transitions lists it. `model` is the
+# model the service is built from, which decides the API a console reads:
+# spec-model/1's (spec docs/build.md §5) or spec-model/2's,
+# `spec-service/4` (§5.1; records/spec-0.3.md).
 type ServiceType {
     name : Text
     listPath : Text
+    model : ValueModel = SpecModel1
     stateField : Option<Text>
     states : List<Text> = []
     transitions : List<ServiceTransition> = []
@@ -259,15 +263,125 @@ type ServiceInstance {
     check identity(name)
 }
 
+# A run error on `spec-service/4` and of `spec sim --v2 --step` (spec
+# docs/build.md §5.1, An instance; schemas/4/sim-error.schema.json): its
+# code (`number-overflow`), its message and the node of what stopped.
+type RunError {
+    code : Text
+    message : Text = ""
+    node : Option<Text>
+
+    check code != ""
+    check node != ""
+}
+
+# A let of an instance on `spec-service/4` whose evaluation stopped: the
+# let and its run error. The let's value is unknown then. The API gives
+# them as an object keyed by the let.
+type LetRunError {
+    field : Text
+    runError : RunError
+
+    check field != ""
+    # Open: the let identifies an entry among the run errors of an instance.
+    # Needs a rule over each list that holds the records; a rule over all
+    # instances of the type is another rule.
+    check identity(field)
+}
+
+# An operation an instance admits now on `spec-service/4` (spec
+# docs/build.md §5.1, An instance): none of its requires gives false at the
+# instance's state with no facts and no step. `unknown` when one gives
+# unknown before any gives false; `runError` when one stopped. An operation
+# whose requires give false is not listed. Outcomes and the lifecycle take
+# no part, so a listed operation may still answer `no-outcome`.
+type Availability {
+    name : Text
+    unknown : Bool = false
+    runError : Option<RunError>
+
+    check name != ""
+    # Open: the name identifies an operation among the commands or queries
+    # of an instance. Needs a rule over each list that holds the records; a
+    # rule over all instances of the type is another rule.
+    check identity(name)
+}
+
+# An instance as `spec-service/4` lists it (spec docs/build.md §5.1, An
+# instance; the state of `spec sim --v2 --step`): its name, its lifecycle
+# state (empty without one), its params, state fields and lets, each by
+# name a value of spec-model/2 (a let unknown when the service gives JSON
+# null), the lets in error, and the commands and queries it admits now. A
+# served record gives its `fields` only. The API gives the values and the
+# run errors as objects keyed by name. The runtime decodes it by these
+# fields with the values of spec-model/2 (the use's `values`), and the
+# console's list names `type` unread.
+type ServiceInstance4 {
+    name : Text
+    lifecycle : Text = ""
+    params : List<ValueEntry> = []
+    state : List<ValueEntry> = []
+    lets : List<ValueEntry> = []
+    fields : List<ValueEntry> = []
+    runErrors : List<LetRunError> = []
+    commands : List<Availability> = []
+    queries : List<Availability> = []
+
+    check name != ""
+    check unique(params)
+    check unique(state)
+    check unique(lets)
+    check unique(fields)
+    check unique(runErrors)
+    check unique(commands)
+    check unique(queries)
+    # Open: the name identifies an instance among the instances of a list.
+    # Needs a rule over each list that holds the records; a rule over all
+    # instances of the type is another rule.
+    check identity(name)
+}
+
+# The outcome of a step (docs/contracts.md §3, firing rule 4, and the
+# initial line): `moved`, `refused`, `unknown`, `ambiguous`, `initial`.
+type StepOutcome = Moved | Refused | Unknown | Ambiguous | Initial
+
+# The answer to an event: one line of a trace (docs/contracts.md §4). The
+# refusal is the member a refusal transition names, on a moved line only;
+# `set` maps each updated field to its new value's canonical text, and
+# `answer` each result the transition answered to its value's canonical
+# text (records/console-design.md D109).
+type TraceLine {
+    step : Natural
+    instance : Text
+    event : Text
+    from : Text
+    to : Text
+    outcome : StepOutcome
+    refusal : Option<Text>
+    set : Map<Text, Text> = []
+    answer : Map<Text, Text> = []
+    violations : List<Text> = []
+
+    check instance != ""
+    check refusal != ""
+    check unique(violations)
+    check outcome != Moved implies to == from
+    check outcome == Initial implies step == 0 and event == ""
+    check step == 0 implies outcome == Initial
+    # Open: needs `present` evaluated at check time.
+    check present(refusal) implies outcome == Moved
+}
+
 # The outcome of a step of a run on spec-model/2, or of the initial line
 # (spec docs/contracts.md §4, On spec-model/2; schemas/4/trace-line.schema.json,
 # G20): `moved`, `refused`, `unknown`, `answered` (a query's step), `initial`.
 # The first outcome whose conditions hold is taken, so no step is ambiguous
 # (C10).
-type StepOutcome = Moved | Refused | Unknown | Answered | Initial
+type StepOutcome4 = Moved | Refused | Unknown | Answered | Initial
 
-# The answer to an operation: an initial line or the line of a step of a
-# trace on spec-model/2 (records/spec-0.3.md). `event` names the operation,
+# The answer to an operation on spec-service/4: an initial line or the line
+# of a step of a trace on spec-model/2 (records/spec-0.3.md); ui::TraceLine
+# is the line of spec-model/1, which a service built from it answers. `event` names the operation,
 # a command or a query. `transition` is the node id of what the step took,
 # on every line of a step and on no initial line: the outcome taken, the
 # require that refused or gave unknown, the outcome whose condition gave
@@ -280,14 +394,14 @@ type StepOutcome = Moved | Refused | Unknown | Answered | Initial
 # invariants that are false, `unknown` those left unknown by computed values
 # (failures), `open` those left unknown only by open requirements, reported
 # and no failure (N2).
-type TraceLine {
+type TraceLine4 {
     step : Natural
     instance : Text
     event : Text
     transition : Option<Text>
     from : Text
     to : Text
-    outcome : StepOutcome
+    outcome : StepOutcome4
     refusal : Option<Text>
     set : Map<Text, Text> = []
     answer : Map<Text, Text> = []

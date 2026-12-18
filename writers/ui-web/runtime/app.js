@@ -1936,7 +1936,8 @@ export function loadedStep(state, step) {
 /**
  * The run error of a failed request (adr-0044, run.md rev 5): the `runError` of an answer
  * {code: "run-error", error, runError}, the service's 500 for a step it stopped with a named run
- * error; "" for any other failure.
+ * error, its code; on spec-service/4 `runError` is {code, message, node} (spec docs/build.md
+ * §5.1, Run errors) and gives its code too; "" for any other failure.
  */
 export function runErrorOf(e) {
   if (!(e instanceof HttpError)) return ""
@@ -1946,7 +1947,9 @@ export function runErrorOf(e) {
   } catch {
     return ""
   }
-  return isRecord(json) && json.code === "run-error" && typeof json.runError === "string" ? json.runError : ""
+  if (!isRecord(json) || json.code !== "run-error") return ""
+  const run = isRecord(json.runError) ? json.runError.code : json.runError
+  return typeof run === "string" ? run : ""
 }
 
 /**

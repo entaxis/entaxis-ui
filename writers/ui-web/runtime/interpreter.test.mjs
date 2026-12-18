@@ -311,11 +311,12 @@ const TYPES = {
   },
 }
 
-// ui::TraceLine and ui::StepOutcome as the writer compiles them from .model/service.spec, the trace
-// of spec-model/2 (G20): the live program of the console's golden page.
-const CONSOLE = JSON.parse(readFileSync(new URL("../tests/golden/console-kinds/index.html", import.meta.url), "utf8")
+// ui::TraceLine4 and ui::StepOutcome4 as the writer compiles them from .model/service.spec, the trace
+// of spec-model/2 (G20) that spec-service/4 answers: the live program of the console's golden page on
+// spec-service/4.
+const CONSOLE = JSON.parse(readFileSync(new URL("../tests/golden/todo-docker-v2/index.html", import.meta.url), "utf8")
   .match(/<script type="application\/json" id="ui-live">(.*?)<\/script>/s)[1])
-for (const name of ["ui::TraceLine", "ui::StepOutcome"]) TYPES[name] = CONSOLE.types[name]
+for (const name of ["ui::TraceLine4", "ui::StepOutcome4"]) TYPES[name] = CONSOLE.types[name]
 
 // The trace lines the schema allows and refuses (writers/fixtures/plugin4, held to
 // trace-line.schema.json by writers/ui-web/tests/plugin4.rs).
@@ -372,20 +373,20 @@ test("a derived field in error is no value of the instance and is named in its r
   assert.deepEqual(acct.runErrors, [{field: "doubled", runError: "number-overflow"}, {field: "ratio", runError: "number-undefined"}])
 })
 
-test("each line spec sim --v2 writes for todo-docker and console-kinds decodes as a ui::TraceLine and holds its checks", () => {
+test("each line spec sim --v2 writes for todo-docker and console-kinds decodes as a ui::TraceLine4 and holds its checks", () => {
   const read = name => JSON.parse(readFileSync(new URL(`../../fixtures/plugin4/${name}`, import.meta.url), "utf8"))
   const [todo, kinds] = [read("sim-v2-todo.json"), read("sim-v2-kinds.json")]
   const outcomes = {moved: "Moved", refused: "Refused", unknown: "Unknown", answered: "Answered", initial: "Initial"}
   for (const json of [...todo.trace, todo.step.line, ...kinds.trace, kinds.step.line]) {
-    const line = decodeAnswer(TYPES, "ui::TraceLine", json)
+    const line = decodeAnswer(TYPES, "ui::TraceLine4", json)
     assert.deepEqual(line.outcome, new Member(outcomes[json.outcome]))
     assert.equal(line.transition, json.transition)
     assert.equal(line.refusal, json.refusal)
   }
 })
 
-test("a trace line decodes by the fields of ui::TraceLine, its outcome a StepOutcome member", () => {
-  const line = json => decodeAnswer(TYPES, "ui::TraceLine", json)
+test("a trace line decodes by the fields of ui::TraceLine4, its outcome a StepOutcome4 member", () => {
+  const line = json => decodeAnswer(TYPES, "ui::TraceLine4", json)
   const [initial, moved, refused, answered, , unknown] = TRACE_LINES.valid.filter(e => !e.irRefuses).map(e => line(e.line))
   assert.deepEqual(moved.outcome, new Member("Moved"))
   assert.equal(moved.transition, "system:Presence/operation:goOffline/outcome:0")
@@ -402,18 +403,18 @@ test("a trace line decodes by the fields of ui::TraceLine, its outcome a StepOut
   assert.equal(line(parseJson('{"step":9223372036854775807,"instance":"a","event":"e","transition":"system:A/operation:e","from":"A","to":"A","outcome":"refused","refusal":"no-outcome"}')).step, 9223372036854775807n)
   const step = {step: 1, instance: "a", event: "e", transition: "system:A/operation:e/outcome:0", from: "A", to: "B", outcome: "moved"}
   fails(line, [
-    [{...step, outcome: "ambiguous"}, /^ui::TraceLine field outcome: "ambiguous" is none of Moved, Refused, Unknown, Answered, Initial$/],
-    [{...step, step: -1}, /^ui::TraceLine field step: -1 is outside 0 to/],
-    [{...step, set: {n: 5}}, /^ui::TraceLine field set entry "n": 5 is no text$/],
-    [{...step, to: undefined}, /^ui::TraceLine: no field to \(Text\) of ui::TraceLine$/],
-    [{...step, unknown: "x"}, /^ui::TraceLine field unknown: "x" is no list of Text$/],
+    [{...step, outcome: "ambiguous"}, /^ui::TraceLine4 field outcome: "ambiguous" is none of Moved, Refused, Unknown, Answered, Initial$/],
+    [{...step, step: -1}, /^ui::TraceLine4 field step: -1 is outside 0 to/],
+    [{...step, set: {n: 5}}, /^ui::TraceLine4 field set entry "n": 5 is no text$/],
+    [{...step, to: undefined}, /^ui::TraceLine4: no field to \(Text\) of ui::TraceLine4$/],
+    [{...step, unknown: "x"}, /^ui::TraceLine4 field unknown: "x" is no list of Text$/],
   ])
 })
 
 test("every trace line the schema allows decodes, but a line of a run of cases; every one it refuses fails", () => {
-  const line = json => decodeAnswer(TYPES, "ui::TraceLine", json)
+  const line = json => decodeAnswer(TYPES, "ui::TraceLine4", json)
   for (const {line: json, irRefuses} of TRACE_LINES.valid) {
-    if (irRefuses) assert.throws(() => line(json), new RegExp(`the key "${irRefuses}" is no field of ui::TraceLine`))
+    if (irRefuses) assert.throws(() => line(json), new RegExp(`the key "${irRefuses}" is no field of ui::TraceLine4`))
     else line(json)
   }
   for (const {line: json, why, irAccepts} of [...TRACE_LINES.invalid, ...TRACE_LINES.contract]) {
@@ -424,7 +425,7 @@ test("every trace line the schema allows decodes, but a line of a run of cases; 
 
 test("an answer is held to its type's checks: an empty name, and a refusal or a transition where the trace has none, fail by name", () => {
   const one = json => decodeAnswer(TYPES, "ui::ServiceInstance", json)
-  const line = json => decodeAnswer(TYPES, "ui::TraceLine", json)
+  const line = json => decodeAnswer(TYPES, "ui::TraceLine4", json)
   const moved = {step: 3, instance: "bread", event: "rename", transition: "system:TodoTask/operation:rename/outcome:0", from: "Open", to: "Open", outcome: "moved"}
   const refused = {...moved, transition: "system:TodoTask/operation:rename/require:1", outcome: "refused", refusal: "Stale"}
   const initial = {step: 0, instance: "bread", event: "", from: "Absent", to: "Absent", outcome: "initial"}
@@ -437,7 +438,7 @@ test("an answer is held to its type's checks: an empty name, and a refusal or a 
     [{name: "a", values: {"": {kind: "text", value: "x"}}}, /^ui::ServiceInstance field values entry "": the check `field != ""` of ui::ValueEntry fails$/],
     [{name: "a", runErrors: {total: ""}}, /^ui::ServiceInstance field runErrors entry "total": the check `runError != ""` of ui::RunErrorEntry fails$/],
   ])
-  const check = clause => new RegExp(`^ui::TraceLine: the check \`${clause.replace(/[()]/g, "\\$&")}\` of ui::TraceLine fails$`)
+  const check = clause => new RegExp(`^ui::TraceLine4: the check \`${clause.replace(/[()]/g, "\\$&")}\` of ui::TraceLine4 fails$`)
   fails(line, [
     [{...moved, refusal: "Stale"}, check("present(refusal) implies outcome == Refused or outcome == Unknown")],
     [{...refused, refusal: undefined}, check("outcome == Refused implies present(refusal)")],
@@ -501,7 +502,7 @@ test("present and absent are decided on a decoded record; a clause outside the c
   assert.equal(evaluate({absent: p("refusal")}, e), true)
   assert.equal(evaluate({present: p("title")}, e), true)
   assert.equal(evaluate({unique: p("refusal")}, e), undefined)
-  assert.equal(evaluate(TYPES["ui::TraceLine"].checks[13].test, e), true)
+  assert.equal(evaluate(TYPES["ui::TraceLine4"].checks[13].test, e), true)
   const shop = {"shop::Order": {fields: [required("total", NATURAL)], checks: [], unchecked: ["total > 0"]}}
   assert.deepEqual(decodeAnswer(shop, "shop::Order", {total: 0}), {total: 0})
   assert.deepEqual(holdChecks({total: 0}, "shop::Order", shop["shop::Order"]), {total: 0})
@@ -567,10 +568,10 @@ test("a misspelled key of an answer fails by its name and its place", () => {
   ])
   fails(json => list(json, []), [[[BREAD], /^List<ui::ServiceInstance> item 1: the key "type" is no field of ui::ServiceInstance/]])
   fails(json => list(json, ["state"]), [[[BREAD], /^List<ui::ServiceInstance> item 1: the key "type" is no field/]])
-  const line = json => decodeAnswer(TYPES, "ui::TraceLine", json)
+  const line = json => decodeAnswer(TYPES, "ui::TraceLine4", json)
   const moved = {step: 7, instance: "queue", event: "join", transition: "system:Queue/operation:join/outcome:0", from: "Open", to: "Open", outcome: "moved"}
   assert.equal(line({...moved, answer: {position: "3"}}).answer.get("position"), "3")
-  fails(line, [[{...moved, refusl: "Full"}, /^ui::TraceLine: the key "refusl" is no field of ui::TraceLine, which has step, instance, event, transition, from, to, outcome, refusal, set, answer, violations, unknown, open$/]])
+  fails(line, [[{...moved, refusl: "Full"}, /^ui::TraceLine4: the key "refusl" is no field of ui::TraceLine4, which has step, instance, event, transition, from, to, outcome, refusal, set, answer, violations, unknown, open$/]])
 })
 
 test("a missing or mistyped declared field fails by its name", () => {
@@ -630,7 +631,7 @@ test("a draft is sent as tagged values; a member as a member", () => {
 const LIST = {method: "GET", path: ["api/", {f: "collection"}], body: [], answer: "List<ui::ServiceInstance>", after: ["fire"], refresh: 2000}
 const FIRE = {
   method: "POST", path: ["api/", {f: "collection"}, "/", {f: "id"}, "/", {f: "event"}],
-  body: [["facts", "empty"], ["args", "record"], ["out", "empty"]], answer: "ui::TraceLine", after: [], timeout: 10000,
+  body: [["facts", "empty"], ["args", "record"], ["out", "empty"]], answer: "ui::TraceLine4", after: [], timeout: 10000,
 }
 
 test("a request is the use's route with its arguments: segments escaped, the body tagged", () => {
@@ -1146,7 +1147,7 @@ test("every failure message of the German screen's form and read is its text wit
 // A GET with query parameters (spec batch 2b, A-8): a stepper's trace, the last `limit` lines of an
 // instance, with its initial lines.
 const TRACE_USE = {
-  method: "GET", path: "api/_trace", body: [], answer: "List<ui::TraceLine>", after: [],
+  method: "GET", path: "api/_trace", body: [], answer: "List<ui::TraceLine4>", after: [],
   query: [["limit", "nat", {f: "limit"}], ["initial", "bool", {v: true}], ["instance", "text", {f: "instance"}]],
 }
 
@@ -1256,6 +1257,11 @@ test("a step stopped with a named run error keeps the run error's code; any othe
   assert.equal(runErrorOf(new HttpError("POST", "api/t/x/e", 500, "not JSON")), "")
   assert.equal(runErrorOf(new NoAnswer()), "")
   assert.equal(runErrorOf(new ValueError("x")), "")
+  // spec-service/4 gives the run error as {code, message, node} (spec docs/build.md §5.1).
+  const stopped4 = new HttpError("POST", "api/accounts/acct/move", 500,
+    '{"code":"run-error","error":"move stopped with a run error","runError":{"code":"number-overflow","message":"2 - 3","node":"system:Account/operation:move"},"effect":"none"}')
+  assert.equal(runErrorOf(stopped4), "number-overflow")
+  assert.equal(runErrorOf(new HttpError("POST", "api/t/x/e", 500, '{"code":"run-error","error":"x","runError":{"message":"no code"}}')), "")
 })
 
 // spec's Go service at the pin handles no Idempotency-Key and sends no Spec-Service header, both the
@@ -1283,7 +1289,7 @@ test("an answer without an echoed Idempotency-Key or a Spec-Service header is ac
   const use = {timeout: 10000}
   const request = {path: "api/todotasks/milk/add", body: '{"facts":{},"args":{},"out":{}}'}
 
-  const line = decodeAnswer(TYPES, "ui::TraceLine", await send(request, use))
+  const line = decodeAnswer(TYPES, "ui::TraceLine4", await send(request, use))
   assert.deepEqual([line.step, line.from, line.to, line.outcome], [1, "Absent", "Open", new Member("Moved")])
   assert.equal(line.set.get("title"), '"Milk"')
 
