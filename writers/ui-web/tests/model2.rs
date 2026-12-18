@@ -319,8 +319,21 @@ fn the_console_renders_with_the_service_view_of_model2() {
                 let twice: Vec<_> = forms.iter().chain(forms).cloned().collect();
                 assert_eq!(forms4, &twice, "{what}");
             }
-            if service == TODO && what.ends_with("one model") {
-                golden("todo-docker-v2", new);
+            // A Choice names its closed set on spec-model/2 only, as a member
+            // of spec-model/2 carries it (records/spec-0.3.md).
+            assert!(!old.contains("data-closed-set"), "{what}");
+            if service == KINDS {
+                assert!(new.contains("data-closed-set=\"Priority\""), "{what}");
+            }
+            if what.ends_with("one model") {
+                golden(
+                    if service == TODO {
+                        "todo-docker-v2"
+                    } else {
+                        "console-kinds-v2"
+                    },
+                    new,
+                );
             }
         }
     }

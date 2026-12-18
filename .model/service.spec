@@ -52,13 +52,16 @@ type ServiceField {
 # records/console-design.md D83), so the service view holds no word of a
 # page. A part is never an Optional: an absent value has no tagged value
 # inside another (contracts.md §1, absent is no kind). An input of another
-# kind is refused when the console is built.
+# kind is refused when the console is built. `closedSet` is the name of a
+# Member input's closed set when the service is built from spec-model/2,
+# whose member value names it (`member{type, name}`), and empty otherwise.
 type ServiceInput {
     name : Text
     label : Text
     typeText : Text
     kind : ValueKind
     members : List<Text> = []
+    closedSet : Text = ""
     parts : List<ServiceInput> = []
 
     check name != ""
@@ -68,6 +71,7 @@ type ServiceInput {
     check kind == Member implies nonempty(members)
     check kind != Member implies empty(members)
     check unique(members)
+    check closedSet != "" implies kind == Member
     check kind == Optional or kind == List implies length(parts) == 1
     check all p in parts : kind == Optional implies p.name == "value"
     check all p in parts : kind == List implies p.name == "item"

@@ -279,3 +279,37 @@ test("two actors against the real todo service on spec-service/4: the operations
   expect(routes.routes.map(r => `${r.method} ${r.path}`)).toEqual(expect.arrayContaining(
     ["GET /api/todotasks", "POST /api/todotasks/{id}/{event}"]))
 })
+
+test("members a Choice gives reach the real console-kinds service on spec-service/4 with their closed set", async ({kinds4: {page, api}}) => {
+  const t1 = card(page, "t1")
+  await expect(state(t1)).toHaveText("Absent")
+  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix the gate"})
+  await expect(form(t1, "open").getByRole("status")).toHaveText("Step 1: Absent to Open")
+  await expect(state(t1)).toHaveText("Open")
+
+  const prioritize = form(t1, "prioritize")
+  await prioritize.getByLabel("High", {exact: true}).check()
+  await submit(prioritize, "prioritize", {actor: "ann"})
+  await expect(prioritize.getByRole("status")).toHaveText("Step 2: Open to Open")
+  await expect(t1.getByText("priority = Priority.High", {exact: true})).toBeVisible()
+
+  const entries = scope => scope.locator(":scope > ol > li")
+  const add = scope => scope.locator(":scope > button").click()
+  const plan = form(t1, "plan")
+  const levels = plan.getByRole("group", {name: "levels", exact: true})
+  await add(levels)
+  await entries(levels).nth(0).getByRole("radio", {name: "Low", exact: true}).check()
+  await submit(plan, "plan", {actor: "ann"})
+  await expect(plan.getByRole("status")).toHaveText("Step 3: Open to Open")
+
+  const stock = form(t1, "stock")
+  const rates = stock.getByRole("group", {name: "rates", exact: true})
+  await add(rates)
+  await entries(rates).nth(0).getByRole("radio", {name: "High", exact: true}).check()
+  await entries(rates).nth(0).getByLabel("rates value", {exact: true}).fill("1.25")
+  await submit(stock, "stock", {actor: "ben"})
+  await expect(stock.getByRole("status")).toHaveText("Step 4: Open to Open")
+
+  const posts = api.log.filter(r => r.method === "POST").map(r => r.path)
+  expect(posts).toEqual(["/api/tickets/t1/open", "/api/tickets/t1/prioritize", "/api/tickets/t1/plan", "/api/tickets/t1/stock"])
+})

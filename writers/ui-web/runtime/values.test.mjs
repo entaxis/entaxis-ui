@@ -506,3 +506,41 @@ test("the console on spec-service/4 sends bodies of spec-model/2 and reads the a
   const failed = new HttpError("POST", "api/todotasks/milk/complete", SERVICE4.v1Body.status, JSON.stringify(SERVICE4.v1Body.body))
   assert.equal(runErrorOf(failed), "")
 })
+
+// A Choice names its closed set (data-closed-set) on a page built from spec-model/2: the member a
+// draft holds carries it, and a body on spec-model/2 sends {kind: member, type, name}, also as a list's
+// item and a map's key (console-kinds' prioritize, plan and stock); spec-model/1's body is unchanged.
+test("the console's fire4 sends a member a Choice gives with its closed set on spec-model/2, alone on spec-model/1", () => {
+  const M = {item: "{label} item", key: "{label} key", value: "{label} value", missing: "no {label}", duplicate: "{key} twice"}
+  const choice = (name, value, closedSet) => ({name, kind: "member", value, checked: true, closedSet})
+  const decimal = (name, value) => ({name, kind: "decimal", value, messages: {}})
+  const controls = closedSet => [
+    {name: "actor", kind: "text", value: "ann"},
+    choice("priority", "High", closedSet),
+    {name: "levels", kind: "list", label: "levels", messages: M, entries: [[choice("item", "Low", closedSet)], [choice("item", "High", closedSet)]]},
+    {name: "rates", kind: "map", label: "rates", messages: M, entries: [[choice("key", "High", closedSet), decimal("value", "1.25")]]},
+  ]
+  const draft = draftOf(controls("Priority"))
+  assert.deepEqual(draft.priority, new Member("High", "Priority"))
+  const fire4 = CONSOLE4.uses.fire4
+  const body = JSON.parse(buildRequest(fire4, {collection: "tickets", id: "t1", event: "x", args: draft}).body).args
+  const member = name => ({kind: "member", type: "Priority", name})
+  assert.deepEqual(body, {
+    actor: {kind: "string", value: "ann"},
+    priority: member("High"),
+    levels: {kind: "list", items: [member("Low"), member("High")]},
+    rates: {kind: "map", entries: [{key: member("High"), value: {kind: "decimal", value: "1.25"}}]},
+  })
+  for (const [name, value] of Object.entries(body)) assert.equal(typeof canonical(value, MODEL2), "string", name)
+
+  // Without a closed set the member is spec-model/1's: refused on spec-model/2, sent alone on spec-model/1.
+  const plain = draftOf(controls(undefined))
+  assert.throws(() => buildRequest(fire4, {collection: "tickets", id: "t1", event: "x", args: plain}), /the member High names no enum/)
+  const fire1 = {...fire4, values: undefined}
+  assert.deepEqual(JSON.parse(buildRequest(fire1, {collection: "tickets", id: "t1", event: "x", args: plain}).body).args, {
+    actor: {kind: "text", value: "ann"},
+    priority: {kind: "member", name: "High"},
+    levels: {kind: "list", items: [{kind: "member", name: "Low"}, {kind: "member", name: "High"}]},
+    rates: {kind: "list", items: [{kind: "list", items: [{kind: "member", name: "High"}, {kind: "member", name: "1.25"}]}]},
+  })
+})

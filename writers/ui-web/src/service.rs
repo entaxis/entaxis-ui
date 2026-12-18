@@ -390,6 +390,13 @@ fn input(
         }
         _ => {}
     }
+    // A member of spec-model/2 names its closed set (contracts §1,
+    // `member{type, name}`): the input's type, an enum the model declares
+    // (an inline enum is lifted to one, G6).
+    let closed_set = match (view.version, kind, ty) {
+        (ModelVersion::V2, "Member", TypeRef::Named { name, .. }) => name.clone(),
+        _ => String::new(),
+    };
     Ok(PVal::record(vec![
         ("name", PVal::text(name)),
         ("label", PVal::text(label)),
@@ -399,6 +406,7 @@ fn input(
             "members",
             PVal::list(members.iter().map(PVal::text).collect()),
         ),
+        ("closedSet", PVal::Text(closed_set)),
         ("parts", PVal::list(parts)),
     ]))
 }

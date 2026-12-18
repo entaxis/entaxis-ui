@@ -578,6 +578,56 @@ test("a live source sends its query parameters as percent-encoded tagged values,
   await context.close()
 })
 
+// The console built from spec-model/2 (tests/golden/console-kinds-v2) in front of the stand-in of
+// spec-service/4 at /v2/: a Choice names its closed set, so the member it gives is sent as
+// {kind: member, type, name}, alone, as a list's item and as a map's key (records/spec-0.3.md).
+test("on spec-service/4 a picked member is sent with its closed set, alone, in a list and as a map's key", async ({browser, api}) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.goto(api.url + "v2/")
+  const t1 = card(page, "t1")
+  await expect(state(t1)).toHaveText("Open")
+  await expect(t1.getByText("priority = Priority.Low", {exact: true})).toBeVisible()
+  const posted = () => api.log.filter(r => r.method === "POST").map(r => ({path: r.path, args: JSON.parse(r.body).args}))
+  const member = name => ({kind: "member", type: "Priority", name})
+  const entries = scope => scope.locator(":scope > ol > li")
+  const add = scope => scope.locator(":scope > button").click()
+
+  const prioritize = form(t1, "prioritize")
+  await submit(prioritize, "prioritize", {actor: "ann", High: true})
+  await expect(prioritize.getByRole("status")).toHaveText("Step 1: Open to Open")
+  expect(posted().at(-1)).toEqual({path: "/v2/api/tickets/t1/prioritize", args: {actor: {kind: "string", value: "ann"}, priority: member("High")}})
+
+  const plan = form(t1, "plan")
+  const levels = plan.getByRole("group", {name: "levels", exact: true})
+  await add(levels)
+  await add(levels)
+  await entries(levels).nth(0).getByRole("radio", {name: "Low", exact: true}).check()
+  await entries(levels).nth(1).getByRole("radio", {name: "High", exact: true}).check()
+  await submit(plan, "plan", {actor: "ann"})
+  await expect(plan.getByRole("status")).toHaveText("Step 2: Open to Open")
+  expect(posted().at(-1).args.levels).toEqual({kind: "list", items: [member("Low"), member("High")]})
+
+  const stock = form(t1, "stock")
+  const rates = stock.getByRole("group", {name: "rates", exact: true})
+  await add(rates)
+  await entries(rates).nth(0).getByRole("radio", {name: "High", exact: true}).check()
+  await entries(rates).nth(0).getByLabel("rates value", {exact: true}).fill("1.25")
+  await submit(stock, "stock", {actor: "ben"})
+  await expect(stock.getByRole("status")).toHaveText("Step 3: Open to Open")
+  expect(posted().at(-1).args).toEqual({
+    actor: {kind: "string", value: "ben"},
+    counts: {kind: "map", entries: []},
+    rates: {kind: "map", entries: [{key: member("High"), value: {kind: "decimal", value: "1.25"}}]},
+  })
+
+  // The stand-in refuses a member without its closed set, as spec-service/4 does.
+  const refused = await page.request.post(api.url + "v2/api/tickets/t1/prioritize",
+    {data: {args: {actor: {kind: "string", value: "ann"}, priority: {kind: "member", name: "High"}}}})
+  expect(refused.status()).toBe(400)
+  await context.close()
+})
+
 // The studio's routes lie under /_/studio, outside api/ (records/console-design.md D67): the page
 // calls the paths its route plans name, GET _/studio/types and GET _/studio/sim/{type}, each type's
 // name one escaped segment, and nothing under api/.
