@@ -2636,3 +2636,105 @@ fn a_query_parameter_that_is_not_bound_once_by_its_type_is_refused_by_name() {
         assert!(r.span.is_some(), "{what}: no span");
     }
 }
+
+/// Each event's disclosure in an instance card is named by its event and
+/// its instance (D152): EventForm gives the kit's Disclosure the message
+/// `disclosureName`, `{event} {instance}`, whose event is known when the
+/// page is built and whose instance is the row's. The `details` and its
+/// `summary` take the live `aria-label` `["<event> ", <the instance's
+/// name>]`, and the summary still shows the event alone; the Transitions
+/// disclosure, which gives none, has none.
+#[test]
+fn each_event_disclosure_is_named_by_its_event_and_its_instance() {
+    let files = render_kinds();
+    let index = file(&files, "index.html");
+    let html = body(index);
+    assert!(
+        html.contains("<summary>Transitions</summary>"),
+        "the Transitions disclosure has no name of its own"
+    );
+    let program = live(index);
+    let bindings = program["bindings"].as_array().expect("bindings");
+    let mut named = Vec::new();
+    for (i, b) in bindings.iter().enumerate() {
+        let Some(id) = b["a"]["id"].as_array() else {
+            continue;
+        };
+        let Some(path) = id.last().and_then(|p| p.as_str()) else {
+            continue;
+        };
+        let Some(event) = path
+            .strip_prefix(".instance.events.")
+            .and_then(|p| p.strip_suffix(".event"))
+        else {
+            continue;
+        };
+        let name = &b["a"]["aria-label"];
+        let parts = name.as_array().unwrap_or_else(|| panic!("{event}: {b}"));
+        assert_eq!(parts[0], format!("{event} "), "{b}");
+        assert_eq!(parts.len(), 2, "{b}");
+        assert_eq!(parts[1]["x"]["p"][1], "name", "{b}");
+        // The summary's binding follows its details': the same name.
+        assert_eq!(
+            bindings[i + 1],
+            serde_json::json!({ "a": { "aria-label": name } }),
+            "{event}"
+        );
+        named.push(event.to_string());
+    }
+    assert_eq!(
+        named,
+        [
+            "open",
+            "estimate",
+            "quote",
+            "comment",
+            "plan",
+            "stock",
+            "prioritize",
+            "close",
+            "write"
+        ]
+    );
+    assert_eq!(html.matches("<summary data-ui=").count(), named.len());
+}
+
+/// A name apart from the label belongs to a Disclosure (D152): the rule is
+/// open in the IR (`present` is not evaluated at check time), so the
+/// checker takes a Form that gives one, and the writer refuses it by name.
+#[test]
+fn an_accessible_name_on_another_control_is_refused() {
+    let mut rel: Vec<String> = spec_files("writers/fixtures/console");
+    rel.push("console/page.spec".into());
+    rel.push("console/console.spec".into());
+    rel.push(KINDS.into());
+    let kit: Vec<(String, String)> = spec_files("writers/fixtures/kit")
+        .into_iter()
+        .map(|name| {
+            let t = text(&name);
+            let t = if name.ends_with("kit/Form.spec") {
+                t.replace(
+                    "    label = kitForm_n0_label\n    messages",
+                    "    label = kitForm_n0_label\n    accessibleName = kitForm_n0_label\n    messages",
+                )
+            } else {
+                t
+            };
+            (name, t)
+        })
+        .collect();
+    assert!(
+        kit.iter()
+            .any(|(_, t)| t.contains("accessibleName = kitForm_n0_label"))
+    );
+    let inline: Vec<(&str, &str)> = kit.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
+    let rel: Vec<&str> = rel.iter().map(String::as_str).collect();
+    let r = refusal(&model(&rel, &inline));
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("an accessible name apart from the label belongs to a Disclosure"),
+        "{}",
+        r.message
+    );
+}

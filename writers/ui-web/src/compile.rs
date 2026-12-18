@@ -2686,6 +2686,19 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(l) => Some(self.language(l, scope, el)?),
             None => None,
         };
+        // The accessible name of a Disclosure apart from the label its
+        // summary shows (D152): a text, or the parts of a message filled for
+        // each row; none when empty.
+        let accessible_name = match el.reference("semantics")? {
+            Some(s) => match ir.obj(s, "ui::Semantics")?.reference("accessibleName")? {
+                Some(n) => match self.runs(n, scope)? {
+                    Json::String(text) if text.is_empty() => None,
+                    parts => Some(parts),
+                },
+                None => None,
+            },
+            None => None,
+        };
         // The closed set of a Choice's members, which a member of
         // spec-model/2 names (D150): a text known when the page is built,
         // none when empty or absent, or the parts of one known only at run
@@ -2884,6 +2897,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         if language.is_some() && !(kind == "Text" && role == Some("Code") && control.is_empty()) {
             return Err(el.invalid("a language belongs to a code block, a Text of role Code"));
+        }
+        if accessible_name.is_some() && control != "Disclosure" {
+            return Err(el.invalid(
+                "an accessible name apart from the label belongs to a Disclosure, whose summary \
+                 shows the label",
+            ));
         }
         if closed_set.is_some() && control != "Choice" {
             return Err(el.invalid("a closed set belongs to a Choice"));
@@ -3121,6 +3140,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             value,
             language,
             closed_set,
+            accessible_name,
             numbers,
             meter,
             code,
@@ -3170,6 +3190,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             value,
             language,
             closed_set,
+            accessible_name,
             numbers,
             meter,
             code,
@@ -3398,14 +3419,22 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // A disclosure (D110): the native details element, closed at
                 // first, its summary the label the person opens it by, its
                 // content in a body below. The browser keeps it open or closed
-                // while the runtime fills the live places around it.
+                // while the runtime fills the live places around it. An
+                // accessible name apart from the label (D152) names the group
+                // and its summary, which still shows the label.
                 node.tag = "details";
                 node.attr(
                     "class",
                     class(&[json!(kind), json!("ui-disclosure")], &variant),
                 );
+                let mut summary =
+                    json!({ "el": "summary", "c": [{ "t": need_label("Disclosure")? }] });
+                if let Some(name) = &accessible_name {
+                    node.attr("aria-label", name.clone());
+                    summary["a"] = json!({ "aria-label": name });
+                }
                 node.kids = vec![
-                    json!({ "el": "summary", "c": [{ "t": need_label("Disclosure")? }] }),
+                    summary,
                     json!({ "el": "div", "a": { "class": "ui-disclosure-body" }, "c": kids }),
                 ];
             }
@@ -3995,6 +4024,7 @@ struct Before<'m> {
     value: Option<Json>,
     language: Option<String>,
     closed_set: Option<Json>,
+    accessible_name: Option<Json>,
     numbers: Vec<(&'static str, Json)>,
     meter: bool,
     code: CodeRefs<'m>,

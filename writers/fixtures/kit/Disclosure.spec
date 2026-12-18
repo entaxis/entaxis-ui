@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A section closed at first, which the person opens and closes by its label; its children show while it is open.
+# A section closed at first, which the person opens and closes by its label; its children show while it is open. accessibleName, when given, names it apart from the label it shows, beginning with that label, such as a message of the row that tells the disclosures of a list apart.
 kitDisclosure : Component {
     symbol = "Disclosure"
-    parameters = [kitDisclosure_p_id, kitDisclosure_p_label]
+    parameters = [kitDisclosure_p_id, kitDisclosure_p_label, kitDisclosure_p_accessibleName]
     slots = [kitDisclosure_s_children]
     body = kitDisclosure_n0
 }
@@ -20,6 +20,11 @@ kitDisclosure_p_id : Parameter {
 kitDisclosure_p_label : Parameter {
     name = "label"
     valueType = "Text"
+}
+
+kitDisclosure_p_accessibleName : Parameter {
+    name = "accessibleName"
+    valueType = "Option<Text>"
 }
 
 kitDisclosure_s_children : SlotDecl {
@@ -63,6 +68,7 @@ kitDisclosure_n0_sem : Semantics {
     role = Group
     control = Disclosure
     label = kitDisclosure_n0_label
+    accessibleName = kitDisclosure_n0_accessibleName
 }
 
 kitDisclosure_n0_label : TextRuns {
@@ -77,6 +83,20 @@ kitDisclosure_n0_label_r0 : Run {
 kitDisclosure_n0_label_r0_v : Binding {
     expression = "label"
     dependencies = ["label"]
+}
+
+kitDisclosure_n0_accessibleName : TextRuns {
+    runs = [kitDisclosure_n0_accessibleName_r0]
+}
+
+kitDisclosure_n0_accessibleName_r0 : Run {
+    form = Binding
+    binding = kitDisclosure_n0_accessibleName_r0_v
+}
+
+kitDisclosure_n0_accessibleName_r0_v : Binding {
+    expression = "accessibleName"
+    dependencies = ["accessibleName"]
 }
 
 kitDisclosure_n1 : Body {

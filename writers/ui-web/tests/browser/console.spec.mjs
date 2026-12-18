@@ -718,6 +718,29 @@ test("an instance's events follow its state, the first shown is primary, and an 
   expect(await background(shown.nth(1))).not.toBe(accent)
 })
 
+// Each event's disclosure in an instance card is named by its event and its instance
+// (records/console-design.md D152): the group and its summary take the name `<event> <instance>`, the
+// message disclosureName of EventForm, while the summary shows the event alone, so the cards'
+// disclosures differ in a screen reader's list; a role query by the exact name finds each.
+test("each event's disclosure is named by its event and its instance, its summary showing the event", async ({actors: [a]}) => {
+  for (const id of ["t1", "t2"]) {
+    const open = a.getByRole("group", {name: `open ${id}`, exact: true})
+    await expect(open).toHaveCount(1)
+    await expect(open.locator(":scope > summary")).toHaveText("open")
+    await expect(open.locator(":scope > summary")).toHaveAccessibleName(`open ${id}`)
+    await expect(card(a, id).locator("details").filter({visible: true})).toHaveCount(1)
+  }
+  await expect(a.getByRole("group", {name: "open", exact: true})).toHaveCount(0)
+  await submit(await form(card(a, "t1"), "open"), "open", {actor: "ann", title: "Fix login"})
+  for (const event of ["open", "estimate", "quote", "comment", "plan", "stock", "prioritize", "close"]) {
+    const group = a.getByRole("group", {name: `${event} t1`, exact: true})
+    await expect(group).toHaveCount(1)
+    await expect(group.locator(":scope > summary")).toHaveText(event)
+    await expect(group.locator(":scope > summary")).toHaveAccessibleName(`${event} t1`)
+  }
+  await expect(a.getByRole("group", {name: "estimate t2", exact: true})).toHaveCount(0)
+})
+
 // A value shows by its kind (records/console-design.md D117): a list as one chip per item, a flag as
 // a chip, an empty text as the muted note the console names, any other value as its text.
 test("a list shows as chips, a flag as a chip and an empty text as a muted note", async ({actors: [a]}) => {

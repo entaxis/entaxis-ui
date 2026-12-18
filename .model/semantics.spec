@@ -32,11 +32,14 @@ type Control = Form | TextField | NaturalField | IntegerField | DecimalField | D
 # texts of the buttons of a list or a map that add and remove an entry
 # (`addLabel`, `removeLabel`; records/console-design.md D80), the messages
 # the runtime shows for the cases the control meets (`messages`, D83),
-# whether it is decorative, and the level of a heading. `level` binds a
-# Natural from 1 to 6, known when the page is built (a document's title is
-# 1, a section one deeper than the section that holds it); without it a
-# heading is level 1 and a subheading level 2 (0.6.x roles heading and
-# subheading).
+# whether it is decorative, and the level of a heading. `accessibleName`
+# names a Disclosure apart from its label, the summary it shows: a name
+# that begins with the label and tells the disclosures of a list apart,
+# such as an event's and its instance's (records/console-design.md D152).
+# `level` binds a Natural from 1 to 6, known when the page is built (a
+# document's title is 1, a section one deeper than the section that holds
+# it); without it a heading is level 1 and a subheading level 2 (0.6.x
+# roles heading and subheading).
 #
 # The messages, by control, each code with the placeholders the runtime
 # fills (D83): a NaturalField `above` (`label`, `entry`, `limit`) for a
@@ -68,6 +71,7 @@ type Semantics {
     label : Option<TextRuns>
     addLabel : Option<TextRuns>
     removeLabel : Option<TextRuns>
+    accessibleName : Option<TextRuns>
     messages : List<MessageText> = []
     decorative : Bool = false
     level : Option<Binding>
@@ -95,6 +99,9 @@ type Semantics {
     # Needs `present` evaluated at check time.
     check control == ListField or control == MapField implies present(addLabel) and present(removeLabel)
     check present(addLabel) or present(removeLabel) implies control == ListField or control == MapField
+    # Open: a name apart from the label belongs to a Disclosure (D152).
+    # Needs `present` evaluated at check time; the writer holds it.
+    check present(accessibleName) implies control == Disclosure
     # The messages of the cases a control meets, each once, and of no other
     # case (records/console-design.md D83).
     check unique(messages)
