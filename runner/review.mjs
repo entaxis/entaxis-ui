@@ -625,6 +625,10 @@ async function reviewEvolution(page, cwd) {
   assert.match(await page.innerText("#ui-verdict"),/Blocked.*[1-9]\d* changed without a check/);
   assert.match(await page.textContent("#ui-witnesses"),/Changed without a check · Changed .*? px/);
   await assert.rejects(readFile(sheet),{code:"ENOENT"});
+  // Studio offers the retry only when the current build has no problem and some page passed.
+  // Name the blocked views (marked ⚠) instead of waiting for a hidden button.
+  assert(await page.isVisible("#ui-refine"),"Retry without edits is hidden: "+await page.innerText("#ui-verdict")+
+    " · "+(await page.locator("#ui-evidence-sample option").allTextContents()).filter(v=>v.startsWith("⚠")).join(" | "));
   await page.click("#ui-refine");
   await complete(true);
   assert.match(await page.innerText("#ui-scope"),/Browser checks passed/);
