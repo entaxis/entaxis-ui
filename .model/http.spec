@@ -71,6 +71,16 @@ type HttpBinding {
     check all f in fields : count(split(route.path, "/"), "{" + f + "}") + count(route.body, f) + count(headers, f) == 1
 }
 
+# The model of the tagged values an HTTP use exchanges (spec
+# docs/contracts.md §1, records/console-design.md D144): spec-model/1
+# (`text`, `nat`, a member by its name, a Decimal as the member named by its
+# numeral, a Map as a list of pairs) or spec-model/2 (`string`, `int`,
+# `number`, `decimal`, `time`, a member with its enum's type, `record`,
+# `map`, `null`, and JSON `null` for an unknown value). A use names its
+# model, since a page may read one model's service and the other's
+# simulation; a value of the other model is refused by name.
+type ValueModel = SpecModel1 | SpecModel2
+
 # One use of a binding by a screen. Opening is an explicitly selected
 # input-free command. A front end without a service placement gives a use
 # its own `route` and the type of its `answer` (a host type, as
@@ -85,7 +95,9 @@ type HttpBinding {
 # type does not name, such as an instance's `type`, which no record type
 # can name since `type` is a keyword of spec; the page refuses an answer
 # that holds any other key its type does not name, by the key and its
-# place (records/console-design.md D109).
+# place (records/console-design.md D109). `values` names the model whose
+# tagged values the answer's `Value` fields, the body's records and the
+# query's values carry (records/console-design.md D144).
 type HttpUse {
     name : Text
     query : Bool
@@ -98,6 +110,7 @@ type HttpUse {
     timeout : Option<Duration>
     queryArguments : List<Argument> = []
     unread : List<Text> = []
+    values : ValueModel = SpecModel1
 
     check unique(fields)
     check unique(unread)

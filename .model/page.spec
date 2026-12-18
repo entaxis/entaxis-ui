@@ -8,6 +8,8 @@ spec 0.1
 # reader's system prefers; its light mode only where the page sets `mode =
 # Light`, and the one the system prefers where it sets `mode = System`
 # (D114).
+# `unknownText` is what the page shows for a value its spec-model/2 answer
+# gives as unknown (JSON `null`, records/console-design.md D144).
 
 package ui
 
@@ -24,8 +26,10 @@ type Page {
     arguments : List<Argument> = []
     theme : Theme = nightTheme
     mode : ThemeMode = Dark
+    unknownText : Text = "unknown"
 
     check trim(title) != ""
+    check trim(unknownText) != ""
     check unique(arguments)
     # A document of the site, in its root directory (`index.html`) or below
     # it (`guide/start.html`, records/console-design.md D58).

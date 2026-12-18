@@ -1,0 +1,541 @@
+{
+ "description": "Real answers of spec's spec-model/2 interpreter (branch w16-sim-v2 at bd22aa9, unmerged) over writers/fixtures/todo-docker/todo.spec: `spec sim todo.spec --v2 --scenario` of `scenario` gives `trace`; `spec sim todo.spec --v2 --step --initial` gives `initial`; `spec sim todo.spec --v2 --step --event` of `event` gives `step`. The runtime's node test values.test.mjs decodes the initial state by the system's types. The trace and the step's line are trace lines of spec-model/2 (G20), which the IR's ui::TraceLine of spec-model/1 does not read, and spec-plugin/4's schemas are not in the spec pin of these writers (5618d6e), so no test here reads them (records/console-design.md D144). Regenerate with that command line when the interpreter changes.",
+ "scenario": {
+  "name": "todo-v2",
+  "description": "Every outcome kind of the todo task on spec-model/2: an add refused for a stranger and for an empty title, an add, a stale rename, a rename, a complete, a reopen refused as stale, and a delete.",
+  "steps": [
+   {
+    "instance": "milk",
+    "event": "add",
+    "args": {
+     "actor": "carol",
+     "title": "Milk"
+    }
+   },
+   {
+    "instance": "milk",
+    "event": "add",
+    "args": {
+     "actor": "alice",
+     "title": ""
+    }
+   },
+   {
+    "instance": "milk",
+    "event": "add",
+    "args": {
+     "actor": "alice",
+     "title": "Milk"
+    }
+   },
+   {
+    "instance": "milk",
+    "event": "rename",
+    "args": {
+     "actor": "bob",
+     "expectedVersion": 7,
+     "title": "Oat milk"
+    }
+   },
+   {
+    "instance": "milk",
+    "event": "rename",
+    "args": {
+     "actor": "bob",
+     "expectedVersion": 1,
+     "title": "Oat milk"
+    }
+   },
+   {
+    "instance": "milk",
+    "event": "complete",
+    "args": {
+     "actor": "alice",
+     "expectedVersion": 2
+    }
+   },
+   {
+    "instance": "milk",
+    "event": "reopen",
+    "args": {
+     "actor": "alice",
+     "expectedVersion": 1
+    }
+   },
+   {
+    "instance": "milk",
+    "event": "delete",
+    "args": {
+     "actor": "alice",
+     "expectedVersion": 3
+    }
+   },
+   {
+    "instance": "bread",
+    "event": "complete",
+    "args": {
+     "actor": "alice",
+     "expectedVersion": 0
+    }
+   }
+  ]
+ },
+ "trace": [
+  {
+   "step": 1,
+   "instance": "milk",
+   "event": "add",
+   "transition": "system:TodoTask/operation:add/require:0",
+   "from": "Absent",
+   "to": "Absent",
+   "outcome": "refused",
+   "refusal": "NotMember"
+  },
+  {
+   "step": 2,
+   "instance": "milk",
+   "event": "add",
+   "transition": "system:TodoTask/operation:add/require:1",
+   "from": "Absent",
+   "to": "Absent",
+   "outcome": "refused",
+   "refusal": "EmptyTitle"
+  },
+  {
+   "step": 3,
+   "instance": "milk",
+   "event": "add",
+   "transition": "system:TodoTask/operation:add/outcome:0",
+   "from": "Absent",
+   "to": "Open",
+   "outcome": "moved",
+   "set": {
+    "title": "\"Milk\"",
+    "version": "1"
+   }
+  },
+  {
+   "step": 4,
+   "instance": "milk",
+   "event": "rename",
+   "transition": "system:TodoTask/operation:rename/require:1",
+   "from": "Open",
+   "to": "Open",
+   "outcome": "refused",
+   "refusal": "Stale"
+  },
+  {
+   "step": 5,
+   "instance": "milk",
+   "event": "rename",
+   "transition": "system:TodoTask/operation:rename/outcome:0",
+   "from": "Open",
+   "to": "Open",
+   "outcome": "moved",
+   "set": {
+    "title": "\"Oat milk\"",
+    "version": "2"
+   }
+  },
+  {
+   "step": 6,
+   "instance": "milk",
+   "event": "complete",
+   "transition": "system:TodoTask/operation:complete/outcome:0",
+   "from": "Open",
+   "to": "Done",
+   "outcome": "moved",
+   "set": {
+    "version": "3"
+   }
+  },
+  {
+   "step": 7,
+   "instance": "milk",
+   "event": "reopen",
+   "transition": "system:TodoTask/operation:reopen/require:1",
+   "from": "Done",
+   "to": "Done",
+   "outcome": "refused",
+   "refusal": "Stale"
+  },
+  {
+   "step": 8,
+   "instance": "milk",
+   "event": "delete",
+   "transition": "system:TodoTask/operation:delete/outcome:1",
+   "from": "Done",
+   "to": "Deleted",
+   "outcome": "moved"
+  },
+  {
+   "step": 9,
+   "instance": "bread",
+   "event": "complete",
+   "transition": "system:TodoTask/operation:complete",
+   "from": "Absent",
+   "to": "Absent",
+   "outcome": "refused",
+   "refusal": "no-outcome"
+  }
+ ],
+ "initial": {
+  "state": {
+   "bread": {
+    "lifecycle": "Absent",
+    "params": {
+     "members": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "alice"
+       },
+       {
+        "kind": "string",
+        "value": "bob"
+       }
+      ]
+     }
+    },
+    "state": {
+     "state": {
+      "kind": "member",
+      "type": "TodoTask.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "version": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     }
+    },
+    "lets": {
+     "done": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "carolNotes": {
+    "lifecycle": "Absent",
+    "params": {
+     "members": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "carol"
+       }
+      ]
+     }
+    },
+    "state": {
+     "state": {
+      "kind": "member",
+      "type": "TodoTask.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "version": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     }
+    },
+    "lets": {
+     "done": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "eggs": {
+    "lifecycle": "Absent",
+    "params": {
+     "members": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "alice"
+       },
+       {
+        "kind": "string",
+        "value": "bob"
+       }
+      ]
+     }
+    },
+    "state": {
+     "state": {
+      "kind": "member",
+      "type": "TodoTask.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "version": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     }
+    },
+    "lets": {
+     "done": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "milk": {
+    "lifecycle": "Absent",
+    "params": {
+     "members": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "alice"
+       },
+       {
+        "kind": "string",
+        "value": "bob"
+       }
+      ]
+     }
+    },
+    "state": {
+     "state": {
+      "kind": "member",
+      "type": "TodoTask.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "version": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     }
+    },
+    "lets": {
+     "done": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "todoApi": {
+    "state": {
+     "collections": {
+      "kind": "map",
+      "entries": []
+     }
+    }
+   }
+  },
+  "initial": []
+ },
+ "event": {
+  "instance": "milk",
+  "event": "add",
+  "args": {
+   "actor": "alice",
+   "title": "Milk"
+  }
+ },
+ "step": {
+  "outcome": "moved",
+  "state": {
+   "bread": {
+    "lifecycle": "Absent",
+    "params": {
+     "members": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "alice"
+       },
+       {
+        "kind": "string",
+        "value": "bob"
+       }
+      ]
+     }
+    },
+    "state": {
+     "state": {
+      "kind": "member",
+      "type": "TodoTask.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "version": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     }
+    },
+    "lets": {
+     "done": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "carolNotes": {
+    "lifecycle": "Absent",
+    "params": {
+     "members": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "carol"
+       }
+      ]
+     }
+    },
+    "state": {
+     "state": {
+      "kind": "member",
+      "type": "TodoTask.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "version": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     }
+    },
+    "lets": {
+     "done": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "eggs": {
+    "lifecycle": "Absent",
+    "params": {
+     "members": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "alice"
+       },
+       {
+        "kind": "string",
+        "value": "bob"
+       }
+      ]
+     }
+    },
+    "state": {
+     "state": {
+      "kind": "member",
+      "type": "TodoTask.state",
+      "name": "Absent"
+     },
+     "title": {
+      "kind": "string",
+      "value": ""
+     },
+     "version": {
+      "kind": "int",
+      "value": 0,
+      "natural": true
+     }
+    },
+    "lets": {
+     "done": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "milk": {
+    "lifecycle": "Open",
+    "params": {
+     "members": {
+      "kind": "list",
+      "items": [
+       {
+        "kind": "string",
+        "value": "alice"
+       },
+       {
+        "kind": "string",
+        "value": "bob"
+       }
+      ]
+     }
+    },
+    "state": {
+     "state": {
+      "kind": "member",
+      "type": "TodoTask.state",
+      "name": "Open"
+     },
+     "title": {
+      "kind": "string",
+      "value": "Milk"
+     },
+     "version": {
+      "kind": "int",
+      "value": 1,
+      "natural": true
+     }
+    },
+    "lets": {
+     "done": {
+      "kind": "bool",
+      "value": false
+     }
+    }
+   },
+   "todoApi": {
+    "state": {
+     "collections": {
+      "kind": "map",
+      "entries": []
+     }
+    }
+   }
+  },
+  "line": {
+   "step": 1,
+   "instance": "milk",
+   "event": "add",
+   "transition": "system:TodoTask/operation:add/outcome:0",
+   "from": "Absent",
+   "to": "Open",
+   "outcome": "moved",
+   "set": {
+    "title": "\"Milk\"",
+    "version": "1"
+   }
+  }
+ }
+}

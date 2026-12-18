@@ -67,7 +67,9 @@
 //! - action: `{"use": name, "args": {parameter: expr}, "exclusive": bool}`.
 //! - use: `{"method", "path": [text | {"f": field}], "query"?: [[name,
 //!   "text" | "nat" | "bool", expr | {"f": field}]], "body": [[member,
-//!   "empty" | "record" | "value"]], "answer", "refresh"?, "after", "timeout"?}`.
+//!   "empty" | "record" | "value"]], "answer", "refresh"?, "after", "timeout"?,
+//!   "unread"?, "values"?}`: `values` is `spec-model/2` for a use whose
+//!   `ui::HttpUse.values` is SpecModel2, left out for spec-model/1.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -178,6 +180,8 @@ pub(crate) struct Program {
     /// its Brand (D118), which an overlay's brand fills.
     pub(crate) header: bool,
     pub(crate) brand: bool,
+    /// Whether a use exchanges values of spec-model/2 (`ui::HttpUse.values`).
+    pub(crate) model2: bool,
 }
 
 /// The brand of a branding overlay as a page's Brand shows it (D118): its
@@ -386,6 +390,8 @@ pub(crate) struct Compiler<'m, 'i> {
     answers: Answers,
     /// The page's Main, once the compile met it (D106).
     main: bool,
+    /// Whether a use exchanges values of spec-model/2.
+    model2: bool,
     /// The refusal of the first Header or Footer, should the page hold no
     /// Main: the page's own `main` would hold it, where it is no landmark.
     outside_main: Option<Refusal>,
@@ -422,6 +428,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             use_names: BTreeMap::new(),
             answers: Answers::default(),
             main: false,
+            model2: false,
             outside_main: None,
             header: false,
             brand: false,
@@ -525,6 +532,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             main: self.main,
             header: self.header,
             brand: self.brand,
+            model2: self.model2,
         })
     }
 
@@ -1981,6 +1989,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         if !unread.is_empty() {
             out.insert("unread".into(), json!(unread));
+        }
+        // The model of the tagged values it exchanges (D144): spec-model/1
+        // unless the use names spec-model/2.
+        if u.member("values")? == Some("SpecModel2") {
+            out.insert("values".into(), json!("spec-model/2"));
+            self.model2 = true;
         }
         self.uses.insert(key.clone(), Json::Object(out));
         Ok(key)

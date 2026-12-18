@@ -1,0 +1,492 @@
+{
+ "description": "Values of spec-model/2 with their canonical text (spec docs/contracts.md §1, spec-model/2, Values and Canonical text): the literals of spec's crates/model/tests/v2/expressions.json at w16-plugin-4 2346679, then the number texts contracts §1 writes and the bounds of an int; values of spec-model/1 (contracts §1, `spec-model/1`) with theirs; and values the schema refuses. The runtime's node tests (values.test.mjs) format, decode and encode each, and require `model2` to cover every kind of Value. Their schema, schemas/4/spec-model.schema.json, is not in the spec pin of these writers (5618d6e), so no test here holds `model2`, `model1` and `invalid2` to its Value and V1Value definitions (records/console-design.md D144).",
+ "model2": [
+  {
+   "text": "7",
+   "value": {
+    "kind": "int",
+    "value": 7,
+    "natural": true
+   }
+  },
+  {
+   "text": "true",
+   "value": {
+    "kind": "bool",
+    "value": true
+   }
+  },
+  {
+   "text": "false",
+   "value": {
+    "kind": "bool",
+    "value": false
+   }
+  },
+  {
+   "text": "42",
+   "value": {
+    "kind": "int",
+    "value": 42
+   }
+  },
+  {
+   "text": "-7",
+   "value": {
+    "kind": "int",
+    "value": -7
+   }
+  },
+  {
+   "text": "1.5",
+   "value": {
+    "kind": "number",
+    "value": 1.5
+   }
+  },
+  {
+   "text": "1e+16",
+   "value": {
+    "kind": "number",
+    "value": 1e+16
+   }
+  },
+  {
+   "text": "-2.5",
+   "value": {
+    "kind": "number",
+    "value": -2.5
+   }
+  },
+  {
+   "text": "0.25",
+   "value": {
+    "kind": "decimal",
+    "value": "0.25"
+   }
+  },
+  {
+   "text": "-1.50",
+   "value": {
+    "kind": "decimal",
+    "value": "-1.50"
+   }
+  },
+  {
+   "text": "\"say \\\"hi\\\" \\\\ \\n\\t\\r\\0\\f\"",
+   "value": {
+    "kind": "string",
+    "value": "say \"hi\" \\ \n\t\r\u0000\f"
+   }
+  },
+  {
+   "text": "1.5s",
+   "value": {
+    "kind": "duration",
+    "seconds": "1.5"
+   }
+  },
+  {
+   "text": "1700000000000ms",
+   "value": {
+    "kind": "time",
+    "ms": 1700000000000
+   }
+  },
+  {
+   "text": "Phase.open",
+   "value": {
+    "kind": "member",
+    "type": "Phase",
+    "name": "open"
+   }
+  },
+  {
+   "text": "shop::Change.added(shop::Item {name: \"tea\", weight: 1.5})",
+   "value": {
+    "kind": "member",
+    "type": "shop::Change",
+    "name": "added",
+    "payload": {
+     "kind": "record",
+     "type": "shop::Item",
+     "fields": [
+      {
+       "field": "name",
+       "value": {
+        "kind": "string",
+        "value": "tea"
+       }
+      },
+      {
+       "field": "weight",
+       "value": {
+        "kind": "number",
+        "value": 1.5
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "text": "Empty {}",
+   "value": {
+    "kind": "record",
+    "type": "Empty",
+    "fields": []
+   }
+  },
+  {
+   "text": "[1, \"a\", null]",
+   "value": {
+    "kind": "list",
+    "items": [
+     {
+      "kind": "int",
+      "value": 1
+     },
+     {
+      "kind": "string",
+      "value": "a"
+     },
+     {
+      "kind": "null"
+     }
+    ]
+   }
+  },
+  {
+   "text": "{milk: 2, \"two words\": 1, \"true\": 0, 3: true, [-1]: false, [Phase.open]: 0}",
+   "value": {
+    "kind": "map",
+    "entries": [
+     {
+      "key": {
+       "kind": "string",
+       "value": "milk"
+      },
+      "value": {
+       "kind": "int",
+       "value": 2
+      }
+     },
+     {
+      "key": {
+       "kind": "string",
+       "value": "two words"
+      },
+      "value": {
+       "kind": "int",
+       "value": 1
+      }
+     },
+     {
+      "key": {
+       "kind": "string",
+       "value": "true"
+      },
+      "value": {
+       "kind": "int",
+       "value": 0
+      }
+     },
+     {
+      "key": {
+       "kind": "int",
+       "value": 3
+      },
+      "value": {
+       "kind": "bool",
+       "value": true
+      }
+     },
+     {
+      "key": {
+       "kind": "int",
+       "value": -1
+      },
+      "value": {
+       "kind": "bool",
+       "value": false
+      }
+     },
+     {
+      "key": {
+       "kind": "member",
+       "type": "Phase",
+       "name": "open"
+      },
+      "value": {
+       "kind": "int",
+       "value": 0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "{}",
+   "value": {
+    "kind": "map",
+    "entries": []
+   }
+  },
+  {
+   "text": "null",
+   "value": {
+    "kind": "null"
+   }
+  },
+  {
+   "text": "front",
+   "value": {
+    "kind": "ref",
+    "name": "front"
+   }
+  },
+  {
+   "text": "100.0",
+   "value": {
+    "kind": "number",
+    "value": 100
+   }
+  },
+  {
+   "text": "0.00001",
+   "value": {
+    "kind": "number",
+    "value": 1e-05
+   }
+  },
+  {
+   "text": "1e-6",
+   "value": {
+    "kind": "number",
+    "value": 1e-06
+   }
+  },
+  {
+   "text": "-0.0",
+   "value": {
+    "kind": "number",
+    "value": -0.0
+   }
+  },
+  {
+   "text": "0",
+   "value": {
+    "kind": "int",
+    "value": 0,
+    "natural": true
+   }
+  },
+  {
+   "text": "0.5s",
+   "value": {
+    "kind": "duration",
+    "seconds": "0.5"
+   }
+  },
+  {
+   "text": "7200s",
+   "value": {
+    "kind": "duration",
+    "seconds": "7200"
+   }
+  },
+  {
+   "text": "9223372036854775807",
+   "value": {
+    "kind": "int",
+    "value": 9223372036854775807
+   }
+  },
+  {
+   "text": "-9223372036854775808",
+   "value": {
+    "kind": "int",
+    "value": -9223372036854775808
+   }
+  }
+ ],
+ "model1": [
+  {
+   "text": "true",
+   "value": {
+    "kind": "bool",
+    "value": true
+   }
+  },
+  {
+   "text": "7",
+   "value": {
+    "kind": "nat",
+    "value": 7
+   }
+  },
+  {
+   "text": "9223372036854775807",
+   "value": {
+    "kind": "nat",
+    "value": 9223372036854775807
+   }
+  },
+  {
+   "text": "1500ms",
+   "value": {
+    "kind": "duration",
+    "ms": 1500
+   }
+  },
+  {
+   "text": "\"say \\\"hi\\\"\\n\"",
+   "value": {
+    "kind": "text",
+    "value": "say \"hi\"\n"
+   }
+  },
+  {
+   "text": "Open",
+   "value": {
+    "kind": "member",
+    "name": "Open"
+   }
+  },
+  {
+   "text": "12.5",
+   "value": {
+    "kind": "member",
+    "name": "12.5"
+   }
+  },
+  {
+   "text": "front",
+   "value": {
+    "kind": "ref",
+    "name": "front"
+   }
+  },
+  {
+   "text": "[1, \"a\"]",
+   "value": {
+    "kind": "list",
+    "items": [
+     {
+      "kind": "nat",
+      "value": 1
+     },
+     {
+      "kind": "text",
+      "value": "a"
+     }
+    ]
+   }
+  }
+ ],
+ "invalid2": [
+  {
+   "value": {
+    "kind": "nat",
+    "value": 7
+   },
+   "why": "spec-model/1's nat"
+  },
+  {
+   "value": {
+    "kind": "text",
+    "value": "a"
+   },
+   "why": "spec-model/1's text"
+  },
+  {
+   "value": {
+    "kind": "member",
+    "name": "Open"
+   },
+   "why": "a member without its type"
+  },
+  {
+   "value": {
+    "kind": "decimal",
+    "value": "1e5"
+   },
+   "why": "a decimal that is no numeral"
+  },
+  {
+   "value": {
+    "kind": "decimal",
+    "value": "1."
+   },
+   "why": "a decimal with a point and no digits after it"
+  },
+  {
+   "value": {
+    "kind": "decimal",
+    "value": "+1.0"
+   },
+   "why": "a decimal with a plus sign"
+  },
+  {
+   "value": {
+    "kind": "int",
+    "value": 1.5
+   },
+   "why": "an int that is not whole"
+  },
+  {
+   "value": {
+    "kind": "duration",
+    "ms": 1500
+   },
+   "why": "a duration in milliseconds, as before G9"
+  },
+  {
+   "value": {
+    "kind": "duration",
+    "seconds": "1."
+   },
+   "why": "a duration that is no numeral of seconds"
+  },
+  {
+   "value": {
+    "kind": "time",
+    "ms": -1
+   },
+   "why": "a time before 1970"
+  },
+  {
+   "value": {
+    "kind": "string",
+    "value": "a",
+    "natural": true
+   },
+   "why": "a key the kind has not"
+  },
+  {
+   "value": {
+    "kind": "record",
+    "type": "Item"
+   },
+   "why": "a record without its fields"
+  },
+  {
+   "value": {
+    "kind": "map",
+    "entries": [
+     [
+      {
+       "kind": "int",
+       "value": 1
+      },
+      {
+       "kind": "int",
+       "value": 2
+      }
+     ]
+    ]
+   },
+   "why": "a map of spec-model/1's [key, value] pairs"
+  }
+ ]
+}
