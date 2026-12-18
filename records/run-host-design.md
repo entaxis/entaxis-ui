@@ -1,6 +1,6 @@
 # Run host: a program run in the page
 
-Status: approved by entaxis-org on 2026-12-18 (74d22d0, §10); built by the steps of §11, each recorded in §12. Org asked for it to serve the owner's wish of a service running as WebAssembly in the browser, with contracts connected. Today a consumer hosts such a run on a static page outside entaxis-ui, with hand-written script, because nothing in the kit can host a run. This entry gives the kit a run host with no raw script and no page JavaScript: every part is declared data, and the runtime and the writer are fixed code.
+Status: approved by entaxis-org on 2026-12-18 (74d22d0, §10); built by the steps of §11, each recorded in §12. A compiled program runs in the page; the interpreted form (B2) and the console against an in-page service (B5) wait on the gaps §12 names at step 8. Org asked for it to serve the owner's wish of a service running as WebAssembly in the browser, with contracts connected. Today a consumer hosts such a run on a static page outside entaxis-ui, with hand-written script, because nothing in the kit can host a run. This entry gives the kit a run host with no raw script and no page JavaScript: every part is declared data, and the runtime and the writer are fixed code.
 
 Sources read: entaxis-host main 40dd2e0 (`docs/web-host.md` §2 to §4, `crates/entaxis-host-web/js/entaxis-host-web.js`, `src/http.rs`, `src/lib.rs`); cir main 27304e7 (`docs/cir.md` §3.4, `docs/browser-host.md`); spec main 67f83c4 (`docs/run.md` §1.5, `docs/routes.md` §7 and §8, `docs/resources.md` §1, `docs/build.md` §1); this tree at b951db0 (records/console-design.md §4, D125, D160, D161, D165; `writers/ui-web/runtime/app.js`; `writers/ui-web/serve.mjs`).
 
@@ -716,3 +716,19 @@ One entry per step of §11, with what it built and how it was checked.
   - B5 (`SPEC-1 and HOST-4, expected to fail`, in `service.spec.mjs`, `task writers:service`) builds the todo service with `spec build build.spec routes.spec --target cir --entry service`. That build succeeds, writing a cir/1 module of the service's functions, but no `main`, and the test fails there (SPEC-1). Next would come HOST-4, then the console's page beside its run, written once the program exists, since its resource must exist for `spec check`.
 
   Changes along the way: the runtime reloads a Query of a based use only when it had failed, once its run listens again (a waiting Query read twice before); `task run-host` is up to date while `build/run-host` holds the files its record names for the pinned revisions (`locate.mjs current`), so the browser task does not rebuild it on a machine with another wasm-bindgen; `build.sh` names the wasm-bindgen version it needs, 0.2.130. Results: `task writers:browser` 109 passed (B2 as expected), `task writers:service` 4 passed (B5 as expected), every writer test, the runtime's 155 node tests.
+
+- **Step 8, the roadmap and the decisions.** The roadmap's rule sends new work of the Entaxis Spec line to the records, not to new epics in `roadmap.spec`. So the entry is item 7 of the open compatibility checks in `records/roadmap.md`, with its open gaps by name, and a line in `records/migration.md` names the run host among the binary files a writer answers. Decisions this build took, each recorded at its step above:
+  - ORG-2: digests are checked at `task run-host`, at the build of spec-ui, and in the page before a start.
+  - HOST-3: the declared grant is the page's `requirement`, so a narrower grant fails `requirement-mismatch` and a wider one is admitted.
+  - A run action is a Press binding.
+  - `host` digests are part of the live program.
+  - A based Query reloads on its run's listen only when it had failed.
+  - `task run-host` is up to date while `build/run-host` is the pinned build.
+
+  Open, each with its owner:
+  - B2: cir's pin of cir-run-web and CIR-1, cir.
+  - B5: SPEC-1, spec; HOST-4, entaxis-host.
+  - SPEC-3: the deploy proxy's isolation headers, spec.
+  - The refusal of a secret bound to a page run: spec B14 secret type.
+  - HOST-7: the bytes the host holds at a run's end, entaxis-host.
+  - The refusal of `Program` by each writer of another target, once that writer exists here (none yet besides ui-web).
