@@ -80,25 +80,25 @@ fn typeview_has_the_provenance_of_the_design() {
     };
     let file = "console/screens/TypeView.jsx";
     for (node, start, end) in [
-        ("typeView", 0, 2837),
-        ("typeView_p_type", 258, 279),
-        ("typeView_n0", 284, 2836),
-        ("typeView_n0_a_id", 295, 311),
-        ("typeView_n5_of", 515, 526),
-        ("typeView_n43_r0", 2679, 2691),
-        ("typeView_n43_r0_v", 2680, 2690),
-        ("typeView_n43_r1", 2691, 2693),
-        ("typeView_n10", 749, 836),
-        ("typeView_n10_test", 759, 770),
+        ("typeView", 0, 2948),
+        ("typeView_p_type", 279, 300),
+        ("typeView_n0", 305, 2947),
+        ("typeView_n0_a_id", 316, 332),
+        ("typeView_n5_of", 536, 547),
+        ("typeView_n43_r0", 2790, 2802),
+        ("typeView_n43_r0_v", 2791, 2801),
+        ("typeView_n43_r1", 2802, 2804),
+        ("typeView_n10", 770, 857),
+        ("typeView_n10_test", 780, 791),
     ] {
         assert_eq!(of(node), (file, start, end), "{node}");
     }
     // A literal attribute in a plain field: the value's own entry, at the
     // text between the quotes (S-3).
     for (node, start, end) in [
-        ("typeView_n5_repeat/value:item", 532, 537),
-        ("typeView_n19_repeat/value:item", 1283, 1288),
-        ("typeView_n28_repeat/value:item", 1796, 1800),
+        ("typeView_n5_repeat/value:item", 553, 558),
+        ("typeView_n19_repeat/value:item", 1304, 1309),
+        ("typeView_n28_repeat/value:item", 1907, 1911),
     ] {
         assert_eq!(of(node), (file, start, end), "{node}");
     }

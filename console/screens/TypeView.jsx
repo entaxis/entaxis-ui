@@ -1,5 +1,5 @@
 ---
-summary: The declaration of a service type, read from the model at build time, in a grid of panels, its fields as ruled rows of name and type, its states as chips with its transitions in a table closed at first, and its events with their inputs.
+summary: The declaration of a service type, read from the model at build time, in a grid of panels, its fields as ruled rows of name and type, its states as chips toned by their names with its transitions in a table closed at first, and its events with their inputs.
 args:
   type: ui::ServiceType
 ---
@@ -32,7 +32,7 @@ args:
       </PanelHeader>
       <ChipRow id="states" label="States">
         <Each of={type.states} as="state">
-          <Badge id="state" key={state}>{state}</Badge>
+          <Badge id="state" key={state} tone={state} tones="Open=ok, Active=ok, Done=info, Closed=info, Deleted=error, *=neutral">{state}</Badge>
         </Each>
       </ChipRow>
       <Disclosure id="transitions-section" label="Transitions">

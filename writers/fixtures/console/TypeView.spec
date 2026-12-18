@@ -4,7 +4,7 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, Element, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# The declaration of a service type, read from the model at build time, in a grid of panels, its fields as ruled rows of name and type, its states as chips with its transitions in a table closed at first, and its events with their inputs.
+# The declaration of a service type, read from the model at build time, in a grid of panels, its fields as ruled rows of name and type, its states as chips toned by their names with its transitions in a table closed at first, and its events with their inputs.
 typeView : Component {
     symbol = "TypeView"
     parameters = [typeView_p_type]
@@ -573,7 +573,7 @@ typeView_n20 : Body {
 
 typeView_n20_call : Call {
     component = ui::kit::kitBadge
-    arguments = [typeView_n20_a_id]
+    arguments = [typeView_n20_a_id, typeView_n20_a_tone, typeView_n20_a_tones]
     slots = [typeView_n20_children]
 }
 
@@ -581,6 +581,23 @@ typeView_n20_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "state"
+}
+
+typeView_n20_a_tone : Argument {
+    parameter = "tone"
+    form = Binding
+    value = typeView_n20_a_tone_v
+}
+
+typeView_n20_a_tone_v : Binding {
+    expression = "state"
+    dependencies = ["state"]
+}
+
+typeView_n20_a_tones : Argument {
+    parameter = "tones"
+    form = Literal
+    literal = "Open=ok, Active=ok, Done=info, Closed=info, Deleted=error, *=neutral"
 }
 
 typeView_n20_children : SlotFill {

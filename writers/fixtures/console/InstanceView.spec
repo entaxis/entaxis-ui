@@ -4,7 +4,7 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# One instance as a compact card, its name and state in its head, every field value or the run error of a field in error by its name, a list as one chip per item, a flag as a chip and an empty text as a muted note, and one disclosure per event that opens its form.
+# One instance as a compact card, its name and its state, toned by its name, in its head, every field value or the run error of a field in error by its name, a list as one chip per item, a flag as a chip and an empty text as a muted note, and one disclosure per event that opens its form.
 instanceView : Component {
     symbol = "InstanceView"
     parameters = [instanceView_p_type, instanceView_p_instance]
@@ -139,7 +139,7 @@ instanceView_n4 : Body {
 
 instanceView_n4_call : Call {
     component = ui::kit::kitBadge
-    arguments = [instanceView_n4_a_id]
+    arguments = [instanceView_n4_a_id, instanceView_n4_a_tone, instanceView_n4_a_tones]
     slots = [instanceView_n4_children]
 }
 
@@ -147,6 +147,23 @@ instanceView_n4_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "state"
+}
+
+instanceView_n4_a_tone : Argument {
+    parameter = "tone"
+    form = Binding
+    value = instanceView_n4_a_tone_v
+}
+
+instanceView_n4_a_tone_v : Binding {
+    expression = "instance.state"
+    dependencies = ["instance.state"]
+}
+
+instanceView_n4_a_tones : Argument {
+    parameter = "tones"
+    form = Literal
+    literal = "Open=ok, Active=ok, Done=info, Closed=info, Deleted=error, *=neutral"
 }
 
 instanceView_n4_children : SlotFill {

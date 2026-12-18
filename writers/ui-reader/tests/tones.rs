@@ -62,7 +62,8 @@ fn the_kit_binds_its_mapping_and_the_screen_gives_one() {
         assert_eq!(app["tones"], format!("{comp}_n0_tones"), "{name}");
         let (_, param) = &all[&format!("{comp}_p_tones")];
         assert_eq!(
-            param["default"], "\"neutral=neutral, ok=ok, warn=warn, error=error, *=neutral\"",
+            param["default"],
+            "\"neutral=neutral, ok=ok, info=info, warn=warn, error=error, *=neutral\"",
             "{name}"
         );
     }

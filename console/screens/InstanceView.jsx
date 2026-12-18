@@ -1,5 +1,5 @@
 ---
-summary: One instance as a compact card, its name and state in its head, every field value or the run error of a field in error by its name, a list as one chip per item, a flag as a chip and an empty text as a muted note, and one disclosure per event that opens its form.
+summary: One instance as a compact card, its name and its state, toned by its name, in its head, every field value or the run error of a field in error by its name, a list as one chip per item, a flag as a chip and an empty text as a muted note, and one disclosure per event that opens its form.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
@@ -8,7 +8,7 @@ args:
   <PanelHeader id="head">
     <SectionHeading id="id" level={3}>{instance.name}</SectionHeading>
     <If test={instance.state != ""}>
-      <Badge id="state">{instance.state}</Badge>
+      <Badge id="state" tone={instance.state} tones="Open=ok, Active=ok, Done=info, Closed=info, Deleted=error, *=neutral">{instance.state}</Badge>
     </If>
   </PanelHeader>
   <Properties id="values">

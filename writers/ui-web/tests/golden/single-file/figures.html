@@ -30,6 +30,8 @@
   --ui-ok-surface: rgb(19 53 47);
   --ui-warn: rgb(255 214 124);
   --ui-warn-surface: rgb(51 40 24);
+  --ui-info: rgb(130 196 245);
+  --ui-info-surface: rgb(21 40 62);
   --ui-font-body: system-ui, sans-serif;
   --ui-font-code: ui-monospace, monospace;
   --ui-text-body: 0.875rem;
@@ -284,6 +286,7 @@ th {
 /* Tones (D100): a badge and a trend take the ink of their tone, neutral the muted one; a badge
    sits on its tone's ground. */
 .kit-badge[data-tone="ok"] { color: var(--ui-ok); background: var(--ui-ok-surface); }
+.kit-badge[data-tone="info"] { color: var(--ui-info); background: var(--ui-info-surface); }
 .kit-badge[data-tone="warn"] { color: var(--ui-warn); background: var(--ui-warn-surface); }
 .kit-badge[data-tone="error"] { color: var(--ui-error); background: var(--ui-error-surface); }
 
@@ -320,6 +323,7 @@ th {
 .kit-kpi-unit, .kit-kpi-label, .kit-kpi-trend { color: var(--ui-muted); font-size: var(--ui-text-small); }
 .kit-kpi-label, .kit-kpi-trend { flex-basis: 100%; }
 .kit-kpi-trend[data-tone="ok"] { color: var(--ui-ok); }
+.kit-kpi-trend[data-tone="info"] { color: var(--ui-info); }
 .kit-kpi-trend[data-tone="warn"] { color: var(--ui-warn); }
 .kit-kpi-trend[data-tone="error"] { color: var(--ui-error); }
 

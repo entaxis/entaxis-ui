@@ -106,7 +106,7 @@ args:
 
 ```jsx
 ---
-summary: The declaration of a service type, read from the model at build time, in a grid of panels, its fields as ruled rows of name and type, its states as chips with its transitions in a table closed at first, and its events with their inputs.
+summary: The declaration of a service type, read from the model at build time, in a grid of panels, its fields as ruled rows of name and type, its states as chips toned by their names with its transitions in a table closed at first, and its events with their inputs.
 args:
   type: ui::ServiceType
 ---
@@ -139,7 +139,7 @@ args:
       </PanelHeader>
       <ChipRow id="states" label="States">
         <Each of={type.states} as="state">
-          <Badge id="state" key={state}>{state}</Badge>
+          <Badge id="state" key={state} tone={state} tones="Open=ok, Active=ok, Done=info, Closed=info, Deleted=error, *=neutral">{state}</Badge>
         </Each>
       </ChipRow>
       <Disclosure id="transitions-section" label="Transitions">
@@ -186,7 +186,7 @@ args:
 
 ```jsx
 ---
-summary: One instance as a compact card, its name and state in its head, every field value or the run error of a field in error by its name, a list as one chip per item, a flag as a chip and an empty text as a muted note, and one disclosure per event that opens its form.
+summary: One instance as a compact card, its name and its state, toned by its name, in its head, every field value or the run error of a field in error by its name, a list as one chip per item, a flag as a chip and an empty text as a muted note, and one disclosure per event that opens its form.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
@@ -195,7 +195,7 @@ args:
   <PanelHeader id="head">
     <SectionHeading id="id" level={3}>{instance.name}</SectionHeading>
     <If test={instance.state != ""}>
-      <Badge id="state">{instance.state}</Badge>
+      <Badge id="state" tone={instance.state} tones="Open=ok, Active=ok, Done=info, Closed=info, Deleted=error, *=neutral">{instance.state}</Badge>
     </If>
   </PanelHeader>
   <Properties id="values">
@@ -820,17 +820,17 @@ Byte ranges are half-open UTF-8 offsets into the input; `spec read` prints them 
 Provenance taken from `TypeView.jsx` as listed in §1.2 (`read.json`, compact):
 
 ```json
-{"unit":"TypeView.spec","node":"instance:typeView","source":{"file":"console/screens/TypeView.jsx","start":0,"end":2837}}
-{"unit":"TypeView.spec","node":"instance:typeView_p_type","source":{"file":"console/screens/TypeView.jsx","start":258,"end":279}}
-{"unit":"TypeView.spec","node":"instance:typeView_n0","source":{"file":"console/screens/TypeView.jsx","start":284,"end":2836}}
-{"unit":"TypeView.spec","node":"instance:typeView_n0_a_id","source":{"file":"console/screens/TypeView.jsx","start":295,"end":311}}
-{"unit":"TypeView.spec","node":"instance:typeView_n5_of","source":{"file":"console/screens/TypeView.jsx","start":515,"end":526}}
-{"unit":"TypeView.spec","node":"instance:typeView_n5_repeat/value:item","source":{"file":"console/screens/TypeView.jsx","start":532,"end":537}}
-{"unit":"TypeView.spec","node":"instance:typeView_n43_r0","source":{"file":"console/screens/TypeView.jsx","start":2679,"end":2691}}
-{"unit":"TypeView.spec","node":"instance:typeView_n43_r0_v","source":{"file":"console/screens/TypeView.jsx","start":2680,"end":2690}}
-{"unit":"TypeView.spec","node":"instance:typeView_n43_r1","source":{"file":"console/screens/TypeView.jsx","start":2691,"end":2693}}
-{"unit":"TypeView.spec","node":"instance:typeView_n10","source":{"file":"console/screens/TypeView.jsx","start":749,"end":836}}
-{"unit":"TypeView.spec","node":"instance:typeView_n10_test","source":{"file":"console/screens/TypeView.jsx","start":759,"end":770}}
+{"unit":"TypeView.spec","node":"instance:typeView","source":{"file":"console/screens/TypeView.jsx","start":0,"end":2948}}
+{"unit":"TypeView.spec","node":"instance:typeView_p_type","source":{"file":"console/screens/TypeView.jsx","start":279,"end":300}}
+{"unit":"TypeView.spec","node":"instance:typeView_n0","source":{"file":"console/screens/TypeView.jsx","start":305,"end":2947}}
+{"unit":"TypeView.spec","node":"instance:typeView_n0_a_id","source":{"file":"console/screens/TypeView.jsx","start":316,"end":332}}
+{"unit":"TypeView.spec","node":"instance:typeView_n5_of","source":{"file":"console/screens/TypeView.jsx","start":536,"end":547}}
+{"unit":"TypeView.spec","node":"instance:typeView_n5_repeat/value:item","source":{"file":"console/screens/TypeView.jsx","start":553,"end":558}}
+{"unit":"TypeView.spec","node":"instance:typeView_n43_r0","source":{"file":"console/screens/TypeView.jsx","start":2790,"end":2802}}
+{"unit":"TypeView.spec","node":"instance:typeView_n43_r0_v","source":{"file":"console/screens/TypeView.jsx","start":2791,"end":2801}}
+{"unit":"TypeView.spec","node":"instance:typeView_n43_r1","source":{"file":"console/screens/TypeView.jsx","start":2802,"end":2804}}
+{"unit":"TypeView.spec","node":"instance:typeView_n10","source":{"file":"console/screens/TypeView.jsx","start":770,"end":857}}
+{"unit":"TypeView.spec","node":"instance:typeView_n10_test","source":{"file":"console/screens/TypeView.jsx","start":780,"end":791}}
 ```
 
 A literal attribute that lands in a plain field has a coverage entry with its range, the text between the quotes, and, on protocol 2 (spec batch 2b, S-3 closed, D63), a provenance entry of its own for the value it gives, `instance:<n>/value:<f>` at the same range: an element's literal `id` (`<c>_n<k>_el/value:id`) and its `as` (`/value:as`), an Each's `as` (`<c>_n<k>_repeat/value:item`), a Query's `source` and `as` (`<c>_n<k>_query/value:source`, `/value:as`). `spec read` holds each to a node of the units' spans, counts them as other nodes (`read jsx: 7 units, 522 declarations, 16 other nodes; …` for the screens), and maps a diagnostic of such a value to the attribute rather than to the enclosing declaration. An id bound to an anchor has none: its local ID `n<k>` is no text of the input. The `literal` of an Argument of form Literal keeps the provenance of its Argument, whose range is the whole attribute.
@@ -1249,5 +1249,9 @@ Taken after org's review of the application layout on 2026-12-18 (D115 to D117).
 Taken for the integration with the report page and the overlay on 2026-12-18 (D118). Org: one header component, no duplicate banner; when a page has its own Header, the overlay's brand fills that Header's Brand (name and SVG logo), and only a page without a Header gets the overlay's own banner.
 
 - **D118 One banner per page; the overlay's brand fills the page's Brand (revises D106 and D113).** The kit's Header of D113 is gone: PageHeader (D106) is the one header component, a Row of the role Header with the variant `kit-header`, its first part, the page's Brand or title, at the start and the rest at the end, set apart by its decorative rule. `ui::Role` gains Brand (`.model/semantics.spec`): the brand of a page in its Header, which ui-web writes as the page's `h1` and refuses outside a Header, twice in a page or known only at run time. The kit's Brand takes it. Under an overlay with a brand, ui-web fills the page's Brand with the overlay's logo, decorative, and its name, in place of the Brand's own text, and the style sheet drops the kit's mark beside it; a page without a Header takes the overlay's banner above its content as before; a page whose Header holds no Brand is refused by name under a brand, since it would show two banners (the report page, whose Header holds its title as a heading, takes an overlay without a brand). The console is an AppShell of its PageHeader (the Brand `Service console` and its note) and its PageMain, which holds the types; its elements' paths gain the segment `main`, which two browser locators and two expectations of tests/console.rs follow. InputControl tests each kind as a sibling instead of in a chain of else branches: each else branch was a level of the writer's recursion, a list of lists of decimals passed 18 of them, and the console's PageMain took the last of a test thread's stack; the page is the same. tests/overlay.rs checks one banner, the Brand filled on the console, the banner of the figures page, the refusal of the report page under a brand and the report under an overlay without one; look.spec.mjs reads the brand in the console's one banner.
+
+Taken for the tones of states on 2026-12-18 (D119). Org: state chips toned, Absent muted grey, Open green, Done teal or blue, Deleted red, authored in the console's JSX through a mapping from values to tones.
+
+- **D119 States toned by their names; the tone info.** The tones of D100 gain info, a blue for a state that is settled but not an alarm: the night theme gains `info` and `info-surface` in both modes (dark 130 196 245 on 21 40 62, light 18 86 150 on 222 238 252), held to the contrast floor as `ok` and `warn` are, against its surface and the panel (4.5:1); ui-web takes the tone and the style sheet colors a badge and a trend of it; the kit's Badge and KpiTrend map `info` to itself by default. The console's state badge of an instance and its state chips of a type take the mapping `Open=ok, Active=ok, Done=info, Closed=info, Deleted=error, *=neutral` (D101): an instance's state at run time, a type's states when the page is built. The mapping names the states of the console's fixtures and examples; a state of another name takes neutral, as Absent does. look.spec.mjs and console.spec.mjs read the tones of Absent, Open and Closed.
 
 What still waits: the routes table of spec batch 2c (D69); a package that depends on another installed package (D73, S-10); a record input (D76, S-8); an update from an absent option (D77, S-7).

@@ -157,7 +157,7 @@ fn a_mapping_that_is_no_mapping_of_tones_is_refused_by_name() {
     for (mapping, why) in [
         (
             "Absent=warn, Open=loud, *=neutral",
-            "the tone `loud` of `Open`: a tone is neutral, ok, warn or error",
+            "the tone `loud` of `Open`: a tone is neutral, ok, info, warn or error",
         ),
         ("Open=ok, Open=warn, *=neutral", "the value `Open` twice"),
         (

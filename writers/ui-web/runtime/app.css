@@ -207,6 +207,7 @@ th {
 /* Tones (D100): a badge and a trend take the ink of their tone, neutral the muted one; a badge
    sits on its tone's ground. */
 .kit-badge[data-tone="ok"] { color: var(--ui-ok); background: var(--ui-ok-surface); }
+.kit-badge[data-tone="info"] { color: var(--ui-info); background: var(--ui-info-surface); }
 .kit-badge[data-tone="warn"] { color: var(--ui-warn); background: var(--ui-warn-surface); }
 .kit-badge[data-tone="error"] { color: var(--ui-error); background: var(--ui-error-surface); }
 
@@ -243,6 +244,7 @@ th {
 .kit-kpi-unit, .kit-kpi-label, .kit-kpi-trend { color: var(--ui-muted); font-size: var(--ui-text-small); }
 .kit-kpi-label, .kit-kpi-trend { flex-basis: 100%; }
 .kit-kpi-trend[data-tone="ok"] { color: var(--ui-ok); }
+.kit-kpi-trend[data-tone="info"] { color: var(--ui-info); }
 .kit-kpi-trend[data-tone="warn"] { color: var(--ui-warn); }
 .kit-kpi-trend[data-tone="error"] { color: var(--ui-error); }
 

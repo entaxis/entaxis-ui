@@ -110,6 +110,14 @@ for (const [width, columns] of [[1280, 2], [375, 1]]) {
     expect(shown.x).toBeGreaterThan(name.x + name.width)
     await expect(cards.nth(0).locator(".kit-actions > details:not([open])")).toHaveCount(8)
     await expect(cards.nth(0).getByRole("form")).toHaveCount(0)
+    // The states of the type take their tones when the page is built (D119): Absent neutral, Open
+    // ok, Closed info, each its tone's ink.
+    const chips = page.getByRole("list", {name: "States"}).first().locator(".kit-badge")
+    for (const [name, tone] of [["Absent", "neutral"], ["Open", "ok"], ["Closed", "info"]]) {
+      const chip = chips.filter({hasText: new RegExp(`^${name}$`)})
+      await expect(chip).toHaveAttribute("data-tone", tone)
+      if (tone !== "neutral") expect(await computed(chip, "color")).toEqual(channels(await token(page, tone)))
+    }
     await context.close()
   })
 }

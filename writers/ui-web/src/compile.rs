@@ -632,7 +632,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// page is built and safe in a class: `^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$`
     /// (rule codeLanguage, records/console-design.md D57).
     /// The tone of an element (`ui::Appearance`, records/console-design.md
-    /// D100, D101): its `tone`, neutral, ok, warn or error, known when the page
+    /// D100, D101): its `tone`, neutral, ok, info, warn or error, known when the page
     /// is built; or, with a mapping `tones`, the tone the mapping gives the
     /// value `tone` names, written when the page is built where the value is
     /// known then, and else left to the runtime, which reads the mapping.
@@ -649,7 +649,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             return match value {
                 Json::String(text) if TONES.contains(&text.as_str()) => Ok(Some(Tone::Fixed(text))),
                 Json::String(text) => Err(owner.invalid(format!(
-                    "the tone `{text}`: a tone is neutral, ok, warn or error"
+                    "the tone `{text}`: a tone is neutral, ok, info, warn or error"
                 ))),
                 _ => Err(owner.unsupported(
                     "a tone known only at run time without a mapping of tones: a live value \
@@ -2854,7 +2854,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
 /// The tones of an element (`ui::Appearance.tone`), each its attribute
 /// `data-tone`, whose look the style sheet's tokens give.
-const TONES: [&str; 4] = ["neutral", "ok", "warn", "error"];
+const TONES: [&str; 5] = ["neutral", "ok", "info", "warn", "error"];
 
 /// An element's tone: known when the page is built, or the live binding
 /// `{"of": parts, "cases": {value: tone}, "default": tone}` the runtime
@@ -2881,7 +2881,7 @@ fn tones(text: &str) -> Result<(Map<String, Json>, String), String> {
         }
         if !TONES.contains(&tone) {
             return Err(format!(
-                "the tone `{tone}` of `{value}`: a tone is neutral, ok, warn or error"
+                "the tone `{tone}` of `{value}`: a tone is neutral, ok, info, warn or error"
             ));
         }
         if value == "*" {

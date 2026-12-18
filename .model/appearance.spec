@@ -113,18 +113,19 @@ type Overlay {
 
 # The presentation of an element: the variant the theme binds, literal (a
 # text role such as `label`, a kit variant such as `kit-card`) or bound (the
-# language of a kit Code listing), and its tone, neutral, ok, warn or error,
-# which colors a badge or a trend (records/console-design.md D100). With
-# `tones`, `tone` is a value and `tones` maps values to tones, `value=tone`
-# entries joined by `,`, one of them `*=tone`, the tone of any other value:
-# a value known only at run time takes its tone there (D101).
+# language of a kit Code listing), and its tone, neutral, ok, info, warn or
+# error, which colors a badge or a trend (records/console-design.md D100;
+# info since D119). With `tones`, `tone` is a value and `tones` maps
+# values to tones, `value=tone` entries joined by `,`, one of them
+# `*=tone`, the tone of any other value: a value known only at run time
+# takes its tone there (D101).
 type Appearance {
     variant : Option<TextRuns>
     tone : Option<TextRuns>
     tones : Option<TextRuns>
 
-    # Open: a tone is neutral, ok, warn or error; a mapping's entries name
-    # distinct values and tones and its default. Needs paths through
+    # Open: a tone is neutral, ok, info, warn or error; a mapping's entries
+    # name distinct values and tones and its default. Needs paths through
     # `Option`, the value of a binding at check time and a rule over the
     # parts of a text.
     check toneName(tone, tones)

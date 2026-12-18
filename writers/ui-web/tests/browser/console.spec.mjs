@@ -698,6 +698,8 @@ test("an instance's events follow its state, the first shown is primary, and an 
   const background = locator => locator.evaluate(e => getComputedStyle(e).backgroundColor)
   const accent = await background(t1.locator("button.kit-submit").first())
   await expect(state(t1)).toHaveText("Absent")
+  // A state takes its tone from the console's mapping (records/console-design.md D119).
+  await expect(state(t1)).toHaveAttribute("data-tone", "neutral")
   await expect(shown).toHaveText(["open"])
   await a.mouse.move(0, 0)
   expect(await background(shown.first())).toBe(accent)
@@ -705,6 +707,7 @@ test("an instance's events follow its state, the first shown is primary, and an 
   const open = await form(t1, "open")
   await submit(open, "open", {actor: "ann", title: "Fix login"})
   await expect(state(t1)).toHaveText("Open")
+  await expect(state(t1)).toHaveAttribute("data-tone", "ok")
   await expect(open.getByRole("status")).toHaveText("Step 1: Absent to Open")
   await expect(open.getByText("No transition on open from Open", {exact: true})).toBeVisible()
   await expect(shown).toHaveText(["open", "estimate", "quote", "comment", "plan", "stock", "prioritize", "close"])

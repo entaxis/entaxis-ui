@@ -4,7 +4,7 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# How a Kpi moved, small; its tone, neutral, ok, warn or error, colors it; with tones, tone is a value that tones maps to its tone, the entry * giving the tone of any other value.
+# How a Kpi moved, small; its tone, neutral, ok, info, warn or error, colors it; with tones, tone is a value that tones maps to its tone, the entry * giving the tone of any other value.
 kitKpiTrend : Component {
     symbol = "KpiTrend"
     parameters = [kitKpiTrend_p_id, kitKpiTrend_p_tone, kitKpiTrend_p_tones]
@@ -26,7 +26,7 @@ kitKpiTrend_p_tone : Parameter {
 kitKpiTrend_p_tones : Parameter {
     name = "tones"
     valueType = "Text"
-    default = "neutral=neutral, ok=ok, warn=warn, error=error, *=neutral"
+    default = "neutral=neutral, ok=ok, info=info, warn=warn, error=error, *=neutral"
 }
 
 kitKpiTrend_s_children : SlotDecl {

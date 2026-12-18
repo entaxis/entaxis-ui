@@ -4,7 +4,7 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A short, visible label in small capitals; its tone, neutral, ok, warn or error, colors it; with tones, tone is a value that tones maps to its tone, the entry * giving the tone of any other value.
+# A short, visible label in small capitals; its tone, neutral, ok, info, warn or error, colors it; with tones, tone is a value that tones maps to its tone, the entry * giving the tone of any other value.
 kitBadge : Component {
     symbol = "Badge"
     parameters = [kitBadge_p_id, kitBadge_p_tone, kitBadge_p_tones]
@@ -26,7 +26,7 @@ kitBadge_p_tone : Parameter {
 kitBadge_p_tones : Parameter {
     name = "tones"
     valueType = "Text"
-    default = "neutral=neutral, ok=ok, warn=warn, error=error, *=neutral"
+    default = "neutral=neutral, ok=ok, info=info, warn=warn, error=error, *=neutral"
 }
 
 kitBadge_s_children : SlotDecl {
