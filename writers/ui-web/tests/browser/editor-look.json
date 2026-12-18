@@ -1,0 +1,389 @@
+{
+ "source": {
+  "index": 0,
+  "path": "ticket.spec",
+  "text": "spec 0.1\n\n# A ticket of the help desk, named in any script: 名前, 変数, 😀.\ntype Status = Open | Closed\n\ntype Ticket {\n\ttitle : Txt\n    owner : Text = \"名前 👍🏽\"\n    state : Status = Open\n    count : Natural = 42\n\n    check count >= 0 and title != \"\"\n}\n",
+  "lines": [
+   {
+    "line": 1,
+    "runs": [
+     {
+      "text": "spec",
+      "class": "keyword"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "0.1",
+      "class": "number"
+     }
+    ]
+   },
+   {
+    "line": 2,
+    "runs": []
+   },
+   {
+    "line": 3,
+    "runs": [
+     {
+      "text": "# A ticket of the help desk, named in any script: 名前, 変数, 😀.",
+      "class": "comment"
+     }
+    ]
+   },
+   {
+    "line": 4,
+    "runs": [
+     {
+      "text": "type",
+      "class": "keyword"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "Status",
+      "class": "type"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "=",
+      "class": "operator"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "Open",
+      "class": "state"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "|",
+      "class": "operator"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "Closed",
+      "class": "state"
+     }
+    ]
+   },
+   {
+    "line": 5,
+    "runs": []
+   },
+   {
+    "line": 6,
+    "runs": [
+     {
+      "text": "type",
+      "class": "keyword"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "Ticket",
+      "class": "type"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "{",
+      "class": "punctuation"
+     }
+    ]
+   },
+   {
+    "line": 7,
+    "runs": [
+     {
+      "text": "\t",
+      "class": null
+     },
+     {
+      "text": "title",
+      "class": "field"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": ":",
+      "class": "punctuation"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "Txt",
+      "class": "type"
+     }
+    ]
+   },
+   {
+    "line": 8,
+    "runs": [
+     {
+      "text": "    ",
+      "class": null
+     },
+     {
+      "text": "owner",
+      "class": "field"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": ":",
+      "class": "punctuation"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "Text",
+      "class": "type"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "=",
+      "class": "operator"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "\"名前 👍🏽\"",
+      "class": "text"
+     }
+    ]
+   },
+   {
+    "line": 9,
+    "runs": [
+     {
+      "text": "    ",
+      "class": null
+     },
+     {
+      "text": "state",
+      "class": "field"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": ":",
+      "class": "punctuation"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "Status",
+      "class": "type"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "=",
+      "class": "operator"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "Open",
+      "class": "name"
+     }
+    ]
+   },
+   {
+    "line": 10,
+    "runs": [
+     {
+      "text": "    ",
+      "class": null
+     },
+     {
+      "text": "count",
+      "class": "field"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": ":",
+      "class": "punctuation"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "Natural",
+      "class": "type"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "=",
+      "class": "operator"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "42",
+      "class": "number"
+     }
+    ]
+   },
+   {
+    "line": 11,
+    "runs": []
+   },
+   {
+    "line": 12,
+    "runs": [
+     {
+      "text": "    ",
+      "class": null
+     },
+     {
+      "text": "check",
+      "class": "keyword"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "count",
+      "class": "name"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": ">=",
+      "class": "operator"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "0",
+      "class": "number"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "and",
+      "class": "keyword"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "title",
+      "class": "name"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "!=",
+      "class": "operator"
+     },
+     {
+      "text": " ",
+      "class": null
+     },
+     {
+      "text": "\"\"",
+      "class": "text"
+     }
+    ]
+   },
+   {
+    "line": 13,
+    "runs": [
+     {
+      "text": "}",
+      "class": "punctuation"
+     }
+    ]
+   }
+  ]
+ },
+ "diagnostics": [
+  {
+   "severity": "error",
+   "code": "unknown-type",
+   "message": "unknown type `Txt`",
+   "span": {
+    "file": "ticket.spec",
+    "start": 134,
+    "end": 137,
+    "lines": [
+     {
+      "line": 7,
+      "text": "\ttitle : Txt"
+     }
+    ],
+    "at": {
+     "line": 7,
+     "column": 10,
+     "endLine": 7,
+     "endColumn": 13
+    },
+    "text": "Txt"
+   },
+   "rendered": "error[unknown-type]: unknown type `Txt`\n --> ticket.spec:7:10\n  |\n7 | \ttitle : Txt\n  |          ^^^"
+  }
+ ]
+}

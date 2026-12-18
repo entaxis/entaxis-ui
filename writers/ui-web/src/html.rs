@@ -21,7 +21,8 @@
 //!   "remove"?: {"of": var, "key": expr}, "messages"?: messages, "label"?:
 //!   parts, "bars"?: true, "marks"?: {"current"?: expr, "enabled"?: expr,
 //!   "taken"?: expr}, "graph"?: {"value": expr, "messages": messages,
-//!   "line": n}, "editor"?: {"markers"?: expr, "tab": bool}}`, its live
+//!   "line": n}, "editor"?: {"markers"?: expr, "lines"?: expr, "file"?:
+//!   expr, "tab"?: bool, "view"?: true}, "initial"?: expr}`, its live
 //!   attributes, Boolean attributes, form scope and event bindings, `ext`
 //!   when its live `href` is an external address
 //!   (records/console-design.md D56), the local state of an entry control
@@ -35,7 +36,9 @@
 //!   which the runtime sets on its nodes and edges by id; a graph known
 //!   at run time alone with its messages and its labels' line height
 //!   (D125), which the runtime places with ui-layout's wasm module and
-//!   draws; and a code editor's markers and Tab key (D129 to D131).
+//!   draws; a code editor's or a code view's markers, lines, file and Tab
+//!   key (D129 to D135); and a field's first text from the data
+//!   (`initial`, D136).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
 //! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
@@ -196,7 +199,7 @@ impl Writer {
         }
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
-            "label", "tone", "bars", "marks", "graph", "editor",
+            "label", "tone", "bars", "marks", "graph", "editor", "initial",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

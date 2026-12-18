@@ -57,14 +57,29 @@ const OPTION: &[Code] = &[("value", &["label"]), ("missing", &["label"])];
 
 /// A CodeEditor (D129): the heading of the list of its markers, the names of
 /// the severities, and a marker in the list, its severity named by its
-/// message, its place counted from 1 (D130).
+/// message, its place counted from 1 (D130), and the note that the data's
+/// text changed under the person's draft (D136).
 const CODE_EDITOR: &[Code] = &[
     ("heading", &[]),
     ("error", &[]),
     ("warning", &[]),
     ("note", &[]),
     ("marker", &["severity", "line", "column", "message"]),
+    ("changed", &["label"]),
 ];
+
+/// A CodeView (D135): a CodeEditor's but `changed`.
+const CODE_VIEW: &[Code] = &[
+    ("heading", &[]),
+    ("error", &[]),
+    ("warning", &[]),
+    ("note", &[]),
+    ("marker", &["severity", "line", "column", "message"]),
+];
+
+/// A TextField that takes its first text from the data (D136): the note that
+/// the data's text changed under the person's draft.
+const TEXT_FIELD: &[Code] = &[("changed", &["label"])];
 
 /// A Query: the failures of a read, the texts of its scope's `error`.
 pub(crate) const QUERY: &[Code] = &[
@@ -97,7 +112,9 @@ pub(crate) fn codes(control: &str) -> Option<&'static [Code]> {
         "ListField" => Some(LIST),
         "MapField" => Some(MAP),
         "OptionalField" => Some(OPTION),
+        "TextField" => Some(TEXT_FIELD),
         "CodeEditor" => Some(CODE_EDITOR),
+        "CodeView" => Some(CODE_VIEW),
         "Form" => Some(FORM),
         _ => None,
     }

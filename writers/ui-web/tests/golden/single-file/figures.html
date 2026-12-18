@@ -37,6 +37,19 @@
   --ui-editor-error-ground: rgb(59 29 34);
   --ui-editor-warning-ground: rgb(54 44 23);
   --ui-editor-note-ground: rgb(27 43 71);
+  --ui-syntax-keyword: rgb(199 146 234);
+  --ui-syntax-type: rgb(130 200 255);
+  --ui-syntax-field: rgb(156 220 254);
+  --ui-syntax-state: rgb(255 156 172);
+  --ui-syntax-event: rgb(255 203 107);
+  --ui-syntax-instance: rgb(127 219 202);
+  --ui-syntax-call: rgb(130 170 255);
+  --ui-syntax-text: rgb(195 232 141);
+  --ui-syntax-number: rgb(247 140 108);
+  --ui-syntax-comment: rgb(138 155 180);
+  --ui-syntax-operator: rgb(137 221 255);
+  --ui-syntax-punctuation: rgb(161 177 200);
+  --ui-syntax-name: rgb(212 228 242);
   --ui-font-body: system-ui, sans-serif;
   --ui-font-code: ui-monospace, monospace;
   --ui-text-body: 0.875rem;
@@ -657,14 +670,20 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-e
   padding-inline-start: var(--ui-space-xl);
 }
 
-/* A code editor (records/console-design.md D129, D132): a frame on the code's ground, the gutter
-   of the line numbers and the markers' icons beside the code. The code is the textarea that holds
+/* A code editor and a code view (records/console-design.md D129, D132, D135, D136): a frame on
+   the code's ground, the gutter of the line numbers and the markers' icons beside the code. The
+   code is the textarea that holds
    the draft, laid over an overlay of the same text in the same font, size, line height and padding,
    whose text is transparent and whose marks show the markers' ranges under the characters they
    mark; the runtime keeps the overlay's and the line numbers' scroll position the textarea's, and
    their space past the end lets them follow it to the end beside its scroll bars. An icon's shape
    tells its severity besides its tone: a disc an error, a square a warning, a ring a note. Below the
-   frame, the list of the markers' messages, gone while there are none. */
+   frame, the list of the markers' messages, gone while there are none. An editor that highlights
+   (D135) draws its text in the overlay, in the color of each run's class, and the textarea's text
+   is transparent above it, its caret and selection its own. A code view lays its lines in the
+   frame in place of the textarea and the overlay, grows with them and scrolls sideways. The note
+   of a change of the data under a draft (D136) is in the warning's tone, there while empty, so
+   that a screen reader hears it as it fills. */
 .ui-editor { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
 .ui-editor-hint { color: var(--ui-muted); font-size: var(--ui-text-small); }
 
@@ -678,7 +697,8 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-e
   border-radius: var(--ui-radius-md);
 }
 
-.ui-editor-frame:has(.ui-editor-input:focus-visible) {
+.ui-editor-frame:has(.ui-editor-input:focus-visible),
+.ui-editor-frame:has(.ui-code-lines:focus-visible) {
   outline: var(--ui-border-strong) solid var(--ui-focus);
   outline-offset: var(--ui-border-strong);
 }
@@ -748,21 +768,37 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-e
   overflow: auto;
 }
 
-.ui-editor-input:focus-visible { outline: none; }
+.ui-editor-input:focus-visible, .ui-code-lines:focus-visible { outline: none; }
+
+.ui-code-lines {
+  display: flex;
+  flex: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+  padding-inline: var(--ui-space-md);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.ui-editor-code[data-highlight] .ui-editor-overlay { color: var(--ui-code-ink); }
+.ui-editor-code[data-highlight] .ui-editor-input { color: transparent; }
+
+.ui-changed { color: var(--ui-editor-warning); font-size: var(--ui-text-small); }
 
 /* The overlay, the line numbers and the textarea share their type and their padding above and
    below, so their lines lie on one another. */
-.ui-editor-sizer, .ui-editor-numbers, .ui-editor-overlay, .ui-editor-input {
+.ui-editor-sizer, .ui-editor-numbers, .ui-editor-overlay, .ui-editor-input, .ui-code-lines {
   font-family: var(--ui-font-code);
   font-size: var(--ui-text-body);
   line-height: var(--ui-leading-body);
   padding-block-start: var(--ui-space-sm);
 }
 
-.ui-editor-sizer, .ui-editor-input { padding-block-end: var(--ui-space-sm); }
+.ui-editor-sizer, .ui-editor-input, .ui-code-lines { padding-block-end: var(--ui-space-sm); }
 
 .ui-editor-mark {
-  color: transparent;
+  color: inherit;
   background: transparent;
   text-decoration-line: underline;
   text-decoration-style: wavy;
@@ -771,6 +807,21 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-e
 }
 
 .ui-editor-mark[data-end]::after { content: " "; }
+
+/* The colors of spec's highlight classes (D135); a run of any other class is plain code. */
+.ui-editor [data-class="keyword"] { color: var(--ui-syntax-keyword); }
+.ui-editor [data-class="type"] { color: var(--ui-syntax-type); }
+.ui-editor [data-class="field"] { color: var(--ui-syntax-field); }
+.ui-editor [data-class="state"] { color: var(--ui-syntax-state); }
+.ui-editor [data-class="event"] { color: var(--ui-syntax-event); }
+.ui-editor [data-class="instance"] { color: var(--ui-syntax-instance); }
+.ui-editor [data-class="call"] { color: var(--ui-syntax-call); }
+.ui-editor [data-class="text"] { color: var(--ui-syntax-text); }
+.ui-editor [data-class="number"] { color: var(--ui-syntax-number); }
+.ui-editor [data-class="comment"] { color: var(--ui-syntax-comment); }
+.ui-editor [data-class="operator"] { color: var(--ui-syntax-operator); }
+.ui-editor [data-class="punctuation"] { color: var(--ui-syntax-punctuation); }
+.ui-editor [data-class="name"] { color: var(--ui-syntax-name); }
 
 .ui-editor-mark[data-severity="error"] {
   background: var(--ui-editor-error-ground);
@@ -1102,16 +1153,22 @@ form[aria-busy="true"] { cursor: progress; }
 // it) and sets the geometry from the positions; it holds no layout rule. When it cannot place the
 // graph, the paragraph beside it shows the IR's message `layout` with the reason.
 //
-// Code editor (records/console-design.md D129 to D132). A CodeEditor's draft is the text of its
-// textarea, read as a text field's. Its binding names the live list of its markers, each a range
-// from a line and column to a line and column, both from 1, columns in code points as spec counts
-// the place of a diagnostic, `to` excluded, with a severity and a message (editorMarkers). The
-// editor draws them over the text in an overlay hidden from assistive technology, in its gutter and
-// as the list of their messages (editorLines, markerText), cloning the writer's templates; each item
-// of the list selects its range (markerSelection, by UTF-16 offsets). New markers and new text redraw
-// only what changed, never the textarea's text, caret or scroll position. Where the author opts in,
-// Tab inserts spaces to the next multiple of four columns (indentation), and Escape, then Tab, moves
-// on.
+// Code editor and code view (records/console-design.md D129 to D136). A CodeEditor's draft is the
+// text of its textarea, read as a text field's. Its binding names the live list of its markers,
+// studio's diagnostics of spec's: each a severity, a message and a place whose range runs from a line
+// and column to an end line and end column, both from 1, columns in code points as spec counts the
+// place of a diagnostic, the end excluded (editorMarkers); a marker of another file than the one the
+// editor names is not drawn. The editor draws them over the text in an overlay hidden from assistive
+// technology, in its gutter and as the list of their messages (editorLines, markerText), cloning the
+// writer's templates; each item of the list selects its range (markerSelection, by UTF-16 offsets).
+// Given lines of runs with spec's highlight classes (codeLines), the overlay draws the text in the
+// theme's color of each class, a class without one plain, on each line whose runs hold its text. A
+// CodeView shows such lines read only, with the same gutter, marks and list. New markers, lines and
+// text redraw only what changed, never the textarea's text, caret or scroll position. Where the
+// author opts in, Tab inserts spaces to the next multiple of four columns (indentation), and Escape,
+// then Tab, moves on. A TextField or a CodeEditor given a first text from the data takes it while
+// the person has not edited the draft, and after never (draftStep); while the data's text differs
+// from the one the draft started from, its note says so in the IR's words (draftChanged).
 
 export const POLL_MS = 2000
 
@@ -1881,7 +1938,7 @@ function decodeRecord(json, name, decl, types, what, unread) {
   const record = {}
   for (const field of decl.fields) {
     const given = Object.hasOwn(json, field.name) ? json[field.name] : field.default
-    if (given === undefined) {
+    if (given === undefined || (given === null && field.type?.kind === "named" && field.type.name === "Option")) {
       if (field.required) throw new ValueError(`${what}: no field ${field.name} (${typeText(field.type)}) of ${name}`)
       continue
     }
@@ -2405,10 +2462,9 @@ export function formStep(state, step) {
   return null
 }
 
-// ---- Code editor (records/console-design.md D129 to D132) ----
+// ---- Code editor and code view (records/console-design.md D129 to D136) ----
 
-/** The severities of a marker by the members of ui::MarkerSeverity, and how grave each is. */
-const SEVERITIES = {Error: "error", Warning: "warning", Note: "note"}
+/** How grave each severity of a marker is, by its name as spec writes it (contracts §8). */
 const GRAVITY = {note: 1, warning: 2, error: 3}
 const BY_GRAVITY = [null, "note", "warning", "error"]
 
@@ -2418,6 +2474,13 @@ const INDENT = 4
 /** The characters as a person sees them, grapheme clusters (UAX #29), whose parts a mark never splits. */
 const GRAPHEMES = new Intl.Segmenter(undefined, {granularity: "grapheme"})
 
+/**
+ * A highlight class a run's element takes (D135): a lowercase name, spec's (keyword, type, ...), whose
+ * color the theme's token `syntax-<class>` gives; a class the theme has no token of shows as plain
+ * code, and any other text is no class.
+ */
+const CLASS = /^[a-z][a-z0-9-]*$/
+
 /** A line or a column of a marker: a natural from 1, as a number; one above 2^53 - 1 lies past any text. */
 function placeNumber(value, what) {
   const n = typeof value === "bigint" ? (value > MAX_SAFE ? Number.MAX_SAFE_INTEGER : Number(value)) : value
@@ -2426,53 +2489,96 @@ function placeNumber(value, what) {
 }
 
 /**
- * The markers of a code editor from the value of its binding, a list of ui::Marker or of records of
- * its fields as decodeAnswer decodes them: each {from: {line, column}, to: {line, column}, severity,
- * message}, `severity` "error", "warning" or "note". An absent list holds none. A marker of another
- * shape, a place before line or column 1 and a range that ends before it starts fail by name, before
- * the editor changes.
+ * The markers a code editor or a code view draws, from the value of its binding: a list of ui::Marker,
+ * or of records of its fields, as decodeAnswer decodes studio's diagnostics (D134): {severity,
+ * message, span: {file, at: {line, column, endLine, endColumn}}}. Each drawn marker is {from: {line,
+ * column}, to: {line, column}, severity, message}, `severity` "error", "warning" or "note". A marker
+ * without a span or without a range (its file could not be read), and one whose span names another
+ * file than `file`, when the editor names one, is not drawn. An absent list holds none. A marker of
+ * another shape, another severity, a place before line or column 1 and a range that ends before it
+ * starts fail by name, before the editor changes.
  */
-export function editorMarkers(value) {
+export function editorMarkers(value, file) {
   if (value === undefined) return []
   if (!Array.isArray(value)) throw new ValueError(`the markers ${show(value)} are no list`)
-  return value.map((m, i) => {
+  const out = []
+  value.forEach((m, i) => {
     const what = `marker ${i + 1}`
     if (!isRecord(m)) throw new ValueError(`${what}: ${show(m)} is no marker`)
-    const at = field => {
-      const p = m[field]
-      if (!isRecord(p)) throw new ValueError(`${what}: ${show(p)} is no place of its ${field}`)
-      return {line: placeNumber(p.line, `${what} ${field} line`), column: placeNumber(p.column, `${what} ${field} column`)}
-    }
-    const from = at("from")
-    const to = at("to")
+    if (!Object.hasOwn(GRAVITY, m.severity)) throw new ValueError(`${what}: the severity ${show(m.severity)} is none of error, warning, note`)
+    if (typeof m.message !== "string") throw new ValueError(`${what}: ${show(m.message)} is no message`)
+    if (m.span === undefined) return
+    if (!isRecord(m.span)) throw new ValueError(`${what}: ${show(m.span)} is no place`)
+    if (typeof m.span.file !== "string") throw new ValueError(`${what}: ${show(m.span.file)} names no file`)
+    if ((file !== undefined && m.span.file !== file) || m.span.at === undefined) return
+    const at = m.span.at
+    if (!isRecord(at)) throw new ValueError(`${what}: ${show(at)} is no range`)
+    const from = {line: placeNumber(at.line, `${what} line`), column: placeNumber(at.column, `${what} column`)}
+    const to = {line: placeNumber(at.endLine, `${what} endLine`), column: placeNumber(at.endColumn, `${what} endColumn`)}
     if (to.line < from.line || (to.line === from.line && to.column < from.column)) {
       throw new ValueError(`${what}: its range ends before it starts`)
     }
-    const name = m.severity instanceof Member ? m.severity.name : undefined
-    if (!Object.hasOwn(SEVERITIES, name)) throw new ValueError(`${what}: ${show(m.severity)} is no severity of a marker`)
-    if (typeof m.message !== "string") throw new ValueError(`${what}: ${show(m.message)} is no message`)
-    return {from, to, severity: SEVERITIES[name], message: m.message}
+    out.push({from, to, severity: m.severity, message: m.message})
   })
+  return out
 }
 
 /**
- * The lines of a code editor's text as its overlay and its gutter draw them (D130), `text` split at
- * each line feed and `markers` as editorMarkers gives them: each line {segments, severity}, its
- * segments in order, each {text, severity} a run of its characters under the gravest marker over
- * them, or under none (severity null), and last, where a marker reaches past the line's last
- * character, {text: "", severity, end: true}; `severity` the gravest marker on the line, or null.
- * Lines and columns count from 1, columns in code points, as spec counts the place of a diagnostic.
- * A range covers its characters from `from` up to `to`, excluded, and the end of each line it goes
- * past; an empty range the character at `from`; a range past a line's last character the line's end;
- * a range below the text's last line the end of that line. A mark covers whole characters as a person
- * sees them: the code points of a grapheme cluster (an emoji with its modifier, a letter with its
- * combining accent) take the gravest marker over any of them, so the overlay never draws a cluster
- * in two pieces, which would draw it otherwise than the textarea does.
+ * The lines of code a code view shows and a code editor highlights, from the value of their binding:
+ * a list of ui::CodeLine, or of records of its fields, as decodeAnswer decodes studio's lines (D135):
+ * each line the list of its runs {text, class}, `class` a text or null; absent, there are none. A
+ * line or a run of another shape, and a run that holds a line break, fail by name.
  */
-export function editorLines(text, markers) {
-  const lines = text.split("\n").map(line => {
+export function codeLines(value) {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) throw new ValueError(`the lines ${show(value)} are no list`)
+  return value.map((line, i) => {
+    const what = `line ${i + 1}`
+    if (!isRecord(line) || !Array.isArray(line.runs)) throw new ValueError(`${what}: ${show(line)} is no line of runs`)
+    return line.runs.map((run, k) => {
+      if (!isRecord(run) || typeof run.text !== "string") throw new ValueError(`${what} run ${k + 1}: ${show(run)} is no run`)
+      if (run.text.includes("\n")) throw new ValueError(`${what} run ${k + 1}: a run holds no line break`)
+      return {text: run.text, class: typeof run.class === "string" && CLASS.test(run.class) ? run.class : null}
+    })
+  })
+}
+
+/** The text of lines of runs (codeLines): each line its runs' texts, the lines joined by line feeds. */
+export function codeText(lines) {
+  return lines.map(runs => runs.map(r => r.text).join("")).join("\n")
+}
+
+/**
+ * The lines of a code editor's or a code view's text as its overlay and its gutter draw them (D130,
+ * D135), `text` split at each line feed, `markers` as editorMarkers gives them and `classes`, when
+ * given, the lines of runs codeLines gives: each line {segments, severity}, its segments in order,
+ * each {text, severity, class?} a run of its characters under the gravest marker over them, or
+ * under none (severity null), in one highlight class (`class`, left out for none), and last, where
+ * a marker reaches past the line's last character, {text: "", severity, end: true}; `severity` the
+ * gravest marker on the line, or null. Lines and columns count from 1, columns in code points, as
+ * spec counts the place of a diagnostic. A range covers its characters from `from` up to `to`,
+ * excluded, and the end of each line it goes past; an empty range the character at `from`; a range
+ * past a line's last character the line's end; a range below the text's last line the end of that
+ * line. A mark covers whole characters as a person sees them: the code points of a grapheme cluster
+ * (an emoji with its modifier, a letter with its combining accent) take the gravest marker over any
+ * of them, so the overlay never draws a cluster in two pieces, which would draw it otherwise than
+ * the textarea does. A line takes the classes of its runs only while the runs hold its text, so a
+ * line the person changed since the data shows plain until the data has it.
+ */
+export function editorLines(text, markers, classes) {
+  const lines = text.split("\n").map((line, i) => {
     const chars = Array.from(line)
-    return {line, chars, ranks: new Array(chars.length).fill(0), end: 0}
+    const runs = classes?.[i]
+    const kinds = new Array(chars.length).fill(null)
+    if (runs && runs.map(r => r.text).join("") === line) {
+      let at = 0
+      for (const run of runs) {
+        const n = Array.from(run.text).length
+        kinds.fill(run.class, at, at + n)
+        at += n
+      }
+    }
+    return {line, chars, kinds, ranks: new Array(chars.length).fill(0), end: 0}
   })
   const mark = (index, start, end, rank) => {
     const line = lines[index]
@@ -2492,7 +2598,7 @@ export function editorLines(text, markers) {
       }
     }
   }
-  return lines.map(({line, chars, ranks, end}) => {
+  return lines.map(({line, chars, kinds, ranks, end}) => {
     let at = 0
     for (const {segment} of GRAPHEMES.segment(line)) {
       const n = Array.from(segment).length
@@ -2503,14 +2609,49 @@ export function editorLines(text, markers) {
     let gravest = end
     for (let i = 0; i < chars.length;) {
       let j = i
-      while (j < chars.length && ranks[j] === ranks[i]) j++
-      segments.push({text: chars.slice(i, j).join(""), severity: BY_GRAVITY[ranks[i]]})
+      while (j < chars.length && ranks[j] === ranks[i] && kinds[j] === kinds[i]) j++
+      const s = {text: chars.slice(i, j).join(""), severity: BY_GRAVITY[ranks[i]]}
+      if (kinds[i] !== null) s.class = kinds[i]
+      segments.push(s)
       gravest = Math.max(gravest, ranks[i])
       i = j
     }
     if (end) segments.push({text: "", severity: BY_GRAVITY[end], end: true})
     return {segments, severity: BY_GRAVITY[gravest]}
   })
+}
+
+/**
+ * A step of the draft of a field that takes its first text from the data (D136): `state` {data, base,
+ * edited}, the data's last text, the text the draft last took from it and whether the person has
+ * edited it since; `step` {event: "data", text, draft}, the data's text (undefined while absent) as a
+ * poll brings it and the field's text, or {event: "input", draft}, the field's text after the person
+ * edits it. Answers {state, take}, `take` the text the field takes, where it takes one. The draft
+ * takes the data's text while the person has not edited it; once edited, a poll never overwrites it,
+ * and when the data comes to hold the draft's text, or the person's edits come to hold the data's,
+ * the draft follows the data again.
+ */
+export function draftStep(state, step) {
+  if (step.event === "data") {
+    if (step.text === undefined) return {state}
+    if (typeof step.text !== "string") throw new ValueError(`the first text ${show(step.text)} of a draft is no text`)
+    if (!state.edited || step.draft === step.text) {
+      const next = {state: {data: step.text, base: step.text, edited: false}}
+      if (step.draft !== step.text) next.take = step.text
+      return next
+    }
+    return {state: {...state, data: step.text}}
+  }
+  if (step.event === "input") {
+    if (state.data !== undefined && step.draft === state.data) return {state: {data: state.data, base: state.data, edited: false}}
+    return {state: {...state, edited: true}}
+  }
+  throw new ValueError(`a draft takes no step ${show(step.event)}`)
+}
+
+/** Whether the data's text changed under the person's draft (D136): edited, and the data no more the text it started from. */
+export function draftChanged(state) {
+  return state.edited && state.data !== undefined && state.data !== state.base
 }
 
 /**
@@ -3177,6 +3318,8 @@ function elementView(el, b, env, rt) {
     if (b.marks) markGraph(el, b.marks, inner)
   }
   apply()
+  const draft = b.initial ? draftView(el, b, inner) : null
+  if (draft) draft.update()
   const kids = bind([...el.childNodes], inner, rt)
   if (b.bars) measureBars(el)
   const editor = b.editor ? editorView(el, b, inner) : null
@@ -3184,6 +3327,7 @@ function elementView(el, b, env, rt) {
   const self = {
     update() {
       apply()
+      if (draft) draft.update()
       kids.update()
       if (b.bars) measureBars(el)
       if (editor) editor.update()
@@ -3298,29 +3442,65 @@ function elementView(el, b, env, rt) {
 }
 
 /**
- * A code editor (records/console-design.md D129 to D132) on its element `el`, whose binding names
- * its markers (`editor.markers`), whether the Tab key indents (`editor.tab`) and the IR's messages of
- * its list. Its textarea holds the draft, which the form reads as any text field's; the editor draws
- * the markers over that text in the overlay, as its gutter's icons and as the list of their
- * messages, each a button that selects its range in the textarea, cloning the writer's templates of
- * an overlay line, a mark, a gutter line and an item of the list, never creating an element. As the
- * person types, the overlay and the gutter follow the text; as the data changes, the markers; the
- * textarea's text, caret and scroll position are never touched, and the overlay and the gutter take
- * its scroll position.
+ * The draft of a field `el`, a text field's input or a code editor's textarea, that takes its first
+ * text from the data (records/console-design.md D136): its binding's `initial` gives the data's
+ * text, which the field takes while the person has not edited it (draftStep). Once edited, a poll
+ * never overwrites it; while the data's text differs from the text the draft started from, the note
+ * of the field's wrapper (data-draft, its data-changed) shows the IR's message `changed`, filled
+ * with the label, and is empty otherwise.
+ */
+function draftView(el, b, env) {
+  let state = {data: undefined, base: undefined, edited: false}
+  const note = el.closest("[data-draft]")?.querySelector("[data-changed]") ?? null
+  function noted() {
+    if (!note) return
+    const text = draftChanged(state) ? message(b.messages, "changed", {label: partsText(b.label ?? "", env)}) : ""
+    if (note.textContent !== text) note.textContent = text
+  }
+  el.addEventListener("input", () => {
+    state = draftStep(state, {event: "input", draft: el.value}).state
+    noted()
+  })
+  return {
+    update() {
+      const next = draftStep(state, {event: "data", text: evaluate(b.initial, env), draft: el.value})
+      state = next.state
+      if (next.take !== undefined) el.value = next.take
+      noted()
+    },
+  }
+}
+
+/**
+ * A code editor or a code view (records/console-design.md D129 to D135) on its element `el`, whose
+ * binding names its markers (`editor.markers`), its lines of classed runs (`editor.lines`), the file
+ * whose markers it draws (`editor.file`), whether the Tab key indents (`editor.tab`), whether it is
+ * a view (`editor.view`) and the IR's messages of its list. An editor's textarea holds the draft,
+ * which the form reads as any text field's; the editor draws the markers over that text in the
+ * overlay, given lines the text in its classes' colors, the markers as its gutter's icons and as the
+ * list of their messages, each a button that selects its range in the textarea. A view shows the
+ * text of its lines in their classes' colors with the markers' marks, its gutter and its list, each
+ * button scrolling to its range. Both clone the writer's templates of a line, a run, a mark, a
+ * gutter line and an item of the list, never creating an element. As the person types, the overlay
+ * and the gutter follow the text; as the data changes, the markers and the lines; the textarea's
+ * text, caret and scroll position are never touched, and the overlay and the gutter take its scroll
+ * position, a view's gutter the lines'.
  */
 function editorView(el, b, env) {
   const doc = el.ownerDocument
+  const view = b.editor.view === true
   const part = name => {
     const found = el.querySelector(`[data-editor="${name}"]`)
     if (!found) throw new ValueError(`the code editor has no part ${show(name)}`)
     return found
   }
-  const input = part("input")
+  const input = view ? null : part("input")
   const overlay = part("overlay")
+  const scroller = input ?? overlay
   const numbers = part("numbers")
   const sizer = part("sizer")
   const list = part("list")
-  const templates = {line: part("line"), mark: part("mark"), gutter: part("gutter"), marker: part("marker")}
+  const templates = {line: part("line"), run: part("run"), mark: part("mark"), gutter: part("gutter"), marker: part("marker")}
   const clone = name => doc.importNode(templates[name].content.firstElementChild, true)
   const inner = (node, name) => node.querySelector(`[data-editor="${name}"]`)
   const severe = (node, severity) => {
@@ -3328,6 +3508,9 @@ function editorView(el, b, env) {
     else node.removeAttribute("data-severity")
   }
   let markers = []
+  let classes
+  let shown = ""
+  const text = () => (input ? input.value : shown)
   // The lines of the overlay and of the gutter and the items of the list as drawn, each with what it
   // shows, so a redraw changes only what changed and a focused item stays.
   const lines = []
@@ -3336,17 +3519,20 @@ function editorView(el, b, env) {
   const widest = clone("gutter")
   sizer.append(widest)
 
+  // A segment of a line (editorLines): its text alone, or a mark of its severity, or a run of its
+  // highlight class, the class's color the theme's.
   function segment(s) {
-    if (s.severity === null) return doc.createTextNode(s.text)
-    const mark = clone("mark")
-    severe(mark, s.severity)
-    if (s.end) mark.setAttribute("data-end", "")
-    mark.textContent = s.text
-    return mark
+    if (s.severity === null && s.class === undefined) return doc.createTextNode(s.text)
+    const node = clone(s.severity === null ? "run" : "mark")
+    severe(node, s.severity)
+    if (s.class !== undefined) node.setAttribute("data-class", s.class)
+    if (s.end) node.setAttribute("data-end", "")
+    node.textContent = s.text
+    return node
   }
 
   function draw() {
-    const drawn = editorLines(input.value, markers)
+    const drawn = editorLines(text(), markers, classes)
     drawn.forEach((line, i) => {
       const shows = JSON.stringify(line.segments)
       if (!lines[i]) {
@@ -3393,9 +3579,11 @@ function editorView(el, b, env) {
   }
 
   function follow() {
-    if (overlay.scrollTop !== input.scrollTop) overlay.scrollTop = input.scrollTop
-    if (overlay.scrollLeft !== input.scrollLeft) overlay.scrollLeft = input.scrollLeft
-    if (numbers.scrollTop !== input.scrollTop) numbers.scrollTop = input.scrollTop
+    if (input) {
+      if (overlay.scrollTop !== input.scrollTop) overlay.scrollTop = input.scrollTop
+      if (overlay.scrollLeft !== input.scrollLeft) overlay.scrollLeft = input.scrollLeft
+    }
+    if (numbers.scrollTop !== scroller.scrollTop) numbers.scrollTop = scroller.scrollTop
   }
 
   // The node of the overlay's line `line` that draws the column `column`: the mark over it, the mark
@@ -3411,30 +3599,39 @@ function editorView(el, b, env) {
     return line
   }
 
-  // A marker's button selects its range, the caret at its end, and scrolls it into view: the browser
-  // scrolls the overlay to the mark of the range's start, and the textarea takes the overlay's scroll
-  // position, so the runtime measures nothing.
+  // A marker's button scrolls its range into view: the browser scrolls the overlay, or a view's
+  // lines, to the mark of the range's start, so the runtime measures nothing. In an editor it selects
+  // the range in the textarea, the caret at its end, and the textarea takes the overlay's scroll
+  // position; a view takes the focus, its lines' scroll position kept.
   function reveal(m) {
-    const {start, end} = markerSelection(input.value, m)
-    input.focus()
-    input.setSelectionRange(start, end)
+    if (input) {
+      const {start, end} = markerSelection(input.value, m)
+      input.focus()
+      input.setSelectionRange(start, end)
+    } else {
+      overlay.focus({preventScroll: true})
+    }
     const line = lines[Math.min(m.from.line, lines.length) - 1]?.el
     if (line) {
       markAt(line, m.from.line > lines.length ? Infinity : m.from.column).scrollIntoView({block: "nearest", inline: "nearest"})
-      input.scrollTop = overlay.scrollTop
-      input.scrollLeft = overlay.scrollLeft
+      if (input) {
+        input.scrollTop = overlay.scrollTop
+        input.scrollLeft = overlay.scrollLeft
+      }
     }
     follow()
   }
 
-  input.addEventListener("input", () => {
-    draw()
-    follow()
-  })
-  input.addEventListener("scroll", follow)
+  scroller.addEventListener("scroll", follow)
+  if (input) {
+    input.addEventListener("input", () => {
+      draw()
+      follow()
+    })
+  }
   // Where the author opts in, Tab inserts indentation; Escape, then Tab, and Shift and Tab move the
   // focus as without it, so the field never holds the focus (D131).
-  if (b.editor.tab === true) {
+  if (input && b.editor.tab === true) {
     let released = false
     input.addEventListener("keydown", event => {
       const indents = event.key === "Tab" && !released && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
@@ -3451,7 +3648,13 @@ function editorView(el, b, env) {
 
   return {
     update() {
-      markers = b.editor.markers ? editorMarkers(evaluate(b.editor.markers, env)) : []
+      const file = b.editor.file ? evaluate(b.editor.file, env) : undefined
+      if (file !== undefined && typeof file !== "string") throw new ValueError(`the file ${show(file)} is no text`)
+      const next = b.editor.markers ? editorMarkers(evaluate(b.editor.markers, env), file) : []
+      const runs = b.editor.lines ? codeLines(evaluate(b.editor.lines, env)) : undefined
+      markers = next
+      classes = runs
+      if (view) shown = runs ? codeText(runs) : ""
       draw()
       drawList()
       follow()

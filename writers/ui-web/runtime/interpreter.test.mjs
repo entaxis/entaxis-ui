@@ -453,6 +453,17 @@ test("any record type decodes by its declared fields and the keys its use names 
     /^List<shop::Order> item 1: the key "secret" is no field of shop::Order, which has id, total, paid, status, carrier, lines, note, stock$/]])
   fails(text => decodeAnswer(SHOP, "List<shop::Order>", parseJson(text), ["secret"]), [[SHOP_ANSWER,
     /^List<shop::Order> item 1 field lines item 1: the key "price" is no field of shop::Line, which has sku, count$/]])
+  // A field of an Option type given null is absent, as serde writes None (records/console-design.md
+  // D135); null is no value of any other type.
+  const o3 = decodeAnswer(SHOP, "shop::Order", parseJson('{"id":"o3","total":1,"status":"Open","carrier":"Post","note":null}'))
+  assert.equal(Object.hasOwn(o3, "note"), false)
+  // The null of an Option opens no door to a key the type does not name, which stays refused by its
+  // name beside it, also given null, nor to a null for a field of another type (D109).
+  fails(text => decodeAnswer(SHOP, "shop::Order", parseJson(text)), [
+    ['{"id":"o3","total":1,"status":"Open","carrier":"Post","note":null,"notes":null}',
+      /^shop::Order: the key "notes" is no field of shop::Order, which has id, total, paid, status, carrier, lines, note, stock$/],
+    ['{"id":"o3","total":1,"status":"Open","carrier":null,"note":null}', /^shop::Order field carrier: null is none of Post, Courier$/],
+  ])
 })
 
 // Data a page reads is held to its declared type (records/console-design.md D109): a misspelled key
@@ -486,7 +497,8 @@ test("a missing or mistyped declared field fails by its name", () => {
     [{...base, carrier: 3}, /^shop::Order field carrier: 3 is none of Post, Courier$/],
     [{...base, lines: [{sku: "a", count: 1}, {sku: "b"}]}, /^shop::Order field lines item 2: no field count \(Natural\) of shop::Line$/],
     [{...base, lines: {a: "one"}}, /^shop::Order field lines entry "a": "one" is no JSON integer$/],
-    [{...base, note: null}, /^shop::Order field note: null is no text$/],
+    [{...base, id: null}, /^shop::Order field id: null is no text$/],
+    [{...base, paid: null}, /^shop::Order field paid: null is no Boolean$/],
     [{...base, stock: []}, /^shop::Order field stock: \[\] is no object$/],
     [{...base, total: 1.5}, /^shop::Order field total: 1.5 is no natural number/],
   ])

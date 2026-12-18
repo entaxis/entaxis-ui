@@ -572,14 +572,20 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-e
   padding-inline-start: var(--ui-space-xl);
 }
 
-/* A code editor (records/console-design.md D129, D132): a frame on the code's ground, the gutter
-   of the line numbers and the markers' icons beside the code. The code is the textarea that holds
+/* A code editor and a code view (records/console-design.md D129, D132, D135, D136): a frame on
+   the code's ground, the gutter of the line numbers and the markers' icons beside the code. The
+   code is the textarea that holds
    the draft, laid over an overlay of the same text in the same font, size, line height and padding,
    whose text is transparent and whose marks show the markers' ranges under the characters they
    mark; the runtime keeps the overlay's and the line numbers' scroll position the textarea's, and
    their space past the end lets them follow it to the end beside its scroll bars. An icon's shape
    tells its severity besides its tone: a disc an error, a square a warning, a ring a note. Below the
-   frame, the list of the markers' messages, gone while there are none. */
+   frame, the list of the markers' messages, gone while there are none. An editor that highlights
+   (D135) draws its text in the overlay, in the color of each run's class, and the textarea's text
+   is transparent above it, its caret and selection its own. A code view lays its lines in the
+   frame in place of the textarea and the overlay, grows with them and scrolls sideways. The note
+   of a change of the data under a draft (D136) is in the warning's tone, there while empty, so
+   that a screen reader hears it as it fills. */
 .ui-editor { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
 .ui-editor-hint { color: var(--ui-muted); font-size: var(--ui-text-small); }
 
@@ -593,7 +599,8 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-e
   border-radius: var(--ui-radius-md);
 }
 
-.ui-editor-frame:has(.ui-editor-input:focus-visible) {
+.ui-editor-frame:has(.ui-editor-input:focus-visible),
+.ui-editor-frame:has(.ui-code-lines:focus-visible) {
   outline: var(--ui-border-strong) solid var(--ui-focus);
   outline-offset: var(--ui-border-strong);
 }
@@ -663,21 +670,37 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-e
   overflow: auto;
 }
 
-.ui-editor-input:focus-visible { outline: none; }
+.ui-editor-input:focus-visible, .ui-code-lines:focus-visible { outline: none; }
+
+.ui-code-lines {
+  display: flex;
+  flex: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+  padding-inline: var(--ui-space-md);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.ui-editor-code[data-highlight] .ui-editor-overlay { color: var(--ui-code-ink); }
+.ui-editor-code[data-highlight] .ui-editor-input { color: transparent; }
+
+.ui-changed { color: var(--ui-editor-warning); font-size: var(--ui-text-small); }
 
 /* The overlay, the line numbers and the textarea share their type and their padding above and
    below, so their lines lie on one another. */
-.ui-editor-sizer, .ui-editor-numbers, .ui-editor-overlay, .ui-editor-input {
+.ui-editor-sizer, .ui-editor-numbers, .ui-editor-overlay, .ui-editor-input, .ui-code-lines {
   font-family: var(--ui-font-code);
   font-size: var(--ui-text-body);
   line-height: var(--ui-leading-body);
   padding-block-start: var(--ui-space-sm);
 }
 
-.ui-editor-sizer, .ui-editor-input { padding-block-end: var(--ui-space-sm); }
+.ui-editor-sizer, .ui-editor-input, .ui-code-lines { padding-block-end: var(--ui-space-sm); }
 
 .ui-editor-mark {
-  color: transparent;
+  color: inherit;
   background: transparent;
   text-decoration-line: underline;
   text-decoration-style: wavy;
@@ -686,6 +709,21 @@ fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-e
 }
 
 .ui-editor-mark[data-end]::after { content: " "; }
+
+/* The colors of spec's highlight classes (D135); a run of any other class is plain code. */
+.ui-editor [data-class="keyword"] { color: var(--ui-syntax-keyword); }
+.ui-editor [data-class="type"] { color: var(--ui-syntax-type); }
+.ui-editor [data-class="field"] { color: var(--ui-syntax-field); }
+.ui-editor [data-class="state"] { color: var(--ui-syntax-state); }
+.ui-editor [data-class="event"] { color: var(--ui-syntax-event); }
+.ui-editor [data-class="instance"] { color: var(--ui-syntax-instance); }
+.ui-editor [data-class="call"] { color: var(--ui-syntax-call); }
+.ui-editor [data-class="text"] { color: var(--ui-syntax-text); }
+.ui-editor [data-class="number"] { color: var(--ui-syntax-number); }
+.ui-editor [data-class="comment"] { color: var(--ui-syntax-comment); }
+.ui-editor [data-class="operator"] { color: var(--ui-syntax-operator); }
+.ui-editor [data-class="punctuation"] { color: var(--ui-syntax-punctuation); }
+.ui-editor [data-class="name"] { color: var(--ui-syntax-name); }
 
 .ui-editor-mark[data-severity="error"] {
   background: var(--ui-editor-error-ground);

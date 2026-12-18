@@ -1,8 +1,10 @@
-// The pure functions of the ui-web runtime's code editor (records/console-design.md D129 to D132):
-// the markers a binding gives, the overlay's segments and the gutter's severities of a marker's
-// range, the place of a line and column as a textarea's offset, the text of a marker in the list and
-// the indentation Tab inserts. Lines and columns count from 1, columns in Unicode code points, as
-// spec counts the place of a diagnostic (spec_repl::show::line_col at the pin d0572a4, D130): a
+// The pure functions of the ui-web runtime's code editor and code view (records/console-design.md
+// D129 to D136): the markers a binding gives, studio's diagnostics with their places (D134), the
+// lines of classed runs (D135), the overlay's segments and the gutter's severities of a marker's
+// range, the place of a line and column as a textarea's offset, the text of a marker in the list,
+// the indentation Tab inserts, and the steps of a draft that takes its first text from the data
+// (D136). Lines and columns count from 1, columns in Unicode code points, as spec counts the place of
+// a diagnostic (spec_repl::show::line_col at the pin d0572a4, D130) and studio its places: a
 // character outside the Basic Multilingual Plane is one column and two UTF-16 code units. The
 // messages are the kit's defaults as the writer renders them into the synthetic editor page
 // (tests/golden/editor-page).
@@ -10,8 +12,8 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {test} from "node:test"
 import {
-  Member, ValueError, editorLines, editorMarkers, indentation, markerSelection, markerText, parseJson,
-  textOffset,
+  ValueError, codeLines, codeText, decodeAnswer, draftChanged, draftStep, editorLines, editorMarkers,
+  indentation, markerSelection, markerText, parseJson, textOffset,
 } from "./app.js"
 
 const at = (line, column) => ({line, column})
@@ -23,11 +25,17 @@ const note = text => ({text, severity: "note"})
 const end = severity => ({text: "", severity, end: true})
 const segments = (text, markers) => editorLines(text, markers).map(l => l.segments)
 
-test("markers decode from a list of ui::Marker as an answer gives it; an absent list holds none", () => {
+// A diagnostic as studio answers it (its ui/studio.spec Diagnostic and Place), decoded.
+const diagnostic = (file, range, severity = "error", message = "m") => ({
+  severity, code: "c", message, rendered: "", span: {file, start: 0n, end: 1n, text: "", ...(range && {at: range})},
+})
+const range = (line, column, endLine, endColumn) => ({line, column, endLine, endColumn})
+
+test("markers decode from studio's diagnostics, their places' ranges from 1; an absent list holds none", () => {
   const given = [
-    {from: {line: 1, column: 2}, to: {line: 3, column: 1}, severity: new Member("Error"), message: "unknown name"},
-    {from: {line: 2n, column: 1}, to: {line: 2n, column: 9007199254740993n}, severity: new Member("Note"), message: ""},
-    {from: {line: 4, column: 4}, to: {line: 4, column: 4}, severity: new Member("Warning"), message: "unused", code: "w1"},
+    diagnostic("door.spec", range(1n, 2n, 3n, 1n), "error", "unknown name"),
+    diagnostic("door.spec", range(2n, 1n, 2n, 9007199254740993n), "note", ""),
+    {severity: "warning", message: "unused", span: {file: "door.spec", at: range(4, 4, 4, 4)}},
   ]
   assert.deepEqual(editorMarkers(given), [
     {from: at(1, 2), to: at(3, 1), severity: "error", message: "unknown name"},
@@ -38,18 +46,32 @@ test("markers decode from a list of ui::Marker as an answer gives it; an absent 
   assert.deepEqual(editorMarkers([]), [])
 })
 
-test("a marker of another shape, a place before line or column 1 or a range that ends before it starts fails by name", () => {
-  const m = (over = {}) => [{from: {line: 1, column: 1}, to: {line: 1, column: 2}, severity: new Member("Error"), message: "x", ...over}]
+test("a marker without a place, without a range or in another file than the editor's is not drawn", () => {
+  const given = [
+    {severity: "error", message: "no place"},
+    diagnostic("door.spec", undefined, "error", "unread file"),
+    diagnostic("other.spec", range(1, 1, 1, 2), "error", "elsewhere"),
+    diagnostic("door.spec", range(1, 1, 1, 2), "warning", "here"),
+  ]
+  assert.deepEqual(editorMarkers(given, "door.spec").map(m => m.message), ["here"])
+  assert.deepEqual(editorMarkers(given).map(m => m.message), ["elsewhere", "here"])
+})
+
+test("a marker of another shape, another severity, a place before line or column 1 or a range that ends before it starts fails by name", () => {
+  const m = (over = {}, at = {}) => [{severity: "error", message: "x", span: {file: "f", at: {...range(1, 1, 1, 2), ...at}}, ...over}]
   assert.throws(() => editorMarkers("x"), /the markers "x" are no list/)
   assert.throws(() => editorMarkers([1]), /marker 1: 1 is no marker/)
-  assert.throws(() => editorMarkers(m({from: {line: 0, column: 1}})), /marker 1 from line: 0 is no natural from 1/)
-  assert.throws(() => editorMarkers(m({to: {line: 1, column: 0}})), /marker 1 to column: 0 is no natural from 1/)
-  assert.throws(() => editorMarkers(m({to: undefined})), /marker 1: undefined is no place of its to/)
-  assert.throws(() => editorMarkers(m({from: {line: 2, column: 1}})), /marker 1: its range ends before it starts/)
-  assert.throws(() => editorMarkers(m({from: {line: 1, column: 3}})), /marker 1: its range ends before it starts/)
-  assert.throws(() => editorMarkers(m({severity: new Member("Info")})), /marker 1: .* is no severity of a marker/)
-  assert.throws(() => editorMarkers(m({severity: "error"})), /is no severity of a marker/)
+  assert.throws(() => editorMarkers(m({}, {line: 0})), /marker 1 line: 0 is no natural from 1/)
+  assert.throws(() => editorMarkers(m({}, {endColumn: 0})), /marker 1 endColumn: 0 is no natural from 1/)
+  assert.throws(() => editorMarkers(m({}, {endLine: undefined})), /marker 1 endLine: undefined is no natural from 1/)
+  assert.throws(() => editorMarkers(m({}, {line: 2})), /marker 1: its range ends before it starts/)
+  assert.throws(() => editorMarkers(m({}, {column: 3})), /marker 1: its range ends before it starts/)
+  assert.throws(() => editorMarkers(m({severity: "info"})), /marker 1: the severity "info" is none of error, warning, note/)
+  assert.throws(() => editorMarkers(m({severity: "Error"})), /is none of error, warning, note/)
   assert.throws(() => editorMarkers(m({message: undefined})), /marker 1: undefined is no message/)
+  assert.throws(() => editorMarkers(m({span: "f:1:1"})), /marker 1: "f:1:1" is no place/)
+  assert.throws(() => editorMarkers(m({span: {at: range(1, 1, 1, 1)}})), /marker 1: undefined names no file/)
+  assert.throws(() => editorMarkers(m({span: {file: "f", at: [1, 1]}})), /marker 1: \[1,1\] is no range/)
   assert.throws(() => editorMarkers([...m(), ...m({message: 7})]), ValueError)
 })
 
@@ -172,6 +194,7 @@ const program = rel => {
 }
 const EDITOR = program("../tests/golden/editor-page/editor.html")
 const M_EDITOR = EDITOR.bindings.find(b => b.editor && b.editor.tab === true).messages
+const M_DRAFT = EDITOR.bindings.find(b => b.initial).messages
 
 test("a marker in the list is the IR's message with the IR's name of its severity and the place of its start", () => {
   assert.equal(markerText(M_EDITOR, marker([3, 5], [3, 9], "error", "unknown name `x`")), "Error at line 3, column 5: unknown name `x`")
@@ -181,6 +204,121 @@ test("a marker in the list is the IR's message with the IR's name of its severit
   assert.equal(markerText(german, marker([3, 5], [3, 9], "error", "x")), "Fehler in Zeile 3: x")
   assert.throws(() => markerText({}, marker([1, 1], [1, 2])), /no message "error"/)
   assert.throws(() => markerText({error: ["Error"]}, marker([1, 1], [1, 2])), /no message "marker"/)
+})
+
+test("the note of a change under a draft is the IR's message filled with the field's label", () => {
+  assert.deepEqual(M_DRAFT.changed, [{ph: "label"}, ": the text changed on the server since you began editing; your draft is kept"])
+})
+
+// A line of studio's source view, `{line, runs}`, its runs `{text, class}` with a class or null, as
+// decodeAnswer decodes it: a run of no class has none.
+const line = (...runs) => ({line: 1n, runs: runs.map(([text, cls]) => (cls === null ? {text} : {text, class: cls}))})
+const run = (text, cls) => ({text, severity: null, class: cls})
+
+test("lines of runs decode from studio's lines; a class is a lowercase name, any other none", () => {
+  const given = [
+    line(["type", "keyword"], [" ", null], ["Door", "type"], [" {", null]),
+    line(["# 変数 😀", "comment"]),
+    line(),
+    line(["x", "Keyword"], ["y", "a b"], ["z", "attribute"]),
+  ]
+  assert.deepEqual(codeLines(given), [
+    [{text: "type", class: "keyword"}, {text: " ", class: null}, {text: "Door", class: "type"}, {text: " {", class: null}],
+    [{text: "# 変数 😀", class: "comment"}],
+    [],
+    [{text: "x", class: null}, {text: "y", class: null}, {text: "z", class: "attribute"}],
+  ])
+  assert.equal(codeText(codeLines(given)), "type Door {\n# 変数 😀\n\nxyz")
+  assert.equal(codeLines(undefined), undefined)
+  assert.deepEqual(codeLines([]), [])
+  assert.equal(codeText([]), "")
+  assert.throws(() => codeLines("x"), /the lines "x" are no list/)
+  assert.throws(() => codeLines([{line: 1}]), /line 1: .* is no line of runs/)
+  assert.throws(() => codeLines([{runs: [{class: "keyword"}]}]), /line 1 run 1: .* is no run/)
+  assert.throws(() => codeLines([{runs: [{text: "a\nb"}]}]), /line 1 run 1: a run holds no line break/)
+})
+
+test("studio's runs decode by the answer's types, a class of null none", () => {
+  const types = {
+    SourceRun: {fields: [
+      {name: "text", type: {kind: "named", name: "Text"}, required: true},
+      {name: "class", type: {kind: "named", name: "Option", args: [{kind: "named", name: "Text"}]}, required: false},
+    ]},
+    SourceLine: {fields: [
+      {name: "line", type: {kind: "named", name: "Natural"}, required: true},
+      {name: "runs", type: {kind: "named", name: "List", args: [{kind: "named", name: "SourceRun"}]}, required: false, default: []},
+    ]},
+  }
+  const decoded = decodeAnswer(types, "List<SourceLine>", parseJson('[{"line": 1, "runs": [{"text": "type", "class": "keyword"}, {"text": " ", "class": null}]}]'))
+  assert.deepEqual(codeLines(decoded), [[{text: "type", class: "keyword"}, {text: " ", class: null}]])
+  assert.throws(() => decodeAnswer(types, "List<SourceLine>", parseJson('[{"line": null, "runs": []}]')), ValueError)
+})
+
+test("given lines of runs, each line's segments take their runs' classes, cut where a mark begins or ends", () => {
+  const classes = codeLines([line(["type", "keyword"], [" ", null], ["Door", "type"]), line(["  名前", "field"], [" : ", "punctuation"])])
+  const lines = editorLines("type Door\n  名前 : ", [marker([1, 3], [2, 4], "warning")], classes)
+  assert.deepEqual(lines.map(l => l.segments), [
+    [run("ty", "keyword"), {text: "pe", severity: "warning", class: "keyword"}, warning(" "), {text: "Door", severity: "warning", class: "type"}, end("warning")],
+    [{text: "  名", severity: "warning", class: "field"}, run("前", "field"), run(" : ", "punctuation")],
+  ])
+  // Without lines, no class.
+  assert.deepEqual(editorLines("type", [], undefined)[0].segments, [plain("type")])
+})
+
+test("a line the person changed since the data shows plain until the data has it; a class of emoji and CJK counts code points", () => {
+  const classes = codeLines([line(["let", "keyword"], [" ", null], ["😀", "name"]), line(["変数", "name"])])
+  assert.deepEqual(editorLines("let 😀\n変数x", [], classes).map(l => l.segments), [
+    [run("let", "keyword"), plain(" "), run("😀", "name")],
+    [plain("変数x")],
+  ])
+  // A line past the data's lines is plain.
+  assert.deepEqual(editorLines("let 😀\n変数\nnew", [], classes)[2].segments, [plain("new")])
+  // A class spec may add later keeps its name; the theme shows it plain.
+  assert.deepEqual(editorLines("a", [], codeLines([line(["a", "attribute"])]))[0].segments, [run("a", "attribute")])
+})
+
+test("a draft takes the data's text until the person edits it; after, a poll never overwrites it", () => {
+  let s = {data: undefined, base: undefined, edited: false}
+  // The data absent: nothing to take.
+  assert.deepEqual(draftStep(s, {event: "data", text: undefined, draft: ""}), {state: s})
+  // The first text, then a new one while untouched: the draft follows.
+  let step = draftStep(s, {event: "data", text: "a", draft: ""})
+  assert.deepEqual(step, {state: {data: "a", base: "a", edited: false}, take: "a"})
+  step = draftStep(step.state, {event: "data", text: "b", draft: "a"})
+  assert.deepEqual(step, {state: {data: "b", base: "b", edited: false}, take: "b"})
+  // The person edits: a poll of the same or another text leaves the draft.
+  s = draftStep(step.state, {event: "input", draft: "bx"}).state
+  assert.deepEqual(s, {data: "b", base: "b", edited: true})
+  assert.equal(draftChanged(s), false)
+  step = draftStep(s, {event: "data", text: "b", draft: "bx"})
+  assert.equal(step.take, undefined)
+  assert.equal(draftChanged(step.state), false)
+  step = draftStep(step.state, {event: "data", text: "c", draft: "bx"})
+  assert.equal(step.take, undefined)
+  assert.deepEqual(step.state, {data: "c", base: "b", edited: true})
+  assert.equal(draftChanged(step.state), true, "the data changed under the draft")
+  // The data back at the draft's start: no change to note, the draft still the person's.
+  step = draftStep(step.state, {event: "data", text: "b", draft: "bx"})
+  assert.equal(step.take, undefined)
+  assert.equal(draftChanged(step.state), false)
+  // The data comes to hold the draft: the draft follows the data again.
+  step = draftStep(step.state, {event: "data", text: "bx", draft: "bx"})
+  assert.deepEqual(step, {state: {data: "bx", base: "bx", edited: false}})
+  step = draftStep(step.state, {event: "data", text: "d", draft: "bx"})
+  assert.equal(step.take, "d")
+})
+
+test("a draft the person edits back to the data's text follows the data again; a text of another type fails", () => {
+  let s = draftStep({data: undefined, base: undefined, edited: false}, {event: "data", text: "a", draft: ""}).state
+  s = draftStep(s, {event: "input", draft: "ab"}).state
+  s = draftStep(s, {event: "data", text: "c", draft: "ab"}).state
+  assert.equal(draftChanged(s), true)
+  s = draftStep(s, {event: "input", draft: "c"}).state
+  assert.deepEqual(s, {data: "c", base: "c", edited: false})
+  assert.equal(draftChanged(s), false)
+  assert.equal(draftStep(s, {event: "data", text: "e", draft: "c"}).take, "e")
+  assert.throws(() => draftStep(s, {event: "data", text: 7, draft: "c"}), /the first text 7 of a draft is no text/)
+  assert.throws(() => draftStep(s, {event: "blur"}), /a draft takes no step "blur"/)
 })
 
 test("Tab indents with spaces to the next multiple of four columns, counted in code points", () => {

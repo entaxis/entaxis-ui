@@ -1,5 +1,5 @@
 ---
-summary: A source and its notes, each in a code editor whose markers come from a check read from _/editor/check - the source's of ui::Marker, the notes' of findings of the same fields - and saved together by a form to _/editor/source; Tab indents in the source and moves on from the notes.
+summary: A source, its caption and its notes, saved together by a form to _/editor/source, beside a code view of the source, all from the check read from _/editor/check in the shapes studio answers - the source's path, text and lines of runs with spec's highlight classes, and spec's diagnostics with their places - which the source's editor and the view draw where they name the source's file; the notes' markers are of ui::Marker. The source's editor and the caption take their first text from the data and keep a draft once edited. Tab indents in the source and moves on from the notes.
 args:
   title: Text
 ---
@@ -11,8 +11,9 @@ args:
         <AccessNotice id="check-error">Could not read the check: {check.error}</AccessNotice>
       </If>
       <Column id="form" role="group" control="Form" variant="kit-form" label="Source and notes" as="form" onSubmit={saveSource(args: form.draft)} httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" timeoutMessage="no answer; the outcome is unknown">
-        <CodeEditor id="source" name="source" label="Source" markers={check.data.markers} tabIndents={true}>The unit to check. Tab indents; press Escape, then Tab, to move on.</CodeEditor>
-        <CodeEditor id="notes" name="notes" label="Notes" markers={check.data.findings} tabIndents={false}>Notes on the unit, checked for their wording.</CodeEditor>
+        <TextField id="caption" name="caption" label="Caption" required={false} initial={check.data.caption}>A line that names the unit.</TextField>
+        <CodeEditor id="source" name="source" label="Source" initial={check.data.source.text} lines={check.data.source.lines} file={check.data.source.path} markers={check.data.diagnostics} tabIndents={true}>The unit to check. Tab indents; press Escape, then Tab, to move on.</CodeEditor>
+        <CodeEditor id="notes" name="notes" label="Notes" markers={check.data.notes} tabIndents={false}>Notes on the unit, checked for their wording.</CodeEditor>
         <SubmitButton id="save">Save and check</SubmitButton>
         <Stack id="answer">
           <If test={form.phase == Failed}>
@@ -20,6 +21,7 @@ args:
           </If>
         </Stack>
       </Column>
+      <CodeView id="view" label="Checked source" lines={check.data.source.lines} file={check.data.source.path} markers={check.data.diagnostics}>The source as the last check read it.</CodeView>
     </Stack>
   </Query>
 </Stack>

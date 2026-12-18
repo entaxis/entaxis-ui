@@ -1,11 +1,12 @@
 //! The reader over the synthetic editor screen (records/console-design.md
-//! D129 to D133): writers/fixtures/jsx/editor reads into the expected unit
+//! D129 to D136): writers/fixtures/jsx/editor reads into the expected unit
 //! of writers/fixtures/editor byte for byte, which checks with `.model/`, the
 //! kit's units as the reader writes them from `kit/` and the screen's
 //! transport; every declaration has its provenance and every construct its
-//! coverage. A CodeEditor's `markers` and `tabIndents` are bindings, written
-//! on its Text as `Element.markers` and `Element.tabIndents`, and refused as
-//! literals and on another kind. The answer is also written to
+//! coverage. A CodeEditor's and a CodeView's `markers`, `lines` and `file`,
+//! the Tab key's `tabIndents` and a draft's `initial` are bindings, written
+//! on its Text as the Element's field of each name, and refused as literals
+//! and on another kind. The answer is also written to
 //! build/writers/editor-units/ for review.
 
 mod common;
@@ -70,18 +71,19 @@ fn read_root(root: &str) -> spec_protocol::ReaderAnswer {
 }
 
 #[test]
-fn markers_and_tab_indents_are_bindings_on_a_text() {
+fn the_code_attributes_are_bindings_on_a_text() {
     let read = read_root(
         "<Text id=\"t\" role=\"field\" control=\"CodeEditor\" label=\"Code\" name=\"code\" \
-         markers={on} tabIndents={on}>{children}</Text>",
+         markers={on} tabIndents={on} lines={on} file={on} initial={on}>{children}</Text>",
     );
     assert_eq!(read.diagnostics, vec![]);
     let unit = &read.units[0].text;
-    assert!(unit.contains("    markers = one_n0_markers\n"), "{unit}");
-    assert!(
-        unit.contains("    tabIndents = one_n0_tabIndents\n"),
-        "{unit}"
-    );
+    for field in ["markers", "tabIndents", "lines", "file", "initial"] {
+        assert!(
+            unit.contains(&format!("    {field} = one_n0_{field}\n")),
+            "{field}: {unit}"
+        );
+    }
     assert!(
         unit.contains("one_n0_tabIndents : Binding {\n    expression = \"on\"\n"),
         "{unit}"
@@ -89,7 +91,7 @@ fn markers_and_tab_indents_are_bindings_on_a_text() {
 }
 
 #[test]
-fn markers_and_tab_indents_are_refused_as_literals_and_off_a_text() {
+fn the_code_attributes_are_refused_as_literals_and_off_a_text() {
     for (root, why) in [
         (
             "<Text id=\"t\" markers=\"x\">{children}</Text>",
@@ -106,6 +108,22 @@ fn markers_and_tab_indents_are_refused_as_literals_and_off_a_text() {
         (
             "<Row id=\"r\" tabIndents={on}></Row>",
             "Row declares no attribute `tabIndents`",
+        ),
+        (
+            "<Text id=\"t\" lines=\"x\">{children}</Text>",
+            "lines takes an expression",
+        ),
+        (
+            "<Text id=\"t\" file=\"x.spec\">{children}</Text>",
+            "file takes an expression",
+        ),
+        (
+            "<Text id=\"t\" initial=\"x\">{children}</Text>",
+            "initial takes an expression",
+        ),
+        (
+            "<Column id=\"c\" initial={on}></Column>",
+            "Column declares no attribute `initial`",
         ),
     ] {
         let read = read_root(root);

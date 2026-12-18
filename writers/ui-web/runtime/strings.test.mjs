@@ -61,12 +61,13 @@ const MACHINE = new Set([
   "graph", "mjs", "wasm", "scope", "template", "parts", "fault", "defs", "nodes", "edge", "edges",
   "tspan", "circle", "path", "marker", "markerWidth", "markerHeight", "viewBox", "width", "height",
   "cx", "cy", "stroke", "end", "url", "layout",
-  // A code editor (D129 to D132): the codes of its messages and the severities of its markers
+  // A code editor and a code view (D129 to D136): the codes of its messages and the severities of its markers
   // (data-severity), its parts (data-editor), the end of a line a mark covers (data-end), the events
   // and keys it handles, the editing command that inserts indentation where Tab indents, and the
-  // granularity of the characters a mark never splits, and how a marker's mark is scrolled into view.
+  // granularity of the characters a mark never splits, how a marker's mark is scrolled into view, and
+  // the message and the note of a change of the data under a draft (D136).
   "warning", "note", "marker", "severity", "editor", "overlay", "numbers", "sizer", "line", "mark", "gutter",
-  "icon", "end", "labelledby", "scroll", "keydown", "Tab", "Escape", "insertText", "grapheme", "nearest",
+  "icon", "end", "labelledby", "scroll", "keydown", "Tab", "Escape", "insertText", "grapheme", "nearest", "changed",
   // The results of typeof.
   "bigint", "boolean", "function", "number", "object", "string", "undefined",
   // The 64 characters of a nonce of an Idempotency-Key.

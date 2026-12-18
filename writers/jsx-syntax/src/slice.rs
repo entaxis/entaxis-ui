@@ -683,19 +683,24 @@ fn element(
             {
                 Some(undeclared(&a.name, a.span))
             }
-            // A code editor's markers and the Tab key's indentation (D129,
-            // D131), on its Text, each a binding.
-            "markers" | "tabIndents" if kind != PortableKind::Text => {
+            // A code editor's and a code view's markers, lines and file, the
+            // Tab key's indentation and a draft's first text (D129, D131, D134
+            // to D136), on its Text, each a binding.
+            "markers" | "tabIndents" | "lines" | "file" | "initial"
+                if kind != PortableKind::Text =>
+            {
                 Some(undeclared(&a.name, a.span))
             }
-            "markers" | "tabIndents" if literal => Some(portable(
+            "markers" | "tabIndents" | "lines" | "file" | "initial" if literal => Some(portable(
                 format!(
                     "{} takes an expression: {}",
                     a.name,
-                    if a.name == "markers" {
-                        "markers={check.data.markers}"
-                    } else {
-                        "tabIndents={true}"
+                    match a.name.as_str() {
+                        "markers" => "markers={check.data.markers}",
+                        "tabIndents" => "tabIndents={true}",
+                        "lines" => "lines={source.data.lines}",
+                        "file" => "file={source.data.path}",
+                        _ => "initial={source.data.text}",
                     }
                 ),
                 Class::Unsupported,
@@ -747,8 +752,8 @@ fn element(
             )),
             "id" | "role" | "control" | "as" | "variant" | "tone" | "tones" | "label"
             | "addLabel" | "removeLabel" | "name" | "value" | "required" | "level" | "language"
-            | "min" | "max" | "low" | "high" | "optimum" | "markers" | "tabIndents" | "onPress"
-            | "onSubmit" | "onChange" => None,
+            | "min" | "max" | "low" | "high" | "optimum" | "markers" | "tabIndents" | "lines"
+            | "file" | "initial" | "onPress" | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

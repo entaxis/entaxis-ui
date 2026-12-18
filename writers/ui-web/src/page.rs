@@ -422,8 +422,11 @@ pub(crate) fn read_tokens(style: &str) -> Vec<&str> {
 /// outline on their ground at 3:1 (1.4.11); a decorative line has no floor
 /// (records/console-design.md D103); a code editor's line numbers and its
 /// code on the grounds of its marked ranges at 4.5:1, and the tones of its
-/// markers, graphics, on the grounds they are drawn on at 3:1 (D132). A
-/// pair is checked when the theme holds both tokens.
+/// markers, graphics, on the grounds they are drawn on at 3:1, but the
+/// warning's, the text of the note of a change under a draft, at 4.5:1 on
+/// the canvas and the panel (D132, D136). A pair is checked when the theme
+/// holds both tokens. Each color of a highlight class, `syntax-<class>`, is
+/// held as code's ink is ([`SYNTAX_GROUNDS`], D135).
 const CONTRAST: [(&str, &str, f64); 41] = [
     ("ink", "background", 4.5),
     ("ink", "surface", 4.5),
@@ -458,14 +461,24 @@ const CONTRAST: [(&str, &str, f64); 41] = [
     ("code-ink", "editor-note-ground", 4.5),
     ("error", "code-surface", 3.0),
     ("error", "editor-error-ground", 3.0),
-    ("editor-warning", "background", 3.0),
-    ("editor-warning", "surface", 3.0),
+    ("editor-warning", "background", 4.5),
+    ("editor-warning", "surface", 4.5),
     ("editor-warning", "code-surface", 3.0),
     ("editor-warning", "editor-warning-ground", 3.0),
     ("editor-note", "background", 3.0),
     ("editor-note", "surface", 3.0),
     ("editor-note", "code-surface", 3.0),
     ("editor-note", "editor-note-ground", 3.0),
+];
+
+/// The grounds of code, on which each color of a highlight class
+/// (`syntax-<class>`) is text at 4.5:1 (records/console-design.md D135): the
+/// code's own and those of its marked ranges.
+const SYNTAX_GROUNDS: [&str; 4] = [
+    "code-surface",
+    "editor-error-ground",
+    "editor-warning-ground",
+    "editor-note-ground",
 ];
 
 /// The relative luminance of an sRGB color (WCAG 2.2).
@@ -496,7 +509,12 @@ fn contrast(t: &Tokens, name: &str, at: &Obj) -> Result<(), Refusal> {
             .find(|o| o.name == token)
             .and_then(|o| o.rgb)
     };
-    for (fg, bg, floor) in CONTRAST {
+    let syntax = t
+        .tokens
+        .iter()
+        .filter(|o| o.name.starts_with("syntax-"))
+        .flat_map(|o| SYNTAX_GROUNDS.map(|g| (o.name.as_str(), g, 4.5)));
+    for (fg, bg, floor) in CONTRAST.into_iter().chain(syntax) {
         if let (Some(f), Some(b)) = (rgb_of(fg), rgb_of(bg)) {
             let r = ratio(f, b);
             if r < floor {

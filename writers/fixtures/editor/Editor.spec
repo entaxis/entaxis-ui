@@ -4,7 +4,7 @@ package editor
 
 use ui::{Appearance, Argument, Binding, Body, Call, Choose, Component, Element, EventBinding, MessageText, Parameter, Query, Run, Semantics, SlotFill, TextRuns}
 
-# A source and its notes, each in a code editor whose markers come from a check read from _/editor/check - the source's of ui::Marker, the notes' of findings of the same fields - and saved together by a form to _/editor/source; Tab indents in the source and moves on from the notes.
+# A source, its caption and its notes, saved together by a form to _/editor/source, beside a code view of the source, all from the check read from _/editor/check in the shapes studio answers - the source's path, text and lines of runs with spec's highlight classes, and spec's diagnostics with their places - which the source's editor and the view draw where they name the source's file; the notes' markers are of ui::Marker. The source's editor and the caption take their first text from the data and keep a draft once edited. Tab indents in the source and moves on from the notes.
 editor : Component {
     symbol = "Editor"
     parameters = [editor_p_title]
@@ -194,7 +194,7 @@ editor_n3_a_id : Argument {
 
 editor_n3_children : SlotFill {
     slot = "children"
-    content = [editor_n4, editor_n6]
+    content = [editor_n4, editor_n6, editor_n14]
 }
 
 editor_n4 : Body {
@@ -271,7 +271,7 @@ editor_n6_el : Element {
     appearance = editor_n6_app
     semantics = editor_n6_sem
     events = [editor_n6_submit]
-    children = [editor_n7, editor_n8, editor_n9, editor_n10]
+    children = [editor_n7, editor_n8, editor_n9, editor_n10, editor_n11]
 }
 
 editor_n6_app : Appearance {
@@ -425,48 +425,48 @@ editor_n7 : Body {
 }
 
 editor_n7_call : Call {
-    component = ui::kit::kitCodeEditor
-    arguments = [editor_n7_a_id, editor_n7_a_name, editor_n7_a_label, editor_n7_a_markers, editor_n7_a_tabIndents]
+    component = ui::kit::kitTextField
+    arguments = [editor_n7_a_id, editor_n7_a_name, editor_n7_a_label, editor_n7_a_required, editor_n7_a_initial]
     slots = [editor_n7_children]
 }
 
 editor_n7_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "source"
+    literal = "caption"
 }
 
 editor_n7_a_name : Argument {
     parameter = "name"
     form = Literal
-    literal = "source"
+    literal = "caption"
 }
 
 editor_n7_a_label : Argument {
     parameter = "label"
     form = Literal
-    literal = "Source"
+    literal = "Caption"
 }
 
-editor_n7_a_markers : Argument {
-    parameter = "markers"
+editor_n7_a_required : Argument {
+    parameter = "required"
     form = Binding
-    value = editor_n7_a_markers_v
+    value = editor_n7_a_required_v
 }
 
-editor_n7_a_markers_v : Binding {
-    expression = "check.data.markers"
-    dependencies = ["check.data.markers"]
+editor_n7_a_required_v : Binding {
+    expression = "false"
 }
 
-editor_n7_a_tabIndents : Argument {
-    parameter = "tabIndents"
+editor_n7_a_initial : Argument {
+    parameter = "initial"
     form = Binding
-    value = editor_n7_a_tabIndents_v
+    value = editor_n7_a_initial_v
 }
 
-editor_n7_a_tabIndents_v : Binding {
-    expression = "true"
+editor_n7_a_initial_v : Binding {
+    expression = "check.data.caption"
+    dependencies = ["check.data.caption"]
 }
 
 editor_n7_children : SlotFill {
@@ -485,7 +485,7 @@ editor_n7_runs : TextRuns {
 
 editor_n7_r0 : Run {
     form = Literal
-    literal = "The unit to check. Tab indents; press Escape, then Tab, to move on."
+    literal = "A line that names the unit."
 }
 
 editor_n8 : Body {
@@ -495,26 +495,59 @@ editor_n8 : Body {
 
 editor_n8_call : Call {
     component = ui::kit::kitCodeEditor
-    arguments = [editor_n8_a_id, editor_n8_a_name, editor_n8_a_label, editor_n8_a_markers, editor_n8_a_tabIndents]
+    arguments = [editor_n8_a_id, editor_n8_a_name, editor_n8_a_label, editor_n8_a_initial, editor_n8_a_lines, editor_n8_a_file, editor_n8_a_markers, editor_n8_a_tabIndents]
     slots = [editor_n8_children]
 }
 
 editor_n8_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "notes"
+    literal = "source"
 }
 
 editor_n8_a_name : Argument {
     parameter = "name"
     form = Literal
-    literal = "notes"
+    literal = "source"
 }
 
 editor_n8_a_label : Argument {
     parameter = "label"
     form = Literal
-    literal = "Notes"
+    literal = "Source"
+}
+
+editor_n8_a_initial : Argument {
+    parameter = "initial"
+    form = Binding
+    value = editor_n8_a_initial_v
+}
+
+editor_n8_a_initial_v : Binding {
+    expression = "check.data.source.text"
+    dependencies = ["check.data.source.text"]
+}
+
+editor_n8_a_lines : Argument {
+    parameter = "lines"
+    form = Binding
+    value = editor_n8_a_lines_v
+}
+
+editor_n8_a_lines_v : Binding {
+    expression = "check.data.source.lines"
+    dependencies = ["check.data.source.lines"]
+}
+
+editor_n8_a_file : Argument {
+    parameter = "file"
+    form = Binding
+    value = editor_n8_a_file_v
+}
+
+editor_n8_a_file_v : Binding {
+    expression = "check.data.source.path"
+    dependencies = ["check.data.source.path"]
 }
 
 editor_n8_a_markers : Argument {
@@ -524,8 +557,8 @@ editor_n8_a_markers : Argument {
 }
 
 editor_n8_a_markers_v : Binding {
-    expression = "check.data.findings"
-    dependencies = ["check.data.findings"]
+    expression = "check.data.diagnostics"
+    dependencies = ["check.data.diagnostics"]
 }
 
 editor_n8_a_tabIndents : Argument {
@@ -535,7 +568,7 @@ editor_n8_a_tabIndents : Argument {
 }
 
 editor_n8_a_tabIndents_v : Binding {
-    expression = "false"
+    expression = "true"
 }
 
 editor_n8_children : SlotFill {
@@ -554,7 +587,7 @@ editor_n8_runs : TextRuns {
 
 editor_n8_r0 : Run {
     form = Literal
-    literal = "Notes on the unit, checked for their wording."
+    literal = "The unit to check. Tab indents; press Escape, then Tab, to move on."
 }
 
 editor_n9 : Body {
@@ -563,15 +596,48 @@ editor_n9 : Body {
 }
 
 editor_n9_call : Call {
-    component = ui::kit::kitSubmitButton
-    arguments = [editor_n9_a_id]
+    component = ui::kit::kitCodeEditor
+    arguments = [editor_n9_a_id, editor_n9_a_name, editor_n9_a_label, editor_n9_a_markers, editor_n9_a_tabIndents]
     slots = [editor_n9_children]
 }
 
 editor_n9_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "save"
+    literal = "notes"
+}
+
+editor_n9_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "notes"
+}
+
+editor_n9_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Notes"
+}
+
+editor_n9_a_markers : Argument {
+    parameter = "markers"
+    form = Binding
+    value = editor_n9_a_markers_v
+}
+
+editor_n9_a_markers_v : Binding {
+    expression = "check.data.notes"
+    dependencies = ["check.data.notes"]
+}
+
+editor_n9_a_tabIndents : Argument {
+    parameter = "tabIndents"
+    form = Binding
+    value = editor_n9_a_tabIndents_v
+}
+
+editor_n9_a_tabIndents_v : Binding {
+    expression = "false"
 }
 
 editor_n9_children : SlotFill {
@@ -590,7 +656,7 @@ editor_n9_runs : TextRuns {
 
 editor_n9_r0 : Run {
     form = Literal
-    literal = "Save and check"
+    literal = "Notes on the unit, checked for their wording."
 }
 
 editor_n10 : Body {
@@ -599,7 +665,7 @@ editor_n10 : Body {
 }
 
 editor_n10_call : Call {
-    component = ui::kit::kitStack
+    component = ui::kit::kitSubmitButton
     arguments = [editor_n10_a_id]
     slots = [editor_n10_children]
 }
@@ -607,72 +673,183 @@ editor_n10_call : Call {
 editor_n10_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "answer"
+    literal = "save"
 }
 
 editor_n10_children : SlotFill {
     slot = "children"
-    content = [editor_n11]
+    content = [editor_n10_text]
+}
+
+editor_n10_text : Body {
+    form = TextRuns
+    runs = editor_n10_runs
+}
+
+editor_n10_runs : TextRuns {
+    runs = [editor_n10_r0]
+}
+
+editor_n10_r0 : Run {
+    form = Literal
+    literal = "Save and check"
 }
 
 editor_n11 : Body {
+    form = Call
+    call = editor_n11_call
+}
+
+editor_n11_call : Call {
+    component = ui::kit::kitStack
+    arguments = [editor_n11_a_id]
+    slots = [editor_n11_children]
+}
+
+editor_n11_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "answer"
+}
+
+editor_n11_children : SlotFill {
+    slot = "children"
+    content = [editor_n12]
+}
+
+editor_n12 : Body {
     form = Choose
-    choose = editor_n11_choose
+    choose = editor_n12_choose
 }
 
-editor_n11_choose : Choose {
-    predicate = editor_n11_test
-    thenBody = editor_n12
+editor_n12_choose : Choose {
+    predicate = editor_n12_test
+    thenBody = editor_n13
 }
 
-editor_n11_test : Binding {
+editor_n12_test : Binding {
     expression = "form.phase == Failed"
     resultType = "Bool"
     dependencies = ["form.phase"]
 }
 
-editor_n12 : Body {
+editor_n13 : Body {
     form = Call
-    call = editor_n12_call
+    call = editor_n13_call
 }
 
-editor_n12_call : Call {
+editor_n13_call : Call {
     component = ui::kit::kitAccessNotice
-    arguments = [editor_n12_a_id]
-    slots = [editor_n12_children]
+    arguments = [editor_n13_a_id]
+    slots = [editor_n13_children]
 }
 
-editor_n12_a_id : Argument {
+editor_n13_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "failed"
 }
 
-editor_n12_children : SlotFill {
+editor_n13_children : SlotFill {
     slot = "children"
-    content = [editor_n12_text]
+    content = [editor_n13_text]
 }
 
-editor_n12_text : Body {
+editor_n13_text : Body {
     form = TextRuns
-    runs = editor_n12_runs
+    runs = editor_n13_runs
 }
 
-editor_n12_runs : TextRuns {
-    runs = [editor_n12_r0, editor_n12_r1]
+editor_n13_runs : TextRuns {
+    runs = [editor_n13_r0, editor_n13_r1]
 }
 
-editor_n12_r0 : Run {
+editor_n13_r0 : Run {
     form = Literal
     literal = "Could not save: "
 }
 
-editor_n12_r1 : Run {
+editor_n13_r1 : Run {
     form = Binding
-    binding = editor_n12_r1_v
+    binding = editor_n13_r1_v
 }
 
-editor_n12_r1_v : Binding {
+editor_n13_r1_v : Binding {
     expression = "form.error"
     dependencies = ["form.error"]
+}
+
+editor_n14 : Body {
+    form = Call
+    call = editor_n14_call
+}
+
+editor_n14_call : Call {
+    component = ui::kit::kitCodeView
+    arguments = [editor_n14_a_id, editor_n14_a_label, editor_n14_a_lines, editor_n14_a_file, editor_n14_a_markers]
+    slots = [editor_n14_children]
+}
+
+editor_n14_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "view"
+}
+
+editor_n14_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Checked source"
+}
+
+editor_n14_a_lines : Argument {
+    parameter = "lines"
+    form = Binding
+    value = editor_n14_a_lines_v
+}
+
+editor_n14_a_lines_v : Binding {
+    expression = "check.data.source.lines"
+    dependencies = ["check.data.source.lines"]
+}
+
+editor_n14_a_file : Argument {
+    parameter = "file"
+    form = Binding
+    value = editor_n14_a_file_v
+}
+
+editor_n14_a_file_v : Binding {
+    expression = "check.data.source.path"
+    dependencies = ["check.data.source.path"]
+}
+
+editor_n14_a_markers : Argument {
+    parameter = "markers"
+    form = Binding
+    value = editor_n14_a_markers_v
+}
+
+editor_n14_a_markers_v : Binding {
+    expression = "check.data.diagnostics"
+    dependencies = ["check.data.diagnostics"]
+}
+
+editor_n14_children : SlotFill {
+    slot = "children"
+    content = [editor_n14_text]
+}
+
+editor_n14_text : Body {
+    form = TextRuns
+    runs = editor_n14_runs
+}
+
+editor_n14_runs : TextRuns {
+    runs = [editor_n14_r0]
+}
+
+editor_n14_r0 : Run {
+    form = Literal
+    literal = "The source as the last check read it."
 }
