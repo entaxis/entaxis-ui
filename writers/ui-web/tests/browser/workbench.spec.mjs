@@ -1,6 +1,6 @@
 // A workbench as entaxis-studio shows one (records/console-design.md D140): the synthetic page of
 // writers/fixtures/jsx/workbench, served by the test's own server (server.mjs) with the page clock
-// installed. Its chips count the model's diagnostics and its paragraph the scenarios, each the
+// installed. Its chips count the model's diagnostics and its table's caption the scenarios, each the
 // runtime's count of the live list or map, which follows the data on the next poll; each chip's tone
 // follows the comparison of its count with a natural through its mapping (D141). The number of the
 // model's types and its tone were known when the page was built and show without JavaScript. The page is
@@ -45,7 +45,7 @@ test("the chips count the live diagnostics, and their tones follow the counts", 
   await expect(chip("summary.errors")).toHaveAttribute("data-tone", "ok")
   await expect(chip("summary.warnings")).toHaveAttribute("data-tone", "warn")
   await expect(chip("summary.obligations")).toHaveAttribute("data-tone", "warn")
-  await expect(chip("scenarios")).toHaveText("2 scenarios")
+  await expect(chip("scenarios.caption")).toHaveText("2 scenarios")
   api.workbench.diagnostics.errors.push("no initial state")
   api.workbench.diagnostics.warnings = []
   delete api.workbench.diagnostics.obligations.toneName
@@ -54,7 +54,7 @@ test("the chips count the live diagnostics, and their tones follow the counts", 
   await expect(chip("summary.errors")).toHaveText("1 errors")
   await expect(chip("summary.warnings")).toHaveText("0 warnings")
   await expect(chip("summary.obligations")).toHaveText("2 obligations")
-  await expect(chip("scenarios")).toHaveText("1 scenarios")
+  await expect(chip("scenarios.caption")).toHaveText("1 scenarios")
   await expect(chip("summary.errors")).toHaveAttribute("data-tone", "error")
   await expect(chip("summary.warnings")).toHaveAttribute("data-tone", "ok")
   await expect(chip("summary.obligations")).toHaveAttribute("data-tone", "warn")
@@ -111,12 +111,49 @@ test("Undo and Redo are secondary buttons whose forms submit and reload the diag
   expect(api.workbench.past.length).toBe(1)
 })
 
+// The scenarios (D143): a DataTable whose header cells hold their text and whose live rows, one per
+// scenario keyed by its name, hold its name, its status as a chip whose tone its mapping gives, its
+// steps and a quiet Run button, the kit's Form whose action POSTs the scenario's run without an input;
+// the scenarios reload after it at once, with no tick of the clock.
+test("each scenario's row holds its status chip and a quiet Run button that runs it", async ({page, api}) => {
+  seed(api)
+  await page.clock.install()
+  await page.goto(new URL("workbench.html", api.url).href)
+  const table = page.getByRole("table", {name: "2 scenarios"})
+  await expect(table.getByRole("columnheader")).toHaveText(["Scenario", "Status", "Steps", "Run"])
+  const rows = table.locator("tbody > tr")
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first().locator(".kit-badge")).toHaveAttribute("data-tone", "ok")
+  const row = rows.filter({hasText: "reopen"})
+  await expect(row.getByRole("cell")).toHaveText(["reopen", "failed", "6", "Run"])
+  const chip = row.getByRole("cell").nth(1).locator(".kit-badge")
+  await expect(chip).toHaveAttribute("data-tone", "error")
+  const form = row.getByRole("cell").nth(3).getByRole("form", {name: "Run"})
+  const run = form.getByRole("button", {name: "Run"})
+  await expect(run).toHaveAttribute("type", "submit")
+  await expect(run).toHaveAttribute("data-emphasis", "quiet")
+  // Quiet: the accent, on no ground and without an outline.
+  const [color, background, border] = await run.evaluate(el => {
+    const s = getComputedStyle(el)
+    return [s.color, s.backgroundColor, s.borderTopColor]
+  })
+  expect(rgb(color)).toEqual(rgb(await token(page, "accent")))
+  expect(background).toBe("rgba(0, 0, 0, 0)")
+  expect(border).toBe("rgba(0, 0, 0, 0)")
+  await run.click()
+  await expect(chip).toHaveText("passed")
+  await expect(chip).toHaveAttribute("data-tone", "ok")
+  const posts = api.log.filter(r => r.method === "POST").map(r => [r.path, r.body])
+  expect(posts).toEqual([["/api/workbench/scenarios/reopen/run", "{}"]])
+})
+
 test("the workbench at 1400 px in the dark mode", async ({browser, api}) => {
   seed(api)
   const context = await browser.newContext({colorScheme: "dark", viewport: {width: 1400, height: 900}})
   const page = await context.newPage()
   await page.goto(new URL("workbench.html", api.url).href)
   await expect(page.locator('[id="workbench.summary.warnings"]')).toHaveText("2 warnings")
+  await expect(page.locator("tbody > tr")).toHaveCount(2)
   await page.screenshot({path: `${SHOTS}workbench-dark-1400.png`, fullPage: true})
   await context.close()
 })

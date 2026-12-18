@@ -59,7 +59,9 @@
 // the model's errors, warnings and open obligations, and its GET api/workbench/scenarios
 // `workbench.scenarios` (records/console-design.md D140). POST api/workbench/undo and
 // api/workbench/redo move the diagnostics back to the last of `workbench.past` or forward to the
-// last of `workbench.future` and answer the steps left of each (D142).
+// last of `workbench.future` and answer the steps left of each (D142). POST
+// api/workbench/scenarios/{scenario}/run sets the scenario's status to `workbench.outcome`, else
+// passed, and answers the scenario (D143).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -287,6 +289,15 @@ export async function start() {
           workbench.diagnostics = from.pop()
         }
         return answer(res, 200, {undo: workbench.past.length, redo: workbench.future.length})
+      }
+      if (req.method === "POST" && parts[1] === "workbench" && parts[2] === "scenarios" && parts.length === 5 && parts[4] === "run") {
+        const key = req.headers["idempotency-key"]
+        if (typeof key !== "string" || !KEY.test(key)) return answer(res, 400, {code: "bad-key", error: "a missing or malformed Idempotency-Key"})
+        if (body !== "{}") return answer(res, 400, {code: "bad-body", error: "a run takes its scenario in its path"})
+        const scenario = workbench.scenarios.find(s => s.name === parts[3])
+        if (!scenario) return answer(res, 404, {code: "not-found", error: "no such scenario"})
+        scenario.status = workbench.outcome ?? "passed"
+        return answer(res, 200, scenario)
       }
       if (req.method === "GET" && path === "/api/_trace") {
         const query = traceQuery(url.search)

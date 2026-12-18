@@ -7,6 +7,7 @@
 //! (D140). An ordering, `<`, `<=`, `>` or `>=`, is spec's, between values of
 //! one kind of number, and a chip's tone, a Value, takes its Boolean (D141).
 //! A call of the kit's Form names its scope and binds its action (D142).
+//! A data cell holds kit elements, a header cell its text (D143).
 //! The answer is also written to build/writers/workbench-units/ for review.
 
 mod common;
@@ -189,17 +190,17 @@ fn a_form_call_binds_its_scope_and_its_action() {
         .filter(|(_, (ty, f))| ty == "Call" && f["component"] == "ui::kit::kitForm")
         .map(|(n, (_, f))| (n, f))
         .collect();
-    assert_eq!(calls.len(), 2, "{unit}");
+    assert_eq!(calls.len(), 3, "{unit}");
     let mut scopes: Vec<&str> = calls.iter().map(|(_, f)| f["as"].as_str()).collect();
     scopes.sort();
-    assert_eq!(scopes, ["\"redo\"", "\"undo\""]);
+    assert_eq!(scopes, ["\"redo\"", "\"run\"", "\"undo\""]);
     for (name, fields) in &calls {
-        let action = if fields["as"] == "\"undo\"" {
-            "workbenchUndo"
-        } else {
-            "workbenchRedo"
-        };
         let n = name.strip_suffix("_call").expect("a call");
+        let (action, arguments) = match fields["as"].as_str() {
+            "\"undo\"" => ("workbenchUndo", None),
+            "\"redo\"" => ("workbenchRedo", None),
+            _ => ("workbenchRun", Some(format!("[{n}_x_scenario]"))),
+        };
         assert_eq!(fields["events"], format!("[{n}_submit]"), "{name}");
         assert!(!fields["arguments"].contains("_a_as"), "{name}");
         assert!(!fields["arguments"].contains("_a_onSubmit"), "{name}");
@@ -208,7 +209,10 @@ fn a_form_call_binds_its_scope_and_its_action() {
         assert_eq!(binding["event"], "Submit");
         assert_eq!(binding["action"], action);
         assert_eq!(binding["concurrency"], "Exclusive");
+        assert_eq!(binding.get("arguments"), arguments.as_ref(), "{name}");
     }
+    let (_, scenario) = &all["workbench_n29_x_scenario_v"];
+    assert_eq!(scenario["expression"], "\"scenario.name\"");
     assert_eq!(
         unit.matches("parameter = \"variant\"\n    form = Literal\n    literal = \"secondary\"")
             .count(),
@@ -230,6 +234,53 @@ fn a_form_call_binds_its_scope_and_its_action() {
         button.contains("emphasis = kitSubmitButton_n0_emphasis"),
         "{button}"
     );
+}
+
+/// A data cell holds kit elements (D143): the kit's TableCell is a Cell
+/// whose block slot is among its children, its header cell keeps its text,
+/// and the screen's status and run cells hold a call of Badge and of Form.
+#[test]
+fn a_table_cell_holds_kit_elements_and_a_header_cell_its_text() {
+    let (_, kit) = answer("kit");
+    let unit = |path: &str| {
+        &kit.units
+            .iter()
+            .find(|u| u.path == path)
+            .expect("the unit")
+            .text
+    };
+    let cell = unit("TableCell.spec");
+    for part in [
+        "name = \"children\"\n    content = Block",
+        "kind = Cell\n    anchor = kitTableCell_n0_id\n    children = [kitTableCell_n1]\n}",
+        "kitTableCell_n1 : Body {\n    form = SlotRef",
+    ] {
+        assert!(cell.contains(part), "{part}: {cell}");
+    }
+    assert!(!cell.contains("text = "), "{cell}");
+    let header = unit("TableHeader.spec");
+    for part in [
+        "name = \"children\"\n    content = Inline",
+        "kind = HeaderCell\n    anchor = kitTableHeader_n0_id\n    text = kitTableHeader_n0_runs",
+    ] {
+        assert!(header.contains(part), "{part}: {header}");
+    }
+    let (_, units) = answer(DIR);
+    let screen = &units.units[0].text;
+    for (cell, body, component) in [("n25", "n26", "kitBadge"), ("n28", "n29", "kitForm")] {
+        let part = format!(
+            "workbench_{cell}_call : Call {{\n    component = ui::kit::kitTableCell\n    arguments \
+             = [workbench_{cell}_a_id]\n    slots = [workbench_{cell}_children]\n}}"
+        );
+        assert!(screen.contains(&part), "{part}: {screen}");
+        let fill = format!(
+            "workbench_{cell}_children : SlotFill {{\n    slot = \"children\"\n    content = \
+             [workbench_{body}]\n}}\n\nworkbench_{body} : Body {{\n    form = Call\n    call = \
+             workbench_{body}_call\n}}\n\nworkbench_{body}_call : Call {{\n    component = \
+             ui::kit::{component}\n"
+        );
+        assert!(screen.contains(&fill), "{fill}: {screen}");
+    }
 }
 
 /// A call that binds a scope and an action on a component whose body is no

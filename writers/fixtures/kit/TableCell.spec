@@ -2,9 +2,9 @@ spec 0.1
 
 package ui::kit
 
-use ui::{Binding, Body, Component, Element, Parameter, Run, SlotDecl, SlotRef, TextRuns}
+use ui::{Binding, Body, Component, Element, Parameter, SlotDecl, SlotRef}
 
-# A data cell of a TableRow.
+# A data cell of a TableRow; it holds text, or kit elements such as a badge, a link or a form with its button.
 kitTableCell : Component {
     symbol = "TableCell"
     parameters = [kitTableCell_p_id]
@@ -19,7 +19,7 @@ kitTableCell_p_id : Parameter {
 
 kitTableCell_s_children : SlotDecl {
     name = "children"
-    content = Inline
+    content = Block
 }
 
 kitTableCell_n0 : Body {
@@ -31,7 +31,7 @@ kitTableCell_n0_el : Element {
     id = "n0"
     kind = Cell
     anchor = kitTableCell_n0_id
-    text = kitTableCell_n0_runs
+    children = [kitTableCell_n1]
 }
 
 kitTableCell_n0_id : Binding {
@@ -39,15 +39,11 @@ kitTableCell_n0_id : Binding {
     dependencies = ["id"]
 }
 
-kitTableCell_n0_runs : TextRuns {
-    runs = [kitTableCell_n0_r0]
-}
-
-kitTableCell_n0_r0 : Run {
+kitTableCell_n1 : Body {
     form = SlotRef
-    slot = kitTableCell_n0_r0_slot
+    slot = kitTableCell_n1_slot
 }
 
-kitTableCell_n0_r0_slot : SlotRef {
+kitTableCell_n1_slot : SlotRef {
     name = "children"
 }

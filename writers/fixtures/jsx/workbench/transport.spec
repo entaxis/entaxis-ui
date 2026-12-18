@@ -4,11 +4,12 @@ spec 0.1
 # entaxis-studio shows one (records/console-design.md D140): GET
 # api/workbench/diagnostics, the diagnostics of the model, and GET
 # api/workbench/scenarios, its scenarios, each every 2 s and after an undo
-# or a redo, POST api/workbench/undo and api/workbench/redo (D142). As
-# console/console.spec, it is library source in spec 0.1 and checks with
-# `.model/` alone: no JSX form writes a route or a use.
+# or a redo, POST api/workbench/undo and api/workbench/redo (D142), the
+# scenarios after a run too, POST api/workbench/scenarios/{scenario}/run
+# (D143). As console/console.spec, it is library source in spec 0.1 and
+# checks with `.model/` alone: no JSX form writes a route or a use.
 
-use ui::{Action, HttpRoutePlan, HttpUse}
+use ui::{Action, HttpRoutePlan, HttpUse, Parameter}
 
 # The diagnostics of a model: its errors and warnings, each a message, and
 # its open obligations by name, each with the unit that holds it.
@@ -61,7 +62,7 @@ workbenchScenarios : HttpUse {
     route = workbenchScenariosRoute
     answer = "List<WorkbenchScenario>"
     refresh = 2s
-    after = [workbenchUndoUse, workbenchRedoUse]
+    after = [workbenchUndoUse, workbenchRedoUse, workbenchRunUse]
 }
 
 # The steps of the model's history left to undo and to redo, as POST
@@ -111,4 +112,34 @@ workbenchUndo : Action {
 workbenchRedo : Action {
     name = "workbenchRedo"
     transport = workbenchRedoUse
+}
+
+# A run of one scenario, POST api/workbench/scenarios/{scenario}/run, which
+# answers the scenario with the status of the run; the scenarios reload
+# after it (D143).
+workbenchRunRoute : HttpRoutePlan {
+    name = "run"
+    method = "POST"
+    path = "api/workbench/scenarios/{scenario}/run"
+}
+
+workbenchRunUse : HttpUse {
+    name = "run"
+    query = false
+    fields = ["scenario"]
+    opening = false
+    route = workbenchRunRoute
+    answer = "WorkbenchScenario"
+    timeout = 10s
+}
+
+workbenchRun : Action {
+    name = "workbenchRun"
+    parameters = [workbenchScenarioInput]
+    transport = workbenchRunUse
+}
+
+workbenchScenarioInput : Parameter {
+    name = "scenario"
+    valueType = "Text"
 }

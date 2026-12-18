@@ -580,8 +580,9 @@ th {
 
 .ui-disclosure-body > .kit-form { border-block-start: 0; padding-block-start: 0; }
 
-/* A form that is one action of a row, such as Undo beside Redo, is no section of its own (D142). */
-.kit-actions > .kit-form, .kit-toolbar > .kit-form { border-block-start: 0; padding-block-start: 0; }
+/* A form that is one action of a row, such as Undo beside Redo, or the content of a table cell, such
+   as a row's Run, is no section of its own (D142, D143). */
+.kit-actions > .kit-form, .kit-toolbar > .kit-form, td > .kit-form { border-block-start: 0; padding-block-start: 0; }
 
 /* Availability (records/console-design.md D116): a disclosure that holds an Available note is
    available; closed, one that holds none is hidden from its row of actions, and open, it stays with
