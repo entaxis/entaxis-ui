@@ -132,7 +132,7 @@ dependencies = [
 [[package]]
 name = "entaxis-host"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/entaxis-host.git?rev=40dd2e071d960551856398b2caa6bc917933880b#40dd2e071d960551856398b2caa6bc917933880b"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=0313f7f4a4acc2f0cf07ac5cc374472b101dac3d#0313f7f4a4acc2f0cf07ac5cc374472b101dac3d"
 dependencies = [
  "serde",
 ]
@@ -148,9 +148,9 @@ dependencies = [
 [[package]]
 name = "entaxis-host-imports"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/entaxis-host.git?rev=40dd2e071d960551856398b2caa6bc917933880b#40dd2e071d960551856398b2caa6bc917933880b"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=0313f7f4a4acc2f0cf07ac5cc374472b101dac3d#0313f7f4a4acc2f0cf07ac5cc374472b101dac3d"
 dependencies = [
- "entaxis-host 0.1.0 (git+https://github.com/entaxis/entaxis-host.git?rev=40dd2e071d960551856398b2caa6bc917933880b)",
+ "entaxis-host 0.1.0 (git+https://github.com/entaxis/entaxis-host.git?rev=0313f7f4a4acc2f0cf07ac5cc374472b101dac3d)",
  "serde_json",
 ]
 
@@ -176,10 +176,10 @@ dependencies = [
 [[package]]
 name = "entaxis-host-web"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/entaxis-host.git?rev=40dd2e071d960551856398b2caa6bc917933880b#40dd2e071d960551856398b2caa6bc917933880b"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=0313f7f4a4acc2f0cf07ac5cc374472b101dac3d#0313f7f4a4acc2f0cf07ac5cc374472b101dac3d"
 dependencies = [
- "entaxis-host 0.1.0 (git+https://github.com/entaxis/entaxis-host.git?rev=40dd2e071d960551856398b2caa6bc917933880b)",
- "entaxis-host-imports 0.1.0 (git+https://github.com/entaxis/entaxis-host.git?rev=40dd2e071d960551856398b2caa6bc917933880b)",
+ "entaxis-host 0.1.0 (git+https://github.com/entaxis/entaxis-host.git?rev=0313f7f4a4acc2f0cf07ac5cc374472b101dac3d)",
+ "entaxis-host-imports 0.1.0 (git+https://github.com/entaxis/entaxis-host.git?rev=0313f7f4a4acc2f0cf07ac5cc374472b101dac3d)",
  "js-sys",
  "serde",
  "serde_json",
@@ -319,7 +319,7 @@ name = "run-host-pins"
 version = "0.1.0"
 dependencies = [
  "cir-run-web",
- "entaxis-host-web 0.1.0 (git+https://github.com/entaxis/entaxis-host.git?rev=40dd2e071d960551856398b2caa6bc917933880b)",
+ "entaxis-host-web 0.1.0 (git+https://github.com/entaxis/entaxis-host.git?rev=0313f7f4a4acc2f0cf07ac5cc374472b101dac3d)",
 ]
 
 [[package]]

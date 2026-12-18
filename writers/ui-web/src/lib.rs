@@ -188,10 +188,19 @@ pub struct RunHost {
     pub host_glue: &'static str,
     /// The host ([`RUN_HOST_WASM`]).
     pub host_wasm: &'static [u8],
+    /// cir's interpreter for a cir/1 program, absent while the build carries
+    /// none that links this host (records/run-host-design.md §12, step 3).
+    pub interpreter: Option<RunInterpreter>,
+}
+
+/// cir's interpreter cir-run-web for the browser, with the page host linked
+/// in (records/run-host-design.md §5.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunInterpreter {
     /// The interpreter's glue ([`RUN_INTERPRETER_GLUE`]).
-    pub interpreter_glue: &'static str,
+    pub glue: &'static str,
     /// The interpreter ([`RUN_INTERPRETER_WASM`]).
-    pub interpreter_wasm: &'static [u8],
+    pub wasm: &'static [u8],
 }
 
 /// The code of an IR that breaks a rule the writer relies on.

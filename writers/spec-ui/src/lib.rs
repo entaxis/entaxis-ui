@@ -35,7 +35,7 @@ use spec_protocol::{
     CheckAnswer, Diagnostic, ProtocolError, ReaderAnswer, ReaderRequest, Request, Version,
     WriterAnswer, WriterRequest, to_json,
 };
-use ui_web::{LayoutModule, RunHost};
+use ui_web::LayoutModule;
 
 /// The version of the protocol the program reads and answers, the number
 /// its plugin declaration names (`protocol = 3`).
@@ -63,40 +63,13 @@ pub const LAYOUT: LayoutModule = LayoutModule {
     )),
 };
 
-/// entaxis-host's page host and cir's interpreter for the browser as `task
-/// run-host` built them at the revisions `writers/run-host/Cargo.toml` pins
-/// (`build/run-host/`), which the writer `ui-web` answers beside a page that
-/// runs a program (records/run-host-design.md §5.2).
-pub const RUN_HOST: RunHost = RunHost {
-    module: include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../build/run-host/entaxis-host-web.js"
-    )),
-    host_glue: include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../build/run-host/entaxis_host_web.js"
-    )),
-    host_wasm: include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../build/run-host/entaxis_host_web_bg.wasm"
-    )),
-    interpreter_glue: include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../build/run-host/cir_run_web.js"
-    )),
-    interpreter_wasm: include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../build/run-host/cir_run_web_bg.wasm"
-    )),
-};
-
-/// The record `task run-host` wrote beside the files: the revisions they
-/// were built from and the size and SHA-256 of each (`run-host.json`,
-/// schema `run-host/1`).
-pub const RUN_HOST_RECORD: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../build/run-host/run-host.json"
-));
+// entaxis-host's page host and cir's interpreter for the browser as `task
+// run-host` built them at the revisions `writers/run-host/Cargo.toml` pins
+// (`build/run-host/`), which the writer `ui-web` answers beside a page that
+// runs a program (records/run-host-design.md §5.2): `RUN_HOST`, and
+// `RUN_HOST_RECORD`, the record of their revisions and digests. `build.rs`
+// holds the host's files to the SHA-256 of the pin and writes these two.
+include!(concat!(env!("OUT_DIR"), "/run_host.rs"));
 
 /// The answer to the request `text`, as one line of JSON. A request of
 /// another version than [`PROTOCOL`] is refused (`protocol-mismatch`).

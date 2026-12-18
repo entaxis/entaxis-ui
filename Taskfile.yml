@@ -309,7 +309,7 @@ tasks:
       - '{{.STUDIO}} run "{{.WORKSPACE}}/plan.json" --execute --out "{{.WORKSPACE}}/run.json"'
 
   run-host:
-    desc: Build entaxis-host's page host and cir's interpreter for the browser at the revisions writers/run-host/Cargo.toml pins into build/run-host, which spec-ui builds in and ui-web answers beside a page that runs a program (records/run-host-design.md §5.2); the pin is provisional, and no checksum is committed until both builds leave no build node's path in their wasm
+    desc: Build entaxis-host's page host and cir's interpreter for the browser at the revisions writers/run-host/Cargo.toml pins into build/run-host, which spec-ui builds in and ui-web answers beside a page that runs a program (records/run-host-design.md §5.2); the host's files must have the SHA-256 writers/run-host/run-host.sha256 records, and the interpreter is built once cir's pin links that host
     run: once
     cmds:
       - writers/run-host/build.sh

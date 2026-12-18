@@ -14,10 +14,14 @@
 #   cir_run_web_bg.wasm       the interpreter with the host linked in
 #   run-host.json             the revisions, and the size and SHA-256 of each file
 #
-# The page module cir-run-web's entaxis-host-web brings must be the pinned
-# one byte for byte: the worker messages and the WebHost the interpreter
-# links are then those the module drives (HOST-2 adds a version that the
-# worker checks). Needs cargo with the target wasm32-unknown-unknown,
+# The host is built with web:build's own flags (no path of the machine that
+# builds reaches a page, HOST-1), and its three files must have the SHA-256
+# writers/run-host/run-host.sha256 records, entaxis-host's two builds of the
+# pin. The interpreter is built only when the page module of the
+# entaxis-host-web cir-run-web links is the pinned one byte for byte: the
+# module refuses an interpreter of another host (`host-mismatch`, HOST-2), so
+# until cir's pin links this host the build writes no interpreter and
+# run-host.json says why. Needs cargo with the target wasm32-unknown-unknown,
 # wasm-bindgen 0.2.130 and node; run through the build pool: `task run-host`.
 set -euo pipefail
 
@@ -27,6 +31,7 @@ out=$root/build/run-host
 work=$root/build/run-host-work
 rm -rf "$out"
 mkdir -p "$out" "$work"
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
 
 cargo metadata --locked --format-version 1 --manifest-path "$here/Cargo.toml" \
   --filter-platform wasm32-unknown-unknown > "$work/metadata.json"
@@ -34,31 +39,39 @@ dirs=$(node "$here/locate.mjs" dirs "$work/metadata.json")
 host=$(printf '%s\n' "$dirs" | sed -n 1p)
 cir=$(printf '%s\n' "$dirs" | sed -n 2p)
 cir_host=$(printf '%s\n' "$dirs" | sed -n 3p)
-
-if ! cmp -s "$host/js/entaxis-host-web.js" "$cir_host/js/entaxis-host-web.js"; then
-  echo "run-host: the page module of the entaxis-host-web that cir-run-web links ($cir_host) is not the pinned one ($host)" >&2
-  exit 1
-fi
-
-# No path of the machine that builds reaches a page: panic locations name
-# the sources by these prefixes (HOST-1), as entaxis-host's web:build will.
-cargo_home=${CARGO_HOME:-$HOME/.cargo}
-export RUSTFLAGS="--remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$work=/build"
+host_root=$(cd "$host/../.." && pwd)
+cir_root=$(cd "$cir/../.." && pwd)
 
 echo "run-host: $(rustc --version), $(wasm-bindgen --version), node $(node --version)"
-cargo build --locked --release --manifest-path "$host/../../Cargo.toml" -p entaxis-host-web \
+
+# The host, as entaxis-host's web:build builds it: the workspace root as
+# /entaxis-host and the cargo home as /cargo, the root's mapping last, since
+# the checkout lies in the cargo home and the last mapping that matches wins.
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="--remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$host_root=/entaxis-host" \
+  cargo build --locked --release --manifest-path "$host_root/Cargo.toml" -p entaxis-host-web \
   --lib --target wasm32-unknown-unknown --target-dir "$work/target-host"
-wasm-bindgen --target web --no-typescript --out-dir "$out" --out-name entaxis_host_web \
+wasm-bindgen --target web --out-dir "$work/host-pkg" \
   "$work/target-host/wasm32-unknown-unknown/release/entaxis_host_web.wasm"
+cp "$work/host-pkg/entaxis_host_web.js" "$work/host-pkg/entaxis_host_web_bg.wasm" "$out/"
 cp "$host/js/entaxis-host-web.js" "$out/entaxis-host-web.js"
+(cd "$out" && sha256sum --quiet -c "$here/run-host.sha256") || {
+  echo "run-host: the host's files are not those writers/run-host/run-host.sha256 records" >&2
+  exit 1
+}
 
-cargo build --locked --release --manifest-path "$cir/../../Cargo.toml" -p cir-run-web \
-  --lib --target wasm32-unknown-unknown --target-dir "$work/target-cir"
-wasm-bindgen --target web --no-typescript --out-dir "$out" --out-name cir_run_web \
-  "$work/target-cir/wasm32-unknown-unknown/release/cir_run_web.wasm"
+if cmp -s "$host/js/entaxis-host-web.js" "$cir_host/js/entaxis-host-web.js"; then
+  CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="--remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$cir_root=/cir" \
+    cargo build --locked --release --manifest-path "$cir_root/Cargo.toml" -p cir-run-web \
+    --lib --target wasm32-unknown-unknown --target-dir "$work/target-cir"
+  wasm-bindgen --target web --out-dir "$work/cir-pkg" \
+    "$work/target-cir/wasm32-unknown-unknown/release/cir_run_web.wasm"
+  cp "$work/cir-pkg/cir_run_web.js" "$work/cir-pkg/cir_run_web_bg.wasm" "$out/"
+else
+  echo "run-host: no interpreter: cir-run-web links an entaxis-host-web whose page module is not the pinned one, which refuses it (host-mismatch)"
+fi
 
-for f in "$out"/*.wasm; do
-  if grep -q -a -e "$HOME" -e "$work" "$f"; then
+for f in "$out"/*; do
+  if grep -q -a -F -e /home/ -e "$cargo_home" -e "$work" "$f"; then
     echo "run-host: $(basename "$f") holds a path of the machine that built it" >&2
     exit 1
   fi

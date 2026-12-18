@@ -10,6 +10,9 @@ spec-protocol.workspace = true
 ui-reader.workspace = true
 ui-web.workspace = true
 
+[build-dependencies]
+sha2.workspace = true
+
 [dev-dependencies]
 spec-check.workspace = true
 serde_json.workspace = true

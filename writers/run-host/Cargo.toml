@@ -9,7 +9,7 @@ publish = false
 path = "pins.rs"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-entaxis-host-web = { git = "https://github.com/entaxis/entaxis-host.git", rev = "40dd2e071d960551856398b2caa6bc917933880b" }
+entaxis-host-web = { git = "https://github.com/entaxis/entaxis-host.git", rev = "0313f7f4a4acc2f0cf07ac5cc374472b101dac3d" }
 cir-run-web = { git = "https://github.com/entaxis/cir.git", rev = "27304e74f2f208d99498100c72b607fb7a1b5896" }
 
 [workspace]

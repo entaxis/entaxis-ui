@@ -53,6 +53,9 @@ if (mode === "dirs") {
       repository: "https://github.com/entaxis/cir",
       revision: revision(cir),
       host: revision(cirHost),
+      ...(files["cir_run_web_bg.wasm"] ? {} : {
+        pending: `cir-run-web links entaxis-host-web at ${revision(cirHost)}, whose page module the pinned one refuses (host-mismatch): no interpreter until cir's pin links ${revision(host)}`,
+      }),
     },
     files,
   }

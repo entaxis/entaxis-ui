@@ -3,8 +3,10 @@
 //! writers/run-host/Cargo.toml pins, byte for byte; the record beside them
 //! names those revisions and the SHA-256 of each file, which the bytes the
 //! program carries hold; and no file names a path of the machine that built
-//! it (HOST-1). The pin is provisional: no checksum is committed until
-//! entaxis-host's and cir's builds leave no such path of their own.
+//! it (HOST-1). The host's three files have the SHA-256 that
+//! writers/run-host/run-host.sha256 records for entaxis-host's pin, which the
+//! build of spec-ui checks too; the interpreter is carried once cir's pin
+//! links that host, and run-host.json says why when it is not.
 
 use std::path::{Path, PathBuf};
 
@@ -22,13 +24,16 @@ fn hex(bytes: &[u8]) -> String {
 
 /// The files the program carries, by their names in build/run-host.
 fn carried() -> Vec<(&'static str, &'static [u8])> {
-    vec![
+    let mut files = vec![
         (ui_web::RUN_MODULE, RUN_HOST.module.as_bytes()),
         (ui_web::RUN_HOST_GLUE, RUN_HOST.host_glue.as_bytes()),
         (ui_web::RUN_HOST_WASM, RUN_HOST.host_wasm),
-        (ui_web::RUN_INTERPRETER_GLUE, RUN_HOST.interpreter_glue.as_bytes()),
-        (ui_web::RUN_INTERPRETER_WASM, RUN_HOST.interpreter_wasm),
-    ]
+    ];
+    if let Some(i) = RUN_HOST.interpreter {
+        files.push((ui_web::RUN_INTERPRETER_GLUE, i.glue.as_bytes()));
+        files.push((ui_web::RUN_INTERPRETER_WASM, i.wasm));
+    }
+    files
 }
 
 #[test]
@@ -52,11 +57,33 @@ fn the_record_names_the_pinned_revisions_and_each_file_s_digest() {
         assert!(pins.contains(&format!("rev = \"{revision}\"")), "{key}: {revision} is not pinned");
     }
     let files = record["files"].as_object().expect("files");
-    assert_eq!(files.len(), 5);
+    assert_eq!(files.len(), carried().len());
+    assert_eq!(
+        RUN_HOST.interpreter.is_none(),
+        record["interpreter"]["pending"].is_string(),
+        "an interpreter carried, or the reason it is not"
+    );
     for (name, bytes) in carried() {
         assert_eq!(files[name]["bytes"], bytes.len(), "{name}");
         assert_eq!(files[name]["sha256"], hex(bytes), "{name}");
     }
+}
+
+/// The host's files are those of the pin, by the SHA-256 entaxis-host's
+/// builds of it gave (writers/run-host/run-host.sha256).
+#[test]
+fn the_host_is_the_pinned_build_by_its_digests() {
+    let sums = std::fs::read_to_string(root().join("writers/run-host/run-host.sha256"))
+        .expect("the digests");
+    let carried = carried();
+    let mut named = 0;
+    for line in sums.lines() {
+        let (sum, name) = line.split_once("  ").expect("<sha256>  <file>");
+        let (_, bytes) = carried.iter().find(|(n, _)| *n == name).expect("a carried file");
+        assert_eq!(hex(bytes), sum, "{name}");
+        named += 1;
+    }
+    assert_eq!(named, 3);
 }
 
 #[test]
