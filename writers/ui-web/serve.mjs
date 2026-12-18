@@ -4,13 +4,18 @@
 // service owns its prefix (run.md): a forwarded request keeps its method, path, query, headers and
 // body, and its answer its status, reason, headers and body, byte for byte; only the hop-by-hop
 // headers of RFC 9110 §7.6.1 stay with each connection. A file is answered with
-// `Cache-Control: no-store`, so a rebuilt page shows on the next load. A command after `--` is the
-// upstream itself: started before the server listens and stopped when it stops, and the server ends
-// when it ends. A seed file (`--seed`) lists requests sent to the upstream once, in order, as soon
-// as it accepts a connection, such as the event calls that give a demo's instances their states
-// (records/console-design.md D115); each answer must be 2xx. No dependencies.
+// `Cache-Control: no-store`, so a rebuilt page shows on the next load, and every answer of the
+// server's own isolates the page (records/run-host-design.md §6): `Cross-Origin-Opener-Policy:
+// same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy:
+// same-origin`, which a page that runs a program in the browser needs and a site that loads nothing
+// from another origin bears at no cost. Without `--upstream` every path is a file, for a site whose
+// service runs in the page. A command after `--` is the upstream itself: started before the server
+// listens and stopped when it stops, and the server ends when it ends. A seed file (`--seed`) lists
+// requests sent to the upstream once, in order, as soon as it accepts a connection, such as the
+// event calls that give a demo's instances their states (records/console-design.md D115); each
+// answer must be 2xx. No dependencies.
 //
-//   node serve.mjs --root <dir> --upstream <host:port> [--prefix /api] [--host 127.0.0.1] [--port 7430] [--seed <file>] [-- <command>...]
+//   node serve.mjs --root <dir> [--upstream <host:port> [--prefix /api] [--seed <file>]] [--host 127.0.0.1] [--port 7430] [-- <command>...]
 import {spawn} from "node:child_process"
 import http from "node:http"
 import {readFile, stat} from "node:fs/promises"
@@ -29,6 +34,16 @@ const TYPES = {
   ".svg": "image/svg+xml",
   ".txt": "text/plain; charset=utf-8",
   ".wasm": "application/wasm",
+}
+
+/**
+ * The headers on every answer of the server's own, a file's and its refusals: a cross-origin
+ * isolated page (records/run-host-design.md §6), whose own files are its own origin's.
+ */
+export const ISOLATION = {
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-embedder-policy": "require-corp",
+  "cross-origin-resource-policy": "same-origin",
 }
 
 const HOP_BY_HOP = ["connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"]
@@ -54,6 +69,7 @@ function answer(res, status, text, headers = {}) {
     "content-type": "text/plain; charset=utf-8",
     "content-length": body.length,
     "cache-control": "no-store",
+    ...ISOLATION,
     ...headers,
   })
   res.end(body)
@@ -121,6 +137,7 @@ async function file(req, res, root, url) {
     "content-type": TYPES[path.extname(target).toLowerCase()] ?? "application/octet-stream",
     "content-length": body.length,
     "cache-control": "no-store",
+    ...ISOLATION,
   })
   res.end(req.method === "HEAD" ? undefined : body)
 }
@@ -136,16 +153,16 @@ export function upstreamOf(text) {
 
 /**
  * The server: requests under `prefix` (`/api`: `/api` and `/api/...`) go to `upstream`
- * (`host:port`), every other one is a file of the directory `root`.
+ * (`host:port`), every other one is a file of the directory `root`; without an upstream, every one.
  */
 export function createServer({root, prefix = "/api", upstream}) {
   const dir = path.resolve(root)
-  const target = upstreamOf(upstream)
+  const target = upstream === undefined ? null : upstreamOf(upstream)
   const base = prefix.replace(/\/+$/, "")
   if (!base.startsWith("/")) throw new Error(`the prefix ${JSON.stringify(prefix)} does not start with /`)
   return http.createServer((req, res) => {
     const url = new URL(req.url, "http://serve.invalid")
-    if (under(url.pathname, base)) {
+    if (target && under(url.pathname, base)) {
       forward(req, res, target)
       return
     }
@@ -249,8 +266,11 @@ async function main() {
       seed: {type: "string"},
     },
   })
-  if (!values.root || !values.upstream) {
-    throw new Error("usage: node serve.mjs --root <dir> --upstream <host:port> [--prefix /api] [--host 127.0.0.1] [--port 7430] [--seed <file>] [-- <command>...]")
+  if (!values.root) {
+    throw new Error("usage: node serve.mjs --root <dir> [--upstream <host:port> [--prefix /api] [--seed <file>]] [--host 127.0.0.1] [--port 7430] [-- <command>...]")
+  }
+  if (!values.upstream && (values.seed || positionals.length)) {
+    throw new Error("a seed and a command after -- are the upstream's: they need --upstream")
   }
   const requests = values.seed ? JSON.parse(await readFile(values.seed, "utf8")) : null
   const info = await stat(values.root).catch(() => null)
@@ -263,7 +283,8 @@ async function main() {
   })
   const {address, port} = server.address()
   const prefix = values.prefix.replace(/\/+$/, "")
-  console.log(`serve: http://${address}:${port}/ serves ${path.resolve(values.root)}; ${prefix}/ goes to ${upstreamOf(values.upstream).origin}`)
+  const forwarded = values.upstream ? `; ${prefix}/ goes to ${upstreamOf(values.upstream).origin}` : ", every path a file"
+  console.log(`serve: http://${address}:${port}/ serves ${path.resolve(values.root)}${forwarded}`)
   if (requests) console.log(`serve: seeded ${await seed(requests, values.upstream)} requests from ${values.seed}`)
 }
 
