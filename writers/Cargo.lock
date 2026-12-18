@@ -633,7 +633,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 [[package]]
 name = "spec-check"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=2346679e7130afebafddf32fab0d9ea5fbfffb42#2346679e7130afebafddf32fab0d9ea5fbfffb42"
+source = "git+https://github.com/entaxis/spec?rev=6c0b98abc8fc0df08155c65b4f778e7de25816ae#6c0b98abc8fc0df08155c65b4f778e7de25816ae"
 dependencies = [
  "serde",
  "spec-model",
@@ -643,7 +643,7 @@ dependencies = [
 [[package]]
 name = "spec-document"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=2346679e7130afebafddf32fab0d9ea5fbfffb42#2346679e7130afebafddf32fab0d9ea5fbfffb42"
+source = "git+https://github.com/entaxis/spec?rev=6c0b98abc8fc0df08155c65b4f778e7de25816ae#6c0b98abc8fc0df08155c65b4f778e7de25816ae"
 dependencies = [
  "spec-model",
 ]
@@ -651,7 +651,7 @@ dependencies = [
 [[package]]
 name = "spec-model"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=2346679e7130afebafddf32fab0d9ea5fbfffb42#2346679e7130afebafddf32fab0d9ea5fbfffb42"
+source = "git+https://github.com/entaxis/spec?rev=6c0b98abc8fc0df08155c65b4f778e7de25816ae#6c0b98abc8fc0df08155c65b4f778e7de25816ae"
 dependencies = [
  "serde",
  "serde_json",
@@ -661,7 +661,7 @@ dependencies = [
 [[package]]
 name = "spec-protocol"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=2346679e7130afebafddf32fab0d9ea5fbfffb42#2346679e7130afebafddf32fab0d9ea5fbfffb42"
+source = "git+https://github.com/entaxis/spec?rev=6c0b98abc8fc0df08155c65b4f778e7de25816ae#6c0b98abc8fc0df08155c65b4f778e7de25816ae"
 dependencies = [
  "serde",
  "serde_json",
@@ -671,7 +671,7 @@ dependencies = [
 [[package]]
 name = "spec-syntax"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=2346679e7130afebafddf32fab0d9ea5fbfffb42#2346679e7130afebafddf32fab0d9ea5fbfffb42"
+source = "git+https://github.com/entaxis/spec?rev=6c0b98abc8fc0df08155c65b4f778e7de25816ae#6c0b98abc8fc0df08155c65b4f778e7de25816ae"
 dependencies = [
  "spec-model",
 ]
