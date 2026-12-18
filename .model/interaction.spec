@@ -17,11 +17,14 @@ type Concurrency = Exclusive | Concurrent
 # A host operation an element may request; the host derives the principal,
 # rechecks permission and applies its concurrency policy (§8). `transport`
 # is the HTTP use that carries the request, for a front end that calls its
-# service directly.
+# service directly; `run` and `command` start or stop the page's run of a
+# program instead (records/run-host-design.md §3.1).
 type Action {
     name : Text
     parameters : List<Parameter> = []
     transport : Option<HttpUse>
+    run : Option<ProgramRun>
+    command : Option<RunCommand>
 
     check name != ""
     check unique(parameters)
@@ -30,6 +33,11 @@ type Action {
     # transport.fields. Needs paths through `Option` (transport.query,
     # transport.fields).
     check commandTransport(parameters, transport)
+    # Open: an action has a transport or a run, never both; it has a
+    # command exactly when it has a run; an action on a run takes no
+    # parameters (records/run-host-design.md §3.1). Needs `present` and
+    # `absent` evaluated at check time.
+    check runAction(transport, run, command, parameters)
 }
 
 # An event of an element bound to an action with typed arguments, each named

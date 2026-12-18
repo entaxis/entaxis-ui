@@ -663,3 +663,5 @@ Each step has its own commit and its own test:
 ## 12. Build record
 
 One entry per step of §11, with what it built and how it was checked.
+
+- **Step 1, the IR.** `.model/run.spec` (new) with `ProgramForm`, `RunGrant`, `ListenerTable`, `RunListener`, `ProgramRun`, `OutputStream`, `OutputLine`, `ApiBase`, `RunCommand` and `ProgramScope`; `live.spec` `RunState`; `ir.spec` the Body form Program; `interaction.spec` `Action.run` and `Action.command`; `page.spec` `Page.bases`; `semantics.spec` `Role` Log. `stopGrace` defaults to 10s (HOST-6). ORG-6 at the type level: `env`, `args` and `stdin` take declared texts alone, so a value of any other type, a secret's included, is `invalid-value` at the check, and a Host program, how adr-0028 binds a secret, fails `program.placement == Product`. Spec has no secret type (std declares none), so no refusal can name one: a gap sent to entaxis-org. Checked with the pinned spec command line (d458bb2) and spec main 67f83c4: `.model` and the console's project 0 errors and 79 open obligations (78 before, `runAction` added), `spec fmt --check .model` canonical, the probes and `spec sim` of records/ir-mapping.md, Run host.

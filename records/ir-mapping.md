@@ -23,6 +23,7 @@ Checked with the spec command line at spec main d458bb2, the writers' pinned rev
 | `service.spec` | the service view and the service API's values: `ValueKind`, `ServiceField`, `ServiceInput`, `ServiceEvent`, `ServiceTransition`, `ServiceType`, `Service`, `ValueEntry`, `ServiceInstance`, `StepOutcome`, `TraceLine` |
 | `page.spec` | `Page`: a published page |
 | `graph.spec` | `StateGraph`, `GraphNode`, `GraphEdge`: a state machine's graph; `Diagram`: what an element of kind Graph draws and marks (records/console-design.md D121) |
+| `run.spec` | a program run in the page: `ProgramForm`, `RunGrant`, `ListenerTable`, `RunListener`, `ProgramRun`, `OutputStream`, `OutputLine`, `ApiBase`, `RunCommand`, `ProgramScope` ([Run host](#run-host-recordsrun-host-designmd)) |
 | `chapter.spec` | the chapter card `ChapterLink` as 49 instances of the package `ui`, the library's own as 0.6.x `eui_chapter_definition` is (records/console-design.md D73) |
 
 ## Readings
@@ -517,6 +518,21 @@ Gaps entaxis-studio found while it rebuilt its screens on the kit (records/conso
 | `a < b`, `a <= b`, `a > b`, `a >= b` | the ordering; its operands are values, never members | `{"lt" \| "le" \| "gt" \| "ge": [a, b]}`; folded when both sides are known when the page is built | two naturals, also tagged ones, or two tagged durations, compared exactly; unknown for any other pair | D141 |
 | `1.5`, an operand of a comparison | the decimal's canonical numeral (contracts §1, Values: the member it names), `1.5` | `{"dec": numeral}`; a comparison with it `"of": "decimal"` | the numeral, as a field of Decimal holds one; a comparison of `of` decimal reads both sides as decimals, a numeral of either model or a tagged decimal, compared exactly; another kind unequal and unordered | D148 |
 | `90s`, `1.5s`, `250ms`, an operand of a comparison | the duration's canonical text, its milliseconds, `90000ms`, `1500ms`, `250ms` | `{"dur": digits}`, its milliseconds; a comparison with it `"of": "duration"` | the milliseconds, as a field of Duration of spec-model/1 holds them; a comparison of `of` duration reads both sides as durations, milliseconds, seconds of spec-model/2 or a tagged duration of either model, compared exactly; another kind unequal and unordered | D148 |
+
+## Run host (records/run-host-design.md)
+
+A program run in the page (records/run-host-design.md §2, approved by entaxis-org on 2026-12-18). 0.6.x had no run host, so every type is new and maps no 0.6.x source.
+
+| Unit | Types and fields | Rules |
+|---|---|---|
+| `run.spec` | `ProgramForm` (Compiled, Interpreted), `RunGrant` {stdio, process, envNames, clock, entropy, listeners, records}, `ListenerTable` (Empty, Served), `RunListener` {name, table}, `ProgramRun` {name, form, program : Resource, grant, args, env : Map<Text, Text>, stdin, listeners, autostart, keep, stopGrace = 10s}, `OutputStream` (Stdout, Stderr, Channel), `OutputLine` {seq, stream, text}, `ApiBase` {use, run, listener}, `RunCommand` (Start, Stop), `ProgramScope` {run, as, body, messages} | decided: a granted listener for each declared one and back, a granted name for each environment variable, `process` for arguments and environment names, a lower-case listener and run name, `keep` and `stopGrace` above 0, a Product program (a Host resource is how adr-0028 binds a secret), a base on a listener of its run, the five message codes of a scope |
+| `live.spec` | `RunState`: the machine of the page's run, its phase Idle, Starting, Running, Stopping, Ended or Failed; `status`, `refusal`, `error`, `output`, `dropped`, `listening` | `require`: a message in Failed, none and no refusal before the end |
+| `ir.spec` | `BodyForm` Program, `Body.program : Option<ProgramScope>` | the form checks gain `absent(program)` and one for Program: open, `present` and `absent` at check time, as their peers |
+| `interaction.spec` | `Action.run : Option<ProgramRun>`, `Action.command : Option<RunCommand>` | open: `runAction(transport, run, command, parameters)`, a transport or a run, a command with a run, no parameters on a run (paths through `Option`, `present` and `absent`) |
+| `page.spec` | `Page.bases : List<ApiBase>` | decided: one base per use |
+| `semantics.spec` | `Role` Log | |
+
+Checked with the spec command line at the pin d458bb2 and at spec main 67f83c4: `spec check .model` reports 0 errors and 79 open obligations (78 before: `runAction` is the one added; the Program form's checks share the predicates `present` and `absent` that Body's form checks already count), and `spec fmt --check .model` finds every unit canonical. In a scratch unit beside `.model`, a valid program run, grant, listener and base check, and one probe per rule fails by name (`check-failed`): an ungranted listener, an environment name not granted, a grant of environment names without `process`, arguments without `process`, a Host program, `keep = 0`, a run name with a space, a base on a listener the run lacks, an upper-case listener, and a scope's message `network`. An environment value that is no text, such as a Resource, is `invalid-value`: the type admits a declared text alone, so no value of another type, a secret's included, reaches `env`, `args` or `stdin`. `spec sim` of a `RunState`: a stop before the start and a start while it starts, runs or stops are refused, a start after the end clears the window, and a failure without a message breaks the invariant.
 
 ## Layout computation: the features entaxis-spec needs
 
