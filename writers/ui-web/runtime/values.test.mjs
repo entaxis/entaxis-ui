@@ -11,7 +11,7 @@ import {test} from "node:test"
 import {
   EntryError, EntryProblem, MODEL1, MODEL2, Member, Tagged, Unknown, ValueError, buildRequest, canonical, count,
   decodeAnswer, decodeJson, decodeValue, draftOf, encodeValue, entryProblem, equal, evaluate, integerEntry, order,
-  parseJson, queryString, requestBody, same, seconds, stringifyJson, tagged, taggedRecord, textOf,
+  parseJson, partsText, queryString, requestBody, same, seconds, stringifyJson, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const fixture = name => new URL(`../../fixtures/plugin4/${name}`, import.meta.url)
@@ -391,4 +391,28 @@ test("a member a Choice gives is sent with its closed set on spec-model/2, alone
     levels: {kind: "list", items: [{kind: "member", name: "Low"}, {kind: "member", name: "High"}]},
     rates: {kind: "list", items: [{kind: "list", items: [{kind: "member", name: "High"}, {kind: "nat", value: 3}]}]},
   })
+})
+
+// A Choice's closed set known only at run time (D151): the workbench's generic fire form binds its
+// fieldset's data-closed-set to the parameter's typeName, which the runtime writes as the data arrives
+// and reads when the form drafts; the member drafted carries that text and is sent with it on
+// spec-model/2, and one whose text is empty or absent is refused by name before any request.
+test("a closed set the data names is the text of its binding, and an empty or absent one is refused by name", () => {
+  const choice = WORKBENCH.bindings.find(b => b.a?.["data-closed-set"])
+  const parts = choice.a["data-closed-set"]
+  const [{x: {p: [param]}}] = parts
+  const of = record => partsText(parts, {[param]: record})
+  assert.equal(of({name: "urgency", typeName: "todo::Urgency"}), "todo::Urgency")
+  assert.equal(of({name: "phase", typeName: ""}), "")
+  assert.equal(of({name: "phase"}), "")
+  const fire = WORKBENCH.uses.fire
+  assert.equal(fire.values, MODEL2)
+  const draft = closedSet => draftOf([{name: "urgency", kind: "member", value: "High", checked: true, closedSet}])
+  assert.deepEqual(draft("todo::Urgency").urgency, new Member("High", "todo::Urgency"))
+  assert.deepEqual(JSON.parse(buildRequest(fire, {args: draft(of({typeName: "todo::Urgency"}))}).body),
+    {args: {urgency: {kind: "member", type: "todo::Urgency", name: "High"}}})
+  for (const record of [{typeName: ""}, {}]) {
+    assert.deepEqual(draft(of(record)).urgency, new Member("High"))
+    assert.throws(() => buildRequest(fire, {args: draft(of(record))}), /args\.urgency: the member High names no enum/)
+  }
 })

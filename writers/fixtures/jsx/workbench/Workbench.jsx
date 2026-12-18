@@ -1,5 +1,5 @@
 ---
-summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run; and a plan of spec-model/2, a priority, a list of levels and a map of rates keyed by priority, each a Choice that names its closed set, so the service takes each member whole.
+summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run; and a plan of spec-model/2, a priority, a list of levels and a map of rates keyed by priority, each a Choice that names its closed set, so the service takes each member whole; and a generic fire form whose parameters arrive in the data, each a Choice whose closed set is the parameter's enum, named by the data.
 args:
   service: ui::Service
   runLabel: Text = "Run {name}"
@@ -81,4 +81,18 @@ args:
     <Paragraph id="planned">{plan.answer.priority}</Paragraph>
     <Paragraph id="failed">{plan.error}</Paragraph>
   </Form>
+  <Query source="workbenchParams" as="params">
+    <Form id="fire" label="Fire" as="fire" onSubmit={workbenchFire(args: fire.draft)}>
+      <Each of={params.data} as="param">
+        <Choice id="param" key={param.name} name={param.name} label={param.name} closedSet={param.typeName}>
+          <Each of={param.members} as="member">
+            <Option id="option" key={member} value={member}>{member}</Option>
+          </Each>
+        </Choice>
+      </Each>
+      <SubmitButton id="go" variant="secondary">Fire</SubmitButton>
+      <Paragraph id="fired">{fire.answer.inputs}</Paragraph>
+      <Paragraph id="failed">{fire.error}</Paragraph>
+    </Form>
+  </Query>
 </Stack>

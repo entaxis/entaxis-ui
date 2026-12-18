@@ -2687,18 +2687,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
             None => None,
         };
         // The closed set of a Choice's members, which a member of
-        // spec-model/2 names (D150); known when the page is built, and none
-        // when empty or absent.
+        // spec-model/2 names (D150): a text known when the page is built,
+        // none when empty or absent, or the parts of one known only at run
+        // time, such as a parameter's enum in the data, which the runtime
+        // writes as the fieldset's attribute and reads when it drafts (D151).
         let closed_set = match el.reference("closedSet")? {
             Some(c) => match self.runs(c, scope)? {
                 Json::String(text) if text.is_empty() => None,
-                Json::String(text) => Some(text),
-                _ => {
-                    return Err(el.unsupported(
-                        "a Choice's closed set known only at run time: it is written when the \
-                         page is built",
-                    ));
-                }
+                parts => Some(parts),
             },
             None => None,
         };
@@ -3242,7 +3238,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.attr("name", need_field("Choice")?);
                 node.attr("data-value", json!("member"));
                 if let Some(set) = &closed_set {
-                    node.attr("data-closed-set", json!(set));
+                    node.attr("data-closed-set", set.clone());
                 }
                 node.kids = vec![legend(need_label("Choice")?)];
                 node.kids.extend(kids);
@@ -3998,7 +3994,7 @@ struct Before<'m> {
     required: Json,
     value: Option<Json>,
     language: Option<String>,
-    closed_set: Option<String>,
+    closed_set: Option<Json>,
     numbers: Vec<(&'static str, Json)>,
     meter: bool,
     code: CodeRefs<'m>,

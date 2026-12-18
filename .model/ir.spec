@@ -166,10 +166,11 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # members of a Choice belong to, which a member of spec-model/2 names
 # beside its own name (spec contracts §1, spec-model/2: `member{type,
 # name}`); a Choice without one gives spec-model/1's member, its name
-# alone (records/console-design.md D150). `min` and `max` bound a meter's
-# range, `low` and `high` its low and high part, and `optimum` is its best
-# value, each such a number; an absent one takes the browser's default
-# (HTML meter, D105).
+# alone (records/console-design.md D150); one bound to data, such as a
+# parameter's enum, is filled when the page runs (D151). `min` and `max`
+# bound a meter's range, `low` and `high` its low and high part, and
+# `optimum` is its best value, each such a number; an absent one takes the
+# browser's default (HTML meter, D105).
 # `diagram` is what a Graph draws and marks: a state machine's graph and
 # its current node, enabled and taken transitions (graph.spec Diagram,
 # records/console-design.md D121). `markers` binds the live list of
