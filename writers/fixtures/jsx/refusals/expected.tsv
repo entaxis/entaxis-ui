@@ -113,3 +113,5 @@ attribute-portable-emphasis.jsx	attribute:portable	invalid	123	138	emphasis name
 attribute-portable-emphasis-column.jsx	attribute:portable	invalid	71	87	Column declares no attribute `emphasis`
 attribute-portable-row-closed-set.jsx	attribute:portable	invalid	68	85	Row declares no attribute `closedSet`
 attribute-portable-row-accessible-name.jsx	attribute:portable	invalid	68	86	Row declares no attribute `accessibleName`
+attribute-portable-row-available.jsx	attribute:portable	invalid	68	84	Row declares no attribute `available`
+attribute-portable-available-literal.jsx	attribute:portable	unsupported	71	86	not in the slice: available takes {true}, {false} or an expression

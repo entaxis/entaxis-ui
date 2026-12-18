@@ -284,3 +284,57 @@ fn an_event_disclosure_is_named_by_a_message_of_its_event_and_instance() {
         assert!(form.contains(part), "{part}: {form}");
     }
 }
+
+/// A disclosure's availability (D170): the kit's Disclosure takes an
+/// optional `available`, an `Option<Bool>`, which its Column binds as the
+/// Element's `available`; EventForm gives it the binding
+/// `count(type.states) == 0`, so an event of a type without a machine is
+/// available with no note, and holds the Available note of every state no
+/// more; the workbench gives `true`, `false` and the live
+/// `count(health.data.errors) == 0`.
+#[test]
+fn a_disclosure_takes_its_availability_as_a_binding() {
+    let (_, kit) = answer("kit");
+    let disclosure = &kit
+        .units
+        .iter()
+        .find(|u| u.path == "Disclosure.spec")
+        .expect("the unit")
+        .text;
+    for part in [
+        "kitDisclosure_p_available : Parameter {\n    name = \"available\"\n    \
+         valueType = \"Option<Bool>\"\n}",
+        "    available = kitDisclosure_n0_available\n",
+        "kitDisclosure_n0_available : Binding {\n    expression = \"available\"\n    \
+         dependencies = [\"available\"]\n}",
+    ] {
+        assert!(disclosure.contains(part), "{part}: {disclosure}");
+    }
+    let (_, console) = answer("console/screens");
+    let form = &console
+        .units
+        .iter()
+        .find(|u| u.path == "EventForm.spec")
+        .expect("the unit")
+        .text;
+    for part in [
+        "eventForm_n0_a_available : Argument {\n    parameter = \"available\"\n    \
+         form = Binding\n    value = eventForm_n0_a_available_v\n}",
+        "eventForm_n0_a_available_v : Binding {\n    expression = \"count(type.states) == 0\"\n    \
+         dependencies = [\"type.states\"]\n}",
+    ] {
+        assert!(form.contains(part), "{part}: {form}");
+    }
+    assert!(!form.contains("Available in every state"), "{form}");
+    let (_, workbench) = answer("writers/fixtures/jsx/workbench");
+    let unit = &workbench.units[0].text;
+    for expression in [
+        "    expression = \"true\"\n}",
+        "    expression = \"false\"\n}",
+        "    expression = \"count(health.data.errors) == 0\"\n    \
+         dependencies = [\"health.data.errors\"]\n}",
+    ] {
+        assert!(unit.contains(expression), "{expression}: {unit}");
+    }
+    assert_eq!(unit.matches("    parameter = \"available\"\n").count(), 5);
+}

@@ -718,9 +718,9 @@ fn element(
                 a.span,
             )),
             // The texts of a list's and a map's buttons (D80), the closed set
-            // of a Choice's members (D150) and a Disclosure's accessible name
-            // (D152), on its Column.
-            "addLabel" | "removeLabel" | "closedSet" | "accessibleName"
+            // of a Choice's members (D150), a Disclosure's accessible name
+            // (D152) and its availability (D170), on its Column.
+            "addLabel" | "removeLabel" | "closedSet" | "accessibleName" | "available"
                 if kind != PortableKind::Column =>
             {
                 Some(undeclared(&a.name, a.span))
@@ -749,8 +749,8 @@ fn element(
                 Class::Invalid,
                 a.span,
             )),
-            "required" if literal => Some(portable(
-                "required takes {true}, {false} or an expression",
+            "required" | "available" if literal => Some(portable(
+                format!("{} takes {{true}}, {{false}} or an expression", a.name),
                 Class::Unsupported,
                 a.span,
             )),
@@ -774,10 +774,10 @@ fn element(
             )),
             "emphasis" => None,
             "id" | "role" | "control" | "as" | "variant" | "tone" | "tones" | "label"
-            | "addLabel" | "removeLabel" | "closedSet" | "accessibleName" | "name" | "value"
-            | "required" | "level" | "language" | "min" | "max" | "low" | "high" | "optimum"
-            | "markers" | "tabIndents" | "lines" | "file" | "initial" | "onPress" | "onSubmit"
-            | "onChange" => None,
+            | "addLabel" | "removeLabel" | "closedSet" | "accessibleName" | "available"
+            | "name" | "value" | "required" | "level" | "language" | "min" | "max" | "low"
+            | "high" | "optimum" | "markers" | "tabIndents" | "lines" | "file" | "initial"
+            | "onPress" | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

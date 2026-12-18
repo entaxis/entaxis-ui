@@ -3,8 +3,10 @@
 // installed. Its chips count the model's diagnostics and its table's caption the scenarios, each the
 // runtime's count of the live list or map, which follows the data on the next poll; each chip's tone
 // follows the comparison of its count with a natural through its mapping (D141). The number of the
-// service's types and its tone were known when the page was built and show without JavaScript. The page is
-// written as a screenshot at 1400 px in the dark mode to build/writers/ui-web/screenshots/.
+// service's types and its tone were known when the page was built and show without JavaScript. Its rows
+// of actions show a closed disclosure while it is available, known when the page was built or from the
+// data (D170). The page is written as a screenshot at 1400 px in the dark mode to
+// build/writers/ui-web/screenshots/.
 import {expect, test as base} from "playwright/test"
 import {fileURLToPath} from "node:url"
 import {start} from "./server.mjs"
@@ -360,6 +362,98 @@ test("a generic fire form sends each member with the enum the data names, and re
     urgency: {kind: "member", type: "todo::Urgency", name: "High"},
     phase: {kind: "member", type: "todo::Phase", name: "Open"},
   }}]])
+})
+
+/** The visible disclosures of the row of actions `id`, as their summaries. */
+const shown = (page, id) => page.locator(`[id="workbench.${id}"] > details`).filter({visible: true}).locator(":scope > summary")
+
+/** The red, green and blue of the computed `property` of `locator`'s element. */
+const computed = async (locator, property) => rgb(await locator.evaluate((e, p) => getComputedStyle(e)[p], property))
+
+/** The background of a summary, read again until it holds, since a summary's background is a transition. */
+const background = locator => expect.poll(() => computed(locator, "backgroundColor"))
+
+// A disclosure's availability (records/console-design.md D170): in a row of actions a disclosure given
+// available={true} shows without a note and the first is the row's primary action, its summary on the
+// accent and the others on the control color; one given available={false} or none is hidden, from the
+// accessibility tree too, unless it is open, its summary then muted. A row whose notes alone say it
+// keeps D116's rule: the disclosure that holds the Available note shows and is primary, the one that
+// holds the Unavailable note is hidden.
+test("disclosures available without a note show and the first is primary; one not available shows only open", async ({page, api}) => {
+  seed(api)
+  await page.clock.install()
+  await page.goto(new URL("workbench.html", api.url).href)
+  const accent = rgb(await token(page, "accent"))
+  const control = rgb(await token(page, "control"))
+  const events = page.locator('[id="workbench.events"]')
+  await page.mouse.move(0, 0)
+  await expect(shown(page, "events")).toHaveText(["add", "clear"])
+  await background(shown(page, "events").first()).toEqual(accent)
+  await background(shown(page, "events").nth(1)).toEqual(control)
+  await expect(events.getByRole("group")).toHaveCount(2)
+  for (const id of ["archive", "purge"]) await expect(page.locator(`[id="workbench.events.${id}"]`)).toBeHidden()
+
+  const archive = page.locator('[id="workbench.events.archive"]')
+  await archive.evaluate(details => { details.open = true })
+  await expect(archive).toBeVisible()
+  await expect(archive.getByText("Archives the list.", {exact: true})).toBeVisible()
+  await expect(events.getByRole("group")).toHaveCount(3)
+  await expect(shown(page, "events")).toHaveText(["add", "clear", "archive"])
+  expect(await computed(archive.locator(":scope > summary"), "color")).toEqual(rgb(await token(page, "muted")))
+  await background(archive.locator(":scope > summary")).toEqual(rgb(await token(page, "control-hover")))
+  await background(shown(page, "events").first()).toEqual(accent)
+  await archive.evaluate(details => { details.open = false })
+  await expect(archive).toBeHidden()
+
+  await expect(shown(page, "noted")).toHaveText(["open"])
+  await background(shown(page, "noted").first()).toEqual(accent)
+  await expect(page.getByText("Available in Draft", {exact: true})).toBeHidden()
+  await shown(page, "noted").first().click()
+  await expect(page.getByText("Available in Draft", {exact: true})).toBeVisible()
+  await expect(page.locator('[id="workbench.noted.close"]')).toBeHidden()
+})
+
+// An availability from the data (D170): Publish is available while the diagnostics hold no error,
+// its state data-available set and removed by the runtime on each poll; while it is, it is the row's
+// primary action, and while it is not, Export, available always, is. Opened, Publish stays with its
+// content once its availability ends, its summary muted, and closed it is hidden until the errors go.
+test("a disclosure's availability from the data follows it on each poll", async ({page, api}) => {
+  seed(api)
+  await page.clock.install()
+  await page.goto(new URL("workbench.html", api.url).href)
+  const accent = rgb(await token(page, "accent"))
+  const control = rgb(await token(page, "control"))
+  const publish = page.locator('[id="workbench.release.publish"]')
+  await expect(publish).toHaveAttribute("data-available", "")
+  await expect(shown(page, "release")).toHaveText(["Publish", "Export"])
+  await page.mouse.move(0, 0)
+  await background(shown(page, "release").first()).toEqual(accent)
+  await background(shown(page, "release").nth(1)).toEqual(control)
+
+  await publish.locator(":scope > summary").click()
+  await expect(publish.getByText("Publishes the model, which has no errors.", {exact: true})).toBeVisible()
+  api.workbench.diagnostics.errors.push("no initial state")
+  await page.clock.runFor(2000)
+  await expect(page.locator('[id="workbench.summary.errors"]')).toHaveText("1 errors")
+  await expect(publish).not.toHaveAttribute("data-available")
+  await expect(publish.getByText("Publishes the model, which has no errors.", {exact: true})).toBeVisible()
+  await expect(shown(page, "release")).toHaveText(["Publish", "Export"])
+  await page.mouse.move(0, 0)
+  expect(await computed(publish.locator(":scope > summary"), "color")).toEqual(rgb(await token(page, "muted")))
+  await background(shown(page, "release").nth(1)).toEqual(accent)
+  await publish.locator(":scope > summary").click()
+  await expect(publish).toBeHidden()
+  await expect(shown(page, "release")).toHaveText(["Export"])
+  await page.mouse.move(0, 0)
+  await background(shown(page, "release").first()).toEqual(accent)
+
+  api.workbench.diagnostics.errors = []
+  await page.clock.runFor(2000)
+  await expect(publish).toHaveAttribute("data-available", "")
+  await expect(shown(page, "release")).toHaveText(["Publish", "Export"])
+  await page.mouse.move(0, 0)
+  await background(shown(page, "release").first()).toEqual(accent)
+  await background(shown(page, "release").nth(1)).toEqual(control)
 })
 
 test("the workbench at 1400 px in the dark mode", async ({browser, api}) => {

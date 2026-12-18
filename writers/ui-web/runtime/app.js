@@ -2191,7 +2191,9 @@ const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for
 // A meter's range, parts and best value (records/console-design.md D105): an absent one is left out,
 // as the writer leaves it out of a meter it knows.
 const METER = new Set(["min", "max", "low", "high", "optimum"])
-const BOOLEANS = new Set(["required", "checked", "disabled"])
+// The Boolean attributes of a control, and the state of an available disclosure, which the style
+// sheet reads (data-available, records/console-design.md D170).
+const BOOLEANS = new Set(["required", "checked", "disabled", "data-available"])
 const LOCAL_LINK = /^(([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
 // A local server's URL (http://127.0.0.1:7431/, http://localhost:7431/, http://[::1]:7431/) is one
 // (records/console-design.md D108): the host [::1] is the one IPv6 address it names.
@@ -2809,6 +2811,20 @@ export function mappedTone(tone, text) {
   return Object.hasOwn(tone.cases, text) ? tone.cases[text] : tone.default
 }
 
+/**
+ * Sets each Boolean attribute of `booleans`, a list of [name, binding], on `el` while its binding
+ * holds in `env`, and removes it otherwise: a binding is a Boolean, or an expression that holds only
+ * when true, so an absent or unknown value removes it. Such as a disclosure's data-available
+ * (records/console-design.md D170), which follows the data on each change; the runtime holds no rule
+ * of its own (D116).
+ */
+export function liveBooleans(el, booleans, env) {
+  for (const [name, expr] of booleans) {
+    const on = typeof expr === "boolean" ? expr : truth(evaluate(expr, env)) === true
+    if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on)
+  }
+}
+
 function elementView(el, b, env, rt) {
   const attributes = Object.entries(b.a ?? {})
   const booleans = Object.entries(b.b ?? {})
@@ -2840,10 +2856,7 @@ function elementView(el, b, env, rt) {
       }
       if (el.getAttribute(name) !== value) el.setAttribute(name, value)
     }
-    for (const [name, expr] of booleans) {
-      const on = typeof expr === "boolean" ? expr : truth(evaluate(expr, inner)) === true
-      if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on)
-    }
+    liveBooleans(el, booleans, inner)
     if (b.tone) {
       const tone = mappedTone(b.tone, partsText(b.tone.of, inner))
       if (el.getAttribute("data-tone") !== tone) el.setAttribute("data-tone", tone)

@@ -10,8 +10,8 @@ import {readFileSync} from "node:fs"
 import {test} from "node:test"
 import {
   EntryError, EntryProblem, MODEL1, MODEL2, Member, Tagged, Unknown, ValueError, buildRequest, canonical, count,
-  decodeAnswer, decodeJson, decodeValue, draftOf, encodeValue, entryProblem, equal, evaluate, integerEntry, order,
-  parseJson, partsText, queryString, requestBody, same, seconds, stringifyJson, tagged, taggedRecord, textOf,
+  decodeAnswer, decodeJson, decodeValue, draftOf, encodeValue, entryProblem, equal, evaluate, integerEntry, liveBooleans,
+  order, parseJson, partsText, queryString, requestBody, same, seconds, stringifyJson, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const fixture = name => new URL(`../../fixtures/plugin4/${name}`, import.meta.url)
@@ -415,4 +415,39 @@ test("a closed set the data names is the text of its binding, and an empty or ab
     assert.deepEqual(draft(of(record)).urgency, new Member("High"))
     assert.throws(() => buildRequest(fire, {args: draft(of(record))}), /args\.urgency: the member High names no enum/)
   }
+})
+
+// A disclosure's availability from the data (records/console-design.md D170): the workbench's Publish
+// binds its details' data-available to the comparison of the count of the diagnostics' errors with 0,
+// which the runtime sets while the comparison holds and removes on the change that ends it, or when the
+// data holds no list; an unchanged value touches nothing. The page's other availabilities were known
+// when it was built and are no binding.
+test("a disclosure's data-available follows its binding on each change of the data", () => {
+  const bound = WORKBENCH.bindings.filter(b => b.b?.["data-available"])
+  assert.equal(bound.length, 1)
+  const booleans = Object.entries(bound[0].b)
+  const [, expr] = booleans[0]
+  const scope = expr.istrue.eq[0].count.p[0]
+  const attributes = new Set()
+  let toggles = 0
+  const details = {
+    hasAttribute: name => attributes.has(name),
+    toggleAttribute: (name, on) => {
+      toggles++
+      if (on) attributes.add(name)
+      else attributes.delete(name)
+      return on
+    },
+  }
+  const data = errors => ({[scope]: {data: errors === undefined ? {} : {errors}}})
+  const steps = [[[], true, 1], [[], true, 1], [["no initial state"], false, 2], [[], true, 3], [undefined, false, 4]]
+  for (const [errors, on, times] of steps) {
+    liveBooleans(details, booleans, data(errors))
+    assert.equal(details.hasAttribute("data-available"), on, stringifyJson(errors ?? null))
+    assert.equal(toggles, times, stringifyJson(errors ?? null))
+  }
+  liveBooleans(details, [["data-available", true]], {})
+  assert.equal(details.hasAttribute("data-available"), true)
+  liveBooleans(details, [["data-available", false]], {})
+  assert.equal(details.hasAttribute("data-available"), false)
 })
