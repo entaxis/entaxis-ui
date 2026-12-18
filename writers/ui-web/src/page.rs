@@ -413,9 +413,11 @@ pub(crate) fn read_tokens(style: &str) -> Vec<&str> {
 
 /// The pairs of a foreground and a background color whose contrast the
 /// writer holds to a floor: text on its ground at 4.5:1 (WCAG 2.2 1.4.3; the
-/// first five are 0.6.x kit_palette's), and the focus ring on its ground at
-/// 3:1 (1.4.11). A pair is checked when the theme holds both tokens.
-const CONTRAST: [(&str, &str, f64); 23] = [
+/// first five are 0.6.x kit_palette's), and the focus ring and a control's
+/// outline on their ground at 3:1 (1.4.11); a decorative line has no floor
+/// (records/console-design.md D103). A pair is checked when the theme holds
+/// both tokens.
+const CONTRAST: [(&str, &str, f64); 25] = [
     ("ink", "background", 4.5),
     ("ink", "surface", 4.5),
     ("accent", "background", 4.5),
@@ -439,6 +441,8 @@ const CONTRAST: [(&str, &str, f64); 23] = [
     ("warn", "surface", 4.5),
     ("focus", "background", 3.0),
     ("focus", "surface", 3.0),
+    ("control-line", "background", 3.0),
+    ("control-line", "surface", 3.0),
 ];
 
 /// The relative luminance of an sRGB color (WCAG 2.2).

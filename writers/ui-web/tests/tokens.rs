@@ -753,3 +753,36 @@ fn a_theme_without_a_token_the_style_sheet_reads_is_refused_by_name() {
         r.message
     );
 }
+
+/// A control's outline keeps 3:1 against the canvas and the panel
+/// (records/console-design.md D103): the light `control-line` set back to a
+/// pale rule is refused, naming the pair and its ratio; a decorative line
+/// has no floor, so the reference's dark `line`, 1.4:1, is taken.
+#[test]
+fn a_control_outline_below_three_to_one_is_refused_and_a_decorative_line_is_not() {
+    let edit = |n: &str, t: String| {
+        if n != ".model/theme.spec" {
+            return t;
+        }
+        let at = t
+            .find("nightLightControlLineRgb : Color {")
+            .expect("the light outline");
+        let end = at + t[at..].find("\n}\n").expect("its end");
+        format!(
+            "{}nightLightControlLineRgb : Color {{\n    red = 185\n    green = 197\n    blue = 212{}",
+            &t[..at],
+            &t[end..]
+        )
+    };
+    let r = refusal_of(&edit);
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message.contains(
+            "the light mode of the theme `night` sets `control-line` on `background` at a contrast of 1.6"
+        ) && r.message.contains("below 3.0:1"),
+        "{}",
+        r.message
+    );
+    let css = app_css();
+    assert!(css.contains("  --ui-line: rgb(36 50 72);"), "{css}");
+}

@@ -11,7 +11,7 @@
   --ui-on-accent: rgb(42 19 0);
   --ui-accent-hover: rgb(255 189 122);
   --ui-control: rgb(24 38 58);
-  --ui-control-line: rgb(45 64 91);
+  --ui-control-line: rgb(86 108 140);
   --ui-control-hover: rgb(38 58 84);
   --ui-link: rgb(255 197 143);
   --ui-focus: rgb(246 160 77);
@@ -71,7 +71,7 @@
     --ui-on-accent: rgb(255 255 255);
     --ui-accent-hover: rgb(138 58 6);
     --ui-control: rgb(237 241 246);
-    --ui-control-line: rgb(185 197 212);
+    --ui-control-line: rgb(122 138 159);
     --ui-control-hover: rgb(223 230 238);
     --ui-link: rgb(138 58 6);
     --ui-focus: rgb(168 72 10);

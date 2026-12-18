@@ -133,9 +133,9 @@ nightDarkControlLine : Token {
 }
 
 nightDarkControlLineRgb : Color {
-    red = 45
-    green = 64
-    blue = 91
+    red = 86
+    green = 108
+    blue = 140
 }
 
 nightDarkControlHover : Token {
@@ -391,9 +391,9 @@ nightLightControlLine : Token {
 }
 
 nightLightControlLineRgb : Color {
-    red = 185
-    green = 197
-    blue = 212
+    red = 122
+    green = 138
+    blue = 159
 }
 
 nightLightControlHover : Token {
