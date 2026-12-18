@@ -3,6 +3,8 @@
 Layout, placement, fitting and graph layout of entaxis-ui as a Rust library
 that cir-read-rust reads into cir/1 (org decision adr-0040). It ports the 0.6.x
 Entaxis packages one to one: every function and record keeps its 0.6.x name.
+One module goes beyond 0.6.x: `diagram`, the layout of a state machine's
+graph with self-loops and edge labels ([below](#beyond-06x-the-diagram-of-a-state-machine-3)).
 The crate has no dependencies.
 
 ## Reading rules
@@ -141,6 +143,29 @@ The page vocabulary fitting reads comes from `entaxis-ui`:
 The operation `resize` sets the state `offer`; the functions above take it
 as an argument.
 
+### Beyond 0.6.x: the diagram of a state machine (3)
+
+The module `diagram` has no 0.6.x original. 0.6.x `entaxis-ui-graph` leaves
+cell assignments to the application and has no arc for a self-loop and no
+place for an edge's label ("Loops, routing around intervening nodes and
+separation of parallel edges require another routing policy",
+records/graph-layout.md). A machine diagram needs both, and layout is this
+library's (org decision adr-0040), so they are here (entaxis-ui
+records/console-design.md D122).
+
+| Function | Rust function | What it adds |
+|---|---|---|
+| the arc of a self-loop | `diagram::graph_loop` | a quadratic curve above the node's circle, `LOOP` (20) units high, ending at `graph_arrow`'s end gap; marker 5, stroke 2.2 |
+| the place of an edge's label | `diagram::graph_label` | the centre of the label box, `GAP` (4) units and half the arrowhead beside the middle of the arc on the side it bends to (opposite for the opposite edge), or above a loop |
+| the positions of a diagram | `diagram::graph_place` | the nodes row by row in at most `COLUMNS` (4) columns, each row in the direction opposite to the one before, so a chain of states stays a chain of neighbours; `graph_fit` at the offered width, or at the full frame's width when none is offered (a static page); the pitch widened for the widest edge label and the rows for a loop and the tallest labels; every centre, arc and label; the bounds of everything drawn |
+
+Its records are `GraphLink`, `GraphPlaceRequest`, `GraphPlacedNode`,
+`GraphPlacedEdge`, `GraphBounds`, `GraphPositions` and
+`CheckedGraphPositions`. `graph_place` and everything it reaches are pure,
+and its request and answer are plain records, lists, Ints, Numbers, texts
+and Booleans, so a writer serialises the answer as it is and cir's wasm
+writer can export it to a browser.
+
 ### Unknown results and errors
 
 The functions below give null (unknown) or an error for some inputs; their
@@ -178,6 +203,9 @@ holds an error in `error` (empty otherwise) and, where it can also be unknown,
 | `graph::graph_search_invariants` | `CheckedBool` | | Int overflow |
 | `graph::graph_search_measures` | `CheckedGraphMeasures` | | Int overflow |
 | `graph::graph_search_readable` | `CheckedGraphOptimum` | | Int overflow in a run |
+| `diagram::graph_loop` | `CheckedGraphArrow` | a cell outside the axes (absent) | Int overflow |
+| `diagram::graph_label` | `CheckedGraphPoint` | a cell outside the axes (absent) | Int overflow |
+| `diagram::graph_place` | `CheckedGraphPositions` | | a link that names no node, a label box that is no box (P-L3); Int overflow |
 | `num::sqrt` | `CheckedNum` | | a negative number: `sqrt(): argument must not be negative` |
 
 `eui_layout`, `eui_linear` and `eui_place_chosen` call these with inputs they
@@ -262,6 +290,7 @@ results are the `Opt` and `Checked` records of the table above.
 | `layout_examples.rs` | `examples eui_variant` of `0-spec/entaxis-ui-layout.spec`: 9 |
 | `fitting.rs` | the 6 scenarios of `Fit`; the objective `compact` at `min_card` 320, 360 and 385 as `ui-results.spec` (scenario `layouts`) checks the CLI's `optimize` and `hill-climb`; `examples valid_layout` of `0-spec/entaxis-ui/page.spec`: 3 |
 | `graph.rs` | the 7 scenarios of `GraphSearch`; the property `safe` over the 7 states `explore` reaches; the objective `readable` at widths 278, 333, 348, 428 and 496 as the portable check queries it (348 candidates, a feasible best, its value the selected rank) |
+| `diagram.rs` | no 0.6.x source: the loop's arc, the labels of opposite edges and of loops, the fixture machine of entaxis-ui (five states, a self-loop, two parallel edges) placed row by row, the second row backwards, in its full frame with its bounds, its cells across a resize, `graph_fit`'s choice against the objective `readable` over its grid at widths 278, 333, 348, 428 and 496, one and seventeen nodes, measured labels, and unsupported input refused by name |
 | `builtins.rs` | the built-ins above, against the answers of the pinned Entaxis release; `parse_number` also against the IEEE nearest number on 20000 random decimals; `lower` on 400 random texts the release lowered (`data/lower_random.txt`) |
 | `direct_calls.rs` | inputs outside the fixtures, each as the pinned release answers it: unknown results, errors and their messages, absent optional fields; and the deliberate differences: an overflowing input for every Int function (P-L2) and every function of parallel lists (P-L3) |
 
