@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::File;
+use spec_protocol::WrittenFile;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -100,12 +100,13 @@ fn moved(route: &str, path: &str, file: &str) -> Result<Model, Vec<String>> {
     })
 }
 
-fn file<'f>(files: &'f [File], path: &str) -> &'f str {
-    &files
+fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
+    files
         .iter()
-        .find(|f| f.path == path)
+        .find(|f| f.path() == path)
         .unwrap_or_else(|| panic!("no {path}"))
-        .text
+        .text()
+        .expect("a text file")
 }
 
 /// The live program the page holds.
@@ -119,12 +120,12 @@ fn live(page: &str) -> serde_json::Value {
 #[test]
 fn the_studio_page_renders_with_its_routes_under_the_studio() {
     let files = ui_web::render(&model()).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["studio.html", "app.css", "app.js"]);
     let out = root().join("build/writers/ui-web/studio-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
-        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+        std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/studio-page");
     if std::env::var_os("UI_WEB_BLESS").is_some() {

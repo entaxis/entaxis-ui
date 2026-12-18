@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::File;
+use spec_protocol::WrittenFile;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -64,15 +64,16 @@ fn model(edit: &dyn Fn(&str, String) -> String) -> Model {
     checked.model.expect("a model")
 }
 
-fn page(files: &[File]) -> &str {
-    &files
+fn page(files: &[WrittenFile]) -> &str {
+    files
         .iter()
-        .find(|f| f.path == "tones.html")
+        .find(|f| f.path() == "tones.html")
         .expect("tones.html")
-        .text
+        .text()
+        .expect("a text file")
 }
 
-fn render(edit: &dyn Fn(&str, String) -> String) -> Result<Vec<File>, ui_web::Refusal> {
+fn render(edit: &dyn Fn(&str, String) -> String) -> Result<Vec<WrittenFile>, ui_web::Refusal> {
     ui_web::render(&model(edit))
 }
 
@@ -89,7 +90,7 @@ fn the_tones_page_is_its_golden_page() {
     let out = root().join("build/writers/ui-web/tones-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
-        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+        std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/tones-page");
     if std::env::var_os("UI_WEB_BLESS").is_some() {

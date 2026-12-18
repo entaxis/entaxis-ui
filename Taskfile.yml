@@ -323,7 +323,7 @@ tasks:
       - install -D -m 0755 build/writers/release/spec-ui "{{.PREFIX}}/bin/spec-ui"
 
   writers:test:
-    desc: Test the service view and the spec-plugin/2 answers of spec-ui
+    desc: Test the service view and the spec-plugin/3 answers of spec-ui
     dir: writers
     cmds:
       - cargo test --locked --target-dir "{{.ROOT_DIR}}/build/writers"
@@ -342,8 +342,10 @@ tasks:
       - npx playwright test --workers=2
 
   spec-cli:
-    desc: Build the spec command line of the spec revision writers/Cargo.lock pins into build/spec-cli
+    desc: Build the spec command line of the spec revision writers/Cargo.lock pins into build/spec-cli, unless SPEC names one built from that revision
     run: once
+    status:
+      - test -n "$SPEC"
     cmds:
       - |
         set -eu
@@ -357,10 +359,10 @@ tasks:
         "{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version
 
   writers:service:
-    desc: Build the Go service of writers/fixtures/todo-docker with the pinned spec command line and test the console in two browser contexts against it
+    desc: Build the Go service of writers/fixtures/todo-docker with the pinned spec command line, or the one SPEC names, and test the console in two browser contexts against it
     deps: [spec-cli]
     vars:
-      SPEC: '{{.ROOT_DIR}}/build/spec-cli/bin/spec'
+      SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
       SERVICE: '{{.ROOT_DIR}}/build/writers/todo-docker-service'
     cmds:
       - mkdir -p "{{.SERVICE}}"
@@ -413,7 +415,7 @@ tasks:
           'entaxisUiConsole : Dependency {' '    name = "entaxis-ui-console"' "    digest = \"$digest\"" '}' '' \
           'project : Project {' '    name = "todo-console"' '    sources = ["todo.spec"]' '}' '' \
           'todo : Build {' '    sources = ["todo.spec"]' '    deps = [entaxisUiConsole]' '    out = "out"' '}' '' \
-          'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 2' '    contributes = [Writer]' \
+          'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 3' '    contributes = [Writer]' \
           '    program = "../../../writers/release/spec-ui"' '}' > "$dir/console/.spec"
         "$spec" build "$dir/console" --target ui-web
         "$spec" model "$dir/console/todo.spec" > "$dir/service/model.json"

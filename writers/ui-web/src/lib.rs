@@ -82,7 +82,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 use spec_model::{Model, Span};
-use spec_protocol::{Diagnostic, File, WriterAnswer, WriterRequest};
+use spec_protocol::{Diagnostic, File, WriterAnswer, WriterRequest, WrittenFile};
 
 use crate::expr::PVal;
 use crate::model::Ir;
@@ -226,7 +226,10 @@ impl Options {
 pub fn write(request: &WriterRequest) -> WriterAnswer {
     let result = Options::of(&request.options).and_then(|o| render_with(&request.model, &o));
     match result {
-        Ok(files) => WriterAnswer::new(files),
+        Ok(files) => WriterAnswer {
+            files,
+            ..WriterAnswer::new(Vec::new())
+        },
         Err(refusal) => WriterAnswer {
             diagnostics: vec![refusal.diagnostic()],
             ..WriterAnswer::new(Vec::new())
@@ -249,14 +252,14 @@ fn page_file(file: &str) -> bool {
 
 /// The files of the model's pages, the documents' lowered pages among them,
 /// written as a site; the service view is the model's.
-pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
+pub fn render(model: &Model) -> Result<Vec<WrittenFile>, Refusal> {
     render_with(model, &Options::default())
 }
 
 /// The files of [`render`] with the build's `options`: the pages written as
 /// a site or each as a single file (records/console-design.md D104), the
 /// overlay laid over every page (D99).
-pub fn render_with(model: &Model, options: &Options) -> Result<Vec<File>, Refusal> {
+pub fn render_with(model: &Model, options: &Options) -> Result<Vec<WrittenFile>, Refusal> {
     let lowered = lowering::lower(model)?;
     render_pages(lowered.as_ref().unwrap_or(model), options, &mut || {
         let view = ui_model::service_view(model).map_err(|e| Refusal {
@@ -376,11 +379,19 @@ fn brand(o: &model::Obj, project: &Path) -> Result<Option<(page::Brand, Option<S
     )))
 }
 
+/// A text file of the answer.
+fn text_file(path: impl Into<String>, text: impl Into<String>) -> WrittenFile {
+    WrittenFile::from(File {
+        path: path.into(),
+        text: text.into(),
+    })
+}
+
 fn render_pages(
     model: &Model,
     options: &Options,
     service: &mut dyn FnMut() -> Result<PVal, Refusal>,
-) -> Result<Vec<File>, Refusal> {
+) -> Result<Vec<WrittenFile>, Refusal> {
     let ir = Ir::new(model);
     let overlay = match &options.overlay {
         Some(name) => Some(ir.obj(name, "ui::Overlay")?),
@@ -518,9 +529,9 @@ fn render_pages(
     match options.output {
         Output::Site => {
             for (file, title, html, main, live, root) in &staged {
-                files.push(File {
-                    path: file.to_string(),
-                    text: page::index_html(
+                files.push(text_file(
+                    file.to_string(),
+                    page::index_html(
                         title,
                         html,
                         *main,
@@ -528,23 +539,14 @@ fn render_pages(
                         &page::Assets::Linked { root },
                         brand,
                     ),
-                });
+                ));
             }
             // app.css and app.js are written once, in the site's root
             // directory, and so is the overlay's logo.
-            files.push(File {
-                path: "app.css".into(),
-                text: css,
-            });
-            files.push(File {
-                path: "app.js".into(),
-                text: RUNTIME.into(),
-            });
+            files.push(text_file("app.css", css));
+            files.push(text_file("app.js", RUNTIME));
             if let Some((_, Some(svg))) = &branded {
-                files.push(File {
-                    path: LOGO.into(),
-                    text: svg.clone(),
-                });
+                files.push(text_file(LOGO, svg.clone()));
             }
         }
         Output::SingleFile => {
@@ -562,10 +564,10 @@ fn render_pages(
                 js: RUNTIME,
             };
             for (file, title, html, main, live, _) in &staged {
-                files.push(File {
-                    path: file.to_string(),
-                    text: page::index_html(title, html, *main, live, &assets, brand),
-                });
+                files.push(text_file(
+                    file.to_string(),
+                    page::index_html(title, html, *main, live, &assets, brand),
+                ));
             }
         }
     }

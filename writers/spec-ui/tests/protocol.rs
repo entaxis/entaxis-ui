@@ -1,11 +1,11 @@
-//! The program `spec-ui` over `spec-plugin/2`, the version it pins
+//! The program `spec-ui` over `spec-plugin/3`, the version it pins
 //! (`spec_ui::PROTOCOL`): a writer request built from a fixture's checked
 //! model, or a reader request of the console screens or the kit, goes to its
 //! stdin, and its stdout is held to the JSON Schema of the answer
 //! (`spec_protocol::schemas`, which spec keeps equal to
-//! `crates/protocol/schemas/2/`) and to the protocol's rules
+//! `crates/protocol/schemas/3/`) and to the protocol's rules
 //! (`WriterAnswer::from_json_as`, `ReaderAnswer::from_json`). A request of
-//! `spec-plugin/1` is refused.
+//! `spec-plugin/1` or `spec-plugin/2` is refused.
 
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
@@ -219,9 +219,9 @@ fn ui_web_writes_the_console_of_a_model_that_serves_its_types() {
         "todo-docker",
     );
     assert_eq!(answer.diagnostics, vec![]);
-    let paths: Vec<&str> = answer.files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["index.html", "app.css", "app.js"]);
-    let index = &answer.files[0].text;
+    let index = answer.files[0].text().expect("a text file");
     assert!(index.contains("todotasks"), "{index}");
 
     let answer = answer_of(
@@ -255,13 +255,12 @@ type Shelf {
 }
 ";
 
-/// Why the plugin declares `protocol = 2`: spec calls no writer of
-/// `protocol = 1` on a model with a query or a quantifier
-/// (`unsupported-protocol`, `Version::model_problems`, `docs/plugins.md`
-/// §6.1), while a request of `spec-plugin/2` carries it to the writer, which
-/// answers it.
+/// A query and a quantifier, forms of batch 2b that `spec-plugin/1` cannot
+/// carry, reach the writer over `spec-plugin/3`, which answers them: spec
+/// calls no writer of `protocol = 1` on such a model (`unsupported-protocol`,
+/// `Version::model_problems`, `docs/plugins.md` §6.1).
 #[test]
-fn a_query_and_a_quantifier_reach_the_writer_over_spec_plugin_2_only() {
+fn a_query_and_a_quantifier_reach_the_writer() {
     let model = model(BATCH_2B);
     let problems = Version::V1.model_problems(&model);
     assert!(
@@ -271,6 +270,40 @@ fn a_query_and_a_quantifier_reach_the_writer_over_spec_plugin_2_only() {
     );
     assert_eq!(PROTOCOL.model_problems(&model), Vec::<String>::new());
     let answer = answer_of(&writer_request("ui-web", model), "batch 2b");
+    assert_eq!(answer.diagnostics.len(), 1);
+    assert!(
+        answer.diagnostics[0].message.contains("no ui::Page"),
+        "{}",
+        answer.diagnostics[0].message
+    );
+}
+
+/// The index of a list, a form of `spec-plugin/3` only.
+const LIST_INDEX: &str = "spec 0.1
+
+type Shelf {
+    items : List<Natural> = [1]
+    derived first : Natural = items[0]
+}
+";
+
+/// Why the plugin declares `protocol = 3`: spec carries a model that holds
+/// the index of a list to no plugin of `protocol = 1` or `2`
+/// (`unsupported-protocol`, `Version::model_problems`, `docs/plugins.md`
+/// §6.2), while a request of `spec-plugin/3` carries it to the writer, which
+/// answers it.
+#[test]
+fn the_index_of_a_list_reaches_the_writer_over_spec_plugin_3_only() {
+    let model = model(LIST_INDEX);
+    for old in [Version::V1, Version::V2] {
+        let problems = old.model_problems(&model);
+        assert!(
+            problems.iter().any(|p| p.contains("the index of a list")),
+            "{old:?}: {problems:#?}"
+        );
+    }
+    assert_eq!(PROTOCOL.model_problems(&model), Vec::<String>::new());
+    let answer = answer_of(&writer_request("ui-web", model), "list index");
     assert_eq!(answer.diagnostics.len(), 1);
     assert!(
         answer.diagnostics[0].message.contains("no ui::Page"),
@@ -300,23 +333,25 @@ fn another_protocol_is_refused() {
     assert!(stderr.contains("protocol-mismatch"), "{stderr}");
 }
 
-/// The program reads `spec-plugin/2` only: a request of the frozen
-/// `spec-plugin/1`, which spec writes to a declaration of `protocol = 1`, is
-/// refused before anything else of it is read.
+/// The program reads `spec-plugin/3` only: a request of the frozen
+/// `spec-plugin/1` or `spec-plugin/2`, which spec writes to a declaration of
+/// `protocol = 1` or `2`, is refused before anything else of it is read.
 #[test]
-fn a_request_of_spec_plugin_1_is_refused() {
-    assert_eq!(PROTOCOL, Version::V2);
-    let writer = WriterRequest::of_version(Version::V1, "ui-web", model(FIXTURES[1].1));
-    let reader = ReaderRequest::of_version(Version::V1, "jsx", Vec::new());
-    for (what, input) in [("writer", to_json(&writer)), ("reader", to_json(&reader))] {
-        let out = run(&input);
-        assert!(!out.status.success(), "{what}");
-        assert!(out.stdout.is_empty(), "{what}");
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            stderr.contains("protocol-mismatch") && stderr.contains("spec-plugin/2"),
-            "{what}: {stderr}"
-        );
+fn a_request_of_an_earlier_version_is_refused() {
+    assert_eq!(PROTOCOL, Version::V3);
+    for old in [Version::V1, Version::V2] {
+        let writer = WriterRequest::of_version(old, "ui-web", model(FIXTURES[1].1));
+        let reader = ReaderRequest::of_version(old, "jsx", Vec::new());
+        for (what, input) in [("writer", to_json(&writer)), ("reader", to_json(&reader))] {
+            let out = run(&input);
+            assert!(!out.status.success(), "{old:?} {what}");
+            assert!(out.stdout.is_empty(), "{old:?} {what}");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                stderr.contains("protocol-mismatch") && stderr.contains("spec-plugin/3"),
+                "{old:?} {what}: {stderr}"
+            );
+        }
     }
 }
 

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::{File, WriterRequest};
+use spec_protocol::{WriterRequest, WrittenFile};
 use ui_web::{Options, Output, Refusal};
 
 const OVERLAY: &str = "brand::exampleCo";
@@ -104,7 +104,7 @@ fn options(overlay: &str) -> Options {
     }
 }
 
-fn render(m: &Model, overlay: &str) -> Vec<File> {
+fn render(m: &Model, overlay: &str) -> Vec<WrittenFile> {
     ui_web::render_with(m, &options(overlay))
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
@@ -113,18 +113,19 @@ fn refusal(m: &Model, overlay: &str) -> Refusal {
     match ui_web::render_with(m, &options(overlay)) {
         Ok(files) => panic!(
             "written: {:?}",
-            files.iter().map(|f| &f.path).collect::<Vec<_>>()
+            files.iter().map(|f| f.path()).collect::<Vec<_>>()
         ),
         Err(r) => r,
     }
 }
 
-fn file<'f>(files: &'f [File], path: &str) -> &'f str {
-    &files
+fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
+    files
         .iter()
-        .find(|f| f.path == path)
+        .find(|f| f.path() == path)
         .unwrap_or_else(|| panic!("no {path}"))
-        .text
+        .text()
+        .expect("a text file")
 }
 
 const HEADER: &str = "<header class=\"ui-brand\"><img class=\"ui-brand-logo\" src=\"logo.svg\" \
@@ -134,12 +135,12 @@ const HEADER: &str = "<header class=\"ui-brand\"><img class=\"ui-brand-logo\" sr
 fn the_console_with_the_example_overlay_is_its_golden_page() {
     let m = console(&[]);
     let files = render(&m, OVERLAY);
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["index.html", "app.css", "app.js", "logo.svg"]);
     let out = root().join("build/writers/ui-web/brand-console");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
-        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+        std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/brand-console");
     let names = ["index.html", "app.css", "logo.svg"];
@@ -561,7 +562,7 @@ fn the_overlay_sets_the_mode_and_a_brand_may_have_no_logo() {
         ),
         "{index}"
     );
-    assert!(!files.iter().any(|f| f.path == "logo.svg"));
+    assert!(!files.iter().any(|f| f.path() == "logo.svg"));
 }
 
 /// The writer request's option `overlay` names the overlay; another option is
@@ -582,7 +583,8 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
         answer
             .files
             .iter()
-            .any(|f| f.path == "index.html" && f.text.contains("ui-brand-name")),
+            .any(|f| f.path() == "index.html"
+                && f.text().is_some_and(|t| t.contains("ui-brand-name"))),
     );
     let mut request = WriterRequest::new("ui-web", m);
     request.options.insert("brand".into(), "x".into());
@@ -612,7 +614,7 @@ fn a_single_file_takes_the_brand_and_refuses_the_logo() {
     let r = match ui_web::render_with(&figures(&[]), &single(OVERLAY)) {
         Ok(files) => panic!(
             "written: {:?}",
-            files.iter().map(|f| &f.path).collect::<Vec<_>>()
+            files.iter().map(|f| f.path()).collect::<Vec<_>>()
         ),
         Err(r) => r,
     };
@@ -631,7 +633,7 @@ fn a_single_file_takes_the_brand_and_refuses_the_logo() {
     )]);
     let files = ui_web::render_with(&m, &single("probe::probeOverlay"))
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["figures.html"]);
     let page = file(&files, "figures.html");
     assert!(

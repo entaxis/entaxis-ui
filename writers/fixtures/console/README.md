@@ -4,7 +4,7 @@ The seven `.spec` files here are the expected answer of the JSX reader `jsx` to 
 
 - `writers/ui-reader/tests/console.rs` sends the screens as `spec read` does (sorted, named `console/screens/<Screen>.jsx`) and requires these files byte for byte. A run also writes the reader's answer to `build/writers/console-units/` for review.
 - The units were captured from the reader's answer and reviewed against §3.3, §3.4 and the excerpt of §2.6: its 24 instances are equal here, except `typeView_n0_children`, which lists all three collections where the excerpt shows the first, and `eventForm_n0_submit`, which states `concurrency = Exclusive` as §3.3 lowers it.
-- Checked with the spec command line at d0572a4, as at 0078078: `spec check .model console/console.spec console/page.spec writers/fixtures/console writers/fixtures/kit` reports 0 errors, 0 warnings and 66 open obligations, those of `.model/` alone, also with `writers/fixtures/console-kinds` beside them (D76); `spec fmt --check` finds them canonical.
+- Checked with the spec command line at d0572a4, as at 0078078, and at b09f2d9, where spec-ui over spec-plugin/3 reads the screens into these units unchanged: `spec check .model console/console.spec console/page.spec writers/fixtures/console writers/fixtures/kit` reports 0 errors, 0 warnings and 66 open obligations, those of `.model/` alone, also with `writers/fixtures/console-kinds` beside them (D76); `spec fmt --check` finds them canonical.
 
 The kit components the screens call (`ui::kit::kitStack`, ...) are the reader's units of `kit/` (§3.6), whose expected answer is `writers/fixtures/kit/`; no stub stands in for them.
 

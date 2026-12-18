@@ -1,5 +1,5 @@
 //! Names resolved against the request's model (S-4, records/console-design.md
-//! D62): a request of spec-plugin/2 carries the model of the `--with`
+//! D62): a request (spec-plugin/2 on) carries the model of the `--with`
 //! sources, the reader resolves a component's names against it, and what
 //! does not resolve is an error `jsx-invalid` at its JSX position, with a
 //! refused coverage entry, and no unit. A request without a model is refused

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::File;
+use spec_protocol::WrittenFile;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -65,12 +65,13 @@ fn model(edit: &dyn Fn(&str, String) -> String) -> Model {
     checked.model.expect("a model")
 }
 
-fn page(files: &[File]) -> &str {
-    &files
+fn page(files: &[WrittenFile]) -> &str {
+    files
         .iter()
-        .find(|f| f.path == "labels.html")
+        .find(|f| f.path() == "labels.html")
         .expect("labels.html")
-        .text
+        .text()
+        .expect("a text file")
 }
 
 /// The text of the button that follows `open` in `html`, and the part of

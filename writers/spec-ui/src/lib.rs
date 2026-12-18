@@ -1,16 +1,18 @@
-//! The entaxis-ui writers and reader, served by name over `spec-plugin/2`
+//! The entaxis-ui writers and reader, served by name over `spec-plugin/3`
 //! (spec `docs/plugins.md` §6.2-6.5): spec writes one request as JSON to
 //! stdin and closes it; the program writes one answer as JSON to stdout and
-//! exits 0. A request of another protocol, `spec-plugin/1` included, or no
-//! request, is refused on stderr with a nonzero exit.
+//! exits 0. A request of another protocol, `spec-plugin/1` and
+//! `spec-plugin/2` included, or no request, is refused on stderr with a
+//! nonzero exit.
 //!
 //! The program pins the version it reads and answers, [`PROTOCOL`]: its
-//! plugin declaration names `protocol = 2` (`std::plugin::Plugin`,
+//! plugin declaration names `protocol = 3` (`std::plugin::Plugin`,
 //! `docs/plugins.md` §6.1), and spec then writes every request in that
-//! version, a reader's with the model its units join (`ReaderRequest.model`)
-//! and a writer's with the types' collections and the forms of batch 2b
-//! (queries, quantifiers, `instances`, `index`), which `spec-plugin/1`
-//! cannot carry (`unsupported-protocol`).
+//! version: a reader's with the model its units join (`ReaderRequest.model`),
+//! a writer's with the bytes of the unit's resources (`resources`) and the
+//! route table of the build it writes for (`routes`), and a writer's answer
+//! may hold binary files (`spec_protocol::WrittenFile`), which no earlier
+//! version carries.
 //!
 //! The writers are named by [`WRITERS`], the readers by [`READERS`]. The
 //! writer `ui-web` writes a static page from the IR units of the model and
@@ -24,8 +26,8 @@ use spec_protocol::{
 };
 
 /// The version of the protocol the program reads and answers, the number
-/// its plugin declaration names (`protocol = 2`).
-pub const PROTOCOL: Version = Version::V2;
+/// its plugin declaration names (`protocol = 3`).
+pub const PROTOCOL: Version = Version::V3;
 
 /// The writers this program serves, by the name a plugin declaration gives
 /// them (`spec build --target <name>`).

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::{File, WriterRequest};
+use spec_protocol::{WriterRequest, WrittenFile};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -65,15 +65,16 @@ fn model(edit: &dyn Fn(&str, String) -> String) -> Model {
     checked.model.expect("a model")
 }
 
-fn page(files: &[File]) -> &str {
-    &files
+fn page(files: &[WrittenFile]) -> &str {
+    files
         .iter()
-        .find(|f| f.path == "figures.html")
+        .find(|f| f.path() == "figures.html")
         .expect("figures.html")
-        .text
+        .text()
+        .expect("a text file")
 }
 
-fn render() -> Vec<File> {
+fn render() -> Vec<WrittenFile> {
     ui_web::render(&model(&|_, t| t)).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
@@ -83,7 +84,7 @@ fn the_figures_page_is_its_golden_page() {
     let out = root().join("build/writers/ui-web/figures-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
-        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+        std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/figures-page");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
@@ -99,11 +100,12 @@ fn the_figures_page_is_its_golden_page() {
     let css =
         std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
             .expect("the console's app.css");
-    let written = &files
+    let written = files
         .iter()
-        .find(|f| f.path == "app.css")
+        .find(|f| f.path() == "app.css")
         .expect("app.css")
-        .text;
+        .text()
+        .expect("a text file");
     assert_eq!(
         written, &css,
         "one app.css for every page of the kit's theme"
@@ -133,15 +135,16 @@ fn the_figures_page_as_a_single_file_holds_the_style_sheet_and_the_runtime() {
         .insert("output".into(), "single-file".into());
     let answer = ui_web::write(&request);
     assert_eq!(answer.diagnostics, vec![]);
-    let paths: Vec<&str> = answer.files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["figures.html"]);
-    let single = &answer.files[0].text;
+    let single = answer.files[0].text().expect("a text file");
     let site = render();
-    let css = &site
+    let css = site
         .iter()
-        .find(|f| f.path == "app.css")
+        .find(|f| f.path() == "app.css")
         .expect("app.css")
-        .text;
+        .text()
+        .expect("a text file");
     assert!(single.contains(&format!("<style>\n{css}</style>\n")));
     assert!(single.contains(&format!(
         "<script type=\"module\">\n{}</script>\n",

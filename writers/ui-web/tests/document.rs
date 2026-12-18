@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::File;
+use spec_protocol::WrittenFile;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -79,7 +79,7 @@ fn model_or_errors(rel: &[String], inline: &[(&str, &str)]) -> Result<Model, Vec
     }
 }
 
-fn render_guide() -> Vec<File> {
+fn render_guide() -> Vec<WrittenFile> {
     let mut rel = spec_files("writers/fixtures/document");
     rel.extend(spec_files("writers/fixtures/jsx/document"));
     rel.extend(spec_files("writers/fixtures/kit"));
@@ -87,12 +87,13 @@ fn render_guide() -> Vec<File> {
     ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
-fn file<'f>(files: &'f [File], path: &str) -> &'f str {
-    &files
+fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
+    files
         .iter()
-        .find(|f| f.path == path)
+        .find(|f| f.path() == path)
         .unwrap_or_else(|| panic!("no {path}"))
-        .text
+        .text()
+        .expect("a text file")
 }
 
 /// The text of `page` between `open` and the next `close`.
@@ -122,13 +123,13 @@ const GUIDE: &str = "docs/guide.html";
 #[test]
 fn the_guide_page_renders_its_document_kinds() {
     let files = render_guide();
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
     let out = root().join("build/writers/ui-web/document-page");
     for f in &files {
-        let path = out.join(&f.path);
+        let path = out.join(f.path());
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("the review directory");
-        std::fs::write(path, &f.text).expect("a file written for review");
+        std::fs::write(path, f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/document-page");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
@@ -215,7 +216,7 @@ probe_n0 : Body {{
     )
 }
 
-fn render(unit: &str) -> Result<Vec<File>, ui_web::Refusal> {
+fn render(unit: &str) -> Result<Vec<WrittenFile>, ui_web::Refusal> {
     let m = model(&[], &[("probe.spec", unit)]);
     ui_web::render(&m)
 }
@@ -976,7 +977,7 @@ fn a_page_below_the_site_root_goes_up_to_the_style_sheet_runtime_and_documents()
         &["index.html", "docs/next.html#top", "#top"],
     );
     let files = render(&unit).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["docs/guide/start.html", "app.css", "app.js"]);
     let page = file(&files, "docs/guide/start.html");
     assert!(
