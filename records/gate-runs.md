@@ -30,6 +30,16 @@ A gate stage that fails and then passes on the same revision is a flaky stage. E
 - Machine load average during the stage: 41.6 (at most 53.3).
 - Org's rule allows no third run.
 
+## Checks run outside the build pool (2026-12-18)
+
+From 06:45 CET every build node was gone, and some branch checks ran with `slot --local`, outside the pool. Org stopped that: a build with no node waits, or runs with `--here` when the pool admits it. Each such run was run again through the pool before its branch lands.
+
+- eui-kit-gaps (in this landing, through eui-studio-pin): its cargo, node and browser checks ran with `--local`, 52 commands.
+- eui-studio-pin 83685c8 (in this landing): its cargo, node and browser checks ran with `--local`, 34 commands. The writers' cargo suite was run again with `slot --timeout 30m cargo test --locked` on the build node at the same commit: 514 passed, 0 failed, in 62 test binaries.
+- The landing gate of this stack runs the cargo, node and browser suites again through the pool on its tip, which holds both branches' changes.
+- eui-spec03 (a branch pinned to spec's systems/N line, not in this landing): the cargo suite, clippy, the runtime and browser tests and the three `writers:service` cases ran with `--local`. All were run again through the pool: cargo 438 and clippy on the build node, node 116, browser 52 and `writers:service` 3 of 3 with `--here`.
+- The other branches in this landing (batches B to F, eui-followups2, the Studio fixes) ran no check with `--local`; their agents' command logs hold no `slot --local`.
+
 ## Open
 
 ### Cause: wall-time limits sized for an idle machine
