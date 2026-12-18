@@ -146,7 +146,8 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # value, which it does when absent (the 0.6.x kit TextField is required); a
 # DecimalField and a DurationField always need one, written as contracts §1
 # reads a decimal or a duration, and take no `required`
-# (records/console-design.md D76). An OptionalField's children are the
+# (records/console-design.md D76), nor does an IntegerField, which always
+# needs a whole number (D145). An OptionalField's children are the
 # control of its value, shown while the person gives one: the control
 # whose `field` is `value` in them gives it, and an absent one gives the
 # draft no value under the OptionalField's key (records/console-design.md
@@ -239,6 +240,7 @@ type Element {
     #   implies kind == Column
     check containerControlOnColumn(kind, semantics)
     # semantics.control == TextField or semantics.control == NaturalField
+    #   or semantics.control == IntegerField
     #   or semantics.control == DecimalField
     #   or semantics.control == DurationField
     #   or semantics.control == CodeEditor
@@ -252,6 +254,7 @@ type Element {
     # that may lack one, and a value to an option (0.6.x form_controls):
     # present(field) implies semantics.control == TextField
     #   or semantics.control == NaturalField
+    #   or semantics.control == IntegerField
     #   or semantics.control == DecimalField
     #   or semantics.control == DurationField
     #   or semantics.control == CodeEditor
@@ -286,8 +289,8 @@ type Element {
     # An element binds only the events its kind raises (Core ES463, corpus
     # row 25):
     # Submit on a form (semantics.control == Form), Press on a Button or an
-    # ActionButton, Change on a TextField, a NaturalField, a DecimalField, a
-    # DurationField, a CodeEditor, a Checkbox or a Choice.
+    # ActionButton, Change on a TextField, a NaturalField, an IntegerField, a
+    # DecimalField, a DurationField, a CodeEditor, a Checkbox or a Choice.
     check raisedEvents(kind, semantics, events)
     # The markers, the lines and the file belong to a code editor or a code
     # view, the Tab key's indentation to a code editor, and a first text
@@ -720,22 +723,22 @@ type Instance {
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
     check control == Option implies role == Option
-    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == CodeEditor implies role == Field and trim(name) != ""
+    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor implies role == Field and trim(name) != ""
     check control == Checkbox implies role == Checkbox
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
     check control == CodeView implies role == Code and trim(name) != ""
     check control == Form or control == Tabs or control == Tab or control == Dialog or control == Disclosure or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
     check control == Collection implies kind == Column and trim(name) != ""
-    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
+    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
     # A form key, a requirement and an option value on the controls that
     # take them (0.6.x form_controls).
     check trim(field) != ""
-    check required implies control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Choice
+    check required implies control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == Choice
     # A heading's level is 1 to 6 (HTML h1 to h6).
     check level >= 1 and level <= 6
     # Open: needs `present` evaluated at check time.
-    check present(field) implies control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == CodeEditor or control == Checkbox or control == Choice or control == OptionalField or control == ListField or control == MapField
+    check present(field) implies control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == Checkbox or control == Choice or control == OptionalField or control == ListField or control == MapField
     check present(value) implies control == Option or role == Meter or kind == Bar
     check present(level) implies role == Heading
     check present(href) implies absent(external)

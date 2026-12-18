@@ -27,7 +27,7 @@ const SCREENS: [(&str, usize); 7] = [
     ("TypeView", 46),
     ("InstanceView", 24),
     ("EventForm", 17),
-    ("InputControl", 30),
+    ("InputControl", 32),
     ("TraceLine", 16),
 ];
 
@@ -462,7 +462,7 @@ fn every_kit_component_is_in_the_kit_extension() {
         assert_eq!(c.root.preorder().len(), 1 + root.children.len(), "{name}");
         names.push(name);
     }
-    assert_eq!(names.len(), 72);
+    assert_eq!(names.len(), 73);
 }
 
 #[test]

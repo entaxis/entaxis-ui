@@ -15,17 +15,18 @@ type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Co
 
 # The behavior a control has (0.6.x UiControl, and NaturalField,
 # DecimalField and DurationField, the fields whose value is a natural
-# number, a decimal and a duration; OptionalField, a group whose value the
-# person gives or leaves absent, records/console-design.md D77; ListField, a
-# group of the items the person adds and removes, D78; MapField, a group of
-# the entries of distinct keys the person adds and removes, D79;
-# Disclosure, a group whose content shows while the person opens it by its
-# label, closed at first, D110; CodeEditor, a field of many lines of code
-# whose value is its text, with the markers of a check drawn over it,
-# D129; CodeView, a block of lines of code shown with their highlight
-# classes and a check's markers, D135). Behavior belongs to the portable
-# tree; a theme only changes its presentation.
-type Control = Form | TextField | NaturalField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Disclosure | Collection | Choice | Option | OptionalField | ListField | MapField | CodeEditor | CodeView
+# number, a decimal and a duration; IntegerField, the field of a whole
+# number of spec-model/2's Int, records/console-design.md D145;
+# OptionalField, a group whose value the person gives or leaves absent,
+# D77; ListField, a group of the items the person adds and removes, D78;
+# MapField, a group of the entries of distinct keys the person adds and
+# removes, D79; Disclosure, a group whose content shows while the person
+# opens it by its label, closed at first, D110; CodeEditor, a field of many
+# lines of code whose value is its text, with the markers of a check drawn
+# over it, D129; CodeView, a block of lines of code shown with their
+# highlight classes and a check's markers, D135). Behavior belongs to the
+# portable tree; a theme only changes its presentation.
+type Control = Form | TextField | NaturalField | IntegerField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Disclosure | Collection | Choice | Option | OptionalField | ListField | MapField | CodeEditor | CodeView
 
 # The semantics of an element: its role, control, accessible name, the
 # texts of the buttons of a list or a map that add and remove an entry
@@ -42,7 +43,10 @@ type Control = Form | TextField | NaturalField | DecimalField | DurationField | 
 # number above the largest natural; a DecimalField `empty` (`label`),
 # `negative`, `malformed` (`label`, `entry`), `fraction` (`label`,
 # `entry`, `digits`) and `above` (`label`, `entry`, `limit`); a
-# DurationField the same but `fraction`; a ListField `item` (`label`,
+# DurationField the same but `fraction`; an IntegerField `empty`
+# (`label`), `malformed` (`label`, `entry`), `below` and `above`
+# (`label`, `entry`, `limit`), a whole number outside -2^63 to 2^63 - 1
+# (D145); a ListField `item` (`label`,
 # `position`), the name of an item in a message, and `missing` (`label`),
 # an entry without its value; a MapField `key` and `value` (`label`,
 # `position`), `missing` and `duplicate` (`label`, `key`, `earlier`,
@@ -74,18 +78,18 @@ type Semantics {
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
     check control == Option implies role == Option
-    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == CodeEditor implies role == Field
+    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor implies role == Field
     check control == CodeView implies role == Code
     check control == Checkbox implies role == Checkbox
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
     # Open: a decorative element has no role and no label, and a text,
-    # natural, decimal or duration field, a form, a dialog, a disclosure, a
-    # choice and tabs have a label (§7:
+    # natural, integer, decimal or duration field, a form, a dialog, a
+    # disclosure, a choice and tabs have a label (§7:
     # every control has a role and a localized name). Needs `present` and
     # `absent` evaluated at check time.
     check decorative implies absent(role) and absent(label)
-    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Form or control == Dialog or control == Disclosure or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField or control == MapField implies present(label)
+    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Form or control == Dialog or control == Disclosure or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField or control == MapField implies present(label)
     # Open: a list and a map name the texts of their buttons that add and
     # remove an entry, and only they do (records/console-design.md D80).
     # Needs `present` evaluated at check time.
@@ -98,16 +102,18 @@ type Semantics {
     check control == NaturalField implies contains(messages.code, "above")
     check control == DecimalField implies contains(messages.code, "empty") and contains(messages.code, "negative") and contains(messages.code, "malformed") and contains(messages.code, "fraction") and contains(messages.code, "above")
     check control == DurationField implies contains(messages.code, "empty") and contains(messages.code, "negative") and contains(messages.code, "malformed") and contains(messages.code, "above")
+    check control == IntegerField implies contains(messages.code, "empty") and contains(messages.code, "malformed") and contains(messages.code, "below") and contains(messages.code, "above")
     check control == ListField implies contains(messages.code, "item") and contains(messages.code, "missing")
     check control == MapField implies contains(messages.code, "key") and contains(messages.code, "value") and contains(messages.code, "missing") and contains(messages.code, "duplicate")
     check control == OptionalField implies contains(messages.code, "value") and contains(messages.code, "missing")
     check control == CodeEditor implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker") and contains(messages.code, "changed")
     check control == CodeView implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker")
-    check all m in messages : control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == Form
+    check all m in messages : control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == Form
     check all m in messages : control == TextField implies m.code == "changed"
     check all m in messages : control == NaturalField implies m.code == "above"
     check all m in messages : control == DecimalField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "fraction" or m.code == "above"
     check all m in messages : control == DurationField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "above"
+    check all m in messages : control == IntegerField implies m.code == "empty" or m.code == "malformed" or m.code == "below" or m.code == "above"
     check all m in messages : control == ListField implies m.code == "item" or m.code == "missing"
     check all m in messages : control == MapField implies m.code == "key" or m.code == "value" or m.code == "missing" or m.code == "duplicate"
     check all m in messages : control == OptionalField implies m.code == "value" or m.code == "missing"

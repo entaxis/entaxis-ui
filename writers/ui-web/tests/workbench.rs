@@ -153,7 +153,7 @@ fn a_count_known_when_built_is_folded() {
     let html = page(&files);
     assert!(
         html.contains(
-            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">5 types</p>"
+            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">6 types</p>"
         ),
         "{html}"
     );
@@ -195,18 +195,19 @@ fn a_count_of_live_data_is_the_runtime_s() {
 }
 
 /// Every comparison of values known when the page is built is folded into
-/// the tone its mapping gives: the model has 5 types, and the types' badge
-/// is `info` where the comparison holds and `warn` where it does not.
+/// the tone its mapping gives: the model has 6 types (5 before the seed of
+/// D145), and the types' badge is `info` where the comparison holds and
+/// `warn` where it does not.
 #[test]
 fn a_comparison_known_when_built_is_folded_into_its_tone() {
     for (comparison, tone) in [
         ("count(service.types) > 0", "info"),
-        ("count(service.types) > 5", "warn"),
-        ("count(service.types) >= 5", "info"),
-        ("count(service.types) < 5", "warn"),
-        ("count(service.types) <= 5", "info"),
-        ("count(service.types) == 5", "info"),
-        ("count(service.types) != 5", "warn"),
+        ("count(service.types) > 6", "warn"),
+        ("count(service.types) >= 6", "info"),
+        ("count(service.types) < 6", "warn"),
+        ("count(service.types) <= 6", "info"),
+        ("count(service.types) == 6", "info"),
+        ("count(service.types) != 6", "warn"),
         ("3 < 2", "warn"),
     ] {
         let edit = |n: &str, t: String| {
@@ -224,7 +225,7 @@ fn a_comparison_known_when_built_is_folded_into_its_tone() {
         let html = page(&files);
         assert!(
             html.contains(&format!(
-                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">5 types</p>"
+                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">6 types</p>"
             )),
             "{comparison}: {html}"
         );
@@ -290,7 +291,7 @@ fn a_form_call_binds_its_scope_and_its_action_and_its_button_is_secondary() {
         .iter()
         .map(|s| s["use"].as_str().expect("a use"))
         .collect();
-    assert_eq!(uses, ["undo", "redo", "run"], "{program}");
+    assert_eq!(uses, ["undo", "redo", "seed", "run"], "{program}");
     for s in submits {
         assert_eq!(s["exclusive"], true, "{s}");
     }
@@ -456,6 +457,104 @@ fn a_cell_of_runs_and_children_is_refused() {
     assert!(
         r.message
             .contains("a Cell holds runs or children, not both"),
+        "{}",
+        r.message
+    );
+}
+
+/// The seed is an IntegerField (D145) in the kit's Form, whose use is on
+/// spec-model/2 (D144): its input is the runtime's `int`, which the runtime
+/// checks, as a decimal's, with the IR's four messages and no pattern of
+/// the browser's; the use names its model and the page its unknown text.
+#[test]
+fn an_integer_field_is_the_runtime_s_int_in_a_form_of_spec_model_2() {
+    let files = rendered();
+    let html = page(&files);
+    let input = "<input aria-describedby=\"workbench.model.seed.value-hint \
+                 workbench.model.seed.value-error\" \
+                 aria-errormessage=\"workbench.model.seed.value-error\" aria-required=\"true\" \
+                 data-value=\"int\" id=\"workbench.model.seed.value-input\" name=\"seed\" \
+                 type=\"text\" data-ui=";
+    assert!(html.contains(input), "{input}: {html}");
+    assert!(
+        html.contains(
+            "<p class=\"ui-error\" id=\"workbench.model.seed.value-error\" role=\"alert\"></p>"
+        ),
+        "{html}"
+    );
+    let program = live(html);
+    assert_eq!(program["uses"]["seed"]["values"], "spec-model/2");
+    assert_eq!(
+        program["uses"]["seed"]["body"],
+        serde_json::json!([["args", "record"]])
+    );
+    assert_eq!(program["unknown"], "unknown");
+    for use_ in ["diagnostics", "scenarios", "undo", "redo", "run"] {
+        assert!(program["uses"][use_].get("values").is_none(), "{use_}");
+    }
+    let field = program["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .find(|b| b["messages"].get("below").is_some())
+        .expect("the field's messages");
+    assert_eq!(field["label"], "Seed");
+    let mut codes: Vec<&str> = field["messages"]
+        .as_object()
+        .expect("its messages")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    codes.sort();
+    assert_eq!(codes, ["above", "below", "empty", "malformed"]);
+    assert_eq!(
+        field["messages"]["below"],
+        serde_json::json!([{ "ph": "label" }, ": ", { "ph": "entry" }, " is below ", { "ph": "limit" }])
+    );
+}
+
+/// spec-model/1 has no int (contracts §1): an IntegerField in a form whose
+/// use exchanges values of spec-model/1 is refused by name, and so is one
+/// that takes `required`, which it always is (D145).
+#[test]
+fn an_integer_field_on_a_use_of_spec_model_1_is_refused_by_name() {
+    let model1 = |n: &str, t: String| {
+        if n.ends_with("workbench/transport.spec") {
+            t.replacen("    values = SpecModel2\n", "", 1)
+        } else {
+            t
+        }
+    };
+    let r = match render(&model1) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message.contains(
+            "an IntegerField in a form whose use `seed` exchanges values of spec-model/1, which \
+             has no int; its HttpUse takes one with `values = SpecModel2`"
+        ),
+        "{}",
+        r.message
+    );
+    let required = |n: &str, t: String| {
+        if n.ends_with("kit/IntegerField.spec") {
+            t.replace(
+                "    field = kitIntegerField_n0_name\n",
+                "    field = kitIntegerField_n0_name\n    required = kitIntegerField_n0_required\n",
+            ) + "\nkitIntegerField_n0_required : Binding {\n    expression = \"true\"\n    resultType = \"Bool\"\n}\n"
+        } else {
+            t
+        }
+    };
+    let r = match render(&required) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert!(
+        r.message
+            .contains("`required` belongs to a control that may lack a value"),
         "{}",
         r.message
     );

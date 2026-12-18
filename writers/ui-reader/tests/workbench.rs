@@ -8,6 +8,7 @@
 //! one kind of number, and a chip's tone, a Value, takes its Boolean (D141).
 //! A call of the kit's Form names its scope and binds its action (D142).
 //! A data cell holds kit elements, a header cell its text (D143).
+//! The seed is the kit's IntegerField, a whole number of spec-model/2 (D145).
 //! The answer is also written to build/writers/workbench-units/ for review.
 
 mod common;
@@ -190,15 +191,16 @@ fn a_form_call_binds_its_scope_and_its_action() {
         .filter(|(_, (ty, f))| ty == "Call" && f["component"] == "ui::kit::kitForm")
         .map(|(n, (_, f))| (n, f))
         .collect();
-    assert_eq!(calls.len(), 3, "{unit}");
+    assert_eq!(calls.len(), 4, "{unit}");
     let mut scopes: Vec<&str> = calls.iter().map(|(_, f)| f["as"].as_str()).collect();
     scopes.sort();
-    assert_eq!(scopes, ["\"redo\"", "\"run\"", "\"undo\""]);
+    assert_eq!(scopes, ["\"redo\"", "\"run\"", "\"seed\"", "\"undo\""]);
     for (name, fields) in &calls {
         let n = name.strip_suffix("_call").expect("a call");
         let (action, arguments) = match fields["as"].as_str() {
             "\"undo\"" => ("workbenchUndo", None),
             "\"redo\"" => ("workbenchRedo", None),
+            "\"seed\"" => ("workbenchSeed", Some(format!("[{n}_x_args]"))),
             _ => ("workbenchRun", Some(format!("[{n}_x_scenario]"))),
         };
         assert_eq!(fields["events"], format!("[{n}_submit]"), "{name}");
@@ -211,12 +213,12 @@ fn a_form_call_binds_its_scope_and_its_action() {
         assert_eq!(binding["concurrency"], "Exclusive");
         assert_eq!(binding.get("arguments"), arguments.as_ref(), "{name}");
     }
-    let (_, scenario) = &all["workbench_n29_x_scenario_v"];
+    let (_, scenario) = &all["workbench_n33_x_scenario_v"];
     assert_eq!(scenario["expression"], "\"scenario.name\"");
     assert_eq!(
         unit.matches("parameter = \"variant\"\n    form = Literal\n    literal = \"secondary\"")
             .count(),
-        2,
+        3,
         "{unit}"
     );
     let (_, kit) = answer("kit");
@@ -267,7 +269,7 @@ fn a_table_cell_holds_kit_elements_and_a_header_cell_its_text() {
     }
     let (_, units) = answer(DIR);
     let screen = &units.units[0].text;
-    for (cell, body, component) in [("n25", "n26", "kitBadge"), ("n28", "n29", "kitForm")] {
+    for (cell, body, component) in [("n29", "n30", "kitBadge"), ("n32", "n33", "kitForm")] {
         let part = format!(
             "workbench_{cell}_call : Call {{\n    component = ui::kit::kitTableCell\n    arguments \
              = [workbench_{cell}_a_id]\n    slots = [workbench_{cell}_children]\n}}"
@@ -295,5 +297,55 @@ fn a_form_call_of_no_form_is_refused() {
     assert_eq!(
         d.message,
         "call: <Badge> binds onSubmit and its scope on the root of its body, which is no Form"
+    );
+}
+
+/// The seed calls the kit's IntegerField in a Form (D145): the kit's unit
+/// is a Text of role Field and control IntegerField with its four messages,
+/// and the console's InputControl picks it for an input of kind Int.
+#[test]
+fn the_seed_is_the_kit_s_integer_field() {
+    let (_, kit) = answer("kit");
+    let field = &kit
+        .units
+        .iter()
+        .find(|u| u.path == "IntegerField.spec")
+        .expect("the unit")
+        .text;
+    for part in [
+        "role = Field\n    control = IntegerField\n",
+        "messages = [kitIntegerField_n0_emptyMessage, kitIntegerField_n0_malformedMessage, \
+         kitIntegerField_n0_belowMessage, kitIntegerField_n0_aboveMessage]",
+        "default = \"{label}: {entry} is below {limit}\"",
+    ] {
+        assert!(field.contains(part), "{part}: {field}");
+    }
+    let (_, units) = answer(DIR);
+    let screen = &units.units[0].text;
+    let all = common::instances(screen);
+    let (_, call) = all
+        .values()
+        .find(|(ty, f)| ty == "Call" && f["component"] == "ui::kit::kitIntegerField")
+        .expect("a call of IntegerField");
+    let name = call["arguments"]
+        .trim_matches(['[', ']'])
+        .split(", ")
+        .find(|a| a.ends_with("_a_name"))
+        .expect("its name");
+    assert_eq!(all[name].1["literal"], "\"seed\"");
+    let (_, console) = answer("console/screens");
+    let input = &console
+        .units
+        .iter()
+        .find(|u| u.path == "InputControl.spec")
+        .expect("the unit")
+        .text;
+    assert!(
+        input.contains("expression = \"input.kind == Int\""),
+        "{input}"
+    );
+    assert!(
+        input.contains("component = ui::kit::kitIntegerField"),
+        "{input}"
     );
 }

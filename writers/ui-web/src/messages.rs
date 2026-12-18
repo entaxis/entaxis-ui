@@ -21,6 +21,15 @@ pub(crate) type Code = (&'static str, &'static [&'static str]);
 /// A NaturalField: a number above the largest natural.
 const NATURAL: &[Code] = &[("above", &["label", "entry", "limit"])];
 
+/// An IntegerField: the entries it does not take, a whole number outside
+/// spec-model/2's Int among them (D145).
+const INTEGER: &[Code] = &[
+    ("empty", &["label"]),
+    ("malformed", &["label", "entry"]),
+    ("below", &["label", "entry", "limit"]),
+    ("above", &["label", "entry", "limit"]),
+];
+
 /// A DecimalField: the entries it does not take (D76).
 const DECIMAL: &[Code] = &[
     ("empty", &["label"]),
@@ -107,6 +116,7 @@ const FORM: &[Code] = &[
 pub(crate) fn codes(control: &str) -> Option<&'static [Code]> {
     match control {
         "NaturalField" => Some(NATURAL),
+        "IntegerField" => Some(INTEGER),
         "DecimalField" => Some(DECIMAL),
         "DurationField" => Some(DURATION),
         "ListField" => Some(LIST),

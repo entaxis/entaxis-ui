@@ -22,7 +22,7 @@ const SOURCE = readFileSync(new URL("./app.js", import.meta.url), "utf8")
 const MACHINE = new Set([
   // The codes of the cases of the IR's messages and the placeholders the runtime fills by a computed
   // name (D83); the others are names of properties, no literals.
-  "above", "answer", "duplicate", "empty", "entry", "error", "fraction",
+  "above", "answer", "below", "duplicate", "empty", "entry", "error", "fraction",
   "http", "httpEmpty", "httpText", "input", "item", "key", "label", "malformed", "missing",
   "negative", "network", "text", "timeout", "value",
   // The kinds of the controls (data-value) and of the tagged values (contracts §1) and the part `kind`

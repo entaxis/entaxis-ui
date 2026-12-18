@@ -253,8 +253,8 @@ struct Scope {
 /// What an element's position gives it, through calls and slots: the
 /// control it is directly inside of, whether it is live, the live
 /// repetition keyed by position it is in, if any, whether it is inside a
-/// link or a button, which holds no link, and the landmark it is inside of
-/// (D106).
+/// link or a button, which holds no link, the landmark it is inside of
+/// (D106), and the use the form it is inside of submits to (D145).
 #[derive(Clone, Default)]
 struct Place {
     parent: Option<Parent>,
@@ -262,6 +262,15 @@ struct Place {
     by_position: Option<String>,
     interactive: bool,
     landmark: Option<&'static str>,
+    form: Option<Rc<FormUse>>,
+}
+
+/// The use a form submits to, and whether it exchanges values of
+/// spec-model/2 (`ui::HttpUse.values`, D144), which the controls in the form
+/// see: an IntegerField sends a value spec-model/1 has not (D145).
+struct FormUse {
+    name: String,
+    model2: bool,
 }
 
 #[derive(Clone)]
@@ -751,6 +760,24 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 _ => default,
             }),
             parts => Tone::Live(json!({ "of": parts, "cases": cases, "default": default })),
+        }))
+    }
+
+    /// The use the submission `submit` of a form names, and whether it
+    /// exchanges values of spec-model/2 (D144), which the controls in the
+    /// form see (D145); none for a form that submits nothing.
+    /// Apart from the element's compile, whose frame each level of a page's
+    /// nesting takes.
+    #[inline(never)]
+    fn form_use(&self, submit: Option<&Json>) -> Option<Rc<FormUse>> {
+        let name = submit?.get("use")?.as_str()?;
+        let model2 = self
+            .uses
+            .get(name)
+            .is_some_and(|u| u.get("values").is_some());
+        Some(Rc::new(FormUse {
+            name: name.to_string(),
+            model2,
         }))
     }
 
@@ -2577,6 +2604,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 control,
                 "TextField"
                     | "NaturalField"
+                    | "IntegerField"
                     | "DecimalField"
                     | "DurationField"
                     | "CodeEditor"
@@ -2668,9 +2696,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let texts = match codes {
             None if !message_refs.is_empty() => {
                 return Err(el.invalid(
-                    "messages belong to a TextField, a NaturalField, a DecimalField, a \
-                     DurationField, a ListField, a MapField, an OptionalField, a CodeEditor, a \
-                     CodeView or a Form",
+                    "messages belong to a TextField, a NaturalField, an IntegerField, a \
+                     DecimalField, a DurationField, a ListField, a MapField, an OptionalField, a \
+                     CodeEditor, a CodeView or a Form",
                 ));
             }
             None => Map::new(),
@@ -2749,6 +2777,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 control,
                 "TextField"
                     | "NaturalField"
+                    | "IntegerField"
                     | "DecimalField"
                     | "DurationField"
                     | "CodeEditor"
@@ -2860,6 +2889,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
         }
         let mut child_place = place.inside(parent);
+        if control == "Form" {
+            child_place.form = self.form_use(submit.as_ref());
+        }
         child_place.landmark = landmark.or(place.landmark);
         child_place.interactive |= matches!(kind, "Link" | "Button");
         if ENTRIES.contains(&control) {
@@ -3136,12 +3168,19 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.attr("aria-label", need_label("meter")?);
                 node.kids = text_nodes();
             }
-            ("Text", "TextField" | "NaturalField" | "DecimalField" | "DurationField") => {
-                // A decimal and a duration always need a value, which the
-                // runtime reads as contracts §1 writes it when the form is
-                // submitted; an entry it does not take is named in the
-                // field's error message, which blocks the submission (D76).
-                let checked = matches!(control, "DecimalField" | "DurationField");
+            (
+                "Text",
+                "TextField" | "NaturalField" | "IntegerField" | "DecimalField" | "DurationField",
+            ) => {
+                // A decimal, a duration and a whole number always need a
+                // value, which the runtime reads as contracts §1 writes it
+                // when the form is submitted; an entry it does not take is
+                // named in the field's error message, which blocks the
+                // submission (D76, D145).
+                let checked = matches!(control, "IntegerField" | "DecimalField" | "DurationField");
+                if control == "IntegerField" {
+                    integer_use(el, place)?;
+                }
                 node.attr("class", variant_class(&[json!("ui-field")]));
                 let mut input = El::new("input", None);
                 input.attr("type", json!("text"));
@@ -3151,6 +3190,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     "data-value",
                     json!(match control {
                         "NaturalField" => "nat",
+                        "IntegerField" => "int",
                         "DecimalField" => "decimal",
                         "DurationField" => "duration",
                         _ => "text",
@@ -3692,6 +3732,23 @@ fn reads(nodes: &[Json], var: &str, field: &str) -> bool {
 /// The default of the parameter `p` (D80): the text a call or a page that
 /// gives no argument binds a Text parameter to; none when it is empty, and
 /// a default of a parameter of another type is refused.
+/// An IntegerField's entry is an `int` of spec-model/2 (contracts §1), which
+/// spec-model/1 has not: in a form whose use exchanges values of
+/// spec-model/1 it is refused by name (D145).
+#[inline(never)]
+fn integer_use(el: &Obj, place: &Place) -> Result<(), Refusal> {
+    match place.form.as_deref() {
+        Some(FormUse {
+            name,
+            model2: false,
+        }) => Err(el.invalid(format!(
+            "an IntegerField in a form whose use `{name}` exchanges values of spec-model/1, which \
+             has no int; its HttpUse takes one with `values = SpecModel2`"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 fn parameter_default<'m>(p: &Obj<'m, '_>) -> Result<Option<&'m str>, Refusal> {
     let d = p.text("default")?.unwrap_or_default();
     if d.is_empty() {

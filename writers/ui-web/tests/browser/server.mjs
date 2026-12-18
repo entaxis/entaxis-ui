@@ -61,7 +61,8 @@
 // api/workbench/redo move the diagnostics back to the last of `workbench.past` or forward to the
 // last of `workbench.future` and answer the steps left of each (D142). POST
 // api/workbench/scenarios/{scenario}/run sets the scenario's status to `workbench.outcome`, else
-// passed, and answers the scenario (D143).
+// passed, and answers the scenario (D143). POST api/workbench/seed takes `args` of one `seed`, an
+// int of spec-model/2 (contracts §1), keeps it as `workbench.seed` and answers it (D145).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -190,7 +191,7 @@ export async function start() {
   const studio = {types: [], sims: {}}
   const report = {jobs: []}
   const machine = {sims: {}, live: {}}
-  const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}}, scenarios: [], past: [], future: []}
+  const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}}, scenarios: [], past: [], future: [], seed: null}
   let step = 0
 
   /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */
@@ -298,6 +299,23 @@ export async function start() {
         if (!scenario) return answer(res, 404, {code: "not-found", error: "no such scenario"})
         scenario.status = workbench.outcome ?? "passed"
         return answer(res, 200, scenario)
+      }
+      if (req.method === "POST" && path === "/api/workbench/seed") {
+        const key = req.headers["idempotency-key"]
+        if (typeof key !== "string" || !KEY.test(key)) return answer(res, 400, {code: "bad-key", error: "a missing or malformed Idempotency-Key"})
+        let args
+        try {
+          args = parseJson(body).args
+        } catch {
+          return answer(res, 400, {code: "bad-body", error: "no JSON"})
+        }
+        const seed = args?.seed
+        const whole = v => typeof v === "bigint" || Number.isSafeInteger(v)
+        if (Object.keys(args ?? {}).length !== 1 || seed?.kind !== "int" || !whole(seed.value) || Object.keys(seed).length !== 2) {
+          return answer(res, 400, {code: "bad-input", error: "the seed is an int of spec-model/2"})
+        }
+        workbench.seed = seed
+        return answer(res, 200, {seed})
       }
       if (req.method === "GET" && path === "/api/_trace") {
         const query = traceQuery(url.search)

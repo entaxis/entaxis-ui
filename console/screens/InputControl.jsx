@@ -14,6 +14,9 @@ args:
   <If test={input.kind == Natural}>
     <NaturalField id="natural" name={input.name} label={label}>A natural number</NaturalField>
   </If>
+  <If test={input.kind == Int}>
+    <IntegerField id="integer" name={input.name} label={label}>A whole number, such as -12</IntegerField>
+  </If>
   <If test={input.kind == Decimal}>
     <DecimalField id="decimal" name={input.name} label={label}>A decimal number, such as 12.5</DecimalField>
   </If>

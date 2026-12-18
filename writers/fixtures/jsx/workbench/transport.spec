@@ -6,8 +6,10 @@ spec 0.1
 # api/workbench/scenarios, its scenarios, each every 2 s and after an undo
 # or a redo, POST api/workbench/undo and api/workbench/redo (D142), the
 # scenarios after a run too, POST api/workbench/scenarios/{scenario}/run
-# (D143). As console/console.spec, it is library source in spec 0.1 and
-# checks with `.model/` alone: no JSX form writes a route or a use.
+# (D143), and the seed of the model's simulation, POST api/workbench/seed,
+# whose values are spec-model/2's (D145). As console/console.spec, it is
+# library source in spec 0.1 and checks with `.model/` alone: no JSX form
+# writes a route or a use.
 
 use ui::{Action, HttpRoutePlan, HttpUse, Parameter}
 
@@ -142,4 +144,43 @@ workbenchRun : Action {
 workbenchScenarioInput : Parameter {
     name = "scenario"
     valueType = "Text"
+}
+
+# The seed of the model's simulation, a whole number of spec-model/2's Int,
+# which POST api/workbench/seed takes from the form's draft and answers as
+# it set it (records/console-design.md D145). Its use exchanges values of
+# spec-model/2 (D144): the draft's int is sent as contracts §1 writes it,
+# and the answer's Value read in that model.
+type WorkbenchSeed {
+    seed : Value
+}
+
+workbenchSeedRoute : HttpRoutePlan {
+    name = "seed"
+    method = "POST"
+    path = "api/workbench/seed"
+    body = ["args"]
+    records = ["args"]
+}
+
+workbenchSeedUse : HttpUse {
+    name = "seed"
+    query = false
+    fields = ["args"]
+    opening = false
+    route = workbenchSeedRoute
+    answer = "WorkbenchSeed"
+    timeout = 10s
+    values = SpecModel2
+}
+
+workbenchSeed : Action {
+    name = "workbenchSeed"
+    parameters = [workbenchSeedArgs]
+    transport = workbenchSeedUse
+}
+
+workbenchSeedArgs : Parameter {
+    name = "args"
+    valueType = "Map<Text, Value>"
 }

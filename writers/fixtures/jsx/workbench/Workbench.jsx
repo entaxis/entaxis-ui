@@ -1,5 +1,5 @@
 ---
-summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, Undo and Redo as secondary buttons of forms that reload them, and its scenarios as a table whose rows hold a chip of the status and a quiet Run button.
+summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status and a quiet Run button.
 args:
   service: ui::Service
 ---
@@ -15,6 +15,11 @@ args:
         <SubmitButton id="go" variant="secondary">Redo</SubmitButton>
       </Form>
     </ActionRow>
+    <Form id="seed" label="Seed" as="seed" onSubmit={workbenchSeed(args: seed.draft)}>
+      <IntegerField id="value" name="seed" label="Seed">A whole number, such as -12</IntegerField>
+      <SubmitButton id="go" variant="secondary">Set seed</SubmitButton>
+      <Paragraph id="set">{seed.answer.seed}</Paragraph>
+    </Form>
   </Toolbar>
   <Query source="workbenchDiagnostics" as="report">
     <ChipRow id="summary" label="Diagnostics">

@@ -9,9 +9,9 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {test} from "node:test"
 import {
-  MODEL1, MODEL2, Member, Tagged, Unknown, ValueError, buildRequest, canonical, count, decodeAnswer, decodeJson,
-  decodeValue, draftOf, encodeValue, equal, evaluate, order, parseJson, queryString, requestBody, same, seconds,
-  stringifyJson, tagged, textOf,
+  EntryError, EntryProblem, MODEL1, MODEL2, Member, Tagged, Unknown, ValueError, buildRequest, canonical, count,
+  decodeAnswer, decodeJson, decodeValue, draftOf, encodeValue, entryProblem, equal, evaluate, integerEntry, order,
+  parseJson, queryString, requestBody, same, seconds, stringifyJson, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const fixture = name => new URL(`../../fixtures/plugin4/${name}`, import.meta.url)
@@ -213,3 +213,68 @@ test("a value of spec-model/2 equals a value of another type by its kind, its pa
   assert.equal(order(v({kind: "duration", seconds: "1.5"}), 1), undefined)
   assert.equal(order(v({kind: "number", value: 1.5}), 1), undefined)
 })
+
+// An IntegerField (records/console-design.md D145): a whole number of spec-model/2's Int, typed as
+// digits after an optional minus, read exactly as a bigint, or an EntryProblem of its case, which the
+// IR's message of the case names. The messages are the kit's English defaults as the writer renders
+// them into the workbench's page (tests/golden/workbench-page), whose seed is one.
+const WORKBENCH = (() => {
+  const page = readFileSync(new URL("../tests/golden/workbench-page/workbench.html", import.meta.url), "utf8")
+  return parseJson(page.match(/<script type="application\/json" id="ui-live">(.*?)<\/script>/s)[1])
+})()
+const M_INTEGER = WORKBENCH.bindings.find(b => b.messages && b.label === "Seed").messages
+const int = (name, value) => ({name, label: name, kind: "int", value, messages: M_INTEGER})
+
+test("an integer entry is its whole number, read exactly as a bigint from -2^63 to 2^63 - 1", () => {
+  for (const [entry, n] of [
+    ["-12", -12n], ["0", 0n], ["-0", 0n], ["007", 7n], ["-007", -7n],
+    ["9007199254740993", 9007199254740993n], ["-9007199254740993", -9007199254740993n],
+    ["9223372036854775807", 9223372036854775807n], ["-9223372036854775808", -9223372036854775808n],
+  ]) {
+    assert.equal(integerEntry(entry), n, entry)
+  }
+})
+
+test("an integer entry that is empty, not a whole number or out of range is refused by the message of its case", () => {
+  const form = "write digits, optionally after a minus, such as -12"
+  for (const [entry, code, text] of [
+    ["", "empty", `seed: no whole number given; ${form}`],
+    ["1.5", "malformed", `seed: "1.5" is no whole number; ${form}`],
+    ["1.0", "malformed", `seed: "1.0" is no whole number; ${form}`],
+    ["1e3", "malformed", `seed: "1e3" is no whole number; ${form}`],
+    ["+1", "malformed", `seed: "+1" is no whole number; ${form}`],
+    ["--1", "malformed", `seed: "--1" is no whole number; ${form}`],
+    ["-", "malformed", `seed: "-" is no whole number; ${form}`],
+    [" 1", "malformed", `seed: " 1" is no whole number; ${form}`],
+    ["1 000", "malformed", `seed: "1 000" is no whole number; ${form}`],
+    ["0x10", "malformed", `seed: "0x10" is no whole number; ${form}`],
+    ["١٢", "malformed", `seed: "١٢" is no whole number; ${form}`],
+    ["9223372036854775808", "above", 'seed: "9223372036854775808" is above 9223372036854775807'],
+    ["-9223372036854775809", "below", 'seed: "-9223372036854775809" is below -9223372036854775808'],
+    ["99999999999999999999", "above", 'seed: "99999999999999999999" is above 9223372036854775807'],
+  ]) {
+    assert.throws(() => integerEntry(entry), e => e instanceof EntryProblem && e.code === code, entry)
+    assert.equal(entryProblem(int("seed", entry)), text, entry)
+  }
+  assert.equal(entryProblem(int("seed", "-12")), "")
+})
+
+test("a draft holds an integer as the int of spec-model/2, sent exactly on a use of spec-model/2 and refused by name on spec-model/1", () => {
+  const draft = draftOf([int("seed", "-9223372036854775808"), {name: "note", kind: "text", value: "low"}])
+  assert.ok(draft.seed instanceof Tagged)
+  assert.equal(draft.seed.model, MODEL2)
+  assert.equal(draft.seed.value.value, -9223372036854775808n)
+  assert.equal(textOf(draft.seed), "-9223372036854775808")
+  const use = {method: "POST", path: ["api/workbench/seed"], body: [["args", "record"]], answer: "S", after: []}
+  assert.equal(buildRequest({...use, values: MODEL2}, {args: draft}).body,
+    '{"args":{"seed":{"kind":"int","value":-9223372036854775808},"note":{"kind":"string","value":"low"}}}')
+  assert.equal(buildRequest({...use, values: MODEL2}, {args: draftOf([int("seed", "9223372036854775807")])}).body,
+    '{"args":{"seed":{"kind":"int","value":9223372036854775807}}}')
+  // spec-model/1 has no int (contracts §1): its body refuses the draft's value by name.
+  assert.throws(() => buildRequest(use, {args: draft}), /args\.seed: .* is a value of spec-model\/2, which a use of spec-model\/1 does not take/)
+  assert.throws(() => taggedRecord(draft, "args"), ValueError)
+  // A bad entry is never sent: the draft is an EntryError of the IR's message.
+  assert.throws(() => draftOf([int("seed", "12.5")]),
+    e => e instanceof EntryError && e.message === 'seed: "12.5" is no whole number; write digits, optionally after a minus, such as -12')
+})
+

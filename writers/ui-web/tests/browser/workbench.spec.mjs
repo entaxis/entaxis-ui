@@ -70,7 +70,7 @@ test("the number of the model's types and its tone show without JavaScript", asy
   const context = await browser.newContext({javaScriptEnabled: false})
   const page = await context.newPage()
   await page.goto(new URL("workbench.html", api.url).href)
-  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("5 types")
+  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("6 types")
   await expect(page.locator('[id="workbench.model.types"]')).toHaveAttribute("data-tone", "info")
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
   await context.close()
@@ -145,6 +145,49 @@ test("each scenario's row holds its status chip and a quiet Run button that runs
   await expect(chip).toHaveAttribute("data-tone", "ok")
   const posts = api.log.filter(r => r.method === "POST").map(r => [r.path, r.body])
   expect(posts).toEqual([["/api/workbench/scenarios/reopen/run", "{}"]])
+})
+
+// The seed (D145): an IntegerField in the kit's Form of a use on spec-model/2. An entry it does not
+// take is named beside the field in the IR's message of its case, and never sent; a whole number is
+// sent as the int contracts §1 writes, exact at both bounds of an Int, and the answer's Value of
+// spec-model/2 shows as its text.
+test("the seed's IntegerField names an entry it does not take and sends a whole number exactly", async ({page, api}) => {
+  seed(api)
+  await page.clock.install()
+  await page.goto(new URL("workbench.html", api.url).href)
+  const form = page.getByRole("form", {name: "Seed"})
+  const field = form.getByLabel("Seed", {exact: true})
+  const send = () => form.getByRole("button", {name: "Set seed"}).click()
+  const error = form.getByRole("alert")
+  const posts = () => api.log.filter(r => r.method === "POST").map(r => [r.path, r.body])
+  const form2 = "write digits, optionally after a minus, such as -12"
+  for (const [entry, text] of [
+    ["", `Seed: no whole number given; ${form2}`],
+    ["1.5", `Seed: "1.5" is no whole number; ${form2}`],
+    ["+12", `Seed: "+12" is no whole number; ${form2}`],
+    ["9223372036854775808", 'Seed: "9223372036854775808" is above 9223372036854775807'],
+    ["-9223372036854775809", 'Seed: "-9223372036854775809" is below -9223372036854775808'],
+  ]) {
+    await field.fill(entry)
+    await send()
+    await expect(error).toHaveText(text)
+    await expect(field).toHaveAttribute("aria-invalid", "true")
+    await expect(field).toHaveAccessibleDescription(`A whole number, such as -12 ${text}`)
+  }
+  expect(posts()).toEqual([])
+  await field.fill("-9223372036854775808")
+  await expect(field).not.toHaveAttribute("aria-invalid")
+  await send()
+  const set = page.locator('[id="workbench.model.seed.set"]')
+  await expect(set).toHaveText("-9223372036854775808")
+  await field.fill("9223372036854775807")
+  await send()
+  await expect(set).toHaveText("9223372036854775807")
+  expect(posts()).toEqual([
+    ["/api/workbench/seed", '{"args":{"seed":{"kind":"int","value":-9223372036854775808}}}'],
+    ["/api/workbench/seed", '{"args":{"seed":{"kind":"int","value":9223372036854775807}}}'],
+  ])
+  expect(api.workbench.seed).toEqual({kind: "int", value: 9223372036854775807n})
 })
 
 test("the workbench at 1400 px in the dark mode", async ({browser, api}) => {

@@ -1435,7 +1435,26 @@ function naturalEntry(text, what) {
   return natural(text, what)
 }
 
-const ENTRIES = {decimal: decimalEntry, duration: durationEntry}
+const INTEGER_ENTRY = /^-?[0-9]+$/
+
+/**
+ * The whole number (contracts §1, spec-model/2: an `int`) a person typed as digits, optionally after
+ * a minus (`-12`, `007` is 7, `-0` is 0), from -9223372036854775808 to 9223372036854775807, as a
+ * bigint, exact at every size (records/console-design.md D145). Any other entry is an EntryProblem of
+ * its case: `empty`, `malformed` (a sign other than one leading minus, a point, an exponent, a
+ * space), `below` or `above` (with the `limit`), each with the `entry` as a JSON text. The digits are
+ * never read as a JavaScript number.
+ */
+export function integerEntry(text) {
+  if (typeof text !== "string" || text === "") throw new EntryProblem("empty")
+  if (!INTEGER_ENTRY.test(text)) throw new EntryProblem("malformed", {entry: show(text)})
+  const n = BigInt(text)
+  if (n < MIN_INT) throw new EntryProblem("below", {entry: show(text), limit: `${MIN_INT}`})
+  if (n > MAX_INT) throw new EntryProblem("above", {entry: show(text), limit: `${MAX_INT}`})
+  return n
+}
+
+const ENTRIES = {int: integerEntry, decimal: decimalEntry, duration: durationEntry}
 
 /** The kinds of the entry controls (records/console-design.md D77), whose values are their entries'. */
 const CONTAINERS = new Set(["option", "list", "map"])
@@ -1443,8 +1462,9 @@ const CONTAINERS = new Set(["option", "list", "map"])
 /**
  * The message of a control {label, kind, value, messages} whose entry its kind does not take, as
  * draftOf would refuse it: the IR's message of the case (`messages`, records/console-design.md D83)
- * filled with the label and the case's values; "" when it holds. The runtime checks a decimal's
- * and a duration's entry; the browser checks a natural's digits and a member's selection.
+ * filled with the label and the case's values; "" when it holds. The runtime checks a whole
+ * number's, a decimal's and a duration's entry; the browser checks a natural's digits and a
+ * member's selection.
  */
 export function entryProblem(c) {
   if (!Object.hasOwn(ENTRIES, c.kind)) return ""
@@ -1468,8 +1488,9 @@ function partLabels(c, label, i) {
 
 /**
  * A form's draft from its controls, each {name, kind, value, checked, label, messages}: kind "text"
- * the text, "nat" its digits as a natural (absent when empty), "decimal" its entry as the tagged
- * decimal, "duration" its entry as the tagged duration, "bool" whether it is checked, "member" the
+ * the text, "nat" its digits as a natural (absent when empty), "int" its entry as the tagged int of
+ * spec-model/2, its bigint exact (D145), "decimal" its entry as the tagged decimal, "duration" its
+ * entry as the tagged duration, "bool" whether it is checked, "member" the
  * value of the checked option; an entry control {name, kind, entries, label, messages}, each entry
  * the controls in it, kind "option" the part `value` of its one entry, or nothing without one, kind
  * "list" the part `item` of each entry, in their order, kind "map" the parts `key` and `value` of
@@ -1494,6 +1515,7 @@ export function draftOf(controls, labelOf = c => c.label) {
     switch (c.kind) {
       case "text": draft[c.name] = c.value; break
       case "nat": if (c.value !== "") draft[c.name] = entry(() => naturalEntry(c.value, c.name)); break
+      case "int": draft[c.name] = new Tagged({kind: "int", value: entry(() => integerEntry(c.value))}, MODEL2); break
       case "decimal": draft[c.name] = new Tagged({kind: "member", name: entry(() => decimalEntry(c.value))}); break
       case "duration": draft[c.name] = new Tagged({kind: "duration", ms: entry(() => durationEntry(c.value))}); break
       case "bool": draft[c.name] = Boolean(c.checked); break
@@ -1609,7 +1631,10 @@ export function tagged(value, what = "a value", model = MODEL1) {
     case "bool": return {kind: "bool", value}
     case "nat": return {kind: "nat", value: natural(value, what)}
     case "member": return {kind: "member", name: value.name}
-    case "value": return value.value
+    case "value":
+      // A value of spec-model/2, such as an IntegerField's int, which spec-model/1 has not (D145).
+      if (value.model !== MODEL1) throw new ValueError(`${what}: ${show(value.value)} is a value of ${value.model}, which a use of ${MODEL1} does not take`)
+      return value.value
     case "list": return {kind: "list", items: value.map((item, i) => tagged(item, `${what} item ${i + 1}`))}
   }
   throw new ValueError(`${what}: ${show(value)} has no tagged value`)

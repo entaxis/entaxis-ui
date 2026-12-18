@@ -15,9 +15,12 @@ package ui
 # milliseconds, Optional (an `Option`) as its value when it is given and
 # as no value when it is absent, which `args` leaves out (contracts.md §2),
 # List as the list of its items, Map as the list of its entries, each the
-# list of its key and value, keys distinct (contracts.md §1). Other is any
-# type a console does not edit (Set, a record).
-type ValueKind = Text | Natural | Decimal | Duration | Bool | Member | Optional | List | Map | Other
+# list of its key and value, keys distinct (contracts.md §1). Int is
+# spec-model/2's whole number from -2^63 to 2^63 - 1, an `int` without
+# `natural` (contracts.md §1, spec-model/2; records/console-design.md D145),
+# which a service view of spec-model/1 never gives. Other is any type a
+# console does not edit (Set, a record).
+type ValueKind = Text | Natural | Int | Decimal | Duration | Bool | Member | Optional | List | Map | Other
 
 # A field of a service type other than its machine field and signatures:
 # its name, the canonical text of its type, its kind, and whether it is a
