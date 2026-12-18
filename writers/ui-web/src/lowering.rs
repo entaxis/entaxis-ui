@@ -24,9 +24,12 @@
 //!   is the run's kind; a Link goes to an href, a document of the site or
 //!   an anchor of the page, or to an external http or https address. A
 //!   literal of prose holding `*`, `_`, a backquote, `[`, `<` or `\` is
-//!   refused, never read as markup: the text of a paragraph, a list item, a
-//!   quote or a cell, a title, a caption and a column. A code block's text is verbatim
-//!   code, written as it is and escaped as any text (D72).
+//!   refused, never read as markup: the text of a paragraph, a quote and an
+//!   authored list item, a title, a caption and an authored table's column.
+//!   A code block's text is verbatim code (D72), and so are a Code run's and
+//!   data (D97): a table's cells, authored or expanded, and an expanded
+//!   table's columns and list's items, which hold values of the model. They
+//!   are written as they are and escaped as any text.
 //! - IDs: a block, a section's heading and a row take their instance's
 //!   name, the title's heading `title`, a table's caption `caption` and its
 //!   header row `head`, an item and
@@ -37,9 +40,10 @@
 //!   docs/library.md §2.8): before anything is lowered, the model is
 //!   expanded, and each expanded block is a Table or Bullets block of its
 //!   section, after the section's own blocks, lowered as an authored block
-//!   is. Its rows, cells and items are the crate's; the lowering keeps no
-//!   rule of its own for them. An expansion error refuses the model with
-//!   the crate's code, at the span the crate names.
+//!   is, its columns, cells and items data. Its rows, cells and items are
+//!   the crate's; the lowering keeps no rule of its own for them. An
+//!   expansion error refuses the model with the crate's code, at the span
+//!   the crate names.
 //!
 //! Every lowered instance carries the span of the contract instance it
 //! comes from, so a refusal of the compile step points at the document; an
@@ -47,7 +51,7 @@
 //! its implementation. The lowering refuses what it cannot map itself, by
 //! name and at the instance's span, and then nothing is written.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use spec_document::{BLOCK, ExpandError, LISTED, ROW, RUN, SECTION, TABLED};
 use spec_model::{Assignment, Impl, Instance, Model, Span, Value};
@@ -58,7 +62,8 @@ use crate::model::{Ir, Obj};
 
 const DOCUMENT: &str = "contracts::document::Document";
 
-/// The characters a markup format reads, which a literal does not hold.
+/// The characters a markup format reads, which a literal of prose does not
+/// hold.
 const MARKUP: [char; 6] = ['*', '_', '`', '[', '<', '\\'];
 
 /// The deepest heading of a page (`h6`).
@@ -83,7 +88,7 @@ pub(crate) fn lower(model: &Model) -> Result<Option<Model>, Refusal> {
             ));
         }
     }
-    let mut lowered = expand(model)?;
+    let (mut lowered, expanded) = expand(model)?;
     let mut out = Out::default();
     {
         let ir = Ir::new(&lowered);
@@ -91,6 +96,7 @@ pub(crate) fn lower(model: &Model) -> Result<Option<Model>, Refusal> {
             Lowering {
                 ir: &ir,
                 doc: d.name(),
+                expanded: &expanded,
                 next: 0,
                 out: &mut out,
             }
@@ -104,9 +110,9 @@ pub(crate) fn lower(model: &Model) -> Result<Option<Model>, Refusal> {
 
 /// The model with its `Tabled` and `Listed` implementations expanded by
 /// spec's shared expansion into the blocks they stand for, each instance it
-/// adds at the span of its implementation; or the crate's errors, the
-/// first one's code and span.
-fn expand(model: &Model) -> Result<Model, Refusal> {
+/// adds at the span of its implementation, and the names of those blocks;
+/// or the crate's errors, the first one's code and span.
+fn expand(model: &Model) -> Result<(Model, BTreeSet<String>), Refusal> {
     let mut expanded = spec_document::expand(model).map_err(|errors| refusal(model, &errors))?;
     // Each implementation's block ends the blocks of its section, in the
     // order of the implementations; its rows, cells and items are the
@@ -126,10 +132,12 @@ fn expand(model: &Model) -> Result<Model, Refusal> {
         }
     }
     let mut spans = BTreeMap::new();
+    let mut blocks_added = BTreeSet::new();
     for (section, impls) in by_section {
         let blocks = block_names(&expanded, section);
         let authored = block_names(model, section).len();
         for (block, i) in blocks.iter().skip(authored).zip(impls) {
+            blocks_added.insert(block.clone());
             let Some(span) = impl_span(model, i) else {
                 continue;
             };
@@ -141,7 +149,7 @@ fn expand(model: &Model) -> Result<Model, Refusal> {
     for (node, span) in spans {
         expanded.spans.entry(node).or_insert(span);
     }
-    Ok(expanded)
+    Ok((expanded, blocks_added))
 }
 
 /// The refusal of the expansion's `errors`: the first one's code and span,
@@ -228,6 +236,9 @@ struct Lowering<'l, 'm, 'i> {
     /// with (`guide/element3`): a name with `/` is no instance name of a
     /// source, so none clashes.
     doc: &'m str,
+    /// The blocks spec-document expanded, whose columns and items are
+    /// data.
+    expanded: &'l BTreeSet<String>,
     next: usize,
     out: &'l mut Out,
 }
@@ -288,15 +299,30 @@ fn document_path(path: &str) -> bool {
     })
 }
 
+/// What the text of a run is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// Authored prose, which holds no character a markup format reads but
+    /// in a Code run, whose text is verbatim code (D97).
+    Prose,
+    /// A value of the model, written as it is (D97): a table's cell, an
+    /// expanded list's item.
+    Data,
+    /// A code block's text, Plain runs written as they are (D72).
+    Code,
+}
+
 /// A literal of prose, which holds no character a markup format reads
-/// there; `what` names it (`the text`). A code block's text is no prose.
+/// there; `what` names it (`the text`). Code, a code block's text and a
+/// Code run's, and data are no prose.
 fn literal(at: &Obj, what: &str, value: &str) -> Result<(), Refusal> {
     match value.chars().find(|c| MARKUP.contains(c)) {
         Some(c) => Err(at.unsupported(format!(
             "{what} {value:?} holds `{c}`: ui-web writes a document's prose as the contract's \
              runs and refuses a literal of prose holding *, _, a backquote, [, < or \\, which a \
-             markup format reads, rather than guess its markup; only a code block's text is \
-             verbatim"
+             markup format reads, rather than guess its markup; only code, a code block's text \
+             and a Code run's, and data, a table's cells and the columns and items spec-document \
+             expands, are verbatim"
         ))),
         None => Ok(()),
     }
@@ -519,7 +545,7 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
         Ok(match kind {
             "Paragraph" | "Quote" => {
                 let runs = self
-                    .runs(&b, &b.references("text")?, false)?
+                    .runs(&b, &b.references("text")?, Reading::Prose)?
                     .ok_or_else(|| b.invalid(format!("a {kind} block without text")))?;
                 if kind == "Quote" {
                     self.element(&span, id, "Quote", vec![("text", runs)])
@@ -539,10 +565,17 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
                 if items.is_empty() {
                     return Err(b.invalid(format!("a {kind} block without items")));
                 }
+                // An expanded list's items are the instances' names, data;
+                // an authored list's items are prose.
+                let reading = if self.expanded.contains(name) {
+                    Reading::Data
+                } else {
+                    Reading::Prose
+                };
                 let mut kids = Vec::new();
                 for (n, item) in items.iter().enumerate() {
                     let mut fields = Vec::new();
-                    if let Some(runs) = self.runs(&b, item, false)? {
+                    if let Some(runs) = self.runs(&b, item, reading)? {
                         fields.push(("text", runs));
                     }
                     kids.push(self.element(&span, (n + 1).to_string(), "ListItem", fields));
@@ -568,7 +601,7 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
                 if !language.is_empty() {
                     fields.push(("language", self.plain(&span, language)));
                 }
-                if let Some(runs) = self.runs(&b, &b.references("text")?, true)? {
+                if let Some(runs) = self.runs(&b, &b.references("text")?, Reading::Code)? {
                     fields.push(("text", runs));
                 }
                 self.element(&span, id, "Text", fields)
@@ -578,7 +611,9 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
     }
 
     /// A Table block: its caption, none when empty, a header row of its
-    /// columns, then a row per Row.
+    /// columns, then a row per Row. The caption is a title, prose; the
+    /// cells are data, and so are the columns of an expanded table, the
+    /// names of the fields of a type (D97).
     fn table(&mut self, b: &Obj<'m, 'i>, id: String) -> Result<Value, Refusal> {
         let ir = self.ir;
         let span = b.span();
@@ -594,9 +629,12 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
             let runs = self.plain(&span, caption);
             rows.push(self.element(&span, ids.take("caption"), "Caption", vec![("text", runs)]));
         }
+        let expanded = self.expanded.contains(b.name());
         let mut header = Vec::new();
         for (n, column) in columns.iter().enumerate() {
-            literal(b, "the column", column)?;
+            if !expanded {
+                literal(b, "the column", column)?;
+            }
             let mut fields = Vec::new();
             if !column.is_empty() {
                 fields.push(("text", self.plain(&span, column)));
@@ -626,7 +664,7 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
             let mut kids = Vec::new();
             for (n, cell) in cells.iter().enumerate() {
                 let mut fields = Vec::new();
-                if let Some(runs) = self.runs(&r, cell, false)? {
+                if let Some(runs) = self.runs(&r, cell, Reading::Data)? {
                     fields.push(("text", runs));
                 }
                 kids.push(self.element(&row_span, (n + 1).to_string(), "Cell", fields));
@@ -641,20 +679,21 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
         Ok(self.element(&span, id, "Table", vec![("children", list(rows))]))
     }
 
-    /// The text runs of the runs `names` of `at`, none without a run; the
-    /// runs of a code block are Plain and their text verbatim code.
+    /// The text runs of the runs `names` of `at` read as `reading`, none
+    /// without a run; the runs of a code block are Plain and their text
+    /// verbatim code, and the text of data is verbatim too.
     fn runs(
         &mut self,
         at: &Obj<'m, 'i>,
         names: &[&'m str],
-        code: bool,
+        reading: Reading,
     ) -> Result<Option<Value>, Refusal> {
         if names.is_empty() {
             return Ok(None);
         }
         let mut runs = Vec::new();
         for name in names {
-            runs.push(self.run(at, name, code)?);
+            runs.push(self.run(at, name, reading)?);
         }
         let span = at.span();
         Ok(Some(self.add(
@@ -666,14 +705,14 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
 
     /// The Run of the contract's run `name` in `at`: a literal with its
     /// kind as the inline form, and a Link's destination.
-    fn run(&mut self, at: &Obj<'m, 'i>, name: &'m str, code: bool) -> Result<Value, Refusal> {
+    fn run(&mut self, at: &Obj<'m, 'i>, name: &'m str, reading: Reading) -> Result<Value, Refusal> {
         let ir = self.ir;
         let r = ir.obj(name, RUN)?;
         let kind = r.req_member("kind")?;
         if !matches!(kind, "Plain" | "Emphasis" | "Strong" | "Code" | "Link") {
             return Err(r.unsupported(format!("the run kind {kind}")));
         }
-        if code && kind != "Plain" {
+        if reading == Reading::Code && kind != "Plain" {
             return Err(at.invalid(format!(
                 "the run `{name}` of kind {kind}: the runs of a Code block are Plain"
             )));
@@ -682,9 +721,10 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
         if value.is_empty() {
             return Err(r.invalid("an empty text"));
         }
-        // A code block's text is verbatim code, which no markup format reads
-        // there: its characters are text, escaped as any text (D72).
-        if !code {
+        // A code block's text is verbatim code (D72), and so is a Code run's
+        // in prose, and data is a value (D97): no markup format reads them
+        // there, so their characters are text, escaped as any text.
+        if reading == Reading::Prose && kind != "Code" {
             literal(&r, "the text", value)?;
         }
         let href = r.text("href")?.unwrap_or_default();

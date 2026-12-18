@@ -71,6 +71,7 @@ const CONTRACT: &str = "spec/contracts/document/document.spec";
 const SCENARIO: &str = "spec/contracts/scenarios/document.spec";
 const HANDBOOK: &str = "writers/fixtures/documents/handbook.spec";
 const CATALOG: &str = "writers/fixtures/documents/catalog.spec";
+const REPORT: &str = "writers/fixtures/documents/report.spec";
 
 /// A source of the pinned spec checkout, named by its path there.
 fn from_spec(rel: &str) -> SourceFile {
@@ -176,6 +177,15 @@ fn catalog() -> Model {
     checked(&sources, &[Phase::Build]).unwrap_or_else(|errors| panic!("{errors:#?}"))
 }
 
+/// The model of the report fixture, whose tables and lists hold data with
+/// the characters a markup format reads.
+fn report() -> Model {
+    let mut sources = ir();
+    sources.push(from_spec(CONTRACT));
+    sources.push(from_here(REPORT));
+    checked(&sources, &[Phase::Build]).unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
 fn render(model: &Model) -> Vec<File> {
     ui_web::render(model).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
@@ -253,6 +263,7 @@ const GUIDE: &str = "guides/getting-started.html";
 const INDEX: &str = "handbook/index.html";
 const RETURNS: &str = "handbook/shop/returns.html";
 const CATALOG_PAGE: &str = "shop/catalog.html";
+const REPORT_PAGE: &str = "report/data.html";
 
 #[test]
 fn the_contract_s_scenario_lowers_to_its_golden_page() {
@@ -286,6 +297,16 @@ fn the_catalog_expands_to_its_golden_page() {
     let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, [CATALOG_PAGE, "app.css", "app.js"]);
     hold_to_golden(&files, "documents", &[CATALOG_PAGE]);
+}
+
+/// The report's authored table, its Tabled table and its Listed list hold
+/// data with every character a markup format reads.
+#[test]
+fn the_report_renders_its_data_to_its_golden_page() {
+    let files = render(&report());
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, [REPORT_PAGE, "app.css", "app.js"]);
+    hold_to_golden(&files, "documents", &[REPORT_PAGE]);
 }
 
 #[test]
@@ -616,8 +637,9 @@ fn a_table_s_caption_is_its_first_child() {
 }
 
 /// A code block's text is verbatim code (D72): the characters a markup
-/// format reads in prose are text there, escaped as any text. The same text
-/// in a paragraph, a list item, a quote or a table cell is still refused.
+/// format reads in prose are text there, escaped as any text. So is a table
+/// cell's, which is data (D97). The same text as a Plain run in a
+/// paragraph, a list item or a quote is still refused.
 #[test]
 fn a_code_block_s_text_is_verbatim_code_escaped_as_any_text() {
     let code = "<div class=\"a_b\">*x* [`y`] \\ z</div>\n";
@@ -630,6 +652,15 @@ fn a_code_block_s_text_is_verbatim_code_escaped_as_any_text() {
                 class=&quot;a_b&quot;&gt;*x* [`y`] \\ z&lt;/div&gt;\n</code></pre>";
     let page = body(file(&files, "guide.html"));
     assert!(page.contains(html), "{html}\nin {page}");
+    let table = format!(
+        "block : Block {{\n    kind = Table\n    columns = [\"Code\"]\n    rows = [row]\n}}\n\nrow \
+         : Row {{\n    cells = [[run]]\n}}\n\n{run}"
+    );
+    let files = render(&documents(&[("doc.spec", &with_block(&table))]));
+    let html = "<td id=\"doc.block.row.1\">&lt;div class=&quot;a_b&quot;&gt;*x* [`y`] \\ \
+                z&lt;/div&gt;\n</td>";
+    let page = body(file(&files, "guide.html"));
+    assert!(page.contains(html), "{html}\nin {page}");
     for (what, prose) in [
         ("a paragraph", "block : Block {\n    text = [run]\n}\n"),
         (
@@ -639,10 +670,6 @@ fn a_code_block_s_text_is_verbatim_code_escaped_as_any_text() {
         (
             "a quote",
             "block : Block {\n    kind = Quote\n    text = [run]\n}\n",
-        ),
-        (
-            "a table cell",
-            "block : Block {\n    kind = Table\n    columns = [\"Code\"]\n    rows = [row]\n}\n\nrow : Row {\n    cells = [[run]]\n}\n",
         ),
     ] {
         let m = documents(&[("doc.spec", &with_block(&format!("{prose}\n{run}")))]);
@@ -654,8 +681,82 @@ fn a_code_block_s_text_is_verbatim_code_escaped_as_any_text() {
             &[
                 "contracts::document::Run `run`",
                 "holds `<`",
-                "only a code block's text is verbatim",
+                "only code, a code block's text and a Code run's,",
             ],
+        );
+    }
+}
+
+/// A Code run's text in prose is verbatim code, as a code block's is
+/// (D97): a paragraph, a list item and a quote write it as it is, escaped
+/// as any text, around Plain runs that keep the markup rule. The same text
+/// as a Plain run is refused, and so is a markup character in the Plain run
+/// beside it.
+#[test]
+fn a_code_run_s_text_in_prose_is_verbatim_code_escaped_as_any_text() {
+    let code =
+        "CIR_SCHEDULE=\"*/5 * * * *\" run <in.txt >out.txt [--dry] `date` C:\\tmp && echo 'ok'";
+    let escaped = "<code>CIR_SCHEDULE=&quot;*/5 * * * *&quot; run &lt;in.txt &gt;out.txt [--dry] \
+                   `date` C:\\tmp &amp;&amp; echo &#39;ok&#39;</code>";
+    let runs = |plain: &str, kind: &str| {
+        format!(
+            "set : Run {{\n    text = {plain:?}\n}}\n\nrun : Run {{\n    kind = {kind}\n    text = \
+             {code:?}\n}}\n"
+        )
+    };
+    for (what, block, open, close) in [
+        (
+            "a paragraph",
+            "block : Block {\n    text = [set, run]\n}\n",
+            "<p id=\"doc.block\">",
+            "</p>",
+        ),
+        (
+            "a list item",
+            "block : Block {\n    kind = Bullets\n    items = [[set, run]]\n}\n",
+            "<li id=\"doc.block.1\">",
+            "</li>",
+        ),
+        (
+            "a quote",
+            "block : Block {\n    kind = Quote\n    text = [set, run]\n}\n",
+            "<blockquote id=\"doc.block\">",
+            "</blockquote>",
+        ),
+    ] {
+        let m = documents(&[(
+            "doc.spec",
+            &with_block(&format!("{block}\n{}", runs("Set ", "Code"))),
+        )]);
+        let files = render(&m);
+        let page = body(file(&files, "guide.html"));
+        let html = format!("{open}Set {escaped}{close}");
+        assert!(page.contains(&html), "{what}: {html}\nin {page}");
+        let m = documents(&[(
+            "doc.spec",
+            &with_block(&format!("{block}\n{}", runs("Set ", "Plain"))),
+        )]);
+        assert_refused(
+            &format!("the code as a Plain run in {what}"),
+            &m,
+            "ui-web-unsupported",
+            "instance:run",
+            &[
+                "contracts::document::Run `run`",
+                "holds `_`",
+                "rather than guess its markup",
+            ],
+        );
+        let m = documents(&[(
+            "doc.spec",
+            &with_block(&format!("{block}\n{}", runs("Set *this*", "Code"))),
+        )]);
+        assert_refused(
+            &format!("a markup character beside the Code run in {what}"),
+            &m,
+            "ui-web-unsupported",
+            "instance:set",
+            &["contracts::document::Run `set`", "holds `*`"],
         );
     }
 }
@@ -874,29 +975,86 @@ fn an_expansion_error_is_refused_with_the_crate_s_code_at_its_span() {
     );
 }
 
-/// A cell is prose: a value holding a character a markup format reads is
-/// refused as any literal of prose, at the span of the implementation that
-/// stands for the table.
+/// The findings of the report fixture: each one's name and raw value, each
+/// holding one character a markup format reads or HTML escapes, then the
+/// text HTML writes for them.
+const FINDINGS: [(&str, &str, &str, &str); 9] = [
+    ("*starred*", "2 * 3", "*starred*", "2 * 3"),
+    ("snake_case", "__init__", "snake_case", "__init__"),
+    ("`tick`", "a``b", "`tick`", "a``b"),
+    ("[label](target)", "[0-9]+", "[label](target)", "[0-9]+"),
+    (
+        "<b>bold</b>",
+        "<script>alert(1)</script>",
+        "&lt;b&gt;bold&lt;/b&gt;",
+        "&lt;script&gt;alert(1)&lt;/script&gt;",
+    ),
+    ("C:\\temp", "\\d+\\.\\d*", "C:\\temp", "\\d+\\.\\d*"),
+    ("Fish & Chips", "&amp;", "Fish &amp; Chips", "&amp;amp;"),
+    ("a > b", "->", "a &gt; b", "-&gt;"),
+    (
+        "\"double\" and 'single'",
+        "x=\"1\" y='2'",
+        "&quot;double&quot; and &#39;single&#39;",
+        "x=&quot;1&quot; y=&#39;2&#39;",
+    ),
+];
+
+/// Data is written as it is and escaped as any text (D97): an authored
+/// table's cells, an expanded table's cells and columns, the names of the
+/// fields of a type, and an expanded list's items hold the characters a
+/// markup format reads. The same text in a paragraph or an authored list
+/// item is prose, still refused.
 #[test]
-fn an_expanded_cell_holding_markup_characters_is_refused_at_its_implementation() {
-    let m = documents(&[(
-        "doc.spec",
-        &with_impls(
-            "    name : Text\n",
-            "mug : Product {\n    name = \"Mug *new*\"\n}\n\n",
-            TABLED,
-        ),
-    )]);
-    assert_refused(
-        "a cell holding *",
-        &m,
-        "ui-web-unsupported",
-        "impl:contracts::document::Tabled for Product",
-        &[
-            "contracts::document::Run `Product.Tabled.cell.name.mug`",
-            "holds `*`",
-        ],
-    );
+fn data_is_written_as_it_is_and_the_same_text_in_prose_is_refused() {
+    let files = render(&report());
+    let page = body(file(&files, REPORT_PAGE));
+    for html in [
+        "<p id=\"report.schedule\">Each check runs as <code>CIR_SCHEDULE=&quot;*/5 * * * \
+         *&quot; run &lt;in.txt &gt;out.txt [--dry] `date` C:\\tmp &amp;&amp; echo \
+         &#39;ok&#39;</code></p>",
+        "<td id=\"report.characters.marks.1\">*a* _b_ `c` [d] &lt;e&gt; \\f</td>",
+        "<td id=\"report.characters.marks.2\">x &amp; y &gt; z &quot;q&quot; &#39;r&#39;</td>",
+        "<th id=\"report.Finding_2ETabled.head.2\" scope=\"col\">raw_value</th>",
+    ] {
+        assert!(page.contains(html), "{html}\nin {page}");
+    }
+    for (_, _, name, raw) in FINDINGS {
+        for html in [
+            format!("\">{name}</td><td"),
+            format!("\">{raw}</td></tr>"),
+            format!("\">{name}</li>"),
+        ] {
+            assert!(page.contains(&html), "{html}\nin {page}");
+        }
+    }
+    for (name, ..) in &FINDINGS[..6] {
+        let c = name
+            .chars()
+            .find(|c| "*_`[<\\".contains(*c))
+            .expect("a markup character");
+        let run = format!("run : Run {{\n    text = {name:?}\n}}\n");
+        for (what, prose) in [
+            ("a paragraph", "block : Block {\n    text = [run]\n}\n"),
+            (
+                "an authored list item",
+                "block : Block {\n    kind = Bullets\n    items = [[run]]\n}\n",
+            ),
+        ] {
+            let m = documents(&[("doc.spec", &with_block(&format!("{prose}\n{run}")))]);
+            assert_refused(
+                &format!("{name} in {what}"),
+                &m,
+                "ui-web-unsupported",
+                "instance:run",
+                &[
+                    "contracts::document::Run `run`",
+                    &format!("holds `{c}`"),
+                    "rather than guess its markup",
+                ],
+            );
+        }
+    }
 }
 
 #[test]

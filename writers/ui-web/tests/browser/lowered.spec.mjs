@@ -1,7 +1,8 @@
 // The lowered documents in a browser (records/console-design.md D70): the contract's scenario at
 // guides/getting-started.html and the handbook of writers/fixtures/documents at handbook/index.html
-// and handbook/shop/returns.html, and its catalog at shop/catalog.html, whose tables and lists are
-// expanded from Tabled and Listed (D82), as tests/golden holds them, served by the test's own server
+// and handbook/shop/returns.html, its catalog at shop/catalog.html, whose tables and lists are
+// expanded from Tabled and Listed (D82), and its report at report/data.html, whose tables and lists
+// hold data (D97), as tests/golden holds them, served by the test's own server
 // (server.mjs). A context with JavaScript disabled sees each whole page: its headings in order, one
 // h1 and no skipped level, lists of list items, a table of its caption, column headers and cells, a
 // code block naming its language, an external link that opens without a target, links to documents
@@ -15,6 +16,20 @@ const GUIDE = "guides/getting-started.html"
 const INDEX = "handbook/index.html"
 const RETURNS = "handbook/shop/returns.html"
 const CATALOG = "shop/catalog.html"
+const REPORT = "report/data.html"
+
+/** The report's findings, each one's name and raw value, as writers/fixtures/documents/report.spec holds them. */
+const FINDINGS = [
+  ["*starred*", "2 * 3"],
+  ["snake_case", "__init__"],
+  ["`tick`", "a``b"],
+  ["[label](target)", "[0-9]+"],
+  ["<b>bold</b>", "<script>alert(1)</script>"],
+  ["C:\\temp", "\\d+\\.\\d*"],
+  ["Fish & Chips", "&amp;"],
+  ["a > b", "->"],
+  ["\"double\" and 'single'", "x=\"1\" y='2'"],
+]
 
 const test = base.extend({
   api: async ({}, use) => {
@@ -168,6 +183,24 @@ test("without JavaScript the catalog's tables and lists of instances follow thei
   // In the document's order: the products' block, table and list, then the suppliers' list and table.
   const order = await noScript.locator("main h2, main p, main table, main ul").evaluateAll(es => es.map(e => e.tagName))
   expect(order).toEqual(["H2", "P", "TABLE", "UL", "H2", "UL", "TABLE"])
+  expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
+})
+
+// The report's tables and lists hold data (records/console-design.md D97): its paragraph's Code
+// run, each cell, each column of the expanded table and each item of the expanded list shows its
+// text as the model holds it, with the characters a markup format reads and those HTML escapes, and
+// no element a text names.
+test("without JavaScript the report's Code run, cells, columns and items show their texts as written", async ({noScript, api}) => {
+  await noScript.goto(new URL(REPORT, api.url).href)
+  await expect(noScript).toHaveTitle("Data report")
+  await expect(noScript.locator("main p code")).toHaveText("CIR_SCHEDULE=\"*/5 * * * *\" run <in.txt >out.txt [--dry] `date` C:\\tmp && echo 'ok'")
+  const characters = noScript.getByRole("table", {name: "Characters", exact: true})
+  await expect(characters.getByRole("cell")).toHaveText(["*a* _b_ `c` [d] <e> \\f", "x & y > z \"q\" 'r'"])
+  const findings = noScript.getByRole("table", {name: "Findings and their values", exact: true})
+  await expect(findings.getByRole("columnheader")).toHaveText(["name", "raw_value"])
+  await expect(findings.getByRole("cell")).toHaveText(FINDINGS.flat())
+  await expect(noScript.getByRole("list").getByRole("listitem")).toHaveText(FINDINGS.map(([name]) => name))
+  await expect(noScript.locator("main b, main script")).toHaveCount(0)
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
 })
 

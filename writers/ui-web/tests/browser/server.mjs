@@ -30,8 +30,9 @@
 // The lowered documents (records/console-design.md D70) lie below the root too: the contract's
 // scenario at /guides/getting-started.html (tests/golden/document-lowered) and the handbook of
 // writers/fixtures/documents at /handbook/index.html and /handbook/shop/returns.html, and its
-// catalog, whose tables and lists spec-document expands (D82), at /shop/catalog.html
-// (tests/golden/documents); none calls an API.
+// catalog, whose tables and lists spec-document expands (D82), at /shop/catalog.html, and its
+// report, whose tables and lists hold data (D97), at /report/data.html (tests/golden/documents);
+// none calls an API.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -47,6 +48,7 @@ const FILES = {
   "/handbook/index.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/index.html", import.meta.url)],
   "/handbook/shop/returns.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/shop/returns.html", import.meta.url)],
   "/shop/catalog.html": ["text/html; charset=utf-8", new URL("../golden/documents/shop/catalog.html", import.meta.url)],
+  "/report/data.html": ["text/html; charset=utf-8", new URL("../golden/documents/report/data.html", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }
