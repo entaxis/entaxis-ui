@@ -8,17 +8,21 @@
 //!
 //! - `graph_loop`: the arc of an edge from a node to itself, a quadratic
 //!   curve above the node's circle, `LOOP` units high.
-//! - `graph_label`: the centre of an edge's label box: beside the middle of
+//! - `graph_label_at`: the centre of an edge's label box beside a point of
 //!   its arc, on the side the arc bends to, so the labels of the two edges
 //!   between two nodes lie on opposite sides; above the arc of a self-loop.
+//!   `graph_label` is its place at the middle of the arc.
 //! - `graph_place`: the positions of a whole diagram: the nodes in their
 //!   order, row by row in at most `COLUMNS` columns, each row in the direction
 //!   opposite to the one before; `graph_fit` of the grid
 //!   at the offered width, or at the width of its full frame when none is
 //!   offered (a static page); the pitch and the row distance widened so the
 //!   widest edge label fits between two neighbours and a self-loop with its
-//!   label fits between two rows; every node's centre, every edge's arc and
-//!   label; and the bounds of everything drawn.
+//!   label fits between two rows; every node's centre and every edge's arc;
+//!   every label clear of the node boxes, the arrowheads and the other
+//!   labels, moved along its arc or, when no place along it is clear, the
+//!   grid widened by `STEP` at most `ROUNDS` times, else refused by name
+//!   (`label-limit`); and the bounds of everything drawn.
 //!
 //! The functions keep the rules of `graph`: every Int is an `i64` whose
 //! steps are checked (`int`, org decision P-L2), and a step that would leave
@@ -27,9 +31,9 @@
 //! no node, or a label box that is no box.
 
 use crate::graph::{
-    CheckedGraphArrow, CheckedGraphPoint, GraphArrow, GraphCell, GraphFit, GraphLabel, GraphLayout,
-    GraphPoint, GraphRequest, OptGraphLabel, graph_arrow, graph_center, graph_fit, graph_grid,
-    graph_limits, some_label,
+    CheckedGraphArrow, CheckedGraphLayout, CheckedGraphPoint, GraphArrow, GraphCell, GraphFit,
+    GraphLabel, GraphLayout, GraphPoint, GraphRequest, OptGraphLabel, graph_arrow, graph_center,
+    graph_fit, graph_grid, graph_limits, some_label,
 };
 use crate::int;
 use crate::num;
@@ -43,6 +47,14 @@ pub const GAP: i64 = 4;
 /// The most columns a diagram's grid has (the default grid of 0.6.x
 /// `GraphSearch` has four).
 pub const COLUMNS: i64 = 4;
+
+/// What one widening adds to the pitch and the row distance while a label
+/// finds no clear place.
+pub const STEP: i64 = 8;
+
+/// The most widenings: beyond them a label without a clear place is
+/// refused (`label-limit`).
+pub const ROUNDS: i64 = 32;
 
 /// An edge from the node `from` to the node `to`, each the node's position
 /// in the request's list, and the measured box of its label (zero by zero
@@ -93,8 +105,10 @@ pub struct GraphBounds {
 
 /// The positions of a diagram: `graph_fit`'s answer for its grid, the grid
 /// drawn (the fit's layout with the pitch and row distance its labels and
-/// loops need), every node and edge in the request's order, and the bounds.
-/// An unsupported fit has no layout, no node, no edge and empty bounds.
+/// loops need), every node and edge in the request's order, the bounds, and
+/// the first link whose label finds no clear place (`label-limit`), -1 when
+/// every label has one. An unsupported fit, and a label without a place,
+/// leave no layout, no node, no edge and empty bounds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GraphPositions {
     pub fit: GraphFit,
@@ -102,6 +116,7 @@ pub struct GraphPositions {
     pub nodes: Vec<GraphPlacedNode>,
     pub edges: Vec<GraphPlacedEdge>,
     pub bounds: GraphBounds,
+    pub unplaced: i64,
 }
 
 /// Positions or the error they are refused with.
@@ -202,6 +217,7 @@ fn refused(error: String) -> CheckedGraphPositions {
             nodes: Vec::new(),
             edges: Vec::new(),
             bounds: zero_bounds(),
+            unplaced: -1,
         },
     }
 }
@@ -254,22 +270,113 @@ pub fn graph_loop(g: &GraphLayout, cell: &GraphCell) -> CheckedGraphArrow {
     }
 }
 
+/// A rectangle: its left, top, right and bottom edges.
+#[derive(Clone, Debug, PartialEq)]
+struct GraphBox {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+}
+
+/// Whether two rectangles share an area; touching ones do not.
+fn overlap(a: &GraphBox, b: &GraphBox) -> bool {
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+}
+
+/// The label box `label` centred on `c`.
+fn label_box(c: &GraphPoint, label: &GraphLabel) -> GraphBox {
+    let half_w = label.width as f64 / 2.0;
+    let half_h = label.height as f64 / 2.0;
+    GraphBox {
+        left: c.x - half_w,
+        top: c.y - half_h,
+        right: c.x + half_w,
+        bottom: c.y + half_h,
+    }
+}
+
+/// The box of a node: the square around its circle.
+fn node_box(c: &GraphPoint, radius: f64) -> GraphBox {
+    GraphBox {
+        left: c.x - radius,
+        top: c.y - radius,
+        right: c.x + radius,
+        bottom: c.y + radius,
+    }
+}
+
+/// The box of the arrowhead at the end of `a`: a triangle `marker` strokes
+/// long and as wide, whose tip is the arc's end and whose axis is the arc's
+/// direction there, from the control point to the end.
+fn head_box(a: &GraphArrow) -> GraphBox {
+    let dx = a.end.x - a.control.x;
+    let dy = a.end.y - a.control.y;
+    let length = root(dx * dx + dy * dy);
+    let ux = if length > 0.0 { dx / length } else { 1.0 };
+    let uy = if length > 0.0 { dy / length } else { 0.0 };
+    let size = a.marker as f64 * a.stroke;
+    let bx = a.end.x - ux * size;
+    let by = a.end.y - uy * size;
+    let px = -uy * size / 2.0;
+    let py = ux * size / 2.0;
+    let xs = vec![a.end.x, bx + px, bx - px];
+    let ys = vec![a.end.y, by + py, by - py];
+    let mut b = GraphBox {
+        left: a.end.x,
+        top: a.end.y,
+        right: a.end.x,
+        bottom: a.end.y,
+    };
+    for x in &xs {
+        b.left = num::min(b.left, *x);
+        b.right = num::max(b.right, *x);
+    }
+    for y in &ys {
+        b.top = num::min(b.top, *y);
+        b.bottom = num::max(b.bottom, *y);
+    }
+    b
+}
+
+/// The places a label tries along its arc, in order: its middle, then
+/// further out on either side (`graph_label_at`).
+fn alongs() -> Vec<f64> {
+    vec![0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875]
+}
+
 /// The centre of the label box `label` of the edge from the node in `from`
-/// to the node in `to`. Between two nodes it lies beside the middle of the
-/// arc `graph_arrow` gives, on the side the arc bends to (the arc's normal,
-/// which is opposite for the opposite edge), `GAP` units and half the
-/// arrowhead from the middle;
-/// around one node it lies `GAP` units above the middle of the arc
-/// `graph_loop` gives. A cell outside the axes has no label.
+/// to the node in `to`, at the middle of its arc (`graph_label_at` at 1/2).
 pub fn graph_label(
     g: &GraphLayout,
     from: &GraphCell,
     to: &GraphCell,
     label: &GraphLabel,
 ) -> CheckedGraphPoint {
+    graph_label_at(g, from, to, label, 0.5)
+}
+
+/// The centre of the label box `label` of the edge from the node in `from`
+/// to the node in `to`, beside the point of its arc at `along` (0 its start,
+/// 1 its end). Between two nodes the box lies beside that point of the arc
+/// `graph_arrow` gives, on the side the arc bends to (the arc's normal, which
+/// is opposite for the opposite edge), `GAP` units and half the arrowhead
+/// from it; around one node it lies `GAP` units above that point of the arc
+/// `graph_loop` gives. A cell outside the axes has no label.
+pub fn graph_label_at(
+    g: &GraphLayout,
+    from: &GraphCell,
+    to: &GraphCell,
+    label: &GraphLabel,
+    along: f64,
+) -> CheckedGraphPoint {
     let f = "graph_label";
     let half_w = label.width as f64 / 2.0;
     let half_h = label.height as f64 / 2.0;
+    let rest = 1.0 - along;
+    let w0 = rest * rest;
+    let w1 = 2.0 * rest * along;
+    let w2 = along * along;
     if from.column == to.column && from.row == to.row {
         let arc = graph_loop(g, from);
         if !arc.error.is_empty() {
@@ -279,8 +386,8 @@ pub fn graph_label(
             return no_point("");
         }
         let a = arc.value;
-        let mx = 0.25 * a.start.x + 0.5 * a.control.x + 0.25 * a.end.x;
-        let my = 0.25 * a.start.y + 0.5 * a.control.y + 0.25 * a.end.y;
+        let mx = w0 * a.start.x + w1 * a.control.x + w2 * a.end.x;
+        let my = w0 * a.start.y + w1 * a.control.y + w2 * a.end.y;
         return some_point(mx, my - GAP as f64 - half_h);
     }
     let arc = graph_arrow(g, from, to);
@@ -312,8 +419,8 @@ pub fn graph_label(
     let nx = -(dy as f64) / d;
     let ny = dx as f64 / d;
     let a = arc.value;
-    let mx = 0.25 * a.start.x + 0.5 * a.control.x + 0.25 * a.end.x;
-    let my = 0.25 * a.start.y + 0.5 * a.control.y + 0.25 * a.end.y;
+    let mx = w0 * a.start.x + w1 * a.control.x + w2 * a.end.x;
+    let my = w0 * a.start.y + w1 * a.control.y + w2 * a.end.y;
     // Half the arrowhead, `marker` strokes wide, keeps the box off the head too.
     let head = a.marker as f64 * a.stroke / 2.0;
     let reach = half_w * num::abs(nx) + half_h * num::abs(ny) + GAP as f64 + head;
@@ -348,10 +455,171 @@ fn cell_of(err: &mut String, index: i64, columns: i64) -> GraphCell {
     }
 }
 
+/// The nodes and edges of a diagram on one grid, and the first link whose
+/// label finds no place there (-1 when every label has one).
+#[derive(Clone, Debug, PartialEq)]
+struct Placement {
+    nodes: Vec<GraphPlacedNode>,
+    edges: Vec<GraphPlacedEdge>,
+    unplaced: i64,
+}
+
+/// A placement or the error it is refused with.
+#[derive(Clone, Debug, PartialEq)]
+struct CheckedPlacement {
+    error: String,
+    value: Placement,
+}
+
+fn failed_placement(error: String) -> CheckedPlacement {
+    CheckedPlacement {
+        error,
+        value: Placement {
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            unplaced: -1,
+        },
+    }
+}
+
+/// The nodes, arcs and labels of `q` on the grid `g` of `columns` columns.
+/// Every node box (the square around its circle) and every arrowhead is
+/// reserved first; then each label, in the links' order, takes the first of
+/// its places along its arc (`alongs`) whose box overlaps no node box, no
+/// arrowhead and no label placed before it. A link without a label has none
+/// to place.
+fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlacement {
+    let f = "graph_place";
+    let mut err = String::new();
+    let r = g.radius as f64;
+    let mut nodes = Vec::new();
+    let mut reserved = Vec::new();
+    let mut n = 0;
+    while n < q.nodes {
+        let cell = cell_of(&mut err, n, columns);
+        if !err.is_empty() {
+            return failed_placement(err);
+        }
+        let c = graph_center(g, cell.column, cell.row);
+        if !c.error.is_empty() {
+            return failed_placement(format!("{}(): {}", f, c.error));
+        }
+        reserved.push(node_box(&c.value, r));
+        nodes.push(GraphPlacedNode {
+            cell,
+            center: c.value,
+        });
+        n += 1;
+    }
+    let mut arcs = Vec::new();
+    let mut cells = Vec::new();
+    for l in &q.links {
+        let from = cell_of(&mut err, l.from, columns);
+        let to = cell_of(&mut err, l.to, columns);
+        if !err.is_empty() {
+            return failed_placement(err);
+        }
+        let arc = if l.from == l.to {
+            graph_loop(g, &from)
+        } else {
+            graph_arrow(g, &from, &to)
+        };
+        if !arc.error.is_empty() {
+            return failed_placement(format!("{}(): {}", f, arc.error));
+        }
+        reserved.push(head_box(&arc.value));
+        arcs.push(arc.value);
+        cells.push(from);
+        cells.push(to);
+    }
+    let mut edges = Vec::new();
+    let mut i = 0;
+    while i < q.links.len() {
+        let l = &q.links[i];
+        let from = &cells[2 * i];
+        let to = &cells[2 * i + 1];
+        let mut placed = false;
+        let mut at = origin();
+        let candidates = alongs();
+        for along in &candidates {
+            let c = graph_label_at(g, from, to, &l.label, *along);
+            if !c.error.is_empty() {
+                return failed_placement(format!("{}(): {}", f, c.error));
+            }
+            if l.label.width == 0 {
+                at = c.value;
+                placed = true;
+                break;
+            }
+            let b = label_box(&c.value, &l.label);
+            let mut clear = true;
+            for other in &reserved {
+                if overlap(&b, other) {
+                    clear = false;
+                    break;
+                }
+            }
+            if clear {
+                reserved.push(b);
+                at = c.value;
+                placed = true;
+                break;
+            }
+        }
+        if !placed {
+            return CheckedPlacement {
+                error: String::new(),
+                value: Placement {
+                    nodes,
+                    edges,
+                    unplaced: i as i64,
+                },
+            };
+        }
+        edges.push(GraphPlacedEdge {
+            arrow: arcs[i].clone(),
+            label: at,
+        });
+        i += 1;
+    }
+    CheckedPlacement {
+        error: String::new(),
+        value: Placement {
+            nodes,
+            edges,
+            unplaced: -1,
+        },
+    }
+}
+
+/// The grid `g` with the pitch `across` and the row distance `down`, its
+/// width and height made of them.
+fn sized(g: &GraphLayout, across: i64, down: i64) -> CheckedGraphLayout {
+    let f = "graph_place";
+    let mut err = String::new();
+    let mut out = g.clone();
+    out.across = across;
+    out.down = down;
+    let column_gaps = int::sub(&mut err, f, g.columns, 1);
+    let spans = int::mul(&mut err, f, column_gaps, across);
+    let width = int::add(&mut err, f, g.left, spans);
+    out.width = int::add(&mut err, f, width, g.right);
+    let row_gaps = int::sub(&mut err, f, g.rows, 1);
+    let spans = int::mul(&mut err, f, row_gaps, down);
+    let height = int::add(&mut err, f, g.top, spans);
+    out.height = int::add(&mut err, f, height, g.bottom);
+    CheckedGraphLayout {
+        error: err,
+        value: out,
+    }
+}
+
 /// The positions of the diagram `q` (see the module's summary). A link that
 /// names no node or whose label is no box is refused by name; an
 /// unsupported grid (`graph_fit`'s status `unsupported`, its reason
-/// `invalid-extent`, `invalid-label` or `pitch-limit`) has no layout.
+/// `invalid-extent`, `invalid-label` or `pitch-limit`) has no layout; and a
+/// label that finds no place within `ROUNDS` widenings (the reason
+/// `label-limit`) leaves no layout either, naming its link in `unplaced`.
 pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
     let f = "graph_place";
     let mut err = String::new();
@@ -415,18 +683,9 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
     }
     let fit = fit.value;
     if !fit.layout.present {
-        return CheckedGraphPositions {
-            error: String::new(),
-            value: GraphPositions {
-                fit,
-                layout: zero_layout(),
-                nodes: Vec::new(),
-                edges: Vec::new(),
-                bounds: zero_bounds(),
-            },
-        };
+        return unplaced(fit, -1);
     }
-    let mut g = fit.layout.value.clone();
+    let g = fit.layout.value.clone();
 
     // The widest label of an edge between two nodes, and the tallest label
     // of a self-loop and of any edge.
@@ -444,12 +703,14 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
         tallest = tallest.max(l.label.height);
     }
     // Two neighbours in a row hold the widest label between their circles.
+    let mut across = g.across;
+    let mut down = g.down;
     let twice_r = int::mul(&mut err, f, 2, g.radius);
     let gaps = int::mul(&mut err, f, 2, GAP);
     if g.columns > 1 && widest > 0 {
         let need = int::add(&mut err, f, twice_r, widest);
         let need = int::add(&mut err, f, need, gaps);
-        g.across = g.across.max(need);
+        across = across.max(need);
     }
     // Two rows hold a self-loop with its label above the lower circle, and
     // the labels the arcs of each row push towards the other.
@@ -459,92 +720,104 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
             let need = int::add(&mut err, f, need, tallest_loop);
             let gaps = int::mul(&mut err, f, 3, GAP);
             let need = int::add(&mut err, f, need, gaps);
-            g.down = g.down.max(need);
+            down = down.max(need);
         }
         if tallest > 0 {
             // The larger bend, the gap and half the larger arrowhead (7
             // strokes of 3, rounded up) before the label.
             let reach = int::add(&mut err, f, 16 + GAP + 11, tallest);
-            g.down = g.down.max(int::mul(&mut err, f, 2, reach));
+            down = down.max(int::mul(&mut err, f, 2, reach));
         }
     }
-    let column_gaps = int::sub(&mut err, f, columns, 1);
-    let spans = int::mul(&mut err, f, column_gaps, g.across);
-    let width = int::add(&mut err, f, g.left, spans);
-    g.width = int::add(&mut err, f, width, g.right);
-    let row_gaps = int::sub(&mut err, f, rows, 1);
-    let spans = int::mul(&mut err, f, row_gaps, g.down);
-    let height = int::add(&mut err, f, g.top, spans);
-    g.height = int::add(&mut err, f, height, g.bottom);
     if !err.is_empty() {
         return refused(err);
     }
 
-    let r = g.radius as f64;
-    let mut min_x = -(g.inset as f64);
-    let mut min_y = 0.0;
-    let mut max_x = (g.width + g.inset) as f64;
-    let mut max_y = g.height as f64;
-    let mut nodes = Vec::new();
-    let mut n = 0;
-    while n < q.nodes {
-        let cell = cell_of(&mut err, n, columns);
-        if !err.is_empty() {
-            return refused(err);
-        }
-        let c = graph_center(&g, cell.column, cell.row);
-        if !c.error.is_empty() {
-            return refused(format!("{}(): {}", f, c.error));
-        }
-        min_x = num::min(min_x, c.value.x - r);
-        min_y = num::min(min_y, c.value.y - r);
-        max_x = num::max(max_x, c.value.x + r);
-        max_y = num::max(max_y, c.value.y + r);
-        nodes.push(GraphPlacedNode {
-            cell,
-            center: c.value,
-        });
-        n += 1;
+    // Place every label clear of the node boxes, the arrowheads and the
+    // labels before it; while one finds no place, widen the pitch and the
+    // row distance by `STEP`, at most `ROUNDS` times.
+    let widens = g.columns > 1 || g.rows > 1;
+    let first = sized(&g, across, down);
+    if !first.error.is_empty() {
+        return refused(first.error);
     }
-    let mut edges = Vec::new();
-    for l in &q.links {
-        let from = cell_of(&mut err, l.from, columns);
-        let to = cell_of(&mut err, l.to, columns);
+    let mut grid = first.value;
+    let p = place_on(q, &grid, columns);
+    if !p.error.is_empty() {
+        return refused(p.error);
+    }
+    let mut placement = p.value;
+    let mut round = 0;
+    while placement.unplaced >= 0 {
+        if !widens || round >= ROUNDS {
+            return unplaced(fit, placement.unplaced);
+        }
+        round += 1;
+        let extra = int::mul(&mut err, f, round, STEP);
+        let a = if g.columns > 1 {
+            int::add(&mut err, f, across, extra)
+        } else {
+            across
+        };
+        let d = if g.rows > 1 {
+            int::add(&mut err, f, down, extra)
+        } else {
+            down
+        };
         if !err.is_empty() {
             return refused(err);
         }
-        let arc = if l.from == l.to {
-            graph_loop(&g, &from)
-        } else {
-            graph_arrow(&g, &from, &to)
-        };
-        if !arc.error.is_empty() {
-            return refused(format!("{}(): {}", f, arc.error));
+        let trial = sized(&g, a, d);
+        if !trial.error.is_empty() {
+            return refused(trial.error);
         }
-        let label = graph_label(&g, &from, &to, &l.label);
-        if !label.error.is_empty() {
-            return refused(format!("{}(): {}", f, label.error));
+        let p = place_on(q, &trial.value, columns);
+        if !p.error.is_empty() {
+            return refused(p.error);
         }
-        let a = arc.value;
-        let points = vec![a.start.clone(), a.control.clone(), a.end.clone()];
+        grid = trial.value;
+        placement = p.value;
+    }
+
+    let r = grid.radius as f64;
+    let mut min_x = -(grid.inset as f64);
+    let mut min_y = 0.0;
+    let mut max_x = (grid.width + grid.inset) as f64;
+    let mut max_y = grid.height as f64;
+    for n in &placement.nodes {
+        min_x = num::min(min_x, n.center.x - r);
+        min_y = num::min(min_y, n.center.y - r);
+        max_x = num::max(max_x, n.center.x + r);
+        max_y = num::max(max_y, n.center.y + r);
+    }
+    let mut k = 0;
+    while k < placement.edges.len() {
+        let e = &placement.edges[k];
+        let l = &q.links[k];
+        let points = vec![
+            e.arrow.start.clone(),
+            e.arrow.control.clone(),
+            e.arrow.end.clone(),
+        ];
         for p in &points {
             min_x = num::min(min_x, p.x);
             min_y = num::min(min_y, p.y);
             max_x = num::max(max_x, p.x);
             max_y = num::max(max_y, p.y);
         }
-        let half_w = l.label.width as f64 / 2.0;
-        let half_h = l.label.height as f64 / 2.0;
+        let h = head_box(&e.arrow);
+        min_x = num::min(min_x, h.left);
+        min_y = num::min(min_y, h.top);
+        max_x = num::max(max_x, h.right);
+        max_y = num::max(max_y, h.bottom);
         if l.label.width > 0 {
-            min_x = num::min(min_x, label.value.x - half_w);
-            min_y = num::min(min_y, label.value.y - half_h);
-            max_x = num::max(max_x, label.value.x + half_w);
-            max_y = num::max(max_y, label.value.y + half_h);
+            let b = label_box(&e.label, &l.label);
+            min_x = num::min(min_x, b.left);
+            min_y = num::min(min_y, b.top);
+            max_x = num::max(max_x, b.right);
+            max_y = num::max(max_y, b.bottom);
         }
-        edges.push(GraphPlacedEdge {
-            arrow: a,
-            label: label.value,
-        });
+        k += 1;
     }
     let x = int::ceil_of(&mut err, f, -min_x, "-min_x");
     let y = int::ceil_of(&mut err, f, -min_y, "-min_y");
@@ -559,15 +832,32 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
         error: String::new(),
         value: GraphPositions {
             fit,
-            layout: g,
-            nodes,
-            edges,
+            layout: grid,
+            nodes: placement.nodes,
+            edges: placement.edges,
             bounds: GraphBounds {
                 x: -x,
                 y: -y,
                 width: bounds_width,
                 height: bounds_height,
             },
+            unplaced: -1,
+        },
+    }
+}
+
+/// Positions without a layout: an unsupported fit (`unplaced` -1), or a
+/// label without a place, the link `unplaced`.
+fn unplaced(fit: GraphFit, link: i64) -> CheckedGraphPositions {
+    CheckedGraphPositions {
+        error: String::new(),
+        value: GraphPositions {
+            fit,
+            layout: zero_layout(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            bounds: zero_bounds(),
+            unplaced: link,
         },
     }
 }

@@ -2,16 +2,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "ui-web/positions/1",
   "title": "The positions of a state machine's graph",
-  "description": "ui_layout::diagram::GraphPositions (writers/layout/src/diagram.rs) as it is: each record an object of its fields by their Rust names, each list an array, an Int (i64) an integer and a Number (f64) a number (records/console-design.md D91). The writer ui-web draws a graph known when the page is built from this JSON; a live graph's positions keep it when the runtime places them.",
+  "description": "ui_layout::diagram::GraphPositions (writers/layout/src/diagram.rs) as it is: each record an object of its fields by their Rust names, each list an array, an Int (i64) an integer and a Number (f64) a number (records/console-design.md D91). The writer ui-web draws a graph known when the page is built from this JSON; a live graph's positions keep it when the runtime places them (D92).",
   "type": "object",
-  "required": ["fit", "layout", "nodes", "edges", "bounds"],
+  "required": ["fit", "layout", "nodes", "edges", "bounds", "unplaced"],
   "additionalProperties": false,
   "properties": {
     "fit": {"$ref": "#/$defs/GraphFit"},
     "layout": {"$ref": "#/$defs/GraphLayout"},
     "nodes": {"type": "array", "items": {"$ref": "#/$defs/GraphPlacedNode"}},
     "edges": {"type": "array", "items": {"$ref": "#/$defs/GraphPlacedEdge"}},
-    "bounds": {"$ref": "#/$defs/GraphBounds"}
+    "bounds": {"$ref": "#/$defs/GraphBounds"},
+    "unplaced": {"description": "The first edge whose label finds no clear place within the widenings (label-limit), whose positions then hold no layout; -1 when every label has one (records/console-design.md D92).", "type": "integer", "minimum": -1}
   },
   "$defs": {
     "GraphFit": {

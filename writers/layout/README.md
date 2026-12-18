@@ -156,8 +156,21 @@ records/console-design.md D90).
 | Function | Rust function | What it adds |
 |---|---|---|
 | the arc of a self-loop | `diagram::graph_loop` | a quadratic curve above the node's circle, `LOOP` (20) units high, ending at `graph_arrow`'s end gap; marker 5, stroke 2.2 |
-| the place of an edge's label | `diagram::graph_label` | the centre of the label box, `GAP` (4) units and half the arrowhead beside the middle of the arc on the side it bends to (opposite for the opposite edge), or above a loop |
-| the positions of a diagram | `diagram::graph_place` | the nodes row by row in at most `COLUMNS` (4) columns, each row in the direction opposite to the one before, so a chain of states stays a chain of neighbours; `graph_fit` at the offered width, or at the full frame's width when none is offered (a static page); the pitch widened for the widest edge label and the rows for a loop and the tallest labels; every centre, arc and label; the bounds of everything drawn |
+| the place of an edge's label | `diagram::graph_label_at`, `graph_label` | the centre of the label box, `GAP` (4) units and half the arrowhead beside a point of the arc on the side it bends to (opposite for the opposite edge), or above a loop; `graph_label` at the arc's middle |
+| the positions of a diagram | `diagram::graph_place` | the nodes row by row in at most `COLUMNS` (4) columns, each row in the direction opposite to the one before, so a chain of states stays a chain of neighbours; `graph_fit` at the offered width, or at the full frame's width when none is offered (a static page); the pitch widened for the widest edge label and the rows for a loop and the tallest labels; every centre and arc; every label clear of the node boxes, the arrowheads and the labels before it (below); the bounds of everything drawn |
+
+Labels keep clear (entaxis-ui records/console-design.md D92). `graph_place`
+reserves the box of every node (the square around its circle) and of every
+arrowhead (a triangle `marker` strokes long and as wide at the arc's end,
+along the arc's direction there); each label, in the links' order, then takes
+the first of seven places along its arc (at 1/2, 3/8, 5/8, 1/4, 3/4, 1/8 and
+7/8 of it) whose box overlaps none of those and no label placed before it.
+When a label finds none, the grid's pitch and row distance (those it has more
+than one of) grow by `STEP` (8) and every label is placed again, at most
+`ROUNDS` (32) times; then the positions name the link in `unplaced` and hold
+no layout (`label-limit`), as an unsupported fit holds none. A label box is
+what the caller measured: a writer at build time estimates it, a runtime
+measures it.
 
 Its records are `GraphLink`, `GraphPlaceRequest`, `GraphPlacedNode`,
 `GraphPlacedEdge`, `GraphBounds`, `GraphPositions` and
@@ -204,7 +217,7 @@ holds an error in `error` (empty otherwise) and, where it can also be unknown,
 | `graph::graph_search_measures` | `CheckedGraphMeasures` | | Int overflow |
 | `graph::graph_search_readable` | `CheckedGraphOptimum` | | Int overflow in a run |
 | `diagram::graph_loop` | `CheckedGraphArrow` | a cell outside the axes (absent) | Int overflow |
-| `diagram::graph_label` | `CheckedGraphPoint` | a cell outside the axes (absent) | Int overflow |
+| `diagram::graph_label_at`, `graph_label` | `CheckedGraphPoint` | a cell outside the axes (absent) | Int overflow |
 | `diagram::graph_place` | `CheckedGraphPositions` | | a link that names no node, a label box that is no box (P-L3); Int overflow |
 | `num::sqrt` | `CheckedNum` | | a negative number: `sqrt(): argument must not be negative` |
 
@@ -291,6 +304,7 @@ results are the `Opt` and `Checked` records of the table above.
 | `fitting.rs` | the 6 scenarios of `Fit`; the objective `compact` at `min_card` 320, 360 and 385 as `ui-results.spec` (scenario `layouts`) checks the CLI's `optimize` and `hill-climb`; `examples valid_layout` of `0-spec/entaxis-ui/page.spec`: 3 |
 | `graph.rs` | the 7 scenarios of `GraphSearch`; the property `safe` over the 7 states `explore` reaches; the objective `readable` at widths 278, 333, 348, 428 and 496 as the portable check queries it (348 candidates, a feasible best, its value the selected rank) |
 | `diagram.rs` | no 0.6.x source: the loop's arc, the labels of opposite edges and of loops, the fixture machine of entaxis-ui (five states, a self-loop, two parallel edges) placed row by row, the second row backwards, in its full frame with its bounds, its cells across a resize, `graph_fit`'s choice against the objective `readable` over its grid at widths 278, 333, 348, 428 and 496, one and seventeen nodes, measured labels, and unsupported input refused by name |
+| `labels.rs` | no 0.6.x source: no label overlaps another label, a node box or an arrowhead where diagonals cross, for three parallel edges with labels (the pitch widened) and in a dense machine of nine states with loops, a long diagonal and an edge over two rows; a label without a place refused by its link |
 | `builtins.rs` | the built-ins above, against the answers of the pinned Entaxis release; `parse_number` also against the IEEE nearest number on 20000 random decimals; `lower` on 400 random texts the release lowered (`data/lower_random.txt`) |
 | `direct_calls.rs` | inputs outside the fixtures, each as the pinned release answers it: unknown results, errors and their messages, absent optional fields; and the deliberate differences: an overflowing input for every Int function (P-L2) and every function of parallel lists (P-L3) |
 
