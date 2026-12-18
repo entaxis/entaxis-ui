@@ -78,7 +78,7 @@ type ProgramRun {
     listeners : List<RunListener> = []
     autostart : Bool = true
     keep : Natural = 1000
-    stopGrace : Duration = 5s
+    stopGrace : Duration = 10s
 
     check matches(name, "[a-z][a-z0-9-]*")
     check program.placement == Product
@@ -374,7 +374,7 @@ The schema moves from `ui-web/9` to `ui-web/10`, with four additions in one batc
             "records": {"collections": ["instances"], "mode": "ReadWrite"}},
   "args": [], "env": {}, "stdin": "",
   "routes": {"api": [{"route": "todoTaskList", "method": "GET", "path": "/api/todotasks", "target": "list TodoTask"}]},
-  "listeners": ["api"], "autostart": true, "keep": 1000, "stopGrace": 5000
+  "listeners": ["api"], "autostart": true, "keep": 1000, "stopGrace": 10000
 }],
 "uses": {"instances": {"...": "...", "base": {"run": 0, "listener": "api"}}},
 "bindings": [{"program": 0, "as": "run", "messages": {"isolation": ["..."], "start": ["..."]}}],
@@ -621,21 +621,21 @@ Org approved the design on 2026-12-18 (74d22d0): every row stands as proposed, w
 
 ### 10.2 For entaxis-host (sent 2026-12-18)
 
-The session `entaxis-host` could not be reached from this design's session (SendMessage: no agent of that name). The questions were relayed through the coordinating session. entaxis-spec answers them as entaxis-host's acting owner; no answer had arrived when the build started. What depends on an answer is marked where it is built.
+The session `entaxis-host` could not be reached from this design's session (SendMessage: no agent of that name). The questions were relayed through the coordinating session, and entaxis-host answered on 2026-12-18.
 
-| ID | Question |
-|---|---|
-| HOST-1 | Delivery: is `task web:build` byte-reproducible at a revision, so its SHA-256 can be pinned, or will entaxis-host publish release assets with checksums? What are the sizes of `entaxis_host_web_bg.wasm` and `cir_run_web_bg.wasm`? |
-| HOST-2 | A protocol constant exported by `entaxis-host-web.js` (for example `entaxis-host-web/1`) and checked against the wasm-bindgen output in the worker, so a mismatched pair fails start by name |
-| HOST-3 | On the interpreter path, is the program's requirement held to the grant at start (`Least`: `over-granted`, `not-granted`), or refused only at call time? If only at call time, could `entaxis_web_run`'s path answer the requirement first, as `entaxis_web_load` answers `requires`? |
-| HOST-4 | `records` in a page: entaxis-host-local's in-memory `RecordStore` as a stage-1 provider of `WebHost`, with no persistence, for spec's service main |
-| HOST-5 | fetch: is the response body always a string, and what becomes of content that is not UTF-8? Are header names lower case, with one value each? Can a pending request be cancelled, or does the page drop the answer? |
-| HOST-6 | Stop: the recommended grace before `terminate()`. Does `terminate()` always settle `{status: 70, error: "terminated by the page"}`? Is a restart a new `start`? |
-| HOST-7 | Output: is `text` one row call's text, decoded UTF-8, perhaps without a final newline? Is there a bound on one text, and is a chatty program batched? |
-| HOST-8 | Two `start`s in one page: is there any module-level state the runs share, and any limit on their number? |
-| HOST-9 | CSP: do the module and the glue run under `script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`, without `unsafe-eval` or `blob:`? |
-| HOST-10 | Is `routes[listener]` the bindings list of four-text objects (spec docs/routes.md §7.2)? |
-| HOST-11 | Under Playwright's page clock, the worker's `Date.now()` and `performance.now()` stay real, right? |
+| ID | Question | Answer, 2026-12-18 |
+|---|---|---|
+| HOST-1 | Delivery: is `task web:build` byte-reproducible at a revision, so its SHA-256 can be pinned, or will entaxis-host publish release assets with checksums? What are the sizes of `entaxis_host_web_bg.wasm` and `cir_run_web_bg.wasm`? | `task web:build` is byte-reproducible at a revision on one node (two runs, one SHA-256). `entaxis_host_web_bg.wasm` is 989,538 bytes (207,013 with gzip -9), `entaxis_host_web.js` 22,375 and `entaxis-host-web.js` 12,753. The wasm embeds the build node's cargo registry path (panic locations), so another `CARGO_HOME` gives other bytes and a site would ship that path: entaxis-host adds `--remap-path-prefix` to `web:build` and sends the revision, and checksums are pinned from that revision on. No release assets until spec has a release workflow (adr-0023): build from a pinned revision. `cir_run_web_bg.wasm`'s size and the same path issue are entaxis-cir's. |
+| HOST-2 | A protocol constant exported by `entaxis-host-web.js` (for example `entaxis-host-web/1`) and checked against the wasm-bindgen output in the worker, so a mismatched pair fails start by name | Yes: the module exports `VERSION = "entaxis-host-web/1"`, the wasm-bindgen output the same text, the worker compares them, and a mismatch fails the start with `host-mismatch`, status 78. It lands after entaxis-host's branch host-web-libs, at a revision to follow. |
+| HOST-3 | On the interpreter path, is the program's requirement held to the grant at start (`Least`: `over-granted`, `not-granted`), or refused only at call time? If only at call time, could `entaxis_web_run`'s path answer the requirement first, as `entaxis_web_load` answers `requires`? | Today the grant is checked at call time only: the first call outside it ends the run (70), and a wider grant is never refused. Agreed with cir: `WebHost::admit(requirement)`, which cir-run-web calls with the requirement it derives from the module (or the page's) before `main` and before any library call, ending 78 with nothing run. Until both land, call time only; the writer's build-time check of the grant stands, and the host's start-time check is pending. |
+| HOST-4 | `records` in a page: entaxis-host-local's in-memory `RecordStore` as a stage-1 provider of `WebHost`, with no persistence, for spec's service main | No `records` in stage 1; stage 2 is a browser store (web-host.md §6), which org decides with cir's §4. A grant with `records` fails the start with `unknown-provider` (78), which the writer's refusal by name matches. |
+| HOST-5 | fetch: is the response body always a string, and what becomes of content that is not UTF-8? Are header names lower case, with one value each? Can a pending request be cancelled, or does the page drop the answer? | The response body is always a string (UTF-8 texts; byte rows are entaxis-wasm/4, later). Response headers are an object of one value per name, the names as the module wrote them, so the page compares them case-insensitively; `content-length`, `connection` and `transfer-encoding` are dropped. The host's own answers 413, 431, 400 `bad-body` and 503 `busy` carry `content-type: application/json`, and 503 `retry-after: 1`. Request headers reach the module lower-cased, a repeated header's values joined with `, `; a request body that is not UTF-8 is answered 400 `bad-body`. No cancel: a taken request stays pending until answered, and the page can only drop the answer. A request queued past 10 s is answered 503 `busy` when a take reaches it. |
+| HOST-6 | Stop: the recommended grace before `terminate()`. Does `terminate()` always settle `{status: 70, error: "terminated by the page"}`? Is a restart a new `start`? | The page host has no request deadline; a stop is seen at the module's next `http_listen`, `http_accept`, `http_try_accept` or `wait`. Recommended grace 10000 ms (spec run.md §1.6, §4.2 `requestDeadline`), which `ProgramRun.stopGrace` now defaults to. `terminate()` settles `{status: 70, error: "terminated by the page"}` only if `ended` has not settled. A restart is a new `start`: a new worker, a new SharedArrayBuffer and a fresh host. |
+| HOST-7 | Output: is `text` one row call's text, decoded UTF-8, perhaps without a final newline? Is there a bound on one text, and is a chatty program batched? | One `onOutput(stream, text)` per row call; stdout and stderr text exactly as passed (UTF-8, no newline added or removed). A plain module's `fd_write` gives one text per write; an incomplete UTF-8 sequence at its end is kept for the next write, an invalid one becomes U+FFFD, and bytes held when the run ends are dropped (a known gap of the host). The stream channel holds at most 64 KiB per run. No bound on one text but the module's memory, and no batching (one `postMessage` per call): the runtime batches (§4.4). |
+| HOST-8 | Two `start`s in one page: is there any module-level state the runs share, and any limit on their number? | No shared state: each start has its own worker, a SharedArrayBuffer of 4 MiB and 16 bytes, its glue and its wasm instance. No limit in code; the browser's limits apply (not measured). |
+| HOST-9 | CSP: do the module and the glue run under `script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`, without `unsafe-eval` or `blob:`? | A static search finds no `new Function`, `eval(` or `blob:` in `entaxis-host-web.js` and `entaxis_host_web.js`. The worker is `new Worker(import.meta.url, {type: "module"})` and the wasm compiles in it (`'wasm-unsafe-eval'`); a program given as a URL is fetched (`connect-src`). Neither has run under a CSP before: this repository's browser test of a CSP is the first run. |
+| HOST-10 | Is `routes[listener]` the bindings list of four-text objects (spec docs/routes.md §7.2)? | Yes: `routes` is an object of listener name to an array of `{route, method, path, target}`, four texts and no other key (`deny_unknown_fields`). `http_listen` hands it to the module unchanged as JSON, `[]` when absent. A key that is no granted listener fails the start with `bad-options` (78). The host checks no route's content; spec's service main does. |
+| HOST-11 | Under Playwright's page clock, the worker's `Date.now()` and `performance.now()` stay real, right? | The host reads the worker's own `Date.now()` (`clock`) and `performance.now()` (`clock_ns`, `wait`). Whether Playwright's page clock reaches a dedicated worker is untested, so the run tests do not rely on the page clock. |
 
 ### 10.3 For cir and spec
 
