@@ -7,7 +7,8 @@ item below reads or writes spec today, at the pin d0572a4 (spec main). This bran
 § Status at a578054 lists what this branch codes on the deliveries and what still waits;
 § Delivery d at cbbfe66 the writer over `/4`; § spec-service/4 at 09fe8e8 the commands that
 can move; § `embed` and the checks at bec9bb4 what embeds now; § On main b951db0 how the
-branch was brought onto entaxis-ui main and what changed on the way. Each item says:
+branch was brought onto entaxis-ui main and what changed on the way; § The pin at d3624f3d
+the move to w16-sysn d3624f3d. Each item says:
 
 - **(a)** what changes with `spec-model/2` and with `spec 0.3`;
 - **(b)** what is missing on spec's branches, with the reference: a gap;
@@ -847,7 +848,8 @@ The branch was brought onto entaxis-ui main b951db0 by cherry-pick, in order, fr
     spec-model/2's index does not keep apart from a map's (B2)". The console's build over `/4`
     embeds `.model/` with it, so `writers:console4` stopped with `unsupported-construct`.
   - The rule is the open predicate again, as D128 kept it while spec-plugin/2 could not carry
-    it, until B2 carries the index of a list. It is a gap for spec (B2).
+    it, until B2 carries the index of a list. It is a gap for spec (B2). d3624f3d carries it,
+    and the rule is back (§ The pin at d3624f3d).
   - records/ir-mapping.md and console-design.md D164 describe main's line.
 - **A text is shown as it is (D117).** The value tests of spec-service/4 expect a string
   without quotes.
@@ -900,6 +902,58 @@ still read the console as it was before main's compact console:
 
 The test now renames a type name wherever it stands in a type, and leaves out the radio by
 its name on main. No page changed.
+
+## The pin at d3624f3d
+
+The writers pin w16-sysn d3624f3d (`spec 0.1.0 (d3624f3db39733343e58498de9c4b1feee674521)`, built
+in a spec worktree with `SPEC_COMMIT`). What it brings over bec9bb4 that touches us:
+
+- **The index of a list over spec-model/2** (108d141d, 08bd848c). `index` keeps the list mark
+  through `embed` and `project`, so main's rule `all t in transitions : t.index <
+  count(transitions) and transitions[t.index] == t` (D164) goes over `/4`. `.model/service.spec`
+  has it back, as on main, and the open `declaredMembers(transitions)` is gone.
+- **A case is named by a text** (ca670b7d). `trace-line` and `sim-step` take `case` as a string
+  alone; an unnamed case is its index as a text.
+  - `writers/fixtures/plugin4/trace-lines.json`: the initial line of a run of cases names its case
+    `"0"`, and the same line with the number `0` is invalid.
+  - The runtime's `readTraceLine` reads a text alone.
+- **A step's lines** (232805b7). `spec sim --v2 --step` answers `lines`: the step's line and the
+  lines its run caused, in run order. `sim-step` requires them. `sim-v2-todo.json` and
+  `sim-v2-kinds.json` are recaptured with the d3624f3d CLI. Their trace and initial state are
+  unchanged, and each step answer gains `lines`.
+- **B6 numbers in the Go service, B4's forms, B7 time.** No unit of ours uses `Number` or time.
+  - The Go services of todo-docker and console-kinds build and answer as before.
+  - `trace-line` now allows `t` and `fired` on a line, which the runtime does not read. Like
+    `delivered`, `emitted`, `failure` and `reacted` before, such a line is refused by name. No
+    service of ours writes one.
+- **Secret fails closed.** The checker refuses every type written `Secret`.
+  - No unit spec reads names it: `.model`, `console`, `kit` and `writers/fixtures` have no
+    `Secret`.
+  - The word stands as text alone in two systems/1 files that spec does not read: a form label in
+    `fixtures/fields.spec` and a book title in `website/entaxis-ui-gallery.spec`.
+  - `spec check` refuses nothing.
+
+### Checks at d3624f3d, all through the pool
+
+| Check | Where | Result |
+|---|---|---|
+| `spec check` of `.model/`, the console and the kit, each service, each reader fixture, the documents with spec's contract | here | 0 errors, 0 warnings in every set. `.model/` has 83 open obligations; main has 78 with the same CLI |
+| `spec fmt --check` of `.model`, `console`, the console's and the kit's units | here | canonical |
+| `spec read jsx` with spec-ui of this tree over `/3` | here | console 10 units, kit 73 units, 0 refused. Every unit, and the fourteen sets of `writers/fixtures/jsx`, unchanged |
+| `cargo test --locked` | the build node | 67 suites, 566 tests pass |
+| `cargo clippy --all-targets -D warnings`, `cargo fmt --check` | the build node, here | clean |
+| `node --test` of the runtime and `serve.test.mjs` | `slot --here` | 165 pass |
+| `task writers:browser` | `slot --here` | 102 pass |
+| `task writers:console4` | `slot --here`, within `writers:service` | todo `coverage 11 mapped, 0 as comments, 0 refused`, kinds `coverage 21 mapped, 0 as comments, 0 refused`; each page as its golden |
+| `task writers:service` | `slot --here` | 5 of 5 |
+| ui-proof `Boundary` | `slot --here` | 3 scenarios, 0 failed |
+
+The 83 open obligations are main's 78 and five more:
+- the identity of `Availability`, `LetRunError` and `ServiceInstance4`;
+- `present` and `absent` of `TraceLine4`'s transition.
+
+**Goldens.** Only `single-file/figures.html` changed. spec-ui wrote it over `/3`, and it is main's
+page with the runtime it embeds. Every other page reads the same.
 
 ## `spec upgrade`
 
