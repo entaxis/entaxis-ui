@@ -397,6 +397,7 @@ instances only, so the IR's types alone block their models.
 | cacb83b | the same page comparison with the whole console build (IR, kit, console, service) embedded as one model. The served types match those of the service alone, and the IR's structs with `compat.collection` are not listed (the IR's package) |
 | 9b5e6e1 | the pin `w16-sysn` a578054; the reading checks pass unchanged |
 | f1e116b | the console on `spec-service/4` (below), selected by the build's model version; the `spec-model/1` pages byte for byte those of main. `task writers:service` gains a second case against the Go service on `spec-model/2` |
+| 38a0e0c | a Choice names its closed set (`ui::ServiceInput.closedSet`, `ui::Element.closedSet`, `data-closed-set`), so a member of `spec-model/2` is sent as `{kind: member, type, name}`, alone, as a list's item and as a map's key; a draft's map is a Map, sent on `spec-model/2` as `{kind: map, entries}`. `task writers:service` gains console-kinds on `spec-service/4` |
 | c7a13a2 | the value and simulation fixtures of 6c0b98a. `values.json` and `sim-v2-todo.json` are unchanged but for their descriptions. `sim-v2-kinds.json` is new: `spec sim --v2` over `console-kinds`, with real decimals and durations, held to `trace-line`, `sim-initial`, `sim-step` and `Value`. Each step's `set` texts are the runtime's canonical texts of the values the step leaves |
 
 The page comparison (3b63bf5; cacb83b with the console as one model) shows exactly two
@@ -445,12 +446,13 @@ queries in that model. A value of the other model is refused by name.
 - **The Go service.** Done: `task writers:service` builds todo-docker's Go service twice with
   the pinned CLI (a578054), on `spec-model/1` and with `spec build --v2` on `spec-service/4`.
   It runs the two actors against each, the `spec-model/1` console against the first and the
-  console on `spec-service/4` (`tests/golden/todo-docker-v2`) against the second. Both pass
-  (f1e116b).
-- **A Choice in a draft.** The member a Choice gives carries no enum, so a draft body on
-  `spec-model/2` refuses it by name. The Choice element needs the enum's name, from the kit
-  through the IR to the writer's control (`data-` attribute) and `draftOf`. todo-docker has no
-  member input; console-kinds' `prioritize`, `plan` and `stock` do.
+  console on `spec-service/4` (`tests/golden/todo-docker-v2`) against the second (f1e116b). A
+  third case builds console-kinds with `spec build --v2` and sends its member inputs from
+  `tests/golden/console-kinds-v2` (38a0e0c). All three pass.
+- **A Choice in a draft.** Done (38a0e0c): the service view gives a `spec-model/2` member input
+  its closed set, the kit's Choice takes it, the writer writes it as `data-closed-set`, and the
+  draft's member carries it. console-kinds' `prioritize`, `plan` (a list's items) and `stock`
+  (a map's keys) reach a578054's Go service on `spec-service/4` (`task writers:service`).
 - **The reader's output.** It stays `spec 0.1` until G8 and G14 (B10, B2). The IR's type texts
   stay `spec 0.1` too, and the `spec-model/2` resolver reads them with `embed`'s names.
 - **`spec-document`** on `spec-model/2`: not planned.
