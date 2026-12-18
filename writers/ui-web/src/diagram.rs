@@ -313,6 +313,25 @@ pub(crate) struct Marks {
     pub(crate) taken: Option<Option<u64>>,
 }
 
+impl Marks {
+    /// The mark `mark` (`current`, `enabled` or `taken`) as a literal of the
+    /// live program, which the runtime applies to a graph known at run time
+    /// alone once it is drawn, as it applies a live mark
+    /// (records/console-design.md D166): the current node's id `{"v": id}`,
+    /// the enabled transitions' indices `{"v": [i, ...]}`, a List<Natural>
+    /// as the runtime holds one, and the taken transition's index
+    /// `{"n": digits}`. None for a mark left out or known absent, which
+    /// marks nothing, as on a graph drawn when the page is built.
+    pub(crate) fn literal(&self, mark: &str) -> Option<Json> {
+        match mark {
+            "current" => self.current.clone().flatten().map(|id| json!({ "v": id })),
+            "enabled" => self.enabled.as_ref().map(|set| json!({ "v": set })),
+            "taken" => self.taken.flatten().map(|t| json!({ "n": t.to_string() })),
+            _ => None,
+        }
+    }
+}
+
 /// A number as an attribute writes it: its shortest decimal, zero without
 /// a sign.
 fn num(x: f64) -> String {
@@ -790,6 +809,36 @@ mod tests {
         let edges = svg["c"][2]["c"].as_array().expect("the edges").clone();
         assert_eq!(edges[0]["a"]["class"], "ui-edge");
         assert!(edges[0]["a"].get("aria-disabled").is_none());
+    }
+
+    /// A mark known when the page is built, of a graph known at run time
+    /// alone, is the literal the runtime applies (D166): the enabled
+    /// transitions as the List<Natural> the runtime holds, an empty one too,
+    /// which disables every edge; a mark left out or known absent is none.
+    #[test]
+    fn a_known_mark_is_a_literal_of_the_live_program() {
+        let marks = Marks {
+            current: Some(Some("Review".into())),
+            enabled: Some([3, 1, 9_223_372_036_854_775_807].into_iter().collect()),
+            taken: Some(Some(0)),
+        };
+        assert_eq!(marks.literal("current"), Some(json!({ "v": "Review" })));
+        assert_eq!(
+            marks.literal("enabled"),
+            Some(json!({ "v": [1, 3, 9_223_372_036_854_775_807_u64] }))
+        );
+        assert_eq!(marks.literal("taken"), Some(json!({ "n": "0" })));
+        let none = Marks {
+            current: Some(None),
+            enabled: Some(BTreeSet::new()),
+            taken: Some(None),
+        };
+        assert_eq!(none.literal("current"), None);
+        assert_eq!(none.literal("enabled"), Some(json!({ "v": [] })));
+        assert_eq!(none.literal("taken"), None);
+        for mark in ["current", "enabled", "taken"] {
+            assert_eq!(Marks::default().literal(mark), None, "{mark}");
+        }
     }
 
     #[test]

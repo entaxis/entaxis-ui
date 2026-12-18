@@ -2359,7 +2359,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// `graph` (its value, the IR's messages as parts and the labels' line
     /// height), which the runtime fills with clones of the parts the template
     /// beside it holds and places with the module, and the paragraph that
-    /// says why it is not drawn when it cannot be; its marks are live.
+    /// says why it is not drawn when it cannot be; the runtime sets its
+    /// marks, live ones and those known when the page is built, once it is
+    /// drawn, and a mark left out marks nothing (D166).
     fn graph(&mut self, d: &Obj<'m, 'i>, scope: &Scope) -> Result<Vec<Json>, Refusal> {
         let ir = self.ir;
         let (graph, value) = match self.stage(d.req_reference("graph")?, scope)? {
@@ -2435,7 +2437,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(_) => Some(text("layout")?),
             None => None,
         };
-        // The marks: known when the page is built, or live.
+        // The marks: known when the page is built, or live. One known when
+        // the page is built is checked as a drawn graph's; of a graph known at
+        // run time alone it is the literal the runtime applies once the graph
+        // is drawn, and one left out, known absent, is no mark (D166).
         let mut marks = diagram::Marks::default();
         let mut live = Map::new();
         for mark in ["current", "enabled", "taken"] {
@@ -2446,12 +2451,6 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Staged::Live(e) => {
                     live.insert(mark.into(), e);
                     continue;
-                }
-                Staged::Const(_) if value.is_some() => {
-                    return Err(d.unsupported(format!(
-                        "the mark `{mark}` known when the page is built, of a graph known at run \
-                         time alone: the runtime sets its marks from live data"
-                    )));
                 }
                 Staged::Const(v) => v,
             };
@@ -2487,6 +2486,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     marks.enabled = Some(set);
                 }
                 _ => return Err(wrong()),
+            }
+            if graph.is_none()
+                && let Some(literal) = marks.literal(mark)
+            {
+                live.insert(mark.into(), literal);
             }
         }
         let Some(graph) = graph else {

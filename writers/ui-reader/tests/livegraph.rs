@@ -1,11 +1,11 @@
-//! The reader over the synthetic live graph screen (records/console-design.md
-//! D125): writers/fixtures/jsx/livegraph reads into the expected units of
-//! writers/fixtures/livegraph byte for byte, which check with `.model/`, the
-//! kit's units as the reader writes them from `kit/` and the screen's
+//! The reader over the synthetic live graph screens (records/console-design.md
+//! D125, D166): writers/fixtures/jsx/livegraph reads into the expected units
+//! of writers/fixtures/livegraph byte for byte, which check with `.model/`,
+//! the kit's units as the reader writes them from `kit/` and the screens'
 //! transport. The kit's MachineGraph takes its graph from the simulation its
-//! Query reads, a graph known at run time alone, with the marks and the four
-//! messages, `layout` among them. The answer is also written to
-//! build/writers/livegraph-units/ for review.
+//! Query reads, a graph known at run time alone, with the marks, or the
+//! current one alone, and the four messages, `layout` among them. The answer
+//! is also written to build/writers/livegraph-units/ for review.
 
 mod common;
 
@@ -40,7 +40,7 @@ fn the_units_check_with_the_read_kit_and_the_transport() {
 fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
-    assert_eq!(comments, 1);
+    assert_eq!(comments, 2);
     assert!(refused.is_empty(), "{refused:?}");
     assert_eq!(mapped + comments, answer.coverage.entries.len());
     println!("{}", common::summary(&answer));
@@ -52,26 +52,62 @@ fn spans_hold_what_their_kind_says() {
     assert_spans(&request, &answer);
 }
 
-/// The call of MachineGraph gives its graph and its marks from the Query
-/// scope, and the kit's Graph names the message `layout`.
-#[test]
-fn the_graph_and_its_marks_are_bound_to_the_simulation() {
-    let (_, units) = answer(DIR);
-    let all = instances(&units.units[0].text);
+/// The bindings of the arguments of the call of MachineGraph in the unit
+/// `path`, by parameter.
+fn machine_graph_arguments(
+    units: &spec_protocol::ReaderAnswer,
+    path: &str,
+) -> Vec<(String, String)> {
+    let unit = units
+        .units
+        .iter()
+        .find(|u| u.path == path)
+        .unwrap_or_else(|| panic!("no unit {path}"));
+    let all = instances(&unit.text);
     let call = all
         .iter()
         .find(|(_, (ty, fields))| ty == "Call" && fields["component"] == "ui::kit::kitMachineGraph")
         .map(|(name, _)| name.clone())
         .expect("the call of MachineGraph");
-    let binding = |parameter: &str| {
-        let n = call.strip_suffix("_call").expect("a call instance");
-        let (_, v) = &all[&format!("{n}_a_{parameter}_v")];
-        v["expression"].clone()
+    let n = call.strip_suffix("_call").expect("a call instance");
+    let arguments = all[&call].1["arguments"].clone();
+    arguments
+        .trim_matches(['[', ']'])
+        .split(", ")
+        .filter_map(|a| {
+            let parameter = a.strip_prefix(&format!("{n}_a_"))?;
+            let (_, v) = all.get(&format!("{a}_v"))?;
+            Some((parameter.to_string(), v["expression"].clone()))
+        })
+        .collect()
+}
+
+/// The call of MachineGraph gives its graph and its marks from the Query
+/// scope, and the kit's Graph names the message `layout`. Current.jsx gives
+/// the graph and its state alone, leaving the enabled and the taken marks
+/// out (D166).
+#[test]
+fn the_graph_and_its_marks_are_bound_to_the_simulation() {
+    let (_, units) = answer(DIR);
+    let bound = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(p, e)| (p.to_string(), format!("\"{e}\"")))
+            .collect()
     };
-    assert_eq!(binding("graph"), "\"sim.data.graph\"");
-    assert_eq!(binding("current"), "\"sim.data.state\"");
-    assert_eq!(binding("enabled"), "\"sim.data.enabled\"");
-    assert_eq!(binding("taken"), "\"sim.data.taken\"");
+    assert_eq!(
+        machine_graph_arguments(&units, "Live.spec"),
+        bound(&[
+            ("graph", "sim.data.graph"),
+            ("current", "sim.data.state"),
+            ("enabled", "sim.data.enabled"),
+            ("taken", "sim.data.taken"),
+        ])
+    );
+    assert_eq!(
+        machine_graph_arguments(&units, "Current.spec"),
+        bound(&[("graph", "sim.data.graph"), ("current", "sim.data.state")])
+    );
     let (_, kit) = answer("kit");
     let unit = kit
         .units

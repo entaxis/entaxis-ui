@@ -31,12 +31,12 @@
 // The synthetic machine page of writers/fixtures/jsx/machine at /machines.html
 // (tests/golden/machine-page) draws each type's graph, and its GET _/machine/<type> answers the
 // simulation `machine.sims[type]`, the marks of the graph, 404 for a type it has none of. The
-// synthetic live graph page of writers/fixtures/jsx/livegraph at /live.html
-// (tests/golden/livegraph-page) draws a graph known at run time alone: its GET
-// _/machine/<type>/live answers `machine.live[type]`, the graph with its marks, and the server
-// serves ui-layout's wasm module and its glue beside app.js, /graph.wasm and /graph.mjs, as
-// `task layout:wasm` writes them to build/layout-wasm/ (records/console-design.md D125); 404 while
-// they are not built.
+// synthetic live graph pages of writers/fixtures/jsx/livegraph at /live.html and /current.html
+// (tests/golden/livegraph-page) draw a graph known at run time alone, the second with its current
+// node alone marked (records/console-design.md D166): their GET _/machine/<type>/live answers
+// `machine.live[type]`, the graph with its marks, and the server serves ui-layout's wasm module
+// and its glue beside app.js, /graph.wasm and /graph.mjs, as `task layout:wasm` writes them to
+// build/layout-wasm/ (records/console-design.md D125); 404 while they are not built.
 // The lowered documents (records/console-design.md D70) lie below the root too: the contract's
 // scenario at /guides/getting-started.html (tests/golden/document-lowered) and the handbook of
 // writers/fixtures/documents at /handbook/index.html and /handbook/shop/returns.html, and its
@@ -88,6 +88,7 @@ const FILES = {
   "/studio.html": ["text/html; charset=utf-8", new URL("../golden/studio-page/studio.html", import.meta.url)],
   "/machines.html": ["text/html; charset=utf-8", new URL("../golden/machine-page/machines.html", import.meta.url)],
   "/live.html": ["text/html; charset=utf-8", new URL("../golden/livegraph-page/live.html", import.meta.url)],
+  "/current.html": ["text/html; charset=utf-8", new URL("../golden/livegraph-page/current.html", import.meta.url)],
   "/graph.mjs": ["text/javascript; charset=utf-8", new URL("../../../../build/layout-wasm/graph.mjs", import.meta.url)],
   "/graph.wasm": ["application/wasm", new URL("../../../../build/layout-wasm/graph.wasm", import.meta.url)],
   "/guides/getting-started.html": ["text/html; charset=utf-8", new URL("../golden/document-lowered/guides/getting-started.html", import.meta.url)],

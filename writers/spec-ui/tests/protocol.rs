@@ -383,13 +383,14 @@ fn a_picture_reaches_the_writer_as_a_resource_and_comes_back_as_a_binary_file() 
     assert!(page.contains("role=\"img\"><svg"), "{page}");
 }
 
-/// The live graph page of writers/fixtures/jsx/livegraph over spec-plugin/3
-/// (records/console-design.md D125, D165): the program answers the page and,
-/// beside it, ui-layout's wasm module it carries, a binary file, base64 on
-/// the wire, valid against the writer-answer schema of `/3`, and its glue,
-/// each byte for byte what `task layout:wasm` wrote when the program was
-/// built. The console draws no graph known at run time alone and gets
-/// neither (`ui_web_writes_the_console_on_the_route_table_of_its_request`).
+/// The live graph pages of writers/fixtures/jsx/livegraph over spec-plugin/3
+/// (records/console-design.md D125, D165, D166): the program answers the
+/// pages and, beside them once, ui-layout's wasm module it carries, a
+/// binary file, base64 on the wire, valid against the writer-answer schema
+/// of `/3`, and its glue, each byte for byte what `task layout:wasm` wrote
+/// when the program was built. The console draws no graph known at run
+/// time alone and gets neither
+/// (`ui_web_writes_the_console_on_the_route_table_of_its_request`).
 #[test]
 fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
     let mut with = vec![
@@ -406,7 +407,14 @@ fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
     let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
     assert_eq!(
         paths,
-        ["live.html", "app.css", "app.js", "graph.mjs", "graph.wasm"]
+        [
+            "live.html",
+            "current.html",
+            "app.css",
+            "app.js",
+            "graph.mjs",
+            "graph.wasm"
+        ]
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let wasm = std::fs::read(root.join("build/layout-wasm/graph.wasm")).expect("the module");
@@ -417,10 +425,10 @@ fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
         wasm.starts_with(b"\0asm\x01\0\0\0"),
         "a wasm module of version 1"
     );
-    let module = &answer.files[4];
+    let module = &answer.files[5];
     assert_eq!(module.text(), None);
     assert_eq!(module.bytes(), wasm.as_slice());
-    assert_eq!(answer.files[3].text(), Some(glue.as_str()));
+    assert_eq!(answer.files[4].text(), Some(glue.as_str()));
 }
 
 #[test]

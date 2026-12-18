@@ -1412,3 +1412,12 @@ test("graphMarks evaluates the live marks of a graph", () => {
   assert.deepEqual(graphMarks({taken: p("v1", "data", "taken")}, sim({state: "Draft", enabled: [], taken: 2n})),
     {current: undefined, enabled: undefined, taken: "2"})
 })
+
+test("graphMarks evaluates the marks known when the page is built, as the writer's literals", () => {
+  // A graph known at run time alone (records/console-design.md D166): the writer writes such a mark
+  // as a literal, the enabled transitions as the List<Natural> the runtime holds, read with the program.
+  const marks = parseJson('{"current": {"v": "Review"}, "enabled": {"v": [1, 3, 9223372036854775807]}, "taken": {"n": "0"}}')
+  assert.deepEqual(graphMarks(marks, env({})),
+    {current: "Review", enabled: new Set(["1", "3", "9223372036854775807"]), taken: "0"})
+  assert.deepEqual(graphMarks({enabled: {v: []}}, env({})), {current: undefined, enabled: new Set(), taken: undefined})
+})

@@ -1,16 +1,17 @@
-//! The writer over the synthetic live graph page (records/console-design.md
-//! D125): the screen writers/fixtures/jsx/livegraph/Live.jsx as the reader
-//! writes it (writers/fixtures/livegraph, captured from the reader), the
-//! kit's units of writers/fixtures/kit, and the screen's page and transport
-//! beside the screen. Its graph is known at run time alone, from the
-//! simulation its Query reads: for a writer that carries ui-layout's wasm
-//! module (`ui_web::LayoutModule`, D165) the page holds an empty SVG bound as
-//! `graph`, the template of the parts the runtime clones and the paragraph
-//! that says why the graph is not drawn, and the module and its glue lie
-//! beside it; without the module it is refused by name. The output is held
-//! byte for byte to tests/golden/livegraph-page/ and also written to
-//! build/writers/ui-web/livegraph-page/ for review; the browser test serves
-//! it. `UI_WEB_BLESS=1` writes the golden file anew.
+//! The writer over the synthetic live graph pages (records/console-design.md
+//! D125, D166): the screens writers/fixtures/jsx/livegraph/Live.jsx and
+//! Current.jsx as the reader writes them (writers/fixtures/livegraph,
+//! captured from the reader), the kit's units of writers/fixtures/kit, and
+//! the screens' pages and transport beside them. Their graph is known at run
+//! time alone, from the simulation their Query reads: for a writer that
+//! carries ui-layout's wasm module (`ui_web::LayoutModule`, D165) a page
+//! holds an empty SVG bound as `graph`, the template of the parts the
+//! runtime clones and the paragraph that says why the graph is not drawn,
+//! and the module and its glue lie beside it; without the module it is
+//! refused by name. Live.jsx binds every mark, Current.jsx the current node
+//! alone. The output is held byte for byte to tests/golden/livegraph-page/
+//! and also written to build/writers/ui-web/livegraph-page/ for review; the
+//! browser test serves it. `UI_WEB_BLESS=1` writes the golden files anew.
 
 mod common;
 
@@ -82,10 +83,18 @@ fn model() -> Model {
 /// The sources with `from` replaced by `to` in the file whose name ends with
 /// `file`, which holds it.
 fn edited(file: &str, from: &str, to: &str) -> Model {
+    edited_all(file, &[(from, to)])
+}
+
+/// The sources with each `from` of `edits` replaced by its `to` in the file
+/// whose name ends with `file`, which holds each.
+fn edited_all(file: &str, edits: &[(&str, &str)]) -> Model {
     checked(&|name, t| {
         if name.ends_with(file) {
-            assert!(t.contains(from), "{file} holds {from}");
-            t.replace(from, to)
+            edits.iter().fold(t, |t, (from, to)| {
+                assert!(t.contains(from), "{file} holds {from}");
+                t.replace(from, to)
+            })
         } else {
             t
         }
@@ -100,6 +109,10 @@ const MODULE: LayoutModule = LayoutModule {
     glue: "export async function init(source) {}\n",
     wasm: b"\0asm\x01\0\0\0",
 };
+
+/// The pages, in the order the writer answers them: Live.jsx's, every mark
+/// bound, and Current.jsx's, the current node's alone (D166).
+const PAGES: [&str; 2] = ["live.html", "current.html"];
 
 /// The options of a writer that carries [`MODULE`].
 fn carrying() -> Options {
@@ -143,15 +156,23 @@ fn graph_binding(page: &str) -> Json {
     found[0].clone()
 }
 
-/// The live page, and beside it the module and its glue the writer carries:
-/// the glue a text file, the module a binary one, each as it is (D165).
+/// The live pages, and beside them the module and its glue the writer
+/// carries, once: the glue a text file, the module a binary one, each as it
+/// is (D165).
 #[test]
 fn the_live_page_is_written_with_the_layout_module_beside_it() {
     let files = render(&model());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(
         paths,
-        ["live.html", "app.css", "app.js", "graph.mjs", "graph.wasm"]
+        [
+            PAGES[0],
+            PAGES[1],
+            "app.css",
+            "app.js",
+            "graph.mjs",
+            "graph.wasm"
+        ]
     );
     let glue = files
         .iter()
@@ -170,16 +191,18 @@ fn the_live_page_is_written_with_the_layout_module_beside_it() {
         std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/livegraph-page");
-    if std::env::var_os("UI_WEB_BLESS").is_some() {
-        std::fs::create_dir_all(&golden).expect("the golden directory");
-        std::fs::write(golden.join("live.html"), file(&files, "live.html")).expect("a golden file");
+    for page in PAGES {
+        if std::env::var_os("UI_WEB_BLESS").is_some() {
+            std::fs::create_dir_all(&golden).expect("the golden directory");
+            std::fs::write(golden.join(page), file(&files, page)).expect("a golden file");
+        }
+        let expected = std::fs::read_to_string(golden.join(page))
+            .unwrap_or_else(|e| panic!("golden {page}: {e}"));
+        assert!(
+            file(&files, page) == expected,
+            "{page} differs from tests/golden/livegraph-page; see build/writers/ui-web/livegraph-page"
+        );
     }
-    let expected = std::fs::read_to_string(golden.join("live.html"))
-        .unwrap_or_else(|e| panic!("golden live.html: {e}"));
-    assert!(
-        file(&files, "live.html") == expected,
-        "live.html differs from tests/golden/livegraph-page; see build/writers/ui-web/livegraph-page"
-    );
     // The browser test serves the console's app.css beside this page.
     let css =
         std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
@@ -266,9 +289,9 @@ fn without_the_layout_module_a_live_graph_is_refused() {
 }
 
 /// A graph known at run time alone needs the message that says why it is
-/// not drawn, and its marks are live.
+/// not drawn.
 #[test]
-fn a_live_graph_needs_its_layout_message_and_live_marks() {
+fn a_live_graph_needs_its_layout_message() {
     let model = edited(
         "kit/MachineGraph.spec",
         ", kitMachineGraph_n0_layoutMessage]",
@@ -277,14 +300,74 @@ fn a_live_graph_needs_its_layout_message_and_live_marks() {
     let r = ui_web::render_with(&model, &carrying()).expect_err("no layout message");
     assert_eq!(r.code, ui_web::INVALID);
     assert!(r.message.contains("(`layoutMessage`)"), "{}", r.message);
+}
+
+/// A mark the call leaves out is known to be absent, so it is no mark of a
+/// graph known at run time alone, as of a drawn one (D126, D166): the kit
+/// passes it on to the Graph all the same. Current.jsx binds the current
+/// node alone, and the runtime touches no edge; with `current` left out too
+/// the graph binds no mark.
+#[test]
+fn a_mark_left_out_of_a_live_graph_is_no_mark() {
+    let files = render(&model());
+    let page = file(&files, "current.html");
+    let b = graph_binding(page);
+    let scope = b["graph"]["value"]["p"][0].clone();
+    assert_eq!(
+        b["marks"],
+        json!({ "current": { "p": [scope, "data", "state"] } })
+    );
+    let model = edited(
+        "fixtures/livegraph/Current.spec",
+        ", current_n6_a_current]",
+        "]",
+    );
+    let files = render(&model);
+    let b = graph_binding(file(&files, "current.html"));
+    assert!(b.get("marks").is_none(), "{b}");
+    assert!(b.get("graph").is_some(), "{b}");
+}
+
+/// A mark known when the page is built, of a graph known at run time alone,
+/// is checked as a drawn graph's and bound as the literal the runtime
+/// applies once the graph is drawn, beside the live marks (D166); one of
+/// the wrong kind is refused as on a drawn graph.
+#[test]
+fn a_known_mark_of_a_live_graph_is_applied_when_it_is_drawn() {
+    let model = edited_all(
+        "fixtures/livegraph/Live.spec",
+        &[
+            (
+                "expression = \"sim.data.state\"",
+                "expression = \"\\\"Draft\\\"\"",
+            ),
+            ("expression = \"sim.data.taken\"", "expression = \"3\""),
+        ],
+    );
+    let files = render(&model);
+    let b = graph_binding(file(&files, "live.html"));
+    let scope = b["graph"]["value"]["p"][0].clone();
+    assert_eq!(
+        b["marks"],
+        json!({
+            "current": { "v": "Draft" },
+            "enabled": { "p": [scope, "data", "enabled"] },
+            "taken": { "n": "3" },
+        })
+    );
     let model = edited(
         "fixtures/livegraph/Live.spec",
-        "expression = \"sim.data.state\"",
-        "expression = \"\\\"Draft\\\"\"",
+        "expression = \"sim.data.taken\"",
+        "expression = \"\\\"first\\\"\"",
     );
-    let r = ui_web::render_with(&model, &carrying()).expect_err("a known mark");
-    assert_eq!(r.code, ui_web::UNSUPPORTED);
-    assert!(r.message.contains("the mark `current`"), "{}", r.message);
+    let r = ui_web::render_with(&model, &carrying()).expect_err("a text as the taken mark");
+    assert_eq!(r.code, ui_web::INVALID);
+    assert!(
+        r.message.contains("the mark `taken` of a Graph is")
+            && r.message.contains("the index of a transition, a Natural"),
+        "{}",
+        r.message
+    );
 }
 
 /// The layout module's files are the front end's: no route of the table

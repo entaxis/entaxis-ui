@@ -406,7 +406,7 @@ tasks:
         CGO_ENABLED=0 "$spec" build build.spec routes.spec --target go --entry service $profiles --out "$dir/service"
 
   writers:livegraph:
-    desc: Build the synthetic live graph page of writers/fixtures/jsx/livegraph into DIR/site with a real spec build --target ui-web of the spec command line SPEC and spec-ui, which answers ui-layout's wasm module and its glue beside the page
+    desc: Build the synthetic live graph pages of writers/fixtures/jsx/livegraph into DIR/site with a real spec build --target ui-web of the spec command line SPEC and spec-ui, which answers ui-layout's wasm module and its glue beside the pages
     internal: true
     deps: [writers]
     cmds:
@@ -419,9 +419,9 @@ tasks:
         mkdir -p "$dir/project/model" "$dir/project/kit"
         cp .model/*.spec "$dir/project/model/"
         cp writers/fixtures/kit/*.spec "$dir/project/kit/"
-        cp writers/fixtures/livegraph/Live.spec writers/fixtures/jsx/livegraph/page.spec writers/fixtures/jsx/livegraph/transport.spec "$dir/project/"
+        cp writers/fixtures/livegraph/Live.spec writers/fixtures/livegraph/Current.spec writers/fixtures/jsx/livegraph/page.spec writers/fixtures/jsx/livegraph/transport.spec "$dir/project/"
         printf '%s\n' 'spec 0.1' '' \
-          'live : Build {' '    sources = ["model", "kit", "Live.spec", "page.spec", "transport.spec"]' '    out = "out"' '}' '' \
+          'live : Build {' '    sources = ["model", "kit", "Live.spec", "Current.spec", "page.spec", "transport.spec"]' '    out = "out"' '}' '' \
           'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 3' '    contributes = [Writer]' \
           '    program = "{{.ROOT_DIR}}/build/writers/release/spec-ui"' '}' > "$dir/project/live.spec"
         cd "$dir/project"
@@ -446,6 +446,7 @@ tasks:
           SPEC: '{{.SPEC}}'
           DIR: '{{.LIVE}}'
       - cmp "{{.LIVE}}/site/live.html" writers/ui-web/tests/golden/livegraph-page/live.html
+      - cmp "{{.LIVE}}/site/current.html" writers/ui-web/tests/golden/livegraph-page/current.html
       - cmp "{{.LIVE}}/site/app.js" writers/ui-web/runtime/app.js
       - cmp "{{.LIVE}}/site/graph.mjs" build/layout-wasm/graph.mjs
       - cmp "{{.LIVE}}/site/graph.wasm" build/layout-wasm/graph.wasm

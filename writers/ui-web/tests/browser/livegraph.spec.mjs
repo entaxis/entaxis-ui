@@ -1,9 +1,11 @@
 // A graph known at run time alone in a browser (records/console-design.md D125), over the synthetic
-// live graph page of writers/fixtures/jsx/livegraph and the test server of server.mjs, which serves
-// ui-layout's wasm module and its glue beside app.js as `task layout:wasm` writes them. The page's
+// live graph pages of writers/fixtures/jsx/livegraph and the test server of server.mjs, which serves
+// ui-layout's wasm module and its glue beside app.js as `task layout:wasm` writes them. A page's
 // simulation, GET _/machine/Article/live, answers the graph with its marks, again every 200 ms: the
 // page clock is installed, so a poll happens when the test runs the clock. The runtime clones the
-// parts, measures the labels in Chromium's face, has the module place the graph, and marks it by id.
+// parts, measures the labels in Chromium's face, has the module place the graph, and marks it by id:
+// every mark on live.html, the current node alone on current.html, whose call leaves the others
+// out (D166).
 import {readFileSync} from "node:fs"
 import {expect, test} from "playwright/test"
 import {ARTICLE} from "./article.mjs"
@@ -98,6 +100,43 @@ test("the runtime places a live graph with ui-layout's wasm module, marks it, an
     for (const [j, m] of b.labels.entries()) expect(i === j || !overlap(l, m), `labels ${i} and ${j}`).toBe(true)
     for (const [j, c] of b.circles.entries()) expect(overlap(l, c), `label ${i} and circle ${j}`).toBe(false)
   }
+
+  expect(errors).toEqual([])
+  await context.close()
+  await api.close()
+})
+
+test("a live graph whose call leaves the enabled and the taken marks out marks its current node alone", async ({browser}) => {
+  // Current.jsx gives MachineGraph its graph and its current state alone (records/console-design.md
+  // D166): a mark left out is no mark, so the answer's enabled transitions and step mark no edge.
+  const api = await start()
+  api.machine.live.Article = {graph: ARTICLE, state: "Draft", enabled: [0], taken: 3}
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = []
+  page.on("pageerror", e => errors.push(e.message))
+  await page.clock.install()
+  await page.goto(api.url + "current.html")
+
+  const graph = page.getByRole("group", {name: "Article", exact: true})
+  const edgeMarks = graph.locator(".ui-enabled, .ui-taken, [data-transitions][aria-disabled], [data-transitions][aria-current]")
+  await expect(graph.locator("[data-node]")).toHaveCount(5)
+  await expect(graph.locator("[data-transitions]")).toHaveCount(6)
+  await expect(graph.locator(".ui-graph-fault")).toBeHidden()
+  await expect(node(page, "Draft")).toHaveClass("ui-node ui-initial ui-current")
+  await expect(node(page, "Draft")).toHaveAttribute("aria-current", "step")
+  await expect(graph.locator(".ui-current")).toHaveCount(1)
+  await expect(edgeMarks).toHaveCount(0)
+  for (const t of ["0", "1", "2", "3", "4", "5 6"]) await expect(edge(page, t)).toHaveClass("ui-edge")
+
+  // A step moves the current node's mark and still marks no edge.
+  api.machine.live.Article = {graph: ARTICLE, state: "Review", enabled: [1, 2, 3], taken: 0}
+  await page.clock.runFor(200)
+  await expect(node(page, "Review")).toHaveClass("ui-node ui-current")
+  await expect(node(page, "Review")).toHaveAttribute("aria-current", "step")
+  await expect(node(page, "Draft")).toHaveClass("ui-node ui-initial")
+  await expect(graph.locator("[aria-current]")).toHaveCount(1)
+  await expect(edgeMarks).toHaveCount(0)
 
   expect(errors).toEqual([])
   await context.close()
