@@ -1,25 +1,33 @@
 ---
-summary: One instance, its state, every field value or the run error of a field in error, and one form per event.
+summary: One instance as a compact card, its name and state, every field value or the run error of a field in error by its name, and one disclosure per event that opens its form.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
 ---
 <Card id="instance">
   <Inline id="head">
-    <Subheading id="id">{instance.name}</Subheading>
-    <Badge id="state">{instance.state}</Badge>
+    <SectionHeading id="id" level={3}>{instance.name}</SectionHeading>
+    <If test={instance.state != ""}>
+      <Badge id="state">{instance.state}</Badge>
+    </If>
   </Inline>
-  <Collection id="values" label="Values">
+  <Properties id="values">
     <Each of={instance.values} as="entry">
-      <Paragraph id="value" key={entry.field}>{entry.field} = {entry.value}</Paragraph>
+      <Property id="value" key={entry.field}>
+        <PropertyName id="field">{entry.field}</PropertyName>
+        <PropertyValue id="shown">{entry.value}</PropertyValue>
+      </Property>
     </Each>
     <Each of={instance.runErrors} as="failure">
-      <Paragraph id="run-error" key={failure.field}>{failure.field}: run error {failure.runError}</Paragraph>
+      <Property id="run-error" key={failure.field}>
+        <PropertyName id="field">{failure.field}</PropertyName>
+        <PropertyValue id="error">run error {failure.runError}</PropertyValue>
+      </Property>
     </Each>
-  </Collection>
-  <Stack id="events">
+  </Properties>
+  <ActionRow id="events">
     <Each of={type.events} as="event">
       <EventForm key={event.name} type={type} instance={instance} event={event} />
     </Each>
-  </Stack>
+  </ActionRow>
 </Card>

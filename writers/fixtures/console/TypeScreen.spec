@@ -4,7 +4,7 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, MessageText, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# One service type, its declaration from the model and its instances from the service; the messages of a failed read name its status, code, reason or detail.
+# One service type, its declaration from the model and its instances from the service as a grid of cards; the messages of a failed read name its status, code, reason or detail.
 typeScreen : Component {
     symbol = "TypeScreen"
     parameters = [typeScreen_p_type]
@@ -313,7 +313,7 @@ typeScreen_n7 : Body {
 }
 
 typeScreen_n7_call : Call {
-    component = ui::kit::kitCollection
+    component = ui::kit::kitCardGrid
     arguments = [typeScreen_n7_a_id, typeScreen_n7_a_label]
     slots = [typeScreen_n7_children]
 }

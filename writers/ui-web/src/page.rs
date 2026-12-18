@@ -20,6 +20,10 @@ const MAX_UNITS: u64 = 256;
 /// The widest border, in logical pixels.
 const MAX_BORDER: u64 = 16;
 
+/// The longest measure of the layout (the least width of a column of
+/// cards, the width of a description list's names), in logical pixels.
+const MAX_MEASURE: u64 = 2048;
+
 /// The longest motion, in milliseconds (0.6.x theme_duration: a longer one
 /// suppresses animation; here it is refused).
 const MAX_MOTION_MS: u64 = 500;
@@ -86,7 +90,7 @@ fn token(ir: &Ir, t: &Obj) -> Result<Token, Refusal> {
     let holds = |allowed: &[&[&str]]| allowed.contains(&given.as_slice());
     let form = match kind {
         "Color" => "a color (`color`)",
-        "Spacing" | "Radius" | "Border" => "a length (`units`)",
+        "Spacing" | "Radius" | "Border" | "Measure" => "a length (`units`)",
         "Elevation" => "a depth (`units`) and, above 0, the color of its shadow (`color`)",
         "Typography" => {
             "one of a face (`face`), a size (`units`), a weight (`weight`), a line height \
@@ -97,7 +101,7 @@ fn token(ir: &Ir, t: &Obj) -> Result<Token, Refusal> {
     };
     let fits = match kind {
         "Color" => holds(&[&["color"]]),
-        "Spacing" | "Radius" | "Border" => holds(&[&["units"]]),
+        "Spacing" | "Radius" | "Border" | "Measure" => holds(&[&["units"]]),
         "Elevation" => holds(&[&["units"], &["color", "units"]]),
         "Typography" => holds(&[
             &["face"],
@@ -135,6 +139,7 @@ fn token(ir: &Ir, t: &Obj) -> Result<Token, Refusal> {
         "Color" => color(ir, t.req_reference("color")?)?,
         "Spacing" | "Radius" => format!("{}px", units(MAX_UNITS)?),
         "Border" => format!("{}px", units(MAX_BORDER)?),
+        "Measure" => format!("{}px", units(MAX_MEASURE)?),
         "Elevation" => {
             let depth = units(MAX_UNITS)?;
             match (depth, t.reference("color")?) {

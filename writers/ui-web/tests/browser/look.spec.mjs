@@ -82,6 +82,38 @@ for (const scheme of ["dark", "light"]) {
   })
 }
 
+// The instances of a type are a grid of cards (records/console-design.md D110 to D112): at 1280 px
+// the two tickets stand side by side in columns of one width, at 375 px they stack in one column, and
+// the page never scrolls sideways. Each card shows its values as a description list, names beside
+// values, and its events as a row of closed disclosures.
+for (const [width, columns] of [[1280, 2], [375, 1]]) {
+  test(`at ${width} px the cards of a type stand in ${columns} column${columns === 1 ? "" : "s"}`, async ({browser, api}) => {
+    const context = await browser.newContext({viewport: {width, height: 900}})
+    const page = await context.newPage()
+    await page.goto(api.url)
+    const cards = page.locator('[id="console.types.Ticket.type.screen"] .kit-card-grid > li')
+    await expect(cards).toHaveCount(2)
+    const [first, second] = [await cards.nth(0).boundingBox(), await cards.nth(1).boundingBox()]
+    if (columns === 2) {
+      expect(second.y).toBe(first.y)
+      expect(second.x).toBeGreaterThan(first.x + first.width)
+      expect(second.width).toBe(first.width)
+    } else {
+      expect(second.x).toBe(first.x)
+      expect(second.y).toBeGreaterThan(first.y + first.height)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    const values = cards.nth(0).locator("dl > div")
+    await expect(values).toHaveCount(7)
+    const [name, shown] = [await values.first().locator("dt").boundingBox(), await values.first().locator("dd").boundingBox()]
+    expect(shown.y).toBeLessThan(name.y + name.height)
+    expect(shown.x).toBeGreaterThan(name.x + name.width)
+    await expect(cards.nth(0).locator(".kit-actions > details:not([open])")).toHaveCount(8)
+    await expect(cards.nth(0).getByRole("form")).toHaveCount(0)
+    await context.close()
+  })
+}
+
 test("at 375 px a wide table scrolls in its own box and the page does not scroll sideways", async ({browser, api}) => {
   const context = await browser.newContext({javaScriptEnabled: false, viewport: {width: 375, height: 800}})
   const page = await context.newPage()

@@ -48,11 +48,11 @@ task demo:todo
 
 Open http://127.0.0.1:7430/. The command builds the service console for the shared todo list of
 [todo-docker](writers/fixtures/todo-docker/README.md) with `spec build --target ui-web`, builds the
-Go service from the same `todo.spec`, and serves both on one origin until Ctrl-C. The console lists
-the tasks `milk`, `bread`, `eggs` and `carolNotes` with their state and fields, and has a form for
-each event: `add`, `rename`, `complete`, `reopen` and `delete`. It shows each step's move, or the
-refusal by name, such as `NotMember` for an actor outside the list. Another tab sees the change
-after its next poll. The service keeps its state in memory only.
+Go service from the same `todo.spec`, and serves both on one origin until Ctrl-C. The console shows
+the tasks `milk`, `bread`, `eggs` and `carolNotes` as cards with their state and fields, and a
+button for each event that opens its form: `add`, `rename`, `complete`, `reopen` and `delete`. It
+shows each step's move, or the refusal by name, such as `NotMember` for an actor outside the list.
+Another tab sees the change after its next poll. The service keeps its state in memory only.
 
 The command needs the [spec command line](https://github.com/entaxis/spec) on `PATH`, or its path
 in `SPEC`: `SPEC=/path/to/spec task demo:todo`. It also needs Rust, Go and Node.js. Set `PORT` to

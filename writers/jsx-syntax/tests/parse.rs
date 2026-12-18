@@ -24,9 +24,9 @@ fn text(rel: &str) -> String {
 const SCREENS: [(&str, usize); 7] = [
     ("Console", 6),
     ("TypeScreen", 10),
-    ("TypeView", 18),
-    ("InstanceView", 12),
-    ("EventForm", 8),
+    ("TypeView", 31),
+    ("InstanceView", 17),
+    ("EventForm", 9),
     ("InputControl", 29),
     ("TraceLine", 16),
 ];
@@ -205,23 +205,23 @@ fn typeview_has_the_spans_of_the_design() {
     let src = text("console/screens/TypeView.jsx");
     let c = parse(&src).component.expect("TypeView reads");
     let at = |s: jsx_syntax::Span| (s.start, s.end);
-    assert_eq!(at(c.span), (0, 1210));
-    assert_eq!(at(c.parameters()[0].span), (91, 112));
-    assert_eq!(at(c.root.span()), (117, 1209));
+    assert_eq!(at(c.span), (0, 1946));
+    assert_eq!(at(c.parameters()[0].span), (191, 212));
+    assert_eq!(at(c.root.span()), (217, 1945));
     let Node::Call(stack) = &c.root else {
         panic!("a call")
     };
-    assert_eq!(at(stack.attributes[0].span), (124, 140));
+    assert_eq!(at(stack.attributes[0].span), (224, 240));
     let nodes = c.root.preorder();
-    let Node::Each(each) = nodes[2] else {
-        panic!("node 2 is an Each")
+    let Node::Each(each) = nodes[4] else {
+        panic!("node 4 is an Each")
     };
     let Value::Expr { expr, .. } = &each.of.value else {
         panic!("of is an expression")
     };
-    assert_eq!(at(expr.span()), (198, 209));
-    let Node::Call(paragraph) = nodes[4] else {
-        panic!("node 4 is a call")
+    assert_eq!(at(expr.span()), (370, 381));
+    let Node::Call(paragraph) = nodes[6] else {
+        panic!("node 6 is a call")
     };
     let CallBody::Text(body) = &paragraph.body else {
         panic!("a text body")
@@ -229,19 +229,19 @@ fn typeview_has_the_spans_of_the_design() {
     let TextRun::Expr { expr, braces } = &body.runs[0] else {
         panic!("run 0 is bound")
     };
-    assert_eq!((at(*braces), at(expr.span())), ((301, 313), (302, 312)));
+    assert_eq!((at(*braces), at(expr.span())), ((477, 489), (478, 488)));
     let TextRun::Literal { text: t, span } = &body.runs[1] else {
         panic!("run 1 is literal")
     };
-    assert_eq!((t.as_str(), at(*span)), (": ", (313, 315)));
-    let Node::If(choose) = nodes[5] else {
-        panic!("node 5 is an If")
+    assert_eq!((t.as_str(), at(*span)), (": ", (489, 491)));
+    let Node::If(choose) = nodes[7] else {
+        panic!("node 7 is an If")
     };
-    assert_eq!(at(choose.tag.span), (352, 431));
+    assert_eq!(at(choose.tag.span), (530, 613));
     let Value::Expr { expr, .. } = &choose.test.value else {
         panic!("test is an expression")
     };
-    assert_eq!(at(expr.span()), (362, 373));
+    assert_eq!(at(expr.span()), (540, 551));
 }
 
 #[test]
@@ -449,7 +449,7 @@ fn every_kit_component_is_in_the_kit_extension() {
         assert_eq!(c.root.preorder().len(), 1 + root.children.len(), "{name}");
         names.push(name);
     }
-    assert_eq!(names.len(), 45);
+    assert_eq!(names.len(), 54);
 }
 
 #[test]

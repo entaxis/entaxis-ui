@@ -87,7 +87,7 @@ const NO_DEFAULT: &str = "a default belongs to a Text parameter of a component, 
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
 /// The element kinds that hold runs, not children (`.model/ir.spec`).
-const HOLDS_RUNS: [&str; 8] = [
+const HOLDS_RUNS: [&str; 10] = [
     "Text",
     "Heading",
     "ListItem",
@@ -96,6 +96,8 @@ const HOLDS_RUNS: [&str; 8] = [
     "Cell",
     "Caption",
     "Bar",
+    "DescriptionTerm",
+    "DescriptionDetails",
 ];
 
 /// The landmarks of a page (records/console-design.md D106): the roles of a
@@ -109,8 +111,9 @@ const LANDMARKS: [(&str, &str); 4] = [
 ];
 
 /// The element kinds of a document's blocks (records/console-design.md D52
-/// to D54), whose kind is their semantics: they take no role and no label.
-const DOCUMENT: [&str; 9] = [
+/// to D54, D111), whose kind is their semantics: they take no role and no
+/// label.
+const DOCUMENT: [&str; 13] = [
     "OrderedList",
     "UnorderedList",
     "ListItem",
@@ -120,6 +123,10 @@ const DOCUMENT: [&str; 9] = [
     "HeaderCell",
     "Cell",
     "Caption",
+    "DescriptionList",
+    "DescriptionGroup",
+    "DescriptionTerm",
+    "DescriptionDetails",
 ];
 
 /// A compiled page: its nodes, the HTTP uses they name and the declared
@@ -219,18 +226,28 @@ enum Parent {
     Row,
     /// A bar list, which holds bars (D107).
     Bars,
+    /// A description list, which holds description groups (D111).
+    Descriptions,
+    /// A description group, which holds a term and its details.
+    DescriptionGroup,
 }
 
 impl Parent {
     /// What a parent of a document's structure holds, when it holds
     /// elements of given kinds only: a list its list items, a table its
-    /// caption and rows, a row its cells.
+    /// caption and rows, a row its cells, a description list its groups,
+    /// a group its terms and details.
     fn holds(&self) -> Option<(&'static str, &'static [&'static str])> {
         match self {
             Parent::List => Some(("a list", &["ListItem"])),
             Parent::Table => Some(("a table", &["Caption", "TableRow"])),
             Parent::Row => Some(("a row", &["HeaderCell", "Cell"])),
             Parent::Bars => Some(("a bar list", &["Bar"])),
+            Parent::Descriptions => Some(("a description list", &["DescriptionGroup"])),
+            Parent::DescriptionGroup => Some((
+                "a description group",
+                &["DescriptionTerm", "DescriptionDetails"],
+            )),
             Parent::Tabs(_) | Parent::Choice { .. } => None,
         }
     }
@@ -1856,6 +1873,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Some(("a TableRow", matches!(place.parent, Some(Parent::Row))))
             }
             "Bar" => Some(("a BarList", matches!(place.parent, Some(Parent::Bars)))),
+            "DescriptionGroup" => Some((
+                "a DescriptionList",
+                matches!(place.parent, Some(Parent::Descriptions)),
+            )),
+            "DescriptionTerm" | "DescriptionDetails" => Some((
+                "a DescriptionGroup",
+                matches!(place.parent, Some(Parent::DescriptionGroup)),
+            )),
             _ => None,
         };
         if let Some((parent, false)) = parent_of {
@@ -1931,6 +1956,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 | "Tabs"
                 | "Tab"
                 | "Dialog"
+                | "Disclosure"
                 | "Collection"
                 | "Choice"
                 | "OptionalField"
@@ -2032,6 +2058,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "Option"
                     | "Tabs"
                     | "Tab"
+                    | "Disclosure"
                     | "OptionalField"
                     | "ListField"
                     | "MapField"
@@ -2093,6 +2120,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ("Table", _) => Some(Parent::Table),
             ("TableRow", _) => Some(Parent::Row),
             ("BarList", _) => Some(Parent::Bars),
+            ("DescriptionList", _) => Some(Parent::Descriptions),
+            ("DescriptionGroup", _) => Some(Parent::DescriptionGroup),
             _ => None,
         };
         // A landmark of the page (D106): its banner, content information
@@ -2325,6 +2354,21 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 });
                 let panel = json!({ "el": "div", "a": { "class": "ui-panel" }, "c": kids });
                 node.kids = vec![input, tab_label, panel];
+            }
+            (_, "Disclosure") => {
+                // A disclosure (D110): the native details element, closed at
+                // first, its summary the label the person opens it by, its
+                // content in a body below. The browser keeps it open or closed
+                // while the runtime fills the live places around it.
+                node.tag = "details";
+                node.attr(
+                    "class",
+                    class(&[json!(kind), json!("ui-disclosure")], &variant),
+                );
+                node.kids = vec![
+                    json!({ "el": "summary", "c": [{ "t": need_label("Disclosure")? }] }),
+                    json!({ "el": "div", "a": { "class": "ui-disclosure-body" }, "c": kids }),
+                ];
             }
             (_, "Dialog") => {
                 return Err(el.unsupported(
@@ -2568,10 +2612,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 node.kids = text_nodes();
             }
-            ("OrderedList" | "UnorderedList" | "TableRow", "") => {
+            (
+                "OrderedList" | "UnorderedList" | "TableRow" | "DescriptionList"
+                | "DescriptionGroup",
+                "",
+            ) => {
                 node.tag = match kind {
                     "OrderedList" => "ol",
                     "UnorderedList" => "ul",
+                    "DescriptionList" => "dl",
+                    "DescriptionGroup" => "div",
                     _ => "tr",
                 };
                 if variant.is_some() {
@@ -2657,12 +2707,18 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.kids = vec![name.json(), track.json(), shown.json()];
                 node.extra.insert("bar".into(), value);
             }
-            ("Quote" | "ListItem" | "HeaderCell" | "Cell" | "Caption", "") => {
+            (
+                "Quote" | "ListItem" | "HeaderCell" | "Cell" | "Caption" | "DescriptionTerm"
+                | "DescriptionDetails",
+                "",
+            ) => {
                 node.tag = match kind {
                     "Quote" => "blockquote",
                     "ListItem" => "li",
                     "HeaderCell" => "th",
                     "Cell" => "td",
+                    "DescriptionTerm" => "dt",
+                    "DescriptionDetails" => "dd",
                     _ => "caption",
                 };
                 if variant.is_some() {

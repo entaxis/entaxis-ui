@@ -7,18 +7,20 @@ package ui
 
 # What a token's value is: a color; the length of a spacing, a corner radius
 # or a border's width; a typographic value; the depth of an elevation; the
-# duration of a motion.
-type TokenKind = Color | Spacing | Typography | Radius | Border | Elevation | Motion
+# duration of a motion; the length of a measure of the layout, such as the
+# least width of a column of cards (records/console-design.md D112).
+type TokenKind = Color | Spacing | Typography | Radius | Border | Elevation | Motion | Measure
 
 # A named token of a theme (`space-md`) and its value, one field per form as
 # 0.6.x UiToken holds rgb, face and value. Lengths are logical pixels. A
-# Color holds `color`; a Spacing, a Radius and a Border hold `units`; an
-# Elevation holds `units`, the depth of its shadow, and `color`, the
-# shadow's color, when the depth is above 0; a Typography holds one of
-# `face` (a font stack, families joined by `, `), `units` (a font size),
-# `weight` (1 to 1000), `leading` (a line height, a multiple of the font
-# size) and `tracking` (letter spacing); a Motion holds `duration`, at most
-# 500 ms. The name is the token's custom property `--ui-<name>` on a page.
+# Color holds `color`; a Spacing, a Radius, a Border and a Measure hold
+# `units`; an Elevation holds `units`, the depth of its shadow, and
+# `color`, the shadow's color, when the depth is above 0; a Typography
+# holds one of `face` (a font stack, families joined by `, `), `units` (a
+# font size), `weight` (1 to 1000), `leading` (a line height, a multiple of
+# the font size) and `tracking` (letter spacing); a Motion holds
+# `duration`, at most 500 ms. The name is the token's custom property
+# `--ui-<name>` on a page.
 type Token {
     name : Text
     kind : TokenKind
@@ -61,9 +63,9 @@ type ThemeMode = Light | Dark | System
 
 # A theme for one mode (0.6.x KitTheme, entaxis-ui.md §7): its tokens, one
 # per name. Two themes of one name are the two modes of one theme: they name
-# the same tokens, and those of kind Spacing, Typography, Radius, Border and
-# Motion hold the same values in both (one geometry in both modes, as 0.6.x
-# ThemePair has).
+# the same tokens, and those of kind Spacing, Typography, Radius, Border,
+# Motion and Measure hold the same values in both (one geometry in both
+# modes, as 0.6.x ThemePair has).
 type Theme {
     name : Text
     scheme : ColorScheme = Light

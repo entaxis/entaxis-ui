@@ -396,8 +396,9 @@ pub struct Key {
 /// The portable kinds the slice reads: Column, and with the kit extension
 /// Row and Text (row 3); the kinds of a document's blocks
 /// (records/console-design.md D52 to D54): the lists and their items, the
-/// quote, the table, its rows, cells and caption; and a bar list and its
-/// bars (D107).
+/// quote, the table, its rows, cells and caption; a bar list and its
+/// bars (D107); and the description list, its groups, each a term and
+/// its details (D111).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
@@ -414,11 +415,15 @@ pub enum PortableKind {
     Caption,
     BarList,
     Bar,
+    DescriptionList,
+    DescriptionGroup,
+    DescriptionTerm,
+    DescriptionDetails,
 }
 
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 14] = [
+    pub const ALL: [PortableKind; 18] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
@@ -433,11 +438,16 @@ impl PortableKind {
         PortableKind::Caption,
         PortableKind::BarList,
         PortableKind::Bar,
+        PortableKind::DescriptionList,
+        PortableKind::DescriptionGroup,
+        PortableKind::DescriptionTerm,
+        PortableKind::DescriptionDetails,
     ];
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
     /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`, `Table`, `TableRow`,
-    /// `HeaderCell`, `Cell`, `Caption`, `BarList`, `Bar`.
+    /// `HeaderCell`, `Cell`, `Caption`, `BarList`, `Bar`, `DescriptionList`,
+    /// `DescriptionGroup`, `DescriptionTerm`, `DescriptionDetails`.
     pub fn name(self) -> &'static str {
         match self {
             PortableKind::Column => "Column",
@@ -454,6 +464,10 @@ impl PortableKind {
             PortableKind::Caption => "Caption",
             PortableKind::BarList => "BarList",
             PortableKind::Bar => "Bar",
+            PortableKind::DescriptionList => "DescriptionList",
+            PortableKind::DescriptionGroup => "DescriptionGroup",
+            PortableKind::DescriptionTerm => "DescriptionTerm",
+            PortableKind::DescriptionDetails => "DescriptionDetails",
         }
     }
 
@@ -474,6 +488,8 @@ impl PortableKind {
                 | PortableKind::Cell
                 | PortableKind::Caption
                 | PortableKind::Bar
+                | PortableKind::DescriptionTerm
+                | PortableKind::DescriptionDetails
         )
     }
 

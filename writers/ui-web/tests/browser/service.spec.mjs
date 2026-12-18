@@ -103,7 +103,16 @@ const test = base.extend({
 })
 
 const card = (page, id) => page.getByRole("listitem").filter({has: page.getByRole("heading", {name: id, exact: true})})
-const form = (scope, event) => scope.getByRole("form", {name: event, exact: true})
+/** The form of an event in a card, its disclosure opened first by a click on its summary. */
+async function form(scope, event) {
+  const summary = scope.locator("summary", {hasText: new RegExp(`^${event}$`)})
+  if (!(await summary.evaluate(s => s.parentElement.open))) await summary.click()
+  return scope.getByRole("form", {name: event, exact: true})
+}
+/** The value a card shows for a field: the group of its description list that names the field and holds the value. */
+const value = (scope, field, shown) => scope.locator("dl > div")
+  .filter({has: scope.page().locator("dt").getByText(field, {exact: true})})
+  .filter({has: scope.page().locator("dd").getByText(shown, {exact: true})})
 const state = scope => scope.locator('[id$=".head.state"]')
 
 async function submit(f, event, values) {
@@ -115,18 +124,18 @@ test("two actors against the real todo service: one sees the other's move after 
   await expect(state(card(a, "milk"))).toHaveText("Absent")
   await expect(state(card(b, "milk"))).toHaveText("Absent")
 
-  const add = form(card(a, "milk"), "add")
+  const add = await form(card(a, "milk"), "add")
   await submit(add, "add", {actor: "alice", title: "Milk"})
   await expect(add.getByRole("status")).toHaveText("Step 1: Absent to Open")
   await expect(state(card(a, "milk"))).toHaveText("Open")
-  await expect(card(a, "milk").getByText('title = "Milk"')).toBeVisible()
+  await expect(value(card(a, "milk"), "title", '"Milk"')).toBeVisible()
 
   await expect(state(card(b, "milk"))).toHaveText("Absent")
   await b.clock.runFor(2000)
   await expect(state(card(b, "milk"))).toHaveText("Open")
-  await expect(card(b, "milk").getByText('title = "Milk"')).toBeVisible()
+  await expect(value(card(b, "milk"), "title", '"Milk"')).toBeVisible()
 
-  const complete = form(card(b, "milk"), "complete")
+  const complete = await form(card(b, "milk"), "complete")
   await submit(complete, "complete", {actor: "carol", expectedVersion: "1"})
   await expect(complete.getByRole("status")).toHaveText("Step 2: refusal NotMember")
   await submit(complete, "complete", {actor: "bob", expectedVersion: "1"})
@@ -136,8 +145,8 @@ test("two actors against the real todo service: one sees the other's move after 
   await expect(state(card(a, "milk"))).toHaveText("Open")
   await a.clock.runFor(2000)
   await expect(state(card(a, "milk"))).toHaveText("Done")
-  await expect(card(a, "milk").getByText("done = true")).toBeVisible()
-  await expect(card(a, "milk").getByText("version = 2")).toBeVisible()
+  await expect(value(card(a, "milk"), "done", "true")).toBeVisible()
+  await expect(value(card(a, "milk"), "version", "2")).toBeVisible()
 
   const posts = api.log.filter(r => r.method === "POST").map(r => r.path)
   expect(posts).toEqual(["/api/todotasks/milk/add", "/api/todotasks/milk/complete", "/api/todotasks/milk/complete"])

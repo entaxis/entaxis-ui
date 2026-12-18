@@ -2,9 +2,9 @@ spec 0.1
 
 package ui::console
 
-use ui::{Argument, Binding, Body, Call, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
+use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# One instance, its state, every field value or the run error of a field in error, and one form per event.
+# One instance as a compact card, its name and state, every field value or the run error of a field in error by its name, and one disclosure per event that opens its form.
 instanceView : Component {
     symbol = "InstanceView"
     parameters = [instanceView_p_type, instanceView_p_instance]
@@ -40,7 +40,7 @@ instanceView_n0_a_id : Argument {
 
 instanceView_n0_children : SlotFill {
     slot = "children"
-    content = [instanceView_n1, instanceView_n4, instanceView_n9]
+    content = [instanceView_n1, instanceView_n5, instanceView_n14]
 }
 
 instanceView_n1 : Body {
@@ -71,8 +71,8 @@ instanceView_n2 : Body {
 }
 
 instanceView_n2_call : Call {
-    component = ui::kit::kitSubheading
-    arguments = [instanceView_n2_a_id]
+    component = ui::kit::kitSectionHeading
+    arguments = [instanceView_n2_a_id, instanceView_n2_a_level]
     slots = [instanceView_n2_children]
 }
 
@@ -80,6 +80,16 @@ instanceView_n2_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "id"
+}
+
+instanceView_n2_a_level : Argument {
+    parameter = "level"
+    form = Binding
+    value = instanceView_n2_a_level_v
+}
+
+instanceView_n2_a_level_v : Binding {
+    expression = "3"
 }
 
 instanceView_n2_children : SlotFill {
@@ -107,43 +117,18 @@ instanceView_n2_r0_v : Binding {
 }
 
 instanceView_n3 : Body {
-    form = Call
-    call = instanceView_n3_call
+    form = Choose
+    choose = instanceView_n3_choose
 }
 
-instanceView_n3_call : Call {
-    component = ui::kit::kitBadge
-    arguments = [instanceView_n3_a_id]
-    slots = [instanceView_n3_children]
+instanceView_n3_choose : Choose {
+    predicate = instanceView_n3_test
+    thenBody = instanceView_n4
 }
 
-instanceView_n3_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "state"
-}
-
-instanceView_n3_children : SlotFill {
-    slot = "children"
-    content = [instanceView_n3_text]
-}
-
-instanceView_n3_text : Body {
-    form = TextRuns
-    runs = instanceView_n3_runs
-}
-
-instanceView_n3_runs : TextRuns {
-    runs = [instanceView_n3_r0]
-}
-
-instanceView_n3_r0 : Run {
-    form = Binding
-    binding = instanceView_n3_r0_v
-}
-
-instanceView_n3_r0_v : Binding {
-    expression = "instance.state"
+instanceView_n3_test : Binding {
+    expression = "instance.state != \"\""
+    resultType = "Bool"
     dependencies = ["instance.state"]
 }
 
@@ -153,128 +138,106 @@ instanceView_n4 : Body {
 }
 
 instanceView_n4_call : Call {
-    component = ui::kit::kitCollection
-    arguments = [instanceView_n4_a_id, instanceView_n4_a_label]
+    component = ui::kit::kitBadge
+    arguments = [instanceView_n4_a_id]
     slots = [instanceView_n4_children]
 }
 
 instanceView_n4_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "values"
-}
-
-instanceView_n4_a_label : Argument {
-    parameter = "label"
-    form = Literal
-    literal = "Values"
+    literal = "state"
 }
 
 instanceView_n4_children : SlotFill {
     slot = "children"
-    content = [instanceView_n5, instanceView_n7]
+    content = [instanceView_n4_text]
+}
+
+instanceView_n4_text : Body {
+    form = TextRuns
+    runs = instanceView_n4_runs
+}
+
+instanceView_n4_runs : TextRuns {
+    runs = [instanceView_n4_r0]
+}
+
+instanceView_n4_r0 : Run {
+    form = Binding
+    binding = instanceView_n4_r0_v
+}
+
+instanceView_n4_r0_v : Binding {
+    expression = "instance.state"
+    dependencies = ["instance.state"]
 }
 
 instanceView_n5 : Body {
+    form = Call
+    call = instanceView_n5_call
+}
+
+instanceView_n5_call : Call {
+    component = ui::kit::kitProperties
+    arguments = [instanceView_n5_a_id]
+    slots = [instanceView_n5_children]
+}
+
+instanceView_n5_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "values"
+}
+
+instanceView_n5_children : SlotFill {
+    slot = "children"
+    content = [instanceView_n6, instanceView_n10]
+}
+
+instanceView_n6 : Body {
     form = Repeat
-    repeat = instanceView_n5_repeat
+    repeat = instanceView_n6_repeat
 }
 
-instanceView_n5_repeat : Repeat {
-    collection = instanceView_n5_of
+instanceView_n6_repeat : Repeat {
+    collection = instanceView_n6_of
     item = "entry"
-    key = instanceView_n6_key
-    body = instanceView_n6
+    key = instanceView_n7_key
+    body = instanceView_n7
 }
 
-instanceView_n5_of : Binding {
+instanceView_n6_of : Binding {
     expression = "instance.values"
     resultType = "List"
     dependencies = ["instance.values"]
 }
 
-instanceView_n6_key : Binding {
+instanceView_n7_key : Binding {
     expression = "entry.field"
     dependencies = ["entry.field"]
 }
 
-instanceView_n6 : Body {
+instanceView_n7 : Body {
     form = Call
-    call = instanceView_n6_call
+    call = instanceView_n7_call
 }
 
-instanceView_n6_call : Call {
-    component = ui::kit::kitParagraph
-    arguments = [instanceView_n6_a_id]
-    slots = [instanceView_n6_children]
+instanceView_n7_call : Call {
+    component = ui::kit::kitProperty
+    arguments = [instanceView_n7_a_id]
+    slots = [instanceView_n7_children]
 }
 
-instanceView_n6_a_id : Argument {
+instanceView_n7_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "value"
 }
 
-instanceView_n6_children : SlotFill {
+instanceView_n7_children : SlotFill {
     slot = "children"
-    content = [instanceView_n6_text]
-}
-
-instanceView_n6_text : Body {
-    form = TextRuns
-    runs = instanceView_n6_runs
-}
-
-instanceView_n6_runs : TextRuns {
-    runs = [instanceView_n6_r0, instanceView_n6_r1, instanceView_n6_r2]
-}
-
-instanceView_n6_r0 : Run {
-    form = Binding
-    binding = instanceView_n6_r0_v
-}
-
-instanceView_n6_r0_v : Binding {
-    expression = "entry.field"
-    dependencies = ["entry.field"]
-}
-
-instanceView_n6_r1 : Run {
-    form = Literal
-    literal = " = "
-}
-
-instanceView_n6_r2 : Run {
-    form = Binding
-    binding = instanceView_n6_r2_v
-}
-
-instanceView_n6_r2_v : Binding {
-    expression = "entry.value"
-    dependencies = ["entry.value"]
-}
-
-instanceView_n7 : Body {
-    form = Repeat
-    repeat = instanceView_n7_repeat
-}
-
-instanceView_n7_repeat : Repeat {
-    collection = instanceView_n7_of
-    item = "failure"
-    key = instanceView_n8_key
-    body = instanceView_n8
-}
-
-instanceView_n7_of : Binding {
-    expression = "instance.runErrors"
-    resultType = "List"
-    dependencies = ["instance.runErrors"]
-}
-
-instanceView_n8_key : Binding {
-    expression = "failure.field"
-    dependencies = ["failure.field"]
+    content = [instanceView_n8, instanceView_n9]
 }
 
 instanceView_n8 : Body {
@@ -283,7 +246,7 @@ instanceView_n8 : Body {
 }
 
 instanceView_n8_call : Call {
-    component = ui::kit::kitParagraph
+    component = ui::kit::kitPropertyName
     arguments = [instanceView_n8_a_id]
     slots = [instanceView_n8_children]
 }
@@ -291,7 +254,7 @@ instanceView_n8_call : Call {
 instanceView_n8_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "run-error"
+    literal = "field"
 }
 
 instanceView_n8_children : SlotFill {
@@ -305,7 +268,7 @@ instanceView_n8_text : Body {
 }
 
 instanceView_n8_runs : TextRuns {
-    runs = [instanceView_n8_r0, instanceView_n8_r1, instanceView_n8_r2]
+    runs = [instanceView_n8_r0]
 }
 
 instanceView_n8_r0 : Run {
@@ -314,23 +277,8 @@ instanceView_n8_r0 : Run {
 }
 
 instanceView_n8_r0_v : Binding {
-    expression = "failure.field"
-    dependencies = ["failure.field"]
-}
-
-instanceView_n8_r1 : Run {
-    form = Literal
-    literal = ": run error "
-}
-
-instanceView_n8_r2 : Run {
-    form = Binding
-    binding = instanceView_n8_r2_v
-}
-
-instanceView_n8_r2_v : Binding {
-    expression = "failure.runError"
-    dependencies = ["failure.runError"]
+    expression = "entry.field"
+    dependencies = ["entry.field"]
 }
 
 instanceView_n9 : Body {
@@ -339,7 +287,7 @@ instanceView_n9 : Body {
 }
 
 instanceView_n9_call : Call {
-    component = ui::kit::kitStack
+    component = ui::kit::kitPropertyValue
     arguments = [instanceView_n9_a_id]
     slots = [instanceView_n9_children]
 }
@@ -347,12 +295,31 @@ instanceView_n9_call : Call {
 instanceView_n9_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "events"
+    literal = "shown"
 }
 
 instanceView_n9_children : SlotFill {
     slot = "children"
-    content = [instanceView_n10]
+    content = [instanceView_n9_text]
+}
+
+instanceView_n9_text : Body {
+    form = TextRuns
+    runs = instanceView_n9_runs
+}
+
+instanceView_n9_runs : TextRuns {
+    runs = [instanceView_n9_r0]
+}
+
+instanceView_n9_r0 : Run {
+    form = Binding
+    binding = instanceView_n9_r0_v
+}
+
+instanceView_n9_r0_v : Binding {
+    expression = "entry.value"
+    dependencies = ["entry.value"]
 }
 
 instanceView_n10 : Body {
@@ -362,20 +329,20 @@ instanceView_n10 : Body {
 
 instanceView_n10_repeat : Repeat {
     collection = instanceView_n10_of
-    item = "event"
+    item = "failure"
     key = instanceView_n11_key
     body = instanceView_n11
 }
 
 instanceView_n10_of : Binding {
-    expression = "type.events"
+    expression = "instance.runErrors"
     resultType = "List"
-    dependencies = ["type.events"]
+    dependencies = ["instance.runErrors"]
 }
 
 instanceView_n11_key : Binding {
-    expression = "event.name"
-    dependencies = ["event.name"]
+    expression = "failure.field"
+    dependencies = ["failure.field"]
 }
 
 instanceView_n11 : Body {
@@ -384,39 +351,193 @@ instanceView_n11 : Body {
 }
 
 instanceView_n11_call : Call {
-    component = eventForm
-    arguments = [instanceView_n11_a_type, instanceView_n11_a_instance, instanceView_n11_a_event]
+    component = ui::kit::kitProperty
+    arguments = [instanceView_n11_a_id]
+    slots = [instanceView_n11_children]
 }
 
-instanceView_n11_a_type : Argument {
+instanceView_n11_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "run-error"
+}
+
+instanceView_n11_children : SlotFill {
+    slot = "children"
+    content = [instanceView_n12, instanceView_n13]
+}
+
+instanceView_n12 : Body {
+    form = Call
+    call = instanceView_n12_call
+}
+
+instanceView_n12_call : Call {
+    component = ui::kit::kitPropertyName
+    arguments = [instanceView_n12_a_id]
+    slots = [instanceView_n12_children]
+}
+
+instanceView_n12_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "field"
+}
+
+instanceView_n12_children : SlotFill {
+    slot = "children"
+    content = [instanceView_n12_text]
+}
+
+instanceView_n12_text : Body {
+    form = TextRuns
+    runs = instanceView_n12_runs
+}
+
+instanceView_n12_runs : TextRuns {
+    runs = [instanceView_n12_r0]
+}
+
+instanceView_n12_r0 : Run {
+    form = Binding
+    binding = instanceView_n12_r0_v
+}
+
+instanceView_n12_r0_v : Binding {
+    expression = "failure.field"
+    dependencies = ["failure.field"]
+}
+
+instanceView_n13 : Body {
+    form = Call
+    call = instanceView_n13_call
+}
+
+instanceView_n13_call : Call {
+    component = ui::kit::kitPropertyValue
+    arguments = [instanceView_n13_a_id]
+    slots = [instanceView_n13_children]
+}
+
+instanceView_n13_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "error"
+}
+
+instanceView_n13_children : SlotFill {
+    slot = "children"
+    content = [instanceView_n13_text]
+}
+
+instanceView_n13_text : Body {
+    form = TextRuns
+    runs = instanceView_n13_runs
+}
+
+instanceView_n13_runs : TextRuns {
+    runs = [instanceView_n13_r0, instanceView_n13_r1]
+}
+
+instanceView_n13_r0 : Run {
+    form = Literal
+    literal = "run error "
+}
+
+instanceView_n13_r1 : Run {
+    form = Binding
+    binding = instanceView_n13_r1_v
+}
+
+instanceView_n13_r1_v : Binding {
+    expression = "failure.runError"
+    dependencies = ["failure.runError"]
+}
+
+instanceView_n14 : Body {
+    form = Call
+    call = instanceView_n14_call
+}
+
+instanceView_n14_call : Call {
+    component = ui::kit::kitActionRow
+    arguments = [instanceView_n14_a_id]
+    slots = [instanceView_n14_children]
+}
+
+instanceView_n14_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "events"
+}
+
+instanceView_n14_children : SlotFill {
+    slot = "children"
+    content = [instanceView_n15]
+}
+
+instanceView_n15 : Body {
+    form = Repeat
+    repeat = instanceView_n15_repeat
+}
+
+instanceView_n15_repeat : Repeat {
+    collection = instanceView_n15_of
+    item = "event"
+    key = instanceView_n16_key
+    body = instanceView_n16
+}
+
+instanceView_n15_of : Binding {
+    expression = "type.events"
+    resultType = "List"
+    dependencies = ["type.events"]
+}
+
+instanceView_n16_key : Binding {
+    expression = "event.name"
+    dependencies = ["event.name"]
+}
+
+instanceView_n16 : Body {
+    form = Call
+    call = instanceView_n16_call
+}
+
+instanceView_n16_call : Call {
+    component = eventForm
+    arguments = [instanceView_n16_a_type, instanceView_n16_a_instance, instanceView_n16_a_event]
+}
+
+instanceView_n16_a_type : Argument {
     parameter = "type"
     form = Binding
-    value = instanceView_n11_a_type_v
+    value = instanceView_n16_a_type_v
 }
 
-instanceView_n11_a_type_v : Binding {
+instanceView_n16_a_type_v : Binding {
     expression = "type"
     dependencies = ["type"]
 }
 
-instanceView_n11_a_instance : Argument {
+instanceView_n16_a_instance : Argument {
     parameter = "instance"
     form = Binding
-    value = instanceView_n11_a_instance_v
+    value = instanceView_n16_a_instance_v
 }
 
-instanceView_n11_a_instance_v : Binding {
+instanceView_n16_a_instance_v : Binding {
     expression = "instance"
     dependencies = ["instance"]
 }
 
-instanceView_n11_a_event : Argument {
+instanceView_n16_a_event : Argument {
     parameter = "event"
     form = Binding
-    value = instanceView_n11_a_event_v
+    value = instanceView_n16_a_event_v
 }
 
-instanceView_n11_a_event_v : Binding {
+instanceView_n16_a_event_v : Binding {
     expression = "event"
     dependencies = ["event"]
 }

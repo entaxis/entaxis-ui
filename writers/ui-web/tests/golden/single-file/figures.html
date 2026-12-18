@@ -65,6 +65,8 @@
   --ui-border-strong: 2px;
   --ui-elevation-panel: none;
   --ui-motion-fast: 120ms;
+  --ui-measure-card: 300px;
+  --ui-measure-key: 128px;
 }
 
 @media (prefers-color-scheme: light) {
@@ -102,14 +104,14 @@
 
 /* The fixed part of the style sheet of the writer ui-web, the same for every page. The writer puts
    the tokens of the page's theme above it, each the custom property --ui-<name> (the colors of
-   each mode, and the type, spacing, radii, borders, elevation and motion both modes share), and
-   every value of a rule here is one of them: no color, size or radius is written here
+   each mode, and the type, spacing, radii, borders, elevation, motion and measures both modes
+   share), and every value of a rule here is one of them: no color, size or radius is written here
    (records/console-design.md D85). The kit's variants (kit-stack, kit-card, ...) and the classes
    ui-* of the controls' structure take their look from the tokens: panels on the surface, ruled by
    a thin line and rounded; small muted labels; secondary buttons on the control color and the
    primary one, a form's submission, on the accent (D86). Everything flows in the browser: nothing
-   here positions, sizes or measures an element, as layout computation belongs to the layout
-   library (org adr-0040). */
+   here positions or measures an element, as layout computation belongs to the layout library (org
+   adr-0040); the only lengths a rule gives a column are the measures of the theme (D112). */
 
 /* The banner a branding overlay puts above every page (D99): its logo, decorative beside the
    brand's name. */
@@ -134,7 +136,7 @@ body {
   line-height: var(--ui-leading-body);
 }
 
-h1, h2, h3, h4, h5, h6, p, ul, ol, pre, fieldset { margin: 0; }
+h1, h2, h3, h4, h5, h6, p, ul, ol, pre, fieldset, dl, dd { margin: 0; }
 
 h1, h2, h3, h4, h5, h6 {
   font-weight: var(--ui-weight-heading);
@@ -335,6 +337,115 @@ th {
 .kit-kpi-trend[data-tone="error"] { color: var(--ui-error); }
 
 .kit-notice { color: var(--ui-muted); font-size: var(--ui-text-small); }
+
+.kit-label {
+  min-inline-size: var(--ui-measure-key);
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+  font-weight: var(--ui-weight-strong);
+}
+
+/* Compact collections (records/console-design.md D110 to D112): cards in as many columns of at
+   least the card measure as the width holds, each its own height, one column of the whole width on
+   a narrow screen; entries that wrap in a row, beside the label that starts the row while the row
+   holds the card measure beside it and below the label otherwise; a row of actions, ruled off below
+   the rest of a card, where an opened disclosure takes the whole width; a description list whose
+   names line up in a column of the key measure, each value beside its name or, where the list is
+   too narrow for both, below it. A card's contribution to the width of its column is none, so the
+   columns share the width equally whatever their content. */
+.kit-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--ui-measure-card), 100%), auto));
+  gap: var(--ui-space-lg);
+  align-items: start;
+}
+
+.kit-card-grid > li { contain: inline-size; min-inline-size: 0; }
+
+.kit-tags {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: var(--ui-space-xs) var(--ui-space-lg);
+}
+
+.kit-tags:empty { display: none; }
+.kit-inline > .kit-tags { flex: auto; flex-basis: var(--ui-measure-card); }
+
+.kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
+
+.kit-card > .kit-actions {
+  border-block-start: var(--ui-border) solid var(--ui-line);
+  padding-block-start: var(--ui-space-md);
+}
+
+.kit-actions > .ui-disclosure[open] { flex-basis: 100%; }
+
+.kit-properties { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
+
+.kit-properties > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--ui-space-md);
+}
+
+.kit-properties dt {
+  flex: none;
+  inline-size: var(--ui-measure-key);
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+  overflow-wrap: anywhere;
+}
+
+.kit-properties dd {
+  flex: auto;
+  flex-basis: var(--ui-measure-key);
+  min-inline-size: 0;
+  font-family: var(--ui-font-code);
+  font-size: var(--ui-text-control);
+  overflow-wrap: anywhere;
+}
+
+/* A disclosure (D110): closed, its summary is a secondary button with the native marker; open, it
+   is a panel on the canvas, its summary pressed at its start and its content below. */
+.ui-disclosure { display: block; min-inline-size: 0; }
+
+.ui-disclosure > summary {
+  inline-size: fit-content;
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  color: var(--ui-ink);
+  background: var(--ui-control);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
+  cursor: pointer;
+  transition: background-color var(--ui-motion-fast);
+}
+
+.ui-disclosure > summary::marker { color: var(--ui-muted); }
+.ui-disclosure > summary:hover { background: var(--ui-control-hover); }
+
+.ui-disclosure[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-sm);
+  background: var(--ui-background);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+
+.ui-disclosure[open] > summary { background: var(--ui-control-hover); }
+
+.ui-disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+  padding: var(--ui-space-xs);
+}
+
+.ui-disclosure-body > .kit-form { border-block-start: 0; padding-block-start: 0; }
 
 .ui-field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
 .ui-field > p { color: var(--ui-muted); font-size: var(--ui-text-small); }

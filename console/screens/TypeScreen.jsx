@@ -1,5 +1,5 @@
 ---
-summary: One service type, its declaration from the model and its instances from the service; the messages of a failed read name its status, code, reason or detail.
+summary: One service type, its declaration from the model and its instances from the service as a grid of cards; the messages of a failed read name its status, code, reason or detail.
 args:
   type: ui::ServiceType
 ---
@@ -11,11 +11,11 @@ args:
       <If test={list.phase == Failed}>
         <AccessNotice id="read-error">Could not read {type.collection}: {list.error}</AccessNotice>
       </If>
-      <Collection id="instances" label={type.collection}>
+      <CardGrid id="instances" label={type.collection}>
         <Each of={list.data} as="instance">
           <InstanceView key={instance.name} type={type} instance={instance} />
         </Each>
-      </Collection>
+      </CardGrid>
     </Stack>
   </Query>
 </Stack>

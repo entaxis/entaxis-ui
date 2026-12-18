@@ -65,17 +65,20 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 45] = [
+pub const KIT: [&str; 54] = [
     "AccessNotice",
+    "ActionRow",
     "Badge",
     "BulletList",
     "Card",
+    "CardGrid",
     "Checkbox",
     "Choice",
     "Code",
     "Collection",
     "DataTable",
     "DecimalField",
+    "Disclosure",
     "DurationField",
     "Heading",
     "Inline",
@@ -86,6 +89,7 @@ pub const KIT: [&str; 45] = [
     "KpiTrend",
     "KpiUnit",
     "KpiValue",
+    "Label",
     "ListField",
     "MapField",
     "Meter",
@@ -98,6 +102,10 @@ pub const KIT: [&str; 45] = [
     "PageMain",
     "PageNav",
     "Paragraph",
+    "Properties",
+    "Property",
+    "PropertyName",
+    "PropertyValue",
     "Quotation",
     "RankedBar",
     "RankedBars",
@@ -110,6 +118,7 @@ pub const KIT: [&str; 45] = [
     "TableCell",
     "TableHeader",
     "Tabs",
+    "TagList",
     "TextField",
 ];
 

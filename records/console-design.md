@@ -24,14 +24,14 @@ Seven components, one `.jsx` file each under `console/screens/` (corpus row 68, 
 | Component | Arguments | Shows | Gaps it needs |
 |---|---|---|---|
 | `Console` | `service: ui::Service` | the page: one `Tab` per service type | IR-1, IR-7, IR-8 |
-| `TypeScreen` | `type: ui::ServiceType` | one screen per type: its declaration, then its instances, polled | IR-2 |
-| `TypeView` | `type` | the type's declaration from the model: fields with their types, states, transitions (the machine view, lists only) | IR-8 |
-| `InstanceView` | `type`, `instance: ui::ServiceInstance` | one instance: id, state, every field value, one form per event | IR-1, S-2 |
-| `EventForm` | `type`, `instance`, `event: ui::ServiceEvent` | the form of one event: its possible refusals, every input, submit, the answer | IR-3, IR-4, IR-5 |
+| `TypeScreen` | `type: ui::ServiceType` | one screen per type: its declaration, then its instances as a grid of cards, polled (D110) | IR-2 |
+| `TypeView` | `type` | the type's declaration from the model: fields with their types and states in labelled rows, transitions in a table in a disclosure closed at first (D110) | IR-8 |
+| `InstanceView` | `type`, `instance: ui::ServiceInstance` | one instance as a card: id, state, every field value in a description list (D111), a row of one disclosure per event | IR-1, S-2 |
+| `EventForm` | `type`, `instance`, `event: ui::ServiceEvent` | the form of one event in a disclosure its name opens (D110): its possible refusals, every input, submit, the answer | IR-3, IR-4, IR-5 |
 | `InputControl` | `input: ui::ServiceInput` | one input as the control of its kind: text, natural, decimal, duration (D76), bool, option (D77), list (D78), map (D79), closed set | IR-6 |
 | `TraceLine` | `form: ui::FormScope<ui::TraceLine>` | the answer: the step's move, a refusal by name, another outcome, violations, or the failure | IR-5 |
 
-Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subheading, Card, Inline, Collection, Paragraph, Badge, AccessNotice, TextField, Checkbox, SubmitButton, Choice, Option, DecimalField and DurationField since D76, OptionalField since D77, ListField since D78, MapField since D79. Portable kind: Column. Control tags: If, Else, Each. New, each a closed IR gap (§6.1): the control tag `Query` (IR-2), the kit component `NaturalField` and the attributes `name`, `required`, `value` on kit controls (IR-6, with the kit source of IR-8), `as` and `onSubmit` on a portable kind (IR-4, IR-5).
+Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subheading, Card, Inline, Collection, Paragraph, Badge, AccessNotice, TextField, Checkbox, SubmitButton, Choice, Option, DecimalField and DurationField since D76, OptionalField since D77, ListField since D78, MapField since D79, and since D110 to D112 SectionHeading, Disclosure, CardGrid, TagList, Label, ActionRow, Properties, Property, PropertyName and PropertyValue, and the document kit's DataTable, TableHeader and TableCell with the portable kind TableRow. Portable kind: Column. Control tags: If, Else, Each. New, each a closed IR gap (§6.1): the control tag `Query` (IR-2), the kit component `NaturalField` and the attributes `name`, `required`, `value` on kit controls (IR-6, with the kit source of IR-8), `as` and `onSubmit` on a portable kind (IR-4, IR-5).
 
 ### 1.2 Listings
 
@@ -59,7 +59,7 @@ args:
 
 ```jsx
 ---
-summary: One service type, its declaration from the model and its instances from the service; the messages of a failed read name its status, code, reason or detail.
+summary: One service type, its declaration from the model and its instances from the service as a grid of cards; the messages of a failed read name its status, code, reason or detail.
 args:
   type: ui::ServiceType
 ---
@@ -71,110 +71,136 @@ args:
       <If test={list.phase == Failed}>
         <AccessNotice id="read-error">Could not read {type.collection}: {list.error}</AccessNotice>
       </If>
-      <Collection id="instances" label={type.collection}>
+      <CardGrid id="instances" label={type.collection}>
         <Each of={list.data} as="instance">
           <InstanceView key={instance.name} type={type} instance={instance} />
         </Each>
-      </Collection>
+      </CardGrid>
     </Stack>
   </Query>
 </Stack>
 ```
 
-`console/screens/TypeView.jsx`: build-time only. States and transitions are lists in declaration order, with no graph geometry. A transition's `refusal` is optional: `move.refusal != ""` is unknown when it is absent, so the Choose takes its else branch (§4.3, step 4).
+`console/screens/TypeView.jsx`: build-time only. Fields and states are labelled rows in declaration order and the transitions a table in a disclosure closed at first (D110), with no graph geometry. A type without a machine shows neither: `type.stateField != ""` is unknown when the state field is absent, so the Choose takes its else branch, which is empty (§4.3, step 4). A transition's optional `refusal` shows as an empty cell when it is absent.
 
 ```jsx
 ---
-summary: The declaration of a service type, read from the model at build time.
+summary: The declaration of a service type, read from the model at build time, its fields and states in labelled rows and its transitions in a table in a section closed at first.
 args:
   type: ui::ServiceType
 ---
 <Stack id="declaration">
-  <Collection id="fields" label="Fields">
-    <Each of={type.fields} as="field">
-      <Inline id="field" key={field.name}>
-        <Paragraph id="field-type">{field.name}: {field.typeText}</Paragraph>
-        <If test={field.scope}>
-          <Badge id="scope">scope</Badge>
-        </If>
-        <If test={field.derived}>
-          <Badge id="derived">derived</Badge>
-        </If>
+  <Inline id="fields-row">
+    <Label id="fields-label">Fields</Label>
+    <TagList id="fields" label="Fields">
+      <Each of={type.fields} as="field">
+        <Inline id="field" key={field.name}>
+          <Paragraph id="field-type">{field.name}: {field.typeText}</Paragraph>
+          <If test={field.scope}>
+            <Badge id="scope">scope</Badge>
+          </If>
+          <If test={field.derived}>
+            <Badge id="derived">derived</Badge>
+          </If>
+        </Inline>
+      </Each>
+    </TagList>
+  </Inline>
+  <If test={type.stateField != ""}>
+    <Stack id="machine">
+      <Inline id="states-row">
+        <Label id="states-label">States</Label>
+        <TagList id="states" label="States">
+          <Each of={type.states} as="state">
+            <Badge id="state" key={state}>{state}</Badge>
+          </Each>
+        </TagList>
       </Inline>
-    </Each>
-  </Collection>
-  <Collection id="states" label="States">
-    <Each of={type.states} as="state">
-      <Badge id="state" key={state}>{state}</Badge>
-    </Each>
-  </Collection>
-  <Collection id="transitions" label="Transitions">
-    <Each of={type.transitions} as="move">
-      <Stack id="transition" key={move.index}>
-        <If test={move.refusal != ""}>
-          <Paragraph id="refused">{move.from} to {move.to} on {move.event}, refused {move.refusal}</Paragraph>
-          <Else>
-            <Paragraph id="move">{move.from} to {move.to} on {move.event}</Paragraph>
-          </Else>
-        </If>
-      </Stack>
-    </Each>
-  </Collection>
+      <Disclosure id="transitions-section" label="Transitions">
+        <DataTable id="transitions">
+          <TableRow id="head">
+            <TableHeader id="from">From</TableHeader>
+            <TableHeader id="to">To</TableHeader>
+            <TableHeader id="event">Event</TableHeader>
+            <TableHeader id="refusal">Refused</TableHeader>
+          </TableRow>
+          <Each of={type.transitions} as="move">
+            <TableRow id="transition" key={move.index}>
+              <TableCell id="from">{move.from}</TableCell>
+              <TableCell id="to">{move.to}</TableCell>
+              <TableCell id="event">{move.event}</TableCell>
+              <TableCell id="refusal">{move.refusal}</TableCell>
+            </TableRow>
+          </Each>
+        </DataTable>
+      </Disclosure>
+    </Stack>
+  </If>
 </Stack>
 ```
 
-`console/screens/InstanceView.jsx`: the values are the API's, in its order (decision D2). `{entry.value}` renders as the value's canonical text (§4.3). A derived field in error has no value and is listed with its run error (D43).
+`console/screens/InstanceView.jsx`: the values are the API's, in its order (decision D2). `{entry.value}` renders as the value's canonical text (§4.3). A derived field in error has no value and is listed with its run error (D43). The values are a description list, each name beside its value (D111); the state shows as a badge when the instance has one; the events are a row of disclosures (D110).
 
 ```jsx
 ---
-summary: One instance, its state, every field value or the run error of a field in error, and one form per event.
+summary: One instance as a compact card, its name and state, every field value or the run error of a field in error by its name, and one disclosure per event that opens its form.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
 ---
 <Card id="instance">
   <Inline id="head">
-    <Subheading id="id">{instance.name}</Subheading>
-    <Badge id="state">{instance.state}</Badge>
+    <SectionHeading id="id" level={3}>{instance.name}</SectionHeading>
+    <If test={instance.state != ""}>
+      <Badge id="state">{instance.state}</Badge>
+    </If>
   </Inline>
-  <Collection id="values" label="Values">
+  <Properties id="values">
     <Each of={instance.values} as="entry">
-      <Paragraph id="value" key={entry.field}>{entry.field} = {entry.value}</Paragraph>
+      <Property id="value" key={entry.field}>
+        <PropertyName id="field">{entry.field}</PropertyName>
+        <PropertyValue id="shown">{entry.value}</PropertyValue>
+      </Property>
     </Each>
     <Each of={instance.runErrors} as="failure">
-      <Paragraph id="run-error" key={failure.field}>{failure.field}: run error {failure.runError}</Paragraph>
+      <Property id="run-error" key={failure.field}>
+        <PropertyName id="field">{failure.field}</PropertyName>
+        <PropertyValue id="error">run error {failure.runError}</PropertyValue>
+      </Property>
     </Each>
-  </Collection>
-  <Stack id="events">
+  </Properties>
+  <ActionRow id="events">
     <Each of={type.events} as="event">
       <EventForm key={event.name} type={type} instance={instance} event={event} />
     </Each>
-  </Stack>
+  </ActionRow>
 </Card>
 ```
 
-`console/screens/EventForm.jsx`: the form's root is the portable Column the kit Form renders (`1-kit/entaxis-ui-kit/forms.spec:4`), because an event binding cannot pass through a component's arguments, which are bindings. `as="form"` names the form's scope (IR-5). `onSubmit` binds the action with named arguments (IR-4). Every event shows its form in every state (D3).
+`console/screens/EventForm.jsx`: the form's root is the portable Column the kit Form renders (`1-kit/entaxis-ui-kit/forms.spec:4`), because an event binding cannot pass through a component's arguments, which are bindings. `as="form"` names the form's scope (IR-5). `onSubmit` binds the action with named arguments (IR-4). Every event has its disclosure in every state (D3), and its form shows once the person opens it (D110); the refusals the event may answer show in the opened form.
 
 ```jsx
 ---
-summary: The form of one event of one instance, every input as a typed control, then the answer; the messages of a failed submission name its status, code, reason or detail.
+summary: The form of one event of one instance in a disclosure that its name opens, the refusals the event may answer, every input as a typed control, then the answer; the messages of a failed submission name its status, code, reason or detail.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
   event: ui::ServiceEvent
 ---
-<Column id="event" role="group" control="Form" variant="kit-form" label={event.name} as="form" onSubmit={fireEvent(collection: type.collection, id: instance.name, event: event.name, args: form.draft)} httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" timeoutMessage="no answer; the outcome is unknown">
-  <Collection id="refusals" label="Refusals">
-    <Each of={event.refusals} as="refusal">
-      <Badge id="refusal" key={refusal}>{refusal}</Badge>
+<Disclosure id="event" label={event.name}>
+  <Column id="form" role="group" control="Form" variant="kit-form" label={event.name} as="form" onSubmit={fireEvent(collection: type.collection, id: instance.name, event: event.name, args: form.draft)} httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" timeoutMessage="no answer; the outcome is unknown">
+    <TagList id="refusals" label="Refusals">
+      <Each of={event.refusals} as="refusal">
+        <Badge id="refusal" key={refusal}>{refusal}</Badge>
+      </Each>
+    </TagList>
+    <Each of={event.inputs} as="input">
+      <InputControl key={input.name} input={input} label={input.label} />
     </Each>
-  </Collection>
-  <Each of={event.inputs} as="input">
-    <InputControl key={input.name} input={input} label={input.label} />
-  </Each>
-  <SubmitButton id="fire">{event.name}</SubmitButton>
-  <TraceLine form={form} />
-</Column>
+    <SubmitButton id="fire">{event.name}</SubmitButton>
+    <TraceLine form={form} />
+  </Column>
+</Disclosure>
 ```
 
 `console/screens/InputControl.jsx`: the kinds are the model's (§2.1); nothing is inferred from input names. `name` is the key of the input in `args`, or a part's name in its entry; `label` the control's label (D77). An option, a list and a map call InputControl again for each part (D77 to D79).
@@ -733,17 +759,17 @@ Byte ranges are half-open UTF-8 offsets into the input; `spec read` prints them 
 Provenance taken from `TypeView.jsx` as listed in §1.2 (`read.json`, compact):
 
 ```json
-{"unit":"TypeView.spec","node":"instance:typeView","source":{"file":"console/screens/TypeView.jsx","start":0,"end":1210}}
-{"unit":"TypeView.spec","node":"instance:typeView_p_type","source":{"file":"console/screens/TypeView.jsx","start":91,"end":112}}
-{"unit":"TypeView.spec","node":"instance:typeView_n0","source":{"file":"console/screens/TypeView.jsx","start":117,"end":1209}}
-{"unit":"TypeView.spec","node":"instance:typeView_n0_a_id","source":{"file":"console/screens/TypeView.jsx","start":124,"end":140}}
-{"unit":"TypeView.spec","node":"instance:typeView_n2_of","source":{"file":"console/screens/TypeView.jsx","start":198,"end":209}}
-{"unit":"TypeView.spec","node":"instance:typeView_n2_repeat/value:item","source":{"file":"console/screens/TypeView.jsx","start":215,"end":220}}
-{"unit":"TypeView.spec","node":"instance:typeView_n4_r0","source":{"file":"console/screens/TypeView.jsx","start":301,"end":313}}
-{"unit":"TypeView.spec","node":"instance:typeView_n4_r0_v","source":{"file":"console/screens/TypeView.jsx","start":302,"end":312}}
-{"unit":"TypeView.spec","node":"instance:typeView_n4_r1","source":{"file":"console/screens/TypeView.jsx","start":313,"end":315}}
-{"unit":"TypeView.spec","node":"instance:typeView_n5","source":{"file":"console/screens/TypeView.jsx","start":352,"end":431}}
-{"unit":"TypeView.spec","node":"instance:typeView_n5_test","source":{"file":"console/screens/TypeView.jsx","start":362,"end":373}}
+{"unit":"TypeView.spec","node":"instance:typeView","source":{"file":"console/screens/TypeView.jsx","start":0,"end":1946}}
+{"unit":"TypeView.spec","node":"instance:typeView_p_type","source":{"file":"console/screens/TypeView.jsx","start":191,"end":212}}
+{"unit":"TypeView.spec","node":"instance:typeView_n0","source":{"file":"console/screens/TypeView.jsx","start":217,"end":1945}}
+{"unit":"TypeView.spec","node":"instance:typeView_n0_a_id","source":{"file":"console/screens/TypeView.jsx","start":224,"end":240}}
+{"unit":"TypeView.spec","node":"instance:typeView_n4_of","source":{"file":"console/screens/TypeView.jsx","start":370,"end":381}}
+{"unit":"TypeView.spec","node":"instance:typeView_n4_repeat/value:item","source":{"file":"console/screens/TypeView.jsx","start":387,"end":392}}
+{"unit":"TypeView.spec","node":"instance:typeView_n6_r0","source":{"file":"console/screens/TypeView.jsx","start":477,"end":489}}
+{"unit":"TypeView.spec","node":"instance:typeView_n6_r0_v","source":{"file":"console/screens/TypeView.jsx","start":478,"end":488}}
+{"unit":"TypeView.spec","node":"instance:typeView_n6_r1","source":{"file":"console/screens/TypeView.jsx","start":489,"end":491}}
+{"unit":"TypeView.spec","node":"instance:typeView_n7","source":{"file":"console/screens/TypeView.jsx","start":530,"end":613}}
+{"unit":"TypeView.spec","node":"instance:typeView_n7_test","source":{"file":"console/screens/TypeView.jsx","start":540,"end":551}}
 ```
 
 A literal attribute that lands in a plain field has a coverage entry with its range, the text between the quotes, and, on protocol 2 (spec batch 2b, S-3 closed, D63), a provenance entry of its own for the value it gives, `instance:<n>/value:<f>` at the same range: an element's literal `id` (`<c>_n<k>_el/value:id`) and its `as` (`/value:as`), an Each's `as` (`<c>_n<k>_repeat/value:item`), a Query's `source` and `as` (`<c>_n<k>_query/value:source`, `/value:as`). `spec read` holds each to a node of the units' spans, counts them as other nodes (`read jsx: 7 units, 522 declarations, 16 other nodes; …` for the screens), and maps a diagnostic of such a value to the attribute rather than to the enclosing declaration. An id bound to an anchor has none: its local ID `n<k>` is no text of the input. The `literal` of an Argument of form Literal keeps the provenance of its Argument, whose range is the whole attribute.
@@ -1141,5 +1167,11 @@ Taken for the report page on 2026-12-18 (from D104): what a report page needs of
 - **D108 Links to a file beside the page and to a local server.** A report links the files a run left beside it (`report.csv`, `logs/run.txt`) and its local service (`http://127.0.0.1:7431/…`). *Local server.* D56's host pattern, dot-separated labels of letters, digits and `-`, already takes `127.0.0.1` and `localhost` with a port; it takes no IPv6 address, so it widens by exactly the IPv6 loopback address: a host is such labels or `[::1]` (`^https?://([A-Za-z0-9-]+([.][A-Za-z0-9-]+)*|\[::1\])(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]*)?$`), in ui-web's `external_link`, the runtime's `EXTERNAL_LINK`, the text of the open rule `externalLink` and the decided checks of `ResolvedRun.external` and `Instance.external` (`.model/ir.spec`). Another scheme (`file:`, `ftp:`, `ws:`, `javascript:`), a user name (`http://user@127.0.0.1:7431/`) and any other IPv6 address (`[::2]`, `[fe80::1]`, the long form of the loopback) stay refused. *File.* A file beside the site's documents is named from the site's root directory as a document is (D58): page-safe segments joined by `/`, the last a file name of page-safe parts joined by `.`, at least two, and no `.html` document, which is a page link; no anchor, no query, no way up (`local_file`). It is a destination's `href`, written from the page's directory (`../report.csv` from `guides/run.html`, unchanged in a single file, D104), and it must be one of the build's inputs: the path of an instance of `std::core::Resource` of placement Product (the default) that the model declares, spec's one way to reference a data file (spec `docs/resources.md` §1); a file no such resource names, and one of placement Host, which stays on the host, is `ui-web-invalid` by name (`the href `report.csv` names a file beside the site's documents that the build does not ship: no std::core::Resource of placement Product the model declares has the path `report.csv``), in the compile step for an IR destination and in the lowering for a document's Link run. A live href stays held to D58's pattern by the runtime, which takes no file: a file is checked against the build's inputs when the page is built. The text of the open rule `localPageLink` and the decided checks of `ResolvedRun.href` and `Instance.href` take such a file. Two things stay with spec (S-13): at d0572a4 the checker does not hold a Product resource's path to an existing file (`resource-missing` of `docs/resources.md` §2 is not built; a resource of a missing file checks), so the writer checks the declaration, not the file; and the model carries no resource's files, so the writer cannot copy a shipped file into `<out>/ui-web/` (a text file could be, a binary one waits on S-11): the project places it beside the page. Tests: the unit tests hold `external_link` on the three local servers with and without a port and a path and on each refusal, and `local_file` on its cases (`writers/ui-web/src/compile.rs`); the node test holds `EXTERNAL_LINK` on the same cases; the lowering test writes a document two levels deep linking two shipped files and three local servers, and refuses a file no resource names, one beside another resource's, one of no resource at all and one of placement Host, each at the Run's span, and the refusal of every other href now holds `file:`, `ftp:` to the loopback, a user name, `[::2]`, `[fe80::1]`, a way up and an anchor on a file (`writers/ui-web/tests/lowering.rs`); a probe page writes an IR Link to a shipped file and refuses one to an undeclared file (`writers/ui-web/tests/report.rs`); scratch checks of `.model/` hold the widened decided rules on a resolved run. No new obligation.
 
 - **D109 Data a page reads is held to its declared type, its keys included.** Before this, the type-directed decoder of D42 refused a missing or mistyped declared field by name and its place (`List<ui::ServiceInstance> item 2 field values item 1: …`) but ignored every key its type did not name, so a misspelled key passed unseen, its field taking its default. Build-time data was held already: an instance's unknown field is the checker's `unknown-field` at its place, and a page argument that names no parameter of the entry fails the decided rule of `ui::Page` and ui-web's own check (D47). Turning the decoder strict needed contracts §1 and the service's answers checked first, and they carry keys the IR does not declare: every instance of `GET api/<c>` carries `type` (spec `docs/e2e.md` §4, `{name, type, state, values}`), which no record type can declare since `type` is a reserved keyword of spec (`docs/grammar.md`, Lexical: `type connect require on when implies and or not true false`, so a field `type` is a parse error); and a trace line carries `answer` when the transition answered results (`docs/contracts.md` §4), which `ui::TraceLine` did not declare. So: `ui::TraceLine` gains `answer : Map<Text, Text> = []`, each result's canonical text as `set` holds a field's (`.model/service.spec`); `ui::HttpUse` gains `unread : List<Text> = []`, `check unique(unread)` (decided), the keys the records of its answer carry that the page does not read and its answer type does not name (`.model/http.spec`); the console's list names `unread = ["type"]` (`console/console.spec`); ui-web writes a use's `unread` into its live program when it names any and refuses an empty one by name; and the runtime's decoder refuses a key that neither the record's type nor the use's `unread` names, at any depth, by the key and its place, before the fields, so a misspelling is named as written: `List<ui::ServiceInstance> item 2: the key "stat" is no field of ui::ServiceInstance, which has name, state, values, runErrors`, shown as the IR's `answer` message (D83). The keys of an object that stands for a list keyed by its first field (an instance's `values`, `runErrors`) and of a `Map` are values, not fields, and stay free. Which answers this affects: the console's list (its `type`, now unread), the tones page's list of D101 (`writers/fixtures/jsx/tones/transport.spec`, its `type` unread the same way), the console's fire (its `answer`, now declared), the trace page's and the German page's lines (`answer` declared) and the Studio screen's and the report's reads, whose test answers carry their declared keys alone; an answer of the service with any other key now fails by name where it passed before, the change this decision makes. A query step's line carries `query` where an event's has `event` (contracts §4); no use decodes one as a `TraceLine`, whose `event` is required, so it failed before and fails now. Tests: the node tests decode the console's list with its unread `type` and refuse it without, refuse a misspelled key of a list item, of a record in a field and of a trace line with its path, decode a line's `answer`, and keep the shop's keys only when its use names them, also two levels deep (`writers/ui-web/runtime/interpreter.test.mjs`); the console's live program names `unread` on its list alone and TraceLine's ten fields, and an empty unread key is refused (`writers/ui-web/tests/console.rs`); a misspelled field of a build-time element is the checker's `unknown-field` at the key, and a misspelled page argument fails the rule of `ui::Page` (`writers/ui-web/tests/report.rs`); the browser tests read every answer of the test server through the strict decoder. The golden pages console-kinds, brand-console, todo-docker, trace-page, messages-page, tones-page and single-file, written by the writer and reviewed, change in their live programs alone: TraceLine's field `answer` and the list's `unread`. A use's `unread` lies in the live program of schema `ui-web/5`, the one bump of this batch beside D101's tone and D107's bars. No new obligation: `unique(unread)` is decided.
+
+Taken for the compact console on 2026-12-18 (D110 to D112). Owner, about the console of one long column of fully expanded forms per instance: "its so ugly, my eyes hurt"; layout counts as much as color. Org: per instance a compact card, the events as a row of buttons each opening its form, the transitions closed, the instances a grid of cards, every behavior kept.
+
+- **D110 An event's form in a disclosure; the instances as a grid of cards.** Chosen: a disclosure, the native `details` element, over a dialog, by the four criteria. Keyboard: a summary takes the focus and Enter or Space opens and closes it without script; a dialog needs an opener bound to a command, which the page does not bind (ui-web refuses the control Dialog), and a focus trap. Focus return: the focus stays on the summary, so nothing has to return; a dialog returns the focus to its opener and loses it when another actor's change removes the card. Live updates while open: the runtime keeps a keyed item's nodes through a poll (drafts and focus survive as before) and the browser keeps the disclosure open, so the card's state badge and values change beside the open form; a modal dialog covers the card and makes it inert. Two users: each sees the other's move land in the card while a form is open; a dialog hides it until it closes. A disclosure also opens on a page without script. `ui::Control` gains Disclosure (`.model/semantics.spec`, `ir.spec`): role Group, on a Column, with a label; ui-web maps it to `details`, closed at first, its label the `summary` and its children a body below, and refuses it in a live repetition keyed by position, as other stateful controls. Kit: Disclosure; CardGrid, a Collection of cards in as many columns of at least `measure-card` (D112) as the width holds, one column of the whole width on a narrow screen, each card its own height; ActionRow, a wrapping row where an opened disclosure takes the whole width; TagList, a Collection whose entries wrap in a row; Label, a short muted label of a row. Console: TypeScreen lays the instances out in a CardGrid; TypeView shows the fields and the states as labelled rows and the transitions as a table (DataTable, TableRow, TableHeader, TableCell) in a disclosure closed at first, and neither states nor transitions for a type without a machine (`type.stateField != ""` is unknown when it is absent); InstanceView is a card of the instance's name (a level 3 heading below the type's level 2), its state badge when it has a state, its values (D111) and an ActionRow of the events; EventForm is a disclosure named by the event around the form, whose refusal badges, inputs, submit button and step result (TraceLine) show once it is open, inside the card. Texts are the console's JSX (`Fields`, `States`, `Transitions`, `From`, `To`, `Event`, `Refused`). The browser tests keep their cases and assertions: their `form` helper opens the event's disclosure by a click on its summary before it returns the form; the case without script opens Transitions and reads its rows; a new case opens, closes and reopens a disclosure from the keyboard across a poll; look.spec.mjs checks two columns at 1280 px and one at 375 px.
+- **D111 Description lists.** `ui::ElementKind` and `InstanceKind` gain DescriptionList, DescriptionGroup, DescriptionTerm and DescriptionDetails (`.model/ir.spec`): blocks of a document, whose kind is their semantics, a list of groups, each its terms and their details, which hold runs as a list item does; the open rule `descriptionGroups(kind, children)` states the structure as `listItems` does for a list (`spec check` of `.model` with the console and the kit: 72 open obligations, 71 before). The reader's portable kinds gain them (`writers/jsx-syntax`), and ui-web maps them to `dl`, `div`, `dt` and `dd` and refuses another child of a list or a group by name. Kit: Properties (DescriptionList), Property (DescriptionGroup), PropertyName (DescriptionTerm), PropertyValue (DescriptionDetails). A card's values are Properties: each name in a muted column of `measure-key`, its value in the code face beside it, or below it where the list is narrower than two key measures. A browser locator reads a value as the group whose term names the field and whose details hold the value.
+- **D112 Measures, the lengths of the layout.** `ui::TokenKind` gains Measure (`.model/appearance.spec`): a length in `units`, written in px up to 2048, one value in both modes. The night theme gains `measure-card` (300, the least width of a column of cards and of a list beside its label) and `measure-key` (128, the width of a description list's names). They are the only lengths a rule of `writers/ui-web/runtime/app.css` gives a column: the card grid repeats `minmax(min(var(--ui-measure-card), 100%), auto)` columns and a card adds no width to its column (`contain: inline-size`), so the columns share the width equally whatever the cards hold; `writers/ui-web/tests/tokens.rs` admits that `100%`, the whole line, as it admits a tab panel's `flex-basis: 100%`, and refuses any other number there. ui-layout's fitting (`fitting::fit_compact`) chooses the breakpoints of the tutorial overview's bounded frame (1248 px with its insets), not of the console's flowing page, so the console uses no ui-layout function; the browser places the columns (org adr-0040).
 
 What still waits: the routes table of spec batch 2c (D69); a package that depends on another installed package (D73, S-10); a record input (D76, S-8); an update from an absent option (D77, S-7).

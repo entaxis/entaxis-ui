@@ -122,17 +122,19 @@ type Body {
 # The primitives an element can be (§6 Primitives, the JSX elements and the
 # 0.6.x node kinds), and the blocks of a document (records/console-design.md
 # D51 to D58): an ordered or unordered list of list items, a quote, a table
-# of an optional caption and rows of header cells and cells; and a bar
+# of an optional caption and rows of header cells and cells; a bar
 # list, the bars of label and value pairs in the order given, each as long
-# as its value's share of the largest value (D107).
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar
+# as its value's share of the largest value (D107); and a description
+# list of groups, each a name and its value: a description term and its
+# description details (D111).
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
 # the page-unique ID a caller supplies (a kit component's `id` parameter);
 # the resolved Instance takes it, else the local ID. `text` holds the runs
-# of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell or
-# Caption; `capability` names the leaf the application supplies for a Host;
+# of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell,
+# Caption, DescriptionTerm or DescriptionDetails; `capability` names the leaf the application supplies for a Host;
 # `enabled` binds the availability of a Button. `as` names the FormScope a
 # form binds for its content (JSX `as="form"`). `field` is the key of a
 # control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
@@ -186,9 +188,10 @@ type Element {
     check as != ""
     check unique(children)
     check unique(events)
-    # Text, headings, list items, quotes, cells, captions and bars hold
-    # runs, not children; images and host leaves have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar implies empty(children)
+    # Text, headings, list items, quotes, cells, captions, bars and the
+    # terms and details of a description list hold runs, not children;
+    # images and host leaves have no children (§4).
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
     # Open: the rules below read through the optional semantics. Needs paths
     # through `Option` in checks. Each predicate stands for the expression
     # in its comment.
@@ -203,6 +206,7 @@ type Element {
     # unselected branch (controls.spec control_kind):
     # semantics.control == Form or semantics.control == Tabs
     #   or semantics.control == Tab or semantics.control == Dialog
+    #   or semantics.control == Disclosure
     #   or semantics.control == Collection or semantics.control == Choice
     #   or semantics.control == OptionalField
     #   or semantics.control == ListField
@@ -261,7 +265,7 @@ type Element {
     # Open: text, a destination, a capability, `enabled` and a form scope
     # appear only on the kinds that take them. Needs `present` evaluated at
     # check time.
-    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar
+    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
     check present(language) implies kind == Text
@@ -289,6 +293,12 @@ type Element {
     # D107). Needs the parent of an element, recursion through what lies
     # between them and paths through `Option`.
     check barParts(kind, children, value, semantics)
+    # Open: a description list holds description groups, a group holds
+    # description terms and description details, and each of these is a
+    # child of its parent (records/console-design.md D111). Needs the
+    # parent of an element, recursion through the calls, slots, choices
+    # and repetitions between them, and paths through `Option`.
+    check descriptionGroups(kind, children)
 }
 
 # A registered application route (§2: the chapter route resolves a chapter
@@ -549,7 +559,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local
@@ -635,10 +645,10 @@ type Instance {
     check nonempty(path)
     check unique(children)
     check unique(content)
-    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar implies empty(children)
+    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
     check kind == Link implies role == Link
     # A control's role, name and content (controls.spec control_shape).
-    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField implies role == Group
+    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure implies role == Group
     check control == Collection implies role == Collection
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
@@ -647,7 +657,7 @@ type Instance {
     check control == Checkbox implies role == Checkbox
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
-    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
+    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Disclosure or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
     check control == Collection implies kind == Column and trim(name) != ""
     check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
     # A form key, a requirement and an option value on the controls that

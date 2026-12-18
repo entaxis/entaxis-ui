@@ -644,8 +644,9 @@ fn the_production_content_is_html_and_each_live_node_a_template() {
          checked><label for=\"console.types.Ticket.type-tab\">Ticket</label>",
         "<label for=\"console.types.Note.type-tab\">Note</label>",
         ">owners: List&lt;Text&gt;</p>",
-        ">Absent to Open on open</p>",
-        ">Closed to Closed on close, refused AlreadyClosed</p>",
+        "class=\"Column ui-disclosure kit-disclosure\"><summary>Transitions</summary>",
+        "transitions.0.transition.to\">Open</td>",
+        "transitions.16.transition.refusal\">AlreadyClosed</td>",
         ">pinned: Bool</p>",
     ] {
         assert!(shown.contains(part), "{part} is not shown without script");

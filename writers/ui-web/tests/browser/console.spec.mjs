@@ -29,7 +29,16 @@ test.describe.configure({mode: "parallel"})
 
 /** The card of an instance: the list item that holds its heading. */
 const card = (page, id) => page.getByRole("listitem").filter({has: page.getByRole("heading", {name: id, exact: true})})
-const form = (scope, event) => scope.getByRole("form", {name: event, exact: true})
+/** The form of an event in a card, its disclosure opened first by a click on its summary. */
+async function form(scope, event) {
+  const summary = scope.locator("summary", {hasText: new RegExp(`^${event}$`)})
+  if (!(await summary.evaluate(s => s.parentElement.open))) await summary.click()
+  return scope.getByRole("form", {name: event, exact: true})
+}
+/** The value a card shows for a field: the group of its description list that names the field and holds the value. */
+const value = (scope, field, shown) => scope.locator("dl > div")
+  .filter({has: scope.page().locator("dt").getByText(field, {exact: true})})
+  .filter({has: scope.page().locator("dd").getByText(shown, {exact: true})})
 const state = scope => scope.locator('[id$=".head.state"]')
 
 // The texts the runtime shows are messages of the IR (records/console-design.md D83): a case reads
@@ -78,28 +87,28 @@ test("two actors: one sees the other's move after the poll, and a refusal is sho
   await expect(state(card(a, "t1"))).toHaveText("Absent")
   await expect(state(card(b, "t1"))).toHaveText("Absent")
 
-  const open = form(card(a, "t1"), "open")
+  const open = await form(card(a, "t1"), "open")
   await submit(open, "open", {actor: "ann", title: "Fix login"})
   await expect(open.getByRole("status")).toHaveText("Step 1: Absent to Open")
   await expect(state(card(a, "t1"))).toHaveText("Open")
-  await expect(card(a, "t1").getByText('title = "Fix login"')).toBeVisible()
+  await expect(value(card(a, "t1"), "title", '"Fix login"')).toBeVisible()
 
   await expect(state(card(b, "t1"))).toHaveText("Absent")
   await b.clock.runFor(2000)
   await expect(state(card(b, "t1"))).toHaveText("Open")
-  await expect(card(b, "t1").getByText('title = "Fix login"')).toBeVisible()
+  await expect(value(card(b, "t1"), "title", '"Fix login"')).toBeVisible()
 
-  const estimate = form(card(b, "t1"), "estimate")
+  const estimate = await form(card(b, "t1"), "estimate")
   await submit(estimate, "estimate", {actor: "carl", points: "3", urgent: true})
   await expect(estimate.getByRole("status")).toHaveText("Step 2: refusal NotOwner")
 
-  const prioritize = form(card(a, "t1"), "prioritize")
+  const prioritize = await form(card(a, "t1"), "prioritize")
   await submit(prioritize, "prioritize", {actor: "ben", High: true})
   await expect(prioritize.getByRole("status")).toHaveText("Step 3: Open to Open")
   await expect(state(card(b, "t1"))).toHaveText("Open")
-  await expect(card(b, "t1").getByText("priority = High")).toHaveCount(0)
+  await expect(value(card(b, "t1"), "priority", "High")).toHaveCount(0)
   await b.clock.runFor(2000)
-  await expect(card(b, "t1").getByText("priority = High")).toBeVisible()
+  await expect(value(card(b, "t1"), "priority", "High")).toBeVisible()
 
   const posts = api.log.filter(r => r.method === "POST")
   expect(posts.map(r => r.path)).toEqual(["/api/tickets/t1/open", "/api/tickets/t1/estimate", "/api/tickets/t1/prioritize"])
@@ -116,9 +125,9 @@ test("two actors: one sees the other's move after the poll, and a refusal is sho
 
 test("decimal and duration entries: a bad one is named beside its field and blocks the POST; a good one is sent exactly as tagged values", async ({actors: [a, b], api}) => {
   const t1 = card(a, "t1")
-  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await submit(await form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
   await expect(state(t1)).toHaveText("Open")
-  const quote = form(t1, "quote")
+  const quote = await form(t1, "quote")
   const cost = quote.getByLabel("cost", {exact: true})
   const effort = quote.getByLabel("effort", {exact: true})
   const send = () => quote.getByRole("button", {name: "quote", exact: true}).click()
@@ -163,10 +172,10 @@ test("decimal and duration entries: a bad one is named beside its field and bloc
     '{"facts":{},"args":{"actor":{"kind":"text","value":"ann"},"cost":{"kind":"member","name":"12.5"},' +
       '"effort":{"kind":"duration","ms":9223372036854000000}},"out":{}}',
   )
-  await expect(t1.getByText("cost = 12.5", {exact: true})).toBeVisible()
-  await expect(t1.getByText("effort = 9223372036854000000ms", {exact: true})).toBeVisible()
+  await expect(value(t1, "cost", "12.5")).toBeVisible()
+  await expect(value(t1, "effort", "9223372036854000000ms")).toBeVisible()
   await b.clock.runFor(2000)
-  await expect(card(b, "t1").getByText("cost = 12.5", {exact: true})).toBeVisible()
+  await expect(value(card(b, "t1"), "cost", "12.5")).toBeVisible()
 
   // Zero and the largest decimal, sent exactly.
   await fill(quote, {cost: "9223372036.854775807", effort: "0ms"})
@@ -182,7 +191,7 @@ test("decimal and duration entries: a bad one is named beside its field and bloc
   expect(JSON.parse(posts()[3].body).args).toEqual({
     actor: {kind: "text", value: "ann"}, cost: {kind: "member", name: "0.0"}, effort: {kind: "duration", ms: 5400000},
   })
-  await expect(t1.getByText("effort = 5400000ms", {exact: true})).toBeVisible()
+  await expect(value(t1, "effort", "5400000ms")).toBeVisible()
 
   // The server takes a decimal only as its canonical numeral and a duration only in ms, as the service does.
   const refused = async args => {
@@ -201,9 +210,9 @@ test("decimal and duration entries: a bad one is named beside its field and bloc
 
 test("optional values: an absent one is left out of args, a given one is sent as its value, a bad one blocks the POST by its label", async ({actors: [a], api}) => {
   const t1 = card(a, "t1")
-  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await submit(await form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
   await expect(state(t1)).toHaveText("Open")
-  const comment = form(t1, "comment")
+  const comment = await form(t1, "comment")
   const send = () => comment.getByRole("button", {name: "comment", exact: true}).click()
   const posts = () => api.log.filter(r => r.method === "POST")
   const remark = comment.getByRole("checkbox", {name: "remark", exact: true})
@@ -266,9 +275,9 @@ test("optional values: an absent one is left out of args, a given one is sent as
 
 test("lists: items are added and removed, nested lists and choices hold their own entries, and the posted body is the exact tagged lists", async ({actors: [a], api}) => {
   const t1 = card(a, "t1")
-  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await submit(await form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
   await expect(state(t1)).toHaveText("Open")
-  const plan = form(t1, "plan")
+  const plan = await form(t1, "plan")
   const send = () => plan.getByRole("button", {name: "plan", exact: true}).click()
   const posts = () => api.log.filter(r => r.method === "POST")
   const group = (scope, name) => scope.getByRole("group", {name, exact: true})
@@ -355,9 +364,9 @@ test("lists: items are added and removed, nested lists and choices hold their ow
 
 test("maps: entries of keys and values are added and removed, a key given twice is named and blocks the POST, and the posted body is the exact list of entries", async ({actors: [a], api}) => {
   const t1 = card(a, "t1")
-  await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await submit(await form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
   await expect(state(t1)).toHaveText("Open")
-  const stock = form(t1, "stock")
+  const stock = await form(t1, "stock")
   const send = () => stock.getByRole("button", {name: "stock", exact: true}).click()
   const posts = () => api.log.filter(r => r.method === "POST")
   const counts = stock.getByRole("group", {name: "counts", exact: true})
@@ -438,25 +447,25 @@ test("maps: entries of keys and values are added and removed, a key given twice 
 })
 
 test("an event refused by the machine, a type without a machine and an event without inputs", async ({actors: [a]}) => {
-  const open = form(card(a, "t2"), "open")
+  const open = await form(card(a, "t2"), "open")
   await submit(open, "open", {actor: "ann", title: ""})
   await expect(open.getByRole("status")).toHaveText("Step 1: refusal EmptyTitle")
-  const close = form(card(a, "t2"), "close")
+  const close = await form(card(a, "t2"), "close")
   await close.getByRole("button", {name: "close", exact: true}).click()
   await expect(close.getByRole("status")).toHaveText("Step 2: Refused in state Absent")
 
   await a.locator("label", {hasText: /^Note$/}).click()
   const note = card(a, "n1")
-  await expect(note.getByText('text = "first"')).toBeVisible()
-  const write = form(note, "write")
+  await expect(value(note, "text", '"first"')).toBeVisible()
+  const write = await form(note, "write")
   await submit(write, "write", {text: "second", pinned: true})
   await expect(write.getByRole("status")).toHaveText(/^Step 3: Refused in state\s*$/)
 })
 
 test("a draft survives the polls that reload its list, with its focus", async ({actors: [a, b]}) => {
-  const title = form(card(a, "t2"), "open").getByLabel("title", {exact: true})
+  const title = (await form(card(a, "t2"), "open")).getByLabel("title", {exact: true})
   await title.fill("half a title")
-  await submit(form(card(b, "t1"), "open"), "open", {actor: "ben", title: "From B"})
+  await submit(await form(card(b, "t1"), "open"), "open", {actor: "ben", title: "From B"})
   await expect(state(card(b, "t1"))).toHaveText("Open")
   await expect(title).toBeFocused()
   await a.clock.runFor(2000)
@@ -474,7 +483,7 @@ test("failures: a list keeps its last values, a submission shows the code and th
   await expect(state(card(a, "t1"))).toHaveText("Absent")
 
   api.failing.post = true
-  const open = form(card(a, "t1"), "open")
+  const open = await form(card(a, "t1"), "open")
   await submit(open, "open", {actor: "ann", title: "x"})
   const failed = await formMessages(a)
   await expect(open.getByRole("status")).toHaveText("Request failed: " + said(failed.http, {status: 503, code: "store-failed", error: "the store failed"}))
@@ -587,17 +596,17 @@ test("a page whose routes lie under _/studio reads its types and each type's sim
 test("run errors: a read names a field in error by name, a step stopped with one shows it by name", async ({actors: [a], api}) => {
   const t1 = card(a, "t1")
   await expect(state(t1)).toHaveText("Absent")
-  await expect(t1.getByText("points = 0", {exact: true})).toBeVisible()
+  await expect(value(t1, "points", "0")).toBeVisible()
 
   api.failing.runErrors = {t1: {points: "number-overflow"}}
   await a.clock.runFor(2000)
-  await expect(t1.getByText("points: run error number-overflow", {exact: true})).toBeVisible()
-  await expect(t1.getByText("points = 0", {exact: true})).toHaveCount(0)
-  await expect(t1.getByText('title = ""', {exact: true})).toBeVisible()
-  await expect(card(a, "t2").getByText("points = 0", {exact: true})).toBeVisible()
+  await expect(value(t1, "points", "run error number-overflow")).toBeVisible()
+  await expect(value(t1, "points", "0")).toHaveCount(0)
+  await expect(value(t1, "title", '""')).toBeVisible()
+  await expect(value(card(a, "t2"), "points", "0")).toBeVisible()
 
   api.failing.runError = "number-overflow"
-  const open = form(t1, "open")
+  const open = await form(t1, "open")
   await submit(open, "open", {actor: "ann", title: "Fix login"})
   const stopped = {status: 500, code: "run-error", error: 'event "open" at instance "t1" stopped with a run error'}
   await expect(open.getByRole("status")).toHaveText("Run error number-overflow: " + said((await formMessages(a)).http, stopped))
@@ -608,7 +617,7 @@ test("run errors: a read names a field in error by name, a step stopped with one
   await submit(open, "open", {actor: "ann", title: "Fix login"})
   await expect(open.getByRole("status")).toHaveText("Step 1: Absent to Open")
   await expect(state(t1)).toHaveText("Open")
-  await expect(t1.getByText("points = 0", {exact: true})).toBeVisible()
+  await expect(value(t1, "points", "0")).toBeVisible()
   await expect(t1.getByText(/run error/i)).toHaveCount(0)
 })
 
@@ -623,9 +632,9 @@ test("a run error the Go service ends in a panic shows as a failure and keeps th
   await a.clock.runFor(2000)
   await expect(a.getByText(startOf("Could not read tickets: ", (await queryMessages(a)).network))).toBeVisible()
   await expect(state(t1)).toHaveText("Absent")
-  await expect(t1.getByText("points = 0", {exact: true})).toBeVisible()
+  await expect(value(t1, "points", "0")).toBeVisible()
 
-  const open = form(t1, "open")
+  const open = await form(t1, "open")
   await submit(open, "open", {actor: "ann", title: "Fix login"})
   await expect(open.getByRole("status")).toHaveText(startOf("Request failed: ", (await formMessages(a)).network))
   await expect(state(t1)).toHaveText("Absent")
@@ -644,7 +653,7 @@ test("only the API's list and event paths leave the page, one list read per poll
   await a.clock.runFor(2000)
   await polled
   expect(reads()).toBe(3)
-  await submit(form(card(a, "t1"), "open"), "open", {actor: "ann", title: "x"})
+  await submit(await form(card(a, "t1"), "open"), "open", {actor: "ann", title: "x"})
   await expect(state(card(a, "t1"))).toHaveText("Open")
   expect(reads()).toBe(4)
   for (const r of api.log) {
@@ -658,12 +667,44 @@ test("only the API's list and event paths leave the page, one list read per poll
 test("every control has an accessible name and answers are status regions", async ({actors: [a]}) => {
   const t1 = card(a, "t1")
   for (const [event, labels] of [["open", ["actor", "title"]], ["estimate", ["actor", "points", "urgent"]], ["quote", ["actor", "cost", "effort"]], ["prioritize", ["actor", "Low", "High"]]]) {
-    for (const label of labels) await expect(form(t1, event).getByLabel(label, {exact: true})).toHaveCount(1)
+    for (const label of labels) await expect((await form(t1, event)).getByLabel(label, {exact: true})).toHaveCount(1)
   }
-  await expect(form(t1, "estimate").getByLabel("points", {exact: true})).toHaveAttribute("inputmode", "numeric")
-  await expect(form(t1, "prioritize").getByLabel("High", {exact: true})).toHaveAttribute("required", "")
-  await expect(form(t1, "open").getByLabel("title", {exact: true})).not.toHaveAttribute("required", "")
+  await expect((await form(t1, "estimate")).getByLabel("points", {exact: true})).toHaveAttribute("inputmode", "numeric")
+  await expect((await form(t1, "prioritize")).getByLabel("High", {exact: true})).toHaveAttribute("required", "")
+  await expect((await form(t1, "open")).getByLabel("title", {exact: true})).not.toHaveAttribute("required", "")
   await expect(a.getByRole("radio", {name: "Ticket"})).toBeChecked()
+})
+
+// An event's form lies in a disclosure, closed at first (records/console-design.md D110): its summary
+// opens it from the keyboard and keeps the focus, the form follows it in the tab order, a poll leaves
+// it open with its draft, and the summary closes it again. The refusals the event may answer show in
+// the opened form, not on the card.
+test("an event's disclosure opens and closes from the keyboard, keeps its focus and stays open through a poll", async ({actors: [a]}) => {
+  const t1 = card(a, "t1")
+  const summary = t1.locator("summary", {hasText: /^open$/})
+  const open = t1.getByRole("form", {name: "open", exact: true})
+  await expect(state(t1)).toHaveText("Absent")
+  await expect(open).toHaveCount(0)
+  await expect(t1.getByText("NotOwner", {exact: true}).filter({visible: true})).toHaveCount(0)
+  await summary.focus()
+  await a.keyboard.press("Enter")
+  await expect(open).toBeVisible()
+  await expect(summary).toBeFocused()
+  await expect(open.getByText("NotOwner", {exact: true})).toBeVisible()
+  await a.keyboard.press("Tab")
+  const actor = open.getByLabel("actor", {exact: true})
+  await expect(actor).toBeFocused()
+  await a.keyboard.type("ann")
+  await a.clock.runFor(2000)
+  await expect(open).toBeVisible()
+  await expect(actor).toHaveValue("ann")
+  await expect(actor).toBeFocused()
+  await summary.focus()
+  await a.keyboard.press("Space")
+  await expect(open).toHaveCount(0)
+  await expect(summary).toBeFocused()
+  await a.keyboard.press("Enter")
+  await expect(actor).toHaveValue("ann")
 })
 
 test("every element's ID is unique once the instances are shown", async ({actors: [a]}) => {
@@ -686,9 +727,10 @@ test("without JavaScript the page shows its production content and no live part"
   await expect(ticket.getByRole("list", {name: "Fields"}).getByRole("listitem")).toHaveCount(7)
   await expect(ticket.getByText("owners: List<Text>", {exact: true})).toBeVisible()
   await expect(ticket.getByRole("list", {name: "States"}).getByRole("listitem")).toHaveText(["Absent", "Open", "Closed"])
-  await expect(ticket.getByRole("list", {name: "Transitions"}).getByRole("listitem")).toHaveCount(17)
+  await ticket.locator("summary", {hasText: /^Transitions$/}).click()
+  await expect(ticket.getByRole("table").getByRole("row").filter({has: page.getByRole("cell")})).toHaveCount(17)
   await expect(ticket.getByText("effort: Duration", {exact: true})).toBeVisible()
-  await expect(ticket.getByText("Absent to Absent on open, refused EmptyTitle", {exact: true})).toBeVisible()
+  await expect(ticket.getByRole("row", {name: "Absent Absent open EmptyTitle", exact: true})).toBeVisible()
 
   await expect(page.getByRole("list", {name: "tickets"})).toHaveCount(0)
   await expect(page.getByRole("form")).toHaveCount(0)
