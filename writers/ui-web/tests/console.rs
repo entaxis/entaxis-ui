@@ -800,43 +800,27 @@ fn the_option_output_is_site_or_single_file() {
     }
 }
 
-/// A single file (D104): the page alone, no app.css and no app.js; its
-/// `<style>` is the site's app.css and its module script the runtime, both
-/// byte for byte, and its HTML and live program are the site's page's. The
-/// output is held byte for byte to tests/golden/single-file/index.html,
-/// which the browser test opens from a file:// URL and serves without
-/// app.css and app.js; `UI_WEB_BLESS=1` writes it anew.
+/// A single file opened from file:// is a static report with no API
+/// (records/console-design.md D104, org adr-0028 and adr-0029): the console,
+/// whose page reads and fires through live bindings, is refused by name; it
+/// is served same-origin by the service at `/`. The single file of a page
+/// without live bindings is tests/figures.rs's.
 #[test]
-fn a_single_file_holds_the_style_sheet_and_the_runtime() {
+fn a_single_file_of_a_page_with_live_bindings_is_refused_by_name() {
     let answer = write_with(&[("output", "single-file")]);
-    assert_eq!(answer.diagnostics, vec![]);
-    let paths: Vec<&str> = answer.files.iter().map(|f| f.path.as_str()).collect();
-    assert_eq!(paths, ["index.html"]);
-    let page = &answer.files[0].text;
-    let site = render_kinds();
-    let css = file(&site, "app.css");
-    assert!(page.contains(&format!("<style>\n{css}</style>\n")));
-    assert!(page.contains(&format!(
-        "<script type=\"module\">\n{}</script>\n",
-        ui_web::RUNTIME
-    )));
-    assert!(!page.contains("<link ") && !page.contains("<script type=\"module\" src="));
-    let site_page = file(&site, "index.html");
-    assert_eq!(body(page), body(site_page));
-    assert_eq!(live(page), live(site_page));
-    let out = root().join("build/writers/ui-web/single-file");
-    std::fs::create_dir_all(&out).expect("the review directory");
-    std::fs::write(out.join("index.html"), page).expect("a file written for review");
-    let golden = root().join("writers/ui-web/tests/golden/single-file/index.html");
-    if std::env::var_os("UI_WEB_BLESS").is_some() {
-        std::fs::create_dir_all(golden.parent().expect("a directory")).expect("the directory");
-        std::fs::write(&golden, page).expect("the golden file");
+    assert!(answer.files.is_empty());
+    assert_eq!(answer.diagnostics.len(), 1);
+    assert_eq!(answer.diagnostics[0].code, "ui-web-unsupported");
+    let message = &answer.diagnostics[0].message;
+    for part in [
+        "ui::Page `ui::console::consolePage`: the page `index.html` has ",
+        " live bindings, which call ",
+        "instances",
+        "output = single-file writes a static report, opened from file:// with no API",
+        "served same-origin by the service at `/` (output = site)",
+    ] {
+        assert!(message.contains(part), "{part}: {message}");
     }
-    let expected = std::fs::read_to_string(&golden).expect("the golden single file");
-    assert!(
-        *page == expected,
-        "the single file differs from tests/golden/single-file; see build/writers/ui-web/single-file"
-    );
 }
 
 fn refusal(m: &Model) -> ui_web::Refusal {

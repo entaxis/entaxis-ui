@@ -55,6 +55,23 @@ fn console(inline: &[(&str, String)]) -> Model {
     names.extend(spec_files("writers/fixtures/kit"));
     names.push("writers/fixtures/console-kinds/kinds.spec".into());
     names.extend(spec_files("writers/fixtures/brand"));
+    checked(names, inline)
+}
+
+/// The checked model of the page of key figures (writers/fixtures/figures,
+/// records/console-design.md D100), which has no live binding, with the
+/// overlay fixture and the units `inline` (name, text).
+fn figures(inline: &[(&str, String)]) -> Model {
+    let mut names = spec_files(".model");
+    names.extend(spec_files("writers/fixtures/figures"));
+    names.extend(spec_files("writers/fixtures/jsx/figures"));
+    names.extend(spec_files("writers/fixtures/kit"));
+    names.extend(spec_files("writers/fixtures/brand"));
+    checked(names, inline)
+}
+
+/// The checked model of the units `names` and `inline` (name, text).
+fn checked(names: Vec<String>, inline: &[(&str, String)]) -> Model {
     let mut sources: Vec<SourceFile> = names
         .into_iter()
         .map(|name| SourceFile {
@@ -582,17 +599,17 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
     );
 }
 
-/// A single file is the page alone (records/console-design.md D104): an
-/// overlay lays its tokens, its mode and its brand's banner over it as over
-/// a site; its logo, written beside the pages as logo.svg, is refused by
-/// name.
+/// A single file is the page alone (records/console-design.md D104), a
+/// static report: an overlay lays its tokens, its mode and its brand's
+/// banner over the page of key figures as over a site; its logo, written
+/// beside the pages as logo.svg, is refused by name.
 #[test]
 fn a_single_file_takes_the_brand_and_refuses_the_logo() {
     let single = |overlay: &str| Options {
         output: Output::SingleFile,
         ..options(overlay)
     };
-    let r = match ui_web::render_with(&console(&[]), &single(OVERLAY)) {
+    let r = match ui_web::render_with(&figures(&[]), &single(OVERLAY)) {
         Ok(files) => panic!(
             "written: {:?}",
             files.iter().map(|f| &f.path).collect::<Vec<_>>()
@@ -608,15 +625,15 @@ fn a_single_file_takes_the_brand_and_refuses_the_logo() {
         "{}",
         r.message
     );
-    let m = console(&[(
+    let m = figures(&[(
         "writers/fixtures/brand/probe.spec",
         probe("    brand = \"Example Co\"\n    mode = Dark", ""),
     )]);
     let files = ui_web::render_with(&m, &single("probe::probeOverlay"))
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
-    assert_eq!(paths, ["index.html"]);
-    let page = file(&files, "index.html");
+    assert_eq!(paths, ["figures.html"]);
+    let page = file(&files, "figures.html");
     assert!(
         page.contains(
             "<header class=\"ui-brand\"><span class=\"ui-brand-name\">Example Co</span></header>\n\

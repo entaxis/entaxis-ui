@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::File;
+use spec_protocol::{File, WriterRequest};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -107,6 +107,73 @@ fn the_figures_page_is_its_golden_page() {
     assert_eq!(
         written, &css,
         "one app.css for every page of the kit's theme"
+    );
+}
+
+/// The text of `page` between `open` and the next `close`.
+fn between<'t>(page: &'t str, open: &str, close: &str) -> &'t str {
+    let start = page.find(open).unwrap_or_else(|| panic!("no {open}")) + open.len();
+    let end = start + page[start..].find(close).expect("its end");
+    &page[start..end]
+}
+
+/// A single file (records/console-design.md D104) of a page without live
+/// bindings, a static report opened from file:// with no API (org adr-0028
+/// and adr-0029): the page alone, no app.css and no app.js; its `<style>`
+/// is the site's app.css and its module script the runtime, byte for byte,
+/// and its HTML and live program are the site page's. The output is held
+/// byte for byte to tests/golden/single-file/figures.html, which the browser
+/// test opens from a file:// URL; `UI_WEB_BLESS=1` writes it anew. A page
+/// with live bindings is refused (tests/console.rs).
+#[test]
+fn the_figures_page_as_a_single_file_holds_the_style_sheet_and_the_runtime() {
+    let mut request = WriterRequest::new("ui-web", model(&|_, t| t));
+    request
+        .options
+        .insert("output".into(), "single-file".into());
+    let answer = ui_web::write(&request);
+    assert_eq!(answer.diagnostics, vec![]);
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["figures.html"]);
+    let single = &answer.files[0].text;
+    let site = render();
+    let css = &site
+        .iter()
+        .find(|f| f.path == "app.css")
+        .expect("app.css")
+        .text;
+    assert!(single.contains(&format!("<style>\n{css}</style>\n")));
+    assert!(single.contains(&format!(
+        "<script type=\"module\">\n{}</script>\n",
+        ui_web::RUNTIME
+    )));
+    assert!(!single.contains("<link ") && !single.contains("<script type=\"module\" src="));
+    let site_page = page(&site);
+    for (open, close) in [
+        ("<main id=\"ui-root\">", "</main>"),
+        (
+            "<script type=\"application/json\" id=\"ui-live\">",
+            "</script>",
+        ),
+    ] {
+        assert_eq!(
+            between(single, open, close),
+            between(site_page, open, close)
+        );
+    }
+    assert!(single.contains("\"bindings\":[]"));
+    let out = root().join("build/writers/ui-web/single-file");
+    std::fs::create_dir_all(&out).expect("the review directory");
+    std::fs::write(out.join("figures.html"), single).expect("a file written for review");
+    let golden = root().join("writers/ui-web/tests/golden/single-file/figures.html");
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::create_dir_all(golden.parent().expect("a directory")).expect("the directory");
+        std::fs::write(&golden, single).expect("the golden file");
+    }
+    let expected = std::fs::read_to_string(&golden).expect("the golden single file");
+    assert!(
+        *single == expected,
+        "the single file differs from tests/golden/single-file; see build/writers/ui-web/single-file"
     );
 }
 

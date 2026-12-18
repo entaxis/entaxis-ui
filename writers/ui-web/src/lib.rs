@@ -26,8 +26,10 @@
 //! The plugin's option `output` (records/console-design.md D104) writes each
 //! page as `single-file` instead: the page alone, its `<style>` the text of
 //! `app.css` and its module script the runtime, byte for byte, so a report
-//! mailed or archived as one file shows as it does in the site. Its live
-//! parts call the same relative paths, on the origin that serves the file.
+//! mailed or archived as one file shows as it does in the site. A single
+//! file opened from file:// is a static report with no API, so a page with
+//! live bindings is refused by name: a page that talks to an API is served
+//! same-origin by the service at `/`.
 //!
 //! A model may hold documents of the catalog contract `contracts::document`
 //! beside or instead of `ui::Page`s (records/console-design.md D70): before
@@ -473,6 +475,23 @@ fn render_pages(
         let title = p.req_text("title")?;
         let program = compile::Compiler::new(&ir, &root, &front).page(p, &mut cached)?;
         let written = html::write(&program.root);
+        // A single file opened from file:// is a static report with no API;
+        // a page that talks to an API is served same-origin by the service
+        // at `/` (records/console-design.md D104, org adr-0028 and adr-0029).
+        if options.output == Output::SingleFile && !written.bindings.is_empty() {
+            let calls = if program.uses.is_empty() {
+                String::new()
+            } else {
+                let names: Vec<&str> = program.uses.keys().map(String::as_str).collect();
+                format!(", which call {}", names.join(", "))
+            };
+            return Err(p.unsupported(format!(
+                "the page `{file}` has {} live bindings{calls}, and output = single-file writes \
+                 a static report, opened from file:// with no API: a page with live bindings is \
+                 served same-origin by the service at `/` (output = site)",
+                written.bindings.len()
+            )));
+        }
         let mut live = json!({
             "schema": SCHEMA,
             "uses": program.uses,
