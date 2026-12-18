@@ -7,7 +7,7 @@ args:
   addLabel: Text = "Add"
   removeLabel: Text = "Remove"
   itemMessage: Text = "{label} item {position}"
-  missingMessage: Text = "{label} holds no value"
+  missingMessage: Text = "{label}: no value given"
   children: html
 ---
 <Column id={id} role="group" control="ListField" variant="kit-list" label={label} addLabel={addLabel} removeLabel={removeLabel} itemMessage={itemMessage} missingMessage={missingMessage} name={name}>{children}</Column>

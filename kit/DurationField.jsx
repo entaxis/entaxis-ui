@@ -4,10 +4,10 @@ args:
   id: Text
   name: Text
   label: Text
-  emptyMessage: Text = "{label} holds no duration; write a natural number and its unit ms, s, m or h, such as 90m"
-  negativeMessage: Text = "{label} holds {entry}, which is negative; a duration is 0 or more"
-  malformedMessage: Text = "{label} holds {entry}, which is no duration; write a natural number and its unit ms, s, m or h, such as 90m"
-  aboveMessage: Text = "{label} holds {entry}, which is above {limit}"
+  emptyMessage: Text = "{label}: no duration given; write a natural number and its unit ms, s, m or h, such as 90m"
+  negativeMessage: Text = "{label}: {entry} is negative; a duration is 0 or more"
+  malformedMessage: Text = "{label}: {entry} is no duration; write a natural number and its unit ms, s, m or h, such as 90m"
+  aboveMessage: Text = "{label}: {entry} is above {limit}"
   children: html
 ---
 <Text id={id} role="field" control="DurationField" variant="kit-field" label={label} name={name} emptyMessage={emptyMessage} negativeMessage={negativeMessage} malformedMessage={malformedMessage} aboveMessage={aboveMessage}>{children}</Text>

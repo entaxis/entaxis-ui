@@ -36,7 +36,7 @@ kitOptionalField_p_valueMessage : Parameter {
 kitOptionalField_p_missingMessage : Parameter {
     name = "missingMessage"
     valueType = "Text"
-    default = "{label} holds no value"
+    default = "{label}: no value given"
 }
 
 kitOptionalField_s_children : SlotDecl {

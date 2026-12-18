@@ -30,25 +30,25 @@ kitDurationField_p_label : Parameter {
 kitDurationField_p_emptyMessage : Parameter {
     name = "emptyMessage"
     valueType = "Text"
-    default = "{label} holds no duration; write a natural number and its unit ms, s, m or h, such as 90m"
+    default = "{label}: no duration given; write a natural number and its unit ms, s, m or h, such as 90m"
 }
 
 kitDurationField_p_negativeMessage : Parameter {
     name = "negativeMessage"
     valueType = "Text"
-    default = "{label} holds {entry}, which is negative; a duration is 0 or more"
+    default = "{label}: {entry} is negative; a duration is 0 or more"
 }
 
 kitDurationField_p_malformedMessage : Parameter {
     name = "malformedMessage"
     valueType = "Text"
-    default = "{label} holds {entry}, which is no duration; write a natural number and its unit ms, s, m or h, such as 90m"
+    default = "{label}: {entry} is no duration; write a natural number and its unit ms, s, m or h, such as 90m"
 }
 
 kitDurationField_p_aboveMessage : Parameter {
     name = "aboveMessage"
     valueType = "Text"
-    default = "{label} holds {entry}, which is above {limit}"
+    default = "{label}: {entry} is above {limit}"
 }
 
 kitDurationField_s_children : SlotDecl {

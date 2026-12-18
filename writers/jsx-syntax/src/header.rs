@@ -3,7 +3,9 @@
 //! plain one-line scalar, kept as a comment) and `args` (one `name: Type`
 //! per indented line, a Text parameter optionally with its default
 //! `name: Text = "text"` (records/console-design.md D80), and the slot
-//! `children: html` of row 62), both as plain one-line scalars. Both keys
+//! `children: html` of row 62), both as plain one-line scalars; a default
+//! is a text in double quotes, which holds any character a literal
+//! attribute's text holds (records/console-design.md D84). Both keys
 //! are optional: a block without `args` is a component without parameters
 //! (row 72). Every other key is refused; `let` as a local binding spec 0.1
 //! lacks (row 71).
@@ -293,7 +295,11 @@ fn parameters(
         let name = &text[..colon];
         let after = &text[colon + 1..];
         let value = after.trim();
-        if !after.starts_with(' ') || !plain(value) {
+        // The type is a plain scalar; the default after it is a text in
+        // double quotes, which holds any character a literal attribute
+        // holds, `: ` and ` #` too (records/console-design.md D84).
+        let written_type = value.split_once(" = ").map_or(value, |(ty, _)| ty);
+        if !after.starts_with(' ') || !plain(written_type) {
             refusals.push(form(line.start, line.end));
             continue;
         }

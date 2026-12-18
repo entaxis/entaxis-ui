@@ -30,7 +30,7 @@ kitNaturalField_p_label : Parameter {
 kitNaturalField_p_aboveMessage : Parameter {
     name = "aboveMessage"
     valueType = "Text"
-    default = "{label} holds {entry}, which is above {limit}"
+    default = "{label}: {entry} is above {limit}"
 }
 
 kitNaturalField_s_children : SlotDecl {

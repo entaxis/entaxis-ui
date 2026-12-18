@@ -5,7 +5,7 @@ args:
   name: Text
   label: Text
   valueMessage: Text = "{label} value"
-  missingMessage: Text = "{label} holds no value"
+  missingMessage: Text = "{label}: no value given"
   children: html
 ---
 <Column id={id} role="group" control="OptionalField" variant="kit-optional" label={label} valueMessage={valueMessage} missingMessage={missingMessage} name={name}>{children}</Column>

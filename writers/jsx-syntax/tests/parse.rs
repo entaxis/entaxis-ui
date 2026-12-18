@@ -97,17 +97,17 @@ fn a_text_parameter_keeps_its_default() {
         let messages: &[(&str, &str, &str)] = if name == "ListField" {
             &[
                 ("itemMessage", "Text", "{label} item {position}"),
-                ("missingMessage", "Text", "{label} holds no value"),
+                ("missingMessage", "Text", "{label}: no value given"),
             ]
         } else {
             &[
                 ("keyMessage", "Text", "{label} key {position}"),
                 ("valueMessage", "Text", "{label} value {position}"),
-                ("missingMessage", "Text", "{label} holds no value"),
+                ("missingMessage", "Text", "{label}: no value given"),
                 (
                     "duplicateMessage",
                     "Text",
-                    "{label} holds the key {key} twice, in entries {earlier} and {later}; a map's keys are distinct",
+                    "{label}: the key {key} is given twice, in entries {earlier} and {later}; a map's keys are distinct",
                 ),
             ]
         };
@@ -125,6 +125,78 @@ fn a_text_parameter_keeps_its_default() {
             };
             assert_eq!(p.span.text(&src), entry, "{name}");
         }
+    }
+}
+
+/// A default is a text in double quotes that holds any character a literal
+/// attribute holds (records/console-design.md D84): `: ` and ` #`, which a
+/// plain YAML scalar cannot hold, `=` and ` = `, `,`, `)` and the `}` that
+/// closes a placeholder. It keeps the rules of a literal attribute's text:
+/// a `}` outside a placeholder, an entity and a quote inside it stay
+/// refused.
+#[test]
+fn a_default_holds_any_text_a_literal_attribute_holds() {
+    let defaults = [
+        (
+            "colon",
+            "{label}: {entry} is negative; a decimal is 0 or more",
+        ),
+        ("equals", "a = b, c=d"),
+        ("comma", "one, two,three"),
+        ("paren", "f(x) (y))"),
+        ("brace", "({label}) {entry}{limit}"),
+        ("hash", "#1: done # not a comment"),
+        ("all", "{label}: x = (1, 2) {entry}"),
+    ];
+    let mut src = String::from("---\nsummary: Defaults.\nargs:\n");
+    for (name, text) in defaults {
+        src.push_str(&format!("  {name}: Text = \"{text}\"\n"));
+    }
+    src.push_str("---\n<Badge id=\"b\">x</Badge>\n");
+    let parsed = parse(&src);
+    assert_eq!(parsed.refusals, vec![]);
+    let c = parsed.component.expect("a component");
+    let read: Vec<(&str, &str, &str)> = c
+        .parameters()
+        .iter()
+        .map(|p| {
+            let d = p.default.as_ref().expect("a default");
+            assert_eq!(d.span.text(&src), d.text, "{}", p.name);
+            assert_eq!(p.type_span.text(&src), "Text", "{}", p.name);
+            assert_eq!(
+                p.span.text(&src),
+                format!("{}: Text = \"{}\"", p.name, d.text)
+            );
+            (p.name.as_str(), p.value_type.as_str(), d.text.as_str())
+        })
+        .collect();
+    let expected: Vec<(&str, &str, &str)> =
+        defaults.iter().map(|(n, t)| (*n, "Text", *t)).collect();
+    assert_eq!(read, expected);
+
+    for (text, reason) in [
+        (
+            "a } b: c",
+            "not in the slice: braces in a default outside the placeholders of a message, `{name}`",
+        ),
+        ("a: &amp; b", "not in the slice: an entity in a default"),
+        (
+            "a\" b: \"c",
+            "not in the slice: a default is a text in double quotes: `name: Text = \"text\"`",
+        ),
+    ] {
+        let src = format!(
+            "---\nsummary: One refused default.\nargs:\n  x: Text = \"{text}\"\n---\n<Badge id=\"b\">x</Badge>\n"
+        );
+        let parsed = parse(&src);
+        let [refusal] = parsed.refusals.as_slice() else {
+            panic!("one refusal of {text}: {:?}", parsed.refusals)
+        };
+        assert_eq!(
+            (refusal.kind.as_str(), refusal.reason.as_str()),
+            ("field-block:default", reason),
+            "{text}"
+        );
     }
 }
 
@@ -470,7 +542,7 @@ fn messages_hold_placeholders_and_a_call_gives_a_message() {
         .expect("the default of negativeMessage");
     assert_eq!(
         negative.text,
-        "{label} holds {entry}, which is negative; a decimal is 0 or more"
+        "{label}: {entry} is negative; a decimal is 0 or more"
     );
     assert_eq!(negative.span.text(&src), negative.text);
     let Node::Element(root) = &c.root else {

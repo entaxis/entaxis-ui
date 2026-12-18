@@ -30,31 +30,31 @@ kitDecimalField_p_label : Parameter {
 kitDecimalField_p_emptyMessage : Parameter {
     name = "emptyMessage"
     valueType = "Text"
-    default = "{label} holds no decimal; write digits, optionally a point and digits, such as 12.5"
+    default = "{label}: no decimal given; write digits, optionally a point and digits, such as 12.5"
 }
 
 kitDecimalField_p_negativeMessage : Parameter {
     name = "negativeMessage"
     valueType = "Text"
-    default = "{label} holds {entry}, which is negative; a decimal is 0 or more"
+    default = "{label}: {entry} is negative; a decimal is 0 or more"
 }
 
 kitDecimalField_p_malformedMessage : Parameter {
     name = "malformedMessage"
     valueType = "Text"
-    default = "{label} holds {entry}, which is no decimal; write digits, optionally a point and digits, such as 12.5"
+    default = "{label}: {entry} is no decimal; write digits, optionally a point and digits, such as 12.5"
 }
 
 kitDecimalField_p_fractionMessage : Parameter {
     name = "fractionMessage"
     valueType = "Text"
-    default = "{label} holds {entry}, which has more than {digits} digits after the point"
+    default = "{label}: {entry} has more than {digits} digits after the point"
 }
 
 kitDecimalField_p_aboveMessage : Parameter {
     name = "aboveMessage"
     valueType = "Text"
-    default = "{label} holds {entry}, which is above {limit}"
+    default = "{label}: {entry} is above {limit}"
 }
 
 kitDecimalField_s_children : SlotDecl {

@@ -485,7 +485,7 @@ fn the_console_s_labels_and_messages_follow_the_ir() {
                 .replace("\"{label} value\"", "\"Wert von {label}\"")
         } else if name.ends_with("kit/DecimalField.spec") {
             text.replace(
-                "\"{label} holds {entry}, which is negative; a decimal is 0 or more\"",
+                "\"{label}: {entry} is negative; a decimal is 0 or more\"",
                 "\"{label}: {entry} ist negativ\"",
             )
         } else if name.ends_with("console/EventForm.spec") {

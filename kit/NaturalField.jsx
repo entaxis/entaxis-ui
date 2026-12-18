@@ -4,7 +4,7 @@ args:
   id: Text
   name: Text
   label: Text
-  aboveMessage: Text = "{label} holds {entry}, which is above {limit}"
+  aboveMessage: Text = "{label}: {entry} is above {limit}"
   children: html
 ---
 <Text id={id} role="field" control="NaturalField" variant="kit-field" label={label} name={name} aboveMessage={aboveMessage}>{children}</Text>

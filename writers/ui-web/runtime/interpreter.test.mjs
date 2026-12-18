@@ -506,7 +506,7 @@ const nat = (name, value) => ({name, label: name, kind: "nat", value, messages: 
 test("the IR's message of a case is filled with its machine values; a placeholder without one is refused", () => {
   assert.equal(fill(["HTTP ", {ph: "status"}, ": ", {ph: "code"}], {status: 503, code: "busy"}), "HTTP 503: busy")
   assert.equal(fill(["keine Antwort"], {}), "keine Antwort")
-  assert.equal(message(M_DECIMAL, "negative", {label: "cost", entry: '"-1"'}), 'cost holds "-1", which is negative; a decimal is 0 or more')
+  assert.equal(message(M_DECIMAL, "negative", {label: "cost", entry: '"-1"'}), 'cost: "-1" is negative; a decimal is 0 or more')
   assert.throws(() => fill([{ph: "entry"}], {label: "cost"}), /the placeholder \{"ph":"entry"\} has no value/)
   assert.throws(() => message(M_DECIMAL, "unknown", {}), /no message "unknown"/)
   assert.throws(() => fill("text", {}), ValueError)
@@ -529,20 +529,20 @@ test("a decimal entry is its canonical numeral, read exactly; zero and the large
 test("a decimal entry that is empty, negative, malformed, too fine or too large is refused by the message of its case", () => {
   const form = "write digits, optionally a point and digits, such as 12.5"
   for (const [entry, code, message] of [
-    ["", "empty", `cost holds no decimal; ${form}`],
-    ["-1.5", "negative", 'cost holds "-1.5", which is negative; a decimal is 0 or more'],
-    ["-0", "negative", 'cost holds "-0", which is negative; a decimal is 0 or more'],
-    ["1.2.3", "malformed", `cost holds "1.2.3", which is no decimal; ${form}`],
-    ["1.", "malformed", `cost holds "1.", which is no decimal; ${form}`],
-    [".5", "malformed", `cost holds ".5", which is no decimal; ${form}`],
-    ["1e3", "malformed", `cost holds "1e3", which is no decimal; ${form}`],
-    ["1,5", "malformed", `cost holds "1,5", which is no decimal; ${form}`],
-    [" 1.5", "malformed", `cost holds " 1.5", which is no decimal; ${form}`],
-    ["+1.5", "malformed", `cost holds "+1.5", which is no decimal; ${form}`],
-    ["١٢", "malformed", `cost holds "١٢", which is no decimal; ${form}`],
-    ["0.0000000001", "fraction", 'cost holds "0.0000000001", which has more than 9 digits after the point'],
-    ["9223372036.854775808", "above", 'cost holds "9223372036.854775808", which is above 9223372036.854775807'],
-    ["9223372037", "above", 'cost holds "9223372037", which is above 9223372036.854775807'],
+    ["", "empty", `cost: no decimal given; ${form}`],
+    ["-1.5", "negative", 'cost: "-1.5" is negative; a decimal is 0 or more'],
+    ["-0", "negative", 'cost: "-0" is negative; a decimal is 0 or more'],
+    ["1.2.3", "malformed", `cost: "1.2.3" is no decimal; ${form}`],
+    ["1.", "malformed", `cost: "1." is no decimal; ${form}`],
+    [".5", "malformed", `cost: ".5" is no decimal; ${form}`],
+    ["1e3", "malformed", `cost: "1e3" is no decimal; ${form}`],
+    ["1,5", "malformed", `cost: "1,5" is no decimal; ${form}`],
+    [" 1.5", "malformed", `cost: " 1.5" is no decimal; ${form}`],
+    ["+1.5", "malformed", `cost: "+1.5" is no decimal; ${form}`],
+    ["١٢", "malformed", `cost: "١٢" is no decimal; ${form}`],
+    ["0.0000000001", "fraction", 'cost: "0.0000000001" has more than 9 digits after the point'],
+    ["9223372036.854775808", "above", 'cost: "9223372036.854775808" is above 9223372036.854775807'],
+    ["9223372037", "above", 'cost: "9223372037" is above 9223372036.854775807'],
   ]) {
     assert.throws(() => decimalEntry(entry), e => e instanceof EntryProblem && e.code === code, entry)
     assert.equal(entryProblem(dec("cost", entry)), message, entry)
@@ -563,17 +563,17 @@ test("a duration entry is its milliseconds by its unit, exact beyond 2^53 - 1 up
 test("a duration entry that is empty, negative, without its unit, malformed or too long is refused by the message of its case", () => {
   const form = "write a natural number and its unit ms, s, m or h, such as 90m"
   for (const [entry, code, message] of [
-    ["", "empty", `effort holds no duration; ${form}`],
-    ["-5s", "negative", 'effort holds "-5s", which is negative; a duration is 0 or more'],
-    ["5", "malformed", `effort holds "5", which is no duration; ${form}`],
-    ["5 s", "malformed", `effort holds "5 s", which is no duration; ${form}`],
-    ["5S", "malformed", `effort holds "5S", which is no duration; ${form}`],
-    ["1.5s", "malformed", `effort holds "1.5s", which is no duration; ${form}`],
-    ["5min", "malformed", `effort holds "5min", which is no duration; ${form}`],
-    ["2d", "malformed", `effort holds "2d", which is no duration; ${form}`],
-    ["s", "malformed", `effort holds "s", which is no duration; ${form}`],
-    ["9223372036854775808ms", "above", 'effort holds "9223372036854775808ms", which is above 9223372036854775807ms'],
-    ["2562047788016h", "above", 'effort holds "2562047788016h", which is above 9223372036854775807ms'],
+    ["", "empty", `effort: no duration given; ${form}`],
+    ["-5s", "negative", 'effort: "-5s" is negative; a duration is 0 or more'],
+    ["5", "malformed", `effort: "5" is no duration; ${form}`],
+    ["5 s", "malformed", `effort: "5 s" is no duration; ${form}`],
+    ["5S", "malformed", `effort: "5S" is no duration; ${form}`],
+    ["1.5s", "malformed", `effort: "1.5s" is no duration; ${form}`],
+    ["5min", "malformed", `effort: "5min" is no duration; ${form}`],
+    ["2d", "malformed", `effort: "2d" is no duration; ${form}`],
+    ["s", "malformed", `effort: "s" is no duration; ${form}`],
+    ["9223372036854775808ms", "above", 'effort: "9223372036854775808ms" is above 9223372036854775807ms'],
+    ["2562047788016h", "above", 'effort: "2562047788016h" is above 9223372036854775807ms'],
   ]) {
     assert.throws(() => durationEntry(entry), e => e instanceof EntryProblem && e.code === code, entry)
     assert.equal(entryProblem(dur("effort", entry)), message, entry)
@@ -611,7 +611,7 @@ test("a draft holds a decimal and a duration as their tagged values, sent exactl
     '{"facts":{},"args":{"cost":{"kind":"member","name":"9223372036.854775807"}},"out":{}}',
   )
   for (const control of [dec("x", "-1.5"), dec("x", ""), dec("x", "1.2.3"), dur("x", "-5s"), dur("x", ""), dur("x", "5")]) {
-    assert.throws(() => draftOf([control]), e => e instanceof EntryError && e.message.startsWith("x holds "), `${control.kind} ${control.value}`)
+    assert.throws(() => draftOf([control]), e => e instanceof EntryError && e.message.startsWith("x: "), `${control.kind} ${control.value}`)
   }
   assert.throws(() => draftOf([{name: "when", kind: "date", value: "today"}]), /^ValueError: the control when holds a value of no kind the draft reads: "date"$/)
 })
@@ -619,7 +619,7 @@ test("a draft holds a decimal and a duration as their tagged values, sent exactl
 test("a natural above the largest is refused by the message of its case; any other text is no natural", () => {
   assert.deepEqual(draftOf([nat("points", "9223372036854775807")]).points, 9223372036854775807n)
   assert.throws(() => draftOf([nat("points", "9223372036854775808")]),
-    e => e instanceof EntryError && e.message === 'points holds "9223372036854775808", which is above 9223372036854775807')
+    e => e instanceof EntryError && e.message === 'points: "9223372036854775808" is above 9223372036854775807')
   assert.throws(() => draftOf([nat("points", "-1")]), ValueError)
 })
 
@@ -671,13 +671,13 @@ test("a given option is the value of its entry's part, an absent one leaves its 
 test("a given option whose entry is not taken, or holds no value, is refused by the option's messages", () => {
   const form = "write digits, optionally a point and digits, such as 12.5"
   for (const [entry, message] of [
-    [[part("value", "decimal", "1.2.3")], `budget value holds "1.2.3", which is no decimal; ${form}`],
-    [[part("value", "decimal", "")], `budget value holds no decimal; ${form}`],
-    [[part("value", "decimal", "-1")], 'budget value holds "-1", which is negative; a decimal is 0 or more'],
-    [[part("value", "nat", "")], "budget value holds no value"],
-    [[{name: "value", kind: "member", value: "Low", checked: false}], "budget value holds no value"],
-    [[{name: "other", kind: "text", value: "x"}], "budget value holds no value"],
-    [[], "budget value holds no value"],
+    [[part("value", "decimal", "1.2.3")], `budget value: "1.2.3" is no decimal; ${form}`],
+    [[part("value", "decimal", "")], `budget value: no decimal given; ${form}`],
+    [[part("value", "decimal", "-1")], 'budget value: "-1" is negative; a decimal is 0 or more'],
+    [[part("value", "nat", "")], "budget value: no value given"],
+    [[{name: "value", kind: "member", value: "Low", checked: false}], "budget value: no value given"],
+    [[{name: "other", kind: "text", value: "x"}], "budget value: no value given"],
+    [[], "budget value: no value given"],
   ]) {
     assert.throws(() => draftOf([option("budget", entry)]), e => e instanceof EntryError && e.message === message, message)
   }
@@ -739,11 +739,11 @@ test("a list of lists of decimals nests tagged lists, each decimal its canonical
 test("an item that is not taken, or an entry without its item, is named by the list's message and the item's position", () => {
   const form = "write digits, optionally a point and digits, such as 12.5"
   for (const [controls, message] of [
-    [[list("costs", [list("item", decimal("1"), decimal("1.2.3"))])], `costs item 1 item 2 holds "1.2.3", which is no decimal; ${form}`],
-    [[list("costs", [list("item")], [list("item", decimal(""))])], `costs item 2 item 1 holds no decimal; ${form}`],
-    [[list("steps", [part("item", "nat", "")])], "steps item 1 holds no value"],
-    [[list("levels", [{name: "item", kind: "member", value: "Low", checked: false}])], "levels item 1 holds no value"],
-    [[list("steps", [], [{name: "other", kind: "text", value: "x"}])], "steps item 1 holds no value"],
+    [[list("costs", [list("item", decimal("1"), decimal("1.2.3"))])], `costs item 1 item 2: "1.2.3" is no decimal; ${form}`],
+    [[list("costs", [list("item")], [list("item", decimal(""))])], `costs item 2 item 1: no decimal given; ${form}`],
+    [[list("steps", [part("item", "nat", "")])], "steps item 1: no value given"],
+    [[list("levels", [{name: "item", kind: "member", value: "Low", checked: false}])], "levels item 1: no value given"],
+    [[list("steps", [], [{name: "other", kind: "text", value: "x"}])], "steps item 1: no value given"],
   ]) {
     assert.throws(() => draftOf(controls), e => e instanceof EntryError && e.message === message, message)
   }
@@ -755,7 +755,7 @@ test("the checks before a submit name an item by the list's message and its posi
   assert.deepEqual(entryChecks([list("costs", [list("item", [good])], [list("item", [good], [bad])]), list("steps")]), [
     {control: good, message: ""},
     {control: good, message: ""},
-    {control: bad, message: 'costs item 2 item 2 holds "-2", which is negative; a decimal is 0 or more'},
+    {control: bad, message: 'costs item 2 item 2: "-2" is negative; a decimal is 0 or more'},
   ])
 })
 
@@ -798,17 +798,17 @@ test("a map is the list of its entries' keys and values in their order, the empt
 test("a map with a key held by two entries is refused by its message, also when the keys differ only in how they were written", () => {
   for (const [controls, message] of [
     [[map("counts", pair(textKey("milk"), natValue("2")), pair(textKey("eggs"), natValue("1")), pair(textKey("milk"), natValue("3")))],
-      'counts holds the key "milk" twice, in entries 1 and 3; a map\'s keys are distinct'],
+      'counts: the key "milk" is given twice, in entries 1 and 3; a map\'s keys are distinct'],
     [[map("counts", pair(textKey(""), natValue("2")), pair(textKey(""), natValue("2")))],
-      'counts holds the key "" twice, in entries 1 and 2; a map\'s keys are distinct'],
+      'counts: the key "" is given twice, in entries 1 and 2; a map\'s keys are distinct'],
     [[map("rates", pair(part("key", "decimal", "1.50"), natValue("1")), pair(part("key", "decimal", "01.5"), natValue("2")))],
-      "rates holds the key 1.5 twice, in entries 1 and 2; a map's keys are distinct"],
+      "rates: the key 1.5 is given twice, in entries 1 and 2; a map's keys are distinct"],
     [[map("rates", pair({name: "key", kind: "member", value: "Low", checked: true}, natValue("1")), pair({name: "key", kind: "member", value: "Low", checked: true}, natValue("2")))],
-      "rates holds the key Low twice, in entries 1 and 2; a map's keys are distinct"],
-    [[map("counts", pair(textKey("milk"), natValue("")))], "counts value 1 holds no value"],
-    [[map("counts", [natValue("1")])], "counts key 1 holds no value"],
+      "rates: the key Low is given twice, in entries 1 and 2; a map's keys are distinct"],
+    [[map("counts", pair(textKey("milk"), natValue("")))], "counts value 1: no value given"],
+    [[map("counts", [natValue("1")])], "counts key 1: no value given"],
     [[map("rates", pair(part("key", "decimal", "1.2.3"), natValue("1")))],
-      'rates key 1 holds "1.2.3", which is no decimal; write digits, optionally a point and digits, such as 12.5'],
+      'rates key 1: "1.2.3" is no decimal; write digits, optionally a point and digits, such as 12.5'],
   ]) {
     assert.throws(() => draftOf(controls), e => e instanceof EntryError && e.message === message, message)
   }
@@ -823,8 +823,8 @@ test("the checks before a submit name a map's duplicate key and focus the later 
   const rates = map("rates", [first, part("value", "decimal", "1")], [later, value])
   const checks = entryChecks([rates])
   assert.deepEqual(checks.map(c => c.message), [
-    "", "", "", 'rates value 2 holds "-1", which is negative; a decimal is 0 or more',
-    "rates holds the key 1.5 twice, in entries 1 and 2; a map's keys are distinct",
+    "", "", "", 'rates value 2: "-1" is negative; a decimal is 0 or more',
+    "rates: the key 1.5 is given twice, in entries 1 and 2; a map's keys are distinct",
   ])
   assert.equal(checks[4].control, rates)
   assert.equal(checks[4].focus, later)
@@ -842,7 +842,7 @@ test("the checks before a submit name an option's entry by the option's message,
   const checks = entryChecks([cost, option("budget", [budget]), option("wait"), {name: "actor", kind: "text", value: ""}])
   assert.deepEqual(checks, [
     {control: cost, message: ""},
-    {control: budget, message: 'budget value holds "-0.5", which is negative; a decimal is 0 or more'},
+    {control: budget, message: 'budget value: "-0.5" is negative; a decimal is 0 or more'},
   ])
   budget.value = "0.5"
   assert.deepEqual(entryChecks([option("budget", [budget])]), [{control: budget, message: ""}])
@@ -1028,8 +1028,8 @@ test("a failure is its case with its values, shown as the form's or the Query's 
   assert.equal(errorText(new NoAnswer(), M_FORM), "no answer; the outcome is unknown")
   assert.equal(errorText(new ValueError("not a list: {}"), M_QUERY), "bad answer: not a list: {}")
   assert.equal(errorText(new TypeError("Failed to fetch"), M_FORM), "network: Failed to fetch")
-  assert.equal(inputText(new EntryError('cost holds "-1", which is negative; a decimal is 0 or more'), M_FORM),
-    'bad input: cost holds "-1", which is negative; a decimal is 0 or more')
+  assert.equal(inputText(new EntryError('cost: "-1" is negative; a decimal is 0 or more'), M_FORM),
+    'bad input: cost: "-1" is negative; a decimal is 0 or more')
   assert.equal(errorText(bad), "http")
   assert.equal(errorText(new NoAnswer(), M_QUERY), "timeout")
   assert.equal(inputText(new ValueError("x")), "input")

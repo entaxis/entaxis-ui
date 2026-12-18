@@ -54,13 +54,13 @@ kitMapField_p_valueMessage : Parameter {
 kitMapField_p_missingMessage : Parameter {
     name = "missingMessage"
     valueType = "Text"
-    default = "{label} holds no value"
+    default = "{label}: no value given"
 }
 
 kitMapField_p_duplicateMessage : Parameter {
     name = "duplicateMessage"
     valueType = "Text"
-    default = "{label} holds the key {key} twice, in entries {earlier} and {later}; a map's keys are distinct"
+    default = "{label}: the key {key} is given twice, in entries {earlier} and {later}; a map's keys are distinct"
 }
 
 kitMapField_s_children : SlotDecl {

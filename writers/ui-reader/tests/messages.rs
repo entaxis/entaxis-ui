@@ -11,7 +11,10 @@
 
 mod common;
 
-use common::{answer, assert_check, assert_expected_units, assert_spans, instances, literal};
+use common::{
+    answer, assert_check, assert_expected_units, assert_spans, instances, literal, request_with,
+};
+use spec_protocol::File;
 
 const DIR: &str = "writers/fixtures/jsx/messages";
 
@@ -108,6 +111,50 @@ fn messages_read_into_message_texts_arguments_and_a_message() {
         literal(&unit["messages_p_partLabel"].1["default"]),
         "{label} (Teil)"
     );
+}
+
+/// A default holds any character a literal attribute's text holds
+/// (records/console-design.md D84): the reader writes `: `, `=`, `,`, `)`,
+/// the `}` that closes a placeholder and ` #` into the Parameter's default
+/// as written, with the range of its text, and the unit checks.
+#[test]
+fn a_default_holds_any_text_a_literal_attribute_holds() {
+    let defaults = [
+        (
+            "colon",
+            "{label}: {entry} is negative; a decimal is 0 or more",
+        ),
+        ("equals", "a = b, c=d"),
+        ("comma", "one, two,three"),
+        ("paren", "f(x) (y))"),
+        ("brace", "({label}) {entry}{limit}"),
+        ("hash", "#1: done # not a comment"),
+    ];
+    let mut src = String::from("---\nsummary: Defaults.\nargs:\n");
+    for (name, text) in defaults {
+        src.push_str(&format!("  {name}: Text = \"{text}\"\n"));
+    }
+    src.push_str("---\n<Stack id=\"defaults\">\n");
+    for (name, _) in defaults {
+        src.push_str(&format!("  <Badge id=\"{name}\">{{{name}}}</Badge>\n"));
+    }
+    src.push_str("</Stack>\n");
+    let file = File {
+        path: "defaults/Defaults.jsx".into(),
+        text: src,
+    };
+    let request = request_with(vec![file], &[".model", "writers/fixtures/kit"], "defaults");
+    let answer = ui_reader::read(&request);
+    assert_eq!(answer.diagnostics, vec![]);
+    assert_eq!(answer.problems(&request), Vec::<String>::new());
+    let unit = instances(&answer.units[0].text);
+    for (name, text) in defaults {
+        let parameter = &unit[&format!("defaults_p_{name}")].1;
+        assert_eq!(literal(&parameter["default"]), text, "{name}");
+    }
+    assert_spans(&request, &answer);
+    let (_, kit) = common::answer("kit");
+    assert_check(&[("defaults", &answer), ("kit", &kit)], &[]);
 }
 
 #[test]

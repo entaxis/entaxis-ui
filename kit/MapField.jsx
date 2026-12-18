@@ -8,8 +8,8 @@ args:
   removeLabel: Text = "Remove"
   keyMessage: Text = "{label} key {position}"
   valueMessage: Text = "{label} value {position}"
-  missingMessage: Text = "{label} holds no value"
-  duplicateMessage: Text = "{label} holds the key {key} twice, in entries {earlier} and {later}; a map's keys are distinct"
+  missingMessage: Text = "{label}: no value given"
+  duplicateMessage: Text = "{label}: the key {key} is given twice, in entries {earlier} and {later}; a map's keys are distinct"
   children: html
 ---
 <Column id={id} role="group" control="MapField" variant="kit-map" label={label} addLabel={addLabel} removeLabel={removeLabel} keyMessage={keyMessage} valueMessage={valueMessage} missingMessage={missingMessage} duplicateMessage={duplicateMessage} name={name}>{children}</Column>
