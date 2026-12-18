@@ -12,6 +12,7 @@ jsx-syntax = { path = "jsx-syntax" }
 ui-model = { path = "ui-model" }
 ui-reader = { path = "ui-reader" }
 ui-web = { path = "ui-web" }
+ui-layout = { path = "layout" }
 spec-model = { git = "https://github.com/entaxis/spec", rev = "d0572a47d276270811412173320715fe323f0116" }
 spec-protocol = { git = "https://github.com/entaxis/spec", rev = "d0572a47d276270811412173320715fe323f0116" }
 spec-check = { git = "https://github.com/entaxis/spec", rev = "d0572a47d276270811412173320715fe323f0116" }

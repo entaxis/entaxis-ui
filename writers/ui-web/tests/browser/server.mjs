@@ -27,6 +27,9 @@
 // writers/fixtures/jsx/studio at /studio.html (tests/golden/studio-page), whose routes lie under
 // /_/studio, outside api/ (records/console-design.md D67): GET _/studio/types answers `studio.types`
 // and GET _/studio/sim/<type> the simulation `studio.sims[type]`, 404 for a type it has none of.
+// The synthetic machine page of writers/fixtures/jsx/machine at /machines.html
+// (tests/golden/machine-page) draws each type's graph, and its GET _/machine/<type> answers the
+// simulation `machine.sims[type]`, the marks of the graph, 404 for a type it has none of.
 // The lowered documents (records/console-design.md D70) lie below the root too: the contract's
 // scenario at /guides/getting-started.html (tests/golden/document-lowered) and the handbook of
 // writers/fixtures/documents at /handbook/index.html and /handbook/shop/returns.html, and its
@@ -56,6 +59,7 @@ const FILES = {
   "/trace.html": ["text/html; charset=utf-8", new URL("../golden/trace-page/trace.html", import.meta.url)],
   "/docs/guide.html": ["text/html; charset=utf-8", new URL("../golden/document-page/docs/guide.html", import.meta.url)],
   "/studio.html": ["text/html; charset=utf-8", new URL("../golden/studio-page/studio.html", import.meta.url)],
+  "/machines.html": ["text/html; charset=utf-8", new URL("../golden/machine-page/machines.html", import.meta.url)],
   "/guides/getting-started.html": ["text/html; charset=utf-8", new URL("../golden/document-lowered/guides/getting-started.html", import.meta.url)],
   "/handbook/index.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/index.html", import.meta.url)],
   "/handbook/shop/returns.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/shop/returns.html", import.meta.url)],
@@ -167,6 +171,7 @@ export async function start() {
   const trace = []
   const studio = {types: [], sims: {}}
   const report = {jobs: []}
+  const machine = {sims: {}}
   let step = 0
 
   /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */
@@ -226,6 +231,12 @@ export async function start() {
         return
       }
       const parts = path.split("/").slice(1).map(decodeURIComponent)
+      if (parts[0] === "_" && parts[1] === "machine") {
+        if (req.method !== "GET") return noRoute(res, 405)
+        if (parts.length !== 3) return noRoute(res, 404)
+        const sim = machine.sims[parts[2]]
+        return sim ? answer(res, 200, sim) : answer(res, 404, {code: "unknown-type", error: `no type ${parts[2]}`})
+      }
       if (parts[0] === "_" && parts[1] === "studio") {
         if (req.method !== "GET") return noRoute(res, 405)
         if (parts.length === 3 && parts[2] === "types") return answer(res, 200, studio.types)
@@ -309,6 +320,7 @@ export async function start() {
     trace,
     studio,
     report,
+    machine,
     close: () => new Promise(resolve => {
       server.close(resolve)
       server.closeAllConnections()

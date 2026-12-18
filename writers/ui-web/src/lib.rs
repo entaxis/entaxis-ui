@@ -15,7 +15,7 @@
 //!   maps each element to HTML, [`html`] writes everything production as
 //!   HTML the browser shows without script, one `<template>` per live node,
 //!   and the bindings and declared answer types of the live program (schema
-//!   `ui-web/5`) as JSON.
+//!   `ui-web/6`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
 //!   sheet of `runtime/app.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
@@ -49,6 +49,10 @@
 //! dev controls and the front end's own files; a page below the site's root
 //! goes up first. Nothing is laid out by the writer: until the layout
 //! library's built-ins exist (org adr-0040), the page flows in the browser.
+//! The one exception is a Graph's drawing ([`diagram`], records/console-design.md
+//! D121 to D123), whose positions the writer takes from the layout library
+//! ui-layout itself (`ui_layout::diagram::graph_place`) when the graph is
+//! known as the page is built.
 //!
 //! A build may name a branding overlay, the writer's option `overlay`
 //! (records/console-design.md D99): the `ui::Overlay` of that name, whose
@@ -69,6 +73,7 @@
 
 mod answer;
 mod compile;
+mod diagram;
 mod expr;
 mod html;
 mod lowering;
@@ -99,7 +104,7 @@ pub const RUNTIME: &str = include_str!("../runtime/app.js");
 pub const STYLE: &str = include_str!("../runtime/app.css");
 
 /// The schema of the live program in `index.html`.
-pub const SCHEMA: &str = "ui-web/5";
+pub const SCHEMA: &str = "ui-web/6";
 
 /// The code of an IR that breaks a rule the writer relies on.
 pub const INVALID: &str = "ui-web-invalid";

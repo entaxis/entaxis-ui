@@ -19,7 +19,7 @@
 //! and value (D79).
 
 use spec_model::TypeRef;
-use ui_model::{FieldView, ServiceType, ServiceView};
+use ui_model::{FieldView, ServiceType, ServiceView, StateGraph};
 
 use crate::Refusal;
 use crate::expr::PVal;
@@ -134,12 +134,18 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
             ("from", PVal::list(from)),
         ]));
     }
+    // The machine as a state graph (records/console-design.md D121).
+    let graph = match &t.machine {
+        Some(m) => state_graph(&m.graph()),
+        None => PVal::Absent,
+    };
     Ok(PVal::record(vec![
         ("name", PVal::text(&t.name)),
         ("collection", PVal::Text(collection)),
         ("stateField", state_field),
         ("states", PVal::list(states)),
         ("transitions", PVal::list(transitions)),
+        ("graph", graph),
         ("fields", PVal::list(fields)),
         ("events", PVal::list(events)),
         (
@@ -147,6 +153,42 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
             PVal::list(t.refusals.iter().map(PVal::text).collect()),
         ),
     ]))
+}
+
+/// The `ui::StateGraph` of a machine's graph.
+fn state_graph(g: &StateGraph) -> PVal {
+    let nodes = g
+        .nodes
+        .iter()
+        .map(|n| {
+            PVal::record(vec![
+                ("id", PVal::text(&n.id)),
+                ("initial", PVal::Bool(n.initial)),
+            ])
+        })
+        .collect();
+    let edges = g
+        .edges
+        .iter()
+        .map(|e| {
+            PVal::record(vec![
+                ("from", PVal::text(&e.from)),
+                ("to", PVal::text(&e.to)),
+                (
+                    "labels",
+                    PVal::list(e.labels.iter().map(PVal::text).collect()),
+                ),
+                (
+                    "transitions",
+                    PVal::list(e.transitions.iter().map(|&i| PVal::Nat(i as u64)).collect()),
+                ),
+            ])
+        })
+        .collect();
+    PVal::record(vec![
+        ("nodes", PVal::list(nodes)),
+        ("edges", PVal::list(edges)),
+    ])
 }
 
 fn field(view: &ServiceView, f: &FieldView) -> PVal {

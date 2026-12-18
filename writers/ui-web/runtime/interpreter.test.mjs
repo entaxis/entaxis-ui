@@ -8,7 +8,7 @@ import {test} from "node:test"
 import {
   EntryError, EntryProblem, HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, client,
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
-  evaluate, failureOf, fill, formStep, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
+  evaluate, failureOf, fill, formStep, graphMarks, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
   tagged, taggedRecord, textOf, barWidths,
 } from "./app.js"
@@ -1240,8 +1240,9 @@ test("the tones page's live program maps each state to its tone, its default for
 })
 
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/5")
-  assert.throws(() => mount({schema: "ui-web/4", root: []}, null, {}), /no ui-web\/5/)
+  assert.equal(SCHEMA, "ui-web/6")
+  assert.throws(() => mount({schema: "ui-web/5", root: []}, null, {}), /no ui-web\/6/)
+  assert.throws(() => mount({schema: "ui-web/4", root: []}, null, {}), /no ui-web\/6/)
 })
 
 test("a program's root is a way up to the site's root directory, or it is refused before anything is bound", () => {
@@ -1249,4 +1250,20 @@ test("a program's root is a way up to the site's root directory, or it is refuse
     assert.throws(() => mount({schema: SCHEMA, root, bindings: []}, null, {}),
       e => e instanceof ValueError && e.message.startsWith("the program's root") && e.message.endsWith("is no way up to the site's root directory"), String(root))
   }
+})
+
+// The marks of a state graph (records/console-design.md D121): each live binding evaluated in the
+// scope, the enabled transitions and the taken one as decimal texts, which the runtime compares with
+// the indices an edge holds (data-transitions); an absent value or a mark without a binding marks
+// nothing.
+test("graphMarks evaluates the live marks of a graph", () => {
+  const marks = {current: p("v1", "data", "state"), enabled: p("v1", "data", "enabled"), taken: p("v1", "data", "taken")}
+  const sim = data => env({v1: {data}})
+  assert.deepEqual(graphMarks(marks, sim({state: "Review", enabled: [1, 2, 3], taken: 0})),
+    {current: "Review", enabled: new Set(["1", "2", "3"]), taken: "0"})
+  assert.deepEqual(graphMarks(marks, sim({state: "Draft", enabled: [9007199254740993n], taken: undefined})),
+    {current: "Draft", enabled: new Set(["9007199254740993"]), taken: undefined})
+  assert.deepEqual(graphMarks(marks, sim(undefined)), {current: undefined, enabled: undefined, taken: undefined})
+  assert.deepEqual(graphMarks({taken: p("v1", "data", "taken")}, sim({state: "Draft", enabled: [], taken: 2n})),
+    {current: undefined, enabled: undefined, taken: "2"})
 })

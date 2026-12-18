@@ -763,11 +763,13 @@ dependencies = [
 name = "ui-web"
 version = "0.1.0"
 dependencies = [
+ "jsonschema",
  "serde_json",
  "spec-check",
  "spec-document",
  "spec-model",
  "spec-protocol",
+ "ui-layout",
  "ui-model",
 ]
 

@@ -41,7 +41,7 @@ const MACHINE = new Set([
   // run-error).
   "GET", "POST", "HTTP", "application", "json", "content", "type", "idempotency", "no", "store",
   "expired", "run",
-  // The live program: its schema, binding forms, expression forms and types (schema ui-web/5,
+  // The live program: its schema, binding forms, expression forms and types (schema ui-web/6,
   // spec-model/1).
   "ui", "web", "if", "each", "query", "sx", "tone", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
   "absent", "unique", "identity", "named", "enum", "null", "false",
@@ -52,6 +52,9 @@ const MACHINE = new Set([
   "root",
   // A meter's numbers and a bar's value and fill (D105, D107).
   "min", "max", "low", "high", "optimum", "bar", "fill",
+  // A state graph's marks (D121): the bindings, the attributes that name a node and an edge, the
+  // classes and the value of aria-current of the current node.
+  "current", "enabled", "taken", "node", "transitions",
   // The results of typeof.
   "bigint", "boolean", "number", "object", "string", "undefined",
   // The 64 characters of a nonce of an Idempotency-Key.
