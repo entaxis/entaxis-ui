@@ -247,6 +247,48 @@ fn the_graph_is_drawn_and_its_marks_are_live() {
     assert_eq!(m["current"], json!({ "p": [scope, "data", "state"] }));
     assert_eq!(m["enabled"], json!({ "p": [scope, "data", "enabled"] }));
     assert_eq!(m["taken"], json!({ "p": [scope, "data", "taken"] }));
+    assert_eq!(m["maybe"], json!({ "p": [scope, "data", "maybe"] }));
+    assert_eq!(m["failing"], json!({ "p": [scope, "data", "failing"] }));
+    // The edges take their state at run time, so each holds the names of
+    // the states the graph binds (D168); the legend lists the five marks,
+    // each hidden until the runtime finds one carried.
+    assert!(page.contains(
+        "data-name-failing=\"Review to Review: comment, guard failed\" data-name-maybe=\"Review \
+         to Review: comment, may be enabled\""
+    ));
+    assert_eq!(page.matches("data-name-maybe=").count(), 6);
+    for mark in ["current", "enabled", "taken", "maybe", "failing"] {
+        assert!(
+            page.contains(&format!("data-mark=\"{mark}\" hidden>")),
+            "{mark}"
+        );
+    }
+}
+
+/// A state mark known when the page is built is the indices of transitions
+/// (D168): the list of the graph's edges, records, is refused by name.
+#[test]
+fn a_state_mark_of_records_is_refused() {
+    let model = checked(&|name, t| {
+        if name.ends_with("fixtures/machine/Machines.spec") {
+            t.replace(
+                "expression = \"sim.data.failing\"",
+                "expression = \"t.graph.edges\"",
+            )
+        } else {
+            t
+        }
+    })
+    .unwrap_or_else(|e| panic!("{e:#?}"));
+    let r = ui_web::render_with(&model, &on_machine()).expect_err("a list of edges as a mark");
+    assert_eq!(r.code, ui_web::INVALID);
+    assert!(
+        r.message.contains("the mark `failing` of a Graph is")
+            && r.message
+                .contains("the indices of transitions, a List<Natural>"),
+        "{}",
+        r.message
+    );
 }
 
 /// A mark known when the page is built is written, and only the live marks

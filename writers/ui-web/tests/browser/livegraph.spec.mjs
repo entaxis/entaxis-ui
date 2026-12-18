@@ -140,6 +140,130 @@ test("the runtime places a live graph with ui-layout's wasm module, marks it, an
   await api.close()
 })
 
+/**
+ * A todo's machine as entaxis-studio's graph gives it: Active holds seven transitions to itself,
+ * which the graph joins in one self-loop of seven labels, beside a loop of two at Absent
+ * (records/console-design.md D169).
+ */
+const TODO = {
+  nodes: [
+    {id: "Absent", initial: true},
+    {id: "Active", initial: false},
+    {id: "Done", initial: false},
+    {id: "Deleted", initial: false},
+  ],
+  edges: [
+    {from: "Absent", to: "Active", labels: ["create"], transitions: [0]},
+    {from: "Absent", to: "Absent", labels: ["create refused NotMember", "create refused EmptyTitle"], transitions: [1, 2]},
+    {
+      from: "Active",
+      to: "Active",
+      labels: ["edit", "edit refused NotMember", "edit refused EmptyTitle", "complete refused NotMember", "tag", "untag", "delete refused NotMember"],
+      transitions: [3, 4, 5, 6, 7, 8, 9],
+    },
+    {from: "Active", to: "Done", labels: ["complete"], transitions: [10]},
+    {from: "Active", to: "Deleted", labels: ["delete"], transitions: [11]},
+  ],
+}
+
+/**
+ * The drawing in `svg` as Chromium sets it: each edge's label box and each of its lines' boxes, and
+ * the points of each self-loop's path, every unit of its length, with the half width of its stroke.
+ */
+const loopsIn = svg => svg.evaluate(svg => {
+  const box = el => {
+    const b = el.getBBox()
+    return [b.x, b.y, b.x + b.width, b.y + b.height]
+  }
+  const edges = [...svg.querySelectorAll("g.ui-edge")]
+  const ends = g => g.getAttribute("aria-label").split(":")[0].split(" to ")
+  return {
+    labels: edges.filter(g => g.querySelector("text")).map(g => ({
+      edge: g.getAttribute("data-transitions"),
+      box: box(g.querySelector("text")),
+      lines: [...g.querySelectorAll("tspan")].map(box),
+    })),
+    loops: edges.filter(g => {
+      const [from, to] = ends(g)
+      return from === to
+    }).map(g => {
+      const path = g.querySelector("path")
+      const length = path.getTotalLength()
+      const points = []
+      for (let s = 0; s <= length; s += 1) {
+        const p = path.getPointAtLength(s)
+        points.push([p.x, p.y])
+      }
+      return {edge: g.getAttribute("data-transitions"), half: Number(getComputedStyle(path).strokeWidth.replace("px", "")) / 2, points}
+    }),
+  }
+})
+
+test("undecided and failing guards mark a live graph, and a loop of seven labels keeps them off every loop", async ({browser}) => {
+  // records/console-design.md D168, D169: the live graph takes its states from the answer, names
+  // its edges by them and lists the marks in use in its legend; the self-loop of seven labels has
+  // its label box, measured in Chromium's face, clear of every other label and of every loop's path.
+  const api = await start()
+  api.machine.live.Article = {graph: TODO, state: "Active", enabled: [10], maybe: [0, 3, 4, 5, 6, 7, 8, 9], failing: [11]}
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = []
+  page.on("pageerror", e => errors.push(e.message))
+  await page.clock.install()
+  await page.goto(api.url + "live.html")
+
+  const graph = page.getByRole("group", {name: "Article", exact: true})
+  const svg = graph.locator("svg")
+  await expect(graph.locator("[data-node]")).toHaveCount(4)
+  await expect(graph.locator(".ui-graph-fault")).toBeHidden()
+  const loop = edge(page, "3 4 5 6 7 8 9")
+  await expect(loop).toHaveClass("ui-edge ui-maybe")
+  await expect(loop).toHaveAttribute(
+    "aria-label",
+    "Active to Active: edit, edit refused NotMember, edit refused EmptyTitle, complete refused NotMember, tag, untag, delete refused NotMember, may be enabled",
+  )
+  await expect(loop).not.toHaveAttribute("aria-disabled")
+  await expect(loop.locator("tspan")).toHaveCount(7)
+  await expect(edge(page, "11")).toHaveClass("ui-edge ui-failing")
+  await expect(edge(page, "11")).toHaveAttribute("aria-label", "Active to Deleted: delete, guard failed")
+  await expect(edge(page, "11")).toHaveAttribute("aria-disabled", "true")
+  await expect(edge(page, "10")).toHaveClass("ui-edge ui-enabled")
+  await expect(edge(page, "1 2")).toHaveClass("ui-edge")
+  await expect(edge(page, "1 2")).toHaveAttribute("aria-disabled", "true")
+  await expect(page.getByRole("graphics-symbol", {name: "Active to Deleted: delete, guard failed"})).toHaveCount(1)
+  await expect(graph.locator(".ui-graph-legend li:visible")).toHaveText(["current state", "enabled", "may be enabled", "guard failed"])
+
+  // The label boxes as Chromium sets them: no two overlap, no two lines of one label overlap, and
+  // none lies on a self-loop's path.
+  const d = await loopsIn(svg)
+  expect(d.loops.map(l => l.edge).sort()).toEqual(["1 2", "3 4 5 6 7 8 9"])
+  const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+  for (const [i, l] of d.labels.entries()) {
+    expect(l.box[2] - l.box[0], `the width of the label of ${l.edge}`).toBeGreaterThan(0)
+    for (const [j, m] of d.labels.entries()) expect(i === j || !overlap(l.box, m.box), `labels ${l.edge} and ${m.edge}`).toBe(true)
+    for (const [a, x] of l.lines.entries()) {
+      for (const [b, y] of l.lines.entries()) expect(a === b || !overlap(x, y), `lines ${a} and ${b} of ${l.edge}`).toBe(true)
+    }
+    for (const loopPath of d.loops) {
+      const on = loopPath.points.filter(([x, y]) => overlap(l.box, [x - loopPath.half, y - loopPath.half, x + loopPath.half, y + loopPath.half]))
+      expect(on, `the label of ${l.edge} on the loop ${loopPath.edge}`).toEqual([])
+    }
+  }
+  const seven = d.labels.find(l => l.edge === "3 4 5 6 7 8 9")
+  expect(seven.lines.length).toBe(7)
+
+  // Undecided guards decided: the loop's edit is enabled now, the others undecided no more.
+  api.machine.live.Article = {graph: TODO, state: "Active", enabled: [3, 10], failing: [11]}
+  await page.clock.runFor(200)
+  await expect(loop).toHaveClass("ui-edge ui-enabled")
+  await expect(loop).toHaveAttribute("aria-label", /^Active to Active: edit, .*, delete refused NotMember$/)
+  await expect(graph.locator(".ui-graph-legend li:visible")).toHaveText(["current state", "enabled", "guard failed"])
+
+  expect(errors).toEqual([])
+  await context.close()
+  await api.close()
+})
+
 test("a live graph whose call leaves the enabled and the taken marks out marks its current node alone", async ({browser}) => {
   // Current.jsx gives MachineGraph its graph and its current state alone (records/console-design.md
   // D166): a mark left out is no mark, so the answer's enabled transitions and step mark no edge.

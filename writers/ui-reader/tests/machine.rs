@@ -73,6 +73,8 @@ fn the_graph_is_bound_to_the_type_and_the_marks_to_the_simulation() {
     assert_eq!(binding("current"), "\"sim.data.state\"");
     assert_eq!(binding("enabled"), "\"sim.data.enabled\"");
     assert_eq!(binding("taken"), "\"sim.data.taken\"");
+    assert_eq!(binding("maybe"), "\"sim.data.maybe\"");
+    assert_eq!(binding("failing"), "\"sim.data.failing\"");
 }
 
 fn read_one(name: &str, text: &str) -> spec_protocol::ReaderAnswer {

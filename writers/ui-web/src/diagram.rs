@@ -24,12 +24,15 @@
 //!   one line each) in the graph's order. A node is marked by its id
 //!   (`data-node`), an edge by the indices of its transitions
 //!   (`data-transitions`); the marks are classes and ARIA states: the
-//!   current node `ui-current` and `aria-current="step"`, an enabled edge
-//!   `ui-enabled` (an edge not enabled `aria-disabled="true"` once the
-//!   enabled transitions are known), the taken edge `ui-taken` and
+//!   current node `ui-current` and `aria-current="step"`, an edge's state
+//!   `ui-failing`, `ui-enabled` or `ui-maybe`, the first of the three its
+//!   transitions hold (D168), a failing or undecided edge named so (an edge
+//!   neither enabled nor undecided `aria-disabled="true"` once the enabled
+//!   transitions are known), the taken edge `ui-taken` and
 //!   `aria-current="true"`. Marks known when the page is built are written;
 //!   live ones are the runtime's, which sets them by those ids without
-//!   moving anything.
+//!   moving anything. A legend after the drawing lists the marks a node or
+//!   an edge carries ([`legend`], D168).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -51,13 +54,39 @@ pub(crate) const ADVANCE_TENTHS: i64 = 72;
 pub(crate) const LINE: i64 = 14;
 
 /// The codes of a Graph's messages and the placeholders each takes (D121;
-/// `layout` of a graph known at run time alone, D125).
+/// `layout` of a graph known at run time alone, D125; the names of an edge
+/// in the states `maybe` and `failing` and the texts of the legend, D168).
 pub(crate) const MESSAGES: &[messages::Code] = &[
     ("node", &["id"]),
     ("initial", &["id"]),
     ("edge", &["from", "to", "labels"]),
+    ("maybe", &["from", "to", "labels"]),
+    ("failing", &["from", "to", "labels"]),
     ("layout", &["detail"]),
+    ("legendCurrent", &[]),
+    ("legendEnabled", &[]),
+    ("legendTaken", &[]),
+    ("legendMaybe", &[]),
+    ("legendFailing", &[]),
 ];
+
+/// The marks a Graph may bind, in the order its legend lists them
+/// (records/console-design.md D121, D168).
+pub(crate) const MARKS: [&str; 5] = ["current", "enabled", "taken", "maybe", "failing"];
+
+/// The marks of an edge's state, in the order one wins over the next
+/// (D168): a guard that stopped with an error, a transition enabled now, a
+/// guard that cannot be decided now. An index lies in at most one of them.
+pub(crate) const STATES: [&str; 3] = ["failing", "enabled", "maybe"];
+
+/// The code of the legend's text of `mark`: `legendCurrent` for `current`.
+pub(crate) fn legend_code(mark: &str) -> String {
+    let mut chars = mark.chars();
+    match chars.next() {
+        Some(first) => format!("legend{}{}", first.to_ascii_uppercase(), chars.as_str()),
+        None => "legend".into(),
+    }
+}
 
 /// A state graph known when the page is built.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -300,6 +329,12 @@ pub(crate) struct Texts {
     pub(crate) node: String,
     pub(crate) initial: String,
     pub(crate) edge: String,
+    /// The name of an edge whose guard is undecided, of a graph that binds
+    /// the mark `maybe` (D168).
+    pub(crate) maybe: Option<String>,
+    /// The name of an edge whose guard stopped with an error, of a graph that
+    /// binds the mark `failing` (D168).
+    pub(crate) failing: Option<String>,
 }
 
 /// The marks known when the page is built; a mark whose binding is live,
@@ -311,25 +346,128 @@ pub(crate) struct Marks {
     pub(crate) enabled: Option<BTreeSet<u64>>,
     /// The taken transition; `Some(None)` when it is absent.
     pub(crate) taken: Option<Option<u64>>,
+    /// The transitions whose guard cannot be decided now (D168).
+    pub(crate) maybe: Option<BTreeSet<u64>>,
+    /// The transitions whose guard stopped with a run error (D168).
+    pub(crate) failing: Option<BTreeSet<u64>>,
 }
 
 impl Marks {
-    /// The mark `mark` (`current`, `enabled` or `taken`) as a literal of the
-    /// live program, which the runtime applies to a graph known at run time
-    /// alone once it is drawn, as it applies a live mark
-    /// (records/console-design.md D166): the current node's id `{"v": id}`,
-    /// the enabled transitions' indices `{"v": [i, ...]}`, a List<Natural>
-    /// as the runtime holds one, and the taken transition's index
-    /// `{"n": digits}`. None for a mark left out or known absent, which
-    /// marks nothing, as on a graph drawn when the page is built.
+    /// The mark `mark` as a literal of the live program, which the runtime
+    /// applies to a graph known at run time alone once it is drawn, as it
+    /// applies a live mark (records/console-design.md D166), and to a graph
+    /// drawn when the page is built whose edges take their state at run time
+    /// (D168): the current node's id `{"v": id}`, the indices of the enabled,
+    /// the undecided or the failing transitions `{"v": [i, ...]}`, a
+    /// List<Natural> as the runtime holds one, and the taken transition's
+    /// index `{"n": digits}`. None for a mark left out or known absent,
+    /// which marks nothing, as on a graph drawn when the page is built.
     pub(crate) fn literal(&self, mark: &str) -> Option<Json> {
         match mark {
             "current" => self.current.clone().flatten().map(|id| json!({ "v": id })),
-            "enabled" => self.enabled.as_ref().map(|set| json!({ "v": set })),
+            "enabled" | "maybe" | "failing" => self.set(mark).map(|set| json!({ "v": set })),
             "taken" => self.taken.flatten().map(|t| json!({ "n": t.to_string() })),
             _ => None,
         }
     }
+
+    /// The indices the state mark `mark` (`enabled`, `maybe` or `failing`)
+    /// holds, when it is known.
+    pub(crate) fn set(&self, mark: &str) -> Option<&BTreeSet<u64>> {
+        match mark {
+            "enabled" => self.enabled.as_ref(),
+            "maybe" => self.maybe.as_ref(),
+            "failing" => self.failing.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Forgets the state mark `mark`, which the runtime sets instead.
+    pub(crate) fn forget(&mut self, mark: &str) {
+        match mark {
+            "enabled" => self.enabled = None,
+            "maybe" => self.maybe = None,
+            "failing" => self.failing = None,
+            _ => {}
+        }
+    }
+
+    /// The first index two known state marks share, and the two, in the
+    /// order of `STATES` read from `enabled` (D168): an index lies in at
+    /// most one of `enabled`, `maybe` and `failing`.
+    pub(crate) fn shared(&self) -> Option<(u64, &'static str, &'static str)> {
+        let order = ["enabled", "maybe", "failing"];
+        for (i, a) in order.iter().enumerate() {
+            for b in &order[i + 1..] {
+                if let (Some(x), Some(y)) = (self.set(a), self.set(b))
+                    && let Some(t) = x.intersection(y).next()
+                {
+                    return Some((*t, *a, *b));
+                }
+            }
+        }
+        None
+    }
+
+    /// The state of an edge of `transitions` (D168): the first of `STATES`
+    /// whose known indices hold one of them, or none.
+    pub(crate) fn state(&self, transitions: &[u64]) -> Option<&'static str> {
+        STATES.into_iter().find(|mark| {
+            self.set(mark)
+                .is_some_and(|set| transitions.iter().any(|t| set.contains(t)))
+        })
+    }
+
+    /// Whether a node or an edge of `graph` carries the known mark `mark`,
+    /// so the legend lists it.
+    pub(crate) fn carried(&self, graph: &Graph, mark: &str) -> bool {
+        match mark {
+            "current" => match &self.current {
+                Some(Some(id)) => graph.nodes.iter().any(|n| &n.id == id),
+                _ => false,
+            },
+            "taken" => match self.taken {
+                Some(Some(t)) => graph.edges.iter().any(|e| e.transitions.contains(&t)),
+                _ => false,
+            },
+            state => graph
+                .edges
+                .iter()
+                .any(|e| self.state(&e.transitions) == Some(state)),
+        }
+    }
+}
+
+/// The legend of a Graph (records/console-design.md D168): one entry per
+/// mark the graph binds, `(mark, text, shown)` in the order of [`MARKS`],
+/// each a sample of the mark's look, which the style sheet draws from the
+/// tokens, and its text; an entry is hidden while no node or edge carries
+/// its mark, and the list while every entry is. The runtime shows and hides
+/// the entries of the marks it sets. None for a graph that binds no mark.
+pub(crate) fn legend(entries: &[(&str, String, bool)]) -> Option<Json> {
+    if entries.is_empty() {
+        return None;
+    }
+    let items: Vec<Json> = entries
+        .iter()
+        .map(|(mark, text, shown)| {
+            json!({
+                "el": "li",
+                "a": { "class": "ui-key", "data-mark": mark },
+                "b": { "hidden": !shown },
+                "c": [
+                    { "el": "span", "a": { "class": "ui-key-sample", "aria-hidden": "true" } },
+                    { "t": text },
+                ],
+            })
+        })
+        .collect();
+    Some(json!({
+        "el": "ul",
+        "a": { "class": "ui-graph-legend" },
+        "b": { "hidden": !entries.iter().any(|(_, _, shown)| *shown) },
+        "c": items,
+    }))
 }
 
 /// A number as an attribute writes it: its shortest decimal, zero without
@@ -419,12 +557,20 @@ pub(crate) fn live_parts() -> Vec<Json> {
 /// The SVG of `graph` drawn from `positions` (the JSON of
 /// [`positions_json`]) with the texts `texts` and the marks known when the
 /// page is built; the marker ids are the instance path of the enclosing
-/// element with `-m<marker>` after it.
+/// element with `-m<marker>` after it. An edge takes the state its
+/// transitions hold (D168): its class `ui-failing`, `ui-enabled` or
+/// `ui-maybe`, and the name of its state, `failing` or `maybe`; one none of
+/// whose transitions is enabled or undecided is `aria-disabled="true"` while
+/// the enabled transitions are known. When the edges take their state at
+/// run time (`states_live`), each edge holds the names of the states the
+/// graph binds, `data-name-maybe` and `data-name-failing`, which the runtime
+/// gives it as the state changes.
 pub(crate) fn draw(
     positions: &Json,
     graph: &Graph,
     texts: &Texts,
     marks: &Marks,
+    states_live: bool,
 ) -> Result<Json, String> {
     let nodes = positions["nodes"].as_array().cloned().unwrap_or_default();
     let edges = positions["edges"].as_array().cloned().unwrap_or_default();
@@ -495,36 +641,54 @@ pub(crate) fn draw(
         let marker = number(p, &["arrow", "marker"])? as i64;
         let stroke = number(p, &["arrow", "stroke"])?;
         markers.insert(marker);
-        let enabled = marks
-            .enabled
-            .as_ref()
-            .map(|set| e.transitions.iter().any(|t| set.contains(t)));
+        let holds = |set: Option<&BTreeSet<u64>>| {
+            set.is_some_and(|set| e.transitions.iter().any(|t| set.contains(t)))
+        };
+        let state = marks.state(&e.transitions);
+        let open = holds(marks.enabled.as_ref()) || holds(marks.maybe.as_ref());
         let taken = matches!(marks.taken, Some(Some(t)) if e.transitions.contains(&t));
         let mut class = String::from("ui-edge");
-        if enabled == Some(true) {
-            class.push_str(" ui-enabled");
+        if let Some(state) = state {
+            class.push_str(&format!(" ui-{state}"));
         }
         if taken {
             class.push_str(" ui-taken");
         }
         let transitions: Vec<String> = e.transitions.iter().map(u64::to_string).collect();
-        let name = fill(
-            &texts.edge,
-            &[
-                ("from", e.from.clone()),
-                ("to", e.to.clone()),
-                ("labels", e.labels.join(", ")),
-            ],
-        )?;
+        let values = [
+            ("from", e.from.clone()),
+            ("to", e.to.clone()),
+            ("labels", e.labels.join(", ")),
+        ];
+        let named = |text: &Option<String>| -> Result<Option<String>, String> {
+            text.as_ref().map(|t| fill(t, &values)).transpose()
+        };
+        let name = match state {
+            Some("maybe") => named(&texts.maybe)?,
+            Some("failing") => named(&texts.failing)?,
+            _ => None,
+        };
+        let name = match name {
+            Some(name) => name,
+            None => fill(&texts.edge, &values)?,
+        };
         let mut a = json!({
             "class": class, "data-transitions": transitions.join(" "),
             "role": "graphics-symbol", "aria-label": name,
         });
-        if enabled == Some(false) {
+        if marks.enabled.is_some() && !open {
             a["aria-disabled"] = json!("true");
         }
         if taken {
             a["aria-current"] = json!("true");
+        }
+        if states_live {
+            if let Some(n) = named(&texts.maybe)? {
+                a["data-name-maybe"] = json!(n);
+            }
+            if let Some(n) = named(&texts.failing)? {
+                a["data-name-failing"] = json!(n);
+            }
         }
         let (lx, ly) = (number(p, &["label", "x"])?, number(p, &["label", "y"])?);
         let top = ly - (e.labels.len() as i64 * LINE) as f64 / 2.0;
@@ -775,6 +939,8 @@ mod tests {
             node: "{id}".into(),
             initial: "{id}, initial".into(),
             edge: "{from} to {to}: {labels}".into(),
+            maybe: Some("{from} to {to}: {labels}, may be enabled".into()),
+            failing: Some("{from} to {to}: {labels}, guard failed".into()),
         }
     }
 
@@ -786,8 +952,9 @@ mod tests {
             current: Some(Some("Review".into())),
             enabled: Some(BTreeSet::from([1, 2, 3])),
             taken: Some(Some(0)),
+            ..Marks::default()
         };
-        let svg = draw(&positions, &g, &texts(), &marks).expect("a drawing");
+        let svg = draw(&positions, &g, &texts(), &marks, false).expect("a drawing");
         let nodes = svg["c"][1]["c"].as_array().expect("the nodes").clone();
         let edges = svg["c"][2]["c"].as_array().expect("the edges").clone();
         assert_eq!(nodes[1]["a"]["class"], "ui-node ui-current");
@@ -805,22 +972,138 @@ mod tests {
             "Published to Archived: archive, retire"
         );
         // Unknown marks write none.
-        let svg = draw(&positions, &g, &texts(), &Marks::default()).expect("a drawing");
+        let svg = draw(&positions, &g, &texts(), &Marks::default(), false).expect("a drawing");
         let edges = svg["c"][2]["c"].as_array().expect("the edges").clone();
         assert_eq!(edges[0]["a"]["class"], "ui-edge");
         assert!(edges[0]["a"].get("aria-disabled").is_none());
     }
 
+    /// Undecided and failing guards known when the page is built (D168):
+    /// each edge takes one state, failing before enabled before maybe; the
+    /// name of an edge in the state maybe or failing says so; an undecided
+    /// edge is not disabled, a failing one is; the legend lists the marks
+    /// an edge or a node carries.
+    #[test]
+    fn undecided_and_failing_guards_are_written() {
+        let g = article();
+        let positions = positions_json(&graph_place(&request(&g)).value);
+        let marks = Marks {
+            enabled: Some(BTreeSet::from([1])),
+            maybe: Some(BTreeSet::from([2, 3])),
+            failing: Some(BTreeSet::from([4, 6])),
+            ..Marks::default()
+        };
+        assert_eq!(marks.shared(), None);
+        let svg = draw(&positions, &g, &texts(), &marks, false).expect("a drawing");
+        let edges = svg["c"][2]["c"].as_array().expect("the edges").clone();
+        let class = |i: usize| edges[i]["a"]["class"].clone();
+        let name = |i: usize| edges[i]["a"]["aria-label"].clone();
+        let disabled = |i: usize| edges[i]["a"].get("aria-disabled").is_some();
+        assert_eq!(class(1), "ui-edge ui-enabled");
+        assert_eq!(class(2), "ui-edge ui-maybe");
+        assert_eq!(name(2), "Review to Review: comment, may be enabled");
+        assert!(!disabled(2), "an undecided guard may enable its edge");
+        assert_eq!(class(4), "ui-edge ui-failing");
+        assert_eq!(name(4), "Approved to Published: publish, guard failed");
+        assert!(disabled(4));
+        // Of an edge of two transitions, the failing one wins.
+        assert_eq!(class(5), "ui-edge ui-failing");
+        assert_eq!(
+            name(5),
+            "Published to Archived: archive, retire, guard failed"
+        );
+        assert_eq!(class(0), "ui-edge");
+        assert!(disabled(0));
+        assert!(edges[2]["a"].get("data-name-maybe").is_none());
+        let both = Marks {
+            enabled: Some(BTreeSet::from([5])),
+            failing: Some(BTreeSet::from([6])),
+            ..Marks::default()
+        };
+        assert_eq!(both.state(&[5, 6]), Some("failing"));
+        assert!(!both.carried(&g, "enabled") && both.carried(&g, "failing"));
+        assert_eq!(both.state(&[5]), Some("enabled"));
+        assert_eq!(marks.state(&[0]), None);
+        for (mark, carried) in [
+            ("current", false),
+            ("enabled", true),
+            ("taken", false),
+            ("maybe", true),
+            ("failing", true),
+        ] {
+            assert_eq!(marks.carried(&g, mark), carried, "{mark}");
+        }
+        // States the runtime sets: every edge holds the names it may take.
+        let svg = draw(&positions, &g, &texts(), &Marks::default(), true).expect("a drawing");
+        let edges = svg["c"][2]["c"].as_array().expect("the edges").clone();
+        assert_eq!(edges[2]["a"]["class"], "ui-edge");
+        assert_eq!(edges[2]["a"]["aria-label"], "Review to Review: comment");
+        assert_eq!(
+            edges[2]["a"]["data-name-maybe"],
+            "Review to Review: comment, may be enabled"
+        );
+        assert_eq!(
+            edges[2]["a"]["data-name-failing"],
+            "Review to Review: comment, guard failed"
+        );
+    }
+
+    /// Two state marks that share an index are found, the first pair in the
+    /// order enabled, maybe, failing (D168).
+    #[test]
+    fn a_shared_index_is_found() {
+        let marks = Marks {
+            enabled: Some(BTreeSet::from([1, 2])),
+            maybe: Some(BTreeSet::from([3])),
+            failing: Some(BTreeSet::from([3, 2])),
+            ..Marks::default()
+        };
+        assert_eq!(marks.shared(), Some((2, "enabled", "failing")));
+        let marks = Marks {
+            maybe: Some(BTreeSet::from([7])),
+            failing: Some(BTreeSet::from([7])),
+            ..Marks::default()
+        };
+        assert_eq!(marks.shared(), Some((7, "maybe", "failing")));
+        assert_eq!(Marks::default().shared(), None);
+    }
+
+    /// The legend lists one entry per mark the graph binds, hidden while no
+    /// node or edge carries it, and is hidden while every entry is (D168).
+    #[test]
+    fn the_legend_lists_the_marks_in_use() {
+        assert_eq!(legend(&[]), None);
+        let l = legend(&[
+            ("current", "current state".into(), true),
+            ("maybe", "may be enabled".into(), false),
+        ])
+        .expect("a legend");
+        assert_eq!(l["el"], "ul");
+        assert_eq!(l["a"]["class"], "ui-graph-legend");
+        assert_eq!(l["b"]["hidden"], false);
+        assert_eq!(l["c"][0]["a"]["data-mark"], "current");
+        assert_eq!(l["c"][0]["b"]["hidden"], false);
+        assert_eq!(l["c"][0]["c"][1]["t"], "current state");
+        assert_eq!(l["c"][1]["b"]["hidden"], true);
+        let l = legend(&[("taken", "last step".into(), false)]).expect("a legend");
+        assert_eq!(l["b"]["hidden"], true);
+        assert_eq!(legend_code("current"), "legendCurrent");
+        assert_eq!(legend_code("failing"), "legendFailing");
+    }
+
     /// A mark known when the page is built, of a graph known at run time
-    /// alone, is the literal the runtime applies (D166): the enabled
-    /// transitions as the List<Natural> the runtime holds, an empty one too,
-    /// which disables every edge; a mark left out or known absent is none.
+    /// alone, is the literal the runtime applies (D166): the enabled, the
+    /// undecided and the failing transitions as the List<Natural> the
+    /// runtime holds (D168), an empty one too, which disables every edge; a
+    /// mark left out or known absent is none.
     #[test]
     fn a_known_mark_is_a_literal_of_the_live_program() {
         let marks = Marks {
             current: Some(Some("Review".into())),
             enabled: Some([3, 1, 9_223_372_036_854_775_807].into_iter().collect()),
             taken: Some(Some(0)),
+            maybe: Some(BTreeSet::from([2])),
+            failing: Some(BTreeSet::from([5, 4])),
         };
         assert_eq!(marks.literal("current"), Some(json!({ "v": "Review" })));
         assert_eq!(
@@ -828,15 +1111,18 @@ mod tests {
             Some(json!({ "v": [1, 3, 9_223_372_036_854_775_807_u64] }))
         );
         assert_eq!(marks.literal("taken"), Some(json!({ "n": "0" })));
+        assert_eq!(marks.literal("maybe"), Some(json!({ "v": [2] })));
+        assert_eq!(marks.literal("failing"), Some(json!({ "v": [4, 5] })));
         let none = Marks {
             current: Some(None),
             enabled: Some(BTreeSet::new()),
             taken: Some(None),
+            ..Marks::default()
         };
         assert_eq!(none.literal("current"), None);
         assert_eq!(none.literal("enabled"), Some(json!({ "v": [] })));
         assert_eq!(none.literal("taken"), None);
-        for mark in ["current", "enabled", "taken"] {
+        for mark in MARKS {
             assert_eq!(Marks::default().literal(mark), None, "{mark}");
         }
     }

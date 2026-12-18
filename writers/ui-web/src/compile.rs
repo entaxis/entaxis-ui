@@ -22,8 +22,9 @@
 //!   "submit"?: action, "press"?: action, "local"?: var, "present"?: var,
 //!   "add"?: var, "remove"?: {"of": var, "key": expr}, "messages"?:
 //!   messages, "label"?: parts, "marks"?: {"current"?: expr, "enabled"?:
-//!   expr, "taken"?: expr}, "editor"?: editor}` (`marks`: the live marks of
-//!   a Graph's SVG, records/console-design.md D121, D123),
+//!   expr, "taken"?: expr, "maybe"?: expr, "failing"?: expr}, "editor"?:
+//!   editor}` (`marks`: the live marks of a Graph's SVG,
+//!   records/console-design.md D121, D123, D168),
 //!   `{"t": parts}`,
 //!   `{"if": expr, "c": [node]}`,
 //!   `{"each": expr, "as": var, "key": expr, "pos"?: var, "c": [node]}`
@@ -2361,7 +2362,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// beside it holds and places with the module, and the paragraph that
     /// says why it is not drawn when it cannot be; the runtime sets its
     /// marks, live ones and those known when the page is built, once it is
-    /// drawn, and a mark left out marks nothing (D166).
+    /// drawn, and a mark left out marks nothing (D166). The marks of an
+    /// edge's state, `enabled`, `maybe` and `failing`, share no index, and an
+    /// edge's name says its state; after the drawing, the legend lists the
+    /// marks a node or an edge carries (D168).
     fn graph(&mut self, d: &Obj<'m, 'i>, scope: &Scope) -> Result<Vec<Json>, Refusal> {
         let ir = self.ir;
         let (graph, value) = match self.stage(d.req_reference("graph")?, scope)? {
@@ -2415,41 +2419,24 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 return Err(m.invalid(format!("the message `{code}` of a Graph is given twice")));
             }
         }
-        let mut text = |code: &str| {
-            texts.remove(code).ok_or_else(|| {
-                d.invalid(format!(
-                    "a Graph needs the IR's message that {} (`{code}Message`)",
-                    match code {
-                        "node" => "names its nodes",
-                        "initial" => "names its initial node",
-                        "edge" => "names its edges",
-                        _ => "says why a graph known at run time alone is not drawn",
-                    }
-                ))
-            })
-        };
-        let texts = diagram::Texts {
-            node: text("node")?,
-            initial: text("initial")?,
-            edge: text("edge")?,
-        };
-        let layout = match value {
-            Some(_) => Some(text("layout")?),
-            None => None,
-        };
         // The marks: known when the page is built, or live. One known when
         // the page is built is checked as a drawn graph's; of a graph known at
         // run time alone it is the literal the runtime applies once the graph
-        // is drawn, and one left out, known absent, is no mark (D166).
+        // is drawn, and one left out, known absent, is no mark (D166). The
+        // marks of an edge's state, `enabled`, `maybe` and `failing`, share
+        // no index (D168): two known when the page is built that share one
+        // are refused here, the runtime refuses the others.
         let mut marks = diagram::Marks::default();
         let mut live = Map::new();
-        for mark in ["current", "enabled", "taken"] {
+        let mut bound: Vec<&str> = Vec::new();
+        for mark in diagram::MARKS {
             let Some(binding) = d.reference(mark)? else {
                 continue;
             };
             let value = match self.stage(binding, scope)? {
                 Staged::Live(e) => {
                     live.insert(mark.into(), e);
+                    bound.push(mark);
                     continue;
                 }
                 Staged::Const(v) => v,
@@ -2460,20 +2447,18 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     described(&value),
                     match mark {
                         "current" => "the id of a node, a Text",
-                        "enabled" => "the indices of transitions, a List<Natural>",
-                        _ => "the index of a transition, a Natural",
+                        "taken" => "the index of a transition, a Natural",
+                        _ => "the indices of transitions, a List<Natural>",
                     }
                 ))
             };
             match (mark, &value) {
                 ("current", PVal::Text(t)) => marks.current = Some(Some(t.clone())),
-                ("current" | "taken", PVal::Absent) => match mark {
-                    "current" => marks.current = Some(None),
-                    _ => marks.taken = Some(None),
-                },
+                ("current", PVal::Absent) => marks.current = Some(None),
+                ("taken", PVal::Absent) => marks.taken = Some(None),
                 ("taken", PVal::Nat(n)) => marks.taken = Some(Some(*n)),
-                ("enabled", PVal::Absent) => {}
-                ("enabled", PVal::List(items)) => {
+                ("enabled" | "maybe" | "failing", PVal::Absent) => {}
+                ("enabled" | "maybe" | "failing", PVal::List(items)) => {
                     let mut set = BTreeSet::new();
                     for item in items.iter() {
                         match item {
@@ -2483,29 +2468,106 @@ impl<'m, 'i> Compiler<'m, 'i> {
                             _ => return Err(wrong()),
                         }
                     }
-                    marks.enabled = Some(set);
+                    match mark {
+                        "enabled" => marks.enabled = Some(set),
+                        "maybe" => marks.maybe = Some(set),
+                        _ => marks.failing = Some(set),
+                    }
                 }
                 _ => return Err(wrong()),
             }
-            if graph.is_none()
+            if !matches!(value, PVal::Absent) {
+                bound.push(mark);
+            }
+        }
+        if let Some((t, a, b)) = marks.shared() {
+            return Err(d.invalid(format!(
+                "the transition {t} is in both the marks `{a}` and `{b}` of a Graph: an index lies \
+                 in at most one of `enabled`, `maybe` and `failing` (records/console-design.md \
+                 D168)"
+            )));
+        }
+        // An edge takes its state at run time when one of the state marks is
+        // live: the runtime then sets the state from every state mark, those
+        // known when the page is built among them (D168).
+        let states_live = diagram::STATES.iter().any(|s| live.contains_key(*s));
+        for mark in diagram::MARKS {
+            let applied = graph.is_none() || (states_live && diagram::STATES.contains(&mark));
+            if applied
+                && !live.contains_key(mark)
                 && let Some(literal) = marks.literal(mark)
             {
                 live.insert(mark.into(), literal);
             }
         }
+        if graph.is_some() && states_live {
+            for state in diagram::STATES {
+                marks.forget(state);
+            }
+        }
+        // The texts of its nodes and edges (D121), of its edges in the states
+        // it binds and of its legend's entries (D168), each known when the
+        // page is built and filled with the machine values of its node or
+        // edge.
+        let mut text = |code: &str| {
+            texts.remove(code).ok_or_else(|| {
+                d.invalid(format!(
+                    "a Graph needs the IR's message that {} (`{code}Message`)",
+                    match code {
+                        "node" => "names its nodes",
+                        "initial" => "names its initial node",
+                        "edge" => "names its edges",
+                        "maybe" => "names an edge whose guard is undecided, of the mark `maybe`",
+                        "failing" => "names an edge whose guard failed, of the mark `failing`",
+                        "layout" => "says why a graph known at run time alone is not drawn",
+                        _ => "is its legend's entry of a mark it binds",
+                    }
+                ))
+            })
+        };
+        let texts = diagram::Texts {
+            node: text("node")?,
+            initial: text("initial")?,
+            edge: text("edge")?,
+            maybe: if bound.contains(&"maybe") {
+                Some(text("maybe")?)
+            } else {
+                None
+            },
+            failing: if bound.contains(&"failing") {
+                Some(text("failing")?)
+            } else {
+                None
+            },
+        };
+        let layout = match value {
+            Some(_) => Some(text("layout")?),
+            None => None,
+        };
+        let mut keys = Vec::new();
+        for mark in &bound {
+            let shown = graph
+                .as_ref()
+                .is_some_and(|g| !live.contains_key(*mark) && marks.carried(g, mark));
+            keys.push((*mark, text(diagram::legend_code(mark).as_str())?, shown));
+        }
+        let legend = diagram::legend(&keys);
         let Some(graph) = graph else {
             // A graph known at run time alone (D125): its value, the IR's
             // messages as parts, each checked against its placeholders above,
             // and the labels' line height, beside the live marks.
             let mut parts = Map::new();
             for (code, text) in [
-                ("node", &texts.node),
-                ("initial", &texts.initial),
-                ("edge", &texts.edge),
-            ]
-            .into_iter()
-            .chain(layout.as_ref().map(|t| ("layout", t)))
-            {
+                ("node", Some(&texts.node)),
+                ("initial", Some(&texts.initial)),
+                ("edge", Some(&texts.edge)),
+                ("maybe", texts.maybe.as_ref()),
+                ("failing", texts.failing.as_ref()),
+                ("layout", layout.as_ref()),
+            ] {
+                let Some(text) = text else {
+                    continue;
+                };
                 let given = diagram::MESSAGES
                     .iter()
                     .find(|(c, _)| *c == code)
@@ -2524,6 +2586,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             if !live.is_empty() {
                 out[0]["marks"] = Json::Object(live);
             }
+            out.extend(legend);
             return Ok(out);
         };
         let request = diagram::request(&graph);
@@ -2552,12 +2615,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
             )));
         }
         let positions = diagram::positions_json(&placed.value);
-        let mut svg = diagram::draw(&positions, &graph, &texts, &marks)
+        let mut svg = diagram::draw(&positions, &graph, &texts, &marks, states_live)
             .map_err(|why| d.invalid(format!("the graph of a Graph: {why}")))?;
         if !live.is_empty() {
             svg["marks"] = Json::Object(live);
         }
-        Ok(vec![svg])
+        let mut out = vec![svg];
+        out.extend(legend);
+        Ok(out)
     }
 
     /// An element (§4.1): its checks, its semantics, its events and the scope

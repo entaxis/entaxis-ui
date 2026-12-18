@@ -1,5 +1,5 @@
 ---
-summary: The machine of each type a service serves, drawn when the page is built from the service's model, its state, enabled transitions and last step marked from a simulation the page reads from its route _/machine/{type}. A type without a machine has no state field and shows nothing.
+summary: The machine of each type a service serves, drawn when the page is built from the service's model, its state, enabled transitions, last step and the transitions whose guard is undecided or failed marked from a simulation the page reads from its route _/machine/{type}. A type without a machine has no state field and shows nothing.
 args:
   title: Text
   service: ui::Service
@@ -16,7 +16,7 @@ args:
               <If test={sim.phase == Failed}>
                 <AccessNotice id="sim-error">Could not simulate {t.name}: {sim.error}</AccessNotice>
               </If>
-              <MachineGraph id="graph" label={t.name} graph={t.graph} current={sim.data.state} enabled={sim.data.enabled} taken={sim.data.taken} />
+              <MachineGraph id="graph" label={t.name} graph={t.graph} current={sim.data.state} enabled={sim.data.enabled} taken={sim.data.taken} maybe={sim.data.maybe} failing={sim.data.failing} />
             </Stack>
           </Query>
         </Stack>

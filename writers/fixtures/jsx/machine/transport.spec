@@ -42,12 +42,16 @@ machineApi : Api {
 }
 
 # A simulation of one type, as GET _/machine/{type} answers it: the state
-# it is in, the indices of the transitions enabled there and the index of
-# the transition its last step took, absent before the first step.
+# it is in, the indices of the transitions enabled there, the index of the
+# transition its last step took, absent before the first step, and the
+# indices of the transitions whose guard cannot be decided there and of
+# those whose guard stopped with an error (records/console-design.md D168).
 type MachineSim {
     state : Text = ""
     enabled : List<Natural> = []
     taken : Option<Natural>
+    maybe : List<Natural> = []
+    failing : List<Natural> = []
 }
 
 machineSimRoute : HttpRoutePlan {

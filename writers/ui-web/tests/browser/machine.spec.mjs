@@ -79,6 +79,63 @@ test("the marks of a machine's graph follow the simulation by id, and nothing mo
   await api.close()
 })
 
+test("undecided and failing guards mark a graph drawn when the page is built, name its edges and fill its legend", async ({browser}) => {
+  // records/console-design.md D168: an edge takes one state, failing before enabled before maybe;
+  // its name says an undecided or a failed guard; an undecided edge may be enabled, so it is not
+  // disabled; the legend lists the marks a node or an edge carries, and an index in two of the
+  // state marks is refused by name.
+  const api = await start()
+  api.machine.sims.Article = {state: "Review", enabled: [1], maybe: [2, 3], failing: [4]}
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = []
+  page.on("pageerror", e => errors.push(e.message))
+  await page.clock.install()
+  await page.goto(api.url + "machines.html")
+
+  const graph = page.getByRole("group", {name: "Article", exact: true})
+  const legend = graph.locator(".ui-graph-legend")
+  await expect(edge(page, "2")).toHaveClass("ui-edge ui-maybe")
+  await expect(edge(page, "2")).toHaveAttribute("aria-label", "Review to Review: comment, may be enabled")
+  await expect(edge(page, "2")).not.toHaveAttribute("aria-disabled")
+  await expect(edge(page, "3")).toHaveClass("ui-edge ui-maybe")
+  await expect(edge(page, "4")).toHaveClass("ui-edge ui-failing")
+  await expect(edge(page, "4")).toHaveAttribute("aria-label", "Approved to Published: publish, guard failed")
+  await expect(edge(page, "4")).toHaveAttribute("aria-disabled", "true")
+  await expect(edge(page, "1")).toHaveClass("ui-edge ui-enabled")
+  await expect(edge(page, "1")).toHaveAttribute("aria-label", "Review to Draft: revise")
+  await expect(page.getByRole("graphics-symbol", {name: "Review to Review: comment, may be enabled"})).toHaveCount(1)
+  await expect(legend).toBeVisible()
+  await expect(legend.locator("li:visible")).toHaveText(["current state", "enabled", "may be enabled", "guard failed"])
+
+  // One edge of two transitions: the failing one wins over the enabled one.
+  api.machine.sims.Article = {state: "Published", enabled: [5], failing: [6], taken: 4}
+  await page.clock.runFor(200)
+  await expect(edge(page, "5 6")).toHaveClass("ui-edge ui-failing")
+  await expect(edge(page, "5 6")).toHaveAttribute("aria-label", "Published to Archived: archive, retire, guard failed")
+  await expect(edge(page, "5 6")).not.toHaveAttribute("aria-disabled")
+  await expect(edge(page, "2")).toHaveClass("ui-edge")
+  await expect(edge(page, "2")).toHaveAttribute("aria-label", "Review to Review: comment")
+  await expect(edge(page, "2")).toHaveAttribute("aria-disabled", "true")
+  await expect(legend.locator("li:visible")).toHaveText(["current state", "last step", "guard failed"])
+
+  // No mark carried: the legend is hidden.
+  api.machine.sims.Article = {state: "Gone"}
+  await page.clock.runFor(200)
+  await expect(legend).toBeHidden()
+
+  // An index in two of the state marks is refused by name, and the page says so.
+  api.machine.sims.Article = {state: "Review", enabled: [2], maybe: [2]}
+  await page.clock.runFor(200)
+  await expect(page.locator(".kit-notice, [role=status]").filter({hasText: "Could not simulate Article"})).toContainText(
+    "the transition 2 is in both the marks enabled and maybe of a graph: an index lies in at most one of enabled, maybe and failing",
+  )
+
+  expect(errors).toEqual([])
+  await context.close()
+  await api.close()
+})
+
 test("without its runtime the graph stays in the template of its Query, which the runtime places", async ({browser}) => {
   const api = await start()
   const context = await browser.newContext({javaScriptEnabled: false})

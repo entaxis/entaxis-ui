@@ -95,9 +95,11 @@
 //
 // Graphs (records/console-design.md D121 to D125). The writer draws a state machine's graph known when
 // the page is built, placed by the layout library; an SVG element whose binding holds `marks` takes
-// the live marks (markGraph): the current node by its id (data-node), the enabled transitions and
-// the one the last step took by the indices each edge holds (data-transitions), as classes and ARIA
-// states, moving nothing. An SVG whose binding holds `graph` draws a graph known at run time alone
+// the live marks (markGraph): the current node by its id (data-node), the enabled transitions, those
+// whose guard is undecided or failed (D168) and the one the last step took by the indices each edge
+// holds (data-transitions), as classes, ARIA states and an edge's name, moving nothing; an index in
+// two of enabled, maybe and failing is refused by name. The legend beside the drawing lists the marks
+// a node or an edge carries. An SVG whose binding holds `graph` draws a graph known at run time alone
 // (placeGraph): whenever its value changes, the runtime clones a node, an edge, a label's line and
 // an arrowhead from the template of parts beside it, measures each label in the face the browser
 // sets, has ui-layout's wasm module place the graph (its glue graph.mjs and graph.wasm in the site's
@@ -2361,22 +2363,42 @@ function localOf(env, name) {
   return local
 }
 
+/** The marks of an edge's state, in the order one wins over the next (records/console-design.md D168). */
+const EDGE_STATES = ["failing", "enabled", "maybe"]
+
 /**
- * The marks of a state graph (records/console-design.md D121) in `env`, by the live bindings `marks`
- * holds: the id of the current node, the indices of the enabled transitions as a set of their
- * decimal texts and the index of the transition the last step took as its decimal text; a mark
- * without a binding or whose value is absent is undefined.
+ * The marks of a state graph (records/console-design.md D121, D168) in `env`, by the live bindings
+ * `marks` holds: the id of the current node; the indices of the enabled transitions, of those whose
+ * guard cannot be decided now (`maybe`) and of those whose guard stopped with an error (`failing`),
+ * each as a set of their decimal texts; and the index of the transition the last step took as its
+ * decimal text. A mark without a binding or whose value is absent is undefined. An index lies in at
+ * most one of enabled, maybe and failing: one that lies in two is a ValueError naming it and the two.
  */
 export function graphMarks(marks, env) {
   const value = name => marks[name] ? evaluate(marks[name], env) : undefined
-  const current = value("current")
-  const enabled = value("enabled")
-  const taken = value("taken")
-  return {
-    current: typeof current === "string" ? current : undefined,
-    enabled: Array.isArray(enabled) ? new Set(enabled.map(String)) : undefined,
-    taken: typeof taken === "number" || typeof taken === "bigint" ? String(taken) : undefined,
+  const indices = name => {
+    const v = value(name)
+    return Array.isArray(v) ? new Set(v.map(String)) : undefined
   }
+  const current = value("current")
+  const taken = value("taken")
+  const m = {
+    current: typeof current === "string" ? current : undefined,
+    enabled: indices("enabled"),
+    taken: typeof taken === "number" || typeof taken === "bigint" ? String(taken) : undefined,
+    maybe: indices("maybe"),
+    failing: indices("failing"),
+  }
+  const order = ["enabled", "maybe", "failing"]
+  for (const [i, a] of order.entries()) {
+    for (const b of order.slice(i + 1)) {
+      if (m[a] === undefined || m[b] === undefined) continue
+      for (const t of m[a]) {
+        if (m[b].has(t)) throw new ValueError(`the transition ${t} is in both the marks ${a} and ${b} of a graph: an index lies in at most one of enabled, maybe and failing`)
+      }
+    }
+  }
+  return m
 }
 
 function toggleState(el, name, value) {
@@ -2384,13 +2406,19 @@ function toggleState(el, name, value) {
   else if (el.getAttribute(name) !== value) el.setAttribute(name, value)
 }
 
+/** The name an edge had before the runtime named it by its state, by edge (markGraph). */
+const EDGE_NAMES = new WeakMap()
+
 /**
  * Marks the nodes and edges the writer drew in `svg` by their ids, moving nothing: a node by its id
  * (data-node), an edge by the indices of its transitions (data-transitions). Only the marks `marks`
- * binds change: the current node takes ui-current and aria-current="step"; an edge one of whose
- * transitions is enabled takes ui-enabled, any other edge aria-disabled="true" while the enabled
- * transitions are known; the edge of the transition the last step took takes ui-taken and
- * aria-current="true".
+ * binds change: the current node takes ui-current and aria-current="step"; an edge takes one state,
+ * the first its transitions hold of failing, enabled and maybe (records/console-design.md D168),
+ * its class ui-failing, ui-enabled or ui-maybe and, failing or maybe, the name of that state the
+ * writer gave it (data-name-failing, data-name-maybe), else the name it had; an edge none of whose
+ * transitions is enabled or undecided takes aria-disabled="true" while the enabled transitions are
+ * known; the edge of the transition the last step took takes ui-taken and aria-current="true".
+ * Then the legend beside the drawing lists the marks a node or an edge carries (markLegend).
  */
 function markGraph(svg, marks, env) {
   const m = graphMarks(marks, env)
@@ -2401,12 +2429,19 @@ function markGraph(svg, marks, env) {
       toggleState(node, "aria-current", on ? "step" : null)
     }
   }
+  const states = EDGE_STATES.some(s => marks[s])
   for (const edge of svg.querySelectorAll("[data-transitions]")) {
     const transitions = edge.getAttribute("data-transitions").split(" ")
-    if (marks.enabled) {
-      const on = m.enabled !== undefined && transitions.some(t => m.enabled.has(t))
-      edge.classList.toggle("ui-enabled", on)
-      toggleState(edge, "aria-disabled", m.enabled !== undefined && !on ? "true" : null)
+    const holds = set => set !== undefined && transitions.some(t => set.has(t))
+    if (states) {
+      const state = EDGE_STATES.find(s => holds(m[s]))
+      for (const s of EDGE_STATES) if (marks[s]) edge.classList.toggle(`ui-${s}`, state === s)
+      if (marks.enabled) toggleState(edge, "aria-disabled", m.enabled !== undefined && !holds(m.enabled) && !holds(m.maybe) ? "true" : null)
+      if (marks.maybe || marks.failing) {
+        if (!EDGE_NAMES.has(edge)) EDGE_NAMES.set(edge, edge.getAttribute("aria-label"))
+        const named = state === "maybe" || state === "failing" ? edge.getAttribute(`data-name-${state}`) : null
+        toggleState(edge, "aria-label", named ?? EDGE_NAMES.get(edge))
+      }
     }
     if (marks.taken) {
       const on = m.taken !== undefined && transitions.includes(m.taken)
@@ -2414,6 +2449,22 @@ function markGraph(svg, marks, env) {
       toggleState(edge, "aria-current", on ? "true" : null)
     }
   }
+  markLegend(svg, marks)
+}
+
+/**
+ * Shows the entry of the legend beside `svg` (records/console-design.md D168) of each mark `marks`
+ * binds while a node or an edge of the drawing carries it, hides it otherwise, and hides the legend
+ * while every entry is hidden. The entries of the marks the writer knew stay as it wrote them.
+ */
+function markLegend(svg, marks) {
+  const legend = svg.parentElement?.querySelector(":scope > .ui-graph-legend")
+  if (!legend) return
+  for (const entry of legend.querySelectorAll(":scope > [data-mark]")) {
+    const mark = entry.getAttribute("data-mark")
+    if (marks[mark]) entry.hidden = svg.querySelector(`.ui-${mark}`) === null
+  }
+  legend.hidden = legend.querySelector(":scope > [data-mark]:not([hidden])") === null
 }
 
 /** ui-layout's wasm module and its glue, beside this file (records/console-design.md D125). */
@@ -2551,8 +2602,13 @@ function drawGraph(svg, graph, messages, line, glue) {
   })
   const edges = graph.edges.map(e => {
     const g = graphPart(svg, "g.ui-edge")
+    const values = {from: e.fromId, to: e.toId, labels: e.labels.join(", ")}
     g.setAttribute("data-transitions", e.transitions.join(" "))
-    g.setAttribute("aria-label", message(messages, "edge", {from: e.fromId, to: e.toId, labels: e.labels.join(", ")}))
+    g.setAttribute("aria-label", message(messages, "edge", values))
+    // The names of the edge in the states the graph binds (records/console-design.md D168).
+    for (const state of ["maybe", "failing"]) {
+      if (Object.hasOwn(messages, state)) g.setAttribute(`data-name-${state}`, message(messages, state, values))
+    }
     const text = g.querySelector("text")
     if (e.labels.length === 0) text.remove()
     for (const label of e.labels) {

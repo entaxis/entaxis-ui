@@ -424,13 +424,30 @@ pub enum PortableKind {
 }
 
 /// The attributes of a Graph that bind what it draws and marks (`ui::Diagram`,
-/// records/console-design.md D121), each an expression.
-pub const GRAPH_BINDINGS: [&str; 4] = ["graph", "current", "enabled", "taken"];
+/// records/console-design.md D121), each an expression; `maybe` and
+/// `failing` mark the transitions whose guard is undecided or stopped with an
+/// error (D168).
+pub const GRAPH_BINDINGS: [&str; 6] = ["graph", "current", "enabled", "taken", "maybe", "failing"];
 
 /// The codes of a Graph's messages (`ui::Diagram.messages`, D121): the
-/// attributes `nodeMessage`, `initialMessage`, `edgeMessage` and, for a graph
-/// known at run time alone, `layoutMessage` (D125).
-pub const GRAPH_MESSAGES: [&str; 4] = ["node", "initial", "edge", "layout"];
+/// attributes `nodeMessage`, `initialMessage`, `edgeMessage`, for a graph
+/// known at run time alone `layoutMessage` (D125), the names of an edge in
+/// the states `maybe` and `failing`, `maybeMessage` and `failingMessage`, and
+/// the texts of the legend's entries, `legendCurrentMessage` to
+/// `legendFailingMessage` (D168).
+pub const GRAPH_MESSAGES: [&str; 11] = [
+    "node",
+    "initial",
+    "edge",
+    "layout",
+    "maybe",
+    "failing",
+    "legendCurrent",
+    "legendEnabled",
+    "legendTaken",
+    "legendMaybe",
+    "legendFailing",
+];
 
 impl PortableKind {
     /// Every portable kind of the slice.

@@ -252,21 +252,42 @@ fn the_graph_is_bound_and_its_parts_are_a_template() {
             "node": [{ "ph": "id" }],
             "initial": [{ "ph": "id" }, ", initial"],
             "edge": [{ "ph": "from" }, " to ", { "ph": "to" }, ": ", { "ph": "labels" }],
+            "maybe": [
+                { "ph": "from" }, " to ", { "ph": "to" }, ": ", { "ph": "labels" },
+                ", may be enabled"
+            ],
+            "failing": [
+                { "ph": "from" }, " to ", { "ph": "to" }, ": ", { "ph": "labels" },
+                ", guard failed"
+            ],
             "layout": ["The diagram cannot be drawn: ", { "ph": "detail" }],
         })
     );
-    assert_eq!(
-        b["marks"]["current"],
-        json!({ "p": [scope, "data", "state"] })
-    );
-    assert_eq!(
-        b["marks"]["enabled"],
-        json!({ "p": [scope, "data", "enabled"] })
-    );
-    assert_eq!(
-        b["marks"]["taken"],
-        json!({ "p": [scope, "data", "taken"] })
-    );
+    for (mark, field) in [
+        ("current", "state"),
+        ("enabled", "enabled"),
+        ("taken", "taken"),
+        ("maybe", "maybe"),
+        ("failing", "failing"),
+    ] {
+        assert_eq!(
+            b["marks"][mark],
+            json!({ "p": [scope, "data", field] }),
+            "{mark}"
+        );
+    }
+    // The legend lists the five marks, each hidden until the runtime finds
+    // a node or an edge that carries it (D168).
+    assert!(page.contains(
+        "<ul class=\"ui-graph-legend\" hidden><li class=\"ui-key\" data-mark=\"current\" \
+         hidden><span aria-hidden=\"true\" class=\"ui-key-sample\"></span>current state</li>"
+    ));
+    for mark in ["current", "enabled", "taken", "maybe", "failing"] {
+        assert!(
+            page.contains(&format!("data-mark=\"{mark}\" hidden>")),
+            "{mark}"
+        );
+    }
 }
 
 /// Hidden.jsx's page holds the graph twice, each SVG bound as `graph` with
@@ -413,6 +434,8 @@ fn a_known_mark_of_a_live_graph_is_applied_when_it_is_drawn() {
             "current": { "v": "Draft" },
             "enabled": { "p": [scope, "data", "enabled"] },
             "taken": { "n": "3" },
+            "maybe": { "p": [scope, "data", "maybe"] },
+            "failing": { "p": [scope, "data", "failing"] },
         })
     );
     let model = edited(

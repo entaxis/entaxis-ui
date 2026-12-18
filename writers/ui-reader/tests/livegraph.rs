@@ -103,6 +103,8 @@ fn the_graph_and_its_marks_are_bound_to_the_simulation() {
             ("current", "sim.data.state"),
             ("enabled", "sim.data.enabled"),
             ("taken", "sim.data.taken"),
+            ("maybe", "sim.data.maybe"),
+            ("failing", "sim.data.failing"),
         ])
     );
     assert_eq!(

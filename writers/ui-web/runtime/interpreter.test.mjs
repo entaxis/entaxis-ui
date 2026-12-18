@@ -1404,20 +1404,78 @@ test("graphPositions makes every Int of graph_place's answer a Number and names 
 test("graphMarks evaluates the live marks of a graph", () => {
   const marks = {current: p("v1", "data", "state"), enabled: p("v1", "data", "enabled"), taken: p("v1", "data", "taken")}
   const sim = data => env({v1: {data}})
+  const none = {current: undefined, enabled: undefined, taken: undefined, maybe: undefined, failing: undefined}
   assert.deepEqual(graphMarks(marks, sim({state: "Review", enabled: [1, 2, 3], taken: 0})),
-    {current: "Review", enabled: new Set(["1", "2", "3"]), taken: "0"})
+    {...none, current: "Review", enabled: new Set(["1", "2", "3"]), taken: "0"})
   assert.deepEqual(graphMarks(marks, sim({state: "Draft", enabled: [9007199254740993n], taken: undefined})),
-    {current: "Draft", enabled: new Set(["9007199254740993"]), taken: undefined})
-  assert.deepEqual(graphMarks(marks, sim(undefined)), {current: undefined, enabled: undefined, taken: undefined})
+    {...none, current: "Draft", enabled: new Set(["9007199254740993"])})
+  assert.deepEqual(graphMarks(marks, sim(undefined)), none)
   assert.deepEqual(graphMarks({taken: p("v1", "data", "taken")}, sim({state: "Draft", enabled: [], taken: 2n})),
-    {current: undefined, enabled: undefined, taken: "2"})
+    {...none, taken: "2"})
+})
+
+test("graphMarks evaluates the transitions whose guard is undecided or failed", () => {
+  // records/console-design.md D168: `maybe` and `failing` are the indices of transitions, as
+  // `enabled` is; a mark without a binding or whose value is absent is undefined.
+  const marks = {
+    enabled: p("v1", "data", "enabled"),
+    maybe: p("v1", "data", "maybe"),
+    failing: p("v1", "data", "failing"),
+  }
+  const sim = data => env({v1: {data}})
+  assert.deepEqual(graphMarks(marks, sim({enabled: [1], maybe: [2, 3], failing: [9007199254740993n]})), {
+    current: undefined,
+    enabled: new Set(["1"]),
+    taken: undefined,
+    maybe: new Set(["2", "3"]),
+    failing: new Set(["9007199254740993"]),
+  })
+  assert.deepEqual(graphMarks(marks, sim({enabled: [], maybe: undefined})), {
+    current: undefined,
+    enabled: new Set(),
+    taken: undefined,
+    maybe: undefined,
+    failing: undefined,
+  })
+  const known = parseJson('{"maybe": {"v": [4, 9223372036854775807]}, "failing": {"v": []}}')
+  assert.deepEqual(graphMarks(known, env({})), {
+    current: undefined,
+    enabled: undefined,
+    taken: undefined,
+    maybe: new Set(["4", "9223372036854775807"]),
+    failing: new Set(),
+  })
+})
+
+test("graphMarks refuses by name a transition in two of the marks enabled, maybe and failing", () => {
+  // records/console-design.md D168: an index lies in at most one of the three; the writer refuses
+  // two marks it knows that share one, and the runtime the others when it reads them.
+  const marks = {
+    enabled: p("v1", "data", "enabled"),
+    maybe: p("v1", "data", "maybe"),
+    failing: p("v1", "data", "failing"),
+  }
+  const sim = data => env({v1: {data}})
+  const refused = (data, text) => assert.throws(() => graphMarks(marks, sim(data)), e => e instanceof ValueError && e.message === text)
+  refused({enabled: [1, 2], maybe: [2]},
+    "the transition 2 is in both the marks enabled and maybe of a graph: an index lies in at most one of enabled, maybe and failing")
+  refused({enabled: [5], failing: [7, 5]},
+    "the transition 5 is in both the marks enabled and failing of a graph: an index lies in at most one of enabled, maybe and failing")
+  refused({maybe: [9007199254740993n], failing: [9007199254740993n]},
+    "the transition 9007199254740993 is in both the marks maybe and failing of a graph: an index lies in at most one of enabled, maybe and failing")
+  // A literal the writer wrote beside a live mark is held to the same rule.
+  assert.throws(() => graphMarks({enabled: {v: [3]}, maybe: p("v1", "data", "maybe")}, sim({maybe: [3]})),
+    /the transition 3 is in both the marks enabled and maybe of a graph/)
+  // Apart, they are read.
+  assert.doesNotThrow(() => graphMarks(marks, sim({enabled: [1], maybe: [2], failing: [3]})))
 })
 
 test("graphMarks evaluates the marks known when the page is built, as the writer's literals", () => {
   // A graph known at run time alone (records/console-design.md D166): the writer writes such a mark
   // as a literal, the enabled transitions as the List<Natural> the runtime holds, read with the program.
+  const none = {current: undefined, enabled: undefined, taken: undefined, maybe: undefined, failing: undefined}
   const marks = parseJson('{"current": {"v": "Review"}, "enabled": {"v": [1, 3, 9223372036854775807]}, "taken": {"n": "0"}}')
   assert.deepEqual(graphMarks(marks, env({})),
-    {current: "Review", enabled: new Set(["1", "3", "9223372036854775807"]), taken: "0"})
-  assert.deepEqual(graphMarks({enabled: {v: []}}, env({})), {current: undefined, enabled: new Set(), taken: undefined})
+    {...none, current: "Review", enabled: new Set(["1", "3", "9223372036854775807"]), taken: "0"})
+  assert.deepEqual(graphMarks({enabled: {v: []}}, env({})), {...none, enabled: new Set()})
 })

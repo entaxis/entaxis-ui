@@ -64,26 +64,38 @@ type StateGraph {
 # D121): `graph` binds its StateGraph, known when the page is built or live;
 # `current` binds the id of the current node, a Text; `enabled` the indices
 # of the transitions enabled now, a List<Natural>; `taken` the index of the
-# transition the last step took, a Natural, absent before the first step.
-# An edge is enabled when one of its transitions is, and taken when its
-# transitions hold the one taken; a mark left out marks nothing.
+# transition the last step took, a Natural, absent before the first step;
+# `maybe` the indices of the transitions whose guard cannot be decided now,
+# such as one that reads the event's arguments, and `failing` those whose
+# guard stopped with a run error, each a List<Natural> (D168). An index
+# lies in at most one of `enabled`, `maybe` and `failing`: the writer
+# refuses two that share one when it knows both, the runtime when it reads
+# them. An edge takes one state, the first its transitions hold of
+# `failing`, `enabled` and `maybe`, and is taken when its transitions hold
+# the one taken; a mark left out marks nothing.
 # `messages` are the element's texts, each filled with the machine values
 # of its node or edge: `node` (placeholder `id`) the name of a node,
 # `initial` (`id`) the name of the initial node, and `edge` (`from`, `to`,
-# `labels`, the edge's labels joined by `, `) the name of an edge, and
-# `layout` (`detail`) the text a graph known at run time alone shows in
+# `labels`, the edge's labels joined by `, `) the name of an edge, `maybe`
+# and `failing` (the same placeholders) the name of an edge in that state,
+# and `layout` (`detail`) the text a graph known at run time alone shows in
 # its place when the runtime cannot place it, the reason a machine value
 # (D125): the layout module that did not load, a value that is no graph, a
-# label without a place. A node shows its id.
+# label without a place. `legendCurrent`, `legendEnabled`, `legendTaken`,
+# `legendMaybe` and `legendFailing` are the texts of the legend's entries,
+# one per mark the graph binds, which the legend lists while a node or an
+# edge carries it (D168). A node shows its id.
 type Diagram {
     graph : Binding
     current : Option<Binding>
     enabled : Option<Binding>
     taken : Option<Binding>
+    maybe : Option<Binding>
+    failing : Option<Binding>
     messages : List<MessageText> = []
 
     check unique(messages)
     check unique(messages.code)
     check contains(messages.code, "node") and contains(messages.code, "initial") and contains(messages.code, "edge")
-    check all m in messages : m.code == "node" or m.code == "initial" or m.code == "edge" or m.code == "layout"
+    check all m in messages : m.code == "node" or m.code == "initial" or m.code == "edge" or m.code == "maybe" or m.code == "failing" or m.code == "layout" or m.code == "legendCurrent" or m.code == "legendEnabled" or m.code == "legendTaken" or m.code == "legendMaybe" or m.code == "legendFailing"
 }

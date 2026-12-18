@@ -37,7 +37,9 @@
 // segmented tabs and in a closed disclosure (D167): their GET _/machine/<type>/live answers
 // `machine.live[type]`, the graph with its marks, and the server serves ui-layout's wasm module
 // and its glue beside app.js, /graph.wasm and /graph.mjs, as `task layout:wasm` writes them to
-// build/layout-wasm/ (records/console-design.md D125); 404 while they are not built.
+// build/layout-wasm/ (records/console-design.md D125); 404 while they are not built. The
+// synthetic marks page of writers/fixtures/jsx/marks (D168, tests/golden/marks-page) lies at
+// /marks/marks.html with its own app.css, which holds both modes, and calls no API.
 // The lowered documents (records/console-design.md D70) lie below the root too: the contract's
 // scenario at /guides/getting-started.html (tests/golden/document-lowered) and the handbook of
 // writers/fixtures/documents at /handbook/index.html and /handbook/shop/returns.html, and its
@@ -109,6 +111,9 @@ const FILES = {
   "/workbench.html": ["text/html; charset=utf-8", new URL("../golden/workbench-page/workbench.html", import.meta.url)],
   "/images.html": ["text/html; charset=utf-8", new URL("../golden/images-page/images.html", import.meta.url)],
   "/photo.png": ["image/png", new URL("../../../fixtures/images/photo.png", import.meta.url)],
+  "/marks/marks.html": ["text/html; charset=utf-8", new URL("../golden/marks-page/marks.html", import.meta.url)],
+  "/marks/app.css": ["text/css; charset=utf-8", new URL("../golden/marks-page/app.css", import.meta.url)],
+  "/marks/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }

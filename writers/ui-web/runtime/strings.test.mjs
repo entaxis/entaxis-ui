@@ -70,6 +70,9 @@ const MACHINE = new Set([
   "graph", "mjs", "wasm", "scope", "template", "parts", "fault", "defs", "nodes", "edge", "edges",
   "tspan", "circle", "path", "marker", "markerWidth", "markerHeight", "viewBox", "width", "height",
   "cx", "cy", "stroke", "end", "url", "layout",
+  // The marks of an edge's state (D168): the bindings and classes of a guard undecided or failed,
+  // the legend's list, its entries by mark and the hidden ones.
+  "maybe", "failing", "legend", "hidden",
   // A code editor and a code view (D129 to D136): the codes of its messages and the severities of its markers
   // (data-severity), its parts (data-editor), the end of a line a mark covers (data-end), the events
   // and keys it handles, the editing command that inserts indentation where Tab indents, and the

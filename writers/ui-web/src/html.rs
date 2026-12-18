@@ -22,7 +22,8 @@
 //!   action, "ext"?: true, "local"?: var, "present"?: var, "add"?: var,
 //!   "remove"?: {"of": var, "key": expr}, "messages"?: messages, "label"?:
 //!   parts, "bars"?: true, "marks"?: {"current"?: expr, "enabled"?: expr,
-//!   "taken"?: expr}, "graph"?: {"value": expr, "messages": messages,
+//!   "taken"?: expr, "maybe"?: expr, "failing"?: expr}, "graph"?:
+//!   {"value": expr, "messages": messages,
 //!   "line": n}, "editor"?: {"markers"?: expr, "lines"?: expr, "file"?:
 //!   expr, "tab"?: bool, "view"?: true}, "initial"?: expr}`, its live
 //!   attributes, Boolean attributes, form scope and event bindings, `ext`
