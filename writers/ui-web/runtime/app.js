@@ -8,7 +8,7 @@
 // The page (mount). The writer writes everything production as HTML, so the page shows it without
 // script, and each live node as a <template> in its place; the one mapping of elements to HTML is
 // the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
-// program (schema ui-web/9) holds the HTTP uses, the declared types of their answers, by which
+// program (schema ui-web/10) holds the HTTP uses, the declared types of their answers, by which
 // decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
 // name: a template shows its content while its test is true (`if`), once per item of a list
 // (`each`) or once in a Query scope (`query`); an element takes live attributes, the tone the IR's
@@ -47,6 +47,15 @@
 // stops with a named run error answers 500 {"code": "run-error", "error", "runError"} (run.md rev
 // 5, adr-0044), whose code a form scope keeps as its runError (runErrorOf); a read stays 200 and
 // names a derived field in error in the instance's runErrors.
+//
+// Snapshot (records/console-design.md §4.5, D171). A program that holds `snapshot`, the recorded
+// answers the writer put into the page (format recorded-answers/1), answers every request from them
+// by its method and its path from the site's root directory, whatever its body (recorded): nothing
+// is sent, so a single file opened from disk shows the recorded data with no service. A query reads
+// once and after each command it reloads after, never every `refresh`, since a recording does not
+// change. A request no answer records fails by name as the case `unrecorded` of the IR's messages,
+// with its method and path; a recorded answer of a status other than 2xx fails as the service's
+// would.
 //
 // Values (spec docs/contracts.md §1) are tagged: bool{value}, nat{value}, duration{ms},
 // text{value}, member{name}, ref{name}, list{items}; a Decimal is the member named by its
@@ -151,6 +160,19 @@ export class HttpError extends Error {
     this.path = path
     this.status = status
     this.body = body
+  }
+}
+
+/**
+ * A request of a snapshot that its recorded answers do not answer (records/console-design.md D171):
+ * its method and its path from the site's root directory.
+ */
+export class NotRecorded extends Error {
+  constructor(method, path) {
+    super(`${method} ${path}`)
+    this.name = "NotRecorded"
+    this.method = method
+    this.path = path
   }
 }
 
@@ -798,6 +820,46 @@ export function client(fetch, root = "") {
 }
 
 /**
+ * GET and POST as `client` gives them, each answered from `answers`, the recorded answers of a
+ * snapshot (records/console-design.md §4.5, D171), by its method and its relative path, whatever
+ * its body; nothing is sent. A recorded answer of a 2xx status answers the parsed JSON of its body
+ * as a fetched one does, one of another status fails as an HttpError of its status and body, and a
+ * request no answer records fails with NotRecorded. A path that is no relative reference is refused
+ * as `client` refuses it; answers that break the format, two of one method and path among them,
+ * before any request.
+ */
+export function recorded(answers, root = "") {
+  if (typeof root !== "string" || !ROOT.test(root)) throw new ValueError(`${show(root)} is no way up to the site's root directory`)
+  if (!Array.isArray(answers)) throw new ValueError(`the recorded answers ${show(answers)} are no list`)
+  const byRequest = new Map()
+  answers.forEach((answer, i) => {
+    const what = `the recorded answer ${i + 1}`
+    const status = answer?.status
+    if (answer === null || typeof answer !== "object" || !["GET", "POST"].includes(answer.method) || typeof answer.path !== "string" ||
+      !Number.isInteger(status) || status < 200 || status > 599) {
+      throw new ValueError(`${what}, ${show(answer)}, holds no method, path and status`)
+    }
+    const request = `${answer.method} ${answer.path}`
+    if (byRequest.has(request)) throw new ValueError(`${what} answers ${request} a second time`)
+    byRequest.set(request, answer)
+  })
+  async function call(method, relative) {
+    if (typeof relative !== "string" || relative === "" || relative.startsWith("/") || SCHEME.test(relative)) {
+      throw new ValueError(`${show(relative)} is no relative path`)
+    }
+    const answer = byRequest.get(`${method} ${relative}`)
+    if (!answer) throw new NotRecorded(method, relative)
+    const text = answer.body === undefined ? "" : stringifyJson(answer.body)
+    if (answer.status > 299) throw new HttpError(method, root + relative, answer.status, text)
+    return parseJson(text)
+  }
+  return {
+    get: path => call("GET", path),
+    post: path => call("POST", path),
+  }
+}
+
+/**
  * Calls `load` now and `every` ms after each load ends (never again when `every` is null), giving
  * its result to `onData` and a failure to `onError`. Loads never overlap: a reload asked for during
  * one runs once after it. `timers` holds setTimeout and clearTimeout.
@@ -857,10 +919,10 @@ export async function send(api, poll, path, body) {
   }
 }
 
-// ---- The live program (schema ui-web/9) ----------------------------------------------------------
+// ---- The live program (schema ui-web/10) ---------------------------------------------------------
 
 /** The schema of the live program this runtime fills the page from. */
-export const SCHEMA = "ui-web/9"
+export const SCHEMA = "ui-web/10"
 
 /**
  * A member of a closed set or an inline enum, such as `Failed` or `Moved`; `type`, the enum, which a
@@ -1850,10 +1912,12 @@ export function keySkew(e, now) {
  * than 2xx with the API's error body {code, error}, `httpText` {status, text} for one with another
  * body, `httpEmpty` {status} for one without, `timeout` {} when no answer arrived within the use's
  * timeout, `answer` {detail} for an answer that breaks its declared type, the diagnostic its
- * decoder gives, and `network` {reason}, the browser's, for anything else. A text of the answer is
- * cut at 200 characters.
+ * decoder gives, `unrecorded` {method, path} for a request of a snapshot that its recorded answers
+ * do not answer (NotRecorded, D171), and `network` {reason}, the browser's, for anything else. A
+ * text of the answer is cut at 200 characters.
  */
 export function failureOf(e) {
+  if (e instanceof NotRecorded) return {code: "unrecorded", values: {method: e.method, path: e.path}}
   if (e instanceof HttpError) {
     const body = e.body ?? ""
     try {
@@ -3387,7 +3451,8 @@ function queryView(anchor, b, env, rt) {
     load: () => rt.api.get(path ?? currentPath()),
     onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json, use.unread, valueOptions(rt, use))}),
     onError: e => step({event: "failed", error: errorText(e, b.messages)}),
-    every: use.refresh ?? null,
+    // A recording does not change: a snapshot's query reads again only after a command (D171).
+    every: rt.snapshot ? null : use.refresh ?? null,
     timers: rt.timers,
   })
   const entry = {use, reload: () => poll.reload()}
@@ -3427,17 +3492,20 @@ function queryView(anchor, b, env, rt) {
 
 /**
  * Binds the page the writer wrote in `root` to the live program `program`. `io` holds `fetch`,
- * `timers` (setTimeout and clearTimeout), `now` (milliseconds since 1970) and `random` (n random
- * bytes).
+ * which a snapshot's program never calls, `timers` (setTimeout and clearTimeout), `now`
+ * (milliseconds since 1970) and `random` (n random bytes).
  */
 export function mount(program, root, io) {
   if (program?.schema !== SCHEMA) throw new ValueError(`the program is no ${SCHEMA}: ${show(program?.schema)}`)
   const up = program.root ?? ""
   if (typeof up !== "string" || !ROOT.test(up)) throw new ValueError(`the program's root ${show(up)} is no way up to the site's root directory`)
-  const api = client(io.fetch, up)
+  // A snapshot answers every request from its recorded answers and sends none (D171).
+  const snapshot = Object.hasOwn(program, "snapshot")
+  const api = snapshot ? recorded(program.snapshot, up) : client(io.fetch, up)
   const rt = {
     program,
     root: up,
+    snapshot,
     api,
     timers: io.timers,
     queries: new Set(),

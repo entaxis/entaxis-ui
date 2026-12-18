@@ -15,7 +15,7 @@
 //!   maps each element to HTML, [`html`] writes everything production as
 //!   HTML the browser shows without script, one `<template>` per live node,
 //!   and the bindings and declared answer types of the live program (schema
-//!   `ui-web/9`) as JSON.
+//!   `ui-web/10`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
 //!   sheet of `runtime/app.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
@@ -29,8 +29,19 @@
 //! mailed or archived as one file shows as it does in the site. A single
 //! file opened from file:// is a static report with no API, so a page with
 //! live bindings is refused by name: a page that talks to an API is served
-//! same-origin by the service at `/`. Its raster images and an overlay's
-//! logo are data URLs of their bytes, its SVG images stand in it (D161).
+//! same-origin by the service at `/`, unless recorded answers answer it.
+//! Its raster images and an overlay's logo are data URLs of their bytes,
+//! its SVG images stand in it (D161).
+//!
+//! The option `snapshot` (records/console-design.md §4.5, D171, module
+//! [`snapshot`]) names a resource of recorded answers, a document of the
+//! format `recorded-answers/1` that any recorder writes: per method and
+//! path the status and body of an answer. The writer holds it to its
+//! published schema and puts its answers into the live program of every
+//! page that calls a use, whose runtime then answers each request from them
+//! and sends none, a missing one failing by name. A single file of a page
+//! with live bindings is a snapshot then: it opens from disk with the
+//! recorded data and no service.
 //!
 //! A model may hold documents of the catalog contract `contracts::document`
 //! beside or instead of `ui::Page`s (records/console-design.md D70): before
@@ -102,6 +113,7 @@ mod model;
 mod page;
 mod routes;
 mod service;
+pub mod snapshot;
 mod types;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -127,7 +139,7 @@ pub const RUNTIME: &str = include_str!("../runtime/app.js");
 pub const STYLE: &str = include_str!("../runtime/app.css");
 
 /// The schema of the live program in `index.html`.
-pub const SCHEMA: &str = "ui-web/9";
+pub const SCHEMA: &str = "ui-web/10";
 
 /// The file of the glue of ui-layout's wasm module beside `app.js`
 /// (records/console-design.md D125).
@@ -207,10 +219,16 @@ pub const OUTPUT: &str = "output";
 /// (records/console-design.md D99).
 pub const OVERLAY: &str = "overlay";
 
+/// The option that names the `std::core::Resource` of the recorded answers
+/// every request of the pages takes in place of a service's
+/// (records/console-design.md D171).
+pub const SNAPSHOT: &str = "snapshot";
+
 /// The options the writer reads, of its plugin's declaration
 /// (`std::plugin::Plugin.options`, spec `docs/plugins.md` §6.1), which a
-/// context block amends per profile: [`OUTPUT`] and [`OVERLAY`].
-pub const OPTIONS: [&str; 2] = [OUTPUT, OVERLAY];
+/// context block amends per profile: [`OUTPUT`], [`OVERLAY`] and
+/// [`SNAPSHOT`].
+pub const OPTIONS: [&str; 3] = [OUTPUT, OVERLAY, SNAPSHOT];
 
 /// How the pages are written: a site, each page beside `app.css` and
 /// `app.js` in the site's root directory (`site`, the default), or each page
@@ -250,6 +268,10 @@ pub struct Options {
     /// The name of the `ui::Overlay` laid over every page, the option
     /// `overlay` (records/console-design.md D99).
     pub overlay: Option<String>,
+    /// The name of the `std::core::Resource` of the recorded answers the
+    /// pages take in place of a service's, the option `snapshot`
+    /// (records/console-design.md D171).
+    pub snapshot: Option<String>,
     /// The bytes of the unit's resources (spec-plugin/3
     /// `WriterRequest.resources`, spec docs/resources.md §6), each by its
     /// resource's path: the pictures of Images and of an overlay's logo
@@ -279,8 +301,8 @@ impl Options {
         if !unknown.is_empty() {
             return Err(Refusal::invalid(
                 format!(
-                    "the writer ui-web reads the options `{OUTPUT}` (`site` or `single-file`) and \
-                     `{OVERLAY}` alone; given: {}",
+                    "the writer ui-web reads the options `{OUTPUT}` (`site` or `single-file`), \
+                     `{OVERLAY}` and `{SNAPSHOT}` alone; given: {}",
                     unknown.join(", ")
                 ),
                 None,
@@ -289,6 +311,7 @@ impl Options {
         Ok(Options {
             output: Output::of(options.get(OUTPUT).map(String::as_str))?,
             overlay: options.get(OVERLAY).cloned(),
+            snapshot: options.get(SNAPSHOT).cloned(),
             resources: Vec::new(),
             routes: None,
             layout: None,
@@ -484,6 +507,12 @@ fn render_pages(
         Some(o) => brand(o, &pictures)?,
         None => None,
     };
+    // The recorded answers every request of the pages takes in place of a
+    // service's (D171), held to their format.
+    let recorded = match &options.snapshot {
+        Some(name) => Some(snapshot::answers(&ir, name, &options.resources)?),
+        None => None,
+    };
     if pages.is_empty() {
         return Err(Refusal::invalid(
             "the model holds no ui::Page and no document of contracts::document: the writer \
@@ -624,6 +653,7 @@ fn render_pages(
         });
         let program = compile::Compiler::new(&ir, &root, &front, &pictures, single)
             .with_brand(fill.as_ref())
+            .with_snapshot(recorded.is_some())
             .page(p, &mut cached)?;
         if let Some((name, _)) = &branded
             && program.header
@@ -638,8 +668,12 @@ fn render_pages(
         let written = html::write(&program.root);
         // A single file opened from file:// is a static report with no API;
         // a page that talks to an API is served same-origin by the service
-        // at `/` (records/console-design.md D104, org adr-0028 and adr-0029).
-        if options.output == Output::SingleFile && !written.bindings.is_empty() {
+        // at `/` (records/console-design.md D104, org adr-0028 and adr-0029),
+        // or answered from recorded answers, a snapshot (D171).
+        if options.output == Output::SingleFile
+            && !written.bindings.is_empty()
+            && recorded.is_none()
+        {
             let calls = if program.uses.is_empty() {
                 String::new()
             } else {
@@ -649,7 +683,8 @@ fn render_pages(
             return Err(p.unsupported(format!(
                 "the page `{file}` has {} live bindings{calls}, and output = single-file writes \
                  a static report, opened from file:// with no API: a page with live bindings is \
-                 served same-origin by the service at `/` (output = site)",
+                 served same-origin by the service at `/` (output = site), or answered from \
+                 recorded answers that the option `snapshot` names",
                 written.bindings.len()
             )));
         }
@@ -661,6 +696,13 @@ fn render_pages(
         });
         if !root.is_empty() {
             live["root"] = json!(root);
+        }
+        // The recorded answers, in a page that calls a use (D171): its
+        // runtime answers every request from them and sends none.
+        if let Some(answers) = &recorded
+            && !program.uses.is_empty()
+        {
+            live["snapshot"] = answers.clone();
         }
         // What the page shows for an unknown value of a spec-model/2 answer:
         // the IR's text, never the runtime's (records/console-design.md D144).

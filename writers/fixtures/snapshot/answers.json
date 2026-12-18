@@ -1,0 +1,68 @@
+{
+  "format": "recorded-answers/1",
+  "answers": [
+    {
+      "method": "GET",
+      "path": "api/todotasks",
+      "status": 200,
+      "body": [
+        {
+          "name": "milk",
+          "type": "TodoTask",
+          "state": "Open",
+          "values": {
+            "done": {"kind": "bool", "value": false},
+            "members": {"kind": "list", "items": [{"kind": "text", "value": "alice"}, {"kind": "text", "value": "bob"}]},
+            "title": {"kind": "text", "value": "Buy oat milk"},
+            "version": {"kind": "nat", "value": 1}
+          }
+        },
+        {
+          "name": "eggs",
+          "type": "TodoTask",
+          "state": "Done",
+          "values": {
+            "done": {"kind": "bool", "value": true},
+            "members": {"kind": "list", "items": [{"kind": "text", "value": "alice"}, {"kind": "text", "value": "bob"}]},
+            "title": {"kind": "text", "value": "Six eggs"},
+            "version": {"kind": "nat", "value": 2}
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "api/todotasks/milk",
+      "status": 200,
+      "body": {
+        "name": "milk",
+        "type": "TodoTask",
+        "state": "Open",
+        "values": {
+          "done": {"kind": "bool", "value": false},
+          "members": {"kind": "list", "items": [{"kind": "text", "value": "alice"}, {"kind": "text", "value": "bob"}]},
+          "title": {"kind": "text", "value": "Buy oat milk"},
+          "version": {"kind": "nat", "value": 1}
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "api/todotasks/milk/complete",
+      "status": 200,
+      "body": {"step": 5, "instance": "milk", "event": "complete", "from": "Open", "to": "Done", "outcome": "moved", "set": {"version": "2"}}
+    },
+    {
+      "method": "POST",
+      "path": "api/todotasks/eggs/reopen",
+      "status": 200,
+      "body": {"step": 6, "instance": "eggs", "event": "reopen", "from": "Done", "to": "Done", "outcome": "moved", "refusal": "Stale"}
+    },
+    {
+      "method": "POST",
+      "path": "api/todotasks/milk/delete",
+      "status": 503,
+      "body": {"code": "unavailable", "error": "the service is restarting"}
+    }
+  ]
+}

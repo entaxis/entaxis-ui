@@ -428,8 +428,16 @@ tasks:
         "$spec" build live.spec --target ui-web
         mv out/ui-web "$dir/site"
 
+  writers:snapshot:
+    desc: Build the snapshot of the todo console of writers/fixtures/snapshot/build.spec, a single file over recorded answers, into build/writers/snapshot-site/ui-web with a real spec build --target ui-web of the spec command line SPEC and spec-ui
+    internal: true
+    deps: [writers]
+    dir: writers/fixtures/snapshot
+    cmds:
+      - '"{{.SPEC}}" build build.spec ../todo-docker/build.spec ../todo-docker/routes.spec --target ui-web'
+
   writers:service:
-    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, on the binding moved alone too
+    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, on the binding moved alone too; hold the snapshot of the console over recorded answers, a single file, to its golden page
     deps: [spec-cli]
     vars:
       SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
@@ -445,6 +453,10 @@ tasks:
         vars:
           SPEC: '{{.SPEC}}'
           DIR: '{{.LIVE}}'
+      - task: writers:snapshot
+        vars:
+          SPEC: '{{.SPEC}}'
+      - cmp build/writers/snapshot-site/ui-web/index.html writers/ui-web/tests/golden/snapshot/index.html
       - cmp "{{.LIVE}}/site/live.html" writers/ui-web/tests/golden/livegraph-page/live.html
       - cmp "{{.LIVE}}/site/current.html" writers/ui-web/tests/golden/livegraph-page/current.html
       - cmp "{{.LIVE}}/site/hidden.html" writers/ui-web/tests/golden/livegraph-page/hidden.html

@@ -1,5 +1,5 @@
 ---
-summary: One service type, a toolbar of its facts, its declaration from the model in panels and its instances from the service as a grid of cards under the status of their read; the messages of a failed read name its status, code, reason or detail.
+summary: One service type, a toolbar of its facts, its declaration from the model in panels and its instances from the service as a grid of cards under the status of their read; the messages of a failed read name its status, code, reason or detail, or the method and path its recorded answers do not answer.
 args:
   type: ui::ServiceType
 ---
@@ -18,7 +18,7 @@ args:
     </If>
   </Toolbar>
   <TypeView type={type} />
-  <Query source="instances" path={type.listPath} as="list" httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}">
+  <Query source="instances" path={type.listPath} as="list" httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" unrecordedMessage="not recorded: {method} {path}">
     <Stack id="live">
       <PanelHeader id="instances-head">
         <SectionHeading id="instances-title" level={3}>Instances</SectionHeading>

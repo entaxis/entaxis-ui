@@ -25,6 +25,8 @@ const MACHINE = new Set([
   "above", "answer", "below", "duplicate", "empty", "entry", "error", "fraction",
   "http", "httpEmpty", "httpText", "input", "item", "key", "label", "malformed", "missing",
   "negative", "network", "text", "timeout", "value",
+  // The case of a request a snapshot's recorded answers do not answer (D171).
+  "unrecorded",
   // The kinds of the controls (data-value) and of the tagged values (contracts §1) and the part `kind`
   // a path reads of one (D117), the members of the body of a request, the fields of the scopes and of
   // their steps (.model/live.spec), the local state.
@@ -36,14 +38,16 @@ const MACHINE = new Set([
   "moved", "refused", "ambiguous", "unknown", "initial", "outcome", "refusal", "violations",
   "step", "instance", "event", "from", "to", "set",
   // The names of the error classes.
-  "ValueError", "HttpError", "NoAnswer", "EntryProblem", "EntryError",
+  "ValueError", "HttpError", "NoAnswer", "EntryProblem", "EntryError", "NotRecorded",
   // The transport: methods, headers, media type, cache mode, the API's codes (key-expired,
   // run-error).
   "GET", "POST", "HTTP", "application", "json", "content", "type", "idempotency", "no", "store",
   "expired", "run",
-  // The live program: its schema, binding forms, expression forms and types (schema ui-web/9,
+  // The live program: its schema, binding forms, expression forms and types (schema ui-web/10,
   // spec-model/1).
   "ui", "web", "if", "each", "query", "sx", "tone", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
+  // The recorded answers of a snapshot (D171).
+  "snapshot",
   // A count of a list or a map (D140) and the orderings (D141); a decimal and a duration literal and
   // the kinds a comparison compares, decimal and duration, listed above (D148).
   "count", "lt", "le", "gt", "ge", "dec", "dur",

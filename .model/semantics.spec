@@ -126,7 +126,9 @@ type Semantics {
     check all m in messages : control == OptionalField implies m.code == "value" or m.code == "missing"
     check all m in messages : control == CodeEditor implies m.code == "heading" or m.code == "error" or m.code == "warning" or m.code == "note" or m.code == "marker" or m.code == "changed"
     check all m in messages : control == CodeView implies m.code == "heading" or m.code == "error" or m.code == "warning" or m.code == "note" or m.code == "marker"
-    check all m in messages : control == Form implies m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input" or m.code == "timeout"
+    # A form of a page built with recorded answers meets `unrecorded`, a
+    # request they do not answer (records/console-design.md D171).
+    check all m in messages : control == Form implies m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input" or m.code == "timeout" or m.code == "unrecorded"
     # Open: a level belongs to a heading. Needs `present` evaluated at check
     # time.
     check present(level) implies role == Heading

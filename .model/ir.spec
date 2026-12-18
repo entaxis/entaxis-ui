@@ -612,7 +612,9 @@ type SlotRef {
 # body, `httpText` (`status`, `text`) for one with another body,
 # `httpEmpty` (`status`) for one without a body, `network` (`reason`) when
 # no answer arrives, `answer` (`detail`) for an answer that breaks its
-# declared type and `input` (`detail`) for a request the page cannot build.
+# declared type, `input` (`detail`) for a request the page cannot build and,
+# on a page built with recorded answers, `unrecorded` (`method`, `path`) for
+# a request they do not answer (records/console-design.md D171).
 type Query {
     source : HttpUse
     arguments : List<Argument> = []
@@ -625,7 +627,7 @@ type Query {
     check unique(arguments)
     check unique(messages)
     check unique(messages.code)
-    check all m in messages : m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input"
+    check all m in messages : m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input" or m.code == "unrecorded"
     # One argument per input of the use, named by its fields.
     check all a in arguments : contains(source.fields, a.parameter)
     check all f in source.fields : count(arguments.parameter, f) == 1

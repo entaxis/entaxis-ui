@@ -144,6 +144,72 @@ revision `writers/Cargo.toml` pins, Rust, [Task](https://taskfile.dev), cir with
    spec build --target ui-web
    ```
 
+### Show recorded answers
+
+A snapshot shows recorded answers in place of its service's and opens from disk. Declare the
+recording as a resource in a unit of the Build's sources. Name it in the writer's option
+`snapshot` by its qualified name (`app::answers` in a package `app`). With `output` set to
+`single-file` each page is one file that holds its style sheet, its runtime and the answers:
+
+```spec
+answers : Resource {
+    path = "answers.json"
+    media = "application/json"
+}
+
+uiWeb : Plugin {
+    name = "ui-web"
+    version = "0.1.0"
+    protocol = 3
+    contributes = [Writer]
+    program = "spec-ui"
+    options = [["output", "single-file"], ["snapshot", "answers"]]
+}
+```
+
+The recording is a JSON document of the format `recorded-answers/1`, which any recorder
+writes. Its [schema](writers/ui-web/runtime/recorded.schema.json) is published with the writer:
+
+```json
+{
+  "format": "recorded-answers/1",
+  "answers": [
+    {
+      "method": "GET",
+      "path": "api/todotasks",
+      "status": 200,
+      "body": [{"name": "milk", "type": "TodoTask", "state": "Open", "values": {"title": {"kind": "text", "value": "Buy oat milk"}}}]
+    },
+    {
+      "method": "POST",
+      "path": "api/todotasks/milk/complete",
+      "status": 200,
+      "body": {"step": 2, "instance": "milk", "event": "complete", "from": "Open", "to": "Done", "outcome": "moved"}
+    },
+    {
+      "method": "POST",
+      "path": "api/todotasks/milk/delete",
+      "status": 503,
+      "body": {"code": "unavailable", "error": "the service is restarting"}
+    }
+  ]
+}
+```
+
+- `format` names the version. ui-web refuses another version, an unknown key and a broken
+  answer by name and writes nothing.
+- An answer gives `method` (`GET` or `POST`), `path` and `status`. `path` is relative to the
+  site's root and includes the query, as the page sends it. A status from 200 to 299 needs a
+  `body`, which the page decodes. Another status fails like the service's answer would.
+- Each method and path has one answer, whatever the request's body.
+- The page sends no request. A Query reads its answer once, and again after each command it
+  reloads after. A command shows its recorded answer.
+- A request without an answer shows the message `unrecorded` of its Query or form, with the
+  method and path. The console and the kit's Form show `not recorded: POST api/todotasks/milk/rename`.
+- Browsers refuse module scripts and fetches from `file://`, so a site of several files needs
+  a server. A single file needs none. A page that draws a graph known only at run time needs
+  `graph.wasm` beside it and is refused as a single file.
+
 ## Build a page
 
 Extract [Entaxis 0.7.3](https://github.com/entaxis/entaxis/releases/tag/v0.7.3%2Bzigcore.deb06b0c.zigrealize.31137c16.systems.52ace167)

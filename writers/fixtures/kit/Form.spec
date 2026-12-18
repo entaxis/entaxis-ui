@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A form that submits the action its call binds with onSubmit, in the scope its call names with as; its content gives its fields and a SubmitButton and may show the scope's answer and error, and the messages of a failed submission name its status, code, reason or detail.
+# A form that submits the action its call binds with onSubmit, in the scope its call names with as; its content gives its fields and a SubmitButton and may show the scope's answer and error, and the messages of a failed submission name its status, code, reason or detail, or the method and path its recorded answers do not answer.
 kitForm : Component {
     symbol = "Form"
-    parameters = [kitForm_p_id, kitForm_p_label, kitForm_p_httpMessage, kitForm_p_httpTextMessage, kitForm_p_httpEmptyMessage, kitForm_p_networkMessage, kitForm_p_answerMessage, kitForm_p_inputMessage, kitForm_p_timeoutMessage]
+    parameters = [kitForm_p_id, kitForm_p_label, kitForm_p_httpMessage, kitForm_p_httpTextMessage, kitForm_p_httpEmptyMessage, kitForm_p_networkMessage, kitForm_p_answerMessage, kitForm_p_inputMessage, kitForm_p_timeoutMessage, kitForm_p_unrecordedMessage]
     slots = [kitForm_s_children]
     body = kitForm_n0
 }
@@ -64,6 +64,12 @@ kitForm_p_timeoutMessage : Parameter {
     default = "no answer; the outcome is unknown"
 }
 
+kitForm_p_unrecordedMessage : Parameter {
+    name = "unrecordedMessage"
+    valueType = "Text"
+    default = "not recorded: {method} {path}"
+}
+
 kitForm_s_children : SlotDecl {
     name = "children"
     content = Block
@@ -105,7 +111,7 @@ kitForm_n0_sem : Semantics {
     role = Group
     control = Form
     label = kitForm_n0_label
-    messages = [kitForm_n0_httpMessage, kitForm_n0_httpTextMessage, kitForm_n0_httpEmptyMessage, kitForm_n0_networkMessage, kitForm_n0_answerMessage, kitForm_n0_inputMessage, kitForm_n0_timeoutMessage]
+    messages = [kitForm_n0_httpMessage, kitForm_n0_httpTextMessage, kitForm_n0_httpEmptyMessage, kitForm_n0_networkMessage, kitForm_n0_answerMessage, kitForm_n0_inputMessage, kitForm_n0_timeoutMessage, kitForm_n0_unrecordedMessage]
 }
 
 kitForm_n0_httpMessage : MessageText {
@@ -239,6 +245,25 @@ kitForm_n0_timeoutMessage_text_r0 : Run {
 kitForm_n0_timeoutMessage_text_r0_v : Binding {
     expression = "timeoutMessage"
     dependencies = ["timeoutMessage"]
+}
+
+kitForm_n0_unrecordedMessage : MessageText {
+    code = "unrecorded"
+    text = kitForm_n0_unrecordedMessage_text
+}
+
+kitForm_n0_unrecordedMessage_text : TextRuns {
+    runs = [kitForm_n0_unrecordedMessage_text_r0]
+}
+
+kitForm_n0_unrecordedMessage_text_r0 : Run {
+    form = Binding
+    binding = kitForm_n0_unrecordedMessage_text_r0_v
+}
+
+kitForm_n0_unrecordedMessage_text_r0_v : Binding {
+    expression = "unrecordedMessage"
+    dependencies = ["unrecordedMessage"]
 }
 
 kitForm_n0_label : TextRuns {

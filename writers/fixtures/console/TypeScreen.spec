@@ -4,7 +4,7 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, MessageText, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# One service type, a toolbar of its facts, its declaration from the model in panels and its instances from the service as a grid of cards under the status of their read; the messages of a failed read name its status, code, reason or detail.
+# One service type, a toolbar of its facts, its declaration from the model in panels and its instances from the service as a grid of cards under the status of their read; the messages of a failed read name its status, code, reason or detail, or the method and path its recorded answers do not answer.
 typeScreen : Component {
     symbol = "TypeScreen"
     parameters = [typeScreen_p_type]
@@ -346,7 +346,7 @@ typeScreen_n11_query : Query {
     arguments = [typeScreen_n11_a_path]
     as = "list"
     body = typeScreen_n12
-    messages = [typeScreen_n11_httpMessage, typeScreen_n11_httpTextMessage, typeScreen_n11_httpEmptyMessage, typeScreen_n11_networkMessage, typeScreen_n11_answerMessage, typeScreen_n11_inputMessage]
+    messages = [typeScreen_n11_httpMessage, typeScreen_n11_httpTextMessage, typeScreen_n11_httpEmptyMessage, typeScreen_n11_networkMessage, typeScreen_n11_answerMessage, typeScreen_n11_inputMessage, typeScreen_n11_unrecordedMessage]
 }
 
 typeScreen_n11_a_path : Argument {
@@ -442,6 +442,20 @@ typeScreen_n11_inputMessage_text : TextRuns {
 typeScreen_n11_inputMessage_text_r0 : Run {
     form = Literal
     literal = "bad input: {detail}"
+}
+
+typeScreen_n11_unrecordedMessage : MessageText {
+    code = "unrecorded"
+    text = typeScreen_n11_unrecordedMessage_text
+}
+
+typeScreen_n11_unrecordedMessage_text : TextRuns {
+    runs = [typeScreen_n11_unrecordedMessage_text_r0]
+}
+
+typeScreen_n11_unrecordedMessage_text_r0 : Run {
+    form = Literal
+    literal = "not recorded: {method} {path}"
 }
 
 typeScreen_n12 : Body {

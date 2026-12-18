@@ -92,6 +92,11 @@ const CODE_VIEW: &[Code] = &[
 /// the data's text changed under the person's draft.
 const TEXT_FIELD: &[Code] = &[("changed", &["label"])];
 
+/// The case of a request that a snapshot's recorded answers do not answer
+/// (records/console-design.md D171), which a Query and a form meet only on a
+/// page built with recorded answers.
+pub(crate) const UNRECORDED: &str = "unrecorded";
+
 /// A Query: the failures of a read, the texts of its scope's `error`.
 pub(crate) const QUERY: &[Code] = &[
     ("http", &["status", "code", "error"]),
@@ -100,6 +105,7 @@ pub(crate) const QUERY: &[Code] = &[
     ("network", &["reason"]),
     ("answer", &["detail"]),
     ("input", &["detail"]),
+    (UNRECORDED, &["method", "path"]),
 ];
 
 /// A form: the failures of a submission, a Query's and the timeout.
@@ -111,6 +117,7 @@ const FORM: &[Code] = &[
     ("answer", &["detail"]),
     ("input", &["detail"]),
     ("timeout", &[]),
+    (UNRECORDED, &["method", "path"]),
 ];
 
 /// The codes of the messages of a control (`ui::Semantics.messages`), or

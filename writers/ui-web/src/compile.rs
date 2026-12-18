@@ -411,6 +411,8 @@ pub(crate) struct Compiler<'m, 'i> {
     /// Whether the page is written as a single file, whose raster images
     /// are data URLs (D104, D161).
     single: bool,
+    /// Whether recorded answers answer the page's requests (D171).
+    snapshot: bool,
     vars: usize,
     uses: BTreeMap<String, Json>,
     /// For each use, its route's instance, the segments of its path and the
@@ -463,6 +465,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             front,
             pictures,
             single,
+            snapshot: false,
             vars: 0,
             uses: BTreeMap::new(),
             paths: BTreeMap::new(),
@@ -483,6 +486,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// the page's Brand (D118).
     pub(crate) fn with_brand(mut self, fill: Option<&'i BrandFill>) -> Self {
         self.fill = fill;
+        self
+    }
+
+    /// The compiler of a page whose requests recorded answers answer, when
+    /// `snapshot` (D171): its Queries and forms meet the case `unrecorded`.
+    pub(crate) fn with_snapshot(mut self, snapshot: bool) -> Self {
+        self.snapshot = snapshot;
         self
     }
 
@@ -1160,15 +1170,18 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     /// Refuses `owner` unless `texts` holds a message of each of `codes`
     /// (D83): the runtime shows the IR's text of every case it meets, and
-    /// the writer has none of its own.
+    /// the writer has none of its own. A request its recorded answers do
+    /// not answer, `unrecorded`, is a case of a `snapshot` alone (D171).
     fn require_messages(
         owner: &Obj,
         texts: &Map<String, Json>,
         codes: &[messages::Code],
         what: &str,
+        snapshot: bool,
     ) -> Result<(), Refusal> {
         let missing: Vec<&messages::Code> = codes
             .iter()
+            .filter(|(c, _)| snapshot || *c != messages::UNRECORDED)
             .filter(|(c, _)| !texts.contains_key(*c))
             .collect();
         match missing.first() {
@@ -1976,7 +1989,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         )?;
         let nodes = self.body(query.req_reference("body")?, &inner, &place.live())?;
         if reads(&nodes, &var, "error") {
-            Self::require_messages(query, &texts, messages::QUERY, &what)?;
+            Self::require_messages(query, &texts, messages::QUERY, &what, self.snapshot)?;
         }
         let mut out = json!({ "query": name, "args": args, "as": var, "c": nodes });
         if let Some(path) = path {
@@ -3018,7 +3031,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             && control != "Form"
             && (control != "TextField" || initial.is_some())
         {
-            Self::require_messages(el, &texts, codes, &what)?;
+            Self::require_messages(el, &texts, codes, &what, self.snapshot)?;
         }
         let initial = match initial {
             Some(b) => self.initial(el, b, &what, scope)?,
@@ -3305,6 +3318,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                         &texts,
                         messages::codes("Form").unwrap_or(&[]),
                         &what,
+                        self.snapshot,
                     )?;
                 }
                 if !texts.is_empty() {

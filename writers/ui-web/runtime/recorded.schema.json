@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "recorded-answers/1",
+  "title": "Recorded answers",
+  "description": "The answers a page takes for its requests in place of a service's, recorded from a service run or a simulation by any recorder (records/console-design.md §4.5, D171). The writer ui-web reads a document of this format from the resource its option `snapshot` names, holds it to this schema and to the one rule a schema does not state, one answer per method and path, and puts its answers into the page, whose runtime then answers every request from them and sends none. `format` is the version key: a document of another format is refused by name.",
+  "type": "object",
+  "required": ["format", "answers"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "recorded-answers/1"},
+    "answers": {
+      "description": "The recorded answers, in any order; no two of one method and path.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/Answer"}
+    }
+  },
+  "$defs": {
+    "Answer": {
+      "description": "The answer to the request of `method` and `path`, whatever its body.",
+      "type": "object",
+      "required": ["method", "path", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "method": {"enum": ["GET", "POST"]},
+        "path": {
+          "description": "The request's path and query as the page sends it, relative to the site's root directory: no leading `/`, no scheme, no fragment, no empty segment, and none of `.` or `..` (which the writer refuses), each byte outside RFC 3986's characters of a path or a query percent-encoded, as `api/todotasks` or `_/studio/runs?limit=%7B%22kind%22%3A%22nat%22%2C%22value%22%3A5%7D`.",
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9._~!$&'()*+,;=@-]|%[0-9A-Fa-f]{2})+(?:/(?:[A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})+)*(?:\\?(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*)?$"
+        },
+        "status": {
+          "description": "The HTTP status: 2xx an answer the page decodes by the type its use declares, any other a failure the page shows as the message of its case (an error body {code, error} as `http`, another body as `httpText`, none as `httpEmpty`).",
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 599
+        },
+        "body": {"description": "The answer's JSON body, any JSON value; required with a 2xx status, optional with another."}
+      },
+      "if": {"properties": {"status": {"maximum": 299}}},
+      "then": {"required": ["body"]}
+    }
+  }
+}
