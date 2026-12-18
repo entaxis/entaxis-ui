@@ -403,7 +403,7 @@ tasks:
         CGO_ENABLED=0 "$spec" build build.spec routes.spec --target go --entry service $profiles --out "$dir/service"
 
   writers:service:
-    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, the binding moved alone as an expected failure of S-16
+    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, on the binding moved alone too
     deps: [spec-cli]
     vars:
       SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'

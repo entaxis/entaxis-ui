@@ -195,27 +195,19 @@ async function twoActors(browser, binary, dir) {
 }
 
 // Collection renamed in the profile: the profile `renamed` gives TodoTask the collection `todos` in
-// the model beside the binding of `moved`, since spec's Go service serves the default table of the
-// model's collections (S-16). This proves the console on a moved table against the real service,
-// not a route moved by the binding alone (org adr-0046): the next test is that case.
+// the model beside the binding of `moved`. The console of both profiles is byte for byte the console
+// of `moved` (task writers:service), and this case runs it against the Go service of both. It proves
+// the console on a moved table whose model renames the collection too; the next test is the case
+// org adr-0046 asks for, a route moved by the binding alone.
 test("collection renamed in the profile: two actors against the real todo service on its moved routes, one sees the other's move after the poll, and a refusal is shown by name", async ({browser}) => {
   await twoActors(browser, env("UI_WEB_SERVICE"), env("UI_WEB_CONSOLE"))
 })
 
-/** Why the next test fails: the gap and the line of spec's documentation that states it. */
-const S16 = "S-16 (records/console-design.md §6.2): spec's Go service serves the default table only, until it is " +
-  "built from a build's table; spec at b09f2d9 refuses the build with table-not-served " +
-  "(spec docs/routes.md:445, §8.2)"
-
 // The binding moved alone, the collection unchanged (org adr-0046): the Go service built from the
-// table of the profile `moved` with the model untouched, behind the console of that binding. spec
-// refuses to build it (S-16), so the test is an expected failure (records/console-design.md D163):
-// the gate stays green and the run lists it as expected to fail. When spec builds the Go service from
-// the table, the test passes, Playwright reports it as expected to fail but passed, and the gate goes
-// red until the marker `test.fail` is removed.
-test.fail(`S-16, expected to fail: two actors against the real todo service on a route moved by the binding alone, the collection unchanged`, {
-  annotation: {type: "fail", description: S16},
-}, async ({browser}) => {
+// table of the profile `moved` with the model untouched, which it serves since spec d458bb2 (S-16
+// closed, spec docs/routes.md §8.2), behind the console of that binding. Until then this case ran as
+// an expected failure naming S-16 (records/console-design.md D163); the marker is gone with the gap.
+test("binding moved alone: two actors against the real todo service on a route moved by the binding alone, the collection unchanged", async ({browser}) => {
   test.setTimeout(180000)
   const project = env("UI_WEB_PROJECT")
   const out = join(project, "..", "moved-service")
@@ -225,7 +217,7 @@ test.fail(`S-16, expected to fail: two actors against the real todo service on a
       "build", "build.spec", "routes.spec", "--target", "go", "--entry", "service", "--profile", "moved", "--out", out,
     ], {cwd: project, env: {...process.env, CGO_ENABLED: "0"}, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]})
   } catch (e) {
-    throw new Error(`spec build of the Go service on the binding moved alone failed (${S16}):\n${e.stdout}${e.stderr}`)
+    throw new Error(`spec build of the Go service on the binding moved alone failed:\n${e.stdout}${e.stderr}`)
   }
   await twoActors(browser, join(out, "go", "todo"), env("UI_WEB_CONSOLE_MOVED"))
 })
