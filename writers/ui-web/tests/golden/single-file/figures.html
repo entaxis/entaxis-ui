@@ -1539,7 +1539,36 @@ export function evaluate(expr, env) {
   }
   if (Object.hasOwn(expr, "istrue")) return truth(evaluate(expr.istrue, env)) === true
   if (Object.hasOwn(expr, "count")) return count(evaluate(expr.count, env))
+  for (const op of ORDERS) {
+    if (Object.hasOwn(expr, op)) {
+      const c = order(evaluate(expr[op][0], env), evaluate(expr[op][1], env))
+      return c === undefined ? undefined : HOLDS[op](c)
+    }
+  }
   throw new ValueError(`not an expression of ${SCHEMA}: ${show(expr)}`)
+}
+
+const ORDERS = ["lt", "le", "gt", "ge"]
+const HOLDS = {lt: c => c < 0, le: c => c <= 0, gt: c => c > 0, ge: c => c >= 0}
+
+/** The orderable kind and the exact number of a value: a natural, also a tagged one, or a tagged duration's ms. */
+function orderable(v) {
+  if (kindOfValue(v) === "nat") return ["nat", BigInt(v)]
+  if (v instanceof Tagged && v.value.kind === "nat") return ["nat", BigInt(v.value.value)]
+  if (v instanceof Tagged && v.value.kind === "duration") return ["duration", BigInt(v.value.ms)]
+  return undefined
+}
+
+/**
+ * The order of two values as contracts §3 orders them (records/console-design.md D141): -1, 0 or 1
+ * for two naturals or two durations, compared exactly; unknown (undefined) for any other pair, an
+ * absent value among them.
+ */
+export function order(a, b) {
+  const x = orderable(a)
+  const y = orderable(b)
+  if (x === undefined || y === undefined || x[0] !== y[0]) return undefined
+  return x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0
 }
 
 /**

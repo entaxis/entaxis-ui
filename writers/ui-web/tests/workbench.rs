@@ -7,7 +7,10 @@
 //! anew) and to build/writers/ui-web/workbench-page/ for review and the
 //! browser test. A count of a list known when the page is built is folded
 //! into the page's HTML; a count of live data is the expression `count` of
-//! the live program, which the runtime evaluates.
+//! the live program, which the runtime evaluates (D140). A comparison of
+//! values known when the page is built is folded into the tone its mapping
+//! gives; a live one is the ordering of the live program, whose Boolean the
+//! mapping maps (D141).
 
 use std::path::{Path, PathBuf};
 
@@ -148,7 +151,9 @@ fn a_count_known_when_built_is_folded() {
     let files = rendered();
     let html = page(&files);
     assert!(
-        html.contains("<p id=\"workbench.types\" class=\"kit-paragraph\">4 types</p>"),
+        html.contains(
+            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">4 types</p>"
+        ),
         "{html}"
     );
     let program = live(html);
@@ -180,8 +185,79 @@ fn a_count_of_live_data_is_the_runtime_s() {
         })
         .collect();
     fields.sort();
+    // The chips count each list twice: in their text and in their tone.
+    fields.dedup();
     assert_eq!(
         fields,
         ["data", "data.errors", "data.obligations", "data.warnings"]
     );
+}
+
+/// Every comparison of values known when the page is built is folded into
+/// the tone its mapping gives: the model has 4 types, and the types' badge
+/// is `info` where the comparison holds and `warn` where it does not.
+#[test]
+fn a_comparison_known_when_built_is_folded_into_its_tone() {
+    for (comparison, tone) in [
+        ("count(service.types) > 0", "info"),
+        ("count(service.types) > 4", "warn"),
+        ("count(service.types) >= 4", "info"),
+        ("count(service.types) < 4", "warn"),
+        ("count(service.types) <= 4", "info"),
+        ("count(service.types) == 4", "info"),
+        ("count(service.types) != 4", "warn"),
+        ("3 < 2", "warn"),
+    ] {
+        let edit = |n: &str, t: String| {
+            if n.ends_with("Workbench.spec") {
+                t.replacen(
+                    "expression = \"count(service.types) > 0\"",
+                    &format!("expression = \"{}\"", comparison.replace('"', "\\\"")),
+                    1,
+                )
+            } else {
+                t
+            }
+        };
+        let files = render(&edit).unwrap_or_else(|r| panic!("{comparison}: {}", r.message));
+        let html = page(&files);
+        assert!(
+            html.contains(&format!(
+                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">4 types</p>"
+            )),
+            "{comparison}: {html}"
+        );
+    }
+}
+
+/// A comparison of live data is the runtime's: each chip's tone binding
+/// holds the ordering of the count and a natural, and the mapping of its
+/// Boolean, an unknown one taking the default.
+#[test]
+fn a_live_comparison_carries_its_ordering_and_the_mapping_of_its_boolean() {
+    let files = rendered();
+    let program = live(page(&files));
+    let tones: Vec<&serde_json::Value> = program["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter_map(|b| b.get("tone"))
+        .collect();
+    assert_eq!(tones.len(), 3, "{program}");
+    let field = |path: &serde_json::Value| path["count"]["p"][2].as_str().map(String::from);
+    for (tone, (op, of, n, yes)) in tones.iter().zip([
+        ("gt", "errors", "0", "error"),
+        ("gt", "warnings", "0", "warn"),
+        ("ge", "obligations", "1", "warn"),
+    ]) {
+        let test = &tone["of"][0]["x"][op];
+        assert_eq!(field(&test[0]).as_deref(), Some(of), "{tone}");
+        assert_eq!(test[1], serde_json::json!({ "n": n }), "{tone}");
+        assert_eq!(
+            tone["cases"],
+            serde_json::json!({ "true": yes, "false": "ok" }),
+            "{tone}"
+        );
+        assert_eq!(tone["default"], "neutral");
+    }
 }

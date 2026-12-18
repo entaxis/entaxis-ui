@@ -44,7 +44,8 @@
 //! - expr: `{"p": [var, field...]}`, `{"v": text | bool}`, `{"n": digits}`,
 //!   `{"m": member}`, `{"none": true}`, `{"eq" | "ne" | "and" | "or": [a, b]}`,
 //!   `{"not": e}`, `{"istrue": e}`, `{"count": e}` (the number of items of
-//!   a list or entries of a map, records/console-design.md D140).
+//!   a list or entries of a map, records/console-design.md D140),
+//!   `{"lt" | "le" | "gt" | "ge": [a, b]}` (an ordering, D141).
 //! - local state (records/console-design.md D77, D78): an entry control's
 //!   element binds `local`, a record of the runtime's own whose field
 //!   `present` tells whether an optional value is given and `items` lists
@@ -1096,16 +1097,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
             };
             env = bind(&env, name, bound, types::parse(ty));
         }
-        // A Text parameter the call gives no argument binds its default
-        // (D80), the text its component declares; a parameter of type
-        // `Option<T>` is absent (D105).
+        // A Text or a Value parameter the call gives no argument binds its
+        // default (D80, D141), the text its component declares; a parameter
+        // of type `Option<T>` is absent (D105).
         for (name, d) in defaults {
             if !given.contains(name) {
                 env = bind(
                     &env,
                     name,
                     Bound::Value(PVal::text(d)),
-                    types::parse("Text"),
+                    parameters.get(name).and_then(|ty| types::parse(ty)),
                 );
             }
         }
@@ -3231,9 +3232,9 @@ fn parameter_default<'m>(p: &Obj<'m, '_>) -> Result<Option<&'m str>, Refusal> {
         return Ok(None);
     }
     let ty = p.req_text("valueType")?;
-    if ty != "Text" {
+    if ty != "Text" && ty != "Value" {
         return Err(p.invalid(format!(
-            "a default of a parameter of type {ty}: only a Text parameter takes one"
+            "a default of a parameter of type {ty}: only a Text or a Value parameter takes one"
         )));
     }
     Ok(Some(d))
@@ -3930,6 +3931,14 @@ fn resolve(ast: &Ast, scope: &Scope) -> Result<Staged, String> {
         Ast::Count(a) => match resolve(a, scope)? {
             Staged::Const(a) => Staged::Const(a.count()),
             Staged::Live(e) => Staged::Live(json!({ "count": e })),
+        },
+        // An ordering of values known when the page is built is folded; the
+        // runtime orders the rest (D141).
+        Ast::Order(order, a, b) => match (resolve(a, scope)?, resolve(b, scope)?) {
+            (Staged::Const(a), Staged::Const(b)) => {
+                Staged::Const(from_truth(a.ordered(*order, &b)))
+            }
+            (a, b) => Staged::Live(json!({ order.key(): [live(a)?, live(b)?] })),
         },
     })
 }

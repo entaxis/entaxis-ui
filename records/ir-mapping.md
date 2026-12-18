@@ -476,6 +476,7 @@ Gaps entaxis-studio found while it rebuilt its screens on the kit (records/conso
 | Change | Unit | New types and fields | Source |
 |---|---|---|---|
 | Counts (D140) | `ir.spec` | none: `Binding.expression` holds `count(path)`, spec's built-in `count` of one argument, its path a dependency of the binding | 0.6.x had no expression of a count; spec `docs/contracts.md` §1, Built-in functions |
+| Orderings and a tone that follows a count (D141) | `ir.spec`; the reader's units of `kit/` | none for the orderings: `Binding.expression` holds `<`, `<=`, `>` and `>=` and natural literals as operands; `Parameter.default` belongs to a `Value` parameter too (`check default == "" or valueType == "Text" or valueType == "Value"`), and Badge and KpiTrend take `tone : Value = "neutral"`, which their mapping `tones` maps by its text, so a tone follows the Boolean of a comparison | spec `docs/contracts.md` §3, the orderings; 0.6.x had no tone |
 
 ### Expressions of a binding
 
@@ -488,6 +489,7 @@ Gaps entaxis-studio found while it rebuilt its screens on the kit (records/conso
 | a bare name compared | the member | `{"m": name}` | the member | D21, D45 |
 | `a == b`, `a != b` | the comparison | `{"eq" \| "ne": [a, b]}` | unknown when a side is; values of different kinds unequal | D18 |
 | `count(path)` | `count(path)`, the path a dependency | `{"count": e}`; folded when the list is known when the page is built | the items of a list, also a tagged one, or the entries of a map; unknown for an absent value and every other kind | D140 |
+| `a < b`, `a <= b`, `a > b`, `a >= b` | the ordering; its operands are values, never members | `{"lt" \| "le" \| "gt" \| "ge": [a, b]}`; folded when both sides are known when the page is built | two naturals, also tagged ones, or two tagged durations, compared exactly; unknown for any other pair | D141 |
 
 ## Layout computation: the features entaxis-spec needs
 

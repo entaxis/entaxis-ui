@@ -44,8 +44,8 @@ const MACHINE = new Set([
   // The live program: its schema, binding forms, expression forms and types (schema ui-web/6,
   // spec-model/1).
   "ui", "web", "if", "each", "query", "sx", "tone", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
-  // A count of a list or a map (D140).
-  "count",
+  // A count of a list or a map (D140) and the orderings (D141).
+  "count", "lt", "le", "gt", "ge",
   "absent", "unique", "identity", "named", "enum", "null", "false",
   "Option", "List", "Map", "Set", "Text", "Natural", "Bool", "Decimal", "Duration", "Value", "Path", "Digest",
   // HTML: the attributes the runtime reads or sets and their values.

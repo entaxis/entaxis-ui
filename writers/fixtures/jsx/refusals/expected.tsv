@@ -45,7 +45,7 @@
 47-function-call.jsx	expression:form	unsupported	77	91	spec 0.1 has the form; the slice does not read it: a function call
 count-arguments.jsx	expression:form	unsupported	77	88	spec 0.1 has the form; the slice does not read it: a count of anything but one field path, count(path)
 47-text-literal-attribute.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a text literal as a whole expression
-47-number-literal.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a number literal
+47-number-literal.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a number other than a natural in its canonical digits
 47-list-literal.jsx	expression:form	unsupported	77	87	spec 0.1 has the form; the slice does not read it: a list literal
 49-each-key-by-index-with-key.jsx	attribute:key	invalid	138	148	a key by position (keyBy="index") takes no key on the repeated child
 49-each-key-by-other.jsx	attribute:key	invalid	105	117	keyBy="index" keys the items by their position; keyBy takes no other value
@@ -93,7 +93,7 @@ division.jsx	expression:inexpressible	inexpressible	77	86	spec 0.1 has no divisi
 field-block-args-inline.jsx	field-block:form	unsupported	36	46	not in the slice: the slice reads plain one-line scalars
 field-block-default-brace.jsx	field-block:default	unsupported	44	59	not in the slice: braces in a default outside the placeholders of a message, `{name}`
 field-block-default-empty.jsx	field-block:default	unsupported	44	56	not in the slice: an empty default
-field-block-default-type.jsx	field-block:default	unsupported	44	60	not in the slice: a default of a parameter that is no Text; only a Text parameter takes one
+field-block-default-type.jsx	field-block:default	unsupported	44	60	not in the slice: a default of a parameter that is neither a Text nor a Value; only a Text or a Value parameter takes one
 field-block-default-unquoted.jsx	field-block:default	unsupported	44	57	not in the slice: a default is a text in double quotes: `name: Text = "text"`
 field-block-key.jsx	field-block:takes	unsupported	52	72	not in the slice
 field-block-quoted-type.jsx	field-block:form	unsupported	44	53	not in the slice: the slice reads plain one-line scalars

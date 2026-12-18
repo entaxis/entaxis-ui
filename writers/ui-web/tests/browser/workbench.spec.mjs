@@ -1,8 +1,9 @@
 // A workbench as entaxis-studio shows one (records/console-design.md D140): the synthetic page of
 // writers/fixtures/jsx/workbench, served by the test's own server (server.mjs) with the page clock
 // installed. Its chips count the model's diagnostics and its paragraph the scenarios, each the
-// runtime's count of the live list or map, which follows the data on the next poll; the number of
-// the model's types was counted when the page was built and shows without JavaScript. The page is
+// runtime's count of the live list or map, which follows the data on the next poll; each chip's tone
+// follows the comparison of its count with a natural through its mapping (D141). The number of the
+// model's types and its tone were known when the page was built and show without JavaScript. The page is
 // written as a screenshot at 1400 px in the dark mode to build/writers/ui-web/screenshots/.
 import {expect, test as base} from "playwright/test"
 import {fileURLToPath} from "node:url"
@@ -33,7 +34,7 @@ function seed(api) {
   ]
 }
 
-test("the chips count the live diagnostics and follow them", async ({page, api}) => {
+test("the chips count the live diagnostics, and their tones follow the counts", async ({page, api}) => {
   seed(api)
   await page.clock.install()
   await page.goto(new URL("workbench.html", api.url).href)
@@ -41,6 +42,9 @@ test("the chips count the live diagnostics and follow them", async ({page, api})
   await expect(chip("summary.errors")).toHaveText("0 errors")
   await expect(chip("summary.warnings")).toHaveText("2 warnings")
   await expect(chip("summary.obligations")).toHaveText("3 obligations")
+  await expect(chip("summary.errors")).toHaveAttribute("data-tone", "ok")
+  await expect(chip("summary.warnings")).toHaveAttribute("data-tone", "warn")
+  await expect(chip("summary.obligations")).toHaveAttribute("data-tone", "warn")
   await expect(chip("scenarios")).toHaveText("2 scenarios")
   api.workbench.diagnostics.errors.push("no initial state")
   api.workbench.diagnostics.warnings = []
@@ -51,13 +55,23 @@ test("the chips count the live diagnostics and follow them", async ({page, api})
   await expect(chip("summary.warnings")).toHaveText("0 warnings")
   await expect(chip("summary.obligations")).toHaveText("2 obligations")
   await expect(chip("scenarios")).toHaveText("1 scenarios")
+  await expect(chip("summary.errors")).toHaveAttribute("data-tone", "error")
+  await expect(chip("summary.warnings")).toHaveAttribute("data-tone", "ok")
+  await expect(chip("summary.obligations")).toHaveAttribute("data-tone", "warn")
+  // Each tone's color is its token's.
+  for (const [id, tone] of [["summary.errors", "error"], ["summary.warnings", "ok"]]) {
+    const color = await chip(id).evaluate(el => getComputedStyle(el).color)
+    const ink = await page.evaluate(t => getComputedStyle(document.documentElement).getPropertyValue(`--ui-${t}`).trim(), tone)
+    expect(color.match(/[0-9]+/g).slice(0, 3).map(Number)).toEqual(ink.match(/[0-9]+/g).slice(0, 3).map(Number))
+  }
 })
 
-test("the number of the model's types shows without JavaScript", async ({browser, api}) => {
+test("the number of the model's types and its tone show without JavaScript", async ({browser, api}) => {
   const context = await browser.newContext({javaScriptEnabled: false})
   const page = await context.newPage()
   await page.goto(new URL("workbench.html", api.url).href)
-  await expect(page.locator('[id="workbench.types"]')).toHaveText("4 types")
+  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("4 types")
+  await expect(page.locator('[id="workbench.model.types"]')).toHaveAttribute("data-tone", "info")
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
   await context.close()
 })

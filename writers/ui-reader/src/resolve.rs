@@ -28,6 +28,8 @@
 //!   the type reached, through `Option` and the values of a `Map`;
 //! - `count(path)` (records/console-design.md D140): its path a list, a set
 //!   or a map, its value a `Natural`;
+//! - an ordering, `<`, `<=`, `>` or `>=` (D141): its operands are values,
+//!   never members, of one kind of natural, decimal or duration;
 //! - a value given for a parameter, an attribute of a call or an argument
 //!   of an action, is of the kind of the parameter's type;
 //! - a bare name compared with a field (D21, D45): a member of the closed
@@ -564,8 +566,14 @@ impl<'a> Resolver<'a> {
                 }
                 Some(Some(TypeRef::named("Natural")))
             }
-            Expr::Compare { left, right, .. } => {
-                self.compare(left, right);
+            Expr::Compare {
+                op, left, right, ..
+            } => {
+                if op.orders() {
+                    self.order(op.symbol(), left, right);
+                } else {
+                    self.compare(left, right);
+                }
                 Some(Some(TypeRef::named("Bool")))
             }
         }
@@ -707,6 +715,37 @@ impl<'a> Resolver<'a> {
                     );
                 }
             }
+        }
+    }
+
+    /// An ordering (records/console-design.md D141): both sides are values,
+    /// their paths resolve, and two sides of known types are two naturals,
+    /// two decimals or two durations (spec contracts §3, which reads any
+    /// other pair as unknown and its checker refuses it).
+    fn order(&mut self, op: &str, left: &Expr, right: &Expr) {
+        let (Some(l), Some(r)) = (self.type_of(left), self.type_of(right)) else {
+            return;
+        };
+        let (Some(l), Some(r)) = (l, r) else {
+            return;
+        };
+        let (Some(cl), Some(cr)) = (class(self.model, &l), class(self.model, &r)) else {
+            return;
+        };
+        let ordered = |c: &str| matches!(c, "Natural" | "Decimal" | "Duration");
+        if cl != cr || !ordered(&cl) {
+            self.problem(
+                "comparison",
+                format!(
+                    "`{}` is a {} and `{}` a {}: `{op}` orders two naturals, two decimals or two \
+                     durations",
+                    source(left),
+                    type_text(&l),
+                    source(right),
+                    type_text(&r)
+                ),
+                left.span().to(right.span()),
+            );
         }
     }
 
@@ -910,7 +949,9 @@ fn source(e: &Expr) -> String {
         Expr::Bool { value, .. } => value.to_string(),
         Expr::Nat { value, .. } => value.to_string(),
         Expr::Count { of, .. } => format!("count({})", source(of)),
-        Expr::Compare { left, right, .. } => format!("{} == {}", source(left), source(right)),
+        Expr::Compare {
+            op, left, right, ..
+        } => format!("{} {} {}", source(left), op.symbol(), source(right)),
     }
 }
 

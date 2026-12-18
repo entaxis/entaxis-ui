@@ -473,7 +473,7 @@ fn is_member(e: &Expr, scope: &[String]) -> bool {
 
 /// The spec 0.1 expression of a slice expression. A one-name operand of
 /// `==` or `!=` is a member unless it names a name in `scope`; a one-name
-/// expression standing alone is a field path.
+/// expression standing alone and an operand of an ordering are field paths.
 fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
     match e {
         Expr::Path { segments, .. } if !whole && is_member(e, scope) => SpecExpr::Member {
@@ -503,9 +503,14 @@ fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
             op: match op {
                 CompareOp::Eq => BinOp::Eq,
                 CompareOp::Ne => BinOp::Ne,
+                CompareOp::Lt => BinOp::Lt,
+                CompareOp::Le => BinOp::Le,
+                CompareOp::Gt => BinOp::Gt,
+                CompareOp::Ge => BinOp::Ge,
             },
-            left: Box::new(spec_expr(left, false, scope)),
-            right: Box::new(spec_expr(right, false, scope)),
+            // An ordering's operands are values, never members (D141).
+            left: Box::new(spec_expr(left, op.orders(), scope)),
+            right: Box::new(spec_expr(right, op.orders(), scope)),
         },
     }
 }
@@ -528,9 +533,11 @@ fn reads(e: &Expr, whole: bool, scope: &[String], out: &mut Vec<String>) {
             }
         }
         Expr::Count { of, .. } => reads(of, true, scope, out),
-        Expr::Compare { left, right, .. } => {
-            reads(left, false, scope, out);
-            reads(right, false, scope, out);
+        Expr::Compare {
+            op, left, right, ..
+        } => {
+            reads(left, op.orders(), scope, out);
+            reads(right, op.orders(), scope, out);
         }
         Expr::Text { .. } | Expr::Bool { .. } | Expr::Nat { .. } => {}
     }

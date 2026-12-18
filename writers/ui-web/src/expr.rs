@@ -3,9 +3,10 @@
 //! the build-time values they evaluate to.
 //!
 //! The forms are a field path (`type.collection`), a text, natural or
-//! Boolean literal, a member (`Failed`), `==` and `!=`, `and`, `or`, `not`,
-//! `count(e)`, the number of items of a list or entries of a map
-//! (records/console-design.md D140), and parentheses. A one-name operand of
+//! Boolean literal, a member (`Failed`), `==` and `!=`, the orderings `<`,
+//! `<=`, `>` and `>=` (records/console-design.md D141), `and`, `or`, `not`,
+//! `count(e)`, the number of items of a list or entries of a map (D140),
+//! and parentheses. A one-name operand of
 //! `==` or `!=` that the binding does not list among its dependencies is a
 //! member (records/console-design.md D21); every other name is the root of a
 //! field path. Any other form of spec 0.1 is refused by name, so nothing is
@@ -28,6 +29,49 @@ pub(crate) enum Ast {
     Or(Box<Ast>, Box<Ast>),
     Not(Box<Ast>),
     Count(Box<Ast>),
+    /// `<`, `<=`, `>` or `>=` (records/console-design.md D141).
+    Order(Order, Box<Ast>, Box<Ast>),
+}
+
+/// An ordering of two values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Order {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl Order {
+    /// The operator as spec writes it.
+    pub(crate) fn symbol(self) -> &'static str {
+        match self {
+            Order::Lt => "<",
+            Order::Le => "<=",
+            Order::Gt => ">",
+            Order::Ge => ">=",
+        }
+    }
+
+    /// The operator's key in the live program.
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Order::Lt => "lt",
+            Order::Le => "le",
+            Order::Gt => "gt",
+            Order::Ge => "ge",
+        }
+    }
+
+    /// Whether `ordering` of the left operand to the right one satisfies it.
+    pub(crate) fn holds(self, ordering: std::cmp::Ordering) -> bool {
+        match self {
+            Order::Lt => ordering.is_lt(),
+            Order::Le => ordering.is_le(),
+            Order::Gt => ordering.is_gt(),
+            Order::Ge => ordering.is_ge(),
+        }
+    }
 }
 
 /// A value known when the page is built: a component argument, the service
@@ -104,6 +148,16 @@ impl PVal {
             _ => Some(false),
         }
     }
+
+    /// Whether `order` holds between this value and `other`, as contracts §3
+    /// orders values: two naturals (no build-time value is a decimal or a
+    /// duration); unknown for any other pair, an absent value among them.
+    pub(crate) fn ordered(&self, order: Order, other: &PVal) -> Option<bool> {
+        match (self, other) {
+            (PVal::Nat(a), PVal::Nat(b)) => Some(order.holds(a.cmp(b))),
+            _ => None,
+        }
+    }
 }
 
 pub(crate) fn from_truth(t: Option<bool>) -> PVal {
@@ -152,6 +206,7 @@ enum Tok {
     Dot,
     EqEq,
     Ne,
+    Cmp(Order),
     Open,
     Close,
     Other(String),
@@ -166,6 +221,7 @@ impl Tok {
             Tok::Dot => "`.`".into(),
             Tok::EqEq => "`==`".into(),
             Tok::Ne => "`!=`".into(),
+            Tok::Cmp(o) => format!("`{}`", o.symbol()),
             Tok::Open => "`(`".into(),
             Tok::Close => "`)`".into(),
             Tok::Other(s) => format!("`{s}`"),
@@ -237,6 +293,12 @@ fn lex(text: &str) -> Result<Vec<Tok>, String> {
         } else if text[char_offset(&chars, i)..].starts_with("!=") {
             out.push(Tok::Ne);
             i += 2;
+        } else if let Some(o) = [Order::Le, Order::Ge, Order::Lt, Order::Gt]
+            .into_iter()
+            .find(|o| text[char_offset(&chars, i)..].starts_with(o.symbol()))
+        {
+            out.push(Tok::Cmp(o));
+            i += o.symbol().len();
         } else {
             let t = match c {
                 '.' => Tok::Dot,
@@ -303,6 +365,12 @@ impl Parser<'_> {
         let op = match self.peek() {
             Some(Tok::EqEq) => true,
             Some(Tok::Ne) => false,
+            // An ordering's operands are values, never members (D141).
+            Some(&Tok::Cmp(order)) => {
+                self.at += 1;
+                let right = self.atom()?;
+                return Ok(Ast::Order(order, Box::new(left), Box::new(right)));
+            }
             _ => return Ok(left),
         };
         self.at += 1;
@@ -462,7 +530,6 @@ mod tests {
         for (text, part) in [
             ("length(a)", "length(...)"),
             ("count(a, b)", "one argument"),
-            ("a < b", "`<`"),
             ("a + 1", "`+`"),
             ("1.5", "natural"),
             ("a implies b", "`implies`"),
@@ -495,5 +562,57 @@ mod tests {
         assert_eq!(and(Some(true), None), None);
         assert_eq!(or(Some(true), None), Some(true));
         assert_eq!(or(Some(false), None), None);
+    }
+
+    #[test]
+    fn orderings_parse_as_spec_binds_them_and_order_naturals() {
+        assert_eq!(
+            parse("count(a) > 0 and b <= 3", &["a", "b"]),
+            Ok(Ast::And(
+                Box::new(Ast::Order(
+                    Order::Gt,
+                    Box::new(Ast::Count(Box::new(path("a")))),
+                    Box::new(Ast::Nat(0))
+                )),
+                Box::new(Ast::Order(
+                    Order::Le,
+                    Box::new(path("b")),
+                    Box::new(Ast::Nat(3))
+                ))
+            ))
+        );
+        for (text, order) in [
+            ("a < b", Order::Lt),
+            ("a <= b", Order::Le),
+            ("a > b", Order::Gt),
+            ("a >= b", Order::Ge),
+        ] {
+            assert_eq!(
+                parse(text, &["a", "b"]),
+                Ok(Ast::Order(order, Box::new(path("a")), Box::new(path("b")))),
+                "{text}"
+            );
+        }
+        // A one-name operand of an ordering stays a path: a member has no order.
+        assert_eq!(
+            parse("a < b", &["a"]),
+            Ok(Ast::Order(
+                Order::Lt,
+                Box::new(path("a")),
+                Box::new(path("b"))
+            ))
+        );
+        let (two, three) = (PVal::Nat(2), PVal::Nat(3));
+        assert_eq!(two.ordered(Order::Lt, &three), Some(true));
+        assert_eq!(two.ordered(Order::Le, &two), Some(true));
+        assert_eq!(two.ordered(Order::Gt, &three), Some(false));
+        assert_eq!(three.ordered(Order::Ge, &two), Some(true));
+        assert_eq!(PVal::Absent.ordered(Order::Lt, &two), None);
+        assert_eq!(
+            PVal::text("1").ordered(Order::Lt, &two),
+            None,
+            "unknown across kinds"
+        );
+        assert_eq!(PVal::text("a").ordered(Order::Lt, &PVal::text("b")), None);
     }
 }
