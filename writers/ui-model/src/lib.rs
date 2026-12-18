@@ -12,11 +12,21 @@
 //! `docs/routes.md` §8.4, records/console-design.md D160). The view reads no
 //! `TypeDecl.collection`, which spec-plugin/4 removes, and derives no path
 //! from a type's name.
+//!
+//! [`service_view_v2`] gives the same view of a `spec-model/2` model, its
+//! machines from the lifecycle document of `spec model --lifecycle`
+//! ([`lifecycle`]); [`service_view`] stays the reading of `spec-model/1`
+//! until the switch (records/spec-0.3.md).
+
+pub mod lifecycle;
+mod v2;
 
 use std::collections::BTreeMap;
 use std::fmt;
 
 use spec_model::{Assignment, Model, Param, TypeDecl, TypeRef, Value};
+
+pub use v2::{service_view_v2, value_v1};
 
 /// The service view of a model: its record types, in the model's order, and
 /// the members of each of its closed sets by the set's name.
@@ -24,6 +34,16 @@ use spec_model::{Assignment, Model, Param, TypeDecl, TypeRef, Value};
 pub struct ServiceView {
     pub types: Vec<ServiceType>,
     pub closed_sets: BTreeMap<String, Vec<String>>,
+    /// The model the view is read from, whose built-in types are named its
+    /// way (`Text` in `spec-model/1`, `String` in `spec-model/2`).
+    pub version: ModelVersion,
+}
+
+/// The version of the model a view is read from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelVersion {
+    V1,
+    V2,
 }
 
 impl ServiceView {
@@ -196,10 +216,12 @@ pub struct Event {
     pub refusal: Option<Refusal>,
 }
 
-/// The closed set an event refuses with, and its members.
+/// What an event refuses with: the closed set it names and its members
+/// (`spec-model/1`; `spec-model/2`'s `refusal_set`), or the reasons an
+/// operation of `spec-model/2` lists without a set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
-    pub set: String,
+    pub set: Option<String>,
     pub members: Vec<String>,
 }
 
@@ -237,6 +259,13 @@ pub enum ViewError {
     /// The instance `instance` names `type_name`, which is no record type of
     /// the model.
     UnknownType { instance: String, type_name: String },
+    /// A form of `spec-model/2` the view cannot present, at its node.
+    Unsupported { node: String, what: String },
+    /// The system has a lifecycle and the lifecycle document has no entry
+    /// for it.
+    NoLifecycle { system: String },
+    /// The lifecycle document does not hold together.
+    Lifecycle(lifecycle::LifecycleError),
 }
 
 impl ViewError {
@@ -245,6 +274,9 @@ impl ViewError {
         match self {
             ViewError::UnknownRefusal { .. } => "unknown-refusal",
             ViewError::UnknownType { .. } => "unknown-instance-type",
+            ViewError::Unsupported { .. } => "unsupported-construct",
+            ViewError::NoLifecycle { .. } => "no-lifecycle",
+            ViewError::Lifecycle(_) => "invalid-lifecycle",
         }
     }
 }
@@ -269,6 +301,15 @@ impl fmt::Display for ViewError {
                 "instance `{instance}` has the type `{type_name}`, which is no record type of the \
                  model"
             ),
+            ViewError::Unsupported { node, what } => {
+                write!(f, "{node}: the service view cannot present it: {what}")
+            }
+            ViewError::NoLifecycle { system } => write!(
+                f,
+                "system `{system}` has a lifecycle, and the lifecycle document (spec model \
+                 --lifecycle) has no entry for it"
+            ),
+            ViewError::Lifecycle(e) => write!(f, "{e}"),
         }
     }
 }
@@ -300,7 +341,11 @@ pub fn service_view(model: &Model) -> Result<ServiceView, ViewError> {
         .filter(|t| t.is_closed_set())
         .map(|t| (t.name.clone(), t.closed.clone()))
         .collect();
-    Ok(ServiceView { types, closed_sets })
+    Ok(ServiceView {
+        types,
+        closed_sets,
+        version: ModelVersion::V1,
+    })
 }
 
 fn service_type(model: &Model, decl: &TypeDecl) -> Result<ServiceType, ViewError> {
@@ -369,7 +414,7 @@ fn refusal_of(
 ) -> Result<Refusal, ViewError> {
     match model.type_decl(set) {
         Some(closed) if closed.is_closed_set() => Ok(Refusal {
-            set: set.to_string(),
+            set: Some(set.to_string()),
             members: closed.closed.clone(),
         }),
         _ => Err(ViewError::UnknownRefusal {

@@ -7,6 +7,10 @@ publish.workspace = true
 
 [dependencies]
 spec-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 spec-check.workspace = true
+spec-protocol.workspace = true
+jsonschema.workspace = true

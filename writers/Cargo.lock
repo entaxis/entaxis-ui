@@ -746,15 +746,22 @@ version = "0.1.0"
 name = "ui-model"
 version = "0.1.0"
 dependencies = [
+ "jsonschema",
+ "serde",
+ "serde_json",
  "spec-check",
  "spec-model",
+ "spec-protocol",
 ]
 
 [[package]]
 name = "ui-reader"
 version = "0.1.0"
 dependencies = [
+ "jsonschema",
  "jsx-syntax",
+ "serde",
+ "serde_json",
  "spec-check",
  "spec-model",
  "spec-protocol",
@@ -765,6 +772,7 @@ name = "ui-web"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "serde",
  "serde_json",
  "sha2",
  "spec-check",

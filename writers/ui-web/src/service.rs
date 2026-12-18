@@ -22,7 +22,7 @@
 
 use spec_model::TypeRef;
 use spec_protocol::routes::RouteTable;
-use ui_model::{FieldView, ServiceType, ServiceView, StateGraph};
+use ui_model::{FieldView, ModelVersion, ServiceType, ServiceView, StateGraph};
 
 use crate::Refusal;
 use crate::expr::PVal;
@@ -401,13 +401,19 @@ fn kind_of(view: &ServiceView, ty: &TypeRef) -> (&'static str, Vec<String>) {
         }
         TypeRef::Named { name, args } if name == "List" && args.len() == 1 => ("List", Vec::new()),
         TypeRef::Named { name, args } if name == "Map" && args.len() == 2 => ("Map", Vec::new()),
-        TypeRef::Named { name, args } if args.is_empty() => match name.as_str() {
-            "Text" => ("Text", Vec::new()),
-            "Natural" => ("Natural", Vec::new()),
-            "Decimal" => ("Decimal", Vec::new()),
-            "Duration" => ("Duration", Vec::new()),
-            "Bool" => ("Bool", Vec::new()),
-            other => match view.closed_sets.get(other) {
+        TypeRef::Named { name, args } if args.is_empty() => match (view.version, name.as_str()) {
+            (ModelVersion::V1, "Text") | (ModelVersion::V2, "String") => ("Text", Vec::new()),
+            // `Natural` is spec-model/2's alias of `Int` marked natural (G17).
+            (_, "Natural") => ("Natural", Vec::new()),
+            // spec-model/2's whole number, signed (records/console-design.md
+            // D145), which spec-model/1 does not have.
+            (ModelVersion::V2, "Int") => ("Int", Vec::new()),
+            (ModelVersion::V1, "Decimal") | (ModelVersion::V2, "decimal") => {
+                ("Decimal", Vec::new())
+            }
+            (_, "Duration") => ("Duration", Vec::new()),
+            (_, "Bool") => ("Bool", Vec::new()),
+            (_, other) => match view.closed_sets.get(other) {
                 Some(members) => ("Member", members.clone()),
                 None => ("Other", Vec::new()),
             },

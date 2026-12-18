@@ -1,0 +1,187 @@
+//! The reader's names resolved against a `spec-model/2` model
+//! (records/spec-0.3.md): a request of the draft `spec-plugin/4` that the
+//! schema `reader-request` holds valid (`spec_protocol::v4::schemas`), read
+//! by `ui_reader::v4`; and the same component against a `spec 0.1` model and
+//! against its embedding into `spec-model/2` by spec's own `embed`, which
+//! must answer alike.
+
+use serde_json::{Value as Json, json};
+use spec_check::{SourceFile, check_sources};
+use spec_model::v2;
+use spec_protocol::{ReaderAnswer, ReaderRequest, Severity};
+use ui_reader::v4;
+
+const SHELF: &str = "---
+summary: A part while the shelf is open, one while its label is empty, one while its count is its total.
+args:
+  shelf: Shelf
+---
+<Column id=\"shelf\">
+  <If test={shelf.state == Open}>
+    <Column id=\"open\" />
+  </If>
+  <If test={shelf.label == \"\"}>
+    <Column id=\"unlabelled\" />
+  </If>
+  <If test={shelf.count == shelf.total}>
+    <Column id=\"full\" />
+  </If>
+</Column>
+";
+
+fn schema(stem: &str) -> Json {
+    spec_protocol::v4::schemas()
+        .into_iter()
+        .find(|(s, _)| *s == stem)
+        .unwrap_or_else(|| panic!("no schema {stem}"))
+        .1
+}
+
+fn assert_valid(stem: &str, doc: &Json) {
+    let s = schema(stem);
+    let validator = jsonschema::draft202012::new(&s).expect("a valid JSON Schema");
+    let errors: Vec<String> = validator
+        .iter_errors(doc)
+        .map(|e| format!("{} at {}", e, e.instance_path()))
+        .collect();
+    assert!(errors.is_empty(), "{stem}: {errors:#?}");
+}
+
+fn named(name: &str) -> Json {
+    json!({"kind": "named", "name": name})
+}
+
+/// A shelf with a label, a state of an enum and a count of the alias
+/// `Natural` of `Int`, as `spec-model/2` declares them.
+fn shelf_model() -> Json {
+    json!({
+        "version": "spec-model/2",
+        "types": [
+            {"name": "Natural", "kind": "alias", "base": named("Int"), "natural": true},
+            {"name": "ShelfState", "kind": "enum", "members": [{"name": "Open"}, {"name": "Closed"}]},
+            {"name": "Shelf", "kind": "struct", "fields": [
+                {"name": "label", "type": named("String")},
+                {"name": "state", "type": named("ShelfState")},
+                {"name": "count", "type": named("Natural")},
+                {"name": "total", "type": named("Int")}
+            ]}
+        ]
+    })
+}
+
+fn request(text: &str, model: Json) -> Json {
+    json!({
+        "protocol": "spec-plugin/4",
+        "contribution": "reader",
+        "plugin": "jsx",
+        "options": {"package": "app"},
+        "inputs": [{"path": "screens/Shelf.jsx", "text": text}],
+        "model": model
+    })
+}
+
+fn errors(answer: &ReaderAnswer) -> Vec<String> {
+    answer
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| d.message.clone())
+        .collect()
+}
+
+fn read4(doc: &Json) -> ReaderAnswer {
+    assert_valid("reader-request", doc);
+    let request = v4::ReaderRequest::from_json(&doc.to_string()).expect("a /4 reader request");
+    v4::read(&request)
+}
+
+#[test]
+fn a_minimal_request_resolves_against_model2() {
+    let answer = read4(&request(SHELF, shelf_model()));
+    assert_eq!(answer.protocol, "spec-plugin/4");
+    assert_eq!(errors(&answer), Vec::<String>::new());
+    assert_eq!(answer.units.len(), 1);
+}
+
+#[test]
+fn model2_names_are_held_as_in_model1() {
+    let cases = [
+        (
+            "shelf.state == Open",
+            "shelf.state == Ajar",
+            "`Ajar` is no member of ShelfState",
+        ),
+        (
+            "shelf.label ==",
+            "shelf.title ==",
+            "`Shelf` has no field `title`",
+        ),
+        (
+            "shelf.count == shelf.total",
+            "shelf.count == shelf.label",
+            "values of different kinds are unequal",
+        ),
+    ];
+    for (from, to, expected) in cases {
+        let answer = read4(&request(&SHELF.replace(from, to), shelf_model()));
+        let found = errors(&answer);
+        assert!(
+            found.iter().any(|m| m.contains(expected)),
+            "{to}: expected `{expected}` in {found:#?}"
+        );
+        assert!(answer.units.is_empty(), "{to}: an error writes nothing");
+    }
+}
+
+#[test]
+fn requests_of_another_form_are_refused() {
+    let mut other = request(SHELF, shelf_model());
+    other["protocol"] = json!("spec-plugin/2");
+    assert!(v4::ReaderRequest::from_json(&other.to_string()).is_err());
+    let mut extra = request(SHELF, shelf_model());
+    extra["schemas"] = json!({});
+    assert!(v4::ReaderRequest::from_json(&extra.to_string()).is_err());
+    let mut v1 = request(SHELF, shelf_model());
+    v1["model"]["version"] = json!("spec-model/1");
+    assert!(v4::ReaderRequest::from_json(&v1.to_string()).is_err());
+}
+
+/// The same component and type in `spec 0.1`, read over `/2` with the
+/// checked model and over `/4` with its embedding: the same answer. The
+/// inline enum becomes the lifted enum `Shelf.state` (G6) and `Text`
+/// becomes `String`; the names resolve alike.
+#[test]
+fn an_embedded_model_answers_as_its_model1() {
+    let source = "spec 0.1\n\ntype Shelf {\n    label : Text = \"\"\n    state : Open | Closed = Open\n    count : Natural = 0\n    total : Natural = 0\n}\n";
+    let checked = check_sources(&[SourceFile {
+        name: "shelf.spec".into(),
+        text: source.into(),
+    }]);
+    let m1 = checked.model.expect("the unit checks");
+    let m2 = v2::embed(&m1).expect("the unit embeds");
+    for (text, refused) in [
+        (SHELF.to_string(), false),
+        (SHELF.replace("== Open", "== Ajar"), true),
+    ] {
+        let v1_request: ReaderRequest = serde_json::from_value(json!({
+            "protocol": "spec-plugin/2",
+            "contribution": "reader",
+            "plugin": "jsx",
+            "options": {"package": "app"},
+            "inputs": [{"path": "screens/Shelf.jsx", "text": text}],
+            "model": serde_json::to_value(&m1).expect("JSON")
+        }))
+        .expect("a /2 reader request");
+        let v1 = ui_reader::read(&v1_request);
+        let v2 = read4(&request(&text, serde_json::to_value(&m2).expect("JSON")));
+        assert_eq!(v2.units, v1.units);
+        // A message names the lifted enum where spec-model/1 wrote the inline one.
+        let lifted: Vec<String> = errors(&v2)
+            .iter()
+            .map(|m| m.replace("Shelf.state", "Open | Closed"))
+            .collect();
+        assert_eq!(lifted, errors(&v1));
+        assert_eq!(errors(&v1).is_empty(), !refused, "{:#?}", errors(&v1));
+        assert_eq!(v1.units.is_empty(), refused);
+    }
+}

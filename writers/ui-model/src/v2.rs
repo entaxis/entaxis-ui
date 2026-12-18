@@ -1,0 +1,358 @@
+//! The service view of a `spec-model/2` model (spec `docs/contracts.md` §1,
+//! `spec-model/2`; schema `crates/protocol/schemas/4/spec-model.schema.json`,
+//! slice A4): the same [`ServiceView`] that [`crate::service_view`] gives of
+//! a `spec-model/1` model, so the console reads either. The `spec-model/1`
+//! path stays until the switch (crate map §5.2 B12).
+//!
+//! What it reads of the model:
+//!
+//! - `types`: an `enum` is a closed set, its members without payload; a
+//!   `struct` that is not `lifted` is a record type without a machine; a
+//!   `lifted` struct is the result of the operation that returns it; an
+//!   `alias` (such as `Natural`, `natural`) is no record type;
+//! - `systems`: `name`, `package`, `collection`, `lifecycle`; `params` are
+//!   the fields fixed by an instance (`scope`), `state` the fields (the
+//!   lifecycle field left out), `lets` the computed ones (`derived`), each
+//!   with its `type` and its `default`; `operations` are the events, each
+//!   with its `input`, the fields of the lifted struct it `returns`, and
+//!   `refusal_set` with the members of that enum, or its `refuses`;
+//! - `seq`, where `embed` records it, for the order of `spec-model/1`;
+//! - `instances` (`spec-model/1`'s `Instance`, unchanged in `spec-model/2`).
+//!
+//! The machine comes from the lifecycle document ([`crate::lifecycle`]),
+//! never from the conditions of requires and outcomes. A form this view
+//! cannot present is refused by name ([`ViewError::Unsupported`]), never
+//! left out.
+
+use std::collections::BTreeMap;
+
+use spec_model::v2::{self, Expr, Member, Model, Operation, Type, TypeKind};
+use spec_model::{Param, TypeRef, Value};
+
+use crate::lifecycle::Lifecycle;
+use crate::{
+    Event, FieldView, InstanceView, ModelVersion, Refusal, ServiceType, ServiceView, ViewError,
+};
+
+/// The service view of `model`, its machines from `lifecycle`.
+pub fn service_view_v2(model: &Model, lifecycle: &Lifecycle) -> Result<ServiceView, ViewError> {
+    let mut closed_sets = BTreeMap::new();
+    for t in model.types.iter().filter(|t| t.kind == TypeKind::Enum) {
+        let mut members = Vec::new();
+        for m in &t.members {
+            if m.payload.is_some() {
+                return Err(unsupported(
+                    format!("type:{}", t.name),
+                    format!("the member `{}` carries a payload", m.name),
+                ));
+            }
+            members.push(m.name.clone());
+        }
+        closed_sets.insert(t.name.clone(), members);
+    }
+    // spec-model/1 lists record types in one list; spec-model/2 puts them in
+    // two, and `embed` keeps each one's place in `seq`.
+    let mut entries: Vec<(Option<u32>, ServiceType)> = Vec::new();
+    for t in model
+        .types
+        .iter()
+        .filter(|t| t.kind == TypeKind::Struct && !t.lifted)
+    {
+        entries.push((t.seq, record(t)?));
+    }
+    for s in &model.systems {
+        entries.push((s.seq, system(model, s, lifecycle, &closed_sets)?));
+    }
+    entries.sort_by_key(|(seq, _)| seq.unwrap_or(u32::MAX));
+    let mut types: Vec<ServiceType> = entries.into_iter().map(|(_, t)| t).collect();
+    for instance in &model.instances {
+        let Some(owner) = types.iter_mut().find(|t| t.name == instance.ty) else {
+            return Err(ViewError::UnknownType {
+                instance: instance.name.clone(),
+                type_name: instance.ty.clone(),
+            });
+        };
+        owner.instances.push(InstanceView {
+            name: instance.name.clone(),
+            package: instance.package.clone(),
+            values: instance.values.clone(),
+        });
+    }
+    Ok(ServiceView {
+        types,
+        closed_sets,
+        version: ModelVersion::V2,
+    })
+}
+
+fn unsupported(node: String, what: String) -> ViewError {
+    ViewError::Unsupported { node, what }
+}
+
+/// A struct: a record type of plain fields, without a machine or events.
+fn record(t: &Type) -> Result<ServiceType, ViewError> {
+    let mut fields = Vec::new();
+    for f in &t.fields {
+        let node = format!("type:{}/field:{}", t.name, f.name);
+        if f.init.is_some() {
+            return Err(unsupported(node, "a start value given by `init`".into()));
+        }
+        fields.push(FieldView {
+            name: f.name.clone(),
+            ty: f.ty.clone(),
+            scope: false,
+            derived: false,
+            default: default(&node, f.default.as_ref())?,
+        });
+    }
+    Ok(ServiceType {
+        name: t.name.clone(),
+        package: t.package.clone(),
+        collection: None,
+        machine: None,
+        fields,
+        events: Vec::new(),
+        refusals: Vec::new(),
+        instances: Vec::new(),
+    })
+}
+
+fn system(
+    model: &Model,
+    s: &v2::System,
+    lifecycle: &Lifecycle,
+    closed_sets: &BTreeMap<String, Vec<String>>,
+) -> Result<ServiceType, ViewError> {
+    let machine = match &s.lifecycle {
+        Some(field) => {
+            let Some(l) = lifecycle.system(&s.name) else {
+                return Err(ViewError::NoLifecycle {
+                    system: s.name.clone(),
+                });
+            };
+            if &l.field != field {
+                return Err(unsupported(
+                    format!("system:{}", s.name),
+                    format!(
+                        "its lifecycle field is `{field}`, and the lifecycle document names `{}`",
+                        l.field
+                    ),
+                ));
+            }
+            Some(l.machine().map_err(ViewError::Lifecycle)?)
+        }
+        None => None,
+    };
+    let node = |kind: &str, name: &str| format!("system:{}/{kind}:{name}", s.name);
+    let mut fields: Vec<(Option<u32>, FieldView)> = Vec::new();
+    for p in &s.params {
+        let n = node("param", &p.item.name);
+        if p.item.init.is_some() {
+            return Err(unsupported(n, "a start value given by `init`".into()));
+        }
+        fields.push((
+            p.seq,
+            FieldView {
+                name: p.item.name.clone(),
+                ty: p.item.ty.clone(),
+                scope: true,
+                derived: false,
+                default: default(&n, p.item.default.as_ref())?,
+            },
+        ));
+    }
+    for f in s
+        .state
+        .iter()
+        .filter(|f| s.lifecycle.as_deref() != Some(f.item.name.as_str()))
+    {
+        let n = node("state", &f.item.name);
+        if f.item.init.is_some() {
+            return Err(unsupported(n, "a start value given by `init`".into()));
+        }
+        fields.push((
+            f.seq,
+            FieldView {
+                name: f.item.name.clone(),
+                ty: f.item.ty.clone(),
+                scope: false,
+                derived: false,
+                default: default(&n, f.item.default.as_ref())?,
+            },
+        ));
+    }
+    for l in &s.lets {
+        fields.push((
+            l.seq,
+            FieldView {
+                name: l.item.name.clone(),
+                ty: l.item.ty.clone(),
+                scope: false,
+                derived: true,
+                default: None,
+            },
+        ));
+    }
+    fields.sort_by_key(|(seq, _)| seq.unwrap_or(u32::MAX));
+    let mut operations: Vec<&Member<Operation>> = s.operations.iter().collect();
+    operations.sort_by_key(|o| o.seq.unwrap_or(u32::MAX));
+    let mut events = Vec::new();
+    let mut refusals: Vec<String> = Vec::new();
+    for o in operations {
+        let event = event(model, s, &o.item, closed_sets)?;
+        for member in event.refusal.iter().flat_map(|r| &r.members) {
+            if !refusals.contains(member) {
+                refusals.push(member.clone());
+            }
+        }
+        events.push(event);
+    }
+    Ok(ServiceType {
+        name: s.name.clone(),
+        package: s.package.clone(),
+        collection: s.collection.clone(),
+        machine,
+        fields: fields.into_iter().map(|(_, f)| f).collect(),
+        events,
+        refusals,
+        instances: Vec::new(),
+    })
+}
+
+fn event(
+    model: &Model,
+    s: &v2::System,
+    o: &Operation,
+    closed_sets: &BTreeMap<String, Vec<String>>,
+) -> Result<Event, ViewError> {
+    let node = format!("system:{}/operation:{}", s.name, o.name);
+    let mut inputs = Vec::new();
+    for p in &o.input {
+        if p.default.is_some() || p.init.is_some() {
+            return Err(unsupported(
+                node.clone(),
+                format!("the input `{}` has a start value", p.name),
+            ));
+        }
+        inputs.push(Param {
+            name: p.name.clone(),
+            ty: p.ty.clone(),
+        });
+    }
+    let outputs = match &o.returns {
+        None => Vec::new(),
+        Some(TypeRef::Named { name, args }) if args.is_empty() => {
+            match model
+                .types
+                .iter()
+                .find(|t| &t.name == name && t.lifted && t.kind == TypeKind::Struct)
+            {
+                Some(result) => result
+                    .fields
+                    .iter()
+                    .map(|f| Param {
+                        name: f.name.clone(),
+                        ty: f.ty.clone(),
+                    })
+                    .collect(),
+                None => {
+                    return Err(unsupported(
+                        node,
+                        format!("it returns `{name}`, which is no result struct of named fields"),
+                    ));
+                }
+            }
+        }
+        Some(_) => {
+            return Err(unsupported(
+                node,
+                "it returns a value that is no result struct of named fields".into(),
+            ));
+        }
+    };
+    let refusal = match &o.refusal_set {
+        Some(set) => match closed_sets.get(set) {
+            Some(members) => Some(Refusal {
+                set: Some(set.clone()),
+                members: members.clone(),
+            }),
+            None => {
+                return Err(ViewError::UnknownRefusal {
+                    type_name: s.name.clone(),
+                    event: o.name.clone(),
+                    refusal: set.clone(),
+                });
+            }
+        },
+        None if !o.refuses.is_empty() => Some(Refusal {
+            set: None,
+            members: o.refuses.iter().map(|r| r.reason.clone()).collect(),
+        }),
+        None => None,
+    };
+    Ok(Event {
+        name: o.name.clone(),
+        inputs,
+        outputs,
+        refusal,
+    })
+}
+
+/// A declared default as `spec-model/1` holds it: a literal whose value has
+/// a `spec-model/1` form; any other default is refused by name.
+fn default(node: &str, e: Option<&Expr>) -> Result<Option<Value>, ViewError> {
+    match e {
+        None => Ok(None),
+        Some(Expr::Lit { value }) => value_v1(value)
+            .map(Some)
+            .map_err(|what| unsupported(node.to_string(), format!("its default is {what}"))),
+        Some(_) => Err(unsupported(
+            node.to_string(),
+            "its default is an expression, not a literal".into(),
+        )),
+    }
+}
+
+/// The `spec-model/1` form of a `spec-model/2` value, or what it is when it
+/// has none.
+pub fn value_v1(v: &v2::Value) -> Result<Value, String> {
+    Ok(match v {
+        v2::Value::Bool { value } => Value::Bool { value: *value },
+        v2::Value::Int {
+            value,
+            natural: true,
+        } if *value >= 0 => Value::Nat {
+            value: *value as u64,
+        },
+        v2::Value::Int { .. } => return Err("an Int".into()),
+        v2::Value::Number { .. } => return Err("a Number".into()),
+        v2::Value::Decimal { .. } => return Err("a decimal".into()),
+        v2::Value::String { value } => Value::Text {
+            value: value.clone(),
+        },
+        v2::Value::Duration { ms } => Value::Duration { ms: *ms },
+        v2::Value::Time { .. } => return Err("a Time".into()),
+        v2::Value::Member {
+            name,
+            payload: None,
+            ..
+        } => Value::Member { name: name.clone() },
+        v2::Value::Member { .. } => return Err("a member with a payload".into()),
+        v2::Value::Record { .. } => return Err("a record".into()),
+        v2::Value::List { items } => Value::List {
+            items: items.iter().map(value_v1).collect::<Result<_, _>>()?,
+        },
+        v2::Value::Map { entries } => Value::List {
+            items: entries
+                .iter()
+                .map(|e| {
+                    Ok(Value::List {
+                        items: vec![value_v1(&e.key)?, value_v1(&e.value)?],
+                    })
+                })
+                .collect::<Result<_, String>>()?,
+        },
+        v2::Value::Null => return Err("null".into()),
+        v2::Value::Ref { name } => Value::Ref { name: name.clone() },
+    })
+}
