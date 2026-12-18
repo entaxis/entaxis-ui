@@ -31,7 +31,11 @@ export async function compareStudio(page,home,out) {
     }
     if (view==="proposal") {
       await page.click("#ui-evolve");
-      await page.locator('#ui-tuning[data-state="proposed"]').waitFor({timeout:90000});
+      // The search ends proposed, failed or unchanged; Studio's own bound for it ends it as
+      // failed. Wait for its end, then require a proposal, so a failed search fails with its status.
+      await page.locator("#ui-tuning:is([data-state=proposed],[data-state=failed],[data-state=unchanged])").waitFor();
+      assert.equal(await page.locator("#ui-tuning").getAttribute("data-state"),"proposed",
+        await page.innerText("#ui-search-status"));
     }
     const original=await element.getAttribute("style");
     const rows=await measureLayout({page,element,property},[...fitted,...withheld],gaps);
@@ -126,6 +130,8 @@ export async function compareLayouts(browser,html,url) {
   assert.deepEqual([...html].sort(),Object.keys(primary).sort());
   for(const mode of ["light","dark"]) {
     const page=await browser.newPage({offline:true,colorScheme:mode,reducedMotion:"reduce"});
+    // Each wait ends on the page's own state; the caller's one bound ends a run that never does.
+    page.setDefaultTimeout(0);
     try {
       for (const file of html) {
         await page.goto(url(file));
