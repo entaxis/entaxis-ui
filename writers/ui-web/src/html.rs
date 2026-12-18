@@ -43,6 +43,10 @@
 //!   (`initial`, D136).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
+//! A staged node `{"raw": text}` is markup written as it is: the SVG of an
+//! image, which the writer held to its rules (records/console-design.md
+//! D161).
+//!
 //! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
 //! a segment of an instance path (entaxis-ui.md §5): the parts' text with
 //! every byte outside `[A-Za-z0-9-]` written `_XX`, or `_` when empty.
@@ -143,6 +147,11 @@ impl Writer {
                 paths: ctx.paths.clone(),
             };
             self.kids(node, &inner);
+        } else if let Some(raw) = node.get("raw") {
+            // Markup the writer held to its rules, as it is: an image's SVG
+            // (records/console-design.md D161).
+            self.out
+                .push_str(raw.as_str().expect("raw markup is a text"));
         } else if let Some(source) = node.get("query") {
             let mut binding = json!({ "query": source, "args": node["args"], "as": node["as"] });
             if let Some(path) = node.get("path") {

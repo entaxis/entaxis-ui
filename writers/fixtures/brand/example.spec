@@ -3,8 +3,9 @@ spec 0.1
 # A synthetic branding overlay (records/console-design.md D99): the made-up
 # brand Example Co, its orange accent in each mode, its face, its corners and
 # its logo, laid over the kit's theme by the writer's option `overlay`
-# without a change to a screen or a component. Every value is invented for
-# this fixture.
+# without a change to a screen or a component. The logo is the resource
+# `exampleLogo`, the file logo.svg beside this unit (records/console-design.md
+# D161). Every value is invented for this fixture.
 
 package brand
 
@@ -12,10 +13,15 @@ use ui::{Color, Overlay, Token}
 
 exampleCo : Overlay {
     brand = "Example Co"
-    logo = "logo.svg"
+    logo = exampleLogo
     tokens = [exampleFace, exampleRadiusMd, exampleRadiusLg]
     dark = [exampleDarkAccent, exampleDarkOnAccent, exampleDarkAccentHover, exampleDarkFocus, exampleDarkLink]
     light = [exampleLightAccent, exampleLightOnAccent, exampleLightAccentHover, exampleLightFocus, exampleLightLink]
+}
+
+exampleLogo : Resource {
+    path = "logo.svg"
+    media = "image/svg+xml"
 }
 
 exampleFace : Token {

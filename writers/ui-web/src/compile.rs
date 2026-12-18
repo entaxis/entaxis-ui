@@ -82,6 +82,7 @@ use crate::Refusal;
 use crate::answer::Answers;
 use crate::diagram;
 use crate::expr::{self, Ast, PVal, from_truth};
+use crate::images::Picture;
 use crate::messages;
 use crate::model::{Ir, Obj};
 use crate::routes::{self, FrontEnd, INVALID_ROUTE, Segment, held};
@@ -391,6 +392,12 @@ pub(crate) struct Compiler<'m, 'i> {
     root: String,
     /// The paths of the front end ui-web writes, which no call takes.
     front: &'i FrontEnd,
+    /// The pictures of the model's Images, by resource instance
+    /// (records/console-design.md D161).
+    pictures: &'i BTreeMap<String, Picture>,
+    /// Whether the page is written as a single file, whose raster images
+    /// are data URLs (D104, D161).
+    single: bool,
     vars: usize,
     uses: BTreeMap<String, Json>,
     /// For each use, its route's instance, the segments of its path and the
@@ -426,12 +433,21 @@ struct Forward {
 
 impl<'m, 'i> Compiler<'m, 'i> {
     /// A compiler of a page whose file lies `root` below the site's root
-    /// directory, beside the files `front` of the front end.
-    pub(crate) fn new(ir: &'i Ir<'m>, root: &str, front: &'i FrontEnd) -> Self {
+    /// directory, beside the files `front` of the front end, its Images
+    /// showing `pictures`, written into a single file when `single`.
+    pub(crate) fn new(
+        ir: &'i Ir<'m>,
+        root: &str,
+        front: &'i FrontEnd,
+        pictures: &'i BTreeMap<String, Picture>,
+        single: bool,
+    ) -> Self {
         Compiler {
             ir,
             root: root.to_string(),
             front,
+            pictures,
+            single,
             vars: 0,
             uses: BTreeMap::new(),
             paths: BTreeMap::new(),
@@ -2609,18 +2625,26 @@ impl<'m, 'i> Compiler<'m, 'i> {
         );
 
         // The rules of ui::Element the page relies on.
-        if matches!(kind, "Image" | "Host") {
-            return Err(el.unsupported(format!(
-                "the kind {kind}: {}",
-                if kind == "Image" {
-                    "an image needs a source, which the IR does not have"
-                } else {
-                    "a host leaf is supplied by the application, which a static page has not"
-                }
-            )));
+        if kind == "Host" {
+            return Err(el.unsupported(
+                "the kind Host: a host leaf is supplied by the application, which a static page \
+                 has not",
+            ));
         }
-        if decorative {
+        if decorative && kind != "Image" {
             return Err(el.invalid("only an image is decorative"));
+        }
+        // An image shows the picture of its source, a resource the build
+        // ships (D161), and only an image has one.
+        let source = el.reference("source")?;
+        if source.is_some() && kind != "Image" {
+            return Err(el.invalid("a source belongs to an Image"));
+        }
+        if kind == "Image" && source.is_none() {
+            return Err(el.invalid(
+                "an image shows the picture of its source, a std::core::Resource of placement \
+                 Product the build ships: it names none",
+            ));
         }
         if el.has("capability") {
             return Err(el.invalid("a capability belongs to a Host"));
@@ -3618,6 +3642,61 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 shown.kids = vec![json!({ "t": value.clone() })];
                 node.kids = vec![name.json(), track.json(), shown.json()];
                 node.extra.insert("bar".into(), value);
+            }
+            ("Image", "") => {
+                // A picture of a resource (D161): an SVG written into the
+                // page, any other image beside it or, in a single file, as
+                // a data URL; named by its label, its text alternative,
+                // unless it is decorative.
+                let source = source.expect("an image has a source");
+                let picture = self.pictures.get(source).ok_or_else(|| {
+                    el.invalid(format!("the picture of the resource `{source}` is unknown"))
+                })?;
+                if !matches!(role, None | Some("Image")) {
+                    return Err(el.invalid(format!(
+                        "an image of role {}: an image's role is Image",
+                        role.unwrap_or_default()
+                    )));
+                }
+                let name = match (&label, decorative) {
+                    (Some(_), true) => {
+                        return Err(el.invalid(
+                            "a decorative image has no label: it is no part of what the page \
+                             says",
+                        ));
+                    }
+                    (None, false) => {
+                        return Err(el.invalid(
+                            "an image is named by its label, its text alternative, or is \
+                             decorative",
+                        ));
+                    }
+                    (l, _) => l.clone(),
+                };
+                node.attr("class", kind_class(kind));
+                match &picture.svg {
+                    Some(svg) => {
+                        node.tag = "span";
+                        match name {
+                            Some(l) => {
+                                node.attr("role", json!("img"));
+                                node.attr("aria-label", l);
+                            }
+                            None => node.attr("aria-hidden", json!("true")),
+                        }
+                        node.kids = vec![json!({ "raw": svg })];
+                    }
+                    None => {
+                        node.tag = "img";
+                        let src = if self.single {
+                            picture.data_url()
+                        } else {
+                            from_root(&self.root, &picture.path)
+                        };
+                        node.attr("src", json!(src));
+                        node.attr("alt", name.unwrap_or_else(|| json!("")));
+                    }
+                }
             }
             (
                 "Quote" | "ListItem" | "HeaderCell" | "Cell" | "Caption" | "DescriptionTerm"

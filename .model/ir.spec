@@ -176,6 +176,12 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # a CodeEditor, where it moves the focus without it; `initial` the live
 # text a TextField's or a CodeEditor's draft takes from the data until the
 # person edits it (records/console-design.md D129, D131, D134 to D136).
+# `source` is the picture of an Image: a `std::core::Resource` of placement
+# Product that the build ships (spec docs/resources.md), whose bytes a
+# writer's request carries; ui-web writes an SVG into the page and any other
+# image beside it, its bytes as a data URL in a single file, and names it by
+# the semantics' label, its text alternative, unless it is decorative
+# (records/console-design.md D161). No image comes from an external URL.
 type Element {
     id : Text
     kind : ElementKind
@@ -200,6 +206,7 @@ type Element {
     lines : Option<Binding>
     file : Option<Binding>
     initial : Option<Binding>
+    source : Option<Resource>
     layout : Option<Layout>
     appearance : Option<Appearance>
     semantics : Option<Semantics>
@@ -228,6 +235,11 @@ type Element {
     # Decorative imagery is explicitly marked, on an image (§7):
     # semantics.decorative implies kind == Image
     check decorativeIsImage(kind, semantics)
+    # An image shows the picture of its source, and only an image has one
+    # (records/console-design.md D161): kind == Image implies
+    # present(source), and present(source) implies kind == Image. Needs
+    # `present` evaluated at check time.
+    check imageSource(kind, source)
     # Each control is declared on one kind of primitive, also in an
     # unselected branch (controls.spec control_kind):
     # semantics.control == Form or semantics.control == Tabs

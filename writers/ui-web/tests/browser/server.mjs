@@ -64,6 +64,9 @@
 // api/workbench/scenarios/{scenario}/run sets the scenario's status to `workbench.outcome`, else
 // passed, and answers the scenario (D143). POST api/workbench/seed takes `args` of one `seed`, an
 // int of spec-model/2 (contracts §1), keeps it as `workbench.seed` and answers it (D145).
+// The synthetic page of pictures of writers/fixtures/images lies at /images.html
+// (tests/golden/images-page) beside its raster image /photo.png, the resource's bytes as the writer
+// writes them; its SVG stands in the page (D161).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -93,6 +96,8 @@ const FILES = {
   "/single-file.html": ["text/html; charset=utf-8", new URL("../golden/single-file/figures.html", import.meta.url)],
   "/report.html": ["text/html; charset=utf-8", new URL("../golden/report-page/report.html", import.meta.url)],
   "/workbench.html": ["text/html; charset=utf-8", new URL("../golden/workbench-page/workbench.html", import.meta.url)],
+  "/images.html": ["text/html; charset=utf-8", new URL("../golden/images-page/images.html", import.meta.url)],
+  "/photo.png": ["image/png", new URL("../../../fixtures/images/photo.png", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }

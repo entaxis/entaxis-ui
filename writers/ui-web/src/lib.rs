@@ -29,7 +29,8 @@
 //! mailed or archived as one file shows as it does in the site. A single
 //! file opened from file:// is a static report with no API, so a page with
 //! live bindings is refused by name: a page that talks to an API is served
-//! same-origin by the service at `/`.
+//! same-origin by the service at `/`. Its raster images and an overlay's
+//! logo are data URLs of their bytes, its SVG images stand in it (D161).
 //!
 //! A model may hold documents of the catalog contract `contracts::document`
 //! beside or instead of `ui::Page`s (records/console-design.md D70): before
@@ -65,11 +66,19 @@
 //! A build may name a branding overlay, the writer's option `overlay`
 //! (records/console-design.md D99): the `ui::Overlay` of that name, whose
 //! tokens lie over the page's theme, whose mode the pages show, and whose
-//! brand and SVG logo every page shows: in the Brand of the page's own
-//! Header, or in a banner above the content of a page without a Header, so
-//! a page shows one banner (D118); a page whose Header holds no Brand is
-//! refused under a brand. The logo is read from the directory of the unit
-//! that declares the overlay and written beside the pages as `logo.svg`.
+//! brand and logo every page shows: in the Brand of the page's own Header,
+//! or in a banner above the content of a page without a Header, so a page
+//! shows one banner (D118); a page whose Header holds no Brand is refused
+//! under a brand. The logo is a resource the build ships, an SVG or a
+//! raster image, written beside the pages at its path, or in a single file
+//! as the data URL of its bytes (D161).
+//!
+//! An Image shows the picture of its `source`, a `std::core::Resource` of
+//! placement Product whose bytes the writer's request of spec-plugin/3
+//! carries (`WriterRequest.resources`, records/console-design.md D161,
+//! module `images`): an SVG is written into the page, any other image beside
+//! the pages at the resource's path as a binary file, or in a single file as
+//! a data URL. No picture comes from an external URL or from the disk.
 //!
 //! The page's arguments bind its entry's parameters of plain values (Text,
 //! Natural, Bool), which the page shows as they are (records/console-design.md
@@ -85,6 +94,7 @@ mod compile;
 mod diagram;
 mod expr;
 mod html;
+mod images;
 mod lowering;
 mod messages;
 mod model;
@@ -94,14 +104,16 @@ mod service;
 mod types;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
 
 use serde_json::json;
 use spec_model::{Model, Span};
 use spec_protocol::routes::RouteTable;
-use spec_protocol::{Diagnostic, File, Severity, WriterAnswer, WriterRequest, WrittenFile};
+use spec_protocol::{
+    BinaryFile, Diagnostic, File, Severity, WriterAnswer, WriterRequest, WrittenFile,
+};
 
 use crate::expr::PVal;
+use crate::images::Picture;
 use crate::model::Ir;
 
 /// The writer's name (`spec build --target ui-web`).
@@ -233,10 +245,11 @@ pub struct Options {
     /// The name of the `ui::Overlay` laid over every page, the option
     /// `overlay` (records/console-design.md D99).
     pub overlay: Option<String>,
-    /// The directory the model's source paths are relative to, where the
-    /// files an overlay names are read: the working directory spec starts
-    /// the writer in, `""`.
-    pub project: PathBuf,
+    /// The bytes of the unit's resources (spec-plugin/3
+    /// `WriterRequest.resources`, spec docs/resources.md §6), each by its
+    /// resource's path: the pictures of Images and of an overlay's logo
+    /// (records/console-design.md D161).
+    pub resources: Vec<BinaryFile>,
     /// The route table of the build the pages call (spec-plugin/3
     /// `WriterRequest.routes`, spec docs/routes.md §7.4): a console's Build
     /// names the served build in `routesOf` and gets its table, whose paths
@@ -266,7 +279,7 @@ impl Options {
         Ok(Options {
             output: Output::of(options.get(OUTPUT).map(String::as_str))?,
             overlay: options.get(OVERLAY).cloned(),
-            project: PathBuf::new(),
+            resources: Vec::new(),
             routes: None,
         })
     }
@@ -282,6 +295,7 @@ pub fn write(request: &WriterRequest) -> WriterAnswer {
     let result = Options::of(&request.options).and_then(|o| {
         let options = Options {
             routes: request.routes.clone(),
+            resources: request.resources.clone(),
             ..o
         };
         render_with(&request.model, &options)
@@ -397,22 +411,14 @@ fn render_on_this_thread(
     )
 }
 
-/// The largest logo the writer reads, in bytes.
-const MAX_LOGO: usize = 256 * 1024;
-
-/// The file an overlay's logo is written to, in the site's root directory.
-const LOGO: &str = "logo.svg";
-
-/// The image formats a writer cannot write: its answer's files are text
-/// (spec-plugin/2 `File {path, text}`).
-const RASTER: [&str; 7] = ["png", "jpg", "jpeg", "webp", "gif", "avif", "bmp"];
-
-/// The brand of the overlay `o` and the text of its logo: the logo is an SVG
-/// file, its path page-safe segments joined by `/` relative to the
-/// directory of the unit that declares the overlay, read below `project`.
-fn brand(o: &model::Obj, project: &Path) -> Result<Option<(page::Brand, Option<String>)>, Refusal> {
+/// The brand of the overlay `o`: its name and the picture of its logo, a
+/// resource the build ships (records/console-design.md D99, D161).
+fn brand(
+    o: &model::Obj,
+    pictures: &BTreeMap<String, Picture>,
+) -> Result<Option<(String, Option<Picture>)>, Refusal> {
     let name = o.text("brand")?;
-    let logo = o.text("logo")?;
+    let logo = o.reference("logo")?;
     let name = match (name, logo) {
         (None, None) => return Ok(None),
         (None, Some(l)) => {
@@ -425,84 +431,16 @@ fn brand(o: &model::Obj, project: &Path) -> Result<Option<(page::Brand, Option<S
         }
         (Some(n), _) => n.to_string(),
     };
-    let Some(logo) = logo else {
-        return Ok(Some((page::Brand { name, logo: None }, None)));
-    };
-    let segments = |s: &str| {
-        s.split('/').all(|seg| {
-            !seg.is_empty()
-                && seg
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
-                && seg != "."
-                && seg != ".."
-        })
-    };
-    let ext = logo
-        .rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_lowercase())
-        .unwrap_or_default();
-    if RASTER.contains(&ext.as_str()) {
-        return Err(o.unsupported(format!(
-            "the logo `{logo}` is a raster image: a writer answers text files only (spec-plugin/2 \
-             File {{path, text}}), so a raster logo waits on binary files in a writer's answer \
-             (spec gap S-11); give an SVG"
-        )));
-    }
-    if ext != "svg" || !segments(logo) || logo.starts_with('/') {
-        return Err(o.invalid(format!(
-            "the logo `{logo}` is no SVG file below the directory of its unit: page-safe \
-             segments joined by `/`, the last ending in .svg"
-        )));
-    }
-    let unit = o
-        .span()
-        .map(|s| PathBuf::from(s.file))
-        .ok_or_else(|| o.invalid("the overlay has no span, so its logo has no directory"))?;
-    let path = project
-        .join(unit.parent().unwrap_or(Path::new("")))
-        .join(logo);
-    let bytes = std::fs::read(&path)
-        .map_err(|e| o.invalid(format!("the logo `{logo}` cannot be read: {e}")))?;
-    if bytes.len() > MAX_LOGO {
-        return Err(o.invalid(format!(
-            "the logo `{logo}` is {} bytes, above {MAX_LOGO}",
-            bytes.len()
-        )));
-    }
-    let text = String::from_utf8(bytes)
-        .map_err(|_| o.invalid(format!("the logo `{logo}` is no UTF-8 text")))?;
-    let lower = text.to_ascii_lowercase();
-    if !lower.contains("<svg") {
-        return Err(o.invalid(format!("the logo `{logo}` holds no <svg> element")));
-    }
-    // The logo is shown by <img>, where nothing in it runs; opened on its
-    // own from the site it would run in the site's origin, so it holds no
-    // script, no foreign content and no event attribute.
-    let event = lower.match_indices(" on").any(|(i, _)| {
-        let rest = &lower[i + 3..];
-        let name: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_lowercase())
-            .collect();
-        !name.is_empty() && rest[name.len()..].trim_start().starts_with('=')
-    });
-    if lower.contains("<script")
-        || lower.contains("<foreignobject")
-        || lower.contains("javascript:")
-        || event
-    {
-        return Err(o.invalid(format!(
-            "the logo `{logo}` holds a script, foreign content or an event attribute"
-        )));
-    }
-    Ok(Some((
-        page::Brand {
-            name,
-            logo: Some(LOGO.to_string()),
-        },
-        Some(text),
-    )))
+    let picture = logo.map(|l| pictures[l].clone());
+    Ok(Some((name, picture)))
+}
+
+/// A binary file of the answer.
+fn binary_file(path: impl Into<String>, bytes: Vec<u8>) -> WrittenFile {
+    WrittenFile::from(BinaryFile {
+        path: path.into(),
+        bytes,
+    })
 }
 
 /// A text file of the answer.
@@ -535,19 +473,13 @@ fn render_pages(
         Some(o) => Some(page::Layer::read(&ir, o)?),
         None => None,
     };
+    // The pictures of the model's Images and of the overlay's logo, each a
+    // resource whose bytes the request carries (D161).
+    let pictures = images::pictures(&ir, overlay.as_ref(), &options.resources)?;
     let branded = match &overlay {
-        Some(o) => brand(o, &options.project)?,
+        Some(o) => brand(o, &pictures)?,
         None => None,
     };
-    // A single file is the page alone (D104): an overlay's logo, a file
-    // beside the pages, has no place in it.
-    if let (Output::SingleFile, Some(o), Some((_, Some(_)))) = (options.output, &overlay, &branded)
-    {
-        return Err(o.unsupported(
-            "its logo is written beside the pages as logo.svg, and a single file (output = \
-             single-file) is the page alone: lay an overlay without a logo over single files",
-        ));
-    }
     if pages.is_empty() {
         return Err(Refusal::invalid(
             "the model holds no ui::Page and no document of contracts::document: the writer \
@@ -576,8 +508,29 @@ fn render_pages(
     if serving.layout_module && options.output == Output::Site {
         written.extend([LAYOUT_MODULE, LAYOUT_WASM]);
     }
-    if let Some((_, Some(_))) = &branded {
-        written.push(LOGO);
+    // The pictures written beside the pages: a raster Image's and the
+    // logo, an image of the page's Brand or of its banner (D161). A single
+    // file holds them as data URLs, and an Image's SVG stands in the page.
+    let mut beside: BTreeMap<&str, &Picture> = BTreeMap::new();
+    if options.output == Output::Site {
+        for picture in pictures.values() {
+            let logo = matches!(&branded, Some((_, Some(l))) if l.resource == picture.resource);
+            if picture.svg.is_none() || logo {
+                beside.insert(&picture.path, picture);
+            }
+        }
+    }
+    for path in beside.keys() {
+        if written.contains(path) {
+            return Err(Refusal::invalid(
+                format!(
+                    "the picture `{path}` would be written over a file of the front end ui-web \
+                     writes"
+                ),
+                None,
+            ));
+        }
+        written.push(path);
     }
     let table = options
         .routes
@@ -649,23 +602,31 @@ fn render_pages(
         let title = p.req_text("title")?;
         // An overlay's brand fills the page's Brand in its own Header, and
         // stands in a banner of its own only above a page without a Header:
-        // a page shows one banner (records/console-design.md D118).
-        let fill = branded.as_ref().map(|(b, _)| compile::BrandFill {
-            name: b.name.clone(),
-            logo: b.logo.as_ref().map(|f| format!("{root}{f}")),
+        // a page shows one banner (records/console-design.md D118). Its logo
+        // is the file beside the pages, from the page, or in a single file
+        // the data URL of its bytes (D161).
+        let single = options.output == Output::SingleFile;
+        let fill = branded.as_ref().map(|(name, logo)| compile::BrandFill {
+            name: name.clone(),
+            logo: logo.as_ref().map(|l| {
+                if single {
+                    l.data_url()
+                } else {
+                    format!("{root}{}", l.path)
+                }
+            }),
         });
-        let program = compile::Compiler::new(&ir, &root, &front)
+        let program = compile::Compiler::new(&ir, &root, &front, &pictures, single)
             .with_brand(fill.as_ref())
             .page(p, &mut cached)?;
-        if let Some((b, _)) = &branded
+        if let Some((name, _)) = &branded
             && program.header
             && !program.brand
         {
             return Err(p.invalid(format!(
                 "the page `{file}` holds its own Header without a Brand: the overlay's brand \
-                 `{}` fills the Brand of a page's Header, and a page shows one banner \
-                 (records/console-design.md D118)",
-                b.name
+                 `{name}` fills the Brand of a page's Header, and a page shows one banner \
+                 (records/console-design.md D118)"
             )));
         }
         let written = html::write(&program.root);
@@ -713,7 +674,16 @@ fn render_pages(
     let (theme, mode) = theme.expect("a page has a theme");
     let themes = page::themes(&ir, theme, mode, STYLE, layer.as_ref())?;
     let css = page::app_css(&themes, STYLE);
-    let brand = branded.as_ref().map(|(b, _)| b);
+    // The banner's logo: a file beside the pages, or in a single file the
+    // data URL of its bytes (D161).
+    let brand = branded.as_ref().map(|(name, logo)| page::Brand {
+        name: name.clone(),
+        logo: logo.as_ref().map(|l| match options.output {
+            Output::Site => page::Logo::File(l.path.clone()),
+            Output::SingleFile => page::Logo::Data(l.data_url()),
+        }),
+    });
+    let brand = brand.as_ref();
     let mut files = Vec::new();
     match options.output {
         Output::Site => {
@@ -741,8 +711,8 @@ fn render_pages(
                 let json = serde_json::to_string_pretty(t).expect("a route table serializes");
                 files.push(text_file(ROUTES, json + "\n"));
             }
-            if let Some((_, Some(svg))) = &branded {
-                files.push(text_file(LOGO, svg.clone()));
+            for (path, picture) in &beside {
+                files.push(binary_file(*path, picture.bytes.clone()));
             }
         }
         Output::SingleFile => {
