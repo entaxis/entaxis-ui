@@ -29,7 +29,7 @@
 use std::collections::BTreeMap;
 
 use spec_model::v2::{self, Expr, Member, Model, Operation, Type, TypeKind};
-use spec_model::{Param, TypeRef, Value};
+use spec_model::{Assignment, Param, TypeRef, Value};
 
 use crate::lifecycle::Lifecycle;
 use crate::{
@@ -74,10 +74,27 @@ pub fn service_view_v2(model: &Model, lifecycle: &Lifecycle) -> Result<ServiceVi
                 type_name: instance.ty.clone(),
             });
         };
+        // An instance's values are `spec-model/2`'s (B2f); the view holds
+        // them as `spec-model/1`'s, which the console's records take.
+        let values = instance
+            .values
+            .iter()
+            .map(|v| {
+                Ok(Assignment {
+                    field: v.field.clone(),
+                    value: value_v1(&v.value).map_err(|what| {
+                        unsupported(
+                            format!("instance:{}/value:{}", instance.name, v.field),
+                            what,
+                        )
+                    })?,
+                })
+            })
+            .collect::<Result<_, ViewError>>()?;
         owner.instances.push(InstanceView {
             name: instance.name.clone(),
             package: instance.package.clone(),
-            values: instance.values.clone(),
+            values,
         });
     }
     Ok(ServiceView {
