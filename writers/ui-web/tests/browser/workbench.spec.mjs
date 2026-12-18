@@ -71,7 +71,7 @@ test("the number of the model's types and its tone show without JavaScript", asy
   const context = await browser.newContext({javaScriptEnabled: false})
   const page = await context.newPage()
   await page.goto(new URL("workbench.html", api.url).href)
-  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("7 types")
+  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("9 types")
   await expect(page.locator('[id="workbench.model.types"]')).toHaveAttribute("data-tone", "info")
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
   await context.close()
@@ -319,6 +319,47 @@ test("the plan sends each member with its closed set, alone, as a list's item an
     rates: {kind: "map", entries: [{key: member("High"), value: {kind: "int", value: 3}}]},
   }}]])
   expect(api.workbench.plan.priority).toEqual(member("High"))
+})
+
+// The generic fire form (D151): its parameters arrive in the data, each a Choice whose closed set is
+// the parameter's enum, `param.typeName`, which the runtime writes on the fieldset and reads when it
+// drafts. A parameter whose enum is empty gives a member the runtime refuses by name, and nothing is
+// sent; once the data names its enum, the next poll writes it, the person's choices stay, and each
+// member is sent with its enum, as spec-service/4 takes it.
+test("a generic fire form sends each member with the enum the data names, and refuses one the data names none for", async ({page, api}) => {
+  seed(api)
+  api.workbench.params = [
+    {name: "urgency", typeName: "todo::Urgency", members: ["Low", "High"]},
+    {name: "phase", typeName: "", members: ["Open", "Closed"]},
+  ]
+  await page.clock.install()
+  await page.goto(new URL("workbench.html", api.url).href)
+  const form = page.getByRole("form", {name: "Fire"})
+  const group = name => form.getByRole("group", {name, exact: true})
+  const radio = (name, member) => group(name).getByRole("radio", {name: member, exact: true})
+  const posts = () => api.log.filter(r => r.method === "POST").map(r => [r.path, r.body])
+  const send = () => form.getByRole("button", {name: "Fire", exact: true}).click()
+  const failed = page.locator('[id="workbench.fire.failed"]')
+
+  await expect(group("urgency")).toHaveAttribute("data-closed-set", "todo::Urgency")
+  await expect(group("phase")).toHaveAttribute("data-closed-set", "")
+  await radio("urgency", "High").check()
+  await radio("phase", "Open").check()
+  await send()
+  await expect(failed).toContainText("args.phase: the member Open names no enum")
+  expect(posts()).toEqual([])
+
+  api.workbench.params[1].typeName = "todo::Phase"
+  await page.clock.runFor(2000)
+  await expect(group("phase")).toHaveAttribute("data-closed-set", "todo::Phase")
+  await expect(radio("urgency", "High")).toBeChecked()
+  await expect(radio("phase", "Open")).toBeChecked()
+  await send()
+  await expect(page.locator('[id="workbench.fire.fired"]')).toHaveText("2")
+  expect(posts().map(([path, body]) => [path, JSON.parse(body)])).toEqual([["/api/workbench/fire", {args: {
+    urgency: {kind: "member", type: "todo::Urgency", name: "High"},
+    phase: {kind: "member", type: "todo::Phase", name: "Open"},
+  }}]])
 })
 
 test("the workbench at 1400 px in the dark mode", async ({browser, api}) => {

@@ -9,7 +9,9 @@ spec 0.1
 # (D143), the seed of the model's simulation, POST api/workbench/seed,
 # whose values are spec-model/2's (D145), and a plan, POST
 # api/workbench/plan, whose members of spec-model/2 name their closed set
-# (D150). As console/console.spec, it is
+# (D150), and a generic fire form, the parameters of GET
+# api/workbench/params, each a Choice whose closed set the data names, and
+# POST api/workbench/fire (D151). As console/console.spec, it is
 # library source in spec 0.1 and checks with `.model/` alone: no JSX form
 # writes a route or a use.
 
@@ -229,6 +231,72 @@ workbenchPlan : Action {
 }
 
 workbenchPlanArgs : Parameter {
+    name = "args"
+    valueType = "Map<Text, Value>"
+}
+
+# A parameter of an event, as a generic fire form receives it in the
+# data: its name, the name of its enum, empty when the service names none,
+# and the members of the enum (D151).
+type WorkbenchParam {
+    name : Text
+    typeName : Text
+    members : List<Text>
+
+    check name != ""
+    check unique(members)
+    # Open: the name identifies a parameter among the parameters of a
+    # list, as a scenario's name does.
+    check identity(name)
+}
+
+# The event fired, as POST api/workbench/fire answers it: the number of
+# its inputs, an int of spec-model/2 (D151).
+type WorkbenchFired {
+    inputs : Value
+}
+
+workbenchParamsRoute : HttpRoutePlan {
+    name = "params"
+    method = "GET"
+    path = "api/workbench/params"
+}
+
+workbenchParams : HttpUse {
+    name = "params"
+    query = true
+    opening = false
+    route = workbenchParamsRoute
+    answer = "List<WorkbenchParam>"
+    refresh = 2s
+}
+
+workbenchFireRoute : HttpRoutePlan {
+    name = "fire"
+    method = "POST"
+    path = "api/workbench/fire"
+    body = ["args"]
+    records = ["args"]
+}
+
+workbenchFireUse : HttpUse {
+    name = "fire"
+    query = false
+    fields = ["args"]
+    opening = false
+    route = workbenchFireRoute
+    answer = "WorkbenchFired"
+    timeout = 10s
+    values = SpecModel2
+}
+
+workbenchFire : Action {
+    name = "workbenchFire"
+    parameters = [workbenchFireArgs]
+    transport = workbenchFireUse
+}
+
+workbenchFireArgs : Parameter {
     name = "args"
     valueType = "Map<Text, Value>"
 }

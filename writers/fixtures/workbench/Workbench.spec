@@ -4,7 +4,7 @@ package workbench
 
 use ui::{Argument, Binding, Body, Call, Component, Element, EventBinding, Message, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run; and a plan of spec-model/2, a priority, a list of levels and a map of rates keyed by priority, each a Choice that names its closed set, so the service takes each member whole.
+# A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run; and a plan of spec-model/2, a priority, a list of levels and a map of rates keyed by priority, each a Choice that names its closed set, so the service takes each member whole; and a generic fire form whose parameters arrive in the data, each a Choice whose closed set is the parameter's enum, named by the data.
 workbench : Component {
     symbol = "Workbench"
     parameters = [workbench_p_service, workbench_p_runLabel]
@@ -41,7 +41,7 @@ workbench_n0_a_id : Argument {
 
 workbench_n0_children : SlotFill {
     slot = "children"
-    content = [workbench_n1, workbench_n2, workbench_n13, workbench_n19, workbench_n39]
+    content = [workbench_n1, workbench_n2, workbench_n13, workbench_n19, workbench_n39, workbench_n55]
 }
 
 workbench_n1 : Body {
@@ -2167,4 +2167,340 @@ workbench_n54_r0 : Run {
 workbench_n54_r0_v : Binding {
     expression = "plan.error"
     dependencies = ["plan.error"]
+}
+
+workbench_n55 : Body {
+    form = Query
+    query = workbench_n55_query
+}
+
+workbench_n55_query : Query {
+    source = workbenchParams
+    as = "params"
+    body = workbench_n56
+}
+
+workbench_n56 : Body {
+    form = Call
+    call = workbench_n56_call
+}
+
+workbench_n56_call : Call {
+    component = ui::kit::kitForm
+    arguments = [workbench_n56_a_id, workbench_n56_a_label]
+    slots = [workbench_n56_children]
+    as = "fire"
+    events = [workbench_n56_submit]
+}
+
+workbench_n56_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "fire"
+}
+
+workbench_n56_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Fire"
+}
+
+workbench_n56_submit : EventBinding {
+    event = Submit
+    action = workbenchFire
+    arguments = [workbench_n56_x_args]
+    concurrency = Exclusive
+}
+
+workbench_n56_x_args : Argument {
+    parameter = "args"
+    form = Binding
+    value = workbench_n56_x_args_v
+}
+
+workbench_n56_x_args_v : Binding {
+    expression = "fire.draft"
+    dependencies = ["fire.draft"]
+}
+
+workbench_n56_children : SlotFill {
+    slot = "children"
+    content = [workbench_n57, workbench_n61, workbench_n62, workbench_n63]
+}
+
+workbench_n57 : Body {
+    form = Repeat
+    repeat = workbench_n57_repeat
+}
+
+workbench_n57_repeat : Repeat {
+    collection = workbench_n57_of
+    item = "param"
+    key = workbench_n58_key
+    body = workbench_n58
+}
+
+workbench_n57_of : Binding {
+    expression = "params.data"
+    resultType = "List"
+    dependencies = ["params.data"]
+}
+
+workbench_n58_key : Binding {
+    expression = "param.name"
+    dependencies = ["param.name"]
+}
+
+workbench_n58 : Body {
+    form = Call
+    call = workbench_n58_call
+}
+
+workbench_n58_call : Call {
+    component = ui::kit::kitChoice
+    arguments = [workbench_n58_a_id, workbench_n58_a_name, workbench_n58_a_label, workbench_n58_a_closedSet]
+    slots = [workbench_n58_children]
+}
+
+workbench_n58_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "param"
+}
+
+workbench_n58_a_name : Argument {
+    parameter = "name"
+    form = Binding
+    value = workbench_n58_a_name_v
+}
+
+workbench_n58_a_name_v : Binding {
+    expression = "param.name"
+    dependencies = ["param.name"]
+}
+
+workbench_n58_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = workbench_n58_a_label_v
+}
+
+workbench_n58_a_label_v : Binding {
+    expression = "param.name"
+    dependencies = ["param.name"]
+}
+
+workbench_n58_a_closedSet : Argument {
+    parameter = "closedSet"
+    form = Binding
+    value = workbench_n58_a_closedSet_v
+}
+
+workbench_n58_a_closedSet_v : Binding {
+    expression = "param.typeName"
+    dependencies = ["param.typeName"]
+}
+
+workbench_n58_children : SlotFill {
+    slot = "children"
+    content = [workbench_n59]
+}
+
+workbench_n59 : Body {
+    form = Repeat
+    repeat = workbench_n59_repeat
+}
+
+workbench_n59_repeat : Repeat {
+    collection = workbench_n59_of
+    item = "member"
+    key = workbench_n60_key
+    body = workbench_n60
+}
+
+workbench_n59_of : Binding {
+    expression = "param.members"
+    resultType = "List"
+    dependencies = ["param.members"]
+}
+
+workbench_n60_key : Binding {
+    expression = "member"
+    dependencies = ["member"]
+}
+
+workbench_n60 : Body {
+    form = Call
+    call = workbench_n60_call
+}
+
+workbench_n60_call : Call {
+    component = ui::kit::kitOption
+    arguments = [workbench_n60_a_id, workbench_n60_a_value]
+    slots = [workbench_n60_children]
+}
+
+workbench_n60_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "option"
+}
+
+workbench_n60_a_value : Argument {
+    parameter = "value"
+    form = Binding
+    value = workbench_n60_a_value_v
+}
+
+workbench_n60_a_value_v : Binding {
+    expression = "member"
+    dependencies = ["member"]
+}
+
+workbench_n60_children : SlotFill {
+    slot = "children"
+    content = [workbench_n60_text]
+}
+
+workbench_n60_text : Body {
+    form = TextRuns
+    runs = workbench_n60_runs
+}
+
+workbench_n60_runs : TextRuns {
+    runs = [workbench_n60_r0]
+}
+
+workbench_n60_r0 : Run {
+    form = Binding
+    binding = workbench_n60_r0_v
+}
+
+workbench_n60_r0_v : Binding {
+    expression = "member"
+    dependencies = ["member"]
+}
+
+workbench_n61 : Body {
+    form = Call
+    call = workbench_n61_call
+}
+
+workbench_n61_call : Call {
+    component = ui::kit::kitSubmitButton
+    arguments = [workbench_n61_a_id, workbench_n61_a_variant]
+    slots = [workbench_n61_children]
+}
+
+workbench_n61_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "go"
+}
+
+workbench_n61_a_variant : Argument {
+    parameter = "variant"
+    form = Literal
+    literal = "secondary"
+}
+
+workbench_n61_children : SlotFill {
+    slot = "children"
+    content = [workbench_n61_text]
+}
+
+workbench_n61_text : Body {
+    form = TextRuns
+    runs = workbench_n61_runs
+}
+
+workbench_n61_runs : TextRuns {
+    runs = [workbench_n61_r0]
+}
+
+workbench_n61_r0 : Run {
+    form = Literal
+    literal = "Fire"
+}
+
+workbench_n62 : Body {
+    form = Call
+    call = workbench_n62_call
+}
+
+workbench_n62_call : Call {
+    component = ui::kit::kitParagraph
+    arguments = [workbench_n62_a_id]
+    slots = [workbench_n62_children]
+}
+
+workbench_n62_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "fired"
+}
+
+workbench_n62_children : SlotFill {
+    slot = "children"
+    content = [workbench_n62_text]
+}
+
+workbench_n62_text : Body {
+    form = TextRuns
+    runs = workbench_n62_runs
+}
+
+workbench_n62_runs : TextRuns {
+    runs = [workbench_n62_r0]
+}
+
+workbench_n62_r0 : Run {
+    form = Binding
+    binding = workbench_n62_r0_v
+}
+
+workbench_n62_r0_v : Binding {
+    expression = "fire.answer.inputs"
+    dependencies = ["fire.answer.inputs"]
+}
+
+workbench_n63 : Body {
+    form = Call
+    call = workbench_n63_call
+}
+
+workbench_n63_call : Call {
+    component = ui::kit::kitParagraph
+    arguments = [workbench_n63_a_id]
+    slots = [workbench_n63_children]
+}
+
+workbench_n63_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "failed"
+}
+
+workbench_n63_children : SlotFill {
+    slot = "children"
+    content = [workbench_n63_text]
+}
+
+workbench_n63_text : Body {
+    form = TextRuns
+    runs = workbench_n63_runs
+}
+
+workbench_n63_runs : TextRuns {
+    runs = [workbench_n63_r0]
+}
+
+workbench_n63_r0 : Run {
+    form = Binding
+    binding = workbench_n63_r0_v
+}
+
+workbench_n63_r0_v : Binding {
+    expression = "fire.error"
+    dependencies = ["fire.error"]
 }

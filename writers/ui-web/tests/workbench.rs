@@ -153,7 +153,7 @@ fn a_count_known_when_built_is_folded() {
     let html = page(&files);
     assert!(
         html.contains(
-            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">7 types</p>"
+            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">9 types</p>"
         ),
         "{html}"
     );
@@ -195,19 +195,19 @@ fn a_count_of_live_data_is_the_runtime_s() {
 }
 
 /// Every comparison of values known when the page is built is folded into
-/// the tone its mapping gives: the model has 7 types (6 before the plan of
-/// D150, 5 before the seed of D145), and the types' badge is `info` where the comparison holds and
+/// the tone its mapping gives: the model has 9 types (7 before the fire form
+/// of D151, 6 before the plan of D150, 5 before the seed of D145), and the types' badge is `info` where the comparison holds and
 /// `warn` where it does not.
 #[test]
 fn a_comparison_known_when_built_is_folded_into_its_tone() {
     for (comparison, tone) in [
         ("count(service.types) > 0", "info"),
-        ("count(service.types) > 7", "warn"),
-        ("count(service.types) >= 7", "info"),
-        ("count(service.types) < 7", "warn"),
-        ("count(service.types) <= 7", "info"),
-        ("count(service.types) == 7", "info"),
-        ("count(service.types) != 7", "warn"),
+        ("count(service.types) > 9", "warn"),
+        ("count(service.types) >= 9", "info"),
+        ("count(service.types) < 9", "warn"),
+        ("count(service.types) <= 9", "info"),
+        ("count(service.types) == 9", "info"),
+        ("count(service.types) != 9", "warn"),
         ("3 < 2", "warn"),
     ] {
         let edit = |n: &str, t: String| {
@@ -225,7 +225,7 @@ fn a_comparison_known_when_built_is_folded_into_its_tone() {
         let html = page(&files);
         assert!(
             html.contains(&format!(
-                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">7 types</p>"
+                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">9 types</p>"
             )),
             "{comparison}: {html}"
         );
@@ -351,7 +351,7 @@ fn a_decimal_or_a_duration_compares_like_with_like_or_is_refused() {
         let html = page(&files);
         assert!(
             html.contains(&format!(
-                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">7 types</p>"
+                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">9 types</p>"
             )),
             "{comparison}: {html}"
         );
@@ -415,7 +415,11 @@ fn a_form_call_binds_its_scope_and_its_action_and_its_button_is_secondary() {
         .iter()
         .map(|s| s["use"].as_str().expect("a use"))
         .collect();
-    assert_eq!(uses, ["undo", "redo", "seed", "run", "plan"], "{program}");
+    assert_eq!(
+        uses,
+        ["undo", "redo", "seed", "run", "plan", "fire"],
+        "{program}"
+    );
     for s in submits {
         assert_eq!(s["exclusive"], true, "{s}");
     }
@@ -666,14 +670,60 @@ fn a_choice_names_its_closed_set_on_its_fieldset() {
         }
     }))
     .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
-    assert!(!page(&console).contains("data-closed-set"));
+    assert!(!page(&console).contains("data-closed-set="));
 }
 
-/// A closed set belongs to a Choice and is written when the page is built:
-/// one on another control, or one known only at run time, is refused by
+/// A closed set known only at run time (D151): the generic fire form's
+/// Choice names the enum its parameter's data gives, `param.typeName`. The
+/// page writes no attribute of it; the live program binds the fieldset's
+/// `data-closed-set` to the field, beside its form key, which the runtime
+/// writes as each parameter arrives and reads when it drafts. The fire's
+/// use names spec-model/2.
+#[test]
+fn a_closed_set_from_the_data_is_a_live_attribute_of_the_choice() {
+    let files = rendered();
+    let html = page(&files);
+    assert!(
+        html.contains(
+            "<fieldset class=\"Column ui-choice kit-choice\" data-value=\"member\" data-ui="
+        ),
+        "{html}"
+    );
+    let program = live(html);
+    assert_eq!(program["uses"]["fire"]["values"], "spec-model/2");
+    let bindings = program["bindings"].as_array().expect("bindings");
+    let param = bindings
+        .iter()
+        .find(|b| b["each"] == serde_json::json!({ "p": ["v13", "data"] }))
+        .expect("the repetition of the parameters");
+    let var = param["as"].as_str().expect("its variable");
+    let choice = bindings
+        .iter()
+        .find(|b| b["a"].get("data-closed-set").is_some())
+        .expect("the live closed set");
+    assert_eq!(
+        choice["a"]["data-closed-set"],
+        serde_json::json!([{ "x": { "p": [var, "typeName"] } }]),
+        "{choice}"
+    );
+    assert_eq!(
+        choice["a"]["name"],
+        serde_json::json!([{ "x": { "p": [var, "name"] } }]),
+        "{choice}"
+    );
+    assert_eq!(
+        bindings
+            .iter()
+            .filter(|b| b["a"].get("data-closed-set").is_some())
+            .count(),
+        1
+    );
+}
+
+/// A closed set belongs to a Choice: one on another control is refused by
 /// name.
 #[test]
-fn a_closed_set_elsewhere_or_live_is_refused_by_name() {
+fn a_closed_set_elsewhere_is_refused_by_name() {
     let elsewhere = |n: &str, t: String| {
         if n.ends_with("kit/Form.spec") {
             t.replace(
@@ -686,37 +736,16 @@ fn a_closed_set_elsewhere_or_live_is_refused_by_name() {
             t
         }
     };
-    let live = |n: &str, t: String| {
-        if n.ends_with("Workbench.spec") {
-            t.replacen(
-                "    form = Literal\n    literal = \"WorkbenchPriority\"\n}\n",
-                "    form = Binding\n    value = workbench_live_set\n}\n\nworkbench_live_set : \
-                 Binding {\n    expression = \"plan.error\"\n    dependencies = [\"plan.error\"]\n}\n",
-                1,
-            )
-        } else {
-            t
-        }
+    let r = match render(&elsewhere) {
+        Ok(_) => panic!("a closed set on a Form: written"),
+        Err(r) => r,
     };
-    for (edit, code, why) in [
-        (
-            &elsewhere as &dyn Fn(&str, String) -> String,
-            "ui-web-invalid",
-            "a closed set belongs to a Choice",
-        ),
-        (
-            &live,
-            "ui-web-unsupported",
-            "a Choice's closed set known only at run time: it is written when the page is built",
-        ),
-    ] {
-        let r = match render(edit) {
-            Ok(_) => panic!("{why}: written"),
-            Err(r) => r,
-        };
-        assert_eq!(r.code, code, "{}", r.message);
-        assert!(r.message.contains(why), "{}", r.message);
-    }
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message.contains("a closed set belongs to a Choice"),
+        "{}",
+        r.message
+    );
 }
 
 /// A data cell holds its runs or its children, not both: the kit's

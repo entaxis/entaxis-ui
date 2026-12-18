@@ -2682,7 +2682,7 @@ export function draftOf(controls, labelOf = c => c.label) {
       case "decimal": draft[c.name] = new Tagged({kind: "member", name: entry(() => decimalEntry(c.value))}); break
       case "duration": draft[c.name] = new Tagged({kind: "duration", ms: entry(() => durationEntry(c.value))}); break
       case "bool": draft[c.name] = Boolean(c.checked); break
-      case "member": if (c.checked) draft[c.name] = new Member(c.value, c.closedSet); break
+      case "member": if (c.checked) draft[c.name] = new Member(c.value, c.closedSet || undefined); break
       case "option": {
         const value = optionValue(c, what())
         if (value !== undefined) draft[c.name] = value
@@ -3364,8 +3364,9 @@ function controlsOf(scope) {
 
 /**
  * A Choice, its fieldset: the value of its checked radio, checked when one is, and the closed set
- * its members belong to when the writer names it (data-closed-set, records/console-design.md D150),
- * which a member of spec-model/2 names.
+ * its members belong to when the page names it (data-closed-set, records/console-design.md D150),
+ * which a member of spec-model/2 names: written by the writer, or by the live program from the data
+ * (D151), and read here when the form drafts; an empty one names none.
  */
 function memberControl(el, name) {
   const radio = [...el.querySelectorAll('input[type="radio"]')].find(r => r.checked)

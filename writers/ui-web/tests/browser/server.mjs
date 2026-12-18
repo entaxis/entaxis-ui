@@ -66,7 +66,11 @@
 // int of spec-model/2 (contracts §1), keeps it as `workbench.seed` and answers it (D145). POST
 // api/workbench/plan takes `args` of a priority, a list of levels and a map of rates keyed by
 // priority, each member of spec-model/2 named with its enum WorkbenchPriority, keeps them as
-// `workbench.plan` and answers the priority; a member without its type is refused (D150).
+// `workbench.plan` and answers the priority; a member without its type is refused (D150). GET
+// api/workbench/params answers `workbench.params`, the parameters of a generic fire form, each with
+// the name of its enum and its members, and POST api/workbench/fire takes `args` of one member per
+// parameter, each named with that enum, keeps them as `workbench.fired` and answers the number of
+// inputs, an int of spec-model/2; a member without its type is refused (D151).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -195,7 +199,7 @@ export async function start() {
   const studio = {types: [], sims: {}}
   const report = {jobs: []}
   const machine = {sims: {}, live: {}}
-  const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}, decided: {kind: "member", name: "1.0"}}, scenarios: [], past: [], future: [], seed: null, plan: null}
+  const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}, decided: {kind: "member", name: "1.0"}}, scenarios: [], past: [], future: [], seed: null, plan: null, params: [], fired: null}
   let step = 0
 
   /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */
@@ -284,6 +288,7 @@ export async function start() {
       if (req.method === "GET" && path === "/api/report/jobs") return answer(res, 200, report.jobs)
       if (req.method === "GET" && path === "/api/workbench/diagnostics") return answer(res, 200, workbench.diagnostics)
       if (req.method === "GET" && path === "/api/workbench/scenarios") return answer(res, 200, workbench.scenarios)
+      if (req.method === "GET" && path === "/api/workbench/params") return answer(res, 200, workbench.params)
       if (req.method === "POST" && (path === "/api/workbench/undo" || path === "/api/workbench/redo")) {
         const key = req.headers["idempotency-key"]
         if (typeof key !== "string" || !KEY.test(key)) return answer(res, 400, {code: "bad-key", error: "a missing or malformed Idempotency-Key"})
@@ -339,6 +344,24 @@ export async function start() {
         if (!taken) return answer(res, 400, {code: "bad-input", error: "no value of kind \"member\" without its type"})
         workbench.plan = args
         return answer(res, 200, {priority})
+      }
+      if (req.method === "POST" && path === "/api/workbench/fire") {
+        const key = req.headers["idempotency-key"]
+        if (typeof key !== "string" || !KEY.test(key)) return answer(res, 400, {code: "bad-key", error: "a missing or malformed Idempotency-Key"})
+        let args
+        try {
+          args = parseJson(body).args
+        } catch {
+          return answer(res, 400, {code: "bad-body", error: "no JSON"})
+        }
+        // As spec-service/4: each input a member of spec-model/2 named with its parameter's enum.
+        const taken = workbench.params.every(({name, typeName, members}) => {
+          const v = args?.[name]
+          return v?.kind === "member" && v.type === typeName && members.includes(v.name) && Object.keys(v).length === 3
+        }) && Object.keys(args ?? {}).length === workbench.params.length
+        if (!taken) return answer(res, 400, {code: "bad-input", error: "no value of kind \"member\" without its type"})
+        workbench.fired = args
+        return answer(res, 200, {inputs: {kind: "int", value: workbench.params.length}})
       }
       if (req.method === "GET" && path === "/api/_trace") {
         const query = traceQuery(url.search)
