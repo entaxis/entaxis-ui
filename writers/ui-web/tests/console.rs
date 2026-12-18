@@ -395,7 +395,7 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
         assert!(!index.contains(instance), "{instance} in index.html");
     }
     let p = live(index);
-    assert_eq!(p["schema"], "ui-web/8");
+    assert_eq!(p["schema"], "ui-web/9");
     // The use names no path: each Query gives its type's list path, the
     // first `list` route of the table (records/console-design.md D160).
     assert_eq!(p["uses"]["instances"].get("path"), None);

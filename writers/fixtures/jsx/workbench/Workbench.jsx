@@ -1,5 +1,5 @@
 ---
-summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run.
+summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run.
 args:
   service: ui::Service
   runLabel: Text = "Run {name}"
@@ -27,6 +27,7 @@ args:
       <Badge id="errors" tone={count(report.data.errors) > 0} tones="true=error, false=ok, *=neutral">{count(report.data.errors)} errors</Badge>
       <Badge id="warnings" tone={count(report.data.warnings) > 0} tones="true=warn, false=ok, *=neutral">{count(report.data.warnings)} warnings</Badge>
       <Badge id="obligations" tone={count(report.data.obligations) >= 1} tones="true=warn, false=ok, *=neutral">{count(report.data.obligations)} obligations</Badge>
+      <Badge id="decided" tone={report.data.decided >= 0.75} tones="true=ok, false=warn, *=neutral">{report.data.decided} decided</Badge>
     </ChipRow>
   </Query>
   <Query source="workbenchScenarios" as="scenarios">
@@ -36,6 +37,7 @@ args:
         <TableHeader id="name">Scenario</TableHeader>
         <TableHeader id="status">Status</TableHeader>
         <TableHeader id="steps">Steps</TableHeader>
+        <TableHeader id="took">Time</TableHeader>
         <TableHeader id="run">Run</TableHeader>
       </TableRow>
       <Each of={scenarios.data} as="scenario">
@@ -45,6 +47,9 @@ args:
             <Badge id="chip" tone={scenario.status} tones="passed=ok, failed=error, *=neutral">{scenario.status}</Badge>
           </TableCell>
           <TableCell id="steps">{scenario.steps}</TableCell>
+          <TableCell id="took">
+            <Badge id="chip" tone={scenario.took > 1.5s} tones="true=warn, false=ok, *=neutral">{scenario.took}</Badge>
+          </TableCell>
           <TableCell id="run">
             <Form id="run" label={runLabel(name: scenario.name)} as="run" onSubmit={workbenchRun(scenario: scenario.name)}>
               <SubmitButton id="go" variant="quiet" label={runLabel(name: scenario.name)}>Run</SubmitButton>

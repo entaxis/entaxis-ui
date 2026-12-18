@@ -8,7 +8,7 @@
 // The page (mount). The writer writes everything production as HTML, so the page shows it without
 // script, and each live node as a <template> in its place; the one mapping of elements to HTML is
 // the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
-// program (schema ui-web/8) holds the HTTP uses, the declared types of their answers, by which
+// program (schema ui-web/9) holds the HTTP uses, the declared types of their answers, by which
 // decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
 // name: a template shows its content while its test is true (`if`), once per item of a list
 // (`each`) or once in a Query scope (`query`); an element takes live attributes, the tone the IR's
@@ -848,10 +848,10 @@ export async function send(api, poll, path, body) {
   }
 }
 
-// ---- The live program (schema ui-web/8) ----------------------------------------------------------
+// ---- The live program (schema ui-web/9) ----------------------------------------------------------
 
 /** The schema of the live program this runtime fills the page from. */
-export const SCHEMA = "ui-web/8"
+export const SCHEMA = "ui-web/9"
 
 /**
  * A member of a closed set or an inline enum, such as `Failed` or `Moved`; `type`, the enum, which a
@@ -1063,11 +1063,18 @@ export function evaluate(expr, env) {
   }
   if (Object.hasOwn(expr, "v")) return expr.v
   if (Object.hasOwn(expr, "n")) return natural(expr.n, "a literal")
+  // A decimal literal is its canonical numeral and a duration literal its milliseconds, as a field
+  // of Decimal and of Duration of spec-model/1 holds them (records/console-design.md D148).
+  if (Object.hasOwn(expr, "dec")) {
+    if (typeof expr.dec !== "string" || decimal(expr.dec, "a literal") !== expr.dec) throw new ValueError(`not an expression of ${SCHEMA}: ${show(expr)}`)
+    return expr.dec
+  }
+  if (Object.hasOwn(expr, "dur")) return natural(expr.dur, "a literal")
   if (Object.hasOwn(expr, "m")) return new Member(expr.m)
   if (Object.hasOwn(expr, "none")) return undefined
-  if (Object.hasOwn(expr, "eq")) return same(evaluate(expr.eq[0], env), evaluate(expr.eq[1], env))
+  if (Object.hasOwn(expr, "eq")) return equalAs(evaluate(expr.eq[0], env), evaluate(expr.eq[1], env), kindOfExpr(expr))
   if (Object.hasOwn(expr, "ne")) {
-    const s = same(evaluate(expr.ne[0], env), evaluate(expr.ne[1], env))
+    const s = equalAs(evaluate(expr.ne[0], env), evaluate(expr.ne[1], env), kindOfExpr(expr))
     return s === undefined ? undefined : !s
   }
   if (Object.hasOwn(expr, "and")) {
@@ -1103,7 +1110,7 @@ export function evaluate(expr, env) {
   if (Object.hasOwn(expr, "count")) return count(evaluate(expr.count, env))
   for (const op of ORDERS) {
     if (Object.hasOwn(expr, op)) {
-      const c = order(evaluate(expr[op][0], env), evaluate(expr[op][1], env))
+      const c = order(evaluate(expr[op][0], env), evaluate(expr[op][1], env), kindOfExpr(expr))
       return c === undefined ? undefined : HOLDS[op](c)
     }
   }
@@ -1112,29 +1119,100 @@ export function evaluate(expr, env) {
 
 const ORDERS = ["lt", "le", "gt", "ge"]
 const HOLDS = {lt: c => c < 0, le: c => c <= 0, gt: c => c > 0, ge: c => c >= 0}
+const KINDS = ["decimal", "duration"]
+
+/** The kind a comparison compares, its `of` (D148): a decimal, a duration, or none, by the values' own. */
+function kindOfExpr(expr) {
+  if (expr.of === undefined) return undefined
+  if (!KINDS.includes(expr.of)) throw new ValueError(`not an expression of ${SCHEMA}: ${show(expr)}`)
+  return expr.of
+}
+
+const NUMERAL = /^(-?)([0-9]+)(?:\.([0-9]+))?$/
+const DECIMAL_NAME = /^[0-9]+\.[0-9]+$/
+
+/** The order of two decimal numerals, signed and of any length, compared exactly: -1, 0 or 1. */
+function numeralOrder(a, b) {
+  const [, sa, wa, fa = ""] = NUMERAL.exec(a)
+  const [, sb, wb, fb = ""] = NUMERAL.exec(b)
+  const width = Math.max(fa.length, fb.length)
+  const x = BigInt(wa + fa.padEnd(width, "0")) * (sa ? -1n : 1n)
+  const y = BigInt(wb + fb.padEnd(width, "0")) * (sb ? -1n : 1n)
+  return x < y ? -1 : x > y ? 1 : 0
+}
 
 /**
- * The orderable kind and the exact number of a value: a natural, also a tagged one, or a tagged
- * duration's ms; of spec-model/2 an int, a whole number as a natural is.
+ * A value read as the kind `of` (D148), as a decimal numeral: a decimal of either model, the
+ * canonical numeral of a field of Decimal or of a literal, the member of spec-model/1 its numeral
+ * names, the decimal of spec-model/2, tagged or not; a duration as its seconds, from the
+ * milliseconds of a field of Duration of spec-model/1 or of a literal, the numeral of seconds of
+ * spec-model/2 or a tagged duration of either model. Undefined for a value of another kind.
+ */
+function numeralOf(v, of) {
+  if (v instanceof Tagged) {
+    const t = v.value
+    if (of === "decimal") {
+      if (v.model === MODEL1) return t.kind === "member" && DECIMAL_NAME.test(t.name) ? t.name : undefined
+      return t.kind === "decimal" ? t.value : undefined
+    }
+    if (t.kind !== "duration") return undefined
+    return v.model === MODEL2 ? t.seconds : seconds(t.ms)
+  }
+  if (of === "duration" && (typeof v === "number" || typeof v === "bigint")) return seconds(v)
+  return typeof v === "string" && NUMERAL.test(v) ? v : undefined
+}
+
+/**
+ * The order of two values read as the kind `of`, exactly (D148): unknown (undefined) for an absent
+ * value, one nobody knows or one of another kind.
+ */
+function orderAs(a, b, of) {
+  const x = numeralOf(a, of)
+  const y = numeralOf(b, of)
+  return x === undefined || y === undefined ? undefined : numeralOrder(x, y)
+}
+
+/**
+ * Equality of two values read as the kind `of` (D148): by their values, so `1.50` of spec-model/2
+ * equals the decimal `1.5` and `1.5s` the duration of 1500 ms; unknown when either is absent or
+ * nobody knows it, false for a value of another kind. Without `of`, contracts §3's `same`.
+ */
+function equalAs(a, b, of) {
+  if (of === undefined) return same(a, b)
+  if (kindOfValue(a) === undefined || kindOfValue(b) === undefined) return undefined
+  const c = orderAs(a, b, of)
+  return c === undefined ? false : c === 0
+}
+
+/**
+ * The orderable kind and the exact value of a value: a natural, also a tagged one, and of
+ * spec-model/2 an int, a whole number as a natural is; a tagged decimal of either model as its
+ * numeral, and a tagged duration of either model as its seconds (D148).
  */
 function orderable(v) {
   if (kindOfValue(v) === "nat") return ["nat", BigInt(v)]
   if (!(v instanceof Tagged)) return undefined
-  if (v.model === MODEL2) return v.value.kind === "int" ? ["nat", BigInt(v.value.value)] : undefined
-  if (v.value.kind === "nat") return ["nat", BigInt(v.value.value)]
-  if (v.value.kind === "duration") return ["duration", BigInt(v.value.ms)]
+  if (v.model === MODEL2 && v.value.kind === "int") return ["nat", BigInt(v.value.value)]
+  if (v.model === MODEL1 && v.value.kind === "nat") return ["nat", BigInt(v.value.value)]
+  for (const kind of KINDS) {
+    const numeral = numeralOf(v, kind)
+    if (numeral !== undefined) return [kind, numeral]
+  }
   return undefined
 }
 
 /**
- * The order of two values as contracts §3 orders them (records/console-design.md D141): -1, 0 or 1
- * for two naturals or two durations, compared exactly; unknown (undefined) for any other pair, an
- * absent value among them.
+ * The order of two values as contracts §3 orders them (records/console-design.md D141, D148): -1, 0
+ * or 1 for two naturals, two decimals or two durations, compared exactly; unknown (undefined) for
+ * any other pair, an absent value among them. `of`, a comparison's kind, reads both as a decimal or
+ * a duration whatever their own form.
  */
-export function order(a, b) {
+export function order(a, b, of) {
+  if (of !== undefined) return orderAs(a, b, of)
   const x = orderable(a)
   const y = orderable(b)
   if (x === undefined || y === undefined || x[0] !== y[0]) return undefined
+  if (x[0] !== "nat") return numeralOrder(x[1], y[1])
   return x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0
 }
 

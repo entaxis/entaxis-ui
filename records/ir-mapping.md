@@ -513,6 +513,8 @@ Gaps entaxis-studio found while it rebuilt its screens on the kit (records/conso
 | `a == b`, `a != b` | the comparison | `{"eq" \| "ne": [a, b]}` | unknown when a side is; values of different kinds unequal | D18 |
 | `count(path)` | `count(path)`, the path a dependency | `{"count": e}`; folded when the list is known when the page is built | the items of a list, also a tagged one, or the entries of a map; unknown for an absent value and every other kind | D140 |
 | `a < b`, `a <= b`, `a > b`, `a >= b` | the ordering; its operands are values, never members | `{"lt" \| "le" \| "gt" \| "ge": [a, b]}`; folded when both sides are known when the page is built | two naturals, also tagged ones, or two tagged durations, compared exactly; unknown for any other pair | D141 |
+| `1.5`, an operand of a comparison | the decimal's canonical numeral (contracts §1, Values: the member it names), `1.5` | `{"dec": numeral}`; a comparison with it `"of": "decimal"` | the numeral, as a field of Decimal holds one; a comparison of `of` decimal reads both sides as decimals, a numeral of either model or a tagged decimal, compared exactly; another kind unequal and unordered | D148 |
+| `90s`, `1.5s`, `250ms`, an operand of a comparison | the duration's canonical text, its milliseconds, `90000ms`, `1500ms`, `250ms` | `{"dur": digits}`, its milliseconds; a comparison with it `"of": "duration"` | the milliseconds, as a field of Duration of spec-model/1 holds them; a comparison of `of` duration reads both sides as durations, milliseconds, seconds of spec-model/2 or a tagged duration of either model, compared exactly; another kind unequal and unordered | D148 |
 
 ## Layout computation: the features entaxis-spec needs
 

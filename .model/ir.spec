@@ -631,7 +631,10 @@ type Query {
 # text of the forms a screen writes (records/ir-mapping.md, Expressions of
 # a binding): a field path, a text, natural or Boolean literal, a member,
 # `==` and `!=`, and `count(path)`, the number of items of a list or
-# entries of a map (records/console-design.md D140).
+# entries of a map (records/console-design.md D140), the orderings `<`,
+# `<=`, `>` and `>=` (D141), and a decimal and a duration literal as an
+# operand of a comparison, in their canonical texts: `1.5`, and `1500ms`
+# for the `1.5s` a screen writes (D148).
 type Binding {
     expression : Text
     resultType : Option<Text>

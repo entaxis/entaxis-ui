@@ -13,20 +13,26 @@ spec 0.1
 
 use ui::{Action, HttpRoutePlan, HttpUse, Parameter}
 
-# The diagnostics of a model: its errors and warnings, each a message, and
-# its open obligations by name, each with the unit that holds it.
+# The diagnostics of a model: its errors and warnings, each a message, its
+# open obligations by name, each with the unit that holds it, and the share
+# of its obligations the checker decided, a decimal as the service answers
+# one: a Value, since an answer's plain JSON holds no decimal but a tagged
+# one (D148).
 type WorkbenchDiagnostics {
     errors : List<Text>
     warnings : List<Text>
     obligations : Map<Text, Text>
+    decided : Value
 }
 
-# A scenario of the model: its name, the status of its last run and the
-# number of its steps.
+# A scenario of the model: its name, the status of its last run, the
+# number of its steps and the time its last run took, a duration as the
+# service answers one, tagged in a Value (D148).
 type WorkbenchScenario {
     name : Text
     status : Text
     steps : Natural
+    took : Value
 
     check name != ""
     # Open: the name identifies a scenario among the scenarios of a list.

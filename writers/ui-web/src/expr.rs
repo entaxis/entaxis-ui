@@ -3,7 +3,9 @@
 //! the build-time values they evaluate to.
 //!
 //! The forms are a field path (`type.collection`), a text, natural or
-//! Boolean literal, a member (`Failed`), `==` and `!=`, the orderings `<`,
+//! Boolean literal, a decimal literal (`1.5`) and a duration literal
+//! (`1500ms`, also `90s`, `2m`, `1h`: a natural and its unit, as spec 0.1
+//! writes one, D148), a member (`Failed`), `==` and `!=`, the orderings `<`,
 //! `<=`, `>` and `>=` (records/console-design.md D141), `and`, `or`, `not`,
 //! `count(e)`, the number of items of a list or entries of a map (D140),
 //! and parentheses. A one-name operand of
@@ -15,12 +17,18 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use spec_model::builtin::{MAX_NATURAL, decimal_text, parse_decimal};
+
 /// A parsed binding expression.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ast {
     Path(Vec<String>),
     Text(String),
     Nat(u64),
+    /// A decimal in units of 10^-9, as spec holds one (D148).
+    Decimal(u64),
+    /// A duration in milliseconds (D148).
+    Duration(u64),
     Bool(bool),
     Member(String),
     Eq(Box<Ast>, Box<Ast>),
@@ -74,14 +82,38 @@ impl Order {
     }
 }
 
+impl Ast {
+    /// The operand as a refusal names it: a field path, a literal in its
+    /// canonical text (contracts §1: `1.5`, `1500ms`), a member, a count;
+    /// any other expression as `the expression`.
+    pub(crate) fn text(&self) -> String {
+        match self {
+            Ast::Path(p) => p.join("."),
+            Ast::Text(s) => format!("{s:?}"),
+            Ast::Nat(n) => n.to_string(),
+            Ast::Decimal(units) => decimal_text(*units),
+            Ast::Duration(ms) => format!("{ms}ms"),
+            Ast::Bool(b) => b.to_string(),
+            Ast::Member(m) => m.clone(),
+            Ast::Count(a) => format!("count({})", a.text()),
+            _ => "the expression".into(),
+        }
+    }
+}
+
 /// A value known when the page is built: a component argument, the service
-/// view of the model, an item of a build-time repetition. `Absent` is an
-/// absent option and the unknown result of a comparison with one.
+/// view of the model, an item of a build-time repetition, a literal.
+/// `Absent` is an absent option and the unknown result of a comparison with
+/// one. A decimal is held in units of 10^-9 and a duration in milliseconds,
+/// as spec holds them (contracts §1, Values; D148): no value of the service
+/// view is one, only a literal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PVal {
     Absent,
     Text(String),
     Nat(u64),
+    Decimal(u64),
+    Duration(u64),
     Bool(bool),
     Member(String),
     List(Rc<Vec<PVal>>),
@@ -120,9 +152,29 @@ impl PVal {
             PVal::Absent => Some(String::new()),
             PVal::Text(s) | PVal::Member(s) => Some(s.clone()),
             PVal::Nat(n) => Some(n.to_string()),
+            // Their canonical texts (contracts §1, Values; D148).
+            PVal::Decimal(units) => Some(decimal_text(*units)),
+            PVal::Duration(ms) => Some(format!("{ms}ms")),
             PVal::Bool(b) => Some(b.to_string()),
             PVal::List(_) | PVal::Record(_) => None,
         }
+    }
+
+    /// The kind of the value as a comparison names it (D148): `Natural`,
+    /// `Decimal`, `Duration`, `Text`, `Bool`, `member`, `list` or
+    /// `record`; none for an absent value, which is of every kind.
+    pub(crate) fn kind(&self) -> Option<&'static str> {
+        Some(match self {
+            PVal::Absent => return None,
+            PVal::Text(_) => "Text",
+            PVal::Nat(_) => "Natural",
+            PVal::Decimal(_) => "Decimal",
+            PVal::Duration(_) => "Duration",
+            PVal::Bool(_) => "Bool",
+            PVal::Member(_) => "member",
+            PVal::List(_) => "list",
+            PVal::Record(_) => "record",
+        })
     }
 
     /// `count` of contracts §3: the number of items of a list; unknown for
@@ -141,7 +193,9 @@ impl PVal {
         match (self, other) {
             (PVal::Absent, _) | (_, PVal::Absent) => None,
             (PVal::Text(a), PVal::Text(b)) | (PVal::Member(a), PVal::Member(b)) => Some(a == b),
-            (PVal::Nat(a), PVal::Nat(b)) => Some(a == b),
+            (PVal::Nat(a), PVal::Nat(b))
+            | (PVal::Decimal(a), PVal::Decimal(b))
+            | (PVal::Duration(a), PVal::Duration(b)) => Some(a == b),
             (PVal::Bool(a), PVal::Bool(b)) => Some(a == b),
             (PVal::List(a), PVal::List(b)) => Some(a == b),
             (PVal::Record(a), PVal::Record(b)) => Some(a == b),
@@ -150,11 +204,14 @@ impl PVal {
     }
 
     /// Whether `order` holds between this value and `other`, as contracts §3
-    /// orders values: two naturals (no build-time value is a decimal or a
-    /// duration); unknown for any other pair, an absent value among them.
+    /// orders values: two naturals, two decimals or two durations (D148;
+    /// no value of the service view is a decimal or a duration, only a
+    /// literal); unknown for any other pair, an absent value among them.
     pub(crate) fn ordered(&self, order: Order, other: &PVal) -> Option<bool> {
         match (self, other) {
-            (PVal::Nat(a), PVal::Nat(b)) => Some(order.holds(a.cmp(b))),
+            (PVal::Nat(a), PVal::Nat(b))
+            | (PVal::Decimal(a), PVal::Decimal(b))
+            | (PVal::Duration(a), PVal::Duration(b)) => Some(order.holds(a.cmp(b))),
             _ => None,
         }
     }
@@ -203,6 +260,8 @@ enum Tok {
     Name(String),
     Text(String),
     Nat(u64),
+    Decimal(u64),
+    Duration(u64),
     Dot,
     EqEq,
     Ne,
@@ -218,6 +277,8 @@ impl Tok {
             Tok::Name(n) => format!("`{n}`"),
             Tok::Text(_) => "a text literal".into(),
             Tok::Nat(n) => format!("`{n}`"),
+            Tok::Decimal(units) => format!("`{}`", decimal_text(*units)),
+            Tok::Duration(ms) => format!("`{ms}ms`"),
             Tok::Dot => "`.`".into(),
             Tok::EqEq => "`==`".into(),
             Tok::Ne => "`!=`".into(),
@@ -244,21 +305,9 @@ fn lex(text: &str) -> Result<Vec<Tok>, String> {
             }
             out.push(Tok::Name(chars[start..i].iter().collect()));
         } else if c.is_ascii_digit() {
-            let start = i;
-            while i < chars.len() && chars[i].is_ascii_digit() {
-                i += 1;
-            }
-            if i < chars.len() && (chars[i] == '.' || chars[i].is_ascii_alphabetic()) {
-                return Err(format!(
-                    "`{text}`: only natural literals are evaluated, not `{}`",
-                    chars[start..].iter().collect::<String>()
-                ));
-            }
-            let digits: String = chars[start..i].iter().collect();
-            let n = digits
-                .parse::<u64>()
-                .map_err(|_| format!("`{text}`: {digits} is no natural of spec 0.1"))?;
-            out.push(Tok::Nat(n));
+            let (tok, len) = number(&chars[i..], text)?;
+            out.push(tok);
+            i += len;
         } else if c == '"' {
             i += 1;
             let mut s = String::new();
@@ -311,6 +360,66 @@ fn lex(text: &str) -> Result<Vec<Tok>, String> {
         }
     }
     Ok(out)
+}
+
+/// The number at the start of `chars`, a token of `text`, and its length in
+/// characters: a natural, a decimal (digits, a point and digits, spec's
+/// lexer: `1.5`, also `1.50`, which spec reads as `1.5`) or a duration (a
+/// natural directly followed by `ms`, `s`, `m` or `h`, as spec 0.1 writes
+/// one: `1500ms`, `90s`), each in spec's range (contracts §1, Values;
+/// records/console-design.md D148); any other literal is refused by name.
+fn number(chars: &[char], text: &str) -> Result<(Tok, usize), String> {
+    let literal: String = chars
+        .iter()
+        .take_while(|c| c.is_ascii_alphanumeric() || **c == '_' || **c == '.')
+        .collect();
+    let digits = chars.iter().take_while(|c| c.is_ascii_digit()).count();
+    let whole: String = chars[..digits].iter().collect();
+    let refuse = || {
+        format!(
+            "`{text}`: only natural, decimal and duration literals are evaluated, not \
+             `{literal}`; a decimal is digits, a point and digits, and a duration a natural and \
+             its unit, such as 1500ms"
+        )
+    };
+    if chars.get(digits) == Some(&'.') {
+        let fraction = chars[digits + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
+        let len = digits + 1 + fraction;
+        if fraction == 0 || literal.chars().count() != len {
+            return Err(refuse());
+        }
+        let numeral: String = chars[..len].iter().collect();
+        let units = parse_decimal(&numeral).ok_or_else(|| {
+            format!(
+                "`{text}`: {numeral} is no decimal of spec 0.1, a multiple of 10^-9 from 0 to \
+                 9223372036.854775807"
+            )
+        })?;
+        return Ok((Tok::Decimal(units), len));
+    }
+    let factor = match &literal[digits..] {
+        "" => None,
+        "ms" => Some(1),
+        "s" => Some(1_000),
+        "m" => Some(60_000),
+        "h" => Some(3_600_000),
+        _ => return Err(refuse()),
+    };
+    let n = whole
+        .parse::<u64>()
+        .map_err(|_| format!("`{text}`: {whole} is no natural of spec 0.1"))?;
+    let tok = match factor {
+        None => Tok::Nat(n),
+        Some(f) => Tok::Duration(
+            n.checked_mul(f)
+                .filter(|ms| *ms <= MAX_NATURAL)
+                .ok_or_else(|| format!("`{text}`: {literal} is above 9223372036854775807ms"))?,
+        ),
+    };
+    Ok((tok, literal.chars().count()))
 }
 
 fn char_offset(chars: &[char], i: usize) -> usize {
@@ -438,6 +547,8 @@ impl Parser<'_> {
             }
             Tok::Text(s) => Ok(Ast::Text(s)),
             Tok::Nat(n) => Ok(Ast::Nat(n)),
+            Tok::Decimal(units) => Ok(Ast::Decimal(units)),
+            Tok::Duration(ms) => Ok(Ast::Duration(ms)),
             Tok::Open => {
                 let inner = self.or()?;
                 if self.peek() != Some(&Tok::Close) {
@@ -531,7 +642,11 @@ mod tests {
             ("length(a)", "length(...)"),
             ("count(a, b)", "one argument"),
             ("a + 1", "`+`"),
-            ("1.5", "natural"),
+            ("a < 1.5s", "not `1.5s`"),
+            ("a < 2d", "not `2d`"),
+            ("a < 1e3", "not `1e3`"),
+            ("a < 0.0000000001", "is no decimal of spec 0.1"),
+            ("a < 9223372036854776s", "is above 9223372036854775807ms"),
             ("a implies b", "`implies`"),
             ("[a]", "`[`"),
         ] {
@@ -614,5 +729,59 @@ mod tests {
             "unknown across kinds"
         );
         assert_eq!(PVal::text("a").ordered(Order::Lt, &PVal::text("b")), None);
+    }
+
+    /// A decimal and a duration literal as spec writes them (D148): the
+    /// decimal held in units of 10^-9, its canonical numeral its text, and
+    /// the duration in milliseconds, `1500ms` its text; each orders and
+    /// equals values of its own kind only.
+    #[test]
+    fn decimal_and_duration_literals_parse_and_order_their_own_kind() {
+        assert_eq!(
+            parse("a.share >= 0.75", &["a.share"]),
+            Ok(Ast::Order(
+                Order::Ge,
+                Box::new(path("a.share")),
+                Box::new(Ast::Decimal(750_000_000))
+            ))
+        );
+        for (text, ms) in [
+            ("1500ms", 1_500),
+            ("90s", 90_000),
+            ("2m", 120_000),
+            ("1h", 3_600_000),
+            ("0ms", 0),
+            ("9223372036854775807ms", MAX_NATURAL),
+        ] {
+            assert_eq!(
+                parse(&format!("a > {text}"), &["a"]),
+                Ok(Ast::Order(
+                    Order::Gt,
+                    Box::new(path("a")),
+                    Box::new(Ast::Duration(ms))
+                )),
+                "{text}"
+            );
+        }
+        // A decimal's numeral may hold trailing zeros, as spec reads one.
+        assert_eq!(parse("1.50", &[]), Ok(Ast::Decimal(1_500_000_000)));
+        assert_eq!(Ast::Decimal(1_500_000_000).text(), "1.5");
+        assert_eq!(Ast::Decimal(1_000_000_000).text(), "1.0");
+        assert_eq!(Ast::Duration(1_500).text(), "1500ms");
+        let (d, e) = (PVal::Decimal(1_500_000_000), PVal::Decimal(250_000_000));
+        assert_eq!(d.ordered(Order::Gt, &e), Some(true));
+        assert_eq!(d.ordered(Order::Le, &d), Some(true));
+        assert_eq!(d.same(&PVal::Decimal(1_500_000_000)), Some(true));
+        assert_eq!(d.shown().as_deref(), Some("1.5"));
+        let (s, t) = (PVal::Duration(1_500), PVal::Duration(90_000));
+        assert_eq!(s.ordered(Order::Lt, &t), Some(true));
+        assert_eq!(t.shown().as_deref(), Some("90000ms"));
+        // Across kinds: no order, unequal.
+        assert_eq!(PVal::Nat(1_500).ordered(Order::Lt, &t), None);
+        assert_eq!(d.ordered(Order::Lt, &s), None);
+        assert_eq!(PVal::Nat(1_500).same(&s), Some(false));
+        assert_eq!(d.kind(), Some("Decimal"));
+        assert_eq!(s.kind(), Some("Duration"));
+        assert_eq!(PVal::Absent.kind(), None);
     }
 }

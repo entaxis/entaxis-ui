@@ -41,11 +41,12 @@ const MACHINE = new Set([
   // run-error).
   "GET", "POST", "HTTP", "application", "json", "content", "type", "idempotency", "no", "store",
   "expired", "run",
-  // The live program: its schema, binding forms, expression forms and types (schema ui-web/8,
+  // The live program: its schema, binding forms, expression forms and types (schema ui-web/9,
   // spec-model/1).
   "ui", "web", "if", "each", "query", "sx", "tone", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
-  // A count of a list or a map (D140) and the orderings (D141).
-  "count", "lt", "le", "gt", "ge",
+  // A count of a list or a map (D140) and the orderings (D141); a decimal and a duration literal and
+  // the kinds a comparison compares, decimal and duration, listed above (D148).
+  "count", "lt", "le", "gt", "ge", "dec", "dur",
   "absent", "unique", "identity", "named", "enum", "null", "false",
   "Option", "List", "Map", "Set", "Text", "Natural", "Bool", "Decimal", "Duration", "Value", "Path", "Digest",
   // The values of spec-model/2 (contracts §1, spec-model/2; D144): the models a use names, the kinds

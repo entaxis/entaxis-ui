@@ -502,6 +502,16 @@ fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
         Expr::Nat { value, .. } => SpecExpr::Lit {
             value: SpecValue::Nat { value: *value },
         },
+        // A decimal is the member its canonical numeral names, a duration its
+        // milliseconds (contracts §1, Values; D148): `1.5`, `1500ms`.
+        Expr::Decimal { numeral, .. } => SpecExpr::Lit {
+            value: SpecValue::Member {
+                name: numeral.clone(),
+            },
+        },
+        Expr::Duration { ms, .. } => SpecExpr::Lit {
+            value: SpecValue::Duration { ms: *ms },
+        },
         Expr::Count { of, .. } => SpecExpr::Call {
             func: "count".into(),
             args: vec![spec_expr(of, true, scope)],
@@ -548,7 +558,11 @@ fn reads(e: &Expr, whole: bool, scope: &[String], out: &mut Vec<String>) {
             reads(left, op.orders(), scope, out);
             reads(right, op.orders(), scope, out);
         }
-        Expr::Text { .. } | Expr::Bool { .. } | Expr::Nat { .. } => {}
+        Expr::Text { .. }
+        | Expr::Bool { .. }
+        | Expr::Nat { .. }
+        | Expr::Decimal { .. }
+        | Expr::Duration { .. } => {}
     }
 }
 
