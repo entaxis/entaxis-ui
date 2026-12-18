@@ -283,9 +283,8 @@ fn a_state_mark_of_records_is_refused() {
     let r = ui_web::render_with(&model, &on_machine()).expect_err("a list of edges as a mark");
     assert_eq!(r.code, ui_web::INVALID);
     assert!(
-        r.message.contains("the mark `failing` of a Graph is")
-            && r.message
-                .contains("the indices of transitions, a List<Natural>"),
+        r.message
+            .contains("argument `failing` of MachineGraph: an item: a ui::GraphEdge is no Natural"),
         "{}",
         r.message
     );

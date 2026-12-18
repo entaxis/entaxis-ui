@@ -4,7 +4,7 @@ package livegraph
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, MessageText, Parameter, Query, Run, SlotFill, TextRuns}
 
-# The machine of one type drawn from the graph its simulation answers at run time, from the route _/machine/{type}/live, with its state, enabled transitions and last step marked; the runtime places the graph with the layout library's wasm module whenever the graph changes.
+# The machine of one type drawn from the graph its simulation answers at run time, from the route _/machine/{type}/live, with its state, enabled transitions, last step and the transitions whose guard is undecided or failed marked; the runtime places the graph with the layout library's wasm module whenever the graph changes.
 live : Component {
     symbol = "Live"
     parameters = [live_p_title]
@@ -273,7 +273,7 @@ live_n6 : Body {
 
 live_n6_call : Call {
     component = ui::kit::kitMachineGraph
-    arguments = [live_n6_a_id, live_n6_a_label, live_n6_a_graph, live_n6_a_current, live_n6_a_enabled, live_n6_a_taken]
+    arguments = [live_n6_a_id, live_n6_a_label, live_n6_a_graph, live_n6_a_current, live_n6_a_enabled, live_n6_a_taken, live_n6_a_maybe, live_n6_a_failing]
 }
 
 live_n6_a_id : Argument {
@@ -330,4 +330,26 @@ live_n6_a_taken : Argument {
 live_n6_a_taken_v : Binding {
     expression = "sim.data.taken"
     dependencies = ["sim.data.taken"]
+}
+
+live_n6_a_maybe : Argument {
+    parameter = "maybe"
+    form = Binding
+    value = live_n6_a_maybe_v
+}
+
+live_n6_a_maybe_v : Binding {
+    expression = "sim.data.maybe"
+    dependencies = ["sim.data.maybe"]
+}
+
+live_n6_a_failing : Argument {
+    parameter = "failing"
+    form = Binding
+    value = live_n6_a_failing_v
+}
+
+live_n6_a_failing_v : Binding {
+    expression = "sim.data.failing"
+    dependencies = ["sim.data.failing"]
 }

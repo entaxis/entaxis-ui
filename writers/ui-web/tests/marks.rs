@@ -252,7 +252,7 @@ fn known_marks_are_written_and_listed_in_the_legend() {
         !page.contains("data-mark=\"enabled\""),
         "enabled is left out"
     );
-    assert!(!page.contains("\"marks\""), "no mark is live");
+    assert!(!page.contains("\"marks\":{"), "no mark is live");
 }
 
 /// Two marks of an edge's state known when the page is built that share a
@@ -301,9 +301,8 @@ fn a_state_mark_of_another_kind_is_refused() {
     let r = ui_web::render_with(&model, &on_marks()).expect_err("a text as the maybe mark");
     assert_eq!(r.code, ui_web::INVALID);
     assert!(
-        r.message.contains("the mark `maybe` of a Graph is")
-            && r.message
-                .contains("the indices of transitions, a List<Natural>"),
+        r.message
+            .contains("argument `maybe` of MachineGraph: a Text is no List<Natural>"),
         "{}",
         r.message
     );

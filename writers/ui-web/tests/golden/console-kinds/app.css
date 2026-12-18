@@ -1040,7 +1040,9 @@ form[aria-busy="true"] { cursor: progress; }
    itself. Its labels take the code face the writer measures them in. A state is a control's ring
    around its name, the initial one a strong ring in the ink; a transition is an arc in the muted
    ink with its labels. The marks: the current state filled with the accent, an enabled transition
-   in the ink, the last step's in the accent. */
+   in the ink, one whose guard is undecided dashed in the ink with its labels in italics, the last
+   step's in the accent, and one whose guard failed in the error's tone, which wins over the last
+   step's (D168). Under the drawing, the legend shows a sample of each mark in use beside its text. */
 .ui-graph {
   contain: inline-size;
   overflow: auto;
@@ -1067,6 +1069,37 @@ form[aria-busy="true"] { cursor: progress; }
 
 .ui-edge.ui-enabled path { stroke: var(--ui-ink); }
 .ui-edge.ui-enabled text { fill: var(--ui-ink); }
+.ui-edge.ui-maybe path { stroke: var(--ui-ink); stroke-dasharray: var(--ui-space-sm) var(--ui-space-xs); }
+.ui-edge.ui-maybe text { fill: var(--ui-ink); font-style: italic; }
 .ui-edge.ui-taken path { stroke: var(--ui-accent); }
 .ui-edge.ui-taken text { fill: var(--ui-accent); }
+.ui-edge.ui-failing path { stroke: var(--ui-error); }
+.ui-edge.ui-failing text { fill: var(--ui-error); }
 .ui-graph marker path { fill: var(--ui-muted); fill: context-stroke; stroke: none; }
+
+.ui-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ui-space-xs) var(--ui-space-md);
+  margin: var(--ui-space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ui-ink);
+  font-size: var(--ui-text-small);
+}
+
+.ui-graph-legend[hidden], .ui-key[hidden] { display: none; }
+.ui-key { display: flex; align-items: center; gap: var(--ui-space-xs); }
+.ui-key-sample { inline-size: var(--ui-space-xl); border-block-end: var(--ui-border-strong) solid var(--ui-ink); }
+.ui-key[data-mark="taken"] > .ui-key-sample { border-block-end-color: var(--ui-accent); }
+.ui-key[data-mark="maybe"] > .ui-key-sample { border-block-end-style: dashed; }
+.ui-key[data-mark="failing"] > .ui-key-sample { border-block-end-color: var(--ui-error); }
+
+.ui-key[data-mark="current"] > .ui-key-sample {
+  inline-size: var(--ui-space-md);
+  block-size: var(--ui-space-md);
+  border: 0;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-accent);
+}

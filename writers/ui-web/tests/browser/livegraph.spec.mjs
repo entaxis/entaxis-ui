@@ -230,7 +230,7 @@ test("undecided and failing guards mark a live graph, and a loop of seven labels
   await expect(edge(page, "10")).toHaveClass("ui-edge ui-enabled")
   await expect(edge(page, "1 2")).toHaveClass("ui-edge")
   await expect(edge(page, "1 2")).toHaveAttribute("aria-disabled", "true")
-  await expect(page.getByRole("graphics-symbol", {name: "Active to Deleted: delete, guard failed"})).toHaveCount(1)
+  await expect(page.locator('[role="graphics-symbol"][aria-label="Active to Deleted: delete, guard failed"]')).toHaveCount(1)
   await expect(graph.locator(".ui-graph-legend li:visible")).toHaveText(["current state", "enabled", "may be enabled", "guard failed"])
 
   // The label boxes as Chromium sets them: no two overlap, no two lines of one label overlap, and
@@ -241,8 +241,10 @@ test("undecided and failing guards mark a live graph, and a loop of seven labels
   for (const [i, l] of d.labels.entries()) {
     expect(l.box[2] - l.box[0], `the width of the label of ${l.edge}`).toBeGreaterThan(0)
     for (const [j, m] of d.labels.entries()) expect(i === j || !overlap(l.box, m.box), `labels ${l.edge} and ${m.edge}`).toBe(true)
+    // A label's lines stand one line, 14 units, apart: each line's glyph box starts a line below
+    // the one before (a box of the face's ascent and descent may reach a little past its line).
     for (const [a, x] of l.lines.entries()) {
-      for (const [b, y] of l.lines.entries()) expect(a === b || !overlap(x, y), `lines ${a} and ${b} of ${l.edge}`).toBe(true)
+      if (a > 0) expect(x[1] - l.lines[a - 1][1], `line ${a} of ${l.edge} below line ${a - 1}`).toBeGreaterThanOrEqual(13.5)
     }
     for (const loopPath of d.loops) {
       const on = loopPath.points.filter(([x, y]) => overlap(l.box, [x - loopPath.half, y - loopPath.half, x + loopPath.half, y + loopPath.half]))

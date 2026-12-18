@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Diagram, Element, MessageText, Parameter, Run, Semantics, TextRuns}
 
-# A state machine's graph, its states as nodes and one edge per pair of states a transition joins, drawn where the layout library places them; the current state, the transitions enabled now and the one the last step took are marked from data, and each mark may be left out, so a graph without marks shows the machine alone. nodeMessage names a node by its id, initialMessage the initial node, edgeMessage an edge by its states and its labels, and layoutMessage says why a graph known at run time alone is not drawn.
+# A state machine's graph, its states as nodes and one edge per pair of states a transition joins, drawn where the layout library places them; the current state, the transitions enabled now, the one the last step took, those whose guard cannot be decided now and those whose guard stopped with an error are marked from data, and each mark may be left out, so a graph without marks shows the machine alone. Under the drawing a legend lists the marks a node or an edge carries. nodeMessage names a node by its id, initialMessage the initial node, edgeMessage an edge by its states and its labels, maybeMessage and failingMessage an edge whose guard is undecided or failed, the legend messages the legend's entries, and layoutMessage says why a graph known at run time alone is not drawn.
 kitMachineGraph : Component {
     symbol = "MachineGraph"
-    parameters = [kitMachineGraph_p_id, kitMachineGraph_p_label, kitMachineGraph_p_graph, kitMachineGraph_p_current, kitMachineGraph_p_enabled, kitMachineGraph_p_taken, kitMachineGraph_p_nodeMessage, kitMachineGraph_p_initialMessage, kitMachineGraph_p_edgeMessage, kitMachineGraph_p_layoutMessage]
+    parameters = [kitMachineGraph_p_id, kitMachineGraph_p_label, kitMachineGraph_p_graph, kitMachineGraph_p_current, kitMachineGraph_p_enabled, kitMachineGraph_p_taken, kitMachineGraph_p_maybe, kitMachineGraph_p_failing, kitMachineGraph_p_nodeMessage, kitMachineGraph_p_initialMessage, kitMachineGraph_p_edgeMessage, kitMachineGraph_p_maybeMessage, kitMachineGraph_p_failingMessage, kitMachineGraph_p_layoutMessage, kitMachineGraph_p_legendCurrentMessage, kitMachineGraph_p_legendEnabledMessage, kitMachineGraph_p_legendTakenMessage, kitMachineGraph_p_legendMaybeMessage, kitMachineGraph_p_legendFailingMessage]
     body = kitMachineGraph_n0
 }
 
@@ -41,6 +41,16 @@ kitMachineGraph_p_taken : Parameter {
     valueType = "Option<Natural>"
 }
 
+kitMachineGraph_p_maybe : Parameter {
+    name = "maybe"
+    valueType = "Option<List<Natural>>"
+}
+
+kitMachineGraph_p_failing : Parameter {
+    name = "failing"
+    valueType = "Option<List<Natural>>"
+}
+
 kitMachineGraph_p_nodeMessage : Parameter {
     name = "nodeMessage"
     valueType = "Text"
@@ -59,10 +69,52 @@ kitMachineGraph_p_edgeMessage : Parameter {
     default = "{from} to {to}: {labels}"
 }
 
+kitMachineGraph_p_maybeMessage : Parameter {
+    name = "maybeMessage"
+    valueType = "Text"
+    default = "{from} to {to}: {labels}, may be enabled"
+}
+
+kitMachineGraph_p_failingMessage : Parameter {
+    name = "failingMessage"
+    valueType = "Text"
+    default = "{from} to {to}: {labels}, guard failed"
+}
+
 kitMachineGraph_p_layoutMessage : Parameter {
     name = "layoutMessage"
     valueType = "Text"
     default = "The diagram cannot be drawn: {detail}"
+}
+
+kitMachineGraph_p_legendCurrentMessage : Parameter {
+    name = "legendCurrentMessage"
+    valueType = "Text"
+    default = "current state"
+}
+
+kitMachineGraph_p_legendEnabledMessage : Parameter {
+    name = "legendEnabledMessage"
+    valueType = "Text"
+    default = "enabled"
+}
+
+kitMachineGraph_p_legendTakenMessage : Parameter {
+    name = "legendTakenMessage"
+    valueType = "Text"
+    default = "last step"
+}
+
+kitMachineGraph_p_legendMaybeMessage : Parameter {
+    name = "legendMaybeMessage"
+    valueType = "Text"
+    default = "may be enabled"
+}
+
+kitMachineGraph_p_legendFailingMessage : Parameter {
+    name = "legendFailingMessage"
+    valueType = "Text"
+    default = "guard failed"
 }
 
 kitMachineGraph_n0 : Body {
@@ -89,7 +141,9 @@ kitMachineGraph_n0_diagram : Diagram {
     current = kitMachineGraph_n0_current
     enabled = kitMachineGraph_n0_enabled
     taken = kitMachineGraph_n0_taken
-    messages = [kitMachineGraph_n0_nodeMessage, kitMachineGraph_n0_initialMessage, kitMachineGraph_n0_edgeMessage, kitMachineGraph_n0_layoutMessage]
+    maybe = kitMachineGraph_n0_maybe
+    failing = kitMachineGraph_n0_failing
+    messages = [kitMachineGraph_n0_nodeMessage, kitMachineGraph_n0_initialMessage, kitMachineGraph_n0_edgeMessage, kitMachineGraph_n0_maybeMessage, kitMachineGraph_n0_failingMessage, kitMachineGraph_n0_layoutMessage, kitMachineGraph_n0_legendCurrentMessage, kitMachineGraph_n0_legendEnabledMessage, kitMachineGraph_n0_legendTakenMessage, kitMachineGraph_n0_legendMaybeMessage, kitMachineGraph_n0_legendFailingMessage]
 }
 
 kitMachineGraph_n0_graph : Binding {
@@ -110,6 +164,16 @@ kitMachineGraph_n0_enabled : Binding {
 kitMachineGraph_n0_taken : Binding {
     expression = "taken"
     dependencies = ["taken"]
+}
+
+kitMachineGraph_n0_maybe : Binding {
+    expression = "maybe"
+    dependencies = ["maybe"]
+}
+
+kitMachineGraph_n0_failing : Binding {
+    expression = "failing"
+    dependencies = ["failing"]
 }
 
 kitMachineGraph_n0_nodeMessage : MessageText {
@@ -169,6 +233,44 @@ kitMachineGraph_n0_edgeMessage_text_r0_v : Binding {
     dependencies = ["edgeMessage"]
 }
 
+kitMachineGraph_n0_maybeMessage : MessageText {
+    code = "maybe"
+    text = kitMachineGraph_n0_maybeMessage_text
+}
+
+kitMachineGraph_n0_maybeMessage_text : TextRuns {
+    runs = [kitMachineGraph_n0_maybeMessage_text_r0]
+}
+
+kitMachineGraph_n0_maybeMessage_text_r0 : Run {
+    form = Binding
+    binding = kitMachineGraph_n0_maybeMessage_text_r0_v
+}
+
+kitMachineGraph_n0_maybeMessage_text_r0_v : Binding {
+    expression = "maybeMessage"
+    dependencies = ["maybeMessage"]
+}
+
+kitMachineGraph_n0_failingMessage : MessageText {
+    code = "failing"
+    text = kitMachineGraph_n0_failingMessage_text
+}
+
+kitMachineGraph_n0_failingMessage_text : TextRuns {
+    runs = [kitMachineGraph_n0_failingMessage_text_r0]
+}
+
+kitMachineGraph_n0_failingMessage_text_r0 : Run {
+    form = Binding
+    binding = kitMachineGraph_n0_failingMessage_text_r0_v
+}
+
+kitMachineGraph_n0_failingMessage_text_r0_v : Binding {
+    expression = "failingMessage"
+    dependencies = ["failingMessage"]
+}
+
 kitMachineGraph_n0_layoutMessage : MessageText {
     code = "layout"
     text = kitMachineGraph_n0_layoutMessage_text
@@ -186,6 +288,101 @@ kitMachineGraph_n0_layoutMessage_text_r0 : Run {
 kitMachineGraph_n0_layoutMessage_text_r0_v : Binding {
     expression = "layoutMessage"
     dependencies = ["layoutMessage"]
+}
+
+kitMachineGraph_n0_legendCurrentMessage : MessageText {
+    code = "legendCurrent"
+    text = kitMachineGraph_n0_legendCurrentMessage_text
+}
+
+kitMachineGraph_n0_legendCurrentMessage_text : TextRuns {
+    runs = [kitMachineGraph_n0_legendCurrentMessage_text_r0]
+}
+
+kitMachineGraph_n0_legendCurrentMessage_text_r0 : Run {
+    form = Binding
+    binding = kitMachineGraph_n0_legendCurrentMessage_text_r0_v
+}
+
+kitMachineGraph_n0_legendCurrentMessage_text_r0_v : Binding {
+    expression = "legendCurrentMessage"
+    dependencies = ["legendCurrentMessage"]
+}
+
+kitMachineGraph_n0_legendEnabledMessage : MessageText {
+    code = "legendEnabled"
+    text = kitMachineGraph_n0_legendEnabledMessage_text
+}
+
+kitMachineGraph_n0_legendEnabledMessage_text : TextRuns {
+    runs = [kitMachineGraph_n0_legendEnabledMessage_text_r0]
+}
+
+kitMachineGraph_n0_legendEnabledMessage_text_r0 : Run {
+    form = Binding
+    binding = kitMachineGraph_n0_legendEnabledMessage_text_r0_v
+}
+
+kitMachineGraph_n0_legendEnabledMessage_text_r0_v : Binding {
+    expression = "legendEnabledMessage"
+    dependencies = ["legendEnabledMessage"]
+}
+
+kitMachineGraph_n0_legendTakenMessage : MessageText {
+    code = "legendTaken"
+    text = kitMachineGraph_n0_legendTakenMessage_text
+}
+
+kitMachineGraph_n0_legendTakenMessage_text : TextRuns {
+    runs = [kitMachineGraph_n0_legendTakenMessage_text_r0]
+}
+
+kitMachineGraph_n0_legendTakenMessage_text_r0 : Run {
+    form = Binding
+    binding = kitMachineGraph_n0_legendTakenMessage_text_r0_v
+}
+
+kitMachineGraph_n0_legendTakenMessage_text_r0_v : Binding {
+    expression = "legendTakenMessage"
+    dependencies = ["legendTakenMessage"]
+}
+
+kitMachineGraph_n0_legendMaybeMessage : MessageText {
+    code = "legendMaybe"
+    text = kitMachineGraph_n0_legendMaybeMessage_text
+}
+
+kitMachineGraph_n0_legendMaybeMessage_text : TextRuns {
+    runs = [kitMachineGraph_n0_legendMaybeMessage_text_r0]
+}
+
+kitMachineGraph_n0_legendMaybeMessage_text_r0 : Run {
+    form = Binding
+    binding = kitMachineGraph_n0_legendMaybeMessage_text_r0_v
+}
+
+kitMachineGraph_n0_legendMaybeMessage_text_r0_v : Binding {
+    expression = "legendMaybeMessage"
+    dependencies = ["legendMaybeMessage"]
+}
+
+kitMachineGraph_n0_legendFailingMessage : MessageText {
+    code = "legendFailing"
+    text = kitMachineGraph_n0_legendFailingMessage_text
+}
+
+kitMachineGraph_n0_legendFailingMessage_text : TextRuns {
+    runs = [kitMachineGraph_n0_legendFailingMessage_text_r0]
+}
+
+kitMachineGraph_n0_legendFailingMessage_text_r0 : Run {
+    form = Binding
+    binding = kitMachineGraph_n0_legendFailingMessage_text_r0_v
+}
+
+kitMachineGraph_n0_legendFailingMessage_text_r0_v : Binding {
+    expression = "legendFailingMessage"
+    dependencies = ["legendFailingMessage"]
 }
 
 kitMachineGraph_n0_app : Appearance {

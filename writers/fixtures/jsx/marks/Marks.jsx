@@ -14,8 +14,10 @@ args:
             <If test={a.from == a.to}>
               <Each of={t.graph.edges} as="b" keyBy="index">
                 <Stack id="gone">
-                  <If test={b.from == a.from and b.to == "Deleted"}>
-                    <MachineGraph id="graph" label={t.name} graph={t.graph} current={a.from} taken={0} maybe={a.transitions} failing={b.transitions} />
+                  <If test={b.from == a.from}>
+                    <If test={b.to == "Deleted"}>
+                      <MachineGraph id="graph" label={t.name} graph={t.graph} current={a.from} taken={0} maybe={a.transitions} failing={b.transitions} />
+                    </If>
                   </If>
                 </Stack>
               </Each>

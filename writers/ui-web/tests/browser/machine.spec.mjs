@@ -104,7 +104,7 @@ test("undecided and failing guards mark a graph drawn when the page is built, na
   await expect(edge(page, "4")).toHaveAttribute("aria-disabled", "true")
   await expect(edge(page, "1")).toHaveClass("ui-edge ui-enabled")
   await expect(edge(page, "1")).toHaveAttribute("aria-label", "Review to Draft: revise")
-  await expect(page.getByRole("graphics-symbol", {name: "Review to Review: comment, may be enabled"})).toHaveCount(1)
+  await expect(page.locator('[role="graphics-symbol"][aria-label="Review to Review: comment, may be enabled"]')).toHaveCount(1)
   await expect(legend).toBeVisible()
   await expect(legend.locator("li:visible")).toHaveText(["current state", "enabled", "may be enabled", "guard failed"])
 

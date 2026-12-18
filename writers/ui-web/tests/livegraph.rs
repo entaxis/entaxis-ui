@@ -375,8 +375,8 @@ fn without_the_layout_module_a_live_graph_is_refused() {
 fn a_live_graph_needs_its_layout_message() {
     let model = edited(
         "kit/MachineGraph.spec",
-        ", kitMachineGraph_n0_layoutMessage]",
-        "]",
+        ", kitMachineGraph_n0_layoutMessage,",
+        ",",
     );
     let r = ui_web::render_with(&model, &carrying()).expect_err("no layout message");
     assert_eq!(r.code, ui_web::INVALID);

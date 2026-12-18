@@ -4,7 +4,7 @@ package machine
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, MessageText, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# The machine of each type a service serves, drawn when the page is built from the service's model, its state, enabled transitions and last step marked from a simulation the page reads from its route _/machine/{type}. A type without a machine has no state field and shows nothing.
+# The machine of each type a service serves, drawn when the page is built from the service's model, its state, enabled transitions, last step and the transitions whose guard is undecided or failed marked from a simulation the page reads from its route _/machine/{type}. A type without a machine has no state field and shows nothing.
 machines : Component {
     symbol = "Machines"
     parameters = [machines_p_title, machines_p_service]
@@ -422,7 +422,7 @@ machines_n11 : Body {
 
 machines_n11_call : Call {
     component = ui::kit::kitMachineGraph
-    arguments = [machines_n11_a_id, machines_n11_a_label, machines_n11_a_graph, machines_n11_a_current, machines_n11_a_enabled, machines_n11_a_taken]
+    arguments = [machines_n11_a_id, machines_n11_a_label, machines_n11_a_graph, machines_n11_a_current, machines_n11_a_enabled, machines_n11_a_taken, machines_n11_a_maybe, machines_n11_a_failing]
 }
 
 machines_n11_a_id : Argument {
@@ -484,4 +484,26 @@ machines_n11_a_taken : Argument {
 machines_n11_a_taken_v : Binding {
     expression = "sim.data.taken"
     dependencies = ["sim.data.taken"]
+}
+
+machines_n11_a_maybe : Argument {
+    parameter = "maybe"
+    form = Binding
+    value = machines_n11_a_maybe_v
+}
+
+machines_n11_a_maybe_v : Binding {
+    expression = "sim.data.maybe"
+    dependencies = ["sim.data.maybe"]
+}
+
+machines_n11_a_failing : Argument {
+    parameter = "failing"
+    form = Binding
+    value = machines_n11_a_failing_v
+}
+
+machines_n11_a_failing_v : Binding {
+    expression = "sim.data.failing"
+    dependencies = ["sim.data.failing"]
 }
