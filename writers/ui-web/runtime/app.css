@@ -688,13 +688,15 @@ form[aria-busy="true"] { cursor: progress; }
 
 .kit-segmented > .ui-tab > .ui-panel { padding-block-start: var(--ui-space-md); }
 
-/* A state machine's graph (records/console-design.md D121, D123): a framed well of the canvas,
-   inside a panel as on the page, that scrolls the drawing the writer placed with the layout
-   library. Its labels take the code face the writer measures them in. A state is a control's ring
+/* A state machine's graph (records/console-design.md D121, D123, D126): a framed well of the
+   canvas, inside a panel as on the page, as wide as its place whatever the drawing's width, that
+   centers the drawing the writer placed with the layout library and scrolls one wider than
+   itself. Its labels take the code face the writer measures them in. A state is a control's ring
    around its name, the initial one a strong ring in the ink; a transition is an arc in the muted
    ink with its labels. The marks: the current state filled with the accent, an enabled transition
    in the ink, the last step's in the accent. */
 .ui-graph {
+  contain: inline-size;
   overflow: auto;
   padding: var(--ui-space-sm);
   background: var(--ui-background);
@@ -702,7 +704,7 @@ form[aria-busy="true"] { cursor: progress; }
   border-radius: var(--ui-radius-md);
 }
 
-.ui-graph > svg { display: block; font-family: var(--ui-font-code); }
+.ui-graph > svg { display: block; margin-inline: auto; font-family: var(--ui-font-code); }
 .ui-node circle { fill: var(--ui-control); stroke: var(--ui-control-line); stroke-width: var(--ui-border); }
 .ui-node.ui-initial circle { stroke: var(--ui-ink); stroke-width: var(--ui-border-strong); }
 .ui-node text { fill: var(--ui-ink); }

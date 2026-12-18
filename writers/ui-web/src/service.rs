@@ -134,10 +134,11 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
             ("from", PVal::list(from)),
         ]));
     }
-    // The machine as a state graph (records/console-design.md D121).
-    let graph = match &t.machine {
-        Some(m) => state_graph(&m.graph()),
-        None => PVal::Absent,
+    // The machine as a state graph (records/console-design.md D121), and
+    // the graph of its moves alone (D126).
+    let (graph, moves) = match &t.machine {
+        Some(m) => (state_graph(&m.graph()), state_graph(&m.moves())),
+        None => (PVal::Absent, PVal::Absent),
     };
     Ok(PVal::record(vec![
         ("name", PVal::text(&t.name)),
@@ -146,6 +147,7 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
         ("states", PVal::list(states)),
         ("transitions", PVal::list(transitions)),
         ("graph", graph),
+        ("moves", moves),
         ("fields", PVal::list(fields)),
         ("events", PVal::list(events)),
         (

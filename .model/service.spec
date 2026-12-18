@@ -130,7 +130,11 @@ type ServiceTransition {
 # marked, and one edge per ordered pair of states a transition joins, in
 # the order of its first transition, with the labels `event` or `event
 # refused R` and the indices of its transitions, as entaxis-studio's data
-# holds a machine's graph.
+# holds a machine's graph. `moves` is the graph of its moves alone, the
+# transitions that are no refusal (records/console-design.md D126): the
+# same nodes, and one edge per ordered pair of states a move joins, with
+# the label `event` and the indices of its moves; a refusal changes no
+# state, and the console's table of transitions lists it.
 type ServiceType {
     name : Text
     collection : Text
@@ -138,6 +142,7 @@ type ServiceType {
     states : List<Text> = []
     transitions : List<ServiceTransition> = []
     graph : Option<StateGraph>
+    moves : Option<StateGraph>
     fields : List<ServiceField> = []
     events : List<ServiceEvent> = []
     refusals : List<Text> = []
@@ -155,6 +160,7 @@ type ServiceType {
     # none. Needs `present` evaluated at check time.
     check present(stateField) == nonempty(states)
     check present(graph) == nonempty(states)
+    check present(moves) == nonempty(states)
     # The collection is one path segment.
     check matches(collection, "[a-zA-Z0-9._~-]+")
     # Fields and events have distinct names, and each transition names

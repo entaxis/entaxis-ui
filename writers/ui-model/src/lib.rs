@@ -92,6 +92,21 @@ impl MachineView {
     /// label `event`, or `event refused R` for a refusal, once each, and the
     /// indices of its transitions.
     pub fn graph(&self) -> StateGraph {
+        self.graph_of(true)
+    }
+
+    /// The machine's moves as a state graph (records/console-design.md
+    /// D126): the nodes of [`MachineView::graph`], and one edge per ordered
+    /// pair of states a transition that is no refusal joins, in the order of
+    /// its first such transition, with the label `event` once each and the
+    /// indices of those transitions in the machine.
+    pub fn moves(&self) -> StateGraph {
+        self.graph_of(false)
+    }
+
+    /// The graph of the machine's transitions, its refusals among them when
+    /// `refusals` holds.
+    fn graph_of(&self, refusals: bool) -> StateGraph {
         let nodes = self
             .states
             .iter()
@@ -102,6 +117,9 @@ impl MachineView {
             .collect();
         let mut edges: Vec<GraphEdge> = Vec::new();
         for (index, t) in self.transitions.iter().enumerate() {
+            if !refusals && t.refusal.is_some() {
+                continue;
+            }
             let label = match &t.refusal {
                 Some(r) => format!("{} refused {r}", t.event),
                 None => t.event.clone(),

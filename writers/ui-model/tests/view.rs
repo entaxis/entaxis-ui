@@ -350,3 +350,49 @@ fn a_machine_is_a_state_graph() {
         ]
     );
 }
+
+/// A machine's moves as a state graph (records/console-design.md D126):
+/// the graph's nodes, and the edges of the transitions that are no refusal
+/// alone, each labelled by its events once and holding the moves' indices
+/// in the machine; a refusal, which changes no state, draws no edge.
+#[test]
+fn a_machine_s_moves_are_a_state_graph_without_its_refusals() {
+    let text = "spec 0.1\n\n\
+        type Why = Late\n\n\
+        type Door {\n\
+        \x20   open : () -> () refuses Why\n\
+        \x20   shut : () -> ()\n\
+        \x20   lock : () -> () refuses Why\n\
+        \x20   state : Shut | Open = Shut\n\
+        \x20   Shut -> Open on open\n\
+        \x20   Open -> Shut on shut\n\
+        \x20   Shut -> Shut on open refused Late\n\
+        \x20   Open -> Open on lock refused Late\n\
+        \x20   Shut -> Shut on lock\n\
+        \x20   Shut -> Open on open\n\
+        }\n";
+    let v = view(text);
+    let m = v.types[0].machine.as_ref().expect("a machine");
+    let g = m.moves();
+    assert_eq!(g.nodes, m.graph().nodes);
+    let edges: Vec<(&str, &str, Vec<&str>, Vec<usize>)> = g
+        .edges
+        .iter()
+        .map(|e| {
+            (
+                e.from.as_str(),
+                e.to.as_str(),
+                e.labels.iter().map(String::as_str).collect(),
+                e.transitions.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        edges,
+        [
+            ("Shut", "Open", vec!["open"], vec![0, 5]),
+            ("Open", "Shut", vec!["shut"], vec![1]),
+            ("Shut", "Shut", vec!["lock"], vec![4]),
+        ]
+    );
+}

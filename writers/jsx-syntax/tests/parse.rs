@@ -24,7 +24,7 @@ fn text(rel: &str) -> String {
 const SCREENS: [(&str, usize); 7] = [
     ("Console", 9),
     ("TypeScreen", 21),
-    ("TypeView", 44),
+    ("TypeView", 46),
     ("InstanceView", 24),
     ("EventForm", 17),
     ("InputControl", 30),
@@ -205,23 +205,23 @@ fn typeview_has_the_spans_of_the_design() {
     let src = text("console/screens/TypeView.jsx");
     let c = parse(&src).component.expect("TypeView reads");
     let at = |s: jsx_syntax::Span| (s.start, s.end);
-    assert_eq!(at(c.span), (0, 2948));
-    assert_eq!(at(c.parameters()[0].span), (279, 300));
-    assert_eq!(at(c.root.span()), (305, 2947));
+    assert_eq!(at(c.span), (0, 3240));
+    assert_eq!(at(c.parameters()[0].span), (391, 412));
+    assert_eq!(at(c.root.span()), (417, 3239));
     let Node::Call(stack) = &c.root else {
         panic!("a call")
     };
-    assert_eq!(at(stack.attributes[0].span), (316, 332));
+    assert_eq!(at(stack.attributes[0].span), (424, 440));
     let nodes = c.root.preorder();
-    let Node::Each(each) = nodes[5] else {
-        panic!("node 5 is an Each")
+    let Node::Each(each) = nodes[6] else {
+        panic!("node 6 is an Each")
     };
     let Value::Expr { expr, .. } = &each.of.value else {
         panic!("of is an expression")
     };
-    assert_eq!(at(expr.span()), (536, 547));
-    let Node::Call(paragraph) = nodes[43] else {
-        panic!("node 43 is a call")
+    assert_eq!(at(expr.span()), (682, 693));
+    let Node::Call(paragraph) = nodes[24] else {
+        panic!("node 24 is a call")
     };
     let CallBody::Text(body) = &paragraph.body else {
         panic!("a text body")
@@ -229,19 +229,19 @@ fn typeview_has_the_spans_of_the_design() {
     let TextRun::Expr { expr, braces } = &body.runs[0] else {
         panic!("run 0 is bound")
     };
-    assert_eq!((at(*braces), at(expr.span())), ((2790, 2802), (2791, 2801)));
+    assert_eq!((at(*braces), at(expr.span())), ((1719, 1731), (1720, 1730)));
     let TextRun::Literal { text: t, span } = &body.runs[1] else {
         panic!("run 1 is literal")
     };
-    assert_eq!((t.as_str(), at(*span)), (": ", (2802, 2804)));
-    let Node::If(choose) = nodes[10] else {
-        panic!("node 10 is an If")
+    assert_eq!((t.as_str(), at(*span)), (": ", (1731, 1733)));
+    let Node::If(choose) = nodes[11] else {
+        panic!("node 11 is an If")
     };
-    assert_eq!(at(choose.tag.span), (770, 857));
+    assert_eq!(at(choose.tag.span), (926, 1017));
     let Value::Expr { expr, .. } = &choose.test.value else {
         panic!("test is an expression")
     };
-    assert_eq!(at(expr.span()), (780, 791));
+    assert_eq!(at(expr.span()), (936, 947));
 }
 
 #[test]
