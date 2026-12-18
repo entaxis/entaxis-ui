@@ -2,8 +2,8 @@
 
 Inventory for the move to entaxis:systems/2 (systems/N) and its spec profile `spec 0.3`. Every
 item below reads or writes spec today, at the pin d0572a4 (spec main). This branch pins
-`w16-plugin-4` 2346679 (§ Pinned branch build). § Status at 2346679 lists what this branch codes
-on the deliveries and what still waits. Each item says:
+`w16-embed` 6c0b98a (§ Pinned branch build). § Status at 6c0b98a lists what this branch codes on
+the deliveries and what still waits. Each item says:
 
 - **(a)** what changes with `spec-model/2` and with `spec 0.3`;
 - **(b)** what is missing on spec's branches, with the reference: a gap;
@@ -18,9 +18,9 @@ on the deliveries and what still waits. Each item says:
 | `profile §x` | spec `w14-systems-n` 4c59249 `docs/profile-spec.md` |
 | `contracts v2` | spec `w14-model-embed` 3d87b31 `docs/contracts.md` § `spec-model/2`, § Embed and project |
 | `grammar` | spec `w14-syntax-n` 9e35c79 `docs/grammar.md` § systems/N |
-| `contracts` | spec `w16-plugin-4` 2346679 `docs/contracts.md` (§1 `spec-model/2`: Values, Canonical text, Lifecycles; §4 the trace on `spec-model/2`) |
-| `schemas/4` | spec `w16-plugin-4` 2346679 `crates/protocol/schemas/4/` (`spec_protocol::v4::schemas`) |
-| `sim-v2` | spec `w16-sim-v2` bd22aa9, unmerged: `spec sim --v2` |
+| `contracts` | spec `w16-embed` 6c0b98a `docs/contracts.md` (§1 `spec-model/2`: Values, Canonical text, Lifecycles; §4 the trace on `spec-model/2`) |
+| `schemas/4` | spec `w16-embed` 6c0b98a `crates/protocol/schemas/4/` (`spec_protocol::v4::schemas`) |
+| `sim-v2` | `spec sim --v2`: spec `w16-sim-v2` bd22aa9, then 52835e2 merged into `w16-embed` 6c0b98a |
 | `build §x` | spec `w16-lower-v2` d233857 `docs/build.md` (§5.1 `spec-service/4`, §4.9 the lowering) |
 
 What the branches held when this inventory was written: `spec_model::v2` (types, JSON, canonical
@@ -30,8 +30,12 @@ systems/N lexer, parser, formatter, highlighter and the language-line dispatch o
 `unsupported-construct` at its first item (`crates/check/src/unit.rs`, `systems_file`).
 
 At `w16-plugin-4` 2346679 the branch also holds `schemas/4` and `spec_protocol::v4` (the draft
-`spec-plugin/4`), `spec model --v2` and `--lifecycle`, and `v2::lifecycles`. `embed` covers every
-unit set of ours (§ `embed` over entaxis-ui's units). `spec build` still refuses a plugin that
+`spec-plugin/4`), `spec model --v2` and `--lifecycle`, and `v2::lifecycles`. `w16-embed` 6c0b98a
+merges `w16-plugin-4` and `w16-sim-v2` and adds `Type.compat`: a served `spec 0.1` record embeds
+as a struct that keeps its `collection`. With it `embed` covers every unit set of ours, the
+console with a service included (§ `embed` over entaxis-ui's units). Its `schemas/4` adds
+`sim-initial`, `sim-error`, the lifecycle's `inferred` (G11), and `Compat`, `Emit` and `Explore`
+in the model. `spec build` still refuses a plugin that
 declares protocol 4, a draft it speaks to no plugin before publication (`crates/build/src/plugin.rs`,
 docs/plugins.md §6.7). Nothing produces `spec-model/2` from `spec 0.3` source yet, and no branch
 has `spec upgrade`.
@@ -41,9 +45,9 @@ has `spec upgrade`.
 | Id | Delivery | Slice | Status (2026-12-18) |
 |---|---|---|---|
 | a | `spec-model/2` JSON Schema, `schemas/4`, protocol `spec-plugin/4` | A4 | delivered: `w16-plugin-4` 1eb126a, regenerated at 2346679 (a duration as its seconds, G9; a system's `type_params`, G7). 10 schemas. Still a draft |
-| a′ | `spec model --v2` and `--lifecycle` of a 0.1 unit | A4 | delivered at 2346679. Every unit set of ours embeds, except the console with a service in one model (§ `embed`) |
+| a′ | `spec model --v2` and `--lifecycle` of a 0.1 unit | A4 | delivered at 2346679. Every unit set of ours embeds since `w16-embed` 6c0b98a, the console with a service as one model included (§ `embed`) |
 | b | `spec model` of a `spec 0.3` file as `spec-model/2` | B2 | not yet; the checker branch `w16-check-n` |
-| c | `spec sim` on `spec-model/2` | A5 | on `w16-sim-v2` bd22aa9, unmerged: `--v2`, `--v2 --step`, `--initial`, `--scenario`. G1 (unknown outcome) and G2 (`on_refuse`) still change there |
+| c | `spec sim` on `spec-model/2` | A5 | `w16-sim-v2` 52835e2 (G2 `on_refuse`), merged into `w16-embed` 6c0b98a: `--v2`, `--v2 --step`, `--initial`, `--scenario`. `console-kinds` simulates there (decimals, durations). Not on spec main |
 | d | writer and reader requests carrying `spec-model/2` | A4 + B2 | schemas only (`writer-request`, `reader-request`); `spec build` refuses protocol 4 |
 | e | `spec upgrade` 0.1 to 0.3 | B11 | not yet: no branch has it (§ `spec upgrade`) |
 | — | the Go service on `spec-model/2` | A6 | designed: `w16-lower-v2` d233857, build §5.1 `spec-service/4` and §4.9. No code yet |
@@ -297,7 +301,7 @@ No task runs `spec sim` or `spec test`.
 
 | Slice | Gaps that block entaxis-ui |
 |---|---|
-| A4 / d | delivered at 2346679: `schemas/4`, `spec model --v2`, `--lifecycle`, G20, `embed` of records that hold instances, G4 as type rules, B6, G7, G9. Open: d, a command that sends `spec-plugin/4`; the console with a service as one model (§ `embed`) |
+| A4 / d | delivered at 2346679: `schemas/4`, `spec model --v2`, `--lifecycle`, G20, `embed` of records that hold instances, G4 as type rules, B6, G7, G9. The console with a service as one model embeds at `w16-embed` 6c0b98a. Open: d, a command that sends `spec-plugin/4` |
 | B2 | `spec model` of `spec 0.3`; G14 `use a::{B, C}`; `--lifecycle` for `systems 2` files |
 | B4 | a field holding an instance of a declared record in `spec 0.3` source: 124 fields of 57 IR record types |
 | B6 | `Decimal` and its literals: 13 forms in `.model`, 6 in `console-kinds` |
@@ -314,9 +318,12 @@ Org's order after the checker (answer 6): B10 and B3, then B4, then B9 and B7.
 
 `writers/Cargo.toml` pins `spec-model`, `spec-protocol`, `spec-check` and `spec-document` to one
 spec revision: first `w14-model-embed` 3d87b31 (65fbdb2), the commit that holds
-`spec_model::v2`, then `w16-plugin-4` 1eb126a (80cab5b), now 2346679 (06f45e6). The API drift at
-2346679: a `spec-model/2` duration is `Duration { seconds }`, so `ui_model::value_v1` converts
-the seconds back to `spec-model/1`'s milliseconds. All four crates come from one revision: `spec-check`, `spec-protocol` and `spec-document` depend on `spec-model`, so two
+`spec_model::v2`, then `w16-plugin-4` 1eb126a (80cab5b) and 2346679 (06f45e6), now `w16-embed`
+6c0b98a (cacb83b). The API drift at 2346679: a `spec-model/2` duration is
+`Duration { seconds }`, so `ui_model::value_v1` converts the seconds back to `spec-model/1`'s
+milliseconds. 6c0b98a builds with no change; the view reads its `compat.collection` and the
+lifecycle's `inferred`. All four crates come from one revision: `spec-check`, `spec-protocol`
+and `spec-document` depend on `spec-model`, so two
 revisions in one graph would give two incompatible `spec-model` types. `w14-syntax-n` 9e35c79
 changes only `spec-syntax`, `spec-check`'s language-line dispatch and `spec-cli`. The writers
 need none of those for the 0.1 text they check.
@@ -336,20 +343,23 @@ At 2346679, `spec model --v2` and `--lifecycle` of that commit's spec-cli:
 | `.model/` | 114 types (with `ui::ValueModel`, below), 5 systems, 44 functions, 174 instances |
 | `.model/` with the kit; with the console package; with the kit and `labels`, `document`, `scope` or `parameters` | the same declarations; 939, 1654, 1017, 1129, 1004 or 994 instances |
 | `todo-docker`, `todo-demo`, `console-kinds` alone | 4, 3 and 5 types; 1, 1 and 2 systems |
-| the console with `todo-docker` or `console-kinds` | refused, 516 forms: 392 G4 and 124 B4 |
+| the console with `todo-docker` or `console-kinds` | refused, 516 forms: 392 G4 and 124 B4. At `w16-embed` 6c0b98a: embeds, below |
 
 - In-process, `embed` gives the CLI's digest and `v2::lifecycles` its lifecycle document. The
   tests therefore embed in-process and read no generated file. `project(embed(m))` equals `m`
   (digest and JSON) for all ten sets that embed.
-- The refused console set is a gap for spec. `todo-docker` and `console-kinds` hold a
-  `std::build::Api` instance, and such a unit gives every type it serves a `collection`
-  (contracts §1, Service collections). In one model with the IR, 78 IR record types get one.
-  `embed` makes a type with a `collection` a system (`shape` in
-  `crates/model/src/v2/convert.rs`), so their checks are refused (G4) and so are the fields that
-  hold their instances (B4). A writer request carries one model of the IR and the service, so
-  the console cannot be sent over `/4` as built today. One of these has to change: an IR record
-  embeds as a struct despite its derived `collection`, the served types are narrowed, or the
-  service and the IR travel as two models.
+- The refused console set was a gap for spec, now closed. `todo-docker` and `console-kinds`
+  hold a `std::build::Api` instance, and such a unit gives every type it serves a `collection`
+  (contracts §1, Service collections). In one model with the IR, 78 IR types got one. At
+  2346679 `embed` made each of them a system, so their checks (G4) and the fields that hold
+  their instances (B4) were refused. A writer request carries one model of the IR and the
+  service, so the console could not travel over `/4`.
+- At `w16-embed` 6c0b98a a served record with no behaviour is a struct with
+  `compat.collection`. The console with `todo-docker` embeds as 117 types, 74 of them IR structs
+  with `compat.collection`, and 4 served systems (`ui::Offer`, `ui::Panel`, `ui::Menu`,
+  `TodoTask`). With `console-kinds` it is 118 types, the same 74 structs, and 5 served
+  systems (`Ticket` and `Note` in place of `TodoTask`). The generic `ui::Loaded` and
+  `ui::FormScope` have no collection. `project(embed(m))` has the digest of `m` for both sets.
 
 Before 2346679, at 3d87b31: a throwaway example, not committed, gives the evidence below. It checks each source set as the
 writer tests do (`spec_check::check_sources`), runs `spec_model::v2::embed` on the model, and
@@ -371,20 +381,23 @@ functions, and the refusal transitions are self-loops. Instance values are never
 they keep `spec-model/1`'s `Value` (contracts v2, choice 2). The kit's and the console's units add
 instances only, so the IR's types alone block their models.
 
-## Status at 2346679
+## Status at 6c0b98a
 
 ### Coded on this branch
 
 | Commit | What |
 |---|---|
-| 80cab5b, 06f45e6 | the pin: `w16-plugin-4` 1eb126a, then 2346679 |
+| 80cab5b, 06f45e6, cacb83b | the pin: `w16-plugin-4` 1eb126a, then 2346679, then `w16-embed` 6c0b98a. cacb83b also reads a struct's `compat.collection` as the served record's collection and an `inferred` lifecycle (G11) |
 | 1ff2c38 | reading of `spec-model/2`. `ui_model::service_view_v2` builds the service view from a `System` and the lifecycle document (`ui_model::lifecycle`, the `lifecycle` schema). `ui_reader` resolves names over a `spec-model/2` model (`Types::of_v2`, `ui_reader::v4::ReaderRequest`). `ui_web::v4::WriterRequest` and `render_with_service`. The `spec-model/1` path is kept |
 | 05a8c53 | G20: `ui::StepOutcome` (`Moved`, `Refused`, `Unknown`, `Answered`, `Initial`) and `ui::TraceLine` (`transition`, `unknown`, `open`, contracts §4's rules as checks) in `.model/service.spec`; `console/screens/TraceLine.jsx`; the runtime's `readTraceLine`. `writers/fixtures/plugin4/trace-lines.json` is held to `trace-line` |
 | b768d2f | the trace page and the browser test server read `GET api/_trace` (answer 7). This is correct for a `spec-model/1` build too |
 | 9cf4578 | the runtime's tagged values of `spec-model/2`, with the model decision below. `values.json` (spec's own examples) is held to the `Value` definition, and `sim-v2-todo.json` (real `spec sim --v2` answers) to `trace-line`, `sim-step` and `Value` |
 | 3b63bf5 | the reading held to spec's embedded models. The twelve reader directories answer their expected units over `/4`, valid against `reader-answer`. The console over `todo-docker` and `console-kinds` with the `spec-model/2` service view is the `spec-model/1` page, except for the type names and the state graph |
+| cacb83b | the same page comparison with the whole console build (IR, kit, console, service) embedded as one model. The served types match those of the service alone, and the IR's structs with `compat.collection` are not listed (the IR's package) |
+| c7a13a2 | the value and simulation fixtures of 6c0b98a. `values.json` and `sim-v2-todo.json` are unchanged but for their descriptions. `sim-v2-kinds.json` is new: `spec sim --v2` over `console-kinds`, with real decimals and durations, held to `trace-line`, `sim-initial`, `sim-step` and `Value`. Each step's `set` texts are the runtime's canonical texts of the values the step leaves |
 
-The page comparison (3b63bf5) shows exactly two differences:
+The page comparison (3b63bf5; cacb83b with the console as one model) shows exactly two
+differences:
 
 - A type is named as `spec-model/2` names it: `Text` is `String`, `Decimal` is `decimal`.
 - The state graph shows the moves alone, because `spec-model/2` has no refusal transitions. The
@@ -397,13 +410,14 @@ Every event's form edits the same inputs.
 
 | Schema | For entaxis-ui |
 |---|---|
-| `spec-model` | the model that `ui-model`, `ui-reader` and `ui-web` read (`Type`, `System`, `Operation`). Its `Value` kinds are the runtime's codec. A duration is its seconds; a generic system has `type_params` |
+| `spec-model` | the model that `ui-model`, `ui-reader` and `ui-web` read (`Type`, `System`, `Operation`). Its `Value` kinds are the runtime's codec, unchanged from 2346679 to 6c0b98a: a duration is its seconds as a decimal numeral (`1.5s`), a time its milliseconds. A generic system has `type_params`. A served record's `compat.collection` lists it in the console. `Emit` and `Explore` are not read |
 | `writer-request` | `ui_web::v4::WriterRequest`: the model, its digest and `schemas` |
 | `reader-request`, `reader-answer` | `ui_reader::v4`. The answer keeps `/2`'s fields under protocol `spec-plugin/4`, and its schema holds it valid |
 | `writer-answer` | `/2`'s fields under protocol `spec-plugin/4`. Not yet held to the schema |
-| `lifecycle` | the console's states and transitions (`ui_model::lifecycle`) |
+| `lifecycle` | the console's states and transitions (`ui_model::lifecycle`). An `inferred` lifecycle is the machine of a system that names none |
 | `trace-line` | G20: the IR's `TraceLine` and `StepOutcome`, the TraceLine screen, `readTraceLine` |
-| `sim-step` | test input. A `spec-service/4` instance has the shape of its state |
+| `sim-step`, `sim-initial` | test input (`sim-v2-todo.json`, `sim-v2-kinds.json`). A `spec-service/4` instance has the shape of their states |
+| `sim-error` | not used yet: the JSON of a run error of `spec sim --v2 --step` |
 | `check-request`, `check-answer` | none; no check plugin here |
 
 ### How a page knows which model an answer carries
@@ -424,7 +438,7 @@ queries in that model. A value of the other model is refused by name.
 - **The IR on `spec-model/2`.** ui-web reads the IR from `spec-model/1`: instances, and the IR
   types' defaults and `check` clauses, which it compiles into the answer decoders and the
   identity and unique keys. On `/4` it would read the `spec-model/2` type rules (G4) instead.
-  That waits on d, and on the console set embedding as one model (§ `embed`).
+  That waits on d. The console with a service now embeds as one model (6c0b98a).
 - **The Go service.** `task writers:service` runs the real Go service of spec main, which answers
   `spec-model/1` trace lines (`ambiguous`, no `transition`). The IR's `TraceLine` now refuses
   those lines, so the task fails until A6. The browser test server answers `spec-model/2` lines.
