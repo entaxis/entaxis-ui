@@ -67,6 +67,30 @@ test("a tagged value compares by its kind and a path reads its kind and its item
   assert.equal(evaluate({eq: [p("v", "text"), {v: ""}]}, e), true)
 })
 
+// count of contracts §3 (records/console-design.md D140): the items of a list, also of a tagged one,
+// and the entries of a map; unknown for an absent value and every other kind.
+test("count counts a list's items and a map's entries; anything else is unknown", () => {
+  const t = value => new Tagged(value)
+  const e = env({v: {
+    warnings: ["a", "b", "c"],
+    none: [],
+    open: new Map([["o1", "x"], ["o2", "y"]]),
+    tagged: t({kind: "list", items: [{kind: "nat", value: 1}]}),
+    text: "abc",
+    record: {items: ["a"]},
+    flag: t({kind: "text", value: "ab"}),
+  }})
+  assert.equal(evaluate({count: p("v", "warnings")}, e), 3)
+  assert.equal(evaluate({count: p("v", "none")}, e), 0)
+  assert.equal(evaluate({count: p("v", "open")}, e), 2)
+  assert.equal(evaluate({count: p("v", "tagged")}, e), 1)
+  for (const field of ["text", "record", "flag", "missing"]) {
+    assert.equal(evaluate({count: p("v", field)}, e), undefined, field)
+  }
+  assert.equal(evaluate({eq: [{count: p("v", "warnings")}, {n: "3"}]}, e), true)
+  assert.equal(textOf(evaluate({count: p("v", "open")}, e)), "2")
+})
+
 test("and, or, not and implies follow the three-valued tables; istrue is never unknown", () => {
   const T = {v: true}
   const F = {v: false}

@@ -553,7 +553,11 @@ type Query {
 # expression text, its result type and the snapshot fields it reads. A
 # reader without a model gives `resultType` only where the position fixes
 # it (a test is Bool, a repetition's collection a List); absent, the writer
-# types the expression against the model.
+# types the expression against the model. The text is spec 0.1's canonical
+# text of the forms a screen writes (records/ir-mapping.md, Expressions of
+# a binding): a field path, a text, natural or Boolean literal, a member,
+# `==` and `!=`, and `count(path)`, the number of items of a list or
+# entries of a map (records/console-design.md D140).
 type Binding {
     expression : Text
     resultType : Option<Text>

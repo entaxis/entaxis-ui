@@ -469,6 +469,26 @@ Every value of a page's look is a token of the IR (records/console-design.md D85
 
 Lengths are logical pixels, as 0.6.x writes them. The writer decides `tokenValue` for the tokens of a page's theme and the rule that the two modes of a theme share their geometry, type and motion; since D86 it decides `contrastHolds` too, for the modes a page takes, and holds them to every token its style sheet reads. `ThemeMode` and `Page.mode` add no obligation. The overlay adds 1 (`brandLogo`): 68. The tone adds 1 (`toneName`): 69. The token adds 1 obligation (`tokenValue`); `Theme`'s `contrastHolds` takes the tokens and stays 1.
 
+## Studio's kit gaps (D140 onward)
+
+Gaps entaxis-studio found while it rebuilt its screens on the kit (records/console-design.md D140 onward). Units written before keep their meaning.
+
+| Change | Unit | New types and fields | Source |
+|---|---|---|---|
+| Counts (D140) | `ir.spec` | none: `Binding.expression` holds `count(path)`, spec's built-in `count` of one argument, its path a dependency of the binding | 0.6.x had no expression of a count; spec `docs/contracts.md` §1, Built-in functions |
+
+### Expressions of a binding
+
+`Binding.expression` is spec 0.1's canonical text of an expression a screen writes in braces. The forms, each with what the reader writes, the live program's tree (records/console-design.md §4.2) and the runtime's reading (contracts §3):
+
+| JSX | `Binding.expression` | Live program | Runtime | Since |
+|---|---|---|---|---|
+| `a.b.c` | `a.b.c`, a dependency | `{"p": [var, "b", "c"]}` | the value the path reaches, unknown past an absent one | D18 |
+| `"text"`, `true`, `false`, `2` | the literal | `{"v": text \| bool}`, `{"n": digits}` | the value | D18, D51 |
+| a bare name compared | the member | `{"m": name}` | the member | D21, D45 |
+| `a == b`, `a != b` | the comparison | `{"eq" \| "ne": [a, b]}` | unknown when a side is; values of different kinds unequal | D18 |
+| `count(path)` | `count(path)`, the path a dependency | `{"count": e}`; folded when the list is known when the page is built | the items of a list, also a tagged one, or the entries of a map; unknown for an absent value and every other kind | D140 |
+
 ## Layout computation: the features entaxis-spec needs
 
 Org decision `adr-0040` of 2026-12-17 (replacing `adr-0017`) makes layout computation the Rust library `ui-layout` in writers/layout, read into cir/1 and called from spec units as built-ins; specs get no user functions (`adr-0039`). The feature list below records what a spec-only port would have needed; the library needs from spec only the export of a non-std library's functions as built-ins and the numbers design. The requests they read are the phase 1 IR: the style keys `eui_known_style` admits are the fields of `ui::Layout` and `ui::Size`, except `writing`, of which only horizontal-tb passes; `Variant` is `ui::Variants`, which holds an ancestor and upper bounds but not yet the lower bound `min_width` or the per-branch layout overrides of `Responsive`. Their other records are computation: the resolved box `Layout`, `Child`, `Frame`, `Finding`, `Result`, `Measurement`, `Demand`, `Shares`, `Axis`, `Placement`, `Placed`, the `Fit` and `Graph` records. They carry signed decimals.

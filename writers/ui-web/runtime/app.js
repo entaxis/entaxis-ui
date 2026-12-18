@@ -731,7 +731,19 @@ export function evaluate(expr, env) {
     return a === undefined ? undefined : !a
   }
   if (Object.hasOwn(expr, "istrue")) return truth(evaluate(expr.istrue, env)) === true
+  if (Object.hasOwn(expr, "count")) return count(evaluate(expr.count, env))
   throw new ValueError(`not an expression of ${SCHEMA}: ${show(expr)}`)
+}
+
+/**
+ * `count` of contracts §3 (records/console-design.md D140): the number of items of a list, also of
+ * a tagged one, or of entries of a map; unknown (undefined) for an absent value and any other kind.
+ */
+export function count(value) {
+  if (Array.isArray(value)) return value.length
+  if (value instanceof Map) return value.size
+  if (value instanceof Tagged && value.value.kind === "list") return value.value.items.length
+  return undefined
 }
 
 /**

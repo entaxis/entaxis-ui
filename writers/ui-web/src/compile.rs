@@ -43,7 +43,8 @@
 //!   element with an ID, 0 the nearest).
 //! - expr: `{"p": [var, field...]}`, `{"v": text | bool}`, `{"n": digits}`,
 //!   `{"m": member}`, `{"none": true}`, `{"eq" | "ne" | "and" | "or": [a, b]}`,
-//!   `{"not": e}`, `{"istrue": e}`.
+//!   `{"not": e}`, `{"istrue": e}`, `{"count": e}` (the number of items of
+//!   a list or entries of a map, records/console-design.md D140).
 //! - local state (records/console-design.md D77, D78): an entry control's
 //!   element binds `local`, a record of the runtime's own whose field
 //!   `present` tells whether an optional value is given and `items` lists
@@ -3923,6 +3924,12 @@ fn resolve(ast: &Ast, scope: &Scope) -> Result<Staged, String> {
         Ast::Not(a) => match resolve(a, scope)? {
             Staged::Const(a) => Staged::Const(from_truth(a.truth().map(|t| !t))),
             a => Staged::Live(json!({ "not": live(a)? })),
+        },
+        // The number of items of a list known when the page is built is
+        // folded; a live list's is the runtime's (D140).
+        Ast::Count(a) => match resolve(a, scope)? {
+            Staged::Const(a) => Staged::Const(a.count()),
+            Staged::Live(e) => Staged::Live(json!({ "count": e })),
         },
     })
 }

@@ -43,6 +43,7 @@
 47-negation.jsx	expression:form	unsupported	86	93	spec 0.1 has the form; the slice does not read it: the operator `!`
 47-and-operator.jsx	expression:form	unsupported	77	88	spec 0.1 has the form; the slice does not read it: the operator `and`
 47-function-call.jsx	expression:form	unsupported	77	91	spec 0.1 has the form; the slice does not read it: a function call
+count-arguments.jsx	expression:form	unsupported	77	88	spec 0.1 has the form; the slice does not read it: a count of anything but one field path, count(path)
 47-text-literal-attribute.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a text literal as a whole expression
 47-number-literal.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a number literal
 47-list-literal.jsx	expression:form	unsupported	77	87	spec 0.1 has the form; the slice does not read it: a list literal

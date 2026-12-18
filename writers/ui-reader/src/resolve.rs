@@ -26,6 +26,8 @@
 //!   `!=`, a key, a text run, an attribute's value and an action's
 //!   argument: its root a name in scope, each further segment a field of
 //!   the type reached, through `Option` and the values of a `Map`;
+//! - `count(path)` (records/console-design.md D140): its path a list, a set
+//!   or a map, its value a `Natural`;
 //! - a value given for a parameter, an attribute of a call or an argument
 //!   of an action, is of the kind of the parameter's type;
 //! - a bare name compared with a field (D21, D45): a member of the closed
@@ -541,6 +543,27 @@ impl<'a> Resolver<'a> {
             Expr::Text { .. } => Some(Some(TypeRef::named("Text"))),
             Expr::Bool { .. } => Some(Some(TypeRef::named("Bool"))),
             Expr::Nat { .. } => Some(Some(TypeRef::named("Natural"))),
+            Expr::Count { of, .. } => {
+                if let Some(Some(t)) = self.type_of(of)
+                    && !matches!(
+                        unwrap_option(&t),
+                        TypeRef::Named { name, .. } if matches!(name.as_str(), "List" | "Set" | "Map" | "Value")
+                    )
+                {
+                    self.problem(
+                        "count",
+                        format!(
+                            "`{}` is a {}; count counts the items of a list or a set, or the \
+                             entries of a map",
+                            source(of),
+                            type_text(&t)
+                        ),
+                        of.span(),
+                    );
+                    return None;
+                }
+                Some(Some(TypeRef::named("Natural")))
+            }
             Expr::Compare { left, right, .. } => {
                 self.compare(left, right);
                 Some(Some(TypeRef::named("Bool")))
@@ -886,6 +909,7 @@ fn source(e: &Expr) -> String {
         Expr::Text { value, .. } => format!("{value:?}"),
         Expr::Bool { value, .. } => value.to_string(),
         Expr::Nat { value, .. } => value.to_string(),
+        Expr::Count { of, .. } => format!("count({})", source(of)),
         Expr::Compare { left, right, .. } => format!("{} == {}", source(left), source(right)),
     }
 }

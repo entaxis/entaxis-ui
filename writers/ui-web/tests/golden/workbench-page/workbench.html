@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workbench</title>
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="ui-root"><div id="workbench" class="Column kit-stack"><h1 id="workbench.title" class="kit-heading">Workbench</h1><p id="workbench.types" class="kit-paragraph">4 types</p><template data-ui="0"><ul id="workbench.summary" aria-label="Diagnostics" class="Column kit-chips"><li><p id="workbench.summary.errors" class="kit-badge" data-tone="neutral"><!--ui:1--></p></li><li><p id="workbench.summary.warnings" class="kit-badge" data-tone="neutral"><!--ui:2--></p></li><li><p id="workbench.summary.obligations" class="kit-badge" data-tone="neutral"><!--ui:3--></p></li></ul></template><template data-ui="4"><p id="workbench.scenarios" class="kit-paragraph"><!--ui:5--></p></template></div></main>
+<script type="application/json" id="ui-live">{"bindings":[{"args":{},"as":"v1","query":"diagnostics"},{"t":[{"x":{"count":{"p":["v1","data","errors"]}}}," errors"]},{"t":[{"x":{"count":{"p":["v1","data","warnings"]}}}," warnings"]},{"t":[{"x":{"count":{"p":["v1","data","obligations"]}}}," obligations"]},{"args":{},"as":"v2","query":"scenarios"},{"t":[{"x":{"count":{"p":["v2","data"]}}}," scenarios"]}],"schema":"ui-web/6","types":{"WorkbenchDiagnostics":{"fields":[{"name":"errors","required":true,"type":{"args":[{"kind":"named","name":"Text"}],"kind":"named","name":"List"}},{"name":"warnings","required":true,"type":{"args":[{"kind":"named","name":"Text"}],"kind":"named","name":"List"}},{"name":"obligations","required":true,"type":{"args":[{"kind":"named","name":"Text"},{"kind":"named","name":"Text"}],"kind":"named","name":"Map"}}]},"WorkbenchScenario":{"checks":[{"clause":"name != \"\"","test":{"ne":[{"p":["name"]},{"v":""}]}},{"clause":"identity(name)","test":{"identity":{"p":["name"]}}}],"fields":[{"name":"name","required":true,"type":{"kind":"named","name":"Text"}},{"name":"status","required":true,"type":{"kind":"named","name":"Text"}},{"name":"steps","required":true,"type":{"kind":"named","name":"Natural"}}]}},"uses":{"diagnostics":{"after":[],"answer":"WorkbenchDiagnostics","body":[],"method":"GET","path":"api/workbench/diagnostics","refresh":2000},"scenarios":{"after":[],"answer":"List\u003cWorkbenchScenario>","body":[],"method":"GET","path":"api/workbench/scenarios","refresh":2000}}}</script>
+</body>
+</html>

@@ -493,6 +493,10 @@ fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
         Expr::Nat { value, .. } => SpecExpr::Lit {
             value: SpecValue::Nat { value: *value },
         },
+        Expr::Count { of, .. } => SpecExpr::Call {
+            func: "count".into(),
+            args: vec![spec_expr(of, true, scope)],
+        },
         Expr::Compare {
             op, left, right, ..
         } => SpecExpr::Binary {
@@ -506,25 +510,29 @@ fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
     }
 }
 
-/// The field paths an expression reads: every path but a member operand.
+/// The field paths an expression reads: every path but a member operand,
+/// each once, in reading order.
 fn dependencies(e: &Expr, scope: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    reads(e, true, scope, &mut out);
+    out
+}
+
+fn reads(e: &Expr, whole: bool, scope: &[String], out: &mut Vec<String>) {
     match e {
-        Expr::Path { segments, .. } => vec![segments.join(".")],
-        Expr::Compare { left, right, .. } => {
-            let mut out: Vec<String> = Vec::new();
-            for side in [left, right] {
-                if let Expr::Path { segments, .. } = side.as_ref()
-                    && !is_member(side, scope)
-                {
-                    let path = segments.join(".");
-                    if !out.contains(&path) {
-                        out.push(path);
-                    }
-                }
+        Expr::Path { .. } if !whole && is_member(e, scope) => {}
+        Expr::Path { segments, .. } => {
+            let path = segments.join(".");
+            if !out.contains(&path) {
+                out.push(path);
             }
-            out
         }
-        Expr::Text { .. } | Expr::Bool { .. } | Expr::Nat { .. } => Vec::new(),
+        Expr::Count { of, .. } => reads(of, true, scope, out),
+        Expr::Compare { left, right, .. } => {
+            reads(left, false, scope, out);
+            reads(right, false, scope, out);
+        }
+        Expr::Text { .. } | Expr::Bool { .. } | Expr::Nat { .. } => {}
     }
 }
 

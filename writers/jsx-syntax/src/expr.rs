@@ -1,7 +1,8 @@
 //! Expressions inside braces (records/jsx-corpus.md §1b). The slice reads a
 //! field path, `==` and `!=` between a field path, a text literal and a bare
 //! name, `true` and `false`, a natural number as the whole value of an
-//! attribute (records/console-design.md D51), and in an event attribute an
+//! attribute (records/console-design.md D51), `count(path)`, the number of
+//! items of a list or entries of a map (D140), and in an event attribute an
 //! action call with named arguments. Every other form is refused: `inexpressible` where spec
 //! 0.1 has no form for it (docs/grammar.md), `unsupported` where it has one
 //! that the slice does not read.
@@ -22,6 +23,10 @@ pub enum Expr {
     /// zero), as the whole value of an attribute: a constant such as a
     /// heading's `level={2}`.
     Nat { value: u64, span: Span },
+    /// `count(path)`: the number of items of the list or entries of the map
+    /// a field path reads (spec's built-in `count`, records/console-design.md
+    /// D140); `of` is the path.
+    Count { of: Box<Expr>, span: Span },
     /// `left == right` or `left != right`.
     Compare {
         op: CompareOp,
@@ -46,12 +51,13 @@ impl Expr {
             | Expr::Text { span, .. }
             | Expr::Bool { span, .. }
             | Expr::Nat { span, .. }
+            | Expr::Count { span, .. }
             | Expr::Compare { span, .. } => *span,
         }
     }
 
     /// The form's name in the coverage kinds: `path`, `operator`, `text`,
-    /// `bool`, `natural`.
+    /// `bool`, `natural`, `count`.
     pub fn form(&self) -> &'static str {
         match self {
             Expr::Path { .. } => "path",
@@ -59,6 +65,7 @@ impl Expr {
             Expr::Text { .. } => "text",
             Expr::Bool { .. } => "bool",
             Expr::Nat { .. } => "natural",
+            Expr::Count { .. } => "count",
         }
     }
 }
@@ -440,6 +447,7 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
     }
     for (i, t) in tokens.iter().enumerate() {
         let next = tokens.get(i + 1);
+        let prev = i.checked_sub(1).map(|j| &tokens[j]);
         let what = match &t.tok {
             Tok::Punct(
                 p @ ("!" | "&&" | "||" | "<" | ">" | "<=" | ">=" | "+" | "-" | "*" | "%" | "==="
@@ -447,6 +455,18 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
             ) => format!("the operator `{p}`"),
             Tok::Ident(n) if matches!(n.as_str(), "and" | "or" | "not" | "implies") => {
                 format!("the operator `{n}`")
+            }
+            // `count(path)` (D140); the built-in of two arguments and a count
+            // of anything but a field path stay unread.
+            Tok::Ident(n)
+                if n == "count"
+                    && next.is_some_and(|n| is_punct(n, "("))
+                    && !prev.is_some_and(|p| is_punct(p, ".")) =>
+            {
+                if count_call(&tokens[i..]).is_some() {
+                    continue;
+                }
+                "a count of anything but one field path, count(path)".into()
             }
             Tok::Ident(_) if next.is_some_and(|n| is_punct(n, "(")) => "a function call".into(),
             Tok::Number(_) => "a number literal".into(),
@@ -471,6 +491,20 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
         return Some(unsupported(span, "a text literal as a whole expression"));
     }
     None
+}
+
+/// The number of tokens of `count(path)` at the start of `tokens`: `count`,
+/// `(`, a name, then `.` and a name for each further segment, and `)`.
+fn count_call(tokens: &[Token]) -> Option<usize> {
+    let ident = |i: usize| matches!(tokens.get(i).map(|t| &t.tok), Some(Tok::Ident(n)) if n != "true" && n != "false");
+    if !(is_ident(tokens.first()?, "count") && is_punct(tokens.get(1)?, "(") && ident(2)) {
+        return None;
+    }
+    let mut at = 3;
+    while tokens.get(at).is_some_and(|t| is_punct(t, ".")) && ident(at + 1) {
+        at += 2;
+    }
+    is_punct(tokens.get(at)?, ")").then_some(at + 1)
 }
 
 /// The value of a natural number's canonical digits: no sign, no leading
@@ -500,6 +534,16 @@ impl<'t> Cursor<'t> {
 }
 
 fn operand(c: &mut Cursor<'_>) -> Option<Expr> {
+    if let Some(len) = count_call(&c.tokens[c.at..]) {
+        let (first, last) = (&c.tokens[c.at], &c.tokens[c.at + len - 1]);
+        c.at += 2;
+        let of = operand(c)?;
+        c.at += 1;
+        return Some(Expr::Count {
+            of: Box::new(of),
+            span: Span::new(first.start, last.end),
+        });
+    }
     let t = c.next()?;
     match &t.tok {
         Tok::Ident(n) if n == "true" || n == "false" => Some(Expr::Bool {
@@ -824,6 +868,46 @@ mod tests {
             }
         );
         assert_eq!(p("0").unwrap().form(), "natural");
+    }
+
+    #[test]
+    fn a_count_reads_one_field_path() {
+        assert_eq!(
+            p("count(report.warnings)").unwrap(),
+            Expr::Count {
+                of: Box::new(Expr::Path {
+                    segments: vec!["report".into(), "warnings".into()],
+                    span: Span::new(6, 21)
+                }),
+                span: Span::new(0, 22)
+            }
+        );
+        let t = "{count(items)} left";
+        assert_eq!(
+            parse(t, 1, 13, Place::Child).unwrap().form(),
+            "count",
+            "a count is a text run's value"
+        );
+        // A field or a name called count is a path.
+        assert_eq!(p("type.count").unwrap().form(), "path");
+        assert_eq!(p("count").unwrap().form(), "path");
+        for t in [
+            "count(a, b)",
+            "count(\"x\")",
+            "count(count(a))",
+            "count()",
+            "count(a.)",
+        ] {
+            let r = parse(t, 0, t.len(), Place::Attribute).unwrap_err();
+            assert_eq!(
+                (r.kind.as_str(), r.class),
+                ("expression:form", Class::Unsupported),
+                "{t}"
+            );
+            assert!(r.reason.contains("count(path)"), "{t}: {}", r.reason);
+        }
+        let call = parse_action("f(n: count(x.items))", 0, 20).unwrap();
+        assert_eq!(call.arguments[0].value.form(), "count");
     }
 
     #[test]
