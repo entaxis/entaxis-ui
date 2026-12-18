@@ -3,11 +3,12 @@ spec 0.1
 # The transport of the synthetic screen Workbench.jsx, a workbench as
 # entaxis-studio shows one (records/console-design.md D140): GET
 # api/workbench/diagnostics, the diagnostics of the model, and GET
-# api/workbench/scenarios, its scenarios, each every 2 s. As
+# api/workbench/scenarios, its scenarios, each every 2 s and after an undo
+# or a redo, POST api/workbench/undo and api/workbench/redo (D142). As
 # console/console.spec, it is library source in spec 0.1 and checks with
 # `.model/` alone: no JSX form writes a route or a use.
 
-use ui::{HttpRoutePlan, HttpUse}
+use ui::{Action, HttpRoutePlan, HttpUse}
 
 # The diagnostics of a model: its errors and warnings, each a message, and
 # its open obligations by name, each with the unit that holds it.
@@ -50,6 +51,7 @@ workbenchDiagnostics : HttpUse {
     route = workbenchDiagnosticsRoute
     answer = "WorkbenchDiagnostics"
     refresh = 2s
+    after = [workbenchUndoUse, workbenchRedoUse]
 }
 
 workbenchScenarios : HttpUse {
@@ -59,4 +61,54 @@ workbenchScenarios : HttpUse {
     route = workbenchScenariosRoute
     answer = "List<WorkbenchScenario>"
     refresh = 2s
+    after = [workbenchUndoUse, workbenchRedoUse]
+}
+
+# The steps of the model's history left to undo and to redo, as POST
+# api/workbench/undo and api/workbench/redo answer (D142).
+type WorkbenchHistory {
+    undo : Natural
+    redo : Natural
+}
+
+workbenchUndoRoute : HttpRoutePlan {
+    name = "undo"
+    method = "POST"
+    path = "api/workbench/undo"
+}
+
+workbenchRedoRoute : HttpRoutePlan {
+    name = "redo"
+    method = "POST"
+    path = "api/workbench/redo"
+}
+
+workbenchUndoUse : HttpUse {
+    name = "undo"
+    query = false
+    fields = []
+    opening = false
+    route = workbenchUndoRoute
+    answer = "WorkbenchHistory"
+    timeout = 10s
+}
+
+workbenchRedoUse : HttpUse {
+    name = "redo"
+    query = false
+    fields = []
+    opening = false
+    route = workbenchRedoRoute
+    answer = "WorkbenchHistory"
+    timeout = 10s
+}
+
+workbenchUndo : Action {
+    name = "workbenchUndo"
+    transport = workbenchUndoUse
+}
+
+workbenchRedo : Action {
+    name = "workbenchRedo"
+    transport = workbenchRedoUse
 }

@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# Request submission of the containing form.
+# Request submission of the containing form; its variant sets its emphasis, primary on the accent, secondary on the control color as any other button, or quiet without a ground.
 kitSubmitButton : Component {
     symbol = "SubmitButton"
-    parameters = [kitSubmitButton_p_id]
+    parameters = [kitSubmitButton_p_id, kitSubmitButton_p_variant]
     slots = [kitSubmitButton_s_children]
     body = kitSubmitButton_n0
 }
@@ -15,6 +15,12 @@ kitSubmitButton : Component {
 kitSubmitButton_p_id : Parameter {
     name = "id"
     valueType = "Text"
+}
+
+kitSubmitButton_p_variant : Parameter {
+    name = "variant"
+    valueType = "Text"
+    default = "primary"
 }
 
 kitSubmitButton_s_children : SlotDecl {
@@ -56,6 +62,7 @@ kitSubmitButton_n0_r0_slot : SlotRef {
 
 kitSubmitButton_n0_app : Appearance {
     variant = kitSubmitButton_n0_variant
+    emphasis = kitSubmitButton_n0_emphasis
 }
 
 kitSubmitButton_n0_variant : TextRuns {
@@ -65,6 +72,20 @@ kitSubmitButton_n0_variant : TextRuns {
 kitSubmitButton_n0_variant_r0 : Run {
     form = Literal
     literal = "kit-submit"
+}
+
+kitSubmitButton_n0_emphasis : TextRuns {
+    runs = [kitSubmitButton_n0_emphasis_r0]
+}
+
+kitSubmitButton_n0_emphasis_r0 : Run {
+    form = Binding
+    binding = kitSubmitButton_n0_emphasis_r0_v
+}
+
+kitSubmitButton_n0_emphasis_r0_v : Binding {
+    expression = "variant"
+    dependencies = ["variant"]
 }
 
 kitSubmitButton_n0_sem : Semantics {

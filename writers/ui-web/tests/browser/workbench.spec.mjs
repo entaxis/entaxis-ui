@@ -70,10 +70,45 @@ test("the number of the model's types and its tone show without JavaScript", asy
   const context = await browser.newContext({javaScriptEnabled: false})
   const page = await context.newPage()
   await page.goto(new URL("workbench.html", api.url).href)
-  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("4 types")
+  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("5 types")
   await expect(page.locator('[id="workbench.model.types"]')).toHaveAttribute("data-tone", "info")
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
   await context.close()
+})
+
+/** The red, green and blue of a computed CSS color or of a token's value. */
+const rgb = color => color.match(/[0-9]+/g).slice(0, 3).map(Number)
+
+/** The value of the theme's token `name` on the page. */
+const token = (page, name) => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(`--ui-${n}`).trim(), name)
+
+// Undo and Redo (D142): each the kit's Form the screen calls with its scope and its action, its
+// SubmitButton secondary, on the control color in ink as any other button; a submission sends no
+// input and reloads the diagnostics at once, with no tick of the clock.
+test("Undo and Redo are secondary buttons whose forms submit and reload the diagnostics", async ({page, api}) => {
+  seed(api)
+  api.workbench.past = [{errors: ["no initial state"], warnings: [], obligations: {}}]
+  await page.clock.install()
+  await page.goto(new URL("workbench.html", api.url).href)
+  const errors = page.locator('[id="workbench.summary.errors"]')
+  await expect(errors).toHaveText("0 errors")
+  for (const name of ["Undo", "Redo"]) {
+    const form = page.getByRole("form", {name})
+    const button = form.getByRole("button", {name})
+    await expect(button).toHaveAttribute("type", "submit")
+    await expect(button).toHaveAttribute("data-emphasis", "secondary")
+    const [color, background] = await button.evaluate(el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor])
+    expect(rgb(color)).toEqual(rgb(await token(page, "ink")))
+    expect(rgb(background)).toEqual(rgb(await token(page, "control")))
+  }
+  await page.getByRole("button", {name: "Undo"}).click()
+  await expect(errors).toHaveText("1 errors")
+  await expect(errors).toHaveAttribute("data-tone", "error")
+  await page.getByRole("button", {name: "Redo"}).click()
+  await expect(errors).toHaveText("0 errors")
+  const posts = api.log.filter(r => r.method === "POST").map(r => [r.path, r.body])
+  expect(posts).toEqual([["/api/workbench/undo", "{}"], ["/api/workbench/redo", "{}"]])
+  expect(api.workbench.past.length).toBe(1)
 })
 
 test("the workbench at 1400 px in the dark mode", async ({browser, api}) => {

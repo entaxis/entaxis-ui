@@ -66,7 +66,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 69] = [
+pub const KIT: [&str; 70] = [
     "AccessNotice",
     "ActionRow",
     "AppShell",
@@ -86,6 +86,7 @@ pub const KIT: [&str; 69] = [
     "Disclosure",
     "DurationField",
     "FieldTable",
+    "Form",
     "Heading",
     "Inline",
     "Item",
@@ -1125,7 +1126,11 @@ impl<'a> Lower<'a> {
         if graph {
             fields.push(("diagram", format!("{n}_diagram")));
         }
-        if get("variant").is_some() || get("tone").is_some() || get("tones").is_some() {
+        if get("variant").is_some()
+            || get("tone").is_some()
+            || get("tones").is_some()
+            || get("emphasis").is_some()
+        {
             fields.push(("appearance", format!("{n}_app")));
         }
         if semantics {
@@ -1178,7 +1183,11 @@ impl<'a> Lower<'a> {
         }
         // The variant and the tone of a badge or a trend (D100), and the
         // mapping of a value to its tone (D101).
-        if get("variant").is_some() || get("tone").is_some() || get("tones").is_some() {
+        if get("variant").is_some()
+            || get("tone").is_some()
+            || get("tones").is_some()
+            || get("emphasis").is_some()
+        {
             let mut app = Vec::new();
             if get("variant").is_some() {
                 app.push(("variant", format!("{n}_variant")));
@@ -1188,6 +1197,10 @@ impl<'a> Lower<'a> {
             }
             if get("tones").is_some() {
                 app.push(("tones", format!("{n}_tones")));
+            }
+            // The emphasis of a button (D142).
+            if get("emphasis").is_some() {
+                app.push(("emphasis", format!("{n}_emphasis")));
             }
             self.inst(format!("{n}_app"), "Appearance", app, e.tag.start_tag);
         }
@@ -1199,6 +1212,9 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("tones") {
             self.attribute_runs(format!("{n}_tones"), a);
+        }
+        if let Some(a) = get("emphasis") {
+            self.attribute_runs(format!("{n}_emphasis"), a);
         }
         if semantics {
             let mut sem = Vec::new();
@@ -1248,6 +1264,15 @@ impl<'a> Lower<'a> {
                 self.binding(format!("{n}_level"), expr, None);
             }
         }
+        self.event_bindings(&n, &events);
+        for (child, c) in children.into_iter().zip(numbers) {
+            self.node(child, c);
+        }
+    }
+
+    /// The EventBinding `<n>_<event>` of each event attribute, and the
+    /// Argument `<n>_x_<name>` of each named argument of its action call.
+    fn event_bindings(&mut self, n: &str, events: &[(&Attribute, &jsx_syntax::ActionCall)]) {
         for (a, call) in events {
             let args: Vec<String> = call
                 .arguments
@@ -1283,12 +1308,23 @@ impl<'a> Lower<'a> {
                 self.binding(v, &arg.value, None);
             }
         }
-        for (child, c) in children.into_iter().zip(numbers) {
-            self.node(child, c);
-        }
     }
 
+    /// A call: a call of a form names the scope its content and its
+    /// submission see (D142).
     fn call(&mut self, call: &Call, k: usize) {
+        let scope = call
+            .attributes
+            .iter()
+            .find(|a| a.name == "as")
+            .and_then(|a| match &a.value {
+                Value::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            });
+        self.scoped(scope, |l| l.call_in_scope(call, k));
+    }
+
+    fn call_in_scope(&mut self, call: &Call, k: usize) {
         let n = self.nk(k);
         let span = call.tag.span;
         self.cover(span, "call");
@@ -1297,8 +1333,23 @@ impl<'a> Lower<'a> {
         }
         self.key_coverage(call.key.as_ref());
         self.body(&n, "Call", "call", span);
-        let args: Vec<String> = call
+        // The form scope and the submission a call of a form binds (D142)
+        // are no arguments.
+        let scope = call.attributes.iter().find(|a| a.name == "as");
+        let events: Vec<(&Attribute, &jsx_syntax::ActionCall)> = call
             .attributes
+            .iter()
+            .filter_map(|a| match &a.value {
+                Value::Action { call, .. } => Some((a, call)),
+                _ => None,
+            })
+            .collect();
+        let arguments: Vec<&Attribute> = call
+            .attributes
+            .iter()
+            .filter(|a| a.name != "as" && !matches!(a.value, Value::Action { .. }))
+            .collect();
+        let args: Vec<String> = arguments
             .iter()
             .map(|a| format!("{n}_a_{}", a.name))
             .collect();
@@ -1319,10 +1370,26 @@ impl<'a> Lower<'a> {
         if !matches!(call.body, CallBody::None) {
             fields.push(("slots", list(&[format!("{n}_children")])));
         }
+        if let Some(Attribute {
+            value: Value::Text { text: name, .. },
+            ..
+        }) = scope
+        {
+            fields.push(("as", text(name)));
+        }
+        if !events.is_empty() {
+            let names: Vec<String> = events
+                .iter()
+                .map(|(a, _)| format!("{n}_{}", lower_first(&a.name[2..])))
+                .collect();
+            fields.push(("events", list(&names)));
+        }
         self.inst(format!("{n}_call"), "Call", fields, span);
-        for (a, name) in call.attributes.iter().zip(args) {
+        self.value(&format!("{n}_call"), "as", scope);
+        for (a, name) in arguments.into_iter().zip(args) {
             self.argument(name, a);
         }
+        self.event_bindings(&n, &events);
         match &call.body {
             CallBody::None => {}
             CallBody::Text(body) => {

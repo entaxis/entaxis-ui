@@ -333,6 +333,7 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
             let value = &fields[field];
             let expected = match (ty.as_str(), field) {
                 ("Element", "id" | "as")
+                | ("Call", "as")
                 | ("Repeat", "item")
                 | ("Query", "as")
                 | ("Parameter", "default") => literal(value),

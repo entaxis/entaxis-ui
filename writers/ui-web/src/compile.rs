@@ -342,6 +342,18 @@ pub(crate) struct Compiler<'m, 'i> {
     brand: bool,
     /// The overlay's brand, which fills the page's Brand.
     fill: Option<&'i BrandFill>,
+    /// The form scope and the submission a call of a form binds, which the
+    /// root element of its body takes (records/console-design.md D142).
+    forward: Option<Box<Forward>>,
+}
+
+/// What a call of a form gives the form its body is (D142): the name of its
+/// scope, the variable the live program binds it to, and the action it
+/// submits, resolved where the call stands with the scope in reach.
+struct Forward {
+    name: String,
+    var: String,
+    submit: Json,
 }
 
 impl<'m, 'i> Compiler<'m, 'i> {
@@ -362,6 +374,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             header: false,
             brand: false,
             fill: None,
+            forward: None,
         }
     }
 
@@ -679,6 +692,59 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }),
             parts => Tone::Live(json!({ "of": parts, "cases": cases, "default": default })),
         }))
+    }
+
+    /// The emphasis of a button (`ui::Appearance.emphasis`,
+    /// records/console-design.md D142): primary, secondary or quiet, known
+    /// when the page is built, as its look is written then.
+    /// Apart from the element's compile, whose frame each level of a page's
+    /// nesting takes.
+    #[inline(never)]
+    fn emphasis(&mut self, el: &Obj<'m, 'i>, scope: &Scope) -> Result<Option<String>, Refusal> {
+        let Some(a) = el.reference("appearance")? else {
+            return Ok(None);
+        };
+        let Some(runs) = self.ir.obj(a, "ui::Appearance")?.reference("emphasis")? else {
+            return Ok(None);
+        };
+        let owner = el;
+        match self.runs(runs, scope)? {
+            Json::String(text) if EMPHASES.contains(&text.as_str()) => Ok(Some(text)),
+            Json::String(text) => Err(owner.invalid(format!(
+                "the emphasis `{text}`: a button's emphasis is primary, secondary or quiet"
+            ))),
+            _ => Err(owner.unsupported(
+                "an emphasis known only at run time: a button's look is written when the page is \
+                 built",
+            )),
+        }
+    }
+
+    /// A button's emphasis on its node (D142): a primary button has the look
+    /// of its variant, and another emphasis is its attribute
+    /// `data-emphasis`, which the style sheet reads; an emphasis belongs to
+    /// a button. Apart from the element's compile, whose frame each level of
+    /// a page's nesting takes.
+    #[inline(never)]
+    fn button_emphasis(
+        &mut self,
+        el: &Obj<'m, 'i>,
+        scope: &Scope,
+        control: &str,
+        node: &mut El,
+    ) -> Result<(), Refusal> {
+        let Some(emphasis) = self.emphasis(el, scope)? else {
+            return Ok(());
+        };
+        if !matches!(control, "SubmitButton" | "ActionButton") {
+            return Err(
+                el.invalid("an emphasis belongs to a button, a SubmitButton or an ActionButton")
+            );
+        }
+        if emphasis != "primary" {
+            node.attr("data-emphasis", json!(emphasis));
+        }
+        Ok(())
     }
 
     fn language(&mut self, runs: &str, scope: &Scope, owner: &Obj) -> Result<String, Refusal> {
@@ -1143,6 +1209,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 return Err(call.invalid(format!("slot `{name}` is filled twice")));
             }
         }
+        // A call of a form binds its scope for the content it gives and the
+        // action it submits on the form its body is (D142).
+        let forward = self
+            .forward_of(call, &component, scope, &mut slots)?
+            .map(Box::new);
         let callee = Scope {
             env,
             component: symbol.to_string(),
@@ -1150,6 +1221,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             slots: Rc::new(slots),
             depth: scope.depth + 1,
         };
+        self.forward = forward;
         let mut nodes = self.body(component.req_reference("body")?, &callee, place)?;
         if let Some(key) = call.reference("key")? {
             let seg = self.segment(key, scope, call)?;
@@ -1160,6 +1232,90 @@ impl<'m, 'i> Compiler<'m, 'i> {
             nodes = vec![json!({ "seg": id, "c": nodes })];
         }
         Ok(nodes)
+    }
+
+    /// The form scope and the submission a call binds (`Call.as`,
+    /// `Call.events`, records/console-design.md D142), none when it binds
+    /// neither: the body of its component is one element, a form that binds
+    /// neither of its own; the call binds Submit once, exclusively, with its
+    /// scope, which each slot fill of the call sees as the content of a
+    /// form's own scope does, and its action sees too.
+    /// Apart from the call's compile, whose frame each level of a page's
+    /// nesting takes.
+    #[inline(never)]
+    fn forward_of(
+        &mut self,
+        call: &Obj<'m, 'i>,
+        component: &Obj<'m, 'i>,
+        scope: &Scope,
+        slots: &mut BTreeMap<String, Fill>,
+    ) -> Result<Option<Forward>, Refusal> {
+        let ir = self.ir;
+        let name = call.text("as")?;
+        let events = call.references("events")?;
+        if name.is_none() && events.is_empty() {
+            return Ok(None);
+        }
+        let symbol = component.req_text("symbol")?;
+        let (Some(name), [event]) = (name, events.as_slice()) else {
+            return Err(call.invalid(format!(
+                "a call of {symbol} binds a form scope (`as`) and one Submit together, or neither"
+            )));
+        };
+        let eb = ir.obj(event, "ui::EventBinding")?;
+        if eb.req_member("event")? != "Submit" {
+            return Err(eb.unsupported(format!(
+                "the event {}: a call binds Submit on the form its component's body is",
+                eb.req_member("event")?
+            )));
+        }
+        if eb.req_member("concurrency")? != "Exclusive" {
+            return Err(eb.invalid("a form with a scope submits exclusively"));
+        }
+        let body = ir.obj(component.req_reference("body")?, "ui::Body")?;
+        let root = match body.req_member("form")? {
+            "Element" => Some(ir.obj(body.req_reference("element")?, "ui::Element")?),
+            _ => None,
+        };
+        let control = match root
+            .as_ref()
+            .map(|r| r.reference("semantics"))
+            .transpose()?
+        {
+            Some(Some(s)) => ir.obj(s, "ui::Semantics")?.member("control")?,
+            _ => None,
+        };
+        let Some(root) = root.filter(|_| control == Some("Form")) else {
+            return Err(call.invalid(format!(
+                "a call of {symbol} binds a form scope and Submit on the root of its body, which \
+                 is no Form"
+            )));
+        };
+        if root.has("as") || !root.references("events")?.is_empty() {
+            return Err(root.invalid(format!(
+                "the form of {symbol} binds a scope or an event of its own, which a call that \
+                 binds its scope and Submit would hide"
+            )));
+        }
+        let var = self.fresh();
+        let form_scope = self.answer_type(&eb)?.map(|answer| TypeRef::Named {
+            name: "ui::FormScope".into(),
+            args: vec![answer],
+        });
+        let bound = Bound::Live(json!({ "p": [var.clone()] }));
+        for fill in slots.values_mut() {
+            fill.scope.env = bind(&fill.scope.env, name, bound.clone(), form_scope.clone());
+        }
+        let around = Scope {
+            env: bind(&scope.env, name, bound, form_scope),
+            ..scope.clone()
+        };
+        let submit = self.action(&eb, &around)?;
+        Ok(Some(Forward {
+            name: name.to_string(),
+            var,
+            submit,
+        }))
     }
 
     /// A path segment: the text of a key binding.
@@ -1999,6 +2155,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         place: &Place,
     ) -> Result<Vec<Json>, Refusal> {
         let ir = self.ir;
+        // The form scope and the submission a call of this form binds
+        // (D142): the root element of the called body takes them.
+        let forward = self.forward.take();
         let id = el.req_text("id")?;
         if id.is_empty() {
             return Err(el.invalid("an empty ID"));
@@ -2106,7 +2265,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         let meter = kind == "Text" && role == Some("Meter");
         let children = el.references("children")?;
-        let as_name = el.text("as")?;
+        let as_name = match &forward {
+            Some(f) => Some(f.name.as_str()),
+            None => el.text("as")?,
+        };
         let control = control.unwrap_or("");
         let container = matches!(
             kind,
@@ -2374,8 +2536,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
 
         // Children, with the place their control gives them.
-        let mut scope_var = None;
+        let mut scope_var = forward.as_ref().map(|f| f.var.clone());
         let child_scope = match as_name {
+            Some(_) if forward.is_some() => scope.clone(),
             Some(name) => {
                 let var = self.fresh();
                 let form_scope = match &submit {
@@ -2402,7 +2565,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // An event binding sees the element's own form scope (`args: form.draft`).
         let submit = match submit {
             Some(eb) => Some(self.action(&eb, &child_scope)?),
-            None => None,
+            None => forward.map(|f| f.submit),
         };
         let press = match press {
             Some(eb) => Some(self.action(&eb, &child_scope)?),
@@ -3086,6 +3249,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 )));
             }
         }
+        self.button_emphasis(el, scope, control, &mut node)?;
         match tone {
             Some(Tone::Fixed(tone)) => node.attr("data-tone", json!(tone)),
             Some(Tone::Live(binding)) => {
@@ -3109,6 +3273,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
 /// The tones of an element (`ui::Appearance.tone`), each its attribute
 /// `data-tone`, whose look the style sheet's tokens give.
 const TONES: [&str; 5] = ["neutral", "ok", "info", "warn", "error"];
+
+/// The emphases of a button (`ui::Appearance.emphasis`, D142): primary, the
+/// look of its variant, and secondary and quiet, each its attribute
+/// `data-emphasis`, whose look the style sheet's tokens give.
+const EMPHASES: [&str; 3] = ["primary", "secondary", "quiet"];
 
 /// An element's tone: known when the page is built, or the live binding
 /// `{"of": parts, "cases": {value: tone}, "default": tone}` the runtime
