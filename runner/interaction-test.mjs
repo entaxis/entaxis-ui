@@ -6,9 +6,17 @@ import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {execFileSync} from "node:child_process"
 import {browserPlan,checkEditor,deriveEdits,editCoverage,observeForms,publishReview,routeJourneys} from "./plan.mjs"
-import {exploreEdits,requireComplete,requireSelected,runArrival,runInline,runJourney,verifyRequiredForms} from "../targets/web/web-driver.mjs"
+import {exploreEdits,jobBound,requireComplete,requireSelected,runArrival,runInline,runJourney,verifyRequiredForms} from "../targets/web/web-driver.mjs"
 
 const [home,base] = process.argv.slice(2)
+// No action has a clock of its own. Each wait ends on the page's own event: a dialog that
+// opens or closes, a form that is ready again, a write the guard refused. The one bound of
+// this job is where the browser starts, at the end of the file.
+const openPage=async(browser,options)=>{
+  const page=await browser.newPage(options)
+  page.setDefaultTimeout(0)
+  return page
+}
 process.env.ENTAXIS_HOME=home
 const write = (name,data)=>{
   const path=join(base,name)
@@ -78,7 +86,7 @@ async function reviewFields(browser) {
       "feedback:map(it.patches,|p| duplicate_feedback(it.policy,p))}",
     "--in",request,"--lines"
   ]))
-  const page=await browser.newPage({offline:true,serviceWorkers:"block"})
+  const page=await openPage(browser,{offline:true,serviceWorkers:"block"})
   await page.setContent('<form><input id="title"><select id="shelf" aria-describedby="hint"></select>'+
     '<small id="hint">Shelf code</small><small id="note"></small><button>Save</button></form>')
   await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={bindChoice,bindRequirement,inputLabels,normalizedInput,duplicateFeedback}"})
@@ -253,7 +261,7 @@ async function reviewRecords(browser) {
   assert.deepEqual(query("record_input(record_checks([it.replacement]).bindings.revise,it.replacements[0][0])"),expected)
   assert.deepEqual(query(`map(it.cases, |c| record_matches(
     record_checks(it.resources[0].stores).bindings[c[1]], c[2], c[3], c[4]))`),cases.map(c=>c[0]))
-  const page=await browser.newPage({offline:true,serviceWorkers:"block",viewport:{width:320,height:568}})
+  const page=await openPage(browser,{offline:true,serviceWorkers:"block",viewport:{width:320,height:568}})
   await page.setContent('<button>Save</button><div style="height:600px"></div><p></p>')
   await page.addScriptTag({type:"module",content:js+"\nwindow.bindings={recordInput,prepareRecord,confirmRecord,reportFormMessage}"})
   await page.waitForFunction(()=>window.bindings)
@@ -308,11 +316,15 @@ async function reviewRecords(browser) {
 // A form without an edit model. Refusing only a completely blank submission
 // must not certify the other controls.
 async function reviewOmissions(browser) {
-  const page=await browser.newPage({serviceWorkers:"block"})
-  page.setDefaultTimeout(1800)
+  const page=await openPage(browser,{serviceWorkers:"block"})
   const fields=["title","number"]
   const requirements=[{page:"list",path:"new",opener:"open",fields,reason:""}]
-  const requiredOwner={visit:()=>page.goto(origin),settled:async()=>{}}
+  // The host reports the page settled while the dialog still holds aria-busy. The driver then
+  // waits on the page's own busy flag, which the loading fixture never clears. Only that one
+  // wait, armed here, has a bound, and any bound ends it the same way; no step before it has one.
+  const requiredOwner={visit:()=>page.goto(origin),settled:async()=>{
+    if (fault==="loading" && await page.locator('dialog[open][aria-busy="true"]').count()) page.setDefaultTimeout(1)
+  }}
   const site={path:"new",fields:fields.map(key=>({key}))}
   const plan={contracts:[{site,count:4}],models:[],trials:[],requirements}
   const report={}
@@ -350,6 +362,7 @@ async function reviewOmissions(browser) {
   // The host can report a settled page while the dialog is replacing its controls.
   fault="loading"
   await assert.rejects(run,{name:"TimeoutError",message:/aria-busy/})
+  page.setDefaultTimeout(0)
   assert.deepEqual(report.requirements,[])
   assert.equal(writes,0)
   await page.close()
@@ -358,8 +371,7 @@ async function reviewOmissions(browser) {
 // A GET can be a command. Exercise the guard both directly and inside the
 // full runner. Even a handled fetch failure invalidates the apparent refusal.
 async function reviewCommandReads(browser) {
-  const page=await browser.newPage({offline:true,serviceWorkers:"block"})
-  page.setDefaultTimeout(1800)
+  const page=await openPage(browser,{offline:true,serviceWorkers:"block"})
   const requirements=[{page:"list",path:"new",opener:"open",fields:["title"],reason:""}]
   const plan={contracts:[{site:{path:"new",fields:[{key:"title"}]},count:2}],models:[],trials:[],requirements}
   const transport={commands:{archive:[{method:"GET",path:"/shelves/{id}/archive",params:["id"]}]}}
@@ -451,8 +463,7 @@ fn input_policies() -> Any { {} }
   views[2].terms[0].value.push(action(parent+"/actions/other","category"))
   inaccessible()
   views[2].terms[0].value.pop()
-  const page=await browser.newPage({serviceWorkers:"block"})
-  page.setDefaultTimeout(1550)
+  const page=await openPage(browser,{serviceWorkers:"block"})
   let fault,visits=0,unexpected=0,subscriptions=0
   await page.context().route("**/*",route=>{
     if(route.request().method()==="POST" && route.request().url()===origin+"/subscribe"){
@@ -615,8 +626,7 @@ fn input_policies() -> Any { {} }
   assert.deepEqual(new Set(creation.trials.filter(t=>t.outcome==="accepted").map(t=>t.fields.join(" "))),
     new Set(["title author","title author subject"]))
 
-  const page=await browser.newPage({serviceWorkers:"block"})
-  page.setDefaultTimeout(1600)
+  const page=await openPage(browser,{serviceWorkers:"block"})
   let fault,items,deletes,posts,multiple,bodies
   await page.route("**/*",route=>{
     const r=route.request(), url=new URL(r.url())
@@ -830,8 +840,7 @@ fn input_policies() -> Any { ${JSON.stringify(policies)} }
   assert.equal(unselected.models.length+unselected.records.length,0)
   assert.deepEqual(plan.models.map(m=>m.path),[edit])
   assert.equal(plan.trials.length,20)
-  const page=await browser.newPage({serviceWorkers:"block"})
-  page.setDefaultTimeout(1600)
+  const page=await openPage(browser,{serviceWorkers:"block"})
   const prior={code:"prior",title:"Original",note:["Other"],stock:3}
   let fault,items,posts,updates,attempts,rogue,duplicates
   const find=path=>items.find(row=>path==="/book/"+row.code)
@@ -1080,8 +1089,7 @@ fn input_policies() -> Any { {} }
   terms[2].value="explicit"
   assert.throws(()=>compile(),/Unsupported autosave/)
   writeFileSync(join(project,"prefs.spec"),original)
-  const page=await browser.newPage({serviceWorkers:"block"})
-  page.setDefaultTimeout(1600)
+  const page=await openPage(browser,{serviceWorkers:"block"})
   await reviewInteger(page,js)
   const initial={id:"private-row",options:{delay:37,alert:false,untouched:true}}
   let row,writes,fault,held,received
@@ -1269,18 +1277,22 @@ fn input_policies() -> Any { {} }
   await page.close()
 }
 
+// The one bound of this job. The whole interact step took 231 s at a load of 55, so the bound
+// ends only a run that never finishes, and it ends it inside the stage's 30 minutes.
 const browser = await chromium.launch()
+const bound = jobBound(browser,10,"The interaction test")
+const step = (name,review)=>{bound.step(name);return review()}
 try {
-  const inputs=await reviewFields(browser)
-  await reviewRecords(browser)
-  await reviewOmissions(browser)
-  await reviewCommandReads(browser)
-  await reviewOpenings(browser)
-  await reviewAutosave(browser,inputs)
-  await reviewCollection(browser)
-  await reviewRecordEdits(browser)
-  const page = await browser.newPage({serviceWorkers:"block"})
-  page.setDefaultTimeout(2000)
+  const inputs=await step("reviewFields",()=>reviewFields(browser))
+  await step("reviewRecords",()=>reviewRecords(browser))
+  await step("reviewOmissions",()=>reviewOmissions(browser))
+  await step("reviewCommandReads",()=>reviewCommandReads(browser))
+  await step("reviewOpenings",()=>reviewOpenings(browser))
+  await step("reviewAutosave",()=>reviewAutosave(browser,inputs))
+  await step("reviewCollection",()=>reviewCollection(browser))
+  await step("reviewRecordEdits",()=>reviewRecordEdits(browser))
+  bound.step("the route, journey and inline checks")
+  const page = await openPage(browser,{serviceWorkers:"block"})
   let rows = [], posts=0, extra=false
   const api="http://127.0.0.1:2345"
   const identity={space:"one",member:"sample"}
@@ -1370,7 +1382,10 @@ try {
   const site={path:profile.path,form:true,fields:profile.fields}
   await assert.rejects(exploreEdits({page,origin,plan:{models:[evidence],trials:trials.slice(1),
     contracts:[{site,count:4}]}}),/model states/)
+} catch (error) {
+  bound.fail(error)
 } finally {
+  bound.end()
   await browser.close()
 }
 console.log("Catalog routes, control actions, inline submissions, autosaves and Core editor evidence verified")

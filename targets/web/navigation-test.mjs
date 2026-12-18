@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import {execFileSync} from "node:child_process"
 import {createRequire} from "node:module"
 import {join} from "node:path"
-import {observePage} from "./web-driver.mjs"
+import {jobBound,observePage} from "./web-driver.mjs"
 
 const [home]=process.argv.slice(2)
 const require=createRequire(import.meta.url)
@@ -14,9 +14,11 @@ const [assets]=JSON.parse(execFileSync(join(home,"bin/entaxis-systems"),[
 ]))
 const {chromium}=require("playwright")
 const browser=await chromium.launch()
+// One bound for this job; no action has a clock of its own. The checks take seconds.
+const bound=jobBound(browser,10,"The navigation test")
 try {
   const page=await browser.newPage({offline:true,serviceWorkers:"block",viewport:{width:360,height:720}})
-  page.setDefaultTimeout(3000)
+  page.setDefaultTimeout(0)
   const errors=[]
   page.on("pageerror",error=>errors.push(error.message))
   await page.setContent(`<!doctype html><html lang="en"><title>Reading list</title>
@@ -134,7 +136,10 @@ try {
   await assert.rejects(observePage(page,{trigger:"#toggle",region:"aside"}),/Drawer trigger mismatch/)
   await checkControls(page,frame,resize,active)
   assert.deepEqual(errors,[])
+} catch (error) {
+  bound.fail(error)
 } finally {
+  bound.end()
   await browser.close()
 }
 

@@ -43,6 +43,7 @@ function bounded(browser,deadline=Date.now()+runBoundMs) {
   let expired=false
   const timer=setTimeout(()=>{expired=true;browser.close().catch(()=>{})},Math.max(0,deadline-Date.now()))
   return {
+    get expired(){return expired},
     fail:error=>{throw expired?Error(expiry):error},
     end:()=>clearTimeout(timer),
   }
@@ -752,7 +753,10 @@ function screenGroup(proofs) {
     failures:proofs.flatMap(p=>p.failures),coverage}
 }
 
-export async function runStateful({project=process.cwd(),colorScheme="light",replay,candidateRoot}={}) {
+// The replays have the same one bound as a browser approval: the job's deadline, by default
+// the 10 minutes Studio waits for it. No wait inside them has a clock of its own.
+export async function runStateful({project=process.cwd(),colorScheme="light",replay,candidateRoot,
+    deadline=Date.now()+runBoundMs}={}) {
   const request=statefulPlan(project,colorScheme)
   if(!request)return
   const {system,input,build,fixtureFile,fingerprint}=request
@@ -761,7 +765,7 @@ export async function runStateful({project=process.cwd(),colorScheme="light",rep
   const home=process.env.ENTAXIS_HOME,proposed=candidateRoot && fingerprint(candidateRoot)
   const receipt={format:"entaxis-ui/stateful/1",target,build,colorScheme,proposed}
   const work=mkdtempSync(join(tmpdir(),"eui-stateful-"))
-  let browser,source={file:"entaxis.ui.json",line:1},reason="model"
+  let browser,run,source={file:"entaxis.ui.json",line:1},reason="model"
   try {
     let proof
     if(target==="application") {
@@ -770,6 +774,7 @@ export async function runStateful({project=process.cwd(),colorScheme="light",rep
     if(target==="served" || input.screens?.length) {
       const {chromium}=createRequire(import.meta.url)("playwright")
       browser=await chromium.launch({executablePath:process.env.CHROME || undefined,ignoreDefaultArgs:["--hide-scrollbars"]})
+      run=bounded(browser,deadline)
     }
     if(input.screens?.length) {
       const screens=[]
@@ -799,7 +804,7 @@ export async function runStateful({project=process.cwd(),colorScheme="light",rep
       const model=servedPlan({output:work,owner:input.owner,fixtureFile})
       reason="service-readback"
       proof={states:evidence.states,witnesses:evidence.scenarios.length,bounds:evidence.bounds,failures:[],
-        ...await replayServed(browser,model,home,work,colorScheme)}
+        ...await replayServed(browser,model,home,work,colorScheme,deadline)}
     }
     reason="stale"
     assert.equal(fingerprint(),build)
@@ -809,9 +814,12 @@ export async function runStateful({project=process.cwd(),colorScheme="light",rep
       proof.failures.push({...source,component:target,reason:"invariant"})
     return {...receipt,...proof,passed:proof.coverage.complete && proof.samples.length>0 && !proof.failures.length}
   } catch {
+    // A replay stopped by the bound names the bound, not the step it was in.
+    if(run?.expired || Date.now()>=deadline)reason="past-bound"
     return {...receipt,passed:false,states:0,paths:0,keyboard:0,pending:1,refused:0,samples:[],
       failures:[{...source,component:target,reason}]}
   } finally {
+    run?.end()
     try {await browser?.close()} finally {rmSync(work,{recursive:true,force:true})}
   }
 }
@@ -855,7 +863,7 @@ async function verify({colorScheme,delta,params,base,inspect,stateful,replay}) {
       proposed=snapshot(candidateRoot)
     }
     const proof=await observe(current,work,{colorScheme,candidateRoot,deadline})
-    const interactions=await runStateful({colorScheme,candidateRoot})
+    const interactions=await runStateful({colorScheme,candidateRoot,deadline})
     if(interactions) {
       // The finite view accepts a checked stylesheet. Parameterized publication settings
       // have no mapping to the app model and therefore cannot be approved here.

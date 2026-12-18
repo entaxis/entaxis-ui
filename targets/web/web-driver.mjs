@@ -108,6 +108,20 @@ function ensure(ok, message) {
   if (!ok) throw new ReviewFailure(message)
 }
 
+// One bound for one job. No wait inside the job has a clock of its own: each ends on the
+// page's own event, so a loaded machine makes the job longer, never wrong. Only a job that
+// never gets there reaches the bound. The browser then closes, which ends every pending wait
+// at once, and the job fails with its bound and the step it was in.
+export function jobBound(browser,minutes,name) {
+  let expired=false,step="its first step"
+  const timer=setTimeout(()=>{expired=true;browser.close().catch(()=>{})},minutes*60000)
+  return {
+    step(next){step=next},
+    fail(error){throw expired?Error(name+" ran past its bound of "+minutes+" minutes in "+step,{cause:error}):error},
+    end(){clearTimeout(timer)},
+  }
+}
+
 // Catalog ui-journey steps operate on semantic controls. Hosts own navigation, the clock,
 // named secrets, and independent operation receipts. Missing evidence is a failed check.
 async function locate(root,t) {
@@ -393,7 +407,8 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
   const write = endpoint(bindings,site,"POST",api)
   const get = endpoint(bindings,queries[0],"GET",api)
   const ownerRead = read ?? (async path=>{
-    const r = await page.request.get(api+path,{maxRedirects:0,headers:{"Cache-Control":"no-cache"}})
+    // The caller's job bound ends a read that never returns.
+    const r = await page.request.get(api+path,{maxRedirects:0,timeout:0,headers:{"Cache-Control":"no-cache"}})
     ensure(r.ok(),"Readback failed")
     return r.json()
   })
@@ -717,11 +732,17 @@ function freshRow(baseline,created,expected) {
 // A single permitted method, endpoint and payload. The fallback runs the owner's
 // existing transport, including any network restriction on a disposable context.
 async function guardedWrites(page,origin,allow,run) {
-  let permitted,unexpected=false
+  let permitted,unexpected=false,refuse
   const context=page.context(),approved=new WeakSet(),closing=[]
   ensure(context.pages().length===1,"Expected an isolated review page")
-  const popup=other=>{unexpected=true;closing.push(other.close().catch(()=>{}))}
-  const deny=route=>{unexpected=true;return route.abort()}
+  const refusal="Unexpected write, external request or popup during review"
+  // A page may never answer its own refused write: a dialog stays open, a form stays busy.
+  // A wait that follows a submission therefore ends with the first refusal, not with a clock.
+  const refused=new Promise((_,reject)=>{refuse=reject})
+  refused.catch(()=>{})
+  const until=wait=>Promise.race([wait,refused])
+  const popup=other=>{unexpected=true;refuse(new ReviewFailure(refusal));closing.push(other.close().catch(()=>{}))}
+  const deny=route=>{unexpected=true;refuse(new ReviewFailure(refusal));return route.abort()}
   // The first popup request bypasses page routes. A request from the review page
   // can also arrive between installing (or removing) the two routes. Check it
   // against the same policy exactly once. Unknown frames never inherit a permit.
@@ -753,11 +774,11 @@ async function guardedWrites(page,origin,allow,run) {
     await context.route("**/*",fence)
     await page.route("**/*",restrict)
     await observeWrites(page,origin,allow,async(take,quiet)=>{
-      await run(take,()=>{check();quiet()},permit)
+      await run(take,()=>{check();quiet()},permit,until)
       check()
     })
   } catch (error) {
-    if (unexpected) throw new ReviewFailure("Unexpected write, external request or popup during review")
+    if (unexpected) throw new ReviewFailure(refusal)
     throw error
   } finally {
     await page.unroute("**/*",restrict)
@@ -804,7 +825,8 @@ async function openingButton(page,scope,step,selected,settled) {
     const trigger=scope.getByRole("tab").and(page.locator("[aria-controls="+JSON.stringify(id)+"]"))
     await act(trigger,"press")
     await settled()
-    await panel.and(page.locator(':not([aria-busy="true"])')).waitFor()
+    // The panel's own read ends when it drops aria-busy. Then it is open, or the tab failed.
+    await panel.and(page.locator(':not([aria-busy="true"])')).waitFor({state:"attached"})
     ensure(await panel.isVisible() && await trigger.getAttribute("aria-selected")==="true","Tab failed to open")
     scope=panel
   }
@@ -815,8 +837,11 @@ async function openingButton(page,scope,step,selected,settled) {
   const available=async button=>await button.isVisible() && await button.isEnabled()
   if (!row) {
     const button=locate(action)
-    // Let Playwright wait for the required control to mount after a lazy tab read.
-    return !conditional || await available(button) ? button : null
+    if (conditional) return await available(button) ? button : null
+    // The scope is ready: the owner reported the page settled and a lazy tab has finished its
+    // read (aria-busy). The required control is mounted now, or it is missing.
+    ensure(await button.count(),"Missing opening control at "+action)
+    return button
   }
   const suffix=action.lastIndexOf("/row_actions/")
   ensure(suffix>0,"Missing collection path")
@@ -901,7 +926,7 @@ async function checkRequiredForms({page,origin,requirements,owner}) {
     let pending
     // Exercise one completely blank form, then isolate each omission from valid siblings.
     for (const target of fields.length===1 ? [null] : [null,...fields]) {
-      await guardedWrites(page,origin,allow,async(_,quiet)=>{
+      await guardedWrites(page,origin,allow,async(_,quiet,permit,until)=>{
         await owner.visit(id)
         await owner.settled(id)
         guard()
@@ -952,7 +977,7 @@ async function checkRequiredForms({page,origin,requirements,owner}) {
         if (ready) {
           const first=controls.find(c=>c.empty)
           await act(form.locator('button[type="submit"]'),"press")
-          await owner.settled(id)
+          await until(owner.settled(id))
           guard()
           quiet()
           ensure(await form.isVisible() && await first.control.evaluate(n=>
@@ -1021,12 +1046,12 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
   }
   const label=expected[pair.column]
   let baseline,created,id,row
-  const write=async(method,path,button,take,permit)=>{
+  const write=async(method,path,button,take,permit,until)=>{
     guard()
     permit(method,path,method==="POST"?expected:undefined)
     await act(button,"press")
-    await dialog.waitFor({state:"hidden"})
-    await settled(pair.page)
+    await until(dialog.waitFor({state:"hidden"}))
+    await until(settled(pair.page))
     const {response}=await take(method,path)
     ensure(response.ok(),"Collection write refused")
     return response.status()
@@ -1036,7 +1061,7 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
     await row.waitFor()
     await row.getByText(label,{exact:true}).first().waitFor()
   }
-  await guardedWrites(page,origin,allow,async (take,quiet,permit)=>{
+  await guardedWrites(page,origin,allow,async (take,quiet,permit,until)=>{
     for (const step of steps) {
       guard()
       quiet()
@@ -1066,7 +1091,7 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
               const missing=insert.fields.find(f=>f.required && !Object.hasOwn(expected,f.key))
               ensure(missing,"Missing refusal field")
               await act(submit,"press")
-              await settled(pair.page)
+              await until(settled(pair.page))
               guard()
               quiet()
               ensure(await dialog.isVisible() && await dialog.getByLabel(missing.label,{exact:true})
@@ -1082,7 +1107,7 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
               return
             }
           }
-          receipt.created=await write("POST",post,submit,take,permit)
+          receipt.created=await write("POST",post,submit,take,permit,until)
           break
         }
         case "readback": {
@@ -1116,7 +1141,7 @@ async function exerciseCollection({page,origin,owner,pair,binding,steps,receipt}
         case "remove":
           ensure(receipt.kept && isDeepStrictEqual(await load(),created),"Unverified cancellation")
           receipt.deleted=await write("DELETE",del(id),
-            dialog.getByRole("button",{name:pair.dialog.label,exact:true}),take,permit)
+            dialog.getByRole("button",{name:pair.dialog.label,exact:true}),take,permit,until)
           break
         case "restore":
           ensure(receipt.deleted && isDeepStrictEqual(await load(),baseline),"Collection was not restored")
@@ -1266,7 +1291,7 @@ async function exerciseAutosave({page,origin,owner,entry,trials,binding,report})
     return controls
   }
   const receipts=[]
-  await guardedWrites(page,origin,allow,async(take,quiet,permit)=>{
+  await guardedWrites(page,origin,allow,async(take,quiet,permit,until)=>{
     await owner.visit(site.page)
     await owner.settled(site.page)
     const baseline=await read(),expected=structuredClone(baseline)
@@ -1293,8 +1318,9 @@ async function exerciseAutosave({page,origin,owner,entry,trials,binding,report})
       const receipt={path,edge,state,field,setup,inputs,outcome,simulation:owner.simulation===true,passed:false}
       receipts.push(receipt)
       report.receipts.push(receipt)
-      // Only a request begun after the acknowledged write counts. A slow earlier
-      // read or the driver's own subsequent GET must never certify a refresh.
+      // Only a request begun after the acknowledged write and before the owner reports the
+      // page settled counts: the refresh is part of the page's answer to its write. A slow
+      // earlier read or the driver's own subsequent GET must never certify a refresh.
       let ack,refresh
       const observe=r=>{
         if (r.url()===origin+put.path && r.request().method()===put.method) ack=r
@@ -1312,11 +1338,10 @@ async function exerciseAutosave({page,origin,owner,entry,trials,binding,report})
           await act(node,"enter",display(value))
           await node.press("Enter")
         }
-        await owner.settled(site.page)
+        await until(owner.settled(site.page))
         const {response}=await take(put.method,put.path)
         ensure(response.ok() && response===ack,"Autosave write refused at "+f.path)
         receipt.status=response.status()
-        if (!refresh) refresh=await page.waitForRequest(matches).catch(()=>null)
         const fresh=await refresh?.response()
         ensure(fresh?.ok(),"Missing or refused autosave refresh")
         const payload=await fresh.json()
@@ -1341,7 +1366,7 @@ async function exerciseAutosave({page,origin,owner,entry,trials,binding,report})
       ensure(isDeepStrictEqual(await read(),baseline),"Autosave restoration lost after reload")
     }
     await restore()
-    await checkBoundaries(form,fields,()=>owner.settled(site.page),quiet,restore)
+    await checkBoundaries(form,fields,()=>until(owner.settled(site.page)),quiet,restore)
   })
   receipts.at(-1).reloaded=true
   report.autosaveCoverage.push(binding.coverage)
@@ -1630,7 +1655,7 @@ async function reviewEdits({page,plan,owners={},origin,report,observe,collection
         throw new ReviewFailure("Cannot verify private editor at "+site.path)
       }
     }
-    await drive(async (take,quiet,permit)=>{
+    await drive(async (take,quiet,permit,until=wait=>wait)=>{
       await owner.arrive?.()
       for (const t of trials) {
         const changed = fields.filter(f => t.inputs[f.key] !== "keep")
@@ -1644,7 +1669,7 @@ async function reviewEdits({page,plan,owners={},origin,report,observe,collection
             permit(owner.method,owner.path,owner.patch(changed,outcome,stored))
           await act(permit ? dialog.locator('button[type="submit"]') : button(owner.save ?? "Save"),"press")
           if (outcome === "invalid" || outcome === "conflict") {
-            await dialog.getByRole("alert").filter({hasText:/\S/}).first().waitFor()
+            await until(dialog.getByRole("alert").filter({hasText:/\S/}).first().waitFor())
             const invalid=changed.filter(f=>f.intent===outcome)
             if (outcome==="invalid" || owner.unique && changed.filter(f=>owner.unique.includes(f.key) &&
                 f.intent!=="clear").length===1) {
@@ -1653,8 +1678,8 @@ async function reviewEdits({page,plan,owners={},origin,report,observe,collection
                 "Invalid field lacks focus or feedback")
             }
           } else {
-            await dialog.waitFor({state:"hidden"})
-            await owner.settled?.(site)
+            await until(dialog.waitFor({state:"hidden"}))
+            await until(owner.settled?.(site))
           }
           guard()
           if (outcome !== "saved" && outcome !== "conflict") return null
@@ -1886,7 +1911,9 @@ export async function replayScreen(browser,files,plan,{audit,probe,colorScheme="
   assert(plan.paths.length && plan.observed.length);
   const errors = [];
   const page = await browser.newPage({colorScheme,serviceWorkers:"block"});
-  page.setDefaultTimeout(7500);
+  // Each wait ends on its own event: a document that loaded, a dialog that closed. The caller's
+  // one bound for its job ends a replay that never gets there.
+  page.setDefaultTimeout(0);
   try {
     const origin = "https://screen.invalid/";
     page.on("pageerror",error=>errors.push(error.message));
@@ -2049,8 +2076,10 @@ export async function replayScreen(browser,files,plan,{audit,probe,colorScheme="
 }
 
 // Host only the packaged disposable service. Restart with the same private journal to
-// distinguish a confirmed write from a screen update or an in-memory change.
-async function withService(home,work,args,visit) {
+// distinguish a confirmed write from a screen update or an in-memory change. The service
+// starts when it prints its address or fails when it exits; only the job's bound ends a
+// start that does neither.
+async function withService(home,work,args,visit,deadline) {
   const child=spawn(join(home,"bin/entaxis-realize"),args,{cwd:work,
     env:{HOME:work,TMPDIR:work,ENTAXIS_RUN_HOME:join(work,"run")},stdio:["ignore","ignore","pipe"]})
   const lines=createInterface({input:child.stderr})
@@ -2058,7 +2087,8 @@ async function withService(home,work,args,visit) {
   let timer
   try {
     const ready=new Promise((resolve,reject)=>{
-      timer=setTimeout(()=>reject(new Error("Service startup timeout")),30000)
+      timer=setTimeout(()=>reject(new Error("The service did not start within the job's bound")),
+        Math.max(0,deadline-Date.now()))
       lines.on("line",line=>{
         const bound=line.match(/^serving \S+ on (http:\/\/127\.0\.0\.1:\d+)\b/)
         if(bound)resolve(bound[1])
@@ -2108,12 +2138,14 @@ async function refusalWitness(page,site,fixture,query,read,gate) {
 
 // Reuse the catalog binding and independent readback for every operation in owner order.
 // Each viewport observes the same post-submit state. A replay has its own empty journal.
-export async function replayServed(browser,{args,config,fixture},home,work,colorScheme) {
+// No wait has a clock of its own; the caller's deadline is the one bound of its job.
+export async function replayServed(browser,{args,config,fixture},home,work,colorScheme,deadline) {
   const {sites,bindings,checks,session,base}=config
+  assert(Number.isFinite(deadline),"Missing the job's bound")
   const context=await browser.newContext({colorScheme,serviceWorkers:"block",viewport:{width:1280,height:800}})
-  context.setDefaultTimeout(7500)
+  context.setDefaultTimeout(0)
   const read=async(origin,path)=>{
-    const response=await context.request.get(origin+path,{maxRedirects:0,headers:{
+    const response=await context.request.get(origin+path,{maxRedirects:0,timeout:0,headers:{
       authorization:fixture.principal,"cache-control":"no-cache"}})
     ensure(response.ok(),"Independent query failed")
     return response.json()
@@ -2181,11 +2213,11 @@ export async function replayServed(browser,{args,config,fixture},home,work,color
         ensure(!blocked,"Unexpected request")
         verified.add(key)
       }
-    })
+    },deadline)
     await withService(home,work,args,async origin=>{
       for(const [query,value] of saved)
         ensure(isDeepStrictEqual(value,await read(origin,query)),"Restart lost a confirmed change")
-    })
+    },deadline)
     const coverage=inlineCoverage(config,verified,home,failedSites)
     return {samples,paths:verified.size+refused,keyboard:verified.size+refused,refused,accepted:verified.size,
       readback:true,restarted:true,pending:coverage.pending,coverage}
