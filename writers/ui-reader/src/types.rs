@@ -5,7 +5,10 @@
 //! The `spec-model/1` reading stays until the switch.
 //!
 //! The resolver needs the instances (`spec-model/1`'s `Instance` in both
-//! versions) and, per type name, its type parameters and its shape: the
+//! versions: a `spec-model/2` instance holds values of `spec-model/2`, B2f,
+//! which spec's `v2::step_value_of_v1` gives as `spec-model/1`'s, a value
+//! without such a form left out, so a name it would give is not found and
+//! the resolver says so) and, per type name, its type parameters and its shape: the
 //! members of a closed set, the fields of a record with their types (an
 //! event having none), or the base of an alias. What it reads of
 //! `spec-model/2`:
@@ -23,10 +26,11 @@
 //! `spec-model/2`, where `Int`, `Number` and `decimal` compare as numbers
 //! (C6).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use spec_model::v2;
-use spec_model::{BUILTIN_TYPES, Instance, Model, TypeRef};
+use spec_model::{Assignment, BUILTIN_TYPES, Instance, Model, TypeRef};
 
 /// Which model a request carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,7 +73,7 @@ pub(crate) enum Members {
 }
 
 pub(crate) struct Types<'a> {
-    pub instances: &'a [Instance],
+    pub instances: Cow<'a, [Instance]>,
     decls: BTreeMap<String, Decl>,
     pub version: Version,
 }
@@ -101,7 +105,7 @@ impl<'a> Types<'a> {
             })
             .collect();
         Types {
-            instances: &model.instances,
+            instances: Cow::Borrowed(&model.instances),
             decls,
             version: Version::V1,
         }
@@ -156,8 +160,29 @@ impl<'a> Types<'a> {
             };
             decls.insert(s.name.clone(), decl);
         }
+        let instances = model
+            .instances
+            .iter()
+            .map(|i| Instance {
+                name: i.name.clone(),
+                package: i.package.clone(),
+                context: i.context.clone(),
+                ty: i.ty.clone(),
+                args: i.args.clone(),
+                values: i
+                    .values
+                    .iter()
+                    .filter_map(|v| {
+                        Some(Assignment {
+                            field: v.field.clone(),
+                            value: v2::step_value_of_v1(&v.value).ok()?,
+                        })
+                    })
+                    .collect(),
+            })
+            .collect();
         Types {
-            instances: &model.instances,
+            instances: Cow::Owned(instances),
             decls,
             version: Version::V2,
         }
