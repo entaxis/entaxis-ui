@@ -16,7 +16,7 @@
           "title": {"kind": "string", "value": "Fix login"},
           "urgent": {"kind": "bool", "value": false}
         },
-        "commands": [{"name": "open"}, {"name": "estimate"}, {"name": "quote"}, {"name": "comment"}, {"name": "plan"}, {"name": "stock"}, {"name": "prioritize"}, {"name": "close"}]
+        "commands": [{"name": "estimate", "unknown": true}, {"name": "quote", "unknown": true}, {"name": "comment", "unknown": true}, {"name": "plan", "unknown": true}, {"name": "stock", "unknown": true}, {"name": "prioritize", "unknown": true}, {"name": "close"}]
       }
     ],
     "signatures": {

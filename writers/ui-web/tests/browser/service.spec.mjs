@@ -172,6 +172,18 @@ const test = base.extend({
 
 const card = (page, id) => page.getByRole("listitem").filter({has: page.getByRole("heading", {name: id, exact: true})})
 const form = (scope, event) => scope.getByRole("form", {name: event, exact: true})
+
+/**
+ * The forms a card of the console on spec-service/4 shows are the commands its instance lists, each
+ * that can move (spec docs/build.md §5.1, An instance); one whose move depends on the inputs not yet
+ * given carries the console's neutral note.
+ */
+async function admits(scope, events) {
+  await expect(scope.getByRole("form")).toHaveCount(events.length)
+  for (const event of events) await expect(form(scope, event)).toBeVisible()
+  await expect(scope.getByText("depends on your inputs", {exact: true})).toHaveCount(events.length)
+}
+
 const state = scope => scope.locator('[id$=".head.state"]')
 
 async function submit(f, event, values) {
@@ -217,19 +229,15 @@ test("two actors against the real todo service: one sees the other's move after 
 test("two actors against the real todo service on spec-service/4: the operations each instance admits, values of spec-model/2, the trace and the routes", async ({actors4: [a, b], api4, browser}) => {
   await expect(state(card(a, "milk"))).toHaveText("Absent")
   await expect(state(card(b, "milk"))).toHaveText("Absent")
-  // At Absent the service admits add with an unknown require (it reads the actor) and the others,
-  // whose requires hold where no outcome leaves Absent (spec docs/build.md §5.1, An instance).
-  await expect(card(a, "milk").getByText("add: a require is unknown", {exact: true})).toBeVisible()
-  await expect(card(a, "milk").getByRole("form")).toHaveCount(5)
+  // The service lists what can move: at Absent add alone, unknown until its inputs are given.
+  await admits(card(a, "milk"), ["add"])
   await expect(card(a, "milk").getByText("version = 0", {exact: true})).toBeVisible()
   await expect(card(a, "milk").getByText('members = ["alice", "bob"]', {exact: true})).toBeVisible()
 
-  const add = form(card(a, "milk"), "add")
-  await submit(add, "add", {actor: "alice", title: "Milk"})
-  await expect(add.getByRole("status")).toHaveText("Step 1: Absent to Open")
+  await submit(form(card(a, "milk"), "add"), "add", {actor: "alice", title: "Milk"})
   await expect(state(card(a, "milk"))).toHaveText("Open")
   await expect(card(a, "milk").getByText('title = "Milk"')).toBeVisible()
-  await expect(card(a, "milk").getByText("complete: a require is unknown", {exact: true})).toBeVisible()
+  await admits(card(a, "milk"), ["rename", "complete", "delete"])
 
   await expect(state(card(b, "milk"))).toHaveText("Absent")
   await b.clock.runFor(2000)
@@ -240,14 +248,15 @@ test("two actors against the real todo service on spec-service/4: the operations
   await submit(complete, "complete", {actor: "carol", expectedVersion: "1"})
   await expect(complete.getByRole("status")).toHaveText("Step 2: refusal NotMember")
   await submit(complete, "complete", {actor: "bob", expectedVersion: "1"})
-  await expect(complete.getByRole("status")).toHaveText("Step 3: Open to Done")
   await expect(state(card(b, "milk"))).toHaveText("Done")
+  await admits(card(b, "milk"), ["reopen", "delete"])
 
   await expect(state(card(a, "milk"))).toHaveText("Open")
   await a.clock.runFor(2000)
   await expect(state(card(a, "milk"))).toHaveText("Done")
   await expect(card(a, "milk").getByText("done = true")).toBeVisible()
   await expect(card(a, "milk").getByText("version = 2")).toBeVisible()
+  await admits(card(a, "milk"), ["reopen", "delete"])
 
   const posts = api4.log.filter(r => r.method === "POST").map(r => r.path)
   expect(posts).toEqual(["/api/todotasks/milk/add", "/api/todotasks/milk/complete", "/api/todotasks/milk/complete"])
@@ -270,14 +279,25 @@ test("two actors against the real todo service on spec-service/4: the operations
   expect(routes.systems.TodoTask.collection).toBe("todotasks")
   expect(routes.routes.map(r => `${r.method} ${r.path}`)).toEqual(expect.arrayContaining(
     ["GET /api/todotasks", "POST /api/todotasks/{id}/{event}"]))
+
+  // A command the instance does not list still answers: refused with no-outcome.
+  const unlisted = await fetch(api4.url + "api/todotasks/milk/complete", {method: "POST",
+    headers: {"content-type": "application/json"},
+    body: JSON.stringify({facts: {}, args: {actor: {kind: "string", value: "bob"},
+      expectedVersion: {kind: "int", value: 2, natural: true}}, out: {}})})
+  expect(unlisted.status).toBe(200)
+  expect(await unlisted.json()).toMatchObject({outcome: "refused", refusal: "no-outcome", from: "Done", to: "Done"})
 })
 
 test("members a Choice gives reach the real console-kinds service on spec-service/4 with their closed set", async ({kinds4: {page, api}}) => {
   const t1 = card(page, "t1")
   await expect(state(t1)).toHaveText("Absent")
+  await admits(t1, ["open"])
   await submit(form(t1, "open"), "open", {actor: "ann", title: "Fix the gate"})
-  await expect(form(t1, "open").getByRole("status")).toHaveText("Step 1: Absent to Open")
   await expect(state(t1)).toHaveText("Open")
+  await expect(t1.getByRole("form")).toHaveCount(7)
+  await expect(t1.getByText("depends on your inputs", {exact: true})).toHaveCount(6)
+  await expect(form(t1, "open")).toHaveCount(0)
 
   const prioritize = form(t1, "prioritize")
   await prioritize.getByLabel("High", {exact: true}).check()

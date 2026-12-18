@@ -239,8 +239,8 @@ test("the console on spec-service/4 decodes the service's instances: lifecycle, 
   assert.deepEqual(milk.state.map(e => [e.field, textOf(e.value)]),
     [["state", "TodoTask.state.Absent"], ["title", '""'], ["version", "0"]])
   assert.deepEqual(milk.lets.map(e => [e.field, textOf(e.value)]), [["done", "false"]])
-  assert.deepEqual(milk.commands.map(c => [c.name, c.unknown]),
-    [["add", true], ["rename", false], ["complete", false], ["reopen", false], ["delete", false]])
+  // What can move at Absent: add alone, unknown until its inputs are given.
+  assert.deepEqual(milk.commands.map(c => [c.name, c.unknown]), [["add", true]])
   assert.deepEqual(milk.queries, [])
   const shown = decodeAnswer(CONSOLE4.types, "ui::ServiceInstance4", SERVICE4.show.body, use.unread, opts)
   assert.equal(shown.lifecycle, "Open")
