@@ -54,6 +54,10 @@
 // The synthetic report page of writers/fixtures/jsx/report lies at /report.html
 // (tests/golden/report-page); its GET api/report/jobs answers `report.jobs`, the slowest jobs of
 // the run (records/console-design.md D107).
+// The synthetic workbench page of writers/fixtures/jsx/workbench lies at /workbench.html
+// (tests/golden/workbench-page); its GET api/workbench/diagnostics answers `workbench.diagnostics`,
+// the model's errors, warnings and open obligations, and its GET api/workbench/scenarios
+// `workbench.scenarios` (records/console-design.md D140).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -82,6 +86,7 @@ const FILES = {
   "/brand/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/single-file.html": ["text/html; charset=utf-8", new URL("../golden/single-file/figures.html", import.meta.url)],
   "/report.html": ["text/html; charset=utf-8", new URL("../golden/report-page/report.html", import.meta.url)],
+  "/workbench.html": ["text/html; charset=utf-8", new URL("../golden/workbench-page/workbench.html", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }
@@ -181,6 +186,7 @@ export async function start() {
   const studio = {types: [], sims: {}}
   const report = {jobs: []}
   const machine = {sims: {}, live: {}}
+  const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}}, scenarios: []}
   let step = 0
 
   /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */
@@ -267,6 +273,8 @@ export async function start() {
       }
       if (parts[0] !== "api") return noRoute(res, 404)
       if (req.method === "GET" && path === "/api/report/jobs") return answer(res, 200, report.jobs)
+      if (req.method === "GET" && path === "/api/workbench/diagnostics") return answer(res, 200, workbench.diagnostics)
+      if (req.method === "GET" && path === "/api/workbench/scenarios") return answer(res, 200, workbench.scenarios)
       if (req.method === "GET" && path === "/api/_trace") {
         const query = traceQuery(url.search)
         if (query.error) return answer(res, 400, {code: "bad-input", error: query.error})
@@ -340,6 +348,7 @@ export async function start() {
     studio,
     report,
     machine,
+    workbench,
     close: () => new Promise(resolve => {
       server.close(resolve)
       server.closeAllConnections()

@@ -1433,11 +1433,11 @@ fn forms_the_writer_does_not_render_are_refused_by_name() {
             probe(
                 "Binding, Body, Component, Element, Page, Run, TextRuns",
                 &format!(
-                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Text\n    text = probe_runs\n}}\n\nprobe_runs : TextRuns {{\n    runs = [probe_r0]\n}}\n\nprobe_r0 : Run {{\n    form = Binding\n    binding = probe_v\n}}\n\nprobe_v : Binding {{\n    expression = \"count(items)\"\n    dependencies = [\"items\"]\n}}\n"
+                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Text\n    text = probe_runs\n}}\n\nprobe_runs : TextRuns {{\n    runs = [probe_r0]\n}}\n\nprobe_r0 : Run {{\n    form = Binding\n    binding = probe_v\n}}\n\nprobe_v : Binding {{\n    expression = \"length(items)\"\n    dependencies = [\"items\"]\n}}\n"
                 ),
             ),
             "ui-web-unsupported",
-            "count(...)",
+            "length(...)",
         ),
         (
             "a binding whose root nothing binds",

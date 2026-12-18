@@ -3,12 +3,13 @@
 //! the build-time values they evaluate to.
 //!
 //! The forms are a field path (`type.collection`), a text, natural or
-//! Boolean literal, a member (`Failed`), `==` and `!=`, `and`, `or`, `not` and
-//! parentheses. A one-name operand of `==` or `!=` that the binding does not
-//! list among its dependencies is a member (records/console-design.md D21);
-//! every other name is the root of a field path. Any other form of spec 0.1
-//! is refused by name, so nothing is evaluated that the runtime would
-//! evaluate differently.
+//! Boolean literal, a member (`Failed`), `==` and `!=`, `and`, `or`, `not`,
+//! `count(e)`, the number of items of a list or entries of a map
+//! (records/console-design.md D140), and parentheses. A one-name operand of
+//! `==` or `!=` that the binding does not list among its dependencies is a
+//! member (records/console-design.md D21); every other name is the root of a
+//! field path. Any other form of spec 0.1 is refused by name, so nothing is
+//! evaluated that the runtime would evaluate differently.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -26,6 +27,7 @@ pub(crate) enum Ast {
     And(Box<Ast>, Box<Ast>),
     Or(Box<Ast>, Box<Ast>),
     Not(Box<Ast>),
+    Count(Box<Ast>),
 }
 
 /// A value known when the page is built: a component argument, the service
@@ -76,6 +78,16 @@ impl PVal {
             PVal::Nat(n) => Some(n.to_string()),
             PVal::Bool(b) => Some(b.to_string()),
             PVal::List(_) | PVal::Record(_) => None,
+        }
+    }
+
+    /// `count` of contracts §3: the number of items of a list; unknown for
+    /// an absent value and for any other kind (no build-time value is a
+    /// map).
+    pub(crate) fn count(&self) -> PVal {
+        match self {
+            PVal::List(items) => PVal::Nat(items.len() as u64),
+            _ => PVal::Absent,
         }
     }
 
@@ -324,6 +336,19 @@ impl Parser<'_> {
             Tok::Name(n) if matches!(n.as_str(), "and" | "or" | "not" | "implies") => {
                 Err(format!("`{n}` where an operand is expected"))
             }
+            Tok::Name(n) if n == "count" && self.peek() == Some(&Tok::Open) => {
+                self.at += 1;
+                let inner = self.or()?;
+                if self.peek() != Some(&Tok::Close) {
+                    return Err(
+                        "`count` takes one argument: count(e), the items of a list or the \
+                         entries of a map"
+                            .into(),
+                    );
+                }
+                self.at += 1;
+                Ok(Ast::Count(Box::new(inner)))
+            }
             Tok::Name(n) => {
                 if self.peek() == Some(&Tok::Open) {
                     return Err(format!(
@@ -435,7 +460,8 @@ mod tests {
     #[test]
     fn other_forms_are_refused_by_name() {
         for (text, part) in [
-            ("count(a)", "count(...)"),
+            ("length(a)", "length(...)"),
+            ("count(a, b)", "one argument"),
             ("a < b", "`<`"),
             ("a + 1", "`+`"),
             ("1.5", "natural"),
@@ -445,6 +471,19 @@ mod tests {
             let e = parse(text, &["a", "b"]).expect_err(text);
             assert!(e.contains(part), "{text}: {e}");
         }
+    }
+
+    #[test]
+    fn a_count_counts_a_list_and_nothing_else() {
+        assert_eq!(
+            parse("count(report.warnings)", &["report.warnings"]),
+            Ok(Ast::Count(Box::new(path("report.warnings"))))
+        );
+        let list = PVal::list(vec![PVal::text("a"), PVal::text("b")]);
+        assert_eq!(list.count(), PVal::Nat(2));
+        assert_eq!(PVal::list(vec![]).count(), PVal::Nat(0));
+        assert_eq!(PVal::Absent.count(), PVal::Absent);
+        assert_eq!(PVal::text("ab").count(), PVal::Absent, "unknown for a text");
     }
 
     #[test]
