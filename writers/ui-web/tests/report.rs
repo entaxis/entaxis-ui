@@ -291,7 +291,7 @@ fn a_bar_list_is_an_ordered_list_whose_bars_are_measured() {
 /// transport is in the model, so a probe may read its use.
 fn probe(children: &[&str], units: &str) -> Result<Vec<File>, ui_web::Refusal> {
     let unit = format!(
-        "spec 0.1\n\npackage probe\n\nuse ui::{{Binding, Body, Component, Element, Page, Query, \
+        "spec 0.1\n\npackage probe\n\nuse ui::{{Binding, Body, Component, Destination, Element, Page, Query, \
          Run, Semantics, TextRuns}}\n\nprobePage : Page {{\n    file = \"probe.html\"\n    title \
          = \"Probe\"\n    entry = probe\n}}\n\nprobe : Component {{\n    symbol = \"Probe\"\n    \
          body = probe_b\n}}\n\nprobe_b : Body {{\n    form = Element\n    element = \
@@ -571,5 +571,41 @@ fn a_bar_list_and_its_bars_are_held_to_their_structure() {
         probe(&["l"], &(list(true, &["p"]) + &paragraph)),
         "ui-web-invalid",
         "a Text in a bar list, which holds elements of the kind Bar",
+    );
+}
+
+/// A Link of the IR to a file beside the site's documents (D108): written
+/// when the model declares it a `std::core::Resource` of placement
+/// Product, refused by name when it does not.
+#[test]
+fn a_link_to_a_file_is_held_to_the_files_the_build_ships() {
+    let link = |href: &str| {
+        let mut units = el(
+            "a",
+            "Link",
+            "    text = a_t\n    destination = a_d\n    semantics = a_sem\n",
+        );
+        units.push_str(&runs("a_t", "the report"));
+        units.push_str(&sem("a_sem", "Link", ""));
+        units.push_str("a_d : Destination {\n    href = a_h\n}\n\n");
+        units.push_str(&runs("a_h", href));
+        units
+    };
+    let shipped = "report : Resource {\n    path = \"report.csv\"\n}\n\n";
+    let ok =
+        probe(&["a"], &(link("report.csv") + shipped)).unwrap_or_else(|r| panic!("{}", r.message));
+    assert!(
+        file(&ok, "probe.html").contains("<a id=\"probe.a\" href=\"report.csv\">the report</a>")
+    );
+    refused(
+        probe(&["a"], &link("report.csv")),
+        "ui-web-invalid",
+        "the href `report.csv` names a file beside the site's documents that the build does not \
+         ship",
+    );
+    refused(
+        probe(&["a"], &(link("logs/run.txt") + shipped)),
+        "ui-web-invalid",
+        "has the path `logs/run.txt`",
     );
 }

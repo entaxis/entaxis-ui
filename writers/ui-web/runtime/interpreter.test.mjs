@@ -180,6 +180,23 @@ test("a live external address is an absolute http or https URL; any other fails 
   assert.throws(() => liveAttribute("href", "https://example.org", {external: false}), e => e instanceof ValueError && e.message.startsWith("the href"))
 })
 
+// A local server's URL is an external address (records/console-design.md D108), on the cases the
+// writer's unit test holds (external_link): the loopback addresses by name, IPv4 and IPv6; another
+// scheme, a user name and another IPv6 address stay refused.
+test("a live local server's URL is an external address; another scheme, a user name or IPv6 address fails by name", () => {
+  const external = {external: true}
+  for (const href of ["http://127.0.0.1:7431/", "http://127.0.0.1:7431/report?run=3#jobs", "http://localhost:7431/report",
+    "https://localhost:8443", "http://[::1]:7431/", "http://[::1]:7431/logs/run.txt", "http://[::1]/", "http://[::1]"]) {
+    assert.equal(liveAttribute("href", href, external), href)
+  }
+  for (const href of ["file:///tmp/report.csv", "file://localhost/report.csv", "ftp://127.0.0.1/report.csv", "ws://localhost:7431/",
+    "javascript:alert(1)", "http://user@127.0.0.1:7431/", "http://user:secret@localhost:7431/", "http://@localhost/", "http://[::2]:7431/",
+    "http://[fe80::1]/", "http://[0:0:0:0:0:0:0:1]/", "http://[::1", "http://[::1]x/", "http://[::1]:/", "http://[::1]:123456/", "http://::1/"]) {
+    assert.throws(() => liveAttribute("href", href, external),
+      e => e instanceof ValueError && e.message === `the external address ${JSON.stringify(href)} is no absolute http or https URL`, href)
+  }
+})
+
 const named = (name, ...args) => args.length ? {kind: "named", name, args} : {kind: "named", name}
 const TEXT = named("Text")
 const NATURAL = named("Natural")

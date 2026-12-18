@@ -790,9 +790,15 @@ fn an_href_that_is_no_document_of_the_site_and_no_external_address_is_refused() 
         "ftp://example.org/x",
         "https://user@example.org/",
         "../up.html",
-        "guide.md",
         "/guide.html",
         "guide",
+        "file:///tmp/report.csv",
+        "ftp://127.0.0.1/report.csv",
+        "http://user@127.0.0.1:7431/",
+        "http://[::2]:7431/",
+        "http://[fe80::1]/",
+        "../report.csv",
+        "report.csv#top",
     ] {
         let block = format!(
             "block : Block {{\n    text = [run]\n}}\n\nrun : Run {{\n    kind = Link\n    text = \"x\"\n    href = {href:?}\n}}\n"
@@ -808,6 +814,83 @@ fn an_href_that_is_no_document_of_the_site_and_no_external_address_is_refused() 
                 &format!("the href `{href}`"),
                 "rule localPageLink",
                 "rule externalLink",
+            ],
+        );
+    }
+}
+
+/// A document whose blocks hold one paragraph of a Link run to each href
+/// of `hrefs`, at the path `guides/run`, with the declarations `more`.
+fn linking(hrefs: &[&str], more: &str) -> Model {
+    let runs: Vec<String> = (0..hrefs.len()).map(|i| format!("run{i}")).collect();
+    let mut block = format!("block : Block {{\n    text = [{}]\n}}\n\n", runs.join(", "));
+    for (run, href) in runs.iter().zip(hrefs) {
+        block.push_str(&format!(
+            "{run} : Run {{\n    kind = Link\n    text = \"{run}\"\n    href = {href:?}\n}}\n\n"
+        ));
+    }
+    block.push_str(more);
+    let doc = with_block(&block).replace("\"guide\"", "\"guides/run\"");
+    documents(&[("doc.spec", &doc)])
+}
+
+/// The files the build ships (records/console-design.md D108): each a
+/// `std::core::Resource` of placement Product, the default.
+const SHIPPED: &str = "report : Resource {\n    path = \"report.csv\"\n    media = \
+                       \"text/csv\"\n}\n\nlog : Resource {\n    path = \"logs/run.txt\"\n    \
+                       placement = Product\n}\n\n";
+
+/// A link to a file beside the site's documents that the build ships is
+/// written from the page's directory as a document of the site is, and a
+/// local server's URL is an external address (D108).
+#[test]
+fn a_link_to_a_shipped_file_or_a_local_server_is_written() {
+    let m = linking(
+        &[
+            "report.csv",
+            "logs/run.txt",
+            "http://127.0.0.1:7431/report?run=3",
+            "http://localhost:7431/",
+            "http://[::1]:7431/logs/run.txt",
+        ],
+        SHIPPED,
+    );
+    let files = render(&m);
+    let page = body(file(&files, "guides/run.html"));
+    for html in [
+        "<a href=\"../report.csv\">run0</a>",
+        "<a href=\"../logs/run.txt\">run1</a>",
+        "<a href=\"http://127.0.0.1:7431/report?run=3\" rel=\"noopener\">run2</a>",
+        "<a href=\"http://localhost:7431/\" rel=\"noopener\">run3</a>",
+        "<a href=\"http://[::1]:7431/logs/run.txt\" rel=\"noopener\">run4</a>",
+    ] {
+        assert!(page.contains(html), "{html}\nin {page}");
+    }
+}
+
+/// A link to a file the build does not ship is refused by name: no
+/// Resource of that path, or one that stays on the host (D108).
+#[test]
+fn a_link_to_a_file_the_build_does_not_ship_is_refused() {
+    let host = "notes : Resource {\n    path = \"notes.txt\"\n    placement = Host\n    \
+                digest = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\n}\n\n";
+    for (href, more) in [
+        ("guide.md", SHIPPED.to_string()),
+        ("logs/other.txt", SHIPPED.to_string()),
+        ("report.csv", String::new()),
+        ("notes.txt", host.to_string()),
+    ] {
+        let m = linking(&[href], &more);
+        assert_refused(
+            href,
+            &m,
+            "ui-web-invalid",
+            "instance:run0",
+            &[
+                &format!("the href `{href}` names a file beside the site's documents"),
+                &format!(
+                    "no std::core::Resource of placement Product the model declares has the path `{href}`"
+                ),
             ],
         );
     }

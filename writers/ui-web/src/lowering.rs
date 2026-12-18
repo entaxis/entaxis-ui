@@ -21,8 +21,9 @@
 //!   block's `caption` is not empty, a header row, a HeaderCell per
 //!   column, and a TableRow of a Cell per cell for each row.
 //! - Runs (D55, D56): each run is a Run of form Literal whose inline form
-//!   is the run's kind; a Link goes to an href, a document of the site or
-//!   an anchor of the page, or to an external http or https address. A
+//!   is the run's kind; a Link goes to an href, a document of the site, an
+//!   anchor of the page or a file the build ships beside them (D108), or to
+//!   an external http or https address, a local server's among them. A
 //!   literal of prose holding `*`, `_`, a backquote, `[`, `<` or `\` is
 //!   refused, never read as markup: the text of a paragraph, a quote and an
 //!   authored list item, a title, a caption and an authored table's column.
@@ -57,7 +58,7 @@ use spec_document::{BLOCK, ExpandError, LISTED, ROW, RUN, SECTION, TABLED};
 use spec_model::{Assignment, Impl, Instance, Model, Span, Value};
 
 use crate::Refusal;
-use crate::compile::{code_language, external_link, local_link};
+use crate::compile::{code_language, external_link, local_file, local_link, shipped, unshipped};
 use crate::model::{Ir, Obj};
 
 const DOCUMENT: &str = "contracts::document::Document";
@@ -740,13 +741,20 @@ impl<'m, 'i> Lowering<'_, 'm, 'i> {
                     "external"
                 } else if local_link(href) {
                     "href"
+                } else if local_file(href) {
+                    // A file beside the site's documents, which the build
+                    // ships (D108).
+                    if !shipped(self.ir, href)? {
+                        return Err(r.invalid(unshipped(href)));
+                    }
+                    "href"
                 } else {
                     return Err(r.invalid(format!(
                         "the href `{href}`: a link goes to a document of the site or an anchor of \
                          the page, named from the site's root directory, \
-                         ^(([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]html)?(#[A-Za-z0-9_.-]*)?$ (rule \
-                         localPageLink), or to an external address, an absolute http or https \
-                         URL (rule externalLink)"
+                         ^(([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]html)?(#[A-Za-z0-9_.-]*)?$, or a \
+                         file the build ships beside them (rule localPageLink), or to an \
+                         external address, an absolute http or https URL (rule externalLink)"
                     )));
                 };
                 let address = self.plain(&span, href);

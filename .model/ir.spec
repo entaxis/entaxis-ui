@@ -320,9 +320,13 @@ type Destination {
     # Open: an href is a document of the site, named from the site's root
     # directory as Page.file is, an anchor of the page, or both,
     # ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$
-    # (page.spec supported_node; records/console-design.md D58), and an
-    # external address an absolute http or https URL,
-    # ^https?://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]*)?$.
+    # (page.spec supported_node; records/console-design.md D58), or a file
+    # the build ships beside them, named so, ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$
+    # and no `.html` document, which is the path of a std::core::Resource of
+    # placement Product (D108); and an external address an absolute http or
+    # https URL, a local server's among them, whose host [::1] is the one
+    # IPv6 address it names (D108),
+    # ^https?://([A-Za-z0-9-]+([.][A-Za-z0-9-]+)*|\[::1\])(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]*)?$.
     # Needs paths through `Option` (the address is an Option of TextRuns)
     # and the text of a bound run, known only at run time.
     check localPageLink(href)
@@ -565,15 +569,17 @@ type ResolvedRun {
     check (inline == Link) == (present(href) or present(external))
     check present(href) implies absent(external)
     # A local address is a document of the site, an anchor of the page, or
-    # both, ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$
-    # (Destination), written without groups: page-safe segments joined by
-    # `/`, the last a `.html` document.
-    check href == "" or matches(href, "#[a-zA-Z0-9_.-]*") or (matches(href, "[a-zA-Z0-9_/-]+[.]html") or matches(href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*")) and not startsWith(href, "/") and not contains(href, "//") and not contains(href, "/.")
+    # both, ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$,
+    # or a file beside them (Destination), written without groups:
+    # page-safe segments joined by `/`, the last a `.html` document or a
+    # file name of page-safe parts joined by `.`.
+    check href == "" or matches(href, "#[a-zA-Z0-9_.-]*") or (matches(href, "[a-zA-Z0-9_/-]+[.]html") or matches(href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*") or matches(href, "[a-zA-Z0-9_/-]+[.][a-zA-Z0-9_.-]+") and not contains(href, "..") and not endsWith(href, ".")) and not startsWith(href, "/") and not contains(href, "//") and not contains(href, "/.")
     # An external address is an absolute http or https URL (Destination):
-    # a host of dot-separated labels of letters, digits and `-`, an optional
-    # port of one to five digits, then an optional path, query or fragment.
-    check matches(external, "https?://[A-Za-z0-9.-]+") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") or matches(external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*")
-    check all l in split(replace(afterFirst(external, "://"), "[:/?#].*", ""), ".") : matches(l, "[A-Za-z0-9-]+")
+    # a host of dot-separated labels of letters, digits and `-` or [::1], an
+    # optional port of one to five digits, then an optional path, query or
+    # fragment.
+    check matches(external, "https?://[A-Za-z0-9.-]+") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") or matches(external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://\\[::1\\]") or matches(external, "https?://\\[::1\\]:[0-9]{1,5}") or matches(external, "https?://\\[::1\\][/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://\\[::1\\]:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*")
+    check all l in split(replace(afterFirst(external, "://"), "[:/?#].*", ""), ".") : matches(l, "[A-Za-z0-9-]+") or startsWith(afterFirst(external, "://"), "[::1]")
 }
 
 # Route intent, independent of the web address.
@@ -667,11 +673,11 @@ type Instance {
     check matches(id, "[a-zA-Z0-9_-]+")
     # An href is a site-local document or an anchor of the page (page.spec,
     # entaxis-ui.spec eui_valid_chapter), as ResolvedRun.href.
-    check href == "" or matches(href, "#[a-zA-Z0-9_.-]*") or (matches(href, "[a-zA-Z0-9_/-]+[.]html") or matches(href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*")) and not startsWith(href, "/") and not contains(href, "//") and not contains(href, "/.")
+    check href == "" or matches(href, "#[a-zA-Z0-9_.-]*") or (matches(href, "[a-zA-Z0-9_/-]+[.]html") or matches(href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*") or matches(href, "[a-zA-Z0-9_/-]+[.][a-zA-Z0-9_.-]+") and not contains(href, "..") and not endsWith(href, ".")) and not startsWith(href, "/") and not contains(href, "//") and not contains(href, "/.")
     # An external address is an absolute http or https URL, as
     # ResolvedRun.external.
-    check matches(external, "https?://[A-Za-z0-9.-]+") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") or matches(external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*")
-    check all l in split(replace(afterFirst(external, "://"), "[:/?#].*", ""), ".") : matches(l, "[A-Za-z0-9-]+")
+    check matches(external, "https?://[A-Za-z0-9.-]+") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") or matches(external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://\\[::1\\]") or matches(external, "https?://\\[::1\\]:[0-9]{1,5}") or matches(external, "https?://\\[::1\\][/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://\\[::1\\]:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*")
+    check all l in split(replace(afterFirst(external, "://"), "[:/?#].*", ""), ".") : matches(l, "[A-Za-z0-9-]+") or startsWith(afterFirst(external, "://"), "[::1]")
     # A code block's language is safe in a class.
     check matches(language, "[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}")
     # Open: a chapter link is available, its path is [chapters, id, open],

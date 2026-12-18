@@ -1846,7 +1846,9 @@ const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for
 const METER = new Set(["min", "max", "low", "high", "optimum"])
 const BOOLEANS = new Set(["required", "checked", "disabled"])
 const LOCAL_LINK = /^(([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
-const EXTERNAL_LINK = /^https?:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)?$/
+// A local server's URL (http://127.0.0.1:7431/, http://localhost:7431/, http://[::1]:7431/) is one
+// (records/console-design.md D108): the host [::1] is the one IPv6 address it names.
+const EXTERNAL_LINK = /^https?:\/\/([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*|\[::1\])(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)?$/
 
 const MARK = /^ui:([0-9]+)$/
 

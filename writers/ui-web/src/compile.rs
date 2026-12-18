@@ -915,12 +915,15 @@ impl<'m, 'i> Compiler<'m, 'i> {
     }
 
     /// The `href` of a link to the destination `d`, on the element `a`: a
-    /// document of the site or an anchor of the page (rule localPageLink),
-    /// or an external address, an absolute http or https URL (rule
-    /// externalLink, records/console-design.md D56), which opens with
-    /// `rel="noopener"` and no target. A known href that breaks its rule is
-    /// refused by name; a live one the runtime holds to it (`ext` marks a
-    /// live external address).
+    /// document of the site, an anchor of the page or a file the build ships
+    /// beside them, a `std::core::Resource` of placement Product (rule
+    /// localPageLink, records/console-design.md D108), or an external address,
+    /// an absolute http or https URL, a local server's among them (rule
+    /// externalLink, D56, D108), which opens with `rel="noopener"` and no
+    /// target. A known href that breaks its rule, or names a file the build
+    /// does not ship, is refused by name; a live one the runtime holds to its
+    /// rule (`ext` marks a live external address), which takes no file: a
+    /// file is checked against the build's inputs when the page is built.
     fn link(&mut self, d: &Obj<'m, 'i>, scope: &Scope, a: &mut El) -> Result<(), Refusal> {
         if d.has("route") {
             return Err(d.unsupported(
@@ -947,11 +950,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
                      https URL (rule externalLink)"
                 )));
             }
+            Json::String(text) if !external && local_file(text) => {
+                if !shipped(self.ir, text)? {
+                    return Err(d.invalid(unshipped(text)));
+                }
+            }
             Json::String(text) if !external && !local_link(text) => {
                 return Err(d.invalid(format!(
-                    "the href `{text}`: a destination's href is a document of the site or an \
-                     anchor of the page (rule localPageLink); an address outside the site is an \
-                     external destination, an absolute http or https URL"
+                    "the href `{text}`: a destination's href is a document of the site, an \
+                     anchor of the page or a file the build ships beside them (rule \
+                     localPageLink); an address outside the site is an external destination, an \
+                     absolute http or https URL"
                 )));
             }
             Json::String(_) => {}
@@ -3017,10 +3026,14 @@ fn table_parts(mut kids: Vec<Json>) -> Option<Vec<Json>> {
 }
 
 /// An external address, an absolute http or https URL: `^https?://`, a host
-/// of dot-separated labels of letters, digits and `-`, an optional port of
-/// 1 to 5 digits, then a path, query or fragment of URL characters, the rule
-/// `externalLink` of `ui::Destination` as the runtime holds a live address
-/// to it (`EXTERNAL_LINK`). No user name, no other scheme.
+/// of dot-separated labels of letters, digits and `-` or the IPv6 loopback
+/// address `[::1]`, an optional port of 1 to 5 digits, then a path, query
+/// or fragment of URL characters, the rule `externalLink` of
+/// `ui::Destination` as the runtime holds a live address to it
+/// (`EXTERNAL_LINK`). A local server is such an address
+/// (`http://127.0.0.1:7431/`, `http://localhost:7431/`,
+/// `http://[::1]:7431/`, records/console-design.md D108). No user name, no
+/// other scheme, no other IPv6 address.
 pub(crate) fn external_link(href: &str) -> bool {
     let Some(rest) = href
         .strip_prefix("https://")
@@ -3029,9 +3042,16 @@ pub(crate) fn external_link(href: &str) -> bool {
         return false;
     };
     let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
-    let (host, port) = match authority.split_once(':') {
-        Some((host, port)) => (host, Some(port)),
-        None => (authority, None),
+    let (host, port) = match authority.strip_prefix(LOOPBACK_V6) {
+        Some("") => (LOOPBACK_V6, None),
+        Some(after) => match after.strip_prefix(':') {
+            Some(port) => (LOOPBACK_V6, Some(port)),
+            None => return false,
+        },
+        None => match authority.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        },
     };
     let label =
         |l: &str| !l.is_empty() && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
@@ -3040,7 +3060,52 @@ pub(crate) fn external_link(href: &str) -> bool {
     let tail_ok = tail
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || b"._~:/?#[]@!$&'()*+,;=%-".contains(&b));
-    host.split('.').all(label) && port_ok && tail_ok
+    (host == LOOPBACK_V6 || host.split('.').all(label)) && port_ok && tail_ok
+}
+
+/// The IPv6 loopback address as a URL's host names it, the one IPv6
+/// address an external address may name (D108).
+const LOOPBACK_V6: &str = "[::1]";
+
+/// A file the site ships beside its documents, named from the site's root
+/// directory as a document is: page-safe segments joined by `/`, the last a
+/// file name of page-safe parts joined by `.`, at least two, and no `.html`
+/// document, which is a page (`report.csv`, `logs/run.txt`; records/
+/// console-design.md D108). No anchor, no query, no way up.
+pub(crate) fn local_file(href: &str) -> bool {
+    let name = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+    let segment = |s: &str| !s.is_empty() && s.bytes().all(name);
+    let (dirs, file) = match href.rsplit_once('/') {
+        Some((dirs, file)) => (Some(dirs), file),
+        None => (None, href),
+    };
+    let parts: Vec<&str> = file.split('.').collect();
+    parts.len() >= 2
+        && parts.iter().all(|p| segment(p))
+        && !href.ends_with(".html")
+        && dirs.is_none_or(|d| d.split('/').all(segment))
+}
+
+/// Whether the model declares the file `path` among the inputs its build
+/// ships: an instance of `std::core::Resource` (spec docs/resources.md §1)
+/// of placement Product, the default, whose `path` is `path` (D108).
+pub(crate) fn shipped(ir: &Ir, path: &str) -> Result<bool, Refusal> {
+    for r in ir.of_type("std::core::Resource") {
+        if r.text("path")? == Some(path) && r.member("placement")?.unwrap_or("Product") == "Product"
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The refusal text of a file link `href` the build does not ship (D108).
+pub(crate) fn unshipped(href: &str) -> String {
+    format!(
+        "the href `{href}` names a file beside the site's documents that the build does not \
+         ship: no std::core::Resource of placement Product the model declares has the path \
+         `{href}`"
+    )
 }
 
 /// A code block's language, safe in a class: a letter or a digit, then at
@@ -3568,6 +3633,74 @@ mod tests {
             ("guide.html", false),
         ] {
             assert_eq!(external_link(href), external, "{href}");
+        }
+    }
+
+    /// A local server's URL is an external address (D108): the loopback
+    /// addresses by name, IPv4 and IPv6, each with a port and a path; any
+    /// other scheme, a user name and any other IPv6 address stay refused.
+    #[test]
+    fn a_local_server_s_url_is_an_external_address() {
+        for href in [
+            "http://127.0.0.1:7431/",
+            "http://127.0.0.1:7431/report?run=3#jobs",
+            "http://localhost:7431/report",
+            "https://localhost:8443",
+            "http://[::1]:7431/",
+            "http://[::1]:7431/logs/run.txt",
+            "http://[::1]/",
+            "http://[::1]",
+        ] {
+            assert!(external_link(href), "{href}");
+        }
+        for href in [
+            "file:///tmp/report.csv",
+            "file://localhost/report.csv",
+            "ftp://127.0.0.1/report.csv",
+            "ws://localhost:7431/",
+            "javascript:alert(1)",
+            "http://user@127.0.0.1:7431/",
+            "http://user:secret@localhost:7431/",
+            "http://@localhost/",
+            "http://[::2]:7431/",
+            "http://[fe80::1]/",
+            "http://[0:0:0:0:0:0:0:1]/",
+            "http://[::1",
+            "http://[::1]x/",
+            "http://[::1]:/",
+            "http://[::1]:123456/",
+            "http://::1/",
+        ] {
+            assert!(!external_link(href), "{href}");
+        }
+    }
+
+    /// A file beside the site's documents (D108): page-safe segments, the
+    /// last a file name with an extension, and no page, anchor, query or
+    /// way up.
+    #[test]
+    fn a_local_file_is_a_path_of_page_safe_segments_to_a_file_name() {
+        for href in ["report.csv", "logs/run.txt", "a-b/c_d/run.2026-12-18.log"] {
+            assert!(local_file(href), "{href}");
+        }
+        for href in [
+            "report",
+            "guide.html",
+            "docs/guide.html",
+            "report.csv#top",
+            "report.csv?x=1",
+            "../report.csv",
+            "./report.csv",
+            "/report.csv",
+            "logs//run.txt",
+            "logs/.run",
+            ".hidden.txt",
+            "report..csv",
+            "report.",
+            "a b.txt",
+            "",
+        ] {
+            assert!(!local_file(href), "{href}");
         }
     }
 
