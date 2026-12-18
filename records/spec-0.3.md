@@ -2,8 +2,8 @@
 
 Inventory for the move to entaxis:systems/2 (systems/N) and its spec profile `spec 0.3`. Every
 item below reads or writes spec today, at the pin d0572a4 (spec main). This branch pins
-`w16-embed` 6c0b98a (§ Pinned branch build). § Status at 6c0b98a lists what this branch codes on
-the deliveries and what still waits. Each item says:
+`w16-sysn` a578054, spec's one systems/N tip (§ Pinned branch build). § Status at a578054 lists
+what this branch codes on the deliveries and what still waits. Each item says:
 
 - **(a)** what changes with `spec-model/2` and with `spec 0.3`;
 - **(b)** what is missing on spec's branches, with the reference: a gap;
@@ -21,7 +21,7 @@ the deliveries and what still waits. Each item says:
 | `contracts` | spec `w16-embed` 6c0b98a `docs/contracts.md` (§1 `spec-model/2`: Values, Canonical text, Lifecycles; §4 the trace on `spec-model/2`) |
 | `schemas/4` | spec `w16-embed` 6c0b98a `crates/protocol/schemas/4/` (`spec_protocol::v4::schemas`) |
 | `sim-v2` | `spec sim --v2`: spec `w16-sim-v2` bd22aa9, then 52835e2 merged into `w16-embed` 6c0b98a |
-| `build §x` | spec `w16-lower-v2` d233857 `docs/build.md` (§5.1 `spec-service/4`, §4.9 the lowering) |
+| `build §x` | spec `w16-sysn` a578054 `docs/build.md` (§5.1 `spec-service/4`, §4.9 the lowering; first written on `w16-lower-v2` d233857) |
 
 What the branches held when this inventory was written: `spec_model::v2` (types, JSON, canonical
 text, digest, `embed` from `spec-model/1` and `project` back) on `w14-model-embed`; the
@@ -50,7 +50,7 @@ has `spec upgrade`.
 | c | `spec sim` on `spec-model/2` | A5 | `w16-sim-v2` 52835e2 (G2 `on_refuse`), merged into `w16-embed` 6c0b98a: `--v2`, `--v2 --step`, `--initial`, `--scenario`. `console-kinds` simulates there (decimals, durations). Not on spec main |
 | d | writer and reader requests carrying `spec-model/2` | A4 + B2 | schemas only (`writer-request`, `reader-request`); `spec build` refuses protocol 4 |
 | e | `spec upgrade` 0.1 to 0.3 | B11 | not yet: no branch has it (§ `spec upgrade`) |
-| — | the Go service on `spec-model/2` | A6 | designed: `w16-lower-v2` d233857, build §5.1 `spec-service/4` and §4.9. No code yet |
+| — | the Go service on `spec-model/2` | A6 | built on `w16-sysn` a578054: `spec build --v2 --model <model.json> --target go --entry service` writes `spec-service/4` (build §4.9, §5.1). `task writers:service` runs the console against it |
 
 ## Org's answers to this inventory (2026-12-18)
 
@@ -309,7 +309,7 @@ No task runs `spec sim` or `spec test`.
 | B10 | G4 `check` clauses (384 in `.model`, ui-web's decoders and keys); G7 generics (2); G8 the surface of instances, `impl` and the manifest |
 | B11 / e | `spec upgrade` |
 | B12 | G21 readers of `/1` and `/2` after the switch |
-| A6 | the Go service on `spec-model/2`: designed (build §5.1), not built. `task writers:service` fails until then (§ Status) |
+| A6 | the Go service on `spec-model/2`: built at a578054, and `task writers:service` runs the console against it (§ Status) |
 | not planned | `spec-document` on `spec-model/2` |
 
 Org's order after the checker (answer 6): B10 and B3, then B4, then B9 and B7.
@@ -319,10 +319,11 @@ Org's order after the checker (answer 6): B10 and B3, then B4, then B9 and B7.
 `writers/Cargo.toml` pins `spec-model`, `spec-protocol`, `spec-check` and `spec-document` to one
 spec revision: first `w14-model-embed` 3d87b31 (65fbdb2), the commit that holds
 `spec_model::v2`, then `w16-plugin-4` 1eb126a (80cab5b) and 2346679 (06f45e6), now `w16-embed`
-6c0b98a (cacb83b). The API drift at 2346679: a `spec-model/2` duration is
+6c0b98a (cacb83b), now `w16-sysn` a578054 (9b5e6e1). The API drift at 2346679: a `spec-model/2` duration is
 `Duration { seconds }`, so `ui_model::value_v1` converts the seconds back to `spec-model/1`'s
 milliseconds. 6c0b98a builds with no change; the view reads its `compat.collection` and the
-lifecycle's `inferred`. All four crates come from one revision: `spec-check`, `spec-protocol`
+lifecycle's `inferred`. a578054 builds with no change, and `spec model --v2` gives the
+declarations of 6c0b98a, the spans now covering instances. All four crates come from one revision: `spec-check`, `spec-protocol`
 and `spec-document` depend on `spec-model`, so two
 revisions in one graph would give two incompatible `spec-model` types. `w14-syntax-n` 9e35c79
 changes only `spec-syntax`, `spec-check`'s language-line dispatch and `spec-cli`. The writers
@@ -381,7 +382,7 @@ functions, and the refusal transitions are self-loops. Instance values are never
 they keep `spec-model/1`'s `Value` (contracts v2, choice 2). The kit's and the console's units add
 instances only, so the IR's types alone block their models.
 
-## Status at 6c0b98a
+## Status at a578054
 
 ### Coded on this branch
 
@@ -389,11 +390,13 @@ instances only, so the IR's types alone block their models.
 |---|---|
 | 80cab5b, 06f45e6, cacb83b | the pin: `w16-plugin-4` 1eb126a, then 2346679, then `w16-embed` 6c0b98a. cacb83b also reads a struct's `compat.collection` as the served record's collection and an `inferred` lifecycle (G11) |
 | 1ff2c38 | reading of `spec-model/2`. `ui_model::service_view_v2` builds the service view from a `System` and the lifecycle document (`ui_model::lifecycle`, the `lifecycle` schema). `ui_reader` resolves names over a `spec-model/2` model (`Types::of_v2`, `ui_reader::v4::ReaderRequest`). `ui_web::v4::WriterRequest` and `render_with_service`. The `spec-model/1` path is kept |
-| 05a8c53 | G20: `ui::StepOutcome` (`Moved`, `Refused`, `Unknown`, `Answered`, `Initial`) and `ui::TraceLine` (`transition`, `unknown`, `open`, contracts §4's rules as checks) in `.model/service.spec`; `console/screens/TraceLine.jsx`; the runtime's `readTraceLine`. `writers/fixtures/plugin4/trace-lines.json` is held to `trace-line` |
+| 05a8c53 | G20: the trace line of `spec-model/2` (`transition`, `unknown`, `open`, contracts §4's rules as checks), the TraceLine screen and the runtime's `readTraceLine`. `writers/fixtures/plugin4/trace-lines.json` is held to `trace-line`. Since f1e116b it is `ui::TraceLine4` and `ui::StepOutcome4`, and `ui::TraceLine` is `spec-model/1`'s again |
 | b768d2f | the trace page and the browser test server read `GET api/_trace` (answer 7). This is correct for a `spec-model/1` build too |
 | 9cf4578 | the runtime's tagged values of `spec-model/2`, with the model decision below. `values.json` (spec's own examples) is held to the `Value` definition, and `sim-v2-todo.json` (real `spec sim --v2` answers) to `trace-line`, `sim-step` and `Value` |
 | 3b63bf5 | the reading held to spec's embedded models. The twelve reader directories answer their expected units over `/4`, valid against `reader-answer`. The console over `todo-docker` and `console-kinds` with the `spec-model/2` service view is the `spec-model/1` page, except for the type names and the state graph |
 | cacb83b | the same page comparison with the whole console build (IR, kit, console, service) embedded as one model. The served types match those of the service alone, and the IR's structs with `compat.collection` are not listed (the IR's package) |
+| 9b5e6e1 | the pin `w16-sysn` a578054; the reading checks pass unchanged |
+| f1e116b | the console on `spec-service/4` (below), selected by the build's model version; the `spec-model/1` pages byte for byte those of main. `task writers:service` gains a second case against the Go service on `spec-model/2` |
 | c7a13a2 | the value and simulation fixtures of 6c0b98a. `values.json` and `sim-v2-todo.json` are unchanged but for their descriptions. `sim-v2-kinds.json` is new: `spec sim --v2` over `console-kinds`, with real decimals and durations, held to `trace-line`, `sim-initial`, `sim-step` and `Value`. Each step's `set` texts are the runtime's canonical texts of the values the step leaves |
 
 The page comparison (3b63bf5; cacb83b with the console as one model) shows exactly two
@@ -415,7 +418,7 @@ Every event's form edits the same inputs.
 | `reader-request`, `reader-answer` | `ui_reader::v4`. The answer keeps `/2`'s fields under protocol `spec-plugin/4`, and its schema holds it valid |
 | `writer-answer` | `/2`'s fields under protocol `spec-plugin/4`. Not yet held to the schema |
 | `lifecycle` | the console's states and transitions (`ui_model::lifecycle`). An `inferred` lifecycle is the machine of a system that names none |
-| `trace-line` | G20: the IR's `TraceLine` and `StepOutcome`, the TraceLine screen, `readTraceLine` |
+| `trace-line` | G20: the IR's `TraceLine4` and `StepOutcome4` (`TraceLine` stays `spec-model/1`'s), `TraceLine4.jsx`, `readTraceLine` |
 | `sim-step`, `sim-initial` | test input (`sim-v2-todo.json`, `sim-v2-kinds.json`). A `spec-service/4` instance has the shape of their states |
 | `sim-error` | not used yet: the JSON of a run error of `spec sim --v2 --step` |
 | `check-request`, `check-answer` | none; no check plugin here |
@@ -439,53 +442,69 @@ queries in that model. A value of the other model is refused by name.
   types' defaults and `check` clauses, which it compiles into the answer decoders and the
   identity and unique keys. On `/4` it would read the `spec-model/2` type rules (G4) instead.
   That waits on d. The console with a service now embeds as one model (6c0b98a).
-- **The Go service.** `task writers:service` runs the real Go service of spec main, which answers
-  `spec-model/1` trace lines (`ambiguous`, no `transition`). The IR's `TraceLine` now refuses
-  those lines, so the task fails until A6. The browser test server answers `spec-model/2` lines.
+- **The Go service.** Done: `task writers:service` builds todo-docker's Go service twice with
+  the pinned CLI (a578054), on `spec-model/1` and with `spec build --v2` on `spec-service/4`.
+  It runs the two actors against each, the `spec-model/1` console against the first and the
+  console on `spec-service/4` (`tests/golden/todo-docker-v2`) against the second. Both pass
+  (f1e116b).
 - **A Choice in a draft.** The member a Choice gives carries no enum, so a draft body on
-  `spec-model/2` refuses it by name. The console's `spec-model/2` forms will give it (below).
+  `spec-model/2` refuses it by name. The Choice element needs the enum's name, from the kit
+  through the IR to the writer's control (`data-` attribute) and `draftOf`. todo-docker has no
+  member input; console-kinds' `prioritize`, `plan` and `stock` do.
 - **The reader's output.** It stays `spec 0.1` until G8 and G14 (B10, B2). The IR's type texts
   stay `spec 0.1` too, and the `spec-model/2` resolver reads them with `embed`'s names.
 - **`spec-document`** on `spec-model/2`: not planned.
 
-### The console on `spec-service/4` (plan, on answer 7)
+### The console on `spec-service/4` (f1e116b, on answer 7)
 
-This change follows A6's code. A `spec-model/2` console fixture is checked against A6's
-`spec build`.
+The service view's version selects the path: the writer gives each `ui::ServiceType` its `model`
+(`SpecModel1`, `SpecModel2`), and `TypeScreen.jsx` reads the instances of `instances4` when it is
+`SpecModel2`, else those of `instances` as before. The `spec-model/1` pages are byte for byte
+those of main. The trace line is split for it: `ui::TraceLine` and `ui::StepOutcome` are
+`spec-model/1`'s again, the line a service built from `spec-model/1` answers (05a8c53 had made
+them G20's, so the `spec-model/1` console refused its own service's lines), and G20's line is
+`ui::TraceLine4` and `ui::StepOutcome4`, shown by `TraceLine4.jsx`. Against the plan:
 
-1. **Instances.** `ui::ServiceInstance` (`name`, `state : Text`, `values`, `runErrors`;
-   `.model/service.spec`) takes build §5.1's shape:
-   - `lifecycle : Option<Text>`;
-   - `params`, `state` and `lets`, as lists of named `Value`s;
-   - `runErrors` keyed by let, each `{code, message, node}`;
-   - `commands` and `queries`, each `{name, unknown}`.
-   `values` goes. `InstanceView.jsx` shows the lifecycle state, the three groups and each stopped
-   let with its run error. A let's `null` shows as the page's unknown text. The uses that read
-   instances say `values = SpecModel2`.
-2. **Availability (D116).** Under `spec-model/1`, `ServiceEvent.from` comes from the machine at
-   build time. Under `spec-model/2` it comes from each instance's `commands` in the `list`
-   answer:
-   - a listed operation is Available;
-   - one listed `unknown` gets a third text from the IR's messages;
-   - an absent one is Unavailable.
-   No transition table is read for it, and `ServiceEvent.from` goes with the `spec-model/1`
-   path.
-3. **The machine view.** States, the initial state and the moves come from the lifecycle
-   document (`operation`, `outcome`). `ServiceTransition.refusal` goes. A type's refusals are
-   shown per operation, from `Operation.refusal_set` and `refuses`.
-4. **Fire.** `POST api/<c>/{id}/{event}` with `{facts, args, out}` in `spec-model/2` values (use
-   `values = SpecModel2`, 9cf4578). The answer is the G20 trace line (05a8c53). A run error is
-   `{code, message, node}`: `FormScope.runError` keeps the code, and the message and node are
-   added. 404 `unknown-operation` shows through the HTTP message by code.
-5. **Idempotency.** The runtime keeps sending `Idempotency-Key`, which `/4` ignores.
-   `key-expired` comes from the runner only.
-6. **Trace.** `GET api/_trace` (b768d2f) with `spec-model/2` lines and tagged values.
-7. **Routes.** `GET /api/_routes` gives a client the served systems, collections and operations
-   at run time. The console keeps its build-time routes; studio's type list may read it.
-8. **Facts.** `fact.<text>` keys are the runtime's `canonical2` texts.
-9. **Dev seed.** `serve.mjs --seed` (D115, branch eui-batch-b) moves to `POST /api/_dev/instances
-   {name, type, params, state}` with `spec-model/2` values, and its arguments to
-   `spec-model/2` kinds.
+1. **Instances**, as planned, in a type of their own, `ui::ServiceInstance4` (`ServiceInstance`
+   stays for `spec-model/1`): `lifecycle`, `params`, `state`, `lets` and a served record's
+   `fields` as lists of named `Value`s, `runErrors` by let (`ui::LetRunError`, `ui::RunError`
+   `{code, message, node}`), `commands` and `queries` (`ui::Availability` `{name, unknown,
+   runError}`). `InstanceView4.jsx` shows the lifecycle state, the four groups, an unknown let as
+   the page's `unknownText` and each stopped let with its code and message. The use
+   `instances4` is on `values = SpecModel2` and names `type` unread.
+2. **Availability.** A form is shown for each operation the instance's `commands` or `queries`
+   list now, with a badge when a require is unknown; an operation not listed has no form. No
+   transition table is read. Not shown: "Unavailable" for an operation the list leaves out (the
+   binding slice has no membership test), and an availability's `runError`. D116 is on
+   `eui-batch-b`, not on this branch; its `spec-model/1` path stays as it is there.
+3. **The machine view**, as planned: the lifecycle document's moves, no refusal transitions;
+   the refusals per operation are the event's `refusals`.
+4. **Fire**, as planned: `fire4` and `fireEvent4` (`EventForm4.jsx`) send `spec-model/2` values
+   and read the G20 trace line; `runErrorOf` reads the run error object by its code.
+5. **Idempotency**, as planned: the key is sent and ignored.
+6. **Trace.** The trace page's use is on `values = SpecModel2`: `/api/_trace` is
+   `spec-service/4`'s alone, and takes `int` and `bool` query values.
+7. **Routes.** The console keeps its build-time routes. The service test holds the page's
+   collection to `GET /api/_routes`.
+8. **Facts.** No console use sends facts yet; `canonical2` gives their texts.
+9. **Dev seed.** Not done: `serve.mjs --seed` (D115) is on `eui-batch-b`.
+
+The writer now compiles pages on a thread with a 64 MiB stack: the console on `spec-service/4`
+nests a form in an operation in an instance in a query in a tab, deeper than a test thread's
+2 MiB allows in a debug build.
+
+Found on spec's side (sent to spec by the coordinator, 2026-12-18):
+
+- build §5.1 (An instance, `commands`): outcomes and the lifecycle take no part, so for an
+  embedded `spec 0.1` unit, whose requires are guarded by the state, an operation with no outcome
+  from the instance's state is listed: at `Absent` `rename`, `complete`, `reopen` and `delete`,
+  at `Open` `add`. Each answers `no-outcome`. The console therefore shows their forms.
+- build §5.1 (A step, the canonical texts of fact keys) writes a duration `1500ms`; contracts §1
+  (`spec-model/2`, Canonical text) writes `1.5s` (G9).
+- build §4.9: writer plugins on `spec-model/2` (`spec-plugin/4`) are not built, and `spec build`
+  refuses a plugin that declares protocol 4 (docs/plugins.md §6.7). The console on
+  `spec-service/4` is therefore built by the writer's own tests (`tests/golden/todo-docker-v2`),
+  not by `spec build --target ui-web`.
 
 ## `spec upgrade`
 
