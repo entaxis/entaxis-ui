@@ -342,7 +342,7 @@ tasks:
       - npx playwright test --workers=2
 
   spec-cli:
-    desc: Build the spec command line of the spec revision writers/Cargo.lock pins into build/spec-cli
+    desc: Build the spec command line of the spec revision writers/Cargo.lock pins into build/spec-cli, each revision in its own target directory
     run: once
     cmds:
       - |
@@ -353,18 +353,23 @@ tasks:
           exit 1
         fi
         set -- $pin
-        cargo install --locked --git "$1" --rev "$2" spec-cli --root "{{.ROOT_DIR}}/build/spec-cli" --target-dir "{{.ROOT_DIR}}/build/spec-cli/target"
+        cargo install --locked --git "$1" --rev "$2" spec-cli --root "{{.ROOT_DIR}}/build/spec-cli" --target-dir "{{.ROOT_DIR}}/build/spec-cli/target/$2"
         "{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version
 
   writers:service:
-    desc: Build the Go services of writers/fixtures/todo-docker with the pinned spec command line, on spec-model/1 and on spec-model/2 (spec-service/4), and that of writers/fixtures/console-kinds on spec-model/2, and test the console in browser contexts against each
+    desc: Build the Go services of writers/fixtures/todo-docker with the pinned spec command line, on spec-model/1 and on spec-model/2 (spec-service/4), and that of writers/fixtures/console-kinds on spec-model/2, build the consoles of the two on spec-service/4 with spec build --target ui-web over spec-plugin/4, and test the console in browser contexts against each
     deps: [spec-cli]
     vars:
       SPEC: '{{.ROOT_DIR}}/build/spec-cli/bin/spec'
       SERVICE: '{{.ROOT_DIR}}/build/writers/todo-docker-service'
       SERVICE4: '{{.ROOT_DIR}}/build/writers/todo-docker-service-v2'
       KINDS4: '{{.ROOT_DIR}}/build/writers/console-kinds-service-v2'
+      CONSOLE4: '{{.ROOT_DIR}}/build/writers/console4'
     cmds:
+      - task: writers:console4
+        vars:
+          SPEC: '{{.SPEC}}'
+          OUT: '{{.CONSOLE4}}'
       - mkdir -p "{{.SERVICE}}" "{{.SERVICE4}}" "{{.KINDS4}}"
       - '{{.SPEC}} model writers/fixtures/todo-docker/todo.spec > "{{.SERVICE}}/model.json"'
       - CGO_ENABLED=0 {{.SPEC}} build --model "{{.SERVICE}}/model.json" --name todo --target go --entry service --out "{{.SERVICE}}/build"
@@ -373,7 +378,41 @@ tasks:
       - '{{.SPEC}} model writers/fixtures/console-kinds/kinds.spec > "{{.KINDS4}}/model.json"'
       - CGO_ENABLED=0 {{.SPEC}} build --v2 --model "{{.KINDS4}}/model.json" --name kinds --target go --entry service --out "{{.KINDS4}}/build"
       - cd writers/ui-web/tests/browser && npm ci --no-audit --no-fund
-      - cd writers/ui-web/tests/browser && UI_WEB_SERVICE="{{.SERVICE}}/build/go/todo" UI_WEB_SERVICE4="{{.SERVICE4}}/build/go/todo" UI_WEB_SERVICE4_KINDS="{{.KINDS4}}/build/go/kinds" npx playwright test --config playwright.service.config.mjs --workers=1
+      - cd writers/ui-web/tests/browser && UI_WEB_SERVICE="{{.SERVICE}}/build/go/todo" UI_WEB_SERVICE4="{{.SERVICE4}}/build/go/todo" UI_WEB_SERVICE4_KINDS="{{.KINDS4}}/build/go/kinds" UI_WEB_CONSOLE4="{{.CONSOLE4}}/todo/out/ui-web" UI_WEB_CONSOLE4_KINDS="{{.CONSOLE4}}/kinds/out/ui-web" npx playwright test --config playwright.service.config.mjs --workers=1
+
+  writers:console4:
+    desc: Build the consoles of writers/fixtures/todo-docker and writers/fixtures/console-kinds on spec-service/4 with spec build --target ui-web, the plugin ui-web declared with protocol = 4 (spec-plugin/4, spec-model/2), into <OUT>/<name>/out/ui-web, and hold each to its golden page
+    deps: [writers]
+    vars:
+      SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
+      OUT: '{{.OUT | default (print .ROOT_DIR "/build/writers/console4")}}'
+    cmds:
+      - |
+        set -eu
+        spec="{{.SPEC}}"
+        out="{{.OUT}}"
+        rm -rf "$out"
+        mkdir -p "$out"
+        export XDG_DATA_HOME="$out/data"
+        "$spec" install console > "$out/dependency"
+        digest=$(sed -n 's/^ *digest = "\(sha256:[0-9a-f]*\)"$/\1/p' "$out/dependency")
+        [ -n "$digest" ] || { echo "writers:console4: spec install console printed no digest" >&2; exit 1; }
+        for c in todo:writers/fixtures/todo-docker/todo.spec:todo-docker-v2 kinds:writers/fixtures/console-kinds/kinds.spec:console-kinds-v2; do
+          name=${c%%:*}; rest=${c#*:}; source=${rest%%:*}; golden=${rest#*:}
+          dir="$out/$name"
+          mkdir -p "$dir"
+          cp "$source" "$dir/$name.spec"
+          printf '%s\n' 'spec 0.1' '' 'version = 2' '' \
+            'entaxisUiConsole : Dependency {' '    name = "entaxis-ui-console"' "    digest = \"$digest\"" '}' '' \
+            'project : Project {' "    name = \"$name-console4\"" "    sources = [\"$name.spec\"]" '}' '' \
+            "$name : Build {" "    sources = [\"$name.spec\"]" '    deps = [entaxisUiConsole]' '    out = "out"' '}' '' \
+            'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 4' '    contributes = [Writer]' \
+            '    program = "{{.ROOT_DIR}}/build/writers/release/spec-ui"' '}' > "$dir/.spec"
+          "$spec" build "$dir" --target ui-web
+          cmp "$dir/out/ui-web/index.html" "writers/ui-web/tests/golden/$golden/index.html"
+          cmp "$dir/out/ui-web/app.css" writers/ui-web/tests/golden/console-kinds/app.css
+          cmp "$dir/out/ui-web/app.js" writers/ui-web/runtime/app.js
+        done
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream

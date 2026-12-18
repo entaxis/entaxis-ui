@@ -273,10 +273,18 @@ pub fn render_with_service(
     service: &ui_model::ServiceView,
     options: &Options,
 ) -> Result<Vec<File>, Refusal> {
+    render_with_view(ir, options, &mut || service::service_value(service))
+}
+
+/// The files of [`render_with`] for the IR of `ir`, a `ui::Service` bound
+/// to what `service` gives, which runs once, when a page first binds it.
+fn render_with_view(
+    ir: &Model,
+    options: &Options,
+    service: &mut (dyn FnMut() -> Result<PVal, Refusal> + Send),
+) -> Result<Vec<File>, Refusal> {
     let lowered = lowering::lower(ir)?;
-    render_pages(lowered.as_ref().unwrap_or(ir), options, &mut || {
-        service::service_value(service)
-    })
+    render_pages(lowered.as_ref().unwrap_or(ir), options, service)
 }
 
 /// A view, or its error as a refusal.

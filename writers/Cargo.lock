@@ -683,6 +683,7 @@ dependencies = [
  "jsonschema",
  "serde_json",
  "spec-check",
+ "spec-model",
  "spec-protocol",
  "ui-reader",
  "ui-web",

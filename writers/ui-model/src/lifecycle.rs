@@ -89,6 +89,14 @@ impl Lifecycle {
         serde_json::from_str(text).map_err(|e| LifecycleError::Json(e.to_string()))
     }
 
+    /// The document of `model` that `spec model --lifecycle` prints, made
+    /// by spec's own `spec_model::v2::lifecycles` and read as that JSON.
+    pub fn of_model(model: &spec_model::v2::Model) -> Result<Lifecycle, LifecycleError> {
+        let document = serde_json::to_value(spec_model::v2::lifecycles(model))
+            .map_err(|e| LifecycleError::Json(e.to_string()))?;
+        serde_json::from_value(document).map_err(|e| LifecycleError::Json(e.to_string()))
+    }
+
     /// The lifecycle of the system `name`.
     pub fn system(&self, name: &str) -> Option<&SystemLifecycle> {
         self.systems.iter().find(|s| s.system == name)

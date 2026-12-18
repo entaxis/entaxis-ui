@@ -9,15 +9,19 @@
 //
 // The second case runs the same two actors against the Go service on spec-model/2 (spec-service/4,
 // spec docs/build.md §5.1) that `spec build --v2 --entry service` builds from the same unit, named by
-// UI_WEB_SERVICE4, in front of the console built for it (tests/golden/todo-docker-v2): instances with
-// their lifecycle, state and lets, the operations each admits now, bodies of spec-model/2, the trace
-// page on /api/_trace (tests/golden/trace-page) and the route document /api/_routes. The third
-// sends the members a Choice gives (console-kinds' prioritize, plan and stock) to the service on
-// spec-model/2 that the same command builds from writers/fixtures/console-kinds, named by
-// UI_WEB_SERVICE4_KINDS, in front of tests/golden/console-kinds-v2: each with its closed set.
+// UI_WEB_SERVICE4, in front of the console built for it: instances with their lifecycle, state and
+// lets, the operations each admits now, bodies of spec-model/2, the trace page on /api/_trace
+// (tests/golden/trace-page) and the route document /api/_routes. The third sends the members a Choice
+// gives (console-kinds' prioritize, plan and stock) to the service on spec-model/2 that the same
+// command builds from writers/fixtures/console-kinds, named by UI_WEB_SERVICE4_KINDS: each with its
+// closed set. The consoles of these two cases are the files `spec build --target ui-web` wrote over
+// spec-plugin/4 (a plugin of `protocol = 4`), in the directories UI_WEB_CONSOLE4 and
+// UI_WEB_CONSOLE4_KINDS name, which `task writers:service` holds byte for byte to
+// tests/golden/todo-docker-v2 and tests/golden/console-kinds-v2 first.
 import {spawn} from "node:child_process"
 import http from "node:http"
 import {readFileSync} from "node:fs"
+import {pathToFileURL} from "node:url"
 import {expect, test as base} from "playwright/test"
 
 const FILES = {
@@ -27,20 +31,27 @@ const FILES = {
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }
 
-/** The console of console-kinds on spec-service/4. */
-const FILES4_KINDS = {
-  ...FILES,
-  "/": ["text/html; charset=utf-8", new URL("../golden/console-kinds-v2/index.html", import.meta.url)],
-  "/index.html": ["text/html; charset=utf-8", new URL("../golden/console-kinds-v2/index.html", import.meta.url)],
+/** The files `spec build --target ui-web` wrote into the directory the variable `name` names. */
+function built(name) {
+  const dir = process.env[name]
+  if (!dir) throw new Error(`${name} names no console spec build wrote: run \`task writers:service\``)
+  const at = file => new URL(file, pathToFileURL(dir.endsWith("/") ? dir : dir + "/"))
+  return {
+    "/": ["text/html; charset=utf-8", at("index.html")],
+    "/index.html": ["text/html; charset=utf-8", at("index.html")],
+    "/app.css": ["text/css; charset=utf-8", at("app.css")],
+    "/app.js": ["text/javascript; charset=utf-8", at("app.js")],
+  }
 }
 
+/** The console of console-kinds on spec-service/4. */
+const files4Kinds = () => built("UI_WEB_CONSOLE4_KINDS")
+
 /** The console on spec-service/4 and the trace page, which reads /api/_trace. */
-const FILES4 = {
-  ...FILES,
-  "/": ["text/html; charset=utf-8", new URL("../golden/todo-docker-v2/index.html", import.meta.url)],
-  "/index.html": ["text/html; charset=utf-8", new URL("../golden/todo-docker-v2/index.html", import.meta.url)],
+const files4 = () => ({
+  ...built("UI_WEB_CONSOLE4"),
   "/trace.html": ["text/html; charset=utf-8", new URL("../golden/trace-page/trace.html", import.meta.url)],
-}
+})
 
 /**
  * The service the variable `name` names as its own process on a free loopback port, once it prints
@@ -117,14 +128,14 @@ const test = base.extend({
   },
   api4: async ({}, use) => {
     const service = await startService("UI_WEB_SERVICE4")
-    const proxy = await startProxy(service, FILES4)
+    const proxy = await startProxy(service, files4())
     await use(proxy)
     await proxy.close()
     await service.stop()
   },
   kinds4: async ({browser}, use) => {
     const service = await startService("UI_WEB_SERVICE4_KINDS")
-    const proxy = await startProxy(service, FILES4_KINDS)
+    const proxy = await startProxy(service, files4Kinds())
     const context = await browser.newContext()
     const page = await context.newPage()
     await page.goto(proxy.url)

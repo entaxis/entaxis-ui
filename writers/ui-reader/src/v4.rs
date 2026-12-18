@@ -1,10 +1,11 @@
 //! The reader request of the draft `spec-plugin/4` (spec `docs/plugins.md`
 //! §6.7; schema `crates/protocol/schemas/4/reader-request.schema.json`):
 //! the request of `spec-plugin/2` with the model the units join in
-//! `spec-model/2`. spec speaks `/4` to no plugin until the switch (crate map
-//! §5.2 B12), and `spec_protocol` has no type of it yet, so the request is
-//! typed here from the schema, every key the schema requires required and no
-//! other key taken.
+//! `spec-model/2`. spec speaks `/4` to writers only until the switch (crate
+//! map §5.2 B12; readers of `/4` are not built, docs/plugins.md §6.7), so
+//! the request is typed here from the schema, every key the schema requires
+//! required and no other key taken. spec-ui answers a reader request of `/4`
+//! with [`read`].
 //!
 //! [`read`] answers it as [`crate::read`] answers a `/2` request, the names
 //! of the components resolved against the `spec-model/2` model (module
