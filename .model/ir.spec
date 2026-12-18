@@ -136,7 +136,9 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # the page-unique ID a caller supplies (a kit component's `id` parameter);
 # the resolved Instance takes it, else the local ID. `text` holds the runs
 # of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell,
-# Caption, DescriptionTerm or DescriptionDetails; `capability` names the leaf the application supplies for a Host;
+# Caption, DescriptionTerm or DescriptionDetails, and a Cell holds runs or
+# children, such as a badge or a form (records/console-design.md D143);
+# `capability` names the leaf the application supplies for a Host;
 # `enabled` binds the availability of a Button. `as` names the FormScope a
 # form binds for its content (JSX `as="form"`). `field` is the key of a
 # control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
@@ -194,10 +196,11 @@ type Element {
     check as != ""
     check unique(children)
     check unique(events)
-    # Text, headings, list items, quotes, cells, captions, bars and the
-    # terms and details of a description list hold runs, not children;
+    # Text, headings, list items, quotes, header cells, captions, bars and
+    # the terms and details of a description list hold runs, not children;
+    # a data cell holds runs or children (D143);
     # images, host leaves and graphs have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails or kind == Graph implies empty(children)
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails or kind == Graph implies empty(children)
     # Open: a graph, and only a graph, draws a diagram. Needs `present`
     # evaluated at check time.
     check present(diagram) == (kind == Graph)
@@ -293,9 +296,11 @@ type Element {
     check listItems(kind, children)
     # Open: a table holds at most one caption, its first child, then rows;
     # a row holds header cells and cells; a caption and a row are children
-    # of a table, a cell of a row (records/console-design.md D54). Needs the
-    # parent of an element, recursion through what lies between them, paths
-    # through `Option` and indexed access to list items.
+    # of a table, a cell of a row (records/console-design.md D54); a cell
+    # holds runs or children, not both, and none of them is a part of a
+    # table (D143). Needs the parent of an element, recursion through what
+    # lies between them, paths through `Option`, `present` evaluated at
+    # check time and indexed access to list items.
     check tableParts(kind, children)
     # Open: a bar list holds bars, a bar is a child of a bar list and has
     # its value, and a bar list has its label (records/console-design.md

@@ -91,7 +91,9 @@ const NO_DEFAULT: &str = "a default belongs to a Text parameter of a component, 
 /// The tag of a heading of level 1 to 6.
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
-/// The element kinds that hold runs, not children (`.model/ir.spec`).
+/// The element kinds that hold runs (`.model/ir.spec`): each of them no
+/// children, but a data cell, which holds runs or children
+/// (records/console-design.md D143).
 const HOLDS_RUNS: [&str; 10] = [
     "Text",
     "Heading",
@@ -287,6 +289,26 @@ fn brand_nodes(fill: &BrandFill) -> Vec<Json> {
     name.kids = vec![json!({ "t": fill.name })];
     kids.push(name.json());
     kids
+}
+
+/// What an element of `kind` holds: a kind of [`HOLDS_RUNS`] its runs and
+/// no children, but a data cell, which holds runs or children, not both
+/// (records/console-design.md D143); a link runs or children; every other
+/// kind children and no runs. Apart from the element's compile, whose frame
+/// each level of a page's nesting takes.
+#[inline(never)]
+fn holds(el: &Obj, kind: &str, text: bool, children: bool) -> Result<(), Refusal> {
+    let runs = HOLDS_RUNS.contains(&kind);
+    if text && kind != "Link" && !runs {
+        return Err(el.invalid(format!("a {kind} holds no text")));
+    }
+    if kind == "Cell" && text && children {
+        return Err(el.invalid("a Cell holds runs or children, not both"));
+    }
+    if runs && kind != "Cell" && children {
+        return Err(el.invalid(format!("a {kind} holds runs, not children")));
+    }
+    Ok(())
 }
 
 /// The kinds a parent holds, as a refusal names them.
@@ -2292,12 +2314,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if el.has("capability") {
             return Err(el.invalid("a capability belongs to a Host"));
         }
-        if text.is_some() && kind != "Link" && !HOLDS_RUNS.contains(&kind) {
-            return Err(el.invalid(format!("a {kind} holds no text")));
-        }
-        if HOLDS_RUNS.contains(&kind) && !children.is_empty() {
-            return Err(el.invalid(format!("a {kind} holds runs, not children")));
-        }
+        holds(el, kind, text.is_some(), !children.is_empty())?;
         // The structure of a document: a list holds list items, a table its
         // caption and rows, a row its cells, and each of these is a child of
         // its parent (calls, slots, repetitions and choices between them are
@@ -3215,7 +3232,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
-                node.kids = text_nodes();
+                // A data cell's children, such as a badge or a form, lie in
+                // it as its runs would (D143).
+                node.kids = if text.is_none() && !children.is_empty() {
+                    kids
+                } else {
+                    text_nodes()
+                };
             }
             ("Graph", "") => {
                 // A state machine's graph (D121), drawn from ui-layout's

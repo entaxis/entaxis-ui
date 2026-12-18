@@ -490,7 +490,9 @@ impl PortableKind {
     }
 
     /// Whether the kind holds runs, exactly `{children}`, as a Text does;
-    /// every other kind holds nodes.
+    /// every other kind holds nodes. A data cell holds nodes, so its
+    /// `{children}` shows text or kit elements, a header cell runs
+    /// (records/console-design.md D143).
     pub fn holds_text(self) -> bool {
         matches!(
             self,
@@ -498,7 +500,6 @@ impl PortableKind {
                 | PortableKind::ListItem
                 | PortableKind::Quote
                 | PortableKind::HeaderCell
-                | PortableKind::Cell
                 | PortableKind::Caption
                 | PortableKind::Bar
                 | PortableKind::DescriptionTerm

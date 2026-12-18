@@ -1,5 +1,5 @@
 ---
-summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, and the number of its scenarios, with Undo and Redo as secondary buttons of forms that reload them.
+summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, Undo and Redo as secondary buttons of forms that reload them, and its scenarios as a table whose rows hold a chip of the status and a quiet Run button.
 args:
   service: ui::Service
 ---
@@ -24,6 +24,28 @@ args:
     </ChipRow>
   </Query>
   <Query source="workbenchScenarios" as="scenarios">
-    <Paragraph id="scenarios">{count(scenarios.data)} scenarios</Paragraph>
+    <DataTable id="scenarios">
+      <TableCaption id="caption">{count(scenarios.data)} scenarios</TableCaption>
+      <TableRow id="head">
+        <TableHeader id="name">Scenario</TableHeader>
+        <TableHeader id="status">Status</TableHeader>
+        <TableHeader id="steps">Steps</TableHeader>
+        <TableHeader id="run">Run</TableHeader>
+      </TableRow>
+      <Each of={scenarios.data} as="scenario">
+        <TableRow id="scenario" key={scenario.name}>
+          <TableCell id="name">{scenario.name}</TableCell>
+          <TableCell id="status">
+            <Badge id="chip" tone={scenario.status} tones="passed=ok, failed=error, *=neutral">{scenario.status}</Badge>
+          </TableCell>
+          <TableCell id="steps">{scenario.steps}</TableCell>
+          <TableCell id="run">
+            <Form id="run" label="Run" as="run" onSubmit={workbenchRun(scenario: scenario.name)}>
+              <SubmitButton id="go" variant="quiet">Run</SubmitButton>
+            </Form>
+          </TableCell>
+        </TableRow>
+      </Each>
+    </DataTable>
   </Query>
 </Stack>

@@ -233,7 +233,8 @@ fn a_comparison_known_when_built_is_folded_into_its_tone() {
 
 /// A comparison of live data is the runtime's: each chip's tone binding
 /// holds the ordering of the count and a natural, and the mapping of its
-/// Boolean, an unknown one taking the default.
+/// Boolean, an unknown one taking the default. The fourth tone is a
+/// scenario's status chip (D143).
 #[test]
 fn a_live_comparison_carries_its_ordering_and_the_mapping_of_its_boolean() {
     let files = rendered();
@@ -244,7 +245,7 @@ fn a_live_comparison_carries_its_ordering_and_the_mapping_of_its_boolean() {
         .iter()
         .filter_map(|b| b.get("tone"))
         .collect();
-    assert_eq!(tones.len(), 3, "{program}");
+    assert_eq!(tones.len(), 4, "{program}");
     let field = |path: &serde_json::Value| path["count"]["p"][2].as_str().map(String::from);
     for (tone, (op, of, n, yes)) in tones.iter().zip([
         ("gt", "errors", "0", "error"),
@@ -289,16 +290,15 @@ fn a_form_call_binds_its_scope_and_its_action_and_its_button_is_secondary() {
         .iter()
         .map(|s| s["use"].as_str().expect("a use"))
         .collect();
-    assert_eq!(uses, ["undo", "redo"], "{program}");
+    assert_eq!(uses, ["undo", "redo", "run"], "{program}");
     for s in submits {
         assert_eq!(s["exclusive"], true, "{s}");
     }
-    for name in ["diagnostics", "scenarios"] {
-        assert_eq!(
-            program["uses"][name]["after"],
-            serde_json::json!(["undo", "redo"]),
-            "{program}"
-        );
+    for (name, after) in [
+        ("diagnostics", serde_json::json!(["undo", "redo"])),
+        ("scenarios", serde_json::json!(["undo", "redo", "run"])),
+    ] {
+        assert_eq!(program["uses"][name]["after"], after, "{program}");
     }
 }
 
@@ -362,6 +362,100 @@ fn a_form_call_of_no_form_is_refused_by_name() {
             "a call of Disclosure binds a form scope and Submit on the root of its body, which is \
              no Form"
         ),
+        "{}",
+        r.message
+    );
+}
+
+/// The scenarios are a DataTable (D143): its header cells hold their text,
+/// and the template of its live row holds a data cell of text, one of a
+/// chip and one of the kit's Form with a quiet SubmitButton, whose scope and
+/// submission the row's clone binds.
+#[test]
+fn a_data_cell_holds_a_chip_and_a_form_and_a_header_cell_its_text() {
+    let files = rendered();
+    let html = page(&files);
+    for (id, text) in [
+        ("name", "Scenario"),
+        ("status", "Status"),
+        ("steps", "Steps"),
+        ("run", "Run"),
+    ] {
+        let th = format!("<th id=\"workbench.scenarios.head.{id}\" scope=\"col\">{text}</th>");
+        assert!(html.contains(&th), "{th}: {html}");
+    }
+    let at = html.find("<tr data-ui=").expect("the row's template");
+    let row = &html[at..at + html[at..].find("</tr>").expect("its end")];
+    let cells: Vec<&str> = row.split("<td data-ui=").skip(1).collect();
+    assert_eq!(cells.len(), 4, "{row}");
+    assert!(cells[0].contains("><!--ui:"), "{row}");
+    assert!(
+        cells[1].contains("><p class=\"kit-badge\" data-ui="),
+        "{row}"
+    );
+    for part in [
+        "><form aria-label=\"Run\" class=\"Column kit-form\" data-ui=",
+        "><button class=\"kit-submit\" data-emphasis=\"quiet\" type=\"submit\" data-ui=",
+        ">Run</button></form></td>",
+    ] {
+        assert!(cells[3].contains(part), "{part}: {row}");
+    }
+    let program = live(html);
+    let bindings = program["bindings"].as_array().expect("the bindings");
+    let each = bindings
+        .iter()
+        .find(|b| b.get("each").is_some())
+        .expect("the live rows");
+    let row = each["as"].as_str().expect("the row's variable");
+    assert_eq!(each["key"], serde_json::json!({ "p": [row, "name"] }));
+    let chip = bindings
+        .iter()
+        .find_map(|b| b.get("tone").filter(|t| t["cases"].get("passed").is_some()))
+        .expect("the status chip's tone");
+    assert_eq!(
+        chip,
+        &serde_json::json!({
+            "cases": { "passed": "ok", "failed": "error" },
+            "default": "neutral",
+            "of": [{ "x": { "p": [row, "status"] } }],
+        })
+    );
+    let run = bindings
+        .iter()
+        .find_map(|b| b.get("submit").filter(|s| s["use"] == "run"))
+        .expect("the run's submission");
+    assert_eq!(
+        run,
+        &serde_json::json!({
+            "args": { "scenario": { "p": [row, "name"] } },
+            "exclusive": true,
+            "use": "run",
+        })
+    );
+}
+
+/// A data cell holds its runs or its children, not both: the kit's
+/// TableCell with a text beside its slot is refused by name.
+#[test]
+fn a_cell_of_runs_and_children_is_refused() {
+    let edit = |n: &str, t: String| {
+        if n.ends_with("kit/TableCell.spec") {
+            t.replace(
+                "    children = [kitTableCell_n1]\n",
+                "    text = kitTableHeader_n0_runs\n    children = [kitTableCell_n1]\n",
+            )
+        } else {
+            t
+        }
+    };
+    let r = match render(&edit) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("a Cell holds runs or children, not both"),
         "{}",
         r.message
     );
