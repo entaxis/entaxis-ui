@@ -28,7 +28,7 @@ const SCREENS: [(&str, usize); 7] = [
     ("InstanceView", 24),
     ("EventForm", 17),
     ("InputControl", 32),
-    ("TraceLine", 16),
+    ("TraceLine", 20),
 ];
 
 #[test]

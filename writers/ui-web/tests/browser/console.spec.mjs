@@ -530,7 +530,7 @@ test("a list keyed by position shows lines whose fields repeat and keeps each pl
   const first = page.locator('[id="trace.lines.0.line"]')
   await first.evaluate(e => { e.kept = true })
 
-  api.trace.push({step: 1, instance: "alice", event: "open", from: "Absent", to: "Open", outcome: "moved"})
+  api.trace.push({step: 1, instance: "alice", event: "open", transition: "system:Ticket/operation:open/outcome:0", from: "Absent", to: "Open", outcome: "moved"})
   await page.clock.runFor(2000)
   await expect(lines).toHaveText(["Step 0: alice Initial", "Step 0: bob Initial", "Step 1: alice Moved"])
   expect(await first.evaluate(e => e.kept)).toBe(true)
@@ -549,7 +549,7 @@ test("a list keyed by position shows lines whose fields repeat and keeps each pl
 test("a live source sends its query parameters as percent-encoded tagged values, which the server checks", async ({browser, api}) => {
   api.trace.push(
     {step: 0, instance: "alice", event: "", from: "Absent", to: "Absent", outcome: "initial"},
-    {step: 1, instance: "alice", event: "open", from: "Absent", to: "Open", outcome: "moved"},
+    {step: 1, instance: "alice", event: "open", transition: "system:Ticket/operation:open/outcome:0", from: "Absent", to: "Open", outcome: "moved"},
   )
   const context = await browser.newContext()
   const page = await context.newPage()
@@ -573,7 +573,7 @@ test("a live source sends its query parameters as percent-encoded tagged values,
   expect(await refused("?limit=50&initial=true")).toEqual([400, "bad-input"])
   expect(await refused(`?limit=${tagged({kind: "text", value: "50"})}&initial=${tagged({kind: "bool", value: true})}`)).toEqual([400, "bad-input"])
   const last = await page.request.get(api.url + `api/_trace?limit=${tagged({kind: "nat", value: 1})}&initial=${tagged({kind: "bool", value: false})}`)
-  expect(await last.json()).toEqual([{step: 1, instance: "alice", event: "open", from: "Absent", to: "Open", outcome: "moved"}])
+  expect(await last.json()).toEqual([{step: 1, instance: "alice", event: "open", transition: "system:Ticket/operation:open/outcome:0", from: "Absent", to: "Open", outcome: "moved"}])
   await context.close()
 })
 

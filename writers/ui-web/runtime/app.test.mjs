@@ -2,6 +2,7 @@
 // services (todo, expenses, callbacks) and the spec repository's docker todo answer: every field
 // and input type they use, then every other type of spec-model/1.
 import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
 import {test} from "node:test"
 import {
   HttpError, POLL_MS, ValueError, argValue, canonical, client, decodeValue, encodeValue,
@@ -275,42 +276,40 @@ test("the body of an event's POST has every input in signature order as a tagged
   assert.throws(() => requestBody(submit, {actor: "dan", amount: "-1"}), /amount: .* no natural number/)
 })
 
-const LINES = {
-  moved: '{"event":"create","from":"Absent","instance":"bread","outcome":"moved","set":{"title":"\\"Bread\\""},"step":3,"to":"Active"}',
-  refusal: '{"event":"create","from":"Absent","instance":"bread","outcome":"moved","refusal":"NotMember","step":1,"to":"Absent"}',
-  refused: '{"step":7,"instance":"bread","event":"create","from":"Active","to":"Active","outcome":"refused"}',
-  violations: '{"step":3,"instance":"bobView","event":"SnapshotInstalled","from":"Synchronizing","to":"Live","outcome":"moved","violations":["monotoneCursorWithinList(cursor)"]}',
-  initial: '{"step":0,"instance":"aliceView","event":"","from":"Offline","to":"Offline","outcome":"initial","violations":["cursor <= limit"]}',
-  set: '{"step":5,"instance":"r1","event":"attempt","from":"Held","to":"Held","outcome":"moved","set":{"misses":"1","holder":"\\"ann\\""}}',
-}
+// The trace lines of spec-model/2 the schema allows and refuses (writers/fixtures/plugin4,
+// held to trace-line.schema.json by writers/ui-web/tests/plugin4.rs).
+const TRACE = JSON.parse(readFileSync(new URL("../../fixtures/plugin4/trace-lines.json", import.meta.url), "utf8"))
+const LINE = TRACE.valid.map(e => e.line)
 
-test("a trace line is read with its optional refusal, set and violations", () => {
-  assert.deepEqual(readTraceLine(parseJson(LINES.refusal)),
-    {step: 1, instance: "bread", event: "create", from: "Absent", to: "Absent", outcome: "moved", refusal: "NotMember"})
-  assert.deepEqual(readTraceLine(parseJson(LINES.moved)).set, {title: '"Bread"'})
-  assert.deepEqual(readTraceLine(parseJson(LINES.initial)).violations, ["cursor <= limit"])
-  assert.equal(readTraceLine(parseJson(LINES.refused)).refusal, undefined)
-  const bad = [
-    '{"step":1,"instance":"b","event":"e","from":"A","to":"A","outcome":"refused","refusal":"NotMember"}',
-    '{"instance":"b","event":"e","from":"A","to":"A","outcome":"moved"}',
-    '{"step":1,"instance":"b","event":"e","from":"A","to":"A","outcome":"done"}',
-    '{"step":1,"instance":"b","event":"e","from":"A","to":"B","outcome":"moved","set":{"n":5}}',
-    '{"step":1,"instance":"b","event":"e","from":"A","outcome":"moved"}',
-    '[]',
-    '{"status":500,"error":"boom"}',
-  ]
-  for (const line of bad) assert.throws(() => readTraceLine(parseJson(line)), /not a trace line/, line)
+test("a trace line of spec-model/2 is read with its transition, refusal, set, answer and invariants", () => {
+  for (const {line} of TRACE.valid) assert.deepEqual(readTraceLine(parseJson(JSON.stringify(line))), line)
+  assert.deepEqual(readTraceLine(LINE[1]).set, {seen: "3"})
+  assert.equal(readTraceLine(LINE[1]).transition, "system:Presence/operation:goOffline/outcome:0")
+  assert.equal(readTraceLine(LINE[0]).transition, undefined)
+  assert.deepEqual(readTraceLine(LINE[3]).answer, {count: "2"})
+  assert.deepEqual(readTraceLine(LINE[5]).open, ["monotoneCursorWithinList(state.cursor)"])
+  assert.equal(readTraceLine(LINE[8]).case, "first")
+  assert.equal(readTraceLine(LINE[9]).case, 0)
 })
 
-test("a refusal is named; outcome refused means no transition", () => {
-  assert.deepEqual(traceOutcome(readTraceLine(parseJson(LINES.refusal))), {kind: "refusal", refusal: "NotMember"})
-  assert.deepEqual(traceOutcome(readTraceLine(parseJson(LINES.refused))), {kind: "refused"})
-  assert.deepEqual(traceOutcome(readTraceLine(parseJson(LINES.moved))), {kind: "moved"})
-  assert.deepEqual(traceOutcome(readTraceLine(parseJson(LINES.initial))), {kind: "initial"})
-  for (const outcome of ["ambiguous", "unknown"]) {
-    const line = readTraceLine({step: 2, instance: "i", event: "e", from: "A", to: "A", outcome})
-    assert.deepEqual(traceOutcome(line), {kind: outcome})
+test("a line the schema or contracts §4 refuses, and the end of a run, are no trace line of a step", () => {
+  for (const {line, why} of [...TRACE.invalid, ...TRACE.contract]) {
+    assert.throws(() => readTraceLine(line), /not a trace line/, why)
   }
+  for (const line of TRACE.end) assert.throws(() => readTraceLine(line), /not a trace line/)
+  for (const line of ['[]', '{"status":500,"error":"boom"}']) {
+    assert.throws(() => readTraceLine(parseJson(line)), /not a trace line/, line)
+  }
+})
+
+test("a refusal is named with its outcome; no-outcome when no outcome took the call", () => {
+  assert.deepEqual(traceOutcome(readTraceLine(LINE[2])), {kind: "refused", refusal: "Away"})
+  assert.deepEqual(traceOutcome(readTraceLine(LINE[6])), {kind: "refused", refusal: "no-outcome"})
+  assert.deepEqual(traceOutcome(readTraceLine(LINE[4])), {kind: "unknown", refusal: "Stale"})
+  assert.deepEqual(traceOutcome(readTraceLine(LINE[5])), {kind: "unknown"})
+  assert.deepEqual(traceOutcome(readTraceLine(LINE[1])), {kind: "moved"})
+  assert.deepEqual(traceOutcome(readTraceLine(LINE[3])), {kind: "answered"})
+  assert.deepEqual(traceOutcome(readTraceLine(LINE[0])), {kind: "initial"})
 })
 
 test("GET reads a relative path uncached and keeps big naturals exact", async () => {
@@ -321,10 +320,10 @@ test("GET reads a relative path uncached and keeps big naturals exact", async ()
 })
 
 test("POST sends the body as JSON; an answer other than 2xx is an HttpError", async () => {
-  const {fetch, calls} = fakeFetch([[200, LINES.refusal], [404, "no instance toast"]])
+  const {fetch, calls} = fakeFetch([[200, JSON.stringify(LINE[2])], [404, "no instance toast"]])
   const api = client(fetch)
   const body = '{"facts":{},"args":{"actor":"dan","title":"Bread"},"out":{}}'
-  assert.equal((await api.post("api/todos/bread/create", body)).refusal, "NotMember")
+  assert.equal((await api.post("api/todos/bread/create", body)).refusal, "Away")
   assert.deepEqual(calls[0].init, {method: "POST", headers: {accept: "application/json", "content-type": "application/json"}, body})
   await assert.rejects(api.get("api/todos/toast"), e => e instanceof HttpError && e.status === 404 &&
     e.body === "no instance toast" && e.message === "GET api/todos/toast: HTTP 404: no instance toast")
@@ -450,11 +449,11 @@ test("send answers the trace line and reloads after the POST, also after a faile
   const timers = fakeTimers()
   let reloads = 0
   const poll = poller({load: async () => ++reloads, onData: () => {}, onError: assert.fail, timers})
-  const {fetch, calls} = fakeFetch([[200, LINES.moved], [409, "busy"], [200, '{"status":500}']])
+  const {fetch, calls} = fakeFetch([[200, JSON.stringify(LINE[1])], [409, "busy"], [200, '{"status":500}']])
   const api = client(fetch)
   const body = requestBody([{name: "actor", type: TEXT}, {name: "title", type: TEXT}], {actor: "ann", title: "Bread"})
   const line = await send(api, poll, "api/todos/bread/create", body)
-  assert.deepEqual([line.step, line.from, line.to, line.outcome, line.set], [3, "Absent", "Active", "moved", {title: '"Bread"'}])
+  assert.deepEqual([line.step, line.from, line.to, line.outcome, line.set], [1, "Online", "Offline", "moved", {seen: "3"}])
   assert.equal(reloads, 1)
   await assert.rejects(send(api, poll, "api/todos/bread/create", body), HttpError)
   assert.equal(reloads, 2)

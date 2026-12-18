@@ -259,19 +259,32 @@ type ServiceInstance {
     check identity(name)
 }
 
-# The outcome of a step (docs/contracts.md §3, firing rule 4, and the
-# initial line): `moved`, `refused`, `unknown`, `ambiguous`, `initial`.
-type StepOutcome = Moved | Refused | Unknown | Ambiguous | Initial
+# The outcome of a step of a run on spec-model/2, or of the initial line
+# (spec docs/contracts.md §4, On spec-model/2; schemas/4/trace-line.schema.json,
+# G20): `moved`, `refused`, `unknown`, `answered` (a query's step), `initial`.
+# The first outcome whose conditions hold is taken, so no step is ambiguous
+# (C10).
+type StepOutcome = Moved | Refused | Unknown | Answered | Initial
 
-# The answer to an event: one line of a trace (docs/contracts.md §4). The
-# refusal is the member a refusal transition names, on a moved line only;
-# `set` maps each updated field to its new value's canonical text, and
-# `answer` each result the transition answered to its value's canonical
-# text (records/console-design.md D109).
+# The answer to an operation: an initial line or the line of a step of a
+# trace on spec-model/2 (records/spec-0.3.md). `event` names the operation,
+# a command or a query. `transition` is the node id of what the step took,
+# on every line of a step and on no initial line: the outcome taken, the
+# require that refused or gave unknown, the outcome whose condition gave
+# unknown, or the operation when no outcome takes the call. `refusal` is the
+# reason on every refused line (`no-outcome` when no outcome takes the call)
+# and on an unknown line a require gave, never on a moved or answered line.
+# `set` maps each state field the outcome wrote to its new value's canonical
+# text, never `unknown`; `answer` maps the answer, a struct's by field, to
+# canonical text (records/console-design.md D109). `violations` are the
+# invariants that are false, `unknown` those left unknown by computed values
+# (failures), `open` those left unknown only by open requirements, reported
+# and no failure (N2).
 type TraceLine {
     step : Natural
     instance : Text
     event : Text
+    transition : Option<Text>
     from : Text
     to : Text
     outcome : StepOutcome
@@ -279,13 +292,22 @@ type TraceLine {
     set : Map<Text, Text> = []
     answer : Map<Text, Text> = []
     violations : List<Text> = []
+    unknown : List<Text> = []
+    open : List<Text> = []
 
     check instance != ""
     check refusal != ""
+    check transition != ""
     check unique(violations)
+    check unique(unknown)
+    check unique(open)
     check outcome != Moved implies to == from
     check outcome == Initial implies step == 0 and event == ""
     check step == 0 implies outcome == Initial
-    # Open: needs `present` evaluated at check time.
-    check present(refusal) implies outcome == Moved
+    check outcome != Initial implies event != ""
+    # Open: needs `present` and `absent` evaluated at check time.
+    check outcome == Initial implies absent(transition)
+    check outcome != Initial implies present(transition)
+    check outcome == Refused implies present(refusal)
+    check present(refusal) implies outcome == Refused or outcome == Unknown
 }
