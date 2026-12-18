@@ -1,8 +1,9 @@
 ---
-summary: One instance on spec-service/4, its lifecycle state, its params, state fields and lets by name (a let nobody knows shown as unknown), the run error of each let that stopped, and the form of each operation it admits now, marked when a require of it is unknown.
+summary: One instance on spec-service/4, its lifecycle state, its params, state fields and lets by name (a let nobody knows shown as unknown), the run error of each let that stopped, and the form of each operation it admits now, with the note unknownNote when whether the operation moves depends on what the form gives.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance4
+  unknownNote: Text = "depends on your inputs"
 ---
 <Card id="instance">
   <Inline id="head">
@@ -32,7 +33,7 @@ args:
     <Each of={instance.commands} as="command">
       <Stack id="command" key={command.name}>
         <If test={command.unknown}>
-          <Badge id="unknown">{command.name}: a require is unknown</Badge>
+          <Paragraph id="unknown">{unknownNote}</Paragraph>
         </If>
         <Each of={type.events} as="event">
           <Stack id="operation" key={event.name}>
@@ -48,7 +49,7 @@ args:
     <Each of={instance.queries} as="query">
       <Stack id="query" key={query.name}>
         <If test={query.unknown}>
-          <Badge id="unknown">{query.name}: a require is unknown</Badge>
+          <Paragraph id="unknown">{unknownNote}</Paragraph>
         </If>
         <Each of={type.events} as="event">
           <Stack id="operation" key={event.name}>

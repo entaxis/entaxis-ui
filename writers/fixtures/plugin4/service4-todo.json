@@ -1,5 +1,5 @@
 {
- "description": "Real answers of spec-service/4 (spec docs/build.md §5.1): the Go service that spec w16-sysn a578054 builds with `spec build --v2 --model <model.json> --target go --entry service` from writers/fixtures/todo-docker/todo.spec, as `task writers:service` builds it. `routes` is GET /api/_routes; `list` GET /api/todotasks at the start; `add` and `refused` POST /api/todotasks/milk/add and /complete with bodies of spec-model/2; `show` GET /api/todotasks/milk after them; `v1Body` a body of spec-model/1's kinds, refused; `trace` GET /api/_trace?limit=. Each is {status, body}. The runtime's node tests decode them with the types of the console page on spec-service/4 (tests/golden/todo-docker-v2).",
+ "description": "Real answers of spec-service/4 (spec docs/build.md §5.1): the Go service that spec w16-sysn 09fe8e8 builds with `spec build --v2 --model <model.json> --target go --entry service` from writers/fixtures/todo-docker/todo.spec, as `task writers:service` builds it. `routes` is GET /api/_routes; `list` GET /api/todotasks at the start; `add` and `refused` POST /api/todotasks/milk/add and /complete with bodies of spec-model/2; `show` GET /api/todotasks/milk after them; `v1Body` a body of spec-model/1's kinds, refused; `trace` GET /api/_trace?limit=. Each is {status, body}. The runtime's node tests decode them with the types of the console page on spec-service/4 (tests/golden/todo-docker-v2).",
  "routes": {
   "status": 200,
   "body": {
@@ -102,18 +102,6 @@
      {
       "name": "add",
       "unknown": true
-     },
-     {
-      "name": "rename"
-     },
-     {
-      "name": "complete"
-     },
-     {
-      "name": "reopen"
-     },
-     {
-      "name": "delete"
      }
     ]
    },
@@ -162,18 +150,6 @@
      {
       "name": "add",
       "unknown": true
-     },
-     {
-      "name": "rename"
-     },
-     {
-      "name": "complete"
-     },
-     {
-      "name": "reopen"
-     },
-     {
-      "name": "delete"
      }
     ]
    },
@@ -222,18 +198,6 @@
      {
       "name": "add",
       "unknown": true
-     },
-     {
-      "name": "rename"
-     },
-     {
-      "name": "complete"
-     },
-     {
-      "name": "reopen"
-     },
-     {
-      "name": "delete"
      }
     ]
    },
@@ -278,18 +242,6 @@
      {
       "name": "add",
       "unknown": true
-     },
-     {
-      "name": "rename"
-     },
-     {
-      "name": "complete"
-     },
-     {
-      "name": "reopen"
-     },
-     {
-      "name": "delete"
      }
     ]
    }
@@ -369,18 +321,12 @@
    },
    "commands": [
     {
-     "name": "add"
-    },
-    {
      "name": "rename",
      "unknown": true
     },
     {
      "name": "complete",
      "unknown": true
-    },
-    {
-     "name": "reopen"
     },
     {
      "name": "delete",

@@ -4,10 +4,10 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# One instance on spec-service/4, its lifecycle state, its params, state fields and lets by name (a let nobody knows shown as unknown), the run error of each let that stopped, and the form of each operation it admits now, marked when a require of it is unknown.
+# One instance on spec-service/4, its lifecycle state, its params, state fields and lets by name (a let nobody knows shown as unknown), the run error of each let that stopped, and the form of each operation it admits now, with the note unknownNote when whether the operation moves depends on what the form gives.
 instanceView4 : Component {
     symbol = "InstanceView4"
-    parameters = [instanceView4_p_type, instanceView4_p_instance]
+    parameters = [instanceView4_p_type, instanceView4_p_instance, instanceView4_p_unknownNote]
     body = instanceView4_n0
 }
 
@@ -19,6 +19,12 @@ instanceView4_p_type : Parameter {
 instanceView4_p_instance : Parameter {
     name = "instance"
     valueType = "ui::ServiceInstance4"
+}
+
+instanceView4_p_unknownNote : Parameter {
+    name = "unknownNote"
+    valueType = "Text"
+    default = "depends on your inputs"
 }
 
 instanceView4_n0 : Body {
@@ -690,7 +696,7 @@ instanceView4_n20 : Body {
 }
 
 instanceView4_n20_call : Call {
-    component = ui::kit::kitBadge
+    component = ui::kit::kitParagraph
     arguments = [instanceView4_n20_a_id]
     slots = [instanceView4_n20_children]
 }
@@ -712,7 +718,7 @@ instanceView4_n20_text : Body {
 }
 
 instanceView4_n20_runs : TextRuns {
-    runs = [instanceView4_n20_r0, instanceView4_n20_r1]
+    runs = [instanceView4_n20_r0]
 }
 
 instanceView4_n20_r0 : Run {
@@ -721,13 +727,8 @@ instanceView4_n20_r0 : Run {
 }
 
 instanceView4_n20_r0_v : Binding {
-    expression = "command.name"
-    dependencies = ["command.name"]
-}
-
-instanceView4_n20_r1 : Run {
-    form = Literal
-    literal = ": a require is unknown"
+    expression = "unknownNote"
+    dependencies = ["unknownNote"]
 }
 
 instanceView4_n21 : Body {
@@ -923,7 +924,7 @@ instanceView4_n29 : Body {
 }
 
 instanceView4_n29_call : Call {
-    component = ui::kit::kitBadge
+    component = ui::kit::kitParagraph
     arguments = [instanceView4_n29_a_id]
     slots = [instanceView4_n29_children]
 }
@@ -945,7 +946,7 @@ instanceView4_n29_text : Body {
 }
 
 instanceView4_n29_runs : TextRuns {
-    runs = [instanceView4_n29_r0, instanceView4_n29_r1]
+    runs = [instanceView4_n29_r0]
 }
 
 instanceView4_n29_r0 : Run {
@@ -954,13 +955,8 @@ instanceView4_n29_r0 : Run {
 }
 
 instanceView4_n29_r0_v : Binding {
-    expression = "query.name"
-    dependencies = ["query.name"]
-}
-
-instanceView4_n29_r1 : Run {
-    form = Literal
-    literal = ": a require is unknown"
+    expression = "unknownNote"
+    dependencies = ["unknownNote"]
 }
 
 instanceView4_n30 : Body {

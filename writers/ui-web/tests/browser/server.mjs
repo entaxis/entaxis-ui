@@ -78,9 +78,11 @@
 // The console over console-kinds built from spec-model/2 lies at /v2/ (tests/golden/console-kinds-v2),
 // in front of a stand-in of spec-service/4 (spec docs/build.md §5.1) under /v2/api/ with the fixture
 // api4.json: GET /v2/api/<collection> its instances, each with its lifecycle, params, state and the
-// commands it admits, and POST /v2/api/<collection>/<id>/<event> one trace line of spec-model/2,
-// each argument a tagged value of spec-model/2 of its parameter's type (argumentProblem4): a member
-// with its enum's name (`type`), a map as {kind: map, entries}. The fixture's copies stand in for the
+// commands that can move, as the Go service of console-kinds lists them at spec w16-sysn 09fe8e8
+// (unknown until the inputs are given; close alone known), and POST
+// /v2/api/<collection>/<id>/<event> one trace line of spec-model/2, each argument a tagged value of
+// spec-model/2 of its parameter's type (argumentProblem4): a member with its enum's name (`type`),
+// a map as {kind: map, entries}. The fixture's copies stand in for the
 // outcomes' effects. No Idempotency-Key is required (/4 ignores it).
 import http from "node:http"
 import {readFileSync} from "node:fs"
