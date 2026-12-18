@@ -289,6 +289,7 @@ pub(crate) fn positions_json(p: &GraphPositions) -> Json {
         "bounds": {
             "x": p.bounds.x, "y": p.bounds.y, "width": p.bounds.width, "height": p.bounds.height,
         },
+        "unplaced": p.unplaced,
     })
 }
 

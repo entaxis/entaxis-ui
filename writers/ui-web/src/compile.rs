@@ -1916,6 +1916,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
             )));
         }
+        if placed.value.unplaced >= 0 {
+            return Err(d.unsupported(format!(
+                "the graph of a Graph: the layout library finds no clear place for the label of \
+                 edge {} within its widenings (label-limit, records/console-design.md D124)",
+                placed.value.unplaced
+            )));
+        }
         let positions = diagram::positions_json(&placed.value);
         let mut svg = diagram::draw(&positions, &graph, &texts, &marks)
             .map_err(|why| d.invalid(format!("the graph of a Graph: {why}")))?;
