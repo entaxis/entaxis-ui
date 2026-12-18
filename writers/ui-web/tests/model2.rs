@@ -251,6 +251,28 @@ fn codes(answer: &spec_protocol::WriterAnswer) -> Vec<&str> {
     answer.diagnostics.iter().map(|d| d.code.as_str()).collect()
 }
 
+/// `page` with the type name `from` as `to` wherever it stands in a type as
+/// the page shows it: a field's type in its own paragraph (`>Text</p>`), an
+/// input's after its name (`actor: Text</p>`), or an argument of a type
+/// (`Option&lt;Decimal&gt;`, `Map&lt;Text, Natural&gt;`). A name that only
+/// begins or ends a longer word, such as `TextField`, stays.
+fn rename_type(page: &str, from: &str, to: &str) -> String {
+    const BEFORE: [&str; 4] = [">", ": ", "&lt;", ", "];
+    const AFTER: [&str; 3] = ["</p>", "&gt;", ","];
+    let mut out = String::with_capacity(page.len());
+    let mut rest = page;
+    while let Some(at) = rest.find(from) {
+        let (head, tail) = (&rest[..at], &rest[at + from.len()..]);
+        let typed =
+            BEFORE.iter().any(|b| head.ends_with(b)) && AFTER.iter().any(|a| tail.starts_with(a));
+        out.push_str(head);
+        out.push_str(if typed { to } else { from });
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The page without the rows of its tables of transitions
 /// (`…transitions.<i>.transition`), without the indices of those rows that
 /// the edges of its machine graph name (`data-transitions`), and the rows'
@@ -397,10 +419,11 @@ fn the_console_renders_with_the_service_view_of_model2() {
             assert_eq!(new_moves, old_moves, "{what}");
             assert_eq!(old_refused.len(), refusals, "{what}");
             assert_eq!(new_refused, Vec::<String>::new(), "{what}");
-            let renamed = old_page
-                .replace(": Text</p>", ": String</p>")
-                .replace("&lt;Text&gt;", "&lt;String&gt;")
-                .replace(": Decimal</p>", ": decimal</p>");
+            let renamed = rename_type(
+                &rename_type(&old_page, "Text", "String"),
+                "Decimal",
+                "decimal",
+            );
             assert_ne!(renamed, old_page, "{what}: a type to rename");
             if new_page != renamed {
                 let out = root().join("build/writers/ui-web/model2-declarations");
@@ -444,7 +467,7 @@ fn the_console_renders_with_the_service_view_of_model2() {
                     .map(|part| {
                         inputs(part)
                             .into_iter()
-                            .filter(|(name, _)| name != "console.types")
+                            .filter(|(name, _)| name != "console.main.types")
                             .collect()
                     })
                     .collect()

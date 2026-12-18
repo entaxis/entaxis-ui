@@ -886,8 +886,20 @@ render: `spec model` of the same units, and the tests' route table from `spec ro
 - The v2 pages `todo-docker-v2` and `console-kinds-v2` are what `spec build --target ui-web`
   writes over `/4`.
 
-**Owed.** `cargo test --locked`, `cargo clippy --all-targets -D warnings` and their goldens wait
-on a build node: every node was gone. `cargo fmt --check` is clean.
+**cargo on the build node.**
+- `cargo test --locked`: 67 suites, 566 tests pass. Every golden reads the same, so none
+  regenerates with a difference.
+- `cargo clippy --all-targets -D warnings`: clean. `cargo fmt --check`: clean.
+
+The first run stopped in `ui-web/tests/model2.rs`, which compares the v1 and v2 pages. It
+still read the console as it was before main's compact console:
+- A field's type now stands in its own paragraph (`>Text</p>`).
+- console-kinds gained optional, list and map inputs (D140 to D143), whose types name
+  `Text` and `Decimal` as arguments.
+- The tabs' radio is `console.main.types`.
+
+The test now renames a type name wherever it stands in a type, and leaves out the radio by
+its name on main. No page changed.
 
 ## `spec upgrade`
 
