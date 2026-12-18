@@ -42,6 +42,9 @@
 // The console's page written as a single file (records/console-design.md D104,
 // tests/golden/single-file) lies at /single-file.html, which holds its style sheet and its runtime
 // and reads the same API.
+// The synthetic report page of writers/fixtures/jsx/report lies at /report.html
+// (tests/golden/report-page); its GET api/report/jobs answers `report.jobs`, the slowest jobs of
+// the run (records/console-design.md D107).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -65,6 +68,7 @@ const FILES = {
   "/brand/logo.svg": ["image/svg+xml", new URL("../golden/brand-console/logo.svg", import.meta.url)],
   "/brand/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/single-file.html": ["text/html; charset=utf-8", new URL("../golden/single-file/index.html", import.meta.url)],
+  "/report.html": ["text/html; charset=utf-8", new URL("../golden/report-page/report.html", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }
@@ -162,6 +166,7 @@ export async function start() {
   const failing = {get: false, post: false, runError: null, runErrors: {}, twice: null, panic: false}
   const trace = []
   const studio = {types: [], sims: {}}
+  const report = {jobs: []}
   let step = 0
 
   /** An instance as GET lists it: its fields in error out of its values and in its runErrors. */
@@ -231,6 +236,7 @@ export async function start() {
         return noRoute(res, 404)
       }
       if (parts[0] !== "api") return noRoute(res, 404)
+      if (req.method === "GET" && path === "/api/report/jobs") return answer(res, 200, report.jobs)
       if (req.method === "GET" && path === "/api/trace") {
         const query = traceQuery(url.search)
         if (query.error) return answer(res, 400, {code: "bad-input", error: query.error})
@@ -302,6 +308,7 @@ export async function start() {
     failing,
     trace,
     studio,
+    report,
     close: () => new Promise(resolve => {
       server.close(resolve)
       server.closeAllConnections()

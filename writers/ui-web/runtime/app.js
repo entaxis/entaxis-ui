@@ -21,7 +21,9 @@
 // `pos`) and keeps the nodes of an item whose key survives, so drafts and focus survive a poll; an
 // item without a key or with the key of another fails the answer by name (itemKeys).
 // Text goes through text nodes and attributes through setAttribute from a closed list; no
-// innerHTML, no eval, no storage.
+// innerHTML, no eval, no storage. A bar list the writer marks (`bars`) gets each bar's length, its
+// value's share of the largest value, once the list is filled (barWidths, records/console-design.md
+// D107).
 //
 // Transport. The page calls the relative paths its program's uses name, on the origin that serves
 // it, a page below the site's root going up first (client; spec docs/routes.md §8.4): any path the
@@ -1334,7 +1336,10 @@ export function formStep(state, step) {
   return null
 }
 
-const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "aria-errormessage", "data-value"])
+const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "aria-errormessage", "data-value", "min", "max", "low", "high", "optimum", "data-bar"])
+// A meter's range, parts and best value (records/console-design.md D105): an absent one is left out,
+// as the writer leaves it out of a meter it knows.
+const METER = new Set(["min", "max", "low", "high", "optimum"])
 const BOOLEANS = new Set(["required", "checked", "disabled"])
 const LOCAL_LINK = /^(([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
 const EXTERNAL_LINK = /^https?:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)?$/
@@ -1355,6 +1360,40 @@ export function liveAttribute(name, value, {external = false, root = ""} = {}) {
   }
   if (!LOCAL_LINK.test(value)) throw new ValueError(`the href ${show(value)} is no document of the site and no anchor of the page`)
   return value === "" || value.startsWith("#") ? value : root + value
+}
+
+const BAR_VALUE = /^([0-9]+)(?:\.([0-9]{1,9}))?$/
+
+/** A bar's value in billionths: digits, optionally a point and one to nine digits after it. */
+function barUnits(text) {
+  const match = typeof text === "string" ? BAR_VALUE.exec(text) : null
+  if (!match || BigInt(match[1]) > MAX_NATURAL) throw new ValueError(`the bar's value ${show(text)} is no number`)
+  return BigInt(match[1]) * DECIMAL_ONE + BigInt((match[2] ?? "").padEnd(9, "0"))
+}
+
+/**
+ * The length of each bar of a list (records/console-design.md D107): its value's share of the
+ * largest value, in percent with two digits after the point, rounded down; every bar is 0 when the
+ * largest value is 0. This is the one rule, plain proportion to the largest value, which the writer
+ * computes for a list it knows (bar_widths) and the runtime for a list it fills.
+ */
+export function barWidths(values) {
+  const units = values.map(barUnits)
+  const max = units.reduce((m, u) => u > m ? u : m, 0n)
+  return units.map(u => {
+    const hundredths = max === 0n ? 0n : u * 10000n / max
+    return `${hundredths / 100n}.${String(hundredths % 100n).padStart(2, "0")}%`
+  })
+}
+
+/** Writes the length of each bar of the bar list `list` from the values its bars hold. */
+function measureBars(list) {
+  const bars = [...list.children].filter(li => li.hasAttribute("data-bar"))
+  const widths = barWidths(bars.map(li => li.getAttribute("data-bar")))
+  bars.forEach((li, i) => {
+    const fill = li.querySelector(".ui-bar-fill")
+    if (fill) fill.style.width = widths[i]
+  })
 }
 
 function extend(env, name, value) {
@@ -1567,6 +1606,10 @@ function elementView(el, b, env, rt) {
         el.removeAttribute(name)
         throw e
       }
+      if (value === "" && METER.has(name)) {
+        el.removeAttribute(name)
+        continue
+      }
       if (el.getAttribute(name) !== value) el.setAttribute(name, value)
     }
     for (const [name, expr] of booleans) {
@@ -1580,10 +1623,12 @@ function elementView(el, b, env, rt) {
   }
   apply()
   const kids = bind([...el.childNodes], inner, rt)
+  if (b.bars) measureBars(el)
   const self = {
     update() {
       apply()
       kids.update()
+      if (b.bars) measureBars(el)
     },
     dispose() {
       disposed = true

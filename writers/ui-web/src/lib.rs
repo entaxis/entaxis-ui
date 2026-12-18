@@ -482,7 +482,14 @@ fn render_pages(
         if !root.is_empty() {
             live["root"] = json!(root);
         }
-        staged.push((file, title, written.html, live.to_string(), root));
+        staged.push((
+            file,
+            title,
+            written.html,
+            program.main,
+            live.to_string(),
+            root,
+        ));
     }
     let (theme, mode) = theme.expect("a page has a theme");
     let themes = page::themes(&ir, theme, mode, STYLE, layer.as_ref())?;
@@ -491,12 +498,13 @@ fn render_pages(
     let mut files = Vec::new();
     match options.output {
         Output::Site => {
-            for (file, title, html, live, root) in &staged {
+            for (file, title, html, main, live, root) in &staged {
                 files.push(File {
                     path: file.to_string(),
                     text: page::index_html(
                         title,
                         html,
+                        *main,
                         live,
                         &page::Assets::Linked { root },
                         brand,
@@ -534,10 +542,10 @@ fn render_pages(
                 css: &css,
                 js: RUNTIME,
             };
-            for (file, title, html, live, _) in &staged {
+            for (file, title, html, main, live, _) in &staged {
                 files.push(File {
                     path: file.to_string(),
-                    text: page::index_html(title, html, live, &assets, brand),
+                    text: page::index_html(title, html, *main, live, &assets, brand),
                 });
             }
         }

@@ -690,19 +690,23 @@ pub(crate) fn inline_safe(text: &str, tag: &str) -> bool {
 }
 
 /// `index.html`: the title, the style sheet, the runtime, the page's HTML
-/// `body` in `<main>` and the live program, whose JSON is kept inert inside
-/// its script element. `assets` says whether the style sheet and the
-/// runtime are linked or inline; the caller holds an inline text to
+/// `body` in `<main>`, or in a `<div>` when it holds its own Main (`main`,
+/// records/console-design.md D106), and the live program, whose JSON is kept
+/// inert inside its script element. `assets` says whether the style sheet
+/// and the runtime are linked or inline; the caller holds an inline text to
 /// [`inline_safe`]. `brand`, of an overlay, puts its banner above the
-/// page's content; its logo lies in the site's root directory, so a single
-/// file holds a brand without one (records/console-design.md D104).
+/// page's content, outside the page's own landmarks; its logo lies in the
+/// site's root directory, so a single file holds a brand without one
+/// (records/console-design.md D104).
 pub(crate) fn index_html(
     title: &str,
     body: &str,
+    main: bool,
     live: &str,
     assets: &Assets,
     brand: Option<&Brand>,
 ) -> String {
+    let element = if main { "div" } else { "main" };
     let json = live.replace('<', "\\u003c");
     let (head, root) = match assets {
         Assets::Linked { root } => (
@@ -721,7 +725,7 @@ pub(crate) fn index_html(
     format!(
         "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" \
          content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n{head}\n</head>\n<body>\n\
-         {header}<main id=\"ui-root\">{body}</main>\n<script type=\"application/json\" \
+         {header}<{element} id=\"ui-root\">{body}</{element}>\n<script type=\"application/json\" \
          id=\"ui-live\">{json}</script>\n</body>\n</html>\n",
         escape(title)
     )

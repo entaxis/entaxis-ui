@@ -48,6 +48,8 @@ const MACHINE = new Set([
   "id", "class", "role", "for", "href", "pattern", "inputmode", "aria", "describedby", "errormessage", "invalid",
   "busy", "true", "required", "checked", "disabled", "radio", "submit", "button", "click", "change", "live",
   "root",
+  // A meter's numbers and a bar's value and fill (D105, D107).
+  "min", "max", "low", "high", "optimum", "bar", "fill",
   // The results of typeof.
   "bigint", "boolean", "number", "object", "string", "undefined",
   // The 64 characters of a nonce of an Idempotency-Key.

@@ -5,8 +5,11 @@ spec 0.1
 
 package ui
 
-# The role an assistive technology reads.
-type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Collection | Dialog | Choice | Option | Field | Checkbox | Status | Image
+# The role an assistive technology reads. A Meter is a measured value
+# within its known range (records/console-design.md D105); Header, Footer,
+# Main and Navigation are the landmarks of a page, its banner, its content
+# information, its one main content and a set of links (D106).
+type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Collection | Dialog | Choice | Option | Field | Checkbox | Status | Image | Meter | Header | Footer | Main | Navigation
 
 # The behavior a control has (0.6.x UiControl, and NaturalField,
 # DecimalField and DurationField, the fields whose value is a natural

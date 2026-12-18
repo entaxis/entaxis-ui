@@ -351,9 +351,11 @@ fn zero(n: &str) -> bool {
 /// than 0, but for the layout's own numbers, the order `1` of a tab's panel
 /// after its tab, the growth `1` of a key figure into its row's free
 /// space, the whole line of a tab's panel and of a figure's label and
-/// trend (`flex-basis: 100%`) and the
-/// clipping of a visually hidden legend (`inset(50%)`), none of which is a
-/// size, a color or a radius of the look.
+/// trend (`flex-basis: 100%`), the
+/// clipping of a visually hidden legend (`inset(50%)`), and the columns of a
+/// bar list, its label, its track taking the free space and its value
+/// (`auto 1fr auto`), which each bar spans (`grid-column: 1 / -1`), none of
+/// which is a size, a color or a radius of the look.
 fn literals(property: &str, value: &str) -> Vec<String> {
     let mut found = Vec::new();
     let lower = value.to_ascii_lowercase();
@@ -374,7 +376,9 @@ fn literals(property: &str, value: &str) -> Vec<String> {
         let layout = (property == "order" && n == "1")
             || (property == "flex-grow" && n == "1")
             || (property == "flex-basis" && n == "100%")
-            || (property == "clip-path" && n == "50%" && value == "inset(50%)");
+            || (property == "clip-path" && n == "50%" && value == "inset(50%)")
+            || (property == "grid-template-columns" && n == "1fr" && value == "auto 1fr auto")
+            || (property == "grid-column" && value == "1 / -1");
         if !zero(&n) && !layout {
             found.push(format!("the number {n}"));
         }
@@ -401,6 +405,8 @@ fn the_scan_finds_every_kind_of_literal() {
         ("transition", "color 120ms"),
         ("flex-basis", "50%"),
         ("order", "2"),
+        ("grid-template-columns", "auto 2fr auto"),
+        ("grid-column", "1 / 3"),
     ] {
         assert!(!literals(p, v).is_empty(), "{p}: {v}");
     }
@@ -412,6 +418,8 @@ fn the_scan_finds_every_kind_of_literal() {
         ("order", "1"),
         ("flex-basis", "100%"),
         ("clip-path", "inset(50%)"),
+        ("grid-template-columns", "auto 1fr auto"),
+        ("grid-column", "1 / -1"),
         ("background", "transparent"),
         ("color", "currentcolor"),
     ] {

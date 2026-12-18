@@ -10,7 +10,7 @@ import {
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
   evaluate, failureOf, fill, formStep, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
-  tagged, taggedRecord, textOf,
+  tagged, taggedRecord, textOf, barWidths,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -137,6 +137,24 @@ test("a live href goes to a document of the site or an anchor of the page; any o
     assert.throws(() => liveAttribute("href", href), e => e instanceof ValueError && e.message === `the href ${JSON.stringify(href)} is no document of the site and no anchor of the page`, href)
   }
   assert.equal(liveAttribute("class", "https://example.org"), "https://example.org")
+})
+
+// The one rule of a bar's length (records/console-design.md D107), on the cases the writer's unit test
+// holds (bar_widths in src/compile.rs): the value's share of the largest value, in percent with two
+// digits after the point, rounded down; every bar 0 when the largest value is 0.
+test("a bar is as long as its value's share of the largest value", () => {
+  assert.deepEqual(barWidths(["42", "21", "0"]), ["100.00%", "50.00%", "0.00%"])
+  assert.deepEqual(barWidths(["120", "90", "30"]), ["100.00%", "75.00%", "25.00%"])
+  assert.deepEqual(barWidths(["1", "3"]), ["33.33%", "100.00%"])
+  assert.deepEqual(barWidths(["2", "3"]), ["66.66%", "100.00%"])
+  assert.deepEqual(barWidths(["1.5", "3", "0.000000001"]), ["50.00%", "100.00%", "0.00%"])
+  assert.deepEqual(barWidths(["0", "0"]), ["0.00%", "0.00%"])
+  assert.deepEqual(barWidths(["9223372036854775807", "1"]), ["100.00%", "0.00%"])
+  assert.deepEqual(barWidths([]), [])
+  for (const value of ["-1", "1.", ".5", "one", "1.0000000001", "9223372036854775808", "", undefined]) {
+    assert.throws(() => barWidths(["1", value]),
+      e => e instanceof ValueError && e.message === `the bar's value ${JSON.stringify(value)} is no number`, String(value))
+  }
 })
 
 test("a live href of a page below the site's root directory goes up to the document it names", () => {

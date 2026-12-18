@@ -47,7 +47,9 @@ type Cardinality = One | Optional | Many
 # type (`ChapterCard`). `default` is the text a call that gives no argument
 # binds a Text parameter of a component to, written in its `.jsx` file as
 # `name: Text = "text"`; it is empty for a parameter every call gives
-# (records/console-design.md D80).
+# (records/console-design.md D80). A parameter of type `Option<T>` takes
+# no argument from a call that gives none and is then absent; an attribute
+# bound to it alone is left out (D105).
 type Parameter {
     name : Text
     valueType : Text
@@ -120,8 +122,10 @@ type Body {
 # The primitives an element can be (§6 Primitives, the JSX elements and the
 # 0.6.x node kinds), and the blocks of a document (records/console-design.md
 # D51 to D58): an ordered or unordered list of list items, a quote, a table
-# of an optional caption and rows of header cells and cells.
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption
+# of an optional caption and rows of header cells and cells; and a bar
+# list, the bars of label and value pairs in the order given, each as long
+# as its value's share of the largest value (D107).
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -147,8 +151,13 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # ListField's: the controls whose `field` is `key` and `value` in each give
 # that entry, and two entries of one key are refused by name (D79);
 # `value` is the value an Option gives its Choice, else its resolved ID
-# (0.6.x Choice). `language` names the language of a code block, a Text of
-# role Code (records/console-design.md D57; 0.6.x CodeBlock `language`).
+# (0.6.x Choice), the measured value of a meter, a Text of role Meter, and
+# the value of a Bar, each a number written as digits with an optional
+# point and digits (D105, D107). `language` names the language of a code
+# block, a Text of role Code (records/console-design.md D57; 0.6.x
+# CodeBlock `language`). `min` and `max` bound a meter's range, `low` and
+# `high` its low and high part, and `optimum` is its best value, each such
+# a number; an absent one takes the browser's default (HTML meter, D105).
 type Element {
     id : Text
     kind : ElementKind
@@ -162,6 +171,11 @@ type Element {
     required : Option<Binding>
     value : Option<TextRuns>
     language : Option<TextRuns>
+    min : Option<TextRuns>
+    max : Option<TextRuns>
+    low : Option<TextRuns>
+    high : Option<TextRuns>
+    optimum : Option<TextRuns>
     layout : Option<Layout>
     appearance : Option<Appearance>
     semantics : Option<Semantics>
@@ -172,9 +186,9 @@ type Element {
     check as != ""
     check unique(children)
     check unique(events)
-    # Text, headings, list items, quotes, cells and captions hold runs, not
-    # children; images and host leaves have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption implies empty(children)
+    # Text, headings, list items, quotes, cells, captions and bars hold
+    # runs, not children; images and host leaves have no children (§4).
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar implies empty(children)
     # Open: the rules below read through the optional semantics. Needs paths
     # through `Option` in checks. Each predicate stands for the expression
     # in its comment.
@@ -219,7 +233,15 @@ type Element {
     #   or semantics.control == NaturalField or semantics.control == Choice
     check requirableControl(semantics, required)
     # present(value) implies semantics.control == Option
+    #   or semantics.role == Meter or kind == Bar
     check optionValue(semantics, value)
+    # A meter's range, parts and best value belong to a meter, which has
+    # its value and its label (records/console-design.md D105):
+    # present(min) or present(max) or present(low) or present(high)
+    #   or present(optimum) implies semantics.role == Meter, and
+    # semantics.role == Meter implies kind == Text and present(value)
+    #   and present(semantics.label).
+    check meterParts(kind, semantics, value, min, max, low, high, optimum)
     # A language belongs to a code block and names it safely in a class:
     # present(language) implies semantics.role == Code, and the language
     # is ^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$. Also needs `present` evaluated
@@ -239,7 +261,7 @@ type Element {
     # Open: text, a destination, a capability, `enabled` and a form scope
     # appear only on the kinds that take them. Needs `present` evaluated at
     # check time.
-    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption
+    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
     check present(language) implies kind == Text
@@ -262,6 +284,11 @@ type Element {
     # parent of an element, recursion through what lies between them, paths
     # through `Option` and indexed access to list items.
     check tableParts(kind, children)
+    # Open: a bar list holds bars, a bar is a child of a bar list and has
+    # its value, and a bar list has its label (records/console-design.md
+    # D107). Needs the parent of an element, recursion through what lies
+    # between them and paths through `Option`.
+    check barParts(kind, children, value, semantics)
 }
 
 # A registered application route (§2: the chapter route resolves a chapter
@@ -347,10 +374,11 @@ type Call {
     check unique(arguments)
     check unique(slots)
     # One argument per parameter of the called component, or none for a
-    # parameter with a default (D80), and slot fills that name its declared
-    # slots, each singleton slot once and every required slot filled (§4).
+    # parameter with a default (D80) or of type `Option<T>` (D105), and slot
+    # fills that name its declared slots, each singleton slot once and every
+    # required slot filled (§4).
     check all a in arguments : contains(component.parameters.name, a.parameter)
-    check all p in component.parameters : count(arguments.parameter, p.name) == 1 or (p.default != "" and count(arguments.parameter, p.name) == 0)
+    check all p in component.parameters : count(arguments.parameter, p.name) == 1 or ((p.default != "" or startsWith(p.valueType, "Option<")) and count(arguments.parameter, p.name) == 0)
     check all f in slots : contains(component.slots.name, f.slot)
     check all s in component.slots : s.cardinality != Many implies count(slots.slot, s.name) <= 1
     check all s in component.slots : s.cardinality == One implies count(slots.slot, s.name) >= 1
@@ -517,7 +545,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local
@@ -562,9 +590,10 @@ type RouteIntent {
 # in reading order, `href` the resolved local address of the destination
 # and `external` its external address.
 # `field`, `required` and `value` are the resolved form key, requirement and
-# option value of Element; `level` the resolved level of a heading
-# (Semantics.level); `language` the resolved language of a code block
-# (Element.language).
+# option value of Element, `value` also a meter's or a bar's value; `level`
+# the resolved level of a heading (Semantics.level); `language` the
+# resolved language of a code block (Element.language); `min`, `max`,
+# `low`, `high` and `optimum` the resolved numbers of a meter.
 type Instance {
     path : List<Text>
     id : Text
@@ -590,12 +619,17 @@ type Instance {
     field : Option<Text>
     required : Bool = false
     value : Option<Text>
+    min : Option<Text>
+    max : Option<Text>
+    low : Option<Text>
+    high : Option<Text>
+    optimum : Option<Text>
 
     check id != ""
     check nonempty(path)
     check unique(children)
     check unique(content)
-    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption implies empty(children)
+    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar implies empty(children)
     check kind == Link implies role == Link
     # A control's role, name and content (controls.spec control_shape).
     check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField implies role == Group
@@ -618,7 +652,7 @@ type Instance {
     check level >= 1 and level <= 6
     # Open: needs `present` evaluated at check time.
     check present(field) implies control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == Checkbox or control == Choice or control == OptionalField or control == ListField or control == MapField
-    check present(value) implies control == Option
+    check present(value) implies control == Option or role == Meter or kind == Bar
     check present(level) implies role == Heading
     check present(href) implies absent(external)
     check present(language) implies role == Code

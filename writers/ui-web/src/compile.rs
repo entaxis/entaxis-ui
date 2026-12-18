@@ -87,7 +87,7 @@ const NO_DEFAULT: &str = "a default belongs to a Text parameter of a component, 
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
 /// The element kinds that hold runs, not children (`.model/ir.spec`).
-const HOLDS_RUNS: [&str; 7] = [
+const HOLDS_RUNS: [&str; 8] = [
     "Text",
     "Heading",
     "ListItem",
@@ -95,6 +95,17 @@ const HOLDS_RUNS: [&str; 7] = [
     "HeaderCell",
     "Cell",
     "Caption",
+    "Bar",
+];
+
+/// The landmarks of a page (records/console-design.md D106): the roles of a
+/// container written as its banner, its content information, its main
+/// content and a set of links, each with its tag.
+const LANDMARKS: [(&str, &str); 4] = [
+    ("Header", "header"),
+    ("Footer", "footer"),
+    ("Main", "main"),
+    ("Navigation", "nav"),
 ];
 
 /// The element kinds of a document's blocks (records/console-design.md D52
@@ -117,6 +128,8 @@ pub(crate) struct Program {
     pub(crate) root: Vec<Json>,
     pub(crate) uses: BTreeMap<String, Json>,
     pub(crate) types: BTreeMap<String, Json>,
+    /// Whether the page holds its Main (D106), so its root is no `main`.
+    pub(crate) main: bool,
 }
 
 #[derive(Clone)]
@@ -180,14 +193,16 @@ struct Scope {
 
 /// What an element's position gives it, through calls and slots: the
 /// control it is directly inside of, whether it is live, the live
-/// repetition keyed by position it is in, if any, and whether it is inside
-/// a link or a button, which holds no link.
+/// repetition keyed by position it is in, if any, whether it is inside a
+/// link or a button, which holds no link, and the landmark it is inside of
+/// (D106).
 #[derive(Clone, Default)]
 struct Place {
     parent: Option<Parent>,
     live: bool,
     by_position: Option<String>,
     interactive: bool,
+    landmark: Option<&'static str>,
 }
 
 #[derive(Clone)]
@@ -202,6 +217,8 @@ enum Parent {
     Table,
     /// A row of a table, which holds header cells and cells.
     Row,
+    /// A bar list, which holds bars (D107).
+    Bars,
 }
 
 impl Parent {
@@ -213,6 +230,7 @@ impl Parent {
             Parent::List => Some(("a list", &["ListItem"])),
             Parent::Table => Some(("a table", &["Caption", "TableRow"])),
             Parent::Row => Some(("a row", &["HeaderCell", "Cell"])),
+            Parent::Bars => Some(("a bar list", &["Bar"])),
             Parent::Tabs(_) | Parent::Choice { .. } => None,
         }
     }
@@ -261,6 +279,11 @@ pub(crate) struct Compiler<'m, 'i> {
     paths: BTreeMap<String, (String, Vec<Segment>)>,
     use_names: BTreeMap<String, String>,
     answers: Answers,
+    /// The page's Main, once the compile met it (D106).
+    main: bool,
+    /// The refusal of the first Header or Footer, should the page hold no
+    /// Main: the page's own `main` would hold it, where it is no landmark.
+    outside_main: Option<Refusal>,
 }
 
 impl<'m, 'i> Compiler<'m, 'i> {
@@ -276,6 +299,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             paths: BTreeMap::new(),
             use_names: BTreeMap::new(),
             answers: Answers::default(),
+            main: false,
+            outside_main: None,
         }
     }
 
@@ -355,10 +380,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
             depth: 0,
         };
         let root = self.body(entry.req_reference("body")?, &scope, &Place::default())?;
+        if !self.main
+            && let Some(refusal) = self.outside_main
+        {
+            return Err(refusal);
+        }
         Ok(Program {
             root,
             uses: self.uses,
             types: self.answers.types,
+            main: self.main,
         })
     }
 
@@ -988,7 +1019,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             env = bind(&env, name, bound, types::parse(ty));
         }
         // A Text parameter the call gives no argument binds its default
-        // (D80), the text its component declares.
+        // (D80), the text its component declares; a parameter of type
+        // `Option<T>` is absent (D105).
         for (name, d) in defaults {
             if !given.contains(name) {
                 env = bind(
@@ -997,6 +1029,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     Bound::Value(PVal::text(d)),
                     types::parse("Text"),
                 );
+            }
+        }
+        for (name, ty) in &parameters {
+            if !given.contains(name) && ty.starts_with("Option<") {
+                env = bind(&env, name, Bound::Value(PVal::Absent), types::parse(ty));
             }
         }
         let declared = self.declared_slots(&component)?;
@@ -1737,6 +1774,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(l) => Some(self.language(l, scope, el)?),
             None => None,
         };
+        // A meter's range, parts and best value (D105), each a number.
+        let mut numbers = Vec::new();
+        for name in METER {
+            if let Some(r) = el.reference(name)? {
+                numbers.push((name, self.runs(r, scope)?));
+            }
+        }
+        let meter = kind == "Text" && role == Some("Meter");
         let children = el.references("children")?;
         let as_name = el.text("as")?;
         let control = control.unwrap_or("");
@@ -1791,6 +1836,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             "HeaderCell" | "Cell" => {
                 Some(("a TableRow", matches!(place.parent, Some(Parent::Row))))
             }
+            "Bar" => Some(("a BarList", matches!(place.parent, Some(Parent::Bars)))),
             _ => None,
         };
         if let Some((parent, false)) = parent_of {
@@ -1839,8 +1885,23 @@ impl<'m, 'i> Compiler<'m, 'i> {
                  `removeLabel`) belong to a ListField or a MapField",
             ));
         }
-        if value.is_some() && control != "Option" {
-            return Err(el.invalid("a value belongs to an Option"));
+        if value.is_some() && control != "Option" && !meter && kind != "Bar" {
+            return Err(
+                el.invalid("a value belongs to an Option, a meter (a Text of role Meter) or a Bar")
+            );
+        }
+        if !numbers.is_empty() && !(meter && control.is_empty()) {
+            return Err(el.invalid(
+                "a range, a low or high part and a best value (min, max, low, high, optimum)                  belong to a meter, a Text of role Meter",
+            ));
+        }
+        if matches!(kind, "BarList" | "Bar") && role.is_some() {
+            return Err(el.unsupported(format!(
+                "a {kind} with a role: the kind of a bar list and of a bar is its semantics"
+            )));
+        }
+        if kind == "Bar" && label.is_some() {
+            return Err(el.invalid("a Bar is named by its text, and takes no label"));
         }
         if language.is_some() && !(kind == "Text" && role == Some("Code") && control.is_empty()) {
             return Err(el.invalid("a language belongs to a code block, a Text of role Code"));
@@ -2012,9 +2073,42 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ("OrderedList" | "UnorderedList", _) => Some(Parent::List),
             ("Table", _) => Some(Parent::Table),
             ("TableRow", _) => Some(Parent::Row),
+            ("BarList", _) => Some(Parent::Bars),
             _ => None,
         };
+        // A landmark of the page (D106): its banner, content information
+        // and main content are known when the page is built, apart from one
+        // another, and the page has one Main.
+        let landmark = match role {
+            Some(r) if container && control.is_empty() => {
+                LANDMARKS.iter().find(|(l, _)| *l == r).map(|(l, _)| *l)
+            }
+            _ => None,
+        };
+        if let Some(l) = landmark.filter(|l| *l != "Navigation") {
+            if place.live {
+                return Err(el.unsupported(format!(
+                    "a {l} known only at run time: the landmarks of a page are written when it                      is built"
+                )));
+            }
+            if let Some(outer) = place.landmark {
+                return Err(el.invalid(format!(
+                    "a {l} inside a {outer}: a page's Header, Main and Footer lie apart from one                      another and from its Navigation"
+                )));
+            }
+            if l == "Main" {
+                if self.main {
+                    return Err(el.invalid("a second Main: a page has one main content"));
+                }
+                self.main = true;
+            } else if self.outside_main.is_none() {
+                self.outside_main = Some(el.invalid(format!(
+                    "a {l} in a page without a Main: the page's own main element would hold it,                      where it is no landmark; put the page's content in a Main beside it"
+                )));
+            }
+        }
         let mut child_place = place.inside(parent);
+        child_place.landmark = landmark.or(place.landmark);
         child_place.interactive |= matches!(kind, "Link" | "Button");
         if ENTRIES.contains(&control) {
             child_place = child_place.live();
@@ -2220,7 +2314,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 ));
             }
             (_, "") if container => {
-                if !matches!(role, None | Some("Group")) {
+                // A landmark is its element, named by its label when it has
+                // one (D106).
+                if let Some((_, tag)) = LANDMARKS.iter().find(|(l, _)| Some(*l) == landmark) {
+                    node.tag = tag;
+                    if let Some(l) = &label {
+                        node.attr("aria-label", l.clone());
+                    }
+                } else if !matches!(role, None | Some("Group")) {
                     return Err(el.unsupported(format!(
                         "a {kind} of role {} without its control",
                         role.unwrap_or_default()
@@ -2228,6 +2329,45 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 node.attr("class", kind_class(kind));
                 node.kids = kids;
+            }
+            ("Text", "") if meter => {
+                // A meter (D105): its value within its range, each a number
+                // known when the page is built or filled by the runtime, an
+                // absent one left out; named by its label, its text what a
+                // reader without the gauge gets.
+                node.tag = "meter";
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                let value = value
+                    .clone()
+                    .ok_or_else(|| el.invalid("a meter needs its value (`value`)"))?;
+                let mut known = BTreeMap::new();
+                for (name, parts) in std::iter::once(("value", value)).chain(numbers.clone()) {
+                    match &parts {
+                        Json::String(t) if t.is_empty() && name == "value" => {
+                            return Err(el.invalid("a meter needs its value (`value`)"));
+                        }
+                        Json::String(t) if t.is_empty() => continue,
+                        Json::String(t) => {
+                            let units = decimal_units(t).ok_or_else(|| {
+                                el.invalid(format!(
+                                    "the meter's {name} `{t}`: a number is digits, optionally a                                      point and at most 9 digits after it"
+                                ))
+                            })?;
+                            known.insert(name, units);
+                        }
+                        _ => {}
+                    }
+                    node.attr(name, parts);
+                }
+                if let (Some(min), Some(max)) = (known.get("min"), known.get("max"))
+                    && min > max
+                {
+                    return Err(el.invalid("a meter's min is above its max"));
+                }
+                node.attr("aria-label", need_label("meter")?);
+                node.kids = text_nodes();
             }
             ("Text", "TextField" | "NaturalField" | "DecimalField" | "DurationField") => {
                 // A decimal and a duration always need a value, which the
@@ -2437,6 +2577,66 @@ impl<'m, 'i> Compiler<'m, 'i> {
                          repetition or choice",
                     )
                 })?;
+            }
+            ("BarList", "") => {
+                // A bar list (D107): an ordered list of its bars in the
+                // order given, named by its label. Each bar is as long as
+                // its value's share of the largest value: written here when
+                // every value is known, else marked for the runtime, which
+                // writes every bar's length once the list is filled.
+                node.tag = "ol";
+                node.attr("class", class(&[json!("ui-bars")], &variant));
+                node.attr("aria-label", need_label("BarList")?);
+                node.kids = kids;
+                let mut values = Vec::new();
+                if bar_values(&node.kids, &mut values) {
+                    let mut units = Vec::new();
+                    for v in values {
+                        units.push(decimal_units(&v).ok_or_else(|| {
+                            el.invalid(format!(
+                                "the bar's value `{v}`: a number is digits, optionally a point                                  and at most 9 digits after it"
+                            ))
+                        })?);
+                    }
+                    let mut widths = bar_widths(&units).into_iter();
+                    set_bar_widths(&mut node.kids, &mut widths);
+                } else {
+                    node.extra.insert("bars".into(), json!(true));
+                }
+            }
+            ("Bar", "") => {
+                // A bar (D107): its label, its track and fill, which an
+                // assistive technology skips, and its value shown.
+                node.tag = "li";
+                node.attr("class", class(&[json!("ui-bar")], &variant));
+                let value = value
+                    .clone()
+                    .ok_or_else(|| el.invalid("a Bar needs its value (`value`)"))?;
+                if text.is_none() {
+                    return Err(el.invalid("a Bar needs its label, its text"));
+                }
+                if let Json::String(t) = &value
+                    && decimal_units(t).is_none()
+                {
+                    return Err(el.invalid(format!(
+                        "the bar's value `{t}`: a number is digits, optionally a point and at                          most 9 digits after it"
+                    )));
+                }
+                node.attr("data-bar", value.clone());
+                let mut name = El::new("span", None);
+                name.attr("class", json!("ui-bar-label"));
+                name.kids = text_nodes();
+                let mut fill = El::new("span", None);
+                fill.attr("class", json!("ui-bar-fill"));
+                let mut track = El::new("span", None);
+                track.attr("class", json!("ui-bar-track"));
+                track.attr("aria-hidden", json!("true"));
+                track.kids = vec![fill.json()];
+                let mut shown = El::new("span", None);
+                shown.attr("class", json!("ui-bar-value"));
+                shown.kids = vec![json!({ "t": value.clone() })];
+                node.kids = vec![name.json(), track.json(), shown.json()];
+                node.extra.insert("bar".into(), value);
             }
             ("Quote" | "ListItem" | "HeaderCell" | "Cell" | "Caption", "") => {
                 node.tag = match kind {
@@ -2850,6 +3050,89 @@ pub(crate) fn code_language(language: &str) -> bool {
     bytes.next().is_some_and(|b| b.is_ascii_alphanumeric())
         && language.len() <= 32
         && bytes.all(|b| b.is_ascii_alphanumeric() || b"_+#.-".contains(&b))
+}
+
+/// The fields of a meter's range, low and high part and best value
+/// (`ui::Element`, records/console-design.md D105).
+const METER: [&str; 5] = ["min", "max", "low", "high", "optimum"];
+
+/// The largest natural number (contracts §1), the bound of a number's
+/// digits before its point.
+const MAX_NATURAL: u128 = 9_223_372_036_854_775_807;
+
+/// A number of a meter or a bar in billionths: digits, optionally a point
+/// and one to nine digits after it, at most the largest natural before the
+/// point (D105, D107); none for any other text.
+pub(crate) fn decimal_units(text: &str) -> Option<u128> {
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(whole) || (text.contains('.') && !digits(fraction)) || fraction.len() > 9 {
+        return None;
+    }
+    let significant = whole.trim_start_matches('0');
+    let whole: u128 = if significant.is_empty() {
+        0
+    } else {
+        significant.parse().ok()?
+    };
+    if whole > MAX_NATURAL {
+        return None;
+    }
+    let fraction: u128 = format!("{fraction:0<9}").parse().ok()?;
+    Some(whole * 1_000_000_000 + fraction)
+}
+
+/// The length of each bar of a list (D107): its value's share of the
+/// largest value, in percent with two digits after the point, rounded
+/// down; every bar is 0 when the largest value is 0. The runtime computes
+/// the same (`barWidths` in runtime/app.js) for a list it fills.
+pub(crate) fn bar_widths(values: &[u128]) -> Vec<String> {
+    let max = values.iter().copied().max().unwrap_or(0);
+    values
+        .iter()
+        .map(|v| {
+            let hundredths = (v * 10_000).checked_div(max).unwrap_or(0);
+            format!("{}.{:02}%", hundredths / 100, hundredths % 100)
+        })
+        .collect()
+}
+
+/// The values of the bars of a bar list's staged children, in their
+/// order, through the items of expanded repetitions; false when a bar's
+/// value or a bar itself is live (a template), which the runtime measures.
+fn bar_values(nodes: &[Json], out: &mut Vec<String>) -> bool {
+    for n in nodes {
+        if let Some(v) = n.get("bar") {
+            match v {
+                Json::String(s) => out.push(s.clone()),
+                _ => return false,
+            }
+        } else if n.get("seg").is_some() {
+            if !bar_values(kids_of(n), out) {
+                return false;
+            }
+        } else if n.get("if").is_some() || n.get("each").is_some() || n.get("query").is_some() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Writes the lengths `widths` on the fills of the bars of `nodes`, in the
+/// order [`bar_values`] reads their values.
+fn set_bar_widths(nodes: &mut [Json], widths: &mut dyn Iterator<Item = String>) {
+    for n in nodes.iter_mut() {
+        if n.get("bar").is_some() {
+            let Some(width) = widths.next() else {
+                return;
+            };
+            if let Some(Json::Object(a)) = n.pointer_mut("/c/1/c/0/a") {
+                a.insert("style".into(), json!(format!("width: {width}")));
+            }
+        } else if let Some(Json::Array(kids)) = n.get_mut("c") {
+            set_bar_widths(kids, widths);
+        }
+    }
 }
 
 /// Each item of a collection in its own list item: every element and text,
@@ -3286,5 +3569,44 @@ mod tests {
         ] {
             assert_eq!(external_link(href), external, "{href}");
         }
+    }
+
+    /// The one rule of a bar's length (records/console-design.md D107), on
+    /// the cases the runtime's node test holds (`barWidths`).
+    #[test]
+    fn a_bar_is_as_long_as_its_value_s_share_of_the_largest_value() {
+        let widths = |values: &[&str]| -> Vec<String> {
+            let units: Vec<u128> = values
+                .iter()
+                .map(|v| decimal_units(v).unwrap_or_else(|| panic!("{v}")))
+                .collect();
+            bar_widths(&units)
+        };
+        assert_eq!(widths(&["42", "21", "0"]), ["100.00%", "50.00%", "0.00%"]);
+        assert_eq!(
+            widths(&["120", "90", "30"]),
+            ["100.00%", "75.00%", "25.00%"]
+        );
+        assert_eq!(widths(&["1", "3"]), ["33.33%", "100.00%"]);
+        assert_eq!(widths(&["2", "3"]), ["66.66%", "100.00%"]);
+        assert_eq!(
+            widths(&["1.5", "3", "0.000000001"]),
+            ["50.00%", "100.00%", "0.00%"]
+        );
+        assert_eq!(widths(&["0", "0"]), ["0.00%", "0.00%"]);
+        assert_eq!(widths(&["9223372036854775807", "1"]), ["100.00%", "0.00%"]);
+        assert_eq!(widths(&[]), Vec::<String>::new());
+        for value in [
+            "-1",
+            "1.",
+            ".5",
+            "one",
+            "1.0000000001",
+            "9223372036854775808",
+            "",
+        ] {
+            assert_eq!(decimal_units(value), None, "{value}");
+        }
+        assert_eq!(decimal_units("007.25"), Some(7_250_000_000));
     }
 }

@@ -65,7 +65,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 38] = [
+pub const KIT: [&str; 45] = [
     "AccessNotice",
     "Badge",
     "BulletList",
@@ -88,12 +88,19 @@ pub const KIT: [&str; 38] = [
     "KpiValue",
     "ListField",
     "MapField",
+    "Meter",
     "NaturalField",
     "NumberedList",
     "Option",
     "OptionalField",
+    "PageFooter",
+    "PageHeader",
+    "PageMain",
+    "PageNav",
     "Paragraph",
     "Quotation",
+    "RankedBar",
+    "RankedBars",
     "SectionHeading",
     "Stack",
     "Subheading",
@@ -105,6 +112,11 @@ pub const KIT: [&str; 38] = [
     "Tabs",
     "TextField",
 ];
+
+/// The attributes of a meter's numbers, each the field of its name
+/// (records/console-design.md D105): its range, its low and high part and
+/// its best value.
+const METER: [&str; 5] = ["min", "max", "low", "high", "optimum"];
 
 /// The reader's one option: the package every unit of the request declares
 /// (D73), `--option package=<name>` of `spec read`.
@@ -1029,6 +1041,12 @@ impl<'a> Lower<'a> {
         if get("language").is_some() {
             fields.push(("language", format!("{n}_language")));
         }
+        // A meter's numbers (records/console-design.md D105).
+        for number in METER {
+            if get(number).is_some() {
+                fields.push((number, format!("{n}_{number}")));
+            }
+        }
         if get("variant").is_some() || get("tone").is_some() || get("tones").is_some() {
             fields.push(("appearance", format!("{n}_app")));
         }
@@ -1071,6 +1089,11 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("language") {
             self.attribute_runs(format!("{n}_language"), a);
+        }
+        for number in METER {
+            if let Some(a) = get(number) {
+                self.attribute_runs(format!("{n}_{number}"), a);
+            }
         }
         // The variant and the tone of a badge or a trend (D100), and the
         // mapping of a value to its tone (D101).

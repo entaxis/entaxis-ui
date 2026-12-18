@@ -652,11 +652,22 @@ fn element(
         let problem = match a.name.as_str() {
             "id" | "variant" if kind.is_document() => None,
             other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
+            // A bar list takes its label and a bar its value beside `id`,
+            // `variant` and `key` (records/console-design.md D107).
+            "id" | "variant" if kind.bar_attribute().is_some() => None,
+            other if other != "key" && kind.bar_attribute().is_some_and(|b| b != other) => {
+                Some(undeclared(other, a.span))
+            }
             "as" if kind != PortableKind::Column => Some(undeclared(&a.name, a.span)),
             "name" | "value" | "required" if kind == PortableKind::Row => {
                 Some(undeclared(&a.name, a.span))
             }
-            "level" | "language" if kind != PortableKind::Text => Some(undeclared(&a.name, a.span)),
+            // A meter's numbers (D105), on its Text.
+            "level" | "language" | "min" | "max" | "low" | "high" | "optimum"
+                if kind != PortableKind::Text =>
+            {
+                Some(undeclared(&a.name, a.span))
+            }
             // The texts of a list's and a map's buttons (D80), on its Column.
             "addLabel" | "removeLabel" if kind != PortableKind::Column => {
                 Some(undeclared(&a.name, a.span))
@@ -703,7 +714,9 @@ fn element(
             )),
             "id" | "role" | "control" | "as" | "variant" | "tone" | "tones" | "label"
             | "addLabel" | "removeLabel" | "name" | "value" | "required" | "level" | "language"
-            | "onPress" | "onSubmit" | "onChange" => None,
+            | "min" | "max" | "low" | "high" | "optimum" | "onPress" | "onSubmit" | "onChange" => {
+                None
+            }
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

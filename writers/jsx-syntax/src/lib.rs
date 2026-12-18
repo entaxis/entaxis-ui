@@ -394,9 +394,10 @@ pub struct Key {
 }
 
 /// The portable kinds the slice reads: Column, and with the kit extension
-/// Row and Text (row 3); and the kinds of a document's blocks
+/// Row and Text (row 3); the kinds of a document's blocks
 /// (records/console-design.md D52 to D54): the lists and their items, the
-/// quote, the table, its rows, cells and caption.
+/// quote, the table, its rows, cells and caption; and a bar list and its
+/// bars (D107).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
@@ -411,11 +412,13 @@ pub enum PortableKind {
     HeaderCell,
     Cell,
     Caption,
+    BarList,
+    Bar,
 }
 
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 12] = [
+    pub const ALL: [PortableKind; 14] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
@@ -428,11 +431,13 @@ impl PortableKind {
         PortableKind::HeaderCell,
         PortableKind::Cell,
         PortableKind::Caption,
+        PortableKind::BarList,
+        PortableKind::Bar,
     ];
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
     /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`, `Table`, `TableRow`,
-    /// `HeaderCell`, `Cell`, `Caption`.
+    /// `HeaderCell`, `Cell`, `Caption`, `BarList`, `Bar`.
     pub fn name(self) -> &'static str {
         match self {
             PortableKind::Column => "Column",
@@ -447,6 +452,8 @@ impl PortableKind {
             PortableKind::HeaderCell => "HeaderCell",
             PortableKind::Cell => "Cell",
             PortableKind::Caption => "Caption",
+            PortableKind::BarList => "BarList",
+            PortableKind::Bar => "Bar",
         }
     }
 
@@ -466,6 +473,7 @@ impl PortableKind {
                 | PortableKind::HeaderCell
                 | PortableKind::Cell
                 | PortableKind::Caption
+                | PortableKind::Bar
         )
     }
 
@@ -474,8 +482,23 @@ impl PortableKind {
     pub fn is_document(self) -> bool {
         !matches!(
             self,
-            PortableKind::Column | PortableKind::Row | PortableKind::Text
+            PortableKind::Column
+                | PortableKind::Row
+                | PortableKind::Text
+                | PortableKind::BarList
+                | PortableKind::Bar
         )
+    }
+
+    /// The attributes a bar list and a bar take beside `id`, `variant` and
+    /// `key` (records/console-design.md D107): a bar list's `label`, its
+    /// accessible name, and a bar's `value`; none for another kind.
+    pub fn bar_attribute(self) -> Option<&'static str> {
+        match self {
+            PortableKind::BarList => Some("label"),
+            PortableKind::Bar => Some("value"),
+            _ => None,
+        }
     }
 }
 

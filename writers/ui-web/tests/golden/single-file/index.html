@@ -223,6 +223,43 @@ th {
   font-weight: var(--ui-weight-strong);
 }
 
+/* A bar list (D107): one row per bar, its label, its track with the fill as long as the writer or
+   the runtime measured it, and its value, the tracks of all bars in one column so their lengths
+   compare. The track is a decorative line (D103); the fill is on the accent. */
+.ui-bars {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-md);
+  padding: 0;
+  list-style: none;
+}
+
+.ui-bar { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.ui-bar-track { background: var(--ui-line); border-radius: var(--ui-radius-sm); }
+
+.ui-bar-fill {
+  display: block;
+  padding-block: var(--ui-space-xs);
+  background: var(--ui-accent);
+  border-radius: var(--ui-radius-sm);
+}
+
+.ui-bar-value { text-align: end; font-variant-numeric: tabular-nums; }
+
+/* The landmarks of a page (D106): its banner and its content information are set apart from its
+   main content by a decorative rule (D103). */
+.kit-header {
+  border-block-end: var(--ui-border) solid var(--ui-line);
+  padding-block-end: var(--ui-space-md);
+}
+
+.kit-footer {
+  border-block-start: var(--ui-border) solid var(--ui-line);
+  padding-block-start: var(--ui-space-md);
+  color: var(--ui-muted);
+}
+
 .kit-stack { gap: var(--ui-space-md); }
 
 .kit-card {
@@ -488,7 +525,9 @@ form[aria-busy="true"] { cursor: progress; }
 // `pos`) and keeps the nodes of an item whose key survives, so drafts and focus survive a poll; an
 // item without a key or with the key of another fails the answer by name (itemKeys).
 // Text goes through text nodes and attributes through setAttribute from a closed list; no
-// innerHTML, no eval, no storage.
+// innerHTML, no eval, no storage. A bar list the writer marks (`bars`) gets each bar's length, its
+// value's share of the largest value, once the list is filled (barWidths, records/console-design.md
+// D107).
 //
 // Transport. The page calls the relative paths its program's uses name, on the origin that serves
 // it, a page below the site's root going up first (client; spec docs/routes.md §8.4): any path the
@@ -1801,7 +1840,10 @@ export function formStep(state, step) {
   return null
 }
 
-const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "aria-errormessage", "data-value"])
+const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-describedby", "aria-errormessage", "data-value", "min", "max", "low", "high", "optimum", "data-bar"])
+// A meter's range, parts and best value (records/console-design.md D105): an absent one is left out,
+// as the writer leaves it out of a meter it knows.
+const METER = new Set(["min", "max", "low", "high", "optimum"])
 const BOOLEANS = new Set(["required", "checked", "disabled"])
 const LOCAL_LINK = /^(([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.html)?(#[A-Za-z0-9_.-]*)?$/
 const EXTERNAL_LINK = /^https?:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)?$/
@@ -1822,6 +1864,40 @@ export function liveAttribute(name, value, {external = false, root = ""} = {}) {
   }
   if (!LOCAL_LINK.test(value)) throw new ValueError(`the href ${show(value)} is no document of the site and no anchor of the page`)
   return value === "" || value.startsWith("#") ? value : root + value
+}
+
+const BAR_VALUE = /^([0-9]+)(?:\.([0-9]{1,9}))?$/
+
+/** A bar's value in billionths: digits, optionally a point and one to nine digits after it. */
+function barUnits(text) {
+  const match = typeof text === "string" ? BAR_VALUE.exec(text) : null
+  if (!match || BigInt(match[1]) > MAX_NATURAL) throw new ValueError(`the bar's value ${show(text)} is no number`)
+  return BigInt(match[1]) * DECIMAL_ONE + BigInt((match[2] ?? "").padEnd(9, "0"))
+}
+
+/**
+ * The length of each bar of a list (records/console-design.md D107): its value's share of the
+ * largest value, in percent with two digits after the point, rounded down; every bar is 0 when the
+ * largest value is 0. This is the one rule, plain proportion to the largest value, which the writer
+ * computes for a list it knows (bar_widths) and the runtime for a list it fills.
+ */
+export function barWidths(values) {
+  const units = values.map(barUnits)
+  const max = units.reduce((m, u) => u > m ? u : m, 0n)
+  return units.map(u => {
+    const hundredths = max === 0n ? 0n : u * 10000n / max
+    return `${hundredths / 100n}.${String(hundredths % 100n).padStart(2, "0")}%`
+  })
+}
+
+/** Writes the length of each bar of the bar list `list` from the values its bars hold. */
+function measureBars(list) {
+  const bars = [...list.children].filter(li => li.hasAttribute("data-bar"))
+  const widths = barWidths(bars.map(li => li.getAttribute("data-bar")))
+  bars.forEach((li, i) => {
+    const fill = li.querySelector(".ui-bar-fill")
+    if (fill) fill.style.width = widths[i]
+  })
 }
 
 function extend(env, name, value) {
@@ -2034,6 +2110,10 @@ function elementView(el, b, env, rt) {
         el.removeAttribute(name)
         throw e
       }
+      if (value === "" && METER.has(name)) {
+        el.removeAttribute(name)
+        continue
+      }
       if (el.getAttribute(name) !== value) el.setAttribute(name, value)
     }
     for (const [name, expr] of booleans) {
@@ -2047,10 +2127,12 @@ function elementView(el, b, env, rt) {
   }
   apply()
   const kids = bind([...el.childNodes], inner, rt)
+  if (b.bars) measureBars(el)
   const self = {
     update() {
       apply()
       kids.update()
+      if (b.bars) measureBars(el)
     },
     dispose() {
       disposed = true

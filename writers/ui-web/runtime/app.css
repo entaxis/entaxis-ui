@@ -121,6 +121,43 @@ th {
   font-weight: var(--ui-weight-strong);
 }
 
+/* A bar list (D107): one row per bar, its label, its track with the fill as long as the writer or
+   the runtime measured it, and its value, the tracks of all bars in one column so their lengths
+   compare. The track is a decorative line (D103); the fill is on the accent. */
+.ui-bars {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-md);
+  padding: 0;
+  list-style: none;
+}
+
+.ui-bar { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.ui-bar-track { background: var(--ui-line); border-radius: var(--ui-radius-sm); }
+
+.ui-bar-fill {
+  display: block;
+  padding-block: var(--ui-space-xs);
+  background: var(--ui-accent);
+  border-radius: var(--ui-radius-sm);
+}
+
+.ui-bar-value { text-align: end; font-variant-numeric: tabular-nums; }
+
+/* The landmarks of a page (D106): its banner and its content information are set apart from its
+   main content by a decorative rule (D103). */
+.kit-header {
+  border-block-end: var(--ui-border) solid var(--ui-line);
+  padding-block-end: var(--ui-space-md);
+}
+
+.kit-footer {
+  border-block-start: var(--ui-border) solid var(--ui-line);
+  padding-block-start: var(--ui-space-md);
+  color: var(--ui-muted);
+}
+
 .kit-stack { gap: var(--ui-space-md); }
 
 .kit-card {

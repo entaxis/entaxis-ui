@@ -76,6 +76,9 @@ attribute-message-positional.jsx	expression:form	unsupported	77	81	spec 0.1 has 
 attribute-portable-bound-role.jsx	attribute:portable	unsupported	71	79	not in the slice: a bound role
 attribute-portable-column-language.jsx	attribute:portable	invalid	71	86	Column declares no attribute `language`
 attribute-portable-column-level.jsx	attribute:portable	invalid	71	80	Column declares no attribute `level`
+attribute-portable-column-min.jsx	attribute:portable	invalid	71	78	Column declares no attribute `min`
+attribute-portable-barlist-value.jsx	attribute:portable	invalid	72	81	BarList declares no attribute `value`
+attribute-portable-bar-label.jsx	attribute:portable	invalid	85	94	Bar declares no attribute `label`
 attribute-portable-level-text.jsx	attribute:portable	unsupported	101	110	not in the slice: level takes a natural or an expression: level={2}
 attribute-portable-layout.jsx	attribute:portable	unsupported	71	78	not in the slice: a layout request
 attribute-portable-row-add-label.jsx	attribute:portable	invalid	68	82	Row declares no attribute `addLabel`
