@@ -1,8 +1,8 @@
 # todo-docker
 
 `todo.spec` is a copy of `examples/e2e/todo-docker/todo.spec` of the spec repository
-(github.com/entaxis/spec) at commit `d0572a47d276270811412173320715fe323f0116`, the spec pin of
-`writers/Cargo.toml`, where it is the same as at the earlier pin `0078078`. It is unchanged: the
+(github.com/entaxis/spec) at commit `5618d6e1a1e8193e42793fe6d24eb7dda2819754`, the spec pin of
+`writers/Cargo.toml`, where it is the same as at the earlier pins `d0572a4` and `0078078`. It is unchanged: the
 service model whose `todoApi : Api {}` gives the type
 `TodoTask` the collection `todotasks`, served under `/api/todotasks`.
 
