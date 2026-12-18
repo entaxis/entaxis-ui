@@ -354,7 +354,15 @@ tasks:
           exit 1
         fi
         set -- $pin
-        cargo install --locked --git "$1" --rev "$2" spec-cli --root "{{.ROOT_DIR}}/build/spec-cli" --target-dir "{{.ROOT_DIR}}/build/spec-cli/target"
+        cargo install --locked --git "$1" --rev "$2" spec-cli --root "{{.ROOT_DIR}}/build/spec-cli" --target-dir "{{.ROOT_DIR}}/build/spec-cli/target-$2"
+        installed=$(node -e 'const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(Object.keys(d.installs || {}).filter(k => k.startsWith("spec-cli ")).join("\n"))' "{{.ROOT_DIR}}/build/spec-cli/.crates2.json")
+        case "$installed" in
+          *"?rev=$2#$2)") ;;
+          *)
+            echo "spec-cli: build/spec-cli holds $installed, not the pinned revision $2 of $1" >&2
+            exit 1
+            ;;
+        esac
         "{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version
 
   writers:service:
