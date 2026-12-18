@@ -143,7 +143,7 @@ The page vocabulary fitting reads comes from `entaxis-ui`:
 The operation `resize` sets the state `offer`; the functions above take it
 as an argument.
 
-### Beyond 0.6.x: the diagram of a state machine (3)
+### Beyond 0.6.x: the diagram of a state machine (5)
 
 The module `diagram` has no 0.6.x original. 0.6.x `entaxis-ui-graph` leaves
 cell assignments to the application and has no arc for a self-loop and no
@@ -151,13 +151,16 @@ place for an edge's label ("Loops, routing around intervening nodes and
 separation of parallel edges require another routing policy",
 records/graph-layout.md). A machine diagram needs both, and layout is this
 library's (org decision adr-0040), so they are here (entaxis-ui
-records/console-design.md D122).
+records/console-design.md D122), with the routing of an arc around the
+circles between its ends (D127).
 
 | Function | Rust function | What it adds |
 |---|---|---|
 | the arc of a self-loop | `diagram::graph_loop` | a quadratic curve above the node's circle, `LOOP` (20) units high, ending at `graph_arrow`'s end gap; marker 5, stroke 2.2 |
 | the place of an edge's label | `diagram::graph_label_at`, `graph_label` | the centre of the label box, `GAP` (4) units and half the arrowhead beside a point of the arc on the side it bends to (opposite for the opposite edge), or above a loop; `graph_label` at the arc's middle |
-| the positions of a diagram | `diagram::graph_place` | the nodes row by row in at most `COLUMNS` (4) columns, each row in the direction opposite to the one before, so a chain of states stays a chain of neighbours; `graph_fit` at the offered width, or at the full frame's width when none is offered (a static page); the pitch widened for the widest edge label and the rows for a loop and the tallest labels; every centre and arc; every label clear of the node boxes, the arrowheads and the labels before it (below); the bounds of everything drawn |
+| an arc around the circles it passes | `diagram::graph_clear_arc` | `graph_arrow`'s arc between two nodes, bent further when it crosses the circle of a node between its ends: on the side it bends to, or below a node with a self-loop, until it keeps the radius and `GAP` past each such circle; its ends, marker and stroke stay `graph_arrow`'s |
+| the place of a label beside a given arc | `diagram::graph_label_on` | `graph_label_at`'s place beside the arc it is given, such as `graph_clear_arc`'s |
+| the positions of a diagram | `diagram::graph_place` | the nodes row by row in at most `COLUMNS` (4) columns, each row in the direction opposite to the one before, so a chain of states stays a chain of neighbours; `graph_fit` at the offered width, or at the full frame's width when none is offered (a static page); the pitch widened for the widest edge label and the rows for a loop and the tallest labels; every centre and arc, an arc between two nodes `graph_clear_arc`'s; every label clear of the node boxes, the arrowheads and the labels before it (below); the bounds of everything drawn |
 
 Labels keep clear (entaxis-ui records/console-design.md D124). `graph_place`
 reserves the box of every node (the square around its circle) and of every

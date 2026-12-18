@@ -11,14 +11,19 @@
 //! - `graph_label_at`: the centre of an edge's label box beside a point of
 //!   its arc, on the side the arc bends to, so the labels of the two edges
 //!   between two nodes lie on opposite sides; above the arc of a self-loop.
-//!   `graph_label` is its place at the middle of the arc.
+//!   `graph_label` is its place at the middle of the arc, `graph_label_on`
+//!   its place beside a given arc.
+//! - `graph_clear_arc`: the arc of an edge between two nodes, `graph_arrow`'s
+//!   bent around the circles of the nodes between its ends that it would
+//!   cross (entaxis-ui records/console-design.md D127).
 //! - `graph_place`: the positions of a whole diagram: the nodes in their
 //!   order, row by row in at most `COLUMNS` columns, each row in the direction
 //!   opposite to the one before; `graph_fit` of the grid
 //!   at the offered width, or at the width of its full frame when none is
 //!   offered (a static page); the pitch and the row distance widened so the
 //!   widest edge label fits between two neighbours and a self-loop with its
-//!   label fits between two rows; every node's centre and every edge's arc;
+//!   label fits between two rows; every node's centre and every edge's arc,
+//!   around the circles it passes;
 //!   every label clear of the node boxes, the arrowheads and the other
 //!   labels, moved along its arc or, when no place along it is clear, the
 //!   grid widened by `STEP` at most `ROUNDS` times, else refused by name
@@ -270,6 +275,136 @@ pub fn graph_loop(g: &GraphLayout, cell: &GraphCell) -> CheckedGraphArrow {
     }
 }
 
+/// The arc of the edge from the node in `from` to another node in `to`
+/// among the placed `nodes`, of which those whose flag in `loops` holds
+/// have a self-loop: `graph_arrow`'s, rerouted when it crosses the circle of
+/// a node it does not join (entaxis-ui records/console-design.md D127). The
+/// curve's distance from the line between the two centres, at the share `t`
+/// of the way from its start to its end, is `side + 2t(1 - t)(bend - side)`,
+/// its ends `side` (6) units off that line, as `graph_arrow` puts them. When
+/// that distance lies nearer than the radius to the distance of a node's
+/// centre between the ends, the arc passes such nodes on one side: the side
+/// it bends to, or the other one when it would bend up across a node with a
+/// self-loop, whose arc and label lie above its circle. On that side the
+/// bend grows until the curve keeps the radius and `GAP` past each node it
+/// comes within the radius of. The ends, the marker, the stroke and the
+/// clearance stay `graph_arrow`'s, so the arrowhead follows the curve's
+/// end. A cell outside the axes has no arc.
+pub fn graph_clear_arc(
+    g: &GraphLayout,
+    from: &GraphCell,
+    to: &GraphCell,
+    nodes: &[GraphPlacedNode],
+    loops: &[bool],
+) -> CheckedGraphArrow {
+    let f = "graph_clear_arc";
+    let arc = graph_arrow(g, from, to);
+    if !arc.error.is_empty() {
+        return no_arc(&format!("{}(): {}", f, arc.error));
+    }
+    if !arc.present {
+        return arc;
+    }
+    let a = graph_center(g, from.column, from.row);
+    let b = graph_center(g, to.column, to.row);
+    if !a.error.is_empty() || !b.error.is_empty() {
+        return no_arc(&format!("{}(): {}{}", f, a.error, b.error));
+    }
+    let a = a.value;
+    let b = b.value;
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let d = root(dx * dx + dy * dy);
+    if d == 0.0 {
+        return arc;
+    }
+    let ux = dx / d;
+    let uy = dy / d;
+    let nx = -uy;
+    let ny = ux;
+    let r = g.radius as f64;
+    let mut out = arc.value;
+    let mx = (a.x + b.x) / 2.0;
+    let my = (a.y + b.y) / 2.0;
+    let bend = (out.control.x - mx) * nx + (out.control.y - my) * ny;
+    // The curve runs from its start, the radius along the line, to its end,
+    // the end gap short of the other centre.
+    let first = (out.start.x - a.x) * ux + (out.start.y - a.y) * uy;
+    let last = (out.end.x - a.x) * ux + (out.end.y - a.y) * uy;
+    let span = last - first;
+    let side = (out.start.x - a.x) * nx + (out.start.y - a.y) * ny;
+    if span <= 0.0 {
+        return CheckedGraphArrow {
+            error: String::new(),
+            present: true,
+            value: out,
+        };
+    }
+    // The share along the curve and the distance off the line of each node
+    // between the ends that the arc does not join; whether the arc crosses
+    // a circle, and one with a self-loop.
+    let mut shares = Vec::new();
+    let mut offs = Vec::new();
+    let mut crossed = false;
+    let mut looped = false;
+    let mut k = 0;
+    while k < nodes.len() {
+        let n = &nodes[k];
+        let joined = (n.cell.column == from.column && n.cell.row == from.row)
+            || (n.cell.column == to.column && n.cell.row == to.row);
+        let vx = n.center.x - a.x;
+        let vy = n.center.y - a.y;
+        let t = ((vx * ux + vy * uy) - first) / span;
+        if !joined && t > 0.0 && t < 1.0 {
+            let h = vx * nx + vy * ny;
+            let off = side + 2.0 * t * (1.0 - t) * (bend - side);
+            if num::abs(off - h) < r {
+                crossed = true;
+                if k < loops.len() && loops[k] {
+                    looped = true;
+                }
+            }
+            shares.push(t);
+            offs.push(h);
+        }
+        k += 1;
+    }
+    if !crossed {
+        return CheckedGraphArrow {
+            error: String::new(),
+            present: true,
+            value: out,
+        };
+    }
+    // The side passed: along the normal (`way` 1) or against it (-1).
+    let way = if looped && ny < 0.0 { -1.0 } else { 1.0 };
+    let side_w = way * side;
+    let mut bend_w = way * bend;
+    let clear = r + GAP as f64;
+    let mut i = 0;
+    while i < shares.len() {
+        let t = shares[i];
+        let h = way * offs[i];
+        let weight = 2.0 * t * (1.0 - t);
+        let off = side_w + weight * (bend_w - side_w);
+        let past = off - h;
+        if past < clear && past > -r {
+            let need = side_w + (h + clear - side_w) / weight;
+            bend_w = num::max(bend_w, need);
+        }
+        i += 1;
+    }
+    out.control = GraphPoint {
+        x: mx + way * nx * bend_w,
+        y: my + way * ny * bend_w,
+    };
+    CheckedGraphArrow {
+        error: String::new(),
+        present: true,
+        value: out,
+    }
+}
+
 /// A rectangle: its left, top, right and bottom edges.
 #[derive(Clone, Debug, PartialEq)]
 struct GraphBox {
@@ -363,6 +498,8 @@ pub fn graph_label(
 /// is opposite for the opposite edge), `GAP` units and half the arrowhead
 /// from it; around one node it lies `GAP` units above that point of the arc
 /// `graph_loop` gives. A cell outside the axes has no label.
+/// `graph_place` places a label beside the arc it draws, which
+/// `graph_clear_arc` may bend further (`graph_label_on`).
 pub fn graph_label_at(
     g: &GraphLayout,
     from: &GraphCell,
@@ -371,7 +508,6 @@ pub fn graph_label_at(
     along: f64,
 ) -> CheckedGraphPoint {
     let f = "graph_label";
-    let half_w = label.width as f64 / 2.0;
     let half_h = label.height as f64 / 2.0;
     let rest = 1.0 - along;
     let w0 = rest * rest;
@@ -397,6 +533,29 @@ pub fn graph_label_at(
     if !arc.present {
         return no_point("");
     }
+    graph_label_on(g, from, to, &arc.value, label, along)
+}
+
+/// The centre of the label box `label` beside the point at `along` of the
+/// arc `a` of the edge from the node in `from` to another node in `to`, as
+/// `graph_label_at` puts it beside `graph_arrow`'s arc: on the side the arc
+/// bends to, along the normal of the line between the two centres, `GAP`
+/// units and half the arrowhead from it.
+pub fn graph_label_on(
+    g: &GraphLayout,
+    from: &GraphCell,
+    to: &GraphCell,
+    a: &GraphArrow,
+    label: &GraphLabel,
+    along: f64,
+) -> CheckedGraphPoint {
+    let f = "graph_label";
+    let half_w = label.width as f64 / 2.0;
+    let half_h = label.height as f64 / 2.0;
+    let rest = 1.0 - along;
+    let w0 = rest * rest;
+    let w1 = 2.0 * rest * along;
+    let w2 = along * along;
     let mut err = String::new();
     let ax = int::mul(&mut err, f, from.column, g.across);
     let ax = int::add(&mut err, f, g.left, ax);
@@ -416,9 +575,11 @@ pub fn graph_label_at(
     }
     let d = root(squares as f64);
     // The normal the arc bends along: (-y, x) of its unit direction (x, y).
+    if d == 0.0 {
+        return no_point("");
+    }
     let nx = -(dy as f64) / d;
     let ny = dx as f64 / d;
-    let a = arc.value;
     let mx = w0 * a.start.x + w1 * a.control.x + w2 * a.end.x;
     let my = w0 * a.start.y + w1 * a.control.y + w2 * a.end.y;
     // Half the arrowhead, `marker` strokes wide, keeps the box off the head too.
@@ -487,7 +648,8 @@ fn failed_placement(error: String) -> CheckedPlacement {
 /// reserved first; then each label, in the links' order, takes the first of
 /// its places along its arc (`alongs`) whose box overlaps no node box, no
 /// arrowhead and no label placed before it. A link without a label has none
-/// to place.
+/// to place. An arc between two nodes is `graph_clear_arc`'s, around the
+/// circles it would cross.
 fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlacement {
     let f = "graph_place";
     let mut err = String::new();
@@ -511,6 +673,19 @@ fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlac
         });
         n += 1;
     }
+    // Which nodes have a self-loop.
+    let mut loops = Vec::new();
+    let mut k = 0;
+    while k < q.nodes {
+        let mut looped = false;
+        for l in &q.links {
+            if l.from == k && l.to == k {
+                looped = true;
+            }
+        }
+        loops.push(looped);
+        k += 1;
+    }
     let mut arcs = Vec::new();
     let mut cells = Vec::new();
     for l in &q.links {
@@ -522,7 +697,7 @@ fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlac
         let arc = if l.from == l.to {
             graph_loop(g, &from)
         } else {
-            graph_arrow(g, &from, &to)
+            graph_clear_arc(g, &from, &to, &nodes, &loops)
         };
         if !arc.error.is_empty() {
             return failed_placement(format!("{}(): {}", f, arc.error));
@@ -542,7 +717,11 @@ fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlac
         let mut at = origin();
         let candidates = alongs();
         for along in &candidates {
-            let c = graph_label_at(g, from, to, &l.label, *along);
+            let c = if l.from == l.to {
+                graph_label_at(g, from, to, &l.label, *along)
+            } else {
+                graph_label_on(g, from, to, &arcs[i], &l.label, *along)
+            };
             if !c.error.is_empty() {
                 return failed_placement(format!("{}(): {}", f, c.error));
             }
