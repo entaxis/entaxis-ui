@@ -5,7 +5,8 @@
 // page clock is installed, so a poll happens when the test runs the clock. The runtime clones the
 // parts, measures the labels in Chromium's face, has the module place the graph, and marks it by id:
 // every mark on live.html, the current node alone on current.html, whose call leaves the others
-// out (D166).
+// out (D166). On hidden.html the graph's answer arrives while it is hidden, in the second panel of
+// segmented tabs and in a closed disclosure, and it is drawn when it is rendered (D167).
 import {readFileSync} from "node:fs"
 import {expect, test} from "playwright/test"
 import {ARTICLE} from "./article.mjs"
@@ -24,7 +25,7 @@ const edge = (page, transitions) => page.locator(`[data-transitions="${transitio
  * The boxes the drawing shows, in its own units, as Chromium sets them: each label's, each node's
  * circle's, and each arrowhead's end point.
  */
-const boxes = page => page.locator(".ui-graph svg").evaluate(svg => {
+const boxesIn = svg => svg.evaluate(svg => {
   const box = el => {
     const b = el.getBBox()
     return [b.x, b.y, b.x + b.width, b.y + b.height]
@@ -34,8 +35,41 @@ const boxes = page => page.locator(".ui-graph svg").evaluate(svg => {
     circles: [...svg.querySelectorAll("circle")].map(box),
   }
 })
+const boxes = page => boxesIn(page.locator(".ui-graph svg"))
 
 const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+
+/** The labels of the drawing in `svg` are as wide as Chromium sets them and clear of each other and of the circles. */
+async function expectMeasured(svg) {
+  const b = await boxesIn(svg)
+  expect(b.labels.length).toBeGreaterThan(0)
+  for (const [i, l] of b.labels.entries()) {
+    expect(l[2] - l[0], `the width of label ${i}`).toBeGreaterThan(0)
+    for (const [j, m] of b.labels.entries()) expect(i === j || !overlap(l, m), `labels ${i} and ${j}`).toBe(true)
+    for (const [j, c] of b.circles.entries()) expect(overlap(l, c), `label ${i} and circle ${j}`).toBe(false)
+  }
+}
+
+/**
+ * Hidden.html once its first answer is in and the layout module is loaded: the first tab shows the
+ * state, the graph in the second tab's panel and the one in the closed disclosure got their value
+ * while hidden (D167). The module's promise is the one each graph waits on, so its callbacks have
+ * run when it is awaited here.
+ */
+async function hiddenPage(browser, api) {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = []
+  page.on("pageerror", e => errors.push(e.message))
+  await page.clock.install()
+  await page.goto(api.url + "hidden.html")
+  await expect(page.locator(".kit-paragraph")).toHaveText("The article is in Draft.")
+  await page.evaluate(async () => {
+    const app = await import("/app.js")
+    await app.layoutModule()
+  })
+  return {context, page, errors}
+}
 
 test("the runtime places a live graph with ui-layout's wasm module, marks it, and draws a node added at run time", async ({browser}) => {
   const api = await start()
@@ -137,6 +171,120 @@ test("a live graph whose call leaves the enabled and the taken marks out marks i
   await expect(node(page, "Draft")).toHaveClass("ui-node ui-initial")
   await expect(graph.locator("[aria-current]")).toHaveCount(1)
   await expect(edgeMarks).toHaveCount(0)
+
+  expect(errors).toEqual([])
+  await context.close()
+  await api.close()
+})
+
+test("a live graph whose answer arrives in a tab's hidden panel is drawn when its tab is chosen, a change while hidden too", async ({browser}) => {
+  // Studio's case (D167): the panel of a tab not chosen is display:none, where no label measures,
+  // so the graph waits, neither placed nor refused, and is drawn as the panel is shown, with no
+  // poll since: the page clock does not run.
+  const api = await start()
+  api.machine.live.Article = {graph: ARTICLE, state: "Draft"}
+  const {context, page, errors} = await hiddenPage(browser, api)
+  const graph = page.locator('[aria-label="Article in a tab"]')
+  const svg = graph.locator("svg")
+  const fault = graph.locator(".ui-graph-fault")
+  await expect(graph).toBeHidden()
+  await expect(svg.locator("[data-node]")).toHaveCount(0)
+  await expect(svg).not.toHaveAttribute("viewBox")
+  await expect(fault).toHaveAttribute("hidden", "")
+  await expect(fault).toHaveText("")
+
+  await page.locator("label", {hasText: "Machine"}).click()
+  await expect(page.getByRole("group", {name: "Article in a tab", exact: true})).toBeVisible()
+  await expect(svg.locator("[data-node]")).toHaveCount(5)
+  await expect(svg.locator("[data-transitions]")).toHaveCount(6)
+  await expect(fault).toBeHidden()
+  await expect(svg).toHaveAttribute("viewBox", /^-?[0-9.]+ -?[0-9.]+ [0-9]+ [0-9]+$/)
+  await expect(svg.locator('[data-node="Draft"]')).toHaveClass("ui-node ui-initial ui-current")
+  await expectMeasured(svg)
+
+  // Hidden again, a node added: the drawing stays as it was while the new graph waits, and the
+  // new graph is drawn and marked when the tab is chosen again.
+  await page.locator("label", {hasText: "State"}).click()
+  await expect(graph).toBeHidden()
+  api.machine.live.Article = {graph: RETIRED, state: "Archived"}
+  await page.clock.runFor(200)
+  await expect(page.locator(".kit-paragraph")).toHaveText("The article is in Archived.")
+  await page.evaluate(async () => {
+    await (await import("/app.js")).layoutModule()
+  })
+  await expect(svg.locator("[data-node]")).toHaveCount(5)
+  await expect(fault).toHaveText("")
+  await page.locator("label", {hasText: "Machine"}).click()
+  await expect(svg.locator("[data-node]")).toHaveCount(6)
+  await expect(svg.locator("[data-transitions]")).toHaveCount(7)
+  await expect(svg.locator('[data-node="Archived"]')).toHaveClass("ui-node ui-current")
+  await expect(fault).toBeHidden()
+  await expectMeasured(svg)
+
+  expect(errors).toEqual([])
+  await context.close()
+  await api.close()
+})
+
+test("a live graph whose answer arrives in a closed disclosure is drawn once it is opened, placed as in a tab", async ({browser}) => {
+  // Chromium measures the content of a closed disclosure, which has a layout box, so the graph may
+  // be drawn before it is opened; either way it shows no layout message and is drawn once opened.
+  const api = await start()
+  api.machine.live.Article = {graph: ARTICLE, state: "Draft"}
+  const {context, page, errors} = await hiddenPage(browser, api)
+  const graph = page.locator('[aria-label="Article in a disclosure"]')
+  const svg = graph.locator("svg")
+  const fault = graph.locator(".ui-graph-fault")
+  await expect(page.locator("details")).not.toHaveAttribute("open")
+  await expect(fault).toHaveAttribute("hidden", "")
+  await expect(fault).toHaveText("")
+
+  await page.locator("summary", {hasText: "Machine"}).click()
+  await expect(page.getByRole("group", {name: "Article in a disclosure", exact: true})).toBeVisible()
+  await expect(svg.locator("[data-node]")).toHaveCount(5)
+  await expect(svg.locator("[data-transitions]")).toHaveCount(6)
+  await expect(fault).toBeHidden()
+  await expect(svg.locator('[data-node="Draft"]')).toHaveClass("ui-node ui-initial ui-current")
+  await expectMeasured(svg)
+
+  // The same graph in the tab, drawn when its tab is chosen, takes the same place.
+  await page.locator("label", {hasText: "Machine"}).click()
+  const tab = page.locator('[aria-label="Article in a tab"] svg')
+  await expect(tab.locator("[data-node]")).toHaveCount(5)
+  expect(await tab.getAttribute("viewBox")).toEqual(await svg.getAttribute("viewBox"))
+
+  expect(errors).toEqual([])
+  await context.close()
+  await api.close()
+})
+
+test("an empty label is no label, zero by zero, and its graph is drawn", async ({browser}) => {
+  // ui-layout takes zero by zero for no label and refuses a box of no width and a line's height;
+  // the browser sets an empty label no wider than nothing (D167).
+  const api = await start()
+  api.machine.live.Article = {
+    graph: {
+      nodes: [...ARTICLE.nodes, {id: "Retired", initial: false}],
+      edges: [...ARTICLE.edges, {from: "Archived", to: "Retired", labels: [""], transitions: [7]}],
+    },
+    state: "Archived",
+    enabled: [7],
+  }
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = []
+  page.on("pageerror", e => errors.push(e.message))
+  await page.clock.install()
+  await page.goto(api.url + "live.html")
+
+  const graph = page.getByRole("group", {name: "Article", exact: true})
+  await expect(graph.locator("[data-node]")).toHaveCount(6)
+  await expect(graph.locator("[data-transitions]")).toHaveCount(7)
+  await expect(graph.locator(".ui-graph-fault")).toBeHidden()
+  await expect(edge(page, "7")).toHaveAttribute("aria-label", "Archived to Retired: ")
+  await expect(edge(page, "7").locator("tspan")).toHaveText([""])
+  await expect(edge(page, "7").locator("path")).toHaveAttribute("d", /^M -?[0-9.]+ -?[0-9.]+ Q /)
+  await expect(edge(page, "7")).toHaveClass("ui-edge ui-enabled")
 
   expect(errors).toEqual([])
   await context.close()

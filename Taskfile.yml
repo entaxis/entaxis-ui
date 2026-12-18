@@ -419,9 +419,9 @@ tasks:
         mkdir -p "$dir/project/model" "$dir/project/kit"
         cp .model/*.spec "$dir/project/model/"
         cp writers/fixtures/kit/*.spec "$dir/project/kit/"
-        cp writers/fixtures/livegraph/Live.spec writers/fixtures/livegraph/Current.spec writers/fixtures/jsx/livegraph/page.spec writers/fixtures/jsx/livegraph/transport.spec "$dir/project/"
+        cp writers/fixtures/livegraph/Live.spec writers/fixtures/livegraph/Current.spec writers/fixtures/livegraph/Hidden.spec writers/fixtures/jsx/livegraph/page.spec writers/fixtures/jsx/livegraph/transport.spec "$dir/project/"
         printf '%s\n' 'spec 0.1' '' \
-          'live : Build {' '    sources = ["model", "kit", "Live.spec", "Current.spec", "page.spec", "transport.spec"]' '    out = "out"' '}' '' \
+          'live : Build {' '    sources = ["model", "kit", "Live.spec", "Current.spec", "Hidden.spec", "page.spec", "transport.spec"]' '    out = "out"' '}' '' \
           'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 3' '    contributes = [Writer]' \
           '    program = "{{.ROOT_DIR}}/build/writers/release/spec-ui"' '}' > "$dir/project/live.spec"
         cd "$dir/project"
@@ -447,6 +447,7 @@ tasks:
           DIR: '{{.LIVE}}'
       - cmp "{{.LIVE}}/site/live.html" writers/ui-web/tests/golden/livegraph-page/live.html
       - cmp "{{.LIVE}}/site/current.html" writers/ui-web/tests/golden/livegraph-page/current.html
+      - cmp "{{.LIVE}}/site/hidden.html" writers/ui-web/tests/golden/livegraph-page/hidden.html
       - cmp "{{.LIVE}}/site/app.js" writers/ui-web/runtime/app.js
       - cmp "{{.LIVE}}/site/graph.mjs" build/layout-wasm/graph.mjs
       - cmp "{{.LIVE}}/site/graph.wasm" build/layout-wasm/graph.wasm

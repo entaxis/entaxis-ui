@@ -1,15 +1,18 @@
 //! The writer over the synthetic live graph pages (records/console-design.md
-//! D125, D166): the screens writers/fixtures/jsx/livegraph/Live.jsx and
-//! Current.jsx as the reader writes them (writers/fixtures/livegraph,
-//! captured from the reader), the kit's units of writers/fixtures/kit, and
-//! the screens' pages and transport beside them. Their graph is known at run
+//! D125, D166, D167): the screens writers/fixtures/jsx/livegraph/Live.jsx,
+//! Current.jsx and Hidden.jsx as the reader writes them
+//! (writers/fixtures/livegraph, captured from the reader), the kit's units of
+//! writers/fixtures/kit, and the screens' pages and transport beside them.
+//! Their graph is known at run
 //! time alone, from the simulation their Query reads: for a writer that
 //! carries ui-layout's wasm module (`ui_web::LayoutModule`, D165) a page
 //! holds an empty SVG bound as `graph`, the template of the parts the
 //! runtime clones and the paragraph that says why the graph is not drawn,
 //! and the module and its glue lie beside it; without the module it is
 //! refused by name. Live.jsx binds every mark, Current.jsx the current node
-//! alone. The output is held byte for byte to tests/golden/livegraph-page/
+//! alone, and Hidden.jsx draws the graph in the second panel of segmented
+//! tabs and in a disclosure. The output is held byte for byte to
+//! tests/golden/livegraph-page/
 //! and also written to build/writers/ui-web/livegraph-page/ for review; the
 //! browser test serves it. `UI_WEB_BLESS=1` writes the golden files anew.
 
@@ -111,8 +114,9 @@ const MODULE: LayoutModule = LayoutModule {
 };
 
 /// The pages, in the order the writer answers them: Live.jsx's, every mark
-/// bound, and Current.jsx's, the current node's alone (D166).
-const PAGES: [&str; 2] = ["live.html", "current.html"];
+/// bound, Current.jsx's, the current node's alone (D166), and Hidden.jsx's,
+/// the graph in a tab's second panel and in a disclosure (D167).
+const PAGES: [&str; 3] = ["live.html", "current.html", "hidden.html"];
 
 /// The options of a writer that carries [`MODULE`].
 fn carrying() -> Options {
@@ -168,6 +172,7 @@ fn the_live_page_is_written_with_the_layout_module_beside_it() {
         [
             PAGES[0],
             PAGES[1],
+            PAGES[2],
             "app.css",
             "app.js",
             "graph.mjs",
@@ -261,6 +266,61 @@ fn the_graph_is_bound_and_its_parts_are_a_template() {
     assert_eq!(
         b["marks"]["taken"],
         json!({ "p": [scope, "data", "taken"] })
+    );
+}
+
+/// Hidden.jsx's page holds the graph twice, each SVG bound as `graph` with
+/// its current node: in the panel of the second Tab of SegmentedTabs, which
+/// the style sheet hides while the first is shown, no Tab being checked in a
+/// live place, and in a closed disclosure (D167). The runtime draws each
+/// when it is rendered.
+#[test]
+fn the_hidden_page_holds_the_graph_in_a_tab_and_in_a_disclosure() {
+    let files = render(&model());
+    let page = file(&files, "hidden.html");
+    let program = live(page);
+    let graphs: Vec<&Json> = program["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter(|b| b.get("graph").is_some())
+        .collect();
+    assert_eq!(graphs.len(), 2, "two live graphs");
+    for b in graphs {
+        let scope = b["graph"]["value"]["p"][0].clone();
+        assert_eq!(
+            b["graph"]["value"],
+            json!({ "p": [scope, "data", "graph"] })
+        );
+        assert_eq!(
+            b["marks"],
+            json!({ "current": { "p": [scope, "data", "state"] } })
+        );
+    }
+    let tab = page
+        .find("<label for=\"hidden.sim.views.machine-tab\">Machine</label><div class=\"ui-panel\">")
+        .expect("the second tab's panel");
+    let in_tab = page
+        .find("<div id=\"hidden.sim.views.machine.tab-graph\" aria-label=\"Article in a tab\"")
+        .expect("the graph in the tab");
+    let details = page
+        .find("<details id=\"hidden.sim.more\"")
+        .expect("the disclosure");
+    let in_details = page
+        .find("<div id=\"hidden.sim.more.disclosure-graph\" aria-label=\"Article in a disclosure\"")
+        .expect("the graph in the disclosure");
+    assert!(tab < in_tab && in_tab < details && details < in_details);
+    assert!(
+        !page[details..in_details].contains(" open"),
+        "a closed disclosure"
+    );
+    let tabs = page
+        .find("<fieldset id=\"hidden.sim.views\"")
+        .expect("the tabs");
+    assert!(tabs < tab && tab < details);
+    assert!(
+        !page[tabs..details].contains(" checked"),
+        "no tab checked in a live place"
     );
 }
 

@@ -102,8 +102,11 @@
 // an arrowhead from the template of parts beside it, measures each label in the face the browser
 // sets, has ui-layout's wasm module place the graph (its glue graph.mjs and graph.wasm in the site's
 // root directory beside this file, cir's wasm writer in library mode, loaded when a page first needs
-// it) and sets the geometry from the positions; it holds no layout rule. When it cannot place the
-// graph, the paragraph beside it shows the IR's message `layout` with the reason.
+// it) and sets the geometry from the positions; it holds no layout rule. A label the browser sets no
+// wider than nothing is no label, zero by zero. A graph whose SVG is not rendered, in the panel of a
+// tab not chosen or outside the page, is placed when it is, as a ResizeObserver sees its box appear
+// (D167). When it cannot place the graph, the paragraph beside it shows the IR's message `layout`
+// with the reason.
 //
 // Code editor and code view (records/console-design.md D129 to D136). A CodeEditor's draft is the
 // text of its textarea, read as a text field's. Its binding names the live list of its markers,
@@ -2562,9 +2565,13 @@ function drawGraph(svg, graph, messages, line, glue) {
   graphGroup(svg, "defs").replaceChildren()
   graphGroup(svg, "g.ui-nodes").replaceChildren(...nodes)
   graphGroup(svg, "g.ui-edges").replaceChildren(...edges)
-  // Each label as the browser sets it: the widest line, rounded up, by the lines' height.
-  const widths = (texts, n) => n === 0 ? {width: 0, height: 0}
-    : {width: Math.max(...texts.map(t => Math.ceil(t.getComputedTextLength()))), height: n * line}
+  // Each label as the browser sets it: the widest line, rounded up, by the lines' height; zero by
+  // zero for no line or lines the browser sets no wider than nothing, an empty label among them, the
+  // box ui-layout takes for no label and the writer gives a label without a character (D167).
+  const widths = (texts, n) => {
+    const width = n === 0 ? 0 : Math.max(...texts.map(t => Math.ceil(t.getComputedTextLength())))
+    return width === 0 ? {width: 0, height: 0} : {width, height: n * line}
+  }
   const boxes = {
     node: nodes.map(g => widths([g.querySelector("text")], 1)),
     edge: edges.map((g, i) => widths([...g.querySelectorAll("tspan")], graph.edges[i].labels.length)),
@@ -2626,13 +2633,45 @@ function graphFault(svg, text) {
 }
 
 /**
+ * Whether `el` is rendered: it has a layout box, which an element outside the page or under
+ * display:none (the panel of a tab not chosen among them) has not, and so no face to measure a text
+ * in (records/console-design.md D167).
+ */
+const rendered = el => el.getClientRects().length > 0
+
+/** Stops the observer of a live graph that waits to be rendered (whenRendered), if one waits. */
+function stopWaiting(state) {
+  state.waiting?.disconnect()
+  state.waiting = undefined
+}
+
+/**
+ * Calls `then` once `svg` is rendered (records/console-design.md D167): a ResizeObserver, held in
+ * `state.waiting` until then, sees the box appear, as the SVG's size changes from none to its own,
+ * whatever hid it, a tab's panel, a closed disclosure or any container; it watches nothing after.
+ */
+function whenRendered(svg, state, then) {
+  stopWaiting(state)
+  const observer = new ResizeObserver(() => {
+    if (!rendered(svg)) return
+    stopWaiting(state)
+    then()
+  })
+  state.waiting = observer
+  observer.observe(svg)
+}
+
+/**
  * Places and draws the graph a live Graph's SVG binds (`b.graph`, records/console-design.md D125)
- * when its value changes, `state` holding the value drawn and the number of the last change, the
- * layout module loaded from the site's root directory, the way up `root` (layoutModule): an
- * absent value draws nothing; the module is loaded, the graph drawn (drawGraph) and its marks set
- * again (markGraph); a change that arrives first draws instead. When the graph cannot be placed,
- * nothing is drawn and the paragraph beside it shows the IR's message `layout` with the reason
- * until the value changes.
+ * when its value changes, `state` holding the value drawn, the number of the last change and the
+ * observer of a graph that waits to be rendered, the layout module loaded from the site's root
+ * directory, the way up `root` (layoutModule): an absent value draws nothing; the module is loaded,
+ * the graph drawn (drawGraph) and its marks set again (markGraph); a change that arrives first draws
+ * instead. An SVG that is not rendered has no face to measure the labels in: the graph waits,
+ * neither placed nor refused, and is drawn when the SVG is rendered (whenRendered, D167); a change
+ * of its size alone draws nothing again, as the request offers no width. When the graph cannot be
+ * placed, nothing is drawn and the paragraph beside it shows the IR's message `layout` with the
+ * reason until the value changes.
  */
 function placeGraph(svg, b, env, state, root) {
   const clear = () => {
@@ -2653,27 +2692,38 @@ function placeGraph(svg, b, env, state, root) {
   } catch (e) {
     state.key = undefined
     state.seq++
+    stopWaiting(state)
     failed(e)
     return
   }
   if (key === state.key) return
   state.key = key
   const seq = ++state.seq
+  stopWaiting(state)
   if (graph === undefined) {
     clear()
     graphFault(svg, undefined)
     return
   }
-  layoutModule(root).then(glue => {
-    if (seq !== state.seq) return
-    // A graph outside the page has no face to measure its labels in: the next update draws it.
-    if (!svg.isConnected) {
-      state.key = undefined
-      return
-    }
+  const draw = glue => {
     drawGraph(svg, graph, b.graph.messages, b.graph.line, glue)
     graphFault(svg, undefined)
     if (b.marks) markGraph(svg, b.marks, env)
+  }
+  layoutModule(root).then(glue => {
+    if (seq !== state.seq) return
+    if (rendered(svg)) {
+      draw(glue)
+      return
+    }
+    whenRendered(svg, state, () => {
+      if (seq !== state.seq) return
+      try {
+        draw(glue)
+      } catch (e) {
+        failed(e)
+      }
+    })
   }).catch(e => {
     if (seq === state.seq) failed(e)
   })
@@ -2774,7 +2824,7 @@ function elementView(el, b, env, rt) {
   }
   if (b.local) inner = extend(inner, b.local, localRecord({present: false, items: [], next: 0}, () => refresh()))
   if (b.messages) MESSAGES.set(el, {messages: b.messages, label: () => partsText(b.label ?? "", inner)})
-  const graph = b.graph ? {key: undefined, seq: 0} : undefined
+  const graph = b.graph ? {key: undefined, seq: 0, waiting: undefined} : undefined
   function apply() {
     for (const [name, parts] of attributes) {
       let value
@@ -2819,6 +2869,11 @@ function elementView(el, b, env, rt) {
     dispose() {
       disposed = true
       if (holder) holder.state = formStep(holder.state, {event: "dispose"}) ?? holder.state
+      // A graph's load or wait that ends after this draws nothing and watches nothing.
+      if (graph) {
+        graph.seq++
+        stopWaiting(graph)
+      }
       kids.dispose()
     },
   }

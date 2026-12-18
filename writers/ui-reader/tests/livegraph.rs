@@ -1,10 +1,11 @@
 //! The reader over the synthetic live graph screens (records/console-design.md
-//! D125, D166): writers/fixtures/jsx/livegraph reads into the expected units
-//! of writers/fixtures/livegraph byte for byte, which check with `.model/`,
-//! the kit's units as the reader writes them from `kit/` and the screens'
-//! transport. The kit's MachineGraph takes its graph from the simulation its
-//! Query reads, a graph known at run time alone, with the marks, or the
-//! current one alone, and the four messages, `layout` among them. The answer
+//! D125, D166, D167): writers/fixtures/jsx/livegraph reads into the expected
+//! units of writers/fixtures/livegraph byte for byte, which check with
+//! `.model/`, the kit's units as the reader writes them from `kit/` and the
+//! screens' transport. The kit's MachineGraph takes its graph from the
+//! simulation its Query reads, a graph known at run time alone, with the
+//! marks, or the current one alone, and the four messages, `layout` among
+//! them; Hidden.jsx draws it in a tab's panel and in a disclosure. The answer
 //! is also written to build/writers/livegraph-units/ for review.
 
 mod common;
@@ -40,7 +41,7 @@ fn the_units_check_with_the_read_kit_and_the_transport() {
 fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
-    assert_eq!(comments, 2);
+    assert_eq!(comments, 3);
     assert!(refused.is_empty(), "{refused:?}");
     assert_eq!(mapped + comments, answer.coverage.entries.len());
     println!("{}", common::summary(&answer));
@@ -108,6 +109,34 @@ fn the_graph_and_its_marks_are_bound_to_the_simulation() {
         machine_graph_arguments(&units, "Current.spec"),
         bound(&[("graph", "sim.data.graph"), ("current", "sim.data.state")])
     );
+    // Hidden.jsx calls MachineGraph in a Tab of SegmentedTabs and in a
+    // Disclosure, each with the graph and its state alone (D167).
+    assert_eq!(
+        machine_graph_arguments(&units, "Hidden.spec"),
+        bound(&[("graph", "sim.data.graph"), ("current", "sim.data.state")])
+    );
+    let hidden = units
+        .units
+        .iter()
+        .find(|u| u.path == "Hidden.spec")
+        .expect("Hidden's unit");
+    let components: Vec<String> = instances(&hidden.text)
+        .into_values()
+        .filter(|(ty, _)| ty == "Call")
+        .map(|(_, fields)| fields["component"].clone())
+        .collect();
+    for (component, calls) in [
+        ("ui::kit::kitSegmentedTabs", 1),
+        ("ui::kit::kitTab", 2),
+        ("ui::kit::kitDisclosure", 1),
+        ("ui::kit::kitMachineGraph", 2),
+    ] {
+        assert_eq!(
+            components.iter().filter(|c| *c == component).count(),
+            calls,
+            "{component}"
+        );
+    }
     let (_, kit) = answer("kit");
     let unit = kit
         .units

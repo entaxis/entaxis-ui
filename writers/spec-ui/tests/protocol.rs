@@ -384,7 +384,7 @@ fn a_picture_reaches_the_writer_as_a_resource_and_comes_back_as_a_binary_file() 
 }
 
 /// The live graph pages of writers/fixtures/jsx/livegraph over spec-plugin/3
-/// (records/console-design.md D125, D165, D166): the program answers the
+/// (records/console-design.md D125, D165, D166, D167): the program answers the
 /// pages and, beside them once, ui-layout's wasm module it carries, a
 /// binary file, base64 on the wire, valid against the writer-answer schema
 /// of `/3`, and its glue, each byte for byte what `task layout:wasm` wrote
@@ -410,6 +410,7 @@ fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
         [
             "live.html",
             "current.html",
+            "hidden.html",
             "app.css",
             "app.js",
             "graph.mjs",
@@ -425,10 +426,10 @@ fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
         wasm.starts_with(b"\0asm\x01\0\0\0"),
         "a wasm module of version 1"
     );
-    let module = &answer.files[5];
+    let module = &answer.files[6];
     assert_eq!(module.text(), None);
     assert_eq!(module.bytes(), wasm.as_slice());
-    assert_eq!(answer.files[4].text(), Some(glue.as_str()));
+    assert_eq!(answer.files[5].text(), Some(glue.as_str()));
 }
 
 #[test]
