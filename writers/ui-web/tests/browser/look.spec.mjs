@@ -122,6 +122,25 @@ for (const [width, columns] of [[1280, 2], [375, 1]]) {
   })
 }
 
+// A document's sections are bands of the style sheet (records/console-design.md D120): a section
+// of level 2 opens on the panel color with the accent at its start, a deeper one under a rule, and
+// the headings keep their element paths, which a document's anchors name.
+test("a document's sections open on bands and keep their element paths", async ({browser, api}) => {
+  const context = await browser.newContext({javaScriptEnabled: false, viewport: {width: 1280, height: 900}})
+  const page = await context.newPage()
+  await page.goto(new URL("docs/guide.html", api.url).href)
+  const section = page.locator('h2[id="guide.catalog"]')
+  await expect(section).toHaveText("Catalog")
+  expect(await computed(section, "backgroundColor")).toEqual(channels(await token(page, "surface")))
+  expect(await computed(section, "borderLeftColor")).toEqual(channels(await token(page, "accent")))
+  const deeper = page.locator('h3[id="guide.products"]')
+  expect(await computed(deeper, "borderTopColor")).toEqual(channels(await token(page, "line")))
+  const ground = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor)
+  expect(await ground(deeper)).toBe("rgba(0, 0, 0, 0)")
+  expect(await ground(page.locator('h1[id="guide.title"]'))).toBe("rgba(0, 0, 0, 0)")
+  await context.close()
+})
+
 test("at 375 px a wide table scrolls in its own box and the page does not scroll sideways", async ({browser, api}) => {
   const context = await browser.newContext({javaScriptEnabled: false, viewport: {width: 375, height: 800}})
   const page = await context.newPage()

@@ -45,6 +45,27 @@ h3 { font-size: var(--ui-text-h3); }
 h4 { font-size: var(--ui-text-h4); }
 h5 { font-size: var(--ui-text-h5); }
 h6 { font-size: var(--ui-text-h6); }
+
+/* The sections of a document as bands (records/console-design.md D120): a document is a page that
+   flows in one column, its sections' headings and blocks side by side in it, so the style sheet sets
+   each section apart at its heading and the element paths and anchors stay as they are. A section
+   of level 2 opens on a band of the panel color with the accent at its start; a deeper one under a
+   rule. */
+main#ui-root > .Column > h2 {
+  margin-block-start: var(--ui-space-lg);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-inline-start: var(--ui-border-strong) solid var(--ui-accent);
+  border-radius: var(--ui-radius-md);
+}
+
+main#ui-root > .Column > :is(h3, h4, h5, h6) {
+  margin-block-start: var(--ui-space-sm);
+  padding-block-start: var(--ui-space-sm);
+  border-block-start: var(--ui-border) solid var(--ui-line);
+}
+
 pre, code { font-family: var(--ui-font-code); }
 a { color: var(--ui-link); }
 a:hover { color: var(--ui-accent); }
