@@ -183,9 +183,10 @@ type ServiceType {
     check all f in fields : not contains(events.name, f.name)
     check all t in transitions : contains(states, t.from) and contains(states, t.to) and contains(events.name, t.event)
     check all t in transitions : contains(refusals, t.refusal)
-    # Open: the transitions' indices are in declaration order. Needs indexed
-    # access to list items.
-    check declaredMembers(transitions)
+    # The transitions' indices are in declaration order: each transition
+    # stands at the position its index names (the index of a list,
+    # spec-plugin/3; records/console-design.md D164).
+    check all t in transitions : t.index < count(transitions) and transitions[t.index] == t
     # Open: the name identifies a service type among the types of a list.
     # Needs a rule over each list that holds the records; a rule over all
     # instances of the type is another rule.
