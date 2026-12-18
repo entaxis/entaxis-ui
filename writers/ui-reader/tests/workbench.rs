@@ -9,6 +9,7 @@
 //! A call of the kit's Form names its scope and binds its action (D142).
 //! A data cell holds kit elements, a header cell its text (D143).
 //! The seed is the kit's IntegerField, a whole number of spec-model/2 (D145).
+//! Each row's Run form and button are named by a message of the row (D146).
 //! The answer is also written to build/writers/workbench-units/ for review.
 
 mod common;
@@ -348,4 +349,65 @@ fn the_seed_is_the_kit_s_integer_field() {
         input.contains("component = ui::kit::kitIntegerField"),
         "{input}"
     );
+}
+
+/// Each row's Run form and button are named by the row (D146): the screen's
+/// Text parameter `runLabel` holds the message, its default authored in the
+/// JSX, and the calls of Form and SubmitButton give it as a Message whose
+/// placeholder `name` binds the row's scenario; the kit's SubmitButton takes
+/// an optional label, bound as its accessible name.
+#[test]
+fn each_row_names_its_run_form_and_button_by_a_message() {
+    let (_, kit) = answer("kit");
+    let button = &kit
+        .units
+        .iter()
+        .find(|u| u.path == "SubmitButton.spec")
+        .expect("the unit")
+        .text;
+    for part in [
+        "kitSubmitButton_p_label : Parameter {\n    name = \"label\"\n    valueType = \
+         \"Option<Text>\"\n}",
+        "control = SubmitButton\n    label = kitSubmitButton_n0_label\n}",
+        "expression = \"label\"",
+    ] {
+        assert!(button.contains(part), "{part}: {button}");
+    }
+    let (_, units) = answer(DIR);
+    let screen = &units.units[0].text;
+    assert!(
+        screen.contains(
+            "workbench_p_runLabel : Parameter {\n    name = \"runLabel\"\n    valueType = \
+             \"Text\"\n    default = \"Run {name}\"\n}"
+        ),
+        "{screen}"
+    );
+    let all = common::instances(screen);
+    let mut named = Vec::new();
+    for (name, (ty, fields)) in &all {
+        if ty != "Argument" || fields["parameter"] != "\"label\"" || fields["form"] != "Message" {
+            continue;
+        }
+        let message = &all[&fields["message"]].1;
+        assert_eq!(message["key"], "\"runLabel\"", "{name}");
+        let argument = &all[message["arguments"].trim_matches(['[', ']'])].1;
+        assert_eq!(argument["parameter"], "\"name\"", "{name}");
+        assert_eq!(argument["form"], "Binding", "{name}");
+        assert_eq!(
+            all[&argument["value"]].1["expression"], "\"scenario.name\"",
+            "{name}"
+        );
+        let call = all
+            .values()
+            .find(|(t, f)| {
+                t == "Call"
+                    && f.get("arguments").is_some_and(|a| {
+                        a.contains(&format!("{name},")) || a.contains(&format!("{name}]"))
+                    })
+            })
+            .expect("its call");
+        named.push(call.1["component"].clone());
+    }
+    named.sort();
+    assert_eq!(named, ["ui::kit::kitForm", "ui::kit::kitSubmitButton"]);
 }

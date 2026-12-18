@@ -510,7 +510,10 @@ type Run {
 # parameter of the component, whose value is its default or a caller's
 # argument. The text's placeholders, each a name in braces (`{label}`, an
 # identifier), are filled by the arguments of those names when the page is
-# built; a text holds no other brace (records/console-design.md D83).
+# built; a text holds no other brace (records/console-design.md D83). An
+# argument may be live, such as a field of a row: the message is then a
+# text the page shows, an accessible name or a text run, whose placeholder
+# the runtime fills for each row, never a value (D146).
 type Message {
     key : Text
     arguments : List<Argument> = []

@@ -2,18 +2,24 @@ spec 0.1
 
 package workbench
 
-use ui::{Argument, Binding, Body, Call, Component, Element, EventBinding, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
+use ui::{Argument, Binding, Body, Call, Component, Element, EventBinding, Message, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status and a quiet Run button.
+# A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run.
 workbench : Component {
     symbol = "Workbench"
-    parameters = [workbench_p_service]
+    parameters = [workbench_p_service, workbench_p_runLabel]
     body = workbench_n0
 }
 
 workbench_p_service : Parameter {
     name = "service"
     valueType = "ui::Service"
+}
+
+workbench_p_runLabel : Parameter {
+    name = "runLabel"
+    valueType = "Text"
+    default = "Run {name}"
 }
 
 workbench_n0 : Body {
@@ -1217,8 +1223,24 @@ workbench_n33_a_id : Argument {
 
 workbench_n33_a_label : Argument {
     parameter = "label"
-    form = Literal
-    literal = "Run"
+    form = Message
+    message = workbench_n33_a_label_message
+}
+
+workbench_n33_a_label_message : Message {
+    key = "runLabel"
+    arguments = [workbench_n33_a_label_message_name]
+}
+
+workbench_n33_a_label_message_name : Argument {
+    parameter = "name"
+    form = Binding
+    value = workbench_n33_a_label_message_name_v
+}
+
+workbench_n33_a_label_message_name_v : Binding {
+    expression = "scenario.name"
+    dependencies = ["scenario.name"]
 }
 
 workbench_n33_submit : EventBinding {
@@ -1251,7 +1273,7 @@ workbench_n34 : Body {
 
 workbench_n34_call : Call {
     component = ui::kit::kitSubmitButton
-    arguments = [workbench_n34_a_id, workbench_n34_a_variant]
+    arguments = [workbench_n34_a_id, workbench_n34_a_variant, workbench_n34_a_label]
     slots = [workbench_n34_children]
 }
 
@@ -1265,6 +1287,28 @@ workbench_n34_a_variant : Argument {
     parameter = "variant"
     form = Literal
     literal = "quiet"
+}
+
+workbench_n34_a_label : Argument {
+    parameter = "label"
+    form = Message
+    message = workbench_n34_a_label_message
+}
+
+workbench_n34_a_label_message : Message {
+    key = "runLabel"
+    arguments = [workbench_n34_a_label_message_name]
+}
+
+workbench_n34_a_label_message_name : Argument {
+    parameter = "name"
+    form = Binding
+    value = workbench_n34_a_label_message_name_v
+}
+
+workbench_n34_a_label_message_name_v : Binding {
+    expression = "scenario.name"
+    dependencies = ["scenario.name"]
 }
 
 workbench_n34_children : SlotFill {

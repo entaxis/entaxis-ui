@@ -4,7 +4,9 @@
 //! them are the IR's; the writer holds none.
 //!
 //! A `ui::Message` is filled when the page is built: its arguments give the
-//! placeholders' values ([`fill`]). A `ui::MessageText` of an element's
+//! placeholders' values ([`fill`]); where an argument is live, such as a
+//! field of a row, the message is its parts, each a text or a live part the
+//! runtime fills for each row ([`fill_parts`], D146). A `ui::MessageText` of an element's
 //! semantics or of a Query is filled by the runtime when it meets the case
 //! its code names: the writer checks that each code is one its control or
 //! Query meets and each placeholder one the runtime gives for it
@@ -231,6 +233,28 @@ pub(crate) fn fill(text: &str, values: &BTreeMap<&str, String>) -> Result<String
     Ok(out)
 }
 
+/// The parts of a message filled with `values` by name, each a text or a
+/// live part `{"x": expr}` the runtime fills, such as a field of a row
+/// (records/console-design.md D146); why not, when its braces are no
+/// placeholders or a placeholder has no value.
+pub(crate) fn fill_parts(text: &str, values: &BTreeMap<&str, Json>) -> Result<Vec<Json>, String> {
+    let mut out = Vec::new();
+    for part in parts(text)? {
+        match part {
+            Part::Text(t) => out.push(json!(t)),
+            Part::Placeholder(p) => match values.get(p) {
+                Some(v) => out.push(v.clone()),
+                None => {
+                    return Err(format!(
+                        "no argument fills the placeholder `{{{p}}}` of the message"
+                    ));
+                }
+            },
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,5 +295,21 @@ mod tests {
             "Eintrag von steps"
         );
         assert!(fill("{label} {position}", &values).is_err());
+    }
+
+    #[test]
+    fn a_message_with_a_live_placeholder_is_its_parts_in_order() {
+        let row = json!({ "x": { "p": ["v1", "name"] } });
+        let values = BTreeMap::from([("name", row.clone()), ("verb", json!("Run"))]);
+        assert_eq!(
+            fill_parts("{verb} {name}", &values).unwrap(),
+            [json!("Run"), json!(" "), row.clone()]
+        );
+        assert_eq!(
+            fill_parts("{name} ausführen", &values).unwrap(),
+            [row, json!(" ausführen")]
+        );
+        let refused = fill_parts("{verb} {scenario}", &values).unwrap_err();
+        assert!(refused.contains("`{scenario}`"), "{refused}");
     }
 }
