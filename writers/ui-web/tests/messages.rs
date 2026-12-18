@@ -486,9 +486,10 @@ fn every_word_of_the_console_is_a_text_of_its_ir_or_a_name_of_its_service() {
 }
 
 /// The console names a part by InputControl's messages, and its controls
-/// show the kit's messages: with those texts of the IR changed, its labels
-/// and messages change with them; the writer and its service view hold none
-/// of their own (records/console-design.md D83).
+/// show the kit's messages, its event forms the kit Form's (D147): with
+/// those texts of the IR changed, its labels and messages change with them;
+/// the writer and its service view hold none of their own
+/// (records/console-design.md D83).
 #[test]
 fn the_console_s_labels_and_messages_follow_the_ir() {
     let english = render(&console(&same));
@@ -511,7 +512,7 @@ fn the_console_s_labels_and_messages_follow_the_ir() {
                 "\"{label}: {entry} is negative; a decimal is 0 or more\"",
                 "\"{label}: {entry} ist negativ\"",
             )
-        } else if name.ends_with("console/EventForm.spec") {
+        } else if name.ends_with("kit/Form.spec") {
             text.replace("\"no answer; the outcome is unknown\"", "\"keine Antwort\"")
         } else {
             text

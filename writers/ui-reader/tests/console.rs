@@ -106,9 +106,10 @@ fn typeview_has_the_provenance_of_the_design() {
 
 /// Each literal attribute that lands in a plain field has the provenance of
 /// its value, `instance:<n>/value:<f>` (S-3, spec-plugin/2): an element's
-/// literal `id` and its `as`, an Each's `as` (`Repeat.item`), a Query's
-/// `source` and `as`; an id bound to an anchor has none, its local ID is no
-/// text of the input.
+/// literal `id` and its `as`, a call's `as` (a call of the kit's Form, D142,
+/// such as the console's EventForm since D147), an Each's `as`
+/// (`Repeat.item`), a Query's `source` and `as`; an id bound to an anchor
+/// has none, its local ID is no text of the input.
 #[test]
 fn literal_attributes_in_plain_fields_have_the_provenance_of_their_value() {
     for dir in [
@@ -139,7 +140,7 @@ fn literal_attributes_in_plain_fields_have_the_provenance_of_their_value() {
                     _ => {}
                 }
                 match ty.as_str() {
-                    "Element" if fields.contains_key("as") => wanted.push("as"),
+                    "Element" | "Call" if fields.contains_key("as") => wanted.push("as"),
                     "Repeat" => wanted.push("item"),
                     "Query" => wanted.extend(["source", "as"]),
                     "Parameter" if fields.contains_key("default") => wanted.push("default"),
