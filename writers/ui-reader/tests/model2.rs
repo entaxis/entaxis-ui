@@ -5,6 +5,8 @@
 //! against its embedding into `spec-model/2` by spec's own `embed`, which
 //! must answer alike.
 
+mod common;
+
 use serde_json::{Value as Json, json};
 use spec_check::{SourceFile, check_sources};
 use spec_model::v2;
@@ -183,5 +185,61 @@ fn an_embedded_model_answers_as_its_model1() {
         assert_eq!(lifted, errors(&v1));
         assert_eq!(errors(&v1).is_empty(), !refused, "{:#?}", errors(&v1));
         assert_eq!(v1.units.is_empty(), refused);
+    }
+}
+
+/// Every directory the reader's tests read (the kit, the console's screens
+/// and the JSX fixtures), read over `/4` with its `--with` sources
+/// checked and embedded into `spec-model/2` by spec's own `embed` (what
+/// `spec model --v2` prints for them, the same digest), answers the
+/// expected units of `spec-model/1` byte for byte, with no diagnostic, in
+/// an answer the schema `reader-answer` holds valid: every name the reader
+/// resolves is found in the embedded model.
+#[test]
+fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
+    let dirs = [
+        ("kit", "writers/fixtures/kit"),
+        ("console/screens", "writers/fixtures/console"),
+        ("writers/fixtures/jsx/document", "writers/fixtures/document"),
+        ("writers/fixtures/jsx/figures", "writers/fixtures/figures"),
+        ("writers/fixtures/jsx/labels", "writers/fixtures/labels"),
+        ("writers/fixtures/jsx/messages", "writers/fixtures/messages"),
+        (
+            "writers/fixtures/jsx/parameters",
+            "writers/fixtures/parameters",
+        ),
+        ("writers/fixtures/jsx/report", "writers/fixtures/report"),
+        ("writers/fixtures/jsx/scope", "writers/fixtures/scope"),
+        ("writers/fixtures/jsx/studio", "writers/fixtures/studio"),
+        ("writers/fixtures/jsx/tones", "writers/fixtures/tones"),
+        ("writers/fixtures/jsx/trace", "writers/fixtures/trace"),
+    ];
+    for (dir, fixtures) in dirs {
+        let v1 = common::request(dir);
+        let m1 = v1.model.as_ref().expect("a --with model");
+        let m2 =
+            v2::embed(m1).unwrap_or_else(|e| panic!("{dir}: the --with sources embed: {e:#?}"));
+        let request = v4::ReaderRequest {
+            protocol: v4::PROTOCOL.into(),
+            contribution: "reader".into(),
+            plugin: "jsx".into(),
+            options: v1.options.clone(),
+            inputs: v1.inputs.clone(),
+            model: Some(m2),
+        };
+        let answer = v4::read(&request);
+        assert_eq!(answer.diagnostics, vec![], "{dir}");
+        assert_valid(
+            "reader-answer",
+            &serde_json::to_value(&answer).expect("JSON"),
+        );
+        common::assert_expected_units(
+            &answer,
+            fixtures,
+            &format!(
+                "build/writers/model2-units/{}",
+                fixtures.rsplit('/').next().expect("a name")
+            ),
+        );
     }
 }

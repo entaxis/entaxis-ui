@@ -1,9 +1,9 @@
 //! The writer's reading of `spec-model/2` (records/spec-0.3.md): a writer
 //! request of the draft `spec-plugin/4` that the schema `writer-request`
-//! holds valid (`spec_protocol::v4::schemas`), and the console of the todo
-//! fixture rendered with the service view of its model embedded into
-//! `spec-model/2` by spec's own `embed`. The IR is still read from
-//! `spec-model/1`.
+//! holds valid (`spec_protocol::v4::schemas`), and the console over the todo
+//! and kinds fixtures rendered with the service view of their models
+//! embedded into `spec-model/2` by spec's own `embed`. The IR is still read
+//! from `spec-model/1`.
 
 use std::path::{Path, PathBuf};
 
@@ -12,10 +12,11 @@ use spec_check::{SourceFile, check_sources};
 use spec_model::{Model, v2};
 use spec_protocol::File;
 use ui_model::lifecycle::Lifecycle;
-use ui_model::{ModelVersion, service_view, service_view_v2};
+use ui_model::{ModelVersion, service_view_v2};
 use ui_web::v4;
 
 const TODO: &str = "writers/fixtures/todo-docker/todo.spec";
+const KINDS: &str = "writers/fixtures/console-kinds/kinds.spec";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -49,17 +50,6 @@ fn checked(rel: &[String]) -> Model {
     checked
         .model
         .unwrap_or_else(|| panic!("{:#?}", checked.diagnostics))
-}
-
-/// The console's build over the todo service, as tests/console.rs makes it.
-fn console() -> Model {
-    let mut rel = spec_files(".model");
-    rel.extend(spec_files("writers/fixtures/console"));
-    rel.push("console/page.spec".into());
-    rel.push("console/console.spec".into());
-    rel.extend(spec_files("writers/fixtures/kit"));
-    rel.push(TODO.into());
-    checked(&rel)
 }
 
 fn schema(stem: &str) -> Json {
@@ -149,56 +139,83 @@ fn a_minimal_writer_request_reads_the_service_of_model2() {
     assert!(v4::WriterRequest::from_json(&wrong.to_string()).is_err());
 }
 
-/// The console over the todo service, its `ui::Service` from the service's
-/// model embedded into `spec-model/2`: every event's form edits the same
-/// inputs as with the `spec-model/1` view, a `String` input edited as a
-/// text, and the state graph shows the transitions the lifecycle document
-/// gives, a move per outcome and no refusal transition. `spec model
-/// --lifecycle` is not built yet: the document here takes the moves of the
-/// `spec-model/1` machine, each the outcome it is in `embed`'s order.
+/// The page without the items of its state graphs (`…transitions.<i>.transition`)
+/// and the paragraph texts of those items that are moves and refusals.
+fn graph(html: &str) -> (String, Vec<String>, Vec<String>) {
+    const OPEN: &str = "<li><div id=\"";
+    let (mut rest, mut out) = (html, String::new());
+    let (mut moves, mut refused) = (Vec::new(), Vec::new());
+    while let Some(at) = rest.find(OPEN) {
+        let item = &rest[at..];
+        let id_end = OPEN.len() + item[OPEN.len()..].find('"').expect("an id's end");
+        out.push_str(&rest[..at]);
+        if !item[OPEN.len()..id_end].contains(".transitions.") {
+            out.push_str(&item[..id_end]);
+            rest = &item[id_end..];
+            continue;
+        }
+        // An item of a state graph holds one paragraph and no list.
+        let end = item.find("</li>").expect("an item's end") + "</li>".len();
+        let text = |kind: &str| {
+            let p = item[..end].find(&format!(".transition.{kind}\""))?;
+            let from = p + item[p..].find('>')? + 1;
+            Some(item[from..from + item[from..].find("</p>")?].to_string())
+        };
+        moves.extend(text("move"));
+        refused.extend(text("refused"));
+        rest = &item[end..];
+    }
+    out.push_str(rest);
+    (out, moves, refused)
+}
+
+/// The console over each service of the browser and golden tests, its
+/// `ui::Service` read from the service's model embedded into `spec-model/2`
+/// by spec's own `embed` (what `spec model --v2` prints for the unit, the
+/// same digest) and from the lifecycle document of spec's `lifecycles` (what
+/// `spec model --lifecycle` prints): every event's form edits the same
+/// inputs as with the `spec-model/1` view, and the page is the
+/// `spec-model/1` page but for two things. A type is named as
+/// `spec-model/2` names it (`Text` is `String`, `Decimal` `decimal`).
+/// The state graph shows the moves alone: `spec-model/2` has no refusal
+/// transitions (a refusal is an operation's, not a state's).
 #[test]
 fn the_console_renders_with_the_service_view_of_model2() {
-    let ir = console();
-    let v1 = ui_web::render(&ir).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    for (service, refusals) in [(TODO, 13), (KINDS, 9)] {
+        let mut rel = spec_files(".model");
+        rel.extend(spec_files("writers/fixtures/console"));
+        rel.push("console/page.spec".into());
+        rel.push("console/console.spec".into());
+        rel.extend(spec_files("writers/fixtures/kit"));
+        rel.push(service.into());
+        let ir = checked(&rel);
+        let v1 = ui_web::render(&ir).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
 
-    let service = checked(&[TODO.into()]);
-    let embedded = v2::embed(&service).expect("the todo unit embeds");
-    let machine = service_view(&service)
-        .expect("a v1 view")
-        .service_type("TodoTask")
-        .and_then(|t| t.machine.clone())
-        .expect("a machine");
-    let mut outcomes: std::collections::BTreeMap<&str, usize> = Default::default();
-    let transitions: Vec<Json> = machine
-        .transitions
-        .iter()
-        .filter(|t| t.refusal.is_none())
-        .map(|t| {
-            let i = outcomes.entry(t.event.as_str()).or_default();
-            let node = format!("system:TodoTask/operation:{}", t.event);
-            let line = json!({"from": t.from, "to": t.to, "operation": node,
-                              "outcome": format!("{node}/outcome:{i}")});
-            *i += 1;
-            line
-        })
-        .collect();
-    let lifecycle = json!({"systems": [{"system": "TodoTask", "field": machine.field,
-        "states": machine.states, "initial": machine.initial, "transitions": transitions}]});
-    assert_valid("lifecycle", &lifecycle);
-    let lifecycle = Lifecycle::from_json(&lifecycle.to_string()).expect("a lifecycle");
-    let view = service_view_v2(&embedded, &lifecycle).expect("a v2 view");
-    let v2 = ui_web::render_with_service(&ir, &view, &ui_web::Options::default())
-        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+        let unit = checked(&[service.into()]);
+        let embedded = v2::embed(&unit).unwrap_or_else(|e| panic!("{service} embeds: {e:#?}"));
+        let document = serde_json::to_value(v2::lifecycles(&embedded)).expect("JSON");
+        assert_valid("lifecycle", &document);
+        let lifecycle = Lifecycle::from_json(&document.to_string()).expect("a lifecycle");
+        let view = service_view_v2(&embedded, &lifecycle).expect("a v2 view");
+        assert_eq!(view.version, ModelVersion::V2);
+        let v2 = ui_web::render_with_service(&ir, &view, &ui_web::Options::default())
+            .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
 
-    let (old, new) = (index(&v1), index(&v2));
-    assert_eq!(inputs(new), inputs(old));
-    assert!(inputs(new).iter().any(|(n, v)| n == "title" && v == "text"));
-    let count = |html: &str, kind: &str| html.matches(&format!("transition.{kind}\"")).count();
-    assert_eq!(count(new, "move"), count(old, "move"));
-    assert_eq!(count(old, "refused"), 13);
-    assert_eq!(count(new, "refused"), 0);
-    assert!(
-        new.contains("title: String</p>"),
-        "the type as spec-model/2 names it"
-    );
+        let (old, new) = (index(&v1), index(&v2));
+        assert_eq!(inputs(new), inputs(old), "{service}");
+        let (old_page, old_moves, old_refused) = graph(old);
+        let (new_page, new_moves, new_refused) = graph(new);
+        assert_eq!(new_moves, old_moves, "{service}");
+        assert_eq!(old_refused.len(), refusals, "{service}");
+        assert_eq!(new_refused, Vec::<String>::new(), "{service}");
+        let renamed = old_page
+            .replace(": Text</p>", ": String</p>")
+            .replace("&lt;Text&gt;", "&lt;String&gt;")
+            .replace(": Decimal</p>", ": decimal</p>");
+        assert_ne!(renamed, old_page, "{service}: a type to rename");
+        assert!(
+            new_page == renamed,
+            "{service}: the page differs beyond names and refusals"
+        );
+    }
 }
