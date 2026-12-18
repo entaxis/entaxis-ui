@@ -1,8 +1,10 @@
 spec 0.1
 
-# The transport of the synthetic trace screen Trace.jsx: GET api/trace with
-# the query parameters `limit`, the field the screen's Query gives, and
-# `initial`, a constant of the use (records/console-design.md D48). As
+# The transport of the synthetic trace screen Trace.jsx: GET api/_trace, the
+# service's trace below the paths /api/_ it holds (spec docs/build.md §5.1
+# at w16-lower-v2: api/trace would be the route of a collection `trace`),
+# with the query parameters `limit`, the field the screen's Query gives,
+# and `initial`, a constant of the use (records/console-design.md D48). As
 # console/console.spec, it is library source in spec 0.1 and checks with
 # `.model/` alone: no JSX form writes a route or a use.
 
@@ -11,7 +13,7 @@ use ui::{Argument, Binding, HttpRoutePlan, HttpUse, Parameter}
 traceLinesRoute : HttpRoutePlan {
     name = "lines"
     method = "GET"
-    path = "api/trace"
+    path = "api/_trace"
     queryParameters = [traceLinesRoute_limit, traceLinesRoute_initial]
 }
 

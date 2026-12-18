@@ -19,7 +19,7 @@
 // twice, and `failing.panic`, with which a GET or a POST ends as the Go service of spec 0078078 ends
 // a run error: in a panic that closes the connection without an answer (run.md rev 5, The Go
 // service; only the runner's service answers run-error and runErrors). Beside the console it serves the synthetic trace page of writers/fixtures/jsx/trace at
-// /trace.html (tests/golden/trace-page) and answers its GET api/trace?limit=…&initial=… with the
+// /trace.html (tests/golden/trace-page) and answers its GET api/_trace?limit=…&initial=… with the
 // last `limit` lines of `trace`, the initial ones only when `initial` is true, after checking each
 // query parameter as the service does (traceQuery). The log keeps each request's query. It also
 // serves the static guide page of writers/fixtures/jsx/document at /docs/guide.html, below the site's
@@ -143,7 +143,7 @@ function typeName(type) {
 }
 
 /**
- * The query of GET api/trace as the service API takes query parameters (spec batch 2b, A-8): each
+ * The query of GET api/_trace as the service API takes query parameters (spec batch 2b, A-8): each
  * parameter once, its value the percent-encoded JSON text of one tagged value (contracts §1), here
  * `limit` a nat and `initial` a bool; anything else is an error, which the server answers with
  * bad-input.
@@ -267,7 +267,7 @@ export async function start() {
       }
       if (parts[0] !== "api") return noRoute(res, 404)
       if (req.method === "GET" && path === "/api/report/jobs") return answer(res, 200, report.jobs)
-      if (req.method === "GET" && path === "/api/trace") {
+      if (req.method === "GET" && path === "/api/_trace") {
         const query = traceQuery(url.search)
         if (query.error) return answer(res, 400, {code: "bad-input", error: query.error})
         const lines = query.initial ? trace : trace.filter(l => l.outcome !== "initial")
