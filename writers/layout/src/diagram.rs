@@ -8,6 +8,9 @@
 //!
 //! - `graph_loop`: the arc of an edge from a node to itself, a quadratic
 //!   curve above the node's circle, `LOOP` units high.
+//! - `graph_loop_nested`: the arc of a later self-loop of a node with
+//!   several, wider and higher than the one before, so a node's loops nest
+//!   (entaxis-ui records/console-design.md D169).
 //! - `graph_label_at`: the centre of an edge's label box beside a point of
 //!   its arc, on the side the arc bends to, so the labels of the two edges
 //!   between two nodes lie on opposite sides; above the arc of a self-loop.
@@ -24,10 +27,12 @@
 //!   widest edge label fits between two neighbours and a self-loop with its
 //!   label fits between two rows; every node's centre and every edge's arc,
 //!   around the circles it passes;
-//!   every label clear of the node boxes, the arrowheads and the other
-//!   labels, moved along its arc or, when no place along it is clear, the
-//!   grid widened by `STEP` at most `ROUNDS` times, else refused by name
-//!   (`label-limit`); and the bounds of everything drawn.
+//!   every label clear of the node boxes, the arrowheads, the other labels
+//!   and the paths of the self-loops, moved along its arc or, when no place
+//!   along it is clear, the grid widened by `STEP` at most `ROUNDS` times,
+//!   else refused by name (`label-limit`); the labels of a node's several
+//!   self-loops in a column right of them, each level with its loop's
+//!   middle (D169); and the bounds of everything drawn.
 //!
 //! The functions keep the rules of `graph`: every Int is an `i64` whose
 //! steps are checked (`int`, org decision P-L2), and a step that would leave
@@ -48,6 +53,10 @@ pub const LOOP: i64 = 20;
 
 /// The distance between a label box and the arc or the circle beside it.
 pub const GAP: i64 = 4;
+
+/// The least distance between the middles of two nested self-loops of one
+/// node (entaxis-ui records/console-design.md D169).
+pub const NEST: i64 = 12;
 
 /// The most columns a diagram's grid has (the default grid of 0.6.x
 /// `GraphSearch` has four).
@@ -275,6 +284,72 @@ pub fn graph_loop(g: &GraphLayout, cell: &GraphCell) -> CheckedGraphArrow {
     }
 }
 
+/// The arc of the self-loop `nth` (from 1) of the several of the node in
+/// `cell` (entaxis-ui records/console-design.md D169): the loops of a node
+/// nest, the first `graph_loop`'s, each later one wider and higher. Loop
+/// `nth` leaves the circle along the direction (-(3 + nth), -4), normalised,
+/// so further down its left side than the one before, rises `rise` units
+/// above the circle at its middle, and ends three units outside the circle
+/// along (3 + nth, -4), as `graph_loop` and `graph_arrow` leave an end gap
+/// for the arrowhead; the ends of the loops lie apart and above the centre.
+/// It is drawn as `graph_loop`'s: marker 5, stroke 2.2; its `clearance` is
+/// `rise`. A cell outside the axes has no arc.
+pub fn graph_loop_nested(
+    g: &GraphLayout,
+    cell: &GraphCell,
+    nth: i64,
+    rise: i64,
+) -> CheckedGraphArrow {
+    let f = "graph_loop_nested";
+    let c = graph_center(g, cell.column, cell.row);
+    if !c.error.is_empty() {
+        return no_arc(&format!("{}(): {}", f, c.error));
+    }
+    if !c.present {
+        return no_arc("");
+    }
+    let mut err = String::new();
+    let gap = int::add(&mut err, f, g.radius, 3);
+    let across = int::add(&mut err, f, 3, nth);
+    let squares = int::mul(&mut err, f, across, across);
+    let squares = int::add(&mut err, f, squares, 16);
+    if !err.is_empty() {
+        return no_arc(&err);
+    }
+    let length = root(squares as f64);
+    let dx = across as f64 / length;
+    let dy = 4.0 / length;
+    let r = g.radius as f64;
+    let cx = c.value.x;
+    let cy = c.value.y;
+    let start = GraphPoint {
+        x: cx - dx * r,
+        y: cy - dy * r,
+    };
+    let end = GraphPoint {
+        x: cx + dx * gap as f64,
+        y: cy - dy * gap as f64,
+    };
+    // The middle of the curve, a quarter of each end and half the control
+    // point, lies `rise` above the circle.
+    let middle = cy - r - rise as f64;
+    CheckedGraphArrow {
+        error: String::new(),
+        present: true,
+        value: GraphArrow {
+            start: start.clone(),
+            control: GraphPoint {
+                x: cx,
+                y: 2.0 * middle - (start.y + end.y) / 2.0,
+            },
+            end,
+            clearance: rise as f64,
+            marker: 5,
+            stroke: 2.2,
+        },
+    }
+}
+
 /// The arc of the edge from the node in `from` to another node in `to`
 /// among the placed `nodes`, of which those whose flag in `loops` holds
 /// have a self-loop: `graph_arrow`'s, rerouted when it crosses the circle of
@@ -474,6 +549,79 @@ fn head_box(a: &GraphArrow) -> GraphBox {
     b
 }
 
+/// Whether the point `p` lies inside the box `b`, not on its edges.
+fn inside(p: &GraphPoint, b: &GraphBox) -> bool {
+    p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom
+}
+
+/// The shares t of 0 to 1 at which `a t² + b t + c` is zero.
+fn shares_at_zero(a: f64, b: f64, c: f64) -> Vec<f64> {
+    let mut out = Vec::new();
+    let mut found = Vec::new();
+    if num::abs(a) < 1e-12 {
+        if num::abs(b) >= 1e-12 {
+            found.push(-c / b);
+        }
+    } else {
+        let d = b * b - 4.0 * a * c;
+        if d >= 0.0 {
+            let s = root(d);
+            found.push((-b - s) / (2.0 * a));
+            found.push((-b + s) / (2.0 * a));
+        }
+    }
+    for t in &found {
+        if *t >= 0.0 && *t <= 1.0 {
+            out.push(*t);
+        }
+    }
+    out
+}
+
+/// Whether the path of the arc `a`, its quadratic curve as wide as its
+/// stroke, meets the box `b`: a point of the curve lies inside `b` grown by
+/// half the stroke on each side. The curve meets the grown box when an end
+/// lies inside it or the curve crosses one of its edges between the other
+/// two (entaxis-ui records/console-design.md D169).
+fn arc_meets(a: &GraphArrow, b: &GraphBox) -> bool {
+    let half = a.stroke / 2.0;
+    let g = GraphBox {
+        left: b.left - half,
+        top: b.top - half,
+        right: b.right + half,
+        bottom: b.bottom + half,
+    };
+    if inside(&a.start, &g) || inside(&a.end, &g) {
+        return true;
+    }
+    // x(t) = ax t² + bx t + start.x, and y(t) the same way.
+    let ax = a.start.x - 2.0 * a.control.x + a.end.x;
+    let bx = 2.0 * (a.control.x - a.start.x);
+    let ay = a.start.y - 2.0 * a.control.y + a.end.y;
+    let by = 2.0 * (a.control.y - a.start.y);
+    let sides = vec![g.left, g.right];
+    for x in &sides {
+        let shares = shares_at_zero(ax, bx, a.start.x - *x);
+        for t in &shares {
+            let y = ay * *t * *t + by * *t + a.start.y;
+            if y > g.top && y < g.bottom {
+                return true;
+            }
+        }
+    }
+    let rims = vec![g.top, g.bottom];
+    for y in &rims {
+        let shares = shares_at_zero(ay, by, a.start.y - *y);
+        for t in &shares {
+            let x = ax * *t * *t + bx * *t + a.start.x;
+            if x > g.left && x < g.right {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// The places a label tries along its arc, in order: its middle, then
 /// further out on either side (`graph_label_at`).
 fn alongs() -> Vec<f64> {
@@ -643,13 +791,89 @@ fn failed_placement(error: String) -> CheckedPlacement {
     }
 }
 
+/// The self-loops of a request (entaxis-ui records/console-design.md D169):
+/// for each link, its place among the loops of its node, from 0, and how far
+/// its middle rises above the circle, -1 and 0 for an edge between two
+/// nodes; and for each node, how many loops it has. A node's first loop
+/// rises `LOOP`; each later one rises above the one before by `GAP` and half
+/// the heights of their two labels, and by `NEST` at least, so their labels,
+/// each level with the middle of its loop, lie apart.
+#[derive(Clone, Debug, PartialEq)]
+struct LoopPlan {
+    error: String,
+    nth: Vec<i64>,
+    rise: Vec<i64>,
+    count: Vec<i64>,
+}
+
+fn loop_plan(q: &GraphPlaceRequest) -> LoopPlan {
+    let f = "graph_place";
+    let mut err = String::new();
+    let mut nth = Vec::new();
+    let mut rise = Vec::new();
+    let mut i = 0;
+    while i < q.links.len() {
+        let l = &q.links[i];
+        let mut place = -1;
+        let mut up = 0;
+        if l.from == l.to {
+            place = 0;
+            up = LOOP;
+            let mut height = 0;
+            let mut j = 0;
+            while j < i {
+                let o = &q.links[j];
+                if o.from == l.from && o.to == l.from {
+                    place += 1;
+                    up = rise[j];
+                    height = o.label.height;
+                }
+                j += 1;
+            }
+            if place > 0 {
+                let heights = int::add(&mut err, f, height, l.label.height);
+                let half = int::ceil_div(&mut err, f, heights, 2);
+                let apart = int::add(&mut err, f, half, GAP);
+                let apart = if apart < NEST { NEST } else { apart };
+                up = int::add(&mut err, f, up, apart);
+            }
+        }
+        nth.push(place);
+        rise.push(up);
+        i += 1;
+    }
+    let mut count = Vec::new();
+    let mut k = 0;
+    while k < q.nodes {
+        let mut loops = 0;
+        for l in &q.links {
+            if l.from == k && l.to == k {
+                loops += 1;
+            }
+        }
+        count.push(loops);
+        k += 1;
+    }
+    LoopPlan {
+        error: err,
+        nth,
+        rise,
+        count,
+    }
+}
+
 /// The nodes, arcs and labels of `q` on the grid `g` of `columns` columns.
 /// Every node box (the square around its circle) and every arrowhead is
 /// reserved first; then each label, in the links' order, takes the first of
-/// its places along its arc (`alongs`) whose box overlaps no node box, no
-/// arrowhead and no label placed before it. A link without a label has none
+/// its places whose box overlaps no node box, no arrowhead, no label placed
+/// before it and no self-loop's path (`arc_meets`). An edge's label tries the
+/// places along its arc (`alongs`), as does the label of a node's one
+/// self-loop; the label of one of a node's several self-loops has one place,
+/// right of all the node's loops, its circle and their arrowheads by `GAP`,
+/// level with the middle of its loop (D169). A link without a label has none
 /// to place. An arc between two nodes is `graph_clear_arc`'s, around the
-/// circles it would cross.
+/// circles it would cross; a node's first self-loop is `graph_loop`'s, a later
+/// one `graph_loop_nested`'s.
 fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlacement {
     let f = "graph_place";
     let mut err = String::new();
@@ -686,26 +910,40 @@ fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlac
         loops.push(looped);
         k += 1;
     }
+    let plan = loop_plan(q);
+    if !plan.error.is_empty() {
+        return failed_placement(plan.error);
+    }
     let mut arcs = Vec::new();
     let mut cells = Vec::new();
-    for l in &q.links {
+    // The paths of the self-loops, which no label may lie on.
+    let mut loop_arcs = Vec::new();
+    let mut m = 0;
+    while m < q.links.len() {
+        let l = &q.links[m];
         let from = cell_of(&mut err, l.from, columns);
         let to = cell_of(&mut err, l.to, columns);
         if !err.is_empty() {
             return failed_placement(err);
         }
-        let arc = if l.from == l.to {
-            graph_loop(g, &from)
-        } else {
+        let arc = if l.from != l.to {
             graph_clear_arc(g, &from, &to, &nodes, &loops)
+        } else if plan.nth[m] > 0 {
+            graph_loop_nested(g, &from, plan.nth[m], plan.rise[m])
+        } else {
+            graph_loop(g, &from)
         };
         if !arc.error.is_empty() {
             return failed_placement(format!("{}(): {}", f, arc.error));
         }
         reserved.push(head_box(&arc.value));
+        if l.from == l.to {
+            loop_arcs.push(arc.value.clone());
+        }
         arcs.push(arc.value);
         cells.push(from);
         cells.push(to);
+        m += 1;
     }
     let mut edges = Vec::new();
     let mut i = 0;
@@ -715,22 +953,46 @@ fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlac
         let to = &cells[2 * i + 1];
         let mut placed = false;
         let mut at = origin();
-        let candidates = alongs();
-        for along in &candidates {
-            let c = if l.from == l.to {
-                graph_label_at(g, from, to, &l.label, *along)
-            } else {
-                graph_label_on(g, from, to, &arcs[i], &l.label, *along)
-            };
-            if !c.error.is_empty() {
-                return failed_placement(format!("{}(): {}", f, c.error));
+        let mut spots = Vec::new();
+        if l.from == l.to && plan.count[l.from as usize] > 1 {
+            // One of a node's several loops: right of all its loops, level
+            // with the middle of this one.
+            let c = &nodes[l.from as usize].center;
+            let mut right = c.x + r;
+            let mut j = 0;
+            while j < q.links.len() {
+                let o = &q.links[j];
+                if o.from == l.from && o.to == l.from {
+                    let h = head_box(&arcs[j]);
+                    right = num::max(right, num::max(arcs[j].end.x, h.right));
+                }
+                j += 1;
             }
+            spots.push(GraphPoint {
+                x: right + GAP as f64 + l.label.width as f64 / 2.0,
+                y: c.y - r - plan.rise[i] as f64,
+            });
+        } else {
+            let candidates = alongs();
+            for along in &candidates {
+                let c = if l.from == l.to {
+                    graph_label_at(g, from, to, &l.label, *along)
+                } else {
+                    graph_label_on(g, from, to, &arcs[i], &l.label, *along)
+                };
+                if !c.error.is_empty() {
+                    return failed_placement(format!("{}(): {}", f, c.error));
+                }
+                spots.push(c.value);
+            }
+        }
+        for spot in &spots {
             if l.label.width == 0 {
-                at = c.value;
+                at = spot.clone();
                 placed = true;
                 break;
             }
-            let b = label_box(&c.value, &l.label);
+            let b = label_box(spot, &l.label);
             let mut clear = true;
             for other in &reserved {
                 if overlap(&b, other) {
@@ -739,8 +1001,16 @@ fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlac
                 }
             }
             if clear {
+                for a in &loop_arcs {
+                    if arc_meets(a, &b) {
+                        clear = false;
+                        break;
+                    }
+                }
+            }
+            if clear {
                 reserved.push(b);
-                at = c.value;
+                at = spot.clone();
                 placed = true;
                 break;
             }
@@ -866,20 +1136,36 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
     }
     let g = fit.layout.value.clone();
 
-    // The widest label of an edge between two nodes, and the tallest label
-    // of a self-loop and of any edge.
+    // The widest label of an edge between two nodes, the tallest label of
+    // any edge, and how far above its circle a node's self-loops and their
+    // labels reach: a node's one loop with its label above it, or its
+    // several loops, whose labels lie level with their middles (D169).
+    let plan = loop_plan(q);
+    if !plan.error.is_empty() {
+        return refused(plan.error);
+    }
     let mut widest = 0;
     let mut tallest = 0;
-    let mut tallest_loop = 0;
+    let mut loop_reach = 0;
     let mut loops = false;
-    for l in &q.links {
+    i = 0;
+    while i < q.links.len() {
+        let l = &q.links[i];
         if l.from == l.to {
             loops = true;
-            tallest_loop = tallest_loop.max(l.label.height);
+            let reach = if plan.count[l.from as usize] > 1 {
+                let half = int::ceil_div(&mut err, f, l.label.height, 2);
+                int::add(&mut err, f, plan.rise[i], half)
+            } else {
+                let up = int::add(&mut err, f, LOOP, GAP);
+                int::add(&mut err, f, up, l.label.height)
+            };
+            loop_reach = loop_reach.max(reach);
         } else {
             widest = widest.max(l.label.width);
         }
         tallest = tallest.max(l.label.height);
+        i += 1;
     }
     // Two neighbours in a row hold the widest label between their circles.
     let mut across = g.across;
@@ -891,13 +1177,12 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
         let need = int::add(&mut err, f, need, gaps);
         across = across.max(need);
     }
-    // Two rows hold a self-loop with its label above the lower circle, and
-    // the labels the arcs of each row push towards the other.
+    // Two rows hold the self-loops with their labels above the lower circle,
+    // and the labels the arcs of each row push towards the other.
     if g.rows > 1 {
         if loops {
-            let need = int::add(&mut err, f, twice_r, LOOP);
-            let need = int::add(&mut err, f, need, tallest_loop);
-            let gaps = int::mul(&mut err, f, 3, GAP);
+            let need = int::add(&mut err, f, twice_r, loop_reach);
+            let gaps = int::mul(&mut err, f, 2, GAP);
             let need = int::add(&mut err, f, need, gaps);
             down = down.max(need);
         }

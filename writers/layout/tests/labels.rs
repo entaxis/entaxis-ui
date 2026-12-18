@@ -226,15 +226,23 @@ fn a_dense_nine_state_machine_keeps_its_labels_clear() {
     assert_clear(&q, &p);
 }
 
-/// Three self-loops of one node share its one arc above the circle, which a
-/// grid of one cell cannot widen: two labels find places along it, the third
-/// none, and the positions name its link and hold no layout.
+/// Eight edges between one pair of nodes share one arc and its seven places:
+/// however far the grid widens, the eighth label finds none, and the
+/// positions name its link and hold no layout. (Three self-loops of one node
+/// shared one arc until D169 and were refused so; they nest now, and
+/// tests/loops.rs places them.)
 #[test]
 fn a_label_without_a_place_is_refused_by_name() {
-    let q = request(1, vec![link(0, 0, 6), link(0, 0, 6), link(0, 0, 6)]);
+    let mut links = Vec::new();
+    let mut k = 0;
+    while k < 8 {
+        links.push(link(0, 1, 1));
+        k += 1;
+    }
+    let q = request(2, links);
     let r = graph_place(&q);
     assert_eq!(r.error, "");
-    assert_eq!(r.value.unplaced, 2);
+    assert_eq!(r.value.unplaced, 7);
     assert!(r.value.nodes.is_empty() && r.value.edges.is_empty());
     assert_eq!(r.value.fit.status, "default");
 }

@@ -143,7 +143,7 @@ The page vocabulary fitting reads comes from `entaxis-ui`:
 The operation `resize` sets the state `offer`; the functions above take it
 as an argument.
 
-### Beyond 0.6.x: the diagram of a state machine (5)
+### Beyond 0.6.x: the diagram of a state machine (6)
 
 The module `diagram` has no 0.6.x original. 0.6.x `entaxis-ui-graph` leaves
 cell assignments to the application and has no arc for a self-loop and no
@@ -157,6 +157,7 @@ circles between its ends (D127).
 | Function | Rust function | What it adds |
 |---|---|---|
 | the arc of a self-loop | `diagram::graph_loop` | a quadratic curve above the node's circle, `LOOP` (20) units high, ending at `graph_arrow`'s end gap; marker 5, stroke 2.2 |
+| the arc of a later self-loop of a node with several | `diagram::graph_loop_nested` | loop k (from 1) leaves the circle along (-(3 + k), -4) and ends at the end gap along (3 + k, -4), each normalised, so a node's loops nest with their ends apart, its middle the given rise above the circle (entaxis-ui records/console-design.md D169) |
 | the place of an edge's label | `diagram::graph_label_at`, `graph_label` | the centre of the label box, `GAP` (4) units and half the arrowhead beside a point of the arc on the side it bends to (opposite for the opposite edge), or above a loop; `graph_label` at the arc's middle |
 | an arc around the circles it passes | `diagram::graph_clear_arc` | `graph_arrow`'s arc between two nodes, bent further when it crosses the circle of a node between its ends: on the side it bends to, or below a node with a self-loop, until it keeps the radius and `GAP` past each such circle; its ends, marker and stroke stay `graph_arrow`'s |
 | the place of a label beside a given arc | `diagram::graph_label_on` | `graph_label_at`'s place beside the arc it is given, such as `graph_clear_arc`'s |
@@ -174,6 +175,17 @@ than one of) grow by `STEP` (8) and every label is placed again, at most
 no layout (`label-limit`), as an unsupported fit holds none. A label box is
 what the caller measured: a writer at build time estimates it, a runtime
 measures it.
+
+Self-loops keep clear (entaxis-ui records/console-design.md D169). A node's
+one loop is `graph_loop`'s, its label above its top. A node's several loops
+nest: the first `graph_loop`'s, each later one `graph_loop_nested`'s, its
+middle above the one before by `GAP` and half the heights of the two labels,
+`NEST` (12) at least; each of their labels has one place, right of all the
+node's loops, its circle and their arrowheads by `GAP`, level with the
+middle of its loop. No label, of an edge or a loop, takes a place whose box,
+grown by half the stroke, meets the curve of a loop; the grid widens as
+above while one finds none, and the row distance holds the tallest loops
+with their labels.
 
 Its records are `GraphLink`, `GraphPlaceRequest`, `GraphPlacedNode`,
 `GraphPlacedEdge`, `GraphBounds`, `GraphPositions` and
