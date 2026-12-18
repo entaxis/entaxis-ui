@@ -5,7 +5,8 @@ spec 0.1
 # projects with the values of the entry's arguments, the theme of its
 # appearance and the mode of that theme it shows (records/console-design.md
 # D86): by default the kit's `night` theme, dark, in the mode the reader's
-# system prefers.
+# system prefers. `unknownText` is what the page shows for a value its
+# spec-model/2 answer gives as unknown (JSON `null`, records/spec-0.3.md).
 
 package ui
 
@@ -22,8 +23,10 @@ type Page {
     arguments : List<Argument> = []
     theme : Theme = nightTheme
     mode : ThemeMode = System
+    unknownText : Text = "unknown"
 
     check trim(title) != ""
+    check trim(unknownText) != ""
     check unique(arguments)
     # A document of the site, in its root directory (`index.html`) or below
     # it (`guide/start.html`, records/console-design.md D58).

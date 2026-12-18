@@ -292,6 +292,18 @@ test("a trace line of spec-model/2 is read with its transition, refusal, set, an
   assert.equal(readTraceLine(LINE[9]).case, 0)
 })
 
+// The real answers of spec's interpreter over todo-docker (sim-v2-todo.json, spec sim --v2).
+const SIM = parseJson(readFileSync(new URL("../../fixtures/plugin4/sim-v2-todo.json", import.meta.url), "utf8"))
+
+test("each line spec sim --v2 writes for todo-docker is read as it is, and gives its outcome", () => {
+  for (const line of [...SIM.trace, SIM.step.line]) assert.deepEqual(readTraceLine(line), line)
+  assert.deepEqual(SIM.trace.map(l => traceOutcome(readTraceLine(l)).kind),
+    SIM.trace.map(l => l.outcome))
+  const refused = SIM.trace.filter(l => l.outcome === "refused").map(l => traceOutcome(l).refusal)
+  assert.ok(refused.includes("no-outcome") && refused.includes("NotMember"), refused.join())
+  assert.equal(SIM.step.outcome, readTraceLine(SIM.step.line).outcome)
+})
+
 test("a line the schema or contracts §4 refuses, and the end of a run, are no trace line of a step", () => {
   for (const {line, why} of [...TRACE.invalid, ...TRACE.contract]) {
     assert.throws(() => readTraceLine(line), /not a trace line/, why)

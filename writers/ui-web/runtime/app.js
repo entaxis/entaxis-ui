@@ -127,10 +127,10 @@ export class HttpError extends Error {
   }
 }
 
-/** JSON text read with every integer beyond 2^53 - 1 as an exact bigint. */
+/** JSON text read with every integer beyond 2^53 - 1, or below its negative, as an exact bigint. */
 export function parseJson(text) {
   return JSON.parse(text, (key, value, context) =>
-    typeof value === "number" && !Number.isSafeInteger(value) && context && /^[0-9]+$/.test(context.source)
+    typeof value === "number" && !Number.isSafeInteger(value) && context && /^-?[0-9]+$/.test(context.source)
       ? BigInt(context.source)
       : value)
 }
@@ -154,8 +154,12 @@ function show(value) {
   }
 }
 
-/** The canonical text of a tagged value, as a trace line's `set` gives it (contracts §4). */
-export function canonical(value) {
+/**
+ * The canonical text of a tagged value of the model `model`, as a trace line's `set` gives it
+ * (contracts §4): spec-model/1's, or spec-model/2's (canonical2).
+ */
+export function canonical(value, model = MODEL1) {
+  if (model === MODEL2) return canonical2(value)
   const integer = n => typeof n === "bigint" || Number.isSafeInteger(n)
   switch (value?.kind) {
     case "bool": if (typeof value.value === "boolean") return value.value ? "true" : "false"; break
@@ -169,6 +173,321 @@ export function canonical(value) {
     case "list": if (Array.isArray(value.items)) return "[" + value.items.map(canonical).join(", ") + "]"; break
   }
   throw new ValueError(`not a value of spec-model/1: ${show(value)}`)
+}
+
+// ---- Values of spec-model/2 -------------------------------------------------------------------
+//
+// A use names the model of the tagged values it exchanges (its `values`, ui::HttpUse.values;
+// records/spec-0.3.md): spec-model/1 unless it says spec-model/2, so a page may read a service of
+// one model and a simulation of the other. A value of spec-model/2 is one of contracts §1
+// (spec-model/2, Values): bool, int (natural for a Natural, G17), number, decimal, string,
+// duration (its seconds as a decimal numeral, G9), time, a member with its enum's type and its payload, record, list, map, null (the
+// known absent value) and ref; JSON null in its place is a value nobody knows, which the page shows
+// as the text its IR gives (`unknown` of the program, ui::Page.unknownText). Its canonical text is
+// contracts §1's (spec-model/2, Canonical text). A value of the other model is refused by name.
+
+export const MODEL1 = "spec-model/1"
+export const MODEL2 = "spec-model/2"
+const MIN_INT = -9223372036854775808n
+const MAX_INT = 9223372036854775807n
+const NUMERAL2 = /^-?[0-9]+(\.[0-9]+)?$/
+const BARE_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
+const KEYS2 = {
+  bool: ["value"], int: ["value", "natural"], number: ["value"], decimal: ["value"], string: ["value"],
+  duration: ["seconds"], time: ["ms"], member: ["type", "name", "payload"], record: ["type", "fields"],
+  list: ["items"], map: ["entries"], null: [], ref: ["name"],
+}
+const ESCAPES2 = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t", "\0": "\\0", "\f": "\\f"}
+
+/** A value of spec-model/2 nobody knows (JSON null in its place), shown as the page's unknown text. */
+export class Unknown {
+  constructor(text = "") {
+    this.text = text
+  }
+}
+
+/** A whole number from `min` to `max` as JSON holds it: a safe integer, or a bigint parseJson read. */
+function whole(v, what, min, max) {
+  let n
+  if (typeof v === "bigint") n = v
+  else if (typeof v === "number" && Number.isSafeInteger(v)) n = BigInt(v)
+  else throw new ValueError(`${what}: ${show(v)} is no whole number`)
+  if (n < min || n > max) throw new ValueError(`${what}: ${n} is outside ${min} to ${max}`)
+  return n
+}
+
+const small = n => n >= -MAX_SAFE && n <= MAX_SAFE ? Number(n) : n
+
+/** `value` checked as a value of spec-model/2 (contracts §1): its kind, its keys and their forms. */
+function value2(value, what) {
+  if (!isRecord(value) || !Object.hasOwn(KEYS2, value.kind)) throw new ValueError(`${what}: ${show(value)} is no value of ${MODEL2}`)
+  for (const key of Object.keys(value)) {
+    if (key !== "kind" && !KEYS2[value.kind].includes(key)) throw new ValueError(`${what}: ${show(value)} has the key ${show(key)}, which a ${value.kind} has not`)
+  }
+  const name = v => typeof v === "string" && v !== ""
+  const pair = (o, a, b) => isRecord(o) && Object.keys(o).every(k => k === a || k === b)
+  switch (value.kind) {
+    case "bool": if (typeof value.value !== "boolean") throw new ValueError(`${what}: ${show(value)} holds no Boolean`); break
+    case "int":
+      if (value.natural !== undefined && typeof value.natural !== "boolean") throw new ValueError(`${what}: ${show(value)} is natural or not`)
+      whole(value.value, what, value.natural ? 0n : MIN_INT, MAX_INT)
+      break
+    case "number":
+      if (!(typeof value.value === "number" && Number.isFinite(value.value)) && typeof value.value !== "bigint") {
+        throw new ValueError(`${what}: ${show(value)} holds no finite number`)
+      }
+      break
+    case "decimal":
+      if (typeof value.value !== "string" || !NUMERAL2.test(value.value)) throw new ValueError(`${what}: ${show(value)} holds no decimal numeral`)
+      break
+    case "string": if (typeof value.value !== "string") throw new ValueError(`${what}: ${show(value)} holds no text`); break
+    case "duration":
+      if (typeof value.seconds !== "string" || !NUMERAL2.test(value.seconds)) throw new ValueError(`${what}: ${show(value)} holds no numeral of seconds`)
+      break
+    case "time": whole(value.ms, what, 0n, MAX_INT); break
+    case "member":
+      if (!name(value.type) || !name(value.name)) throw new ValueError(`${what}: ${show(value)} names no enum and member`)
+      if (value.payload !== undefined) value2(value.payload, `${what} payload`)
+      break
+    case "record":
+      if (!name(value.type) || !Array.isArray(value.fields)) throw new ValueError(`${what}: ${show(value)} names no struct and its fields`)
+      for (const f of value.fields) {
+        if (!pair(f, "field", "value") || !name(f.field)) throw new ValueError(`${what}: ${show(value)} holds a field that is no {field, value}`)
+        value2(f.value, `${what} field ${f.field}`)
+      }
+      break
+    case "list":
+      if (!Array.isArray(value.items)) throw new ValueError(`${what}: ${show(value)} holds no items`)
+      value.items.forEach((item, i) => value2(item, `${what} item ${i + 1}`))
+      break
+    case "map": {
+      if (!Array.isArray(value.entries)) throw new ValueError(`${what}: ${show(value)} holds no entries`)
+      const keys = new Set()
+      value.entries.forEach((e, i) => {
+        if (!pair(e, "key", "value")) throw new ValueError(`${what}: ${show(value)} holds an entry ${i + 1} that is no {key, value}`)
+        value2(e.key, `${what} key ${i + 1}`)
+        value2(e.value, `${what} value ${i + 1}`)
+        const key = text2(e.key)
+        if (keys.has(key)) throw new ValueError(`${what}: ${show(value)} holds the key ${key} twice`)
+        keys.add(key)
+      })
+      break
+    }
+    case "ref": if (!name(value.name)) throw new ValueError(`${what}: ${show(value)} names no instance`); break
+  }
+  return value
+}
+
+/** A number as systems/1 writes it (contracts §1): the shortest digits that read back. */
+function number2(n) {
+  if (Object.is(n, -0)) return "-0.0"
+  if (n === 0) return "0.0"
+  const [mantissa, exponent] = Math.abs(n).toExponential().split("e")
+  const e = Number(exponent)
+  const digits = mantissa.replace(".", "")
+  let out
+  if (e >= -5 && e <= 15) {
+    if (e >= digits.length - 1) out = digits + "0".repeat(e - digits.length + 1) + ".0"
+    else if (e >= 0) out = digits.slice(0, e + 1) + "." + digits.slice(e + 1)
+    else out = "0." + "0".repeat(-e - 1) + digits
+  } else {
+    out = (digits.length > 1 ? digits[0] + "." + digits.slice(1) : digits) + "e" + (e < 0 ? "-" : "+") + Math.abs(e)
+  }
+  return (n < 0 ? "-" : "") + out
+}
+
+/** The key of a map's entry: bare for a text that is a name, an integer from 0 as its digits. */
+function key2(k) {
+  if (k.kind === "string" && BARE_KEY.test(k.value) && !["true", "false", "null"].includes(k.value)) return k.value
+  if (k.kind === "string") return text2(k)
+  if (k.kind === "int" && BigInt(k.value) >= 0n) return String(k.value)
+  return `[${text2(k)}]`
+}
+
+/** The canonical text of a checked value of spec-model/2. */
+function text2(v) {
+  switch (v.kind) {
+    case "bool": return v.value ? "true" : "false"
+    case "int": return String(v.value)
+    case "number": return number2(Number(v.value))
+    case "decimal": return v.value
+    case "string": return '"' + v.value.replace(/[\\"\n\r\t\0\f]/g, c => ESCAPES2[c]) + '"'
+    case "duration": return v.seconds + "s"
+    case "time": return String(v.ms) + "ms"
+    case "member": return `${v.type}.${v.name}` + (v.payload === undefined ? "" : `(${text2(v.payload)})`)
+    case "record": return `${v.type} {${v.fields.map(f => `${f.field}: ${text2(f.value)}`).join(", ")}}`
+    case "list": return "[" + v.items.map(text2).join(", ") + "]"
+    case "map": return "{" + v.entries.map(e => `${key2(e.key)}: ${text2(e.value)}`).join(", ") + "}"
+    case "null": return "null"
+    case "ref": return v.name
+  }
+}
+
+/** The canonical text of a tagged value of spec-model/2 (contracts §1, spec-model/2). */
+export function canonical2(value) {
+  return text2(value2(value, "a value"))
+}
+
+/** How a TypeRef of spec-model/2 holds its values; a lifted enum is a named one (G6). */
+function shape2(type, sets) {
+  if (type?.kind !== "named") throw new ValueError(`a value of ${MODEL2} has no type ${show(type)}`)
+  const args = type.args ?? []
+  const arity = n => {
+    if (args.length !== n) throw new ValueError(`${type.name} takes ${n} type argument${n === 1 ? "" : "s"}, not ${args.length}`)
+  }
+  switch (type.name) {
+    case "String":
+    case "Path":
+    case "Url":
+    case "Digest":
+    case "Secret": arity(0); return {kind: "string"}
+    case "Bool": arity(0); return {kind: "bool"}
+    case "Int": arity(0); return {kind: "int"}
+    case "Natural": arity(0); return {kind: "natural"}
+    case "Number": arity(0); return {kind: "number"}
+    case "decimal": arity(0); return {kind: "decimal"}
+    case "Duration": arity(0); return {kind: "duration"}
+    case "Time": arity(0); return {kind: "time"}
+    case "Any": arity(0); return {kind: "any"}
+    case "List":
+    case "Stream": arity(1); return {kind: "list", item: args[0]}
+    case "Set": arity(1); return {kind: "set", item: args[0]}
+    case "Map": arity(2); return {kind: "map", key: args[0], value: args[1]}
+    case "Option": arity(1); return {kind: "option", item: args[0]}
+  }
+  if (Object.hasOwn(sets, type.name)) return {kind: "member", type: type.name, members: sets[type.name]}
+  return {kind: "ref"}
+}
+
+function distinct2(items, what) {
+  const seen = new Set()
+  for (const item of items) {
+    const text = canonical2(item)
+    if (seen.has(text)) throw new ValueError(`${what}: ${text} occurs twice`)
+    seen.add(text)
+  }
+  return items
+}
+
+/** The plain JavaScript form of a tagged value of spec-model/2 of type `type`; JSON null is Unknown. */
+function decodeValue2(value, type, sets, what, opts) {
+  const s = shape2(type, sets)
+  if (value === null) return new Unknown(opts.unknown)
+  if (s.kind === "option") return value === undefined || value?.kind === "null" ? undefined : decodeValue2(value, s.item, sets, what, opts)
+  value2(value, what)
+  switch (s.kind) {
+    case "string": return kindOf(value, "string", what).value
+    case "bool": return kindOf(value, "bool", what).value
+    case "int": return small(whole(kindOf(value, "int", what).value, what, MIN_INT, MAX_INT))
+    case "natural": return small(whole(kindOf(value, "int", what).value, what, 0n, MAX_INT))
+    case "number": return Number(kindOf(value, "number", what).value)
+    case "decimal": return kindOf(value, "decimal", what).value
+    case "duration": return kindOf(value, "duration", what).seconds
+    case "time": return small(whole(kindOf(value, "time", what).ms, what, 0n, MAX_INT))
+    case "member": {
+      const v = kindOf(value, "member", what)
+      if (v.type !== s.type) throw new ValueError(`${what}: ${show(value)} is no member of ${s.type}`)
+      if (v.payload !== undefined) throw new ValueError(`${what}: ${show(value)} carries a payload, which a member of ${s.type} has not`)
+      return member(v.name, s.members, what)
+    }
+    case "any": return new Tagged(value, MODEL2)
+    case "ref": return kindOf(value, "ref", what).name
+    case "list":
+    case "set": {
+      const items = kindOf(value, "list", what).items
+      if (s.kind === "set") distinct2(items, what)
+      return items.map((item, i) => decodeValue2(item, s.item, sets, `${what} item ${i + 1}`, opts))
+    }
+    case "map": return new Map(kindOf(value, "map", what).entries.map((e, i) =>
+      [decodeValue2(e.key, s.key, sets, `${what} key ${i + 1}`, opts), decodeValue2(e.value, s.value, sets, `${what} value ${i + 1}`, opts)]))
+  }
+}
+
+/** A signed whole number from JavaScript: a safe integer, a bigint or digits after an optional `-`. */
+function signed(js, what) {
+  if (typeof js === "string" && /^-?[0-9]+$/.test(js)) return small(whole(BigInt(js), what, MIN_INT, MAX_INT))
+  return small(whole(js, what, MIN_INT, MAX_INT))
+}
+
+/** The tagged value of spec-model/2 of the plain JavaScript form `js` of type `type`. */
+function encodeValue2(js, type, sets, what, opts) {
+  const s = shape2(type, sets)
+  switch (s.kind) {
+    case "string":
+      if (typeof js !== "string") throw new ValueError(`${what}: ${show(js)} is no text`)
+      return {kind: "string", value: js}
+    case "bool":
+      if (typeof js !== "boolean") throw new ValueError(`${what}: ${show(js)} is no Boolean`)
+      return {kind: "bool", value: js}
+    case "int": return {kind: "int", value: signed(js, what)}
+    case "natural": return {kind: "int", value: natural(js, what), natural: true}
+    case "number":
+      if (typeof js !== "number" || !Number.isFinite(js)) throw new ValueError(`${what}: ${show(js)} is no finite number`)
+      return {kind: "number", value: js}
+    case "decimal":
+      if (typeof js !== "string" || !NUMERAL2.test(js)) throw new ValueError(`${what}: ${show(js)} is no decimal numeral`)
+      return {kind: "decimal", value: js}
+    case "duration":
+      if (typeof js !== "string" || !NUMERAL2.test(js)) throw new ValueError(`${what}: ${show(js)} is no numeral of seconds`)
+      return {kind: "duration", seconds: js}
+    case "time": return {kind: "time", ms: natural(js, what)}
+    case "member": return {kind: "member", type: s.type, name: member(js instanceof Member ? js.name : js, s.members, what)}
+    case "any": return js instanceof Tagged && js.model === MODEL2 ? js.value : value2(js, what)
+    case "ref":
+      if (typeof js !== "string" || js === "") throw new ValueError(`${what}: ${show(js)} names no instance`)
+      return {kind: "ref", name: js}
+    case "list":
+    case "set": {
+      if (!Array.isArray(js)) throw new ValueError(`${what}: ${show(js)} is no array`)
+      const items = js.map((item, i) => encodeValue2(item, s.item, sets, `${what} item ${i + 1}`, opts) ?? {kind: "null"})
+      if (s.kind === "set") distinct2(items, what)
+      return {kind: "list", items}
+    }
+    case "map": {
+      const entries = js instanceof Map ? [...js] : js
+      if (!Array.isArray(entries)) throw new ValueError(`${what}: ${show(js)} is no Map and no array of entries`)
+      const out = entries.map((entry, i) => {
+        if (!Array.isArray(entry) || entry.length !== 2) throw new ValueError(`${what} entry ${i + 1}: ${show(entry)} is no [key, value] pair`)
+        return {key: encodeValue2(entry[0], s.key, sets, `${what} key ${i + 1}`, opts),
+          value: encodeValue2(entry[1], s.value, sets, `${what} value ${i + 1}`, opts) ?? {kind: "null"}}
+      })
+      distinct2(out.map(e => e.key), `${what} keys`)
+      return {kind: "map", entries: out}
+    }
+    case "option": return js === undefined || js === null ? undefined : encodeValue2(js, s.item, sets, what, opts)
+  }
+}
+
+/** The tagged value of spec-model/2 of a runtime value a draft holds. */
+function tagged2(value, what) {
+  if (value instanceof Tagged) return value.model === MODEL2 ? value.value : model2Of(value.value, what)
+  switch (kindOfValue(value)) {
+    case "text": return {kind: "string", value}
+    case "bool": return {kind: "bool", value}
+    case "nat": return {kind: "int", value: natural(value, what)}
+    case "member":
+      if (value.type === undefined) throw new ValueError(`${what}: the member ${value.name} names no enum, which a member of ${MODEL2} carries`)
+      return {kind: "member", type: value.type, name: value.name}
+    case "list": return {kind: "list", items: value.map((item, i) => tagged2(item, `${what} item ${i + 1}`))}
+  }
+  throw new ValueError(`${what}: ${show(value)} has no tagged value of ${MODEL2}`)
+}
+
+/**
+ * The seconds of `ms` milliseconds as the shortest exact decimal numeral, as spec-model/2 holds a
+ * duration (contracts, G9's model part: `500` is `0.5`, `0` is `0`, `7200000` is `7200`).
+ */
+export function seconds(ms) {
+  const n = BigInt(ms)
+  const fraction = String(n % 1000n).padStart(3, "0").replace(/0+$/, "")
+  return String(n / 1000n) + (fraction ? "." + fraction : "")
+}
+
+/** The spec-model/2 form of a spec-model/1 value a draft holds: a Decimal and a duration. */
+function model2Of(v, what) {
+  if (v.kind === "member" && /^[0-9]+\.[0-9]+$/.test(v.name)) return {kind: "decimal", value: v.name}
+  if (v.kind === "duration") return {kind: "duration", seconds: seconds(v.ms)}
+  throw new ValueError(`${what}: ${show(v)} is a value of ${MODEL1}, which a use of ${MODEL2} does not take`)
 }
 
 /** How a TypeRef's values are held. */
@@ -253,8 +572,12 @@ function distinct(items, what) {
   return items
 }
 
-/** The plain JavaScript form of the tagged value `value` of type `type`. */
-export function decodeValue(value, type, sets = {}, what = typeText(type)) {
+/**
+ * The plain JavaScript form of the tagged value `value` of type `type`, of the model `opts.model`
+ * (spec-model/1 unless it says spec-model/2, whose JSON null is Unknown with `opts.unknown`).
+ */
+export function decodeValue(value, type, sets = {}, what = typeText(type), opts = {}) {
+  if (opts.model === MODEL2) return decodeValue2(value, type, sets, what, opts)
   const s = shape(type, sets)
   switch (s.kind) {
     case "text": {
@@ -305,8 +628,12 @@ export function decodeValue(value, type, sets = {}, what = typeText(type)) {
   }
 }
 
-/** The tagged value of the plain JavaScript form `js` of type `type`; undefined for an absent option. */
-export function encodeValue(js, type, sets = {}, what = typeText(type)) {
+/**
+ * The tagged value of the plain JavaScript form `js` of type `type`, of the model `opts.model`;
+ * undefined for an absent option.
+ */
+export function encodeValue(js, type, sets = {}, what = typeText(type), opts = {}) {
+  if (opts.model === MODEL2) return encodeValue2(js, type, sets, what, opts)
   const s = shape(type, sets)
   switch (s.kind) {
     case "text":
@@ -350,8 +677,8 @@ export function encodeValue(js, type, sets = {}, what = typeText(type)) {
  * The argument of the plain JavaScript form `js` of type `type`: its tagged value (contracts §1),
  * as the service API takes it; undefined for an absent option.
  */
-export function argValue(js, type, sets = {}, what = typeText(type)) {
-  return encodeValue(js, type, sets, what)
+export function argValue(js, type, sets = {}, what = typeText(type), opts = {}) {
+  return encodeValue(js, type, sets, what, opts)
 }
 
 /**
@@ -359,12 +686,12 @@ export function argValue(js, type, sets = {}, what = typeText(type)) {
  * params, each {name, type}) from `args` (input name to plain JavaScript form) as a tagged value,
  * an absent option left out; no facts, no results.
  */
-export function requestBody(inputs, args, sets = {}) {
+export function requestBody(inputs, args, sets = {}, opts = {}) {
   const given = new Set(Object.keys(args))
   const out = {}
   for (const input of inputs) {
     if (!given.delete(input.name)) throw new ValueError(`no value for the input ${input.name}`)
-    const value = argValue(args[input.name], input.type, sets, input.name)
+    const value = argValue(args[input.name], input.type, sets, input.name, opts)
     if (value !== undefined) out[input.name] = value
   }
   if (given.size) throw new ValueError(`no input ${[...given].join(", ")} in the signature`)
@@ -528,22 +855,28 @@ export async function send(api, poll, path, body) {
 /** The schema of the live program this runtime fills the page from. */
 export const SCHEMA = "ui-web/5"
 
-/** A member of a closed set or an inline enum, such as `Failed` or `Moved`. */
+/**
+ * A member of a closed set or an inline enum, such as `Failed` or `Moved`; `type`, the enum, which a
+ * member of spec-model/2 carries.
+ */
 export class Member {
-  constructor(name) {
+  constructor(name, type) {
     if (typeof name !== "string" || name === "") throw new ValueError(`${show(name)} names no member`)
     this.name = name
+    if (type !== undefined) this.type = type
   }
 }
 
 /**
  * A value of the built-in type Value (contracts §1, The type Value: ui::ValueEntry.value): the tagged
- * value of contracts §1 as the service gives it, of any kind, shown as its canonical text.
+ * value of contracts §1 as the service gives it, of any kind, of the model `model`, shown as its
+ * canonical text.
  */
 export class Tagged {
-  constructor(value) {
-    canonical(value)
+  constructor(value, model = MODEL1) {
+    canonical(value, model)
     this.value = value
+    this.model = model
   }
 }
 
@@ -602,10 +935,10 @@ export function message(messages, code, values) {
 }
 
 const isRecord = v => v !== null && typeof v === "object" && !Array.isArray(v) && !(v instanceof Member) &&
-  !(v instanceof Tagged) && !(v instanceof Map)
+  !(v instanceof Tagged) && !(v instanceof Map) && !(v instanceof Unknown)
 
 function kindOfValue(v) {
-  if (v === undefined || v === null) return undefined
+  if (v === undefined || v === null || v instanceof Unknown) return undefined
   if (typeof v === "string") return "text"
   if (typeof v === "boolean") return "bool"
   if (typeof v === "number" || typeof v === "bigint") return "nat"
@@ -624,7 +957,7 @@ export function same(a, b) {
   switch (ka) {
     case "nat": return BigInt(a) === BigInt(b)
     case "member": return a.name === b.name
-    case "value": return canonical(a.value) === canonical(b.value)
+    case "value": return a.model === b.model && canonical(a.value, a.model) === canonical(b.value, b.model)
     case "list": {
       if (a.length !== b.length) return false
       let all = true
@@ -720,15 +1053,19 @@ export function evaluate(expr, env) {
   throw new ValueError(`not an expression of ${SCHEMA}: ${show(expr)}`)
 }
 
-/** The text a run shows for a value: a tagged value as its canonical text, an absent one empty. */
+/**
+ * The text a run shows for a value: a tagged value as its canonical text, an unknown one of
+ * spec-model/2 as the page's unknown text, an absent one empty.
+ */
 export function textOf(value) {
+  if (value instanceof Unknown) return value.text
   switch (kindOfValue(value)) {
     case undefined: return ""
     case "text": return value
     case "bool": return value ? "true" : "false"
     case "nat": return String(value)
     case "member": return value.name
-    case "value": return canonical(value.value)
+    case "value": return canonical(value.value, value.model)
     case "list": return "[" + value.map(textOf).join(", ") + "]"
     default: return ""
   }
@@ -842,7 +1179,7 @@ export function holdIdentities(items, name, decl, what = name) {
   return items
 }
 
-function decodeRecord(json, name, decl, types, what, unread) {
+function decodeRecord(json, name, decl, types, what, unread, opts = {}) {
   if (!isRecord(json)) throw new ValueError(`${what}: ${show(json)} is no object of ${name}`)
   // A key the type does not name, nor the use as unread, is refused by name at its place, before
   // the fields: a misspelled key is named as it is written (records/console-design.md D109).
@@ -859,7 +1196,7 @@ function decodeRecord(json, name, decl, types, what, unread) {
       if (field.required) throw new ValueError(`${what}: no field ${field.name} (${typeText(field.type)}) of ${name}`)
       continue
     }
-    record[field.name] = decodeJson(given, field.type, types, `${what} field ${field.name}`, unread)
+    record[field.name] = decodeJson(given, field.type, types, `${what} field ${field.name}`, unread, opts)
   }
   return holdChecks(record, name, decl, what)
 }
@@ -868,21 +1205,21 @@ function decodeRecord(json, name, decl, types, what, unread) {
  * The entry `key: value` of a List of the record type `decl` of two fields given as an object keyed
  * by its first field: the second field is `value`.
  */
-function keyedEntry(key, value, name, decl, types, what, unread) {
+function keyedEntry(key, value, name, decl, types, what, unread, opts = {}) {
   const [first, second] = decl.fields
-  const entry = {[first.name]: key, [second.name]: decodeJson(value, second.type, types, what, unread)}
+  const entry = {[first.name]: key, [second.name]: decodeJson(value, second.type, types, what, unread, opts)}
   return holdChecks(entry, name, decl, what)
 }
 
-function decodeList(json, item, types, what, unread) {
+function decodeList(json, item, types, what, unread, opts = {}) {
   const decl = item?.kind === "named" ? declared(types, item.name) : undefined
   if (Array.isArray(json)) {
-    const items = json.map((v, i) => decodeJson(v, item, types, `${what} item ${i + 1}`, unread))
+    const items = json.map((v, i) => decodeJson(v, item, types, `${what} item ${i + 1}`, unread, opts))
     return Array.isArray(decl?.fields) ? holdIdentities(items, item.name, decl, what) : items
   }
   const key = decl?.fields?.[0]?.type
   if (isRecord(json) && key?.kind === "named" && key.name === "Text" && !key.args?.length && decl.fields.length === 2) {
-    const items = Object.entries(json).map(([k, v]) => keyedEntry(k, v, item.name, decl, types, `${what} entry ${show(k)}`, unread))
+    const items = Object.entries(json).map(([k, v]) => keyedEntry(k, v, item.name, decl, types, `${what} entry ${show(k)}`, unread, opts))
     return holdIdentities(items, item.name, decl, what)
   }
   throw new ValueError(`${what}: ${show(json)} is no list of ${typeText(item)}`)
@@ -891,9 +1228,10 @@ function decodeList(json, item, types, what, unread) {
 /**
  * The runtime value of the JSON `json` of an answer, decoded by the TypeRef `type` and the program's
  * declared `types` (see above); `what` names the place in a failure, and `unread` the keys the
- * records of the answer may carry beside their fields (the use's `unread`).
+ * records of the answer may carry beside their fields (the use's `unread`); `opts.model` the model
+ * of its tagged values (the use's `values`) and `opts.unknown` the page's unknown text.
  */
-export function decodeJson(json, type, types, what = typeText(type), unread = []) {
+export function decodeJson(json, type, types, what = typeText(type), unread = [], opts = {}) {
   if (type?.kind === "enum") return wireMember(json, type.members, what)
   if (type?.kind !== "named") throw new ValueError(`${what}: ${show(type)} is no type of an answer`)
   switch (type.name) {
@@ -910,26 +1248,27 @@ export function decodeJson(json, type, types, what = typeText(type), unread = []
       return json
     case "Value":
       arity(type, 0, what)
+      if (opts.model === MODEL2 && json === null) return new Unknown(opts.unknown)
       try {
-        return new Tagged(json)
+        return new Tagged(json, opts.model ?? MODEL1)
       } catch (e) {
         throw new ValueError(`${what}: ${e.message}`)
       }
-    case "Option": return decodeJson(json, arity(type, 1, what)[0], types, what, unread)
-    case "List": return decodeList(json, arity(type, 1, what)[0], types, what, unread)
+    case "Option": return decodeJson(json, arity(type, 1, what)[0], types, what, unread, opts)
+    case "List": return decodeList(json, arity(type, 1, what)[0], types, what, unread, opts)
     case "Map": {
       const [key, value] = arity(type, 2, what)
       if (key?.kind !== "named" || key.name !== "Text" || key.args?.length) {
         throw new ValueError(`${what}: a map keyed by ${typeText(key)}; an answer's map is a JSON object keyed by text`)
       }
       if (!isRecord(json)) throw new ValueError(`${what}: ${show(json)} is no object`)
-      return new Map(Object.entries(json).map(([k, v]) => [k, decodeJson(v, value, types, `${what} entry ${show(k)}`, unread)]))
+      return new Map(Object.entries(json).map(([k, v]) => [k, decodeJson(v, value, types, `${what} entry ${show(k)}`, unread, opts)]))
     }
   }
   arity(type, 0, what)
   const decl = declared(types, type.name)
   if (Array.isArray(decl?.members)) return wireMember(json, decl.members, what)
-  if (Array.isArray(decl?.fields)) return decodeRecord(json, type.name, decl, types, what, unread)
+  if (Array.isArray(decl?.fields)) return decodeRecord(json, type.name, decl, types, what, unread, opts)
   throw new ValueError(`${what}: the program declares no type ${type.name}`)
 }
 
@@ -937,12 +1276,12 @@ export function decodeJson(json, type, types, what = typeText(type), unread = []
  * The answer `json` of a use by its answer type `type`: `T` or `List<T>`, T a record type of the
  * program's `types`; a record of it may carry the keys `unread` beside its fields, the use's.
  */
-export function decodeAnswer(types, type, json, unread = []) {
+export function decodeAnswer(types, type, json, unread = [], opts = {}) {
   const list = /^List<(.+)>$/.exec(type)
   const name = list ? list[1] : type
   if (!Array.isArray(declared(types, name)?.fields)) throw new ValueError(`the program declares no record type ${name}`)
   const record = {kind: "named", name}
-  return decodeJson(json, list ? {kind: "named", name: "List", args: [record]} : record, types, type, unread)
+  return decodeJson(json, list ? {kind: "named", name: "List", args: [record]} : record, types, type, unread, opts)
 }
 
 const DECIMAL_ENTRY = /^([0-9]+)(?:\.([0-9]+))?$/
@@ -1163,8 +1502,12 @@ export function entryChecks(controls, labelOf = c => c.label) {
   return out
 }
 
-/** The tagged value (contracts §1) of a runtime value: a text, natural, Boolean, member or list. */
-export function tagged(value, what = "a value") {
+/**
+ * The tagged value (contracts §1) of a runtime value of the model `model`: a text, natural, Boolean,
+ * member or list, and of spec-model/2 the decimal and duration a draft holds.
+ */
+export function tagged(value, what = "a value", model = MODEL1) {
+  if (model === MODEL2) return tagged2(value, what)
   switch (kindOfValue(value)) {
     case "text": return {kind: "text", value}
     case "bool": return {kind: "bool", value}
@@ -1177,11 +1520,11 @@ export function tagged(value, what = "a value") {
 }
 
 /** A record of runtime values as named tagged values; an absent value is left out. */
-export function taggedRecord(record, what = "a record") {
+export function taggedRecord(record, what = "a record", model = MODEL1) {
   if (!isRecord(record)) throw new ValueError(`${what}: ${show(record)} is no record`)
   const out = {}
   for (const key of Object.keys(record)) {
-    if (record[key] !== undefined) out[key] = tagged(record[key], `${what}.${key}`)
+    if (record[key] !== undefined) out[key] = tagged(record[key], `${what}.${key}`, model)
   }
   return out
 }
@@ -1200,12 +1543,14 @@ function pathSegment(value, field) {
 const QUERY_KINDS = {text: "Text", nat: "Natural", bool: "Bool"}
 
 /** The tagged value (contracts §1) of the value `v` of a query parameter of the kind `kind`. */
-function queryValue(v, kind, name) {
+function queryValue(v, kind, name, model = MODEL1) {
   const what = `the query parameter ${name}`
   if (!Object.hasOwn(QUERY_KINDS, kind)) throw new ValueError(`${what} has no kind ${show(kind)}`)
   if (v === undefined) throw new ValueError(`${what} has no value`)
-  if (kind === "text" && typeof v === "string") return {kind: "text", value: v}
-  if (kind === "nat" && (typeof v === "number" || typeof v === "bigint")) return {kind: "nat", value: natural(v, what)}
+  if (kind === "text" && typeof v === "string") return {kind: model === MODEL2 ? "string" : "text", value: v}
+  if (kind === "nat" && (typeof v === "number" || typeof v === "bigint")) {
+    return model === MODEL2 ? {kind: "int", value: natural(v, what)} : {kind: "nat", value: natural(v, what)}
+  }
   if (kind === "bool" && typeof v === "boolean") return {kind: "bool", value: v}
   throw new ValueError(`${what}: ${show(v)} is no ${QUERY_KINDS[kind]}`)
 }
@@ -1220,7 +1565,7 @@ export function queryString(use, args) {
   const params = []
   for (const [name, kind, value] of use.query ?? []) {
     const v = Object.hasOwn(value, "f") ? args[value.f] : evaluate(value, Object.create(null))
-    params.push(`${encodeURIComponent(name)}=${encodeURIComponent(stringifyJson(queryValue(v, kind, name)))}`)
+    params.push(`${encodeURIComponent(name)}=${encodeURIComponent(stringifyJson(queryValue(v, kind, name, use.values)))}`)
   }
   return params.length ? "?" + params.join("&") : ""
 }
@@ -1238,8 +1583,8 @@ export function buildRequest(use, args) {
   const body = {}
   for (const [member, kind] of use.body) {
     if (kind === "empty") body[member] = {}
-    else if (kind === "record") body[member] = taggedRecord(args[member] ?? {}, member)
-    else if (args[member] !== undefined) body[member] = tagged(args[member], member)
+    else if (kind === "record") body[member] = taggedRecord(args[member] ?? {}, member, use.values)
+    else if (args[member] !== undefined) body[member] = tagged(args[member], member, use.values)
   }
   return {method: "POST", path, body: stringifyJson(body)}
 }
@@ -1729,7 +2074,7 @@ function elementView(el, b, env, rt) {
       return
     }
     try {
-      finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.send(request, use), use.unread)})
+      finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.send(request, use), use.unread, valueOptions(rt, use))})
     } catch (e) {
       finish({event: "failed", error: errorText(e, b.messages), runError: runErrorOf(e)})
     } finally {
@@ -1912,7 +2257,7 @@ function queryView(anchor, b, env, rt) {
   }
   const poll = poller({
     load: () => rt.api.get(path ?? currentPath()),
-    onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json, use.unread)}),
+    onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json, use.unread, valueOptions(rt, use))}),
     onError: e => step({event: "failed", error: errorText(e, b.messages)}),
     every: use.refresh ?? null,
     timers: rt.timers,
@@ -1979,6 +2324,11 @@ export function mount(program, root, io) {
     send: sender(api, io),
   }
   return bind([...root.childNodes], Object.create(null), rt)
+}
+
+/** How the answers of `use` decode their tagged values: its model and the page's unknown text. */
+function valueOptions(rt, use) {
+  return {model: use.values ?? MODEL1, unknown: rt.program.unknown}
 }
 
 /**

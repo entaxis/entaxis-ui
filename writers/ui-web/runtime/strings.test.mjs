@@ -44,6 +44,10 @@ const MACHINE = new Set([
   "ui", "web", "if", "each", "query", "sx", "tone", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
   "absent", "unique", "identity", "named", "enum", "null", "false",
   "Option", "List", "Map", "Set", "Text", "Natural", "Bool", "Decimal", "Duration", "Value", "Path", "Digest",
+  // The values of spec-model/2 (contracts §1, spec-model/2; records/spec-0.3.md): the models a use
+  // names, the kinds and keys of its tagged values, and the built-in types of spec 0.3.
+  "spec", "model", "kind", "int", "natural", "seconds", "time", "payload", "fields", "field", "entries", "any",
+  "String", "Url", "Secret", "Int", "Number", "Time", "Any", "Stream",
   // HTML: the attributes the runtime reads or sets and their values.
   "id", "class", "role", "for", "href", "pattern", "inputmode", "aria", "describedby", "errormessage", "invalid",
   "busy", "true", "required", "checked", "disabled", "radio", "submit", "button", "click", "change", "live",

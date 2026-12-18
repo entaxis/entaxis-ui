@@ -60,3 +60,83 @@ fn the_trace_lines_hold_to_the_schema() {
         );
     }
 }
+
+/// A schema of one definition of the model schema: `{"$ref": "#/$defs/<def>"}` beside its
+/// `$defs`, so that a value is held to the definition alone.
+fn definition(def: &str) -> Json {
+    let model = schema("spec-model");
+    serde_json::json!({
+        "$schema": model["$schema"],
+        "$ref": format!("#/$defs/{def}"),
+        "$defs": model["$defs"],
+    })
+}
+
+/// The values the runtime's node tests format, decode and encode
+/// (values.json): spec-model/2's valid against the definition Value, of
+/// every kind it has, spec-model/1's against V1Value, and the refused ones
+/// invalid.
+#[test]
+fn the_values_hold_to_the_model_schema() {
+    let f = fixture("values.json");
+    let value = definition("Value");
+    let mut kinds = std::collections::BTreeSet::new();
+    for e in entries(&f, "model2") {
+        let found = errors(&value, &e["value"]);
+        assert!(found.is_empty(), "model2 {}: {found:#?}", e["value"]);
+        kinds.insert(e["value"]["kind"].as_str().expect("a kind").to_string());
+    }
+    let all: std::collections::BTreeSet<String> = schema("spec-model")["$defs"]["Value"]["oneOf"]
+        .as_array()
+        .expect("Value is oneOf")
+        .iter()
+        .map(|v| {
+            v["properties"]["kind"]["const"]
+                .as_str()
+                .expect("a kind")
+                .to_string()
+        })
+        .collect();
+    assert_eq!(kinds, all, "the kinds of Value");
+    let v1 = definition("V1Value");
+    for e in entries(&f, "model1") {
+        let found = errors(&v1, &e["value"]);
+        assert!(found.is_empty(), "model1 {}: {found:#?}", e["value"]);
+    }
+    for e in entries(&f, "invalid2") {
+        assert!(
+            !errors(&value, &e["value"]).is_empty(),
+            "invalid2, {}: {}",
+            e["why"],
+            e["value"]
+        );
+    }
+}
+
+/// The real answers of spec's interpreter (sim-v2-todo.json): each line of
+/// the scenario's trace and the step's line valid trace lines, the step a
+/// valid sim-step, and each value of the initial state a Value.
+#[test]
+fn the_simulation_answers_hold_to_the_schemas() {
+    let f = fixture("sim-v2-todo.json");
+    let line = schema("trace-line");
+    for l in entries(&f, "trace") {
+        let found = errors(&line, l);
+        assert!(found.is_empty(), "trace {l}: {found:#?}");
+    }
+    let found = errors(&schema("sim-step"), &f["step"]);
+    assert!(found.is_empty(), "step: {found:#?}");
+    let value = definition("Value");
+    let instances = f["initial"]["state"]
+        .as_object()
+        .expect("the initial state");
+    assert!(!instances.is_empty());
+    for (name, instance) in instances {
+        for part in ["params", "state", "lets"] {
+            for (field, v) in instance[part].as_object().into_iter().flatten() {
+                let found = errors(&value, v);
+                assert!(found.is_empty(), "{name}.{part}.{field}: {found:#?}");
+            }
+        }
+    }
+}

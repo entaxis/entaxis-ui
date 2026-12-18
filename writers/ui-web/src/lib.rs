@@ -523,6 +523,11 @@ fn render_pages(
         if !root.is_empty() {
             live["root"] = json!(root);
         }
+        // What the page shows for an unknown value of a spec-model/2 answer:
+        // the IR's text, never the runtime's (records/spec-0.3.md).
+        if program.model2 {
+            live["unknown"] = json!(p.req_text("unknownText")?);
+        }
         staged.push((
             file,
             title,

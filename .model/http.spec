@@ -85,7 +85,18 @@ type HttpBinding {
 # type does not name, such as an instance's `type`, which no record type
 # can name since `type` is a keyword of spec; the page refuses an answer
 # that holds any other key its type does not name, by the key and its
-# place (records/console-design.md D109).
+# The model of the tagged values an HTTP use exchanges (spec docs/contracts.md
+# §1, records/spec-0.3.md): spec-model/1 (`text`, `nat`, a member by its name,
+# a Decimal as the member named by its numeral, a Map as a list of pairs) or
+# spec-model/2 (`string`, `int`, `number`, `decimal`, `time`, a member with its
+# enum's type, `record`, `map`, `null`, and JSON `null` for an unknown value).
+# A use names its model, since a page may read one model's service and the
+# other's simulation; a value of the other model is refused by name.
+type ValueModel = SpecModel1 | SpecModel2
+
+# place (records/console-design.md D109). `values` names the model whose
+# tagged values the answer's `Value` fields and the body's records carry
+# (records/spec-0.3.md).
 type HttpUse {
     name : Text
     query : Bool
@@ -98,6 +109,7 @@ type HttpUse {
     timeout : Option<Duration>
     queryArguments : List<Argument> = []
     unread : List<Text> = []
+    values : ValueModel = SpecModel1
 
     check unique(fields)
     check unique(unread)

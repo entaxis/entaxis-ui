@@ -2115,6 +2115,37 @@ fn a_query_parameter_is_bound_to_a_constant_or_a_field_of_its_use() {
     );
 }
 
+/// A use names the model of its tagged values (`ui::HttpUse.values`,
+/// records/spec-0.3.md): a use on spec-model/2 says so in the live program,
+/// which then holds the page's text for an unknown value; a use on
+/// spec-model/1 leaves both out.
+#[test]
+fn a_use_on_spec_model_2_names_its_model_and_the_page_its_unknown_text() {
+    let unit = trace_query_page(
+        &[("limit", "Natural")],
+        &[("limit", "Binding", "limit")],
+        &["limit"],
+        &[("limit", "50")],
+    );
+    let m = model(&[], &[("probe.spec", &unit)]);
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let p = live(file(&files, "index.html"));
+    assert!(p["uses"]["trace"].get("values").is_none());
+    assert!(p.get("unknown").is_none());
+
+    let v2 = unit.replacen(
+        "    queryArguments = [",
+        "    values = SpecModel2\n    queryArguments = [",
+        1,
+    );
+    assert_ne!(v2, unit);
+    let m = model(&[], &[("probe.spec", &v2)]);
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let p = live(file(&files, "index.html"));
+    assert_eq!(p["uses"]["trace"]["values"], "spec-model/2");
+    assert_eq!(p["unknown"], "unknown");
+}
+
 /// A query parameter of another type, an argument that names no
 /// parameter, is given twice, is missing or is not of the parameter's
 /// type, and a field the Query does not give, are refused by name.
