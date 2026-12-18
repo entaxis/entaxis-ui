@@ -15,7 +15,7 @@ package ui
 nightTheme : Theme {
     name = "night"
     scheme = Dark
-    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
+    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
 }
 
 nightDarkBackground : Token {
@@ -213,7 +213,7 @@ nightDarkErrorRgb : Color {
 nightLightTheme : Theme {
     name = "night"
     scheme = Light
-    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
+    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
 }
 
 nightLightBackground : Token {
@@ -554,6 +554,12 @@ nightSpaceLg : Token {
 
 nightSpaceXl : Token {
     name = "space-xl"
+    kind = Spacing
+    units = 24
+}
+
+nightSizeLogo : Token {
+    name = "size-logo"
     kind = Spacing
     units = 24
 }

@@ -32,7 +32,9 @@
 // writers/fixtures/documents at /handbook/index.html and /handbook/shop/returns.html, and its
 // catalog, whose tables and lists spec-document expands (D82), at /shop/catalog.html, and its
 // report, whose tables and lists hold data (D97), at /report/data.html (tests/golden/documents);
-// none calls an API.
+// none calls an API. The console with the synthetic branding overlay
+// Example Co (records/console-design.md D99, tests/golden/brand-console) lies at /brand/index.html
+// with its app.css and logo.svg, for a context without JavaScript.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -49,6 +51,10 @@ const FILES = {
   "/handbook/shop/returns.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/shop/returns.html", import.meta.url)],
   "/shop/catalog.html": ["text/html; charset=utf-8", new URL("../golden/documents/shop/catalog.html", import.meta.url)],
   "/report/data.html": ["text/html; charset=utf-8", new URL("../golden/documents/report/data.html", import.meta.url)],
+  "/brand/index.html": ["text/html; charset=utf-8", new URL("../golden/brand-console/index.html", import.meta.url)],
+  "/brand/app.css": ["text/css; charset=utf-8", new URL("../golden/brand-console/app.css", import.meta.url)],
+  "/brand/logo.svg": ["image/svg+xml", new URL("../golden/brand-console/logo.svg", import.meta.url)],
+  "/brand/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }

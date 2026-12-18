@@ -49,6 +49,8 @@ pub(crate) struct Token {
     pub(crate) css: String,
     /// A color's channels.
     pub(crate) rgb: Option<[u64; 3]>,
+    /// The field of its value, of the forms of its kind (`units`, `face`).
+    form: &'static str,
 }
 
 impl Token {
@@ -185,11 +187,20 @@ fn token(ir: &Ir, t: &Obj) -> Result<Token, Refusal> {
         "Color" => Some(rgb(ir, t.req_reference("color")?)?),
         _ => None,
     };
+    let form = match kind {
+        "Elevation" => "units",
+        _ => fields
+            .iter()
+            .copied()
+            .find(|f| *f == given[0])
+            .expect("a field of the token"),
+    };
     Ok(Token {
         name: name.to_string(),
         kind: kind.to_string(),
         css,
         rgb,
+        form,
     })
 }
 
@@ -316,6 +327,7 @@ pub(crate) fn themes(
     theme: &str,
     mode: &str,
     style: &str,
+    overlay: Option<&Layer>,
 ) -> Result<Vec<Tokens>, Refusal> {
     let main = ir.obj(theme, "ui::Theme")?;
     let name = main.req_text("name")?;
@@ -330,14 +342,24 @@ pub(crate) fn themes(
             break;
         }
     }
-    let first = tokens(ir, &main)?;
-    let second = match &other {
+    let mut first = tokens(ir, &main)?;
+    let mut second = match &other {
         Some(o) => {
             let second = tokens(ir, o)?;
             same_geometry(&first, &second, name, o)?;
             Some(second)
         }
         None => None,
+    };
+    let mode = match overlay {
+        Some(layer) => {
+            layer.lay(&mut first, name)?;
+            if let Some(second) = &mut second {
+                layer.lay(second, name)?;
+            }
+            layer.mode.as_deref().unwrap_or(mode)
+        }
+        None => mode,
     };
     let chosen: Vec<(Tokens, &Obj)> = match (mode, second) {
         ("System", Some(second)) => {
@@ -492,6 +514,111 @@ fn same_geometry(a: &Tokens, b: &Tokens, name: &str, at: &Obj) -> Result<(), Ref
     Ok(())
 }
 
+/// A branding overlay (`ui::Overlay`, records/console-design.md D99): the
+/// tokens it lays over both modes of the page's theme and over each, and the
+/// mode it sets.
+pub(crate) struct Layer {
+    tokens: Vec<Token>,
+    light: Vec<Token>,
+    dark: Vec<Token>,
+    mode: Option<String>,
+    /// A refusal at the overlay, whose message names it.
+    at: Refusal,
+}
+
+/// What a token's form is, said in a refusal.
+fn form_name(form: &str) -> &'static str {
+    match form {
+        "color" => "a color (`color`)",
+        "units" => "a length (`units`)",
+        "face" => "a face (`face`)",
+        "weight" => "a weight (`weight`)",
+        "leading" => "a line height (`leading`)",
+        "tracking" => "letter spacing (`tracking`)",
+        _ => "a duration (`duration`)",
+    }
+}
+
+impl Layer {
+    /// The overlay `o`: its tokens, each checked as a theme's is; a token
+    /// `light` or `dark` lays over one mode is a color or an elevation, and
+    /// none lies over both modes and over one too.
+    pub(crate) fn read(ir: &Ir, o: &Obj) -> Result<Layer, Refusal> {
+        let list = |field: &str| -> Result<Vec<Token>, Refusal> {
+            o.references(field)?
+                .into_iter()
+                .map(|t| token(ir, &ir.obj(t, "ui::Token")?))
+                .collect()
+        };
+        let (tokens, light, dark) = (list("tokens")?, list("light")?, list("dark")?);
+        for (field, one) in [("light", &light), ("dark", &dark)] {
+            for t in one {
+                if !t.per_mode() {
+                    return Err(o.invalid(format!(
+                        "the token `{}` of kind {} lies over the {field} mode alone: the modes \
+                         share their geometry, type and motion, so it lies in `tokens`",
+                        t.name, t.kind
+                    )));
+                }
+                if tokens.iter().any(|b| b.name == t.name) {
+                    return Err(o.invalid(format!(
+                        "the token `{}` lies over both modes (`tokens`) and over the {field} mode",
+                        t.name
+                    )));
+                }
+            }
+        }
+        Ok(Layer {
+            tokens,
+            light,
+            dark,
+            mode: o.member("mode")?.map(str::to_string),
+            at: o.invalid(""),
+        })
+    }
+
+    fn refuse(&self, what: String) -> Refusal {
+        Refusal {
+            message: format!("{}{what}", self.at.message),
+            ..self.at.clone()
+        }
+    }
+
+    /// The tokens of one mode of the theme `theme` with the overlay's laid
+    /// over them: each names a token of the theme, of its kind and form.
+    fn lay(&self, base: &mut Tokens, theme: &str) -> Result<(), Refusal> {
+        let one = if base.scheme == "light" {
+            &self.light
+        } else {
+            &self.dark
+        };
+        for t in self.tokens.iter().chain(one) {
+            let Some(b) = base.tokens.iter_mut().find(|b| b.name == t.name) else {
+                return Err(self.refuse(format!(
+                    "the token `{}` is no token of the theme `{theme}`",
+                    t.name
+                )));
+            };
+            if b.kind != t.kind {
+                return Err(self.refuse(format!(
+                    "the token `{}` is a {} token of the theme `{theme}`; the overlay gives a {}",
+                    t.name, b.kind, t.kind
+                )));
+            }
+            if b.form != t.form {
+                return Err(self.refuse(format!(
+                    "the token `{}` of the theme `{theme}` holds {}; the overlay gives {}",
+                    t.name,
+                    form_name(b.form),
+                    form_name(t.form)
+                )));
+            }
+            *b = t.clone();
+        }
+        Ok(())
+    }
+}
+
 fn block<'t>(tokens: impl Iterator<Item = &'t Token>, indent: &str, out: &mut String) {
     for t in tokens {
         out.push_str(&format!("{indent}--ui-{}: {};\n", t.name, t.css));
@@ -539,14 +666,43 @@ pub(crate) fn app_css(themes: &[Tokens], fixed: &str) -> String {
 /// its script element. `root` is the way up from the page's directory to
 /// the site's root directory, where `app.css` and `app.js` are (`""` or
 /// `../` once per directory).
-pub(crate) fn index_html(title: &str, body: &str, live: &str, root: &str) -> String {
+pub(crate) fn index_html(
+    title: &str,
+    body: &str,
+    live: &str,
+    root: &str,
+    brand: Option<&Brand>,
+) -> String {
     let json = live.replace('<', "\\u003c");
+    let header = brand.map(|b| b.header(root)).unwrap_or_default();
     format!(
         "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" \
          content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n<link \
          rel=\"stylesheet\" href=\"{root}app.css\">\n<script type=\"module\" \
-         src=\"{root}app.js\"></script>\n</head>\n<body>\n<main id=\"ui-root\">{body}</main>\n<script \
+         src=\"{root}app.js\"></script>\n</head>\n<body>\n{header}<main id=\"ui-root\">{body}</main>\n<script \
          type=\"application/json\" id=\"ui-live\">{json}</script>\n</body>\n</html>\n",
         escape(title)
     )
+}
+
+/// The brand an overlay names: its name and, when it has one, the file its
+/// logo is written to in the site's root directory.
+pub(crate) struct Brand {
+    pub(crate) name: String,
+    pub(crate) logo: Option<String>,
+}
+
+impl Brand {
+    /// The page's banner above its content: the logo, decorative beside the
+    /// name it shows, and the name.
+    fn header(&self, root: &str) -> String {
+        let logo = match &self.logo {
+            Some(file) => format!("<img class=\"ui-brand-logo\" src=\"{root}{file}\" alt=\"\">"),
+            None => String::new(),
+        };
+        format!(
+            "<header class=\"ui-brand\">{logo}<span class=\"ui-brand-name\">{}</span></header>\n",
+            escape(&self.name)
+        )
+    }
 }

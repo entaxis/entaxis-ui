@@ -9,6 +9,19 @@
    here positions, sizes or measures an element, as layout computation belongs to the layout
    library (org adr-0040). */
 
+/* The banner a branding overlay puts above every page (D99): its logo, decorative beside the
+   brand's name. */
+.ui-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  padding-block-end: var(--ui-space-lg);
+  font-size: var(--ui-text-h2);
+  font-weight: var(--ui-weight-heading);
+}
+
+.ui-brand-logo { block-size: var(--ui-size-logo); }
+
 body {
   margin: 0;
   padding: var(--ui-space-xl);

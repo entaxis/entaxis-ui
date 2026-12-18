@@ -42,6 +42,13 @@
 //! goes up first. Nothing is laid out by the writer: until the layout
 //! library's built-ins exist (org adr-0040), the page flows in the browser.
 //!
+//! A build may name a branding overlay, the writer's option `overlay`
+//! (records/console-design.md D99): the `ui::Overlay` of that name, whose
+//! tokens lie over the page's theme, whose mode the pages show, and whose
+//! brand and SVG logo every page shows in a banner above its content; the
+//! logo is read from the directory of the unit that declares the overlay
+//! and written beside the pages as `logo.svg`.
+//!
 //! The page's arguments bind its entry's parameters of plain values (Text,
 //! Natural, Bool), which the page shows as they are (records/console-design.md
 //! D47). An entry argument of type `ui::Service` takes the service view of the
@@ -63,6 +70,7 @@ mod service;
 mod types;
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use serde_json::json;
 use spec_model::{Model, Span};
@@ -121,21 +129,44 @@ impl Refusal {
     }
 }
 
+/// What a build asks of the writer beside its model.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// The name of the `ui::Overlay` laid over every page, the option
+    /// `overlay` (records/console-design.md D99).
+    pub overlay: Option<String>,
+    /// The directory the model's source paths are relative to, where the
+    /// files an overlay names are read: the working directory spec starts
+    /// the writer in, `""`.
+    pub project: PathBuf,
+}
+
+/// The options the writer reads: `overlay`, the name of a `ui::Overlay`.
+pub const OPTIONS: [&str; 1] = ["overlay"];
+
 /// The answer to a writer request: the files of every page of the model, or
-/// one error diagnostic and no file.
+/// one error diagnostic and no file. The option `overlay` names the
+/// overlay laid over the pages; another option is refused by name.
 pub fn write(request: &WriterRequest) -> WriterAnswer {
-    let result = if request.options.is_empty() {
-        render(&request.model)
+    let unknown: Vec<String> = request
+        .options
+        .keys()
+        .filter(|k| !OPTIONS.contains(&k.as_str()))
+        .cloned()
+        .collect();
+    let result = if unknown.is_empty() {
+        render_with(
+            &request.model,
+            &Options {
+                overlay: request.options.get("overlay").cloned(),
+                project: PathBuf::new(),
+            },
+        )
     } else {
         Err(Refusal::invalid(
             format!(
-                "the writer ui-web reads no option; given: {}",
-                request
-                    .options
-                    .keys()
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                "the writer ui-web reads the option overlay alone; given: {}",
+                unknown.join(", ")
             ),
             None,
         ))
@@ -165,8 +196,14 @@ fn page_file(file: &str) -> bool {
 /// The files of the model's pages, the documents' lowered pages among them;
 /// the service view is the model's.
 pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
+    render_with(model, &Options::default())
+}
+
+/// The files of [`render`] with the build's `options`: the overlay laid over
+/// every page.
+pub fn render_with(model: &Model, options: &Options) -> Result<Vec<File>, Refusal> {
     let lowered = lowering::lower(model)?;
-    render_pages(lowered.as_ref().unwrap_or(model), &mut || {
+    render_pages(lowered.as_ref().unwrap_or(model), options, &mut || {
         let view = ui_model::service_view(model).map_err(|e| Refusal {
             code: e.code(),
             message: e.to_string(),
@@ -176,11 +213,132 @@ pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
     })
 }
 
+/// The largest logo the writer reads, in bytes.
+const MAX_LOGO: usize = 256 * 1024;
+
+/// The file an overlay's logo is written to, in the site's root directory.
+const LOGO: &str = "logo.svg";
+
+/// The image formats a writer cannot write: its answer's files are text
+/// (spec-plugin/2 `File {path, text}`).
+const RASTER: [&str; 7] = ["png", "jpg", "jpeg", "webp", "gif", "avif", "bmp"];
+
+/// The brand of the overlay `o` and the text of its logo: the logo is an SVG
+/// file, its path page-safe segments joined by `/` relative to the
+/// directory of the unit that declares the overlay, read below `project`.
+fn brand(o: &model::Obj, project: &Path) -> Result<Option<(page::Brand, Option<String>)>, Refusal> {
+    let name = o.text("brand")?;
+    let logo = o.text("logo")?;
+    let name = match (name, logo) {
+        (None, None) => return Ok(None),
+        (None, Some(l)) => {
+            return Err(o.invalid(format!(
+                "the logo `{l}` needs the brand's name (`brand`), its text alternative"
+            )));
+        }
+        (Some(n), _) if n.trim().is_empty() => {
+            return Err(o.invalid("the brand's name is empty"));
+        }
+        (Some(n), _) => n.to_string(),
+    };
+    let Some(logo) = logo else {
+        return Ok(Some((page::Brand { name, logo: None }, None)));
+    };
+    let segments = |s: &str| {
+        s.split('/').all(|seg| {
+            !seg.is_empty()
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
+                && seg != "."
+                && seg != ".."
+        })
+    };
+    let ext = logo
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if RASTER.contains(&ext.as_str()) {
+        return Err(o.unsupported(format!(
+            "the logo `{logo}` is a raster image: a writer answers text files only (spec-plugin/2 \
+             File {{path, text}}), so a raster logo waits on binary files in a writer's answer \
+             (spec gap S-11); give an SVG"
+        )));
+    }
+    if ext != "svg" || !segments(logo) || logo.starts_with('/') {
+        return Err(o.invalid(format!(
+            "the logo `{logo}` is no SVG file below the directory of its unit: page-safe \
+             segments joined by `/`, the last ending in .svg"
+        )));
+    }
+    let unit = o
+        .span()
+        .map(|s| PathBuf::from(s.file))
+        .ok_or_else(|| o.invalid("the overlay has no span, so its logo has no directory"))?;
+    let path = project
+        .join(unit.parent().unwrap_or(Path::new("")))
+        .join(logo);
+    let bytes = std::fs::read(&path)
+        .map_err(|e| o.invalid(format!("the logo `{logo}` cannot be read: {e}")))?;
+    if bytes.len() > MAX_LOGO {
+        return Err(o.invalid(format!(
+            "the logo `{logo}` is {} bytes, above {MAX_LOGO}",
+            bytes.len()
+        )));
+    }
+    let text = String::from_utf8(bytes)
+        .map_err(|_| o.invalid(format!("the logo `{logo}` is no UTF-8 text")))?;
+    let lower = text.to_ascii_lowercase();
+    if !lower.contains("<svg") {
+        return Err(o.invalid(format!("the logo `{logo}` holds no <svg> element")));
+    }
+    // The logo is shown by <img>, where nothing in it runs; opened on its
+    // own from the site it would run in the site's origin, so it holds no
+    // script, no foreign content and no event attribute.
+    let event = lower.match_indices(" on").any(|(i, _)| {
+        let rest = &lower[i + 3..];
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_lowercase())
+            .collect();
+        !name.is_empty() && rest[name.len()..].trim_start().starts_with('=')
+    });
+    if lower.contains("<script")
+        || lower.contains("<foreignobject")
+        || lower.contains("javascript:")
+        || event
+    {
+        return Err(o.invalid(format!(
+            "the logo `{logo}` holds a script, foreign content or an event attribute"
+        )));
+    }
+    Ok(Some((
+        page::Brand {
+            name,
+            logo: Some(LOGO.to_string()),
+        },
+        Some(text),
+    )))
+}
+
 fn render_pages(
     model: &Model,
+    options: &Options,
     service: &mut dyn FnMut() -> Result<PVal, Refusal>,
 ) -> Result<Vec<File>, Refusal> {
     let ir = Ir::new(model);
+    let overlay = match &options.overlay {
+        Some(name) => Some(ir.obj(name, "ui::Overlay")?),
+        None => None,
+    };
+    let layer = match &overlay {
+        Some(o) => Some(page::Layer::read(&ir, o)?),
+        None => None,
+    };
+    let branded = match &overlay {
+        Some(o) => brand(o, &options.project)?,
+        None => None,
+    };
     let pages = ir.of_type("ui::Page");
     if pages.is_empty() {
         return Err(Refusal::invalid(
@@ -201,6 +359,9 @@ fn render_pages(
     // The files ui-web writes, whose paths no call of a page takes (spec
     // docs/routes.md §3.1, front-end-route).
     let mut written = vec!["app.css", "app.js"];
+    if let Some((_, Some(_))) = &branded {
+        written.push(LOGO);
+    }
     for p in &pages {
         written.push(p.req_text("file")?);
     }
@@ -255,11 +416,17 @@ fn render_pages(
         }
         files.push(File {
             path: file.to_string(),
-            text: page::index_html(title, &written.html, &live.to_string(), &root),
+            text: page::index_html(
+                title,
+                &written.html,
+                &live.to_string(),
+                &root,
+                branded.as_ref().map(|(b, _)| b),
+            ),
         });
     }
     let (theme, mode) = theme.expect("a page has a theme");
-    let themes = page::themes(&ir, theme, mode, STYLE)?;
+    let themes = page::themes(&ir, theme, mode, STYLE, layer.as_ref())?;
     // app.css and app.js are written once, in the site's root directory.
     files.push(File {
         path: "app.css".into(),
@@ -269,5 +436,11 @@ fn render_pages(
         path: "app.js".into(),
         text: RUNTIME.into(),
     });
+    if let Some((_, Some(svg))) = branded {
+        files.push(File {
+            path: LOGO.into(),
+            text: svg,
+        });
+    }
     Ok(files)
 }

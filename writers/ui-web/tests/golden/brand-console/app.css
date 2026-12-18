@@ -1,0 +1,404 @@
+/* Written by the writer ui-web from the tokens of the page's theme. */
+
+:root {
+  color-scheme: dark light;
+  --ui-background: rgb(9 15 26);
+  --ui-surface: rgb(16 26 41);
+  --ui-line: rgb(36 50 72);
+  --ui-ink: rgb(234 241 255);
+  --ui-muted: rgb(161 177 200);
+  --ui-accent: rgb(246 160 77);
+  --ui-on-accent: rgb(42 19 0);
+  --ui-accent-hover: rgb(255 189 122);
+  --ui-control: rgb(24 38 58);
+  --ui-control-line: rgb(45 64 91);
+  --ui-control-hover: rgb(38 58 84);
+  --ui-link: rgb(255 197 143);
+  --ui-focus: rgb(246 160 77);
+  --ui-code-surface: rgb(10 19 34);
+  --ui-code-ink: rgb(212 228 242);
+  --ui-error: rgb(255 145 122);
+  --ui-font-body: "Example Sans", system-ui, sans-serif;
+  --ui-font-code: ui-monospace, monospace;
+  --ui-text-body: 0.875rem;
+  --ui-text-small: 0.75rem;
+  --ui-text-control: 0.8125rem;
+  --ui-text-badge: 0.625rem;
+  --ui-text-h1: 1.25rem;
+  --ui-text-h2: 1rem;
+  --ui-text-h3: 0.875rem;
+  --ui-text-h4: 0.8125rem;
+  --ui-text-h5: 0.75rem;
+  --ui-text-h6: 0.75rem;
+  --ui-leading-body: 1.45;
+  --ui-leading-heading: 1.25;
+  --ui-weight-heading: 700;
+  --ui-weight-strong: 700;
+  --ui-weight-control: 520;
+  --ui-weight-badge: 650;
+  --ui-tracking-badge: 1.1px;
+  --ui-space-2xs: 2px;
+  --ui-space-xs: 4px;
+  --ui-space-sm: 6px;
+  --ui-space-md: 10px;
+  --ui-space-lg: 16px;
+  --ui-space-xl: 24px;
+  --ui-size-logo: 24px;
+  --ui-radius-sm: 4px;
+  --ui-radius-md: 4px;
+  --ui-radius-lg: 6px;
+  --ui-border: 1px;
+  --ui-border-strong: 2px;
+  --ui-elevation-panel: none;
+  --ui-motion-fast: 120ms;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --ui-background: rgb(243 246 250);
+    --ui-surface: rgb(255 255 255);
+    --ui-line: rgb(213 221 232);
+    --ui-ink: rgb(14 23 38);
+    --ui-muted: rgb(75 91 112);
+    --ui-accent: rgb(168 72 10);
+    --ui-on-accent: rgb(255 255 255);
+    --ui-accent-hover: rgb(138 58 6);
+    --ui-control: rgb(237 241 246);
+    --ui-control-line: rgb(185 197 212);
+    --ui-control-hover: rgb(223 230 238);
+    --ui-link: rgb(138 58 6);
+    --ui-focus: rgb(168 72 10);
+    --ui-code-surface: rgb(238 242 247);
+    --ui-code-ink: rgb(27 42 61);
+    --ui-error: rgb(168 50 31);
+    --ui-elevation-panel: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-motion-fast: 0ms;
+  }
+}
+
+/* The fixed part of the style sheet of the writer ui-web, the same for every page. The writer puts
+   the tokens of the page's theme above it, each the custom property --ui-<name> (the colors of
+   each mode, and the type, spacing, radii, borders, elevation and motion both modes share), and
+   every value of a rule here is one of them: no color, size or radius is written here
+   (records/console-design.md D85). The kit's variants (kit-stack, kit-card, ...) and the classes
+   ui-* of the controls' structure take their look from the tokens: panels on the surface, ruled by
+   a thin line and rounded; small muted labels; secondary buttons on the control color and the
+   primary one, a form's submission, on the accent (D86). Everything flows in the browser: nothing
+   here positions, sizes or measures an element, as layout computation belongs to the layout
+   library (org adr-0040). */
+
+/* The banner a branding overlay puts above every page (D99): its logo, decorative beside the
+   brand's name. */
+.ui-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  padding-block-end: var(--ui-space-lg);
+  font-size: var(--ui-text-h2);
+  font-weight: var(--ui-weight-heading);
+}
+
+.ui-brand-logo { block-size: var(--ui-size-logo); }
+
+body {
+  margin: 0;
+  padding: var(--ui-space-xl);
+  background: var(--ui-background);
+  color: var(--ui-ink);
+  font-family: var(--ui-font-body);
+  font-size: var(--ui-text-body);
+  line-height: var(--ui-leading-body);
+}
+
+h1, h2, h3, h4, h5, h6, p, ul, ol, pre, fieldset { margin: 0; }
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: var(--ui-weight-heading);
+  line-height: var(--ui-leading-heading);
+}
+
+h1 { font-size: var(--ui-text-h1); }
+h2 { font-size: var(--ui-text-h2); }
+h3 { font-size: var(--ui-text-h3); }
+h4 { font-size: var(--ui-text-h4); }
+h5 { font-size: var(--ui-text-h5); }
+h6 { font-size: var(--ui-text-h6); }
+pre, code { font-family: var(--ui-font-code); }
+a { color: var(--ui-link); }
+a:hover { color: var(--ui-accent); }
+
+:focus-visible {
+  outline: var(--ui-border-strong) solid var(--ui-focus);
+  outline-offset: var(--ui-border-strong);
+}
+
+.Column, .Stack, .Group, .Grid, .Scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+}
+
+.Row {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: var(--ui-space-md);
+}
+
+.Scroll { overflow: auto; }
+
+ul.Column { list-style: none; padding: 0; }
+
+/* The blocks of a document: lists keep their markers, numbers or bullets; a quote is set apart by
+   a rule at its start; a code block is framed on its own ground; a table rules its rows and sets
+   the header of its columns in small muted type. A code block and a table wider than the page
+   scroll in their own box, the page does not: the table is a block box around its rows and
+   caption, which keep their table semantics. */
+ol, ul:not(.Column) { padding-inline-start: var(--ui-space-xl); }
+
+blockquote {
+  margin: 0;
+  padding-inline-start: var(--ui-space-lg);
+  border-inline-start: var(--ui-border-strong) solid var(--ui-line);
+  color: var(--ui-muted);
+}
+
+pre {
+  padding: var(--ui-space-md);
+  color: var(--ui-code-ink);
+  background: var(--ui-code-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  overflow-x: auto;
+  min-inline-size: 0;
+}
+
+table {
+  display: block;
+  overflow-x: auto;
+  min-inline-size: 0;
+  border-collapse: collapse;
+}
+
+caption {
+  text-align: start;
+  font-weight: var(--ui-weight-strong);
+  padding-block-end: var(--ui-space-sm);
+}
+
+th, td {
+  border-block-end: var(--ui-border) solid var(--ui-line);
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  text-align: start;
+  vertical-align: top;
+}
+
+th {
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+  font-weight: var(--ui-weight-strong);
+}
+
+.kit-stack { gap: var(--ui-space-md); }
+
+.kit-card {
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-elevation-panel);
+  padding: var(--ui-space-lg);
+}
+
+.kit-form {
+  border-top: var(--ui-border) solid var(--ui-line);
+  padding-top: var(--ui-space-md);
+}
+
+.kit-heading { font-size: var(--ui-text-h1); }
+.kit-subheading { font-size: var(--ui-text-h2); }
+.kit-paragraph { overflow-wrap: anywhere; }
+
+.kit-badge {
+  display: inline-block;
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  color: var(--ui-muted);
+  background: var(--ui-control);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-text-badge);
+  font-weight: var(--ui-weight-badge);
+  letter-spacing: var(--ui-tracking-badge);
+  line-height: var(--ui-leading-heading);
+  text-transform: uppercase;
+}
+
+.kit-notice { color: var(--ui-muted); font-size: var(--ui-text-small); }
+
+.ui-field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
+.ui-field > p { color: var(--ui-muted); font-size: var(--ui-text-small); }
+
+.ui-field > p.ui-error, .ui-map > p.ui-error {
+  color: var(--ui-error);
+  font-weight: var(--ui-weight-strong);
+}
+
+.ui-error:empty { display: none; }
+
+input[type="text"] {
+  font: inherit;
+  font-size: var(--ui-text-control);
+  color: inherit;
+  background: var(--ui-background);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+}
+
+input[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
+
+input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
+
+.ui-checkbox, .ui-option { display: flex; align-items: center; gap: var(--ui-space-sm); }
+
+.ui-choice {
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-lg);
+}
+
+.ui-choice > legend { padding: 0 var(--ui-space-xs); }
+
+/* Entry controls: an optional value, its entry shown while the checkbox of its legend is checked,
+   and a list or a map, an ordered list of entries, each with its Remove button, then the Add button
+   and a map's error message. */
+.ui-optional, .ui-list, .ui-map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-sm);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-lg);
+}
+
+.ui-optional > legend, .ui-list > legend, .ui-map > legend { padding: 0 var(--ui-space-xs); }
+
+.ui-optional > legend > label {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-sm);
+}
+
+.ui-entry { display: flex; flex-direction: column; gap: var(--ui-space-sm); }
+fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
+
+.ui-entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-sm);
+  margin: 0;
+  padding-inline-start: var(--ui-space-xl);
+}
+
+/* Buttons: a secondary one on the control color, a form's submission the primary one on the
+   accent; a disabled one in muted ink. */
+button {
+  align-self: flex-start;
+  font: inherit;
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
+  color: var(--ui-ink);
+  background: var(--ui-control);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  cursor: pointer;
+  transition: background-color var(--ui-motion-fast), color var(--ui-motion-fast);
+}
+
+button:hover { background: var(--ui-control-hover); }
+
+.kit-submit {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  font-weight: var(--ui-weight-strong);
+}
+
+.kit-submit:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
+
+button:disabled, button:disabled:hover {
+  color: var(--ui-muted);
+  background: var(--ui-control);
+  border-color: var(--ui-control-line);
+  cursor: progress;
+}
+
+form[aria-busy="true"] { cursor: progress; }
+
+/* Tabs: a native radio group per tab set; each tab's panel shows while its radio is checked, the
+   first one while none is. The legend and the radios are hidden from sight, not from assistive
+   technology: clipped to nothing, out of the flow. */
+.ui-tabs {
+  display: flex;
+  flex-flow: row wrap;
+  gap: var(--ui-space-xs);
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.ui-tabs > legend {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ui-tab { display: contents; }
+
+.ui-tab > input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.ui-tab > label {
+  padding: var(--ui-space-xs) var(--ui-space-lg);
+  color: var(--ui-muted);
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  cursor: pointer;
+  transition: background-color var(--ui-motion-fast), color var(--ui-motion-fast);
+}
+
+.ui-tab > label:hover { color: var(--ui-ink); }
+
+.ui-tab > input:checked + label {
+  color: var(--ui-ink);
+  background: var(--ui-control-hover);
+  border-color: var(--ui-control-line);
+}
+
+.ui-tab > input:focus-visible + label {
+  outline: var(--ui-border-strong) solid var(--ui-focus);
+  outline-offset: var(--ui-border-strong);
+}
+
+.ui-panel {
+  order: 1;
+  flex-basis: 100%;
+  display: none;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+  padding-block-start: var(--ui-space-sm);
+}
+
+.ui-tab > input:checked ~ .ui-panel,
+.ui-tabs:not(:has(> .ui-tab > input:checked)) > .ui-tab:first-of-type > .ui-panel { display: flex; }

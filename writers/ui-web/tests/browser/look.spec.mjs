@@ -5,7 +5,8 @@
 // app.css declares, and the dark mode holds the default theme's dark values. Each page is also
 // written as a screenshot to build/writers/ui-web/screenshots/ for review of the visual difference.
 // At 375 px a table wider than the page scrolls in its own box, keeping its caption and its table
-// semantics, and the page does not scroll sideways.
+// semantics, and the page does not scroll sideways. The console with the synthetic overlay
+// Example Co (D99) shows the brand's banner and takes the overlay's accent in both modes.
 import {mkdirSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {expect, test as base} from "playwright/test"
@@ -96,3 +97,24 @@ test("at 375 px a wide table scrolls in its own box and the page does not scroll
   expect(await table.evaluate(t => { t.scrollLeft = 80; return t.scrollLeft })).toBeGreaterThan(0)
   await context.close()
 })
+
+for (const scheme of ["dark", "light"]) {
+  test(`the console with the overlay Example Co in the ${scheme} mode shows its banner and its accent`, async ({browser, api}) => {
+    const context = await browser.newContext({colorScheme: scheme, javaScriptEnabled: false, viewport: {width: 1280, height: 900}})
+    const page = await context.newPage()
+    await page.goto(new URL("brand/index.html", api.url).href)
+    const banner = page.locator("header.ui-brand")
+    await expect(banner).toHaveText("Example Co")
+    const logo = banner.locator("img")
+    await expect(logo).toHaveAttribute("alt", "")
+    expect(await logo.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
+    expect(await logo.evaluate(el => getComputedStyle(el).height)).toBe(await token(page, "size-logo"))
+    expect(channels(await token(page, "accent"))).toEqual(scheme === "dark" ? [246, 160, 77] : [168, 72, 10])
+    expect(channels(await token(page, "on-accent"))).toEqual(scheme === "dark" ? [42, 19, 0] : [255, 255, 255])
+    expect(await page.locator(".ui-tab > label").first().evaluate(el => getComputedStyle(el).borderTopLeftRadius)).toBe("4px")
+    expect(await page.locator("body").evaluate(el => getComputedStyle(el).fontFamily)).toContain("Example Sans")
+    mkdirSync(SHOTS, {recursive: true})
+    await page.screenshot({path: `${SHOTS}brand-${scheme}.png`})
+    await context.close()
+  })
+}

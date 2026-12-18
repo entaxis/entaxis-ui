@@ -79,6 +79,36 @@ type Theme {
     check contrastHolds(tokens)
 }
 
+# A branding overlay (entaxis-ui.md §7: a layer over the theme): tokens laid
+# over the page's theme by name, the brand's name and its logo, and the mode
+# the pages show, laid over every page of a build without a change to its
+# screens or components (records/console-design.md D99). The writer ui-web
+# takes the overlay its option `overlay` names. `tokens` lie over both modes
+# of the theme, `light` and `dark` over one: a color or an elevation, as the
+# geometry, the type and the motion are one in both. Each names a token of
+# the theme, of its kind and its form of value. `logo` is an SVG image, its
+# path relative to the directory of the unit that declares the overlay,
+# shown beside `brand`, its text alternative.
+type Overlay {
+    brand : Option<Text>
+    logo : Option<Text>
+    mode : Option<ThemeMode>
+    tokens : List<Token> = []
+    light : List<Token> = []
+    dark : List<Token> = []
+
+    check unique(tokens)
+    check unique(light)
+    check unique(dark)
+    check unique(tokens.name)
+    check unique(light.name)
+    check unique(dark.name)
+    # Open: a logo needs the brand's name; the brand's name is no empty
+    # text; the logo is page-safe segments joined by `/`, the last an SVG
+    # file. Needs `present` at check time and paths through `Option`.
+    check brandLogo(brand, logo)
+}
+
 # The presentation of an element: the variant the theme binds, literal (a
 # text role such as `label`, a kit variant such as `kit-card`) or bound (the
 # language of a kit Code listing).
