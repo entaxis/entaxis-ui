@@ -477,16 +477,24 @@ fn ui_web_answers_a_writer_request_of_spec_plugin_4() {
         Vec::<String>::new()
     );
     assert!(!answer.coverage.entries.is_empty());
-    let paths: Vec<&str> = answer.files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["index.html", "app.css", "app.js"]);
-    assert!(answer.files[0].text.contains("instances4"));
+    assert!(
+        answer.files[0]
+            .text()
+            .is_some_and(|t| t.contains("instances4"))
+    );
 
     let answer = answer_of(
         &writer_request("ui-web", console_model(FIXTURES[0].1)),
         "todo-docker over /2",
     );
     assert_eq!(answer.diagnostics, vec![]);
-    assert!(!answer.files[0].text.contains("instances4"));
+    assert!(
+        answer.files[0]
+            .text()
+            .is_some_and(|t| !t.contains("instances4"))
+    );
 }
 
 #[test]
