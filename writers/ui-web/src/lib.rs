@@ -293,10 +293,12 @@ pub fn render_with(model: &Model, options: &Options) -> Result<Vec<File>, Refusa
 /// The stack the writer renders on (records/console-design.md D137). It
 /// writes a page by recursion over its tree, an element through its
 /// children and a call through its component's body, as deep as the page
-/// nests and up to 64 calls; an unoptimized build takes some 80 KB of stack
-/// per element, and a caller's thread, such as a test's of 2 MiB, does not
-/// bound the pages the writer can write. Memory the thread does not touch
-/// is not committed.
+/// nests and up to 64 calls; an unoptimized build takes some 7 KB of stack
+/// per element and 26 KB per call since the element's compile is split
+/// (D149; 90 KB per element before), so the pages of the tests render on
+/// 1 MiB, but the nesting of elements is the page's alone, and a caller's
+/// thread, such as a test's of 2 MiB, does not bound the pages the writer
+/// can write. Memory the thread does not touch is not committed.
 const STACK: usize = 64 * 1024 * 1024;
 
 /// The files of [`render_with`] for a host that serves `serving` beside
