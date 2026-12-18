@@ -2,8 +2,9 @@
 
 Inventory for the move to entaxis:systems/2 (systems/N) and its spec profile `spec 0.3`. Every
 item below reads or writes spec today, at the pin d0572a4 (spec main). This branch pins
-`w16-sysn` a578054, spec's one systems/N tip (§ Pinned branch build). § Status at a578054 lists
-what this branch codes on the deliveries and what still waits. Each item says:
+`w16-writers4` cbbfe66, which holds `w16-sysn` a578054 and the writers of `spec-plugin/4`
+(§ Pinned branch build). § Status at a578054 lists what this branch codes on the deliveries and
+what still waits; § Delivery d at cbbfe66 the writer over `/4`. Each item says:
 
 - **(a)** what changes with `spec-model/2` and with `spec 0.3`;
 - **(b)** what is missing on spec's branches, with the reference: a gap;
@@ -22,6 +23,7 @@ what this branch codes on the deliveries and what still waits. Each item says:
 | `schemas/4` | spec `w16-embed` 6c0b98a `crates/protocol/schemas/4/` (`spec_protocol::v4::schemas`) |
 | `sim-v2` | `spec sim --v2`: spec `w16-sim-v2` bd22aa9, then 52835e2 merged into `w16-embed` 6c0b98a |
 | `build §x` | spec `w16-sysn` a578054 `docs/build.md` (§5.1 `spec-service/4`, §4.9 the lowering; first written on `w16-lower-v2` d233857) |
+| `plugins §x` | spec `w16-writers4` cbbfe66 `docs/plugins.md` (§6.7 the draft `spec-plugin/4`, **Writers (built)**) |
 
 What the branches held when this inventory was written: `spec_model::v2` (types, JSON, canonical
 text, digest, `embed` from `spec-model/1` and `project` back) on `w14-model-embed`; the
@@ -48,7 +50,7 @@ has `spec upgrade`.
 | a′ | `spec model --v2` and `--lifecycle` of a 0.1 unit | A4 | delivered at 2346679. Every unit set of ours embeds since `w16-embed` 6c0b98a, the console with a service as one model included (§ `embed`) |
 | b | `spec model` of a `spec 0.3` file as `spec-model/2` | B2 | not yet; the checker branch `w16-check-n` |
 | c | `spec sim` on `spec-model/2` | A5 | `w16-sim-v2` 52835e2 (G2 `on_refuse`), merged into `w16-embed` 6c0b98a: `--v2`, `--v2 --step`, `--initial`, `--scenario`. `console-kinds` simulates there (decimals, durations). Not on spec main |
-| d | writer and reader requests carrying `spec-model/2` | A4 + B2 | schemas only (`writer-request`, `reader-request`); `spec build` refuses protocol 4 |
+| d | writer and reader requests carrying `spec-model/2` | A4 + B2 | writers delivered at `w16-writers4` cbbfe66: `spec build --target <writer>` calls a writer of `protocol = 4` over `spec-plugin/4`, the model in `spec-model/2` (a 0.1 unit embedded, its spans under the node ids of `spec-model/2`), and holds its coverage to those spans. ui-web speaks it (§ Delivery d at cbbfe66). Checks and readers of `/4` are not built (plugins §6.7) |
 | e | `spec upgrade` 0.1 to 0.3 | B11 | not yet: no branch has it (§ `spec upgrade`) |
 | — | the Go service on `spec-model/2` | A6 | built on `w16-sysn` a578054: `spec build --v2 --model <model.json> --target go --entry service` writes `spec-service/4` (build §4.9, §5.1). `task writers:service` runs the console against it |
 
@@ -254,7 +256,8 @@ machine, fields (`scope`, `derived`, `default`), signature events (`params`, `re
 
 ### 8. Plugin protocol: `writers/spec-ui`
 
-`PROTOCOL = Version::V2` (`spec-ui/src/lib.rs:28`). Protocol types used:
+`PROTOCOL = Version::V2`, and for the writer since delivery d `PROTOCOL_4 = Version::V4`
+(`spec-ui/src/lib.rs`). Protocol types used:
 
 - spec-ui: `Request::from_json_as`, `WriterRequest`/`WriterAnswer`, `ReaderRequest`/`ReaderAnswer`,
   `CheckAnswer`, `Diagnostic`, `ProtocolError`, `to_json`;
@@ -266,7 +269,8 @@ README step 3, and in entaxis-studio's `ui/.spec`.
 
 - **(a)** The model/2 protocol becomes `Version::CURRENT` at the switch (map §2.7, B12). The
   plugin declarations name its number.
-- **(b)** Not built (a, d). It is `spec-plugin/4` (org's answer 1).
+- **(b)** It is `spec-plugin/4` (org's answer 1). Built for writers at cbbfe66: spec-ui answers a
+  writer request of `/4` (§ Delivery d at cbbfe66). Checks and readers of `/4` are not built.
 - **(c)** Whether `ProtocolError`, provenance and coverage keep their Rust shape. map §2.7 says
   they keep their JSON shape.
 
@@ -278,8 +282,8 @@ README step 3, and in entaxis-studio's `ui/.spec`.
 | `spec model <file>` | `Taskfile.yml:367`, `:419` | gives `spec-model/2` for a `spec 0.3` file | b |
 | `spec build --model … --target go --entry service` | `Taskfile.yml:368`, `:420` | the `spec-model/2` lowering and Go service | A6 |
 | `spec install console` | `Taskfile.yml:409`, README | manifest as `spec 0.3` | B10 (G8), e |
-| manifest written by `printf` (`Dependency`, `Project`, `Build`, `Plugin protocol = 2`) | `Taskfile.yml:412-417` | `spec 0.3` surface, protocol /4 | B10, d |
-| `spec build <dir> --target ui-web` | `Taskfile.yml:418`, README | model/2 to the writer | d |
+| manifest written by `printf` (`Dependency`, `Project`, `Build`, `Plugin protocol = 2`) | `demo:todo:build` | `spec 0.3` surface, protocol /4 | B10; `/4` done in `writers:console4` (d), `demo:todo:build` keeps `/2` |
+| `spec build <dir> --target ui-web` | `demo:todo:build`, `writers:console4`, README | model/2 to the writer | done over `/4` in `writers:console4` (d) |
 | `spec install .model`, `spec install spec/contracts` | README | manifests as `spec 0.3` | B10, e |
 | `spec read jsx … --with … --option package=…` | fixture READMEs; reader tests send the same request | reader over /4, output `spec 0.3` | d, B10 |
 | `spec check`, `spec fmt --check` | fixture READMEs, README | `fmt` reads `spec 0.3` now (9e35c79); `check` | b |
@@ -301,7 +305,7 @@ No task runs `spec sim` or `spec test`.
 
 | Slice | Gaps that block entaxis-ui |
 |---|---|
-| A4 / d | delivered at 2346679: `schemas/4`, `spec model --v2`, `--lifecycle`, G20, `embed` of records that hold instances, G4 as type rules, B6, G7, G9. The console with a service as one model embeds at `w16-embed` 6c0b98a. Open: d, a command that sends `spec-plugin/4` |
+| A4 / d | delivered at 2346679: `schemas/4`, `spec model --v2`, `--lifecycle`, G20, `embed` of records that hold instances, G4 as type rules, B6, G7, G9. The console with a service as one model embeds at `w16-embed` 6c0b98a. `spec build` sends `spec-plugin/4` to writers at `w16-writers4` cbbfe66. Open: checks and readers of `/4` |
 | B2 | `spec model` of `spec 0.3`; G14 `use a::{B, C}`; `--lifecycle` for `systems 2` files |
 | B4 | a field holding an instance of a declared record in `spec 0.3` source: 124 fields of 57 IR record types |
 | B6 | `Decimal` and its literals: 13 forms in `.model`, 6 in `console-kinds` |
@@ -319,11 +323,13 @@ Org's order after the checker (answer 6): B10 and B3, then B4, then B9 and B7.
 `writers/Cargo.toml` pins `spec-model`, `spec-protocol`, `spec-check` and `spec-document` to one
 spec revision: first `w14-model-embed` 3d87b31 (65fbdb2), the commit that holds
 `spec_model::v2`, then `w16-plugin-4` 1eb126a (80cab5b) and 2346679 (06f45e6), now `w16-embed`
-6c0b98a (cacb83b), now `w16-sysn` a578054 (9b5e6e1). The API drift at 2346679: a `spec-model/2` duration is
+6c0b98a (cacb83b), then `w16-sysn` a578054 (9b5e6e1), now `w16-writers4` cbbfe66
+(0158159). The API drift at 2346679: a `spec-model/2` duration is
 `Duration { seconds }`, so `ui_model::value_v1` converts the seconds back to `spec-model/1`'s
 milliseconds. 6c0b98a builds with no change; the view reads its `compat.collection` and the
 lifecycle's `inferred`. a578054 builds with no change, and `spec model --v2` gives the
-declarations of 6c0b98a, the spans now covering instances. All four crates come from one revision: `spec-check`, `spec-protocol`
+declarations of 6c0b98a, the spans now covering instances. cbbfe66 builds with no change: it
+adds `v4::coverage_problems` and `spec build`'s writers over `/4`. All four crates come from one revision: `spec-check`, `spec-protocol`
 and `spec-document` depend on `spec-model`, so two
 revisions in one graph would give two incompatible `spec-model` types. `w14-syntax-n` 9e35c79
 changes only `spec-syntax`, `spec-check`'s language-line dispatch and `spec-cli`. The writers
@@ -441,8 +447,10 @@ queries in that model. A value of the other model is refused by name.
 
 - **The IR on `spec-model/2`.** ui-web reads the IR from `spec-model/1`: instances, and the IR
   types' defaults and `check` clauses, which it compiles into the answer decoders and the
-  identity and unique keys. On `/4` it would read the `spec-model/2` type rules (G4) instead.
-  That waits on d. The console with a service now embeds as one model (6c0b98a).
+  identity and unique keys. Over `/4` it reads them from the projection of the request's model
+  (§ Delivery d at cbbfe66). Reading the `spec-model/2` type rules (G4) itself waits on the IR
+  written in `spec 0.3` (B10, B4). Until then every model of the IR is a 0.1 embedding, which
+  `project` takes.
 - **The Go service.** Done: `task writers:service` builds todo-docker's Go service twice with
   the pinned CLI (a578054), on `spec-model/1` and with `spec build --v2` on `spec-service/4`.
   It runs the two actors against each, the `spec-model/1` console against the first and the
@@ -506,7 +514,90 @@ Found on spec's side (sent to spec by the coordinator, 2026-12-18):
 - build §4.9: writer plugins on `spec-model/2` (`spec-plugin/4`) are not built, and `spec build`
   refuses a plugin that declares protocol 4 (docs/plugins.md §6.7). The console on
   `spec-service/4` is therefore built by the writer's own tests (`tests/golden/todo-docker-v2`),
-  not by `spec build --target ui-web`.
+  not by `spec build --target ui-web`. Built at cbbfe66 (§ Delivery d at cbbfe66).
+
+## Delivery d at cbbfe66
+
+`w16-writers4` cbbfe66 (on `w16-sysn` a578054): `spec build --target <writer>` calls a writer of
+`protocol = 4` over `spec-plugin/4` (plugins §6.7, **Writers (built)**). The request carries
+`model` (`spec-model/2`: a systems/N unit's model as checked, a spec 0.1 unit's embedding with
+its spans under the node ids of `spec-model/2`), `digest`, `options` and `schemas`. It has no
+route table, resources or libraries yet; those join `/4` after `/3` lands. The answer is
+`WriterAnswer::of_version(Version::V4, …)`, and spec holds its coverage to the model's spans
+(`v4::coverage_problems`). An entry at a node without a span, such as the alias `Natural` that
+`embed` adds, is `bad-answer`. A 0.1 form `embed` cannot carry stops the build as
+`unsupported-construct`, naming it, before the writer is called.
+
+### On this branch
+
+- **Pin** (0158159): the four spec crates at cbbfe66, with no source change.
+- **spec-ui** speaks `/2` and `/4` side by side. It reads the version each request names
+  (`Version::of_message`). A request of `/4` is read with spec's own types
+  (`spec_protocol::v4::Request`), which replace the request ui-web had typed from the schema.
+  The writer `ui-web` answers it in `/4`. A check of `/4` gets `unknown-plugin`, as on `/2`. A
+  reader request of `/4` goes to `ui_reader::v4::read`; spec sends none, since readers of `/4`
+  are not built. A plugin declaration names one version per contribution: `writers:console4`
+  declares `ui-web` with `protocol = 4`, and `demo:todo:build` and README keep `protocol = 2`.
+- **ui-web over `/4`** (`ui_web::v4::write`):
+  - The service comes from `model` as sent: `ui_model::service_view_v2` with spec's lifecycle
+    document (`Lifecycle::of_model` over `spec_model::v2::lifecycles`, what `spec model
+    --lifecycle` prints). The console is the one on `spec-service/4` (f1e116b, 38a0e0c).
+  - The IR, the kit and the console units come from `spec_model::v2::project(model)`, spec's
+    inverse of `embed`. For an embedded 0.1 unit, `project(embed(m))` is `m`. The renderer
+    still reads `spec-model/1`: instances and the IR types' `check` clauses (decoders, identity
+    and unique keys). A model outside `embed`'s image is refused as `ui-web-unsupported`,
+    naming each form `project` names. Reading the IR natively, from type rules instead of
+    checks (G4), waits on the IR written in `spec 0.3` (B10, B4).
+  - Coverage, all `mapped`, each at its node's span in `model`:
+    - each `ui::Page` instance (`instance`);
+    - each served system or struct (`system` or `type`);
+    - its params, state, lets or fields;
+    - its operations.
+
+    A node without a span gets no entry: `Natural`, or the lifted lifecycle enum
+    `TodoTask.state`.
+- **Tests.** `tests/model2.rs` sends the console with each service, embedded as one model, to
+  `v4::write`. The files equal those of the in-process path, which the goldens
+  `todo-docker-v2` and `console-kinds-v2` hold byte for byte. `coverage_problems` is empty,
+  and there is one entry per page, served system, field and operation. A hand-written
+  `spec-model/2` model outside `embed`'s image is refused by name, a model of
+  `spec-model/1` is refused, and an embedded unit without a page is `ui-web-invalid`.
+  `spec-ui/tests/protocol.rs` runs the program on a `/4` request. The answer is valid against
+  `schemas/4/writer-answer`, reads back as `/4`, and holds its coverage; the same program
+  still answers `/2`. `cargo test --locked`: 55 suites, 438 tests.
+
+### Real builds over `/4`
+
+`task writers:console4` does the following for each service:
+
+1. Installs the console package (`spec install console`).
+2. Writes a manifest that depends on it and declares `uiWeb : Plugin { protocol = 4,
+   contributes = [Writer], program = <spec-ui> }`.
+3. Runs `spec build <dir> --target ui-web`.
+
+| Service | `spec build` prints | `index.html` |
+|---|---|---|
+| todo-docker | `ok todo ui-web … 213756 bytes; coverage 11 mapped, 0 as comments, 0 refused` | 89052 bytes |
+| console-kinds | `ok kinds ui-web … 307524 bytes; coverage 21 mapped, 0 as comments, 0 refused` | 182820 bytes |
+
+Both `index.html` files equal the goldens `todo-docker-v2` and `console-kinds-v2` byte for
+byte. `app.css` equals the console's and `app.js` the runtime. `task writers:service` now runs
+`writers:console4` first. Its two `spec-service/4` cases serve those built files
+(`UI_WEB_CONSOLE4`, `UI_WEB_CONSOLE4_KINDS`) in front of the Go services, where they served
+the goldens before. All three cases pass against the CLI of the pin (`slot --here`, 3 of 3).
+
+`task spec-cli` now builds each pinned revision in its own target directory. With one shared
+directory, `cargo install` at cbbfe66 took the a578054 build it found there as fresh and installed
+it under the new revision. The first `writers:service` run then failed: that CLI does not speak
+`/4` to writers, so the build stopped with `FAIL todo: unknown-plugin: no plugin ui-web makes a
+writer`.
+
+### What spec refused
+
+Nothing. Neither build hit `unsupported-construct`: every unit set of ours embeds (6c0b98a),
+the console with a service as one model included. Neither hit `bad-answer`: every coverage
+entry is the span of a node, and no entry names `Natural` or `TodoTask.state`, which have no
+span.
 
 ## `spec upgrade`
 
