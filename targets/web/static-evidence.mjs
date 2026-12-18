@@ -3,6 +3,52 @@
 import {strict as assert} from "node:assert"
 import {createHash} from "node:crypto"
 
+// A page can advance on its own clock: a step every 1.7 s after Play, a rotating panel.
+// While the observer settles, measures and fingerprints a page, the page's setTimeout and
+// setInterval callbacks wait and run in order afterwards. Then every reading sees the state the
+// last gesture left, whatever the load. Outside an inspection the page's timers run unchanged.
+// requestAnimationFrame is not held: the observer's own frame waits and Playwright's polling
+// run on the page's frames in the same world.
+export function timerHold() {
+  const key=Symbol.for("entaxis-ui.observer.hold")
+  if(Object.hasOwn(globalThis,key))return
+  const native={setTimeout,clearTimeout,setInterval,clearInterval}
+  const due=new Map(),moved=new Map()
+  let depth=0
+  const schedule=(start,callback,delay,args)=>{
+    if(typeof callback!=="function")return start.call(globalThis,callback,delay,...args)
+    const id=start.call(globalThis,()=>{
+      const run=()=>callback.apply(globalThis,args)
+      if(depth)due.set(id,run)
+      else run()
+    },delay)
+    return id
+  }
+  const clear=stop=>id=>{
+    stop.call(globalThis,id)
+    due.delete(id)
+    if(moved.has(id))native.clearTimeout.call(globalThis,moved.get(id))
+    moved.delete(id)
+  }
+  globalThis.setTimeout=(callback,delay,...args)=>schedule(native.setTimeout,callback,delay,args)
+  globalThis.setInterval=(callback,delay,...args)=>schedule(native.setInterval,callback,delay,args)
+  globalThis.clearTimeout=clear(native.clearTimeout)
+  globalThis.clearInterval=clear(native.clearInterval)
+  Object.defineProperty(globalThis,key,{value:{
+    hold:()=>{depth++},
+    release:()=>{
+      if(!depth || --depth)return
+      for(const [id,run] of due)moved.set(id,native.setTimeout.call(globalThis,()=>{moved.delete(id);run()},0))
+      due.clear()
+    }
+  }})
+}
+
+// Holds nest. The last release runs the callbacks that came due, in the order they came due.
+export async function hold(page,on) {
+  await page.evaluate(on=>globalThis[Symbol.for("entaxis-ui.observer.hold")]?.[on?"hold":"release"](),on)
+}
+
 export async function settled(page) {
   await page.evaluate(async()=>{
     await document.fonts.ready
@@ -394,10 +440,18 @@ async function exerciseLocal(page,nodes,step,control,inspect,onAction) {
     if(!await state.evaluate((s,i)=>s.focus(i),site))return false
   }
   if(kind==="download")return await saveLocal(page,state) && witness("download")
-  if(!await press("Enter") || !await witness(kind))return false
-  if(kind!=="play")return true
-  await state.evaluate(s=>s.pause())
-  return await press("Enter") && read("paused")
+  if(kind!=="play")return await press("Enter") && witness(kind)
+  // A playing control advances on the page's clock. Hold the page's timers from the frame in
+  // which the first step has rendered until Pause has been read, so one step separates Play
+  // and Pause at any load.
+  if(!await active(site))return false
+  await page.keyboard.press("Enter")
+  await page.waitForFunction(s=>s.idle() && (globalThis[Symbol.for("entaxis-ui.observer.hold")]?.hold(),true),state)
+  try {
+    if(!await active(site) || !await witness("play"))return false
+    await state.evaluate(s=>s.pause())
+    return await press("Enter") && read("paused")
+  } finally {await hold(page,false)}
 }
 
 // Each supported witness starts in an independent document. Focus must actually
@@ -429,37 +483,40 @@ async function exercise(page,nodes,step,control,baseline,onAction,compare) {
   const expected=new Set([...scope.trigger,...scope.region])
   const before=new Map(baseline.findings.map(f=>[f.position+"/"+f.measure,f.value]))
   const checked=async focus=>{
-    await settled(page)
     // Let a disclosure finish announcing its contents before sampling or closing.
-    // Check element identity in the same browser turn as the measurements.
     const panel=!focus && kind==="disclosure" ? target : -1
     if(panel>=0) {
+      await settled(page)
       await page.waitForFunction(({all,i})=>!all[i].matches('[aria-busy="true"],:has([aria-busy="true"])'),
         {all:nodes,i:panel})
+    }
+    await hold(page,true)
+    try {
       await settled(page)
-    }
-    const obs=await page.evaluate(globalThis.readObservation,
-      {trace:true,initial:nodes,panel,outputs:focus?[]:scope.outputs,interactiveAt:baseline.interactiveAt})
-    // Keep each state separate. An activation can restore the original size
-    // immediately after focus has made a target too small.
-    if(compare)proof.appearances.push({stage:focus || kind==="focus"?"focus":"interaction",
-      targets:await appearance(nodes,baseline.interactiveAt),controls:obs.components.filter(n=>n.measures.controls)})
-    const within=focus?trigger:expected
-    for(const pos of obs.shown)if(within.has(pos))proof.shown.push(pos)
-    if(focus && !obs.shown.includes(control.label??site))proof.violations++
-    for (const f of obs.findings) {
-      const {measure,position}=f
-      if(position>=0 && !within.has(position))continue
-      // Arrival flags have their own obligations. Inspect every new or worse
-      // occurrence, including text only exposed while the trigger has focus.
-      if(before.get(position+"/"+measure)>=f.value)continue
-      if(measure==="hidden" && role==="summary" && trigger.has(position) &&
-        shown.has(position) && position!==site && obs.shown.some(i=>trigger.has(i) && !shown.has(i)))continue
-      proof.flags.push(position < -1 ? {...f,position:site+"/"+position} : f)
-      if(measure==="overflow" && await keyboard(page,nodes,position))proof.scrolled.push(position)
-      else proof.violations++
-    }
-    return obs
+      // Check element identity in the same browser turn as the measurements.
+      const obs=await page.evaluate(globalThis.readObservation,
+        {trace:true,initial:nodes,panel,outputs:focus?[]:scope.outputs,interactiveAt:baseline.interactiveAt})
+      // Keep each state separate. An activation can restore the original size
+      // immediately after focus has made a target too small.
+      if(compare)proof.appearances.push({stage:focus || kind==="focus"?"focus":"interaction",
+        targets:await appearance(nodes,baseline.interactiveAt),controls:obs.components.filter(n=>n.measures.controls)})
+      const within=focus?trigger:expected
+      for(const pos of obs.shown)if(within.has(pos))proof.shown.push(pos)
+      if(focus && !obs.shown.includes(control.label??site))proof.violations++
+      for (const f of obs.findings) {
+        const {measure,position}=f
+        if(position>=0 && !within.has(position))continue
+        // Arrival flags have their own obligations. Inspect every new or worse
+        // occurrence, including text only exposed while the trigger has focus.
+        if(before.get(position+"/"+measure)>=f.value)continue
+        if(measure==="hidden" && role==="summary" && trigger.has(position) &&
+          shown.has(position) && position!==site && obs.shown.some(i=>trigger.has(i) && !shown.has(i)))continue
+        proof.flags.push(position < -1 ? {...f,position:site+"/"+position} : f)
+        if(measure==="overflow" && await keyboard(page,nodes,position))proof.scrolled.push(position)
+        else proof.violations++
+      }
+      return obs
+    } finally {await hold(page,false)}
   }
   await locator.evaluate(el=>el.focus({preventScroll:true}))
   if(!(await locator.evaluate(el=>document.activeElement===el))) {

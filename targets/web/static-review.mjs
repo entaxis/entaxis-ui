@@ -12,7 +12,7 @@ import {fileURLToPath,pathToFileURL} from "node:url"
 import "../../website/assets/interpreter.js"
 import {publishReview,stageArrival,checkInline,screenPlan,servedPlan,deriveEdits,discoverReview,reviewPlan} from "../../runner/plan.mjs"
 import {runArrival,replayScreen,replayServed} from "./web-driver.mjs"
-import {collect,explore,identity,settled} from "./static-evidence.mjs"
+import {collect,explore,hold,identity,settled,timerHold} from "./static-evidence.mjs"
 
 const model="entaxis-ui-static.spec",system="entaxis-ui-static/Review"
 const read=path=>readFileSync(path,"utf8")
@@ -258,6 +258,7 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
       colorScheme:hooks.colorScheme??"light"})
     // Each wait ends on its own event. The review's one bound ends a page that never gets there.
     page.setDefaultTimeout(0)
+    await page.addInitScript(timerHold)
     page.on("pageerror",()=>errors.add("page"))
     page.on("popup",other=>{errors.add("popup");other.close()})
     let downloads=0
@@ -307,8 +308,10 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
       {verb:"expect",how:"screen",screen:name,at:1}
     ]}
     let elements
+    // The arrival reading, its screenshot, its owners and its structure describe one state of the
+    // page. Its timers wait until they are taken (static-evidence.mjs, timerHold).
     const result=await runArrival({page,journey,capture:{trace:true,trial},
-      open:async dest=>{elements=await open(dest)},screen:()=>page.url()===origin+path?name:null})
+      open:async dest=>{elements=await open(dest);await hold(page,true)},screen:()=>page.url()===origin+path?name:null})
     const o=result.observation
     const bodyPx=await page.evaluate(()=>Math.ceil(document.body.getBoundingClientRect().height))
     // Playwright's default caret masking leaves empty style attributes on inputs.
@@ -334,6 +337,7 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
     const at=site=>({...siteRef(site,components,o.components),...owners?{owner:owners[site]}:{}})
     await hooks.onArrival?.({...context,page})
     const structure=derive || route.responsive?.length ? await signature(elements) : ""
+    await hold(page,false)
     const automatic=derive && await explore(elements,derive,run=>visit(async(fresh,load)=>{
       const nodes=await load(path)
       assert(await signature(nodes)===structure,"Structure changed between interaction replays")
