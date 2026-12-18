@@ -2,15 +2,15 @@ spec 0.1
 
 # The served build of todo.spec, whose table routes.spec declares, and the
 # profile `moved`, which moves the service's API from /api/todotasks to
-# /api/todos (spec docs/routes.md §5): the five paths of the table here, and
-# the collection the Go service serves in moved.spec, since the Go service
-# serves the default table of the model's collections until it is built from
-# a table (spec docs/routes.md §8.2, table-not-served). A console's Build
-# names `todo` in routesOf and calls the table of the active profile
-# (records/console-design.md D110).
+# /api/todos by the binding alone (spec docs/routes.md §5): the five paths of
+# the table, the model untouched. The profile `renamed` of renamed.spec
+# renames the collection in the model too, which the Go service needs until
+# it is built from a table (S-16, spec docs/routes.md §8.2,
+# `table-not-served`). A console's Build names `todo` in routesOf and calls
+# the table of the active profiles (records/console-design.md D110, D113).
 
 todo : Build {
-    sources = ["todo.spec", "moved.spec"]
+    sources = ["todo.spec", "renamed.spec"]
 }
 
 moved {

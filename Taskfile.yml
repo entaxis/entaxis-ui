@@ -359,11 +359,11 @@ tasks:
         "{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version
 
   writers:todo:
-    desc: Build the project of writers/fixtures/todo-docker into DIR with the spec command line SPEC, the console of a Build that names the served build todo in routesOf with spec build --target ui-web, for the default table into DIR/default and for the profile moved into DIR/moved, and the Go service of todo for PROFILE into DIR/service
+    desc: Build the project of writers/fixtures/todo-docker into DIR with the spec command line SPEC, the console of a Build that names the served build todo in routesOf with spec build --target ui-web, for the default table into DIR/default, for the binding moved alone (profile moved) into DIR/moved and with the collection renamed too (profiles moved and renamed) into DIR/renamed, and the Go service of todo for the profiles PROFILES into DIR/service
     internal: true
     deps: [writers]
     vars:
-      PROFILE: '{{.PROFILE | default ""}}'
+      PROFILES: '{{.PROFILES | default ""}}'
     cmds:
       - |
         set -eu
@@ -372,14 +372,14 @@ tasks:
         case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
         rm -rf "$dir"
         mkdir -p "$dir/project"
-        for f in todo.spec moved.spec build.spec routes.spec; do cp "writers/fixtures/todo-docker/$f" "$dir/project/$f"; done
+        for f in todo.spec renamed.spec build.spec routes.spec; do cp "writers/fixtures/todo-docker/$f" "$dir/project/$f"; done
         export XDG_DATA_HOME="$dir/data"
         "$spec" install console > "$dir/dependency"
         digest=$(sed -n 's/^ *digest = "\(sha256:[0-9a-f]*\)"$/\1/p' "$dir/dependency")
         [ -n "$digest" ] || { echo "writers:todo: spec install console printed no digest" >&2; exit 1; }
         printf '%s\n' 'spec 0.1' '' \
           'entaxisUiConsole : Dependency {' '    name = "entaxis-ui-console"' "    digest = \"$digest\"" '}' '' \
-          'console : Build {' '    sources = ["todo.spec", "moved.spec"]' '    deps = [entaxisUiConsole]' '    out = "out"' '    routesOf = todo' '}' '' \
+          'console : Build {' '    sources = ["todo.spec", "renamed.spec"]' '    deps = [entaxisUiConsole]' '    out = "out"' '    routesOf = todo' '}' '' \
           'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 3' '    contributes = [Writer]' \
           '    program = "{{.ROOT_DIR}}/build/writers/release/spec-ui"' '}' > "$dir/project/console.spec"
         cd "$dir/project"
@@ -387,10 +387,14 @@ tasks:
         mv out/ui-web "$dir/default"
         "$spec" build console.spec build.spec routes.spec --target ui-web --profile moved
         mv out/ui-web "$dir/moved"
-        CGO_ENABLED=0 "$spec" build build.spec routes.spec --target go --entry service {{if .PROFILE}}--profile {{.PROFILE}}{{end}} --out "$dir/service"
+        "$spec" build console.spec build.spec routes.spec --target ui-web --profile moved --profile renamed
+        mv out/ui-web "$dir/renamed"
+        profiles=""
+        {{if .PROFILES}}for p in {{.PROFILES}}; do profiles="$profiles --profile $p"; done{{end}}
+        CGO_ENABLED=0 "$spec" build build.spec routes.spec --target go --entry service $profiles --out "$dir/service"
 
   writers:service:
-    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos (profile moved), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page and test the moved one in two browser contexts against the service
+    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, the binding moved alone as an expected failure of S-16
     deps: [spec-cli]
     vars:
       SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
@@ -400,13 +404,19 @@ tasks:
         vars:
           SPEC: '{{.SPEC}}'
           DIR: '{{.DIR}}'
-          PROFILE: moved
+          PROFILES: moved renamed
       - cmp "{{.DIR}}/default/index.html" writers/ui-web/tests/golden/todo-docker/index.html
       - cmp "{{.DIR}}/default/routes.json" writers/ui-web/tests/golden/todo-docker/routes.json
       - cmp "{{.DIR}}/moved/app.css" writers/ui-web/tests/golden/console-kinds/app.css
       - cmp "{{.DIR}}/moved/app.js" writers/ui-web/runtime/app.js
+      - for: [index.html, app.css, app.js, routes.json]
+        cmd: cmp "{{.DIR}}/moved/{{.ITEM}}" "{{.DIR}}/renamed/{{.ITEM}}"
       - cd writers/ui-web/tests/browser && npm ci --no-audit --no-fund
-      - cd writers/ui-web/tests/browser && UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/moved" npx playwright test --config playwright.service.config.mjs --workers=1
+      - |
+        spec=$(command -v "{{.SPEC}}")
+        case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
+        cd writers/ui-web/tests/browser
+        UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/renamed" UI_WEB_CONSOLE_MOVED="{{.DIR}}/moved" UI_WEB_PROJECT="{{.DIR}}/project" UI_WEB_SPEC="$spec" npx playwright test --config playwright.service.config.mjs --workers=1
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream
