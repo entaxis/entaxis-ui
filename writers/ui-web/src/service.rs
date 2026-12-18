@@ -114,10 +114,24 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
             .flat_map(|r| &r.members)
             .map(PVal::text)
             .collect();
+        // The states a transition on the event starts from, refused or not, in
+        // the machine's order of states (records/console-design.md D116).
+        let from = t.machine.as_ref().map_or_else(Vec::new, |m| {
+            m.states
+                .iter()
+                .filter(|s| {
+                    m.transitions
+                        .iter()
+                        .any(|tr| tr.event == e.name && tr.from == **s)
+                })
+                .map(PVal::text)
+                .collect()
+        });
         events.push(PVal::record(vec![
             ("name", PVal::text(&e.name)),
             ("inputs", PVal::list(inputs)),
             ("refusals", PVal::list(refusals)),
+            ("from", PVal::list(from)),
         ]));
     }
     Ok(PVal::record(vec![

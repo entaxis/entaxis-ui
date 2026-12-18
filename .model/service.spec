@@ -79,16 +79,21 @@ type ServiceInput {
     check identity(name)
 }
 
-# A signature field of a service type: its inputs in declaration order and
-# the members of the closed set it refuses with. Its results are no inputs.
+# A signature field of a service type: its inputs in declaration order, the
+# members of the closed set it refuses with, and the states of its type's
+# machine a transition on it starts from, refused or not, in the machine's
+# order (`from`, records/console-design.md D116; none without a machine).
+# Its results are no inputs.
 type ServiceEvent {
     name : Text
     inputs : List<ServiceInput> = []
     refusals : List<Text> = []
+    from : List<Text> = []
 
     check name != ""
     check unique(inputs)
     check unique(refusals)
+    check unique(from)
     # One input per name.
     check unique(inputs.name)
     # Open: the name identifies an event among the events of a list. Needs a
@@ -173,7 +178,10 @@ type Service {
 
 # One field value of an instance, as the API lists it: the field and its
 # value, a value of any type in the tagged form of docs/contracts.md §1
-# (the built-in type Value, spec batch 2b), shown as its canonical text.
+# (the built-in type Value, spec batch 2b), shown as a value of its kind
+# shows: a text as it is, any other kind as its canonical text. A binding
+# reads its `kind` and the `items` of a list (records/console-design.md
+# D117).
 type ValueEntry {
     field : Text
     value : Value

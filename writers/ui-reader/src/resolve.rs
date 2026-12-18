@@ -33,8 +33,12 @@
 //!   are of one kind, since values of different kinds are unequal.
 //!
 //! A `Value` (S-2: `ValueEntry.value`, the values of `FormScope.draft`) is a
-//! value of any kind: no path reads into it, and it fits wherever a value
-//! does.
+//! value of any kind, and it fits wherever a value does. A path reads two
+//! parts of it, as its model JSON holds them (spec docs/contracts.md §1;
+//! records/console-design.md D117): `kind`, a `Text` that names its kind
+//! (`bool`, `nat`, `duration`, `text`, `member`, `ref`, `list`), and
+//! `items`, a `List<Value>` of the items of a list, absent for every other
+//! kind.
 
 use std::collections::BTreeMap;
 
@@ -584,6 +588,13 @@ impl<'a> Resolver<'a> {
         };
         match t.as_str() {
             "Map" => Ok(args.get(1).cloned()),
+            "Value" => match name {
+                "kind" => Ok(Some(TypeRef::named("Text"))),
+                "items" => Ok(Some(generic("List", vec![TypeRef::named("Value")]))),
+                _ => Err(format!(
+                    "a Value has no field `{name}`; a path reads its `kind` and its `items`"
+                )),
+            },
             builtin if BUILTIN_TYPES.contains(&builtin) => {
                 Err(format!("a {} has no field `{name}`", type_text(ty)))
             }

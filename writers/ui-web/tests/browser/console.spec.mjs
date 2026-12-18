@@ -95,12 +95,12 @@ test("two actors: one sees the other's move after the poll, and a refusal is sho
   await submit(open, "open", {actor: "ann", title: "Fix login"})
   await expect(open.getByRole("status")).toHaveText("Step 1: Absent to Open")
   await expect(state(card(a, "t1"))).toHaveText("Open")
-  await expect(value(card(a, "t1"), "title", '"Fix login"')).toBeVisible()
+  await expect(value(card(a, "t1"), "title", "Fix login")).toBeVisible()
 
   await expect(state(card(b, "t1"))).toHaveText("Absent")
   await b.clock.runFor(2000)
   await expect(state(card(b, "t1"))).toHaveText("Open")
-  await expect(value(card(b, "t1"), "title", '"Fix login"')).toBeVisible()
+  await expect(value(card(b, "t1"), "title", "Fix login")).toBeVisible()
 
   const estimate = await form(card(b, "t1"), "estimate")
   await submit(estimate, "estimate", {actor: "carl", points: "3", urgent: true})
@@ -450,20 +450,25 @@ test("maps: entries of keys and values are added and removed, a key given twice 
       '{"kind":"list","items":[{"kind":"text","value":"milk"},{"kind":"nat","value":2}]}]} is no Map<Text, Natural>'])
 })
 
-test("an event refused by the machine, a type without a machine and an event without inputs", async ({actors: [a]}) => {
+// An event the machine no longer takes reaches the service from a view another actor made stale: the
+// page shows the event only from the states it leaves (records/console-design.md D116).
+test("an event refused by the machine, a type without a machine and an event without inputs", async ({actors: [a, b]}) => {
   const open = await form(card(a, "t2"), "open")
   await submit(open, "open", {actor: "ann", title: ""})
   await expect(open.getByRole("status")).toHaveText("Step 1: refusal EmptyTitle")
-  const close = await form(card(a, "t2"), "close")
-  await close.getByRole("button", {name: "close", exact: true}).click()
-  await expect(close.getByRole("status")).toHaveText("Step 2: Refused in state Absent")
+  await submit(await form(card(b, "t2"), "open"), "open", {actor: "ann", title: "Moved by B"})
+  await expect(state(card(b, "t2"))).toHaveText("Open")
+  await submit(open, "open", {actor: "ann", title: "Too late"})
+  await expect(open.getByRole("status")).toHaveText("Step 3: Refused in state Open")
+  await expect(state(card(a, "t2"))).toHaveText("Open")
+  await expect(open.getByText("No transition on open from Open", {exact: true})).toBeVisible()
 
   await a.locator("label", {hasText: /^Note$/}).click()
   const note = card(a, "n1")
-  await expect(value(note, "text", '"first"')).toBeVisible()
+  await expect(value(note, "text", "first")).toBeVisible()
   const write = await form(note, "write")
   await submit(write, "write", {text: "second", pinned: true})
-  await expect(write.getByRole("status")).toHaveText(/^Step 3: Refused in state\s*$/)
+  await expect(write.getByRole("status")).toHaveText(/^Step 4: Refused in state\s*$/)
 })
 
 test("a draft survives the polls that reload its list, with its focus", async ({actors: [a, b]}) => {
@@ -606,7 +611,7 @@ test("run errors: a read names a field in error by name, a step stopped with one
   await a.clock.runFor(2000)
   await expect(value(t1, "points", "run error number-overflow")).toBeVisible()
   await expect(value(t1, "points", "0")).toHaveCount(0)
-  await expect(value(t1, "title", '""')).toBeVisible()
+  await expect(value(t1, "title", "empty")).toBeVisible()
   await expect(value(card(a, "t2"), "points", "0")).toBeVisible()
 
   api.failing.runError = "number-overflow"
@@ -670,13 +675,64 @@ test("only the API's list and event paths leave the page, one list read per poll
 
 test("every control has an accessible name and answers are status regions", async ({actors: [a]}) => {
   const t1 = card(a, "t1")
-  for (const [event, labels] of [["open", ["actor", "title"]], ["estimate", ["actor", "points", "urgent"]], ["quote", ["actor", "cost", "effort"]], ["prioritize", ["actor", "Low", "High"]]]) {
+  for (const label of ["actor", "title"]) await expect((await form(t1, "open")).getByLabel(label, {exact: true})).toHaveCount(1)
+  await expect((await form(t1, "open")).getByLabel("title", {exact: true})).not.toHaveAttribute("required", "")
+  // The other events leave Open (records/console-design.md D116).
+  await submit(await form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await expect(state(t1)).toHaveText("Open")
+  for (const [event, labels] of [["estimate", ["actor", "points", "urgent"]], ["quote", ["actor", "cost", "effort"]], ["prioritize", ["actor", "Low", "High"]]]) {
     for (const label of labels) await expect((await form(t1, event)).getByLabel(label, {exact: true})).toHaveCount(1)
   }
   await expect((await form(t1, "estimate")).getByLabel("points", {exact: true})).toHaveAttribute("inputmode", "numeric")
   await expect((await form(t1, "prioritize")).getByLabel("High", {exact: true})).toHaveAttribute("required", "")
-  await expect((await form(t1, "open")).getByLabel("title", {exact: true})).not.toHaveAttribute("required", "")
   await expect(a.getByRole("radio", {name: "Ticket"})).toBeChecked()
+})
+
+// An instance's events follow its state (records/console-design.md D116): a closed event shows only
+// where a transition on it, refused or not, leaves the instance's state, the first shown is the
+// primary action on the accent, and an open one stays with its answer once its event leaves the
+// state, saying why it no longer applies.
+test("an instance's events follow its state, the first shown is primary, and an open one keeps its answer", async ({actors: [a]}) => {
+  const t1 = card(a, "t1")
+  const shown = t1.locator(".kit-actions > details").filter({visible: true}).locator(":scope > summary")
+  const background = locator => locator.evaluate(e => getComputedStyle(e).backgroundColor)
+  const accent = await background(t1.locator("button.kit-submit").first())
+  await expect(state(t1)).toHaveText("Absent")
+  await expect(shown).toHaveText(["open"])
+  await a.mouse.move(0, 0)
+  expect(await background(shown.first())).toBe(accent)
+
+  const open = await form(t1, "open")
+  await submit(open, "open", {actor: "ann", title: "Fix login"})
+  await expect(state(t1)).toHaveText("Open")
+  await expect(open.getByRole("status")).toHaveText("Step 1: Absent to Open")
+  await expect(open.getByText("No transition on open from Open", {exact: true})).toBeVisible()
+  await expect(shown).toHaveText(["open", "estimate", "quote", "comment", "plan", "stock", "prioritize", "close"])
+  await t1.locator("summary", {hasText: /^open$/}).click()
+  await expect(shown).toHaveText(["estimate", "quote", "comment", "plan", "stock", "prioritize", "close"])
+  await a.mouse.move(0, 0)
+  expect(await background(shown.first())).toBe(accent)
+  expect(await background(shown.nth(1))).not.toBe(accent)
+})
+
+// A value shows by its kind (records/console-design.md D117): a list as one chip per item, a flag as
+// a chip, an empty text as the muted note the console names, any other value as its text.
+test("a list shows as chips, a flag as a chip and an empty text as a muted note", async ({actors: [a]}) => {
+  const t1 = card(a, "t1")
+  const group = name => t1.locator("dl > div").filter({has: a.locator("dt").getByText(name, {exact: true})})
+  await expect(group("owners").locator("dd")).toHaveText(["ann", "ben"])
+  await expect(group("owners").locator("dd.kit-property-chip")).toHaveCount(2)
+  await expect(group("urgent").locator("dd.kit-property-chip")).toHaveText("false")
+  await expect(group("title").locator("dd.kit-property-note")).toHaveText("empty")
+  await expect(group("cost").locator("dd")).toHaveText("0.0")
+  await expect(group("priority").locator("dd")).toHaveText("Low")
+  const [ann, ben] = [await group("owners").locator("dd").nth(0).boundingBox(), await group("owners").locator("dd").nth(1).boundingBox()]
+  expect(ben.y).toBe(ann.y)
+  expect(ben.x).toBeGreaterThan(ann.x + ann.width)
+
+  await submit(await form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await expect(group("title").locator("dd")).toHaveText("Fix login")
+  await expect(group("title").locator("dd.kit-property-note")).toHaveCount(0)
 })
 
 // An event's form lies in a disclosure, closed at first (records/console-design.md D110): its summary

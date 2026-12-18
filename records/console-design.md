@@ -26,12 +26,12 @@ Seven components, one `.jsx` file each under `console/screens/` (corpus row 68, 
 | `Console` | `service: ui::Service` | the page in an application frame: its header, then one segment per service type (D113) | IR-1, IR-7, IR-8 |
 | `TypeScreen` | `type: ui::ServiceType` | one screen per type: a toolbar of its facts, its declaration, then its instances as a grid of cards under the status of their read, polled (D110, D113) | IR-2 |
 | `TypeView` | `type` | the type's declaration from the model in a grid of panels: fields as ruled rows of name and type, states as chips with the transitions in a table in a disclosure closed at first, events with their inputs (D110, D113) | IR-8 |
-| `InstanceView` | `type`, `instance: ui::ServiceInstance` | one instance as a card: id, state, every field value in a description list (D111), a row of one disclosure per event | IR-1, S-2 |
-| `EventForm` | `type`, `instance`, `event: ui::ServiceEvent` | the form of one event in a disclosure its name opens (D110): its possible refusals, every input, submit, the answer | IR-3, IR-4, IR-5 |
+| `InstanceView` | `type`, `instance: ui::ServiceInstance` | one instance as a card: id, state, every field value in a description list (D111), a list as one chip per item, a flag as a chip, an empty text as a muted note (D117), a row of one disclosure per event (D110), those the state takes (D116) | IR-1, S-2 |
+| `EventForm` | `type`, `instance`, `event: ui::ServiceEvent` | the form of one event in a disclosure its name opens (D110): whether the instance's state takes the event (D116), its possible refusals, every input, submit, the answer | IR-3, IR-4, IR-5 |
 | `InputControl` | `input: ui::ServiceInput` | one input as the control of its kind: text, natural, decimal, duration (D76), bool, option (D77), list (D78), map (D79), closed set | IR-6 |
 | `TraceLine` | `form: ui::FormScope<ui::TraceLine>` | the answer: the step's move, a refusal by name, another outcome, violations, or the failure | IR-5 |
 
-Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subheading, Card, Inline, Collection, Paragraph, Badge, AccessNotice, TextField, Checkbox, SubmitButton, Choice, Option, DecimalField and DurationField since D76, OptionalField since D77, ListField since D78, MapField since D79, since D110 to D112 SectionHeading, Disclosure, CardGrid, Label, ActionRow, Properties, Property, PropertyName and PropertyValue, and the document kit's DataTable, TableHeader and TableCell with the portable kind TableRow, and since D113 AppShell, Header, Brand, Status, Toolbar, StatTile, Panel, PanelHeader, PanelGrid, FieldTable, ChipRow and SegmentedTabs. Portable kind: Column. Control tags: If, Else, Each. New, each a closed IR gap (§6.1): the control tag `Query` (IR-2), the kit component `NaturalField` and the attributes `name`, `required`, `value` on kit controls (IR-6, with the kit source of IR-8), `as` and `onSubmit` on a portable kind (IR-4, IR-5).
+Kit components used (records/jsx-corpus.md §2): Stack, Heading, Tabs, Tab, Subheading, Card, Inline, Collection, Paragraph, Badge, AccessNotice, TextField, Checkbox, SubmitButton, Choice, Option, DecimalField and DurationField since D76, OptionalField since D77, ListField since D78, MapField since D79, since D110 to D112 SectionHeading, Disclosure, CardGrid, Label, ActionRow, Properties, Property, PropertyName and PropertyValue, and the document kit's DataTable, TableHeader and TableCell with the portable kind TableRow, and since D113 AppShell, Header, Brand, Status, Toolbar, StatTile, Panel, PanelHeader, PanelGrid, FieldTable, ChipRow and SegmentedTabs, since D116 Available and Unavailable, and since D117 PropertyChip and PropertyNote. Portable kind: Column. Control tags: If, Else, Each. New, each a closed IR gap (§6.1): the control tag `Query` (IR-2), the kit component `NaturalField` and the attributes `name`, `required`, `value` on kit controls (IR-6, with the kit source of IR-8), `as` and `onSubmit` on a portable kind (IR-4, IR-5).
 
 ### 1.2 Listings
 
@@ -180,11 +180,11 @@ args:
 </PanelGrid>
 ```
 
-`console/screens/InstanceView.jsx`: the values are the API's, in its order (decision D2). `{entry.value}` renders as the value's canonical text (§4.3). A derived field in error has no value and is listed with its run error (D43). The values are a description list, each name beside its value (D111); the state shows as a badge when the instance has one; the events are a row of disclosures (D110).
+`console/screens/InstanceView.jsx`: the values are the API's, in its order (decision D2). A value shows by its kind (D117): a list as one PropertyChip per item, keyed by position since a list may repeat an item, a Boolean as a PropertyChip, an empty text as the PropertyNote `empty`, and any other value as its text (§4.3). A derived field in error has no value and is listed with its run error (D43). The values are a description list, each name beside its value (D111); the state shows as a badge when the instance has one; the events are a row of disclosures (D110).
 
 ```jsx
 ---
-summary: One instance as a compact card, its name and state in its head, every field value or the run error of a field in error by its name, and one disclosure per event that opens its form.
+summary: One instance as a compact card, its name and state in its head, every field value or the run error of a field in error by its name, a list as one chip per item, a flag as a chip and an empty text as a muted note, and one disclosure per event that opens its form.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
@@ -200,7 +200,24 @@ args:
     <Each of={instance.values} as="entry">
       <Property id="value" key={entry.field}>
         <PropertyName id="field">{entry.field}</PropertyName>
-        <PropertyValue id="shown">{entry.value}</PropertyValue>
+        <If test={entry.value.kind == "list"}>
+          <Each of={entry.value.items} as="item" keyBy="index">
+            <PropertyChip id="item">{item}</PropertyChip>
+          </Each>
+          <Else>
+            <If test={entry.value == ""}>
+              <PropertyNote id="empty">empty</PropertyNote>
+              <Else>
+                <If test={entry.value.kind == "bool"}>
+                  <PropertyChip id="flag">{entry.value}</PropertyChip>
+                  <Else>
+                    <PropertyValue id="shown">{entry.value}</PropertyValue>
+                  </Else>
+                </If>
+              </Else>
+            </If>
+          </Else>
+        </If>
       </Property>
     </Each>
     <Each of={instance.runErrors} as="failure">
@@ -218,11 +235,11 @@ args:
 </Card>
 ```
 
-`console/screens/EventForm.jsx`: the form's root is the portable Column the kit Form renders (`1-kit/entaxis-ui-kit/forms.spec:4`), because an event binding cannot pass through a component's arguments, which are bindings. `as="form"` names the form's scope (IR-5). `onSubmit` binds the action with named arguments (IR-4). Every event has its disclosure in every state (D3), and its form shows once the person opens it (D110); the refusals the event may answer show in the opened form.
+`console/screens/EventForm.jsx`: the form's root is the portable Column the kit Form renders (`1-kit/entaxis-ui-kit/forms.spec:4`), because an event binding cannot pass through a component's arguments, which are bindings. `as="form"` names the form's scope (IR-5). `onSubmit` binds the action with named arguments (IR-4). Every event has its disclosure in every state, its form shown once the person opens it (D110); the refusals the event may answer show in the opened form. An Available note says the instance's state is one the event leaves (`event.from`, D116), an Unavailable note that it is not; the style sheet hides a closed disclosure without an Available note and puts the first one with it on the accent.
 
 ```jsx
 ---
-summary: The form of one event of one instance in a disclosure that its name opens, the refusals the event may answer, every input as a typed control, then the answer; the messages of a failed submission name its status, code, reason or detail.
+summary: The form of one event of one instance in a disclosure that its name opens, whether the instance's state has a transition on the event, the refusals the event may answer, every input as a typed control, then the answer; the messages of a failed submission name its status, code, reason or detail.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
@@ -230,6 +247,21 @@ args:
 ---
 <Disclosure id="event" label={event.name}>
   <Column id="form" role="group" control="Form" variant="kit-form" label={event.name} as="form" onSubmit={fireEvent(collection: type.collection, id: instance.name, event: event.name, args: form.draft)} httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" timeoutMessage="no answer; the outcome is unknown">
+    <If test={type.stateField != ""}>
+      <Inline id="availability">
+        <Each of={event.from} as="from">
+          <Inline id="state" key={from}>
+            <If test={from == instance.state}>
+              <Available id="from">Available in {from}</Available>
+            </If>
+          </Inline>
+        </Each>
+        <Unavailable id="blocked">No transition on {event.name} from {instance.state}</Unavailable>
+      </Inline>
+      <Else>
+        <Available id="always">Available in every state</Available>
+      </Else>
+    </If>
     <ChipRow id="refusals" label="Refusals">
       <Each of={event.refusals} as="refusal">
         <Badge id="refusal" key={refusal}>{refusal}</Badge>
@@ -473,7 +505,7 @@ The console's only production input is the entry component's argument `service`.
 | state field, states | `Machine.field`, `Machine.states` | `stateField`, `states` | TypeView |
 | transitions | `Machine.transitions` with their declaration index | `transitions: List<ServiceTransition>` | TypeView |
 | fields | the non-signature fields except the machine field, in declaration order, with `scope`, `derived` and the type's canonical text | `fields: List<ServiceField>` | TypeView |
-| events | the signature fields, in declaration order | `events: List<ServiceEvent>` | InstanceView: one EventForm each |
+| events | the signature fields, in declaration order; each with the states a transition on it starts from, refused or not, in the machine's order (D116) | `events: List<ServiceEvent>`, `ServiceEvent.from` | InstanceView: one EventForm each |
 | inputs | each signature's parameters; kind `Text`, `Natural`, `Decimal`, `Duration` (D76), `Bool`, `Optional` with the input of its value as its part `value` (D77), `List` with the input of each item as its part `item` (D78), `Map` with the inputs of each entry's key and value as its parts `key` and `value` (D79), or `Member` for a closed set or inline enum with its members | `ServiceEvent.inputs` | InputControl |
 | refusals | the members of the closed set a signature `refuses` | `ServiceEvent.refusals`, `ServiceType.refusals` | EventForm list; TypeView transitions |
 
@@ -899,7 +931,7 @@ Generated from the IR after production expansion: per source (each Query instanc
 6. **Answer.** A 200 answer that decodes as a trace line sets phase `Answered` and `answer`; anything else sets `Failed` and `error`. No answer within `timeout` (10 s) sets `Failed` with the form's message `timeout` (§8, step 5; D83). In every case each source whose `after` names the action reloads at once; that reconciles a timed-out request. No request is retried.
 7. **Trace line.** The runtime renders no trace line itself: `TraceLine.jsx` does, from `answer` (step, from, to, outcome, refusal by name, violations). `set` is not shown; the reload shows the new values (D5).
 8. **Errors.** `error` is the form's or the Query's message of the failure's case, filled with its machine values (D83): `http` (`status`, the API's `code` and `error`), `httpText` (`status`, the answer's text, at most 200 characters), `httpEmpty` (`status`), `network` (`reason`), `answer` (`detail`, what did not decode), `input` (`detail`, a request the page cannot build), `timeout`; the screens show it in an AccessNotice (a polite live region). The console's English texts are its own, in `TypeScreen.jsx` and `EventForm.jsx`: `HTTP {status}: {code}: {error}`, `network: {reason}`, `bad answer: {detail}`, `no answer; the outcome is unknown`. A scope whose element names no message shows the case's code.
-9. **Values.** A value is decoded from the tagged form of contracts.md §1 and rendered as its canonical text (`spec_model::Value::canonical`: a text quoted and escaped, a member bare, a natural as digits, a duration as `<n>ms`, a list as `[a, b]`, a reference by name, a decimal as its numeral), the form of the trace's `set` (D4). Naturals keep their digits end to end: they are read from the JSON source text, never through a JavaScript number (D16).
+9. **Values.** A value is decoded from the tagged form of contracts.md §1 and rendered as a value of its kind: a text as it is, as a `Text` shows, and every other kind as its canonical text (`spec_model::Value::canonical`: a member bare, a natural as digits, a duration as `<n>ms`, a list as `[a, b]` of its items' canonical texts, a reference by name, a decimal as its numeral), the form of the trace's `set` (D4; D117). A binding reads its `kind` and the `items` of a list, and it equals a value of another type by its kind (contracts.md §3). Naturals keep their digits end to end: they are read from the JSON source text, never through a JavaScript number (D16).
 10. **Safety.** Text through `textContent`, attributes through `setAttribute` from a closed list, no `innerHTML`, no `eval`, no storage, no cookies; requests only to the program's relative paths; compatible with `script-src 'self'`.
 
 ## 5. Tests
@@ -1018,7 +1050,7 @@ Taken by this repository's session on 2026-12-17 for the design.
 
 - **D1 One page.** One Tab per service type is the screen per type; the instance view is inline in the type screen; no client routing; `GET api/<collection>/<id>` is not used.
 - **D2 Values from the API.** InstanceView iterates the answer's `values`; the model's fields are the declaration list of TypeView. Model-ordered display waits on S-6.
-- **D3 Every form always.** Each event's form shows in every state; the answer tells `refused`. Filtering by the machine would mix stages.
+- **D3 Every form always.** Each event's form shows in every state; the answer tells `refused`. Filtering by the machine would mix stages. Revised by D116: a closed form shows where the instance's state has a transition on its event.
 - **D4 Canonical text.** Values render as `spec_model::Value::canonical`, the form of the trace's `set`.
 - **D5 Trace display.** Step, from and to, outcome, refusal by name, violations; not `set`.
 - **D6 Polling.** 2 s, declared in `console/console.spec`; reload after each answer; stale answers dropped; one fetch in flight; no POST retry; POST timeout 10 s, then reconcile by reload.
@@ -1220,8 +1252,10 @@ Taken for the application layout on 2026-12-18 (D113, D114). Owner, after the ni
 - **D113 An application page: header, toolbar, panels in a grid.** Kit (each one element around its children, styled only by tokens): AppShell, the page frame; Header, a bar of the Brand (the page's title, a level 1 heading, beside a mark the style sheet draws in the accent) with the rest at the end of the row; Status, a short status in the accent; Toolbar, a framed bar of facts; StatTile, a Label over its value; Panel, a titled panel on the surface, its PanelHeader first (title first, the rest at the end of the row); PanelGrid, panels in as many columns of at least `measure-card` as the width holds, sharing it equally (`repeat(auto-fit, minmax(min(var(--ui-measure-card), 100%), auto))`, as CardGrid since D112, now auto-fit), three at 1400 px, one at 375 px; FieldTable, a collection of ruled rows whose first part stands in a column of `measure-key`; ChipRow, chips that wrap (TagList of D110, renamed); SegmentedTabs, Tabs shown as one segmented control. A panel's title and actions are composed in the screen from these, since a kit component is one element around one slot. `measure-card` grows from 300 to 360 so that 1400 px holds three columns. The console: Console is an AppShell, its Header the Brand `Service console` and a note, then the types as SegmentedTabs; TypeScreen a Toolbar of the type's name and its collection and state field, its declaration, then under the heading `Instances` the read's phase as a Status (`list.phase`: Loading, Ready, Failed) and the cards; TypeView a PanelGrid of the panels Fields (a FieldTable of name and type, with the scope and derived chips), States (the states as chips, the transitions in their disclosure, a table of from, event, to and refusal) and Events (each event with its inputs); InstanceView a card whose PanelHeader holds the name and the state chip. The header holds no status: the page has no live scope above the types, whose reads are separate, and a status written in the JSX would claim a state the page does not know; each type's read status stands beside its instances. Every table is framed as wide as its content and at most its column (`max-inline-size: stretch`), its header band on the control color and its cells in the control size, documents' tables too. A document's sections stay a flowing column: panels for them would be the lowering's choice (D70), left for later. Browser locators: a field is read as the row of the Fields table holding its name and its type; the transitions row by its cells in the new column order.
 - **D114 Dark by default, whatever the reader prefers (revises D86).** Org: a page shows its theme's dark mode unless it sets `mode = Light`. `ui::Page.mode` defaults to Dark (`.model/page.spec`), and ui-web reads an absent mode as Dark, so the console's and the documents' `app.css` hold the dark tokens alone. A page that sets `mode = System` still follows the reader's color scheme; one that sets Light shows the light mode, and the writer holds the light colors to the contrast floor where a page takes them. look.spec.mjs checks the dark tokens for a reader who prefers light; tests/tokens.rs checks the default, System, Dark and Light, and its outline floor on a page that sets `mode = Light`; the overlay tests read the overlay over both modes on a page that sets `mode = System`, and look.spec.mjs expects the overlay's dark accent on the branded console for a reader who prefers light.
 
-Taken after org's review of the application layout on 2026-12-18 (D115). Org, about the todo console: the structure is right, but the owner's next look must not show four absent todos with empty titles and five identical grey buttons each.
+Taken after org's review of the application layout on 2026-12-18 (D115 to D117). Org, about the todo console: the structure is right, but the owner's next look must not show four absent todos with empty titles and five identical grey buttons each.
 
 - **D115 The demo's seed through the service's own API.** `serve.mjs --seed <file>` sends the requests of a JSON file (`[{method, path, headers, body}]`, POST by default, the body as JSON) to the upstream once, in order, as soon as it accepts a connection, and ends with an error naming the first request answered with another status than 2xx; the first request is tried again while the upstream refuses the connection, since a command started beside the server may not listen yet. `task demo:todo` passes `writers/fixtures/todo-seed/seed.json`: `add` of `milk` and `bread`, `add` then `complete` of `eggs`, each with its own `Idempotency-Key`, so the console opens on two open tasks with titles, one done and one absent (`carolNotes`). spec's fixture stays as it is; the seed is a client of the API as the page is. serve.test.mjs checks the order, the JSON bodies and headers, the wait for an upstream that starts later, and the error of a refused request.
+- **D116 Events follow the state (revises D3).** `ui::ServiceEvent` gains `from` (`.model/service.spec`): the states a transition on the event starts from, refused or not, in the machine's order; ui-web's service view fills it from the machine at build time, and an event of a type without a machine has none. EventForm says inside its disclosure whether the instance's current state is one of them: the kit Available note (`Available in Open`) when it is, the kit Unavailable note (`No transition on open from Open`) when it is not, `Available in every state` for a type without a machine; the texts are the console's. The style sheet reads only that structure: in a row of actions a closed disclosure without an Available note is hidden, the first one with it is the primary action, its summary on the accent, open or closed, and the others stay secondary. Hidden, not disabled: the console has no disabled summary to explain, and the two-user flow keeps what matters, since an open form stays open with its draft and its answer when another actor's move takes its event away, its summary muted and its Unavailable note showing, and the service still refuses a stale event by name (the browser tests submit one from a stale view and read `Refused in state Open`). The runtime holds no rule of its own: it evaluates `from == instance.state` as any test, on each poll. An absent todo shows `add` alone; an open one `rename`, `complete` and `delete`; a done one `reopen` and `delete`.
+- **D117 A value by its kind.** A binding reads two parts of a `Value`, as its model JSON holds them (spec docs/contracts.md §1): `kind`, a `Text` naming its kind, and `items`, a `List<Value>` of the items of a list, absent for every other kind; the reader types them and refuses another field by name, and the runtime reads them from the tagged value. A `Value` equals a value of another type by its kind, as contracts.md §3 evaluates it (`entry.value == ""` holds for an empty text and is false for a list). A text value shows as it is, as a `Text` does; every other kind as its canonical text. Kit: PropertyChip, a DescriptionDetails shown as a chip, several of which may follow one PropertyName (HTML allows several details per term), and PropertyNote, a muted DescriptionDetails. InstanceView shows a list as one PropertyChip per item keyed by position, a Boolean as a PropertyChip, an empty text as the PropertyNote `empty`, and any other value as its PropertyValue. An empty list shows its name with no chip: the slice has no test for an empty list. Browser expectations read a text value without quotes and an empty title as `empty`.
 
 What still waits: the routes table of spec batch 2c (D69); a package that depends on another installed package (D73, S-10); a record input (D76, S-8); an update from an absent option (D77, S-7).

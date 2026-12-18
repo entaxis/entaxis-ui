@@ -128,12 +128,12 @@ test("two actors against the real todo service: one sees the other's move after 
   await submit(add, "add", {actor: "alice", title: "Milk"})
   await expect(add.getByRole("status")).toHaveText("Step 1: Absent to Open")
   await expect(state(card(a, "milk"))).toHaveText("Open")
-  await expect(value(card(a, "milk"), "title", '"Milk"')).toBeVisible()
+  await expect(value(card(a, "milk"), "title", "Milk")).toBeVisible()
 
   await expect(state(card(b, "milk"))).toHaveText("Absent")
   await b.clock.runFor(2000)
   await expect(state(card(b, "milk"))).toHaveText("Open")
-  await expect(value(card(b, "milk"), "title", '"Milk"')).toBeVisible()
+  await expect(value(card(b, "milk"), "title", "Milk")).toBeVisible()
 
   const complete = await form(card(b, "milk"), "complete")
   await submit(complete, "complete", {actor: "carol", expectedVersion: "1"})

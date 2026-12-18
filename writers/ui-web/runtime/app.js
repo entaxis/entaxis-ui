@@ -505,7 +505,11 @@ export class Member {
 
 /**
  * A value of the built-in type Value (contracts §1, The type Value: ui::ValueEntry.value): the tagged
- * value of contracts §1 as the service gives it, of any kind, shown as its canonical text.
+ * value of contracts §1 as the service gives it, of any kind, shown as a value of its kind shows (a
+ * text as it is, every other kind as its canonical text). A path reads two parts of its model JSON
+ * (records/console-design.md D117): `kind`, the text naming its kind, and `items`, the items of a
+ * list as values again, absent for every other kind (taggedPart). It equals a value of another type
+ * by its kind, as contracts §3 evaluates it (plainOf).
  */
 export class Tagged {
   constructor(value) {
@@ -582,11 +586,41 @@ function kindOfValue(v) {
   return "record"
 }
 
+/**
+ * The plain form of the tagged value of `t` by its kind, as a value of another type compares with it
+ * (contracts §1, The type Value; §3): a Boolean, a natural, a duration's milliseconds, a text, a
+ * member, a list of values; a reference stays tagged, equal only to a reference.
+ */
+function plainOf(t) {
+  const v = t.value
+  switch (v.kind) {
+    case "bool":
+    case "nat":
+    case "text": return v.value
+    case "duration": return v.ms
+    case "member": return new Member(v.name)
+    case "list": return v.items.map(item => new Tagged(item))
+    default: return t
+  }
+}
+
+/** The part `field` of the tagged value of `t` a path reads: its `kind`, and the `items` of a list. */
+function taggedPart(t, field) {
+  if (field === "kind") return t.value.kind
+  if (field === "items" && t.value.kind === "list") return t.value.items.map(item => new Tagged(item))
+  return undefined
+}
+
 /** Equality of contracts §3: unknown (undefined) when either side is absent, false across kinds. */
 export function same(a, b) {
   const ka = kindOfValue(a)
   const kb = kindOfValue(b)
   if (ka === undefined || kb === undefined) return undefined
+  if ((ka === "value") !== (kb === "value")) {
+    const [t, other] = ka === "value" ? [a, b] : [b, a]
+    const plain = plainOf(t)
+    return plain instanceof Tagged ? false : same(plain, other)
+  }
   if (ka !== kb) return false
   switch (ka) {
     case "nat": return BigInt(a) === BigInt(b)
@@ -633,6 +667,7 @@ const truth = v => typeof v === "boolean" ? v : undefined
 
 function fieldOf(value, field) {
   if (value instanceof Map) return value.get(field)
+  if (value instanceof Tagged) return taggedPart(value, field)
   if (isRecord(value) && Object.hasOwn(value, field)) return value[field]
   return undefined
 }
@@ -687,7 +722,10 @@ export function evaluate(expr, env) {
   throw new ValueError(`not an expression of ${SCHEMA}: ${show(expr)}`)
 }
 
-/** The text a run shows for a value: a tagged value as its canonical text, an absent one empty. */
+/**
+ * The text a run shows for a value: a tagged text as it is, as a text shows, any other tagged value
+ * as its canonical text, an absent one empty.
+ */
 export function textOf(value) {
   switch (kindOfValue(value)) {
     case undefined: return ""
@@ -695,7 +733,7 @@ export function textOf(value) {
     case "bool": return value ? "true" : "false"
     case "nat": return String(value)
     case "member": return value.name
-    case "value": return canonical(value.value)
+    case "value": return value.value.kind === "text" ? value.value.value : canonical(value.value)
     case "list": return "[" + value.map(textOf).join(", ") + "]"
     default: return ""
   }

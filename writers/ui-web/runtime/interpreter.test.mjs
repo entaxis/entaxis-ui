@@ -39,6 +39,34 @@ test("comparison is three-valued and values of different kinds are unequal", () 
   assert.equal(same([1, undefined], [1, "a"]), undefined)
 })
 
+// A Value equals a value of another type by its kind (contracts §3), and a path reads its kind and
+// the items of a list (records/console-design.md D117).
+test("a tagged value compares by its kind and a path reads its kind and its items", () => {
+  const t = value => new Tagged(value)
+  assert.equal(same(t({kind: "text", value: ""}), ""), true)
+  assert.equal(same("", t({kind: "text", value: "a"})), false)
+  assert.equal(same(t({kind: "bool", value: true}), true), true)
+  assert.equal(same(t({kind: "text", value: "true"}), true), false)
+  assert.equal(same(t({kind: "nat", value: 3}), 3), true)
+  assert.equal(same(t({kind: "duration", ms: 2000}), 2000), true)
+  assert.equal(same(t({kind: "member", name: "High"}), new Member("High")), true)
+  assert.equal(same(t({kind: "member", name: "High"}), "High"), false)
+  assert.equal(same(t({kind: "ref", name: "milk"}), "milk"), false)
+  assert.equal(same(t({kind: "list", items: [{kind: "text", value: "a"}]}), ["a"]), true)
+  assert.equal(same(t({kind: "text", value: ""}), undefined), undefined)
+
+  const e = env({v: {
+    list: t({kind: "list", items: [{kind: "text", value: "ann"}, {kind: "nat", value: 2}]}),
+    text: t({kind: "text", value: ""}),
+  }})
+  assert.equal(evaluate(p("v", "list", "kind"), e), "list")
+  assert.equal(evaluate({eq: [p("v", "text", "kind"), {v: "text"}]}, e), true)
+  assert.deepEqual(evaluate(p("v", "list", "items"), e).map(textOf), ["ann", "2"])
+  assert.equal(evaluate(p("v", "text", "items"), e), undefined)
+  assert.equal(evaluate(p("v", "text", "value"), e), undefined)
+  assert.equal(evaluate({eq: [p("v", "text"), {v: ""}]}, e), true)
+})
+
 test("and, or, not and implies follow the three-valued tables; istrue is never unknown", () => {
   const T = {v: true}
   const F = {v: false}
@@ -66,7 +94,7 @@ test("and, or, not and implies follow the three-valued tables; istrue is never u
 
 test("a run shows texts as they are and a value of the API as its canonical text", () => {
   assert.equal(textOf("milk"), "milk")
-  assert.equal(textOf(new Tagged({kind: "text", value: 'say "hi"'})), '"say \\"hi\\""')
+  assert.equal(textOf(new Tagged({kind: "text", value: 'say "hi"'})), 'say "hi"')
   assert.equal(textOf(new Tagged({kind: "list", items: [{kind: "text", value: "ann"}, {kind: "text", value: "ben"}]})), '["ann", "ben"]')
   assert.equal(textOf(new Tagged({kind: "nat", value: 9223372036854775807n})), "9223372036854775807")
   assert.equal(textOf(new Member("Moved")), "Moved")
@@ -271,7 +299,7 @@ test("an instance of the list decodes by the fields of ui::ServiceInstance, its 
   assert.equal(instance.name, "bread")
   assert.equal(instance.state, "Open")
   assert.deepEqual(instance.values.map(v => v.field), ["done", "members", "title", "version"])
-  assert.deepEqual(instance.values.map(v => textOf(v.value)), ["false", '["alice", "bob"]', '"Rye bread"', "2"])
+  assert.deepEqual(instance.values.map(v => textOf(v.value)), ["false", '["alice", "bob"]', "Rye bread", "2"])
   const one = json => decodeAnswer(TYPES, "ui::ServiceInstance", json, UNREAD)
   assert.equal(one({name: "n1", type: "Note", state: "", values: {}}).state, "")
   assert.deepEqual(one({name: "n1"}), {name: "n1", state: "", values: [], runErrors: []})

@@ -25,9 +25,11 @@ const MACHINE = new Set([
   "above", "answer", "duplicate", "empty", "entry", "error", "fraction",
   "http", "httpEmpty", "httpText", "input", "item", "key", "label", "malformed", "missing",
   "negative", "network", "text", "timeout", "value",
-  // The kinds of the controls (data-value) and of the tagged values (contracts §1), the members of the
-  // body of a request, the fields of the scopes and of their steps (.model/live.spec), the local state.
+  // The kinds of the controls (data-value) and of the tagged values (contracts §1) and the part `kind`
+  // a path reads of one (D117), the members of the body of a request, the fields of the scopes and of
+  // their steps (.model/live.spec), the local state.
   "bool", "decimal", "duration", "list", "map", "member", "ms", "name", "nat", "option", "record", "ref",
+  "kind",
   "items", "data", "draft", "phase", "runError", "answered", "failed", "dispose", "present",
   // The members of the scopes' phases and the outcomes and fields of a trace line (service.spec).
   "Answered", "Disposed", "Failed", "Idle", "Loading", "Pending", "Ready", "Busy",

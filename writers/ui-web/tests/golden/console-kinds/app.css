@@ -444,7 +444,7 @@ th {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: var(--ui-space-md);
+  gap: var(--ui-space-2xs) var(--ui-space-xs);
   padding-block: var(--ui-space-2xs);
   border-block-end: var(--ui-border) solid var(--ui-line);
 }
@@ -454,6 +454,7 @@ th {
 .kit-properties dt {
   flex: none;
   inline-size: var(--ui-measure-key);
+  margin-inline-end: var(--ui-space-sm);
   color: var(--ui-muted);
   font-size: var(--ui-text-small);
   overflow-wrap: anywhere;
@@ -466,6 +467,23 @@ th {
   font-family: var(--ui-font-code);
   font-size: var(--ui-text-control);
   overflow-wrap: anywhere;
+}
+
+/* A list as one chip per item and a flag as a chip; an empty text as a muted note (D117). */
+.kit-properties dd.kit-property-chip {
+  flex: none;
+  padding-inline: var(--ui-space-xs);
+  background: var(--ui-control);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-text-small);
+}
+
+.kit-properties dd.kit-property-note {
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: var(--ui-text-small);
+  font-style: italic;
 }
 
 /* A disclosure (D110): closed, its summary is a secondary button with the native marker; open, it
@@ -508,6 +526,31 @@ th {
 }
 
 .ui-disclosure-body > .kit-form { border-block-start: 0; padding-block-start: 0; }
+
+/* Availability (records/console-design.md D116): a disclosure that holds an Available note is
+   available; closed, one that holds none is hidden from its row of actions, and open, it stays with
+   its answer, its summary muted, and shows its Unavailable note. The first available disclosure of
+   a row is its primary action, its summary on the accent, open or closed. */
+.kit-available, .kit-unavailable { color: var(--ui-muted); font-size: var(--ui-text-small); }
+.ui-disclosure:has(.kit-available) .kit-unavailable { display: none; }
+.kit-actions > .ui-disclosure:not([open]):not(:has(.kit-available)) { display: none; }
+.kit-actions > .ui-disclosure:not(:has(.kit-available)) > summary { color: var(--ui-muted); }
+
+.kit-actions > .ui-disclosure:has(.kit-available):not(.ui-disclosure:has(.kit-available) ~ .ui-disclosure) > summary {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  font-weight: var(--ui-weight-strong);
+}
+
+.kit-actions > .ui-disclosure:has(.kit-available):not(.ui-disclosure:has(.kit-available) ~ .ui-disclosure) > summary:hover {
+  background: var(--ui-accent-hover);
+  border-color: var(--ui-accent-hover);
+}
+
+.kit-actions > .ui-disclosure:has(.kit-available):not(.ui-disclosure:has(.kit-available) ~ .ui-disclosure) > summary::marker {
+  color: var(--ui-on-accent);
+}
 
 .ui-field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
 .ui-field > p { color: var(--ui-muted); font-size: var(--ui-text-small); }

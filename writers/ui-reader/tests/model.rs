@@ -299,9 +299,10 @@ const INSTANCE: &str = "  instance: ui::ServiceInstance\n";
 
 /// With the values typed (S-2: `ValueEntry.value`, `FormScope.draft` and
 /// the action's `args` are `Value`s), every path resolves: in a text run
-/// and in an action's argument too, and none reads into a `Value`.
+/// and in an action's argument too, and one into a `Value` reads its `kind`
+/// or its `items` only (records/console-design.md D117).
 #[test]
-fn every_path_resolves_and_none_reads_into_a_value() {
+fn every_path_resolves_and_one_into_a_value_reads_its_kind_or_items() {
     let entries = |run: &str| {
         format!(
             "<Stack id=\"s\">\n  <Each of={{instance.values}} as=\"entry\">\n    <Paragraph id=\"v\" key={{entry.field}}>{run}</Paragraph>\n  </Each>\n</Stack>\n"
@@ -315,10 +316,10 @@ fn every_path_resolves_and_none_reads_into_a_value() {
         )
     );
     assert_eq!(
-        refusal(INSTANCE, &entries("{entry.value.kind}")),
+        refusal(INSTANCE, &entries("{entry.value.kind} {entry.value.value}")),
         (
-            "path: `entry.value.kind`: a Value has no field `kind`".into(),
-            "entry.value.kind".into()
+            "path: `entry.value.value`: a Value has no field `value`; a path reads its `kind` and its `items`".into(),
+            "entry.value.value".into()
         )
     );
 }
