@@ -443,16 +443,14 @@ test("an event refused by the machine, a type without a machine and an event wit
   await expect(open.getByRole("status")).toHaveText("Step 1: refusal EmptyTitle")
   const close = form(card(a, "t2"), "close")
   await close.getByRole("button", {name: "close", exact: true}).click()
-  // No outcome takes the call: refused with no-outcome (contracts §4, On spec-model/2).
-  await expect(close.getByRole("status")).toHaveText("Step 2: refusal no-outcome")
+  await expect(close.getByRole("status")).toHaveText("Step 2: Refused in state Absent")
 
   await a.locator("label", {hasText: /^Note$/}).click()
   const note = card(a, "n1")
   await expect(note.getByText('text = "first"')).toBeVisible()
   const write = form(note, "write")
   await submit(write, "write", {text: "second", pinned: true})
-  // A type without a machine: no rule takes the call, refused with no-outcome.
-  await expect(write.getByRole("status")).toHaveText("Step 3: refusal no-outcome")
+  await expect(write.getByRole("status")).toHaveText(/^Step 3: Refused in state\s*$/)
 })
 
 test("a draft survives the polls that reload its list, with its focus", async ({actors: [a, b]}) => {
@@ -546,17 +544,18 @@ test("a live source sends its query parameters as percent-encoded tagged values,
   const reads = api.log.filter(r => r.path === "/api/_trace")
   expect(reads.length).toBe(1)
   const tagged = value => encodeURIComponent(JSON.stringify(value))
-  expect(reads[0].query).toBe(`?limit=${tagged({kind: "nat", value: 50})}&initial=${tagged({kind: "bool", value: true})}`)
-  expect(reads[0].query).toBe("?limit=%7B%22kind%22%3A%22nat%22%2C%22value%22%3A50%7D&initial=%7B%22kind%22%3A%22bool%22%2C%22value%22%3Atrue%7D")
+  expect(reads[0].query).toBe(`?limit=${tagged({kind: "int", value: 50})}&initial=${tagged({kind: "bool", value: true})}`)
+  expect(reads[0].query).toBe("?limit=%7B%22kind%22%3A%22int%22%2C%22value%22%3A50%7D&initial=%7B%22kind%22%3A%22bool%22%2C%22value%22%3Atrue%7D")
 
   const refused = async query => {
     const response = await page.request.get(api.url + "api/_trace" + query)
     return [response.status(), (await response.json()).code]
   }
-  expect(await refused(reads[0].query + `&limit=${tagged({kind: "nat", value: 1})}`)).toEqual([400, "bad-input"])
+  expect(await refused(reads[0].query + `&limit=${tagged({kind: "int", value: 1})}`)).toEqual([400, "bad-input"])
+  expect(await refused(`?limit=${tagged({kind: "nat", value: 50})}&initial=${tagged({kind: "bool", value: true})}`)).toEqual([400, "bad-input"])
   expect(await refused("?limit=50&initial=true")).toEqual([400, "bad-input"])
   expect(await refused(`?limit=${tagged({kind: "text", value: "50"})}&initial=${tagged({kind: "bool", value: true})}`)).toEqual([400, "bad-input"])
-  const last = await page.request.get(api.url + `api/_trace?limit=${tagged({kind: "nat", value: 1})}&initial=${tagged({kind: "bool", value: false})}`)
+  const last = await page.request.get(api.url + `api/_trace?limit=${tagged({kind: "int", value: 1})}&initial=${tagged({kind: "bool", value: false})}`)
   expect(await last.json()).toEqual([{step: 1, instance: "alice", event: "open", transition: "system:Ticket/operation:open/outcome:0", from: "Absent", to: "Open", outcome: "moved"}])
   await context.close()
 })

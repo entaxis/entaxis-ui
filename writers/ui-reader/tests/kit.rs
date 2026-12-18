@@ -141,5 +141,5 @@ fn the_kit_reads_beside_the_screens() {
     request.inputs.extend(common::request("kit").inputs);
     let answer = ui_reader::read(&request);
     assert_eq!(answer.diagnostics, vec![]);
-    assert_eq!(answer.units.len(), 7 + ui_reader::KIT.len());
+    assert_eq!(answer.units.len(), 10 + ui_reader::KIT.len());
 }

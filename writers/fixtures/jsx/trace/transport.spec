@@ -4,7 +4,9 @@ spec 0.1
 # service's trace below the paths /api/_ it holds (spec docs/build.md §5.1
 # at w16-lower-v2: api/trace would be the route of a collection `trace`),
 # with the query parameters `limit`, the field the screen's Query gives,
-# and `initial`, a constant of the use (records/console-design.md D48). As
+# and `initial`, a constant of the use (records/console-design.md D48),
+# each a tagged value of spec-model/2: the trace is spec-service/4's, which
+# the API of spec-model/1 does not have (build.md §5.1, Reads). As
 # console/console.spec, it is library source in spec 0.1 and checks with
 # `.model/` alone: no JSX form writes a route or a use.
 
@@ -33,9 +35,10 @@ traceLines : HttpUse {
     fields = ["limit"]
     opening = false
     route = traceLinesRoute
-    answer = "List<ui::TraceLine>"
+    answer = "List<ui::TraceLine4>"
     refresh = 2s
     queryArguments = [traceLines_limit, traceLines_initial]
+    values = SpecModel2
 }
 
 traceLines_limit : Argument {

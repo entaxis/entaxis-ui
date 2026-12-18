@@ -320,7 +320,7 @@ fn a_request_of_spec_plugin_1_is_refused() {
     }
 }
 
-const SCREENS: [(&str, &str); 7] = [
+const SCREENS: [(&str, &str); 10] = [
     (
         "Console",
         include_str!("../../../console/screens/Console.jsx"),
@@ -328,6 +328,10 @@ const SCREENS: [(&str, &str); 7] = [
     (
         "EventForm",
         include_str!("../../../console/screens/EventForm.jsx"),
+    ),
+    (
+        "EventForm4",
+        include_str!("../../../console/screens/EventForm4.jsx"),
     ),
     (
         "InputControl",
@@ -338,8 +342,16 @@ const SCREENS: [(&str, &str); 7] = [
         include_str!("../../../console/screens/InstanceView.jsx"),
     ),
     (
+        "InstanceView4",
+        include_str!("../../../console/screens/InstanceView4.jsx"),
+    ),
+    (
         "TraceLine",
         include_str!("../../../console/screens/TraceLine.jsx"),
+    ),
+    (
+        "TraceLine4",
+        include_str!("../../../console/screens/TraceLine4.jsx"),
     ),
     (
         "TypeScreen",
@@ -386,9 +398,12 @@ fn the_reader_jsx_reads_the_console_screens() {
         [
             "Console.spec",
             "EventForm.spec",
+            "EventForm4.spec",
             "InputControl.spec",
             "InstanceView.spec",
+            "InstanceView4.spec",
             "TraceLine.spec",
+            "TraceLine4.spec",
             "TypeScreen.spec",
             "TypeView.spec"
         ]

@@ -123,6 +123,18 @@ fn service_type(view: &ServiceView, t: &ServiceType) -> Result<PVal, Refusal> {
     Ok(PVal::record(vec![
         ("name", PVal::text(&t.name)),
         ("collection", PVal::Text(collection)),
+        // The API the console reads: spec-model/1's, or spec-service/4 for a
+        // service built from spec-model/2 (records/spec-0.3.md).
+        (
+            "model",
+            PVal::Member(
+                match view.version {
+                    ModelVersion::V1 => "SpecModel1",
+                    ModelVersion::V2 => "SpecModel2",
+                }
+                .into(),
+            ),
+        ),
         ("stateField", state_field),
         ("states", PVal::list(states)),
         ("transitions", PVal::list(transitions)),

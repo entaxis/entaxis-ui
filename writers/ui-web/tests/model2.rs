@@ -233,9 +233,30 @@ fn the_console_renders_with_the_service_view_of_model2() {
                 .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
             let what = format!("{service} {what}");
             let (old, new) = (index(&v1), index(&v2));
-            assert_eq!(inputs(new), inputs(old), "{what}");
-            let (old_page, old_moves, old_refused) = graph(old);
-            let (new_page, new_moves, new_refused) = graph(new);
+            // The declaration, read from the model at build time, is the
+            // spec-model/1 one but for the names and the refusal transitions.
+            // A template's number counts the templates before it, so it is
+            // left out.
+            let declarations = |html: &str| -> String {
+                let parts: String = html
+                    .split(".type.screen.live\"")
+                    .filter_map(|part| {
+                        part.rfind(".type.screen.declaration\"")
+                            .map(|at| part[at..].to_string())
+                    })
+                    .collect();
+                let mut out = String::new();
+                for (i, piece) in parts.split("data-ui=\"").enumerate() {
+                    if i > 0 {
+                        out.push_str("data-ui=\"");
+                    }
+                    out.push_str(piece.trim_start_matches(|c: char| c.is_ascii_digit()));
+                }
+                out
+            };
+            let (old_page, old_moves, old_refused) = graph(&declarations(old));
+            let (new_page, new_moves, new_refused) = graph(&declarations(new));
+            assert!(!old_page.is_empty(), "{what}: a declaration");
             assert_eq!(new_moves, old_moves, "{what}");
             assert_eq!(old_refused.len(), refusals, "{what}");
             assert_eq!(new_refused, Vec::<String>::new(), "{what}");
@@ -244,10 +265,91 @@ fn the_console_renders_with_the_service_view_of_model2() {
                 .replace("&lt;Text&gt;", "&lt;String&gt;")
                 .replace(": Decimal</p>", ": decimal</p>");
             assert_ne!(renamed, old_page, "{what}: a type to rename");
+            if new_page != renamed {
+                let out = root().join("build/writers/ui-web/model2-declarations");
+                std::fs::create_dir_all(&out).expect("a directory");
+                std::fs::write(out.join("v1.html"), &renamed).expect("v1");
+                std::fs::write(out.join("v2.html"), &new_page).expect("v2");
+            }
             assert!(
                 new_page == renamed,
-                "{what}: the page differs beyond names and refusals"
+                "{what}: the declaration differs beyond names and refusals; see build/writers/ui-web/model2-declarations"
             );
+            // The instances come from spec-service/4: the uses on
+            // spec-model/2, and each operation's form, once among the
+            // commands an instance admits and once among its queries, with
+            // the inputs of its spec-model/1 form.
+            let (p1, p2) = (live(old), live(new));
+            let uses = |p: &Json| -> Vec<String> {
+                p["uses"]
+                    .as_object()
+                    .expect("uses")
+                    .keys()
+                    .cloned()
+                    .collect()
+            };
+            assert_eq!(uses(&p1), ["fire", "instances"], "{what}");
+            assert_eq!(uses(&p2), ["fire4", "instances4"], "{what}");
+            for name in ["fire4", "instances4"] {
+                assert_eq!(p2["uses"][name]["values"], "spec-model/2", "{what} {name}");
+            }
+            assert_eq!(
+                p2["uses"]["instances4"]["answer"],
+                "List<ui::ServiceInstance4>"
+            );
+            assert_eq!(p2["unknown"], "unknown", "{what}");
+            assert!(p1.get("unknown").is_none(), "{what}");
+            // Per type: the inputs after its instances' query, the tabs' own
+            // radios left out.
+            let per_type = |html: &str| -> Vec<Vec<(String, String)>> {
+                html.split(".type.screen.live\"")
+                    .skip(1)
+                    .map(|part| {
+                        inputs(part)
+                            .into_iter()
+                            .filter(|(name, _)| name != "console.types")
+                            .collect()
+                    })
+                    .collect()
+            };
+            let (t1, t2) = (per_type(old), per_type(new));
+            assert_eq!(t1.len(), t2.len(), "{what}: the types");
+            for (forms, forms4) in t1.iter().zip(&t2) {
+                assert!(!forms.is_empty(), "{what}: a form");
+                let twice: Vec<_> = forms.iter().chain(forms).cloned().collect();
+                assert_eq!(forms4, &twice, "{what}");
+            }
+            if service == TODO && what.ends_with("one model") {
+                golden("todo-docker-v2", new);
+            }
         }
     }
+}
+
+/// The page `html` held byte for byte to tests/golden/<name>/index.html,
+/// written there with UI_WEB_BLESS, and to build/writers/ui-web/<name> for
+/// review.
+fn golden(name: &str, html: &str) {
+    let out = root().join(format!("build/writers/ui-web/{name}"));
+    std::fs::create_dir_all(&out).expect("the review directory");
+    std::fs::write(out.join("index.html"), html).expect("a page written for review");
+    let dir = root().join(format!("writers/ui-web/tests/golden/{name}"));
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::create_dir_all(&dir).expect("the golden directory");
+        std::fs::write(dir.join("index.html"), html).expect("a golden page");
+    }
+    let expected = std::fs::read_to_string(dir.join("index.html"))
+        .unwrap_or_else(|e| panic!("golden {name}: {e}"));
+    assert!(
+        html == expected,
+        "index.html differs from tests/golden/{name}; see build/writers/ui-web/{name}"
+    );
+}
+
+/// The live program of a page: the JSON of its `ui-live` script.
+fn live(html: &str) -> Json {
+    let open = "<script type=\"application/json\" id=\"ui-live\">";
+    let at = html.find(open).expect("the live program") + open.len();
+    let end = at + html[at..].find("</script>").expect("its end");
+    serde_json::from_str(&html[at..end]).expect("JSON")
 }

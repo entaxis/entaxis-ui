@@ -8,9 +8,9 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {test} from "node:test"
 import {
-  MODEL1, MODEL2, Member, Tagged, Unknown, ValueError, buildRequest, canonical, decodeAnswer, decodeJson,
-  decodeValue, draftOf, encodeValue, equal, parseJson, queryString, requestBody, same, seconds, stringifyJson,
-  tagged, textOf,
+  HttpError, MODEL1, MODEL2, Member, Tagged, Unknown, ValueError, buildRequest, canonical, decodeAnswer, decodeJson,
+  decodeValue, draftOf, encodeValue, equal, parseJson, queryString, requestBody, runErrorOf, same, seconds,
+  stringifyJson, tagged, textOf,
 } from "./app.js"
 
 const fixture = name => new URL(`../../fixtures/plugin4/${name}`, import.meta.url)
@@ -219,4 +219,53 @@ test("the set texts of a real trace hold a decimal and a duration as spec-model/
     cost: canonical({kind: "decimal", value: "12.5"}, MODEL2),
     effort: canonical({kind: "duration", seconds: seconds(90000)}, MODEL2),
   })
+})
+
+// Real answers of spec-service/4 (service4-todo.json), decoded by the types of the console built for
+// it (tests/golden/todo-docker-v2): what the console's uses instances4 and fire4 read.
+const SERVICE4 = parseJson(readFileSync(fixture("service4-todo.json"), "utf8"))
+const CONSOLE4 = JSON.parse(readFileSync(new URL("../tests/golden/todo-docker-v2/index.html", import.meta.url), "utf8")
+  .match(/<script type="application\/json" id="ui-live">(.*?)<\/script>/s)[1])
+
+test("the console on spec-service/4 decodes the service's instances: lifecycle, params, state, lets and the operations each admits", () => {
+  const use = CONSOLE4.uses.instances4
+  assert.equal(use.values, MODEL2)
+  const opts = {model: use.values, unknown: CONSOLE4.unknown}
+  const list = decodeAnswer(CONSOLE4.types, use.answer, SERVICE4.list.body, use.unread, opts)
+  assert.equal(list.length, SERVICE4.list.body.length)
+  const milk = list.find(i => i.name === "milk")
+  assert.equal(milk.lifecycle, "Absent")
+  assert.deepEqual(milk.params.map(e => [e.field, textOf(e.value)]), [["members", '["alice", "bob"]']])
+  assert.deepEqual(milk.state.map(e => [e.field, textOf(e.value)]),
+    [["state", "TodoTask.state.Absent"], ["title", '""'], ["version", "0"]])
+  assert.deepEqual(milk.lets.map(e => [e.field, textOf(e.value)]), [["done", "false"]])
+  assert.deepEqual(milk.commands.map(c => [c.name, c.unknown]),
+    [["add", true], ["rename", false], ["complete", false], ["reopen", false], ["delete", false]])
+  assert.deepEqual(milk.queries, [])
+  const shown = decodeAnswer(CONSOLE4.types, "ui::ServiceInstance4", SERVICE4.show.body, use.unread, opts)
+  assert.equal(shown.lifecycle, "Open")
+  assert.deepEqual(shown.commands.filter(c => c.unknown).map(c => c.name), ["rename", "complete", "delete"])
+  // A let nobody knows (JSON null) and a let that stopped, as the service gives them.
+  const stopped = {...SERVICE4.show.body, lets: {done: null},
+    runErrors: {done: {code: "number-overflow", message: "2 - 3", node: "system:TodoTask/let:done"}}}
+  const decoded = decodeAnswer(CONSOLE4.types, "ui::ServiceInstance4", stopped, use.unread, opts)
+  assert.equal(textOf(decoded.lets[0].value), "unknown")
+  assert.deepEqual(decoded.runErrors, [{field: "done", runError: {code: "number-overflow", message: "2 - 3", node: "system:TodoTask/let:done"}}])
+  // The same answer read as spec-model/1 refuses spec-model/2's kinds.
+  assert.throws(() => decodeAnswer(CONSOLE4.types, use.answer, SERVICE4.list.body, use.unread), /not a value of spec-model\/1/)
+})
+
+test("the console on spec-service/4 sends bodies of spec-model/2 and reads the answer as a trace line; the service refuses spec-model/1's kinds", () => {
+  const use = CONSOLE4.uses.fire4
+  assert.equal(use.values, MODEL2)
+  const request = buildRequest(use, {collection: "todotasks", id: "milk", event: "add", args: {actor: "alice", title: "Milk"}})
+  assert.equal(request.path, "api/todotasks/milk/add")
+  assert.deepEqual(JSON.parse(request.body), {facts: {}, args: {actor: {kind: "string", value: "alice"}, title: {kind: "string", value: "Milk"}}, out: {}})
+  const line = decodeAnswer(CONSOLE4.types, use.answer, SERVICE4.add.body, [], {model: use.values})
+  assert.deepEqual([line.step, line.outcome, line.from, line.to], [1, new Member("Moved"), "Absent", "Open"])
+  const refused = decodeAnswer(CONSOLE4.types, use.answer, SERVICE4.refused.body, [], {model: use.values})
+  assert.deepEqual([refused.outcome, refused.refusal], [new Member("Refused"), "NotMember"])
+  assert.deepEqual([SERVICE4.v1Body.status, SERVICE4.v1Body.body.code], [400, "bad-input"])
+  const failed = new HttpError("POST", "api/todotasks/milk/complete", SERVICE4.v1Body.status, JSON.stringify(SERVICE4.v1Body.body))
+  assert.equal(runErrorOf(failed), "")
 })

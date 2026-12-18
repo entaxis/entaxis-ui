@@ -265,7 +265,7 @@ traceLine_n8_a_id : Argument {
 
 traceLine_n8_children : SlotFill {
     slot = "children"
-    content = [traceLine_n9, traceLine_n14, traceLine_n16, traceLine_n18]
+    content = [traceLine_n9, traceLine_n14]
 }
 
 traceLine_n9 : Body {
@@ -280,9 +280,9 @@ traceLine_n9_choose : Choose {
 }
 
 traceLine_n9_test : Binding {
-    expression = "form.answer.outcome == Refused"
+    expression = "form.answer.refusal != \"\""
     resultType = "Bool"
-    dependencies = ["form.answer.outcome"]
+    dependencies = ["form.answer.refusal"]
 }
 
 traceLine_n10 : Body {
@@ -582,142 +582,4 @@ traceLine_n15_r1 : Run {
 traceLine_n15_r1_v : Binding {
     expression = "violation"
     dependencies = ["violation"]
-}
-
-traceLine_n16 : Body {
-    form = Repeat
-    repeat = traceLine_n16_repeat
-}
-
-traceLine_n16_repeat : Repeat {
-    collection = traceLine_n16_of
-    item = "unknownInvariant"
-    key = traceLine_n17_key
-    body = traceLine_n17
-}
-
-traceLine_n16_of : Binding {
-    expression = "form.answer.unknown"
-    resultType = "List"
-    dependencies = ["form.answer.unknown"]
-}
-
-traceLine_n17_key : Binding {
-    expression = "unknownInvariant"
-    dependencies = ["unknownInvariant"]
-}
-
-traceLine_n17 : Body {
-    form = Call
-    call = traceLine_n17_call
-}
-
-traceLine_n17_call : Call {
-    component = ui::kit::kitParagraph
-    arguments = [traceLine_n17_a_id]
-    slots = [traceLine_n17_children]
-}
-
-traceLine_n17_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "unknown"
-}
-
-traceLine_n17_children : SlotFill {
-    slot = "children"
-    content = [traceLine_n17_text]
-}
-
-traceLine_n17_text : Body {
-    form = TextRuns
-    runs = traceLine_n17_runs
-}
-
-traceLine_n17_runs : TextRuns {
-    runs = [traceLine_n17_r0, traceLine_n17_r1]
-}
-
-traceLine_n17_r0 : Run {
-    form = Literal
-    literal = "Leaves unknown "
-}
-
-traceLine_n17_r1 : Run {
-    form = Binding
-    binding = traceLine_n17_r1_v
-}
-
-traceLine_n17_r1_v : Binding {
-    expression = "unknownInvariant"
-    dependencies = ["unknownInvariant"]
-}
-
-traceLine_n18 : Body {
-    form = Repeat
-    repeat = traceLine_n18_repeat
-}
-
-traceLine_n18_repeat : Repeat {
-    collection = traceLine_n18_of
-    item = "openInvariant"
-    key = traceLine_n19_key
-    body = traceLine_n19
-}
-
-traceLine_n18_of : Binding {
-    expression = "form.answer.open"
-    resultType = "List"
-    dependencies = ["form.answer.open"]
-}
-
-traceLine_n19_key : Binding {
-    expression = "openInvariant"
-    dependencies = ["openInvariant"]
-}
-
-traceLine_n19 : Body {
-    form = Call
-    call = traceLine_n19_call
-}
-
-traceLine_n19_call : Call {
-    component = ui::kit::kitParagraph
-    arguments = [traceLine_n19_a_id]
-    slots = [traceLine_n19_children]
-}
-
-traceLine_n19_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "open"
-}
-
-traceLine_n19_children : SlotFill {
-    slot = "children"
-    content = [traceLine_n19_text]
-}
-
-traceLine_n19_text : Body {
-    form = TextRuns
-    runs = traceLine_n19_runs
-}
-
-traceLine_n19_runs : TextRuns {
-    runs = [traceLine_n19_r0, traceLine_n19_r1]
-}
-
-traceLine_n19_r0 : Run {
-    form = Literal
-    literal = "Leaves open "
-}
-
-traceLine_n19_r1 : Run {
-    form = Binding
-    binding = traceLine_n19_r1_v
-}
-
-traceLine_n19_r1_v : Binding {
-    expression = "openInvariant"
-    dependencies = ["openInvariant"]
 }

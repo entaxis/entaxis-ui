@@ -398,10 +398,36 @@ fn brand(o: &model::Obj, project: &Path) -> Result<Option<(page::Brand, Option<S
     )))
 }
 
+/// The stack of the thread that compiles the pages. The compiler recurses
+/// once per level of a page's nesting: the console on spec-service/4 nests a
+/// form in an operation in an instance in a query in a tab, and the inputs
+/// of a form nest by their types, deeper than the 2 MiB a test's or a
+/// spawned thread's stack gives a build without optimization. The memory is
+/// reserved, not used, until a page needs it.
+const COMPILE_STACK: usize = 64 * 1024 * 1024;
+
+/// The files of the model's pages, compiled on a thread of
+/// [`COMPILE_STACK`].
 fn render_pages(
     model: &Model,
     options: &Options,
-    service: &mut dyn FnMut() -> Result<PVal, Refusal>,
+    service: &mut (dyn FnMut() -> Result<PVal, Refusal> + Send),
+) -> Result<Vec<File>, Refusal> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("ui-web compile".into())
+            .stack_size(COMPILE_STACK)
+            .spawn_scoped(scope, || compile_pages(model, options, service))
+            .expect("the compile thread starts")
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+fn compile_pages(
+    model: &Model,
+    options: &Options,
+    service: &mut (dyn FnMut() -> Result<PVal, Refusal> + Send),
 ) -> Result<Vec<File>, Refusal> {
     let ir = Ir::new(model);
     let overlay = match &options.overlay {

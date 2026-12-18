@@ -1,4 +1,4 @@
-//! The reader over the seven console screens (records/console-design.md
+//! The reader over the ten console screens (records/console-design.md
 //! §1.2, §5.2): its units are the expected units of writers/fixtures/console
 //! byte for byte; they check with `.model/`, `console/console.spec`,
 //! `console/page.spec` and the kit's units as the reader writes them from
@@ -48,7 +48,7 @@ fn the_transport_checks_without_the_units() {
 fn coverage_maps_every_construct_and_keeps_summaries_as_comments() {
     let (_, answer) = answer("console/screens");
     let (mapped, comments, refused) = answer.coverage.counts();
-    assert_eq!(comments, 7);
+    assert_eq!(comments, 10);
     assert!(refused.is_empty(), "{refused:?}");
     assert_eq!(mapped + comments, answer.coverage.entries.len());
     println!("{}", common::summary(&answer));
@@ -233,7 +233,7 @@ fn an_option_is_refused_and_another_file_is_a_note() {
         text: "Notes.\n".into(),
     });
     let answer = ui_reader::read(&request);
-    assert_eq!(answer.units.len(), 7);
+    assert_eq!(answer.units.len(), 10);
     assert_eq!(answer.diagnostics.len(), 1);
     assert_eq!(answer.diagnostics[0].code, "jsx-out-of-scope");
     assert_eq!(

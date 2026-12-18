@@ -41,6 +41,42 @@ fire : HttpUse {
     timeout = 10s
 }
 
+# The same list and step on spec-service/4 (spec docs/build.md §5.1), the
+# API of a service built from spec-model/2: an instance with its lifecycle,
+# params, state, lets and the operations it admits, values and bodies of
+# spec-model/2, and the trace line of contracts §4 (On spec-model/2). A
+# console built from a model of spec-model/2 reads these (ui::ServiceType
+# model, records/spec-0.3.md).
+instances4 : HttpUse {
+    name = "instances4"
+    query = true
+    fields = ["collection"]
+    opening = false
+    route = listRoute
+    answer = "List<ui::ServiceInstance4>"
+    refresh = 2s
+    after = [fire4]
+    unread = ["type"]
+    values = SpecModel2
+}
+
+fire4 : HttpUse {
+    name = "fire4"
+    query = false
+    fields = ["collection", "id", "event", "args"]
+    opening = false
+    route = fireRoute
+    answer = "ui::TraceLine4"
+    timeout = 10s
+    values = SpecModel2
+}
+
+fireEvent4 : Action {
+    name = "fireEvent4"
+    parameters = [collectionInput, idInput, eventInput, argsInput]
+    transport = fire4
+}
+
 fireEvent : Action {
     name = "fireEvent"
     parameters = [collectionInput, idInput, eventInput, argsInput]

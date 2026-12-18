@@ -47,7 +47,7 @@
 // the run (records/console-design.md D107).
 import http from "node:http"
 import {readFileSync} from "node:fs"
-import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
+import {MODEL2, canonical, parseJson, stringifyJson} from "../../runtime/app.js"
 
 const golden = new URL("../golden/console-kinds/", import.meta.url)
 const FILES = {
@@ -78,6 +78,16 @@ const KEY = /^[0-9]{1,15}:[A-Za-z0-9_-]{8,48}$/
 function isTagged(v) {
   try {
     canonical(v)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Whether `v` is a tagged value of spec-model/2 (contracts §1). */
+function isTagged2(v) {
+  try {
+    canonical(v, MODEL2)
     return true
   } catch {
     return false
@@ -130,13 +140,13 @@ function typeName(type) {
 }
 
 /**
- * The query of GET api/_trace as the service API takes query parameters (spec batch 2b, A-8): each
- * parameter once, its value the percent-encoded JSON text of one tagged value (contracts §1), here
- * `limit` a nat and `initial` a bool; anything else is an error, which the server answers with
- * bad-input.
+ * The query of GET api/_trace as spec-service/4 takes it (spec docs/build.md §5.1, Reads): each
+ * parameter once, its value the percent-encoded JSON text of one tagged value of spec-model/2
+ * (contracts §1), here `limit` an int and `initial` a bool; anything else is an error, which the
+ * server answers with bad-input.
  */
 function traceQuery(search) {
-  const kinds = {limit: "nat", initial: "bool"}
+  const kinds = {limit: "int", initial: "bool"}
   const given = {}
   for (const pair of search.replace(/^\?/, "").split("&").filter(p => p !== "")) {
     const at = pair.indexOf("=")
@@ -149,7 +159,7 @@ function traceQuery(search) {
     } catch {
       return {error: `the query parameter ${name} is no JSON text`}
     }
-    if (at < 0 || !isTagged(value) || value.kind !== kinds[name]) return {error: `the query parameter ${name} is no tagged ${kinds[name]} value`}
+    if (at < 0 || !isTagged2(value) || value.kind !== kinds[name]) return {error: `the query parameter ${name} is no tagged ${kinds[name]} value`}
     given[name] = value.value
   }
   for (const name of Object.keys(kinds)) if (!Object.hasOwn(given, name)) return {error: `no value for the query parameter ${name}`}
@@ -198,16 +208,9 @@ export async function start() {
       (r.notOwner === undefined || !owner(r.notOwner)) &&
       (r.filled === undefined || (args[r.filled]?.value ?? "") !== ""))
     step += 1
-    // The trace line of spec-model/2 (contracts §4, On spec-model/2; G20): each step names the node
-    // it took, a refusal rule standing for a require of the operation and any other rule for an
-    // outcome, each numbered among the event's rules of its kind; a call no rule takes is refused
-    // with no-outcome at the operation.
-    const operation = `system:${collection.type}/operation:${event}`
     const line = {step, instance: instance.name, event, from: instance.state, to: instance.state}
-    if (!rule) return {...line, transition: operation, outcome: "refused", refusal: "no-outcome"}
-    const kin = collection.rules.filter(r => r.event === event && Boolean(r.refusal) === Boolean(rule.refusal))
-    const node = `${operation}/${rule.refusal ? "require" : "outcome"}:${kin.indexOf(rule)}`
-    if (rule.refusal) return {...line, transition: node, outcome: "refused", refusal: rule.refusal}
+    if (!rule) return {...line, outcome: "refused"}
+    if (rule.refusal) return {...line, outcome: "moved", refusal: rule.refusal}
     const set = {}
     for (const [field, arg] of Object.entries(rule.copy ?? {})) {
       instance.values[field] = args[arg]
@@ -215,7 +218,7 @@ export async function start() {
     }
     instance.values = sorted(instance.values)
     instance.state = rule.to
-    return {...line, transition: node, to: rule.to, outcome: "moved", ...(Object.keys(set).length ? {set} : {})}
+    return {...line, to: rule.to, outcome: "moved", ...(Object.keys(set).length ? {set} : {})}
   }
 
   const server = http.createServer((req, res) => {
