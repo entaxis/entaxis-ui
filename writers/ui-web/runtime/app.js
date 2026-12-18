@@ -738,8 +738,8 @@ export function requestBody(inputs, args, sets = {}, opts = {}) {
  * an initial line or the line of a step, its keys those of the schema and its rules checked. A step
  * names the node it took (`transition`); `refusal` stands on every refused line, may stand on an
  * unknown one, and never on a moved or answered one; `set` holds no unknown value; `unknown` and
- * `open` list the invariants beside `violations`; a run of cases tags its lines by `case`. The end
- * line of such a run is no answer to a step.
+ * `open` list the invariants beside `violations`; a run of cases tags its lines by `case`, a text
+ * (an unnamed case's index as a text). The end line of such a run is no answer to a step.
  */
 export function readTraceLine(json) {
   const fail = problem => { throw new ValueError(`not a trace line: ${problem}: ${show(json)}`) }
@@ -754,7 +754,7 @@ export function readTraceLine(json) {
   if (json.outcome !== "moved" && json.to !== json.from) fail("to")
   const line = {step: json.step, instance: json.instance, event: json.event, from: json.from, to: json.to, outcome: json.outcome}
   if (json.case !== undefined) {
-    if (typeof json.case !== "string" && !(Number.isSafeInteger(json.case) && json.case >= 0)) fail("case")
+    if (typeof json.case !== "string") fail("case")
     line.case = json.case
   }
   if (initial) {

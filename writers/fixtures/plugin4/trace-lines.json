@@ -10,12 +10,13 @@
     {"line": {"step": 6, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline", "from": "Offline", "to": "Offline", "outcome": "refused", "refusal": "no-outcome"}},
     {"line": {"step": 7, "instance": "alice", "event": "size", "transition": "system:Presence/operation:size/require:0", "from": "Offline", "to": "Offline", "outcome": "refused", "refusal": "NotMember"}},
     {"line": {"case": "first", "step": 1, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/outcome:0", "from": "Online", "to": "Offline", "outcome": "moved"}, "irRefuses": "case"},
-    {"line": {"case": 0, "step": 0, "instance": "alice", "event": "", "from": "Online", "to": "Online", "outcome": "initial"}, "irRefuses": "case"}
+    {"line": {"case": "0", "step": 0, "instance": "alice", "event": "", "from": "Online", "to": "Online", "outcome": "initial"}, "irRefuses": "case"}
   ],
   "contract": [
     {"line": {"step": 2, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/require:0", "from": "Offline", "to": "Online", "outcome": "refused", "refusal": "Away"}, "why": "to differs from from on a step that does not move"}
   ],
   "invalid": [
+    {"line": {"case": 0, "step": 0, "instance": "alice", "event": "", "from": "Online", "to": "Online", "outcome": "initial"}, "why": "a case named by a number: a case is named by a text, an unnamed one by its index as a text (spec w16-sysn ca670b7d)"},
     {"line": {"step": 2, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/require:0", "from": "Offline", "to": "Offline", "outcome": "refused"}, "why": "a refused line without its refusal"},
     {"line": {"step": 1, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/outcome:0", "from": "Online", "to": "Offline", "outcome": "moved", "refusal": "Away"}, "why": "a refusal on a moved line"},
     {"line": {"step": 3, "instance": "alice", "event": "size", "transition": "system:Presence/operation:size/outcome:0", "from": "Offline", "to": "Offline", "outcome": "answered", "refusal": "NotMember"}, "why": "a refusal on an answered line"},

@@ -1,5 +1,5 @@
 {
- "description": "Real answers of spec's spec-model/2 interpreter (spec w16-embed at 6c0b98a, which holds w16-sim-v2 52835e2) over writers/fixtures/console-kinds/kinds.spec: `spec sim kinds.spec --v2 --scenario` of `scenario` gives `trace`; `spec sim kinds.spec --v2 --step --initial` gives `initial`; `spec sim kinds.spec --v2 --step --event` of `event` gives `step`. writers/ui-web/tests/plugin4.rs holds `trace` to trace-line.schema.json, `initial` to sim-initial.schema.json, `step` to sim-step.schema.json of spec-plugin/4 at the pin, and each value of the states to the Value definition; the runtime's node tests read the trace, the step and the initial state (app.test.mjs, interpreter.test.mjs, values.test.mjs): its decimals, durations, members and lists are real spec-model/2 values. Regenerate with that command line when the interpreter changes.",
+ "description": "Real answers of spec's spec-model/2 interpreter (spec w16-sysn at d3624f3d; trace and initial as at w16-embed 6c0b98a, the step's answer since with `lines`, the step's line and the lines its run caused) over writers/fixtures/console-kinds/kinds.spec: `spec sim kinds.spec --v2 --scenario` of `scenario` gives `trace`; `spec sim kinds.spec --v2 --step --initial` gives `initial`; `spec sim kinds.spec --v2 --step --event` of `event` gives `step`. writers/ui-web/tests/plugin4.rs holds `trace` to trace-line.schema.json, `initial` to sim-initial.schema.json, `step` to sim-step.schema.json of spec-plugin/4 at the pin, and each value of the states to the Value definition; the runtime's node tests read the trace, the step and the initial state (app.test.mjs, interpreter.test.mjs, values.test.mjs): its decimals, durations, members and lists are real spec-model/2 values. Regenerate with that command line when the interpreter changes.",
  "scenario": {
   "name": "kinds-v2",
   "description": "The value kinds of console-kinds on spec-model/2: an open, a quote with a decimal cost and a duration effort, a stock with maps of naturals and of decimal rates, a plan with lists of decimals and members, a quote refused for a stranger, and a close.",
@@ -518,6 +518,20 @@
    "set": {
     "title": "\"Fix the gate\""
    }
-  }
+  },
+  "lines": [
+   {
+    "step": 1,
+    "instance": "t1",
+    "event": "open",
+    "transition": "system:Ticket/operation:open/outcome:0",
+    "from": "Absent",
+    "to": "Open",
+    "outcome": "moved",
+    "set": {
+     "title": "\"Fix the gate\""
+    }
+   }
+  ]
  }
 }

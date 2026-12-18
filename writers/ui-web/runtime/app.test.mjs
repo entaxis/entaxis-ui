@@ -289,7 +289,7 @@ test("a trace line of spec-model/2 is read with its transition, refusal, set, an
   assert.deepEqual(readTraceLine(LINE[3]).answer, {count: "2"})
   assert.deepEqual(readTraceLine(LINE[5]).open, ["monotoneCursorWithinList(state.cursor)"])
   assert.equal(readTraceLine(LINE[8]).case, "first")
-  assert.equal(readTraceLine(LINE[9]).case, 0)
+  assert.equal(readTraceLine(LINE[9]).case, "0")
 })
 
 // The real answers of spec's interpreter over todo-docker and console-kinds (sim-v2-todo.json,
