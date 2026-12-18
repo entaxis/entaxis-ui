@@ -11,9 +11,11 @@ args:
   <If test={dropped > 0}>
     <Label id="dropped">{dropped} {droppedLabel}</Label>
   </If>
-  <Column id="lines" role="log" label={label} variant="kit-run-log">
-    <Each of={lines} as="line">
-      <RunLine id="line" key={line.seq} stream={line.stream}>{line.text}</RunLine>
-    </Each>
+  <Column id="log" role="log" label={label} variant="kit-run-log">
+    <Column id="lines" role="group" variant="kit-run-lines">
+      <Each of={lines} as="line">
+        <RunLine id="line" key={line.seq} stream={line.stream}>{line.text}</RunLine>
+      </Each>
+    </Column>
   </Column>
 </Column>

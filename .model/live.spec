@@ -83,7 +83,10 @@ type FormScope<A> {
 # ended, the primitive whose refusal ended it, the scope's message of the
 # failure or the end (records/console-design.md D83), the last `keep` lines
 # of its output with the count of those dropped before them, and the
-# listeners the run holds. The run is the page's: two scopes of one
+# listeners the run holds, and the requirement keys its host admitted open
+# (entaxis-host docs/web-host.md §4, `admitted`: a program whose names the
+# host could not derive, admitted by the grant without them). The run is the
+# page's: two scopes of one
 # ProgramRun show one run, and a scope that is disposed leaves it running.
 # `wrote` and `listened` give the whole new window and list, so no update
 # appends. A start after the end starts a new run with a fresh state and an
@@ -96,23 +99,26 @@ type RunState {
     output : List<OutputLine> = []
     dropped : Natural = 0
     listening : List<Text> = []
+    open : List<Text> = []
 
     start : () -> ()
     started : () -> ()
     listened : (names : List<Text>) -> ()
+    admitted : (open : List<Text>) -> ()
     wrote : (output : List<OutputLine>, dropped : Natural) -> ()
     stop : () -> ()
     ended : (status : Natural, refusal : Text, error : Text) -> ()
     failed : (error : Text) -> ()
 
     Idle -> Starting on start
-    Ended -> Starting on start set status = 0, refusal = "", error = "", output = [], dropped = 0, listening = []
-    Failed -> Starting on start set error = "", output = [], dropped = 0, listening = []
+    Ended -> Starting on start set status = 0, refusal = "", error = "", output = [], dropped = 0, listening = [], open = []
+    Failed -> Starting on start set error = "", output = [], dropped = 0, listening = [], open = []
     Starting -> Running on started
     Starting -> Failed on failed set error = failed.in.error
     Running -> Failed on failed set error = failed.in.error
     Stopping -> Failed on failed set error = failed.in.error
     Running -> Running on listened set listening = listened.in.names
+    Running -> Running on admitted set open = admitted.in.open
     Starting -> Starting on wrote set output = wrote.in.output, dropped = wrote.in.dropped
     Running -> Running on wrote set output = wrote.in.output, dropped = wrote.in.dropped
     Stopping -> Stopping on wrote set output = wrote.in.output, dropped = wrote.in.dropped

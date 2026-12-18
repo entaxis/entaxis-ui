@@ -103,6 +103,11 @@ type OutputLine {
     seq : Natural
     stream : OutputStream
     text : Text
+
+    # Open: no two lines of one run hold one number, so a log keys its
+    # lines by it. Needs a rule over the items of a list that holds the
+    # record.
+    check identity(seq)
 }
 
 # Where a use's requests go on a page: the run's listener in place of the

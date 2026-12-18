@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Argument, Binding, Body, Call, Choose, Component, Element, Parameter, Run, Semantics, SlotFill, TextRuns}
 
-# The phase of a run in the page as a badge, toned by the phase, running as ok and failed as an error, and its exit status once it has ended, after exitLabel.
+# The phase of a run in the page as a badge, toned by the phase, running as ok and failed as an error; its exit status once it has ended, after exitLabel; and the requirement keys its host admitted open, after openLabel, when there are any.
 kitRunStatus : Component {
     symbol = "RunStatus"
-    parameters = [kitRunStatus_p_id, kitRunStatus_p_run, kitRunStatus_p_exitLabel]
+    parameters = [kitRunStatus_p_id, kitRunStatus_p_run, kitRunStatus_p_exitLabel, kitRunStatus_p_openLabel]
     body = kitRunStatus_n0
 }
 
@@ -27,6 +27,12 @@ kitRunStatus_p_exitLabel : Parameter {
     default = "exit"
 }
 
+kitRunStatus_p_openLabel : Parameter {
+    name = "openLabel"
+    valueType = "Text"
+    default = "admitted open:"
+}
+
 kitRunStatus_n0 : Body {
     form = Element
     element = kitRunStatus_n0_el
@@ -38,7 +44,7 @@ kitRunStatus_n0_el : Element {
     anchor = kitRunStatus_n0_id
     appearance = kitRunStatus_n0_app
     semantics = kitRunStatus_n0_sem
-    children = [kitRunStatus_n1, kitRunStatus_n2]
+    children = [kitRunStatus_n1, kitRunStatus_n2, kitRunStatus_n4]
 }
 
 kitRunStatus_n0_id : Binding {
@@ -191,4 +197,76 @@ kitRunStatus_n3_r2 : Run {
 kitRunStatus_n3_r2_v : Binding {
     expression = "run.status"
     dependencies = ["run.status"]
+}
+
+kitRunStatus_n4 : Body {
+    form = Choose
+    choose = kitRunStatus_n4_choose
+}
+
+kitRunStatus_n4_choose : Choose {
+    predicate = kitRunStatus_n4_test
+    thenBody = kitRunStatus_n5
+}
+
+kitRunStatus_n4_test : Binding {
+    expression = "count(run.open) > 0"
+    resultType = "Bool"
+    dependencies = ["run.open"]
+}
+
+kitRunStatus_n5 : Body {
+    form = Call
+    call = kitRunStatus_n5_call
+}
+
+kitRunStatus_n5_call : Call {
+    component = kitLabel
+    arguments = [kitRunStatus_n5_a_id]
+    slots = [kitRunStatus_n5_children]
+}
+
+kitRunStatus_n5_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "open"
+}
+
+kitRunStatus_n5_children : SlotFill {
+    slot = "children"
+    content = [kitRunStatus_n5_text]
+}
+
+kitRunStatus_n5_text : Body {
+    form = TextRuns
+    runs = kitRunStatus_n5_runs
+}
+
+kitRunStatus_n5_runs : TextRuns {
+    runs = [kitRunStatus_n5_r0, kitRunStatus_n5_r1, kitRunStatus_n5_r2]
+}
+
+kitRunStatus_n5_r0 : Run {
+    form = Binding
+    binding = kitRunStatus_n5_r0_v
+}
+
+kitRunStatus_n5_r0_v : Binding {
+    expression = "openLabel"
+    dependencies = ["openLabel"]
+}
+
+kitRunStatus_n5_r1 : Run {
+    form = Literal
+    literal = " "
+}
+
+kitRunStatus_n5_r2 : Run {
+    form = Binding
+    binding = kitRunStatus_n5_r2_v
+}
+
+kitRunStatus_n5_r2_v : Binding {
+    expression = "run.open"
+    dependencies = ["run.open"]
 }

@@ -151,7 +151,7 @@ kitRunLog_n3 : Body {
 }
 
 kitRunLog_n3_el : Element {
-    id = "lines"
+    id = "log"
     kind = Column
     appearance = kitRunLog_n3_app
     semantics = kitRunLog_n3_sem
@@ -191,76 +191,106 @@ kitRunLog_n3_label_r0_v : Binding {
 }
 
 kitRunLog_n4 : Body {
+    form = Element
+    element = kitRunLog_n4_el
+}
+
+kitRunLog_n4_el : Element {
+    id = "lines"
+    kind = Column
+    appearance = kitRunLog_n4_app
+    semantics = kitRunLog_n4_sem
+    children = [kitRunLog_n5]
+}
+
+kitRunLog_n4_app : Appearance {
+    variant = kitRunLog_n4_variant
+}
+
+kitRunLog_n4_variant : TextRuns {
+    runs = [kitRunLog_n4_variant_r0]
+}
+
+kitRunLog_n4_variant_r0 : Run {
+    form = Literal
+    literal = "kit-run-lines"
+}
+
+kitRunLog_n4_sem : Semantics {
+    role = Group
+}
+
+kitRunLog_n5 : Body {
     form = Repeat
-    repeat = kitRunLog_n4_repeat
+    repeat = kitRunLog_n5_repeat
 }
 
-kitRunLog_n4_repeat : Repeat {
-    collection = kitRunLog_n4_of
+kitRunLog_n5_repeat : Repeat {
+    collection = kitRunLog_n5_of
     item = "line"
-    key = kitRunLog_n5_key
-    body = kitRunLog_n5
+    key = kitRunLog_n6_key
+    body = kitRunLog_n6
 }
 
-kitRunLog_n4_of : Binding {
+kitRunLog_n5_of : Binding {
     expression = "lines"
     resultType = "List"
     dependencies = ["lines"]
 }
 
-kitRunLog_n5_key : Binding {
+kitRunLog_n6_key : Binding {
     expression = "line.seq"
     dependencies = ["line.seq"]
 }
 
-kitRunLog_n5 : Body {
+kitRunLog_n6 : Body {
     form = Call
-    call = kitRunLog_n5_call
+    call = kitRunLog_n6_call
 }
 
-kitRunLog_n5_call : Call {
+kitRunLog_n6_call : Call {
     component = kitRunLine
-    arguments = [kitRunLog_n5_a_id, kitRunLog_n5_a_stream]
-    slots = [kitRunLog_n5_children]
+    arguments = [kitRunLog_n6_a_id, kitRunLog_n6_a_stream]
+    slots = [kitRunLog_n6_children]
 }
 
-kitRunLog_n5_a_id : Argument {
+kitRunLog_n6_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "line"
 }
 
-kitRunLog_n5_a_stream : Argument {
+kitRunLog_n6_a_stream : Argument {
     parameter = "stream"
     form = Binding
-    value = kitRunLog_n5_a_stream_v
+    value = kitRunLog_n6_a_stream_v
 }
 
-kitRunLog_n5_a_stream_v : Binding {
+kitRunLog_n6_a_stream_v : Binding {
     expression = "line.stream"
     dependencies = ["line.stream"]
 }
 
-kitRunLog_n5_children : SlotFill {
+kitRunLog_n6_children : SlotFill {
     slot = "children"
-    content = [kitRunLog_n5_text]
+    content = [kitRunLog_n6_text]
 }
 
-kitRunLog_n5_text : Body {
+kitRunLog_n6_text : Body {
     form = TextRuns
-    runs = kitRunLog_n5_runs
+    runs = kitRunLog_n6_runs
 }
 
-kitRunLog_n5_runs : TextRuns {
-    runs = [kitRunLog_n5_r0]
+kitRunLog_n6_runs : TextRuns {
+    runs = [kitRunLog_n6_r0]
 }
 
-kitRunLog_n5_r0 : Run {
+kitRunLog_n6_r0 : Run {
     form = Binding
-    binding = kitRunLog_n5_r0_v
+    binding = kitRunLog_n6_r0_v
 }
 
-kitRunLog_n5_r0_v : Binding {
+kitRunLog_n6_r0_v : Binding {
     expression = "line.text"
     dependencies = ["line.text"]
 }
