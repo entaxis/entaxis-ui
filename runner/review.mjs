@@ -616,7 +616,13 @@ async function reviewEvolution(page, cwd) {
     const outcome=page.locator('#ui-evidence[data-origin="proposal"][data-passed]');
     const stopped=page.locator('#ui-tuning[data-state="failed"], #ui-search-status:text-is("No browser approval issued.")');
     await outcome.or(stopped).first().waitFor(browserJob);
-    assert(await outcome.isVisible(),await page.innerText("#ui-search-status")+" "+await page.innerText("#ui-verdict"));
+    if (!await outcome.isVisible()) {
+      // Name the observer's own failure: Studio's queue keeps the job's record.
+      const text=await page.innerText("#ui-search-status")+" "+await page.innerText("#ui-verdict");
+      const id=/See job ([\w-]+)/.exec(text)?.[1];
+      const job=id ? await page.evaluate(id=>fetch("/api/jobs/"+encodeURIComponent(id)).then(r=>r.text()),id) : "";
+      assert.fail(text+(job ? " · job record: "+job.slice(-3000) : ""));
+    }
     assert.equal(await outcome.getAttribute("data-passed"),String(expected),await page.innerText("#ui-verdict"));
     console.log("Website comparison",expected?"verified":"blocked");
   };
