@@ -732,14 +732,7 @@ fn render_pages(
             for (file, title, html, main, live, _, header) in &staged {
                 files.push(text_file(
                     file.to_string(),
-                    page::index_html(
-                        title,
-                        html,
-                        *main,
-                        live,
-                        &assets,
-                        brand.filter(|_| !header),
-                    ),
+                    page::index_html(title, html, *main, live, &assets, brand.filter(|_| !header)),
                 ));
             }
         }

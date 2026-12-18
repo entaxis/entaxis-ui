@@ -302,6 +302,28 @@ fn the_console_renders_over_the_synthetic_service() {
     assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
 }
 
+/// The route table may sit in the unit of the service and the IR (spec S-15
+/// closed at d458bb2, records/console-design.md §6.2): the console, the kit,
+/// the synthetic service with its `Api` and the `std::build::Route`s of its
+/// build check as one unit beside the IR's own `ui::Route`, and the console
+/// on the table read from that model is the console on the table read apart.
+#[test]
+fn the_route_table_checks_in_the_unit_of_the_service_and_the_ir() {
+    let m = console(
+        &[KINDS, "writers/fixtures/console-kinds/routes/build.spec"],
+        &[],
+    );
+    assert!(m.type_decl("ui::Route").is_some());
+    assert_eq!(table_for(&m), Some(kinds_table()));
+    let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let apart = render_kinds();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
+    assert_eq!(paths, ["index.html", "app.css", "app.js", "routes.json"]);
+    for name in paths {
+        assert!(file(&files, name) == file(&apart, name), "{name}");
+    }
+}
+
 /// The console of spec's example todo-docker at the pin
 /// (writers/fixtures/todo-docker, records/console-design.md D68, D160) on
 /// spec's default table of its routes.spec, held byte for byte to

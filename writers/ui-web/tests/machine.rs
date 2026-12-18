@@ -100,7 +100,8 @@ fn edited(file: &str, from: &str, to: &str) -> Model {
 }
 
 fn render(model: &Model) -> Vec<WrittenFile> {
-    ui_web::render_with(model, &on_machine()).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+    ui_web::render_with(model, &on_machine())
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
 fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
