@@ -58,6 +58,82 @@ The command needs the [spec command line](https://github.com/entaxis/spec) on `P
 in `SPEC`: `SPEC=/path/to/spec task demo:todo`. It also needs Rust, Go and Node.js. Set `PORT` to
 serve on another port. The service listens on 127.0.0.1:7431 (`SERVICE_PORT`).
 
+## Use ui-web in your project
+
+ui-web is the writer of `spec build --target ui-web`. It writes a model's pages, a service's
+console and the documents of `contracts::document` as HTML with `app.css` and `app.js`. A project
+outside this repository needs the [spec command line](https://github.com/entaxis/spec) at the
+revision `writers/Cargo.toml` pins, Rust, [Task](https://taskfile.dev) and a checkout of this
+repository. Run steps 1 and 2 in the checkout, steps 3 and 4 in your project.
+
+1. Install the writer, the program `spec-ui`. The task builds it in release mode and installs it
+   to `~/.local/bin`, or to `<prefix>/bin` with `PREFIX`. That directory must be on `PATH`.
+
+   ```sh
+   task install
+   PREFIX=/opt/entaxis task install
+   ```
+
+2. Install the IR, the package `ui`. A project depends on one of the two packages below, never
+   on both, since each holds `ui`. An installed package cannot depend on another, so the console
+   package holds the IR too.
+
+   ```sh
+   spec install .model    # entaxis-ui: the IR, for pages and documents
+   spec install console   # entaxis-ui-console: the IR, the kit and the console of a service
+   ```
+
+   Each command prints the `Dependency` to copy into your manifest, with its digest. Documents
+   also need spec's catalog: run `spec install spec/contracts` in a checkout of spec.
+
+3. Declare the dependencies and the plugin in your project's `.spec`. This manifest builds the
+   documents of `report.spec`:
+
+   ```spec
+   spec 0.1
+
+   version = 2
+
+   contracts : Dependency {
+       digest = "sha256:…"
+   }
+
+   entaxisUi : Dependency {
+       name = "entaxis-ui"
+       digest = "sha256:…"
+   }
+
+   project : Project {
+       name = "report"
+       sources = ["report.spec"]
+       deps = [contracts, entaxisUi]
+   }
+
+   site : Build {
+       sources = ["report.spec"]
+       deps = [contracts, entaxisUi]
+       out = "out"
+   }
+
+   uiWeb : Plugin {
+       name = "ui-web"
+       version = "0.1.0"
+       protocol = 2
+       contributes = [Writer]
+       program = "spec-ui"
+   }
+   ```
+
+   `program = "spec-ui"` finds the installed writer on `PATH`. For a service's console, the
+   Build depends on `entaxis-ui-console` alone, in place of `contracts` and `entaxisUi`.
+
+4. Build. The pages, `app.css` and `app.js` go to `out/ui-web/`.
+
+   ```sh
+   spec check
+   spec build --target ui-web
+   ```
+
 ## Build a page
 
 Extract [Entaxis 0.7.3](https://github.com/entaxis/entaxis/releases/tag/v0.7.3%2Bzigcore.deb06b0c.zigrealize.31137c16.systems.52ace167)

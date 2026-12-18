@@ -314,6 +314,14 @@ tasks:
     cmds:
       - cargo build --locked --release --target-dir "{{.ROOT_DIR}}/build/writers"
 
+  install:
+    desc: Build spec-ui in release mode and install it to ~/.local/bin, or to <prefix>/bin with PREFIX=<prefix>
+    vars:
+      PREFIX: '{{.PREFIX | default (print .HOME "/.local")}}'
+    cmds:
+      - cd writers && cargo build --locked --release -p spec-ui --target-dir "{{.ROOT_DIR}}/build/writers"
+      - install -D -m 0755 build/writers/release/spec-ui "{{.PREFIX}}/bin/spec-ui"
+
   writers:test:
     desc: Test the service view and the spec-plugin/2 answers of spec-ui
     dir: writers
