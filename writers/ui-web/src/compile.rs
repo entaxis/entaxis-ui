@@ -535,6 +535,21 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// The language of a code block (`ui::Element.language`), known when the
     /// page is built and safe in a class: `^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$`
     /// (rule codeLanguage, records/console-design.md D57).
+    /// The tone of an element (`ui::Appearance.tone`, records/console-design.md
+    /// D100): neutral, ok, warn or error, known when the page is built.
+    fn tone(&mut self, runs: &str, scope: &Scope, owner: &Obj) -> Result<String, Refusal> {
+        match self.runs(runs, scope)? {
+            Json::String(text) if TONES.contains(&text.as_str()) => Ok(text),
+            Json::String(text) => Err(owner.invalid(format!(
+                "the tone `{text}`: a tone is neutral, ok, warn or error"
+            ))),
+            _ => Err(owner.unsupported(
+                "a tone known only at run time: an element's tone is written when the page is \
+                 built",
+            )),
+        }
+    }
+
     fn language(&mut self, runs: &str, scope: &Scope, owner: &Obj) -> Result<String, Refusal> {
         match self.runs(runs, scope)? {
             Json::String(text) if code_language(&text) => Ok(text),
@@ -1661,6 +1676,15 @@ impl<'m, 'i> Compiler<'m, 'i> {
             },
             None => None,
         };
+        // The tone of a badge or a trend (records/console-design.md D100),
+        // known when the page is built.
+        let tone = match el.reference("appearance")? {
+            Some(a) => match ir.obj(a, "ui::Appearance")?.reference("tone")? {
+                Some(t) => Some(self.tone(t, scope, el)?),
+                None => None,
+            },
+            None => None,
+        };
         // A link or a button holds no link, in its text or below it.
         let holds_links = !place.interactive
             && kind != "Link"
@@ -2426,6 +2450,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 )));
             }
         }
+        if let Some(tone) = tone {
+            node.attr("data-tone", json!(tone));
+        }
         if let Some(var) = scope_var {
             node.extra.insert("scope".into(), json!(var));
         }
@@ -2438,6 +2465,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         Ok(vec![node.json()])
     }
 }
+
+/// The tones of an element (`ui::Appearance.tone`), each its attribute
+/// `data-tone`, whose look the style sheet's tokens give.
+const TONES: [&str; 4] = ["neutral", "ok", "warn", "error"];
 
 /// An element node under construction.
 struct El {

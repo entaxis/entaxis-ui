@@ -15,7 +15,7 @@ package ui
 nightTheme : Theme {
     name = "night"
     scheme = Dark
-    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
+    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkErrorSurface, nightDarkOk, nightDarkOkSurface, nightDarkWarn, nightDarkWarnSurface, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
 }
 
 nightDarkBackground : Token {
@@ -210,10 +210,70 @@ nightDarkErrorRgb : Color {
     blue = 122
 }
 
+nightDarkErrorSurface : Token {
+    name = "error-surface"
+    kind = Color
+    color = nightDarkErrorSurfaceRgb
+}
+
+nightDarkErrorSurfaceRgb : Color {
+    red = 58
+    green = 30
+    blue = 27
+}
+
+nightDarkOk : Token {
+    name = "ok"
+    kind = Color
+    color = nightDarkOkRgb
+}
+
+nightDarkOkRgb : Color {
+    red = 115
+    green = 239
+    blue = 189
+}
+
+nightDarkOkSurface : Token {
+    name = "ok-surface"
+    kind = Color
+    color = nightDarkOkSurfaceRgb
+}
+
+nightDarkOkSurfaceRgb : Color {
+    red = 19
+    green = 53
+    blue = 47
+}
+
+nightDarkWarn : Token {
+    name = "warn"
+    kind = Color
+    color = nightDarkWarnRgb
+}
+
+nightDarkWarnRgb : Color {
+    red = 255
+    green = 214
+    blue = 124
+}
+
+nightDarkWarnSurface : Token {
+    name = "warn-surface"
+    kind = Color
+    color = nightDarkWarnSurfaceRgb
+}
+
+nightDarkWarnSurfaceRgb : Color {
+    red = 51
+    green = 40
+    blue = 24
+}
+
 nightLightTheme : Theme {
     name = "night"
     scheme = Light
-    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
+    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightErrorSurface, nightLightOk, nightLightOkSurface, nightLightWarn, nightLightWarnSurface, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast]
 }
 
 nightLightBackground : Token {
@@ -408,6 +468,66 @@ nightLightErrorRgb : Color {
     blue = 31
 }
 
+nightLightErrorSurface : Token {
+    name = "error-surface"
+    kind = Color
+    color = nightLightErrorSurfaceRgb
+}
+
+nightLightErrorSurfaceRgb : Color {
+    red = 253
+    green = 228
+    blue = 222
+}
+
+nightLightOk : Token {
+    name = "ok"
+    kind = Color
+    color = nightLightOkRgb
+}
+
+nightLightOkRgb : Color {
+    red = 10
+    green = 107
+    blue = 75
+}
+
+nightLightOkSurface : Token {
+    name = "ok-surface"
+    kind = Color
+    color = nightLightOkSurfaceRgb
+}
+
+nightLightOkSurfaceRgb : Color {
+    red = 221
+    green = 245
+    blue = 234
+}
+
+nightLightWarn : Token {
+    name = "warn"
+    kind = Color
+    color = nightLightWarnRgb
+}
+
+nightLightWarnRgb : Color {
+    red = 122
+    green = 82
+    blue = 0
+}
+
+nightLightWarnSurface : Token {
+    name = "warn-surface"
+    kind = Color
+    color = nightLightWarnSurfaceRgb
+}
+
+nightLightWarnSurfaceRgb : Color {
+    red = 255
+    green = 241
+    blue = 204
+}
+
 nightFontBody : Token {
     name = "font-body"
     kind = Typography
@@ -442,6 +562,12 @@ nightTextBadge : Token {
     name = "text-badge"
     kind = Typography
     units = 10
+}
+
+nightTextFigure : Token {
+    name = "text-figure"
+    kind = Typography
+    units = 28
 }
 
 nightTextH1 : Token {
@@ -514,6 +640,12 @@ nightWeightBadge : Token {
     name = "weight-badge"
     kind = Typography
     weight = 650
+}
+
+nightWeightFigure : Token {
+    name = "weight-figure"
+    kind = Typography
+    weight = 560
 }
 
 nightTrackingBadge : Token {

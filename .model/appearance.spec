@@ -111,7 +111,13 @@ type Overlay {
 
 # The presentation of an element: the variant the theme binds, literal (a
 # text role such as `label`, a kit variant such as `kit-card`) or bound (the
-# language of a kit Code listing).
+# language of a kit Code listing), and its tone, neutral, ok, warn or error,
+# which colors a badge or a trend (records/console-design.md D100).
 type Appearance {
     variant : Option<TextRuns>
+    tone : Option<TextRuns>
+
+    # Open: a tone is neutral, ok, warn or error. Needs paths through
+    # `Option` and the value of a binding at check time.
+    check toneName(tone)
 }

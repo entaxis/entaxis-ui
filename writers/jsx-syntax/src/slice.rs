@@ -608,6 +608,10 @@ fn portable(what: impl Into<String>, class: Class, span: Span) -> Refusal {
     refusal("attribute:portable", class, reason, span)
 }
 
+/// The tones of an element (`ui::Appearance.tone`, records/console-design.md
+/// D100).
+pub const TONES: [&str; 4] = ["neutral", "ok", "warn", "error"];
+
 fn element(
     src: &str,
     raw: RawNode,
@@ -691,9 +695,15 @@ fn element(
                 Class::Unsupported,
                 a.span,
             )),
-            "id" | "role" | "control" | "as" | "variant" | "label" | "addLabel" | "removeLabel"
-            | "name" | "value" | "required" | "level" | "language" | "onPress" | "onSubmit"
-            | "onChange" => None,
+            // The tone of a badge or a trend (records/console-design.md D100).
+            "tone" if literal && !TONES.contains(&text) => Some(portable(
+                "tone names neutral, ok, warn or error",
+                Class::Invalid,
+                a.span,
+            )),
+            "id" | "role" | "control" | "as" | "variant" | "tone" | "label" | "addLabel"
+            | "removeLabel" | "name" | "value" | "required" | "level" | "language" | "onPress"
+            | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

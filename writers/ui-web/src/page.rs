@@ -415,7 +415,7 @@ pub(crate) fn read_tokens(style: &str) -> Vec<&str> {
 /// writer holds to a floor: text on its ground at 4.5:1 (WCAG 2.2 1.4.3; the
 /// first five are 0.6.x kit_palette's), and the focus ring on its ground at
 /// 3:1 (1.4.11). A pair is checked when the theme holds both tokens.
-const CONTRAST: [(&str, &str, f64); 18] = [
+const CONTRAST: [(&str, &str, f64); 23] = [
     ("ink", "background", 4.5),
     ("ink", "surface", 4.5),
     ("accent", "background", 4.5),
@@ -432,6 +432,11 @@ const CONTRAST: [(&str, &str, f64); 18] = [
     ("code-ink", "code-surface", 4.5),
     ("error", "background", 4.5),
     ("error", "surface", 4.5),
+    ("ok", "ok-surface", 4.5),
+    ("warn", "warn-surface", 4.5),
+    ("error", "error-surface", 4.5),
+    ("ok", "surface", 4.5),
+    ("warn", "surface", 4.5),
     ("focus", "background", 3.0),
     ("focus", "surface", 3.0),
 ];

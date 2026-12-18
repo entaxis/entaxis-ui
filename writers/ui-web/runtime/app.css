@@ -153,6 +153,48 @@ th {
   text-transform: uppercase;
 }
 
+/* Tones (D100): a badge and a trend take the ink of their tone, neutral the muted one; a badge
+   sits on its tone's ground. */
+.kit-badge[data-tone="ok"] { color: var(--ui-ok); background: var(--ui-ok-surface); }
+.kit-badge[data-tone="warn"] { color: var(--ui-warn); background: var(--ui-warn-surface); }
+.kit-badge[data-tone="error"] { color: var(--ui-error); background: var(--ui-error-surface); }
+
+/* Key figures (D100): a row of figures on one panel, each ruled from the one before it; a figure's
+   number large on the first line with its unit small and muted beside it, then its label small and
+   muted and its trend small in its tone, each on a line of its own. */
+.kit-kpi-row {
+  align-items: stretch;
+  gap: var(--ui-space-md) 0;
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-elevation-panel);
+  padding-block: var(--ui-space-lg);
+}
+
+.kit-kpi {
+  flex-grow: 1;
+  align-content: flex-start;
+  gap: var(--ui-space-2xs) var(--ui-space-xs);
+  padding-inline: var(--ui-space-xl);
+  border-inline-start: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-kpi:first-child { border-inline-start: 0; }
+
+.kit-kpi-value {
+  font-size: var(--ui-text-figure);
+  font-weight: var(--ui-weight-figure);
+  line-height: var(--ui-leading-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-kpi-unit, .kit-kpi-label, .kit-kpi-trend { color: var(--ui-muted); font-size: var(--ui-text-small); }
+.kit-kpi-label, .kit-kpi-trend { flex-basis: 100%; }
+.kit-kpi-trend[data-tone="ok"] { color: var(--ui-ok); }
+.kit-kpi-trend[data-tone="warn"] { color: var(--ui-warn); }
+.kit-kpi-trend[data-tone="error"] { color: var(--ui-error); }
+
 .kit-notice { color: var(--ui-muted); font-size: var(--ui-text-small); }
 
 .ui-field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }

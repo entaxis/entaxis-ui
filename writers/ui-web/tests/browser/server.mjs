@@ -34,7 +34,9 @@
 // report, whose tables and lists hold data (D97), at /report/data.html (tests/golden/documents);
 // none calls an API. The console with the synthetic branding overlay
 // Example Co (records/console-design.md D99, tests/golden/brand-console) lies at /brand/index.html
-// with its app.css and logo.svg, for a context without JavaScript.
+// with its app.css and logo.svg, for a context without JavaScript. The synthetic page of key figures
+// and toned badges of writers/fixtures/jsx/figures (D100, tests/golden/figures-page) lies at
+// /figures.html and calls no API.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -51,6 +53,7 @@ const FILES = {
   "/handbook/shop/returns.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/shop/returns.html", import.meta.url)],
   "/shop/catalog.html": ["text/html; charset=utf-8", new URL("../golden/documents/shop/catalog.html", import.meta.url)],
   "/report/data.html": ["text/html; charset=utf-8", new URL("../golden/documents/report/data.html", import.meta.url)],
+  "/figures.html": ["text/html; charset=utf-8", new URL("../golden/figures-page/figures.html", import.meta.url)],
   "/brand/index.html": ["text/html; charset=utf-8", new URL("../golden/brand-console/index.html", import.meta.url)],
   "/brand/app.css": ["text/css; charset=utf-8", new URL("../golden/brand-console/app.css", import.meta.url)],
   "/brand/logo.svg": ["image/svg+xml", new URL("../golden/brand-console/logo.svg", import.meta.url)],

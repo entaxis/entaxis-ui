@@ -237,10 +237,10 @@ fn a_call_holds_to_the_parameters_of_the_component_it_calls() {
     assert_eq!(
         refusal(
             TYPE,
-            "<Stack id=\"s\">\n  <Badge id=\"b\" tone=\"warn\">x</Badge>\n</Stack>\n"
+            "<Stack id=\"s\">\n  <Paragraph id=\"b\" tone=\"warn\">x</Paragraph>\n</Stack>\n"
         ),
         (
-            "argument: <Badge> declares no parameter `tone`; it takes `id`".into(),
+            "argument: <Paragraph> declares no parameter `tone`; it takes `id`".into(),
             "tone=\"warn\"".into()
         )
     );

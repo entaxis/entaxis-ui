@@ -18,12 +18,18 @@
   --ui-code-surface: rgb(10 19 34);
   --ui-code-ink: rgb(212 228 242);
   --ui-error: rgb(255 145 122);
+  --ui-error-surface: rgb(58 30 27);
+  --ui-ok: rgb(115 239 189);
+  --ui-ok-surface: rgb(19 53 47);
+  --ui-warn: rgb(255 214 124);
+  --ui-warn-surface: rgb(51 40 24);
   --ui-font-body: "Example Sans", system-ui, sans-serif;
   --ui-font-code: ui-monospace, monospace;
   --ui-text-body: 0.875rem;
   --ui-text-small: 0.75rem;
   --ui-text-control: 0.8125rem;
   --ui-text-badge: 0.625rem;
+  --ui-text-figure: 1.75rem;
   --ui-text-h1: 1.25rem;
   --ui-text-h2: 1rem;
   --ui-text-h3: 0.875rem;
@@ -36,6 +42,7 @@
   --ui-weight-strong: 700;
   --ui-weight-control: 520;
   --ui-weight-badge: 650;
+  --ui-weight-figure: 560;
   --ui-tracking-badge: 1.1px;
   --ui-space-2xs: 2px;
   --ui-space-xs: 4px;
@@ -71,6 +78,11 @@
     --ui-code-surface: rgb(238 242 247);
     --ui-code-ink: rgb(27 42 61);
     --ui-error: rgb(168 50 31);
+    --ui-error-surface: rgb(253 228 222);
+    --ui-ok: rgb(10 107 75);
+    --ui-ok-surface: rgb(221 245 234);
+    --ui-warn: rgb(122 82 0);
+    --ui-warn-surface: rgb(255 241 204);
     --ui-elevation-panel: none;
   }
 }
@@ -235,6 +247,48 @@ th {
   line-height: var(--ui-leading-heading);
   text-transform: uppercase;
 }
+
+/* Tones (D100): a badge and a trend take the ink of their tone, neutral the muted one; a badge
+   sits on its tone's ground. */
+.kit-badge[data-tone="ok"] { color: var(--ui-ok); background: var(--ui-ok-surface); }
+.kit-badge[data-tone="warn"] { color: var(--ui-warn); background: var(--ui-warn-surface); }
+.kit-badge[data-tone="error"] { color: var(--ui-error); background: var(--ui-error-surface); }
+
+/* Key figures (D100): a row of figures on one panel, each ruled from the one before it; a figure's
+   number large on the first line with its unit small and muted beside it, then its label small and
+   muted and its trend small in its tone, each on a line of its own. */
+.kit-kpi-row {
+  align-items: stretch;
+  gap: var(--ui-space-md) 0;
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-elevation-panel);
+  padding-block: var(--ui-space-lg);
+}
+
+.kit-kpi {
+  flex-grow: 1;
+  align-content: flex-start;
+  gap: var(--ui-space-2xs) var(--ui-space-xs);
+  padding-inline: var(--ui-space-xl);
+  border-inline-start: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-kpi:first-child { border-inline-start: 0; }
+
+.kit-kpi-value {
+  font-size: var(--ui-text-figure);
+  font-weight: var(--ui-weight-figure);
+  line-height: var(--ui-leading-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-kpi-unit, .kit-kpi-label, .kit-kpi-trend { color: var(--ui-muted); font-size: var(--ui-text-small); }
+.kit-kpi-label, .kit-kpi-trend { flex-basis: 100%; }
+.kit-kpi-trend[data-tone="ok"] { color: var(--ui-ok); }
+.kit-kpi-trend[data-tone="warn"] { color: var(--ui-warn); }
+.kit-kpi-trend[data-tone="error"] { color: var(--ui-error); }
 
 .kit-notice { color: var(--ui-muted); font-size: var(--ui-text-small); }
 

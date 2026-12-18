@@ -81,6 +81,7 @@ attribute-portable-layout.jsx	attribute:portable	unsupported	71	78	not in the sl
 attribute-portable-row-add-label.jsx	attribute:portable	invalid	68	82	Row declares no attribute `addLabel`
 attribute-portable-row-as.jsx	attribute:portable	invalid	68	77	Row declares no attribute `as`
 attribute-portable-row-message.jsx	attribute:portable	invalid	68	99	Row declares no attribute `emptyMessage`
+attribute-portable-tone.jsx	attribute:portable	invalid	71	82	tone names neutral, ok, warn or error
 attribute-portable-unknown.jsx	attribute:portable	invalid	71	83	Column declares no attribute `colour`
 call-unknown-component.jsx	call	invalid	56	73	no component of that name: <Widget>
 closure.jsx	expression:inexpressible	inexpressible	77	108	spec 0.1 has no closure (docs/grammar.md)

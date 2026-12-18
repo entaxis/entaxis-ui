@@ -349,7 +349,9 @@ fn zero(n: &str) -> bool {
 /// The literals of the declaration `property: value` that are a look's
 /// value: a hex color, a color function, a named color, and a number other
 /// than 0, but for the layout's own numbers, the order `1` of a tab's panel
-/// after its tab, the panel's whole line (`flex-basis: 100%`) and the
+/// after its tab, the growth `1` of a key figure into its row's free
+/// space, the whole line of a tab's panel and of a figure's label and
+/// trend (`flex-basis: 100%`) and the
 /// clipping of a visually hidden legend (`inset(50%)`), none of which is a
 /// size, a color or a radius of the look.
 fn literals(property: &str, value: &str) -> Vec<String> {
@@ -370,6 +372,7 @@ fn literals(property: &str, value: &str) -> Vec<String> {
     }
     for n in numbers(value) {
         let layout = (property == "order" && n == "1")
+            || (property == "flex-grow" && n == "1")
             || (property == "flex-basis" && n == "100%")
             || (property == "clip-path" && n == "50%" && value == "inset(50%)");
         if !zero(&n) && !layout {

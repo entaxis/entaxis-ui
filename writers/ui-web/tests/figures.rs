@@ -1,0 +1,161 @@
+//! Key figures and toned badges (records/console-design.md D100): the
+//! synthetic screen writers/fixtures/jsx/figures/Figures.jsx as the reader
+//! writes it (writers/fixtures/figures, captured from the reader), the kit's
+//! units of writers/fixtures/kit and the screen's page, rendered to
+//! tests/golden/figures-page/figures.html (`UI_WEB_BLESS=1` writes it anew)
+//! and to build/writers/ui-web/figures-page/ for review and the browser
+//! test. A figure is a row of its number, unit, label and trend, each with
+//! its kit variant; a badge and a trend carry their tone as `data-tone`; a
+//! tone the IR does not know, and one known only at run time, are refused
+//! by name.
+
+use std::path::{Path, PathBuf};
+
+use spec_check::{SourceFile, check_sources};
+use spec_model::Model;
+use spec_protocol::File;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn text(rel: &str) -> String {
+    std::fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+}
+
+/// The `.spec` files of `dir`, sorted, as `dir/<name>`.
+fn spec_files(dir: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(root().join(dir))
+        .unwrap_or_else(|e| panic!("{dir}: {e}"))
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .filter(|n| n.ends_with(".spec") && n != ".spec")
+        .map(|n| format!("{dir}/{n}"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// The checked model of `.model/`, the read screen, its page and the kit's
+/// units, each text through `edit` (name, text).
+fn model(edit: &dyn Fn(&str, String) -> String) -> Model {
+    let mut names = spec_files(".model");
+    names.extend(spec_files("writers/fixtures/figures"));
+    names.extend(spec_files("writers/fixtures/jsx/figures"));
+    names.extend(spec_files("writers/fixtures/kit"));
+    let sources: Vec<SourceFile> = names
+        .into_iter()
+        .map(|name| SourceFile {
+            text: edit(&name, text(&name)),
+            name,
+        })
+        .collect();
+    let checked = check_sources(&sources);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| format!("{}: {}", d.code, d.message))
+        .collect();
+    assert_eq!(errors, Vec::<String>::new());
+    checked.model.expect("a model")
+}
+
+fn page(files: &[File]) -> &str {
+    &files
+        .iter()
+        .find(|f| f.path == "figures.html")
+        .expect("figures.html")
+        .text
+}
+
+fn render() -> Vec<File> {
+    ui_web::render(&model(&|_, t| t)).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+}
+
+#[test]
+fn the_figures_page_is_its_golden_page() {
+    let files = render();
+    let out = root().join("build/writers/ui-web/figures-page");
+    std::fs::create_dir_all(&out).expect("the review directory");
+    for f in &files {
+        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+    }
+    let golden = root().join("writers/ui-web/tests/golden/figures-page");
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::create_dir_all(&golden).expect("the golden directory");
+        std::fs::write(golden.join("figures.html"), page(&files)).expect("a golden file");
+    }
+    let expected = std::fs::read_to_string(golden.join("figures.html"))
+        .unwrap_or_else(|e| panic!("golden figures.html: {e}"));
+    assert!(
+        page(&files) == expected,
+        "figures.html differs from tests/golden/figures-page; see build/writers/ui-web/figures-page"
+    );
+    let css =
+        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
+            .expect("the console's app.css");
+    let written = &files
+        .iter()
+        .find(|f| f.path == "app.css")
+        .expect("app.css")
+        .text;
+    assert_eq!(
+        written, &css,
+        "one app.css for every page of the kit's theme"
+    );
+}
+
+/// Each figure is a row of the kit's variants in its order, its trend with
+/// its tone; each badge carries its tone, the one without a tone neutral.
+#[test]
+fn figures_and_badges_carry_their_variants_and_tones() {
+    let files = render();
+    let html = page(&files);
+    for fragment in [
+        "<div id=\"figures.kpis\" class=\"Row kit-kpi-row\">",
+        "<div id=\"figures.kpis.latency\" class=\"Row kit-kpi\">",
+        "<p id=\"figures.kpis.latency.value\" class=\"kit-kpi-value\">42</p>",
+        "<p id=\"figures.kpis.latency.unit\" class=\"kit-kpi-unit\">ms</p>",
+        "<p id=\"figures.kpis.latency.label\" class=\"kit-kpi-label\">Median latency</p>",
+        "<p id=\"figures.kpis.latency.trend\" class=\"kit-kpi-trend\" data-tone=\"warn\">up 8 ms</p>",
+        "<p id=\"figures.kpis.requests.trend\" class=\"kit-kpi-trend\" data-tone=\"ok\">",
+        "<p id=\"figures.kpis.errors.trend\" class=\"kit-kpi-trend\" data-tone=\"error\">",
+        "<p id=\"figures.badges.draft\" class=\"kit-badge\" data-tone=\"neutral\">Draft</p>",
+        "<p id=\"figures.badges.passed\" class=\"kit-badge\" data-tone=\"ok\">Passed</p>",
+        "<p id=\"figures.badges.slow\" class=\"kit-badge\" data-tone=\"warn\">Slow</p>",
+        "<p id=\"figures.badges.failed\" class=\"kit-badge\" data-tone=\"error\">Failed</p>",
+        "<p id=\"figures.period\" class=\"kit-paragraph\">This week</p>",
+    ] {
+        assert!(html.contains(fragment), "{fragment}\n{html}");
+    }
+}
+
+/// A tone the IR does not know is refused by name: the read unit's literal
+/// argument of a Badge set to `loud`.
+#[test]
+fn a_tone_that_is_none_of_the_four_is_refused_by_name() {
+    let edit = |n: &str, t: String| {
+        if n.ends_with("Figures.spec") {
+            t.replacen("literal = \"ok\"", "literal = \"loud\"", 1)
+        } else {
+            t
+        }
+    };
+    let m = model(&edit);
+    let r = match ui_web::render(&m) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("the tone `loud`: a tone is neutral, ok, warn or error"),
+        "{}",
+        r.message
+    );
+}

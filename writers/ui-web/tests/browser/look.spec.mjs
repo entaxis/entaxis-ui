@@ -6,7 +6,9 @@
 // written as a screenshot to build/writers/ui-web/screenshots/ for review of the visual difference.
 // At 375 px a table wider than the page scrolls in its own box, keeping its caption and its table
 // semantics, and the page does not scroll sideways. The console with the synthetic overlay
-// Example Co (D99) shows the brand's banner and takes the overlay's accent in both modes.
+// Example Co (D99) shows the brand's banner and takes the overlay's accent in both modes. The page
+// of key figures and toned badges (D100) gives each tone its tokens' ink and ground and a figure its
+// size, its label and trend on lines of their own.
 import {mkdirSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {expect, test as base} from "playwright/test"
@@ -115,6 +117,41 @@ for (const scheme of ["dark", "light"]) {
     expect(await page.locator("body").evaluate(el => getComputedStyle(el).fontFamily)).toContain("Example Sans")
     mkdirSync(SHOTS, {recursive: true})
     await page.screenshot({path: `${SHOTS}brand-${scheme}.png`})
+    await context.close()
+  })
+}
+
+for (const scheme of ["dark", "light"]) {
+  test(`key figures and badges in the ${scheme} mode take their tones and sizes from the tokens`, async ({browser, api}) => {
+    const context = await browser.newContext({colorScheme: scheme, javaScriptEnabled: false, viewport: {width: 1280, height: 900}})
+    const page = await context.newPage()
+    await page.goto(new URL("figures.html", api.url).href)
+    const row = page.locator(".kit-kpi-row")
+    await expect(row).toBeVisible()
+    expect(await computed(row, "backgroundColor")).toEqual(channels(await token(page, "surface")))
+    const value = page.locator(".kit-kpi-value").first()
+    expect(await value.evaluate(el => getComputedStyle(el).fontSize)).toBe("28px")
+    expect(await computed(page.locator(".kit-kpi-label").first(), "color")).toEqual(channels(await token(page, "muted")))
+    // A figure's number and unit share a line; its label lies below them.
+    const latency = page.locator('[id="figures.kpis.latency"]')
+    const [number, unit, label] = await Promise.all(["value", "unit", "label"].map(part => latency.locator(`.kit-kpi-${part}`).boundingBox()))
+    expect(unit.y).toBeLessThan(number.y + number.height)
+    expect(unit.x).toBeGreaterThan(number.x + number.width - 1)
+    expect(label.y).toBeGreaterThanOrEqual(number.y + number.height - 1)
+    for (const [id, tone] of [["passed", "ok"], ["slow", "warn"], ["failed", "error"]]) {
+      const badge = page.locator(`[id="figures.badges.${id}"]`)
+      await expect(badge).toHaveAttribute("data-tone", tone)
+      expect(await computed(badge, "color")).toEqual(channels(await token(page, tone)))
+      expect(await computed(badge, "backgroundColor")).toEqual(channels(await token(page, `${tone}-surface`)))
+      expect(await badge.evaluate(el => getComputedStyle(el).textTransform)).toBe("uppercase")
+    }
+    const draft = page.locator('[id="figures.badges.draft"]')
+    expect(await computed(draft, "color")).toEqual(channels(await token(page, "muted")))
+    expect(await computed(draft, "backgroundColor")).toEqual(channels(await token(page, "control")))
+    expect(await computed(page.locator('[id="figures.kpis.errors.trend"]'), "color")).toEqual(channels(await token(page, "error")))
+    expect(await computed(page.locator('[id="figures.kpis.requests.trend"]'), "color")).toEqual(channels(await token(page, "ok")))
+    mkdirSync(SHOTS, {recursive: true})
+    await page.screenshot({path: `${SHOTS}figures-${scheme}.png`})
     await context.close()
   })
 }

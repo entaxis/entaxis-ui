@@ -65,7 +65,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 32] = [
+pub const KIT: [&str; 38] = [
     "AccessNotice",
     "Badge",
     "BulletList",
@@ -80,6 +80,12 @@ pub const KIT: [&str; 32] = [
     "Heading",
     "Inline",
     "Item",
+    "Kpi",
+    "KpiLabel",
+    "KpiRow",
+    "KpiTrend",
+    "KpiUnit",
+    "KpiValue",
     "ListField",
     "MapField",
     "NaturalField",
@@ -1023,7 +1029,7 @@ impl<'a> Lower<'a> {
         if get("language").is_some() {
             fields.push(("language", format!("{n}_language")));
         }
-        if get("variant").is_some() {
+        if get("variant").is_some() || get("tone").is_some() {
             fields.push(("appearance", format!("{n}_app")));
         }
         if semantics {
@@ -1066,14 +1072,22 @@ impl<'a> Lower<'a> {
         if let Some(a) = get("language") {
             self.attribute_runs(format!("{n}_language"), a);
         }
+        // The variant and the tone of a badge or a trend (D100).
+        if get("variant").is_some() || get("tone").is_some() {
+            let mut app = Vec::new();
+            if get("variant").is_some() {
+                app.push(("variant", format!("{n}_variant")));
+            }
+            if get("tone").is_some() {
+                app.push(("tone", format!("{n}_tone")));
+            }
+            self.inst(format!("{n}_app"), "Appearance", app, e.tag.start_tag);
+        }
         if let Some(a) = get("variant") {
-            self.inst(
-                format!("{n}_app"),
-                "Appearance",
-                vec![("variant", format!("{n}_variant"))],
-                e.tag.start_tag,
-            );
             self.attribute_runs(format!("{n}_variant"), a);
+        }
+        if let Some(a) = get("tone") {
+            self.attribute_runs(format!("{n}_tone"), a);
         }
         if semantics {
             let mut sem = Vec::new();
