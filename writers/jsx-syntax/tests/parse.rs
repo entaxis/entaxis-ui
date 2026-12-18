@@ -351,7 +351,7 @@ fn expected() -> Vec<Expected> {
 #[test]
 fn every_refusal_fixture_is_refused_once() {
     let rows = expected();
-    assert_eq!(rows.len(), 112);
+    assert_eq!(rows.len(), 113);
     let dir = root().join("writers/fixtures/jsx/refusals");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .expect("the fixtures")

@@ -4,7 +4,7 @@ package workbench
 
 use ui::{Argument, Binding, Body, Call, Component, Element, EventBinding, Message, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run.
+# A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, beside a chip of the share of its obligations decided, toned by a comparison with a decimal, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status, a chip of the time its last run took, toned by a comparison with a duration, and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run; and a plan of spec-model/2, a priority, a list of levels and a map of rates keyed by priority, each a Choice that names its closed set, so the service takes each member whole.
 workbench : Component {
     symbol = "Workbench"
     parameters = [workbench_p_service, workbench_p_runLabel]
@@ -41,7 +41,7 @@ workbench_n0_a_id : Argument {
 
 workbench_n0_children : SlotFill {
     slot = "children"
-    content = [workbench_n1, workbench_n2, workbench_n13, workbench_n19]
+    content = [workbench_n1, workbench_n2, workbench_n13, workbench_n19, workbench_n39]
 }
 
 workbench_n1 : Body {
@@ -1507,4 +1507,664 @@ workbench_n38_runs : TextRuns {
 workbench_n38_r0 : Run {
     form = Literal
     literal = "Run"
+}
+
+workbench_n39 : Body {
+    form = Call
+    call = workbench_n39_call
+}
+
+workbench_n39_call : Call {
+    component = ui::kit::kitForm
+    arguments = [workbench_n39_a_id, workbench_n39_a_label]
+    slots = [workbench_n39_children]
+    as = "plan"
+    events = [workbench_n39_submit]
+}
+
+workbench_n39_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "plan"
+}
+
+workbench_n39_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Plan"
+}
+
+workbench_n39_submit : EventBinding {
+    event = Submit
+    action = workbenchPlan
+    arguments = [workbench_n39_x_args]
+    concurrency = Exclusive
+}
+
+workbench_n39_x_args : Argument {
+    parameter = "args"
+    form = Binding
+    value = workbench_n39_x_args_v
+}
+
+workbench_n39_x_args_v : Binding {
+    expression = "plan.draft"
+    dependencies = ["plan.draft"]
+}
+
+workbench_n39_children : SlotFill {
+    slot = "children"
+    content = [workbench_n40, workbench_n43, workbench_n47, workbench_n52, workbench_n53, workbench_n54]
+}
+
+workbench_n40 : Body {
+    form = Call
+    call = workbench_n40_call
+}
+
+workbench_n40_call : Call {
+    component = ui::kit::kitChoice
+    arguments = [workbench_n40_a_id, workbench_n40_a_name, workbench_n40_a_label, workbench_n40_a_closedSet]
+    slots = [workbench_n40_children]
+}
+
+workbench_n40_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "priority"
+}
+
+workbench_n40_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "priority"
+}
+
+workbench_n40_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Priority"
+}
+
+workbench_n40_a_closedSet : Argument {
+    parameter = "closedSet"
+    form = Literal
+    literal = "WorkbenchPriority"
+}
+
+workbench_n40_children : SlotFill {
+    slot = "children"
+    content = [workbench_n41, workbench_n42]
+}
+
+workbench_n41 : Body {
+    form = Call
+    call = workbench_n41_call
+}
+
+workbench_n41_call : Call {
+    component = ui::kit::kitOption
+    arguments = [workbench_n41_a_id, workbench_n41_a_value]
+    slots = [workbench_n41_children]
+}
+
+workbench_n41_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "low"
+}
+
+workbench_n41_a_value : Argument {
+    parameter = "value"
+    form = Literal
+    literal = "Low"
+}
+
+workbench_n41_children : SlotFill {
+    slot = "children"
+    content = [workbench_n41_text]
+}
+
+workbench_n41_text : Body {
+    form = TextRuns
+    runs = workbench_n41_runs
+}
+
+workbench_n41_runs : TextRuns {
+    runs = [workbench_n41_r0]
+}
+
+workbench_n41_r0 : Run {
+    form = Literal
+    literal = "Low"
+}
+
+workbench_n42 : Body {
+    form = Call
+    call = workbench_n42_call
+}
+
+workbench_n42_call : Call {
+    component = ui::kit::kitOption
+    arguments = [workbench_n42_a_id, workbench_n42_a_value]
+    slots = [workbench_n42_children]
+}
+
+workbench_n42_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "high"
+}
+
+workbench_n42_a_value : Argument {
+    parameter = "value"
+    form = Literal
+    literal = "High"
+}
+
+workbench_n42_children : SlotFill {
+    slot = "children"
+    content = [workbench_n42_text]
+}
+
+workbench_n42_text : Body {
+    form = TextRuns
+    runs = workbench_n42_runs
+}
+
+workbench_n42_runs : TextRuns {
+    runs = [workbench_n42_r0]
+}
+
+workbench_n42_r0 : Run {
+    form = Literal
+    literal = "High"
+}
+
+workbench_n43 : Body {
+    form = Call
+    call = workbench_n43_call
+}
+
+workbench_n43_call : Call {
+    component = ui::kit::kitListField
+    arguments = [workbench_n43_a_id, workbench_n43_a_name, workbench_n43_a_label]
+    slots = [workbench_n43_children]
+}
+
+workbench_n43_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "levels"
+}
+
+workbench_n43_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "levels"
+}
+
+workbench_n43_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Levels"
+}
+
+workbench_n43_children : SlotFill {
+    slot = "children"
+    content = [workbench_n44]
+}
+
+workbench_n44 : Body {
+    form = Call
+    call = workbench_n44_call
+}
+
+workbench_n44_call : Call {
+    component = ui::kit::kitChoice
+    arguments = [workbench_n44_a_id, workbench_n44_a_name, workbench_n44_a_label, workbench_n44_a_closedSet]
+    slots = [workbench_n44_children]
+}
+
+workbench_n44_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "level"
+}
+
+workbench_n44_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "item"
+}
+
+workbench_n44_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Level"
+}
+
+workbench_n44_a_closedSet : Argument {
+    parameter = "closedSet"
+    form = Literal
+    literal = "WorkbenchPriority"
+}
+
+workbench_n44_children : SlotFill {
+    slot = "children"
+    content = [workbench_n45, workbench_n46]
+}
+
+workbench_n45 : Body {
+    form = Call
+    call = workbench_n45_call
+}
+
+workbench_n45_call : Call {
+    component = ui::kit::kitOption
+    arguments = [workbench_n45_a_id, workbench_n45_a_value]
+    slots = [workbench_n45_children]
+}
+
+workbench_n45_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "low"
+}
+
+workbench_n45_a_value : Argument {
+    parameter = "value"
+    form = Literal
+    literal = "Low"
+}
+
+workbench_n45_children : SlotFill {
+    slot = "children"
+    content = [workbench_n45_text]
+}
+
+workbench_n45_text : Body {
+    form = TextRuns
+    runs = workbench_n45_runs
+}
+
+workbench_n45_runs : TextRuns {
+    runs = [workbench_n45_r0]
+}
+
+workbench_n45_r0 : Run {
+    form = Literal
+    literal = "Low"
+}
+
+workbench_n46 : Body {
+    form = Call
+    call = workbench_n46_call
+}
+
+workbench_n46_call : Call {
+    component = ui::kit::kitOption
+    arguments = [workbench_n46_a_id, workbench_n46_a_value]
+    slots = [workbench_n46_children]
+}
+
+workbench_n46_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "high"
+}
+
+workbench_n46_a_value : Argument {
+    parameter = "value"
+    form = Literal
+    literal = "High"
+}
+
+workbench_n46_children : SlotFill {
+    slot = "children"
+    content = [workbench_n46_text]
+}
+
+workbench_n46_text : Body {
+    form = TextRuns
+    runs = workbench_n46_runs
+}
+
+workbench_n46_runs : TextRuns {
+    runs = [workbench_n46_r0]
+}
+
+workbench_n46_r0 : Run {
+    form = Literal
+    literal = "High"
+}
+
+workbench_n47 : Body {
+    form = Call
+    call = workbench_n47_call
+}
+
+workbench_n47_call : Call {
+    component = ui::kit::kitMapField
+    arguments = [workbench_n47_a_id, workbench_n47_a_name, workbench_n47_a_label]
+    slots = [workbench_n47_children]
+}
+
+workbench_n47_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "rates"
+}
+
+workbench_n47_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "rates"
+}
+
+workbench_n47_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Rates"
+}
+
+workbench_n47_children : SlotFill {
+    slot = "children"
+    content = [workbench_n48, workbench_n51]
+}
+
+workbench_n48 : Body {
+    form = Call
+    call = workbench_n48_call
+}
+
+workbench_n48_call : Call {
+    component = ui::kit::kitChoice
+    arguments = [workbench_n48_a_id, workbench_n48_a_name, workbench_n48_a_label, workbench_n48_a_closedSet]
+    slots = [workbench_n48_children]
+}
+
+workbench_n48_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "key"
+}
+
+workbench_n48_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "key"
+}
+
+workbench_n48_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Priority of the rate"
+}
+
+workbench_n48_a_closedSet : Argument {
+    parameter = "closedSet"
+    form = Literal
+    literal = "WorkbenchPriority"
+}
+
+workbench_n48_children : SlotFill {
+    slot = "children"
+    content = [workbench_n49, workbench_n50]
+}
+
+workbench_n49 : Body {
+    form = Call
+    call = workbench_n49_call
+}
+
+workbench_n49_call : Call {
+    component = ui::kit::kitOption
+    arguments = [workbench_n49_a_id, workbench_n49_a_value]
+    slots = [workbench_n49_children]
+}
+
+workbench_n49_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "low"
+}
+
+workbench_n49_a_value : Argument {
+    parameter = "value"
+    form = Literal
+    literal = "Low"
+}
+
+workbench_n49_children : SlotFill {
+    slot = "children"
+    content = [workbench_n49_text]
+}
+
+workbench_n49_text : Body {
+    form = TextRuns
+    runs = workbench_n49_runs
+}
+
+workbench_n49_runs : TextRuns {
+    runs = [workbench_n49_r0]
+}
+
+workbench_n49_r0 : Run {
+    form = Literal
+    literal = "Low"
+}
+
+workbench_n50 : Body {
+    form = Call
+    call = workbench_n50_call
+}
+
+workbench_n50_call : Call {
+    component = ui::kit::kitOption
+    arguments = [workbench_n50_a_id, workbench_n50_a_value]
+    slots = [workbench_n50_children]
+}
+
+workbench_n50_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "high"
+}
+
+workbench_n50_a_value : Argument {
+    parameter = "value"
+    form = Literal
+    literal = "High"
+}
+
+workbench_n50_children : SlotFill {
+    slot = "children"
+    content = [workbench_n50_text]
+}
+
+workbench_n50_text : Body {
+    form = TextRuns
+    runs = workbench_n50_runs
+}
+
+workbench_n50_runs : TextRuns {
+    runs = [workbench_n50_r0]
+}
+
+workbench_n50_r0 : Run {
+    form = Literal
+    literal = "High"
+}
+
+workbench_n51 : Body {
+    form = Call
+    call = workbench_n51_call
+}
+
+workbench_n51_call : Call {
+    component = ui::kit::kitNaturalField
+    arguments = [workbench_n51_a_id, workbench_n51_a_name, workbench_n51_a_label]
+    slots = [workbench_n51_children]
+}
+
+workbench_n51_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "value"
+}
+
+workbench_n51_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "value"
+}
+
+workbench_n51_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Rate"
+}
+
+workbench_n51_children : SlotFill {
+    slot = "children"
+    content = [workbench_n51_text]
+}
+
+workbench_n51_text : Body {
+    form = TextRuns
+    runs = workbench_n51_runs
+}
+
+workbench_n51_runs : TextRuns {
+    runs = [workbench_n51_r0]
+}
+
+workbench_n51_r0 : Run {
+    form = Literal
+    literal = "A natural number"
+}
+
+workbench_n52 : Body {
+    form = Call
+    call = workbench_n52_call
+}
+
+workbench_n52_call : Call {
+    component = ui::kit::kitSubmitButton
+    arguments = [workbench_n52_a_id, workbench_n52_a_variant]
+    slots = [workbench_n52_children]
+}
+
+workbench_n52_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "go"
+}
+
+workbench_n52_a_variant : Argument {
+    parameter = "variant"
+    form = Literal
+    literal = "secondary"
+}
+
+workbench_n52_children : SlotFill {
+    slot = "children"
+    content = [workbench_n52_text]
+}
+
+workbench_n52_text : Body {
+    form = TextRuns
+    runs = workbench_n52_runs
+}
+
+workbench_n52_runs : TextRuns {
+    runs = [workbench_n52_r0]
+}
+
+workbench_n52_r0 : Run {
+    form = Literal
+    literal = "Plan"
+}
+
+workbench_n53 : Body {
+    form = Call
+    call = workbench_n53_call
+}
+
+workbench_n53_call : Call {
+    component = ui::kit::kitParagraph
+    arguments = [workbench_n53_a_id]
+    slots = [workbench_n53_children]
+}
+
+workbench_n53_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "planned"
+}
+
+workbench_n53_children : SlotFill {
+    slot = "children"
+    content = [workbench_n53_text]
+}
+
+workbench_n53_text : Body {
+    form = TextRuns
+    runs = workbench_n53_runs
+}
+
+workbench_n53_runs : TextRuns {
+    runs = [workbench_n53_r0]
+}
+
+workbench_n53_r0 : Run {
+    form = Binding
+    binding = workbench_n53_r0_v
+}
+
+workbench_n53_r0_v : Binding {
+    expression = "plan.answer.priority"
+    dependencies = ["plan.answer.priority"]
+}
+
+workbench_n54 : Body {
+    form = Call
+    call = workbench_n54_call
+}
+
+workbench_n54_call : Call {
+    component = ui::kit::kitParagraph
+    arguments = [workbench_n54_a_id]
+    slots = [workbench_n54_children]
+}
+
+workbench_n54_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "failed"
+}
+
+workbench_n54_children : SlotFill {
+    slot = "children"
+    content = [workbench_n54_text]
+}
+
+workbench_n54_text : Body {
+    form = TextRuns
+    runs = workbench_n54_runs
+}
+
+workbench_n54_runs : TextRuns {
+    runs = [workbench_n54_r0]
+}
+
+workbench_n54_r0 : Run {
+    form = Binding
+    binding = workbench_n54_r0_v
+}
+
+workbench_n54_r0_v : Binding {
+    expression = "plan.error"
+    dependencies = ["plan.error"]
 }

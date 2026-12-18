@@ -2686,6 +2686,22 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(l) => Some(self.language(l, scope, el)?),
             None => None,
         };
+        // The closed set of a Choice's members, which a member of
+        // spec-model/2 names (D150); known when the page is built, and none
+        // when empty or absent.
+        let closed_set = match el.reference("closedSet")? {
+            Some(c) => match self.runs(c, scope)? {
+                Json::String(text) if text.is_empty() => None,
+                Json::String(text) => Some(text),
+                _ => {
+                    return Err(el.unsupported(
+                        "a Choice's closed set known only at run time: it is written when the \
+                         page is built",
+                    ));
+                }
+            },
+            None => None,
+        };
         // A meter's range, parts and best value (D105), each a number.
         let mut numbers = Vec::new();
         for name in METER {
@@ -2872,6 +2888,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         if language.is_some() && !(kind == "Text" && role == Some("Code") && control.is_empty()) {
             return Err(el.invalid("a language belongs to a code block, a Text of role Code"));
+        }
+        if closed_set.is_some() && control != "Choice" {
+            return Err(el.invalid("a closed set belongs to a Choice"));
         }
         let container_control = matches!(
             control,
@@ -3105,6 +3124,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             required,
             value,
             language,
+            closed_set,
             numbers,
             meter,
             code,
@@ -3153,6 +3173,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             required,
             value,
             language,
+            closed_set,
             numbers,
             meter,
             code,
@@ -3220,6 +3241,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.attr("class", class(&[json!(kind), json!("ui-choice")], &variant));
                 node.attr("name", need_field("Choice")?);
                 node.attr("data-value", json!("member"));
+                if let Some(set) = &closed_set {
+                    node.attr("data-closed-set", json!(set));
+                }
                 node.kids = vec![legend(need_label("Choice")?)];
                 node.kids.extend(kids);
             }
@@ -3974,6 +3998,7 @@ struct Before<'m> {
     required: Json,
     value: Option<Json>,
     language: Option<String>,
+    closed_set: Option<String>,
     numbers: Vec<(&'static str, Json)>,
     meter: bool,
     code: CodeRefs<'m>,

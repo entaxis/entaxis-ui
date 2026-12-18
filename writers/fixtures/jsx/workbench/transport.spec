@@ -6,8 +6,10 @@ spec 0.1
 # api/workbench/scenarios, its scenarios, each every 2 s and after an undo
 # or a redo, POST api/workbench/undo and api/workbench/redo (D142), the
 # scenarios after a run too, POST api/workbench/scenarios/{scenario}/run
-# (D143), and the seed of the model's simulation, POST api/workbench/seed,
-# whose values are spec-model/2's (D145). As console/console.spec, it is
+# (D143), the seed of the model's simulation, POST api/workbench/seed,
+# whose values are spec-model/2's (D145), and a plan, POST
+# api/workbench/plan, whose members of spec-model/2 name their closed set
+# (D150). As console/console.spec, it is
 # library source in spec 0.1 and checks with `.model/` alone: no JSX form
 # writes a route or a use.
 
@@ -187,6 +189,46 @@ workbenchSeed : Action {
 }
 
 workbenchSeedArgs : Parameter {
+    name = "args"
+    valueType = "Map<Text, Value>"
+}
+
+# The priority of a step of a plan, a closed set of the model, whose
+# member a body of spec-model/2 names with its type (D150).
+type WorkbenchPriority = Low | High
+
+# The plan the service took, as POST api/workbench/plan answers it: the
+# priority of its first step, a member of spec-model/2 (D150).
+type WorkbenchPlan {
+    priority : Value
+}
+
+workbenchPlanRoute : HttpRoutePlan {
+    name = "plan"
+    method = "POST"
+    path = "api/workbench/plan"
+    body = ["args"]
+    records = ["args"]
+}
+
+workbenchPlanUse : HttpUse {
+    name = "plan"
+    query = false
+    fields = ["args"]
+    opening = false
+    route = workbenchPlanRoute
+    answer = "WorkbenchPlan"
+    timeout = 10s
+    values = SpecModel2
+}
+
+workbenchPlan : Action {
+    name = "workbenchPlan"
+    parameters = [workbenchPlanArgs]
+    transport = workbenchPlanUse
+}
+
+workbenchPlanArgs : Parameter {
     name = "args"
     valueType = "Map<Text, Value>"
 }
