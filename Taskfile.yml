@@ -376,7 +376,7 @@ tasks:
       - node --test ui-web/serve.test.mjs
 
   demo:todo:
-    desc: Build the todo app of writers/fixtures/todo-docker, its console and its Go service, and serve both on 127.0.0.1:7430 (PORT=...) until Ctrl-C
+    desc: Build the todo app of writers/fixtures/todo-docker, its console and its Go service, seed its tasks through their events, and serve both on 127.0.0.1:7430 (PORT=...) until Ctrl-C
     vars:
       SPEC: '{{.SPEC | default "spec"}}'
       PORT: '{{.PORT | default "7430"}}'
@@ -388,7 +388,7 @@ tasks:
       - task: demo:todo:build
         vars:
           SPEC: '{{.SPEC}}'
-      - node writers/ui-web/serve.mjs --root build/demo/todo/console/out/ui-web --upstream 127.0.0.1:{{.SERVICE_PORT}} --port {{.PORT}} -- build/demo/todo/service/go/todo --addr 127.0.0.1:{{.SERVICE_PORT}}
+      - node writers/ui-web/serve.mjs --root build/demo/todo/console/out/ui-web --upstream 127.0.0.1:{{.SERVICE_PORT}} --port {{.PORT}} --seed writers/fixtures/todo-seed/seed.json -- build/demo/todo/service/go/todo --addr 127.0.0.1:{{.SERVICE_PORT}}
 
   demo:todo:build:
     desc: Build spec-ui, the console of writers/fixtures/todo-docker with spec build --target ui-web, and its Go service into build/demo/todo

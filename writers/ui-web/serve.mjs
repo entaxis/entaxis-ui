@@ -6,9 +6,11 @@
 // headers of RFC 9110 §7.6.1 stay with each connection. A file is answered with
 // `Cache-Control: no-store`, so a rebuilt page shows on the next load. A command after `--` is the
 // upstream itself: started before the server listens and stopped when it stops, and the server ends
-// when it ends. No dependencies.
+// when it ends. A seed file (`--seed`) lists requests sent to the upstream once, in order, as soon
+// as it accepts a connection, such as the event calls that give a demo's instances their states
+// (records/console-design.md D115); each answer must be 2xx. No dependencies.
 //
-//   node serve.mjs --root <dir> --upstream <host:port> [--prefix /api] [--host 127.0.0.1] [--port 7430] [-- <command>...]
+//   node serve.mjs --root <dir> --upstream <host:port> [--prefix /api] [--host 127.0.0.1] [--port 7430] [--seed <file>] [-- <command>...]
 import {spawn} from "node:child_process"
 import http from "node:http"
 import {readFile, stat} from "node:fs/promises"
@@ -154,6 +156,60 @@ export function createServer({root, prefix = "/api", upstream}) {
   })
 }
 
+/** One request of a seed file to `upstream`: its answer's status and body. */
+function send(upstream, {method = "POST", path: target, headers = {}, body}) {
+  return new Promise((resolve, reject) => {
+    const data = body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body))
+    const req = http.request({
+      host: upstream.hostname,
+      port: upstream.port,
+      method,
+      path: target,
+      headers: {"content-type": "application/json", "content-length": data.length, ...headers},
+      agent: false,
+    }, async reply => {
+      const chunks = []
+      for await (const chunk of reply) chunks.push(chunk)
+      resolve({status: reply.statusCode, body: Buffer.concat(chunks).toString("utf8")})
+    })
+    req.on("error", reject)
+    req.end(data)
+  })
+}
+
+/**
+ * Sends the requests `requests` (`[{method, path, headers, body}]`, the body JSON) to `upstream`
+ * (`host:port`) once, in order. The first is tried again while the upstream refuses the connection,
+ * every `wait` ms up to `tries` times, as a command started beside the server may not listen yet.
+ * A request answered with another status than 2xx, or one the upstream never takes, ends the seed
+ * with an error naming it. Answers the number of requests sent.
+ */
+export async function seed(requests, upstream, {tries = 100, wait = 100} = {}) {
+  if (!Array.isArray(requests)) throw new Error("a seed is a list of requests")
+  const target = upstreamOf(upstream)
+  for (const [i, r] of requests.entries()) {
+    if (typeof r?.path !== "string" || !r.path.startsWith("/")) {
+      throw new Error(`seed request ${i + 1} has no path starting with /`)
+    }
+    let answer
+    for (let attempt = 1; ; attempt++) {
+      try {
+        answer = await send(target, r)
+        break
+      } catch (error) {
+        if (i > 0 || error.code !== "ECONNREFUSED" || attempt >= tries) {
+          throw new Error(`seed request ${i + 1}, ${r.method ?? "POST"} ${r.path}: ${error.code ?? error.message}`)
+        }
+        await new Promise(resolve => setTimeout(resolve, wait))
+      }
+    }
+    if (answer.status < 200 || answer.status > 299) {
+      throw new Error(`seed request ${i + 1}, ${r.method ?? "POST"} ${r.path}: ${answer.status} ${answer.body.trim()}`)
+    }
+  }
+  return requests.length
+}
+
 const STOP = ["SIGINT", "SIGTERM", "SIGHUP"]
 
 /**
@@ -190,11 +246,13 @@ async function main() {
       prefix: {type: "string", default: "/api"},
       host: {type: "string", default: "127.0.0.1"},
       port: {type: "string", default: "7430"},
+      seed: {type: "string"},
     },
   })
   if (!values.root || !values.upstream) {
-    throw new Error("usage: node serve.mjs --root <dir> --upstream <host:port> [--prefix /api] [--host 127.0.0.1] [--port 7430] [-- <command>...]")
+    throw new Error("usage: node serve.mjs --root <dir> --upstream <host:port> [--prefix /api] [--host 127.0.0.1] [--port 7430] [--seed <file>] [-- <command>...]")
   }
+  const requests = values.seed ? JSON.parse(await readFile(values.seed, "utf8")) : null
   const info = await stat(values.root).catch(() => null)
   if (!info?.isDirectory()) throw new Error(`the root ${values.root} is no directory`)
   const server = createServer(values)
@@ -206,6 +264,7 @@ async function main() {
   const {address, port} = server.address()
   const prefix = values.prefix.replace(/\/+$/, "")
   console.log(`serve: http://${address}:${port}/ serves ${path.resolve(values.root)}; ${prefix}/ goes to ${upstreamOf(values.upstream).origin}`)
+  if (requests) console.log(`serve: seeded ${await seed(requests, values.upstream)} requests from ${values.seed}`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

@@ -1,0 +1,6 @@
+[
+  {"path": "/api/todotasks/milk/add", "headers": {"idempotency-key": "1:seed-milk-add"}, "body": {"facts": {}, "args": {"actor": {"kind": "text", "value": "alice"}, "title": {"kind": "text", "value": "Buy oat milk"}}, "out": {}}},
+  {"path": "/api/todotasks/bread/add", "headers": {"idempotency-key": "2:seed-bread-add"}, "body": {"facts": {}, "args": {"actor": {"kind": "text", "value": "bob"}, "title": {"kind": "text", "value": "Bake sourdough"}}, "out": {}}},
+  {"path": "/api/todotasks/eggs/add", "headers": {"idempotency-key": "3:seed-eggs-add"}, "body": {"facts": {}, "args": {"actor": {"kind": "text", "value": "alice"}, "title": {"kind": "text", "value": "Six eggs"}}, "out": {}}},
+  {"path": "/api/todotasks/eggs/complete", "headers": {"idempotency-key": "4:seed-eggs-complete"}, "body": {"facts": {}, "args": {"actor": {"kind": "text", "value": "alice"}, "expectedVersion": {"kind": "nat", "value": 1}}, "out": {}}}
+]

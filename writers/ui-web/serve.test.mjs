@@ -11,7 +11,7 @@ import {tmpdir} from "node:os"
 import path from "node:path"
 import {after, before, test} from "node:test"
 import {fileURLToPath} from "node:url"
-import {createServer, endToEnd, upstreamOf} from "./serve.mjs"
+import {createServer, endToEnd, seed, upstreamOf} from "./serve.mjs"
 
 const DATE = "Thu, 01 Jan 2026 00:00:00 GMT"
 const BINARY = Buffer.from(Array.from({length: 256}, (_, i) => i))
@@ -251,4 +251,47 @@ test("the command after -- is the upstream: started with the server and stopped 
   })
   assert.equal(code, 0)
   assert.throws(() => process.kill(child, 0), {code: "ESRCH"}, "the upstream command ended with the server")
+})
+
+// A seed (records/console-design.md D115): its requests reach the upstream once, in order, as JSON;
+// the first waits for an upstream that does not listen yet; an answer that is no 2xx ends it by name.
+test("a seed sends its requests once, in order, as JSON, and an answer that is no 2xx ends it by name", async () => {
+  const from = seen.length
+  const sent = await seed([
+    {path: "/api/echo/one", body: {args: {actor: {kind: "text", value: "alice"}}}},
+    {method: "PUT", path: "/api/echo/two", headers: {"idempotency-key": "1:abcdefghijklmnop"}, body: {n: 2}},
+  ], `127.0.0.1:${upstreamPort}`)
+  assert.equal(sent, 2)
+  const got = seen.slice(from)
+  assert.deepEqual(got.map(r => [r.method, r.url, r.body.toString()]), [
+    ["POST", "/api/echo/one", JSON.stringify({args: {actor: {kind: "text", value: "alice"}}})],
+    ["PUT", "/api/echo/two", JSON.stringify({n: 2})],
+  ])
+  const header = (r, name) => r.raw[r.raw.findIndex((h, i) => i % 2 === 0 && h.toLowerCase() === name) + 1]
+  assert.equal(header(got[0], "content-type"), "application/json")
+  assert.equal(header(got[1], "idempotency-key"), "1:abcdefghijklmnop")
+  await assert.rejects(
+    seed([{path: "/api/echo/three"}, {path: "/api/todotasks/milk/add", body: {}}], `127.0.0.1:${upstreamPort}`),
+    /seed request 2, POST \/api\/todotasks\/milk\/add: 500 \{"code":"run-error","message":"stopped"\}/,
+  )
+  await assert.rejects(seed([{path: "api/x"}], `127.0.0.1:${upstreamPort}`), /seed request 1 has no path starting with \//)
+})
+
+test("a seed waits for an upstream that starts after it, and gives up on one that never listens", async () => {
+  const free = http.createServer()
+  const late = await listen(free)
+  await close(free)
+  const got = []
+  const sending = seed([{path: "/api/todotasks/milk/add", body: {k: 1}}], `127.0.0.1:${late}`, {tries: 50, wait: 20})
+  await new Promise(resolve => setTimeout(resolve, 100))
+  const upstreamLate = http.createServer(async (req, res) => {
+    got.push([req.method, req.url, (await read(req)).toString()])
+    res.writeHead(200, {"content-type": "application/json"})
+    res.end("{}")
+  })
+  await new Promise(resolve => upstreamLate.listen(late, "127.0.0.1", resolve))
+  assert.equal(await sending, 1)
+  assert.deepEqual(got, [["POST", "/api/todotasks/milk/add", "{\"k\":1}"]])
+  await close(upstreamLate)
+  await assert.rejects(seed([{path: "/api/x"}], `127.0.0.1:${late}`, {tries: 3, wait: 5}), /seed request 1, POST \/api\/x: ECONNREFUSED/)
 })
