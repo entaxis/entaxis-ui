@@ -28,6 +28,7 @@ instances : HttpUse {
     answer = "List<ui::ServiceInstance>"
     refresh = 2s
     after = [fire]
+    unread = ["type"]
 }
 
 fire : HttpUse {

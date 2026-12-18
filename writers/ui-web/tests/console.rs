@@ -362,9 +362,18 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
             "outcome",
             "refusal",
             "set",
+            "answer",
             "violations"
         ]
     );
+    // The list's records may carry the key `type` unread, which no field
+    // can name (D109); the event's trace line carries no key its type does
+    // not name.
+    assert_eq!(
+        p["uses"]["instances"]["unread"],
+        serde_json::json!(["type"])
+    );
+    assert!(p["uses"]["fire"].get("unread").is_none());
     let text = serde_json::json!({ "kind": "named", "name": "Text" });
     let instance = &p["types"]["ui::ServiceInstance"]["fields"];
     assert_eq!(
@@ -720,6 +729,26 @@ fn a_console_of_a_model_that_serves_no_type_is_refused() {
             r.message
         );
     }
+}
+
+/// An unread key is a key (D109): an empty one is refused by name.
+#[test]
+fn an_empty_unread_key_is_refused() {
+    let m = with_value(
+        console(&[KINDS], &[]),
+        "ui::console::instances",
+        "unread",
+        spec_model::Value::List {
+            items: vec![spec_model::Value::Text { value: "".into() }],
+        },
+    );
+    let r = refusal(&m);
+    assert_eq!(r.code, "ui-web-invalid");
+    assert!(
+        r.message.contains("an unread key `` that is empty"),
+        "{}",
+        r.message
+    );
 }
 
 #[test]

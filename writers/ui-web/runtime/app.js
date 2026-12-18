@@ -735,8 +735,9 @@ export function keyOf(value) {
 // type {fields: [{name, type, required, default?}]} in declaration order, a closed set {members}.
 // decodeJson decodes an answer by them alone, so the runtime has no decoder of its own per type.
 // A record is a JSON object: each declared field is decoded by its TypeRef; an absent one takes its
-// default, an absent Option stays absent, and any other absent field fails by its name; keys the
-// type does not name are ignored. Text is a JSON string, Natural a JSON integer kept exact, Bool a
+// default, an absent Option stays absent, and any other absent field fails by its name; a key the
+// type does not name fails by its name and its place, unless the use names it unread (D109: an
+// instance's `type`, which no field can name). Text is a JSON string, Natural a JSON integer kept exact, Bool a
 // JSON Boolean, a member of a closed set or an enum the JSON text of its name or of its name with
 // the first letter lowered (contracts §4: "moved" is Moved), Map<Text, V> a JSON object, List<T> a
 // JSON array. A List of a record type of a Text key and at most one more field may also be a JSON
@@ -808,8 +809,16 @@ export function holdIdentities(items, name, decl, what = name) {
   return items
 }
 
-function decodeRecord(json, name, decl, types, what) {
+function decodeRecord(json, name, decl, types, what, unread) {
   if (!isRecord(json)) throw new ValueError(`${what}: ${show(json)} is no object of ${name}`)
+  // A key the type does not name, nor the use as unread, is refused by name at its place, before
+  // the fields: a misspelled key is named as it is written (records/console-design.md D109).
+  const names = decl.fields.map(f => f.name)
+  for (const key of Object.keys(json)) {
+    if (!names.includes(key) && !unread.includes(key)) {
+      throw new ValueError(`${what}: the key ${show(key)} is no field of ${name}, which has ${names.join(", ")}`)
+    }
+  }
   const record = {}
   for (const field of decl.fields) {
     const given = Object.hasOwn(json, field.name) ? json[field.name] : field.default
@@ -817,7 +826,7 @@ function decodeRecord(json, name, decl, types, what) {
       if (field.required) throw new ValueError(`${what}: no field ${field.name} (${typeText(field.type)}) of ${name}`)
       continue
     }
-    record[field.name] = decodeJson(given, field.type, types, `${what} field ${field.name}`)
+    record[field.name] = decodeJson(given, field.type, types, `${what} field ${field.name}`, unread)
   }
   return holdChecks(record, name, decl, what)
 }
@@ -826,21 +835,21 @@ function decodeRecord(json, name, decl, types, what) {
  * The entry `key: value` of a List of the record type `decl` of two fields given as an object keyed
  * by its first field: the second field is `value`.
  */
-function keyedEntry(key, value, name, decl, types, what) {
+function keyedEntry(key, value, name, decl, types, what, unread) {
   const [first, second] = decl.fields
-  const entry = {[first.name]: key, [second.name]: decodeJson(value, second.type, types, what)}
+  const entry = {[first.name]: key, [second.name]: decodeJson(value, second.type, types, what, unread)}
   return holdChecks(entry, name, decl, what)
 }
 
-function decodeList(json, item, types, what) {
+function decodeList(json, item, types, what, unread) {
   const decl = item?.kind === "named" ? declared(types, item.name) : undefined
   if (Array.isArray(json)) {
-    const items = json.map((v, i) => decodeJson(v, item, types, `${what} item ${i + 1}`))
+    const items = json.map((v, i) => decodeJson(v, item, types, `${what} item ${i + 1}`, unread))
     return Array.isArray(decl?.fields) ? holdIdentities(items, item.name, decl, what) : items
   }
   const key = decl?.fields?.[0]?.type
   if (isRecord(json) && key?.kind === "named" && key.name === "Text" && !key.args?.length && decl.fields.length === 2) {
-    const items = Object.entries(json).map(([k, v]) => keyedEntry(k, v, item.name, decl, types, `${what} entry ${show(k)}`))
+    const items = Object.entries(json).map(([k, v]) => keyedEntry(k, v, item.name, decl, types, `${what} entry ${show(k)}`, unread))
     return holdIdentities(items, item.name, decl, what)
   }
   throw new ValueError(`${what}: ${show(json)} is no list of ${typeText(item)}`)
@@ -848,9 +857,10 @@ function decodeList(json, item, types, what) {
 
 /**
  * The runtime value of the JSON `json` of an answer, decoded by the TypeRef `type` and the program's
- * declared `types` (see above); `what` names the place in a failure.
+ * declared `types` (see above); `what` names the place in a failure, and `unread` the keys the
+ * records of the answer may carry beside their fields (the use's `unread`).
  */
-export function decodeJson(json, type, types, what = typeText(type)) {
+export function decodeJson(json, type, types, what = typeText(type), unread = []) {
   if (type?.kind === "enum") return wireMember(json, type.members, what)
   if (type?.kind !== "named") throw new ValueError(`${what}: ${show(type)} is no type of an answer`)
   switch (type.name) {
@@ -872,34 +882,34 @@ export function decodeJson(json, type, types, what = typeText(type)) {
       } catch (e) {
         throw new ValueError(`${what}: ${e.message}`)
       }
-    case "Option": return decodeJson(json, arity(type, 1, what)[0], types, what)
-    case "List": return decodeList(json, arity(type, 1, what)[0], types, what)
+    case "Option": return decodeJson(json, arity(type, 1, what)[0], types, what, unread)
+    case "List": return decodeList(json, arity(type, 1, what)[0], types, what, unread)
     case "Map": {
       const [key, value] = arity(type, 2, what)
       if (key?.kind !== "named" || key.name !== "Text" || key.args?.length) {
         throw new ValueError(`${what}: a map keyed by ${typeText(key)}; an answer's map is a JSON object keyed by text`)
       }
       if (!isRecord(json)) throw new ValueError(`${what}: ${show(json)} is no object`)
-      return new Map(Object.entries(json).map(([k, v]) => [k, decodeJson(v, value, types, `${what} entry ${show(k)}`)]))
+      return new Map(Object.entries(json).map(([k, v]) => [k, decodeJson(v, value, types, `${what} entry ${show(k)}`, unread)]))
     }
   }
   arity(type, 0, what)
   const decl = declared(types, type.name)
   if (Array.isArray(decl?.members)) return wireMember(json, decl.members, what)
-  if (Array.isArray(decl?.fields)) return decodeRecord(json, type.name, decl, types, what)
+  if (Array.isArray(decl?.fields)) return decodeRecord(json, type.name, decl, types, what, unread)
   throw new ValueError(`${what}: the program declares no type ${type.name}`)
 }
 
 /**
  * The answer `json` of a use by its answer type `type`: `T` or `List<T>`, T a record type of the
- * program's `types`.
+ * program's `types`; a record of it may carry the keys `unread` beside its fields, the use's.
  */
-export function decodeAnswer(types, type, json) {
+export function decodeAnswer(types, type, json, unread = []) {
   const list = /^List<(.+)>$/.exec(type)
   const name = list ? list[1] : type
   if (!Array.isArray(declared(types, name)?.fields)) throw new ValueError(`the program declares no record type ${name}`)
   const record = {kind: "named", name}
-  return decodeJson(json, list ? {kind: "named", name: "List", args: [record]} : record, types, type)
+  return decodeJson(json, list ? {kind: "named", name: "List", args: [record]} : record, types, type, unread)
 }
 
 const DECIMAL_ENTRY = /^([0-9]+)(?:\.([0-9]+))?$/
@@ -1686,7 +1696,7 @@ function elementView(el, b, env, rt) {
       return
     }
     try {
-      finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.send(request, use))})
+      finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.send(request, use), use.unread)})
     } catch (e) {
       finish({event: "failed", error: errorText(e, b.messages), runError: runErrorOf(e)})
     } finally {
@@ -1869,7 +1879,7 @@ function queryView(anchor, b, env, rt) {
   }
   const poll = poller({
     load: () => rt.api.get(path ?? currentPath()),
-    onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json)}),
+    onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json, use.unread)}),
     onError: e => step({event: "failed", error: errorText(e, b.messages)}),
     every: use.refresh ?? null,
     timers: rt.timers,

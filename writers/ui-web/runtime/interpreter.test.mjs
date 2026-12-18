@@ -228,7 +228,8 @@ const TYPES = {
     fields: [
       required("step", NATURAL), required("instance", TEXT), required("event", TEXT), required("from", TEXT),
       required("to", TEXT), required("outcome", named("ui::StepOutcome")), optional("refusal", named("Option", TEXT)),
-      optional("set", named("Map", TEXT, TEXT), {}), optional("violations", named("List", TEXT), []),
+      optional("set", named("Map", TEXT, TEXT), {}), optional("answer", named("Map", TEXT, TEXT), {}),
+      optional("violations", named("List", TEXT), []),
     ],
     checks: [
       filled("instance"),
@@ -260,14 +261,18 @@ const fails = (decode, cases) => {
   }
 }
 
+// The console's list names the key `type` unread (records/console-design.md D109): the API gives each
+// instance its type, which no field of a record type can name, `type` being a keyword of spec.
+const UNREAD = ["type"]
+
 test("an instance of the list decodes by the fields of ui::ServiceInstance, its values in the answer's order", () => {
-  const [instance] = decodeAnswer(TYPES, "List<ui::ServiceInstance>", [BREAD])
+  const [instance] = decodeAnswer(TYPES, "List<ui::ServiceInstance>", [BREAD], UNREAD)
   assert.deepEqual(Object.keys(instance), ["name", "state", "values", "runErrors"])
   assert.equal(instance.name, "bread")
   assert.equal(instance.state, "Open")
   assert.deepEqual(instance.values.map(v => v.field), ["done", "members", "title", "version"])
   assert.deepEqual(instance.values.map(v => textOf(v.value)), ["false", '["alice", "bob"]', '"Rye bread"', "2"])
-  const one = json => decodeAnswer(TYPES, "ui::ServiceInstance", json)
+  const one = json => decodeAnswer(TYPES, "ui::ServiceInstance", json, UNREAD)
   assert.equal(one({name: "n1", type: "Note", state: "", values: {}}).state, "")
   assert.deepEqual(one({name: "n1"}), {name: "n1", state: "", values: [], runErrors: []})
   fails(one, [
@@ -286,7 +291,7 @@ test("an instance of the list decodes by the fields of ui::ServiceInstance, its 
 test("a derived field in error is no value of the instance and is named in its runErrors (run.md rev 5)", () => {
   const [acct] = decodeAnswer(TYPES, "List<ui::ServiceInstance>", parseJson(
     '[{"name":"acct","type":"Account","state":"Open","values":{"balance":{"kind":"nat","value":9223372036854775807}},' +
-    '"runErrors":{"doubled":"number-overflow","ratio":"number-undefined"}}]'))
+    '"runErrors":{"doubled":"number-overflow","ratio":"number-undefined"}}]'), UNREAD)
   assert.deepEqual(acct.values.map(v => [v.field, textOf(v.value)]), [["balance", "9223372036854775807"]])
   assert.deepEqual(acct.runErrors, [{field: "doubled", runError: "number-overflow"}, {field: "ratio", runError: "number-undefined"}])
 })
@@ -400,11 +405,11 @@ const SHOP = {
   "shop::Carrier": {members: ["Post", "Courier"]},
 }
 
-test("any record type decodes by its declared fields, and keys it does not name are ignored", () => {
-  const [o1, o2] = decodeAnswer(SHOP, "List<shop::Order>", parseJson(
-    '[{"id":"o1","total":9223372036854775807,"status":"shipped","carrier":"Post","lines":[{"sku":"a","count":2,"price":"3.0"}],' +
+test("any record type decodes by its declared fields and the keys its use names unread", () => {
+  const SHOP_ANSWER = '[{"id":"o1","total":9223372036854775807,"status":"shipped","carrier":"Post","lines":[{"sku":"a","count":2,"price":"3.0"}],' +
     '"stock":{"a":4},"secret":"x"},{"id":"o2","total":0,"paid":true,"status":"Open","carrier":"courier","lines":{"b":1,"c":3},' +
-    '"note":"leave at the door"}]'))
+    '"note":"leave at the door"}]'
+  const [o1, o2] = decodeAnswer(SHOP, "List<shop::Order>", parseJson(SHOP_ANSWER), ["price", "secret"])
   assert.deepEqual(o1, {
     id: "o1", total: 9223372036854775807n, paid: false, status: new Member("Shipped"), carrier: new Member("Post"),
     lines: [{sku: "a", count: 2}], stock: new Map([["a", 4]]),
@@ -415,6 +420,31 @@ test("any record type decodes by its declared fields, and keys it does not name 
     lines: [{sku: "b", count: 1}, {sku: "c", count: 3}], note: "leave at the door", stock: new Map(),
   })
   assert.deepEqual(decodeJson({x: 1}, named("Map", TEXT, NATURAL), SHOP, "m"), new Map([["x", 1]]))
+  // A key neither the type nor the use names fails by the key and its place, at any depth.
+  fails(text => decodeAnswer(SHOP, "List<shop::Order>", parseJson(text)), [[SHOP_ANSWER,
+    /^List<shop::Order> item 1: the key "secret" is no field of shop::Order, which has id, total, paid, status, carrier, lines, note, stock$/]])
+  fails(text => decodeAnswer(SHOP, "List<shop::Order>", parseJson(text), ["secret"]), [[SHOP_ANSWER,
+    /^List<shop::Order> item 1 field lines item 1: the key "price" is no field of shop::Line, which has sku, count$/]])
+})
+
+// Data a page reads is held to its declared type (records/console-design.md D109): a misspelled key
+// is refused by its name and its place, before the field it misses, in a list's item, a field's
+// record and a trace line; a key the use names unread passes, and no other.
+test("a misspelled key of an answer fails by its name and its place", () => {
+  const list = (json, unread = UNREAD) => decodeAnswer(TYPES, "List<ui::ServiceInstance>", json, unread)
+  fails(list, [
+    [[BREAD, {...BREAD, name: "rye", stat: "Open"}],
+      /^List<ui::ServiceInstance> item 2: the key "stat" is no field of ui::ServiceInstance, which has name, state, values, runErrors$/],
+    [[{nmae: "bread"}], /^List<ui::ServiceInstance> item 1: the key "nmae" is no field of ui::ServiceInstance, which has name, state, values, runErrors$/],
+    [[{name: "a", values: [{field: "x", value: {kind: "nat", value: 1}, vlaue: 2}]}],
+      /^List<ui::ServiceInstance> item 1 field values item 1: the key "vlaue" is no field of ui::ValueEntry, which has field, value$/],
+  ])
+  fails(json => list(json, []), [[[BREAD], /^List<ui::ServiceInstance> item 1: the key "type" is no field of ui::ServiceInstance/]])
+  fails(json => list(json, ["state"]), [[[BREAD], /^List<ui::ServiceInstance> item 1: the key "type" is no field/]])
+  const line = json => decodeAnswer(TYPES, "ui::TraceLine", json)
+  const moved = {step: 7, instance: "queue", event: "join", from: "Open", to: "Open", outcome: "moved"}
+  assert.equal(line({...moved, answer: {position: "3"}}).answer.get("position"), "3")
+  fails(line, [[{...moved, refusl: "Full"}, /^ui::TraceLine: the key "refusl" is no field of ui::TraceLine, which has step, instance, event, from, to, outcome, refusal, set, answer, violations$/]])
 })
 
 test("a missing or mistyped declared field fails by its name", () => {

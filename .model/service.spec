@@ -206,8 +206,9 @@ type RunErrorEntry {
 # machine, as a trace's `from`), its field values in the API's order and
 # the derived fields in error, each of which the API gives as an object
 # keyed by field; `runErrors` is absent when no field is in error. The
-# runtime decodes an answer by these fields and ignores the members they do
-# not name, such as `type` (records/console-design.md D42).
+# runtime decodes an answer by these fields (records/console-design.md D42)
+# and refuses a member they do not name unless the use names it unread
+# (D109), as the console's list does `type`, which no field can name.
 type ServiceInstance {
     name : Text
     state : Text = ""
@@ -229,7 +230,9 @@ type StepOutcome = Moved | Refused | Unknown | Ambiguous | Initial
 
 # The answer to an event: one line of a trace (docs/contracts.md §4). The
 # refusal is the member a refusal transition names, on a moved line only;
-# `set` maps each updated field to its new value's canonical text.
+# `set` maps each updated field to its new value's canonical text, and
+# `answer` each result the transition answered to its value's canonical
+# text (records/console-design.md D109).
 type TraceLine {
     step : Natural
     instance : Text
@@ -239,6 +242,7 @@ type TraceLine {
     outcome : StepOutcome
     refusal : Option<Text>
     set : Map<Text, Text> = []
+    answer : Map<Text, Text> = []
     violations : List<Text> = []
 
     check instance != ""

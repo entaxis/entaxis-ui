@@ -80,7 +80,12 @@ type HttpBinding {
 # `queryArguments` bind the values of the route's query parameters: each
 # names one and gives a literal text, a binding of a constant (`50`,
 # `true`) or a binding of one of the use's `fields`, whose value the screen
-# supplies as it supplies a path placeholder.
+# supplies as it supplies a path placeholder. `unread` names the keys the
+# records of its answer carry that the page does not read and the answer
+# type does not name, such as an instance's `type`, which no record type
+# can name since `type` is a keyword of spec; the page refuses an answer
+# that holds any other key its type does not name, by the key and its
+# place (records/console-design.md D109).
 type HttpUse {
     name : Text
     query : Bool
@@ -92,8 +97,10 @@ type HttpUse {
     after : List<HttpUse> = []
     timeout : Option<Duration>
     queryArguments : List<Argument> = []
+    unread : List<Text> = []
 
     check unique(fields)
+    check unique(unread)
     check opening implies not query and empty(fields)
     check answer != ""
     check refresh > 0ms

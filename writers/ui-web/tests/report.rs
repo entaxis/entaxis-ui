@@ -43,6 +43,12 @@ fn spec_files(dir: &str) -> Vec<String> {
 
 /// The checked model of `.model/`, the files `rel` and the units `inline`.
 fn model(rel: &[String], inline: &[(&str, String)]) -> Model {
+    model_or_errors(rel, inline).unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
+/// The model of [`model`], or the errors of its check, each its code, its
+/// message and the file and bytes of its span.
+fn model_or_errors(rel: &[String], inline: &[(&str, String)]) -> Result<Model, Vec<String>> {
     let mut names = spec_files(".model");
     names.extend(rel.iter().cloned());
     let mut sources: Vec<SourceFile> = names
@@ -63,10 +69,20 @@ fn model(rel: &[String], inline: &[(&str, String)]) -> Model {
         .diagnostics
         .iter()
         .filter(|d| d.is_error())
-        .map(|d| format!("{}: {} {:?}", d.code, d.message, d.span))
+        .map(|d| {
+            let at = d
+                .span
+                .as_ref()
+                .map(|s| format!("{}:{}..{}", s.file, s.start, s.end))
+                .unwrap_or_default();
+            format!("{}: {} at {at}", d.code, d.message)
+        })
         .collect();
-    assert_eq!(errors, Vec::<String>::new());
-    checked.model.expect("a model")
+    if errors.is_empty() {
+        Ok(checked.model.expect("a model"))
+    } else {
+        Err(errors)
+    }
 }
 
 fn render() -> Vec<File> {
@@ -607,5 +623,39 @@ fn a_link_to_a_file_is_held_to_the_files_the_build_ships() {
         probe(&["a"], &(link("logs/run.txt") + shipped)),
         "ui-web-invalid",
         "has the path `logs/run.txt`",
+    );
+}
+
+/// Data a page reads when it is built is held to its declared type before
+/// any writer reads it (records/console-design.md D109): a misspelled key of
+/// a record, here an element's `txet`, or of a page's arguments, `titel`,
+/// is refused by the check by its name, at its place.
+#[test]
+fn a_misspelled_key_of_build_time_data_is_refused_by_name_at_its_place() {
+    let mut units = el("p", "Text", "    txet = p_t\n");
+    units.push_str(&runs("p_t", "text"));
+    let unit =
+        format!("spec 0.1\n\npackage probe\n\nuse ui::{{Body, Element, Run, TextRuns}}\n\n{units}");
+    let errors = model_or_errors(&[], &[("probe.spec", unit.clone())]).expect_err("refused");
+    let at = unit.find("txet").expect("the key");
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert!(
+        errors[0].starts_with("unknown-field: ")
+            && errors[0].contains("txet")
+            && errors[0].contains(&format!(" at probe.spec:{at}..")),
+        "{}",
+        errors[0]
+    );
+    let mut rel = spec_files("writers/fixtures/report");
+    rel.extend(spec_files("writers/fixtures/kit"));
+    rel.push("writers/fixtures/jsx/report/transport.spec".into());
+    let page = text("writers/fixtures/jsx/report/page.spec")
+        .replace("parameter = \"title\"", "parameter = \"titel\"");
+    let errors = model_or_errors(&rel, &[("page.spec", page)]).expect_err("refused");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("contains(entry.parameters.name, a.parameter)")),
+        "{errors:#?}"
     );
 }

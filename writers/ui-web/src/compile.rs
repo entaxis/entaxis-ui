@@ -1554,6 +1554,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if let Some(ms) = timeout {
             out.insert("timeout".into(), json!(ms));
         }
+        // The keys its answer carries that the page does not read and its
+        // answer type does not name (records/console-design.md D109); the
+        // decoder refuses every other such key by name.
+        let unread = u.texts("unread")?;
+        if let Some(bad) = unread.iter().find(|k| k.is_empty()) {
+            return Err(u.invalid(format!("an unread key `{bad}` that is empty")));
+        }
+        if !unread.is_empty() {
+            out.insert("unread".into(), json!(unread));
+        }
         self.uses.insert(key.clone(), Json::Object(out));
         Ok(key)
     }
