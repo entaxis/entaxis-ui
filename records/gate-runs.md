@@ -19,6 +19,17 @@ A gate stage that fails and then passes on the same revision is a flaky stage. E
 - Time in the stage: `spec-cli` 58 s of compiling, `writers:service` its build and one browser test; the Studio steps took the remaining 28 minutes and more.
 - Machine load average during the stage: about 38 to 42.
 
+## check:studio, ui-studio/interact: private collection not verified (2026-12-18)
+
+- Revision: a856c6b (records only, on top of 1409f6a), stage `task check:studio`.
+- `ui-studio/website` took 740.81 s. Earlier runs took about 237 s.
+- Failure, after 68.34 s in `ui-studio/interact`:
+  `ReviewFailure [Error]: Cannot verify private collection at pages/catalog/overlays/new`
+  The stack runs `reviewEdits` (targets/web/web-driver.mjs:1569), `reviewCollection` (runner/interaction-test.mjs:722) and its caller (:1280).
+- On 1409f6a the same stage passed `ui-studio/interact` and was stopped later, in `ui-studio/review`.
+- Machine load average during the stage: 41.6 (at most 53.3).
+- Org's rule allows no third run.
+
 ## Open
 
 - Why `ui-studio/review` takes about 1,000 s, and why its browser approval is not issued under load.
