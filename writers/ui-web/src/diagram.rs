@@ -52,11 +52,13 @@ pub(crate) const LINE: i64 = 14;
 /// measure it.
 pub(crate) const FONT_FAMILY: &str = "ui-monospace, monospace";
 
-/// The codes of a Graph's messages and the placeholders each takes (D89).
+/// The codes of a Graph's messages and the placeholders each takes (D89;
+/// `layout` of a graph known at run time alone, D93).
 pub(crate) const MESSAGES: &[messages::Code] = &[
     ("node", &["id"]),
     ("initial", &["id"]),
     ("edge", &["from", "to", "labels"]),
+    ("layout", &["detail"]),
 ];
 
 /// A state graph known when the page is built.
@@ -335,6 +337,68 @@ fn fill(text: &str, values: &[(&'static str, String)]) -> Result<String, String>
     messages::fill(text, &values)
 }
 
+/// The attributes of a diagram's SVG: its view box, size, face and role are
+/// the drawing's; the runtime sets the view box and size of a live one.
+fn svg_attributes() -> Json {
+    json!({
+        "font-size": FONT_SIZE.to_string(), "font-family": FONT_FAMILY,
+        "text-anchor": "middle", "dominant-baseline": "central",
+        "role": "graphics-document",
+    })
+}
+
+/// An arrowhead's marker without its id and size.
+fn marker_attributes() -> Json {
+    json!({
+        "viewBox": "0 0 10 10", "refX": "10", "refY": "5",
+        "markerUnits": "strokeWidth", "orient": "auto",
+    })
+}
+
+/// The arrowhead's path in its marker's view box.
+const HEAD: &str = "M 0 0 L 10 5 L 0 10 z";
+
+/// The children of the region of a graph known at run time alone (D93): an
+/// empty SVG of the drawing's face, its groups of markers, nodes and edges,
+/// which the runtime fills; a template of the parts it clones, an
+/// arrowhead's marker, a node (its circle and id), an edge (its arc and its
+/// label) and a label's line, each as [`draw`] writes it but for the
+/// geometry, the ids, the names and the texts; and the hidden paragraph that
+/// shows why the graph is not drawn when the runtime cannot place it.
+pub(crate) fn live_parts() -> Vec<Json> {
+    vec![
+        json!({
+            "el": "svg",
+            "a": svg_attributes(),
+            "c": [
+                { "el": "defs" },
+                { "el": "g", "a": { "class": "ui-nodes" } },
+                { "el": "g", "a": { "class": "ui-edges" } },
+            ],
+        }),
+        json!({
+            "el": "template",
+            "a": { "class": "ui-graph-parts" },
+            "c": [{
+                "el": "svg",
+                "c": [
+                    { "el": "marker", "a": marker_attributes(), "c": [{ "el": "path", "a": { "d": HEAD } }] },
+                    { "el": "g", "a": { "class": "ui-node", "role": "graphics-symbol" },
+                      "c": [{ "el": "circle" }, { "el": "text" }] },
+                    { "el": "g", "a": { "class": "ui-edge", "role": "graphics-symbol" },
+                      "c": [{ "el": "path" }, { "el": "text" }] },
+                    { "el": "tspan" },
+                ],
+            }],
+        }),
+        json!({
+            "el": "p",
+            "a": { "class": "ui-graph-fault", "role": "alert" },
+            "b": { "hidden": true },
+        }),
+    ]
+}
+
 /// The SVG of `graph` drawn from `positions` (the JSON of
 /// [`positions_json`]) with the texts `texts` and the marks known when the
 /// page is built; the marker ids are the instance path of the enclosing
@@ -473,27 +537,20 @@ pub(crate) fn draw(
     let defs: Vec<Json> = markers
         .iter()
         .map(|m| {
-            json!({
-                "el": "marker",
-                "a": {
-                    "id": [{ "path": 0, "s": format!("-m{m}") }],
-                    "viewBox": "0 0 10 10", "refX": "10", "refY": "5",
-                    "markerWidth": m.to_string(), "markerHeight": m.to_string(),
-                    "markerUnits": "strokeWidth", "orient": "auto",
-                },
-                "c": [{ "el": "path", "a": { "d": "M 0 0 L 10 5 L 0 10 z" } }],
-            })
+            let mut a = marker_attributes();
+            a["id"] = json!([{ "path": 0, "s": format!("-m{m}") }]);
+            a["markerWidth"] = json!(m.to_string());
+            a["markerHeight"] = json!(m.to_string());
+            json!({ "el": "marker", "a": a, "c": [{ "el": "path", "a": { "d": HEAD } }] })
         })
         .collect();
+    let mut a = svg_attributes();
+    a["viewBox"] = json!(format!("{} {} {} {}", num(x), num(y), num(w), num(h)));
+    a["width"] = json!(num(w));
+    a["height"] = json!(num(h));
     Ok(json!({
         "el": "svg",
-        "a": {
-            "viewBox": format!("{} {} {} {}", num(x), num(y), num(w), num(h)),
-            "width": num(w), "height": num(h),
-            "font-size": FONT_SIZE.to_string(), "font-family": FONT_FAMILY,
-            "text-anchor": "middle", "dominant-baseline": "central",
-            "role": "graphics-document",
-        },
+        "a": a,
         "c": [
             { "el": "defs", "c": defs },
             { "el": "g", "a": { "class": "ui-nodes" }, "c": node_els },
@@ -671,6 +728,29 @@ mod tests {
         })
         .value;
         assert!(validator.is_valid(&positions_json(&none)));
+    }
+
+    /// The positions of the fixture's Article with the writer's metric, as
+    /// tests/golden/machine-page/article.positions.json holds them: the
+    /// browser test holds the positions the runtime has ui-layout's wasm
+    /// module give for the same graph and metric to them (D93).
+    /// `UI_WEB_BLESS=1` writes the file anew.
+    #[test]
+    fn the_article_positions_are_the_golden_ones() {
+        let j = positions_json(&graph_place(&request(&article())).value);
+        let text = format!("{}\n", serde_json::to_string_pretty(&j).expect("JSON"));
+        let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/machine-page/article.positions.json");
+        if std::env::var_os("UI_WEB_BLESS").is_some() {
+            std::fs::write(&golden, &text).expect("a golden file");
+        }
+        let expected = std::fs::read_to_string(&golden)
+            .unwrap_or_else(|e| panic!("golden article.positions.json: {e}"));
+        assert!(
+            text == expected,
+            "the Article's positions differ from {}",
+            golden.display()
+        );
     }
 
     fn texts() -> Texts {

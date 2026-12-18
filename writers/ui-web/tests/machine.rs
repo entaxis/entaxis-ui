@@ -1,5 +1,5 @@
 //! The writer over the synthetic machine page (records/console-design.md D89
-//! to D91): the screen writers/fixtures/jsx/machine/Machines.jsx as the
+//! to D93): the screen writers/fixtures/jsx/machine/Machines.jsx as the
 //! reader writes it (writers/fixtures/machine, captured from the reader),
 //! the kit's units of writers/fixtures/kit, and the screen's page and
 //! transport beside the screen. Its service's Article has five states, a
@@ -206,7 +206,10 @@ fn a_known_mark_is_written() {
     assert!(m.get("current").is_none() && m.get("enabled").is_some());
 }
 
-/// A graph known only at run time waits for the runtime path (D91).
+/// A graph known only at run time needs ui-layout's wasm module beside the
+/// runtime, which a writer's answer cannot hold until spec's writer protocol
+/// answers binary files (D93, S-11): without a host that serves it, it is
+/// refused by name.
 #[test]
 fn a_live_graph_is_refused_by_name() {
     let model = checked(&|name, t| {
@@ -229,7 +232,8 @@ fn a_live_graph_is_refused_by_name() {
     assert_eq!(r.code, ui_web::UNSUPPORTED);
     assert!(
         r.message.contains("a state graph known only at run time")
-            && r.message.contains("D91")
+            && r.message.contains("graph.wasm")
+            && r.message.contains("D93")
             && r.message.contains("S-11"),
         "{}",
         r.message
@@ -259,7 +263,7 @@ fn an_unsupported_graph_is_refused_by_its_reason() {
 fn a_diagram_names_its_nodes_and_edges() {
     let errors = checked(&|name, t| {
         if name.ends_with("kit/MachineGraph.spec") {
-            t.replace(", kitMachineGraph_n0_edgeMessage]", "]")
+            t.replace(", kitMachineGraph_n0_edgeMessage, ", ", ")
         } else {
             t
         }

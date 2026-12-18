@@ -1590,26 +1590,40 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     // ---- Elements ----------------------------------------------------------
 
-    /// The SVG of the diagram `d` of a Graph (records/console-design.md D89
-    /// to D91): its graph known when the page is built, placed by
-    /// `ui_layout::diagram::graph_place` and drawn from the positions' JSON
-    /// ([`diagram`]), its nodes and edges named by the IR's messages, its
-    /// marks written when they are known and bound for the runtime when they
-    /// are live (`marks`).
-    fn graph(&mut self, d: &Obj<'m, 'i>, scope: &Scope) -> Result<Json, Refusal> {
+    /// The children of a Graph's region for its diagram `d`
+    /// (records/console-design.md D89 to D93). A graph known when the page is
+    /// built is placed by `ui_layout::diagram::graph_place` and drawn from
+    /// the positions' JSON ([`diagram`]) as one SVG, its nodes and edges
+    /// named by the IR's messages, its marks written when they are known and
+    /// bound for the runtime when they are live (`marks`). A graph known at
+    /// run time alone needs a host that serves ui-layout's wasm module beside
+    /// the runtime ([`crate::Serving`], D93): it is an empty SVG bound as
+    /// `graph` (its value, the IR's messages as parts and the labels' line
+    /// height), which the runtime fills with clones of the parts the template
+    /// beside it holds and places with the module, and the paragraph that
+    /// says why it is not drawn when it cannot be; its marks are live.
+    fn graph(&mut self, d: &Obj<'m, 'i>, scope: &Scope) -> Result<Vec<Json>, Refusal> {
         let ir = self.ir;
-        let graph = match self.stage(d.req_reference("graph")?, scope)? {
-            Staged::Const(v) => diagram::graph_of(&v)
-                .map_err(|why| d.invalid(format!("the graph of a Graph: {why}")))?,
-            Staged::Live(_) => {
-                return Err(d.unsupported(
-                    "a state graph known only at run time: its positions come from ui-layout \
-                     compiled to wasm by cir's wasm writer (the owner's decision A, \
-                     records/console-design.md D91), which waits on that writer's library mode \
-                     and on binary files in a writer's answer (spec S-11); a graph known when the \
-                     page is built is drawn",
-                ));
+        let (graph, value) = match self.stage(d.req_reference("graph")?, scope)? {
+            Staged::Const(v) => (
+                Some(
+                    diagram::graph_of(&v)
+                        .map_err(|why| d.invalid(format!("the graph of a Graph: {why}")))?,
+                ),
+                None,
+            ),
+            Staged::Live(_) if !self.front.serves(crate::LAYOUT_WASM) => {
+                return Err(d.unsupported(format!(
+                    "a state graph known only at run time: the runtime places it with ui-layout's \
+                     wasm module, {} and its glue {} beside app.js (the owner's decision A, \
+                     records/console-design.md D93), which a writer's answer cannot hold until \
+                     spec's writer protocol answers binary files (spec-plugin/3, S-11); a graph \
+                     known when the page is built is drawn",
+                    crate::LAYOUT_WASM,
+                    crate::LAYOUT_MODULE
+                )));
             }
+            Staged::Live(e) => (None, Some(e)),
         };
         // The texts of its nodes and edges (D89), each known when the page
         // is built and filled with the machine values of its node or edge.
@@ -1641,11 +1655,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let mut text = |code: &str| {
             texts.remove(code).ok_or_else(|| {
                 d.invalid(format!(
-                    "a Graph needs the IR's message that names its {} (`{code}Message`)",
+                    "a Graph needs the IR's message that {} (`{code}Message`)",
                     match code {
-                        "node" => "nodes",
-                        "initial" => "initial node",
-                        _ => "edges",
+                        "node" => "names its nodes",
+                        "initial" => "names its initial node",
+                        "edge" => "names its edges",
+                        _ => "says why a graph known at run time alone is not drawn",
                     }
                 ))
             })
@@ -1654,6 +1669,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
             node: text("node")?,
             initial: text("initial")?,
             edge: text("edge")?,
+        };
+        let layout = match value {
+            Some(_) => Some(text("layout")?),
+            None => None,
         };
         // The marks: known when the page is built, or live.
         let mut marks = diagram::Marks::default();
@@ -1666,6 +1685,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Staged::Live(e) => {
                     live.insert(mark.into(), e);
                     continue;
+                }
+                Staged::Const(_) if value.is_some() => {
+                    return Err(d.unsupported(format!(
+                        "the mark `{mark}` known when the page is built, of a graph known at run \
+                         time alone: the runtime sets its marks from live data"
+                    )));
                 }
                 Staged::Const(v) => v,
             };
@@ -1703,6 +1728,39 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 _ => return Err(wrong()),
             }
         }
+        let Some(graph) = graph else {
+            // A graph known at run time alone (D93): its value, the IR's
+            // messages as parts, each checked against its placeholders above,
+            // and the labels' line height, beside the live marks.
+            let mut parts = Map::new();
+            for (code, text) in [
+                ("node", &texts.node),
+                ("initial", &texts.initial),
+                ("edge", &texts.edge),
+            ]
+            .into_iter()
+            .chain(layout.as_ref().map(|t| ("layout", t)))
+            {
+                let given = diagram::MESSAGES
+                    .iter()
+                    .find(|(c, _)| *c == code)
+                    .map(|(_, g)| *g)
+                    .unwrap_or(&[]);
+                let p = messages::parts_json(text, given)
+                    .map_err(|why| d.invalid(format!("the message `{code}` of a Graph: {why}")))?;
+                parts.insert(code.into(), p);
+            }
+            let mut out = diagram::live_parts();
+            out[0]["graph"] = json!({
+                "value": value,
+                "messages": parts,
+                "line": diagram::LINE,
+            });
+            if !live.is_empty() {
+                out[0]["marks"] = Json::Object(live);
+            }
+            return Ok(out);
+        };
         let request = diagram::request(&graph);
         let placed = ui_layout::diagram::graph_place(&request);
         if !placed.error.is_empty() {
@@ -1725,7 +1783,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             return Err(d.unsupported(format!(
                 "the graph of a Graph: the layout library finds no clear place for the label of \
                  edge {} within its widenings (label-limit, records/console-design.md D92)",
-                placed.value.unplaced
+                placed.value.unplaced + 1
             )));
         }
         let positions = diagram::positions_json(&placed.value);
@@ -1734,7 +1792,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if !live.is_empty() {
             svg["marks"] = Json::Object(live);
         }
-        Ok(svg)
+        Ok(vec![svg])
     }
 
     fn element(
@@ -2570,7 +2628,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.attr("role", json!("group"));
                 node.attr("tabindex", json!("0"));
                 node.attr("aria-label", need_label("Graph")?);
-                node.kids = vec![self.graph(&d, scope)?];
+                node.kids = self.graph(&d, scope)?;
             }
             ("Button", "") => {
                 node.tag = "button";

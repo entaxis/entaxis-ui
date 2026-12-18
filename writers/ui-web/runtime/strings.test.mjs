@@ -39,7 +39,7 @@ const MACHINE = new Set([
   // run-error).
   "GET", "POST", "HTTP", "application", "json", "content", "type", "idempotency", "no", "store",
   "expired", "run",
-  // The live program: its schema, binding forms, expression forms and types (schema ui-web/5,
+  // The live program: its schema, binding forms, expression forms and types (schema ui-web/6,
   // spec-model/1).
   "ui", "web", "if", "each", "query", "sx", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
   "absent", "unique", "identity", "named", "enum", "null", "false",
@@ -51,8 +51,14 @@ const MACHINE = new Set([
   // A state graph's marks (D89): the bindings, the attributes that name a node and an edge, the
   // classes and the value of aria-current of the current node.
   "current", "enabled", "taken", "node", "transitions",
+  // A state graph known at run time alone (D93): the files of the layout module, the selectors of
+  // the template of parts, the groups and the paragraph of its fault, the SVG elements and the
+  // attributes the runtime sets, the message of its fault.
+  "graph", "mjs", "wasm", "scope", "template", "parts", "fault", "defs", "nodes", "edge", "edges",
+  "tspan", "circle", "path", "marker", "markerWidth", "markerHeight", "viewBox", "width", "height",
+  "cx", "cy", "stroke", "end", "url", "layout",
   // The results of typeof.
-  "bigint", "boolean", "number", "object", "string", "undefined",
+  "bigint", "boolean", "function", "number", "object", "string", "undefined",
   // The 64 characters of a nonce of an Idempotency-Key.
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
 ])

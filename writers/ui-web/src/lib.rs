@@ -15,7 +15,7 @@
 //!   maps each element to HTML, [`html`] writes everything production as
 //!   HTML the browser shows without script, one `<template>` per live node,
 //!   and the bindings and declared answer types of the live program (schema
-//!   `ui-web/5`) as JSON.
+//!   `ui-web/6`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
 //!   sheet of `runtime/app.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
@@ -44,7 +44,9 @@
 //! The one exception is a Graph's drawing ([`diagram`], records/console-design.md
 //! D89 to D91), whose positions the writer takes from the layout library
 //! ui-layout itself (`ui_layout::diagram::graph_place`) when the graph is
-//! known as the page is built.
+//! known as the page is built; a graph known at run time alone the runtime
+//! places with ui-layout's wasm module, when the host serves it ([`Serving`],
+//! D93).
 //!
 //! The page's arguments bind its entry's parameters of plain values (Text,
 //! Natural, Bool), which the page shows as they are (records/console-design.md
@@ -86,7 +88,27 @@ pub const RUNTIME: &str = include_str!("../runtime/app.js");
 pub const STYLE: &str = include_str!("../runtime/app.css");
 
 /// The schema of the live program in `index.html`.
-pub const SCHEMA: &str = "ui-web/5";
+pub const SCHEMA: &str = "ui-web/6";
+
+/// The glue of ui-layout's wasm module, which cir's wasm writer writes in
+/// library mode (`task layout:wasm`), served beside `app.js`
+/// (records/console-design.md D93).
+pub const LAYOUT_MODULE: &str = "graph.mjs";
+
+/// ui-layout's wasm module, served beside `app.js` and its glue (D93).
+pub const LAYOUT_WASM: &str = "graph.wasm";
+
+/// What the host that serves the pages serves beside them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Serving {
+    /// ui-layout's wasm module and its glue, [`LAYOUT_WASM`] and
+    /// [`LAYOUT_MODULE`], beside `app.js`: a page may then draw a graph
+    /// known at run time alone, which the runtime places with the module
+    /// (records/console-design.md D93). spec's writer protocol answers text
+    /// files alone (spec S-11, spec-plugin/3), so a writer request cannot
+    /// ship them: [`write`] serves none and refuses such a graph by name.
+    pub layout_module: bool,
+}
 
 /// The code of an IR that breaks a rule the writer relies on.
 pub const INVALID: &str = "ui-web-invalid";
@@ -168,10 +190,17 @@ fn page_file(file: &str) -> bool {
 }
 
 /// The files of the model's pages, the documents' lowered pages among them;
-/// the service view is the model's.
+/// the service view is the model's. Nothing is served beside them
+/// ([`Serving`]).
 pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
+    render_serving(model, Serving::default())
+}
+
+/// The files of the model's pages, as [`render`] writes them, for a host
+/// that serves `serving` beside them.
+pub fn render_serving(model: &Model, serving: Serving) -> Result<Vec<File>, Refusal> {
     let lowered = lowering::lower(model)?;
-    render_pages(lowered.as_ref().unwrap_or(model), &mut || {
+    render_pages(lowered.as_ref().unwrap_or(model), serving, &mut || {
         let view = ui_model::service_view(model).map_err(|e| Refusal {
             code: e.code(),
             message: e.to_string(),
@@ -183,6 +212,7 @@ pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
 
 fn render_pages(
     model: &Model,
+    serving: Serving,
     service: &mut dyn FnMut() -> Result<PVal, Refusal>,
 ) -> Result<Vec<File>, Refusal> {
     let ir = Ir::new(model);
@@ -206,6 +236,9 @@ fn render_pages(
     // The files ui-web writes, whose paths no call of a page takes (spec
     // docs/routes.md §3.1, front-end-route).
     let mut written = vec!["app.css", "app.js"];
+    if serving.layout_module {
+        written.extend([LAYOUT_MODULE, LAYOUT_WASM]);
+    }
     for p in &pages {
         written.push(p.req_text("file")?);
     }

@@ -8,9 +8,9 @@ import {test} from "node:test"
 import {
   EntryError, EntryProblem, HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, client,
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
-  evaluate, failureOf, fill, formStep, graphMarks, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
+  evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
-  tagged, taggedRecord, textOf,
+  stateGraph, tagged, taggedRecord, textOf,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -1123,8 +1123,8 @@ test("a FormScope steps as .model/live.spec: Busy while pending, nothing after d
 })
 
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/5")
-  assert.throws(() => mount({schema: "ui-web/3", root: []}, null, {}), /no ui-web\/5/)
+  assert.equal(SCHEMA, "ui-web/6")
+  assert.throws(() => mount({schema: "ui-web/3", root: []}, null, {}), /no ui-web\/6/)
 })
 
 test("a program's root is a way up to the site's root directory, or it is refused before anything is bound", () => {
@@ -1138,6 +1138,58 @@ test("a program's root is a way up to the site's root directory, or it is refuse
 // scope, the enabled transitions and the taken one as decimal texts, which the runtime compares with
 // the indices an edge holds (data-transitions); an absent value or a mark without a binding marks
 // nothing.
+test("stateGraph reads a live graph as the drawing needs it, and refuses one that is none by name", () => {
+  const graph = {
+    nodes: [{id: "Draft", initial: true}, {id: "Review"}],
+    edges: [{from: "Draft", to: "Review", labels: ["submit"], transitions: [0]}, {from: "Review", to: "Review", labels: [], transitions: [9007199254740993n, 1]}],
+  }
+  assert.deepEqual(stateGraph(graph), {
+    nodes: [{id: "Draft", initial: true}, {id: "Review", initial: false}],
+    edges: [
+      {from: 0, to: 1, fromId: "Draft", toId: "Review", labels: ["submit"], transitions: ["0"]},
+      {from: 1, to: 1, fromId: "Review", toId: "Review", labels: [], transitions: ["9007199254740993", "1"]},
+    ],
+  })
+  assert.equal(stateGraph(undefined), undefined)
+  assert.throws(() => stateGraph([]), /is no ui::StateGraph/)
+  assert.throws(() => stateGraph({nodes: [{id: "A"}, {id: "A"}], edges: []}), /the id "A" of node 2 is the id of an earlier node/)
+  assert.throws(() => stateGraph({nodes: [{id: "A"}], edges: [{from: "A", to: "B"}]}), /edge 1 names "B", which is no node of the graph/)
+  assert.throws(() => stateGraph({nodes: [{id: "A"}], edges: [{from: "A", to: "A", transitions: [-1]}]}), /the transitions of edge 1 are no naturals/)
+})
+
+test("graphRequest asks graph_place for the measured boxes, no width offered, the largest node box", () => {
+  const graph = stateGraph({
+    nodes: [{id: "Draft", initial: true}, {id: "Published"}],
+    edges: [{from: "Draft", to: "Published", labels: ["archive", "retire"], transitions: [5, 6]}, {from: "Published", to: "Published", labels: [], transitions: [7]}],
+  })
+  const asked = []
+  const measure = (lines, kind) => {
+    asked.push([kind, lines])
+    const width = Math.max(0, ...lines.map(l => l.length * 7))
+    return width === 0 ? {width: 0, height: 0} : {width, height: lines.length * 14}
+  }
+  assert.deepEqual(graphRequest(graph, measure), {
+    width: 0,
+    nodes: 2,
+    node: {present: true, value: {width: 63, height: 14}},
+    links: [{from: 0, to: 1, label: {width: 49, height: 28}}, {from: 1, to: 1, label: {width: 0, height: 0}}],
+  })
+  assert.deepEqual(asked, [["node", ["Draft"]], ["node", ["Published"]], ["edge", ["archive", "retire"]], ["edge", []]])
+})
+
+test("graphPositions makes every Int of graph_place's answer a Number and names an answer without positions", () => {
+  const fit = present => ({status: present ? "default" : "unsupported", layout: {present, value: {radius: 37n}}, room: 0n, clearance: 0n, reason: present ? "" : "pitch-limit"})
+  const value = {fit: fit(true), layout: {radius: 37n}, nodes: [{cell: {column: 0n, row: 0n}, center: {x: 61.5, y: 53}}], edges: [], bounds: {x: -16n, y: 0n, width: 90n, height: 106n}, unplaced: -1n}
+  assert.deepEqual(graphPositions({error: "", value}), {
+    fit: {status: "default", layout: {present: true, value: {radius: 37}}, room: 0, clearance: 0, reason: ""},
+    layout: {radius: 37}, nodes: [{cell: {column: 0, row: 0}, center: {x: 61.5, y: 53}}], edges: [],
+    bounds: {x: -16, y: 0, width: 90, height: 106}, unplaced: -1,
+  })
+  assert.throws(() => graphPositions({error: "graph_place(): link 0 joins node 0 and node 3, of 2 nodes", value}), /link 0 joins node 0 and node 3/)
+  assert.throws(() => graphPositions({error: "", value: {...value, fit: fit(false)}}), /refuses the graph as unsupported \(pitch-limit\)/)
+  assert.throws(() => graphPositions({error: "", value: {...value, unplaced: 2n}}), /the label of edge 3 finds no clear place within the widenings \(label-limit\)/)
+})
+
 test("graphMarks evaluates the live marks of a graph", () => {
   const marks = {current: p("v1", "data", "state"), enabled: p("v1", "data", "enabled"), taken: p("v1", "data", "taken")}
   const sim = data => env({v1: {data}})

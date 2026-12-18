@@ -1,0 +1,242 @@
+{
+  "bounds": {
+    "height": 250,
+    "width": 569,
+    "x": -16,
+    "y": -19
+  },
+  "edges": [
+    {
+      "arrow": {
+        "clearance": 56.0,
+        "control": {
+          "x": 140.5,
+          "y": 81.0
+        },
+        "end": {
+          "x": 167.0,
+          "y": 71.0
+        },
+        "marker": 7,
+        "start": {
+          "x": 111.0,
+          "y": 71.0
+        },
+        "stroke": 3.0
+      },
+      "label": {
+        "x": 139.75,
+        "y": 97.5
+      }
+    },
+    {
+      "arrow": {
+        "clearance": 56.0,
+        "control": {
+          "x": 140.5,
+          "y": 49.0
+        },
+        "end": {
+          "x": 114.0,
+          "y": 59.0
+        },
+        "marker": 7,
+        "start": {
+          "x": 170.0,
+          "y": 59.0
+        },
+        "stroke": 3.0
+      },
+      "label": {
+        "x": 141.25,
+        "y": 32.5
+      }
+    },
+    {
+      "arrow": {
+        "clearance": 20.0,
+        "control": {
+          "x": 207.0,
+          "y": -18.200000000000003
+        },
+        "end": {
+          "x": 231.0,
+          "y": 33.0
+        },
+        "marker": 5,
+        "start": {
+          "x": 184.8,
+          "y": 35.4
+        },
+        "stroke": 2.2
+      },
+      "label": {
+        "x": 207.45,
+        "y": -3.0000000000000018
+      }
+    },
+    {
+      "arrow": {
+        "clearance": 56.0,
+        "control": {
+          "x": 273.5,
+          "y": 81.0
+        },
+        "end": {
+          "x": 300.0,
+          "y": 71.0
+        },
+        "marker": 7,
+        "start": {
+          "x": 244.0,
+          "y": 71.0
+        },
+        "stroke": 3.0
+      },
+      "label": {
+        "x": 272.75,
+        "y": 97.5
+      }
+    },
+    {
+      "arrow": {
+        "clearance": 56.0,
+        "control": {
+          "x": 406.5,
+          "y": 81.0
+        },
+        "end": {
+          "x": 433.0,
+          "y": 71.0
+        },
+        "marker": 7,
+        "start": {
+          "x": 377.0,
+          "y": 71.0
+        },
+        "stroke": 3.0
+      },
+      "label": {
+        "x": 405.75,
+        "y": 97.5
+      }
+    },
+    {
+      "arrow": {
+        "clearance": 43.0,
+        "control": {
+          "x": 457.0,
+          "y": 125.0
+        },
+        "end": {
+          "x": 467.0,
+          "y": 145.0
+        },
+        "marker": 7,
+        "start": {
+          "x": 467.0,
+          "y": 102.0
+        },
+        "stroke": 3.0
+      },
+      "label": {
+        "x": 422.0,
+        "y": 124.25
+      }
+    }
+  ],
+  "fit": {
+    "clearance": 17,
+    "layout": {
+      "present": true,
+      "value": {
+        "across": 112,
+        "bottom": 46,
+        "column_y": 17,
+        "columns": 4,
+        "down": 94,
+        "height": 205,
+        "inset": 16,
+        "left": 74,
+        "radius": 37,
+        "right": 64,
+        "row_x": 18,
+        "rows": 2,
+        "top": 65,
+        "width": 474
+      }
+    },
+    "reason": "",
+    "room": 0,
+    "status": "default"
+  },
+  "layout": {
+    "across": 133,
+    "bottom": 46,
+    "column_y": 17,
+    "columns": 4,
+    "down": 120,
+    "height": 231,
+    "inset": 16,
+    "left": 74,
+    "radius": 37,
+    "right": 64,
+    "row_x": 18,
+    "rows": 2,
+    "top": 65,
+    "width": 537
+  },
+  "nodes": [
+    {
+      "cell": {
+        "column": 0,
+        "row": 0
+      },
+      "center": {
+        "x": 74.0,
+        "y": 65.0
+      }
+    },
+    {
+      "cell": {
+        "column": 1,
+        "row": 0
+      },
+      "center": {
+        "x": 207.0,
+        "y": 65.0
+      }
+    },
+    {
+      "cell": {
+        "column": 2,
+        "row": 0
+      },
+      "center": {
+        "x": 340.0,
+        "y": 65.0
+      }
+    },
+    {
+      "cell": {
+        "column": 3,
+        "row": 0
+      },
+      "center": {
+        "x": 473.0,
+        "y": 65.0
+      }
+    },
+    {
+      "cell": {
+        "column": 3,
+        "row": 1
+      },
+      "center": {
+        "x": 473.0,
+        "y": 185.0
+      }
+    }
+  ],
+  "unplaced": -1
+}

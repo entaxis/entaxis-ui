@@ -139,6 +139,12 @@ impl FrontEnd {
         }
         front
     }
+
+    /// Whether the front end holds the file `file`, such as ui-layout's
+    /// wasm module when the host serves it (records/console-design.md D93).
+    pub(crate) fn serves(&self, file: &str) -> bool {
+        self.files.contains(file)
+    }
 }
 
 /// The held path a call's path takes, as a code and the reason: `call`

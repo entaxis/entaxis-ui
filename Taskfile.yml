@@ -327,9 +327,10 @@ tasks:
       - node --test "ui-web/runtime/*.test.mjs"
 
   writers:browser:
-    desc: Test the console's ui-web output in two browser contexts against the test server's API
+    desc: Test the console's ui-web output in two browser contexts against the test server's API, ui-layout's wasm module beside the runtime
     dir: writers/ui-web/tests/browser
     cmds:
+      - task: layout:wasm
       - npm ci --no-audit --no-fund
       - npx playwright test --workers=2
 
