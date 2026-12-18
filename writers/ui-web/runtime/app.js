@@ -11,7 +11,7 @@
 // program (schema ui-web/10) holds the HTTP uses, the declared types of their answers, by which
 // decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
 // name: a template shows its content while its test is true (`if`), once per item of a list
-// (`each`) or once in a Query scope (`query`); an element takes live attributes, the tone the IR's
+// (`each`), once in a Query scope (`query`) or once in the scope of a run (`program`); an element takes live attributes, the tone the IR's
 // mapping gives a live value (D101), a form scope and the action it submits or presses; a comment
 // is followed by a live text. Expressions are
 // evaluated three-valued as contracts §3 evaluates them: an absent value makes a comparison
@@ -47,6 +47,15 @@
 // stops with a named run error answers 500 {"code": "run-error", "error", "runError"} (run.md rev
 // 5, adr-0044), whose code a form scope keeps as its runError (runErrorOf); a read stays 200 and
 // names a derived field in error in the instance's runErrors.
+//
+// Runs in the page (records/run-host-design.md §4). The live program's `runs` are the programs
+// the page runs on entaxis-host's page host, which the runtime loads once from the site's root
+// directory after holding each of its files and the program to the digest the page names
+// (hostModule, verifiedFile): a Program scope (`program`) binds a ui::RunState, driven by
+// runStep, whose output lines arrive once per microtask (runHandle); a button's Start and Stop
+// press the run's; a use whose `base` names a run's listener sends its requests to the run's
+// fetch (runFetch) instead of the origin, and a run that is not running fails them as `network`.
+// The program's bytes are data handed to the host, which compiles them in its worker.
 //
 // Values (spec docs/contracts.md §1) are tagged: bool{value}, nat{value}, duration{ms},
 // text{value}, member{name}, ref{name}, list{items}; a Decimal is the member named by its
@@ -2679,7 +2688,381 @@ function placeGraph(svg, b, env, state, root) {
   })
 }
 
-const isLive = b => Object.hasOwn(b, "if") || Object.hasOwn(b, "each") || Object.hasOwn(b, "query")
+// ---- Programs run in the page (records/run-host-design.md §4) -------------------------------------
+
+/**
+ * The version of entaxis-host's page module this runtime starts runs with (entaxis-host
+ * docs/web-host.md §4, `VERSION`): what the page asks of the module's `start` and of the run it
+ * answers. A module of another version is the start message `host-mismatch`.
+ */
+export const HOST_VERSION = "entaxis-host-web/1"
+const RUN_MODULE = "entaxis-host-web.js"
+const RUN_INTERPRETER = "cir_run_web.js"
+// The streams of the host's onOutput, as the members of ui::OutputStream.
+const RUN_STREAMS = {stdout: "Stdout", stderr: "Stderr", channel: "Channel"}
+
+/**
+ * A failure of a run in the page: its case among the messages of a Program scope (isolation,
+ * start, load, refused, trap; ui::ProgramScope) and the values of its placeholders.
+ */
+export class RunFailure extends Error {
+  constructor(code, values) {
+    super(`${code}: ${Object.values(values).join(": ")}`)
+    this.code = code
+    this.values = values
+  }
+}
+
+/** The text of the failure `failure` among a scope's `messages`, its code when they name none. */
+export function runErrorText(failure, messages = {}) {
+  if (!failure) return ""
+  return Object.hasOwn(messages ?? {}, failure.code) ? fill(messages[failure.code], failure.values) : failure.code
+}
+
+/** The failure a start answers: the host's `not-isolated` is the isolation message, any other start. */
+export function startFailure(e) {
+  if (e instanceof RunFailure) return e
+  const detail = e?.message || String(e)
+  if (e?.code === "not-isolated") return new RunFailure("isolation", {detail})
+  return new RunFailure("start", {code: typeof e?.code === "string" ? e.code : "start", detail})
+}
+
+/**
+ * What the end `end` of a run (the host's `ended`) gives its scope: a refused start (78 with a code:
+ * not-granted, over-granted, requirement-mismatch, host-mismatch, unknown-provider, bad-options) is
+ * a failure of the start; a refusal ends the run with its primitive and the refused message; a trap,
+ * an ABI defect or the page's terminate with the trap message; an exit with its status alone.
+ */
+export function runEnd(end) {
+  const status = Number.isInteger(end?.status) ? end.status : 70
+  if (end?.status === 78 && typeof end.code === "string") {
+    return {failed: new RunFailure("start", {code: end.code, detail: end.error ?? end.code})}
+  }
+  if (end?.refused) {
+    const {primitive = "", refused = "", detail = ""} = end.refused
+    return {status, refusal: primitive, failure: new RunFailure("refused", {primitive, refused, detail})}
+  }
+  if (typeof end?.error === "string") return {status, refusal: "", failure: new RunFailure("trap", {detail: end.error})}
+  return {status, refusal: "", failure: null}
+}
+
+/** The state of a run before its first start (.model/live.spec RunState). */
+export function runIdle() {
+  return {phase: new Member("Idle"), status: 0, refusal: "", failure: null, output: [], dropped: 0, listening: [], open: []}
+}
+
+/**
+ * The next state of a run (.model/live.spec RunState) on {event: "start"}, {event: "started"},
+ * {event: "listened", names}, {event: "admitted", open}, {event: "wrote", output, dropped},
+ * {event: "stop"}, {event: "ended", status, refusal, failure} or {event: "failed", failure}; null
+ * when the machine takes no such step. The state holds the failure, not its text, which each
+ * Program scope fills from its own messages.
+ */
+export function runStep(state, step) {
+  const phase = state.phase.name
+  const clear = {output: [], dropped: 0, listening: [], open: []}
+  switch (step.event) {
+    case "start":
+      if (phase === "Idle") return {...state, phase: new Member("Starting")}
+      if (phase === "Ended") return {...state, ...clear, phase: new Member("Starting"), status: 0, refusal: "", failure: null}
+      if (phase === "Failed") return {...state, ...clear, phase: new Member("Starting"), failure: null}
+      return null
+    case "started":
+      return phase === "Starting" ? {...state, phase: new Member("Running")} : null
+    case "failed":
+      return (phase === "Starting" || phase === "Running") && step.failure
+        ? {...state, phase: new Member("Failed"), failure: step.failure}
+        : null
+    case "listened":
+      return phase === "Running" ? {...state, listening: step.names} : null
+    case "admitted":
+      return phase === "Running" ? {...state, open: step.open} : null
+    case "wrote":
+      return phase === "Running" || phase === "Stopping" ? {...state, output: step.output, dropped: step.dropped} : null
+    case "stop":
+      return phase === "Running" ? {...state, phase: new Member("Stopping")} : null
+    case "ended":
+      return phase === "Running" || phase === "Stopping"
+        ? {...state, phase: new Member("Ended"), status: step.status, refusal: step.refusal, failure: step.failure}
+        : null
+  }
+  return null
+}
+
+/** `sha256:<hex>` of `bytes`, by Web Crypto `subtle`. */
+export async function sha256(bytes, subtle = globalThis.crypto?.subtle) {
+  const digest = new Uint8Array(await subtle.digest("SHA-256", bytes))
+  return "sha256:" + [...digest].map(b => b.toString(16).padStart(2, "0")).join("")
+}
+
+/**
+ * The bytes of the site's file `name`, `root` the way up to the site's root directory, fetched by
+ * `fetch` and held to the digest `digest` the live program names (org's ORG-2): a file that is not
+ * there, or not the one the page was written with, is the RunFailure `load` naming it.
+ */
+export async function verifiedFile(fetch, root, name, digest, subtle) {
+  let answer
+  try {
+    answer = await fetch(root + name, {cache: "no-store"})
+  } catch (e) {
+    throw new RunFailure("load", {detail: `${name}: ${e?.message || String(e)}`})
+  }
+  if (!answer.ok) throw new RunFailure("load", {detail: `${name}: HTTP ${answer.status}`})
+  const bytes = new Uint8Array(await answer.arrayBuffer())
+  const got = await sha256(bytes, subtle)
+  if (got !== digest) throw new RunFailure("load", {detail: `${name} has the digest ${got}, not ${digest} of the page`})
+  return bytes
+}
+
+/**
+ * entaxis-host's page module, loaded once per page from the site's root directory after each file
+ * of the run host the live program names (`host`: name to digest) is held to its digest; its
+ * VERSION is HOST_VERSION or the start fails `host-mismatch` by name. A load that fails is a
+ * RunFailure, and the next start tries again. `io` holds `fetch`, `import` and `subtle`.
+ */
+export function hostModule(root, digests, io) {
+  io.loaded ??= (async () => {
+    try {
+      for (const [name, digest] of Object.entries(digests ?? {})) await verifiedFile(io.fetch, root, name, digest, io.subtle)
+      let module
+      try {
+        module = await io.import(root + RUN_MODULE)
+      } catch (e) {
+        throw new RunFailure("load", {detail: `${RUN_MODULE}: ${e?.message || String(e)}`})
+      }
+      if (module.VERSION !== HOST_VERSION) {
+        throw new RunFailure("start", {
+          code: "host-mismatch",
+          detail: `the page host's module is ${show(module.VERSION)}, and this page starts runs on ${HOST_VERSION}`,
+        })
+      }
+      if (typeof module.start !== "function") throw new RunFailure("load", {detail: `${RUN_MODULE} exports no start`})
+      return module
+    } catch (e) {
+      io.loaded = undefined
+      throw e
+    }
+  })()
+  return io.loaded
+}
+
+/**
+ * The page's run of the program `spec` (an entry of the live program's `runs`): its state, which
+ * `watch` callbacks hear of, `start` and `stop` (the Start and Stop of a button), and `listening`,
+ * which a use with a base waits on. `io` holds `host()` (the page module, hostModule), `program()`
+ * (the program's bytes, held to its digest), `interpreter` (the address of cir's interpreter glue),
+ * `timers` and `microtask`.
+ *
+ * Output: the text of each stream is split at "\n"; each complete line becomes an OutputLine with
+ * the next `seq`, and a partial line waits for its end or for the run's. One `wrote` per microtask
+ * gives the last `keep` lines and the count dropped before them. Stop asks the host to stop and,
+ * if the run has not ended after `stopGrace` ms, terminates it (HOST-6), which ends it as a trap.
+ */
+export function runHandle(spec, io) {
+  const watchers = new Set()
+  const waiters = new Set()
+  let state = runIdle()
+  let current = null
+  let generation = 0
+  let seq = 0
+  let pending = {}
+  let window = []
+  let dropped = 0
+  let queued = false
+  let grace = null
+  const keep = Number(spec.keep ?? 1000)
+
+  function settleWaiters() {
+    const phase = state.phase.name
+    for (const w of [...waiters]) {
+      if (phase === "Running" && current && state.listening.includes(w.listener)) {
+        waiters.delete(w)
+        w.resolve(current)
+      } else if (phase !== "Starting" && phase !== "Running") {
+        waiters.delete(w)
+        w.reject(new TypeError(`the run ${spec.name} is not running`))
+      }
+    }
+  }
+  function step(s) {
+    const next = runStep(state, s)
+    if (!next) return false
+    state = next
+    settleWaiters()
+    for (const w of [...watchers]) w(s)
+    return true
+  }
+  function flush() {
+    queued = false
+    step({event: "wrote", output: [...window], dropped})
+  }
+  function line(stream, text) {
+    window.push({seq: seq++, stream: new Member(RUN_STREAMS[stream] ?? "Channel"), text})
+    if (window.length > keep) {
+      dropped += window.length - keep
+      window = window.slice(-keep)
+    }
+  }
+  function output(stream, text) {
+    const parts = ((pending[stream] ?? "") + String(text)).split("\n")
+    pending[stream] = parts.pop()
+    for (const t of parts) line(stream, t)
+    if (parts.length && !queued) {
+      queued = true
+      io.microtask(() => { if (queued) flush() })
+    }
+  }
+  // The partial lines a run held at its end, written out before the end.
+  function drain() {
+    for (const [stream, text] of Object.entries(pending)) if (text !== "") line(stream, text)
+    pending = {}
+    flush()
+  }
+  function ended(gen, end) {
+    if (gen !== generation) return
+    if (grace !== null) io.timers.clearTimeout(grace)
+    grace = null
+    drain()
+    const e = runEnd(end)
+    if (e.failed) step({event: "failed", failure: e.failed})
+    else step({event: "ended", status: e.status, refusal: e.refusal, failure: e.failure})
+    current = null
+  }
+  async function start() {
+    if (!step({event: "start"})) return
+    const gen = ++generation
+    seq = 0
+    pending = {}
+    window = []
+    dropped = 0
+    queued = false
+    const fail = e => { if (gen === generation) step({event: "failed", failure: startFailure(e)}) }
+    let module, bytes
+    try {
+      [module, bytes] = await Promise.all([io.host(), io.program()])
+    } catch (e) {
+      fail(e)
+      return
+    }
+    if (gen !== generation) return
+    let run
+    try {
+      run = await module.start({
+        program: spec.form === "interpreted" ? {interpreter: io.interpreter, module: bytes} : {wasm: bytes},
+        grant: spec.grant,
+        args: spec.args ?? [],
+        env: spec.env ?? {},
+        stdin: spec.stdin ?? "",
+        routes: spec.routes ?? {},
+        requirement: spec.grant,
+        onOutput: (stream, text) => { if (gen === generation) output(stream, text) },
+      })
+    } catch (e) {
+      fail(e)
+      return
+    }
+    if (gen !== generation) return
+    current = run
+    step({event: "started"})
+    run.ended.then(end => ended(gen, end), e => ended(gen, {status: 70, error: e?.message || String(e)}))
+    Promise.resolve(run.admitted).then(a => {
+      if (gen === generation && a && Array.isArray(a.open)) step({event: "admitted", open: a.open.map(o => String(o.key))})
+    }, () => {})
+    for (const name of spec.listeners ?? []) {
+      run.listening(name).then(() => {
+        if (gen === generation && !state.listening.includes(name)) step({event: "listened", names: [...state.listening, name]})
+      }, () => {})
+    }
+  }
+  function stop() {
+    if (!step({event: "stop"})) return
+    const run = current
+    run.stop()
+    grace = io.timers.setTimeout(() => {
+      grace = null
+      if (current === run && state.phase.name === "Stopping") run.terminate()
+    }, Number(spec.stopGrace ?? 10000))
+  }
+  return {
+    name: spec.name,
+    get state() { return state },
+    start,
+    stop,
+    watch(f) {
+      watchers.add(f)
+      return () => watchers.delete(f)
+    },
+    /** The host's run once it listens on `listener`; a TypeError once it is not starting or running. */
+    listening(listener) {
+      const phase = state.phase.name
+      if (phase === "Running" && current && state.listening.includes(listener)) return Promise.resolve(current)
+      if (phase !== "Starting" && phase !== "Running") return Promise.reject(new TypeError(`the run ${spec.name} is not running`))
+      return new Promise((resolve, reject) => waiters.add({listener, resolve, reject}))
+    },
+  }
+}
+
+/** A promise that rejects with the abort's reason once `signal` aborts. */
+function aborted(signal) {
+  return new Promise((_, reject) => {
+    const why = () => reject(signal.reason ?? new DOMException("aborted", "AbortError"))
+    if (signal.aborted) why()
+    else signal.addEventListener("abort", why, {once: true})
+  })
+}
+
+/**
+ * The fetch of a use whose base is the listener `listener` of the run `handle`
+ * (records/run-host-design.md §4.5): the request goes to the run's `fetch` once it listens, its
+ * target the use's path from the site's root with its leading "/", every header and the body as
+ * they are; the answer is Response-like, its status and its body. A run that is not running, has
+ * ended or refuses the request throws, which a Query and a form show as their `network` message,
+ * as for a service that is down. An abort drops a late answer; the run cannot cancel a request it
+ * took (HOST-5).
+ */
+export function runFetch(handle, listener) {
+  return async (path, init = {}) => {
+    const answer = handle.listening(listener).then(run => run.fetch(listener, {
+      method: init.method ?? "GET",
+      target: "/" + path,
+      headers: init.headers ?? {},
+      body: init.body ?? "",
+    }))
+    answer.catch(() => {})
+    const res = await (init.signal ? Promise.race([answer, aborted(init.signal)]) : answer)
+    const body = typeof res.body === "string" ? res.body : new TextDecoder().decode(res.body ?? new Uint8Array())
+    return {ok: res.status >= 200 && res.status < 300, status: res.status, text: async () => body}
+  }
+}
+
+/**
+ * A Program scope (records/run-host-design.md §4.1): its template's content, once, in the scope of
+ * the page's run `b.program`, a ui::RunState under `b.as` whose error is the failure filled from
+ * the scope's own messages; it updates whenever the run's state changes.
+ */
+function programView(anchor, b, env, rt) {
+  const run = rt.runs[b.program]
+  if (!run) throw new ValueError(`the program has no run ${show(b.program)}`)
+  const record = Object.create(null)
+  for (const field of ["phase", "status", "refusal", "output", "dropped", "listening", "open"]) {
+    Object.defineProperty(record, field, {get: () => run.state[field], enumerable: true})
+  }
+  Object.defineProperty(record, "error", {get: () => runErrorText(run.state.failure, b.messages), enumerable: true})
+  const body = instance(anchor, extend(env, b.as, record), rt)
+  anchor.parentNode.insertBefore(body.fragment, anchor)
+  const off = run.watch(() => body.update())
+  return {
+    update() { body.update() },
+    dispose() {
+      off()
+      body.dispose()
+    },
+    nodes: () => body.nodes(),
+  }
+}
+
+const isLive = b => Object.hasOwn(b, "if") || Object.hasOwn(b, "each") || Object.hasOwn(b, "query") ||
+  Object.hasOwn(b, "program")
 
 /**
  * The bindings of `nodes` and their descendants, template contents left out: an element whose
@@ -2832,6 +3215,15 @@ function elementView(el, b, env, rt) {
     for (const button of el.querySelectorAll('button[type="submit"]')) button.disabled = on
   }
   async function act(action) {
+    // Start and Stop of a run in the page (records/run-host-design.md §4.3, §4.6).
+    if (Object.hasOwn(action, "run")) {
+      const run = rt.runs[action.run]
+      if (!run) throw new ValueError(`the program has no run ${show(action.run)}`)
+      if (action.command === "start") run.start()
+      else if (action.command === "stop") run.stop()
+      else throw new ValueError(`the command ${show(action.command)} is no Start or Stop`)
+      return
+    }
     const use = rt.program.uses[action.use]
     if (holder) {
       const next = formStep(holder.state, {event: "submit"})
@@ -2870,7 +3262,7 @@ function elementView(el, b, env, rt) {
       return
     }
     try {
-      finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.send(request, use), use.unread, valueOptions(rt, use))})
+      finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.transport(action.use).send(request, use), use.unread, valueOptions(rt, use))})
     } catch (e) {
       finish({event: "failed", error: errorText(e, b.messages), runError: runErrorOf(e)})
     } finally {
@@ -3149,6 +3541,7 @@ function editorView(el, b, env) {
 function liveView(anchor, b, env, rt) {
   if (Object.hasOwn(b, "if")) return chooseView(anchor, b, env, rt)
   if (Object.hasOwn(b, "each")) return repeatView(anchor, b, env, rt)
+  if (Object.hasOwn(b, "program")) return programView(anchor, b, env, rt)
   return queryView(anchor, b, env, rt)
 }
 
@@ -3273,7 +3666,7 @@ function queryView(anchor, b, env, rt) {
     return buildRequest(use, args, b.path).path
   }
   const poll = poller({
-    load: () => rt.api.get(path ?? currentPath()),
+    load: () => rt.transport(b.query).api.get(path ?? currentPath()),
     onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json, use.unread, valueOptions(rt, use))}),
     onError: e => step({event: "failed", error: errorText(e, b.messages)}),
     every: use.refresh ?? null,
@@ -3317,17 +3710,43 @@ function queryView(anchor, b, env, rt) {
 /**
  * Binds the page the writer wrote in `root` to the live program `program`. `io` holds `fetch`,
  * `timers` (setTimeout and clearTimeout), `now` (milliseconds since 1970) and `random` (n random
- * bytes).
+ * bytes); a page that runs a program also `import` (an ES module by its address), `subtle` (Web
+ * Crypto's) and `microtask`. Each run whose `autostart` holds starts before the page is bound, so
+ * a use with a base waits for its listener rather than failing; a Query of such a use reloads once
+ * the run listens again.
  */
 export function mount(program, root, io) {
   if (program?.schema !== SCHEMA) throw new ValueError(`the program is no ${SCHEMA}: ${show(program?.schema)}`)
   const up = program.root ?? ""
   if (typeof up !== "string" || !ROOT.test(up)) throw new ValueError(`the program's root ${show(up)} is no way up to the site's root directory`)
   const api = client(io.fetch, up)
+  const send = sender(api, io)
+  const loader = {fetch: io.fetch, import: io.import, subtle: io.subtle}
+  const runs = (program.runs ?? []).map(spec => runHandle(spec, {
+    host: () => hostModule(up, program.host, loader),
+    program: () => verifiedFile(io.fetch, up, spec.program?.path, spec.program?.digest, io.subtle),
+    interpreter: up + RUN_INTERPRETER,
+    timers: io.timers,
+    microtask: io.microtask ?? (f => Promise.resolve().then(f)),
+  }))
+  // A use with a base talks to its run's listener; any other to the page's origin.
+  const transports = new Map()
   const rt = {
     program,
     root: up,
     api,
+    runs,
+    transport(key) {
+      const base = program.uses?.[key]?.base
+      if (!base) return {api, send}
+      if (!transports.has(key)) {
+        const run = runs[base.run]
+        if (!run) throw new ValueError(`the use ${show(key)} has its base on no run of the program: ${show(base.run)}`)
+        const own = client(runFetch(run, base.listener), "")
+        transports.set(key, {api: own, send: sender(own, io)})
+      }
+      return transports.get(key)
+    },
     timers: io.timers,
     queries: new Set(),
     binding(n) {
@@ -3338,8 +3757,13 @@ export function mount(program, root, io) {
     reloadAfter(command) {
       for (const q of rt.queries) if (q.use.after?.includes(command)) q.reload()
     },
-    send: sender(api, io),
   }
+  runs.forEach((run, i) => run.watch(s => {
+    if (s.event !== "listened") return
+    const name = s.names[s.names.length - 1]
+    for (const q of rt.queries) if (q.use.base?.run === i && q.use.base.listener === name) q.reload()
+  }))
+  for (const [i, run] of runs.entries()) if (program.runs[i].autostart !== false) run.start()
   return bind([...root.childNodes], Object.create(null), rt)
 }
 
@@ -3388,6 +3812,9 @@ if (typeof document !== "undefined") {
       timers: {setTimeout: (f, ms) => globalThis.setTimeout(f, ms), clearTimeout: id => globalThis.clearTimeout(id)},
       now: () => Date.now(),
       random: n => globalThis.crypto.getRandomValues(new Uint8Array(n)),
+      import: path => import(new URL(path, document.baseURI).href),
+      subtle: globalThis.crypto?.subtle,
+      microtask: f => queueMicrotask(f),
     })
   }
 }

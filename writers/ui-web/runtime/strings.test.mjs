@@ -6,7 +6,9 @@
 // members, cases, placeholders, protocol keys, methods, media types and expression forms, each
 // where the runtime uses it.
 //
-// The one exception is a diagnostic: the message of a ValueError or an HttpError, and the name a
+// The one exception is a diagnostic: the message of a ValueError or an HttpError, the values of a
+// RunFailure (the case of a run's failure and the `detail` it fills), the reason of a TypeError or
+// a DOMException (a run that does not answer, the `reason` of the message `network`), and the name a
 // diagnostic gives the value it names (the parameter `what` of the runtime's functions, and a local
 // `what`). It names a breach of the protocol or of the program in the runtime's terms (a type, a
 // field, a clause), reaches the page only as the machine value of the placeholder `detail` of the
@@ -77,6 +79,14 @@ const MACHINE = new Set([
   // the message and the note of a change of the data under a draft (D136).
   "warning", "note", "marker", "severity", "editor", "overlay", "numbers", "sizer", "line", "mark", "gutter",
   "icon", "end", "labelledby", "scroll", "keydown", "Tab", "Escape", "insertText", "grapheme", "nearest", "changed",
+  // A run in the page (records/run-host-design.md §4): the files and the version of entaxis-host's
+  // page module and cir's interpreter, the program's form, the members, events and fields of its
+  // machine (.model/live.spec RunState), the members of its streams, the host's code not-isolated,
+  // the digest's algorithm and prefix, the binding form `program` and the event of an abort.
+  "entaxis", "host", "js", "cir", "interpreted", "program",
+  "Starting", "Running", "Stopping", "Ended", "start", "started", "listened", "admitted", "wrote", "stop", "ended",
+  "status", "output", "dropped", "listening", "open",
+  "Stdout", "Stderr", "Channel", "isolated", "SHA", "sha", "abort",
   // The results of typeof.
   "bigint", "boolean", "function", "number", "object", "string", "undefined",
   // The 64 characters of a nonce of an Idempotency-Key.
@@ -192,7 +202,7 @@ function literals(src) {
         const before = src.slice(Math.max(0, i - 40), i)
         const callee = /([A-Za-z_$][\w$]*)\s*$/.exec(before)?.[1]
         frames.push({
-          diag: /new\s+(ValueError|HttpError)\s*$/.test(before),
+          diag: /new\s+(ValueError|HttpError|RunFailure|TypeError|DOMException)\s*$/.test(before),
           what: whats.get(callee) ?? -1,
           arg: 0,
           open: 0,
