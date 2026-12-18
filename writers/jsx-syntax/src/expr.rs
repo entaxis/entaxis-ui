@@ -1,9 +1,12 @@
 //! Expressions inside braces (records/jsx-corpus.md §1b). The slice reads a
-//! field path, `==` and `!=` between a field path, a text literal and a bare
-//! name, `true` and `false`, a natural number as the whole value of an
-//! attribute (records/console-design.md D51), `count(path)`, the number of
+//! field path, `==` and `!=` between a field path, a text or natural literal
+//! and a bare name, the orderings `<`, `<=`, `>` and `>=` between field
+//! paths, naturals and counts (records/console-design.md D141), `true` and
+//! `false`, a natural number in its canonical digits as an operand or as the
+//! whole value of an attribute (D51, D141), `count(path)`, the number of
 //! items of a list or entries of a map (D140), and in an event attribute an
-//! action call with named arguments. Every other form is refused: `inexpressible` where spec
+//! action call with named arguments. A comparison does not chain, as spec's
+//! does not. Every other form is refused: `inexpressible` where spec
 //! 0.1 has no form for it (docs/grammar.md), `unsupported` where it has one
 //! that the slice does not read.
 
@@ -27,7 +30,8 @@ pub enum Expr {
     /// a field path reads (spec's built-in `count`, records/console-design.md
     /// D140); `of` is the path.
     Count { of: Box<Expr>, span: Span },
-    /// `left == right` or `left != right`.
+    /// `left == right`, `left != right`, and since D141 `left < right`,
+    /// `left <= right`, `left > right` and `left >= right`.
     Compare {
         op: CompareOp,
         left: Box<Expr>,
@@ -36,11 +40,37 @@ pub enum Expr {
     },
 }
 
-/// The comparison operators of the slice.
+/// The comparison operators of the slice: `==` and `!=`, and since
+/// records/console-design.md D141 the orderings `<`, `<=`, `>` and `>=`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompareOp {
     Eq,
     Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl CompareOp {
+    /// The operator as spec writes it.
+    pub fn symbol(self) -> &'static str {
+        match self {
+            CompareOp::Eq => "==",
+            CompareOp::Ne => "!=",
+            CompareOp::Lt => "<",
+            CompareOp::Le => "<=",
+            CompareOp::Gt => ">",
+            CompareOp::Ge => ">=",
+        }
+    }
+
+    /// Whether the operator orders its operands, which are values then and
+    /// never members (spec contracts §3: two naturals, two decimals or two
+    /// durations).
+    pub fn orders(self) -> bool {
+        !matches!(self, CompareOp::Eq | CompareOp::Ne)
+    }
 }
 
 impl Expr {
@@ -434,24 +464,13 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
             });
         }
     }
-    if place == Place::Attribute
-        && let [
-            Token {
-                tok: Tok::Number(digits),
-                ..
-            },
-        ] = tokens
-        && natural(digits).is_some()
-    {
-        return None;
-    }
     for (i, t) in tokens.iter().enumerate() {
         let next = tokens.get(i + 1);
         let prev = i.checked_sub(1).map(|j| &tokens[j]);
         let what = match &t.tok {
             Tok::Punct(
-                p @ ("!" | "&&" | "||" | "<" | ">" | "<=" | ">=" | "+" | "-" | "*" | "%" | "==="
-                | "!==" | "&" | "=" | ";" | "^" | "~"),
+                p @ ("!" | "&&" | "||" | "+" | "-" | "*" | "%" | "===" | "!==" | "&" | "=" | ";"
+                | "^" | "~"),
             ) => format!("the operator `{p}`"),
             Tok::Ident(n) if matches!(n.as_str(), "and" | "or" | "not" | "implies") => {
                 format!("the operator `{n}`")
@@ -469,7 +488,16 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
                 "a count of anything but one field path, count(path)".into()
             }
             Tok::Ident(_) if next.is_some_and(|n| is_punct(n, "(")) => "a function call".into(),
-            Tok::Number(_) => "a number literal".into(),
+            // A natural in its canonical digits is an operand (D141); a
+            // decimal, a sign, a leading zero or an exponent is not read.
+            Tok::Number(digits) if natural(digits).is_some() => {
+                if place == Place::Child && tokens.len() == 1 {
+                    "a number literal as a whole child".into()
+                } else {
+                    continue;
+                }
+            }
+            Tok::Number(_) => "a number other than a natural in its canonical digits".into(),
             Tok::Punct("[") => "a list literal".into(),
             Tok::Punct("{") => "an object literal".into(),
             Tok::Punct("...") => "a spread".into(),
@@ -590,13 +618,17 @@ fn operand(c: &mut Cursor<'_>) -> Option<Expr> {
 fn grammar(tokens: &[Token]) -> Option<Expr> {
     let mut c = Cursor { tokens, at: 0 };
     let left = operand(&mut c)?;
-    let expr = match c.peek() {
-        Some(t) if is_punct(t, "==") || is_punct(t, "!=") => {
-            let op = if is_punct(t, "==") {
-                CompareOp::Eq
-            } else {
-                CompareOp::Ne
-            };
+    let op = c.peek().and_then(|t| match t.tok {
+        Tok::Punct("==") => Some(CompareOp::Eq),
+        Tok::Punct("!=") => Some(CompareOp::Ne),
+        Tok::Punct("<") => Some(CompareOp::Lt),
+        Tok::Punct("<=") => Some(CompareOp::Le),
+        Tok::Punct(">") => Some(CompareOp::Gt),
+        Tok::Punct(">=") => Some(CompareOp::Ge),
+        _ => None,
+    });
+    let expr = match op {
+        Some(op) => {
             c.next();
             let right = operand(&mut c)?;
             Expr::Compare {
@@ -871,6 +903,63 @@ mod tests {
     }
 
     #[test]
+    fn comparisons_order_naturals_and_counts() {
+        for (text, op) in [
+            ("a == 2", CompareOp::Eq),
+            ("a != 0", CompareOp::Ne),
+            ("count(report.warnings) > 0", CompareOp::Gt),
+            ("a.b >= 10", CompareOp::Ge),
+            ("3 < a", CompareOp::Lt),
+            ("a <= b", CompareOp::Le),
+        ] {
+            let Expr::Compare { op: got, span, .. } = p(text).unwrap() else {
+                panic!("{text}")
+            };
+            assert_eq!(got, op, "{text}");
+            assert_eq!(span, Span::new(0, text.len()), "{text}");
+            assert_eq!(op.symbol(), text.split(' ').nth(1).unwrap(), "{text}");
+        }
+        assert!(CompareOp::Lt.orders() && !CompareOp::Ne.orders());
+        let Expr::Compare { right, .. } = p("count(x) >= 12").unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            *right,
+            Expr::Nat {
+                value: 12,
+                span: Span::new(12, 14)
+            }
+        );
+        // A comparison does not chain, and an operand stands on each side.
+        for t in ["a < b < c", "a <", "> 2"] {
+            assert_eq!(refused(t, Place::Attribute).0, "syntax", "{t}");
+        }
+        // A natural is an operand in a child; alone it is text to write.
+        assert_eq!(
+            parse("a > 2", 0, 5, Place::Child).unwrap().form(),
+            "operator"
+        );
+        let r = parse("2", 0, 1, Place::Child).unwrap_err();
+        assert!(
+            r.reason.contains("a number literal as a whole child"),
+            "{}",
+            r.reason
+        );
+        let r = p("a < 1.5").unwrap_err();
+        assert!(
+            r.reason
+                .contains("a number other than a natural in its canonical digits"),
+            "{}",
+            r.reason
+        );
+        // `<` right before a name opens markup, which an expression holds not.
+        assert_eq!(
+            refused("a <b", Place::Attribute),
+            ("expression:inexpressible".into(), Class::Inexpressible)
+        );
+    }
+
+    #[test]
     fn a_count_reads_one_field_path() {
         assert_eq!(
             p("count(report.warnings)").unwrap(),
@@ -934,12 +1023,11 @@ mod tests {
         let unsupported = [
             "!a",
             "a && b",
-            "a < b",
             "f(x)",
             "1.5",
             "012",
             "1e3",
-            "a == 2",
+            "-1 < a",
             "[a]",
             "'x'",
             "\"x\"",

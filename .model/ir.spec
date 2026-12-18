@@ -47,9 +47,11 @@ type Cardinality = One | Optional | Many
 # type (`ChapterCard`). `default` is the text a call that gives no argument
 # binds a Text parameter of a component to, written in its `.jsx` file as
 # `name: Text = "text"`; it is empty for a parameter every call gives
-# (records/console-design.md D80). A parameter of type `Option<T>` takes
-# no argument from a call that gives none and is then absent; an attribute
-# bound to it alone is left out (D105).
+# (records/console-design.md D80). A Value parameter, a value of any kind,
+# takes a default too, which binds it to that text (D141): a Badge's tone,
+# which its mapping maps whatever its kind. A parameter of type `Option<T>`
+# takes no argument from a call that gives none and is then absent; an
+# attribute bound to it alone is left out (D105).
 type Parameter {
     name : Text
     valueType : Text
@@ -57,7 +59,7 @@ type Parameter {
 
     check name != ""
     check valueType != ""
-    check default == "" or valueType == "Text"
+    check default == "" or valueType == "Text" or valueType == "Value"
 }
 
 # A slot a component declares (§4, Named slots).

@@ -1,16 +1,18 @@
 ---
-summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them, and the number of its scenarios.
+summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, and the number of its scenarios.
 args:
   service: ui::Service
 ---
 <Stack id="workbench">
   <Heading id="title">Workbench</Heading>
-  <Paragraph id="types">{count(service.types)} types</Paragraph>
+  <Inline id="model">
+    <Badge id="types" tone={count(service.types) > 0} tones="true=info, false=warn, *=neutral">{count(service.types)} types</Badge>
+  </Inline>
   <Query source="workbenchDiagnostics" as="report">
     <ChipRow id="summary" label="Diagnostics">
-      <Badge id="errors">{count(report.data.errors)} errors</Badge>
-      <Badge id="warnings">{count(report.data.warnings)} warnings</Badge>
-      <Badge id="obligations">{count(report.data.obligations)} obligations</Badge>
+      <Badge id="errors" tone={count(report.data.errors) > 0} tones="true=error, false=ok, *=neutral">{count(report.data.errors)} errors</Badge>
+      <Badge id="warnings" tone={count(report.data.warnings) > 0} tones="true=warn, false=ok, *=neutral">{count(report.data.warnings)} warnings</Badge>
+      <Badge id="obligations" tone={count(report.data.obligations) >= 1} tones="true=warn, false=ok, *=neutral">{count(report.data.obligations)} obligations</Badge>
     </ChipRow>
   </Query>
   <Query source="workbenchScenarios" as="scenarios">

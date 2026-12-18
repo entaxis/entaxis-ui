@@ -91,6 +91,40 @@ test("count counts a list's items and a map's entries; anything else is unknown"
   assert.equal(textOf(evaluate({count: p("v", "open")}, e)), "2")
 })
 
+// The orderings of contracts §3 (records/console-design.md D141): two naturals, exact beyond 2^53,
+// also tagged ones, or two durations; unknown for any other pair, an absent value among them.
+test("lt, le, gt and ge order naturals and durations; any other pair is unknown", () => {
+  const t = value => new Tagged(value)
+  const e = env({v: {
+    warnings: ["a", "b"],
+    big: 9223372036854775807n,
+    step: t({kind: "nat", value: 3}),
+    wait: t({kind: "duration", ms: 2000}),
+    long: t({kind: "duration", ms: 5000}),
+    text: "2",
+  }})
+  const n = digits => ({n: digits})
+  const cases = [
+    [{gt: [{count: p("v", "warnings")}, n("0")]}, true],
+    [{gt: [{count: p("v", "warnings")}, n("2")]}, false],
+    [{ge: [{count: p("v", "warnings")}, n("2")]}, true],
+    [{lt: [n("1"), n("2")]}, true],
+    [{le: [n("2"), n("2")]}, true],
+    [{lt: [n("9223372036854775806"), p("v", "big")]}, true],
+    [{ge: [p("v", "step"), n("3")]}, true],
+    [{lt: [p("v", "wait"), p("v", "long")]}, true],
+    [{gt: [p("v", "wait"), n("1000")]}, undefined],
+    [{lt: [p("v", "text"), n("3")]}, undefined],
+    [{lt: [p("v", "missing"), n("3")]}, undefined],
+    [{lt: [{v: true}, {v: false}]}, undefined],
+  ]
+  for (const [expr, expected] of cases) assert.equal(evaluate(expr, e), expected, JSON.stringify(expr))
+  // A tone mapping reads the Boolean of a comparison by its text, an unknown one the default.
+  const tone = of => ({of: [{x: {gt: [{count: p("v", of)}, n("0")]}}], cases: {true: "warn", false: "ok"}, default: "neutral"})
+  assert.equal(mappedTone(tone("warnings"), partsText(tone("warnings").of, e)), "warn")
+  assert.equal(mappedTone(tone("missing"), partsText(tone("missing").of, e)), "neutral")
+})
+
 test("and, or, not and implies follow the three-valued tables; istrue is never unknown", () => {
   const T = {v: true}
   const F = {v: false}
@@ -113,7 +147,7 @@ test("and, or, not and implies follow the three-valued tables; istrue is never u
   assert.equal(evaluate({implies: [T, U]}, e), undefined)
   assert.equal(evaluate({implies: [U, F]}, e), undefined)
   assert.equal(evaluate({implies: [T, T]}, e), true)
-  assert.throws(() => evaluate({lt: [T, F]}, e), ValueError)
+  assert.throws(() => evaluate({mul: [T, F]}, e), ValueError)
 })
 
 test("a run shows texts as they are and a value of the API as its canonical text", () => {

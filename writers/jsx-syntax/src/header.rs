@@ -374,17 +374,21 @@ fn parameters(
 }
 
 /// The default `quoted`, which starts at `at`, of a parameter of type `ty`:
-/// a text in double quotes, of a Text parameter, as a literal attribute is
-/// written (no empty text, no entity), whose braces are the placeholders of
-/// a message, `{name}` (records/console-design.md D83).
+/// a text in double quotes, of a Text parameter or of a Value parameter,
+/// which takes it as a text (records/console-design.md D141), as a literal
+/// attribute is written (no empty text, no entity), whose braces are the
+/// placeholders of a message, `{name}` (D83).
 fn default_of(
     src: &str,
     ty: &str,
     quoted: &str,
     at: usize,
 ) -> Result<ParameterDefault, &'static str> {
-    if ty != "Text" {
-        return Err("a default of a parameter that is no Text; only a Text parameter takes one");
+    if ty != "Text" && ty != "Value" {
+        return Err(
+            "a default of a parameter that is neither a Text nor a Value; only a Text or a Value \
+             parameter takes one",
+        );
     }
     let inner = quoted
         .strip_prefix('"')

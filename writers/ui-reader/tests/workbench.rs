@@ -3,8 +3,10 @@
 //! writers/fixtures/workbench byte for byte, which checks with `.model/`, the
 //! kit's units, the screen's transport and its page. `count(path)` is spec's
 //! built-in `count` of the path, which the binding lists as its dependency;
-//! a count of anything but a list, a set or a map is refused at its path. The
-//! answer is also written to build/writers/workbench-units/ for review.
+//! a count of anything but a list, a set or a map is refused at its path
+//! (D140). An ordering, `<`, `<=`, `>` or `>=`, is spec's, between values of
+//! one kind of number, and a chip's tone, a Value, takes its Boolean (D141).
+//! The answer is also written to build/writers/workbench-units/ for review.
 
 mod common;
 
@@ -90,4 +92,83 @@ fn a_count_of_no_collection_is_refused_at_its_path() {
     let at = src.find("name)").expect("the path") as u32;
     let span = d.span.as_ref().expect("a span");
     assert_eq!((span.start, span.end), (at, at + 4));
+}
+
+/// The one diagnostic the reader answers for a probe component whose
+/// parameters are `args` and whose template is `template`; it writes no
+/// unit.
+fn refused(args: &str, template: &str) -> spec_protocol::Diagnostic {
+    let src = format!("---\nsummary: A probe.\nargs:\n{args}---\n{template}\n");
+    let file = File {
+        path: format!("{DIR}/Probe.jsx"),
+        text: src,
+    };
+    let answer = ui_reader::read(&request_with(vec![file], with_of(DIR), "workbench"));
+    assert!(answer.units.is_empty(), "{:?}", answer.units);
+    assert_eq!(answer.diagnostics.len(), 1, "{:#?}", answer.diagnostics);
+    answer.diagnostics[0].clone()
+}
+
+/// A chip's tone is the comparison of a count and a natural, spec's
+/// ordering, which the Badge's tone, a Value, takes; its mapping is a
+/// literal of the Booleans' texts.
+#[test]
+fn a_tone_follows_the_comparison_of_a_count() {
+    let (_, units) = answer(DIR);
+    let unit = &units.units[0].text;
+    for (comparison, path) in [
+        ("count(service.types) > 0", "service.types"),
+        ("count(report.data.errors) > 0", "report.data.errors"),
+        ("count(report.data.warnings) > 0", "report.data.warnings"),
+        (
+            "count(report.data.obligations) >= 1",
+            "report.data.obligations",
+        ),
+    ] {
+        assert!(
+            unit.contains(&format!(
+                "expression = \"{comparison}\"\n    dependencies = [\"{path}\"]"
+            )),
+            "{comparison}: {unit}"
+        );
+    }
+    assert!(
+        unit.contains("literal = \"true=warn, false=ok, *=neutral\""),
+        "{unit}"
+    );
+    let (_, kit) = answer("kit");
+    for name in ["Badge", "KpiTrend"] {
+        let badge = &kit
+            .units
+            .iter()
+            .find(|u| u.path == format!("{name}.spec"))
+            .expect("the unit")
+            .text;
+        assert!(
+            badge.contains("name = \"tone\"\n    valueType = \"Value\"\n    default = \"neutral\""),
+            "{badge}"
+        );
+    }
+}
+
+/// An ordering of a text and a natural is refused at the comparison, and an
+/// ordering's bare name is a path, never a member, so a name nothing binds
+/// is refused as one.
+#[test]
+fn an_ordering_of_no_two_numbers_is_refused() {
+    let d = refused(
+        "  name: Text\n",
+        "<Paragraph id=\"p\">{name > 0}</Paragraph>",
+    );
+    assert_eq!(d.code, "jsx-invalid");
+    assert_eq!(
+        d.message,
+        "comparison: `name` is a Text and `0` a Natural: `>` orders two naturals, two decimals \
+         or two durations"
+    );
+    let d = refused(
+        "  items: List<Text>\n",
+        "<Paragraph id=\"p\">{count(items) <= Failed}</Paragraph>",
+    );
+    assert_eq!(d.message, "path: `Failed` names nothing in scope");
 }
