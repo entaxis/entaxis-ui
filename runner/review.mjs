@@ -25,6 +25,9 @@ const url = pathToFileURL(resolve(site,"index.html")).href;
 const checks = { screens:[], runs:[], audits:[], errors:[] };
 const controls = "#run, #run-all, #cases button, #steps button, #previous, #next, #ui-tuning button, #ui-stateful button";
 const mobile = [[257,568], [320,568], [844,390], [390,844]];
+// A browser job ends on its own: the observer has one bound of ten minutes and Studio
+// reports it. Every wait for a job's outcome uses this bound, never a shorter clock.
+const browserJob = {timeout:610000};
 
 async function fit(page, sizes, phase, touch = false) {
   for (const [width,height] of sizes) {
@@ -490,7 +493,7 @@ async function reviewSearch(page, cwd) {
   // model simulation cannot authorize a change to the actual profile editor.
   assert(await page.isDisabled("#ui-accept"));
   await page.click("#ui-verify");
-  await page.locator("#ui-verdict").filter({hasText:/unavailable/}).waitFor();
+  await page.locator("#ui-verdict").filter({hasText:/unavailable/}).waitFor(browserJob);
   assert(await page.isDisabled("#ui-accept"));
   assert.equal(await readFile(file,"utf8"),source);
   assert.deepEqual(await styles(),["16px","52px"]);
@@ -512,18 +515,18 @@ async function reviewVerifiedSource(page,cwd) {
   await page.locator("#ui-tuning[data-state=proposed]").waitFor();
   assert(await page.isDisabled("#ui-accept"));
   await page.click("#ui-verify");
-  await page.locator('#ui-evidence[data-origin="proposal"][data-passed="true"]').waitFor();
+  await page.locator('#ui-evidence[data-origin="proposal"][data-passed="true"]').waitFor(browserJob);
   assert.match(await page.innerText("#ui-verdict"),/4\/4 keyboard checks/);
   assert.equal(await readFile(file,"utf8"),original);
   await page.click("#ui-accept");
-  await page.locator("#ui-tuning[data-state=accepted]").waitFor();
+  await page.locator("#ui-tuning[data-state=accepted]").waitFor(browserJob);
   assert.match(await page.innerText("#ui-kpi-pair"),/\d+ → \d+ px/);
   await kpi(24);
   assert.equal(await page.getAttribute("#ui-evidence","data-origin"),"saved");
   assert.equal(await readFile(file,"utf8"),original.replace("inset: Int = 24","inset: Int = 12"));
   // The next run owns the rebuilt source, without the previous proposal.
   await page.click("#ui-verify");
-  await page.locator('#ui-evidence[data-origin="local"][data-passed="true"]').waitFor();
+  await page.locator('#ui-evidence[data-origin="local"][data-passed="true"]').waitFor(browserJob);
   assert.doesNotMatch(await page.innerText("#ui-kpi-pair"),/→/);
   await page.click("#ui-objective");
   await page.locator("#ui-tuning[data-state=unchanged]").waitFor();
@@ -532,7 +535,7 @@ async function reviewVerifiedSource(page,cwd) {
   await kpi(48);
   assert.equal(await readFile(file,"utf8"),original);
   checks.verifiedSource={before:48,accepted:24,undone:48};
-  console.log("Verified an integer default, replayed the saved page and restored its source");
+  console.log("Verified an integer default, rebuilt the saved page as verified and restored its source");
 }
 
 async function reviewEvolution(page, cwd) {
@@ -608,9 +611,7 @@ async function reviewEvolution(page, cwd) {
   await page.locator("#ui-tuning").screenshot({path:out+"/website-proposal.png"});
   assert(await page.isDisabled("#ui-accept"));
   await page.click("#ui-verify");
-  // The observer has ten minutes to finish. Allow the UI to report its own deadline
-  // and stop immediately on an error, even when it leaves no evidence panel.
-  const browserJob={timeout:610000};
+  // Stop immediately on an error, even when it leaves no evidence panel.
   const complete=async expected=>{
     const outcome=page.locator('#ui-evidence[data-origin="proposal"][data-passed]');
     const stopped=page.locator('#ui-tuning[data-state="failed"], #ui-search-status:text-is("No browser approval issued.")');
@@ -767,7 +768,7 @@ async function reviewJobs(bin,project,driver) {
   const [key]=await readdir(parent),store=resolve(parent,key);
   const completed=async id=>{
     await new Promise((done,fail)=>{
-      const timer=setTimeout(()=>{listener.close();fail(Error("Studio worker did not finish"))},180000);
+      const timer=setTimeout(()=>{listener.close();fail(Error("Studio worker did not finish"))},browserJob.timeout);
       const listener=watch(store,check);
       function check() {
         try {
@@ -916,7 +917,7 @@ async function reviewStateful(browser,driver) {
       let trace;
       for (const button of [run,repeat]) {
         await button.press("Enter");
-        await page.locator("#ui-stateful:is([data-state=passed],[data-state=blocked])").waitFor({timeout:180000});
+        await page.locator("#ui-stateful:is([data-state=passed],[data-state=blocked])").waitFor(browserJob);
         const text=await status.innerText();
         assert.match(text,button===repeat?/^Replay · Passed/:/^Run · Passed/);
         const summary=await panel.innerText();

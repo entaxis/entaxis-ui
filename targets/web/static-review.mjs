@@ -24,6 +24,30 @@ const origin="http://127.0.0.1"
 const write=(path,data)=>writeFileSync(path,data,{mode:0o600,flag:"wx"})
 const json=(path,data)=>write(path,JSON.stringify(data)+"\n")
 
+// One bound for one observer run. Each wait inside it ends on its own event: a build that
+// exits, a page that is ready, a control that is idle. A loaded machine makes the run longer,
+// never wrong. The bound ends only a run that never gets there; Studio's wait for the job
+// (runner/assets/tuning.js) is the same 10 minutes.
+const runBoundMs=600000
+const expiry="The browser check ran past its bound of "+runBoundMs/60000+" minutes. No approval was issued."
+const left=deadline=>{
+  const ms=deadline-Date.now()
+  if(ms<=0)throw Error(expiry)
+  return ms
+}
+function rebuild(out,options,deadline) {
+  try {execFileSync("entaxis-ui",["build",".","--out",out,...options],{timeout:left(deadline)})}
+  catch(error) {throw error.code==="ETIMEDOUT"?Error(expiry):error}
+}
+function bounded(browser,deadline=Date.now()+runBoundMs) {
+  let expired=false
+  const timer=setTimeout(()=>{expired=true;browser.close().catch(()=>{})},Math.max(0,deadline-Date.now()))
+  return {
+    fail:error=>{throw expired?Error(expiry):error},
+    end:()=>clearTimeout(timer),
+  }
+}
+
 // A publication root is explicit. Never follow directory symlinks or read hidden trees.
 function publications(root) {
   const paths=[]
@@ -232,7 +256,8 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
   async function visit(run) {
     const page=await browser.newPage({viewport,offline:true,serviceWorkers:"block",reducedMotion:"reduce",
       colorScheme:hooks.colorScheme??"light"})
-    page.setDefaultTimeout(7500)
+    // Each wait ends on its own event. The review's one bound ends a page that never gets there.
+    page.setDefaultTimeout(0)
     page.on("pageerror",()=>errors.add("page"))
     page.on("popup",other=>{errors.add("popup");other.close()})
     let downloads=0
@@ -425,14 +450,19 @@ export async function review(file,directory,project,candidate,hooks={}) {
   write(join(project,model),source)
   const {chromium}=createRequire(import.meta.url)("playwright")
   const browser=await chromium.launch({executablePath:process.env.CHROME || undefined})
+  const run=bounded(browser,hooks.deadline)
   const samples=[],stagedRoutes=[],projection=plan.preview?new Map():undefined
   try {
     for(const route of plan.pages) {
       const captures=[],proposals=[]
-      for(const viewport of plan.viewports) {
-        const c=await capture(browser,route,viewport,root,project,projection,options.compare?null:trial,null,discover,options)
+      // Each width and each publication has its own pages and contexts. Capture them all at
+      // once, then pair and stage them in plan order.
+      const pairs=await Promise.all(plan.viewports.map(viewport=>Promise.all([
+        capture(browser,route,viewport,root,project,projection,options.compare?null:trial,null,discover,options),
+        options.compare && capture(browser,route,viewport,options.candidateRoot??root,project,projection,null,trial.css,discover,options),
+      ])))
+      for(const [c,next] of pairs) {
         if(options.compare) {
-          const next=await capture(browser,route,viewport,options.candidateRoot??root,project,projection,null,trial.css,discover,options)
           next.comparison=compare(c,next)
           c.observation.trial={...trial,...next.observation}
           delete next.observation
@@ -449,7 +479,8 @@ export async function review(file,directory,project,candidate,hooks={}) {
         samples.push(sample)
       }
     }
-  } finally {await browser.close()}
+  } catch(error) {run.fail(error)}
+  finally {run.end();await browser.close()}
   const totals={pages:plan.pages.length,samples:samples.length}
   for(const key of ["components","raw","activated","inactive","scroll","actionable"])
     totals[key]=samples.reduce((n,row)=>n+row[key],0)
@@ -508,9 +539,9 @@ const snapshot=root=>digest(JSON.stringify(manifest(root)))
 
 // Keep the checked page, ordinal, type of gesture and measurements. Never return
 // a screenshot, DOM text, field value or local filename from the observer.
-async function observe(directory,work,{colorScheme="light",candidateRoot}={}) {
+async function observe(directory,work,{colorScheme="light",candidateRoot,deadline}={}) {
   const {passed,totals,samples}=await review("auto",directory,join(work,"review"),null,
-    {candidateRoot,colorScheme,sources:true,requireImprovement:!!candidateRoot})
+    {candidateRoot,colorScheme,deadline,sources:true,requireImprovement:!!candidateRoot})
   const measures=({heightPx,bodyPx,scrollPx,elapsedMs,loadMs,firstPaintMs,screen,actionable,exploration,regressions,affected,layoutLoss,findings})=>({
     heightPx,bodyPx,scrollPx,elapsedMs,loadMs,firstPaintMs,screen,actionable,regressions,affected,layoutLoss,steps:exploration.steps,
     findings:findings.filter(f=>f.disposition==="actionable").map(({owner,measure,value})=>({owner,measure,value})),
@@ -587,8 +618,8 @@ async function screenProof(browser,model,project,candidateRoot,colorScheme) {
     if(existsSync(sheet))assets["theme.css"]+="\n"+read(sheet)
     return (await replayScreen(browser,assets,plan,{colorScheme})).results
   }
-  const current=await capture(project)
-  const proposed=candidateRoot && await capture(candidateRoot)
+  // The two replays share no page. Run them at once.
+  const [current,proposed]=await Promise.all([capture(project),candidateRoot && capture(candidateRoot)])
   // Only identical pairs can reuse a reading. Keep every visit in the ordered evidence.
   const unique=new Map(),observations=[],baseline=[],groups=[]
   const group=visits=>{
@@ -789,11 +820,12 @@ async function verify({colorScheme,delta,params,base,inspect,stateful,replay}) {
     assert(result,"Missing stateful review")
     return result
   }
+  const deadline=Date.now()+runBoundMs
   const work=mkdtempSync(join(tmpdir(),"eui-verify-"))
   try {
     const current=join(work,"current")
     const started=performance.now()
-    execFileSync("entaxis-ui",["build",".","--out",current],{timeout:90000})
+    rebuild(current,[],deadline)
     const cleanBuildMs=Math.ceil(performance.now()-started)
     const build=snapshot(current)
     if(inspect)return {build,stateful:statefulPlan(process.cwd(),colorScheme)?.build}
@@ -808,7 +840,7 @@ async function verify({colorScheme,delta,params,base,inspect,stateful,replay}) {
         return ["--param",name+"="+value]
       })
       candidateRoot=join(work,"proposed")
-      execFileSync("entaxis-ui",["build",".","--out",candidateRoot,...options],{timeout:90000})
+      rebuild(candidateRoot,options,deadline)
       proposed=snapshot(candidateRoot)
     } else if(delta!==undefined) {
       assert(typeof delta==="string" && delta.trim())
@@ -818,7 +850,7 @@ async function verify({colorScheme,delta,params,base,inspect,stateful,replay}) {
       writeFileSync(join(candidateRoot,"entaxis.ui.css"),(original??"")+delta)
       proposed=snapshot(candidateRoot)
     }
-    const proof=await observe(current,work,{colorScheme,candidateRoot})
+    const proof=await observe(current,work,{colorScheme,candidateRoot,deadline})
     const interactions=await runStateful({colorScheme,candidateRoot})
     if(interactions) {
       // The finite view accepts a checked stylesheet. Parameterized publication settings
