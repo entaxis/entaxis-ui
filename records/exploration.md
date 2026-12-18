@@ -36,7 +36,9 @@ set `NODE_PATH` to the directory containing the Playwright package.
    an unresolved finding and affected controls without witnesses block approval.
    **Retry without edits** keeps rejected pages unchanged. Every page runs again.
 5. **Accept** compares a fresh digest of the publication, checks the file's
-   original bytes, writes through the Entaxis store and replays the saved build.
+   original bytes and writes through the Entaxis store. Studio then rebuilds the
+   saved project and requires the digest of the verified candidate. Chromium
+   replayed those bytes in **Verify change**.
    **Undo** restores the original if the reviewed edit is still present.
 
 The [observer](../3-web/entaxis-ui-browser.spec) uses the local Core queue.

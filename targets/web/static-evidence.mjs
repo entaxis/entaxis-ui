@@ -32,7 +32,9 @@ function members(elements,selector) {
 }
 
 // A focusable, named horizontal scrollport must actually accept keyboard input.
-// Moving an ancestor or the document is not a successful check.
+// Moving an ancestor or the document is not a successful check. 40 frames are the
+// former 650 ms at 60 frames a second.
+const scrollFrames=40
 async function keyboard(page,elements,index) {
   if(index<0)return false
   const node=await elements.evaluateHandle((nodes,i)=>nodes[i],index)
@@ -51,11 +53,15 @@ async function keyboard(page,elements,index) {
     const right=initial.rtl?initial.x<0:initial.x===0
     await page.keyboard.press(right?"ArrowRight":"ArrowLeft")
     try {
-      await page.waitForFunction(({el,x,right})=>document.activeElement===el &&
-        (right?el.scrollLeft>x:el.scrollLeft<x),{el:node,x:initial.x,right},{timeout:650})
-      return true
-    } catch {return false}
-    finally {
+      // The key's default action moves the scrollport within the frames rendered after its
+      // dispatch, also when it animates. Count frames, not milliseconds: a loaded machine
+      // renders them later, never fewer, so the answer does not depend on the load.
+      return await node.evaluate(async(el,{x,right,frames})=>{
+        const moved=()=>document.activeElement===el && (right?el.scrollLeft>x:el.scrollLeft<x)
+        for(let n=0;n<frames && !moved();n++)await new Promise(requestAnimationFrame)
+        return moved()
+      },{x:initial.x,right,frames:scrollFrames})
+    } finally {
       // Undo only the observer's own focus change. A lost focus remains lost.
       await elements.evaluate((nodes,{index,x,previous})=>{
         const el=nodes[index]

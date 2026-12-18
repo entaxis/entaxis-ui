@@ -48,25 +48,32 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     if (!response.ok) throw Error("The project queue refused the browser check.");
     const {id}=await response.json();
     if (!id) throw Error("Missing browser job.");
+    const job=await ended(id,"Browser check expired. No approval was issued.",job=>{
+      if (!request.inspect && ["checking","saving"].includes(panel.dataset.state))
+        verdict.textContent=job.status==="queued"?"Browser run queued…":
+          "Chromium is replaying "+(request.params || request.delta?"both builds":"the build")+
+          " at four sizes · "+Math.round(job.run_ms/1000)+" s elapsed";
+    });
+    if (job.status!=="done") throw Error("Browser check unavailable. Check entaxis-ui-browser, Playwright and the project build. See job "+id+".");
+    const receipt=JSON.parse(job.out);
+    if (receipt.params.request!==body || receipt.system!=="entaxis-ui-browser/Verify") throw Error("Unrelated job.");
+    return JSON.parse(receipt.state.report);
+  }
+
+  // A queue job ends with an event. The server's heartbeat reads the job again, so a missed
+  // event or a fast exit still ends the wait. The one bound is the observer's own 10 minutes
+  // (targets/web/static-review.mjs); Studio stops waiting only after it.
+  async function ended(id,expired,progress) {
     const events=new EventSource("/api/events");
     let timer;
     try {
       return await new Promise((resolve,reject)=>{
-        timer=setTimeout(()=>reject(Error("Browser check expired. No approval was issued.")),600000);
+        timer=setTimeout(()=>reject(Error(expired)),600000);
         const finish=async()=>{
           try {
             const job=await fetch("/api/jobs/"+encodeURIComponent(id),{cache:"no-store"}).then(r=>r.json());
-            if (["queued","running"].includes(job.status)) {
-              if (!request.inspect && ["checking","saving"].includes(panel.dataset.state))
-                verdict.textContent=job.status==="queued"?"Browser run queued…":
-                  "Chromium is replaying "+(request.params || request.delta?"both builds":"the build")+
-                  " at four sizes · "+Math.round(job.run_ms/1000)+" s elapsed";
-              return;
-            }
-            if (job.status!=="done") throw Error("Browser check unavailable. Check entaxis-ui-browser, Playwright and the project build. See job "+id+".");
-            const receipt=JSON.parse(job.out);
-            if (receipt.params.request!==body || receipt.system!=="entaxis-ui-browser/Verify") throw Error("Unrelated job.");
-            resolve(JSON.parse(receipt.state.report));
+            if (!["done","failed","accepted","refused"].includes(job.status)) return progress?.(job);
+            resolve(job);
           } catch (error) { reject(error); }
         };
         events.addEventListener("hello",finish);
@@ -228,7 +235,7 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     const report=(row,actionable)=>row.checked+"/"+row.planned+" keyboard checks · "+row.failed+
       " failed · "+row.unsupported+" unsupported · "+actionable+" actionable";
     const both=samples.some(row=>row.candidate);
-    const heading={published:"Published build",local:"Current build",saved:"Saved and replayed",proposal:"Before and after"}[origin];
+    const heading={published:"Published build",local:"Current build",saved:"Saved and rebuilt as verified",proposal:"Before and after"}[origin];
     evidence.dataset.origin=origin;
     evidence.dataset.passed=proof.passed;
     verdict.textContent=heading+" · "+(proof.passed?"Passed":"Blocked")+" · "+samples.length+" views · "+
@@ -736,27 +743,19 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     preview(review.pages);
   };
 
-  // A queue receipt alone is not a successful edit. Confirm the exact text
-  // on the next checked publication. Both directions use the reviewed base.
+  // A queue receipt alone is not a successful edit. Rebuild the saved project: its
+  // publication must be the verified candidate byte for byte. Chromium replayed those
+  // bytes in that verification, so they are not replayed a second time.
   async function recheck(edit,expected) {
-    status("saving","Saved. Rebuilding and replaying the saved pages…");
-    const proof=await observe({base:await digest(source.css)});
+    status("saving","Saved. Rebuilding the saved project…");
+    const fresh=await observe({inspect:true});
     if (pending!==edit || panel.dataset.state!=="saving") return false;
-    const witness=step=>[step.site,step.component,step.owner,step.kind,step.target,step.violations];
-    const evidenceKey=s=>JSON.stringify([s.bodyPx,s.scrollPx,s.planned,s.steps.map(witness),s.gaps.map(witness)]);
-    const matches=proof.samples.length===expected.samples.length && proof.samples.every((row,i)=>{
-      const prior=expected.samples[i];
-      return row.path===prior.path && row.width===prior.width && row.height===prior.height &&
-        evidenceKey(row)===evidenceKey(prior.candidate);
-    });
-    if (!proof.passed || !matches || proof.build!==expected.proposed || proof.colorScheme!==expected.colorScheme ||
-        proof.stateful?.build!==expected.stateful?.proposed) {
-      showEvidence({...proof,passed:false},"saved");
+    if (fresh.build!==expected.proposed || fresh.stateful!==expected.stateful?.proposed ||
+        theme()!==expected.colorScheme) {
+      showEvidence({...expected,build:fresh.build,passed:false},"saved");
       throw Error("The saved build did not match the proposal. Undo is available.");
     }
-    showEvidence({...expected,build:proof.build,samples:expected.samples.map((row,i)=>({
-      ...row,candidate:{...row.candidate,...proof.samples[i],screen:row.candidate.screen}
-    }))},"saved");
+    showEvidence({...expected,build:fresh.build},"saved");
     return true;
   }
   async function save(reverse) {
@@ -793,13 +792,8 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
         if (!response.ok || !job.id) throw Error(job.error || "Edit refused.");
       }
       if (selected.css && !session) {
-        const end=performance.now()+8000;
-        let receipt;
-        do {
-          await new Promise(requestAnimationFrame);
-          receipt=await fetch("/api/jobs/"+encodeURIComponent(job.id),{cache:"no-store"}).then(r=>r.json());
-          if (receipt.status==="refused") throw Error(receipt.reason);
-        } while (receipt.status!=="accepted" && performance.now()<end);
+        const receipt=await ended(job.id,"Could not verify the saved stylesheet.");
+        if (receipt.status==="refused") throw Error(receipt.reason);
         if (receipt.status!=="accepted" || await projectStyles()!==edit.after) throw Error("Could not verify the saved stylesheet.");
       }
       if (selected.css) {
