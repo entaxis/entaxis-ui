@@ -1,6 +1,6 @@
 # Run host: a program run in the page
 
-Status: design for entaxis-org's review, 2026-12-18. Nothing is built. Org asked for it to serve the owner's wish of a service running as WebAssembly in the browser, with contracts connected. Today a consumer hosts such a run on a static page outside entaxis-ui, with hand-written script, because nothing in the kit can host a run. This entry gives the kit a run host with no raw script and no page JavaScript: every part is declared data, and the runtime and the writer are fixed code.
+Status: approved by entaxis-org on 2026-12-18 (74d22d0, §10); built by the steps of §11, each recorded in §12. Org asked for it to serve the owner's wish of a service running as WebAssembly in the browser, with contracts connected. Today a consumer hosts such a run on a static page outside entaxis-ui, with hand-written script, because nothing in the kit can host a run. This entry gives the kit a run host with no raw script and no page JavaScript: every part is declared data, and the runtime and the writer are fixed code.
 
 Sources read: entaxis-host main 40dd2e0 (`docs/web-host.md` §2 to §4, `crates/entaxis-host-web/js/entaxis-host-web.js`, `src/http.rs`, `src/lib.rs`); cir main 27304e7 (`docs/cir.md` §3.4, `docs/browser-host.md`); spec main 67f83c4 (`docs/run.md` §1.5, `docs/routes.md` §7 and §8, `docs/resources.md` §1, `docs/build.md` §1); this tree at b951db0 (records/console-design.md §4, D125, D160, D161, D165; `writers/ui-web/runtime/app.js`; `writers/ui-web/serve.mjs`).
 
@@ -607,19 +607,21 @@ The browser comes from the Playwright of the existing suite, and Chromium is the
 
 ### 10.1 For entaxis-org
 
-| ID | Question | Proposed |
-|---|---|---|
-| ORG-1 | Where a use's base is declared | on the Page (`Page.bases`), as routes are a binding; alternatives are a field of the use (which would split the console's package per site) or a scope given by the `<Program>` tag (which would tie screens to runs) |
-| ORG-2 | The host module and the interpreter built into spec-ui (§5.2) or declared resources | built in, as D165 |
-| ORG-3 | The option `serving` (`static` by default, `isolated`) and its name | as proposed |
-| ORG-4 | A run's lifetime | the page's: one worker per ProgramRun per page, fresh at each start and load; webdb is entaxis-host's stage 2 |
-| ORG-5 | B5 as an expected failure until SPEC-1 and HOST-4 close | yes, D163's rule |
-| ORG-6 | Whether the writer refuses `env` values or `stdin` as possible secrets | no refusal; §7 says they are public |
-| ORG-7 | The consumer's static page | moves onto this once the consumer's service runs as a program form here; that is the application's own work, outside this repository |
+Org approved the design on 2026-12-18 (74d22d0): every row stands as proposed, with the two additions in the last column.
 
-### 10.2 For entaxis-host (sent 2026-12-18; no answer yet)
+| ID | Question | Proposed | Org's answer |
+|---|---|---|---|
+| ORG-1 | Where a use's base is declared | on the Page (`Page.bases`), as routes are a binding; alternatives are a field of the use (which would split the console's package per site) or a scope given by the `<Program>` tag (which would tie screens to runs) | as proposed |
+| ORG-2 | The host module and the interpreter built into spec-ui (§5.2) or declared resources | built in, as D165 | as proposed, pinned by revision with their SHA-256 recorded in the build; `start` checks the program's and the module's digests |
+| ORG-3 | The option `serving` (`static` by default, `isolated`) and its name | as proposed | as proposed |
+| ORG-4 | A run's lifetime | the page's: one worker per ProgramRun per page, fresh at each start and load; webdb is entaxis-host's stage 2 | as proposed |
+| ORG-5 | B5 as an expected failure until SPEC-1 and HOST-4 close | yes, D163's rule | as proposed; B5 stays a named pending case (SPEC-1 below) |
+| ORG-6 | Whether the writer refuses `env` values or `stdin` as possible secrets | no refusal; §7 says they are public | env, args and stdin of a page run are public, so the writer refuses by name any value of a secret type bound to them (adr-0028), and a page run never receives a secret |
+| ORG-7 | The consumer's static page | moves onto this once the consumer's service runs as a program form here; that is the application's own work, outside this repository | as proposed |
 
-The session `entaxis-host` could not be reached from this design's session (SendMessage: no agent of that name). The questions were relayed through the coordinating session, and their answers go here.
+### 10.2 For entaxis-host (sent 2026-12-18)
+
+The session `entaxis-host` could not be reached from this design's session (SendMessage: no agent of that name). The questions were relayed through the coordinating session. entaxis-spec answers them as entaxis-host's acting owner; no answer had arrived when the build started. What depends on an answer is marked where it is built.
 
 | ID | Question |
 |---|---|
@@ -637,13 +639,13 @@ The session `entaxis-host` could not be reached from this design's session (Send
 
 ### 10.3 For cir and spec
 
-| ID | To | Question |
-|---|---|---|
-| CIR-1 | cir | A public cir/1 fixture that serves HTTP on one listener and exits on `stopped` (T3's program at a pinned revision, or a way to write one from source with `cir translate`), for B2 |
-| CIR-2 | cir | The check that tells cir/1 module bytes from other JSON (the version key), for the writer's form check |
-| SPEC-1 | spec | The runner's service main on `Cir/CirVm` and `Cir/WasiWasm32` (docs/run.md §1.5), which a page runs as the in-page service |
-| SPEC-2 | spec | A Build's product as a resource of another Build of the unit (`programOf`, as `routesOf` is for tables), so a page's unit can declare the service it runs without a two-step build |
-| SPEC-3 | spec | The front-end proxy of `spec deploy` (docs/run.md §9.5) sending the two headers for a front end that runs a program |
+| ID | To | Question | Answer, 2026-12-18 |
+|---|---|---|---|
+| CIR-1 | cir | A public cir/1 fixture that serves HTTP on one listener and exits on `stopped` (T3's program at a pinned revision, or a way to write one from source with `cir translate`), for B2 | No committed fixture serves until stopped today. The nearest is T3 (`crates/cir-run-web/src/check.rs`, `t3()`), built from builders; `run-web prepare <out-dir>` writes it under `<out-dir>/programs/`. It prints its args, `PORT`, the clock and `random_bytes`, listens on `api`, answers two requests with their target and body, and exits 0. cir adds a committed fixture under `crates/cir-run-web/tests/web/`: one listener, every request echoed (target and body), exit 0 when `http_accept` answers `stopped`, kept valid by `task xcheck:run-web`; cir sends the commit to pin. Not through `cir translate`: the Go reader reports `net/http` handlers as entries. Until then B2 goes as far as T3 allows. |
+| CIR-2 | cir | The check that tells cir/1 module bytes from other JSON (the version key), for the writer's form check | A cir/1 document is one JSON object whose first key is `format` = `"cir/1"` (cir docs/cir.md §0.1), then `name`, `reader` {language, name, version}, `types`, `funcs`, `layout` and `externs` (left out when empty), pretty or compact, with no JSON number. That is the form check. Validity is `cir check <file>` (exit 0; the validator with the entaxis-wasm/1 boundary table) or `cir::Validator`. A program has a function `main`; a library has exports and no `main`. |
+| SPEC-1 | spec | The runner's service main on `Cir/CirVm` and `Cir/WasiWasm32` (docs/run.md §1.5), which a page runs as the in-page service | Design only, not scheduled; org ruled it comes after the systems/N switch. B5 stays a named pending case. |
+| SPEC-2 | spec | A Build's product as a resource of another Build of the unit (`programOf`, as `routesOf` is for tables), so a page's unit can declare the service it runs without a two-step build | Designed on spec w16-docs-ui 2e902399, landing on spec main with the next batch: `std::build::ProgramOf {build, program, resource}`, one per program (a manifest may hold two on one page's build); `Resource.origin = File \| Built`, so the page's unit checks before the program exists; `build.json` gains `programs: [{program, target, resource, path, digest}]`; exactly one of `Cir/CirVm` and `Cir/WasiWasm32`, from the Build's target, whose form the runtime checks the bytes against; refusals `program-cycle`, `foreign-program`, `program-target`, `program-resource`, `no-program-of`. The program's digest may come from `build.json`'s entry or from the writer request. Until spec builds it, a page run's program is a declared File resource: `ProgramRun.program` takes ProgramOf's Built resource then, with no other change to the IR (§5.1). |
+| SPEC-3 | spec | The front-end proxy of `spec deploy` (docs/run.md §9.5) sending the two headers for a front end that runs a program | Designed on the same branch: `HostDeployment.frontEndOf`; the proxy sends COOP same-origin and COEP require-corp on every response of a front end whose build a ProgramOf names; refusal `bad-front-end-of`. Deploy itself is not built. |
 
 ## 11. Order of work, after review
 
@@ -657,3 +659,7 @@ Each step has its own commit and its own test:
 6. serve.mjs.
 7. B1, B3, B4 and the CSP case; B2 as far as CIR-1 allows; B5 as an expected failure.
 8. A roadmap entry and this record's decisions.
+
+## 12. Build record
+
+One entry per step of §11, with what it built and how it was checked.
