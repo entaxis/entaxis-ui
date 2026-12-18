@@ -313,6 +313,23 @@ fn default(node: &str, e: Option<&Expr>) -> Result<Option<Value>, ViewError> {
     }
 }
 
+/// The milliseconds of a duration of `seconds` (spec-model/2 holds a
+/// duration as its seconds, a decimal numeral: G9), when they are a whole
+/// number from 0 to 2^63 - 1, as spec-model/1 holds a duration.
+fn ms_of(seconds: &str) -> Option<u64> {
+    let (whole, frac) = seconds.split_once('.').unwrap_or((seconds, ""));
+    let frac = frac.trim_end_matches('0');
+    if whole.starts_with('-') || frac.len() > 3 {
+        return None;
+    }
+    let ms = whole
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(1000)?
+        .checked_add(format!("{frac:0<3}").parse::<u64>().ok()?)?;
+    (ms <= spec_model::builtin::MAX_NATURAL).then_some(ms)
+}
+
 /// The `spec-model/1` form of a `spec-model/2` value, or what it is when it
 /// has none.
 pub fn value_v1(v: &v2::Value) -> Result<Value, String> {
@@ -330,7 +347,9 @@ pub fn value_v1(v: &v2::Value) -> Result<Value, String> {
         v2::Value::String { value } => Value::Text {
             value: value.clone(),
         },
-        v2::Value::Duration { ms } => Value::Duration { ms: *ms },
+        v2::Value::Duration { seconds } => Value::Duration {
+            ms: ms_of(seconds).ok_or("a Duration that is no whole number of milliseconds")?,
+        },
         v2::Value::Time { .. } => return Err("a Time".into()),
         v2::Value::Member {
             name,
