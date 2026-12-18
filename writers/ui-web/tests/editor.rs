@@ -1,11 +1,13 @@
 //! The writer over the synthetic editor page (records/console-design.md
-//! D105 to D109): the screen writers/fixtures/jsx/editor/Editor.jsx as the
+//! D105 to D112): the screen writers/fixtures/jsx/editor/Editor.jsx as the
 //! reader writes it (writers/fixtures/editor, captured from the reader), the
 //! kit's units of writers/fixtures/kit, and the screen's page and transport
-//! beside the screen. Its form holds two CodeEditors: the source, whose
-//! markers are a list of ui::Marker and whose Tab key indents, and the
-//! notes, whose markers are findings of the same fields and a code of their
-//! own, and whose Tab key moves on. The output is held byte for byte to
+//! beside the screen. Its form holds a TextField and two CodeEditors: the
+//! caption and the source take their first text from the data; the source's
+//! markers are studio's diagnostics, its lines studio's lines of classed
+//! runs, and its Tab key indents; the notes' markers are of ui::Marker and
+//! their Tab key moves on. A CodeView beside the form shows the source's
+//! lines and markers. The output is held byte for byte to
 //! tests/golden/editor-page/, which the runtime's node tests and the browser
 //! test read; it is also written to build/writers/ui-web/editor-page/ for
 //! review. `UI_WEB_BLESS=1` writes the golden file anew.
@@ -13,8 +15,8 @@
 //! A CodeEditor is a field: its textarea holds the draft under its form key
 //! as a text field's input does, and the parts the runtime fills (the
 //! overlay, the gutter, the list of the markers) are the writer's elements
-//! and templates. Its texts are the IR's; its markers fit ui::Marker or are
-//! refused by name.
+//! and templates. Its texts are the IR's; its markers fit ui::Marker and its
+//! lines ui::CodeLine, or are refused by name.
 
 use std::path::{Path, PathBuf};
 
@@ -157,8 +159,9 @@ fn a_code_editor_is_a_textarea_under_its_overlay_beside_its_gutter_above_its_lis
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let found = editors(&program);
-    assert_eq!(found.len(), 2, "the source and the notes");
-    // The editors lie in the Query's template, its markup the template's.
+    assert_eq!(found.len(), 3, "the source, the notes and the view");
+    // The editors and the view lie in the Query's template, its markup the
+    // template's; each has the writer's parts and templates.
     let markup = page.as_str();
     for part in [
         "<div aria-hidden=\"true\" class=\"ui-editor-gutter\">",
@@ -167,16 +170,25 @@ fn a_code_editor_is_a_textarea_under_its_overlay_beside_its_gutter_above_its_lis
         "<template data-editor=\"gutter\"><div class=\"ui-editor-gutter-line\">\
          <span class=\"ui-editor-number\" data-editor=\"number\"></span>\
          <span class=\"ui-editor-icon\" data-editor=\"icon\"></span></div></template>",
-        "<div aria-hidden=\"true\" class=\"ui-editor-overlay\" data-editor=\"overlay\"></div>",
         "<template data-editor=\"line\"><div class=\"ui-editor-line\"></div></template>",
+        "<template data-editor=\"run\"><span class=\"ui-editor-run\"></span></template>",
         "<template data-editor=\"mark\"><mark class=\"ui-editor-mark\"></mark></template>",
         "<template data-editor=\"marker\"><li class=\"ui-editor-item\">\
          <span class=\"ui-editor-icon\" data-editor=\"icon\"></span>\
          <button class=\"ui-editor-marker\" data-editor=\"button\" type=\"button\"></button>\
          </li></template>",
     ] {
-        assert_eq!(markup.matches(part).count(), 2, "{part}");
+        assert_eq!(markup.matches(part).count(), 3, "{part}");
     }
+    assert_eq!(
+        markup
+            .matches(
+                "<div aria-hidden=\"true\" class=\"ui-editor-overlay\" data-editor=\"overlay\"></div>"
+            )
+            .count(),
+        2,
+        "an overlay in each editor"
+    );
     // The textarea holds the draft as a text field's input does, described
     // by its hint and the list of its markers' messages, which its heading
     // names.
@@ -185,7 +197,7 @@ fn a_code_editor_is_a_textarea_under_its_overlay_beside_its_gutter_above_its_lis
          editor.live.form.source-markers\" autocapitalize=\"off\" autocomplete=\"off\" \
          class=\"ui-editor-input\" data-editor=\"input\" data-value=\"text\" \
          id=\"editor.live.form.source-input\" name=\"source\" spellcheck=\"false\" \
-         wrap=\"off\"></textarea>"
+         wrap=\"off\""
     ));
     assert!(markup.contains("name=\"notes\""), "the form key notes");
     assert_eq!(markup.matches("<textarea ").count(), 2);
@@ -196,21 +208,70 @@ fn a_code_editor_is_a_textarea_under_its_overlay_beside_its_gutter_above_its_lis
          <p class=\"ui-editor-heading\" id=\"editor.live.form.source-markers-heading\">Problems</p>\
          <ol class=\"ui-editor-list\" data-editor=\"list\" id=\"editor.live.form.source-markers\"></ol>"
     ));
+    // The source's editor highlights: its overlay draws the text, the notes'
+    // only the marks.
+    assert_eq!(
+        markup
+            .matches("<div class=\"ui-editor-code\" data-highlight=\"\">")
+            .count(),
+        1
+    );
 }
 
 #[test]
-fn the_editors_bind_their_markers_live_and_their_tab_key_when_the_page_is_built() {
+fn a_code_view_shows_its_lines_in_a_named_frame_described_by_its_markers() {
+    let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
+    let markup = page.as_str();
+    assert!(markup.contains(
+        "<p class=\"ui-code-label\" id=\"editor.live.view-label\">Checked source</p>\
+         <div aria-labelledby=\"editor.live.view-label\" class=\"ui-editor-frame\" role=\"group\">"
+    ));
+    assert!(markup.contains(
+        "<div aria-describedby=\"editor.live.view-hint editor.live.view-markers\" \
+         class=\"ui-code-lines\" data-editor=\"overlay\" tabindex=\"0\"></div>"
+    ));
+    assert!(markup.contains(
+        "<ol class=\"ui-editor-list\" data-editor=\"list\" id=\"editor.live.view-markers\"></ol>"
+    ));
+    let program = live(&page);
+    let view = editors(&program)[2];
+    assert_eq!(view["editor"]["view"], json!(true));
+    assert_eq!(view["editor"].get("tab"), None, "a view takes no Tab key");
+    assert_eq!(
+        view["messages"].get("changed"),
+        None,
+        "a view holds no draft"
+    );
+}
+
+#[test]
+fn the_editors_bind_their_markers_lines_and_file_live_and_their_tab_key_when_the_page_is_built() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let found = editors(&program);
     let source = found[0]["editor"].clone();
     let notes = found[1]["editor"].clone();
+    let view = found[2]["editor"].clone();
     assert_eq!(source["tab"], json!(true));
     assert_eq!(notes["tab"], json!(false));
-    let path = |e: &Json| e["markers"]["p"].as_array().expect("a path").clone();
-    assert_eq!(path(&source)[1..], [json!("data"), json!("markers")]);
-    assert_eq!(path(&notes)[1..], [json!("data"), json!("findings")]);
-    // The kit's texts: the list's heading, the severities and a marker.
+    let path = |e: &Json| e["p"].as_array().expect("a path")[1..].to_vec();
+    for e in [&source, &view] {
+        assert_eq!(path(&e["markers"]), [json!("data"), json!("diagnostics")]);
+        assert_eq!(
+            path(&e["lines"]),
+            [json!("data"), json!("source"), json!("lines")]
+        );
+        assert_eq!(
+            path(&e["file"]),
+            [json!("data"), json!("source"), json!("path")]
+        );
+    }
+    assert_eq!(path(&notes["markers"]), [json!("data"), json!("notes")]);
+    // The notes leave their lines and file out: absent, not bound (D110).
+    assert_eq!(notes.get("lines"), None);
+    assert_eq!(notes.get("file"), None);
+    // The kit's texts: the list's heading, the severities, a marker and the
+    // note of a change under the draft.
     assert_eq!(
         found[0]["messages"],
         json!({
@@ -222,21 +283,69 @@ fn the_editors_bind_their_markers_live_and_their_tab_key_when_the_page_is_built(
                 { "ph": "severity" }, " at line ", { "ph": "line" }, ", column ",
                 { "ph": "column" }, ": ", { "ph": "message" },
             ],
+            "changed": [
+                { "ph": "label" },
+                ": the text changed on the server since you began editing; your draft is kept",
+            ],
         })
     );
     assert!(page.contains(">Problems</p>"), "the heading");
-    // The answer's types reach the markers of both editors, ui::Marker's and
-    // the findings' of the same fields.
+    // The answer's types reach the markers and the lines: studio's
+    // diagnostics, places and lines, and ui::Marker's for the notes.
     for t in [
         "ui::Marker",
-        "ui::TextPosition",
-        "ui::MarkerSeverity",
-        "Finding",
-        "FindingPlace",
-        "FindingLevel",
+        "ui::MarkerSpan",
+        "ui::MarkerRange",
+        "Diagnostic",
+        "Place",
+        "Position",
+        "SourceLine",
+        "SourceRun",
     ] {
         assert!(program["types"].get(t).is_some(), "the type {t}");
     }
+}
+
+/// The bindings of the program's fields that take a first text from the
+/// data, in order.
+fn drafts(program: &Json) -> Vec<&Json> {
+    program["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter(|b| b.get("initial").is_some())
+        .collect()
+}
+
+#[test]
+fn a_text_field_and_a_code_editor_take_their_first_text_from_the_data() {
+    let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
+    let program = live(&page);
+    let found = drafts(&program);
+    assert_eq!(found.len(), 2, "the caption and the source");
+    let path = |b: &Json| b["initial"]["p"].as_array().expect("a path")[1..].to_vec();
+    assert_eq!(path(found[0]), [json!("data"), json!("caption")]);
+    assert_eq!(
+        path(found[1]),
+        [json!("data"), json!("source"), json!("text")]
+    );
+    let changed = json!({
+        "changed": [
+            { "ph": "label" },
+            ": the text changed on the server since you began editing; your draft is kept",
+        ],
+    });
+    assert_eq!(found[0]["messages"], changed);
+    assert_eq!(found[0]["label"], json!("Caption"));
+    assert_eq!(found[1]["messages"], changed);
+    assert_eq!(found[1]["label"], json!("Source"));
+    // Each wrapper holds the note the runtime fills, empty until then.
+    let note = "<p class=\"ui-changed\" data-changed=\"\" role=\"status\"></p>";
+    assert_eq!(page.matches(note).count(), 2);
+    assert!(page.contains(
+        "<div id=\"editor.live.form.caption\" class=\"ui-field kit-field\" data-draft=\"\">"
+    ));
+    assert_eq!(page.matches("data-draft=\"\"").count(), 2);
 }
 
 #[test]
@@ -248,7 +357,6 @@ fn the_editors_texts_are_the_irs() {
     );
     let page = file(&render(&m), "editor.html").to_string();
     assert!(page.contains(">Probleme</p>"), "the IR's heading");
-    assert!(!page.contains("Problems"), "no other heading");
     let m = edited(
         "kit/CodeEditor.spec",
         "default = \"{severity} at line {line}, column {column}: {message}\"",
@@ -263,43 +371,55 @@ fn the_editors_texts_are_the_irs() {
             { "ph": "column" }, ")",
         ])
     );
+    let m = edited(
+        "kit/TextField.spec",
+        "default = \"{label}: the text changed on the server since you began editing; your draft \
+         is kept\"",
+        "default = \"Neu auf dem Server: {label}\"",
+    );
+    let page = file(&render(&m), "editor.html").to_string();
+    assert_eq!(
+        drafts(&live(&page))[0]["messages"]["changed"],
+        json!(["Neu auf dem Server: ", { "ph": "label" }])
+    );
 }
 
 #[test]
-fn markers_of_another_shape_are_refused_by_the_place_that_does_not_fit() {
+fn markers_and_lines_of_another_shape_are_refused_by_the_place_that_does_not_fit() {
     let transport = "jsx/editor/transport.spec";
     for (from, to, why) in [
         (
-            "    severity : FindingLevel\n",
-            "    severity : Text\n",
-            "argument `markers` of CodeEditor: an item: the field `severity` of Finding: a Text \
-             is no ui::MarkerSeverity",
+            "    severity : Text\n    code : Text\n",
+            "    severity : Natural\n    code : Text\n",
+            "argument `markers` of CodeEditor: an item: the field `severity` of Diagnostic: a \
+             Natural is no Text",
         ),
         (
-            "type FindingLevel = Error | Warning\n",
-            "type FindingLevel = Error | Info\n",
-            "the field `severity` of Finding: a FindingLevel is no ui::MarkerSeverity: the member \
-             Info is none of Error, Warning, Note",
+            "    message : Text\n    rendered",
+            "    text : Text\n    rendered",
+            "an item: Diagnostic declares no field `message` of ui::Marker",
         ),
         (
-            "    message : Text\n}\n\n# The check",
-            "    text : Text\n}\n\n# The check",
-            "an item: Finding declares no field `message` of ui::Marker",
+            "    column : Natural\n    endLine",
+            "    column : Text\n    endLine",
+            "the field `span` of Diagnostic: the field `at` of Place: the field `column` of \
+             Position: a Text is no Natural",
         ),
         (
-            "    column : Natural\n}\n\n# A finding",
-            "    column : Text\n}\n\n# A finding",
-            "the field `from` of Finding: the field `column` of FindingPlace: a Text is no Natural",
+            "    at : Option<Position>\n",
+            "    at : Position\n",
+            "the field `at` of Place: a Position is no Option<ui::MarkerRange>",
         ),
         (
-            "    to : FindingPlace\n",
-            "    to : Option<FindingPlace>\n",
-            "the field `to` of Finding: a Option<FindingPlace> is no ui::TextPosition",
-        ),
-        (
-            "    findings : List<Finding> = []\n",
-            "    findings : Text = \"\"\n",
+            "    diagnostics : List<Diagnostic> = []\n",
+            "    diagnostics : Text = \"\"\n",
             "argument `markers` of CodeEditor: a Text is no List<ui::Marker>",
+        ),
+        (
+            "    class : Option<Text>\n",
+            "    class : Natural\n",
+            "argument `lines` of CodeEditor: an item: the field `runs` of SourceLine: an item: the \
+             field `class` of SourceRun: a Natural is no Option<Text>",
         ),
     ] {
         let (code, message) = refusal(&edited(transport, from, to));
@@ -312,8 +432,8 @@ fn markers_of_another_shape_are_refused_by_the_place_that_does_not_fit() {
 fn the_tab_key_is_the_authors_choice_when_the_page_is_built() {
     let (code, message) = refusal(&edited(
         "fixtures/editor/Editor.spec",
-        "editor_n7_a_tabIndents_v : Binding {\n    expression = \"true\"\n}",
-        "editor_n7_a_tabIndents_v : Binding {\n    expression = \"check.phase == Ready\"\n    \
+        "editor_n8_a_tabIndents_v : Binding {\n    expression = \"true\"\n}",
+        "editor_n8_a_tabIndents_v : Binding {\n    expression = \"check.phase == Ready\"\n    \
          dependencies = [\"check.phase\"]\n}",
     ));
     assert_eq!(code, "ui-web-unsupported", "{message}");
@@ -359,18 +479,22 @@ fn a_code_editor_names_each_text_it_shows_and_its_attributes_belong_to_it() {
     ));
     assert_eq!(code, "ui-web-invalid", "{message}");
     assert!(message.contains("the placeholder `{file}`"), "{message}");
-    // The markers and the Tab key belong to a CodeEditor alone.
+    // The markers, the lines and the file belong to a CodeEditor or a
+    // CodeView alone.
     let (code, message) = refusal(&edited(
         kit,
         "    control = CodeEditor\n    label = kitCodeEditor_n0_label\n    messages = \
          [kitCodeEditor_n0_headingMessage, kitCodeEditor_n0_errorMessage, \
          kitCodeEditor_n0_warningMessage, kitCodeEditor_n0_noteMessage, \
-         kitCodeEditor_n0_markerMessage]\n",
+         kitCodeEditor_n0_markerMessage, kitCodeEditor_n0_changedMessage]\n",
         "    control = TextField\n    label = kitCodeEditor_n0_label\n",
     ));
     assert_eq!(code, "ui-web-invalid", "{message}");
     assert!(
-        message.contains("the markers and the Tab key's indentation (`markers`, `tabIndents`) belong to a CodeEditor"),
+        message.contains(
+            "the markers, the lines and the file (`markers`, `lines`, `file`) belong to a \
+             CodeEditor or a CodeView"
+        ),
         "{message}"
     );
     // A CodeEditor takes no `required`: its text may be empty.
@@ -384,4 +508,49 @@ fn a_code_editor_names_each_text_it_shows_and_its_attributes_belong_to_it() {
         message.contains("`required` belongs to a control that may lack a value"),
         "{message}"
     );
+}
+
+#[test]
+fn a_code_view_needs_its_lines_and_takes_no_tab_key_and_no_first_text() {
+    let kit = "kit/CodeView.spec";
+    let (code, message) = refusal(&edited(kit, "    lines = kitCodeView_n0_lines\n", ""));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.contains("a CodeView needs the lines it shows (`lines`)"),
+        "{message}"
+    );
+    let (code, message) = refusal(&edited(
+        kit,
+        "    file = kitCodeView_n0_file\n",
+        "    file = kitCodeView_n0_file\n    tabIndents = kitCodeView_n0_file\n",
+    ));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.contains("the Tab key's indentation (`tabIndents`) belongs to a CodeEditor"),
+        "{message}"
+    );
+    let (code, message) = refusal(&edited(
+        kit,
+        "    file = kitCodeView_n0_file\n",
+        "    file = kitCodeView_n0_file\n    initial = kitCodeView_n0_file\n",
+    ));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.contains(
+            "a draft's first text from the data (`initial`) belongs to a TextField or a CodeEditor"
+        ),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_text_field_that_takes_its_first_text_from_the_data_names_its_note() {
+    let (code, message) = refusal(&edited(
+        "kit/TextField.spec",
+        "    messages = [kitTextField_n0_changedMessage]\n",
+        "",
+    ));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(message.contains("a TextField"), "{message}");
+    assert!(message.contains("changed"), "{message}");
 }

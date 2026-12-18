@@ -1,40 +1,73 @@
 spec 0.1
 
 # The transport of the synthetic editor screen Editor.jsx
-# (records/console-design.md D105 to D109): GET _/editor/check, the markers
-# of the last check of a source and the findings of its notes, and POST
-# _/editor/source, the submission of the form whose draft holds both texts.
-# As console/console.spec, it is library source in spec 0.1 and checks with
-# `.model/` alone: no JSX form writes a route or a use.
+# (records/console-design.md D105 to D112): GET _/editor/check, the source
+# and its last check in the shapes entaxis-studio answers them (its
+# ui/studio.spec and src/source.rs, branch model2), with the caption and the
+# markers of the notes, and POST _/editor/source, the submission of the
+# form whose draft holds the caption and both texts. As console/console.spec,
+# it is library source in spec 0.1 and checks with `.model/` alone: no JSX
+# form writes a route or a use.
 
 use ui::{Action, HttpRoutePlan, HttpUse, Parameter}
 
-# How grave a finding of the notes is: two of the severities of a marker.
-type FindingLevel = Error | Warning
-
-# A place in the notes, of the fields of ui::TextPosition.
-type FindingPlace {
+# The lines and columns of a place, from 1, columns in characters: studio's
+# Position.
+type Position {
     line : Natural
     column : Natural
+    endLine : Natural
+    endColumn : Natural
 }
 
-# A finding of the check of the notes: a record of the fields of ui::Marker
-# and a code of its own, which a CodeEditor draws as a marker, leaving the
-# code unread (D105).
-type Finding {
+# A span of spec's with its range where its file could be read: studio's
+# Place, which a CodeEditor and a CodeView read as a ui::MarkerSpan (D110).
+type Place {
+    file : Text
+    start : Natural
+    end : Natural
+    at : Option<Position>
+    text : Text = ""
+}
+
+# A diagnostic of spec's: studio's, which a CodeEditor and a CodeView draw as
+# a ui::Marker, its code and its rendering unread (D110).
+type Diagnostic {
+    severity : Text
     code : Text
-    from : FindingPlace
-    to : FindingPlace
-    severity : FindingLevel
     message : Text
+    rendered : Text = ""
+    span : Option<Place>
 }
 
-# The check of a source, as GET _/editor/check answers it: the markers of
-# the source, as spec's diagnostics place them, and the findings of the
-# notes.
+# A run of a line, its text and spec's highlight class, none between two
+# tokens: studio's, a ui::CodeRun (D111).
+type SourceRun {
+    text : Text
+    class : Option<Text>
+}
+
+# A line of a source, its number and its runs: studio's, a ui::CodeLine.
+type SourceLine {
+    line : Natural
+    runs : List<SourceRun> = []
+}
+
+# A source file as studio's GET _/studio/sources/{index} answers it.
+type SourceFile {
+    index : Natural = 0
+    path : Text
+    text : Text
+    lines : List<SourceLine> = []
+}
+
+# The check of a source, as GET _/editor/check answers it: the caption, the
+# source with its lines, spec's diagnostics, and the markers of the notes.
 type EditorCheck {
-    markers : List<ui::Marker> = []
-    findings : List<Finding> = []
+    caption : Text = ""
+    source : SourceFile
+    diagnostics : List<Diagnostic> = []
+    notes : List<ui::Marker> = []
 }
 
 # What POST _/editor/source answers: the revision the texts were saved as.

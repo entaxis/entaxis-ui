@@ -19,14 +19,16 @@
 //!   {attribute: expr}, "scope"?: var, "submit"?: action, "press"?:
 //!   action, "ext"?: true, "local"?: var, "present"?: var, "add"?: var,
 //!   "remove"?: {"of": var, "key": expr}, "messages"?: messages, "label"?:
-//!   parts, "editor"?: {"markers"?: expr, "tab": bool}}`, its live
+//!   parts, "editor"?: {"markers"?: expr, "lines"?: expr, "file"?: expr,
+//!   "tab"?: bool, "view"?: true}, "initial"?: expr}`, its live
 //!   attributes, Boolean attributes, form scope and event
 //!   bindings, `ext` when its live `href` is an external address
 //!   (records/console-design.md D56), the local state of an entry control
 //!   and the controls that change it (D77, D78), the IR's messages of
 //!   the cases a control, a form or a Query meets with the label they fill
-//!   (D83): `{code: [text | {"ph": name}]}`, and a code editor's markers
-//!   and Tab key (D105 to D107).
+//!   (D83): `{code: [text | {"ph": name}]}`, a code editor's or a code
+//!   view's markers, lines, file and Tab key (D105 to D111), and a field's
+//!   first text from the data (`initial`, D112).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
 //! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
@@ -187,7 +189,7 @@ impl Writer {
         }
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
-            "label", "editor",
+            "label", "editor", "initial",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

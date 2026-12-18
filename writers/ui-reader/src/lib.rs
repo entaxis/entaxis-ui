@@ -65,7 +65,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 33] = [
+pub const KIT: [&str; 34] = [
     "AccessNotice",
     "Badge",
     "BulletList",
@@ -74,6 +74,7 @@ pub const KIT: [&str; 33] = [
     "Choice",
     "Code",
     "CodeEditor",
+    "CodeView",
     "Collection",
     "DataTable",
     "DecimalField",
@@ -100,6 +101,11 @@ pub const KIT: [&str; 33] = [
     "Tabs",
     "TextField",
 ];
+
+/// The attributes of a code editor and a code view, each a binding on its
+/// Text, written as the Element's field of its name (D105, D107, D110 to
+/// D112).
+const EDITOR_ATTRIBUTES: [&str; 5] = ["markers", "tabIndents", "lines", "file", "initial"];
 
 /// The reader's one option: the package every unit of the request declares
 /// (D73), `--option package=<name>` of `spec read`.
@@ -1024,13 +1030,13 @@ impl<'a> Lower<'a> {
         if get("language").is_some() {
             fields.push(("language", format!("{n}_language")));
         }
-        // A code editor's markers and the Tab key's indentation (D105,
-        // D107).
-        if get("markers").is_some() {
-            fields.push(("markers", format!("{n}_markers")));
-        }
-        if get("tabIndents").is_some() {
-            fields.push(("tabIndents", format!("{n}_tabIndents")));
+        // A code editor's and a code view's markers, lines and file, the
+        // Tab key's indentation and a draft's first text (D105, D107, D110
+        // to D112).
+        for attr in EDITOR_ATTRIBUTES {
+            if get(attr).is_some() {
+                fields.push((attr, format!("{n}_{attr}")));
+            }
         }
         if get("variant").is_some() {
             fields.push(("appearance", format!("{n}_app")));
@@ -1075,7 +1081,7 @@ impl<'a> Lower<'a> {
         if let Some(a) = get("language") {
             self.attribute_runs(format!("{n}_language"), a);
         }
-        for attr in ["markers", "tabIndents"] {
+        for attr in EDITOR_ATTRIBUTES {
             if let Some(Attribute {
                 value: Value::Expr { expr, .. },
                 ..

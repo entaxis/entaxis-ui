@@ -10,14 +10,15 @@ spec 0.1
 # of these tokens (D85): the colors of each mode, and the type, spacing,
 # radii, borders, elevation and motion both modes share. A code editor's
 # tones and the grounds of its marked code are colors of each mode, its
-# least height a spacing both share (D108).
+# least height a spacing both share (D108); so are the colors of spec's
+# highlight classes, `syntax-<class>` (D111).
 
 package ui
 
 nightTheme : Theme {
     name = "night"
     scheme = Dark
-    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkEditorWarning, nightDarkEditorNote, nightDarkEditorErrorGround, nightDarkEditorWarningGround, nightDarkEditorNoteGround, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightEditorHeight]
+    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkEditorWarning, nightDarkEditorNote, nightDarkEditorErrorGround, nightDarkEditorWarningGround, nightDarkEditorNoteGround, nightDarkSyntaxKeyword, nightDarkSyntaxType, nightDarkSyntaxField, nightDarkSyntaxState, nightDarkSyntaxEvent, nightDarkSyntaxInstance, nightDarkSyntaxCall, nightDarkSyntaxText, nightDarkSyntaxNumber, nightDarkSyntaxComment, nightDarkSyntaxOperator, nightDarkSyntaxPunctuation, nightDarkSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightEditorHeight]
 }
 
 nightDarkBackground : Token {
@@ -272,10 +273,166 @@ nightDarkEditorNoteGroundRgb : Color {
     blue = 71
 }
 
+nightDarkSyntaxKeyword : Token {
+    name = "syntax-keyword"
+    kind = Color
+    color = nightDarkSyntaxKeywordRgb
+}
+
+nightDarkSyntaxKeywordRgb : Color {
+    red = 199
+    green = 146
+    blue = 234
+}
+
+nightDarkSyntaxType : Token {
+    name = "syntax-type"
+    kind = Color
+    color = nightDarkSyntaxTypeRgb
+}
+
+nightDarkSyntaxTypeRgb : Color {
+    red = 130
+    green = 200
+    blue = 255
+}
+
+nightDarkSyntaxField : Token {
+    name = "syntax-field"
+    kind = Color
+    color = nightDarkSyntaxFieldRgb
+}
+
+nightDarkSyntaxFieldRgb : Color {
+    red = 156
+    green = 220
+    blue = 254
+}
+
+nightDarkSyntaxState : Token {
+    name = "syntax-state"
+    kind = Color
+    color = nightDarkSyntaxStateRgb
+}
+
+nightDarkSyntaxStateRgb : Color {
+    red = 255
+    green = 156
+    blue = 172
+}
+
+nightDarkSyntaxEvent : Token {
+    name = "syntax-event"
+    kind = Color
+    color = nightDarkSyntaxEventRgb
+}
+
+nightDarkSyntaxEventRgb : Color {
+    red = 255
+    green = 203
+    blue = 107
+}
+
+nightDarkSyntaxInstance : Token {
+    name = "syntax-instance"
+    kind = Color
+    color = nightDarkSyntaxInstanceRgb
+}
+
+nightDarkSyntaxInstanceRgb : Color {
+    red = 127
+    green = 219
+    blue = 202
+}
+
+nightDarkSyntaxCall : Token {
+    name = "syntax-call"
+    kind = Color
+    color = nightDarkSyntaxCallRgb
+}
+
+nightDarkSyntaxCallRgb : Color {
+    red = 130
+    green = 170
+    blue = 255
+}
+
+nightDarkSyntaxText : Token {
+    name = "syntax-text"
+    kind = Color
+    color = nightDarkSyntaxTextRgb
+}
+
+nightDarkSyntaxTextRgb : Color {
+    red = 195
+    green = 232
+    blue = 141
+}
+
+nightDarkSyntaxNumber : Token {
+    name = "syntax-number"
+    kind = Color
+    color = nightDarkSyntaxNumberRgb
+}
+
+nightDarkSyntaxNumberRgb : Color {
+    red = 247
+    green = 140
+    blue = 108
+}
+
+nightDarkSyntaxComment : Token {
+    name = "syntax-comment"
+    kind = Color
+    color = nightDarkSyntaxCommentRgb
+}
+
+nightDarkSyntaxCommentRgb : Color {
+    red = 138
+    green = 155
+    blue = 180
+}
+
+nightDarkSyntaxOperator : Token {
+    name = "syntax-operator"
+    kind = Color
+    color = nightDarkSyntaxOperatorRgb
+}
+
+nightDarkSyntaxOperatorRgb : Color {
+    red = 137
+    green = 221
+    blue = 255
+}
+
+nightDarkSyntaxPunctuation : Token {
+    name = "syntax-punctuation"
+    kind = Color
+    color = nightDarkSyntaxPunctuationRgb
+}
+
+nightDarkSyntaxPunctuationRgb : Color {
+    red = 161
+    green = 177
+    blue = 200
+}
+
+nightDarkSyntaxName : Token {
+    name = "syntax-name"
+    kind = Color
+    color = nightDarkSyntaxNameRgb
+}
+
+nightDarkSyntaxNameRgb : Color {
+    red = 212
+    green = 228
+    blue = 242
+}
+
 nightLightTheme : Theme {
     name = "night"
     scheme = Light
-    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightEditorWarning, nightLightEditorNote, nightLightEditorErrorGround, nightLightEditorWarningGround, nightLightEditorNoteGround, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightEditorHeight]
+    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightEditorWarning, nightLightEditorNote, nightLightEditorErrorGround, nightLightEditorWarningGround, nightLightEditorNoteGround, nightLightSyntaxKeyword, nightLightSyntaxType, nightLightSyntaxField, nightLightSyntaxState, nightLightSyntaxEvent, nightLightSyntaxInstance, nightLightSyntaxCall, nightLightSyntaxText, nightLightSyntaxNumber, nightLightSyntaxComment, nightLightSyntaxOperator, nightLightSyntaxPunctuation, nightLightSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightEditorHeight]
 }
 
 nightLightBackground : Token {
@@ -528,6 +685,162 @@ nightLightEditorNoteGroundRgb : Color {
     red = 223
     green = 232
     blue = 248
+}
+
+nightLightSyntaxKeyword : Token {
+    name = "syntax-keyword"
+    kind = Color
+    color = nightLightSyntaxKeywordRgb
+}
+
+nightLightSyntaxKeywordRgb : Color {
+    red = 123
+    green = 48
+    blue = 181
+}
+
+nightLightSyntaxType : Token {
+    name = "syntax-type"
+    kind = Color
+    color = nightLightSyntaxTypeRgb
+}
+
+nightLightSyntaxTypeRgb : Color {
+    red = 11
+    green = 90
+    blue = 156
+}
+
+nightLightSyntaxField : Token {
+    name = "syntax-field"
+    kind = Color
+    color = nightLightSyntaxFieldRgb
+}
+
+nightLightSyntaxFieldRgb : Color {
+    red = 29
+    green = 92
+    blue = 134
+}
+
+nightLightSyntaxState : Token {
+    name = "syntax-state"
+    kind = Color
+    color = nightLightSyntaxStateRgb
+}
+
+nightLightSyntaxStateRgb : Color {
+    red = 160
+    green = 48
+    blue = 63
+}
+
+nightLightSyntaxEvent : Token {
+    name = "syntax-event"
+    kind = Color
+    color = nightLightSyntaxEventRgb
+}
+
+nightLightSyntaxEventRgb : Color {
+    red = 122
+    green = 86
+    blue = 0
+}
+
+nightLightSyntaxInstance : Token {
+    name = "syntax-instance"
+    kind = Color
+    color = nightLightSyntaxInstanceRgb
+}
+
+nightLightSyntaxInstanceRgb : Color {
+    red = 15
+    green = 107
+    blue = 90
+}
+
+nightLightSyntaxCall : Token {
+    name = "syntax-call"
+    kind = Color
+    color = nightLightSyntaxCallRgb
+}
+
+nightLightSyntaxCallRgb : Color {
+    red = 47
+    green = 79
+    blue = 181
+}
+
+nightLightSyntaxText : Token {
+    name = "syntax-text"
+    kind = Color
+    color = nightLightSyntaxTextRgb
+}
+
+nightLightSyntaxTextRgb : Color {
+    red = 61
+    green = 107
+    blue = 18
+}
+
+nightLightSyntaxNumber : Token {
+    name = "syntax-number"
+    kind = Color
+    color = nightLightSyntaxNumberRgb
+}
+
+nightLightSyntaxNumberRgb : Color {
+    red = 162
+    green = 68
+    blue = 28
+}
+
+nightLightSyntaxComment : Token {
+    name = "syntax-comment"
+    kind = Color
+    color = nightLightSyntaxCommentRgb
+}
+
+nightLightSyntaxCommentRgb : Color {
+    red = 86
+    green = 101
+    blue = 120
+}
+
+nightLightSyntaxOperator : Token {
+    name = "syntax-operator"
+    kind = Color
+    color = nightLightSyntaxOperatorRgb
+}
+
+nightLightSyntaxOperatorRgb : Color {
+    red = 10
+    green = 102
+    blue = 128
+}
+
+nightLightSyntaxPunctuation : Token {
+    name = "syntax-punctuation"
+    kind = Color
+    color = nightLightSyntaxPunctuationRgb
+}
+
+nightLightSyntaxPunctuationRgb : Color {
+    red = 75
+    green = 91
+    blue = 112
+}
+
+nightLightSyntaxName : Token {
+    name = "syntax-name"
+    kind = Color
+    color = nightLightSyntaxNameRgb
+}
+
+nightLightSyntaxNameRgb : Color {
+    red = 27
+    green = 42
+    blue = 61
 }
 
 nightFontBody : Token {

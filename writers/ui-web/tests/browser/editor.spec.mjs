@@ -1,11 +1,15 @@
-// The code editor in a browser (records/console-design.md D105 to D109): the synthetic editor page
-// of writers/fixtures/jsx/editor as the writer wrote it (tests/golden/editor-page), with the
-// console's app.css and the runtime, served by routes of the case's own browser context, which
-// answer GET _/editor/check with the check the case sets and take POST _/editor/source. The page
-// clock is installed, so a poll happens when the case runs the clock. Each case reads the texts it
-// expects from the page's live program (D83), never holding a message of its own. The look is
-// written as screenshots for review, in both modes, at several font sizes and zoom levels, and the
-// overlay's text, made visible, is held to cover the textarea's text pixel for pixel.
+// The code editor and the code view in a browser (records/console-design.md D105 to D112): the
+// synthetic editor page of writers/fixtures/jsx/editor as the writer wrote it
+// (tests/golden/editor-page), with the console's app.css and the runtime, served by routes of the
+// case's own browser context, which answer GET _/editor/check with the check the case sets, in the
+// shapes entaxis-studio answers (its ui/studio.spec, src/source.rs and src/document.rs, branch
+// model2), and take POST _/editor/source. The page clock is installed, so a poll happens when the
+// case runs the clock. Each case reads the texts it expects from the page's live program (D83),
+// never holding a message of its own. The look is written as screenshots for review, in both modes,
+// at several font sizes and zoom levels, and the overlay's text is held to cover the textarea's text
+// pixel for pixel. Its source and check, editor-look.json, are spec's real output at the pin d0572a4
+// for a synthetic unit: the runs of `spec tokens --json` cut into studio's lines, and the
+// diagnostics of `spec check --json` with studio's places.
 import {mkdirSync, readFileSync, writeFileSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {expect, test as base} from "playwright/test"
@@ -17,6 +21,11 @@ const FILES = {
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }
 const SHOTS = fileURLToPath(new URL("../../../../build/writers/ui-web/screenshots/", import.meta.url))
+const LOOK = JSON.parse(readFileSync(new URL("editor-look.json", import.meta.url), "utf8"))
+const PATH = LOOK.source.path
+
+/** A check as GET _/editor/check answers it: an empty source of PATH and no markers, with `over`. */
+const check = (over = {}) => ({caption: "", source: {index: 0, path: PATH, text: "", lines: []}, diagnostics: [], notes: [], ...over})
 
 /** The routes of the page in `context`: its files, the check `svc.check` and the posts, which `svc.posted` keeps. */
 async function serve(context, svc) {
@@ -40,7 +49,7 @@ async function serve(context, svc) {
 }
 
 const test = base.extend({
-  svc: async ({}, use) => use({check: {markers: [], findings: []}, posted: [], afterPost: null}),
+  svc: async ({}, use) => use({check: check(), posted: [], afterPost: null}),
   editor: async ({browser, svc}, use) => {
     const context = await browser.newContext({viewport: {width: 1100, height: 900}})
     await serve(context, svc)
@@ -55,19 +64,29 @@ const test = base.extend({
 
 test.describe.configure({mode: "parallel"})
 
-/** A marker as the check answers it: a range from line and column to line and column, both from 1. */
-const marker = ([fl, fc], [tl, tc], severity, message) => ({from: {line: fl, column: fc}, to: {line: tl, column: tc}, severity, message})
+/** A range of a place as studio answers it: from a line and column to an end line and end column, all from 1. */
+const range = ([line, column], [endLine, endColumn]) => ({line, column, endLine, endColumn})
 
-/** The parts of the editor `id` (source or notes). */
+/** A diagnostic of spec's as studio answers it, in the file `file` (the source's by default). */
+const diagnostic = (from, to, severity, message, file = PATH) => ({
+  severity, code: "c", message, rendered: `${severity}[c]: ${message}`, span: {file, start: 0, end: 0, at: range(from, to), text: ""},
+})
+
+/** A marker of the notes, of ui::Marker. */
+const noted = (from, to, severity, message) => ({severity, message, span: {file: "notes", at: range(from, to)}})
+
+/** The parts of the editor `id` (caption, source or notes) of the form, or of the view (`view`). */
 function parts(page, id) {
-  const root = page.locator(`[id="editor.live.form.${id}"]`)
+  const root = page.locator(`[id="editor.live.${id === "view" ? "view" : `form.${id}`}"]`)
   return {
     root,
     input: root.locator('[data-editor="input"]'),
     overlay: root.locator('[data-editor="overlay"]'),
     numbers: root.locator('[data-editor="numbers"]'),
     list: root.locator('[data-editor="list"]'),
+    note: root.locator("[data-changed]"),
     marks: severity => root.locator(`[data-editor="overlay"] mark[data-severity="${severity}"]`),
+    line: n => root.locator('[data-editor="overlay"] .ui-editor-line').nth(n - 1),
   }
 }
 
@@ -89,9 +108,11 @@ function said(parts, values = {}) {
 
 /** A marker's text in the list: the IR's message `marker` with its severity's name and its start. */
 function markerText(messages, m) {
-  const severity = said(messages[m.severity.toLowerCase()])
-  return said(messages.marker, {severity, line: m.from.line, column: m.from.column, message: m.message})
+  const severity = said(messages[m.severity])
+  return said(messages.marker, {severity, line: m.span.at.line, column: m.span.at.column, message: m.message})
 }
+
+const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 /** The textarea's state: its text, its selection, its scroll position and whether it has the focus. */
 const state = input => input.evaluate(el => ({
@@ -99,7 +120,7 @@ const state = input => input.evaluate(el => ({
   focused: document.activeElement === el,
 }))
 
-/** The overlay's lines as their texts, and whether each lies on the textarea's line and its number. */
+/** The overlay's lines as their texts, and whether each lies on its number; an editor's lines of its textarea. */
 const drawn = root => root.evaluate(el => {
   const input = el.querySelector('[data-editor="input"]')
   const lines = [...el.querySelector('[data-editor="overlay"]').children]
@@ -108,16 +129,21 @@ const drawn = root => root.evaluate(el => {
     texts: lines.map(l => l.textContent),
     numbers: numbers.map(n => n.textContent),
     onTheirNumbers: lines.every((l, i) => Math.abs(l.getBoundingClientRect().top - numbers[i].getBoundingClientRect().top) < 0.5),
-    lines: input.value.split("\n"),
+    lines: input ? input.value.split("\n") : null,
   }
 })
+
+/** The value of the theme's token `--ui-<name>` and a computed color as their three channels. */
+const token = (page, name) => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(`--ui-${n}`).trim(), name)
+const computed = (locator, property) => locator.evaluate((el, p) => getComputedStyle(el)[p], property)
+const rgb = text => (text.match(/[0-9.]+/g) ?? []).slice(0, 4).map(Number)
 
 const SOURCE = "type Ticket {\n    title : Txt\n    owner : Text\n}"
 
 test("typing keeps the markers where they are while the data does not change", async ({editor: page, svc}) => {
   const source = parts(page, "source")
   await source.input.fill(SOURCE)
-  svc.check.markers = [marker([2, 13], [2, 16], "Error", "unknown type Txt"), marker([1, 6], [1, 12], "Warning", "no state")]
+  svc.check.diagnostics = [diagnostic([2, 13], [2, 16], "error", "unknown type Txt"), diagnostic([1, 6], [1, 12], "warning", "no state")]
   await page.clock.runFor(2000)
   await expect(source.marks("error")).toHaveText(["Txt"])
   await expect(source.marks("warning")).toHaveText(["Ticket"])
@@ -156,7 +182,7 @@ test("new markers redraw the overlay, the gutter and the list without losing the
   const text = Array.from({length: 60}, (_, i) => `line ${i + 1} holds some text`).join("\n")
   await source.input.fill(text)
   await notes.input.fill("a note\nanother note")
-  svc.check.markers = [marker([25, 6], [25, 8], "Error", "first")]
+  svc.check.diagnostics = [diagnostic([25, 6], [25, 8], "error", "first")]
   await page.clock.runFor(2000)
   await expect(source.marks("error")).toHaveText(["25"])
   // The caret in line 20 and the textarea scrolled, then new markers arrive.
@@ -169,10 +195,10 @@ test("new markers redraw the overlay, the gutter and the list without losing the
   const before = await state(source.input)
   expect(before.top).toBe(300)
   expect(before.focused).toBe(true)
-  svc.check = {
-    markers: [marker([40, 1], [41, 5], "Warning", "second"), marker([10, 9], [10, 30], "Note", "third")],
-    findings: [{code: "w1", from: {line: 2, column: 1}, to: {line: 2, column: 8}, severity: "Warning", message: "a finding"}],
-  }
+  svc.check = check({
+    diagnostics: [diagnostic([40, 1], [41, 5], "warning", "second"), diagnostic([10, 9], [10, 30], "note", "third")],
+    notes: [noted([2, 1], [2, 8], "warning", "a finding")],
+  })
   await page.clock.runFor(2000)
   await expect(source.marks("error")).toHaveCount(0)
   await expect(source.marks("warning")).toHaveText(["line 40 holds some text", "", "line"])
@@ -185,11 +211,27 @@ test("new markers redraw the overlay, the gutter and the list without losing the
   }))
   expect(scrolled).toEqual({overlay: 300, numbers: 300})
   const messages = await editorMessages(page, true)
-  await expect(source.list.getByRole("button")).toHaveText(svc.check.markers.map(m => markerText(messages, m)))
+  await expect(source.list.getByRole("button")).toHaveText(svc.check.diagnostics.map(m => markerText(messages, m)))
   // The scroll position follows the textarea's as the person scrolls.
   await source.input.evaluate(el => { el.scrollTop = 120 })
   await expect.poll(() => source.overlay.evaluate(el => el.scrollTop)).toBe(120)
   await expect.poll(() => source.numbers.evaluate(el => el.scrollTop)).toBe(120)
+})
+
+test("a marker of another file, or without a place or a range, is not drawn", async ({editor: page, svc}) => {
+  const source = parts(page, "source")
+  await source.input.fill(SOURCE)
+  svc.check.diagnostics = [
+    diagnostic([2, 13], [2, 16], "error", "here"),
+    diagnostic([1, 1], [1, 5], "error", "elsewhere", "other.spec"),
+    {severity: "warning", code: "c", message: "no place", rendered: ""},
+    {severity: "warning", code: "c", message: "an unread file", rendered: "", span: {file: PATH, start: 0, end: 1}},
+  ]
+  await page.clock.runFor(2000)
+  const messages = await editorMessages(page, true)
+  await expect(source.list.getByRole("button")).toHaveText([markerText(messages, svc.check.diagnostics[0])])
+  await expect(source.marks("error")).toHaveText(["Txt"])
+  await expect(source.marks("warning")).toHaveCount(0)
 })
 
 test("the list of the markers is reached by keyboard, each moving the caret to its range, and describes the textarea", async ({editor: page, svc}) => {
@@ -198,17 +240,17 @@ test("the list of the markers is reached by keyboard, each moving the caret to i
   const text = Array.from({length: 40}, (_, i) => `entry ${i + 1} : Text`).join("\n")
   await source.input.fill(text)
   const markers = [
-    marker([3, 1], [3, 6], "Error", "unknown entry"),
-    marker([18, 7], [18, 9], "Warning", "unused entry"),
-    marker([35, 12], [35, 99], "Note", "a note past the line's end"),
+    diagnostic([3, 1], [3, 6], "error", "unknown entry"),
+    diagnostic([18, 7], [18, 9], "warning", "unused entry"),
+    diagnostic([35, 12], [35, 99], "note", "a note past the line's end"),
   ]
-  svc.check.markers = markers
+  svc.check.diagnostics = markers
   await page.clock.runFor(2000)
   const messages = await editorMessages(page, true)
   const buttons = markers.map(m => source.list.getByRole("button", {name: markerText(messages, m), exact: true}))
   await expect(buttons[2]).toBeVisible()
   await expect(source.root.getByRole("group", {name: said(messages.heading), exact: true})).toBeVisible()
-  for (const m of markers) await expect(source.input).toHaveAccessibleDescription(new RegExp(markerText(messages, m).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+  for (const m of markers) await expect(source.input).toHaveAccessibleDescription(new RegExp(escaped(markerText(messages, m))))
 
   // Tab indents in the source; Escape, then Tab, moves on to the first marker, Tab to the next.
   await source.input.focus()
@@ -250,7 +292,7 @@ test("the list of the markers is reached by keyboard, each moving the caret to i
   now = await state(source.input)
   expect(now.value.split("\n")[0]).toBe("en  try 1 : Text")
   expect([now.start, now.end]).toEqual([4, 4])
-  await expect(source.overlay.locator(".ui-editor-line").first()).toHaveText("en  try 1 : Text")
+  await expect(source.line(1)).toHaveText("en  try 1 : Text")
   // In the notes, where the author does not, Tab moves the focus on: the notes have no markers, so
   // to the form's button.
   await notes.input.focus()
@@ -259,21 +301,21 @@ test("the list of the markers is reached by keyboard, each moving the caret to i
   expect(await notes.input.inputValue()).toBe("")
 })
 
-test("the form posts each editor's draft as its text, and the check that follows redraws the markers over the kept draft", async ({editor: page, svc}) => {
+test("the form posts each field's draft as its text, and the check that follows redraws the markers over the kept draft", async ({editor: page, svc}) => {
   const source = parts(page, "source")
   const notes = parts(page, "notes")
   const sourceText = "type Größe {\n\tname : Text\n}\n😀 変数\n"
   const notesText = "名前 holds 👍🏽 and a tab:\there"
   await source.input.fill(sourceText)
   await notes.input.fill(notesText)
-  svc.afterPost = {
-    markers: [marker([4, 3], [4, 5], "Error", "unknown name 変数")],
-    findings: [{code: "w2", from: {line: 1, column: 10}, to: {line: 1, column: 11}, severity: "Error", message: "an emoji"}],
-  }
+  svc.afterPost = check({
+    diagnostics: [diagnostic([4, 3], [4, 5], "error", "unknown name 変数")],
+    notes: [noted([1, 10], [1, 11], "error", "an emoji")],
+  })
   await page.getByRole("button", {name: "Save and check"}).click()
   await expect.poll(() => svc.posted.length).toBe(1)
   expect(svc.posted[0]).toBe(JSON.stringify({
-    args: {source: {kind: "text", value: sourceText}, notes: {kind: "text", value: notesText}},
+    args: {caption: {kind: "text", value: ""}, source: {kind: "text", value: sourceText}, notes: {kind: "text", value: notesText}},
   }))
   // The check after the submission marks the code points the markers name.
   await expect(source.marks("error")).toHaveText(["変数"])
@@ -290,44 +332,203 @@ test("the form posts each editor's draft as its text, and the check that follows
 test("a check that breaks a marker's shape fails the read by name and keeps the markers shown", async ({editor: page, svc}) => {
   const source = parts(page, "source")
   await source.input.fill("one\ntwo")
-  svc.check.markers = [marker([2, 1], [2, 4], "Error", "bad")]
+  svc.check.diagnostics = [diagnostic([2, 1], [2, 4], "error", "bad")]
   await page.clock.runFor(2000)
   await expect(source.marks("error")).toHaveText(["two"])
-  svc.check.markers = [marker([2, 4], [2, 1], "Error", "backwards")]
+  svc.check.diagnostics = [diagnostic([2, 4], [2, 1], "error", "backwards")]
   await page.clock.runFor(2000)
   const query = (await program(page)).bindings.find(b => b.query && b.messages).messages
-  await expect(page.getByRole("status")).toHaveText(new RegExp(said(query.answer, {detail: "marker 1: its range ends before it starts"}).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+  const failed = said(query.answer, {detail: "marker 1: its range ends before it starts"})
+  await expect(page.getByRole("status").filter({hasText: failed})).toHaveCount(1)
   await expect(source.marks("error")).toHaveText(["two"])
   expect(await source.input.inputValue()).toBe("one\ntwo")
 })
 
-// The look: an editor of mixed text (ASCII, a tab, CJK, emoji) with markers of each severity, over
-// one line, over lines, past a line's end and below the text.
-const LOOK_SOURCE = [
-  "type Ticket {",
-  "\ttitle : Txt",
-  "    名前 : Text = \"変数\"",
-  "    mood : 😀 | 👍🏽",
-  "    owner : Text",
-  "}",
-  "",
-  "machine Ticket {",
-  "    Open -> Closed on close",
-  "}",
-].join("\n")
-const LOOK_CHECK = {
-  markers: [
-    marker([2, 10], [2, 13], "Error", "unknown type Txt"),
-    marker([3, 5], [3, 7], "Warning", "a name outside ASCII"),
-    marker([4, 12], [4, 18], "Error", "no such members"),
-    marker([5, 13], [5, 30], "Note", "a field past its line's end"),
-    marker([8, 9], [9, 9], "Warning", "a range over two lines"),
-    marker([12, 1], [12, 2], "Error", "below the last line"),
-  ],
-  findings: [{code: "w1", from: {line: 1, column: 1}, to: {line: 1, column: 5}, severity: "Warning", message: "a draft"}],
+test("the source takes its first text from the data, in its classes' colors, and a line the person changes shows plain", async ({editor: page, svc}) => {
+  const source = parts(page, "source")
+  svc.check = check({source: LOOK.source, diagnostics: LOOK.diagnostics})
+  await page.clock.runFor(2000)
+  await expect(source.input).toHaveValue(LOOK.source.text)
+  const shown = await drawn(source.root)
+  expect(shown.texts).toEqual(shown.lines)
+  expect(shown.onTheirNumbers).toBe(true)
+  // The overlay draws the text, each run in its class's color; the textarea's own is transparent
+  // above it, its caret the code's ink.
+  expect(rgb(await computed(source.input, "color"))[3]).toBe(0)
+  expect(rgb(await computed(source.input, "caretColor"))).toEqual(rgb(await token(page, "code-ink")))
+  const keyword = source.line(4).locator('[data-class="keyword"]')
+  await expect(keyword).toHaveText("type")
+  expect(rgb(await computed(keyword, "color"))).toEqual(rgb(await token(page, "syntax-keyword")))
+  expect(rgb(await computed(source.line(3).locator('[data-class="comment"]'), "color"))).toEqual(rgb(await token(page, "syntax-comment")))
+  // spec's diagnostic marks its range in its run's class.
+  const mark = source.marks("error")
+  await expect(mark).toHaveText(["Txt"])
+  await expect(mark).toHaveAttribute("data-class", "type")
+  expect(rgb(await computed(mark, "color"))).toEqual(rgb(await token(page, "syntax-type")))
+  // A line the person changes shows plain until the data has it; the others keep their classes.
+  await source.input.evaluate(el => {
+    el.focus()
+    const at = el.value.indexOf("Closed") + "Closed".length
+    el.setSelectionRange(at, at)
+  })
+  await page.keyboard.type(" | Lost")
+  await expect(source.line(4)).toHaveText("type Status = Open | Closed | Lost")
+  await expect(source.line(4).locator("[data-class]")).toHaveCount(0)
+  expect(rgb(await computed(source.line(4), "color"))).toEqual(rgb(await token(page, "code-ink")))
+  await expect(source.line(6).locator('[data-class="type"]')).toHaveText("Ticket")
+  const lines = LOOK.source.text.replace("Closed", "Closed | Lost")
+  await page.clock.runFor(2000)
+  await expect(source.input).toHaveValue(lines)
+  // The data comes to hold the draft: its classes show again.
+  const runs = structuredClone(LOOK.source.lines)
+  runs[3].runs.push({text: " ", class: null}, {text: "|", class: "operator"}, {text: " ", class: null}, {text: "Lost", class: "state"})
+  svc.check = check({source: {...LOOK.source, text: lines, lines: runs}, diagnostics: LOOK.diagnostics})
+  await page.clock.runFor(2000)
+  await expect(source.line(4).locator('[data-class="state"]')).toHaveText(["Open", "Closed", "Lost"])
+  await expect(source.input).toHaveValue(lines)
+})
+
+test("once edited, a poll never overwrites a draft, and the note says the data changed under it", async ({editor: page, svc}) => {
+  const source = parts(page, "source")
+  const caption = parts(page, "caption")
+  const captionInput = page.getByRole("textbox", {name: "Caption"})
+  svc.check = check({caption: "First", source: LOOK.source})
+  await page.clock.runFor(2000)
+  await expect(captionInput).toHaveValue("First")
+  await expect(source.input).toHaveValue(LOOK.source.text)
+  // Untouched, the caption follows the data.
+  svc.check = check({caption: "Second", source: LOOK.source})
+  await page.clock.runFor(2000)
+  await expect(captionInput).toHaveValue("Second")
+  // The person edits both; the data changes under them.
+  await source.input.evaluate(el => {
+    el.focus()
+    el.setSelectionRange(8, 8)
+    el.scrollTop = 0
+  })
+  await page.keyboard.type(" draft")
+  await captionInput.fill("Mine")
+  const typed = await state(source.input)
+  expect(typed.value.split("\n")[0]).toBe("spec 0.1 draft")
+  await expect(source.note).toHaveText("")
+  const moved = {...LOOK.source, text: `${LOOK.source.text}# more\n`, lines: [...LOOK.source.lines, {line: 14, runs: [{text: "# more", class: "comment"}]}]}
+  svc.check = check({caption: "Third", source: moved})
+  await page.clock.runFor(2000)
+  await expect(captionInput).toHaveValue("Mine")
+  expect(await state(source.input)).toEqual(typed)
+  const changed = (await program(page)).bindings.find(b => b.initial).messages.changed
+  await expect(source.note).toHaveText(said(changed, {label: "Source"}))
+  await expect(caption.note).toHaveText(said(changed, {label: "Caption"}))
+  await expect(page.getByRole("status").filter({hasText: said(changed, {label: "Source"})})).toHaveCount(1)
+  // Further polls keep the drafts and the notes.
+  await page.clock.runFor(4000)
+  expect(await state(source.input)).toEqual(typed)
+  await expect(captionInput).toHaveValue("Mine")
+  // The data back where the draft began: nothing changed under it.
+  svc.check = check({caption: "Second", source: LOOK.source})
+  await page.clock.runFor(2000)
+  await expect(source.note).toHaveText("")
+  await expect(caption.note).toHaveText("")
+  expect(await state(source.input)).toEqual(typed)
+  // The data takes the draft: the draft follows the data again. The next check is set once the
+  // page has this one.
+  svc.check = check({caption: "Mine", source: {...LOOK.source, text: typed.value}})
+  await Promise.all([page.waitForResponse(r => r.url().endsWith("/_/editor/check")), page.clock.runFor(2000)])
+  svc.check = check({caption: "Fourth", source: LOOK.source})
+  await page.clock.runFor(2000)
+  await expect(captionInput).toHaveValue("Fourth")
+  await expect(source.input).toHaveValue(LOOK.source.text)
+  await expect(source.note).toHaveText("")
+})
+
+test("the code view shows its lines in their classes' colors, numbered, with the markers of its file", async ({editor: page, svc}) => {
+  const view = parts(page, "view")
+  const lines = structuredClone(LOOK.source.lines)
+  // A class spec may add later: plain code, no refusal.
+  lines[0].runs[2].class = "attribute"
+  const markers = [
+    ...LOOK.diagnostics,
+    diagnostic([6, 6], [7, 7], "warning", "a range over two lines"),
+    diagnostic([1, 1], [1, 5], "error", "elsewhere", "other.spec"),
+  ]
+  svc.check = check({source: {...LOOK.source, lines}, diagnostics: markers})
+  await page.clock.runFor(2000)
+  const shown = await drawn(view.root)
+  expect(shown.texts).toEqual(LOOK.source.text.replace(/\n$/, "").split("\n"))
+  expect(shown.numbers).toEqual(LOOK.source.lines.map(l => String(l.line)))
+  expect(shown.onTheirNumbers).toBe(true)
+  const ink = rgb(await token(page, "code-ink"))
+  for (const cls of ["keyword", "type", "field", "state", "text", "number", "comment", "operator", "punctuation", "name"]) {
+    const run = view.overlay.locator(`[data-class="${cls}"]`).first()
+    expect(rgb(await computed(run, "color")), cls).toEqual(rgb(await token(page, `syntax-${cls}`)))
+  }
+  const unknown = view.line(1).locator('[data-class="attribute"]')
+  await expect(unknown).toHaveText("0.1")
+  expect(rgb(await computed(unknown, "color"))).toEqual(ink)
+  await expect(view.marks("error")).toHaveText(["Txt"])
+  // A mark is cut where a run's class changes.
+  await expect(view.marks("warning")).toHaveText(["Ticket", " ", "{", "", "\t", "title"])
+  const messages = (await program(page)).bindings.find(b => b.editor?.view).messages
+  const items = markers.slice(0, 2).map(m => markerText(messages, m))
+  await expect(view.list.getByRole("button")).toHaveText(items)
+  await expect(view.overlay).toHaveAccessibleDescription(new RegExp(escaped(items[1])))
+  await expect(view.root.getByRole("group", {name: "Checked source", exact: true})).toBeVisible()
+  // Its markers are reached by keyboard; each takes the focus to the lines, its mark in view.
+  await view.list.getByRole("button").first().focus()
+  await page.keyboard.press("Enter")
+  await expect(view.overlay).toBeFocused()
+  await expect(view.marks("error")).toBeInViewport()
+  // New lines and markers redraw the view in place.
+  svc.check = check({source: LOOK.source, diagnostics: []})
+  await page.clock.runFor(2000)
+  await expect(view.list.getByRole("button")).toHaveCount(0)
+  await expect(view.line(1).locator('[data-class="number"]')).toHaveText("0.1")
+})
+
+for (const scheme of ["dark", "light"]) {
+  test(`the code view and the highlighting editor in the ${scheme} mode are written as a screenshot`, async ({browser}) => {
+    const svc = {
+      check: check({
+        caption: "The ticket",
+        source: LOOK.source,
+        diagnostics: [...LOOK.diagnostics, diagnostic([3, 51], [3, 53], "warning", "a name outside ASCII"), diagnostic([10, 13], [10, 40], "note", "a field past its line's end")],
+      }),
+      posted: [],
+      afterPost: null,
+    }
+    const context = await browser.newContext({colorScheme: scheme, viewport: {width: 900, height: 1000}})
+    await serve(context, svc)
+    const page = await context.newPage()
+    await page.goto(`${ORIGIN}editor.html`)
+    const view = parts(page, "view")
+    const source = parts(page, "source")
+    await expect(view.marks("note")).toHaveText(["Natural", " ", "=", " ", "42", ""])
+    await expect(source.marks("error")).toHaveText(["Txt"])
+    mkdirSync(SHOTS, {recursive: true})
+    await view.root.screenshot({path: `${SHOTS}code-view-${scheme}.png`})
+    await source.root.screenshot({path: `${SHOTS}editor-highlight-${scheme}.png`})
+    await page.screenshot({path: `${SHOTS}editor-page-${scheme}.png`, fullPage: true})
+    await context.close()
+  })
 }
 
-/** A page of the look in `scheme`, at the device scale `scale`, the editor filled and checked. */
+// The look: the editor of LOOK's source, its text from the data in its classes' colors, with spec's
+// diagnostic and markers of each severity, over one line, over lines, past a line's end and below
+// the text.
+const LOOK_CHECK = check({
+  source: LOOK.source,
+  diagnostics: [
+    ...LOOK.diagnostics,
+    diagnostic([3, 51], [3, 53], "warning", "a name outside ASCII"),
+    diagnostic([8, 21], [8, 26], "error", "no such owner"),
+    diagnostic([10, 13], [10, 40], "note", "a field past its line's end"),
+    diagnostic([6, 6], [7, 7], "warning", "a range over two lines"),
+    diagnostic([16, 1], [16, 2], "error", "below the last line"),
+  ],
+  notes: [noted([1, 1], [1, 5], "warning", "a draft")],
+})
+
+/** A page of the look in `scheme`, at the device scale `scale`, the source taken from the data and checked. */
 async function lookPage(browser, scheme, scale) {
   const svc = {check: LOOK_CHECK, posted: [], afterPost: null}
   const context = await browser.newContext({colorScheme: scheme, deviceScaleFactor: scale, viewport: {width: 900, height: 1000}})
@@ -336,7 +537,7 @@ async function lookPage(browser, scheme, scale) {
   await page.goto(`${ORIGIN}editor.html`)
   const source = parts(page, "source")
   const notes = parts(page, "notes")
-  await source.input.fill(LOOK_SOURCE)
+  await expect(source.input).toHaveValue(LOOK.source.text)
   await notes.input.fill("Done: the title, the names.\nOpen: the moods.")
   await expect(source.marks("error")).toHaveCount(3)
   return {context, page, source}
@@ -375,26 +576,23 @@ function alignment(page, a, b) {
   }, [a.toString("base64"), b.toString("base64")])
 }
 
-/** Shows the overlay's text in place of the textarea's (`overlay`), or the textarea's alone. */
+/** Shows the textarea's text alone in the code's ink, or the overlay's text alone in the code's ink, marks and classes put aside. */
 const ALIGN = {
-  textarea: ".ui-editor-overlay { visibility: hidden !important } .ui-editor-input { caret-color: transparent !important }",
-  overlay: ".ui-editor-overlay { color: var(--ui-code-ink) !important } .ui-editor-mark { background: none !important; text-decoration: none !important; color: inherit !important } .ui-editor-input { color: transparent !important; caret-color: transparent !important }",
+  textarea: ".ui-editor-overlay { visibility: hidden !important } .ui-editor-input { color: var(--ui-code-ink) !important; caret-color: transparent !important }",
+  overlay: ".ui-editor-overlay { color: var(--ui-code-ink) !important } .ui-editor-mark, .ui-editor-run { background: none !important; text-decoration: none !important; color: inherit !important } .ui-editor-input { color: transparent !important; caret-color: transparent !important }",
 }
 
 for (const scheme of ["dark", "light"]) {
   test(`the editor in the ${scheme} mode takes its look from the tokens and is written as a screenshot`, async ({browser}) => {
     const {context, page, source} = await lookPage(browser, scheme, 1)
-    const token = name => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(`--ui-${n}`).trim(), name)
-    const computed = (locator, property) => locator.evaluate((el, p) => getComputedStyle(el)[p], property)
-    const rgb = text => (text.match(/[0-9.]+/g) ?? []).slice(0, 3).map(Number)
-    expect(rgb(await computed(source.root.locator(".ui-editor-frame"), "backgroundColor"))).toEqual(rgb(await token("code-surface")))
-    expect(rgb(await computed(source.input, "color"))).toEqual(rgb(await token("code-ink")))
-    expect(await computed(source.input, "fontFamily")).toBe(await token("font-code"))
+    expect(rgb(await computed(source.root.locator(".ui-editor-frame"), "backgroundColor"))).toEqual(rgb(await token(page, "code-surface")))
+    expect(rgb(await computed(source.overlay, "color"))).toEqual(rgb(await token(page, "code-ink")))
+    expect(await computed(source.input, "fontFamily")).toBe(await token(page, "font-code"))
     const mark = source.marks("warning").first()
-    expect(rgb(await computed(mark, "backgroundColor"))).toEqual(rgb(await token("editor-warning-ground")))
-    expect(rgb(await computed(mark, "textDecorationColor"))).toEqual(rgb(await token("editor-warning")))
+    expect(rgb(await computed(mark, "backgroundColor"))).toEqual(rgb(await token(page, "editor-warning-ground")))
+    expect(rgb(await computed(mark, "textDecorationColor"))).toEqual(rgb(await token(page, "editor-warning")))
     const icon = source.root.locator('[data-editor="numbers"] [data-editor="icon"][data-severity="error"]').first()
-    expect(rgb(await computed(icon, "backgroundColor"))).toEqual(rgb(await token("error")))
+    expect(rgb(await computed(icon, "backgroundColor"))).toEqual(rgb(await token(page, "error")))
     mkdirSync(SHOTS, {recursive: true})
     await source.root.locator(".ui-editor-marker").first().focus()
     await page.screenshot({path: `${SHOTS}editor-${scheme}.png`, fullPage: true})
@@ -402,11 +600,11 @@ for (const scheme of ["dark", "light"]) {
   })
 }
 
-// The overlay's marks lie under the characters they mark at each font size and zoom: the code box
-// with the overlay's text shown in the code's ink and the textarea's text hidden is the image of the
-// code box with the textarea's text alone, but for the anti-aliasing of glyphs a fraction of a pixel
-// apart; no shift by a device pixel brings the two closer (alignment). The font size is the reader's (the root
-// font size, which the tokens' rem sizes follow), the zoom a device scale or the page's zoom.
+// The overlay's text lies on the textarea's at each font size and zoom: the code box with the
+// overlay's text shown in the code's ink and the textarea's text hidden is the image of the code box
+// with the textarea's text alone, but for the anti-aliasing of glyphs a fraction of a pixel apart;
+// no shift by a device pixel brings the two closer (alignment). The font size is the reader's (the
+// root font size, which the tokens' rem sizes follow), the zoom a device scale or the page's zoom.
 for (const scheme of ["dark", "light"]) {
   for (const size of ["100%", "150%"]) {
     for (const [zoom, scale, cssZoom] of [["1x", 1, ""], ["1.5x", 1, "1.5"], ["2x", 2, ""]]) {

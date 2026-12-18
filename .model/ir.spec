@@ -150,10 +150,14 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # (0.6.x Choice). `language` names the language of a code block, a Text of
 # role Code (records/console-design.md D57; 0.6.x CodeBlock `language`).
 # `markers` binds the live list of `ui::Marker` (editor.spec) a CodeEditor
-# draws over its text, a field of a Query's answer, and `tabIndents` a Bool
-# known when the page is built: whether the Tab key inserts indentation in a
-# CodeEditor, where it moves the focus without it (records/console-design.md
-# D105, D107).
+# or a CodeView draws over its text, a field of a Query's answer, `lines`
+# the live list of `ui::CodeLine` a CodeView shows and a CodeEditor
+# highlights, and `file` the file they show, whose markers alone they draw;
+# `tabIndents` a Bool known when the page is built: whether the Tab key
+# inserts indentation in a CodeEditor, where it moves the focus without it;
+# `initial` the live text a TextField's or a CodeEditor's draft takes from
+# the data until the person edits it (records/console-design.md D105, D107,
+# D110 to D112).
 type Element {
     id : Text
     kind : ElementKind
@@ -169,6 +173,9 @@ type Element {
     language : Option<TextRuns>
     markers : Option<Binding>
     tabIndents : Option<Binding>
+    lines : Option<Binding>
+    file : Option<Binding>
+    initial : Option<Binding>
     layout : Option<Layout>
     appearance : Option<Appearance>
     semantics : Option<Semantics>
@@ -245,12 +252,19 @@ type Element {
     # ActionButton, Change on a TextField, a NaturalField, a DecimalField, a
     # DurationField, a CodeEditor, a Checkbox or a Choice.
     check raisedEvents(kind, semantics, events)
-    # The markers and the Tab key's indentation belong to a code editor
-    # (records/console-design.md D105, D107):
-    # present(markers) or present(tabIndents)
+    # The markers, the lines and the file belong to a code editor or a code
+    # view, the Tab key's indentation to a code editor, and a first text
+    # from the data to a code editor or a text field
+    # (records/console-design.md D105, D107, D110 to D112):
+    # present(markers) or present(lines) or present(file)
     #   implies semantics.control == CodeEditor
+    #   or semantics.control == CodeView;
+    # present(tabIndents) implies semantics.control == CodeEditor;
+    # present(initial) implies semantics.control == CodeEditor
+    #   or semantics.control == TextField;
+    # a CodeView has lines.
     # Also needs `present` evaluated at check time.
-    check editorAttributes(semantics, markers, tabIndents)
+    check editorAttributes(semantics, markers, tabIndents, lines, file, initial)
     # Open: text, a destination, a capability, `enabled` and a form scope
     # appear only on the kinds that take them. Needs `present` evaluated at
     # check time.
@@ -260,6 +274,9 @@ type Element {
     check present(language) implies kind == Text
     check present(markers) implies kind == Text
     check present(tabIndents) implies kind == Text
+    check present(lines) implies kind == Text
+    check present(file) implies kind == Text
+    check present(initial) implies kind == Text
     check present(enabled) implies kind == Button
     check present(as) implies kind == Column
     # A layout container (§6 Primitives) holds no bare text runs (§4).
@@ -364,10 +381,12 @@ type Call {
     check unique(arguments)
     check unique(slots)
     # One argument per parameter of the called component, or none for a
-    # parameter with a default (D80), and slot fills that name its declared
-    # slots, each singleton slot once and every required slot filled (§4).
+    # parameter with a default (D80) or of an Option type, which a call that
+    # gives no argument leaves absent (D110), and slot fills that name its
+    # declared slots, each singleton slot once and every required slot
+    # filled (§4).
     check all a in arguments : contains(component.parameters.name, a.parameter)
-    check all p in component.parameters : count(arguments.parameter, p.name) == 1 or (p.default != "" and count(arguments.parameter, p.name) == 0)
+    check all p in component.parameters : count(arguments.parameter, p.name) == 1 or ((p.default != "" or startsWith(p.valueType, "Option<")) and count(arguments.parameter, p.name) == 0)
     check all f in slots : contains(component.slots.name, f.slot)
     check all s in component.slots : s.cardinality != Many implies count(slots.slot, s.name) <= 1
     check all s in component.slots : s.cardinality == One implies count(slots.slot, s.name) >= 1
@@ -624,9 +643,10 @@ type Instance {
     check control == Checkbox implies role == Checkbox
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
+    check control == CodeView implies role == Code and trim(name) != ""
     check control == Form or control == Tabs or control == Tab or control == Dialog or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
     check control == Collection implies kind == Column and trim(name) != ""
-    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == CodeEditor or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
+    check control == TextField or control == NaturalField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
     # A form key, a requirement and an option value on the controls that
     # take them (0.6.x form_controls).
     check trim(field) != ""
