@@ -1,8 +1,9 @@
 ---
-summary: How a Kpi moved, small; its tone, neutral, ok, warn or error, colors it.
+summary: How a Kpi moved, small; its tone, neutral, ok, warn or error, colors it; with tones, tone is a value that tones maps to its tone, the entry * giving the tone of any other value.
 args:
   id: Text
   tone: Text = "neutral"
+  tones: Text = "neutral=neutral, ok=ok, warn=warn, error=error, *=neutral"
   children: html
 ---
-<Text id={id} role="paragraph" variant="kit-kpi-trend" tone={tone}>{children}</Text>
+<Text id={id} role="paragraph" variant="kit-kpi-trend" tone={tone} tones={tones}>{children}</Text>

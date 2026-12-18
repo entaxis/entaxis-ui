@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A short, visible label in small capitals; its tone, neutral, ok, warn or error, colors it.
+# A short, visible label in small capitals; its tone, neutral, ok, warn or error, colors it; with tones, tone is a value that tones maps to its tone, the entry * giving the tone of any other value.
 kitBadge : Component {
     symbol = "Badge"
-    parameters = [kitBadge_p_id, kitBadge_p_tone]
+    parameters = [kitBadge_p_id, kitBadge_p_tone, kitBadge_p_tones]
     slots = [kitBadge_s_children]
     body = kitBadge_n0
 }
@@ -21,6 +21,12 @@ kitBadge_p_tone : Parameter {
     name = "tone"
     valueType = "Text"
     default = "neutral"
+}
+
+kitBadge_p_tones : Parameter {
+    name = "tones"
+    valueType = "Text"
+    default = "neutral=neutral, ok=ok, warn=warn, error=error, *=neutral"
 }
 
 kitBadge_s_children : SlotDecl {
@@ -63,6 +69,7 @@ kitBadge_n0_r0_slot : SlotRef {
 kitBadge_n0_app : Appearance {
     variant = kitBadge_n0_variant
     tone = kitBadge_n0_tone
+    tones = kitBadge_n0_tones
 }
 
 kitBadge_n0_variant : TextRuns {
@@ -86,6 +93,20 @@ kitBadge_n0_tone_r0 : Run {
 kitBadge_n0_tone_r0_v : Binding {
     expression = "tone"
     dependencies = ["tone"]
+}
+
+kitBadge_n0_tones : TextRuns {
+    runs = [kitBadge_n0_tones_r0]
+}
+
+kitBadge_n0_tones_r0 : Run {
+    form = Binding
+    binding = kitBadge_n0_tones_r0_v
+}
+
+kitBadge_n0_tones_r0_v : Binding {
+    expression = "tones"
+    dependencies = ["tones"]
 }
 
 kitBadge_n0_sem : Semantics {

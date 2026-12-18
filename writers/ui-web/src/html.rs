@@ -24,7 +24,10 @@
 //!   (records/console-design.md D56), the local state of an entry control
 //!   and the controls that change it (D77, D78), and the IR's messages of
 //!   the cases a control, a form or a Query meets with the label they fill
-//!   (D83): `{code: [text | {"ph": name}]}`.
+//!   (D83): `{code: [text | {"ph": name}]}`; and `"tone"?: {"of": parts,
+//!   "cases": {value: tone}, "default": tone}`, its attribute `data-tone`,
+//!   the tone the mapping gives the value of `of`, the default for any other
+//!   (D101).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
 //! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
@@ -185,7 +188,7 @@ impl Writer {
         }
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
-            "label",
+            "label", "tone",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

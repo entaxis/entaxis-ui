@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# How a Kpi moved, small; its tone, neutral, ok, warn or error, colors it.
+# How a Kpi moved, small; its tone, neutral, ok, warn or error, colors it; with tones, tone is a value that tones maps to its tone, the entry * giving the tone of any other value.
 kitKpiTrend : Component {
     symbol = "KpiTrend"
-    parameters = [kitKpiTrend_p_id, kitKpiTrend_p_tone]
+    parameters = [kitKpiTrend_p_id, kitKpiTrend_p_tone, kitKpiTrend_p_tones]
     slots = [kitKpiTrend_s_children]
     body = kitKpiTrend_n0
 }
@@ -21,6 +21,12 @@ kitKpiTrend_p_tone : Parameter {
     name = "tone"
     valueType = "Text"
     default = "neutral"
+}
+
+kitKpiTrend_p_tones : Parameter {
+    name = "tones"
+    valueType = "Text"
+    default = "neutral=neutral, ok=ok, warn=warn, error=error, *=neutral"
 }
 
 kitKpiTrend_s_children : SlotDecl {
@@ -63,6 +69,7 @@ kitKpiTrend_n0_r0_slot : SlotRef {
 kitKpiTrend_n0_app : Appearance {
     variant = kitKpiTrend_n0_variant
     tone = kitKpiTrend_n0_tone
+    tones = kitKpiTrend_n0_tones
 }
 
 kitKpiTrend_n0_variant : TextRuns {
@@ -86,6 +93,20 @@ kitKpiTrend_n0_tone_r0 : Run {
 kitKpiTrend_n0_tone_r0_v : Binding {
     expression = "tone"
     dependencies = ["tone"]
+}
+
+kitKpiTrend_n0_tones : TextRuns {
+    runs = [kitKpiTrend_n0_tones_r0]
+}
+
+kitKpiTrend_n0_tones_r0 : Run {
+    form = Binding
+    binding = kitKpiTrend_n0_tones_r0_v
+}
+
+kitKpiTrend_n0_tones_r0_v : Binding {
+    expression = "tones"
+    dependencies = ["tones"]
 }
 
 kitKpiTrend_n0_sem : Semantics {

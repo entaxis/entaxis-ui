@@ -701,9 +701,9 @@ fn element(
                 Class::Invalid,
                 a.span,
             )),
-            "id" | "role" | "control" | "as" | "variant" | "tone" | "label" | "addLabel"
-            | "removeLabel" | "name" | "value" | "required" | "level" | "language" | "onPress"
-            | "onSubmit" | "onChange" => None,
+            "id" | "role" | "control" | "as" | "variant" | "tone" | "tones" | "label"
+            | "addLabel" | "removeLabel" | "name" | "value" | "required" | "level" | "language"
+            | "onPress" | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

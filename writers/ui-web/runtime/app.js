@@ -8,11 +8,12 @@
 // The page (mount). The writer writes everything production as HTML, so the page shows it without
 // script, and each live node as a <template> in its place; the one mapping of elements to HTML is
 // the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
-// program (schema ui-web/4) holds the HTTP uses, the declared types of their answers, by which
+// program (schema ui-web/5) holds the HTTP uses, the declared types of their answers, by which
 // decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
 // name: a template shows its content while its test is true (`if`), once per item of a list
-// (`each`) or once in a Query scope (`query`); an element takes live attributes, a form scope and
-// the action it submits or presses; a comment is followed by a live text. Expressions are
+// (`each`) or once in a Query scope (`query`); an element takes live attributes, the tone the IR's
+// mapping gives a live value (D101), a form scope and the action it submits or presses; a comment
+// is followed by a live text. Expressions are
 // evaluated three-valued as contracts §3 evaluates them: an absent value makes a comparison
 // unknown, values of different kinds are unequal, and a test holds only on true. A Query scope is a
 // Loaded<T> and a form scope a FormScope<A> (.model/live.spec), driven by loadedStep and formStep.
@@ -487,10 +488,10 @@ export async function send(api, poll, path, body) {
   }
 }
 
-// ---- The live program (schema ui-web/4) ----------------------------------------------------------
+// ---- The live program (schema ui-web/5) ----------------------------------------------------------
 
 /** The schema of the live program this runtime fills the page from. */
-export const SCHEMA = "ui-web/4"
+export const SCHEMA = "ui-web/5"
 
 /** A member of a closed set or an inline enum, such as `Failed` or `Moved`. */
 export class Member {
@@ -1534,6 +1535,14 @@ function textView(mark, b, env) {
   }
 }
 
+/**
+ * The tone the mapping `tone` of the live program gives the text of a value (records/console-design.md
+ * D101): the tone of its case, else the mapping's default. The runtime holds no tone of its own.
+ */
+export function mappedTone(tone, text) {
+  return Object.hasOwn(tone.cases, text) ? tone.cases[text] : tone.default
+}
+
 function elementView(el, b, env, rt) {
   const attributes = Object.entries(b.a ?? {})
   const booleans = Object.entries(b.b ?? {})
@@ -1563,6 +1572,10 @@ function elementView(el, b, env, rt) {
     for (const [name, expr] of booleans) {
       const on = typeof expr === "boolean" ? expr : truth(evaluate(expr, inner)) === true
       if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on)
+    }
+    if (b.tone) {
+      const tone = mappedTone(b.tone, partsText(b.tone.of, inner))
+      if (el.getAttribute("data-tone") !== tone) el.setAttribute("data-tone", tone)
     }
   }
   apply()

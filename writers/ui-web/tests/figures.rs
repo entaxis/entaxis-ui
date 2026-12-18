@@ -135,10 +135,11 @@ fn figures_and_badges_carry_their_variants_and_tones() {
     }
 }
 
-/// A tone the IR does not know is refused by name: the read unit's literal
-/// argument of a Badge set to `loud`.
+/// A Badge's tone goes through the kit's mapping, which gives a tone its own
+/// tone and any other value the default: the read unit's argument `ok` set
+/// to `loud` shows the neutral tone.
 #[test]
-fn a_tone_that_is_none_of_the_four_is_refused_by_name() {
+fn a_tone_that_is_none_of_the_four_takes_the_kits_default() {
     let edit = |n: &str, t: String| {
         if n.ends_with("Figures.spec") {
             t.replacen("literal = \"ok\"", "literal = \"loud\"", 1)
@@ -146,16 +147,12 @@ fn a_tone_that_is_none_of_the_four_is_refused_by_name() {
             t
         }
     };
-    let m = model(&edit);
-    let r = match ui_web::render(&m) {
-        Ok(_) => panic!("written"),
-        Err(r) => r,
-    };
-    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    let files = ui_web::render(&model(&edit)).unwrap_or_else(|r| panic!("{}", r.message));
+    let html = page(&files);
     assert!(
-        r.message
-            .contains("the tone `loud`: a tone is neutral, ok, warn or error"),
-        "{}",
-        r.message
+        html.contains(
+            "<p id=\"figures.kpis.requests.trend\" class=\"kit-kpi-trend\" data-tone=\"neutral\">"
+        ),
+        "{html}"
     );
 }

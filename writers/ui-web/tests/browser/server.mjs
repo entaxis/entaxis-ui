@@ -36,7 +36,9 @@
 // Example Co (records/console-design.md D99, tests/golden/brand-console) lies at /brand/index.html
 // with its app.css and logo.svg, for a context without JavaScript. The synthetic page of key figures
 // and toned badges of writers/fixtures/jsx/figures (D100, tests/golden/figures-page) lies at
-// /figures.html and calls no API.
+// /figures.html and calls no API. The synthetic page of tones a mapping gives (D101,
+// tests/golden/tones-page) lies at /tones.html and reads GET api/tickets; a test changes an
+// instance's state through `collections`, the fixture's live data, to see its badge's tone follow.
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -53,6 +55,7 @@ const FILES = {
   "/handbook/shop/returns.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/shop/returns.html", import.meta.url)],
   "/shop/catalog.html": ["text/html; charset=utf-8", new URL("../golden/documents/shop/catalog.html", import.meta.url)],
   "/report/data.html": ["text/html; charset=utf-8", new URL("../golden/documents/report/data.html", import.meta.url)],
+  "/tones.html": ["text/html; charset=utf-8", new URL("../golden/tones-page/tones.html", import.meta.url)],
   "/figures.html": ["text/html; charset=utf-8", new URL("../golden/figures-page/figures.html", import.meta.url)],
   "/brand/index.html": ["text/html; charset=utf-8", new URL("../golden/brand-console/index.html", import.meta.url)],
   "/brand/app.css": ["text/css; charset=utf-8", new URL("../golden/brand-console/app.css", import.meta.url)],
@@ -291,6 +294,7 @@ export async function start() {
   return {
     url: `http://127.0.0.1:${server.address().port}/`,
     log,
+    collections,
     failing,
     trace,
     studio,

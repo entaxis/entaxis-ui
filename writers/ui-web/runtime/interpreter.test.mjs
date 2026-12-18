@@ -9,7 +9,7 @@ import {
   EntryError, EntryProblem, HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, client,
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
   evaluate, failureOf, fill, formStep, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
-  liveAttribute, loadedStep, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
+  liveAttribute, loadedStep, mappedTone, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
   tagged, taggedRecord, textOf,
 } from "./app.js"
 
@@ -1122,9 +1122,33 @@ test("a FormScope steps as .model/live.spec: Busy while pending, nothing after d
   assert.equal(formStep(s, {event: "submit"}), null)
 })
 
+test("a live value takes the tone of its case in the IR's mapping, any other value the mapping's default", () => {
+  const tone = {of: [{x: p("v1", "state")}], cases: {Open: "ok", Closed: "error"}, default: "neutral"}
+  assert.equal(mappedTone(tone, "Open"), "ok")
+  assert.equal(mappedTone(tone, "Closed"), "error")
+  assert.equal(mappedTone(tone, "Mystery"), "neutral")
+  assert.equal(mappedTone(tone, ""), "neutral")
+  // A key of an object's prototype is no case of the mapping.
+  for (const text of ["toString", "__proto__", "constructor", "hasOwnProperty"]) assert.equal(mappedTone(tone, text), "neutral")
+  assert.equal(mappedTone({cases: {}, default: "warn"}, "Open"), "warn")
+})
+
+test("the tones page's live program maps each state to its tone, its default for any other", () => {
+  const html = readFileSync(new URL("../tests/golden/tones-page/tones.html", import.meta.url), "utf8")
+  const json = html.match(/<script type="application\/json" id="ui-live">(.*)<\/script>/s)[1]
+  const program = JSON.parse(json)
+  const tones = program.bindings.filter(b => b.tone).map(b => b.tone)
+  assert.equal(tones.length, 1)
+  const [tone] = tones
+  assert.deepEqual(tone.cases, {Absent: "warn", Closed: "error", Open: "ok"})
+  assert.equal(tone.default, "neutral")
+  assert.equal(mappedTone(tone, "Absent"), "warn")
+  assert.equal(mappedTone(tone, "Paused"), "neutral")
+})
+
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/4")
-  assert.throws(() => mount({schema: "ui-web/3", root: []}, null, {}), /no ui-web\/4/)
+  assert.equal(SCHEMA, "ui-web/5")
+  assert.throws(() => mount({schema: "ui-web/4", root: []}, null, {}), /no ui-web\/5/)
 })
 
 test("a program's root is a way up to the site's root directory, or it is refused before anything is bound", () => {

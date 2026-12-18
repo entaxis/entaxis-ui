@@ -39,9 +39,9 @@ const MACHINE = new Set([
   // run-error).
   "GET", "POST", "HTTP", "application", "json", "content", "type", "idempotency", "no", "store",
   "expired", "run",
-  // The live program: its schema, binding forms, expression forms and types (schema ui-web/4,
+  // The live program: its schema, binding forms, expression forms and types (schema ui-web/5,
   // spec-model/1).
-  "ui", "web", "if", "each", "query", "sx", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
+  "ui", "web", "if", "each", "query", "sx", "tone", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
   "absent", "unique", "identity", "named", "enum", "null", "false",
   "Option", "List", "Map", "Set", "Text", "Natural", "Bool", "Decimal", "Duration", "Value", "Path", "Digest",
   // HTML: the attributes the runtime reads or sets and their values.

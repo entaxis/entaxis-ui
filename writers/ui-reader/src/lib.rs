@@ -1029,7 +1029,7 @@ impl<'a> Lower<'a> {
         if get("language").is_some() {
             fields.push(("language", format!("{n}_language")));
         }
-        if get("variant").is_some() || get("tone").is_some() {
+        if get("variant").is_some() || get("tone").is_some() || get("tones").is_some() {
             fields.push(("appearance", format!("{n}_app")));
         }
         if semantics {
@@ -1072,14 +1072,18 @@ impl<'a> Lower<'a> {
         if let Some(a) = get("language") {
             self.attribute_runs(format!("{n}_language"), a);
         }
-        // The variant and the tone of a badge or a trend (D100).
-        if get("variant").is_some() || get("tone").is_some() {
+        // The variant and the tone of a badge or a trend (D100), and the
+        // mapping of a value to its tone (D101).
+        if get("variant").is_some() || get("tone").is_some() || get("tones").is_some() {
             let mut app = Vec::new();
             if get("variant").is_some() {
                 app.push(("variant", format!("{n}_variant")));
             }
             if get("tone").is_some() {
                 app.push(("tone", format!("{n}_tone")));
+            }
+            if get("tones").is_some() {
+                app.push(("tones", format!("{n}_tones")));
             }
             self.inst(format!("{n}_app"), "Appearance", app, e.tag.start_tag);
         }
@@ -1088,6 +1092,9 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("tone") {
             self.attribute_runs(format!("{n}_tone"), a);
+        }
+        if let Some(a) = get("tones") {
+            self.attribute_runs(format!("{n}_tones"), a);
         }
         if semantics {
             let mut sem = Vec::new();

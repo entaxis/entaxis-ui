@@ -535,19 +535,49 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// The language of a code block (`ui::Element.language`), known when the
     /// page is built and safe in a class: `^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$`
     /// (rule codeLanguage, records/console-design.md D57).
-    /// The tone of an element (`ui::Appearance.tone`, records/console-design.md
-    /// D100): neutral, ok, warn or error, known when the page is built.
-    fn tone(&mut self, runs: &str, scope: &Scope, owner: &Obj) -> Result<String, Refusal> {
-        match self.runs(runs, scope)? {
-            Json::String(text) if TONES.contains(&text.as_str()) => Ok(text),
-            Json::String(text) => Err(owner.invalid(format!(
-                "the tone `{text}`: a tone is neutral, ok, warn or error"
-            ))),
-            _ => Err(owner.unsupported(
-                "a tone known only at run time: an element's tone is written when the page is \
-                 built",
-            )),
-        }
+    /// The tone of an element (`ui::Appearance`, records/console-design.md
+    /// D100, D101): its `tone`, neutral, ok, warn or error, known when the page
+    /// is built; or, with a mapping `tones`, the tone the mapping gives the
+    /// value `tone` names, written when the page is built where the value is
+    /// known then, and else left to the runtime, which reads the mapping.
+    fn tone(&mut self, app: &Obj, scope: &Scope, owner: &Obj) -> Result<Option<Tone>, Refusal> {
+        let value = match app.reference("tone")? {
+            Some(t) => self.runs(t, scope)?,
+            None if app.has("tones") => {
+                return Err(owner
+                    .invalid("a mapping of tones (`tones`) without the value it maps (`tone`)"));
+            }
+            None => return Ok(None),
+        };
+        let Some(mapping) = app.reference("tones")? else {
+            return match value {
+                Json::String(text) if TONES.contains(&text.as_str()) => Ok(Some(Tone::Fixed(text))),
+                Json::String(text) => Err(owner.invalid(format!(
+                    "the tone `{text}`: a tone is neutral, ok, warn or error"
+                ))),
+                _ => Err(owner.unsupported(
+                    "a tone known only at run time without a mapping of tones: a live value \
+                     takes its tone from `tones`, whose entries give each value its tone",
+                )),
+            };
+        };
+        let (cases, default) = match self.runs(mapping, scope)? {
+            Json::String(text) => tones(&text)
+                .map_err(|why| owner.invalid(format!("the mapping of tones `{text}`: {why}")))?,
+            _ => {
+                return Err(owner.unsupported(
+                    "a mapping of tones known only at run time: it is written when the page is \
+                     built",
+                ));
+            }
+        };
+        Ok(Some(match value {
+            Json::String(text) => Tone::Fixed(match cases.get(&text) {
+                Some(Json::String(t)) => t.clone(),
+                _ => default,
+            }),
+            parts => Tone::Live(json!({ "of": parts, "cases": cases, "default": default })),
+        }))
     }
 
     fn language(&mut self, runs: &str, scope: &Scope, owner: &Obj) -> Result<String, Refusal> {
@@ -1676,13 +1706,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
             },
             None => None,
         };
-        // The tone of a badge or a trend (records/console-design.md D100),
-        // known when the page is built.
+        // The tone of a badge or a trend (records/console-design.md D100), or
+        // the value its mapping gives a tone, at run time when the value is
+        // live (D101).
         let tone = match el.reference("appearance")? {
-            Some(a) => match ir.obj(a, "ui::Appearance")?.reference("tone")? {
-                Some(t) => Some(self.tone(t, scope, el)?),
-                None => None,
-            },
+            Some(a) => self.tone(&ir.obj(a, "ui::Appearance")?, scope, el)?,
             None => None,
         };
         // A link or a button holds no link, in its text or below it.
@@ -2450,8 +2478,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 )));
             }
         }
-        if let Some(tone) = tone {
-            node.attr("data-tone", json!(tone));
+        match tone {
+            Some(Tone::Fixed(tone)) => node.attr("data-tone", json!(tone)),
+            Some(Tone::Live(binding)) => {
+                node.extra.insert("tone".into(), binding);
+            }
+            None => {}
         }
         if let Some(var) = scope_var {
             node.extra.insert("scope".into(), json!(var));
@@ -2469,6 +2501,46 @@ impl<'m, 'i> Compiler<'m, 'i> {
 /// The tones of an element (`ui::Appearance.tone`), each its attribute
 /// `data-tone`, whose look the style sheet's tokens give.
 const TONES: [&str; 4] = ["neutral", "ok", "warn", "error"];
+
+/// An element's tone: known when the page is built, or the live binding
+/// `{"of": parts, "cases": {value: tone}, "default": tone}` the runtime
+/// fills (records/console-design.md D101).
+enum Tone {
+    Fixed(String),
+    Live(Json),
+}
+
+/// A mapping of values to tones: `value=tone` entries joined by `,`, spaces
+/// around each part left out, one of them `*=tone`, the tone of any other
+/// value; each value once. Its cases and its default, or what it breaks.
+fn tones(text: &str) -> Result<(Map<String, Json>, String), String> {
+    let mut cases = Map::new();
+    let mut default = None;
+    for entry in text.split(',') {
+        let entry = entry.trim();
+        let Some((value, tone)) = entry.split_once('=') else {
+            return Err(format!("the entry `{entry}` is no `value=tone`"));
+        };
+        let (value, tone) = (value.trim(), tone.trim());
+        if value.is_empty() {
+            return Err(format!("the entry `{entry}` names no value"));
+        }
+        if !TONES.contains(&tone) {
+            return Err(format!(
+                "the tone `{tone}` of `{value}`: a tone is neutral, ok, warn or error"
+            ));
+        }
+        if value == "*" {
+            if default.replace(tone.to_string()).is_some() {
+                return Err("a second default, `*`".into());
+            }
+        } else if cases.insert(value.to_string(), json!(tone)).is_some() {
+            return Err(format!("the value `{value}` twice"));
+        }
+    }
+    let default = default.ok_or("no default, `*=tone`, the tone of any other value")?;
+    Ok((cases, default))
+}
 
 /// An element node under construction.
 struct El {

@@ -59,6 +59,11 @@ pub fn with_of(dir: &str) -> &'static [&'static str] {
             "writers/fixtures/kit",
             "writers/fixtures/jsx/studio/transport.spec",
         ],
+        "writers/fixtures/jsx/tones" => &[
+            ".model",
+            "writers/fixtures/kit",
+            "writers/fixtures/jsx/tones/transport.spec",
+        ],
         "writers/fixtures/jsx/messages" => &[
             ".model",
             "writers/fixtures/kit",
