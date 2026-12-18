@@ -1016,7 +1016,7 @@ test("every failure message of the German screen's form and read is its text wit
 // A GET with query parameters (spec batch 2b, A-8): a stepper's trace, the last `limit` lines of an
 // instance, with its initial lines.
 const TRACE_USE = {
-  method: "GET", path: "api/trace", body: [], answer: "List<ui::TraceLine>", after: [],
+  method: "GET", path: "api/_trace", body: [], answer: "List<ui::TraceLine>", after: [],
   query: [["limit", "nat", {f: "limit"}], ["initial", "bool", {v: true}], ["instance", "text", {f: "instance"}]],
 }
 
@@ -1026,7 +1026,7 @@ test("a GET sends each query parameter once, as the percent-encoded JSON text of
   const request = buildRequest(TRACE_USE, {limit: 50, instance: "task::milk & eggs=2?"})
   assert.equal(request.method, "GET")
   assert.equal(request.path,
-    "api/trace?limit=%7B%22kind%22%3A%22nat%22%2C%22value%22%3A50%7D" +
+    "api/_trace?limit=%7B%22kind%22%3A%22nat%22%2C%22value%22%3A50%7D" +
     "&initial=%7B%22kind%22%3A%22bool%22%2C%22value%22%3Atrue%7D" +
     "&instance=%7B%22kind%22%3A%22text%22%2C%22value%22%3A%22task%3A%3Amilk%20%26%20eggs%3D2%3F%22%7D")
   assert.equal(request.body, undefined)
@@ -1041,7 +1041,7 @@ test("a GET sends each query parameter once, as the percent-encoded JSON text of
   assert.match(buildRequest(TRACE_USE, {limit: 1, instance: "é"}).path, /%22%C3%A9%22%7D$/)
   const constants = {...TRACE_USE, query: [["n", "nat", {n: "7"}], ["t", "text", {v: "a b"}]]}
   assert.deepEqual(queryOf(buildRequest(constants, {}).path), [["n", '{"kind":"nat","value":7}'], ["t", '{"kind":"text","value":"a b"}']])
-  assert.equal(buildRequest({...TRACE_USE, query: []}, {}).path, "api/trace")
+  assert.equal(buildRequest({...TRACE_USE, query: []}, {}).path, "api/_trace")
   assert.equal(queryString({...TRACE_USE, query: undefined}, {}), "")
 })
 
