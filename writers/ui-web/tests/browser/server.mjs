@@ -46,6 +46,9 @@
 // The synthetic report page of writers/fixtures/jsx/report lies at /report.html
 // (tests/golden/report-page); its GET api/report/jobs answers `report.jobs`, the slowest jobs of
 // the run (records/console-design.md D107).
+// The synthetic page of pictures of writers/fixtures/images lies at /images.html
+// (tests/golden/images-page) beside its raster image /photo.png, the resource's bytes as the writer
+// writes them; its SVG stands in the page (D111).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -70,6 +73,8 @@ const FILES = {
   "/brand/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/single-file.html": ["text/html; charset=utf-8", new URL("../golden/single-file/figures.html", import.meta.url)],
   "/report.html": ["text/html; charset=utf-8", new URL("../golden/report-page/report.html", import.meta.url)],
+  "/images.html": ["text/html; charset=utf-8", new URL("../golden/images-page/images.html", import.meta.url)],
+  "/photo.png": ["image/png", new URL("../../../fixtures/images/photo.png", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }

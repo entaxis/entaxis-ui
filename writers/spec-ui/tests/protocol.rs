@@ -329,6 +329,60 @@ fn the_index_of_a_list_reaches_the_writer_over_spec_plugin_3_only() {
     );
 }
 
+/// The pictures page of writers/fixtures/images over spec-plugin/3
+/// (records/console-design.md D111): the request carries the bytes of its
+/// resources, a PNG and an SVG, each by its path, and the answer holds the
+/// PNG as a binary file, base64 on the wire, valid against the
+/// writer-answer schema of `/3`, and the SVG in the page.
+#[test]
+fn a_picture_reaches_the_writer_as_a_resource_and_comes_back_as_a_binary_file() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut names: Vec<String> = std::fs::read_dir(root.join(".model"))
+        .expect(".model")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .filter(|n| n.ends_with(".spec") && n != ".spec")
+        .map(|n| format!(".model/{n}"))
+        .collect();
+    names.sort();
+    let mut sources: Vec<SourceFile> = names
+        .into_iter()
+        .map(|name| SourceFile {
+            text: std::fs::read_to_string(root.join(&name)).expect("a source"),
+            name,
+        })
+        .collect();
+    let page = root.join("writers/fixtures/images/page.spec");
+    sources.push(SourceFile {
+        text: std::fs::read_to_string(&page).expect("the page"),
+        name: page.display().to_string(),
+    });
+    let checked = check_sources(&sources);
+    let model = checked
+        .model
+        .unwrap_or_else(|| panic!("the page checks: {:#?}", checked.diagnostics));
+    let mut request = writer_request("ui-web", model.clone());
+    request.resources = common::resources(&model);
+    let paths: Vec<&str> = request.resources.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["mark.svg", "photo.png"]);
+    let answer = answer_of(&request, "pictures");
+    assert_eq!(answer.diagnostics, vec![]);
+    let png = std::fs::read(root.join("writers/fixtures/images/photo.png")).expect("the png");
+    let photo = answer
+        .files
+        .iter()
+        .find(|f| f.path() == "photo.png")
+        .expect("the png");
+    assert_eq!(photo.text(), None);
+    assert_eq!(photo.bytes(), png.as_slice());
+    let page = answer.files[0].text().expect("the page");
+    assert!(page.contains("role=\"img\"><svg"), "{page}");
+}
+
 #[test]
 fn an_unknown_writer_is_refused() {
     let request = writer_request("ui-swift", model(FIXTURES[0].1));

@@ -696,8 +696,8 @@ pub(crate) fn inline_safe(text: &str, tag: &str) -> bool {
 /// and the runtime are linked or inline; the caller holds an inline text to
 /// [`inline_safe`]. `brand`, of an overlay, puts its banner above the
 /// page's content, outside the page's own landmarks; its logo lies in the
-/// site's root directory, so a single file holds a brand without one
-/// (records/console-design.md D104).
+/// site's root directory, or a single file holds it as a data URL
+/// (records/console-design.md D104, D111).
 pub(crate) fn index_html(
     title: &str,
     body: &str,
@@ -731,11 +731,18 @@ pub(crate) fn index_html(
     )
 }
 
-/// The brand an overlay names: its name and, when it has one, the file its
-/// logo is written to in the site's root directory.
+/// The brand an overlay names: its name and, when it has one, its logo.
 pub(crate) struct Brand {
     pub(crate) name: String,
-    pub(crate) logo: Option<String>,
+    pub(crate) logo: Option<Logo>,
+}
+
+/// Where a brand's logo comes from (records/console-design.md D111): its
+/// file beside the pages, by its path from the site's root directory, or in
+/// a single file the data URL of its bytes.
+pub(crate) enum Logo {
+    File(String),
+    Data(String),
 }
 
 impl Brand {
@@ -743,7 +750,13 @@ impl Brand {
     /// name it shows, and the name.
     fn header(&self, root: &str) -> String {
         let logo = match &self.logo {
-            Some(file) => format!("<img class=\"ui-brand-logo\" src=\"{root}{file}\" alt=\"\">"),
+            Some(Logo::File(file)) => format!(
+                "<img class=\"ui-brand-logo\" src=\"{root}{}\" alt=\"\">",
+                escape(file)
+            ),
+            Some(Logo::Data(url)) => {
+                format!("<img class=\"ui-brand-logo\" src=\"{url}\" alt=\"\">")
+            }
             None => String::new(),
         };
         format!(

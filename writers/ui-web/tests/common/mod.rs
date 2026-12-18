@@ -5,6 +5,8 @@
 //! digest, `sha256:` and the hex SHA-256 of its routes written compactly.
 //! `task writers:service` holds a table of this reading to the one a real
 //! `spec build` writes into `routes.json` (records/console-design.md D110).
+//! And the bytes of a model's resources, as a writer's request carries them
+//! (`WriterRequest.resources`, spec docs/resources.md §6, D111).
 
 #![allow(dead_code)]
 
@@ -12,8 +14,8 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 use spec_check::{Options, SourceFile, check_sources_with};
-use spec_protocol::Model;
 use spec_protocol::routes::{FORMAT, Method, Route, RouteTable};
+use spec_protocol::{BinaryFile, Model};
 
 /// The table of the build `build` that the unit of the files `rel`
 /// (relative to the repository's root) declares, with the profiles
@@ -97,4 +99,19 @@ fn value(instance: &serde_json::Value, field: &str) -> serde_json::Value {
         .find(|a| a["field"] == field)
         .map(|a| a["value"].clone())
         .unwrap_or_default()
+}
+
+/// The bytes of the files of the model's Product resources, as a writer's
+/// request of spec-plugin/3 carries them: each by its path, read where the
+/// checker resolves it, beside the unit that declares the resource
+/// (`spec_check::resource_files`).
+pub fn resources(model: &Model) -> Vec<BinaryFile> {
+    spec_check::resource_files(model)
+        .unwrap_or_else(|e| panic!("the resources: {e:#?}"))
+        .into_iter()
+        .map(|f| BinaryFile {
+            bytes: std::fs::read(&f.file).unwrap_or_else(|e| panic!("{}: {e}", f.file.display())),
+            path: f.path,
+        })
+        .collect()
 }

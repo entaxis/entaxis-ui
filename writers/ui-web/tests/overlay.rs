@@ -1,15 +1,16 @@
 //! A branding overlay laid over every page at build time
 //! (records/console-design.md D99): the writer's option `overlay` names a
 //! `ui::Overlay`, whose tokens lie over the page's theme by name, whose mode
-//! the pages show, and whose brand and SVG logo every page shows above its
-//! content, without a change to a screen or a component. The synthetic
+//! the pages show, and whose brand and logo every page shows above its
+//! content, without a change to a screen or a component. The logo is a
+//! resource the build ships (D111), whose bytes a writer's request carries. The synthetic
 //! overlay Example Co of writers/fixtures/brand over the console of the
 //! synthetic service is held byte for byte to tests/golden/brand-console/
 //! (`UI_WEB_BLESS=1` writes it anew) and written to
 //! build/writers/ui-web/brand-console/ for review and the browser test. An
 //! overlay may replace every token; a token the theme has not, of another
-//! kind or form, is refused by name, and so is a raster logo, which waits on
-//! binary files in a writer's answer (S-11).
+//! kind or form, is refused by name. A raster logo is written beside the
+//! pages byte for byte, and a single file holds a logo as a data URL.
 
 mod common;
 
@@ -85,18 +86,20 @@ fn figures(inline: &[(&str, String)]) -> Model {
     checked(names, inline)
 }
 
-/// The checked model of the units `names` and `inline` (name, text).
+/// The checked model of the units `names` and `inline` (name, text), each
+/// named by its path, against whose directory the checker resolves a
+/// resource (spec docs/resources.md §2).
 fn checked(names: Vec<String>, inline: &[(&str, String)]) -> Model {
     let mut sources: Vec<SourceFile> = names
         .into_iter()
         .map(|name| SourceFile {
             text: text(&name),
-            name,
+            name: root().join(&name).display().to_string(),
         })
         .collect();
     for (name, t) in inline {
         sources.push(SourceFile {
-            name: (*name).into(),
+            name: root().join(name).display().to_string(),
             text: t.clone(),
         });
     }
@@ -111,21 +114,23 @@ fn checked(names: Vec<String>, inline: &[(&str, String)]) -> Model {
     checked.model.expect("a model")
 }
 
-fn options(overlay: &str) -> Options {
+/// The options of the model `m` with the overlay `overlay`, the bytes of
+/// its resources and the synthetic service's route table.
+fn options(m: &Model, overlay: &str) -> Options {
     Options {
         overlay: Some(overlay.into()),
-        project: root(),
+        resources: common::resources(m),
         ..on_kinds()
     }
 }
 
 fn render(m: &Model, overlay: &str) -> Vec<WrittenFile> {
-    ui_web::render_with(m, &options(overlay))
+    ui_web::render_with(m, &options(m, overlay))
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
 fn refusal(m: &Model, overlay: &str) -> Refusal {
-    match ui_web::render_with(m, &options(overlay)) {
+    match ui_web::render_with(m, &options(m, overlay)) {
         Ok(files) => panic!(
             "written: {:?}",
             files.iter().map(|f| f.path()).collect::<Vec<_>>()
@@ -161,7 +166,7 @@ fn the_console_with_the_example_overlay_is_its_golden_page() {
         std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/brand-console");
-    let names = ["index.html", "app.css", "logo.svg"];
+    let names = ["index.html", "app.css"];
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::create_dir_all(&golden).expect("the golden directory");
         for name in names {
@@ -177,9 +182,17 @@ fn the_console_with_the_example_overlay_is_its_golden_page() {
         );
     }
     assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
+    // The logo is the resource's bytes, written as they are (D111).
+    let logo = files
+        .iter()
+        .find(|f| f.path() == "logo.svg")
+        .expect("the logo");
+    assert_eq!(logo.text(), None, "a binary file");
+    let bytes = std::fs::read(root().join("writers/fixtures/brand/logo.svg")).expect("the logo");
+    assert_eq!(logo.bytes(), bytes.as_slice());
     assert_eq!(
-        file(&files, "logo.svg"),
-        text("writers/fixtures/brand/logo.svg")
+        std::fs::read(golden.join("logo.svg")).expect("the golden logo"),
+        bytes
     );
 }
 
@@ -504,57 +517,114 @@ fn unknown_tokens_and_wrong_kinds_are_refused_by_name() {
     );
 }
 
-/// A writer answers text files, so a raster logo is refused by name until
-/// binary files reach a writer's answer (S-11); a logo without the brand's
-/// name, outside the unit's directory, or holding a script is refused too.
+/// A raster logo is written beside the pages byte for byte (D111); a logo
+/// without the brand's name, whose bytes the request lacks, outside the
+/// site, of placement Host, no image, or an SVG that would run is refused by
+/// name.
 #[test]
-fn a_raster_logo_and_an_unsafe_logo_are_refused_by_name() {
-    let r = probe_refusal("    brand = \"Example Co\"\n    logo = \"logo.png\"", "");
-    assert_eq!(r.code, "ui-web-unsupported", "{}", r.message);
+fn a_raster_logo_is_written_and_an_unsafe_logo_is_refused_by_name() {
+    let raster = "probeLogo : Resource {\n    path = \"mark.png\"\n    media = \"image/png\"\n}\n";
+    let m = console(&[(
+        "writers/fixtures/brand/probe.spec",
+        probe("    brand = \"Example Co\"\n    logo = probeLogo", raster),
+    )]);
+    let files = render(&m, "probe::probeOverlay");
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
+    assert_eq!(
+        paths,
+        ["index.html", "app.css", "app.js", "routes.json", "mark.png"]
+    );
+    let png = std::fs::read(root().join("writers/fixtures/brand/mark.png")).expect("the png");
+    let logo = files
+        .iter()
+        .find(|f| f.path() == "mark.png")
+        .expect("the logo");
+    assert_eq!(logo.bytes(), png.as_slice());
     assert!(
-        r.message.contains("the logo `logo.png` is a raster image")
-            && r.message.contains("spec gap S-11"),
+        file(&files, "index.html").contains(
+            "<header class=\"ui-brand\"><img class=\"ui-brand-logo\" src=\"mark.png\" alt=\"\">"
+        ),
+        "a raster logo is an image element"
+    );
+    let logo = |path: &str, extra: &str| {
+        format!("probeLogo : Resource {{\n    path = \"{path}\"\n{extra}}}\n")
+    };
+    for (body, tokens, why) in [
+        (
+            "    logo = probeLogo",
+            logo("mark.png", ""),
+            "the logo `probe::probeLogo` needs the brand's name (`brand`), its text alternative"
+                .into(),
+        ),
+        (
+            "    brand = \"Example Co\"\n    logo = probeLogo",
+            logo(
+                "/srv/logo.png",
+                "    placement = Host\n    digest = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\n",
+            ),
+            "the resource `probe::probeLogo` is of placement Host".to_string(),
+        ),
+        (
+            "    brand = \"Example Co\"\n    logo = probeLogo",
+            logo("example.spec", ""),
+            "(`example.spec`) is no image the page shows".to_string(),
+        ),
+        (
+            "    brand = \" \"",
+            String::new(),
+            "the brand's name is empty".to_string(),
+        ),
+    ] {
+        let r = probe_refusal(body, &tokens);
+        assert_eq!(r.code, "ui-web-invalid", "{body}: {}", r.message);
+        assert!(r.message.contains(&why), "{body}: {}", r.message);
+    }
+    // A logo the request carries no bytes of.
+    let m = console(&[(
+        "writers/fixtures/brand/probe.spec",
+        probe("    brand = \"Example Co\"\n    logo = probeLogo", raster),
+    )]);
+    let options = Options {
+        overlay: Some("probe::probeOverlay".into()),
+        ..on_kinds()
+    };
+    let r = ui_web::render_with(&m, &options).expect_err("refused");
+    assert!(
+        r.message.contains(
+            "the resource `probe::probeLogo` (`mark.png`) has no bytes in the writer's request"
+        ),
         "{}",
         r.message
     );
-    for (body, why) in [
-        (
-            "    logo = \"logo.svg\"",
-            "the logo `logo.svg` needs the brand's name (`brand`), its text alternative",
-        ),
-        (
-            "    brand = \"Example Co\"\n    logo = \"../logo.svg\"",
-            "the logo `../logo.svg` is no SVG file below the directory of its unit",
-        ),
-        (
-            "    brand = \"Example Co\"\n    logo = \"missing.svg\"",
-            "the logo `missing.svg` cannot be read",
-        ),
-        ("    brand = \" \"", "the brand's name is empty"),
-    ] {
-        let r = probe_refusal(body, "");
-        assert_eq!(r.code, "ui-web-invalid", "{body}: {}", r.message);
-        assert!(r.message.contains(why), "{body}: {}", r.message);
-    }
     let dir = root().join("build/writers/ui-web/overlay-probe");
     std::fs::create_dir_all(&dir).expect("the probe directory");
-    for (svg, file_name) in [
-        ("<svg><script>alert(1)</script></svg>", "script.svg"),
-        ("<svg onload=\"alert(1)\"></svg>", "event.svg"),
-        ("<html></html>", "nosvg.svg"),
+    for (svg, file_name, why) in [
+        (
+            "<svg><script>alert(1)</script></svg>",
+            "script.svg",
+            "a script",
+        ),
+        (
+            "<svg onload=\"alert(1)\"></svg>",
+            "event.svg",
+            "an event attribute",
+        ),
+        ("<html></html>", "nosvg.svg", "no SVG"),
     ] {
         std::fs::write(dir.join(file_name), svg).expect("a probe logo");
         let m = console(&[(
             "build/writers/ui-web/overlay-probe/probe.spec",
             probe(
-                &format!("    brand = \"Example Co\"\n    logo = \"{file_name}\""),
-                "",
+                "    brand = \"Example Co\"\n    logo = probeLogo",
+                &logo(file_name, ""),
             ),
         )]);
         let r = refusal(&m, "probe::probeOverlay");
         assert_eq!(r.code, "ui-web-invalid", "{file_name}: {}", r.message);
         assert!(
-            r.message.contains(&format!("the logo `{file_name}`")),
+            r.message
+                .contains(&format!("the resource `probe::probeLogo` (`{file_name}`)"))
+                && r.message.contains(why),
             "{}",
             r.message
         );
@@ -593,6 +663,7 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
     )]);
     let mut request = WriterRequest::new("ui-web", m.clone());
     request.routes = on_kinds().routes;
+    request.resources = common::resources(&m);
     request
         .options
         .insert("overlay".into(), "probe::probeOverlay".into());
@@ -623,35 +694,36 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
 
 /// A single file is the page alone (records/console-design.md D104), a
 /// static report: an overlay lays its tokens, its mode and its brand's
-/// banner over the page of key figures as over a site; its logo, written
-/// beside the pages as logo.svg, is refused by name.
+/// banner over the page of key figures as over a site, and its logo is the
+/// data URL of the resource's bytes (D111).
 #[test]
-fn a_single_file_takes_the_brand_and_refuses_the_logo() {
-    let single = |overlay: &str| Options {
+fn a_single_file_takes_the_brand_and_its_logo_as_a_data_url() {
+    let single = |m: &Model, overlay: &str| Options {
         output: Output::SingleFile,
-        ..options(overlay)
+        ..options(m, overlay)
     };
-    let r = match ui_web::render_with(&figures(&[]), &single(OVERLAY)) {
-        Ok(files) => panic!(
-            "written: {:?}",
-            files.iter().map(|f| f.path()).collect::<Vec<_>>()
-        ),
-        Err(r) => r,
-    };
-    assert_eq!(r.code, "ui-web-unsupported");
+    let m = figures(&[]);
+    let files = ui_web::render_with(&m, &single(&m, OVERLAY))
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
+    assert_eq!(paths, ["figures.html"]);
+    let svg = std::fs::read(root().join("writers/fixtures/brand/logo.svg")).expect("the logo");
+    let url = format!(
+        "data:image/svg+xml;base64,{}",
+        spec_protocol::base64::encode(&svg)
+    );
+    let page = file(&files, "figures.html");
     assert!(
-        r.message.contains(
-            "ui::Overlay `brand::exampleCo`: its logo is written beside the pages as logo.svg, \
-             and a single file (output = single-file) is the page alone"
-        ),
-        "{}",
-        r.message
+        page.contains(&format!(
+            "<header class=\"ui-brand\"><img class=\"ui-brand-logo\" src=\"{url}\" alt=\"\">"
+        )),
+        "{page}"
     );
     let m = figures(&[(
         "writers/fixtures/brand/probe.spec",
         probe("    brand = \"Example Co\"\n    mode = Dark", ""),
     )]);
-    let files = ui_web::render_with(&m, &single("probe::probeOverlay"))
+    let files = ui_web::render_with(&m, &single(&m, "probe::probeOverlay"))
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["figures.html"]);
