@@ -2556,12 +2556,34 @@ impl<'m, 'i> Compiler<'m, 'i> {
         Ok(vec![svg])
     }
 
+    /// An element (§4.1): its checks, its semantics, its events and the scope
+    /// it gives its content ([`Compiler::element_before`]), its children
+    /// compiled at the place it gives them, then its node
+    /// ([`Compiler::element_node`]). Each half has a frame of its own, which
+    /// the recursion through the children does not hold: a level of a page's
+    /// nesting takes this frame, a box of what the node needs, and the frames
+    /// of `bodies` and `body` (records/console-design.md D137, D149).
     fn element(
         &mut self,
         el: &Obj<'m, 'i>,
         scope: &Scope,
         place: &Place,
     ) -> Result<Vec<Json>, Refusal> {
+        let before = self.element_before(el, scope, place)?;
+        let kids = self.bodies(&before.children, &before.child_scope, &before.child_place)?;
+        self.element_node(el, scope, place, before, kids)
+    }
+
+    /// The half of an element before its children (D149): the rules of
+    /// `ui::Element` the page relies on, its semantics, its messages, its
+    /// events, the scope its content sees and the place its children take.
+    #[inline(never)]
+    fn element_before(
+        &mut self,
+        el: &Obj<'m, 'i>,
+        scope: &Scope,
+        place: &Place,
+    ) -> Result<Box<Before<'m>>, Refusal> {
         let ir = self.ir;
         // The form scope and the submission a call of this form binds
         // (D142): the root element of the called body takes them.
@@ -2934,20 +2956,6 @@ impl<'m, 'i> Compiler<'m, 'i> {
             *slot = Some(eb);
         }
 
-        let need_label = |what: &str| -> Result<Json, Refusal> {
-            label
-                .clone()
-                .ok_or_else(|| el.invalid(format!("a {what} needs a label")))
-        };
-        let need_field = |what: &str| -> Result<Json, Refusal> {
-            field
-                .clone()
-                .ok_or_else(|| el.invalid(format!("a {what} needs a form key (`field`)")))
-        };
-        let text_nodes = || -> Vec<Json> { text.clone().unwrap_or_default() };
-        let kind_class = |kind: &str| class(&[json!(kind)], &variant);
-        let variant_class = |base: &[Json]| class(base, &variant);
-
         // A position is no stable key: a stateful or actionable node in a
         // live list keyed by position would hand its draft, focus or
         // selection to another item when the list moves.
@@ -3080,7 +3088,99 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if ENTRIES.contains(&control) {
             child_place = child_place.live();
         }
-        let kids = self.bodies(&children, &child_scope, &child_place)?;
+        Ok(Box::new(Before {
+            local,
+            kind,
+            role,
+            control,
+            label,
+            buttons,
+            decorative,
+            source,
+            heading,
+            variant,
+            tone,
+            text,
+            field,
+            required,
+            value,
+            language,
+            numbers,
+            meter,
+            code,
+            initial,
+            children,
+            container,
+            what,
+            codes,
+            texts,
+            submit,
+            press,
+            scope_var,
+            landmark,
+            child_scope,
+            child_place,
+        }))
+    }
+
+    /// The half of an element after its children `kids` (D149): the HTML its
+    /// kind and control map to (§4.1), with its tone, its scope and its
+    /// submission or press.
+    #[inline(never)]
+    fn element_node(
+        &mut self,
+        el: &Obj<'m, 'i>,
+        scope: &Scope,
+        place: &Place,
+        before: Box<Before<'m>>,
+        kids: Vec<Json>,
+    ) -> Result<Vec<Json>, Refusal> {
+        let ir = self.ir;
+        let Before {
+            local,
+            kind,
+            role,
+            control,
+            label,
+            buttons,
+            decorative,
+            source,
+            heading,
+            variant,
+            tone,
+            text,
+            field,
+            required,
+            value,
+            language,
+            numbers,
+            meter,
+            code,
+            initial,
+            container,
+            what,
+            codes,
+            texts,
+            submit,
+            press,
+            scope_var,
+            landmark,
+            children,
+            ..
+        } = *before;
+        let need_label = |what: &str| -> Result<Json, Refusal> {
+            label
+                .clone()
+                .ok_or_else(|| el.invalid(format!("a {what} needs a label")))
+        };
+        let need_field = |what: &str| -> Result<Json, Refusal> {
+            field
+                .clone()
+                .ok_or_else(|| el.invalid(format!("a {what} needs a form key (`field`)")))
+        };
+        let text_nodes = || -> Vec<Json> { text.clone().unwrap_or_default() };
+        let kind_class = |kind: &str| class(&[json!(kind)], &variant);
+        let variant_class = |base: &[Json]| class(base, &variant);
 
         let mut node = El::new("div", Some(local));
         match (kind, control) {
@@ -3849,6 +3949,46 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         Ok(vec![node.json()])
     }
+}
+
+/// What the node of an element needs of its checks, its semantics, its
+/// events and its scope: [`Compiler::element_before`] gives it before the
+/// element's children are compiled, at the place it gives them, and
+/// [`Compiler::element_node`] takes it after them. Boxed, so the frame each
+/// level of a page's nesting takes holds a pointer to it
+/// (records/console-design.md D137, D149).
+struct Before<'m> {
+    local: Json,
+    kind: &'m str,
+    role: Option<&'m str>,
+    control: &'m str,
+    label: Option<Json>,
+    buttons: (Option<Json>, Option<Json>),
+    decorative: bool,
+    source: Option<&'m str>,
+    heading: &'static str,
+    variant: Option<Json>,
+    tone: Option<Tone>,
+    text: Option<Vec<Json>>,
+    field: Option<Json>,
+    required: Json,
+    value: Option<Json>,
+    language: Option<String>,
+    numbers: Vec<(&'static str, Json)>,
+    meter: bool,
+    code: CodeRefs<'m>,
+    initial: Option<Json>,
+    children: Vec<&'m str>,
+    container: bool,
+    what: String,
+    codes: Option<&'static [messages::Code]>,
+    texts: Map<String, Json>,
+    submit: Option<Json>,
+    press: Option<Json>,
+    scope_var: Option<String>,
+    landmark: Option<&'static str>,
+    child_scope: Scope,
+    child_place: Place,
 }
 
 /// The tones of an element (`ui::Appearance.tone`), each its attribute
