@@ -138,7 +138,9 @@ impl<'m, 'i> Obj<'m, 'i> {
         )
     }
 
-    /// The value of `field`: assigned, else the declared default.
+    /// The value of `field`: assigned, else the declared default; none
+    /// where either is `absent`, the known absence of an Option's value
+    /// (spec docs/records.md §2).
     pub(crate) fn value(&self, field: &str) -> Option<&'m Value> {
         self.inst
             .values
@@ -146,6 +148,7 @@ impl<'m, 'i> Obj<'m, 'i> {
             .find(|a| a.field == field)
             .map(|a| &a.value)
             .or_else(|| self.decl.field(field).and_then(|f| f.default.as_ref()))
+            .filter(|v| !v.is_absent())
     }
 
     pub(crate) fn has(&self, field: &str) -> bool {

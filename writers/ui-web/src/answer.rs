@@ -134,8 +134,11 @@ impl Answers {
             "type".into(),
             serde_json::to_value(&f.ty).expect("a TypeRef is JSON"),
         );
+        // A declared `absent` (spec docs/records.md §2) is an Option's
+        // default the answer gives by leaving the field out: no value to fill.
+        let default = f.default.as_ref().filter(|d| !d.is_absent());
         out.insert("required".into(), json!(f.default.is_none() && !optional));
-        if let Some(default) = &f.default {
+        if let Some(default) = default {
             let given = wire(default, &f.ty).ok_or_else(|| {
                 fail(format!(
                     "its default {} has no form in an answer",
@@ -208,7 +211,9 @@ fn test(clause: &Expr) -> Option<Json> {
             Value::Nat { value } => json!({ "n": value.to_string() }),
             Value::Bool { value } => json!({ "v": value }),
             Value::Member { name } => json!({ "m": name }),
-            Value::Duration { .. } | Value::Ref { .. } | Value::List { .. } => return None,
+            Value::Duration { .. } | Value::Ref { .. } | Value::List { .. } | Value::Absent => {
+                return None;
+            }
         },
         Expr::Not { expr } => json!({ "not": test(expr)? }),
         Expr::Binary { op, left, right } => {
@@ -283,7 +288,7 @@ fn wire(value: &Value, ty: &TypeRef) -> Option<Json> {
                 _ => None,
             }
         }
-        Value::Duration { .. } | Value::Ref { .. } => None,
+        Value::Duration { .. } | Value::Ref { .. } | Value::Absent => None,
     }
 }
 
