@@ -595,7 +595,7 @@ fn messages_hold_placeholders_and_a_call_gives_a_message() {
         })
         .expect("the Query");
     let names: Vec<&str> = query.arguments.iter().map(|a| a.name.as_str()).collect();
-    assert_eq!(names, ["collection"]);
+    assert_eq!(names, ["path"]);
     let messages: Vec<&str> = query.messages.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(
         messages,

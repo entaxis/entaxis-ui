@@ -682,6 +682,7 @@ version = "0.1.0"
 dependencies = [
  "jsonschema",
  "serde_json",
+ "sha2",
  "spec-check",
  "spec-protocol",
  "ui-reader",
@@ -765,6 +766,7 @@ version = "0.1.0"
 dependencies = [
  "jsonschema",
  "serde_json",
+ "sha2",
  "spec-check",
  "spec-document",
  "spec-model",

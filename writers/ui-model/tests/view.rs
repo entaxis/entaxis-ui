@@ -85,14 +85,14 @@ fn inputs(t: &ServiceType, event: &str) -> Vec<Param> {
 fn docker_todo_task() {
     let view = view(DOCKER);
     // The library's `Api`, which the unit uses, is a record type of the
-    // model like any other; it serves the others and has no collection.
+    // model like any other: which types a service serves is its route
+    // table's to say (records/console-design.md D160), not the view's.
     assert_eq!(
         names(&view.types, |t| t.name.as_str()),
         ["std::build::Api", "TodoTask"]
     );
     let api = view.service_type("std::build::Api").expect("Api");
     assert_eq!(api.package.as_deref(), Some("std::build"));
-    assert_eq!(api.collection, None);
     assert_eq!(names(&api.instances, |i| i.name.as_str()), ["todoApi"]);
     let t = view.service_type("TodoTask").expect("TodoTask");
     assert_eq!(t.package, None);
@@ -178,11 +178,6 @@ fn docker_todo_task() {
     assert_eq!(carol.values, members(&["carol"]));
     assert_eq!(carol.value("members"), Some(&texts(&["carol"])));
     assert_eq!(carol.value("title"), None);
-
-    // The unit declares `todoApi : Api {}`: the checker gives the type the
-    // collection its name derives (docs/contracts.md §1, Service
-    // collections), and the view keeps it.
-    assert_eq!(t.collection.as_deref(), Some("todotasks"));
 }
 
 #[test]
@@ -262,9 +257,6 @@ fn demo_todo() {
     for i in &t.instances {
         assert_eq!(i.values, members(&["ann", "ben"]), "{}", i.name);
     }
-
-    // The unit declares no Api: no type has a collection.
-    assert_eq!(t.collection, None);
 }
 
 /// A model that is not checked may name a refusal set it lacks, or an

@@ -115,7 +115,7 @@ typeScreen_n3_call : Call {
 typeScreen_n3_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "collection"
+    literal = "path"
 }
 
 typeScreen_n3_children : SlotFill {
@@ -156,7 +156,7 @@ typeScreen_n4_runs : TextRuns {
 
 typeScreen_n4_r0 : Run {
     form = Literal
-    literal = "Collection"
+    literal = "Path"
 }
 
 typeScreen_n5 : Body {
@@ -196,8 +196,8 @@ typeScreen_n5_r0 : Run {
 }
 
 typeScreen_n5_r0_v : Binding {
-    expression = "type.collection"
-    dependencies = ["type.collection"]
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
 }
 
 typeScreen_n6 : Body {
@@ -343,21 +343,21 @@ typeScreen_n11 : Body {
 
 typeScreen_n11_query : Query {
     source = instances
-    arguments = [typeScreen_n11_a_collection]
+    arguments = [typeScreen_n11_a_path]
     as = "list"
     body = typeScreen_n12
     messages = [typeScreen_n11_httpMessage, typeScreen_n11_httpTextMessage, typeScreen_n11_httpEmptyMessage, typeScreen_n11_networkMessage, typeScreen_n11_answerMessage, typeScreen_n11_inputMessage]
 }
 
-typeScreen_n11_a_collection : Argument {
-    parameter = "collection"
+typeScreen_n11_a_path : Argument {
+    parameter = "path"
     form = Binding
-    value = typeScreen_n11_a_collection_v
+    value = typeScreen_n11_a_path_v
 }
 
-typeScreen_n11_a_collection_v : Binding {
-    expression = "type.collection"
-    dependencies = ["type.collection"]
+typeScreen_n11_a_path_v : Binding {
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
 }
 
 typeScreen_n11_httpMessage : MessageText {
@@ -633,8 +633,8 @@ typeScreen_n17_r1 : Run {
 }
 
 typeScreen_n17_r1_v : Binding {
-    expression = "type.collection"
-    dependencies = ["type.collection"]
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
 }
 
 typeScreen_n17_r2 : Run {
@@ -676,8 +676,8 @@ typeScreen_n18_a_label : Argument {
 }
 
 typeScreen_n18_a_label_v : Binding {
-    expression = "type.collection"
-    dependencies = ["type.collection"]
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
 }
 
 typeScreen_n18_children : SlotFill {

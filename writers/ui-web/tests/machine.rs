@@ -10,12 +10,27 @@
 //! build/writers/ui-web/machine-page/ for review; the browser test serves it.
 //! `UI_WEB_BLESS=1` writes the golden file anew.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
 use spec_protocol::WrittenFile;
+
+/// The page's build on the route table of the machine service's build
+/// (records/console-design.md D160).
+fn on_machine() -> ui_web::Options {
+    ui_web::Options {
+        routes: Some(common::table(
+            &["writers/fixtures/jsx/machine/routes/build.spec"],
+            "machine",
+            &[],
+        )),
+        ..ui_web::Options::default()
+    }
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -85,7 +100,7 @@ fn edited(file: &str, from: &str, to: &str) -> Model {
 }
 
 fn render(model: &Model) -> Vec<WrittenFile> {
-    ui_web::render(model).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+    ui_web::render_with(model, &on_machine()).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
 fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
@@ -122,7 +137,7 @@ fn marks(page: &str) -> Json {
 fn the_machine_page_renders_its_graph() {
     let files = render(&checked(&|_, t| t).unwrap_or_else(|e| panic!("{e:#?}")));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["machines.html", "app.css", "app.js"]);
+    assert_eq!(paths, ["machines.html", "app.css", "app.js", "routes.json"]);
     let out = root().join("build/writers/ui-web/machine-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
@@ -229,7 +244,7 @@ fn a_live_graph_is_refused_by_name() {
         }
     })
     .unwrap_or_else(|e| panic!("{e:#?}"));
-    let r = ui_web::render(&model).expect_err("a live graph is refused");
+    let r = ui_web::render_with(&model, &on_machine()).expect_err("a live graph is refused");
     assert_eq!(r.code, ui_web::UNSUPPORTED);
     assert!(
         r.message.contains("a state graph known only at run time")
@@ -253,7 +268,7 @@ fn an_unsupported_graph_is_refused_by_its_reason() {
         }
     })
     .unwrap_or_else(|e| panic!("{e:#?}"));
-    let r = ui_web::render(&model).expect_err("a pitch above 112 is refused");
+    let r = ui_web::render_with(&model, &on_machine()).expect_err("a pitch above 112 is refused");
     assert_eq!(r.code, ui_web::UNSUPPORTED);
     assert!(r.message.contains("(pitch-limit)"), "{}", r.message);
 }

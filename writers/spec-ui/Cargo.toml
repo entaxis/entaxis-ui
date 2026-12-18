@@ -14,3 +14,4 @@ ui-web.workspace = true
 spec-check.workspace = true
 serde_json.workspace = true
 jsonschema.workspace = true
+sha2.workspace = true

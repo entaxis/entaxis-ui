@@ -3,7 +3,7 @@
 // installed. Its chips count the model's diagnostics and its table's caption the scenarios, each the
 // runtime's count of the live list or map, which follows the data on the next poll; each chip's tone
 // follows the comparison of its count with a natural through its mapping (D141). The number of the
-// model's types and its tone were known when the page was built and show without JavaScript. The page is
+// service's types and its tone were known when the page was built and show without JavaScript. The page is
 // written as a screenshot at 1400 px in the dark mode to build/writers/ui-web/screenshots/.
 import {expect, test as base} from "playwright/test"
 import {fileURLToPath} from "node:url"
@@ -66,11 +66,11 @@ test("the chips count the live diagnostics, and their tones follow the counts", 
   }
 })
 
-test("the number of the model's types and its tone show without JavaScript", async ({browser, api}) => {
+test("the number of the service's types and its tone show without JavaScript", async ({browser, api}) => {
   const context = await browser.newContext({javaScriptEnabled: false})
   const page = await context.newPage()
   await page.goto(new URL("workbench.html", api.url).href)
-  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("6 types")
+  await expect(page.locator('[id="workbench.model.types"]')).toHaveText("2 types")
   await expect(page.locator('[id="workbench.model.types"]')).toHaveAttribute("data-tone", "info")
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
   await context.close()

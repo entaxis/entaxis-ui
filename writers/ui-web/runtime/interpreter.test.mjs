@@ -619,6 +619,25 @@ test("a request is the use's route with its arguments: segments escaped, the bod
   }
 })
 
+// The console's uses take whole paths from the service's route table (records/console-design.md
+// D160): the use names no path, and each call gives its own, filled when the page was built; its
+// placeholders take escaped segments as a use's do.
+test("a call of a use without a path of its own takes the path the call gives", () => {
+  const list = {method: "GET", body: [], answer: "List<ui::ServiceInstance>", after: ["fire"]}
+  const fire = {method: "POST", body: [["facts", "empty"], ["args", "record"], ["out", "empty"]], answer: "ui::TraceLine", after: []}
+  assert.deepEqual(buildRequest(list, {path: "api/todos"}, "api/todos"), {method: "GET", path: "api/todos"})
+  assert.deepEqual(buildRequest(list, {}, ["v2/items"]), {method: "GET", path: "v2/items"})
+  const done = ["todos/", {f: "id"}, "/actions/done"]
+  assert.deepEqual(buildRequest(fire, {id: "milk 1", event: "complete"}, done), {
+    method: "POST", path: "todos/milk%201/actions/done", body: '{"facts":{},"args":{},"out":{}}',
+  })
+  const any = ["api/todotasks/", {f: "id"}, "/", {f: "event"}]
+  assert.equal(buildRequest(fire, {id: "milk", event: "complete"}, any).path, "api/todotasks/milk/complete")
+  assert.equal(buildRequest({...list, path: "api/all"}, {}, ["api/own"]).path, "api/own")
+  assert.throws(() => buildRequest(list, {}), /names no path and its call gives none/)
+  assert.throws(() => buildRequest(fire, {event: "complete"}, done), /path segment id/)
+})
+
 // Any relative path a route plan names (records/console-design.md D67): the studio's routes under
 // _/studio, one with a placeholder, which takes one escaped segment.
 test("a request goes to any relative path of its use, none under api/ assumed", () => {

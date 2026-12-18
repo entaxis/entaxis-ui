@@ -209,19 +209,19 @@ eventForm_n1_label_r0_v : Binding {
 eventForm_n1_submit : EventBinding {
     event = Submit
     action = fireEvent
-    arguments = [eventForm_n1_x_collection, eventForm_n1_x_id, eventForm_n1_x_event, eventForm_n1_x_args]
+    arguments = [eventForm_n1_x_path, eventForm_n1_x_id, eventForm_n1_x_event, eventForm_n1_x_args]
     concurrency = Exclusive
 }
 
-eventForm_n1_x_collection : Argument {
-    parameter = "collection"
+eventForm_n1_x_path : Argument {
+    parameter = "path"
     form = Binding
-    value = eventForm_n1_x_collection_v
+    value = eventForm_n1_x_path_v
 }
 
-eventForm_n1_x_collection_v : Binding {
-    expression = "type.collection"
-    dependencies = ["type.collection"]
+eventForm_n1_x_path_v : Binding {
+    expression = "event.firePath"
+    dependencies = ["event.firePath"]
 }
 
 eventForm_n1_x_id : Argument {

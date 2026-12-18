@@ -6,9 +6,9 @@ args:
 <Stack id="screen">
   <Toolbar id="toolbar">
     <Subheading id="name">{type.name}</Subheading>
-    <StatTile id="collection">
-      <Label id="label">Collection</Label>
-      <Paragraph id="value">{type.collection}</Paragraph>
+    <StatTile id="path">
+      <Label id="label">Path</Label>
+      <Paragraph id="value">{type.listPath}</Paragraph>
     </StatTile>
     <If test={type.stateField != ""}>
       <StatTile id="state-field">
@@ -18,16 +18,16 @@ args:
     </If>
   </Toolbar>
   <TypeView type={type} />
-  <Query source="instances" collection={type.collection} as="list" httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}">
+  <Query source="instances" path={type.listPath} as="list" httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}">
     <Stack id="live">
       <PanelHeader id="instances-head">
         <SectionHeading id="instances-title" level={3}>Instances</SectionHeading>
         <Status id="read">{list.phase}</Status>
       </PanelHeader>
       <If test={list.phase == Failed}>
-        <AccessNotice id="read-error">Could not read {type.collection}: {list.error}</AccessNotice>
+        <AccessNotice id="read-error">Could not read {type.listPath}: {list.error}</AccessNotice>
       </If>
-      <CardGrid id="instances" label={type.collection}>
+      <CardGrid id="instances" label={type.listPath}>
         <Each of={list.data} as="instance">
           <InstanceView key={instance.name} type={type} instance={instance} />
         </Each>

@@ -106,7 +106,7 @@ fn a_member_of_a_scopes_phase_is_held_to_its_inline_enum() {
     assert_eq!(
         refusal(
             TYPE,
-            "<Stack id=\"s\">\n  <Query source=\"instances\" collection={type.collection} as=\"list\">\n    <If test={list.phase == Failing}>\n      <Badge id=\"b\">f</Badge>\n    </If>\n  </Query>\n</Stack>\n"
+            "<Stack id=\"s\">\n  <Query source=\"instances\" path={type.listPath} as=\"list\">\n    <If test={list.phase == Failing}>\n      <Badge id=\"b\">f</Badge>\n    </If>\n  </Query>\n</Stack>\n"
         ),
         (
             "member: `Failing` is no member of Loading | Ready | Failed | Disposed, the type of \
@@ -162,7 +162,7 @@ fn a_use_the_model_lacks_and_a_field_the_use_lacks_are_refused() {
     assert_eq!(
         refusal(
             TYPE,
-            "<Stack id=\"s\">\n  <Query source=\"instance\" collection={type.collection} as=\"list\">\n    <Badge id=\"b\">x</Badge>\n  </Query>\n</Stack>\n"
+            "<Stack id=\"s\">\n  <Query source=\"instance\" path={type.listPath} as=\"list\">\n    <Badge id=\"b\">x</Badge>\n  </Query>\n</Stack>\n"
         ),
         (
             "source: the model has no ui::HttpUse `instance`".into(),
@@ -172,18 +172,17 @@ fn a_use_the_model_lacks_and_a_field_the_use_lacks_are_refused() {
     assert_eq!(
         refusal(
             TYPE,
-            "<Stack id=\"s\">\n  <Query source=\"instances\" colection={type.collection} as=\"list\">\n    <Badge id=\"b\">x</Badge>\n  </Query>\n</Stack>\n"
+            "<Stack id=\"s\">\n  <Query source=\"instances\" pathh={type.listPath} as=\"list\">\n    <Badge id=\"b\">x</Badge>\n  </Query>\n</Stack>\n"
         ),
         (
-            "argument: the use `instances` has no field `colection`; its fields are `collection`"
-                .into(),
-            "colection={type.collection}".into()
+            "argument: the use `instances` has no field `pathh`; its fields are `path`".into(),
+            "pathh={type.listPath}".into()
         )
     );
     assert_eq!(
         refusal(
             TYPE,
-            "<Stack id=\"s\">\n  <Query source=\"fire\" collection={type.collection} as=\"list\">\n    <Badge id=\"b\">x</Badge>\n  </Query>\n</Stack>\n"
+            "<Stack id=\"s\">\n  <Query source=\"fire\" path={type.listPath} as=\"list\">\n    <Badge id=\"b\">x</Badge>\n  </Query>\n</Stack>\n"
         ),
         (
             "source: the use `fire` is no query".into(),
@@ -200,7 +199,7 @@ fn an_action_the_model_lacks_and_its_arguments_are_refused_by_name() {
         )
     };
     assert_eq!(
-        refusal(TYPE, &form("fireEvnt(collection: type.collection)")),
+        refusal(TYPE, &form("fireEvnt(path: type.listPath)")),
         (
             "action: the model has no ui::Action `fireEvnt`".into(),
             "fireEvnt".into()
@@ -210,11 +209,11 @@ fn an_action_the_model_lacks_and_its_arguments_are_refused_by_name() {
         refusal(
             TYPE,
             &form(
-                "fireEvent(collection: type.collection, id: type.name, event: type.name, args: form.draft, extra: type.name)"
+                "fireEvent(path: type.listPath, id: type.name, event: type.name, args: form.draft, extra: type.name)"
             )
         ),
         (
-            "argument: the action `fireEvent` has no parameter `extra`; it takes `collection`, \
+            "argument: the action `fireEvent` has no parameter `extra`; it takes `path`, \
              `id`, `event`, `args`"
                 .into(),
             "extra".into()
@@ -223,11 +222,11 @@ fn an_action_the_model_lacks_and_its_arguments_are_refused_by_name() {
     assert_eq!(
         refusal(
             TYPE,
-            &form("fireEvent(collection: type.collection, id: type.name, args: form.draft)")
+            &form("fireEvent(path: type.listPath, id: type.name, args: form.draft)")
         ),
         (
             "argument: no argument for the parameter `event` of the action `fireEvent`".into(),
-            "fireEvent(collection: type.collection, id: type.name, args: form.draft)".into()
+            "fireEvent(path: type.listPath, id: type.name, args: form.draft)".into()
         )
     );
 }
@@ -331,13 +330,13 @@ fn a_value_of_another_kind_than_its_parameter_is_refused() {
     assert_eq!(
         refusal(
             TYPE,
-            "<Column id=\"f\" role=\"group\" control=\"Form\" label=\"Send\" as=\"form\" onSubmit={fireEvent(collection: type.states, id: type.name, event: type.name, args: form.draft)}>\n  <SubmitButton id=\"go\">Go</SubmitButton>\n</Column>\n"
+            "<Column id=\"f\" role=\"group\" control=\"Form\" label=\"Send\" as=\"form\" onSubmit={fireEvent(path: type.states, id: type.name, event: type.name, args: form.draft)}>\n  <SubmitButton id=\"go\">Go</SubmitButton>\n</Column>\n"
         ),
         (
-            "argument: a List<Text> for the parameter `collection` of the action `fireEvent`, a \
+            "argument: a List<Text> for the parameter `path` of the action `fireEvent`, a \
              Text"
                 .into(),
-            "collection: type.states".into()
+            "path: type.states".into()
         )
     );
     assert_eq!(

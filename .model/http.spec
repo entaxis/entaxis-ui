@@ -34,20 +34,26 @@ type HttpRoutePlan {
     # A path is absolute (http_path_ok), or relative to the site's root, on
     # the origin that serves the front end; any path of spec docs/routes.md
     # §3's grammar (adr-0046, "Any path"), none assumed under `api/`: the
-    # console's plan puts the service's types under `api/{collection}`, the
-    # studio's under `_/studio` (records/console-design.md D67). It never
-    # names another host (`//elsewhere`). The paths routes.md §3.1 holds,
-    # for health, the dev controls and the front end's files, are the
+    # studio's routes lie under `_/studio` (records/console-design.md D67).
+    # It never names another host (`//elsewhere`). The paths routes.md §3.1
+    # holds, for health, the dev controls and the front end's files, are the
     # writer's to refuse: they depend on the origin and on the files it
-    # writes, and a placeholder takes one only through its value.
+    # writes, and a placeholder takes one only through its value. A path may
+    # also be one placeholder of a whole path, `{field...}`: the use's field
+    # holds the path of each call, a relative path of that grammar known
+    # when the page is built, whose placeholders name other fields of the
+    # use. The console's plans take so the paths of the service's route
+    # table (`ServiceType.listPath`, `ServiceEvent.firePath`, spec
+    # docs/routes.md §8.4, records/console-design.md D160).
     check path != ""
     check not startsWith(path, "//")
     check not contains(split(path, "/"), ".") and not contains(split(path, "/"), "..")
     # Every segment, after the leading `/` of an absolute path, is a literal
     # ^[a-zA-Z0-9._~-]+$ other than . and .., or a whole input placeholder
-    # {id}, an input's name in braces (http_id).
+    # {id}, an input's name in braces (http_id); or the path is one
+    # placeholder of a whole path, {field...}.
     check startsWith(path, "/") implies all s in split(slice(path, 1, length(path)), "/") : matches(s, "[a-zA-Z0-9._~-]+") and s != "." and s != ".." or matches(s, "[{][a-zA-Z_][a-zA-Z0-9_-]*[}]")
-    check not startsWith(path, "/") implies all s in split(path, "/") : matches(s, "[a-zA-Z0-9._~-]+") and s != "." and s != ".." or matches(s, "[{][a-zA-Z_][a-zA-Z0-9_-]*[}]")
+    check not startsWith(path, "/") implies matches(path, "[{][a-zA-Z_][a-zA-Z0-9_-]*[.][.][.][}]") or (all s in split(path, "/") : matches(s, "[a-zA-Z0-9._~-]+") and s != "." and s != ".." or matches(s, "[{][a-zA-Z_][a-zA-Z0-9_-]*[}]"))
     # The empty and record members are body members, and none is both.
     check all m in emptyRecords : contains(body, m) and not contains(records, m)
     check all m in records : contains(body, m)

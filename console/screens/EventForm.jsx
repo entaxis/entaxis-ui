@@ -6,7 +6,7 @@ args:
   event: ui::ServiceEvent
 ---
 <Disclosure id="event" label={event.name}>
-  <Column id="form" role="group" control="Form" variant="kit-form" label={event.name} as="form" onSubmit={fireEvent(collection: type.collection, id: instance.name, event: event.name, args: form.draft)} httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" timeoutMessage="no answer; the outcome is unknown">
+  <Column id="form" role="group" control="Form" variant="kit-form" label={event.name} as="form" onSubmit={fireEvent(path: event.firePath, id: instance.name, event: event.name, args: form.draft)} httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" timeoutMessage="no answer; the outcome is unknown">
     <If test={type.stateField != ""}>
       <Inline id="availability">
         <Each of={event.from} as="from">

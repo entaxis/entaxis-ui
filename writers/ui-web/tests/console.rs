@@ -7,16 +7,81 @@
 //! written to build/writers/ui-web/console-kinds/ for review and for the
 //! browser test. `UI_WEB_BLESS=1` writes the golden files anew.
 //!
-//! Each service model declares its `std::build::Api`, which gives each type
-//! it serves its collection (`TypeDecl.collection`, spec batch 2b, S-1).
+//! Each service model declares its `std::build::Api`, and the writer's
+//! request carries the route table of the service's build
+//! (records/console-design.md D160): `writers/fixtures/console-kinds/routes/build.spec`
+//! for the synthetic service, the default table, and spec's
+//! `writers/fixtures/todo-docker/routes.spec` for todo-docker, read as spec
+//! reads them (`common::table`).
+
+mod common;
 
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
+use spec_protocol::routes::RouteTable;
 use spec_protocol::{WriterRequest, WrittenFile};
+use ui_web::Options;
 
 const KINDS: &str = "writers/fixtures/console-kinds/kinds.spec";
+
+/// The route table of the synthetic service's build `kinds`, the default
+/// table.
+fn kinds_table() -> RouteTable {
+    common::table(
+        &["writers/fixtures/console-kinds/routes/build.spec"],
+        "kinds",
+        &[],
+    )
+}
+
+/// The route table of todo-docker's build `todo` with the profiles
+/// `profiles` active: spec's default table, or with `moved` the table moved
+/// to /api/todos.
+fn todo_table(profiles: &[&str]) -> RouteTable {
+    common::table(
+        &[
+            "writers/fixtures/todo-docker/build.spec",
+            "writers/fixtures/todo-docker/routes.spec",
+        ],
+        "todo",
+        profiles,
+    )
+}
+
+/// The table a console's request over the model `m` carries: the routes the
+/// model declares itself, of its first Build, else the table of the
+/// fixture service it holds, else none.
+fn table_for(m: &Model) -> Option<RouteTable> {
+    if let Some(build) = m.instances.iter().find(|i| i.ty == "std::build::Build") {
+        return Some(common::table_in(m, &build.name));
+    }
+    if m.type_decl("Ticket").is_some() {
+        Some(kinds_table())
+    } else if m.type_decl("TodoTask").is_some() {
+        Some(todo_table(&[]))
+    } else {
+        None
+    }
+}
+
+/// The files of the model's pages on the route table of its service.
+fn render(m: &Model) -> Result<Vec<WrittenFile>, ui_web::Refusal> {
+    let options = Options {
+        routes: table_for(m),
+        ..Options::default()
+    };
+    ui_web::render_with(m, &options)
+}
+
+/// A writer request of the model, with the route table of its service.
+fn request(m: Model) -> WriterRequest {
+    let routes = table_for(&m);
+    let mut request = WriterRequest::new("ui-web", m);
+    request.routes = routes;
+    request
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -128,7 +193,7 @@ fn console(service: &[&str], inline: &[(&str, &str)]) -> Model {
 
 fn render_kinds() -> Vec<WrittenFile> {
     let m = console(&[KINDS], &[]);
-    ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+    render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
 fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
@@ -208,7 +273,10 @@ fn production(html: &str) -> String {
 fn the_console_renders_over_the_synthetic_service() {
     let files = render_kinds();
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["index.html", "app.css", "app.js"]);
+    assert_eq!(paths, ["index.html", "app.css", "app.js", "routes.json"]);
+    // The table the page was built with (spec docs/routes.md §7.1, §8.4).
+    let table = serde_json::to_string_pretty(&kinds_table()).expect("JSON") + "\n";
+    assert_eq!(file(&files, "routes.json"), table);
     let out = root().join("build/writers/ui-web/console-kinds");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
@@ -235,15 +303,16 @@ fn the_console_renders_over_the_synthetic_service() {
 }
 
 /// The console of spec's example todo-docker at the pin
-/// (writers/fixtures/todo-docker, records/console-design.md D68), held byte
-/// for byte to tests/golden/todo-docker/index.html: the page the browser
-/// test's real-service case serves in front of the Go service that
-/// `spec build --entry service` builds from the same unit. Its app.css is
-/// the console's, its app.js the runtime.
+/// (writers/fixtures/todo-docker, records/console-design.md D68, D160) on
+/// spec's default table of its routes.spec, held byte for byte to
+/// tests/golden/todo-docker/: `index.html` and `routes.json`, which
+/// `task writers:service` holds to the files a real `spec build --target
+/// ui-web` of the same project writes. Its app.css is the console's, its
+/// app.js the runtime.
 #[test]
 fn the_console_of_the_todo_docker_service_is_its_golden_page() {
     let m = console(&["writers/fixtures/todo-docker/todo.spec"], &[]);
-    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let out = root().join("build/writers/ui-web/todo-docker");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
@@ -252,15 +321,18 @@ fn the_console_of_the_todo_docker_service_is_its_golden_page() {
     let golden = root().join("writers/ui-web/tests/golden/todo-docker");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::create_dir_all(&golden).expect("the golden directory");
-        std::fs::write(golden.join("index.html"), file(&files, "index.html"))
-            .expect("a golden file");
+        for name in ["index.html", "routes.json"] {
+            std::fs::write(golden.join(name), file(&files, name)).expect("a golden file");
+        }
     }
-    let expected = std::fs::read_to_string(golden.join("index.html"))
-        .unwrap_or_else(|e| panic!("golden index.html: {e}"));
-    assert!(
-        file(&files, "index.html") == expected,
-        "index.html differs from tests/golden/todo-docker; see build/writers/ui-web/todo-docker"
-    );
+    for name in ["index.html", "routes.json"] {
+        let expected = std::fs::read_to_string(golden.join(name))
+            .unwrap_or_else(|e| panic!("golden {name}: {e}"));
+        assert!(
+            file(&files, name) == expected,
+            "{name} differs from tests/golden/todo-docker; see build/writers/ui-web/todo-docker"
+        );
+    }
     let css = std::fs::read_to_string(golden.join("../console-kinds/app.css"))
         .expect("the console's app.css");
     assert_eq!(file(&files, "app.css"), css);
@@ -275,8 +347,9 @@ fn the_console_of_the_todo_docker_service_is_its_golden_page() {
     assert_eq!(reads.len(), 1);
     assert_eq!(
         reads[0]["args"],
-        serde_json::json!({ "collection": { "v": "todotasks" } })
+        serde_json::json!({ "path": { "v": "api/todotasks" } })
     );
+    assert_eq!(reads[0]["path"], "api/todotasks");
 }
 
 #[test]
@@ -285,7 +358,7 @@ fn the_output_is_deterministic_and_the_runtime_is_the_same_bytes() {
     let b = render_kinds();
     assert_eq!(a, b);
     let m = console(&["writers/fixtures/todo-docker/todo.spec"], &[]);
-    let other = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let other = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     assert_eq!(file(&other, "app.js"), file(&a, "app.js"));
     assert_eq!(file(&other, "app.css"), file(&a, "app.css"));
     assert_ne!(file(&other, "index.html"), file(&a, "index.html"));
@@ -301,9 +374,23 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
     }
     let p = live(index);
     assert_eq!(p["schema"], "ui-web/8");
+    // The use names no path: each Query gives its type's list path, the
+    // first `list` route of the table (records/console-design.md D160).
+    assert_eq!(p["uses"]["instances"].get("path"), None);
+    assert_eq!(p["uses"]["fire"].get("path"), None);
+    let queries: Vec<&serde_json::Value> = p["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter(|b| b.get("query").is_some())
+        .map(|b| &b["path"])
+        .collect();
     assert_eq!(
-        p["uses"]["instances"]["path"],
-        serde_json::json!(["api/", { "f": "collection" }])
+        queries,
+        [
+            &serde_json::json!("api/tickets"),
+            &serde_json::json!("api/notes")
+        ]
     );
     assert_eq!(p["uses"]["instances"]["refresh"], 2000);
     assert_eq!(p["uses"]["instances"]["after"], serde_json::json!(["fire"]));
@@ -548,7 +635,7 @@ type Order {
 #[test]
 fn a_record_type_outside_the_ir_is_an_answer_type() {
     let m = model(&[], &[("probe.spec", &query_page("List<Order>", ORDER))]);
-    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let p = live(file(&files, "index.html"));
     assert_eq!(p["uses"]["orders"]["answer"], "List<Order>");
     let types: Vec<&String> = p["types"].as_object().expect("types").keys().collect();
@@ -625,7 +712,7 @@ fn an_answer_type_the_runtime_does_not_decode_is_refused_by_name() {
     ];
     for (answer, types, part) in cases {
         let m = model(&[], &[("probe.spec", &query_page(answer, types))]);
-        let r = match ui_web::render(&m) {
+        let r = match render(&m) {
             Ok(_) => panic!("{answer}: written"),
             Err(r) => r,
         };
@@ -667,7 +754,7 @@ fn the_production_content_is_html_and_each_live_node_a_template() {
         !shown.contains("data-ui") && !shown.contains("<!--ui:"),
         "the console's production content binds nothing"
     );
-    for live in ["<form", "aria-label=\"tickets\"", ".read-error\""] {
+    for live in ["<form", "aria-label=\"api/tickets\"", ".read-error\""] {
         assert!(!shown.contains(live), "{live} is shown without script");
         assert!(html.contains(live), "{live} is in no template");
     }
@@ -699,12 +786,13 @@ fn app_css_holds_the_dark_theme_alone() {
     assert!(css.ends_with(ui_web::STYLE));
 }
 
-/// The writer request carries the model's collections (S-1): the writer
-/// answers the console's files, the same as `render` gives them.
+/// The writer request carries the route table of the service's build
+/// (records/console-design.md D160): the writer answers the console's
+/// files, the same as `render_with` gives them on that table.
 #[test]
-fn the_writer_request_writes_the_console_of_the_models_collections() {
+fn the_writer_request_writes_the_console_on_its_route_table() {
     let m = console(&[KINDS], &[]);
-    let answer = ui_web::write(&WriterRequest::new("ui-web", m));
+    let answer = ui_web::write(&request(m));
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.files, render_kinds());
 }
@@ -718,29 +806,222 @@ type Note {
 }
 ";
 
-const IR_ONLY: &str = "spec 0.1
-
-uiApi : Api {}
-";
-
-/// A ui::Service binds the service the model serves: a unit without an
-/// `Api` serves none, and one whose `Api` serves no type outside the IR's
-/// package `ui` serves none the console shows; both are refused.
+/// A ui::Service binds the types the service serves on the paths of its
+/// route table (records/console-design.md D160): a request without a table,
+/// a unit without an `Api` or a build of a model, is refused by name.
 #[test]
-fn a_console_of_a_model_that_serves_no_type_is_refused() {
-    for (unit, why) in [
-        (NO_API, "it declares no std::build::Api"),
-        (IR_ONLY, "serves the IR's own types only"),
-    ] {
-        let m = console(&[], &[("service.spec", unit)]);
-        let r = refusal(&m);
-        assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
-        assert!(
-            r.message.contains("ui::Service") && r.message.contains(why),
-            "{}",
-            r.message
-        );
+fn a_console_without_a_route_table_is_refused() {
+    let m = console(&[], &[("service.spec", NO_API)]);
+    let r = refusal(&m);
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    for part in ["ui::Service", "carries none", "routesOf"] {
+        assert!(r.message.contains(part), "{part}: {}", r.message);
     }
+}
+
+/// The table of the build `service` the unit `routes` declares.
+fn service_table(routes: &str) -> RouteTable {
+    common::table_of(&[("routes.spec".into(), routes.into())], "service", &[])
+}
+
+/// The source of a route of the build `todo`.
+fn route(name: &str, method: &str, path: &str, target: &str) -> String {
+    format!(
+        "{name} : Route {{\n    build = todo\n    method = {method}\n    path = \"{path}\"\n    \
+         target = \"{target}\"\n}}\n\n"
+    )
+}
+
+/// The table of the build `todo` of todo-docker whose routes are `routes`.
+fn todo_routes(routes: &[String]) -> RouteTable {
+    let unit = format!(
+        "spec 0.1\n\ntodo : Build {{\n    sources = [\"todo.spec\"]\n}}\n\n{}",
+        routes.concat()
+    );
+    common::table_of(&[("routes.spec".into(), unit)], "todo", &[])
+}
+
+/// The console of todo-docker on the table `table`.
+fn todo_console(table: RouteTable) -> Result<Vec<WrittenFile>, ui_web::Refusal> {
+    let m = console(&["writers/fixtures/todo-docker/todo.spec"], &[]);
+    let options = Options {
+        routes: Some(table),
+        ..Options::default()
+    };
+    ui_web::render_with(&m, &options)
+}
+
+/// The paths of the calls of a page's live program: each Query's and each
+/// action's, the use's own when the call gives none.
+fn called_paths(p: &serde_json::Value) -> Vec<String> {
+    let text = |path: &serde_json::Value| match path {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Array(parts) => parts
+            .iter()
+            .map(|part| match part {
+                serde_json::Value::String(s) => s.clone(),
+                other => format!("{{{}}}", other["f"].as_str().expect("a field")),
+            })
+            .collect(),
+        other => panic!("a path {other}"),
+    };
+    let mut out = Vec::new();
+    for b in p["bindings"].as_array().expect("the bindings") {
+        if b.get("query").is_some() {
+            out.push(text(&b["path"]));
+        }
+        if let Some(submit) = b.get("submit") {
+            out.push(text(&submit["path"]));
+        }
+    }
+    out
+}
+
+/// The console calls the paths of the route table its request carries
+/// (spec docs/routes.md §8.4, records/console-design.md D160), and nothing
+/// composed from a type's collection: a table moved to /todos, whose
+/// collection stays `todotasks` in the model, with the event `complete` on
+/// a route of its own. A type's instances come from its first `list`
+/// route; an event goes to its first `fire T.e` route, else to the first
+/// `fire T` route, whose `{event}` the call fills.
+#[test]
+fn the_console_calls_the_paths_of_its_route_table() {
+    let table = todo_routes(&[
+        route("todos", "GET", "/todos", "list TodoTask"),
+        route("todosAgain", "GET", "/v2/todos", "list TodoTask"),
+        route(
+            "done",
+            "POST",
+            "/todos/{id}/actions/done",
+            "fire TodoTask.complete",
+        ),
+        route("fire", "POST", "/todos/{id}/{event}", "fire TodoTask"),
+        route("show", "GET", "/todos/{id}", "show TodoTask"),
+    ]);
+    let files = todo_console(table.clone()).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let index = file(&files, "index.html");
+    assert!(!index.contains("todotasks"), "{index}");
+    let p = live(index);
+    let mut paths = called_paths(&p);
+    paths.sort();
+    paths.dedup();
+    assert_eq!(
+        paths,
+        ["todos", "todos/{id}/actions/done", "todos/{id}/{event}"]
+    );
+    let submits: Vec<(&str, &serde_json::Value)> = p["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter_map(|b| b.get("submit"))
+        .map(|s| {
+            (
+                s["args"]["event"]["v"].as_str().expect("an event"),
+                &s["path"],
+            )
+        })
+        .collect();
+    for (event, path) in &submits {
+        let expected = if *event == "complete" {
+            serde_json::json!(["todos/", { "f": "id" }, "/actions/done"])
+        } else {
+            serde_json::json!(["todos/", { "f": "id" }, "/", { "f": "event" }])
+        };
+        assert_eq!(*path, &expected, "{event}");
+    }
+    assert_eq!(submits.len(), 5);
+    let table_json = serde_json::to_string_pretty(&table).expect("JSON") + "\n";
+    assert_eq!(file(&files, "routes.json"), table_json);
+}
+
+/// A table without what the console calls is refused by name: a served
+/// type without a `list` route, an event no route fires, a route that names
+/// no type of the model, and a route on a file of the front end
+/// (`front-end-route`, spec docs/routes.md §3.1, §8.4).
+#[test]
+fn a_table_without_the_routes_the_console_calls_is_refused_by_name() {
+    let list = route("todos", "GET", "/todos", "list TodoTask");
+    let fire = route("fire", "POST", "/todos/{id}/{event}", "fire TodoTask");
+    for (routes, code, parts) in [
+        (
+            vec![
+                fire.clone(),
+                route("show", "GET", "/todos/{id}", "show TodoTask"),
+            ],
+            "ui-web-invalid",
+            &["TodoTask has no `list` route in the table of build todo"][..],
+        ),
+        (
+            vec![
+                list.clone(),
+                route("done", "POST", "/todos/{id}/done", "fire TodoTask.complete"),
+            ],
+            "ui-web-invalid",
+            &[
+                "the event add of TodoTask has no route in the table of build todo",
+                "neither `fire TodoTask.add` nor `fire TodoTask`",
+            ][..],
+        ),
+        (
+            vec![
+                list.clone(),
+                fire.clone(),
+                route("other", "GET", "/things", "list Thing"),
+            ],
+            "ui-web-invalid",
+            &["the route other of the table of build todo names Thing, which is no type"][..],
+        ),
+        (
+            vec![
+                route("page", "GET", "/index.html", "list TodoTask"),
+                fire.clone(),
+            ],
+            "front-end-route",
+            &[
+                "the route page (GET /index.html list TodoTask)",
+                "is the path of the file index.html of the front end ui-web writes",
+            ][..],
+        ),
+        (
+            vec![
+                list.clone(),
+                fire.clone(),
+                route("table", "GET", "/routes.json", "list TodoTask"),
+            ],
+            "front-end-route",
+            &["is the path of the file routes.json"][..],
+        ),
+    ] {
+        let r = match todo_console(todo_routes(&routes)) {
+            Ok(_) => panic!("{parts:?}: written"),
+            Err(r) => r,
+        };
+        assert_eq!(r.code, code, "{}", r.message);
+        for part in parts {
+            assert!(r.message.contains(part), "{part}: {}", r.message);
+        }
+    }
+}
+
+/// The served build of a front end gets the writer too (spec
+/// docs/plugins.md §6.3): its model holds the service and no page, and the
+/// writer writes nothing, with a note, where a model without a page and
+/// without a route table is refused (records/console-design.md D160).
+#[test]
+fn the_served_build_beside_its_front_end_is_written_as_nothing_with_a_note() {
+    let service = model(&["writers/fixtures/todo-docker/todo.spec"], &[]);
+    let mut request = WriterRequest::new("ui-web", service.clone());
+    request.routes = Some(todo_table(&[]));
+    let answer = ui_web::write(&request);
+    assert!(answer.files.is_empty(), "{:?}", answer.files);
+    assert_eq!(answer.diagnostics.len(), 1);
+    let d = &answer.diagnostics[0];
+    assert_eq!(d.severity, spec_protocol::Severity::Note);
+    assert_eq!(d.code, ui_web::NOTHING);
+    assert!(d.message.contains("routesOf"), "{}", d.message);
+    let answer = ui_web::write(&WriterRequest::new("ui-web", service));
+    assert_eq!(answer.diagnostics.len(), 1);
+    assert_eq!(answer.diagnostics[0].code, "ui-web-invalid");
 }
 
 /// An unread key is a key (D109): an empty one is refused by name.
@@ -766,7 +1047,7 @@ fn an_empty_unread_key_is_refused() {
 #[test]
 fn an_option_is_refused() {
     let m = console(&[KINDS], &[]);
-    let mut request = WriterRequest::new("ui-web", m);
+    let mut request = request(m);
     request.options.insert("theme".into(), "dark".into());
     let answer = ui_web::write(&request);
     assert!(answer.files.is_empty());
@@ -776,7 +1057,7 @@ fn an_option_is_refused() {
 
 /// The answer to the console's request with the options `options`.
 fn write_with(options: &[(&str, &str)]) -> spec_protocol::WriterAnswer {
-    let mut request = WriterRequest::new("ui-web", console(&[KINDS], &[]));
+    let mut request = request(console(&[KINDS], &[]));
     for (k, v) in options {
         request.options.insert((*k).into(), (*v).into());
     }
@@ -836,7 +1117,16 @@ fn a_single_file_of_a_page_with_live_bindings_is_refused_by_name() {
 }
 
 fn refusal(m: &Model) -> ui_web::Refusal {
-    match ui_web::render(m) {
+    refusal_with(m, table_for(m))
+}
+
+/// The refusal of the model `m` on the route table `routes`.
+fn refusal_with(m: &Model, routes: Option<RouteTable>) -> ui_web::Refusal {
+    let options = Options {
+        routes,
+        ..Options::default()
+    };
+    match ui_web::render_with(m, &options) {
         Ok(files) => panic!(
             "written: {:?}",
             files.iter().map(|f| f.path()).collect::<Vec<_>>()
@@ -869,7 +1159,7 @@ fn an_argument_the_called_component_does_not_declare_is_refused() {
         "parameters",
         spec_model::Value::List { items: vec![] },
     );
-    let r = match ui_web::render(&m) {
+    let r = match render(&m) {
         Ok(_) => panic!("written"),
         Err(r) => r,
     };
@@ -891,10 +1181,32 @@ type Stock {
 stockApi : Api {}
 ";
 
+/// The route table of the service of SET.
+const SET_ROUTES: &str = "spec 0.1
+
+service : Build {
+    sources = [\"stock.spec\"]
+}
+
+stockList : Route {
+    build = service
+    method = GET
+    path = \"/stocks\"
+    target = \"list Stock\"
+}
+
+stockFire : Route {
+    build = service
+    method = POST
+    path = \"/stocks/{id}/{event}\"
+    target = \"fire Stock\"
+}
+";
+
 #[test]
 fn an_input_of_another_type_is_refused_by_type_event_input_and_type() {
     let m = console(&[], &[("stock.spec", SET)]);
-    let r = refusal(&m);
+    let r = refusal_with(&m, Some(service_table(SET_ROUTES)));
     assert_eq!(r.code, "ui-web-unsupported");
     for part in ["`Stock`", "`count`", "`levels`", "Set<Text>", "D7"] {
         assert!(r.message.contains(part), "{part}: {}", r.message);
@@ -1287,6 +1599,28 @@ type Shelf {
 shelfApi : Api {}
 ";
 
+/// The route table of the service of NESTED_OPTION.
+const NESTED_ROUTES: &str = "spec 0.1
+
+service : Build {
+    sources = [\"shelf.spec\"]
+}
+
+shelfList : Route {
+    build = service
+    method = GET
+    path = \"/shelves\"
+    target = \"list Shelf\"
+}
+
+shelfFire : Route {
+    build = service
+    method = POST
+    path = \"/shelves/{id}/{event}\"
+    target = \"fire Shelf\"
+}
+";
+
 const OPTION_OF_A_RECORD: &str = "spec 0.1
 
 type Tag {
@@ -1300,16 +1634,46 @@ type Shelf {
 shelfApi : Api {}
 ";
 
+/// The route table of the service of OPTION_OF_A_RECORD.
+const RECORD_ROUTES: &str = "spec 0.1
+
+service : Build {
+    sources = [\"shelf.spec\"]
+}
+
+shelfList : Route {
+    build = service
+    method = GET
+    path = \"/shelves\"
+    target = \"list Shelf\"
+}
+
+shelfFire : Route {
+    build = service
+    method = POST
+    path = \"/shelves/{id}/{event}\"
+    target = \"fire Shelf\"
+}
+
+tagList : Route {
+    build = service
+    method = GET
+    path = \"/tags\"
+    target = \"list Tag\"
+}
+";
+
 /// An Option inside an Option has no tagged value when it is absent
 /// (contracts.md §1: absent is no kind), and an Option of a type the page
 /// does not edit is refused by its part: each by type, event, input, type
 /// and the part (records/console-design.md D77).
 #[test]
 fn an_option_of_an_option_or_of_a_record_is_refused_by_its_part() {
-    for (file, unit, parts) in [
+    for (file, unit, routes, parts) in [
         (
             "nested.spec",
             NESTED_OPTION,
+            NESTED_ROUTES,
             &[
                 "`Shelf`",
                 "`label`",
@@ -1323,6 +1687,7 @@ fn an_option_of_an_option_or_of_a_record_is_refused_by_its_part() {
         (
             "record.spec",
             OPTION_OF_A_RECORD,
+            RECORD_ROUTES,
             &[
                 "`Shelf`",
                 "`label`",
@@ -1334,7 +1699,7 @@ fn an_option_of_an_option_or_of_a_record_is_refused_by_its_part() {
         ),
     ] {
         let m = console(&[], &[(file, unit)]);
-        let r = refusal(&m);
+        let r = refusal_with(&m, Some(service_table(routes)));
         assert_eq!(r.code, "ui-web-unsupported", "{file}");
         for part in parts {
             assert!(r.message.contains(part), "{file}: {part}: {}", r.message);
@@ -1463,7 +1828,7 @@ fn forms_the_writer_does_not_render_are_refused_by_name() {
     ];
     for (what, unit, code, part) in cases {
         let m = model(&[], &[("probe.spec", &unit)]);
-        let r = match ui_web::render(&m) {
+        let r = match render(&m) {
             Ok(_) => panic!("{what}: written"),
             Err(r) => r,
         };
@@ -1487,8 +1852,7 @@ fn link(href: &str) -> String {
 fn a_link_to_a_document_of_the_site_or_an_anchor_is_written_with_its_href() {
     for href in ["guide.html", "guide.html#start", "#top"] {
         let m = model(&[], &[("probe.spec", &link(href))]);
-        let files =
-            ui_web::render(&m).unwrap_or_else(|r| panic!("{href}: {}: {}", r.code, r.message));
+        let files = render(&m).unwrap_or_else(|r| panic!("{href}: {}: {}", r.code, r.message));
         assert_eq!(
             body(file(&files, "index.html")),
             format!("<a id=\"root\" href=\"{href}\">Guide</a>")
@@ -1510,7 +1874,7 @@ fn a_link_outside_the_site_is_refused_by_name() {
         "mailto:someone@example.org",
     ] {
         let m = model(&[], &[("probe.spec", &link(href))]);
-        let r = match ui_web::render(&m) {
+        let r = match render(&m) {
             Ok(_) => panic!("{href}: written"),
             Err(r) => r,
         };
@@ -1535,7 +1899,7 @@ fn a_page_without_a_service_argument_needs_no_collection() {
         ),
     );
     let m = model(&[KINDS], &[("probe.spec", &unit)]);
-    let answer = ui_web::write(&WriterRequest::new("ui-web", m));
+    let answer = ui_web::write(&request(m));
     assert_eq!(answer.diagnostics, vec![]);
     let index = file(&answer.files, "index.html");
     assert_eq!(body(index), "<h1 id=\"root\">Hello</h1>");
@@ -1630,7 +1994,7 @@ fn a_key_that_is_no_declared_identity_is_refused_by_name() {
     ];
     for (what, key, part) in cases {
         let m = model(&[], &[("probe.spec", &keyed_list(&key, COLUMN))]);
-        let r = match ui_web::render(&m) {
+        let r = match render(&m) {
             Ok(_) => panic!("{what}: written"),
             Err(r) => r,
         };
@@ -1653,14 +2017,13 @@ fn a_declared_identity_and_a_position_are_keys() {
         &[],
         &[("probe.spec", &keyed_list(&by_path("instance.name"), COLUMN))],
     );
-    let files = ui_web::render(&by_name).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = render(&by_name).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let each = &live(file(&files, "index.html"))["bindings"][1];
     assert_eq!(each["key"], serde_json::json!({ "p": ["v2", "name"] }));
     assert!(each.get("pos").is_none());
 
     let by_position = model(&[], &[("probe.spec", &keyed_list(&BY_INDEX, COLUMN))]);
-    let files =
-        ui_web::render(&by_position).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = render(&by_position).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let each = &live(file(&files, "index.html"))["bindings"][1];
     assert_eq!(each["pos"], "v3");
     assert_eq!(each["key"], serde_json::json!({ "p": ["v3"] }));
@@ -1745,7 +2108,7 @@ probe_v : Binding {
 }
 ";
     let m = model(&[KINDS], &[("probe.spec", unit)]);
-    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     assert_eq!(
         body(file(&files, "index.html")),
         "<div id=\"types\" class=\"Column\"><p id=\"types.0.name\">Ticket</p>\
@@ -1759,7 +2122,7 @@ probe_v : Binding {
 fn a_stateful_node_in_a_live_list_keyed_by_position_is_refused() {
     let checkbox = "    id = \"done\"\n    kind = Text\n    semantics = probe_sem\n    field = probe_field\n    text = probe_field\n}\n\nprobe_sem : Semantics {\n    role = Checkbox\n    control = Checkbox\n}\n\nprobe_field : TextRuns {\n    runs = [probe_f0]\n}\n\nprobe_f0 : Run {\n    form = Literal\n    literal = \"done\"\n}\n";
     let m = model(&[], &[("probe.spec", &keyed_list(&BY_INDEX, checkbox))]);
-    let r = match ui_web::render(&m) {
+    let r = match render(&m) {
         Ok(_) => panic!("written"),
         Err(r) => r,
     };
@@ -1779,7 +2142,7 @@ fn a_stateful_node_in_a_live_list_keyed_by_position_is_refused() {
             &keyed_list(&by_path("instance.name"), checkbox),
         )],
     );
-    ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
 }
 
 /// A page whose entry declares the parameters `params` (name, type) and
@@ -1893,7 +2256,7 @@ fn plain_entry_arguments_are_bound_and_shown_as_they_are() {
         &["title", "limit", "verbose"],
     );
     let m = model(&[], &[("probe.spec", &unit)]);
-    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let index = file(&files, "index.html");
     assert_eq!(body(index), "<p id=\"root\">Session trace | 50 | true</p>");
     assert_eq!(live(index)["bindings"], serde_json::json!([]));
@@ -1902,7 +2265,7 @@ fn plain_entry_arguments_are_bound_and_shown_as_they_are() {
 #[test]
 fn an_entry_without_parameters_takes_no_arguments() {
     let m = model(&[], &[("probe.spec", &entry_page(&[], &[], &[]))]);
-    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     assert_eq!(body(file(&files, "index.html")), "<p id=\"root\">Probe</p>");
 }
 
@@ -2001,7 +2364,7 @@ fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
                 continue;
             }
         };
-        let r = match ui_web::render(&m) {
+        let r = match render(&m) {
             Ok(_) => panic!("{what}: written"),
             Err(r) => r,
         };
@@ -2086,7 +2449,7 @@ fn a_query_parameter_is_bound_to_a_constant_or_a_field_of_its_use() {
         &[("limit", "50")],
     );
     let m = model(&[], &[("probe.spec", &unit)]);
-    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let p = live(file(&files, "index.html"));
     assert_eq!(
         p["uses"]["trace"]["query"],
@@ -2242,7 +2605,7 @@ fn a_query_parameter_that_is_not_bound_once_by_its_type_is_refused_by_name() {
                 continue;
             }
         };
-        let r = match ui_web::render(&m) {
+        let r = match render(&m) {
             Ok(_) => panic!("{what}: written"),
             Err(r) => r,
         };

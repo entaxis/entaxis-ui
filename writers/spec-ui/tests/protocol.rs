@@ -7,6 +7,9 @@
 //! (`WriterAnswer::from_json_as`, `ReaderAnswer::from_json`). A request of
 //! `spec-plugin/1` or `spec-plugin/2` is refused.
 
+#[path = "../../ui-web/tests/common/mod.rs"]
+mod common;
+
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
@@ -208,21 +211,35 @@ fn ui_web_without_a_page_writes_nothing() {
     }
 }
 
-/// The console's build over each service fixture (S-1): todo-docker
-/// declares `todoApi : Api {}`, so its type has the collection
-/// `todotasks` and the writer answers the console's files; todo-demo
-/// declares no `Api` and serves nothing, so the writer refuses it.
+/// The console's build over each service fixture (records/console-design.md
+/// D160): todo-docker's request carries the route table of its build, spec's
+/// routes.spec, moved to /api/todos by the profile `moved`, and the writer
+/// answers the console's files on that table's paths with the table as
+/// routes.json; todo-demo declares no `Api` and serves nothing, its request
+/// carries no table, and the writer refuses it.
 #[test]
-fn ui_web_writes_the_console_of_a_model_that_serves_its_types() {
-    let answer = answer_of(
-        &writer_request("ui-web", console_model(FIXTURES[0].1)),
-        "todo-docker",
-    );
+fn ui_web_writes_the_console_on_the_route_table_of_its_request() {
+    let mut request = writer_request("ui-web", console_model(FIXTURES[0].1));
+    request.routes = Some(common::table(
+        &[
+            "writers/fixtures/todo-docker/build.spec",
+            "writers/fixtures/todo-docker/routes.spec",
+        ],
+        "todo",
+        &["moved"],
+    ));
+    let answer = answer_of(&request, "todo-docker");
     assert_eq!(answer.diagnostics, vec![]);
     let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["index.html", "app.css", "app.js"]);
+    assert_eq!(paths, ["index.html", "app.css", "app.js", "routes.json"]);
     let index = answer.files[0].text().expect("a text file");
-    assert!(index.contains("todotasks"), "{index}");
+    assert!(index.contains("\"api/todos\""), "{index}");
+    assert!(!index.contains("todotasks"), "{index}");
+    let table = answer.files[3].text().expect("a text file");
+    assert!(
+        table.contains("\"path\": \"/api/todos/{id}/{event}\""),
+        "{table}"
+    );
 
     let answer = answer_of(
         &writer_request("ui-web", console_model(FIXTURES[1].1)),
@@ -233,7 +250,7 @@ fn ui_web_writes_the_console_of_a_model_that_serves_its_types() {
     let d = &answer.diagnostics[0];
     assert_eq!(d.severity, Severity::Error);
     assert_eq!(d.code, "ui-web-invalid");
-    assert!(d.message.contains("no std::build::Api"), "{}", d.message);
+    assert!(d.message.contains("carries none"), "{}", d.message);
 }
 
 /// A unit with a query and a quantifier: forms of batch 2b that

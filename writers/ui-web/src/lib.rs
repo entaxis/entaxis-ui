@@ -47,14 +47,20 @@
 //! serves it (`routes`, spec docs/routes.md, records/console-design.md D67):
 //! any path of routes.md's grammar but the paths it holds for health, the
 //! dev controls and the front end's own files; a page below the site's root
-//! goes up first. Nothing is laid out by the writer: until the layout
-//! library's built-ins exist (org adr-0040), the page flows in the browser.
-//! The one exception is a Graph's drawing ([`diagram`], records/console-design.md
-//! D121 to D123), whose positions the writer takes from the layout library
-//! ui-layout itself (`ui_layout::diagram::graph_place`) when the graph is
-//! known as the page is built; a graph known at run time alone the runtime
-//! places with ui-layout's wasm module, when the host serves it ([`Serving`],
-//! D125).
+//! goes up first. A writer's request of spec-plugin/3 carries the route
+//! table of the build the pages call (`WriterRequest.routes`, routes.md
+//! §7.4, D160): a console's Build names the served build in `routesOf`. The
+//! site holds that table as `routes.json` beside `app.css` (routes.md §7.1,
+//! §8.4), no route of it may take a file or a directory the writer writes
+//! (`front-end-route`), and a served build of the table whose model holds
+//! no page is written as nothing, with a note. Nothing is laid out by the
+//! writer: until the layout library's built-ins exist (org adr-0040), the
+//! page flows in the browser. The one exception is a Graph's drawing
+//! ([`diagram`], records/console-design.md D121 to D123), whose positions
+//! the writer takes from the layout library ui-layout itself
+//! (`ui_layout::diagram::graph_place`) when the graph is known as the page
+//! is built; a graph known at run time alone the runtime places with
+//! ui-layout's wasm module, when the host serves it ([`Serving`], D125).
 //!
 //! A build may name a branding overlay, the writer's option `overlay`
 //! (records/console-design.md D99): the `ui::Overlay` of that name, whose
@@ -68,10 +74,11 @@
 //! The page's arguments bind its entry's parameters of plain values (Text,
 //! Natural, Bool), which the page shows as they are (records/console-design.md
 //! D47). An entry argument of type `ui::Service` takes the service view of the
-//! model (records/console-design.md §2.1): the types the model gives a
-//! collection (`TypeDecl.collection`, spec batch 2b, S-1) outside the IR's
-//! package `ui`, each with its collection, which the console's route plan
-//! puts under `api/<collection>` (`console/console.spec`).
+//! model on the route table of the request (records/console-design.md §2.1,
+//! D160): the types the table's targets name, each with the path of its
+//! first `list` route and each event with the path of the first route that
+//! fires it, which the console's plans take whole (`console/console.spec`);
+//! nothing reads `TypeDecl.collection` or derives a path from a type's name.
 
 mod answer;
 mod compile;
@@ -91,7 +98,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 use spec_model::{Model, Span};
-use spec_protocol::{Diagnostic, File, WriterAnswer, WriterRequest, WrittenFile};
+use spec_protocol::routes::RouteTable;
+use spec_protocol::{Diagnostic, File, Severity, WriterAnswer, WriterRequest, WrittenFile};
 
 use crate::expr::PVal;
 use crate::model::Ir;
@@ -133,6 +141,14 @@ pub const INVALID: &str = "ui-web-invalid";
 
 /// The code of an IR the writer does not render.
 pub const UNSUPPORTED: &str = "ui-web-unsupported";
+
+/// The code of the note of a served build beside its front end, for which
+/// the writer writes nothing (records/console-design.md D160).
+pub const NOTHING: &str = "ui-web-nothing";
+
+/// The file the route table a front end calls is written to, in the site's
+/// root directory (spec docs/routes.md §7.1, §8.4).
+pub const ROUTES: &str = "routes.json";
 
 /// Why nothing is written: a code, a message that names the instance and
 /// the form, and the span of the instance when the model has it.
@@ -221,6 +237,11 @@ pub struct Options {
     /// files an overlay names are read: the working directory spec starts
     /// the writer in, `""`.
     pub project: PathBuf,
+    /// The route table of the build the pages call (spec-plugin/3
+    /// `WriterRequest.routes`, spec docs/routes.md §7.4): a console's Build
+    /// names the served build in `routesOf` and gets its table, whose paths
+    /// the service view takes (records/console-design.md D160).
+    pub routes: Option<RouteTable>,
 }
 
 impl Options {
@@ -246,15 +267,43 @@ impl Options {
             output: Output::of(options.get(OUTPUT).map(String::as_str))?,
             overlay: options.get(OVERLAY).cloned(),
             project: PathBuf::new(),
+            routes: None,
         })
     }
 }
 
 /// The answer to a writer request: the files of every page of the model, as
-/// its options say, or one error diagnostic and no file.
+/// its options say, on the routes of the request's table, or one error
+/// diagnostic and no file. A served build beside its front end, whose model
+/// holds no page and no document, is written as nothing, with a note
+/// (records/console-design.md D160): spec runs the writer on every Build of
+/// the unit, the served one too (spec docs/plugins.md §6.3).
 pub fn write(request: &WriterRequest) -> WriterAnswer {
-    let result = Options::of(&request.options).and_then(|o| render_with(&request.model, &o));
+    let result = Options::of(&request.options).and_then(|o| {
+        let options = Options {
+            routes: request.routes.clone(),
+            ..o
+        };
+        render_with(&request.model, &options)
+    });
     match result {
+        Ok(files) if files.is_empty() => {
+            let mut note = Diagnostic::warning(
+                NOTHING,
+                format!(
+                    "the build of the route table {} holds no ui::Page and no document of \
+                     contracts::document: ui-web writes nothing for it; its front end is the \
+                     Build that names it in routesOf",
+                    request.routes.as_ref().map_or("", |t| t.build.as_str())
+                ),
+                None,
+            );
+            note.severity = Severity::Note;
+            WriterAnswer {
+                diagnostics: vec![note],
+                ..WriterAnswer::new(Vec::new())
+            }
+        }
         Ok(files) => WriterAnswer {
             files,
             ..WriterAnswer::new(Vec::new())
@@ -343,7 +392,7 @@ fn render_on_this_thread(
                 message: e.to_string(),
                 span: None,
             })?;
-            service::service_value(&view)
+            service::service_value(&view, options.routes.as_ref())
         },
     )
 }
@@ -471,6 +520,13 @@ fn render_pages(
     service: &mut dyn FnMut() -> Result<PVal, Refusal>,
 ) -> Result<Vec<WrittenFile>, Refusal> {
     let ir = Ir::new(model);
+    let pages = ir.of_type("ui::Page");
+    if pages.is_empty() && options.routes.is_some() {
+        // A served build beside its front end (records/console-design.md
+        // D160): its model holds the service alone, and none of the IR an
+        // overlay would name.
+        return Ok(Vec::new());
+    }
     let overlay = match &options.overlay {
         Some(name) => Some(ir.obj(name, "ui::Overlay")?),
         None => None,
@@ -492,7 +548,6 @@ fn render_pages(
              single-file) is the page alone: lay an overlay without a logo over single files",
         ));
     }
-    let pages = ir.of_type("ui::Page");
     if pages.is_empty() {
         return Err(Refusal::invalid(
             "the model holds no ui::Page and no document of contracts::document: the writer \
@@ -524,10 +579,35 @@ fn render_pages(
     if let Some((_, Some(_))) = &branded {
         written.push(LOGO);
     }
+    let table = options
+        .routes
+        .as_ref()
+        .filter(|_| options.output == Output::Site);
+    if table.is_some() {
+        written.push(ROUTES);
+    }
     for p in &pages {
         written.push(p.req_text("file")?);
     }
     let front = routes::FrontEnd::new(written);
+    // No route of the table the pages call lies on a file or a directory
+    // ui-web writes (spec docs/routes.md §3.1, §8.4): the service would
+    // answer it in place of the front end, or the front end in its place.
+    if let Some(t) = &options.routes {
+        for r in &t.routes {
+            if let Some(reason) = front.taken_by(&r.path) {
+                return Err(Refusal {
+                    code: routes::FRONT_END_ROUTE,
+                    message: format!(
+                        "the route {} ({} {} {}) of the table of build {} {reason}: move the \
+                         route or the page (spec docs/routes.md §3.1, §8.4)",
+                        r.route, r.method, r.path, r.target, t.build
+                    ),
+                    span: None,
+                });
+            }
+        }
+    }
     // Each page's file, title, HTML and live program, written once the
     // style sheet is known.
     let mut staged = Vec::new();
@@ -654,6 +734,13 @@ fn render_pages(
             // directory, and so is the overlay's logo.
             files.push(text_file("app.css", css));
             files.push(text_file("app.js", RUNTIME));
+            // The table the pages were built with, which a deployment
+            // compares with its own (spec docs/routes.md §7.1, §8.4,
+            // stale-front-end).
+            if let Some(t) = table {
+                let json = serde_json::to_string_pretty(t).expect("a route table serializes");
+                files.push(text_file(ROUTES, json + "\n"));
+            }
             if let Some((_, Some(svg))) = &branded {
                 files.push(text_file(LOGO, svg.clone()));
             }

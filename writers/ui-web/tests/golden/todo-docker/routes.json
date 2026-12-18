@@ -1,0 +1,37 @@
+{
+  "format": "spec-routes/1",
+  "build": "todo",
+  "digest": "sha256:39843f1511e272ec313212adeefaee359704b086878554b1f5d5eade55c508af",
+  "routes": [
+    {
+      "route": "todoTaskList",
+      "method": "GET",
+      "path": "/api/todotasks",
+      "target": "list TodoTask"
+    },
+    {
+      "route": "todoTaskShow",
+      "method": "GET",
+      "path": "/api/todotasks/{id}",
+      "target": "show TodoTask"
+    },
+    {
+      "route": "todoTaskFire",
+      "method": "POST",
+      "path": "/api/todotasks/{id}/{event}",
+      "target": "fire TodoTask"
+    },
+    {
+      "route": "todoTaskAsk",
+      "method": "GET",
+      "path": "/api/todotasks/{id}/queries/{query}",
+      "target": "ask TodoTask"
+    },
+    {
+      "route": "todoTaskAskBody",
+      "method": "POST",
+      "path": "/api/todotasks/{id}/queries/{query}",
+      "target": "ask TodoTask"
+    }
+  ]
+}

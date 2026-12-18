@@ -13,8 +13,10 @@
 //!   expr, "path": parts, "at": var, "pos"?: var}` (its content once per
 //!   item, `at` bound to the item's instance path, which `path` gives, and
 //!   `pos` to its index from 0, the key of a list keyed by position) or `{"query":
-//!   use, "args": {field: expr}, "as": var, "messages"?: messages}` (its
-//!   content once, in the Query scope).
+//!   use, "args": {field: expr}, "as": var, "path"?: parts, "messages"?:
+//!   messages}` (its content once, in the Query scope; `path` the call's own
+//!   path, of a use whose plan takes a whole path, records/console-design.md
+//!   D160).
 //! - `data-ui="<n>"` on another element: `{"a"?: {attribute: parts}, "b"?:
 //!   {attribute: expr}, "scope"?: var, "submit"?: action, "press"?:
 //!   action, "ext"?: true, "local"?: var, "present"?: var, "add"?: var,
@@ -143,6 +145,9 @@ impl Writer {
             self.kids(node, &inner);
         } else if let Some(source) = node.get("query") {
             let mut binding = json!({ "query": source, "args": node["args"], "as": node["as"] });
+            if let Some(path) = node.get("path") {
+                binding["path"] = path.clone();
+            }
             if let Some(messages) = node.get("messages") {
                 binding["messages"] = messages.clone();
             }

@@ -13,6 +13,8 @@
 //! mapping maps (D141). Undo and Redo are the kit's Form called with the
 //! scope and the action it binds, each with a secondary SubmitButton (D142).
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
@@ -72,8 +74,21 @@ fn model(edit: &dyn Fn(&str, String) -> String) -> Model {
     checked.model.expect("a model")
 }
 
+/// The page's build on the route table of the synthetic service's build
+/// (records/console-design.md D160).
+fn on_kinds() -> ui_web::Options {
+    ui_web::Options {
+        routes: Some(common::table(
+            &["writers/fixtures/console-kinds/routes/build.spec"],
+            "kinds",
+            &[],
+        )),
+        ..ui_web::Options::default()
+    }
+}
+
 fn render(edit: &dyn Fn(&str, String) -> String) -> Result<Vec<WrittenFile>, ui_web::Refusal> {
-    ui_web::render(&model(edit))
+    ui_web::render_with(&model(edit), &on_kinds())
 }
 
 fn rendered() -> Vec<WrittenFile> {
@@ -146,16 +161,17 @@ fn the_workbench_page_is_its_golden_page() {
     assert!(css == text("writers/ui-web/tests/golden/console-kinds/app.css"));
 }
 
-/// The number of the model's types is known when the page is built: the
+/// The number of the service's types is known when the page is built: the
 /// page shows it without script, and the live program counts nothing of
-/// the service view.
+/// the service view. The service serves the two types its route table
+/// names (records/console-design.md D160).
 #[test]
 fn a_count_known_when_built_is_folded() {
     let files = rendered();
     let html = page(&files);
     assert!(
         html.contains(
-            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">6 types</p>"
+            "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"info\">2 types</p>"
         ),
         "{html}"
     );
@@ -197,19 +213,20 @@ fn a_count_of_live_data_is_the_runtime_s() {
 }
 
 /// Every comparison of values known when the page is built is folded into
-/// the tone its mapping gives: the model has 6 types (5 before the seed of
-/// D145), and the types' badge is `info` where the comparison holds and
-/// `warn` where it does not.
+/// the tone its mapping gives: the service serves 2 types, Ticket and Note,
+/// the targets of its route table (records/console-design.md D160), and the
+/// types' badge is `info` where the comparison holds and `warn` where it
+/// does not.
 #[test]
 fn a_comparison_known_when_built_is_folded_into_its_tone() {
     for (comparison, tone) in [
         ("count(service.types) > 0", "info"),
-        ("count(service.types) > 6", "warn"),
-        ("count(service.types) >= 6", "info"),
-        ("count(service.types) < 6", "warn"),
-        ("count(service.types) <= 6", "info"),
-        ("count(service.types) == 6", "info"),
-        ("count(service.types) != 6", "warn"),
+        ("count(service.types) > 2", "warn"),
+        ("count(service.types) >= 2", "info"),
+        ("count(service.types) < 2", "warn"),
+        ("count(service.types) <= 2", "info"),
+        ("count(service.types) == 2", "info"),
+        ("count(service.types) != 2", "warn"),
         ("3 < 2", "warn"),
     ] {
         let edit = |n: &str, t: String| {
@@ -227,7 +244,7 @@ fn a_comparison_known_when_built_is_folded_into_its_tone() {
         let html = page(&files);
         assert!(
             html.contains(&format!(
-                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">6 types</p>"
+                "<p id=\"workbench.model.types\" class=\"kit-badge\" data-tone=\"{tone}\">2 types</p>"
             )),
             "{comparison}: {html}"
         );

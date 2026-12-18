@@ -1109,11 +1109,12 @@ form[aria-busy="true"] { cursor: progress; }
 // Transport. The page calls the relative paths its program's uses name, on the origin that serves
 // it, a page below the site's root going up first (client; spec docs/routes.md §8.4): any path the
 // writer let through, which assumes no api/ (records/console-design.md D67). The console's uses
-// name the service's routes: GET api/C answers a collection's items, each with its values; GET
-// api/C/{id} one item; POST api/C/{id}/{event} takes {"facts":{},"args":{..},"out":{}}
-// (requestBody) and answers one trace line (readTraceLine). There are no server-sent events: a
-// poller reloads every POLL_MS and after every POST (send). The program names each route in its HTTP
-// uses (buildRequest), each placeholder of a path one escaped segment (pathSegment), a GET's
+// take the paths of the service's route table, which the writer puts in each call (D160): the
+// first `list` route of a type answers its items, each with its values; the first route that fires
+// an event takes {"facts":{},"args":{..},"out":{}} (requestBody) and answers one trace line
+// (readTraceLine). There are no server-sent events: a poller reloads every POLL_MS and after every
+// POST (send). The program names each route in its HTTP uses, or a call its own path when its use
+// names none (buildRequest), each placeholder of a path one escaped segment (pathSegment), a GET's
 // query parameters each as the percent-encoded JSON text of one tagged value (queryString); a POST
 // carries an Idempotency-Key of a new nonce (run.md rev 5), its time corrected by the instance's
 // time a key-expired answer gave (keySkew), and is never retried (sender). An answer is read by its
@@ -2775,10 +2776,14 @@ export function queryString(use, args) {
 /**
  * The request of a use (program `uses`) with its arguments by field: GET with the path and its query
  * (queryString); POST with the JSON body of the route's members, an empty record `{}`, a record of
- * tagged values (a form's draft) or one tagged value.
+ * tagged values (a form's draft) or one tagged value. The path is `own`, the call's own path, when
+ * the call gives one (a use whose plan takes a whole path, records/console-design.md D160), else the
+ * use's.
  */
-export function buildRequest(use, args) {
-  const parts = typeof use.path === "string" ? [use.path] : use.path
+export function buildRequest(use, args, own) {
+  const given = own ?? use.path
+  if (given === undefined) throw new ValueError("the use names no path and its call gives none")
+  const parts = typeof given === "string" ? [given] : given
   let path = ""
   for (const part of parts) path += typeof part === "string" ? part : pathSegment(args[part.f], part.f)
   if (use.method === "GET") return {method: "GET", path: path + queryString(use, args)}
@@ -3844,7 +3849,7 @@ function elementView(el, b, env, rt) {
     try {
       const args = {}
       for (const [name, expr] of Object.entries(action.args)) args[name] = evaluate(expr, inner)
-      request = buildRequest(use, args)
+      request = buildRequest(use, args, action.path)
     } catch (e) {
       finish({event: "failed", error: inputText(e, b.messages)})
       return
@@ -4250,7 +4255,7 @@ function queryView(anchor, b, env, rt) {
   function currentPath() {
     const args = {}
     for (const [field, expr] of Object.entries(b.args ?? {})) args[field] = evaluate(expr, env)
-    return buildRequest(use, args).path
+    return buildRequest(use, args, b.path).path
   }
   const poll = poller({
     load: () => rt.api.get(path ?? currentPath()),

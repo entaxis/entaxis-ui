@@ -11,12 +11,27 @@
 //! kind or form, is refused by name, and so is a raster logo, which waits on
 //! binary files in a writer's answer (S-11).
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
 use spec_protocol::{WriterRequest, WrittenFile};
 use ui_web::{Options, Output, Refusal};
+
+/// The console's build on the route table of the synthetic service's build
+/// (records/console-design.md D160).
+fn on_kinds() -> ui_web::Options {
+    ui_web::Options {
+        routes: Some(common::table(
+            &["writers/fixtures/console-kinds/routes/build.spec"],
+            "kinds",
+            &[],
+        )),
+        ..ui_web::Options::default()
+    }
+}
 
 const OVERLAY: &str = "brand::exampleCo";
 
@@ -122,7 +137,7 @@ fn options(overlay: &str) -> Options {
     Options {
         overlay: Some(overlay.into()),
         project: root(),
-        ..Options::default()
+        ..on_kinds()
     }
 }
 
@@ -162,7 +177,10 @@ fn the_console_with_the_example_overlay_is_its_golden_page() {
     let m = console(&[]);
     let files = render(&m, OVERLAY);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["index.html", "app.css", "app.js", "logo.svg"]);
+    assert_eq!(
+        paths,
+        ["index.html", "app.css", "app.js", "routes.json", "logo.svg"]
+    );
     let out = root().join("build/writers/ui-web/brand-console");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
@@ -199,7 +217,7 @@ fn the_console_with_the_example_overlay_is_its_golden_page() {
 #[test]
 fn the_overlay_fills_the_brand_and_lays_its_tokens_and_changes_no_screen() {
     let m = console_of_both_modes(&[]);
-    let plain = ui_web::render(&m).unwrap_or_else(|r| panic!("{}", r.message));
+    let plain = ui_web::render_with(&m, &on_kinds()).unwrap_or_else(|r| panic!("{}", r.message));
     let branded = render(&m, OVERLAY);
     let index = file(&branded, "index.html");
     assert_eq!(index.matches("<header").count(), 1, "{index}");
@@ -401,7 +419,7 @@ fn an_overlay_replaces_every_token_of_the_theme() {
         .split("\n}\n")
         .next()
         .expect("its end");
-    let plain = ui_web::render(&console_of_both_modes(&[])).expect("the console");
+    let plain = ui_web::render_with(&console_of_both_modes(&[]), &on_kinds()).expect("the console");
     for (name, css_value) in &expected {
         let line = format!("  --ui-{name}: {css_value};");
         assert!(head.lines().any(|l| l == line), "{line}\n{head}");
@@ -658,6 +676,7 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
         probe("    brand = \"Example Co\"", ""),
     )]);
     let mut request = WriterRequest::new("ui-web", m.clone());
+    request.routes = on_kinds().routes;
     request
         .options
         .insert("overlay".into(), "probe::probeOverlay".into());
@@ -671,6 +690,7 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
                 && f.text().is_some_and(|t| t.contains("ui-brand-name"))),
     );
     let mut request = WriterRequest::new("ui-web", m);
+    request.routes = on_kinds().routes;
     request.options.insert("brand".into(), "x".into());
     let answer = ui_web::write(&request);
     assert!(answer.files.is_empty());
