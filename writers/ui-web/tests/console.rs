@@ -357,13 +357,16 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
             "step",
             "instance",
             "event",
+            "transition",
             "from",
             "to",
             "outcome",
             "refusal",
             "set",
             "answer",
-            "violations"
+            "violations",
+            "unknown",
+            "open"
         ]
     );
     // The list's records may carry the key `type` unread, which no field
@@ -399,14 +402,26 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
         })
     );
     let line = &p["types"]["ui::TraceLine"]["fields"];
+    let optional = serde_json::json!({ "kind": "named", "name": "Option", "args": [text] });
     assert_eq!(
-        line[6],
-        serde_json::json!({ "name": "refusal", "type": { "kind": "named", "name": "Option", "args": [text] }, "required": false })
+        line[3],
+        serde_json::json!({ "name": "transition", "type": optional, "required": false })
     );
-    assert_eq!(line[7]["default"], serde_json::json!({}));
+    assert_eq!(
+        line[7],
+        serde_json::json!({ "name": "refusal", "type": optional, "required": false })
+    );
+    assert_eq!(line[8]["default"], serde_json::json!({}));
+    for (i, name) in [(11, "unknown"), (12, "open")] {
+        assert_eq!(line[i]["name"], name);
+        assert_eq!(line[i]["required"], false);
+        assert_eq!(line[i]["default"], serde_json::json!([]));
+    }
+    // The outcomes of a step on spec-model/2 (G20): no Ambiguous, a query's
+    // step Answered.
     assert_eq!(
         p["types"]["ui::StepOutcome"],
-        serde_json::json!({ "members": ["Moved", "Refused", "Unknown", "Ambiguous", "Initial"] })
+        serde_json::json!({ "members": ["Moved", "Refused", "Unknown", "Answered", "Initial"] })
     );
 }
 
@@ -471,18 +486,28 @@ fn the_check_clauses_of_the_answer_types_are_compiled_or_listed_unchecked() {
         [
             "instance != \"\"",
             "refusal != \"\"",
+            "transition != \"\"",
             "unique(violations)",
+            "unique(unknown)",
+            "unique(open)",
             "outcome != Moved implies to == from",
             "outcome == Initial implies step == 0 and event == \"\"",
             "step == 0 implies outcome == Initial",
-            "present(refusal) implies outcome == Moved",
+            "outcome != Initial implies event != \"\"",
+            "outcome == Initial implies absent(transition)",
+            "outcome != Initial implies present(transition)",
+            "outcome == Refused implies present(refusal)",
+            "present(refusal) implies outcome == Refused or outcome == Unknown",
         ]
     );
     assert_eq!(
-        p["types"]["ui::TraceLine"]["checks"][6]["test"],
+        p["types"]["ui::TraceLine"]["checks"][13]["test"],
         serde_json::json!({ "implies": [
             { "present": { "p": ["refusal"] } },
-            { "eq": [{ "p": ["outcome"] }, { "m": "Moved" }] },
+            { "or": [
+                { "eq": [{ "p": ["outcome"] }, { "m": "Refused" }] },
+                { "eq": [{ "p": ["outcome"] }, { "m": "Unknown" }] },
+            ] },
         ] })
     );
     for ty in [

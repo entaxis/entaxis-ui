@@ -31,7 +31,7 @@ const MACHINE = new Set([
   "items", "data", "draft", "phase", "runError", "answered", "failed", "dispose", "present",
   // The members of the scopes' phases and the outcomes and fields of a trace line (service.spec).
   "Answered", "Disposed", "Failed", "Idle", "Loading", "Pending", "Ready", "Busy",
-  "moved", "refused", "ambiguous", "unknown", "initial", "outcome", "refusal", "violations",
+  "moved", "refused", "unknown", "initial", "outcome", "refusal", "violations", "case", "transition", "open",
   "step", "instance", "event", "from", "to", "set",
   // The names of the error classes.
   "ValueError", "HttpError", "NoAnswer", "EntryProblem", "EntryError",

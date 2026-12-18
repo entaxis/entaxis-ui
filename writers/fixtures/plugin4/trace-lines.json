@@ -1,0 +1,32 @@
+{
+  "description": "Trace lines of a run on spec-model/2 (spec docs/contracts.md §4, On spec-model/2; G20). writers/ui-web/tests/plugin4.rs holds `valid` and `contract` valid against schemas/4/trace-line.schema.json and every `invalid` line invalid; the runtime's tests (writers/ui-web/runtime) read them with readTraceLine and with the decoder of ui::TraceLine. `contract` lines break a rule of contracts §4 the schema does not state. `irRefuses` names what the IR's ui::TraceLine refuses of a line the schema allows.",
+  "valid": [
+    {"line": {"step": 0, "instance": "alice", "event": "", "from": "Online", "to": "Online", "outcome": "initial", "unknown": ["let.full"]}},
+    {"line": {"step": 1, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/outcome:0", "from": "Online", "to": "Offline", "outcome": "moved", "set": {"seen": "3"}}},
+    {"line": {"step": 2, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/require:0", "from": "Offline", "to": "Offline", "outcome": "refused", "refusal": "Away"}},
+    {"line": {"step": 3, "instance": "alice", "event": "size", "transition": "system:Presence/operation:size/outcome:0", "from": "Offline", "to": "Offline", "outcome": "answered", "answer": {"count": "2"}}},
+    {"line": {"step": 4, "instance": "alice", "event": "goOnline", "transition": "system:Presence/operation:goOnline/require:1", "from": "Offline", "to": "Offline", "outcome": "unknown", "refusal": "Stale"}},
+    {"line": {"step": 5, "instance": "alice", "event": "goOnline", "transition": "system:Presence/operation:goOnline/outcome:1", "from": "Offline", "to": "Offline", "outcome": "unknown", "violations": ["state.seen <= params.limit"], "unknown": ["let.full"], "open": ["monotoneCursorWithinList(state.cursor)"]}},
+    {"line": {"step": 6, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline", "from": "Offline", "to": "Offline", "outcome": "refused", "refusal": "no-outcome"}},
+    {"line": {"step": 7, "instance": "alice", "event": "size", "transition": "system:Presence/operation:size/require:0", "from": "Offline", "to": "Offline", "outcome": "refused", "refusal": "NotMember"}},
+    {"line": {"case": "first", "step": 1, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/outcome:0", "from": "Online", "to": "Offline", "outcome": "moved"}, "irRefuses": "case"},
+    {"line": {"case": 0, "step": 0, "instance": "alice", "event": "", "from": "Online", "to": "Online", "outcome": "initial"}, "irRefuses": "case"}
+  ],
+  "contract": [
+    {"line": {"step": 2, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/require:0", "from": "Offline", "to": "Online", "outcome": "refused", "refusal": "Away"}, "why": "to differs from from on a step that does not move"}
+  ],
+  "invalid": [
+    {"line": {"step": 2, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/require:0", "from": "Offline", "to": "Offline", "outcome": "refused"}, "why": "a refused line without its refusal"},
+    {"line": {"step": 1, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/outcome:0", "from": "Online", "to": "Offline", "outcome": "moved", "refusal": "Away"}, "why": "a refusal on a moved line"},
+    {"line": {"step": 3, "instance": "alice", "event": "size", "transition": "system:Presence/operation:size/outcome:0", "from": "Offline", "to": "Offline", "outcome": "answered", "refusal": "NotMember"}, "why": "a refusal on an answered line"},
+    {"line": {"step": 1, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/outcome:0", "from": "Online", "to": "Online", "outcome": "ambiguous"}, "why": "the outcome ambiguous, which spec-model/2 has not (C10)"},
+    {"line": {"step": 1, "instance": "alice", "event": "goOffline", "from": "Online", "to": "Offline", "outcome": "moved"}, "why": "a step line without its transition"},
+    {"line": {"step": 1, "instance": "alice", "event": "goOffline", "transition": "system:Presence/operation:goOffline/outcome:0", "from": "Online", "to": "Offline", "outcome": "moved", "set": {"seen": "unknown"}}, "why": "an unknown value in set (N3)", "irAccepts": "the IR holds set to text values and states no rule over them"},
+    {"line": {"step": 0, "instance": "alice", "event": "", "transition": "system:Presence/operation:goOffline/outcome:0", "from": "Online", "to": "Online", "outcome": "initial"}, "why": "an initial line with a transition"},
+    {"line": {"step": 3, "instance": "queue", "query": "size", "transition": "system:Queue/operation:size/outcome:0", "from": "Open", "to": "Open", "outcome": "answered"}, "why": "the key query of spec-model/1's trace: event names a query too"},
+    {"line": {"step": 1, "instance": "alice", "event": "goOffline", "transition": "system:Presence/goOffline", "from": "Online", "to": "Offline", "outcome": "moved"}, "why": "a transition that is no node of an operation", "irAccepts": "the IR holds the transition to a text and states no form of it"}
+  ],
+  "end": [
+    {"case": "first", "outcome": "end", "state": {"alice": {"lifecycle": "Offline", "state": {"seen": {"kind": "int", "value": 3}, "note": null}}}}
+  ]
+}

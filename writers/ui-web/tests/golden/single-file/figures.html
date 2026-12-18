@@ -534,7 +534,8 @@ form[aria-busy="true"] { cursor: progress; }
 // writer let through, which assumes no api/ (records/console-design.md D67). The console's uses
 // name the service's routes: GET api/C answers a collection's items, each with its values; GET
 // api/C/{id} one item; POST api/C/{id}/{event} takes {"facts":{},"args":{..},"out":{}}
-// (requestBody) and answers one trace line (readTraceLine). There are no server-sent events: a
+// (requestBody) and answers one trace line of spec-model/2 (readTraceLine; G20). There are no
+// server-sent events: a
 // poller reloads every POLL_MS and after every POST (send). The program names each route in its HTTP
 // uses (buildRequest), each placeholder of a path one escaped segment (pathSegment), a GET's
 // query parameters each as the percent-encoded JSON text of one tagged value (queryString); a POST
@@ -601,7 +602,14 @@ export const POLL_MS = 2000
 const MAX_NATURAL = 9223372036854775807n
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
 const DECIMAL_ONE = 1000000000n
-const OUTCOMES = ["moved", "refused", "ambiguous", "unknown", "initial"]
+const OUTCOMES = ["moved", "refused", "unknown", "answered", "initial"]
+
+/** The keys of a trace line of spec-model/2 (trace-line.schema.json, StepLine and InitialLine). */
+const TRACE_KEYS = ["case", "step", "instance", "event", "transition", "from", "to", "outcome", "refusal", "set",
+  "answer", "violations", "unknown", "open"]
+
+/** The node a step took: an outcome, a require or the operation (trace-line.schema.json). */
+const TRANSITION = /^system:[^/]+\/operation:[^/]+(\/(require|outcome):[0-9]+)?$/
 
 /** A value that does not fit its type, or a message that breaks the transport contract. */
 export class ValueError extends Error {
@@ -867,36 +875,61 @@ export function requestBody(inputs, args, sets = {}) {
   return stringifyJson({facts: {}, args: out, out: {}})
 }
 
-/** One trace line (contracts §4), its fields checked. */
+/**
+ * One line of a trace on spec-model/2 (contracts §4, On spec-model/2; trace-line.schema.json, G20):
+ * an initial line or the line of a step, its keys those of the schema and its rules checked. A step
+ * names the node it took (`transition`); `refusal` stands on every refused line, may stand on an
+ * unknown one, and never on a moved or answered one; `set` holds no unknown value; `unknown` and
+ * `open` list the invariants beside `violations`; a run of cases tags its lines by `case`. The end
+ * line of such a run is no answer to a step.
+ */
 export function readTraceLine(json) {
   const fail = problem => { throw new ValueError(`not a trace line: ${problem}: ${show(json)}`) }
   if (json === null || typeof json !== "object" || Array.isArray(json)) fail("no object")
+  for (const key of Object.keys(json)) if (!TRACE_KEYS.includes(key)) fail(key)
   if (!Number.isSafeInteger(json.step) || json.step < 0) fail("step")
   for (const key of ["instance", "event", "from", "to"]) if (typeof json[key] !== "string") fail(key)
   if (!OUTCOMES.includes(json.outcome)) fail("outcome")
+  const initial = json.outcome === "initial"
+  if (initial !== (json.step === 0)) fail("step")
+  if (initial !== (json.event === "")) fail("event")
+  if (json.outcome !== "moved" && json.to !== json.from) fail("to")
   const line = {step: json.step, instance: json.instance, event: json.event, from: json.from, to: json.to, outcome: json.outcome}
+  if (json.case !== undefined) {
+    if (typeof json.case !== "string" && !(Number.isSafeInteger(json.case) && json.case >= 0)) fail("case")
+    line.case = json.case
+  }
+  if (initial) {
+    for (const key of ["transition", "refusal", "set", "answer"]) if (json[key] !== undefined) fail(key)
+  } else {
+    if (typeof json.transition !== "string" || !TRANSITION.test(json.transition)) fail("transition")
+    line.transition = json.transition
+  }
   if (json.refusal !== undefined) {
-    if (typeof json.refusal !== "string" || json.refusal === "" || json.outcome !== "moved") fail("refusal")
+    if (typeof json.refusal !== "string" || json.refusal === "" || !["refused", "unknown"].includes(json.outcome)) fail("refusal")
     line.refusal = json.refusal
+  } else if (json.outcome === "refused") fail("refusal")
+  for (const key of ["set", "answer"]) {
+    if (json[key] === undefined) continue
+    const map = json[key]
+    if (map === null || typeof map !== "object" || Array.isArray(map) || Object.values(map).some(v => typeof v !== "string")) fail(key)
+    if (key === "set" && Object.values(map).includes("unknown")) fail(key)
+    line[key] = {...map}
   }
-  if (json.set !== undefined) {
-    if (json.set === null || typeof json.set !== "object" || Object.values(json.set).some(v => typeof v !== "string")) fail("set")
-    line.set = {...json.set}
-  }
-  if (json.violations !== undefined) {
-    if (!Array.isArray(json.violations) || json.violations.some(v => typeof v !== "string")) fail("violations")
-    line.violations = [...json.violations]
+  for (const key of ["violations", "unknown", "open"]) {
+    if (json[key] === undefined) continue
+    if (!Array.isArray(json[key]) || json[key].some(v => typeof v !== "string")) fail(key)
+    line[key] = [...json[key]]
   }
   return line
 }
 
 /**
- * What a trace line says happened: `refusal` with the member's name when a refusal transition was
- * taken (the outcome stays "moved"); `refused` when no transition matched; else the outcome.
+ * What a trace line says happened: its outcome, with the reason when a require refused the call or
+ * gave unknown (`no-outcome` when no outcome took it).
  */
 export function traceOutcome(line) {
-  if (line.refusal !== undefined) return {kind: "refusal", refusal: line.refusal}
-  return {kind: line.outcome}
+  return line.refusal === undefined ? {kind: line.outcome} : {kind: line.outcome, refusal: line.refusal}
 }
 
 /** A way up to the site's root directory: "" or "../" once per directory. */
