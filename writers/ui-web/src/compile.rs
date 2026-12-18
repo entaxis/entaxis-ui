@@ -195,10 +195,15 @@ pub(crate) struct BrandFill {
     pub(crate) logo: Option<String>,
 }
 
+/// What a name is bound to: a value known when the page is built, an
+/// expression of the program, or the parts of a message whose placeholders
+/// the runtime fills from live values, such as a field of a row, which a
+/// text run or an accessible name shows (records/console-design.md D146).
 #[derive(Clone)]
 enum Bound {
     Value(PVal),
     Live(Json),
+    Parts(Vec<Json>),
 }
 
 /// A name in scope: what it is bound to and its declared type, when the
@@ -993,23 +998,73 @@ impl<'m, 'i> Compiler<'m, 'i> {
     }
 
     /// The value of an argument: its literal text, its binding, or the text
-    /// of its message filled when the page is built (D83).
+    /// of its message filled when the page is built (D83). A message with a
+    /// placeholder known only at run time is a text to show, which a call
+    /// binds its parameter to (D146), and no value here.
     fn argument(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Staged, Refusal> {
         match arg.req_member("form")? {
             "Literal" => Ok(Staged::Const(PVal::text(arg.req_text("literal")?))),
             "Binding" => self.stage(arg.req_reference("value")?, scope),
-            "Message" => Ok(Staged::Const(PVal::Text(
-                self.message(arg.req_reference("message")?, scope)?,
-            ))),
+            "Message" => match self.message(arg.req_reference("message")?, scope)? {
+                Json::String(text) => Ok(Staged::Const(PVal::Text(text))),
+                _ => Err(arg.unsupported(format!(
+                    "the message given for `{}` holds a placeholder known only at run time: such \
+                     a message is a text the page shows, which a call's parameter takes for a \
+                     text run or an accessible name, and no value of an action, a query or a page",
+                    arg.req_text("parameter")?
+                ))),
+            },
             other => Err(arg.unsupported(format!("the argument form {other}"))),
         }
     }
 
-    /// The text of the `ui::Message` `name` filled when the page is built
-    /// (records/console-design.md D83): its `key` names a Text in scope, a
-    /// parameter whose value is its default or a caller's argument, and
-    /// each argument gives the placeholder of its name a value known then.
-    fn message(&mut self, name: &str, scope: &Scope) -> Result<String, Refusal> {
+    /// What a call binds its parameter to for the argument `arg`: its value,
+    /// or the parts of a message whose placeholders the runtime fills, given
+    /// as a message or passed on by name from the caller's own parameter
+    /// (records/console-design.md D146).
+    fn argument_bound(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Bound, Refusal> {
+        match arg.req_member("form")? {
+            "Message" => {
+                return Ok(match self.message(arg.req_reference("message")?, scope)? {
+                    Json::String(text) => Bound::Value(PVal::Text(text)),
+                    Json::Array(parts) => Bound::Parts(parts),
+                    part => Bound::Parts(vec![part]),
+                });
+            }
+            "Binding" => {
+                if let Some(parts) = self.message_named(arg.req_reference("value")?, scope)? {
+                    return Ok(Bound::Parts(parts));
+                }
+            }
+            _ => {}
+        }
+        Ok(match self.argument(arg, scope)? {
+            Staged::Const(v) => Bound::Value(v),
+            Staged::Live(e) => Bound::Live(e),
+        })
+    }
+
+    /// The parts of the message a binding names, when it is one name bound
+    /// to a message whose placeholders the runtime fills (D146).
+    fn message_named(&self, binding: &str, scope: &Scope) -> Result<Option<Vec<Json>>, Refusal> {
+        let b = self.ir.obj(binding, "ui::Binding")?;
+        Ok(match self.path_of(&b)?.as_deref() {
+            Some([name]) => match lookup(&scope.env, name) {
+                Some(Bound::Parts(parts)) => Some(parts.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    /// The text of the `ui::Message` `name` (records/console-design.md D83):
+    /// its `key` names a Text in scope, a parameter whose value is its
+    /// default or a caller's argument, and each argument gives the
+    /// placeholder of its name a value. Filled when the page is built where
+    /// every value is known then, a text; else its parts, the runtime
+    /// filling a placeholder whose value is live, such as a field of a row,
+    /// for each row (D146).
+    fn message(&mut self, name: &str, scope: &Scope) -> Result<Json, Refusal> {
         let ir = self.ir;
         let m = ir.obj(name, "ui::Message")?;
         let key = m.req_text("key")?;
@@ -1021,10 +1076,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     described(v)
                 )));
             }
-            Some(Bound::Live(_)) => {
+            Some(Bound::Live(_) | Bound::Parts(_)) => {
                 return Err(m.unsupported(format!(
-                    "the message `{key}` known only at run time: a message given to a call is \
-                     filled when the page is built"
+                    "the message `{key}` known only at run time: a message's text is known when \
+                     the page is built, and only its placeholders may be live"
                 )));
             }
             None => {
@@ -1039,18 +1094,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
             let a = ir.obj(a, "ui::Argument")?;
             let placeholder = a.req_text("parameter")?;
             let value = match self.argument(&a, scope)? {
-                Staged::Const(v) => v.shown().ok_or_else(|| {
+                Staged::Const(v) => json!(v.shown().ok_or_else(|| {
                     a.invalid(format!(
                         "the placeholder `{{{placeholder}}}` of the message `{key}`: a list or a \
                          record has no text"
                     ))
-                })?,
-                Staged::Live(_) => {
-                    return Err(a.unsupported(format!(
-                        "the placeholder `{{{placeholder}}}` of the message `{key}` known only at \
-                         run time: a message given to a call is filled when the page is built"
-                    )));
-                }
+                })?),
+                Staged::Live(e) => json!({ "x": e }),
             };
             if values.insert(placeholder, value).is_some() {
                 return Err(a.invalid(format!(
@@ -1058,7 +1108,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 )));
             }
         }
-        messages::fill(&text, &values)
+        messages::fill_parts(&text, &values)
+            .map(parts_json)
             .map_err(|why| m.invalid(format!("the message `{key}`: {why}")))
     }
 
@@ -1164,26 +1215,37 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     }
                 }
             } else {
-                out.push(self.run_part(&run, scope)?);
+                match self.run_part(&run, scope)? {
+                    Json::Array(parts) => out.extend(parts),
+                    part => out.push(part),
+                }
             }
         }
         Ok(())
     }
 
-    /// The text of a run of form Literal or Binding as a part.
+    /// The text of a run of form Literal, Binding or Message as a part, or
+    /// as parts for a message whose placeholders the runtime fills (D146).
     fn run_part(&mut self, run: &Obj<'m, 'i>, scope: &Scope) -> Result<Json, Refusal> {
         match run.req_member("form")? {
             "Literal" => Ok(json!(run.req_text("literal")?)),
-            "Binding" => match self.stage(run.req_reference("binding")?, scope)? {
-                Staged::Const(v) => {
-                    Ok(json!(v.shown().ok_or_else(|| {
-                        run.invalid("a list or a record has no text")
-                    })?))
+            "Binding" => {
+                let binding = run.req_reference("binding")?;
+                if let Some(parts) = self.message_named(binding, scope)? {
+                    return Ok(Json::Array(parts));
                 }
-                Staged::Live(e) => Ok(json!({ "x": e })),
-            },
-            // A message filled when the page is built (D83).
-            "Message" => Ok(json!(self.message(run.req_reference("message")?, scope)?)),
+                match self.stage(binding, scope)? {
+                    Staged::Const(v) => {
+                        Ok(json!(v.shown().ok_or_else(|| {
+                            run.invalid("a list or a record has no text")
+                        })?))
+                    }
+                    Staged::Live(e) => Ok(json!({ "x": e })),
+                }
+            }
+            // A message, filled when the page is built (D83) or, where a
+            // placeholder is live, by the runtime (D146).
+            "Message" => self.message(run.req_reference("message")?, scope),
             other => Err(run.unsupported(format!("the run form {other}"))),
         }
     }
@@ -1408,10 +1470,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 types::fits(ir, types::unwrap_option(&given), wanted)
                     .map_err(|why| call.invalid(format!("argument `{name}` of {symbol}: {why}")))?;
             }
-            let bound = match self.argument(&arg, scope)? {
-                Staged::Const(v) => Bound::Value(v),
-                Staged::Live(e) => Bound::Live(e),
-            };
+            let bound = self.argument_bound(&arg, scope)?;
             env = bind(&env, name, bound, declared);
         }
         // A Text or a Value parameter the call gives no argument binds its
@@ -3466,6 +3525,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
+                // A label names the button in place of its text, such as the
+                // row it acts on, filled per row (D146); an absent one, the
+                // empty text, leaves the button named by its text.
+                if let Some(label) = label.clone().filter(|l| l != &json!("")) {
+                    node.attr("aria-label", label);
+                }
                 node.kids = text_nodes();
             }
             ("Text", "AccessNotice") => {
@@ -4795,6 +4860,14 @@ fn resolve(ast: &Ast, scope: &Scope) -> Result<Staged, String> {
                     } else {
                         return Err(format!("`{root}` is bound to an expression without fields"));
                     }
+                }
+                // A message the runtime fills (D146) is a text to show.
+                Some(Bound::Parts(_)) => {
+                    return Err(format!(
+                        "`{root}` holds a message whose placeholders are filled at run time: it \
+                         stands alone as a text run, an accessible name or an argument of a call, \
+                         and is no value to compare, count or send"
+                    ));
                 }
             }
         }

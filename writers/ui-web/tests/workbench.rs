@@ -414,7 +414,7 @@ fn a_data_cell_holds_a_chip_and_a_form_and_a_header_cell_its_text() {
         "{row}"
     );
     for part in [
-        "><form aria-label=\"Run\" class=\"Column kit-form\" data-ui=",
+        "><form class=\"Column kit-form\" data-ui=",
         "><button class=\"kit-submit\" data-emphasis=\"quiet\" type=\"submit\" data-ui=",
         ">Run</button></form></td>",
     ] {
@@ -451,6 +451,73 @@ fn a_data_cell_holds_a_chip_and_a_form_and_a_header_cell_its_text() {
             "exclusive": true,
             "use": "run",
         })
+    );
+}
+
+/// Each row's Run form and its button are named by the row (D146): the
+/// screen's message `runLabel`, "Run {name}", whose placeholder the row's
+/// scenario fills, is the accessible name of both, a live attribute the
+/// runtime fills for each clone of the row, while the button shows Run; a
+/// SubmitButton given no label, such as Undo, is named by its text.
+#[test]
+fn each_row_names_its_run_form_and_button_by_its_scenario() {
+    let files = rendered();
+    let html = page(&files);
+    let program = live(html);
+    let bindings = program["bindings"].as_array().expect("the bindings");
+    let row = bindings
+        .iter()
+        .find_map(|b| b.get("each").and(b["as"].as_str()))
+        .expect("the live rows");
+    let name = serde_json::json!(["Run ", { "x": { "p": [row, "name"] } }]);
+    let named: Vec<&serde_json::Value> = bindings
+        .iter()
+        .filter(|b| b["a"].get("aria-label") == Some(&name))
+        .collect();
+    assert_eq!(named.len(), 2, "{bindings:?}");
+    assert!(named.iter().any(|b| b.get("submit").is_some()), "the form");
+    assert!(named.iter().all(|b| b["a"].get("id").is_some()));
+    let at = html.find("<tr data-ui=").expect("the row's template");
+    let template = &html[at..at + html[at..].find("</tr>").expect("its end")];
+    assert!(template.contains(">Run</button></form></td>"), "{template}");
+    assert!(!template.contains("aria-label=\"Run\""), "{template}");
+    for id in ["undo", "redo"] {
+        let button = format!(
+            "<button id=\"workbench.model.history.{id}.go\" class=\"kit-submit\" \
+             data-emphasis=\"secondary\" type=\"submit\">"
+        );
+        assert!(html.contains(&button), "{button}: {html}");
+    }
+}
+
+/// A message whose placeholder the runtime fills is a text to show: a
+/// binding that reads it as a value, here the anchor of the kit's Form, is
+/// refused by name.
+#[test]
+fn a_message_filled_per_row_read_as_a_value_is_refused() {
+    let edit = |n: &str, t: String| {
+        if n.ends_with("kit/Form.spec") {
+            t.replace(
+                "kitForm_n0_id : Binding {\n    expression = \"id\"\n    dependencies = [\"id\"]",
+                "kitForm_n0_id : Binding {\n    expression = \"label\"\n    dependencies = \
+                 [\"label\"]",
+            )
+        } else {
+            t
+        }
+    };
+    let r = match render(&edit) {
+        Ok(_) => panic!("written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message.contains(
+            "`label` holds a message whose placeholders are filled at run time: it stands alone \
+             as a text run, an accessible name or an argument of a call"
+        ),
+        "{}",
+        r.message
     );
 }
 

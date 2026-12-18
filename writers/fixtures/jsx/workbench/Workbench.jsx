@@ -1,7 +1,8 @@
 ---
-summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status and a quiet Run button.
+summary: A workbench of a model as entaxis-studio shows one, with the number of its types known when the page is built, its diagnostics as chips that count them and take a tone when a count is not zero, Undo and Redo as secondary buttons of forms that reload them, a seed of the simulation as a whole number of spec-model/2 that a form sends exactly and shows as the service answers it, and its scenarios as a table whose rows hold a chip of the status and a quiet Run button, whose form and button the message runLabel names by the row's scenario while the button shows Run.
 args:
   service: ui::Service
+  runLabel: Text = "Run {name}"
 ---
 <Stack id="workbench">
   <Heading id="title">Workbench</Heading>
@@ -45,8 +46,8 @@ args:
           </TableCell>
           <TableCell id="steps">{scenario.steps}</TableCell>
           <TableCell id="run">
-            <Form id="run" label="Run" as="run" onSubmit={workbenchRun(scenario: scenario.name)}>
-              <SubmitButton id="go" variant="quiet">Run</SubmitButton>
+            <Form id="run" label={runLabel(name: scenario.name)} as="run" onSubmit={workbenchRun(scenario: scenario.name)}>
+              <SubmitButton id="go" variant="quiet" label={runLabel(name: scenario.name)}>Run</SubmitButton>
             </Form>
           </TableCell>
         </TableRow>

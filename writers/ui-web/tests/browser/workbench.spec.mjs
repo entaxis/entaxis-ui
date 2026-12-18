@@ -128,8 +128,8 @@ test("each scenario's row holds its status chip and a quiet Run button that runs
   await expect(row.getByRole("cell")).toHaveText(["reopen", "failed", "6", "Run"])
   const chip = row.getByRole("cell").nth(1).locator(".kit-badge")
   await expect(chip).toHaveAttribute("data-tone", "error")
-  const form = row.getByRole("cell").nth(3).getByRole("form", {name: "Run"})
-  const run = form.getByRole("button", {name: "Run"})
+  const form = row.getByRole("cell").nth(3).getByRole("form", {name: "Run reopen", exact: true})
+  const run = form.getByRole("button", {name: "Run reopen", exact: true})
   await expect(run).toHaveAttribute("type", "submit")
   await expect(run).toHaveAttribute("data-emphasis", "quiet")
   // Quiet: the accent, on no ground and without an outline.
@@ -145,6 +145,43 @@ test("each scenario's row holds its status chip and a quiet Run button that runs
   await expect(chip).toHaveAttribute("data-tone", "ok")
   const posts = api.log.filter(r => r.method === "POST").map(r => [r.path, r.body])
   expect(posts).toEqual([["/api/workbench/scenarios/reopen/run", "{}"]])
+})
+
+// Each row's Run form and button are named by its scenario (D146): the screen's message runLabel,
+// "Run {name}", which the runtime fills for each row, is the accessible name of both, so a role query
+// by name finds each row's button, while the button shows Run, the start of its name. A row the data
+// adds later is named so too, and no button is named Run alone.
+test("a role query by name finds each row's Run button and its form", async ({page, api}) => {
+  seed(api)
+  await page.clock.install()
+  await page.goto(new URL("workbench.html", api.url).href)
+  const table = page.getByRole("table")
+  await expect(table).toHaveAccessibleName("2 scenarios")
+  const named = async names => {
+    for (const name of names) {
+      const row = table.locator("tbody > tr").filter({has: page.getByRole("cell", {name, exact: true})})
+      const button = page.getByRole("button", {name: `Run ${name}`, exact: true})
+      await expect(button).toHaveCount(1)
+      await expect(button).toHaveText("Run")
+      await expect(button).toHaveAccessibleName(`Run ${name}`)
+      await expect(row.getByRole("button")).toHaveAccessibleName(`Run ${name}`)
+      const form = page.getByRole("form", {name: `Run ${name}`, exact: true})
+      await expect(form).toHaveCount(1)
+      await expect(form.getByRole("button")).toHaveAccessibleName(`Run ${name}`)
+    }
+    await expect(page.getByRole("button", {name: "Run", exact: true})).toHaveCount(0)
+    await expect(table.getByRole("button", {name: /^Run /})).toHaveCount(names.length)
+  }
+  await named(["open-and-close", "reopen"])
+  api.workbench.scenarios.push({name: "archive", status: "unknown", steps: 2})
+  await page.clock.runFor(2000)
+  await expect(table).toHaveAccessibleName("3 scenarios")
+  await named(["open-and-close", "reopen", "archive"])
+  api.workbench.outcome = "failed"
+  await page.getByRole("button", {name: "Run open-and-close", exact: true}).click()
+  await expect(table.getByRole("row", {name: /open-and-close/}).getByRole("cell").nth(1)).toHaveText("failed")
+  const posts = api.log.filter(r => r.method === "POST").map(r => [r.path, r.body])
+  expect(posts).toEqual([["/api/workbench/scenarios/open-and-close/run", "{}"]])
 })
 
 // The seed (D145): an IntegerField in the kit's Form of a use on spec-model/2. An entry it does not
