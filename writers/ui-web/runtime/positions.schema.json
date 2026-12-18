@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ui-web/positions/1",
+  "title": "The positions of a state machine's graph",
+  "description": "ui_layout::diagram::GraphPositions (writers/layout/src/diagram.rs) as it is: each record an object of its fields by their Rust names, each list an array, an Int (i64) an integer and a Number (f64) a number (records/console-design.md D91). The writer ui-web draws a graph known when the page is built from this JSON; a live graph's positions keep it when the runtime places them.",
+  "type": "object",
+  "required": ["fit", "layout", "nodes", "edges", "bounds"],
+  "additionalProperties": false,
+  "properties": {
+    "fit": {"$ref": "#/$defs/GraphFit"},
+    "layout": {"$ref": "#/$defs/GraphLayout"},
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/GraphPlacedNode"}},
+    "edges": {"type": "array", "items": {"$ref": "#/$defs/GraphPlacedEdge"}},
+    "bounds": {"$ref": "#/$defs/GraphBounds"}
+  },
+  "$defs": {
+    "GraphFit": {
+      "description": "graph_fit's answer for the grid: its status (default, fit, scroll or unsupported), its layout (absent when unsupported), the room left, the clearance and the reason.",
+      "type": "object",
+      "required": ["status", "layout", "room", "clearance", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["default", "fit", "scroll", "unsupported"]},
+        "layout": {
+          "type": "object",
+          "required": ["present", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "present": {"type": "boolean"},
+            "value": {"$ref": "#/$defs/GraphLayout"}
+          }
+        },
+        "room": {"type": "integer"},
+        "clearance": {"type": "integer"},
+        "reason": {"enum": ["", "invalid-extent", "invalid-label", "pitch-limit", "insufficient-width"]}
+      }
+    },
+    "GraphLayout": {
+      "description": "The geometry of the grid inside the drawing; the inset lies outside its width on each side.",
+      "type": "object",
+      "required": ["columns", "rows", "width", "height", "inset", "left", "right", "top", "bottom", "across", "down", "radius", "column_y", "row_x"],
+      "additionalProperties": false,
+      "properties": {
+        "columns": {"type": "integer"},
+        "rows": {"type": "integer"},
+        "width": {"type": "integer"},
+        "height": {"type": "integer"},
+        "inset": {"type": "integer"},
+        "left": {"type": "integer"},
+        "right": {"type": "integer"},
+        "top": {"type": "integer"},
+        "bottom": {"type": "integer"},
+        "across": {"type": "integer"},
+        "down": {"type": "integer"},
+        "radius": {"type": "integer"},
+        "column_y": {"type": "integer"},
+        "row_x": {"type": "integer"}
+      }
+    },
+    "GraphCell": {
+      "type": "object",
+      "required": ["column", "row"],
+      "additionalProperties": false,
+      "properties": {"column": {"type": "integer"}, "row": {"type": "integer"}}
+    },
+    "GraphPoint": {
+      "type": "object",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": {"x": {"type": "number"}, "y": {"type": "number"}}
+    },
+    "GraphArrow": {
+      "description": "A quadratic curve from start through control to end; the arrowhead is marker strokes long.",
+      "type": "object",
+      "required": ["start", "control", "end", "clearance", "marker", "stroke"],
+      "additionalProperties": false,
+      "properties": {
+        "start": {"$ref": "#/$defs/GraphPoint"},
+        "control": {"$ref": "#/$defs/GraphPoint"},
+        "end": {"$ref": "#/$defs/GraphPoint"},
+        "clearance": {"type": "number"},
+        "marker": {"type": "integer"},
+        "stroke": {"type": "number"}
+      }
+    },
+    "GraphPlacedNode": {
+      "description": "A node's cell and the centre of its circle, whose radius is the layout's.",
+      "type": "object",
+      "required": ["cell", "center"],
+      "additionalProperties": false,
+      "properties": {
+        "cell": {"$ref": "#/$defs/GraphCell"},
+        "center": {"$ref": "#/$defs/GraphPoint"}
+      }
+    },
+    "GraphPlacedEdge": {
+      "description": "An edge's arc and the centre of its label box.",
+      "type": "object",
+      "required": ["arrow", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "arrow": {"$ref": "#/$defs/GraphArrow"},
+        "label": {"$ref": "#/$defs/GraphPoint"}
+      }
+    },
+    "GraphBounds": {
+      "description": "The rectangle that holds everything drawn, the drawing's view box.",
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "x": {"type": "integer"},
+        "y": {"type": "integer"},
+        "width": {"type": "integer"},
+        "height": {"type": "integer"}
+      }
+    }
+  }
+}

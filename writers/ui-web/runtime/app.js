@@ -8,7 +8,7 @@
 // The page (mount). The writer writes everything production as HTML, so the page shows it without
 // script, and each live node as a <template> in its place; the one mapping of elements to HTML is
 // the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
-// program (schema ui-web/4) holds the HTTP uses, the declared types of their answers, by which
+// program (schema ui-web/5) holds the HTTP uses, the declared types of their answers, by which
 // decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
 // name: a template shows its content while its test is true (`if`), once per item of a list
 // (`each`) or once in a Query scope (`query`); an element takes live attributes, a form scope and
@@ -88,6 +88,13 @@
 // by the message of its holder, `item`, `key` or `value`, filled with the holder's label and, in a
 // list or a map, the entry's position (with the kit's defaults `budget value`, `steps item 2`,
 // `levels key 3`).
+//
+// Graphs (records/console-design.md D89 to D91). The writer draws a state machine's graph known when
+// the page is built, placed by the layout library; an SVG element whose binding holds `marks` takes
+// the live marks (markGraph): the current node by its id (data-node), the enabled transitions and
+// the one the last step took by the indices each edge holds (data-transitions), as classes and ARIA
+// states, moving nothing. The runtime places no graph: a live graph's layout waits for ui-layout's
+// wasm module (D91).
 
 export const POLL_MS = 2000
 
@@ -487,10 +494,10 @@ export async function send(api, poll, path, body) {
   }
 }
 
-// ---- The live program (schema ui-web/4) ----------------------------------------------------------
+// ---- The live program (schema ui-web/5) ----------------------------------------------------------
 
 /** The schema of the live program this runtime fills the page from. */
-export const SCHEMA = "ui-web/4"
+export const SCHEMA = "ui-web/5"
 
 /** A member of a closed set or an inline enum, such as `Failed` or `Moved`. */
 export class Member {
@@ -1462,6 +1469,61 @@ function localOf(env, name) {
   return local
 }
 
+/**
+ * The marks of a state graph (records/console-design.md D89) in `env`, by the live bindings `marks`
+ * holds: the id of the current node, the indices of the enabled transitions as a set of their
+ * decimal texts and the index of the transition the last step took as its decimal text; a mark
+ * without a binding or whose value is absent is undefined.
+ */
+export function graphMarks(marks, env) {
+  const value = name => marks[name] ? evaluate(marks[name], env) : undefined
+  const current = value("current")
+  const enabled = value("enabled")
+  const taken = value("taken")
+  return {
+    current: typeof current === "string" ? current : undefined,
+    enabled: Array.isArray(enabled) ? new Set(enabled.map(String)) : undefined,
+    taken: typeof taken === "number" || typeof taken === "bigint" ? String(taken) : undefined,
+  }
+}
+
+function toggleState(el, name, value) {
+  if (value === null) el.removeAttribute(name)
+  else if (el.getAttribute(name) !== value) el.setAttribute(name, value)
+}
+
+/**
+ * Marks the nodes and edges the writer drew in `svg` by their ids, moving nothing: a node by its id
+ * (data-node), an edge by the indices of its transitions (data-transitions). Only the marks `marks`
+ * binds change: the current node takes ui-current and aria-current="step"; an edge one of whose
+ * transitions is enabled takes ui-enabled, any other edge aria-disabled="true" while the enabled
+ * transitions are known; the edge of the transition the last step took takes ui-taken and
+ * aria-current="true".
+ */
+function markGraph(svg, marks, env) {
+  const m = graphMarks(marks, env)
+  if (marks.current) {
+    for (const node of svg.querySelectorAll("[data-node]")) {
+      const on = m.current !== undefined && node.getAttribute("data-node") === m.current
+      node.classList.toggle("ui-current", on)
+      toggleState(node, "aria-current", on ? "step" : null)
+    }
+  }
+  for (const edge of svg.querySelectorAll("[data-transitions]")) {
+    const transitions = edge.getAttribute("data-transitions").split(" ")
+    if (marks.enabled) {
+      const on = m.enabled !== undefined && transitions.some(t => m.enabled.has(t))
+      edge.classList.toggle("ui-enabled", on)
+      toggleState(edge, "aria-disabled", m.enabled !== undefined && !on ? "true" : null)
+    }
+    if (marks.taken) {
+      const on = m.taken !== undefined && transitions.includes(m.taken)
+      edge.classList.toggle("ui-taken", on)
+      toggleState(edge, "aria-current", on ? "true" : null)
+    }
+  }
+}
+
 const isLive = b => Object.hasOwn(b, "if") || Object.hasOwn(b, "each") || Object.hasOwn(b, "query")
 
 /**
@@ -1564,6 +1626,7 @@ function elementView(el, b, env, rt) {
       const on = typeof expr === "boolean" ? expr : truth(evaluate(expr, inner)) === true
       if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on)
     }
+    if (b.marks) markGraph(el, b.marks, inner)
   }
   apply()
   const kids = bind([...el.childNodes], inner, rt)

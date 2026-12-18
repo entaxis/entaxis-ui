@@ -21,7 +21,9 @@
 //!   "b"?: {attribute: bool | expr}, "c"?: [node], "scope"?: var,
 //!   "submit"?: action, "press"?: action, "local"?: var, "present"?: var,
 //!   "add"?: var, "remove"?: {"of": var, "key": expr}, "messages"?:
-//!   messages, "label"?: parts}`,
+//!   messages, "label"?: parts, "marks"?: {"current"?: expr, "enabled"?:
+//!   expr, "taken"?: expr}}` (`marks`: the live marks of a Graph's SVG,
+//!   records/console-design.md D89, D91),
 //!   `{"t": parts}`,
 //!   `{"if": expr, "c": [node]}`,
 //!   `{"each": expr, "as": var, "key": expr, "pos"?: var, "c": [node]}`
@@ -63,6 +65,7 @@ use spec_model::TypeRef;
 
 use crate::Refusal;
 use crate::answer::Answers;
+use crate::diagram;
 use crate::expr::{self, Ast, PVal, from_truth};
 use crate::messages;
 use crate::model::{Ir, Obj};
@@ -1587,6 +1590,146 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     // ---- Elements ----------------------------------------------------------
 
+    /// The SVG of the diagram `d` of a Graph (records/console-design.md D89
+    /// to D91): its graph known when the page is built, placed by
+    /// `ui_layout::diagram::graph_place` and drawn from the positions' JSON
+    /// ([`diagram`]), its nodes and edges named by the IR's messages, its
+    /// marks written when they are known and bound for the runtime when they
+    /// are live (`marks`).
+    fn graph(&mut self, d: &Obj<'m, 'i>, scope: &Scope) -> Result<Json, Refusal> {
+        let ir = self.ir;
+        let graph = match self.stage(d.req_reference("graph")?, scope)? {
+            Staged::Const(v) => diagram::graph_of(&v)
+                .map_err(|why| d.invalid(format!("the graph of a Graph: {why}")))?,
+            Staged::Live(_) => {
+                return Err(d.unsupported(
+                    "a state graph known only at run time: its positions come from ui-layout \
+                     compiled to wasm by cir's wasm writer (the owner's decision A, \
+                     records/console-design.md D91), which waits on that writer's library mode \
+                     and on binary files in a writer's answer (spec S-11); a graph known when the \
+                     page is built is drawn",
+                ));
+            }
+        };
+        // The texts of its nodes and edges (D89), each known when the page
+        // is built and filled with the machine values of its node or edge.
+        let mut texts: BTreeMap<&str, String> = BTreeMap::new();
+        for r in d.references("messages")? {
+            let m = ir.obj(r, "ui::MessageText")?;
+            let code = m.req_text("code")?;
+            let Some((code, given)) = diagram::MESSAGES.iter().find(|(c, _)| *c == code) else {
+                return Err(m.invalid(format!(
+                    "the message `{code}`: a Graph names {}",
+                    messages::listed(diagram::MESSAGES)
+                )));
+            };
+            let text = match self.runs(m.req_reference("text")?, scope)? {
+                Json::String(text) => text,
+                _ => {
+                    return Err(m.unsupported(format!(
+                        "the message `{code}` of a Graph known only at run time: its nodes and \
+                         edges are named when the page is built"
+                    )));
+                }
+            };
+            messages::parts_json(&text, given)
+                .map_err(|why| m.invalid(format!("the message `{code}` of a Graph: {why}")))?;
+            if texts.insert(*code, text).is_some() {
+                return Err(m.invalid(format!("the message `{code}` of a Graph is given twice")));
+            }
+        }
+        let mut text = |code: &str| {
+            texts.remove(code).ok_or_else(|| {
+                d.invalid(format!(
+                    "a Graph needs the IR's message that names its {} (`{code}Message`)",
+                    match code {
+                        "node" => "nodes",
+                        "initial" => "initial node",
+                        _ => "edges",
+                    }
+                ))
+            })
+        };
+        let texts = diagram::Texts {
+            node: text("node")?,
+            initial: text("initial")?,
+            edge: text("edge")?,
+        };
+        // The marks: known when the page is built, or live.
+        let mut marks = diagram::Marks::default();
+        let mut live = Map::new();
+        for mark in ["current", "enabled", "taken"] {
+            let Some(binding) = d.reference(mark)? else {
+                continue;
+            };
+            let value = match self.stage(binding, scope)? {
+                Staged::Live(e) => {
+                    live.insert(mark.into(), e);
+                    continue;
+                }
+                Staged::Const(v) => v,
+            };
+            let wrong = || {
+                d.invalid(format!(
+                    "the mark `{mark}` of a Graph is {}: {}",
+                    described(&value),
+                    match mark {
+                        "current" => "the id of a node, a Text",
+                        "enabled" => "the indices of transitions, a List<Natural>",
+                        _ => "the index of a transition, a Natural",
+                    }
+                ))
+            };
+            match (mark, &value) {
+                ("current", PVal::Text(t)) => marks.current = Some(Some(t.clone())),
+                ("current" | "taken", PVal::Absent) => match mark {
+                    "current" => marks.current = Some(None),
+                    _ => marks.taken = Some(None),
+                },
+                ("taken", PVal::Nat(n)) => marks.taken = Some(Some(*n)),
+                ("enabled", PVal::Absent) => {}
+                ("enabled", PVal::List(items)) => {
+                    let mut set = BTreeSet::new();
+                    for item in items.iter() {
+                        match item {
+                            PVal::Nat(n) => {
+                                set.insert(*n);
+                            }
+                            _ => return Err(wrong()),
+                        }
+                    }
+                    marks.enabled = Some(set);
+                }
+                _ => return Err(wrong()),
+            }
+        }
+        let request = diagram::request(&graph);
+        let placed = ui_layout::diagram::graph_place(&request);
+        if !placed.error.is_empty() {
+            return Err(d.invalid(format!("the graph of a Graph: {}", placed.error)));
+        }
+        let fit = &placed.value.fit;
+        if !fit.layout.present {
+            return Err(d.unsupported(format!(
+                "the graph of a Graph: the layout library refuses it as unsupported ({}): {}",
+                fit.reason,
+                match fit.reason.as_str() {
+                    "invalid-extent" => "a graph without a node",
+                    "invalid-label" => "a label box that is no box",
+                    "pitch-limit" => "its node labels need a pitch above 112 units",
+                    _ => "a reason the writer does not know",
+                }
+            )));
+        }
+        let positions = diagram::positions_json(&placed.value);
+        let mut svg = diagram::draw(&positions, &graph, &texts, &marks)
+            .map_err(|why| d.invalid(format!("the graph of a Graph: {why}")))?;
+        if !live.is_empty() {
+            svg["marks"] = Json::Object(live);
+        }
+        Ok(svg)
+    }
+
     fn element(
         &mut self,
         el: &Obj<'m, 'i>,
@@ -1756,6 +1899,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         if el.has("enabled") && kind != "Button" {
             return Err(el.invalid("`enabled` belongs to a Button"));
+        }
+        if el.has("diagram") != (kind == "Graph") {
+            return Err(el.invalid(if kind == "Graph" {
+                "a Graph needs its diagram, the graph it draws"
+            } else {
+                "a diagram belongs to a Graph"
+            }));
+        }
+        if kind == "Graph" && !children.is_empty() {
+            return Err(el.invalid("a Graph holds no children: it draws its diagram"));
         }
         if as_name.is_some() && control != "Form" {
             return Err(el.invalid("a form scope belongs to a Form"));
@@ -2398,6 +2551,19 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     node.attr("class", variant_class(&[]));
                 }
                 node.kids = text_nodes();
+            }
+            ("Graph", "") => {
+                // A state machine's graph (D89): a named, keyboard-scrollable
+                // region around the SVG drawn from ui-layout's positions.
+                if let Some(r) = role {
+                    return Err(el.unsupported(format!("a Graph of role {r}")));
+                }
+                let d = ir.obj(el.req_reference("diagram")?, "ui::Diagram")?;
+                node.attr("class", class(&[json!("ui-graph")], &variant));
+                node.attr("role", json!("group"));
+                node.attr("tabindex", json!("0"));
+                node.attr("aria-label", need_label("Graph")?);
+                node.kids = vec![self.graph(&d, scope)?];
             }
             ("Button", "") => {
                 node.tag = "button";

@@ -222,3 +222,19 @@ form[aria-busy="true"] { opacity: 0.85; }
 
 .ui-tab > input:checked ~ .ui-panel,
 .ui-tabs:not(:has(> .ui-tab > input:checked)) > .ui-tab:first-of-type > .ui-panel { display: flex; }
+
+/* A state machine's graph (records/console-design.md D89): a scroll region around the drawing the
+   writer placed with the layout library; its circles, arcs and labels take the theme's colors, and
+   the marks the accent and the ink: the current state, the enabled transitions, the last step. */
+.ui-graph { overflow: auto; max-inline-size: 100%; }
+.ui-graph > svg { display: block; }
+.ui-node circle { fill: var(--ui-surface); stroke: var(--ui-muted); stroke-width: 2; }
+.ui-node.ui-initial circle { stroke: var(--ui-ink); stroke-width: 3; }
+.ui-node text, .ui-edge text { fill: var(--ui-ink); }
+.ui-node.ui-current circle { fill: var(--ui-accent); stroke: var(--ui-accent); }
+.ui-node.ui-current text { fill: var(--ui-on-accent); }
+.ui-edge path { fill: none; stroke: var(--ui-line); }
+.ui-edge.ui-enabled path { stroke: var(--ui-ink); }
+.ui-edge.ui-taken path { stroke: var(--ui-accent); }
+.ui-edge text { paint-order: stroke; stroke: var(--ui-background); stroke-width: 3px; }
+.ui-graph marker path { fill: var(--ui-line); fill: context-stroke; stroke: none; }
