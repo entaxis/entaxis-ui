@@ -19,12 +19,57 @@ use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
 use spec_protocol::WrittenFile;
 
-/// The page's build on the route table of the machine service's build
-/// (records/console-design.md D160).
+/// The route table of the machine service's build: the default table of
+/// its `Api` for Article, as `spec routes --default --build machine` prints
+/// it, on which the page is built (records/console-design.md D160): the
+/// page's service types are the types the table's targets name.
+const ROUTES: &str = "spec 0.1
+
+machine : Build {
+    sources = [\"transport.spec\"]
+}
+
+articleList : Route {
+    build = machine
+    method = GET
+    path = \"/api/articles\"
+    target = \"list Article\"
+}
+
+articleShow : Route {
+    build = machine
+    method = GET
+    path = \"/api/articles/{id}\"
+    target = \"show Article\"
+}
+
+articleFire : Route {
+    build = machine
+    method = POST
+    path = \"/api/articles/{id}/{event}\"
+    target = \"fire Article\"
+}
+
+articleAsk : Route {
+    build = machine
+    method = GET
+    path = \"/api/articles/{id}/queries/{query}\"
+    target = \"ask Article\"
+}
+
+articleAskBody : Route {
+    build = machine
+    method = POST
+    path = \"/api/articles/{id}/queries/{query}\"
+    target = \"ask Article\"
+}
+";
+
+/// The page's build on [`ROUTES`].
 fn on_machine() -> ui_web::Options {
     ui_web::Options {
-        routes: Some(common::table(
-            &["writers/fixtures/jsx/machine/routes/build.spec"],
+        routes: Some(common::table_of(
+            &[("routes.spec".into(), ROUTES.into())],
             "machine",
             &[],
         )),
