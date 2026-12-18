@@ -992,7 +992,7 @@ inputControl_n29 : Body {
 
 inputControl_n29_call : Call {
     component = ui::kit::kitChoice
-    arguments = [inputControl_n29_a_id, inputControl_n29_a_name, inputControl_n29_a_label]
+    arguments = [inputControl_n29_a_id, inputControl_n29_a_name, inputControl_n29_a_label, inputControl_n29_a_closedSet]
     slots = [inputControl_n29_children]
 }
 
@@ -1022,6 +1022,17 @@ inputControl_n29_a_label : Argument {
 inputControl_n29_a_label_v : Binding {
     expression = "label"
     dependencies = ["label"]
+}
+
+inputControl_n29_a_closedSet : Argument {
+    parameter = "closedSet"
+    form = Binding
+    value = inputControl_n29_a_closedSet_v
+}
+
+inputControl_n29_a_closedSet_v : Binding {
+    expression = "input.closedSet"
+    dependencies = ["input.closedSet"]
 }
 
 inputControl_n29_children : SlotFill {

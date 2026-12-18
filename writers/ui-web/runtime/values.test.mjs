@@ -474,7 +474,7 @@ test("the console on spec-service/4 decodes the service's instances: lifecycle, 
   assert.equal(milk.lifecycle, "Absent")
   assert.deepEqual(milk.params.map(e => [e.field, textOf(e.value)]), [["members", '["alice", "bob"]']])
   assert.deepEqual(milk.state.map(e => [e.field, textOf(e.value)]),
-    [["state", "TodoTask.state.Absent"], ["title", '""'], ["version", "0"]])
+    [["state", "TodoTask.state.Absent"], ["title", ""], ["version", "0"]])
   assert.deepEqual(milk.lets.map(e => [e.field, textOf(e.value)]), [["done", "false"]])
   // What can move at Absent: add alone, unknown until its inputs are given.
   assert.deepEqual(milk.commands.map(c => [c.name, c.unknown]), [["add", true]])
@@ -495,7 +495,10 @@ test("the console on spec-service/4 decodes the service's instances: lifecycle, 
 test("the console on spec-service/4 sends bodies of spec-model/2 and reads the answer as a trace line; the service refuses spec-model/1's kinds", () => {
   const use = CONSOLE4.uses.fire4
   assert.equal(use.values, MODEL2)
-  const request = buildRequest(use, {collection: "todotasks", id: "milk", event: "add", args: {actor: "alice", title: "Milk"}})
+  // The call of the form of add, its path the default table's fire route (records/spec-0.3.md).
+  const {submit} = CONSOLE4.bindings.find(b => b.submit?.use === "fire4" && b.submit.args.event?.v === "add")
+  assert.deepEqual(submit.args.path, {v: "api/todotasks/{id}/{event}"})
+  const request = buildRequest(use, {id: "milk", event: "add", args: {actor: "alice", title: "Milk"}}, submit.path)
   assert.equal(request.path, "api/todotasks/milk/add")
   assert.deepEqual(JSON.parse(request.body), {facts: {}, args: {actor: {kind: "string", value: "alice"}, title: {kind: "string", value: "Milk"}}, out: {}})
   const line = decodeAnswer(CONSOLE4.types, use.answer, SERVICE4.add.body, [], {model: use.values})
@@ -511,7 +514,7 @@ test("the console on spec-service/4 sends bodies of spec-model/2 and reads the a
 // draft holds carries it, and a body on spec-model/2 sends {kind: member, type, name}, also as a list's
 // item and a map's key (console-kinds' prioritize, plan and stock); spec-model/1's body is unchanged.
 test("the console's fire4 sends a member a Choice gives with its closed set on spec-model/2, alone on spec-model/1", () => {
-  const M = {item: "{label} item", key: "{label} key", value: "{label} value", missing: "no {label}", duplicate: "{key} twice"}
+  const M = {item: ["{label} item"], key: ["{label} key"], value: ["{label} value"], missing: ["no {label}"], duplicate: ["{key} twice"]}
   const choice = (name, value, closedSet) => ({name, kind: "member", value, checked: true, closedSet})
   const decimal = (name, value) => ({name, kind: "decimal", value, messages: {}})
   const controls = closedSet => [
@@ -523,7 +526,7 @@ test("the console's fire4 sends a member a Choice gives with its closed set on s
   const draft = draftOf(controls("Priority"))
   assert.deepEqual(draft.priority, new Member("High", "Priority"))
   const fire4 = CONSOLE4.uses.fire4
-  const body = JSON.parse(buildRequest(fire4, {collection: "tickets", id: "t1", event: "x", args: draft}).body).args
+  const body = JSON.parse(buildRequest(fire4, {args: draft}, "api/tickets/t1/x").body).args
   const member = name => ({kind: "member", type: "Priority", name})
   assert.deepEqual(body, {
     actor: {kind: "string", value: "ann"},
@@ -535,9 +538,9 @@ test("the console's fire4 sends a member a Choice gives with its closed set on s
 
   // Without a closed set the member is spec-model/1's: refused on spec-model/2, sent alone on spec-model/1.
   const plain = draftOf(controls(undefined))
-  assert.throws(() => buildRequest(fire4, {collection: "tickets", id: "t1", event: "x", args: plain}), /the member High names no enum/)
+  assert.throws(() => buildRequest(fire4, {args: plain}, "api/tickets/t1/x"), /the member High names no enum/)
   const fire1 = {...fire4, values: undefined}
-  assert.deepEqual(JSON.parse(buildRequest(fire1, {collection: "tickets", id: "t1", event: "x", args: plain}).body).args, {
+  assert.deepEqual(JSON.parse(buildRequest(fire1, {args: plain}, "api/tickets/t1/x").body).args, {
     actor: {kind: "text", value: "ann"},
     priority: {kind: "member", name: "High"},
     levels: {kind: "list", items: [{kind: "member", name: "Low"}, {kind: "member", name: "High"}]},

@@ -1111,9 +1111,10 @@ form[aria-busy="true"] { cursor: progress; }
 // writer let through, which assumes no api/ (records/console-design.md D67). The console's uses
 // take the paths of the service's route table, which the writer puts in each call (D160): the
 // first `list` route of a type answers its items, each with its values; the first route that fires
-// an event takes {"facts":{},"args":{..},"out":{}} (requestBody) and answers one trace line
-// (readTraceLine). There are no server-sent events: a poller reloads every POLL_MS and after every
-// POST (send). The program names each route in its HTTP uses, or a call its own path when its use
+// an event takes {"facts":{},"args":{..},"out":{}} (requestBody) and answers one trace line,
+// spec-model/1's or, on spec-service/4, spec-model/2's (readTraceLine; G20). There are no server-sent
+// events: a poller reloads every POLL_MS and after every POST (send). The program names each route
+// in its HTTP uses, or a call its own path when its use
 // names none (buildRequest), each placeholder of a path one escaped segment (pathSegment), a GET's
 // query parameters each as the percent-encoded JSON text of one tagged value (queryString); a POST
 // carries an Idempotency-Key of a new nonce (run.md rev 5), its time corrected by the instance's

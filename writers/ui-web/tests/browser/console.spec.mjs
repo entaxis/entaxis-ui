@@ -35,6 +35,8 @@ async function form(scope, event) {
   if (!(await summary.evaluate(s => s.parentElement.open))) await summary.click()
   return scope.getByRole("form", {name: event, exact: true})
 }
+/** The form of an operation in a card of the console on spec-service/4, which stands open. */
+const form4 = (scope, event) => scope.getByRole("form", {name: event, exact: true})
 /** The value a card shows for a field: the group of its description list that names the field and holds the value. */
 const value = (scope, field, shown) => scope.locator("dl > div")
   .filter({has: scope.page().locator("dt").getByText(field, {exact: true})})
@@ -593,12 +595,12 @@ test("on spec-service/4 a picked member is sent with its closed set, alone, in a
   const entries = scope => scope.locator(":scope > ol > li")
   const add = scope => scope.locator(":scope > button").click()
 
-  const prioritize = form(t1, "prioritize")
+  const prioritize = form4(t1, "prioritize")
   await submit(prioritize, "prioritize", {actor: "ann", High: true})
   await expect(prioritize.getByRole("status")).toHaveText("Step 1: Open to Open")
   expect(posted().at(-1)).toEqual({path: "/v2/api/tickets/t1/prioritize", args: {actor: {kind: "string", value: "ann"}, priority: member("High")}})
 
-  const plan = form(t1, "plan")
+  const plan = form4(t1, "plan")
   const levels = plan.getByRole("group", {name: "levels", exact: true})
   await add(levels)
   await add(levels)
@@ -608,7 +610,7 @@ test("on spec-service/4 a picked member is sent with its closed set, alone, in a
   await expect(plan.getByRole("status")).toHaveText("Step 2: Open to Open")
   expect(posted().at(-1).args.levels).toEqual({kind: "list", items: [member("Low"), member("High")]})
 
-  const stock = form(t1, "stock")
+  const stock = form4(t1, "stock")
   const rates = stock.getByRole("group", {name: "rates", exact: true})
   await add(rates)
   await entries(rates).nth(0).getByRole("radio", {name: "High", exact: true}).check()

@@ -172,7 +172,6 @@ fn a_minimal_model2_gives_the_service_view() {
         "a lifted result struct is no record type"
     );
     let door = view.service_type("Door").expect("Door");
-    assert_eq!(door.collection.as_deref(), Some("doors"));
     assert_eq!(
         door.machine.as_ref().expect("a machine").transitions.len(),
         1
@@ -364,12 +363,13 @@ fn a_decimal_and_a_duration_of_model2_read_as_their_model1_values() {
 }
 
 /// A served record of `spec 0.1` is a struct that keeps its collection
-/// (`compat.collection`, spec w16-embed 6c0b98a): the view reads it as the
-/// record type's collection. A lifecycle that spec inferred (G11, the
-/// document's `inferred`) is the machine of a system that names none, its
-/// field no plain field.
+/// (`compat.collection`, spec w16-embed 6c0b98a): the view reads it as a
+/// record type of its fields; which types are served, and on which paths,
+/// is no part of the view (records/console-design.md D160). A lifecycle
+/// that spec inferred (G11, the document's `inferred`) is the machine of a
+/// system that names none, its field no plain field.
 #[test]
-fn a_served_struct_keeps_its_collection_and_an_inferred_lifecycle_is_read() {
+fn a_served_struct_is_a_record_type_and_an_inferred_lifecycle_is_read() {
     let mut doc = door();
     doc["types"].as_array_mut().expect("types").push(
         json!({"name": "Visit", "kind": "struct", "compat": {"collection": "visits"},
@@ -388,7 +388,11 @@ fn a_served_struct_keeps_its_collection_and_an_inferred_lifecycle_is_read() {
     assert!(lifecycle.systems[0].inferred);
     let view = service_view_v2(&model, &lifecycle).expect("a service view");
     let visit = view.service_type("Visit").expect("Visit");
-    assert_eq!(visit.collection.as_deref(), Some("visits"));
+    assert_eq!(
+        visit.fields.len(),
+        1,
+        "a served struct is a record type of its fields"
+    );
     assert!(visit.machine.is_none());
     let door = view.service_type("Door").expect("Door");
     assert_eq!(

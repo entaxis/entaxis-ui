@@ -496,7 +496,8 @@ tasks:
     cmds:
       - |
         set -eu
-        spec="{{.SPEC}}"
+        spec=$(command -v "{{.SPEC}}")
+        case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
         out="{{.OUT}}"
         rm -rf "$out"
         mkdir -p "$out"

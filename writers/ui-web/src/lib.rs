@@ -89,6 +89,12 @@
 //! first `list` route and each event with the path of the first route that
 //! fires it, which the console's plans take whole (`console/console.spec`);
 //! nothing reads `TypeDecl.collection` or derives a path from a type's name.
+//!
+//! Over the draft spec-plugin/4 ([`v4`], records/spec-0.3.md) the request
+//! carries the model in `spec-model/2` and no route table: the service view
+//! is read from that model, the console reads `spec-service/4`, and its
+//! paths are those of the default table spec builds that service with
+//! ([`v4::default_table`]).
 
 mod answer;
 mod compile;
@@ -397,17 +403,20 @@ pub fn render_with(model: &Model, options: &Options) -> Result<Vec<WrittenFile>,
 const STACK: usize = 64 * 1024 * 1024;
 
 /// The files of [`render_with`] for the IR of `ir`, a `ui::Service` bound
-/// to `service`: the service view of a model of either version
-/// (`ui_model::service_view`, `ui_model::service_view_v2`) on the routes of
-/// the options' table. The IR is read from `spec-model/1` until it has
-/// `spec-model/2` data (records/spec-0.3.md).
+/// to `service`, the service view of a model of either version
+/// (`ui_model::service_view`, `ui_model::service_view_v2`), on the routes
+/// of `table` (records/console-design.md D160; over spec-plugin/4 the
+/// default table of [`v4::default_table`]). The options' own table, when
+/// they carry one, is written as `routes.json`. The IR is read from
+/// `spec-model/1` until it has `spec-model/2` data (records/spec-0.3.md).
 pub fn render_with_service(
     ir: &Model,
     service: &ui_model::ServiceView,
+    table: &RouteTable,
     options: &Options,
 ) -> Result<Vec<WrittenFile>, Refusal> {
     render_with_view(ir, options, &mut || {
-        service::service_value(service, options.routes.as_ref())
+        service::service_value(service, Some(table))
     })
 }
 

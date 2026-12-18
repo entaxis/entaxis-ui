@@ -446,8 +446,8 @@ fn schema_4(stem: &str) -> Value {
 /// todo-docker, embedded as `spec build` embeds a spec 0.1 unit, answered in
 /// `/4`, valid against its schema, its coverage at spans of the request's
 /// model (`v4::coverage_problems`, `bad-answer` otherwise). The console reads
-/// its instances from `spec-service/4`. The program still answers `/2`
-/// beside it.
+/// its instances from `spec-service/4` on the default table's paths. The
+/// program still answers `/3` beside it.
 #[test]
 fn ui_web_answers_a_writer_request_of_spec_plugin_4() {
     assert_eq!(spec_ui::PROTOCOL_4, Version::V4);
@@ -479,16 +479,22 @@ fn ui_web_answers_a_writer_request_of_spec_plugin_4() {
     assert!(!answer.coverage.entries.is_empty());
     let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["index.html", "app.css", "app.js"]);
-    assert!(
-        answer.files[0]
-            .text()
-            .is_some_and(|t| t.contains("instances4"))
-    );
+    let index = answer.files[0].text().expect("a text file");
+    assert!(index.contains("instances4"), "{index}");
+    // No route table travels over /4: the console calls the default table's
+    // paths, which spec builds the service on spec-service/4 with.
+    assert!(index.contains("\"api/todotasks\""), "{index}");
 
-    let answer = answer_of(
-        &writer_request("ui-web", console_model(FIXTURES[0].1)),
-        "todo-docker over /2",
-    );
+    let mut request = writer_request("ui-web", console_model(FIXTURES[0].1));
+    request.routes = Some(common::table(
+        &[
+            "writers/fixtures/todo-docker/build.spec",
+            "writers/fixtures/todo-docker/routes.spec",
+        ],
+        "todo",
+        &[],
+    ));
+    let answer = answer_of(&request, "todo-docker over /3");
     assert_eq!(answer.diagnostics, vec![]);
     assert!(
         answer.files[0]

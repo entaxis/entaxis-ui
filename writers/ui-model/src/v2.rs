@@ -7,11 +7,12 @@
 //! What it reads of the model:
 //!
 //! - `types`: an `enum` is a closed set, its members without payload; a
-//!   `struct` that is not `lifted` is a record type without a machine, its
-//!   `compat.collection` the collection a served record of `spec 0.1` keeps; a
-//!   `lifted` struct is the result of the operation that returns it; an
-//!   `alias` (such as `Natural`, `natural`) is no record type;
-//! - `systems`: `name`, `package`, `collection`, `lifecycle` (or the field the
+//!   `struct` that is not `lifted` is a record type without a machine (a
+//!   served record of `spec 0.1` among them, which keeps its
+//!   `compat.collection`); a `lifted` struct is the result of the operation
+//!   that returns it; an `alias` (such as `Natural`, `natural`) is no record
+//!   type;
+//! - `systems`: `name`, `package`, `lifecycle` (or the field the
 //!   lifecycle document says spec inferred, G11); `params` are
 //!   the fields fixed by an instance (`scope`), `state` the fields (the
 //!   lifecycle field left out), `lets` the computed ones (`derived`), each
@@ -24,7 +25,9 @@
 //! The machine comes from the lifecycle document ([`crate::lifecycle`]),
 //! never from the conditions of requires and outcomes. A form this view
 //! cannot present is refused by name ([`ViewError::Unsupported`]), never
-//! left out.
+//! left out. As of `spec-model/1`, which types are served and on which paths
+//! is no part of the view (crate doc): a system's `collection` and a
+//! struct's `compat.collection` are not read here.
 
 use std::collections::BTreeMap;
 
@@ -127,10 +130,6 @@ fn record(t: &Type) -> Result<ServiceType, ViewError> {
     Ok(ServiceType {
         name: t.name.clone(),
         package: t.package.clone(),
-        // A served record of spec 0.1 is a struct that keeps its collection
-        // (`compat.collection`): list and show of its instances. The
-        // console reads it only to list the served types and their routes.
-        collection: t.compat.as_ref().map(|c| c.collection.clone()),
         machine: None,
         fields,
         events: Vec::new(),
@@ -240,7 +239,6 @@ fn system(
     Ok(ServiceType {
         name: s.name.clone(),
         package: s.package.clone(),
-        collection: s.collection.clone(),
         machine,
         fields: fields.into_iter().map(|(_, f)| f).collect(),
         events,

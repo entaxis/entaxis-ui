@@ -5,20 +5,75 @@
 //! embedded into `spec-model/2` by spec's own `embed`, then written by the
 //! writer of `spec-plugin/4` from that model alone, its coverage held to the
 //! model's spans. The IR is read from `spec-model/1`: the checked model
-//! here, the projection of the request's model over `/4`.
+//! here, the projection of the request's model over `/4`. A request of `/4`
+//! carries no route table: the console on `spec-service/4` calls the paths
+//! of the default table (`v4::default_table`), which is the table spec's
+//! default gives each service (`common::table` of the fixtures' routes).
+
+mod common;
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 use spec_check::{SourceFile, check_sources};
 use spec_model::{Model, v2};
-use spec_protocol::File;
+use spec_protocol::WrittenFile;
+use spec_protocol::routes::RouteTable;
 use ui_model::lifecycle::Lifecycle;
 use ui_model::{ModelVersion, service_view_v2};
-use ui_web::v4;
+use ui_web::{Options, v4};
 
 const TODO: &str = "writers/fixtures/todo-docker/todo.spec";
 const KINDS: &str = "writers/fixtures/console-kinds/kinds.spec";
+
+/// The route table of the service `service` that a console's request of
+/// spec-plugin/3 carries: the default table of its build, as the fixtures
+/// declare it (records/console-design.md D160).
+fn table_of(service: &str) -> RouteTable {
+    if service == TODO {
+        common::table(
+            &[
+                "writers/fixtures/todo-docker/build.spec",
+                "writers/fixtures/todo-docker/routes.spec",
+            ],
+            "todo",
+            &[],
+        )
+    } else {
+        common::table(
+            &["writers/fixtures/console-kinds/routes/build.spec"],
+            "kinds",
+            &[],
+        )
+    }
+}
+
+/// The routes of `table` as the console calls them: name, method, path and
+/// target, without the build's name and the table's digest.
+fn routes(table: &RouteTable) -> Vec<(String, String, String, String)> {
+    table
+        .routes
+        .iter()
+        .map(|r| {
+            (
+                r.route.clone(),
+                r.method.name().to_string(),
+                r.path.clone(),
+                r.target.clone(),
+            )
+        })
+        .collect()
+}
+
+/// The types a route table serves, in its order: the targets of its `list`
+/// routes.
+fn served(table: &RouteTable) -> Vec<String> {
+    table
+        .routes
+        .iter()
+        .filter_map(|r| r.target.strip_prefix("list ").map(str::to_string))
+        .collect()
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -72,12 +127,12 @@ fn assert_valid(stem: &str, doc: &Json) {
     assert!(errors.is_empty(), "{stem}: {errors:#?}");
 }
 
-fn index(files: &[File]) -> &str {
-    &files
+fn index(files: &[WrittenFile]) -> &str {
+    files
         .iter()
-        .find(|f| f.path == "index.html")
+        .find(|f| f.path() == "index.html")
+        .and_then(WrittenFile::text)
         .expect("index.html")
-        .text
 }
 
 /// Each `<input …>` tag's `name` and `data-value`, in order: what an event's
@@ -196,34 +251,49 @@ fn codes(answer: &spec_protocol::WriterAnswer) -> Vec<&str> {
     answer.diagnostics.iter().map(|d| d.code.as_str()).collect()
 }
 
-/// The page without the items of its state graphs (`…transitions.<i>.transition`)
-/// and the paragraph texts of those items that are moves and refusals.
+/// The page without the rows of its tables of transitions
+/// (`…transitions.<i>.transition`), without the indices of those rows that
+/// the edges of its machine graph name (`data-transitions`), and the rows'
+/// cells as texts, those of the moves (`from event to`) and those of the
+/// refusals (`from event to refused R`).
 fn graph(html: &str) -> (String, Vec<String>, Vec<String>) {
-    const OPEN: &str = "<li><div id=\"";
+    const OPEN: &str = "<tr id=\"";
     let (mut rest, mut out) = (html, String::new());
     let (mut moves, mut refused) = (Vec::new(), Vec::new());
     while let Some(at) = rest.find(OPEN) {
-        let item = &rest[at..];
-        let id_end = OPEN.len() + item[OPEN.len()..].find('"').expect("an id's end");
+        let row = &rest[at..];
+        let id_end = OPEN.len() + row[OPEN.len()..].find('"').expect("an id's end");
+        let id = &row[OPEN.len()..id_end];
         out.push_str(&rest[..at]);
-        if !item[OPEN.len()..id_end].contains(".transitions.") {
-            out.push_str(&item[..id_end]);
-            rest = &item[id_end..];
+        if !(id.contains(".transitions.") && id.ends_with(".transition")) {
+            out.push_str(&row[..id_end]);
+            rest = &row[id_end..];
             continue;
         }
-        // An item of a state graph holds one paragraph and no list.
-        let end = item.find("</li>").expect("an item's end") + "</li>".len();
-        let text = |kind: &str| {
-            let p = item[..end].find(&format!(".transition.{kind}\""))?;
-            let from = p + item[p..].find('>')? + 1;
-            Some(item[from..from + item[from..].find("</p>")?].to_string())
+        let end = row.find("</tr>").expect("a row's end") + "</tr>".len();
+        let cell = |name: &str| -> String {
+            let key = format!("{id}.{name}\">");
+            let from = row[..end].find(&key).expect("a cell") + key.len();
+            row[from..from + row[from..].find("</td>").expect("a cell's end")].to_string()
         };
-        moves.extend(text("move"));
-        refused.extend(text("refused"));
-        rest = &item[end..];
+        let (from, event, to, refusal) = (cell("from"), cell("event"), cell("to"), cell("refusal"));
+        if refusal.is_empty() {
+            moves.push(format!("{from} {event} {to}"));
+        } else {
+            refused.push(format!("{from} {event} {to} refused {refusal}"));
+        }
+        rest = &row[end..];
     }
     out.push_str(rest);
-    (out, moves, refused)
+    let mut page = String::new();
+    for (i, piece) in out.split(" data-transitions=\"").enumerate() {
+        page.push_str(if i == 0 {
+            piece
+        } else {
+            &piece[piece.find('"').expect("the attribute's end") + 1..]
+        });
+    }
+    (page, moves, refused)
 }
 
 /// The console over each service of the browser and golden tests, its
@@ -233,14 +303,16 @@ fn graph(html: &str) -> (String, Vec<String>, Vec<String>) {
 /// prints, the same digest), with the lifecycle document of spec's
 /// `lifecycles` (what `spec model --lifecycle` prints). In the one model
 /// the records the service's `std::build::Api` serves are structs that keep
-/// their collection (`compat.collection`), the IR's among them; the console
-/// lists only the served types outside the IR's package, as with
-/// `spec-model/1`. Every event's form edits the same inputs as with the
-/// `spec-model/1` view, and the page is the `spec-model/1` page but for two
-/// things. A type is named as `spec-model/2` names it (`Text` is `String`,
-/// `Decimal` `decimal`). The state graph shows the moves alone:
-/// `spec-model/2` has no refusal transitions (a refusal is an operation's,
-/// not a state's).
+/// their collection (`compat.collection`), the IR's among them; the default
+/// table serves only the types outside the IR's package, and it is the
+/// default table of the service's build that the console of `spec-model/1`
+/// is given. Every event's form edits the same inputs as with the
+/// `spec-model/1` view, and the declaration is the `spec-model/1` one but
+/// for two things. A type is named as `spec-model/2` names it (`Text` is
+/// `String`, `Decimal` `decimal`). The table of transitions holds the moves
+/// alone: `spec-model/2` has no refusal transitions (a refusal is an
+/// operation's, not a state's), so the edges of the graph of moves name
+/// other rows.
 #[test]
 fn the_console_renders_with_the_service_view_of_model2() {
     for (service, refusals) in [(TODO, 13), (KINDS, 9)] {
@@ -251,14 +323,15 @@ fn the_console_renders_with_the_service_view_of_model2() {
         rel.extend(spec_files("writers/fixtures/kit"));
         rel.push(service.into());
         let ir = checked(&rel);
-        let v1 = ui_web::render(&ir).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
-        let served = |view: &ui_model::ServiceView| -> Vec<String> {
-            view.types
-                .iter()
-                .filter(|t| t.collection.is_some() && t.package.as_deref() != Some("ui"))
-                .map(|t| t.name.clone())
-                .collect()
-        };
+        let table = table_of(service);
+        let v1 = ui_web::render_with(
+            &ir,
+            &Options {
+                routes: Some(table.clone()),
+                ..Options::default()
+            },
+        )
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
         let mut alone = Vec::new();
         for (what, model) in [
             ("alone", checked(&[service.into()])),
@@ -272,10 +345,17 @@ fn the_console_renders_with_the_service_view_of_model2() {
             let view = service_view_v2(&embedded, &lifecycle)
                 .unwrap_or_else(|e| panic!("{service} {what}: {e}"));
             assert_eq!(view.version, ModelVersion::V2);
+            let default = v4::default_table(&view, &embedded)
+                .unwrap_or_else(|r| panic!("{service} {what}: {}", r.message));
+            assert_eq!(
+                routes(&default),
+                routes(&table),
+                "{service} {what}: the default table"
+            );
             if what == "alone" {
-                alone = served(&view);
+                alone = served(&default);
             } else {
-                assert_eq!(served(&view), alone, "{service}: the served types");
+                assert_eq!(served(&default), alone, "{service}: the served types");
                 let compat = embedded
                     .types
                     .iter()
@@ -286,7 +366,7 @@ fn the_console_renders_with_the_service_view_of_model2() {
                     "{service}: the IR's served records keep a collection"
                 );
             }
-            let v2 = ui_web::render_with_service(&ir, &view, &ui_web::Options::default())
+            let v2 = ui_web::render_with_service(&ir, &view, &default, &Options::default())
                 .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
             let what = format!("{service} {what}");
             let (old, new) = (index(&v1), index(&v2));
@@ -404,7 +484,7 @@ fn the_console_renders_with_the_service_view_of_model2() {
 /// spec applies): each page, and each served system with its fields and
 /// operations; nothing at a type `embed` adds (`Natural`) or lifts (the
 /// lifecycle enum).
-fn writes_over_plugin_4(what: &str, model: v2::Model, expected: &[File]) {
+fn writes_over_plugin_4(what: &str, model: v2::Model, expected: &[WrittenFile]) {
     let request = spec_protocol::v4::WriterRequest::new("ui-web", model);
     let answer = v4::write(&request);
     assert_eq!(answer.protocol, "spec-plugin/4");
@@ -413,12 +493,13 @@ fn writes_over_plugin_4(what: &str, model: v2::Model, expected: &[File]) {
         "{what}: {:?}",
         answer.diagnostics
     );
-    let written: Vec<spec_protocol::WrittenFile> = expected
-        .iter()
-        .cloned()
-        .map(spec_protocol::WrittenFile::Text)
-        .collect();
-    assert!(answer.files == written, "{what}: the files of /4");
+    let paths: Vec<&str> = answer.files.iter().map(WrittenFile::path).collect();
+    assert_eq!(
+        paths,
+        ["index.html", "app.css", "app.js"],
+        "{what}: no routes.json"
+    );
+    assert!(answer.files == expected, "{what}: the files of /4");
     let problems = spec_protocol::v4::coverage_problems(&answer, &request.model);
     assert!(problems.is_empty(), "{what}: {problems:#?}");
     let count = |kind: &str| {
@@ -430,10 +511,10 @@ fn writes_over_plugin_4(what: &str, model: v2::Model, expected: &[File]) {
             .count()
     };
     let view = v4::service_view(&request.model).expect("the service view");
-    let served: Vec<_> = view
-        .types
+    let table = v4::default_table(&view, &request.model).expect("the default table");
+    let served: Vec<_> = served(&table)
         .iter()
-        .filter(|t| t.collection.is_some() && t.package.as_deref() != Some("ui"))
+        .map(|name| view.service_type(name).expect("a served type"))
         .collect();
     let events: usize = served.iter().map(|t| t.events.len()).sum();
     let fields: usize = served.iter().map(|t| t.fields.len()).sum();

@@ -121,7 +121,9 @@ pub fn write(request: &WriterRequest) -> WriterAnswer {
     answer
 }
 
-/// The answer of the writer a request of `/4` names.
+/// The answer of the writer a request of `/4` names. An answer of `/4` holds
+/// text files alone, so [`LAYOUT`] does not travel over it: a page that draws
+/// a graph known at run time alone is refused by name (`ui_web::v4::write`).
 pub fn write_4(request: &v4::WriterRequest) -> WriterAnswer {
     if request.plugin == ui_web::WRITER {
         ui_web::v4::write(request)
