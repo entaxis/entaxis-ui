@@ -1,0 +1,659 @@
+# Run host: a program run in the page
+
+Status: design for entaxis-org's review, 2026-12-18. Nothing is built. Org asked for it to serve the owner's wish of a service running as WebAssembly in the browser, with contracts connected. Today a consumer hosts such a run on a static page outside entaxis-ui, with hand-written script, because nothing in the kit can host a run. This entry gives the kit a run host with no raw script and no page JavaScript: every part is declared data, and the runtime and the writer are fixed code.
+
+Sources read: entaxis-host main 40dd2e0 (`docs/web-host.md` §2 to §4, `crates/entaxis-host-web/js/entaxis-host-web.js`, `src/http.rs`, `src/lib.rs`); cir main 27304e7 (`docs/cir.md` §3.4, `docs/browser-host.md`); spec main 67f83c4 (`docs/run.md` §1.5, `docs/routes.md` §7 and §8, `docs/resources.md` §1, `docs/build.md` §1); this tree at b951db0 (records/console-design.md §4, D125, D160, D161, D165; `writers/ui-web/runtime/app.js`; `writers/ui-web/serve.mjs`).
+
+## 1. Scope
+
+- **In scope.** A page starts a declared program in a worker on entaxis-host-web. It shows the run's status and exit, gives Start and Stop controls and turns the run's output into a data source (a log view). It sends the requests of chosen HTTP uses to the run's `fetch` in place of the network, so an authored screen such as the service console talks to the service in the page exactly as it talks to a remote one.
+- **Not in scope.**
+  - entaxis-host's stage 2: webdb, HTTP out and a stop row (`docs/web-host.md` §6).
+  - The library form `{interpreter, library}`, which calls functions one at a time.
+  - State kept across reloads: a run is the page's, and a reload or a restart starts it fresh.
+  - A file input of the person's own program.
+- **Who owns what.** The rules (the grant, the phases, the messages, the binding of uses to runs) are IR in `.model/` and are checked without a target. The worker, `Atomics.wait` and the host stay in entaxis-host's module. Loading that module, routing `fetch` and splitting the output are the web target's: the fixed runtime `app.js`. The writer refuses a page that its target cannot serve.
+
+## 2. IR additions
+
+A new unit `.model/run.spec`, plus edits to `ir.spec`, `interaction.spec`, `page.spec`, `live.spec` and `semantics.spec`. These are proposals and have not been checked yet; step 1 of §11 checks them with `spec check .model`.
+
+```spec
+spec 0.1
+
+package ui
+
+use std::core::{Resource}
+
+# How the program reaches the host in the worker (entaxis-host docs/web-host.md §4):
+# a module the browser compiles and runs on the host's own build (`{wasm}`), or the
+# bytes of a cir/1 module that cir's interpreter cir-run-web runs (`{interpreter,
+# module}`, cir docs/cir.md §3.4).
+type ProgramForm = Compiled | Interpreted
+
+# What the run may reach: the capabilities a page host answers (web-host.md §3),
+# written as the grant JSON of entaxis-host's README. `records` names record
+# collections (ReadWrite); no page provider exists yet (§10, HOST-4), so the writer
+# refuses a nonempty list by name until one does.
+type RunGrant {
+    stdio : Bool = true
+    process : Bool = false
+    envNames : List<Text> = []
+    clock : Bool = false
+    entropy : Bool = false
+    listeners : List<Text> = []
+    records : List<Text> = []
+
+    check unique(envNames)
+    check unique(listeners)
+    check unique(records)
+    check nonempty(envNames) implies process
+    check all n in listeners : matches(n, "[a-z][a-z0-9-]*")
+}
+
+# The route table a listener answers by `http_listen`'s `routes` (spec docs/routes.md
+# §7.3): none (`[]`), or the table of the build the page calls, the
+# WriterRequest.routes of its Build's `routesOf` (D160).
+type ListenerTable = Empty | Served
+
+type RunListener {
+    name : Text
+    table : ListenerTable = Empty
+
+    check name != ""
+}
+
+# A program the page runs: its bytes as a declared Product resource, the grant, the
+# arguments, the environment, stdin, the listeners, whether the page starts it when
+# it loads, how many lines of output it keeps, and how long Stop waits for the run to
+# end before the page ends its worker.
+type ProgramRun {
+    name : Text
+    form : ProgramForm
+    program : Resource
+    grant : RunGrant
+    args : List<Text> = []
+    env : Map<Text, Text> = []
+    stdin : Text = ""
+    listeners : List<RunListener> = []
+    autostart : Bool = true
+    keep : Natural = 1000
+    stopGrace : Duration = 5s
+
+    check matches(name, "[a-z][a-z0-9-]*")
+    check program.placement == Product
+    check keep > 0
+    check stopGrace > 0ms
+    check unique(listeners.name)
+    check all l in listeners : contains(grant.listeners, l.name)
+    check all n in grant.listeners : contains(listeners.name, n)
+    check all k in keys(env) : contains(grant.envNames, k)
+    check nonempty(args) or nonempty(keys(env)) implies grant.process
+}
+
+type OutputStream = Stdout | Stderr | Channel
+
+# One line of a run's output, numbered in the order the run wrote it; the
+# numbering keys a log's repetition.
+type OutputLine {
+    seq : Natural
+    stream : OutputStream
+    text : Text
+}
+
+# Where a use's requests go on a page: the run's listener, in place of the page's
+# origin (§8). A use without a base calls the origin, as before.
+type ApiBase {
+    use : HttpUse
+    run : ProgramRun
+    listener : Text
+
+    check contains(run.listeners.name, listener)
+}
+
+# The Body form Program: a scope over its body bound under `as` to the page's run
+# of `run` (live.spec RunState). Two scopes of one ProgramRun on one page show the
+# same run. `messages` name its failures: isolation, start, load, refused, trap.
+type ProgramScope {
+    run : ProgramRun
+    as : Text
+    body : Body
+    messages : List<MessageText> = []
+
+    check as != ""
+    check unique(messages.code)
+    check all m in messages : m.code == "isolation" or m.code == "start" or m.code == "load" or m.code == "refused" or m.code == "trap"
+}
+
+type RunCommand = Start | Stop
+```
+
+`live.spec` gains the run's machine. The runtime fires its events, as it does for `Loaded<T>`:
+
+```spec
+# What a Program scope binds: the phase of the page's run, the exit status once it
+# ended, the refused primitive and the failure's message, the last `keep` lines of
+# output and how many were dropped, and the listeners the run holds. `wrote` and
+# `listened` give the whole new window and list, so no update appends.
+type RunState {
+    phase : Idle | Starting | Running | Stopping | Ended | Failed = Idle
+    status : Natural = 0
+    refusal : Text = ""
+    error : Text = ""
+    output : List<OutputLine> = []
+    dropped : Natural = 0
+    listening : List<Text> = []
+
+    start : () -> ()
+    started : () -> ()
+    listened : (names : List<Text>) -> ()
+    wrote : (output : List<OutputLine>, dropped : Natural) -> ()
+    stop : () -> ()
+    ended : (status : Natural, refusal : Text, error : Text) -> ()
+    failed : (error : Text) -> ()
+
+    Idle -> Starting on start
+    Ended -> Starting on start set status = 0, refusal = "", error = "", output = [], dropped = 0, listening = []
+    Failed -> Starting on start set error = "", output = [], dropped = 0, listening = []
+    Starting -> Running on started
+    Starting -> Failed on failed set error = failed.in.error
+    Running -> Failed on failed set error = failed.in.error
+    Running -> Running on listened set listening = listened.in.names
+    Running -> Running on wrote set output = wrote.in.output, dropped = wrote.in.dropped
+    Stopping -> Stopping on wrote set output = wrote.in.output, dropped = wrote.in.dropped
+    Running -> Stopping on stop
+    Running -> Ended on ended set status = ended.in.status, refusal = ended.in.refusal, error = ended.in.error
+    Stopping -> Ended on ended set status = ended.in.status, refusal = ended.in.refusal, error = ended.in.error
+
+    require phase == Failed implies error != ""
+    require phase != Ended and phase != Failed implies error == "" and refusal == ""
+}
+```
+
+Edits to existing types:
+
+| Type | Change |
+|---|---|
+| `BodyForm`, `Body` (`ir.spec`) | the member `Program` and `Body.program : Option<ProgramScope>`; each of the seven form checks gains `absent(program)`, and one check is added for `Program`. All eight are open obligations that wait on `present` and `absent` at check time, as their peers do. |
+| `Action` (`interaction.spec`) | `run : Option<ProgramRun>`, `command : Option<RunCommand>`, and the open check `runAction(transport, run, command, parameters)`: an action has a transport or a run, never both; it has a command exactly when it has a run; a run action takes no parameters. The check needs paths through `Option`. |
+| `Page` (`page.spec`) | `bases : List<ApiBase> = []`, `check unique(bases.use)`: one base per use on a page |
+| `Role` (`semantics.spec`) | `Log`: ARIA `log`, a polite live region whose new lines are announced and old ones are not |
+
+New open obligations: `runAction`, plus the `Program` form check of `Body`. The seven edited form checks stay open as before. Every other new check is one that batch 2b's checker decides: `keys`, `matches`, the projections, and a quantifier over a list.
+
+Name choices: a text run is already `ui::Run`, so the scope is `ProgramScope`, its form `Program` and its JSX tag `<Program>`. The tag is read the way `<Query>` is read (`writers/ui-reader`, `self.body(.., "Query", ..)`).
+
+## 3. Kit and JSX
+
+### 3.1 The tag and the actions
+
+- `<Program run="todoRun" as="run" isolationMessage=".." startMessage=".." loadMessage=".." refusedMessage=".." trapMessage="..">body</Program>`. `run` names a `ProgramRun` declared in a transport unit, as `source` names a use for `<Query>`. The body binds `run`, typed `ui::RunState`.
+- Start and Stop are declared `Action`s with `run` and `command`. They are pressed like any action: `onPress={startTodo()}`. Concurrency stays Exclusive, and the machine ignores a start while the run is Running and a stop outside it.
+
+### 3.2 Kit components (new files in `kit/`)
+
+`kit/` has no `ActionButton` yet; 0.6.x `1-kit` has one. It comes over with the control and variant it had:
+
+```jsx
+---
+summary: A button that requests its action when pressed; its variant sets its emphasis as a SubmitButton's does, and enabled false disables it. label, when given, is its accessible name in place of its text.
+args:
+  id: Text
+  variant: Text = "primary"
+  enabled: Bool = true
+  label: Option<Text>
+  children: html
+---
+<Text id={id} role="button" control="ActionButton" variant="kit-action" emphasis={variant} enabled={enabled} label={label}>{children}</Text>
+```
+
+`RunStatus.jsx`:
+
+```jsx
+---
+summary: The phase of a run in the page as a badge, toned by the phase, and its exit status once it has ended.
+args:
+  id: Text
+  run: ui::RunState
+  exitLabel: Text = "exit"
+---
+<Inline id={id}>
+  <Badge id="phase" tone={run.phase} tones="Running=ok, Starting=info, Stopping=info, Failed=error, *=neutral">{run.phase}</Badge>
+  <If test={run.phase == Ended}>
+    <Label id="exit">{exitLabel} {run.status}</Label>
+  </If>
+</Inline>
+```
+
+`RunLog.jsx`:
+
+```jsx
+---
+summary: The lines a run in the page wrote, oldest first, each toned by its stream (standard error as an error, the host's channel as a warning), in a scrolling block that keeps its end in view; above them, the count of lines dropped past the run's keep.
+args:
+  id: Text
+  label: Text
+  lines: List<ui::OutputLine>
+  dropped: Natural
+  droppedLabel: Text = "earlier lines dropped"
+---
+<Stack id={id} variant="kit-run-log">
+  <If test={dropped > 0}>
+    <Label id="dropped">{dropped} {droppedLabel}</Label>
+  </If>
+  <Column id="lines" role="log" label={label} variant="kit-run-lines">
+    <Each of={lines} as="line">
+      <Text id="line" key={line.seq} role="code" variant="kit-run-line" tone={line.stream} tones="Stderr=error, Channel=warn, *=neutral">{line.text}</Text>
+    </Each>
+  </Column>
+</Stack>
+```
+
+The end stays in view through the style sheet, not script. `kit-run-lines` is a scroller laid out as `display: flex; flex-direction: column-reverse` with one inner block, so the browser holds the bottom while lines arrive and leaves the position alone once the person scrolls up. Each line is a text node.
+
+### 3.3 Example: the todo console against a todo service in the page
+
+The transport unit of a project that depends on `entaxis-ui-console`:
+
+```spec
+spec 0.1
+
+use std::core::{Resource}
+use ui::{Action, ApiBase, Page, ProgramRun, RunGrant, RunListener}
+
+todoModule : Resource {
+    path = "program/todo.cir.json"
+    media = "application/json"
+}
+
+todoGrant : RunGrant {
+    clock = true
+    entropy = true
+    listeners = ["api"]
+    records = ["instances"]
+}
+
+apiListener : RunListener {
+    name = "api"
+    table = Served
+}
+
+todoRun : ProgramRun {
+    name = "todo"
+    form = Interpreted
+    program = todoModule
+    grant = todoGrant
+    listeners = [apiListener]
+}
+
+startTodo : Action {
+    name = "startTodo"
+    run = todoRun
+    command = Start
+}
+
+stopTodo : Action {
+    name = "stopTodo"
+    run = todoRun
+    command = Stop
+}
+
+instancesHere : ApiBase {
+    use = instances
+    run = todoRun
+    listener = "api"
+}
+
+fireHere : ApiBase {
+    use = fire
+    run = todoRun
+    listener = "api"
+}
+
+todoPage : Page {
+    file = "index.html"
+    title = "Todo in this page"
+    entry = todoInPage
+    bases = [instancesHere, fireHere]
+}
+```
+
+The entry `TodoInPage.jsx` reuses the console's `TypeScreen` unchanged:
+
+```jsx
+---
+summary: The todo console beside the todo service that runs in this page; the service's status, Start and Stop, and output, then one screen per type, whose reads and events go to the service in the page.
+args:
+  service: ui::Service
+---
+<AppShell id="app">
+  <PageHeader id="header">
+    <Brand id="title">Todo in this page</Brand>
+  </PageHeader>
+  <PageMain id="main">
+    <Program run="todoRun" as="run" isolationMessage="This page is not cross-origin isolated: {detail}" startMessage="The service did not start: {code}: {detail}" loadMessage="The service does not load: {detail}" refusedMessage="The service was refused {primitive}: {detail}" trapMessage="The service stopped: {detail}">
+      <Panel id="service">
+        <PanelHeader id="head">
+          <SectionHeading id="title" level={2}>Service</SectionHeading>
+          <RunStatus id="status" run={run} />
+        </PanelHeader>
+        <ActionRow id="controls">
+          <ActionButton id="start" enabled={run.phase != Running} onPress={startTodo()}>Start</ActionButton>
+          <ActionButton id="stop" variant="secondary" enabled={run.phase == Running} onPress={stopTodo()}>Stop</ActionButton>
+        </ActionRow>
+        <If test={run.error != ""}>
+          <AccessNotice id="error">{run.error}</AccessNotice>
+        </If>
+        <RunLog id="log" label="Service output" lines={run.output} dropped={run.dropped} />
+      </Panel>
+    </Program>
+    <SegmentedTabs id="types" label="Service types">
+      <Each of={service.types} as="type">
+        <Tab id="type" key={type.name} label={type.name}>
+          <TypeScreen type={type} />
+        </Tab>
+      </Each>
+    </SegmentedTabs>
+  </PageMain>
+</AppShell>
+```
+
+The Build is the console's Build of D160 (`routesOf` names the served build). The served table therefore reaches both the console's calls and the run's listener `api`, so the in-page service serves the paths the console calls. The program is the served build's cir/1 module (`Cir/CirVm`, `<name>.cir.json`), which spec does not write yet (§9.5, SPEC-1).
+
+## 4. Runtime contract (`ui-web/10`)
+
+### 4.1 Live program
+
+The schema moves from `ui-web/9` to `ui-web/10`, with four additions in one batch:
+
+```json
+"runs": [{
+  "name": "todo", "form": "interpreted",
+  "program": {"path": "program/todo.cir.json", "digest": "sha256:<hex>"},
+  "grant": {"stdio": {}, "clock": {}, "entropy": {}, "httpIn": {"listeners": ["api"]},
+            "records": {"collections": ["instances"], "mode": "ReadWrite"}},
+  "args": [], "env": {}, "stdin": "",
+  "routes": {"api": [{"route": "todoTaskList", "method": "GET", "path": "/api/todotasks", "target": "list TodoTask"}]},
+  "listeners": ["api"], "autostart": true, "keep": 1000, "stopGrace": 5000
+}],
+"uses": {"instances": {"...": "...", "base": {"run": 0, "listener": "api"}}},
+"bindings": [{"program": 0, "as": "run", "messages": {"isolation": ["..."], "start": ["..."]}}],
+"actions": {"startTodo": {"run": 0, "command": "start"}}
+```
+
+- `runs` holds one entry per `ProgramRun` the page names, through a scope, a base or an action, in the page's order. A run is the page's, not the scope's: two scopes of one run show one worker.
+- `grant` is entaxis-host's grant JSON, written by the writer from `RunGrant`. `routes` comes from `ListenerTable`: `Served` writes the build's table as the binding list of routes.md §7.2, and `Empty` writes `[]`.
+- `program.digest` is the SHA-256 of the bytes the writer wrote.
+
+### 4.2 Loading the host module and its worker
+
+- `hostModule(root)` works like `layoutModule` (D125). It runs once per page, at the first start: `import(new URL(root + "entaxis-host-web.js", document.baseURI))`, then checks that `start` is a function. It also checks the protocol constant if entaxis-host adds one (HOST-2). A failure is the scope's `load` message, and the next start tries again.
+- entaxis-host's module starts its worker from itself: `new Worker(import.meta.url, {type: "module"})`. The worker is a same-origin module, with no `blob:` and no `eval`. The worker loads:
+  - for `Compiled`: the host's wasm-bindgen output `entaxis_host_web.js` and `entaxis_host_web_bg.wasm`, beside the module (its default `program.host`);
+  - for `Interpreted`: `cir_run_web.js` and `cir_run_web_bg.wasm`, which the runtime names by an absolute URL, `new URL(root + "cir_run_web.js", document.baseURI)`.
+- The program's bytes are fetched by the runtime from `root + program.path`, not by the module. The runtime checks the digest with `crypto.subtle.digest("SHA-256")`, which a cross-origin isolated page always has because isolation requires a secure context. It hands over the bytes: `{wasm: bytes}` or `{interpreter: url, module: bytes}`. A mismatch is the `load` message naming both digests, and nothing starts.
+
+### 4.3 Start
+
+`start` fires the machine's `start`, then calls `host.start({program, grant, args, env, stdin, routes, onOutput})`:
+
+| Outcome | Event | Message |
+|---|---|---|
+| the call resolves | `started`; then `listening(name)` for each listener, each answer firing `listened` with the list so far | |
+| throws with `code` `not-isolated` | `failed` | `isolation` `{detail}` |
+| throws otherwise | `failed` | `start` `{code, detail}` |
+| `ended` settles `{status: 78, code, error}`: a start refused in the worker (`unknown-provider`, `bad-options`, `over-granted`, `not-granted`) | `failed` | `start` `{code, detail}` |
+
+Autostart runs each run with `autostart` once the page is bound.
+
+### 4.4 Output as a data source
+
+- `onOutput(stream, text)` appends `text` to that stream's pending text. Each complete line, split at `\n`, becomes an `OutputLine` with the next `seq`, and a partial line waits for its end or for the run's end.
+- One `wrote` per microtask carries the last `keep` lines and the new dropped count, so a burst renders once.
+- `RunLog`'s repetition keys by `seq`, so a surviving line keeps its node and only new lines are cloned.
+- Text enters the page through text nodes only.
+
+### 4.5 Fetch: the API base
+
+The client becomes per use. `rt.apiOf(use)` returns the page's client (`client(io.fetch, root)`, as today) for a use without a base. A use with a base gets `client(runFetch(run, listener), "")`:
+
+```js
+// The fetch of a use whose base is a run: a Response-like answer of run.fetch.
+function runFetch(handle, listener) {
+  return async (path, init) => {
+    const run = handle.current
+    if (!run || handle.phase() !== "Running") throw new TypeError(`the run ${handle.name} is not running`)
+    await Promise.race([run.listening(listener), handle.endedError()])
+    const answer = run.fetch(listener, {method: init.method, target: "/" + path, headers: init.headers ?? {}, body: init.body ?? ""})
+    const res = await (init.signal ? Promise.race([answer, aborted(init.signal)]) : answer)
+    return {ok: res.status >= 200 && res.status < 300, status: res.status, text: async () => res.body}
+  }
+}
+```
+
+- The target is the use's path relative to the site's root, with its leading `/` restored. That is the table's path (routes.md §8.4) that the service main matches. The way up `root` belongs to the page's origin and is not used here.
+- A run that is not running, has ended, or rejects a fetch (`not-listening`, `ended`) throws a `TypeError`. The Query and the form show it as their existing `network` message, `network: the run todo is not running`, exactly as for a remote service that is down. No new message case is needed.
+- The sender's timeout and its `AbortSignal` drop a late answer; the run cannot cancel a request it has taken (HOST-5). The Idempotency-Key the sender already sets on every POST (`sender`) passes through, and so does every header.
+- `queryView` and `sender` call `rt.apiOf(use)` where they call `rt.api` today. Nothing else in the transport changes: decoding, polling, `after` and errors are the same code.
+
+### 4.6 Stop, end and restart
+
+- Stop fires `stop`, calls `run.stop()` (the host answers `http_accept` with `stopped`) and sets a timer of `stopGrace`. If `ended` has not settled when it fires, `run.terminate()` follows, which settles `{status: 70, error: "terminated by the page"}` as a `trap` (HOST-6).
+- `ended` sets the machine's `ended` with:
+  - `status` as given;
+  - `refusal`, the primitive of `refused` (e.g. `http_respond`), empty otherwise;
+  - `error`, the `refused` message `{primitive, refused, detail}` for a refusal, the `trap` message `{detail}` for an `error`, and empty for a plain exit.
+- A pending partial line is written out before `ended`.
+- Start after Ended or Failed calls `start` again: a new worker and a fresh state. Uses bound to the run fail as `network` until it listens again.
+- The page's unload ends every worker. Nothing is stored.
+
+### 4.7 What the runtime never does
+
+It evaluates no text as code, writes no `innerHTML`, uses no storage or cookies, and makes no request beyond the site's own files and the declared uses. The program's bytes are data handed to the host. The browser compiles wasm in the worker, which needs `'wasm-unsafe-eval'` under a CSP, as `graph.wasm` already does (§7).
+
+## 5. How the program and the host reach the page
+
+### 5.1 The program: a declared resource
+
+- `ProgramRun.program` is a `std::core::Resource` of placement Product. The checker holds its file (`resource-missing`), and spec-plugin/3 carries its bytes in `WriterRequest.resources` by its path. An installed package's resources travel with it (S-14, D164).
+- ui-web writes it byte for byte beside the pages at the resource's path, as a binary file (`WrittenFile::from(BinaryFile)`), as it writes a raster image (D161). It puts the digest in the live program.
+- It checks the bytes against the form and refuses a mismatch by name:
+  - `Compiled`: the wasm magic `\0asm` and version 1;
+  - `Interpreted`: a JSON object, UTF-8, with cir/1's module version key. The cir/1 check is cir's (CIR-2).
+- The program's path is a front-end file: a route of the table that takes it is `front-end-route` (D160).
+- Gap: the in-page service is the product of another Build of the same unit (`spec build --target cir --entry service`). A resource must exist when the unit is checked, so today this is a two-step build: the service first, then the page's unit that declares its product. The analogue of `routesOf` for a product (`programOf`) is spec's to decide (SPEC-2).
+
+### 5.2 The host module and the interpreter: built into spec-ui, as `graph.wasm` is (D165)
+
+Recommended: spec-ui builds them in, and the writer answers them as front-end files in the site's root directory, only on a site with a page that runs a program, and only the ones its forms need.
+
+| File | Kind | Shipped when | From |
+|---|---|---|---|
+| `entaxis-host-web.js` | text | any run | entaxis-host, at the pinned revision |
+| `entaxis_host_web.js` | text | a `Compiled` run | entaxis-host `task web:build` (wasm-bindgen `--target web`) |
+| `entaxis_host_web_bg.wasm` | binary | a `Compiled` run | the same |
+| `cir_run_web.js` | text | an `Interpreted` run | cir's `cir-run-web` build, at a cir revision that pins the same entaxis-host revision |
+| `cir_run_web_bg.wasm` | binary | an `Interpreted` run | the same |
+
+- **Why built in.** D165's reason holds. The module belongs to the writer's runtime, not to a project. Its worker messages and the `WebHost` constructor must match what `app.js` drives and what cir-run-web links. Every site of one spec-ui then ships the same bytes, and no project declares or installs a product of this repository.
+- **Why not a resource.** As a resource of the console's package, a project could pair an ES module from one entaxis-host revision with an interpreter linking another, and the mismatch would surface only inside the worker.
+- **How.** A Taskfile task `run-host` writes `build/run-host/` from the two pinned revisions, and spec-ui's `build.rs` stops a build without it and names the task, as it does for `layout:wasm`. The task fails when cir's lock names another entaxis-host revision than the pin. Pins and checksums sit in one place, `writers/spec-ui/run-host.lock`; the delivery form (built here or release assets) waits on HOST-1.
+- **Cost.** spec-ui grows by the two `.wasm` files and their glue. Their sizes have not been measured: neither is built in this tree. Step 3 of §11 measures them, as D165 measured `graph.wasm`.
+- **Without the files.** A writer that does not carry them (`write` rather than `write_with`) refuses a page that runs a program, by name, as it refuses a live graph without the layout module.
+
+## 6. Headers
+
+entaxis-host's module needs `SharedArrayBuffer`, which needs a cross-origin isolated page: `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (web-host.md §2).
+
+- **serve.mjs.**
+  - Every file it serves carries both headers and `Cross-Origin-Resource-Policy: same-origin`, whether or not the site runs a program. A ui-web site loads nothing from another origin (scripts are its own, and pictures are declared resources with no external URL, D161), so isolation costs such a site nothing.
+  - Answers forwarded from the upstream stay byte for byte; they are same-origin fetches, which COEP does not touch.
+  - `--upstream` becomes optional: without it every path is a file, for a site whose service runs in the page.
+  - `serve.test.mjs` holds the headers on a file and the bytes of a forwarded answer.
+- **The writer's option `serving`.**
+  - `static` (the default) means a host that sets no response headers. `isolated` means a server that sends the two headers on every page and file.
+  - It sits beside `output`, and a context block can amend it per profile like any option. Builds that run no program are unchanged.
+- **Which targets can or cannot set the headers:**
+
+| Target | Sets the headers | A page that runs a program |
+|---|---|---|
+| `serve.mjs` | yes | built with `serving = isolated` and served |
+| the browser tests' harness server | yes, and once without them for the refusal case | as serve.mjs |
+| spec deploy's front-end proxy (caddy, spec docs/run.md §9.5) | caddy can, but spec's configuration writes no `header` directive today | refused with `serving = static`; with `isolated` it fails at run time with the isolation message until spec writes them (SPEC-3) |
+| GitHub Pages (this repository's site workflow) and any static host | no | refused: `serving = static` |
+| `output = single-file` (a file opened from disk, mailed or archived) | no | refused, whatever `serving` says |
+| the headless writer, SwiftUI, Linux | no browser host | the `Program` form and run actions are refused by name as unsupported surfaces, each a gap of its target |
+
+- **The refusals** (`ui-web-unsupported`, at the page, naming the run):
+  - `the page index.html runs the program todo (ui::ProgramRun todoRun), which needs a cross-origin isolated page; output = single-file writes a file that no server sends Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp with`
+  - `the page index.html runs the program todo (ui::ProgramRun todoRun), which needs a cross-origin isolated page; serving = static is a host that sends no headers: build with serving = isolated for a server that sends Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp`
+- **At run time** the host's own check (`not-isolated`) still answers, as the scope's isolation message, so a site built `isolated` and served without the headers says why.
+
+## 7. Security
+
+- **The grant.**
+  - The run reaches only what `RunGrant` names. The writer refuses at build time a capability the page host has no provider for: `records` until HOST-4, and no field exists for `files`, `exec`, `streamOut`, `kv` or HTTP out. entaxis-host-web refuses the same at start (`unknown-provider`).
+  - A listener and an environment name must be granted, and every granted listener declared.
+  - A compiled module's requirement is held to the grant under `Least` at start: a wider grant is `over-granted` (78), shown with the start message. Whether the interpreter path does the same is HOST-3.
+- **What the run can reach.**
+  - stdout, stderr and the host's channel reach the page's log as text.
+  - Its arguments, environment and stdin are the declared data.
+  - It gets the page's clock and the browser's entropy.
+  - HTTP in comes only from the page: no socket exists, nothing outside the page can send the service a request, and `peer` is `page`.
+  - It has no HTTP out, no files, no storage and no other JavaScript. The worker runs only entaxis-host's module and glue and the bytes it was given.
+- **What the page can reach of the run.** Only the declared listeners, through the uses the page binds. Answers are decoded by the use's declared type, as a remote service's are (`decodeAnswer`), and shown through text nodes.
+- **No eval.** No `eval`, `new Function`, `innerHTML` or `blob:` worker. The CSP such a page needs is `script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`; the browser test serves one run page with that policy (§9).
+- **Integrity.** The runtime starts only bytes whose SHA-256 is the digest of the resource the build declared (§4.2).
+- **Exposure.** The program, its arguments and its environment ship with the site: the program as a file, the rest in the live program inside `index.html`. Anyone who loads the page has them. They are public data, so a grant must hold no secret. The writer refuses nothing on this account today; whether it should refuse `env` values is ORG-6.
+- **Isolation's side effects.**
+  - COOP same-origin cuts the page off from windows of other origins.
+  - COEP require-corp blocks subresources of other origins without CORP or CORS; a ui-web page has none. A later HTTP out (stage 2) meets CORS and COEP, which is entaxis-host's to design.
+- **Limits.**
+  - Per run: one worker and one 4 MiB request channel.
+  - Per request, `LocalHttpIn`'s limits: a head of 64 KiB, a body of 1 MiB, a queue of 64 with a 10 s wait, answered 431, 413 or 503.
+  - A runaway program loads its worker's core, not the page's thread, and Stop ends it after `stopGrace`.
+
+## 8. Route plans and API bases
+
+- The console's plans stay as they are: `listRoute` and `fireRoute` take `{path...}`, the call gives `type.listPath` and `event.firePath` (D160), and nothing in `console/` changes.
+- The base is a binding of the page (`Page.bases`), as routes are a binding of the build (adr-0046). The screen says what it calls and the page says where it lives: the same console calls a remote service on one page and the in-page one on another.
+- Per use: `instances` and `fire` each get a base. A use without one calls the page's origin, so a page may mix both.
+- The paths agree by construction. A listener with `table = Served` gets the table of the build the console calls (`WriterRequest.routes`), so the in-page service main matches exactly the paths the writer put into the calls. The held paths of D67 and `front-end-route` hold as before, with the host's files and the program's path among the front-end files.
+- The runner's service main requires an `Idempotency-Key` on every POST (spec docs/run.md §1.5, Retries). The runtime already sends one (`sender`), with the page's clock, which is the run's clock in a real page (`Date.now()` in both).
+- `Spec-Service` is not required, as today (A-9).
+- Two scopes on two pages can share one ProgramRun declaration. Each page runs its own worker, and state is not shared between pages or tabs.
+
+## 9. Test plan
+
+Every command runs through the build pool, as AGENTS.md says. `node --test` and Playwright run through `task` with workers as the Taskfile sets them.
+
+### 9.1 Without a browser
+
+- **`spec check .model`**: the new types; `spec sim` of `RunState` (no start while Running, no stop outside it, no failure without a message, a restart clearing the window).
+- **Reader**: `<Program>` read into a golden unit, its refusals (no `run`, no `as`, an unknown message code) in `writers/fixtures/jsx/refusals/`, and the kit units of `ActionButton`, `RunStatus` and `RunLog`.
+- **ui-web** (a new `tests/run.rs`):
+  - the live program of a run page against a golden page (`tests/golden/run-page/`, written by the writer, reviewed);
+  - the program written byte for byte with its digest;
+  - the host files written only on a run site, and only the form's;
+  - `front-end-route` on a host file and on the program;
+  - each refusal by name: single-file, `serving = static`, `records` before HOST-4, an ungranted listener or environment name, a base on a listener the run lacks, two bases for one use, bytes that are not their form, a build without the host files.
+- **spec-ui protocol test**: the run page's answer valid against the `/3` writer-answer schema, its binary files equal to `build/run-host/`.
+- **Runtime** (`runtime/run.test.mjs`, `node --test`) against a stub of entaxis-host's `start` with no worker:
+  - line splitting across chunks, streams and the end;
+  - the `keep` window and `dropped`;
+  - one `wrote` per burst;
+  - `runFetch`'s target, headers, abort and its failures before listening, after the end and on `not-listening`;
+  - the mapping of every `ended` and start failure to its event and message;
+  - Stop's grace leading to `terminate`;
+  - a restart after Ended and after Failed;
+  - a use without a base still calling the origin.
+- **serve.mjs**: the three headers on a file, an answer forwarded byte for byte, files only without `--upstream`.
+
+### 9.2 Playwright (`tests/browser/run.spec.mjs`)
+
+The browser comes from the Playwright of the existing suite, and Chromium is the one proven by entaxis-host's T2 and cir's T3.
+
+- **B1, a tiny compiled program.**
+  - The fixture `writers/fixtures/run/echo-api.wat` is synthetic and written here. The test compiles it with the `wat` crate (a dev-dependency) into `build/`; no binary fixture is committed.
+  - It listens on `api`, writes one line to stderr at start, answers `GET /api/items` with a JSON list and `POST /api/items` with its body, writes one stdout line per request, and returns on `stopped`.
+  - Its page has a Program scope with `RunStatus`, `RunLog`, Start and Stop, a Query on `items` and a form on `add`, both bound to the run.
+  - Checks:
+    - autostart reaches Running;
+    - the log shows the stderr line toned as an error, then one line per request in order;
+    - the Query shows the items and the form's answer;
+    - Stop ends with exit 0, and the Query then shows `network: the run echo is not running`;
+    - Start runs it fresh;
+    - a page served without the headers shows the isolation message, and no worker starts;
+    - a program file changed after the build shows the load message with both digests;
+    - a grant wider than the module's requirement shows `over-granted`;
+    - no request leaves the page for the run's uses: `page.on("request")` sees only the site's files.
+- **B2, the interpreted form.** The same page and checks with a cir/1 program run by cir-run-web. A program that only writes and exits can be built today, with spec's `Cir/CirVm` of a synthetic program entry, for the log, the status and the exit. One that serves HTTP waits on a public cir/1 fixture (CIR-1).
+- **B3, two actors in one page.**
+  - Yes, in one page. Two browser contexts would each run their own service, so the console suite's A and B contexts (records/console-design.md §5.4) cannot share one in-page service.
+  - The test page calls the same screen twice, in `actor-a` and `actor-b`, both bound to one run. Acting in A shows the move in B after B's poll.
+  - The page clock is installed at the real time: the worker's clock is not the page's (HOST-11), and the Idempotency-Key's time must lie in the service's window.
+- **B4, two runs in one page.** Two programs, each with a use bound to it. Each use reaches its own run, and stopping one leaves the other serving.
+- **B5, the todo console against an in-page todo service.** No wasm todo service exists today (§9.5). The test is written now as an expected failure under D163's rule: its title begins *SPEC-1 and HOST-4, expected to fail*, and its annotation names spec docs/run.md §1.5 (design, not built) and entaxis-host-web's `unknown-provider` for `records`. Once both close, it runs the console's todo-docker scenarios (`*.expected.jsonl`) with B3's two actors in one page, and the marker comes off.
+- **CSP.** B1's page is served once with `Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'` and runs.
+
+### 9.3 Whether a wasm todo service exists (checked 2026-12-18)
+
+- **spec.** `spec build --entry service` writes the Go service (`spec-go-service`, `net/http`), which runs natively. The runner's service main is a cir/1 `main` over `HttpIn` and `RecordStore` (spec docs/run.md §1.5), which `Cir/CirVm` would write as `<name>.cir.json` and `Cir/WasiWasm32` as `<name>.wasm`. That document is "design, not built" at spec main 67f83c4: `crates/lower/src/service.rs` holds the service manifest only (SPEC-1).
+- **The records need.** Once built, the service main needs `records` (`rec_list`, `rec_get`, `rec_put`), which entaxis-host-web refuses (HOST-4).
+- **cir.** A Go service read by cir's Go reader and run by cir-run-web (cir docs/browser-host.md §1, §5) keeps its store in memory, so it needs no `records`. But the reader of what a service's `main` reaches is work in progress there, and spec's todo service is not Go source cir reads.
+- **So:** B1 to B4 can be built now on a synthetic program; B5 waits on SPEC-1 and HOST-4.
+
+## 10. Open questions
+
+### 10.1 For entaxis-org
+
+| ID | Question | Proposed |
+|---|---|---|
+| ORG-1 | Where a use's base is declared | on the Page (`Page.bases`), as routes are a binding; alternatives are a field of the use (which would split the console's package per site) or a scope given by the `<Program>` tag (which would tie screens to runs) |
+| ORG-2 | The host module and the interpreter built into spec-ui (§5.2) or declared resources | built in, as D165 |
+| ORG-3 | The option `serving` (`static` by default, `isolated`) and its name | as proposed |
+| ORG-4 | A run's lifetime | the page's: one worker per ProgramRun per page, fresh at each start and load; webdb is entaxis-host's stage 2 |
+| ORG-5 | B5 as an expected failure until SPEC-1 and HOST-4 close | yes, D163's rule |
+| ORG-6 | Whether the writer refuses `env` values or `stdin` as possible secrets | no refusal; §7 says they are public |
+| ORG-7 | The consumer's static page | moves onto this once the consumer's service runs as a program form here; that is the application's own work, outside this repository |
+
+### 10.2 For entaxis-host (sent 2026-12-18; no answer yet)
+
+The session `entaxis-host` could not be reached from this design's session (SendMessage: no agent of that name). The questions were relayed through the coordinating session, and their answers go here.
+
+| ID | Question |
+|---|---|
+| HOST-1 | Delivery: is `task web:build` byte-reproducible at a revision, so its SHA-256 can be pinned, or will entaxis-host publish release assets with checksums? What are the sizes of `entaxis_host_web_bg.wasm` and `cir_run_web_bg.wasm`? |
+| HOST-2 | A protocol constant exported by `entaxis-host-web.js` (for example `entaxis-host-web/1`) and checked against the wasm-bindgen output in the worker, so a mismatched pair fails start by name |
+| HOST-3 | On the interpreter path, is the program's requirement held to the grant at start (`Least`: `over-granted`, `not-granted`), or refused only at call time? If only at call time, could `entaxis_web_run`'s path answer the requirement first, as `entaxis_web_load` answers `requires`? |
+| HOST-4 | `records` in a page: entaxis-host-local's in-memory `RecordStore` as a stage-1 provider of `WebHost`, with no persistence, for spec's service main |
+| HOST-5 | fetch: is the response body always a string, and what becomes of content that is not UTF-8? Are header names lower case, with one value each? Can a pending request be cancelled, or does the page drop the answer? |
+| HOST-6 | Stop: the recommended grace before `terminate()`. Does `terminate()` always settle `{status: 70, error: "terminated by the page"}`? Is a restart a new `start`? |
+| HOST-7 | Output: is `text` one row call's text, decoded UTF-8, perhaps without a final newline? Is there a bound on one text, and is a chatty program batched? |
+| HOST-8 | Two `start`s in one page: is there any module-level state the runs share, and any limit on their number? |
+| HOST-9 | CSP: do the module and the glue run under `script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`, without `unsafe-eval` or `blob:`? |
+| HOST-10 | Is `routes[listener]` the bindings list of four-text objects (spec docs/routes.md §7.2)? |
+| HOST-11 | Under Playwright's page clock, the worker's `Date.now()` and `performance.now()` stay real, right? |
+
+### 10.3 For cir and spec
+
+| ID | To | Question |
+|---|---|---|
+| CIR-1 | cir | A public cir/1 fixture that serves HTTP on one listener and exits on `stopped` (T3's program at a pinned revision, or a way to write one from source with `cir translate`), for B2 |
+| CIR-2 | cir | The check that tells cir/1 module bytes from other JSON (the version key), for the writer's form check |
+| SPEC-1 | spec | The runner's service main on `Cir/CirVm` and `Cir/WasiWasm32` (docs/run.md §1.5), which a page runs as the in-page service |
+| SPEC-2 | spec | A Build's product as a resource of another Build of the unit (`programOf`, as `routesOf` is for tables), so a page's unit can declare the service it runs without a two-step build |
+| SPEC-3 | spec | The front-end proxy of `spec deploy` (docs/run.md §9.5) sending the two headers for a front end that runs a program |
+
+## 11. Order of work, after review
+
+Each step has its own commit and its own test:
+
+1. The IR of §2, with `spec check .model` and the obligation count recorded.
+2. The reader's `<Program>` tag and the kit's `ActionButton`, `RunStatus` and `RunLog`.
+3. `task run-host` and spec-ui's built-in files, with their sizes measured.
+4. ui-web: `ui-web/10`, the files, the option `serving` and the refusals.
+5. The runtime: run host, `runFetch`, output, and the node tests.
+6. serve.mjs.
+7. B1, B3, B4 and the CSP case; B2 as far as CIR-1 allows; B5 as an expected failure.
+8. A roadmap entry and this record's decisions.
