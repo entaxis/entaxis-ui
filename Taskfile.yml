@@ -429,7 +429,7 @@ tasks:
         mv out/ui-web "$dir/site"
 
   writers:service:
-    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, on the binding moved alone too; build the Go service of todo-docker on spec-model/2 (spec-service/4) and that of writers/fixtures/console-kinds on spec-model/2, and test the console on spec-service/4 in browser contexts against each
+    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, on the binding moved alone too; build the Go services of todo-docker and of writers/fixtures/console-kinds on spec-model/2 (spec-service/4) and their consoles with spec build --target ui-web over spec-plugin/4 (writers:console4), and test those consoles in browser contexts against each
     deps: [spec-cli]
     vars:
       SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
@@ -437,6 +437,7 @@ tasks:
       LIVE: '{{.ROOT_DIR}}/build/writers/livegraph-site'
       SERVICE4: '{{.ROOT_DIR}}/build/writers/todo-docker-service-v2'
       KINDS4: '{{.ROOT_DIR}}/build/writers/console-kinds-service-v2'
+      CONSOLE4: '{{.ROOT_DIR}}/build/writers/console4'
     cmds:
       - task: writers:todo
         vars:
@@ -447,6 +448,10 @@ tasks:
         vars:
           SPEC: '{{.SPEC}}'
           DIR: '{{.LIVE}}'
+      - task: writers:console4
+        vars:
+          SPEC: '{{.SPEC}}'
+          OUT: '{{.CONSOLE4}}'
       - cmp "{{.LIVE}}/site/live.html" writers/ui-web/tests/golden/livegraph-page/live.html
       - cmp "{{.LIVE}}/site/current.html" writers/ui-web/tests/golden/livegraph-page/current.html
       - cmp "{{.LIVE}}/site/app.js" writers/ui-web/runtime/app.js
@@ -472,7 +477,41 @@ tasks:
         spec=$(command -v "{{.SPEC}}")
         case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
         cd writers/ui-web/tests/browser
-        UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/renamed" UI_WEB_CONSOLE_MOVED="{{.DIR}}/moved" UI_WEB_PROJECT="{{.DIR}}/project" UI_WEB_SPEC="$spec" UI_WEB_SITE="{{.LIVE}}/site" UI_WEB_SERVICE4="{{.SERVICE4}}/build/go/todo" UI_WEB_SERVICE4_KINDS="{{.KINDS4}}/build/go/kinds" npx playwright test --config playwright.service.config.mjs --workers=1
+        UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/renamed" UI_WEB_CONSOLE_MOVED="{{.DIR}}/moved" UI_WEB_PROJECT="{{.DIR}}/project" UI_WEB_SPEC="$spec" UI_WEB_SITE="{{.LIVE}}/site" UI_WEB_SERVICE4="{{.SERVICE4}}/build/go/todo" UI_WEB_SERVICE4_KINDS="{{.KINDS4}}/build/go/kinds" UI_WEB_CONSOLE4="{{.CONSOLE4}}/todo/out/ui-web" UI_WEB_CONSOLE4_KINDS="{{.CONSOLE4}}/kinds/out/ui-web" npx playwright test --config playwright.service.config.mjs --workers=1
+
+  writers:console4:
+    desc: Build the consoles of writers/fixtures/todo-docker and writers/fixtures/console-kinds on spec-service/4 with spec build --target ui-web, the plugin ui-web declared with protocol = 4 (spec-plugin/4, spec-model/2), into <OUT>/<name>/out/ui-web, and hold each to its golden page
+    deps: [writers]
+    vars:
+      SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
+      OUT: '{{.OUT | default (print .ROOT_DIR "/build/writers/console4")}}'
+    cmds:
+      - |
+        set -eu
+        spec="{{.SPEC}}"
+        out="{{.OUT}}"
+        rm -rf "$out"
+        mkdir -p "$out"
+        export XDG_DATA_HOME="$out/data"
+        "$spec" install console > "$out/dependency"
+        digest=$(sed -n 's/^ *digest = "\(sha256:[0-9a-f]*\)"$/\1/p' "$out/dependency")
+        [ -n "$digest" ] || { echo "writers:console4: spec install console printed no digest" >&2; exit 1; }
+        for c in todo:writers/fixtures/todo-docker/todo.spec:todo-docker-v2 kinds:writers/fixtures/console-kinds/kinds.spec:console-kinds-v2; do
+          name=${c%%:*}; rest=${c#*:}; source=${rest%%:*}; golden=${rest#*:}
+          dir="$out/$name"
+          mkdir -p "$dir"
+          cp "$source" "$dir/$name.spec"
+          printf '%s\n' 'spec 0.1' '' 'version = 2' '' \
+            'entaxisUiConsole : Dependency {' '    name = "entaxis-ui-console"' "    digest = \"$digest\"" '}' '' \
+            'project : Project {' "    name = \"$name-console4\"" "    sources = [\"$name.spec\"]" '}' '' \
+            "$name : Build {" "    sources = [\"$name.spec\"]" '    deps = [entaxisUiConsole]' '    out = "out"' '}' '' \
+            'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 4' '    contributes = [Writer]' \
+            '    program = "{{.ROOT_DIR}}/build/writers/release/spec-ui"' '}' > "$dir/.spec"
+          "$spec" build "$dir" --target ui-web
+          cmp "$dir/out/ui-web/index.html" "writers/ui-web/tests/golden/$golden/index.html"
+          cmp "$dir/out/ui-web/app.css" writers/ui-web/tests/golden/console-kinds/app.css
+          cmp "$dir/out/ui-web/app.js" writers/ui-web/runtime/app.js
+        done
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream

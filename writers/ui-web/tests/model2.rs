@@ -2,8 +2,10 @@
 //! request of the draft `spec-plugin/4` that the schema `writer-request`
 //! holds valid (`spec_protocol::v4::schemas`), and the console over the todo
 //! and kinds fixtures rendered with the service view of their models
-//! embedded into `spec-model/2` by spec's own `embed`. The IR is still read
-//! from `spec-model/1`.
+//! embedded into `spec-model/2` by spec's own `embed`, then written by the
+//! writer of `spec-plugin/4` from that model alone, its coverage held to the
+//! model's spans. The IR is read from `spec-model/1`: the checked model
+//! here, the projection of the request's model over `/4`.
 
 use std::path::{Path, PathBuf};
 
@@ -118,17 +120,36 @@ fn a_minimal_writer_request_reads_the_service_of_model2() {
         "options": {}, "model": model, "digest": digest, "schemas": {}
     });
     assert_valid("writer-request", &request);
-    let request = v4::WriterRequest::from_json(&request.to_string()).expect("a /4 request");
+    let request = writer_request(&request.to_string());
     let lifecycle = json!({"systems": [{"system": "Door", "field": "phase",
         "states": ["Open", "Shut"], "initial": "Open",
         "transitions": [{"from": "Open", "to": "Shut", "operation": "system:Door/operation:shut",
                          "outcome": "system:Door/operation:shut/outcome:0"}]}]});
     assert_valid("lifecycle", &lifecycle);
     let lifecycle = Lifecycle::from_json(&lifecycle.to_string()).expect("a lifecycle");
-    let view = v4::service_view(&request, &lifecycle).expect("a service view");
+    let view = service_view_v2(&request.model, &lifecycle).expect("a service view");
     assert_eq!(view.version, ModelVersion::V2);
     let door = view.service_type("Door").expect("Door");
     assert_eq!(door.events[0].inputs[0].name, "note");
+
+    // The writer answers /4. It reads the IR from the projection of the
+    // model to spec-model/1, which this hand-written model, outside the
+    // image of `embed`, has none of: refused by name, nothing written.
+    let answer = v4::write(&request);
+    assert_eq!(answer.protocol, "spec-plugin/4");
+    assert!(answer.files.is_empty());
+    assert_eq!(
+        codes(&answer),
+        ["ui-web-unsupported"],
+        "{:?}",
+        answer.diagnostics
+    );
+    let message = &answer.diagnostics[0].message;
+    assert!(
+        message.contains("spec_model::v2::project")
+            && message.contains("system:Door/operation:shut: an operation that no field declares"),
+        "{message}"
+    );
 
     let mut other = serde_json::to_value(&request.model).expect("JSON");
     other["version"] = json!("spec-model/1");
@@ -136,7 +157,43 @@ fn a_minimal_writer_request_reads_the_service_of_model2() {
         "protocol": "spec-plugin/4", "contribution": "writer", "plugin": "ui-web",
         "options": {}, "model": other, "digest": "", "schemas": {}
     });
-    assert!(v4::WriterRequest::from_json(&wrong.to_string()).is_err());
+    let answer = v4::write(&writer_request(&wrong.to_string()));
+    assert!(
+        answer.diagnostics[0]
+            .message
+            .contains("a model of spec-model/1"),
+        "{:?}",
+        answer.diagnostics
+    );
+
+    // An embedded spec 0.1 unit projects; without a ui::Page there is
+    // nothing to write.
+    let todo = v2::embed(&checked(&[TODO.into()])).expect("todo-docker embeds");
+    let answer = v4::write(&spec_protocol::v4::WriterRequest::new("ui-web", todo));
+    assert!(answer.files.is_empty());
+    assert_eq!(
+        codes(&answer),
+        ["ui-web-invalid"],
+        "{:?}",
+        answer.diagnostics
+    );
+    assert!(
+        answer.diagnostics[0].message.contains("no ui::Page"),
+        "{:?}",
+        answer.diagnostics
+    );
+}
+
+/// The writer request of `/4` in `text`, read by spec's own types.
+fn writer_request(text: &str) -> spec_protocol::v4::WriterRequest {
+    match spec_protocol::v4::Request::from_json(text).expect("a request of /4") {
+        spec_protocol::v4::Request::Writer(r) => r,
+        other => panic!("a writer request, not {:?}", other.contribution()),
+    }
+}
+
+fn codes(answer: &spec_protocol::WriterAnswer) -> Vec<&str> {
+    answer.diagnostics.iter().map(|d| d.code.as_str()).collect()
 }
 
 /// The page without the items of its state graphs (`…transitions.<i>.transition`)
@@ -334,9 +391,63 @@ fn the_console_renders_with_the_service_view_of_model2() {
                     },
                     new,
                 );
+                writes_over_plugin_4(&what, embedded, &v2);
             }
         }
     }
+}
+
+/// The writer of `/4` given the embedded model alone, as `spec build
+/// --target ui-web` sends it to a plugin of `protocol = 4`: the files are
+/// `expected`, those of the IR with the service view of `spec-model/2`, and
+/// the coverage holds to the model's spans (`v4::coverage_problems`, which
+/// spec applies): each page, and each served system with its fields and
+/// operations; nothing at a type `embed` adds (`Natural`) or lifts (the
+/// lifecycle enum).
+fn writes_over_plugin_4(what: &str, model: v2::Model, expected: &[File]) {
+    let request = spec_protocol::v4::WriterRequest::new("ui-web", model);
+    let answer = v4::write(&request);
+    assert_eq!(answer.protocol, "spec-plugin/4");
+    assert!(
+        answer.diagnostics.is_empty(),
+        "{what}: {:?}",
+        answer.diagnostics
+    );
+    assert!(answer.files == expected, "{what}: the files of /4");
+    let problems = spec_protocol::v4::coverage_problems(&answer, &request.model);
+    assert!(problems.is_empty(), "{what}: {problems:#?}");
+    let count = |kind: &str| {
+        answer
+            .coverage
+            .entries
+            .iter()
+            .filter(|c| c.kind.as_deref() == Some(kind))
+            .count()
+    };
+    let view = v4::service_view(&request.model).expect("the service view");
+    let served: Vec<_> = view
+        .types
+        .iter()
+        .filter(|t| t.collection.is_some() && t.package.as_deref() != Some("ui"))
+        .collect();
+    let events: usize = served.iter().map(|t| t.events.len()).sum();
+    let fields: usize = served.iter().map(|t| t.fields.len()).sum();
+    assert_eq!(count("instance"), 1, "{what}: the console's page");
+    assert_eq!(count("system"), served.len(), "{what}");
+    assert_eq!(count("operation"), events, "{what}");
+    assert_eq!(
+        count("param") + count("state") + count("let") + count("field"),
+        fields,
+        "{what}"
+    );
+    assert_eq!(
+        answer.coverage.entries.len(),
+        1 + served.len() + events + fields,
+        "{what}: {:#?}",
+        answer.coverage.entries
+    );
+    let natural = request.model.types.iter().any(|t| t.name == "Natural");
+    assert!(natural, "{what}: embed adds the alias Natural");
 }
 
 /// The page `html` held byte for byte to tests/golden/<name>/index.html,

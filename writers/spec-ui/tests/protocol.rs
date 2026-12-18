@@ -5,7 +5,8 @@
 //! (`spec_protocol::schemas`, which spec keeps equal to
 //! `crates/protocol/schemas/3/`) and to the protocol's rules
 //! (`WriterAnswer::from_json_as`, `ReaderAnswer::from_json`). A request of
-//! `spec-plugin/1` or `spec-plugin/2` is refused.
+//! `spec-plugin/1` or `spec-plugin/2` is refused. A writer request of the
+//! draft `spec-plugin/4` is answered in `/4`, held to its schemas.
 
 #[path = "../../ui-web/tests/common/mod.rs"]
 mod common;
@@ -429,6 +430,63 @@ fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
     assert_eq!(module.text(), None);
     assert_eq!(module.bytes(), wasm.as_slice());
     assert_eq!(answer.files[4].text(), Some(glue.as_str()));
+}
+
+/// The schema `stem` of the draft `spec-plugin/4`.
+fn schema_4(stem: &str) -> Value {
+    spec_protocol::v4::schemas()
+        .into_iter()
+        .find(|(s, _)| *s == stem)
+        .unwrap_or_else(|| panic!("no schema {stem} of /4"))
+        .1
+}
+
+/// The writer over the draft `spec-plugin/4`, which spec speaks to a writer
+/// of `protocol = 4` (docs/plugins.md §6.7): the console's build over
+/// todo-docker, embedded as `spec build` embeds a spec 0.1 unit, answered in
+/// `/4`, valid against its schema, its coverage at spans of the request's
+/// model (`v4::coverage_problems`, `bad-answer` otherwise). The console reads
+/// its instances from `spec-service/4`. The program still answers `/2`
+/// beside it.
+#[test]
+fn ui_web_answers_a_writer_request_of_spec_plugin_4() {
+    assert_eq!(spec_ui::PROTOCOL_4, Version::V4);
+    let model = spec_model::v2::embed(&console_model(FIXTURES[0].1)).expect("it embeds");
+    let request = spec_protocol::v4::WriterRequest::new("ui-web", model);
+    let input = to_json(&request);
+    let validator =
+        jsonschema::draft202012::new(&schema_4("writer-request")).expect("a valid JSON Schema");
+    assert!(validator.is_valid(&serde_json::from_str(&input).expect("JSON")));
+    let out = run(&input);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{:?}: {stderr}", out.status);
+    let stdout = String::from_utf8(out.stdout).expect("UTF-8");
+    let validator =
+        jsonschema::draft202012::new(&schema_4("writer-answer")).expect("a valid JSON Schema");
+    let value: Value = serde_json::from_str(&stdout).expect("JSON");
+    let errors: Vec<String> = validator
+        .iter_errors(&value)
+        .map(|e| e.to_string())
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    let answer = WriterAnswer::from_json_as(&stdout, Version::V4)
+        .unwrap_or_else(|e| panic!("{}: {e}", e.code()));
+    assert_eq!(answer.diagnostics, vec![]);
+    assert_eq!(
+        spec_protocol::v4::coverage_problems(&answer, &request.model),
+        Vec::<String>::new()
+    );
+    assert!(!answer.coverage.entries.is_empty());
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["index.html", "app.css", "app.js"]);
+    assert!(answer.files[0].text.contains("instances4"));
+
+    let answer = answer_of(
+        &writer_request("ui-web", console_model(FIXTURES[0].1)),
+        "todo-docker over /2",
+    );
+    assert_eq!(answer.diagnostics, vec![]);
+    assert!(!answer.files[0].text.contains("instances4"));
 }
 
 #[test]

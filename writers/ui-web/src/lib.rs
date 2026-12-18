@@ -377,19 +377,11 @@ pub fn render(model: &Model) -> Result<Vec<WrittenFile>, Refusal> {
 /// run time alone (D165). It renders on a thread of the writer's own with
 /// its stack of [`STACK`] bytes (D137).
 pub fn render_with(model: &Model, options: &Options) -> Result<Vec<WrittenFile>, Refusal> {
-    std::thread::scope(|s| {
-        let rendering = std::thread::Builder::new()
-            .name(WRITER.into())
-            .stack_size(STACK)
-            .spawn_scoped(s, || render_on_this_thread(model, options))
-            .map_err(|e| Refusal {
-                code: UNSUPPORTED,
-                message: format!("the writer cannot start the thread it renders on: {e}"),
-                span: None,
-            })?;
-        rendering
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    render_with_view(model, options, &mut || {
+        service::service_value(
+            &view_of(ui_model::service_view(model))?,
+            options.routes.as_ref(),
+        )
     })
 }
 
@@ -404,29 +396,46 @@ pub fn render_with(model: &Model, options: &Options) -> Result<Vec<WrittenFile>,
 /// can write. Memory the thread does not touch is not committed.
 const STACK: usize = 64 * 1024 * 1024;
 
-/// The files of [`render_with`], rendered on the calling thread.
-fn render_on_this_thread(model: &Model, options: &Options) -> Result<Vec<WrittenFile>, Refusal> {
-    let lowered = lowering::lower(model)?;
-    render_pages(lowered.as_ref().unwrap_or(model), options, &mut || {
-        service::service_value(
-            &view_of(ui_model::service_view(model))?,
-            options.routes.as_ref(),
-        )
-    })
-}
-
 /// The files of [`render_with`] for the IR of `ir`, a `ui::Service` bound
 /// to `service`: the service view of a model of either version
-/// (`ui_model::service_view`, `ui_model::service_view_v2`). The IR is read
-/// from `spec-model/1` until it has `spec-model/2` data (records/spec-0.3.md).
+/// (`ui_model::service_view`, `ui_model::service_view_v2`) on the routes of
+/// the options' table. The IR is read from `spec-model/1` until it has
+/// `spec-model/2` data (records/spec-0.3.md).
 pub fn render_with_service(
     ir: &Model,
     service: &ui_model::ServiceView,
     options: &Options,
 ) -> Result<Vec<WrittenFile>, Refusal> {
-    let lowered = lowering::lower(ir)?;
-    render_pages(lowered.as_ref().unwrap_or(ir), options, &mut || {
+    render_with_view(ir, options, &mut || {
         service::service_value(service, options.routes.as_ref())
+    })
+}
+
+/// The files of [`render_with`] for the IR of `ir`, a `ui::Service` bound
+/// to what `service` gives, which runs once, when a page first binds it;
+/// rendered on a thread of the writer's own with its stack of [`STACK`]
+/// bytes (D137).
+fn render_with_view(
+    ir: &Model,
+    options: &Options,
+    service: &mut (dyn FnMut() -> Result<PVal, Refusal> + Send),
+) -> Result<Vec<WrittenFile>, Refusal> {
+    std::thread::scope(|s| {
+        let rendering = std::thread::Builder::new()
+            .name(WRITER.into())
+            .stack_size(STACK)
+            .spawn_scoped(s, || {
+                let lowered = lowering::lower(ir)?;
+                render_pages(lowered.as_ref().unwrap_or(ir), options, service)
+            })
+            .map_err(|e| Refusal {
+                code: UNSUPPORTED,
+                message: format!("the writer cannot start the thread it renders on: {e}"),
+                span: None,
+            })?;
+        rendering
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     })
 }
 
