@@ -459,7 +459,7 @@ fn render_pages(
         }
         let page_theme = (
             p.req_reference("theme")?,
-            p.member("mode")?.unwrap_or("System"),
+            p.member("mode")?.unwrap_or("Dark"),
         );
         match theme {
             None => theme = Some(page_theme),

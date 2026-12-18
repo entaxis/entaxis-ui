@@ -638,16 +638,17 @@ fn the_production_content_is_html_and_each_live_node_a_template() {
     let html = body(index);
     let shown = production(html);
     for part in [
-        "<h1 id=\"console.title\" class=\"kit-heading\">Service console</h1>",
+        "<h1 id=\"console.header.title\" class=\"kit-brand\">Service console</h1>",
         "<legend>Service types</legend>",
         "<input id=\"console.types.Ticket.type-tab\" name=\"console.types\" type=\"radio\" \
          checked><label for=\"console.types.Ticket.type-tab\">Ticket</label>",
         "<label for=\"console.types.Note.type-tab\">Note</label>",
-        ">owners: List&lt;Text&gt;</p>",
+        "fields.owners.field.name\" class=\"kit-paragraph\">owners</p>",
+        "fields.owners.field.type.type-text\" class=\"kit-paragraph\">List&lt;Text&gt;</p>",
         "class=\"Column ui-disclosure kit-disclosure\"><summary>Transitions</summary>",
         "transitions.0.transition.to\">Open</td>",
         "transitions.16.transition.refusal\">AlreadyClosed</td>",
-        ">pinned: Bool</p>",
+        "fields.pinned.field.name\" class=\"kit-paragraph\">pinned</p>",
     ] {
         assert!(shown.contains(part), "{part} is not shown without script");
     }
@@ -674,17 +675,16 @@ fn the_production_content_is_html_and_each_live_node_a_template() {
     );
 }
 
+/// The console's page sets no mode: it shows the dark mode of its theme
+/// whatever the reader's system prefers (records/console-design.md D114).
 #[test]
-fn app_css_holds_the_theme_dark_and_light() {
+fn app_css_holds_the_dark_theme_alone() {
     let files = render_kinds();
     let css = file(&files, "app.css");
-    assert!(css.contains("color-scheme: dark light;"), "{css}");
+    assert!(css.contains("color-scheme: dark;"), "{css}");
     assert!(css.contains("--ui-background: rgb(9 15 26);"), "{css}");
-    assert!(
-        css.contains("@media (prefers-color-scheme: light)"),
-        "{css}"
-    );
-    assert!(css.contains("--ui-background: rgb(243 246 250);"), "{css}");
+    assert!(!css.contains("prefers-color-scheme"), "{css}");
+    assert!(!css.contains("--ui-background: rgb(243 246 250);"), "{css}");
     assert!(css.ends_with(ui_web::STYLE));
 }
 

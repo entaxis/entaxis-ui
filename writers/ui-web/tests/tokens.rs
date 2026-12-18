@@ -645,6 +645,10 @@ fn a_token_whose_value_does_not_fit_its_kind_is_refused_by_name() {
 #[test]
 fn the_modes_of_a_theme_share_their_geometry() {
     let other_space = |n: &str, t: String| {
+        // The light mode is checked where a page takes it (records/console-design.md D114).
+        if n == "console/page.spec" {
+            return page_with(n, t, "mode = Light");
+        }
         if n != ".model/theme.spec" {
             return t;
         }
@@ -689,6 +693,11 @@ fn the_modes_of_a_theme_share_their_geometry() {
 #[test]
 fn a_color_pair_below_the_contrast_floor_is_refused_by_name() {
     let edit = |n: &str, t: String| {
+        // The light mode is checked where a page takes it
+        // (records/console-design.md D114).
+        if n == "console/page.spec" {
+            return page_with(n, t, "mode = Light");
+        }
         if n != ".model/theme.spec" {
             return t;
         }
@@ -726,18 +735,27 @@ fn page_with(name: &str, text: String, line: &str) -> String {
     )
 }
 
-/// A page shows its theme in the mode the reader's system prefers by
-/// default: the dark tokens first, the light ones under
-/// `prefers-color-scheme: light`. In the mode Dark or Light it shows that
-/// mode alone, the page theme's or the other of its name.
+/// A page shows the dark mode of its theme by default, whatever the
+/// reader's system prefers (records/console-design.md D114). In the mode
+/// Dark or Light it shows that mode alone, the page theme's or the other of
+/// its name; in the mode System the dark tokens first and the light ones
+/// under `prefers-color-scheme: light`.
 #[test]
-fn a_page_follows_the_preferred_color_scheme_or_keeps_one_mode() {
+fn a_page_is_dark_by_default_and_keeps_the_mode_it_sets() {
     let css = app_css();
     assert!(
-        css.contains("  color-scheme: dark light;\n  --ui-background: rgb(9 15 26);"),
+        css.contains("  color-scheme: dark;\n  --ui-background: rgb(9 15 26);"),
         "{css}"
     );
-    assert!(css.contains("@media (prefers-color-scheme: light) {\n  :root {\n    --ui-background: rgb(243 246 250);"), "{css}");
+    assert!(!css.contains("prefers-color-scheme"), "{css}");
+    let m = console(&|n, t| page_with(n, t, "mode = System")).unwrap_or_else(|e| panic!("{e:#?}"));
+    let files = ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let css = file(&files, "app.css");
+    assert!(
+        css.contains("  color-scheme: dark light;\n  --ui-background: rgb(9 15 26);"),
+        "System: {css}"
+    );
+    assert!(css.contains("@media (prefers-color-scheme: light) {\n  :root {\n    --ui-background: rgb(243 246 250);"), "System: {css}");
     for (mode, scheme, background) in [
         ("Dark", "dark", "rgb(9 15 26)"),
         ("Light", "light", "rgb(243 246 250)"),
@@ -777,11 +795,13 @@ fn a_theme_without_a_token_the_style_sheet_reads_is_refused_by_name() {
 
 /// A control's outline keeps 3:1 against the canvas and the panel
 /// (records/console-design.md D103): the light `control-line` set back to a
-/// pale rule is refused, naming the pair and its ratio; a decorative line
-/// has no floor, so the reference's dark `line`, 1.4:1, is taken.
+/// pale rule is refused, naming the pair and its ratio, on a page that
+/// takes the light mode (`mode = Light`, D114); a decorative line has no
+/// floor, so the reference's dark `line`, 1.4:1, is taken.
 #[test]
 fn a_control_outline_below_three_to_one_is_refused_and_a_decorative_line_is_not() {
     let edit = |n: &str, t: String| {
+        let t = page_with(n, t, "mode = Light");
         if n != ".model/theme.spec" {
             return t;
         }

@@ -4,7 +4,7 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# The console of a service model, one tab per service type.
+# The console of a service model in an application frame, its header, then one segment per service type.
 console : Component {
     symbol = "Console"
     parameters = [console_p_service]
@@ -22,7 +22,7 @@ console_n0 : Body {
 }
 
 console_n0_call : Call {
-    component = ui::kit::kitStack
+    component = ui::kit::kitAppShell
     arguments = [console_n0_a_id]
     slots = [console_n0_children]
 }
@@ -35,7 +35,7 @@ console_n0_a_id : Argument {
 
 console_n0_children : SlotFill {
     slot = "children"
-    content = [console_n1, console_n2]
+    content = [console_n1, console_n4]
 }
 
 console_n1 : Body {
@@ -44,7 +44,7 @@ console_n1 : Body {
 }
 
 console_n1_call : Call {
-    component = ui::kit::kitHeading
+    component = ui::kit::kitHeader
     arguments = [console_n1_a_id]
     slots = [console_n1_children]
 }
@@ -52,26 +52,12 @@ console_n1_call : Call {
 console_n1_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "title"
+    literal = "header"
 }
 
 console_n1_children : SlotFill {
     slot = "children"
-    content = [console_n1_text]
-}
-
-console_n1_text : Body {
-    form = TextRuns
-    runs = console_n1_runs
-}
-
-console_n1_runs : TextRuns {
-    runs = [console_n1_r0]
-}
-
-console_n1_r0 : Run {
-    form = Literal
-    literal = "Service console"
+    content = [console_n2, console_n3]
 }
 
 console_n2 : Body {
@@ -80,49 +66,70 @@ console_n2 : Body {
 }
 
 console_n2_call : Call {
-    component = ui::kit::kitTabs
-    arguments = [console_n2_a_id, console_n2_a_label]
+    component = ui::kit::kitBrand
+    arguments = [console_n2_a_id]
     slots = [console_n2_children]
 }
 
 console_n2_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "types"
-}
-
-console_n2_a_label : Argument {
-    parameter = "label"
-    form = Literal
-    literal = "Service types"
+    literal = "title"
 }
 
 console_n2_children : SlotFill {
     slot = "children"
-    content = [console_n3]
+    content = [console_n2_text]
+}
+
+console_n2_text : Body {
+    form = TextRuns
+    runs = console_n2_runs
+}
+
+console_n2_runs : TextRuns {
+    runs = [console_n2_r0]
+}
+
+console_n2_r0 : Run {
+    form = Literal
+    literal = "Service console"
 }
 
 console_n3 : Body {
-    form = Repeat
-    repeat = console_n3_repeat
+    form = Call
+    call = console_n3_call
 }
 
-console_n3_repeat : Repeat {
-    collection = console_n3_of
-    item = "type"
-    key = console_n4_key
-    body = console_n4
+console_n3_call : Call {
+    component = ui::kit::kitLabel
+    arguments = [console_n3_a_id]
+    slots = [console_n3_children]
 }
 
-console_n3_of : Binding {
-    expression = "service.types"
-    resultType = "List"
-    dependencies = ["service.types"]
+console_n3_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "source"
 }
 
-console_n4_key : Binding {
-    expression = "type.name"
-    dependencies = ["type.name"]
+console_n3_children : SlotFill {
+    slot = "children"
+    content = [console_n3_text]
+}
+
+console_n3_text : Body {
+    form = TextRuns
+    runs = console_n3_runs
+}
+
+console_n3_runs : TextRuns {
+    runs = [console_n3_r0]
+}
+
+console_n3_r0 : Run {
+    form = Literal
+    literal = "Generated from the service model"
 }
 
 console_n4 : Body {
@@ -131,7 +138,7 @@ console_n4 : Body {
 }
 
 console_n4_call : Call {
-    component = ui::kit::kitTab
+    component = ui::kit::kitSegmentedTabs
     arguments = [console_n4_a_id, console_n4_a_label]
     slots = [console_n4_children]
 }
@@ -139,18 +146,13 @@ console_n4_call : Call {
 console_n4_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "type"
+    literal = "types"
 }
 
 console_n4_a_label : Argument {
     parameter = "label"
-    form = Binding
-    value = console_n4_a_label_v
-}
-
-console_n4_a_label_v : Binding {
-    expression = "type.name"
-    dependencies = ["type.name"]
+    form = Literal
+    literal = "Service types"
 }
 
 console_n4_children : SlotFill {
@@ -159,22 +161,78 @@ console_n4_children : SlotFill {
 }
 
 console_n5 : Body {
+    form = Repeat
+    repeat = console_n5_repeat
+}
+
+console_n5_repeat : Repeat {
+    collection = console_n5_of
+    item = "type"
+    key = console_n6_key
+    body = console_n6
+}
+
+console_n5_of : Binding {
+    expression = "service.types"
+    resultType = "List"
+    dependencies = ["service.types"]
+}
+
+console_n6_key : Binding {
+    expression = "type.name"
+    dependencies = ["type.name"]
+}
+
+console_n6 : Body {
     form = Call
-    call = console_n5_call
+    call = console_n6_call
 }
 
-console_n5_call : Call {
+console_n6_call : Call {
+    component = ui::kit::kitTab
+    arguments = [console_n6_a_id, console_n6_a_label]
+    slots = [console_n6_children]
+}
+
+console_n6_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "type"
+}
+
+console_n6_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = console_n6_a_label_v
+}
+
+console_n6_a_label_v : Binding {
+    expression = "type.name"
+    dependencies = ["type.name"]
+}
+
+console_n6_children : SlotFill {
+    slot = "children"
+    content = [console_n7]
+}
+
+console_n7 : Body {
+    form = Call
+    call = console_n7_call
+}
+
+console_n7_call : Call {
     component = typeScreen
-    arguments = [console_n5_a_type]
+    arguments = [console_n7_a_type]
 }
 
-console_n5_a_type : Argument {
+console_n7_a_type : Argument {
     parameter = "type"
     form = Binding
-    value = console_n5_a_type_v
+    value = console_n7_a_type_v
 }
 
-console_n5_a_type_v : Binding {
+console_n7_a_type_v : Binding {
     expression = "type"
     dependencies = ["type"]
 }

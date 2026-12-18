@@ -4,7 +4,7 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# One instance as a compact card, its name and state, every field value or the run error of a field in error by its name, and one disclosure per event that opens its form.
+# One instance as a compact card, its name and state in its head, every field value or the run error of a field in error by its name, and one disclosure per event that opens its form.
 instanceView : Component {
     symbol = "InstanceView"
     parameters = [instanceView_p_type, instanceView_p_instance]
@@ -49,7 +49,7 @@ instanceView_n1 : Body {
 }
 
 instanceView_n1_call : Call {
-    component = ui::kit::kitInline
+    component = ui::kit::kitPanelHeader
     arguments = [instanceView_n1_a_id]
     slots = [instanceView_n1_children]
 }

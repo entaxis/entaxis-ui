@@ -1,14 +1,14 @@
-// The look of the console over the synthetic service and of the static guide page in both modes of
-// the kit's theme (records/console-design.md D85, D86), served by the test's own server
-// (server.mjs). The reader's preferred color scheme selects the mode: dark by default in the IR,
-// light under prefers-color-scheme: light. Each element takes its colors from the tokens the page's
-// app.css declares, and the dark mode holds the default theme's dark values. Each page is also
-// written as a screenshot to build/writers/ui-web/screenshots/ for review of the visual difference.
-// At 375 px a table wider than the page scrolls in its own box, keeping its caption and its table
-// semantics, and the page does not scroll sideways. The console with the synthetic overlay
-// Example Co (D99) shows the brand's banner and takes the overlay's accent in both modes. The page
-// of key figures and toned badges (D100) gives each tone its tokens' ink and ground and a figure its
-// size, its label and trend on lines of their own.
+// The look of the console over the synthetic service and of the static guide page (records/console-
+// design.md D85, D86, D114), served by the test's own server (server.mjs). A page that sets no mode
+// shows the dark mode of the kit's theme whatever the reader prefers, dark or light. Each element
+// takes its colors from the tokens the page's app.css declares, and they hold the default theme's
+// dark values. Each page is also written as a screenshot to build/writers/ui-web/screenshots/ for
+// review of the visual difference. At 375 px a table wider than the page scrolls in its own box,
+// keeping its caption and its table semantics, and the page does not scroll sideways. The console
+// with the synthetic overlay Example Co (D99) shows the brand's banner and takes the overlay's
+// dark accent whatever the reader prefers (D114). The page of key figures and toned badges (D100)
+// gives each tone its tokens' ink and ground and a figure its size, its label and trend on lines of
+// their own.
 import {mkdirSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {expect, test as base} from "playwright/test"
@@ -41,14 +41,14 @@ async function computed(locator, property) {
 }
 
 for (const scheme of ["dark", "light"]) {
-  test(`the console in the ${scheme} mode takes its colors from the tokens`, async ({browser, api}) => {
+  test(`the console for a reader who prefers ${scheme} takes its colors from the dark tokens`, async ({browser, api}) => {
     const context = await browser.newContext({colorScheme: scheme, viewport: {width: 1280, height: 900}})
     const page = await context.newPage()
     await page.goto(api.url)
     const card = page.locator(".kit-card").first()
     await expect(card).toBeVisible()
     const background = channels(await token(page, "background"))
-    expect(background).toEqual(scheme === "dark" ? [9, 15, 26] : [243, 246, 250])
+    expect(background).toEqual([9, 15, 26])
     expect(await computed(page.locator("body"), "backgroundColor")).toEqual(background)
     expect(await computed(page.locator("body"), "color")).toEqual(channels(await token(page, "ink")))
     expect(await computed(card, "backgroundColor")).toEqual(channels(await token(page, "surface")))
@@ -66,7 +66,7 @@ for (const scheme of ["dark", "light"]) {
     await context.close()
   })
 
-  test(`the guide page in the ${scheme} mode frames its code and rules its table from the tokens`, async ({browser, api}) => {
+  test(`the guide page for a reader who prefers ${scheme} frames its code and rules its table from the tokens`, async ({browser, api}) => {
     const context = await browser.newContext({colorScheme: scheme, javaScriptEnabled: false, viewport: {width: 1280, height: 900}})
     const page = await context.newPage()
     await page.goto(new URL("docs/guide.html", api.url).href)
@@ -133,7 +133,7 @@ test("at 375 px a wide table scrolls in its own box and the page does not scroll
 })
 
 for (const scheme of ["dark", "light"]) {
-  test(`the console with the overlay Example Co in the ${scheme} mode shows its banner and its accent`, async ({browser, api}) => {
+  test(`the console with the overlay Example Co for a reader who prefers ${scheme} shows its banner and its dark accent`, async ({browser, api}) => {
     const context = await browser.newContext({colorScheme: scheme, javaScriptEnabled: false, viewport: {width: 1280, height: 900}})
     const page = await context.newPage()
     await page.goto(new URL("brand/index.html", api.url).href)
@@ -143,8 +143,8 @@ for (const scheme of ["dark", "light"]) {
     await expect(logo).toHaveAttribute("alt", "")
     expect(await logo.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
     expect(await logo.evaluate(el => getComputedStyle(el).height)).toBe(await token(page, "size-logo"))
-    expect(channels(await token(page, "accent"))).toEqual(scheme === "dark" ? [246, 160, 77] : [168, 72, 10])
-    expect(channels(await token(page, "on-accent"))).toEqual(scheme === "dark" ? [42, 19, 0] : [255, 255, 255])
+    expect(channels(await token(page, "accent"))).toEqual([246, 160, 77])
+    expect(channels(await token(page, "on-accent"))).toEqual([42, 19, 0])
     expect(await page.locator(".ui-tab > label").first().evaluate(el => getComputedStyle(el).borderTopLeftRadius)).toBe("4px")
     expect(await page.locator("body").evaluate(el => getComputedStyle(el).fontFamily)).toContain("Example Sans")
     mkdirSync(SHOTS, {recursive: true})

@@ -58,6 +58,28 @@ fn console(inline: &[(&str, String)]) -> Model {
     checked(names, inline)
 }
 
+/// The console of [`console`] on a page that follows the reader's color
+/// scheme (`mode = System`): a page shows the dark mode alone by default
+/// (records/console-design.md D114), and this one holds both, so a test reads
+/// the overlay's tokens over each mode.
+fn console_of_both_modes(inline: &[(&str, String)]) -> Model {
+    let mut names = spec_files(".model");
+    names.extend(spec_files("writers/fixtures/console"));
+    names.push("console/console.spec".into());
+    names.extend(spec_files("writers/fixtures/kit"));
+    names.push("writers/fixtures/console-kinds/kinds.spec".into());
+    names.extend(spec_files("writers/fixtures/brand"));
+    let page = text("console/page.spec").replacen(
+        "    entry = console\n",
+        "    entry = console\n    mode = System\n",
+        1,
+    );
+    assert!(page.contains("mode = System"), "{page}");
+    let mut all: Vec<(&str, String)> = vec![("console/page.spec", page)];
+    all.extend(inline.iter().cloned());
+    checked(names, &all)
+}
+
 /// The checked model of the page of key figures (writers/fixtures/figures,
 /// records/console-design.md D100), which has no live binding, with the
 /// overlay fixture and the units `inline` (name, text).
@@ -166,10 +188,11 @@ fn the_console_with_the_example_overlay_is_its_golden_page() {
 
 /// The overlay changes no screen and no component: the page is the console's
 /// own with the brand's banner above its content, and its style sheet the
-/// console's with the overlay's tokens in place of the theme's.
+/// console's with the overlay's tokens in place of the theme's, in both modes
+/// of a page that follows the reader's color scheme.
 #[test]
 fn the_overlay_adds_the_banner_and_its_tokens_and_changes_no_screen() {
-    let m = console(&[]);
+    let m = console_of_both_modes(&[]);
     let plain = ui_web::render(&m).unwrap_or_else(|r| panic!("{}", r.message));
     let branded = render(&m, OVERLAY);
     let index = file(&branded, "index.html");
@@ -358,7 +381,7 @@ fn an_overlay_replaces_every_token_of_the_theme() {
         light.join(", "),
         dark.join(", ")
     ));
-    let m = console(&[("writers/fixtures/brand/every.spec", unit)]);
+    let m = console_of_both_modes(&[("writers/fixtures/brand/every.spec", unit)]);
     let files = render(&m, "every::everyToken");
     let css = file(&files, "app.css");
     let (head, _) = css.split_once("@media").expect("the media blocks");
@@ -369,7 +392,7 @@ fn an_overlay_replaces_every_token_of_the_theme() {
         .split("\n}\n")
         .next()
         .expect("its end");
-    let plain = ui_web::render(&console(&[])).expect("the console");
+    let plain = ui_web::render(&console_of_both_modes(&[])).expect("the console");
     for (name, css_value) in &expected {
         let line = format!("  --ui-{name}: {css_value};");
         assert!(head.lines().any(|l| l == line), "{line}\n{head}");

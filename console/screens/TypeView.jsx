@@ -1,53 +1,75 @@
 ---
-summary: The declaration of a service type, read from the model at build time, its fields and states in labelled rows and its transitions in a table in a section closed at first.
+summary: The declaration of a service type, read from the model at build time, in a grid of panels, its fields as ruled rows of name and type, its states as chips with its transitions in a table closed at first, and its events with their inputs.
 args:
   type: ui::ServiceType
 ---
-<Stack id="declaration">
-  <Inline id="fields-row">
-    <Label id="fields-label">Fields</Label>
-    <TagList id="fields" label="Fields">
+<PanelGrid id="declaration">
+  <Panel id="fields-panel">
+    <PanelHeader id="head">
+      <SectionHeading id="title" level={3}>Fields</SectionHeading>
+    </PanelHeader>
+    <FieldTable id="fields" label="Fields">
       <Each of={type.fields} as="field">
         <Inline id="field" key={field.name}>
-          <Paragraph id="field-type">{field.name}: {field.typeText}</Paragraph>
-          <If test={field.scope}>
-            <Badge id="scope">scope</Badge>
-          </If>
-          <If test={field.derived}>
-            <Badge id="derived">derived</Badge>
-          </If>
+          <Paragraph id="name">{field.name}</Paragraph>
+          <Inline id="type">
+            <Paragraph id="type-text">{field.typeText}</Paragraph>
+            <If test={field.scope}>
+              <Badge id="scope">scope</Badge>
+            </If>
+            <If test={field.derived}>
+              <Badge id="derived">derived</Badge>
+            </If>
+          </Inline>
         </Inline>
       </Each>
-    </TagList>
-  </Inline>
+    </FieldTable>
+  </Panel>
   <If test={type.stateField != ""}>
-    <Stack id="machine">
-      <Inline id="states-row">
-        <Label id="states-label">States</Label>
-        <TagList id="states" label="States">
-          <Each of={type.states} as="state">
-            <Badge id="state" key={state}>{state}</Badge>
-          </Each>
-        </TagList>
-      </Inline>
+    <Panel id="machine">
+      <PanelHeader id="head">
+        <SectionHeading id="title" level={3}>States</SectionHeading>
+      </PanelHeader>
+      <ChipRow id="states" label="States">
+        <Each of={type.states} as="state">
+          <Badge id="state" key={state}>{state}</Badge>
+        </Each>
+      </ChipRow>
       <Disclosure id="transitions-section" label="Transitions">
         <DataTable id="transitions">
           <TableRow id="head">
             <TableHeader id="from">From</TableHeader>
-            <TableHeader id="to">To</TableHeader>
             <TableHeader id="event">Event</TableHeader>
+            <TableHeader id="to">To</TableHeader>
             <TableHeader id="refusal">Refused</TableHeader>
           </TableRow>
           <Each of={type.transitions} as="move">
             <TableRow id="transition" key={move.index}>
               <TableCell id="from">{move.from}</TableCell>
-              <TableCell id="to">{move.to}</TableCell>
               <TableCell id="event">{move.event}</TableCell>
+              <TableCell id="to">{move.to}</TableCell>
               <TableCell id="refusal">{move.refusal}</TableCell>
             </TableRow>
           </Each>
         </DataTable>
       </Disclosure>
-    </Stack>
+    </Panel>
   </If>
-</Stack>
+  <Panel id="events-panel">
+    <PanelHeader id="head">
+      <SectionHeading id="title" level={3}>Events</SectionHeading>
+    </PanelHeader>
+    <FieldTable id="events" label="Events">
+      <Each of={type.events} as="event">
+        <Inline id="event" key={event.name}>
+          <Paragraph id="name">{event.name}</Paragraph>
+          <ChipRow id="inputs" label="Inputs">
+            <Each of={event.inputs} as="input">
+              <Paragraph id="input" key={input.name}>{input.name}: {input.typeText}</Paragraph>
+            </Each>
+          </ChipRow>
+        </Inline>
+      </Each>
+    </FieldTable>
+  </Panel>
+</PanelGrid>

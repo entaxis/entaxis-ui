@@ -1,16 +1,16 @@
 ---
-summary: One instance as a compact card, its name and state, every field value or the run error of a field in error by its name, and one disclosure per event that opens its form.
+summary: One instance as a compact card, its name and state in its head, every field value or the run error of a field in error by its name, and one disclosure per event that opens its form.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
 ---
 <Card id="instance">
-  <Inline id="head">
+  <PanelHeader id="head">
     <SectionHeading id="id" level={3}>{instance.name}</SectionHeading>
     <If test={instance.state != ""}>
       <Badge id="state">{instance.state}</Badge>
     </If>
-  </Inline>
+  </PanelHeader>
   <Properties id="values">
     <Each of={instance.values} as="entry">
       <Property id="value" key={entry.field}>

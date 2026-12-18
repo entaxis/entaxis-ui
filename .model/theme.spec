@@ -5,12 +5,13 @@ spec 0.1
 # small muted labels, the default mode (nightTheme); and a light canvas
 # with white panels, its colors chosen for the same roles above the
 # contrast floor (nightLightTheme). A Page without a theme takes
-# nightTheme and follows the reader's preferred color scheme
-# (records/console-design.md D86). Every value a page's look takes is one
-# of these tokens (D85): the colors of each mode, and the type, spacing,
-# radii, borders, elevation, motion and the layout's measures both modes
-# share: the least width of a column of cards or of a list beside its label,
-# and the width of the names of a description list (D112).
+# nightTheme in its dark mode, whatever the reader prefers; the light mode
+# only where the page asks for it (records/console-design.md D86, D114).
+# Every value a page's look takes is one of these tokens (D85): the colors
+# of each mode, and the type, spacing, radii, borders, elevation, motion and
+# the layout's measures both modes share: the least width of a column of
+# panels or cards, and the width of the names of ruled rows and of a
+# description list (D112, D113).
 
 package ui
 
@@ -743,7 +744,7 @@ nightMotionFast : Token {
 nightMeasureCard : Token {
     name = "measure-card"
     kind = Measure
-    units = 300
+    units = 360
 }
 
 nightMeasureKey : Token {

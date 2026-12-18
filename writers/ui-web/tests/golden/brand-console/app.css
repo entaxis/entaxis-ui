@@ -1,7 +1,7 @@
 /* Written by the writer ui-web from the tokens of the page's theme. */
 
 :root {
-  color-scheme: dark light;
+  color-scheme: dark;
   --ui-background: rgb(9 15 26);
   --ui-surface: rgb(16 26 41);
   --ui-line: rgb(36 50 72);
@@ -58,35 +58,8 @@
   --ui-border-strong: 2px;
   --ui-elevation-panel: none;
   --ui-motion-fast: 120ms;
-  --ui-measure-card: 300px;
+  --ui-measure-card: 360px;
   --ui-measure-key: 128px;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    --ui-background: rgb(243 246 250);
-    --ui-surface: rgb(255 255 255);
-    --ui-line: rgb(213 221 232);
-    --ui-ink: rgb(14 23 38);
-    --ui-muted: rgb(75 91 112);
-    --ui-accent: rgb(168 72 10);
-    --ui-on-accent: rgb(255 255 255);
-    --ui-accent-hover: rgb(138 58 6);
-    --ui-control: rgb(237 241 246);
-    --ui-control-line: rgb(122 138 159);
-    --ui-control-hover: rgb(223 230 238);
-    --ui-link: rgb(138 58 6);
-    --ui-focus: rgb(168 72 10);
-    --ui-code-surface: rgb(238 242 247);
-    --ui-code-ink: rgb(27 42 61);
-    --ui-error: rgb(168 50 31);
-    --ui-error-surface: rgb(253 228 222);
-    --ui-ok: rgb(10 107 75);
-    --ui-ok-surface: rgb(221 245 234);
-    --ui-warn: rgb(122 82 0);
-    --ui-warn-surface: rgb(255 241 204);
-    --ui-elevation-panel: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -169,10 +142,11 @@ a:hover { color: var(--ui-accent); }
 ul.Column { list-style: none; padding: 0; }
 
 /* The blocks of a document: lists keep their markers, numbers or bullets; a quote is set apart by
-   a rule at its start; a code block is framed on its own ground; a table rules its rows and sets
-   the header of its columns in small muted type. A code block and a table wider than the page
-   scroll in their own box, the page does not: the table is a block box around its rows and
-   caption, which keep their table semantics. */
+   a rule at its start; a code block is framed on its own ground; a table is framed as wide as its
+   content and at most its column, rules its rows and sets its header cells in small muted type
+   (records/console-design.md D113). A code block and a table wider than the page scroll in their
+   own box, the page does not: the table is a block box around its rows and caption, which keep
+   their table semantics. */
 ol, ul:not(.Column) { padding-inline-start: var(--ui-space-xl); }
 
 blockquote {
@@ -194,23 +168,33 @@ pre {
 
 table {
   display: block;
+  inline-size: fit-content;
+  max-inline-size: -webkit-fill-available;
+  max-inline-size: stretch;
   overflow-x: auto;
   min-inline-size: 0;
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
   border-collapse: collapse;
 }
 
 caption {
   text-align: start;
+  white-space: nowrap;
   font-weight: var(--ui-weight-strong);
-  padding-block-end: var(--ui-space-sm);
+  padding: var(--ui-space-sm) var(--ui-space-md);
 }
 
 th, td {
   border-block-end: var(--ui-border) solid var(--ui-line);
-  padding: var(--ui-space-xs) var(--ui-space-sm);
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  font-size: var(--ui-text-control);
   text-align: start;
   vertical-align: top;
 }
+
+tbody > tr:last-child > th, tbody > tr:last-child > td { border-block-end: 0; }
+thead th { background: var(--ui-control); }
 
 th {
   color: var(--ui-muted);
@@ -258,11 +242,11 @@ th {
 .kit-stack { gap: var(--ui-space-md); }
 
 .kit-card {
+  padding: var(--ui-space-md) var(--ui-space-lg) var(--ui-space-lg);
   background: var(--ui-surface);
   border: var(--ui-border) solid var(--ui-line);
   border-radius: var(--ui-radius-lg);
   box-shadow: var(--ui-elevation-panel);
-  padding: var(--ui-space-lg);
 }
 
 .kit-form {
@@ -332,37 +316,118 @@ th {
 .kit-notice { color: var(--ui-muted); font-size: var(--ui-text-small); }
 
 .kit-label {
-  min-inline-size: var(--ui-measure-key);
   color: var(--ui-muted);
   font-size: var(--ui-text-small);
   font-weight: var(--ui-weight-strong);
 }
 
-/* Compact collections (records/console-design.md D110 to D112): cards in as many columns of at
-   least the card measure as the width holds, each its own height, one column of the whole width on
-   a narrow screen; entries that wrap in a row, beside the label that starts the row while the row
-   holds the card measure beside it and below the label otherwise; a row of actions, ruled off below
-   the rest of a card, where an opened disclosure takes the whole width; a description list whose
-   names line up in a column of the key measure, each value beside its name or, where the list is
-   too narrow for both, below it. A card's contribution to the width of its column is none, so the
-   columns share the width equally whatever their content. */
-.kit-card-grid {
+/* An application page (records/console-design.md D113): a header bar, its brand mark and title
+   first and the rest at the end of the row; framed toolbars of facts; titled panels on the
+   surface, their head's title first and the rest at the end of the row; a status in the accent
+   color; a fact as a small label over its value. */
+.kit-app { gap: var(--ui-space-lg); }
+
+.kit-header {
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-lg);
+  padding-block-end: var(--ui-space-xs);
+}
+
+.kit-header > :first-child, .kit-panel-header > :first-child { margin-inline-end: auto; }
+
+.kit-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  font-size: var(--ui-text-h1);
+}
+
+.kit-brand::before {
+  content: "";
+  inline-size: var(--ui-space-xl);
+  block-size: var(--ui-space-xl);
+  background: var(--ui-accent);
+  border: var(--ui-border-strong) solid var(--ui-accent);
+  border-radius: var(--ui-radius-md);
+  box-shadow: inset 0 0 0 var(--ui-space-xs) var(--ui-background);
+}
+
+.kit-status {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  color: var(--ui-accent);
+  border: var(--ui-border) solid var(--ui-accent);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-text-badge);
+  font-weight: var(--ui-weight-badge);
+  letter-spacing: var(--ui-tracking-badge);
+  line-height: var(--ui-leading-heading);
+  text-transform: uppercase;
+}
+
+.kit-toolbar {
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-xl);
+  padding: var(--ui-space-md) var(--ui-space-lg);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+}
+
+.kit-panel {
+  gap: var(--ui-space-md);
+  padding: var(--ui-space-md) var(--ui-space-lg) var(--ui-space-lg);
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-elevation-panel);
+}
+
+.kit-panel-header { align-items: center; gap: var(--ui-space-sm) var(--ui-space-md); }
+
+.kit-stat { gap: var(--ui-space-2xs); }
+.kit-stat > :last-child { font-family: var(--ui-font-code); font-weight: var(--ui-weight-strong); }
+
+/* Compact collections (D110 to D112): panels and cards in as many columns of at least the card
+   measure as the width holds, sharing it equally, each its own height, one column of the whole
+   width on a narrow screen; a panel or a card adds no width to its column, so the columns are
+   equal whatever they hold. Chips wrap in a row. Ruled rows hold an entry's first part in a column
+   of the key measure. A row of actions is ruled off below the rest of a card, and an opened
+   disclosure takes its whole width. A description list rules its groups, each name in a column of
+   the key measure and its value beside it or, where the list is too narrow for both, below it. */
+.kit-grid, .kit-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(var(--ui-measure-card), 100%), auto));
-  gap: var(--ui-space-lg);
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--ui-measure-card), 100%), auto));
+  gap: var(--ui-space-md);
   align-items: start;
 }
 
-.kit-card-grid > li { contain: inline-size; min-inline-size: 0; }
+.kit-grid > *, .kit-card-grid > li { contain: inline-size; min-inline-size: 0; }
 
-.kit-tags {
+.kit-chips {
   flex-flow: row wrap;
   align-items: baseline;
-  gap: var(--ui-space-xs) var(--ui-space-lg);
+  gap: var(--ui-space-xs) var(--ui-space-md);
 }
 
-.kit-tags:empty { display: none; }
-.kit-inline > .kit-tags { flex: auto; flex-basis: var(--ui-measure-card); }
+.kit-chips:empty { display: none; }
+
+.kit-rows { gap: 0; font-size: var(--ui-text-control); }
+
+.kit-rows > li {
+  padding-block: var(--ui-space-xs);
+  border-block-end: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-rows > li:last-child { border-block-end: 0; }
+.kit-rows > li > .kit-inline { flex-wrap: nowrap; }
+
+.kit-rows > li > .kit-inline > :first-child {
+  flex: none;
+  inline-size: var(--ui-measure-key);
+  font-weight: var(--ui-weight-control);
+  overflow-wrap: anywhere;
+}
+
+.kit-rows > li > .kit-inline > :last-child { min-inline-size: 0; color: var(--ui-muted); }
 
 .kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
 
@@ -373,14 +438,18 @@ th {
 
 .kit-actions > .ui-disclosure[open] { flex-basis: 100%; }
 
-.kit-properties { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
+.kit-properties { display: flex; flex-direction: column; }
 
 .kit-properties > div {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: var(--ui-space-md);
+  padding-block: var(--ui-space-2xs);
+  border-block-end: var(--ui-border) solid var(--ui-line);
 }
+
+.kit-properties > div:last-child { border-block-end: 0; }
 
 .kit-properties dt {
   flex: none;
@@ -405,7 +474,7 @@ th {
 
 .ui-disclosure > summary {
   inline-size: fit-content;
-  padding: var(--ui-space-xs) var(--ui-space-md);
+  padding: var(--ui-space-xs) var(--ui-space-sm);
   color: var(--ui-ink);
   background: var(--ui-control);
   border: var(--ui-border) solid var(--ui-control-line);
@@ -604,3 +673,21 @@ form[aria-busy="true"] { cursor: progress; }
 
 .ui-tab > input:checked ~ .ui-panel,
 .ui-tabs:not(:has(> .ui-tab > input:checked)) > .ui-tab:first-of-type > .ui-panel { display: flex; }
+
+/* Segmented tabs (records/console-design.md D113): the labels of one tab set joined in one
+   control, rounded at its ends; the checked one raised. */
+.kit-segmented { gap: 0; }
+.kit-segmented > .ui-tab > label { border-radius: 0; }
+.kit-segmented > .ui-tab ~ .ui-tab > label { border-inline-start: 0; }
+
+.kit-segmented > .ui-tab:first-of-type > label {
+  border-start-start-radius: var(--ui-radius-md);
+  border-end-start-radius: var(--ui-radius-md);
+}
+
+.kit-segmented > .ui-tab:last-of-type > label {
+  border-start-end-radius: var(--ui-radius-md);
+  border-end-end-radius: var(--ui-radius-md);
+}
+
+.kit-segmented > .ui-tab > .ui-panel { padding-block-start: var(--ui-space-md); }

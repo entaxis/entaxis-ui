@@ -4,8 +4,10 @@ spec 0.1
 # its producers): the file a writer emits, its title, the entry component it
 # projects with the values of the entry's arguments, the theme of its
 # appearance and the mode of that theme it shows (records/console-design.md
-# D86): by default the kit's `night` theme, dark, in the mode the reader's
-# system prefers.
+# D86): by default the kit's `night` theme in its dark mode, whatever the
+# reader's system prefers; its light mode only where the page sets `mode =
+# Light`, and the one the system prefers where it sets `mode = System`
+# (D114).
 
 package ui
 
@@ -21,7 +23,7 @@ type Page {
     entry : Component
     arguments : List<Argument> = []
     theme : Theme = nightTheme
-    mode : ThemeMode = System
+    mode : ThemeMode = Dark
 
     check trim(title) != ""
     check unique(arguments)

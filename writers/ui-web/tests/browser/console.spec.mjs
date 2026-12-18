@@ -39,6 +39,10 @@ async function form(scope, event) {
 const value = (scope, field, shown) => scope.locator("dl > div")
   .filter({has: scope.page().locator("dt").getByText(field, {exact: true})})
   .filter({has: scope.page().locator("dd").getByText(shown, {exact: true})})
+/** A field of a type in its Fields table: the row that holds its name and its type. */
+const field = (scope, name, type) => scope.getByRole("list", {name: "Fields"}).getByRole("listitem")
+  .filter({has: scope.page().getByText(name, {exact: true})})
+  .filter({has: scope.page().getByText(type, {exact: true})})
 const state = scope => scope.locator('[id$=".head.state"]')
 
 // The texts the runtime shows are messages of the IR (records/console-design.md D83): a case reads
@@ -725,12 +729,12 @@ test("without JavaScript the page shows its production content and no live part"
   const ticket = page.locator('[id="console.types.Ticket.type.screen"]')
   await expect(ticket.getByRole("heading", {name: "Ticket", level: 2})).toBeVisible()
   await expect(ticket.getByRole("list", {name: "Fields"}).getByRole("listitem")).toHaveCount(7)
-  await expect(ticket.getByText("owners: List<Text>", {exact: true})).toBeVisible()
+  await expect(field(ticket, "owners", "List<Text>")).toBeVisible()
   await expect(ticket.getByRole("list", {name: "States"}).getByRole("listitem")).toHaveText(["Absent", "Open", "Closed"])
   await ticket.locator("summary", {hasText: /^Transitions$/}).click()
   await expect(ticket.getByRole("table").getByRole("row").filter({has: page.getByRole("cell")})).toHaveCount(17)
-  await expect(ticket.getByText("effort: Duration", {exact: true})).toBeVisible()
-  await expect(ticket.getByRole("row", {name: "Absent Absent open EmptyTitle", exact: true})).toBeVisible()
+  await expect(field(ticket, "effort", "Duration")).toBeVisible()
+  await expect(ticket.getByRole("row", {name: "Absent open Absent EmptyTitle", exact: true})).toBeVisible()
 
   await expect(page.getByRole("list", {name: "tickets"})).toHaveCount(0)
   await expect(page.getByRole("form")).toHaveCount(0)
@@ -740,7 +744,7 @@ test("without JavaScript the page shows its production content and no live part"
   await expect(page.getByRole("radio", {name: "Note"})).toBeChecked()
   const note = page.locator('[id="console.types.Note.type.screen"]')
   await expect(note.getByRole("heading", {name: "Note", level: 2})).toBeVisible()
-  await expect(note.getByText("pinned: Bool", {exact: true})).toBeVisible()
+  await expect(field(note, "pinned", "Bool")).toBeVisible()
   await expect(ticket.getByRole("heading", {name: "Ticket", level: 2})).toBeHidden()
 
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])

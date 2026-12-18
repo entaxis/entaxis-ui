@@ -263,7 +263,7 @@ eventForm_n2 : Body {
 }
 
 eventForm_n2_call : Call {
-    component = ui::kit::kitTagList
+    component = ui::kit::kitChipRow
     arguments = [eventForm_n2_a_id, eventForm_n2_a_label]
     slots = [eventForm_n2_children]
 }
