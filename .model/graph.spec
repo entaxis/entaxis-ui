@@ -1,0 +1,86 @@
+spec 0.1
+
+# A state machine's graph and what an element of kind Graph draws of it
+# (records/console-design.md D89 to D91). The graph has the shape of
+# entaxis-studio's data (`graph` of each machine in
+# schema/studio-data-1.schema.json at 781ea5e); the writer ui-web derives the
+# same from a service type's machine (ServiceType.graph). Where its nodes
+# and edges are drawn is no IR: the layout library ui-layout gives the
+# positions (`diagram::graph_place`, writers/layout), whose JSON is held by
+# writers/ui-web/runtime/positions.schema.json, since spec 0.1 has neither
+# signed integers nor binary64 numbers.
+
+package ui
+
+# A node of a state graph: a state, by its name, and whether it is the
+# machine's initial state.
+type GraphNode {
+    id : Text
+    initial : Bool = false
+
+    check id != ""
+    # Open: the id identifies a node among the nodes of a graph. Needs a
+    # rule over each list that holds the records; a rule over all instances
+    # of the type is another rule.
+    check identity(id)
+}
+
+# An edge of a state graph: the states it joins, `from` and `to`, its
+# labels, `event` or `event refused R` for a refusal, each once, and the
+# indices of the transitions it stands for. A graph has one edge per
+# ordered pair of states a transition joins, in the order of its first
+# transition, so the two edges between two states run in opposite
+# directions, and an edge from a state to itself is a self-loop.
+type GraphEdge {
+    from : Text
+    to : Text
+    labels : List<Text> = []
+    transitions : List<Natural> = []
+
+    check from != ""
+    check to != ""
+    check unique(labels)
+    check unique(transitions)
+    check nonempty(transitions)
+}
+
+# A state machine's graph: its states as nodes, in declaration order, the
+# initial one once, and its edges between them.
+type StateGraph {
+    nodes : List<GraphNode> = []
+    edges : List<GraphEdge> = []
+
+    check unique(nodes)
+    check unique(nodes.id)
+    check all e in edges : contains(nodes.id, e.from) and contains(nodes.id, e.to)
+    # Open: one edge per ordered pair of states, and one initial node in a
+    # graph with nodes. Needs a projection of two fields of each item and a
+    # count of the items a predicate holds for.
+    check distinctEdges(edges)
+    check oneInitial(nodes)
+}
+
+# What an element of kind Graph draws and marks (records/console-design.md
+# D89): `graph` binds its StateGraph, known when the page is built or live;
+# `current` binds the id of the current node, a Text; `enabled` the indices
+# of the transitions enabled now, a List<Natural>; `taken` the index of the
+# transition the last step took, a Natural, absent before the first step.
+# An edge is enabled when one of its transitions is, and taken when its
+# transitions hold the one taken; a mark left out marks nothing.
+# `messages` are the element's texts, each filled with the machine values
+# of its node or edge: `node` (placeholder `id`) the name of a node,
+# `initial` (`id`) the name of the initial node, and `edge` (`from`, `to`,
+# `labels`, the edge's labels joined by `, `) the name of an edge. A node
+# shows its id.
+type Diagram {
+    graph : Binding
+    current : Option<Binding>
+    enabled : Option<Binding>
+    taken : Option<Binding>
+    messages : List<MessageText> = []
+
+    check unique(messages)
+    check unique(messages.code)
+    check contains(messages.code, "node") and contains(messages.code, "initial") and contains(messages.code, "edge")
+    check all m in messages : m.code == "node" or m.code == "initial" or m.code == "edge"
+}

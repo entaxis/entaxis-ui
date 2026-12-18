@@ -49,8 +49,9 @@ mod resolve;
 use std::collections::{BTreeMap, BTreeSet};
 
 use jsx_syntax::{
-    Attribute, Call, CallBody, Class, CompareOp, Component, Each, Element, Expr, If, Key, Node,
-    Query, Refusal, Span, TextBody, TextRun, Value, is_message, message_code,
+    Attribute, Call, CallBody, Class, CompareOp, Component, Each, Element, Expr, GRAPH_BINDINGS,
+    If, Key, Node, PortableKind, Query, Refusal, Span, TextBody, TextRun, Value, is_message,
+    message_code,
 };
 use spec_model::{BinOp, Expr as SpecExpr, Value as SpecValue};
 use spec_protocol::{
@@ -65,7 +66,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 32] = [
+pub const KIT: [&str; 33] = [
     "AccessNotice",
     "Badge",
     "BulletList",
@@ -81,6 +82,7 @@ pub const KIT: [&str; 32] = [
     "Inline",
     "Item",
     "ListField",
+    "MachineGraph",
     "MapField",
     "NaturalField",
     "NumberedList",
@@ -833,6 +835,34 @@ impl<'a> Lower<'a> {
         names
     }
 
+    /// The Diagram `<n>_diagram` of a Graph (records/console-design.md D89):
+    /// the Bindings `<n>_graph`, `<n>_current`, `<n>_enabled` and `<n>_taken`
+    /// of the attributes it gives, and the MessageTexts of its message
+    /// attributes, in source order.
+    fn diagram(&mut self, n: &str, e: &Element, messages: &[&Attribute]) {
+        let mut fields = Vec::new();
+        let mut bound = Vec::new();
+        for name in GRAPH_BINDINGS {
+            if let Some(Attribute {
+                value: Value::Expr { expr, .. },
+                ..
+            }) = e.attribute(name)
+            {
+                fields.push((name, format!("{n}_{name}")));
+                bound.push((format!("{n}_{name}"), expr));
+            }
+        }
+        let names: Vec<String> = messages.iter().map(|a| format!("{n}_{}", a.name)).collect();
+        if !names.is_empty() {
+            fields.push(("messages", list(&names)));
+        }
+        self.inst(format!("{n}_diagram"), "Diagram", fields, e.tag.start_tag);
+        for (name, expr) in bound {
+            self.binding(name, expr, None);
+        }
+        self.messages(n, messages);
+    }
+
     fn key_coverage(&mut self, key: Option<&Key>) {
         if let Some(k) = key {
             self.cover(k.span, "attribute:key");
@@ -976,12 +1006,19 @@ impl<'a> Lower<'a> {
                 _ => None,
             })
             .collect();
-        // The messages of the cases the control meets (D83).
+        // The messages of the cases the control meets (D83), or of a Graph's
+        // nodes and edges, which its Diagram holds (D89).
         let message_attributes: Vec<&Attribute> = e
             .attributes
             .iter()
             .filter(|a| is_message(&a.name))
             .collect();
+        let graph = e.kind == PortableKind::Graph;
+        let (graph_messages, message_attributes) = if graph {
+            (message_attributes, Vec::new())
+        } else {
+            (Vec::new(), message_attributes)
+        };
         let semantics = [
             "role",
             "control",
@@ -1022,6 +1059,9 @@ impl<'a> Lower<'a> {
         }
         if get("language").is_some() {
             fields.push(("language", format!("{n}_language")));
+        }
+        if graph {
+            fields.push(("diagram", format!("{n}_diagram")));
         }
         if get("variant").is_some() {
             fields.push(("appearance", format!("{n}_app")));
@@ -1065,6 +1105,9 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("language") {
             self.attribute_runs(format!("{n}_language"), a);
+        }
+        if graph {
+            self.diagram(&n, e, &graph_messages);
         }
         if let Some(a) = get("variant") {
             self.inst(

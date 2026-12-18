@@ -299,3 +299,54 @@ fn unchecked_models_are_refused() {
     );
     assert_eq!(error.code(), "unknown-instance-type");
 }
+
+/// A machine as a state graph (records/console-design.md D89), as
+/// entaxis-studio's data holds it: one edge per ordered pair of states in
+/// the order of its first transition, its labels once each, a refusal
+/// labelled `event refused R`, and its transitions' indices.
+#[test]
+fn a_machine_is_a_state_graph() {
+    let text = "spec 0.1\n\n\
+        type Why = Late\n\n\
+        type Door {\n\
+        \x20   open : () -> () refuses Why\n\
+        \x20   shut : () -> ()\n\
+        \x20   knock : () -> ()\n\
+        \x20   state : Shut | Open = Shut\n\
+        \x20   Shut -> Open on open\n\
+        \x20   Open -> Shut on shut\n\
+        \x20   Shut -> Shut on knock\n\
+        \x20   Shut -> Shut on open refused Late\n\
+        \x20   Shut -> Open on knock\n\
+        \x20   Shut -> Shut on knock\n\
+        }\n";
+    let v = view(text);
+    let g = v.types[0].machine.as_ref().expect("a machine").graph();
+    let nodes: Vec<(&str, bool)> = g.nodes.iter().map(|n| (n.id.as_str(), n.initial)).collect();
+    assert_eq!(nodes, [("Shut", true), ("Open", false)]);
+    let edges: Vec<(&str, &str, Vec<&str>, Vec<usize>)> = g
+        .edges
+        .iter()
+        .map(|e| {
+            (
+                e.from.as_str(),
+                e.to.as_str(),
+                e.labels.iter().map(String::as_str).collect(),
+                e.transitions.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        edges,
+        [
+            ("Shut", "Open", vec!["open", "knock"], vec![0, 4]),
+            ("Open", "Shut", vec!["shut"], vec![1]),
+            (
+                "Shut",
+                "Shut",
+                vec!["knock", "open refused Late"],
+                vec![2, 3, 5]
+            ),
+        ]
+    );
+}

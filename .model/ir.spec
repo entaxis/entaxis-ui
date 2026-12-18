@@ -120,8 +120,9 @@ type Body {
 # The primitives an element can be (§6 Primitives, the JSX elements and the
 # 0.6.x node kinds), and the blocks of a document (records/console-design.md
 # D51 to D58): an ordered or unordered list of list items, a quote, a table
-# of an optional caption and rows of header cells and cells.
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption
+# of an optional caption and rows of header cells and cells; and the graph
+# of a state machine (D89).
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | Graph
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -149,6 +150,9 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # `value` is the value an Option gives its Choice, else its resolved ID
 # (0.6.x Choice). `language` names the language of a code block, a Text of
 # role Code (records/console-design.md D57; 0.6.x CodeBlock `language`).
+# `diagram` is what a Graph draws and marks: a state machine's graph and
+# its current node, enabled and taken transitions (graph.spec Diagram,
+# records/console-design.md D89).
 type Element {
     id : Text
     kind : ElementKind
@@ -162,6 +166,7 @@ type Element {
     required : Option<Binding>
     value : Option<TextRuns>
     language : Option<TextRuns>
+    diagram : Option<Diagram>
     layout : Option<Layout>
     appearance : Option<Appearance>
     semantics : Option<Semantics>
@@ -173,8 +178,11 @@ type Element {
     check unique(children)
     check unique(events)
     # Text, headings, list items, quotes, cells and captions hold runs, not
-    # children; images and host leaves have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption implies empty(children)
+    # children; images, host leaves and graphs have no children (§4).
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Graph implies empty(children)
+    # Open: a graph, and only a graph, draws a diagram. Needs `present`
+    # evaluated at check time.
+    check present(diagram) == (kind == Graph)
     # Open: the rules below read through the optional semantics. Needs paths
     # through `Option` in checks. Each predicate stands for the expression
     # in its comment.
@@ -517,7 +525,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | Graph | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local

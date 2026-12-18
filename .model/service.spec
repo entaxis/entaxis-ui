@@ -120,13 +120,19 @@ type ServiceTransition {
 # API paths (`api/<collection>`), its machine field, states and
 # transitions, its fields and events in declaration order, and the refusal
 # members of its events. A type without a machine has no state field and no
-# states.
+# states. `graph` is its machine as a state graph (graph.spec StateGraph,
+# records/console-design.md D89): the states as nodes, the initial one
+# marked, and one edge per ordered pair of states a transition joins, in
+# the order of its first transition, with the labels `event` or `event
+# refused R` and the indices of its transitions, as entaxis-studio's data
+# holds a machine's graph.
 type ServiceType {
     name : Text
     collection : Text
     stateField : Option<Text>
     states : List<Text> = []
     transitions : List<ServiceTransition> = []
+    graph : Option<StateGraph>
     fields : List<ServiceField> = []
     events : List<ServiceEvent> = []
     refusals : List<Text> = []
@@ -143,6 +149,7 @@ type ServiceType {
     # Open: a machine has a state field and states, and no state field
     # none. Needs `present` evaluated at check time.
     check present(stateField) == nonempty(states)
+    check present(graph) == nonempty(states)
     # The collection is one path segment.
     check matches(collection, "[a-zA-Z0-9._~-]+")
     # Fields and events have distinct names, and each transition names

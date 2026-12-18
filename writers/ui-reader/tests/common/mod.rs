@@ -59,6 +59,11 @@ pub fn with_of(dir: &str) -> &'static [&'static str] {
             "writers/fixtures/kit",
             "writers/fixtures/jsx/studio/transport.spec",
         ],
+        "writers/fixtures/jsx/machine" => &[
+            ".model",
+            "writers/fixtures/kit",
+            "writers/fixtures/jsx/machine/transport.spec",
+        ],
         "writers/fixtures/jsx/messages" => &[
             ".model",
             "writers/fixtures/kit",
@@ -327,7 +332,7 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
             "Call" | "Element" | "Choose" | "Repeat" | "Query" => {
                 assert!(tagged, "{name}: {bytes}")
             }
-            "Semantics" | "Appearance" => {
+            "Semantics" | "Appearance" | "Diagram" => {
                 assert!(tagged && !bytes.contains("</"), "{name}: {bytes}")
             }
             "Binding" => assert_eq!(bytes, literal(&fields["expression"]), "{name}"),

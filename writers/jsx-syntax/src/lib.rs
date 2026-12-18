@@ -396,7 +396,9 @@ pub struct Key {
 /// The portable kinds the slice reads: Column, and with the kit extension
 /// Row and Text (row 3); and the kinds of a document's blocks
 /// (records/console-design.md D52 to D54): the lists and their items, the
-/// quote, the table, its rows, cells and caption.
+/// quote, the table, its rows, cells and caption; and the graph of a state
+/// machine (D89), an empty element whose attributes bind its graph and
+/// marks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
@@ -411,11 +413,20 @@ pub enum PortableKind {
     HeaderCell,
     Cell,
     Caption,
+    Graph,
 }
+
+/// The attributes of a Graph that bind what it draws and marks (`ui::Diagram`,
+/// records/console-design.md D89), each an expression.
+pub const GRAPH_BINDINGS: [&str; 4] = ["graph", "current", "enabled", "taken"];
+
+/// The codes of a Graph's messages (`ui::Diagram.messages`, D89): the
+/// attributes `nodeMessage`, `initialMessage` and `edgeMessage`.
+pub const GRAPH_MESSAGES: [&str; 3] = ["node", "initial", "edge"];
 
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 12] = [
+    pub const ALL: [PortableKind; 13] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
@@ -428,11 +439,12 @@ impl PortableKind {
         PortableKind::HeaderCell,
         PortableKind::Cell,
         PortableKind::Caption,
+        PortableKind::Graph,
     ];
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
     /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`, `Table`, `TableRow`,
-    /// `HeaderCell`, `Cell`, `Caption`.
+    /// `HeaderCell`, `Cell`, `Caption`, `Graph`.
     pub fn name(self) -> &'static str {
         match self {
             PortableKind::Column => "Column",
@@ -447,6 +459,7 @@ impl PortableKind {
             PortableKind::HeaderCell => "HeaderCell",
             PortableKind::Cell => "Cell",
             PortableKind::Caption => "Caption",
+            PortableKind::Graph => "Graph",
         }
     }
 
@@ -474,7 +487,7 @@ impl PortableKind {
     pub fn is_document(self) -> bool {
         !matches!(
             self,
-            PortableKind::Column | PortableKind::Row | PortableKind::Text
+            PortableKind::Column | PortableKind::Row | PortableKind::Text | PortableKind::Graph
         )
     }
 }
