@@ -191,15 +191,10 @@ type ServiceType {
     check all f in fields : not contains(events.name, f.name)
     check all t in transitions : contains(states, t.from) and contains(states, t.to) and contains(events.name, t.event)
     check all t in transitions : contains(refusals, t.refusal)
-    # Open: the transitions' indices are in declaration order, each
-    # transition at the position its index names. spec-plugin/3 decides it
-    # with the index of a list, `all t in transitions : t.index <
-    # count(transitions) and transitions[t.index] == t` (records/console-design.md
-    # D164), but spec-model/2's `embed` at w16-sysn bec9bb4 refuses the index
-    # of a list (B2), and the console's build travels over spec-plugin/4 as
-    # one model of spec-model/2, so the rule stays open until B2 carries it
-    # (records/spec-0.3.md).
-    check declaredMembers(transitions)
+    # The transitions' indices are in declaration order: each transition
+    # stands at the position its index names (the index of a list,
+    # spec-plugin/3; records/console-design.md D164).
+    check all t in transitions : t.index < count(transitions) and transitions[t.index] == t
     # Open: the name identifies a service type among the types of a list.
     # Needs a rule over each list that holds the records; a rule over all
     # instances of the type is another rule.
