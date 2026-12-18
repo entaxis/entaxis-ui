@@ -582,7 +582,8 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
         answer
             .files
             .iter()
-            .any(|f| f.path == "index.html" && f.text.contains("ui-brand-name")),
+            .any(|f| f.path() == "index.html"
+                && f.text().is_some_and(|t| t.contains("ui-brand-name"))),
     );
     let mut request = WriterRequest::new("ui-web", m);
     request.options.insert("brand".into(), "x".into());

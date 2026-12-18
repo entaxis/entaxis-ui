@@ -208,7 +208,9 @@ fn test(clause: &Expr) -> Option<Json> {
             Value::Nat { value } => json!({ "n": value.to_string() }),
             Value::Bool { value } => json!({ "v": value }),
             Value::Member { name } => json!({ "m": name }),
-            Value::Duration { .. } | Value::Ref { .. } | Value::List { .. } => return None,
+            Value::Duration { .. } | Value::Ref { .. } | Value::List { .. } | Value::Absent => {
+                return None;
+            }
         },
         Expr::Not { expr } => json!({ "not": test(expr)? }),
         Expr::Binary { op, left, right } => {
@@ -283,7 +285,7 @@ fn wire(value: &Value, ty: &TypeRef) -> Option<Json> {
                 _ => None,
             }
         }
-        Value::Duration { .. } | Value::Ref { .. } => None,
+        Value::Duration { .. } | Value::Ref { .. } | Value::Absent => None,
     }
 }
 

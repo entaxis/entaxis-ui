@@ -413,7 +413,12 @@ fn writes_over_plugin_4(what: &str, model: v2::Model, expected: &[File]) {
         "{what}: {:?}",
         answer.diagnostics
     );
-    assert!(answer.files == expected, "{what}: the files of /4");
+    let written: Vec<spec_protocol::WrittenFile> = expected
+        .iter()
+        .cloned()
+        .map(spec_protocol::WrittenFile::Text)
+        .collect();
+    assert!(answer.files == written, "{what}: the files of /4");
     let problems = spec_protocol::v4::coverage_problems(&answer, &request.model);
     assert!(problems.is_empty(), "{what}: {problems:#?}");
     let count = |kind: &str| {

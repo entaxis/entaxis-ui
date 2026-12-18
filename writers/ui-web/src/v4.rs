@@ -31,15 +31,18 @@ pub const PROTOCOL: &str = spec_protocol::v4::PROTOCOL;
 /// model and the coverage of what they show, or one error diagnostic and no
 /// file.
 pub fn write(request: &WriterRequest) -> WriterAnswer {
-    let mut answer = WriterAnswer::of_version(Version::V4, Vec::new());
     match Options::of(&request.options).and_then(|o| render(&request.model, &o)) {
         Ok((files, coverage)) => {
-            answer.files = files;
+            let mut answer = WriterAnswer::of_version(Version::V4, files);
             answer.coverage.entries = coverage;
+            answer
         }
-        Err(refusal) => answer.diagnostics.push(refusal.diagnostic()),
+        Err(refusal) => {
+            let mut answer = WriterAnswer::of_version(Version::V4, Vec::new());
+            answer.diagnostics.push(refusal.diagnostic());
+            answer
+        }
     }
-    answer
 }
 
 /// The files of the pages of `model` and their coverage: each `ui::Page`

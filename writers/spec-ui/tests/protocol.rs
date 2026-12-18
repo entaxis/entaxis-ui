@@ -2,20 +2,23 @@
 //! (`spec_ui::PROTOCOL`): a writer request built from a fixture's checked
 //! model, or a reader request of the console screens or the kit, goes to its
 //! stdin, and its stdout is held to the JSON Schema of the answer
-//! (`spec_protocol::schemas`, which spec keeps equal to
-//! `crates/protocol/schemas/2/`) and to the protocol's rules
+//! (`crates/protocol/schemas/2/` of the pinned spec checkout: since
+//! `spec-plugin/3` is published, `spec_protocol::schemas` gives `/3`'s, and
+//! `/2`'s stay committed, frozen) and to the protocol's rules
 //! (`WriterAnswer::from_json_as`, `ReaderAnswer::from_json`). A request of
 //! `spec-plugin/1` is refused. A writer request of the draft
 //! `spec-plugin/4` is answered in `/4`, held to its schemas.
 
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::OnceLock;
 
 use serde_json::Value;
 use spec_check::{SourceFile, check_sources};
 use spec_protocol::{
     File, Model, ReaderAnswer, ReaderRequest, Severity, Version, WriterAnswer, WriterRequest,
-    schemas, to_json,
+    to_json,
 };
 use spec_ui::PROTOCOL;
 
@@ -94,12 +97,47 @@ fn model(text: &str) -> Model {
         .unwrap_or_else(|| panic!("the fixture checks: {:#?}", checked.diagnostics))
 }
 
+/// The checkout of the spec revision Cargo.lock pins, as Cargo fetched it
+/// for `spec-protocol`.
+fn spec_checkout() -> &'static Path {
+    static CHECKOUT: OnceLock<PathBuf> = OnceLock::new();
+    CHECKOUT.get_or_init(|| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").into());
+        let out = Command::new(cargo)
+            .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+            .arg("--manifest-path")
+            .arg(root.join("Cargo.toml"))
+            .output()
+            .expect("cargo metadata runs");
+        assert!(
+            out.status.success(),
+            "cargo metadata: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let metadata: Value =
+            serde_json::from_slice(&out.stdout).expect("cargo metadata answers JSON");
+        let manifest = metadata["packages"]
+            .as_array()
+            .expect("packages")
+            .iter()
+            .find(|p| p["name"] == "spec-protocol")
+            .and_then(|p| p["manifest_path"].as_str())
+            .expect("the package spec-protocol");
+        // <checkout>/crates/protocol/Cargo.toml
+        Path::new(manifest)
+            .ancestors()
+            .nth(3)
+            .expect("the checkout")
+            .to_path_buf()
+    })
+}
+
+/// The schema `stem` of `spec-plugin/2`, the version the program speaks.
 fn schema(stem: &str) -> Value {
-    schemas()
-        .into_iter()
-        .find(|(s, _)| *s == stem)
-        .unwrap_or_else(|| panic!("no schema {stem}"))
-        .1
+    let path = spec_checkout().join(format!("crates/protocol/schemas/2/{stem}.schema.json"));
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
 fn assert_valid(stem: &str, text: &str, what: &str) {
@@ -220,9 +258,9 @@ fn ui_web_writes_the_console_of_a_model_that_serves_its_types() {
         "todo-docker",
     );
     assert_eq!(answer.diagnostics, vec![]);
-    let paths: Vec<&str> = answer.files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["index.html", "app.css", "app.js"]);
-    let index = &answer.files[0].text;
+    let index = answer.files[0].text().expect("a text file");
     assert!(index.contains("todotasks"), "{index}");
 
     let answer = answer_of(
@@ -325,16 +363,24 @@ fn ui_web_answers_a_writer_request_of_spec_plugin_4() {
         Vec::<String>::new()
     );
     assert!(!answer.coverage.entries.is_empty());
-    let paths: Vec<&str> = answer.files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["index.html", "app.css", "app.js"]);
-    assert!(answer.files[0].text.contains("instances4"));
+    assert!(
+        answer.files[0]
+            .text()
+            .is_some_and(|t| t.contains("instances4"))
+    );
 
     let answer = answer_of(
         &writer_request("ui-web", console_model(FIXTURES[0].1)),
         "todo-docker over /2",
     );
     assert_eq!(answer.diagnostics, vec![]);
-    assert!(!answer.files[0].text.contains("instances4"));
+    assert!(
+        answer.files[0]
+            .text()
+            .is_some_and(|t| !t.contains("instances4"))
+    );
 }
 
 #[test]

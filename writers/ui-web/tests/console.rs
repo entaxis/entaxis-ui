@@ -14,7 +14,19 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::{File, WriterRequest};
+use spec_protocol::{File, WriterRequest, WrittenFile};
+
+/// The files of a writer's answer as the text files the writer writes
+/// (`spec-plugin/3` gives a writer binary files too; ui-web writes none).
+fn texts(files: &[WrittenFile]) -> Vec<File> {
+    files
+        .iter()
+        .map(|f| match f {
+            WrittenFile::Text(f) => f.clone(),
+            WrittenFile::Bytes(b) => panic!("a binary file {}", b.path),
+        })
+        .collect()
+}
 
 const KINDS: &str = "writers/fixtures/console-kinds/kinds.spec";
 
@@ -694,7 +706,7 @@ fn the_writer_request_writes_the_console_of_the_models_collections() {
     let m = console(&[KINDS], &[]);
     let answer = ui_web::write(&WriterRequest::new("ui-web", m));
     assert_eq!(answer.diagnostics, vec![]);
-    assert_eq!(answer.files, render_kinds());
+    assert_eq!(texts(&answer.files), render_kinds());
 }
 
 const NO_API: &str = "spec 0.1
@@ -779,7 +791,7 @@ fn the_option_output_is_site_or_single_file() {
     let site = write_with(&[("output", "site")]);
     assert_eq!(site.diagnostics, vec![]);
     assert_eq!(site.files, write_with(&[]).files);
-    assert_eq!(site.files, render_kinds());
+    assert_eq!(texts(&site.files), render_kinds());
     for (options, named) in [
         (vec![("output", "one-file")], "`one-file`"),
         (vec![("output", "")], "is ``"),
@@ -1525,7 +1537,8 @@ fn a_page_without_a_service_argument_needs_no_collection() {
     let m = model(&[KINDS], &[("probe.spec", &unit)]);
     let answer = ui_web::write(&WriterRequest::new("ui-web", m));
     assert_eq!(answer.diagnostics, vec![]);
-    let index = file(&answer.files, "index.html");
+    let files = texts(&answer.files);
+    let index = file(&files, "index.html");
     assert_eq!(body(index), "<h1 id=\"root\">Hello</h1>");
     assert_eq!(live(index)["bindings"], serde_json::json!([]));
 }

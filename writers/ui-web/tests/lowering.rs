@@ -831,7 +831,10 @@ fn linking(hrefs: &[&str], more: &str) -> Model {
     }
     block.push_str(more);
     let doc = with_block(&block).replace("\"guide\"", "\"guides/run\"");
-    documents(&[("doc.spec", &doc)])
+    // Beside the files it ships: spec's checker reads a resource's path
+    // relative to the file that declares it.
+    let beside = root().join("writers/fixtures/resources/doc.spec");
+    documents(&[(beside.to_str().expect("a UTF-8 path"), &doc)])
 }
 
 /// The files the build ships (records/console-design.md D108): each a

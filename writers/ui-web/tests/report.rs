@@ -306,6 +306,14 @@ fn a_bar_list_is_an_ordered_list_whose_bars_are_measured() {
 /// bodies `children`, with the instances `units` beside it; the report's
 /// transport is in the model, so a probe may read its use.
 fn probe(children: &[&str], units: &str) -> Result<Vec<File>, ui_web::Refusal> {
+    probe_named("probe.spec", children, units)
+}
+
+/// The page of [`probe`], its unit named `name`: a unit that declares a
+/// `std::core::Resource` lies beside the files it ships
+/// (writers/fixtures/resources), since spec's checker reads a resource's
+/// path relative to the file that declares it.
+fn probe_named(name: &str, children: &[&str], units: &str) -> Result<Vec<File>, ui_web::Refusal> {
     let unit = format!(
         "spec 0.1\n\npackage probe\n\nuse ui::{{Binding, Body, Component, Destination, Element, Page, Query, \
          Run, Semantics, TextRuns}}\n\nprobePage : Page {{\n    file = \"probe.html\"\n    title \
@@ -316,7 +324,7 @@ fn probe(children: &[&str], units: &str) -> Result<Vec<File>, ui_web::Refusal> {
         children.join(", ")
     );
     let rel = vec!["writers/fixtures/jsx/report/transport.spec".to_string()];
-    ui_web::render(&model(&rel, &[("probe.spec", unit)]))
+    ui_web::render(&model(&rel, &[(name, unit)]))
 }
 
 /// An element body `name` of the kind `kind` with the fields `fields`.
@@ -608,6 +616,9 @@ fn a_link_to_a_file_is_held_to_the_files_the_build_ships() {
         units
     };
     let shipped = "report : Resource {\n    path = \"report.csv\"\n}\n\n";
+    let beside = root().join("writers/fixtures/resources/probe.spec");
+    let beside = beside.to_str().expect("a UTF-8 path");
+    let probe = |children: &[&str], units: &str| probe_named(beside, children, units);
     let ok =
         probe(&["a"], &(link("report.csv") + shipped)).unwrap_or_else(|r| panic!("{}", r.message));
     assert!(
