@@ -231,7 +231,16 @@ fn ui_web_writes_the_console_on_the_route_table_of_its_request() {
     let answer = answer_of(&request, "todo-docker");
     assert_eq!(answer.diagnostics, vec![]);
     let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["index.html", "app.css", "app.js", "routes.json"]);
+    assert_eq!(
+        paths,
+        [
+            "index.html",
+            "app.css",
+            "app.js",
+            "routes.json",
+            "index.sourcemap.json"
+        ]
+    );
     let index = answer.files[0].text().expect("a text file");
     assert!(index.contains("\"api/todos\""), "{index}");
     assert!(!index.contains("todotasks"), "{index}");
@@ -414,7 +423,10 @@ fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
             "app.css",
             "app.js",
             "graph.mjs",
-            "graph.wasm"
+            "graph.wasm",
+            "live.sourcemap.json",
+            "current.sourcemap.json",
+            "hidden.sourcemap.json"
         ]
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

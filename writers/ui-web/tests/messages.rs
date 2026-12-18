@@ -193,7 +193,15 @@ fn shown(parts: &Json) -> String {
 fn the_german_page_is_its_golden_page() {
     let files = render(&messages(&same));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["messages.html", "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        [
+            "messages.html",
+            "app.css",
+            "app.js",
+            "messages.sourcemap.json"
+        ]
+    );
     let out = root().join("build/writers/ui-web/messages-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {

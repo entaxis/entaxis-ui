@@ -121,7 +121,10 @@ fn live(page: &str) -> serde_json::Value {
 fn the_studio_page_renders_with_its_routes_under_the_studio() {
     let files = ui_web::render(&model()).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["studio.html", "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        ["studio.html", "app.css", "app.js", "studio.sourcemap.json"]
+    );
     let out = root().join("build/writers/ui-web/studio-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {

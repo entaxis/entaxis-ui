@@ -90,7 +90,10 @@ fn live(page: &str) -> serde_json::Value {
 fn the_trace_page_renders_its_list_keyed_by_position() {
     let files = render();
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["trace.html", "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        ["trace.html", "app.css", "app.js", "trace.sourcemap.json"]
+    );
     let out = root().join("build/writers/ui-web/trace-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {

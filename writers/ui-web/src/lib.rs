@@ -22,6 +22,11 @@
 //!   (records/console-design.md D12): it holds no mapping of elements; it
 //!   clones the templates, fills the live places from the service's data,
 //!   and handles the events and requests.
+//! - `<stem>.sourcemap.json` beside each page, in either output, is its
+//!   source map ([`sourcemap`], records/console-design.md D180 to D184): the
+//!   page's elements by their stable IDs, the model's nodes and spans they
+//!   were written from, the components the page reaches and their uses, and
+//!   the page's actions. The page does not load it.
 //!
 //! The plugin's option `output` (records/console-design.md D104) writes each
 //! page as `single-file` instead: the page alone, its `<style>` the text of
@@ -102,6 +107,7 @@ mod model;
 mod page;
 mod routes;
 mod service;
+pub mod sourcemap;
 mod types;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -544,8 +550,14 @@ fn render_pages(
     if table.is_some() {
         written.push(ROUTES);
     }
-    for p in &pages {
+    // Each page and its source map beside it (D180).
+    let maps: Vec<String> = pages
+        .iter()
+        .map(|p| p.req_text("file").map(sourcemap::file_of))
+        .collect::<Result<_, _>>()?;
+    for (p, map) in pages.iter().zip(&maps) {
         written.push(p.req_text("file")?);
+        written.push(map);
     }
     let front = routes::FrontEnd::new(written);
     // No route of the table the pages call lies on a file or a directory
@@ -636,6 +648,19 @@ fn render_pages(
             )));
         }
         let written = html::write(&program.root);
+        // The page's source map, beside it in either output (D180 to D184).
+        let map = sourcemap::text(&sourcemap::map(
+            &ir,
+            &sourcemap::Page {
+                file,
+                page: p.name(),
+                entry: &program.entry,
+                calls: &program.calls,
+                uses: &program.uses,
+                sources: &written.sources,
+                routes: options.routes.as_ref(),
+            },
+        ));
         // A single file opened from file:// is a static report with no API;
         // a page that talks to an API is served same-origin by the service
         // at `/` (records/console-design.md D104, org adr-0028 and adr-0029).
@@ -675,6 +700,7 @@ fn render_pages(
             live.to_string(),
             root,
             program.header,
+            map,
         ));
         live_graph |= program.live_graph;
     }
@@ -694,7 +720,7 @@ fn render_pages(
     let mut files = Vec::new();
     match options.output {
         Output::Site => {
-            for (file, title, html, main, live, root, header) in &staged {
+            for (file, title, html, main, live, root, header, _) in &staged {
                 files.push(text_file(
                     file.to_string(),
                     page::index_html(
@@ -743,13 +769,19 @@ fn render_pages(
                 css: &css,
                 js: RUNTIME,
             };
-            for (file, title, html, main, live, _, header) in &staged {
+            for (file, title, html, main, live, _, header, _) in &staged {
                 files.push(text_file(
                     file.to_string(),
                     page::index_html(title, html, *main, live, &assets, brand.filter(|_| !header)),
                 ));
             }
         }
+    }
+    // Each page's source map beside it, in the order of the pages, after
+    // every other file (D180): a single file stays the page alone, which
+    // does not load its map.
+    for (file, .., map) in staged {
+        files.push(text_file(sourcemap::file_of(file), map));
     }
     Ok(files)
 }

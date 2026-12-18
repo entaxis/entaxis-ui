@@ -140,15 +140,29 @@ fn the_workbench_page_is_its_golden_page() {
         std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/workbench-page");
+    let map = files
+        .iter()
+        .find(|f| f.path() == "workbench.sourcemap.json")
+        .expect("the page's source map")
+        .text()
+        .expect("a text file");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::create_dir_all(&golden).expect("the golden directory");
         std::fs::write(golden.join("workbench.html"), page(&files)).expect("a golden file");
+        std::fs::write(golden.join("workbench.sourcemap.json"), map).expect("a golden file");
     }
     let expected = std::fs::read_to_string(golden.join("workbench.html"))
         .unwrap_or_else(|e| panic!("golden workbench.html: {e}"));
     assert!(
         page(&files) == expected,
         "workbench.html differs from tests/golden/workbench-page; see \
+         build/writers/ui-web/workbench-page"
+    );
+    let expected = std::fs::read_to_string(golden.join("workbench.sourcemap.json"))
+        .unwrap_or_else(|e| panic!("golden workbench.sourcemap.json: {e}"));
+    assert!(
+        map == expected,
+        "workbench.sourcemap.json differs from tests/golden/workbench-page; see \
          build/writers/ui-web/workbench-page"
     );
     // The browser test serves the console's app.css beside this page.
@@ -159,6 +173,116 @@ fn the_workbench_page_is_its_golden_page() {
         .text()
         .expect("a text file");
     assert!(css == text("writers/ui-web/tests/golden/console-kinds/app.css"));
+}
+
+/// The workbench's source map (records/console-design.md D180 to D183):
+/// every element of the page and of its kit components maps to its node
+/// and span, a kit element through the workbench's call of its component;
+/// the components it reaches are listed with their uses; and its action
+/// inventory holds its six forms: Undo, Redo, the seed, each scenario's Run,
+/// the plan and the fire form, each with its use, method, path and the
+/// span of the `onSubmit` that binds it in the workbench.
+#[test]
+fn the_workbench_maps_its_elements_components_and_actions() {
+    let m = model(&|_, t| t);
+    let files = ui_web::render_with(&m, &on_kinds())
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let maps = common::assert_sourcemaps(&files, &m);
+    let map = &maps[0].1;
+    let actions: Vec<(&str, &str, &str)> = map["actions"]
+        .as_array()
+        .expect("the actions")
+        .iter()
+        .map(|a| {
+            (
+                a["use"].as_str().expect("a use"),
+                a["method"].as_str().expect("a method"),
+                a["path"].as_str().expect("a path"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            ("undo", "POST", "api/workbench/undo"),
+            ("redo", "POST", "api/workbench/redo"),
+            ("seed", "POST", "api/workbench/seed"),
+            ("run", "POST", "api/workbench/scenarios/{scenario}/run"),
+            ("plan", "POST", "api/workbench/plan"),
+            ("fire", "POST", "api/workbench/fire"),
+        ]
+    );
+    for a in map["actions"].as_array().expect("the actions") {
+        assert_eq!(a["event"], "Submit");
+        assert_eq!(a["control"], "Form");
+        assert_eq!(
+            a["span"]["file"], "writers/fixtures/workbench/Workbench.spec",
+            "{a}"
+        );
+        // The form is the kit's, called from the workbench (D142).
+        let element = a["element"].as_str().expect("the form's element");
+        assert!(
+            element.starts_with("instance:ui::kit::kitForm"),
+            "{element}"
+        );
+    }
+    // The Run form of a scenario's row stands in a live repetition: its
+    // stable ID holds the row's key as `*`.
+    let run = &map["actions"][3];
+    assert!(
+        run["id"]
+            .as_str()
+            .expect("an ID")
+            .split('.')
+            .any(|s| s == "*"),
+        "{run}"
+    );
+    // Each component the page reaches, the workbench first by its use by
+    // the page, each kit component by the calls the page made of it.
+    let components = map["components"].as_array().expect("the components");
+    let workbench = components
+        .iter()
+        .find(|c| c["symbol"] == "Workbench")
+        .expect("the workbench");
+    assert_eq!(workbench["uses"].as_array().expect("its uses").len(), 1);
+    assert_eq!(workbench["uses"][0]["node"], map["page"]["node"]);
+    let form = components
+        .iter()
+        .find(|c| c["symbol"] == "Form")
+        .expect("the kit's Form");
+    assert_eq!(form["span"]["file"], "writers/fixtures/kit/Form.spec");
+    assert!(
+        form["uses"]
+            .as_array()
+            .expect("its uses")
+            .iter()
+            .all(|u| u["in"] == workbench["node"]),
+        "{form}"
+    );
+    // An element of a kit component is written through the workbench's
+    // call of it, the innermost call first; an element of the workbench's
+    // own stands in it.
+    let nodes = map["nodes"].as_array().expect("the nodes");
+    for e in map["elements"].as_array().expect("the elements") {
+        let node = e["node"].as_str().expect("a node");
+        let calls = e["calls"].as_array().expect("the calls");
+        let entry = nodes
+            .iter()
+            .find(|n| n["node"] == node)
+            .expect("the node's entry");
+        if node.starts_with("instance:ui::kit::") {
+            assert!(!calls.is_empty(), "{e}");
+            assert!(
+                entry["component"]
+                    .as_str()
+                    .expect("a component")
+                    .starts_with("instance:ui::kit::"),
+                "{entry}"
+            );
+        } else {
+            assert_eq!(entry["component"], workbench["node"], "{e}");
+        }
+    }
 }
 
 /// The number of the service's types is known when the page is built: the

@@ -176,7 +176,16 @@ fn tag<'p>(page: &'p str, marker: &str) -> &'p str {
 fn the_marks_page_renders_its_graph_in_both_modes() {
     let files = render(&model());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["marks.html", "app.css", "app.js", "routes.json"]);
+    assert_eq!(
+        paths,
+        [
+            "marks.html",
+            "app.css",
+            "app.js",
+            "routes.json",
+            "marks.sourcemap.json"
+        ]
+    );
     let out = root().join("build/writers/ui-web/marks-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {

@@ -135,7 +135,10 @@ fn editors(program: &Json) -> Vec<&Json> {
 fn the_editor_page_renders_as_its_golden_file() {
     let files = render(&checked(&|_, t| t).unwrap_or_else(|e| panic!("{e:#?}")));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["editor.html", "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        ["editor.html", "app.css", "app.js", "editor.sourcemap.json"]
+    );
     let out = root().join("build/writers/ui-web/editor-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {

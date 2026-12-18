@@ -191,6 +191,20 @@ pub(crate) struct Program {
     /// Whether the page draws a graph known at run time alone, which the
     /// runtime places with ui-layout's wasm module (D125, D165).
     pub(crate) live_graph: bool,
+    /// The page's entry component, an instance name (the source map, D180).
+    pub(crate) entry: String,
+    /// Each call the page made, by its instance name: the component it calls
+    /// and the component it stands in (the source map's uses, D182).
+    pub(crate) calls: BTreeMap<String, (String, String)>,
+}
+
+/// The calls through which a body is compiled, the innermost first: each
+/// call's instance and the component it calls (the source map, D180).
+#[derive(Clone)]
+struct CallLink {
+    call: String,
+    component: String,
+    outer: Option<Rc<CallLink>>,
 }
 
 /// The brand of a branding overlay as a page's Brand shows it (D118): its
@@ -262,6 +276,23 @@ struct Scope {
     declared: Rc<BTreeSet<String>>,
     slots: Rc<BTreeMap<String, Fill>>,
     depth: usize,
+    /// The calls the body is compiled through, the innermost first; none
+    /// in the page's entry (the source map, D180).
+    calls: Option<Rc<CallLink>>,
+}
+
+impl Scope {
+    /// The instances of the calls the body is compiled through, the
+    /// innermost first.
+    fn call_chain(&self) -> Vec<Json> {
+        let mut out = Vec::new();
+        let mut at = self.calls.as_deref();
+        while let Some(link) = at {
+            out.push(json!(link.call));
+            at = link.outer.as_deref();
+        }
+        out
+    }
 }
 
 /// What an element's position gives it, through calls and slots: the
@@ -435,15 +466,22 @@ pub(crate) struct Compiler<'m, 'i> {
     /// The form scope and the submission a call of a form binds, which the
     /// root element of its body takes (records/console-design.md D142).
     forward: Option<Box<Forward>>,
+    /// The page's entry component (the source map, D180).
+    entry: String,
+    /// The calls the page made: each one's component and the component it
+    /// stands in (the source map, D182).
+    calls: BTreeMap<String, (String, String)>,
 }
 
 /// What a call of a form gives the form its body is (D142): the name of its
 /// scope, the variable the live program binds it to, and the action it
-/// submits, resolved where the call stands with the scope in reach.
+/// submits, resolved where the call stands with the scope in reach, with the
+/// source of that submission (the source map's action, D183).
 struct Forward {
     name: String,
     var: String,
     submit: Json,
+    source: Json,
 }
 
 impl<'m, 'i> Compiler<'m, 'i> {
@@ -476,7 +514,28 @@ impl<'m, 'i> Compiler<'m, 'i> {
             brand: false,
             fill: None,
             forward: None,
+            entry: String::new(),
+            calls: BTreeMap::new(),
         }
+    }
+
+    /// The component a body of `scope` stands in: the one its innermost
+    /// call calls, else the page's entry.
+    fn owner(&self, scope: &Scope) -> String {
+        scope
+            .calls
+            .as_ref()
+            .map_or_else(|| self.entry.clone(), |c| c.component.clone())
+    }
+
+    /// The source of the event binding `eb` on an element, for the source
+    /// map's actions (D183): its instance, its event and its action.
+    fn event_source(eb: &Obj) -> Result<Json, Refusal> {
+        Ok(json!({
+            "binding": eb.name(),
+            "event": eb.req_member("event")?,
+            "action": eb.req_reference("action")?,
+        }))
     }
 
     /// The compiler with the brand `fill` of a branding overlay, which fills
@@ -560,7 +619,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
             declared: Rc::new(self.declared_slots(&entry)?),
             slots: Rc::new(BTreeMap::new()),
             depth: 0,
+            calls: None,
         };
+        self.entry = entry.name().to_string();
         let root = self.body(entry.req_reference("body")?, &scope, &Place::default())?;
         if !self.main
             && let Some(refusal) = self.outside_main
@@ -576,6 +637,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             brand: self.brand,
             model2: self.model2,
             live_graph: self.live_graph,
+            entry: self.entry,
+            calls: self.calls,
         })
     }
 
@@ -604,6 +667,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             declared: Rc::new(BTreeSet::new()),
             slots: Rc::new(BTreeMap::new()),
             depth: 0,
+            calls: None,
         };
         let value = match self.argument(arg, &constant)? {
             Staged::Const(v) => v,
@@ -1529,12 +1593,23 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let forward = self
             .forward_of(call, &component, scope, &mut slots)?
             .map(Box::new);
+        // The call, for the source map: the elements of the body it gives
+        // know it, and the page's uses of its component name it (D180, D182).
+        self.calls.insert(
+            call.name().to_string(),
+            (component.name().to_string(), self.owner(scope)),
+        );
         let callee = Scope {
             env,
             component: symbol.to_string(),
             declared: Rc::new(declared),
             slots: Rc::new(slots),
             depth: scope.depth + 1,
+            calls: Some(Rc::new(CallLink {
+                call: call.name().to_string(),
+                component: component.name().to_string(),
+                outer: scope.calls.clone(),
+            })),
         };
         self.forward = forward;
         let mut nodes = self.body(component.req_reference("body")?, &callee, place)?;
@@ -1630,6 +1705,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             name: name.to_string(),
             var,
             submit,
+            source: Self::event_source(&eb)?,
         }))
     }
 
@@ -3126,6 +3202,18 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
             None => scope.clone(),
         };
+        // The sources of the element's submission and press, its own event
+        // bindings or the call's it is the form of, for the source map's
+        // actions (D183).
+        let mut on = Vec::new();
+        for eb in submit.iter().chain(press.iter()) {
+            on.push(Self::event_source(eb)?);
+        }
+        if submit.is_none()
+            && let Some(f) = &forward
+        {
+            on.insert(0, f.source.clone());
+        }
         // An event binding sees the element's own form scope (`args: form.draft`).
         let submit = match submit {
             Some(eb) => Some(self.action(&eb, &child_scope)?),
@@ -3225,7 +3313,32 @@ impl<'m, 'i> Compiler<'m, 'i> {
             landmark,
             child_scope,
             child_place,
+            src: self.element_source(el, scope, control, kind, on),
         }))
+    }
+
+    /// The source of an element for the page's source map (D180 to D183),
+    /// which [`crate::html`] keeps out of the HTML: its instance, the calls
+    /// it is compiled through, the innermost first, the component it stands
+    /// in, its control or kind, and the sources of its submission and press.
+    fn element_source(
+        &self,
+        el: &Obj,
+        scope: &Scope,
+        control: &str,
+        kind: &str,
+        on: Vec<Json>,
+    ) -> Json {
+        let mut src = json!({
+            "node": el.name(),
+            "component": self.owner(scope),
+            "calls": scope.call_chain(),
+            "control": if control.is_empty() { kind } else { control },
+        });
+        if !on.is_empty() {
+            src["on"] = Json::Array(on);
+        }
+        src
     }
 
     /// The half of an element after its children `kids` (D149): the HTML its
@@ -3273,6 +3386,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             scope_var,
             landmark,
             children,
+            src,
             ..
         } = *before;
         let need_label = |what: &str| -> Result<Json, Refusal> {
@@ -4065,6 +4179,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if let Some(action) = press {
             node.extra.insert("press".into(), action);
         }
+        node.extra.insert("src".into(), src);
         Ok(vec![node.json()])
     }
 }
@@ -4109,6 +4224,8 @@ struct Before<'m> {
     landmark: Option<&'static str>,
     child_scope: Scope,
     child_place: Place,
+    /// The element's source for the page's source map (D180).
+    src: Json,
 }
 
 /// The tones of an element (`ui::Appearance.tone`), each its attribute

@@ -176,7 +176,10 @@ fn the_live_page_is_written_with_the_layout_module_beside_it() {
             "app.css",
             "app.js",
             "graph.mjs",
-            "graph.wasm"
+            "graph.wasm",
+            "live.sourcemap.json",
+            "current.sourcemap.json",
+            "hidden.sourcemap.json"
         ]
     );
     let glue = files
@@ -214,6 +217,8 @@ fn the_live_page_is_written_with_the_layout_module_beside_it() {
             .expect("the console's app.css");
     assert_eq!(file(&files, "app.css"), css);
     assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
+    // Each page's source map holds it (D180).
+    assert_eq!(common::assert_sourcemaps(&files, &model()).len(), 3);
 }
 
 /// The page holds no geometry: an empty SVG of the drawing's face with its

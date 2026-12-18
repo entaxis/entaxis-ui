@@ -124,7 +124,10 @@ const GUIDE: &str = "docs/guide.html";
 fn the_guide_page_renders_its_document_kinds() {
     let files = render_guide();
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        [GUIDE, "app.css", "app.js", "docs/guide.sourcemap.json"]
+    );
     let out = root().join("build/writers/ui-web/document-page");
     for f in &files {
         let path = out.join(f.path());
@@ -978,7 +981,15 @@ fn a_page_below_the_site_root_goes_up_to_the_style_sheet_runtime_and_documents()
     );
     let files = render(&unit).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["docs/guide/start.html", "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        [
+            "docs/guide/start.html",
+            "app.css",
+            "app.js",
+            "docs/guide/start.sourcemap.json"
+        ]
+    );
     let page = file(&files, "docs/guide/start.html");
     assert!(
         page.contains(

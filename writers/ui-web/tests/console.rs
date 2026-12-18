@@ -271,9 +271,20 @@ fn production(html: &str) -> String {
 
 #[test]
 fn the_console_renders_over_the_synthetic_service() {
-    let files = render_kinds();
+    let m = console(&[KINDS], &[]);
+    let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    common::assert_sourcemaps(&files, &m);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["index.html", "app.css", "app.js", "routes.json"]);
+    assert_eq!(
+        paths,
+        [
+            "index.html",
+            "app.css",
+            "app.js",
+            "routes.json",
+            "index.sourcemap.json"
+        ]
+    );
     // The table the page was built with (spec docs/routes.md §7.1, §8.4).
     let table = serde_json::to_string_pretty(&kinds_table()).expect("JSON") + "\n";
     assert_eq!(file(&files, "routes.json"), table);
@@ -287,11 +298,11 @@ fn the_console_renders_over_the_synthetic_service() {
     let golden = root().join("writers/ui-web/tests/golden/console-kinds");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::create_dir_all(&golden).expect("the golden directory");
-        for name in ["index.html", "app.css"] {
+        for name in ["index.html", "app.css", "index.sourcemap.json"] {
             std::fs::write(golden.join(name), file(&files, name)).expect("a golden file");
         }
     }
-    for name in ["index.html", "app.css"] {
+    for name in ["index.html", "app.css", "index.sourcemap.json"] {
         let expected = std::fs::read_to_string(golden.join(name))
             .unwrap_or_else(|e| panic!("golden {name}: {e}"));
         assert!(
@@ -318,7 +329,16 @@ fn the_route_table_checks_in_the_unit_of_the_service_and_the_ir() {
     let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let apart = render_kinds();
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["index.html", "app.css", "app.js", "routes.json"]);
+    assert_eq!(
+        paths,
+        [
+            "index.html",
+            "app.css",
+            "app.js",
+            "routes.json",
+            "index.sourcemap.json"
+        ]
+    );
     for name in paths {
         assert!(file(&files, name) == file(&apart, name), "{name}");
     }
@@ -335,6 +355,29 @@ fn the_route_table_checks_in_the_unit_of_the_service_and_the_ir() {
 fn the_console_of_the_todo_docker_service_is_its_golden_page() {
     let m = console(&["writers/fixtures/todo-docker/todo.spec"], &[]);
     let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    // Its source map (D180 to D183): the action inventory names each event
+    // form's route and target in the service's table and the event it fires.
+    let maps = common::assert_sourcemaps(&files, &m);
+    let actions = maps[0].1["actions"].as_array().expect("the actions");
+    let events: Vec<&str> = actions
+        .iter()
+        .map(|a| a["literals"]["event"].as_str().expect("the event"))
+        .collect();
+    assert_eq!(events.len(), 5, "{events:?}");
+    for a in actions {
+        assert_eq!(a["event"], "Submit");
+        assert_eq!(a["control"], "Form");
+        assert_eq!(a["name"], "fireEvent");
+        assert_eq!(a["use"], "fire");
+        assert_eq!(a["method"], "POST");
+        assert_eq!(a["path"], "api/todotasks/{id}/{event}");
+        assert_eq!(a["route"], "todoTaskFire");
+        assert_eq!(a["target"], "fire TodoTask");
+        let file = a["span"]["file"]
+            .as_str()
+            .expect("the span of the event binding");
+        assert_eq!(file, "writers/fixtures/console/EventForm.spec");
+    }
     let out = root().join("build/writers/ui-web/todo-docker");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
@@ -343,11 +386,11 @@ fn the_console_of_the_todo_docker_service_is_its_golden_page() {
     let golden = root().join("writers/ui-web/tests/golden/todo-docker");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::create_dir_all(&golden).expect("the golden directory");
-        for name in ["index.html", "routes.json"] {
+        for name in ["index.html", "routes.json", "index.sourcemap.json"] {
             std::fs::write(golden.join(name), file(&files, name)).expect("a golden file");
         }
     }
-    for name in ["index.html", "routes.json"] {
+    for name in ["index.html", "routes.json", "index.sourcemap.json"] {
         let expected = std::fs::read_to_string(golden.join(name))
             .unwrap_or_else(|e| panic!("golden {name}: {e}"));
         assert!(

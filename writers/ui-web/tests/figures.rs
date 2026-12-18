@@ -136,7 +136,7 @@ fn the_figures_page_as_a_single_file_holds_the_style_sheet_and_the_runtime() {
     let answer = ui_web::write(&request);
     assert_eq!(answer.diagnostics, vec![]);
     let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["figures.html"]);
+    assert_eq!(paths, ["figures.html", "figures.sourcemap.json"]);
     let single = answer.files[0].text().expect("a text file");
     let site = render();
     let css = site

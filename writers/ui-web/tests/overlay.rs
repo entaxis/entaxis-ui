@@ -184,7 +184,14 @@ fn the_console_with_the_example_overlay_is_its_golden_page() {
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(
         paths,
-        ["index.html", "app.css", "app.js", "routes.json", "logo.svg"]
+        [
+            "index.html",
+            "app.css",
+            "app.js",
+            "routes.json",
+            "logo.svg",
+            "index.sourcemap.json"
+        ]
     );
     let out = root().join("build/writers/ui-web/brand-console");
     std::fs::create_dir_all(&out).expect("the review directory");
@@ -563,7 +570,14 @@ fn a_raster_logo_is_written_and_an_unsafe_logo_is_refused_by_name() {
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(
         paths,
-        ["index.html", "app.css", "app.js", "routes.json", "mark.png"]
+        [
+            "index.html",
+            "app.css",
+            "app.js",
+            "routes.json",
+            "mark.png",
+            "index.sourcemap.json"
+        ]
     );
     let png = std::fs::read(root().join("writers/fixtures/brand/mark.png")).expect("the png");
     let logo = files
@@ -790,7 +804,9 @@ fn a_single_file_takes_the_brand_and_its_logo_as_a_data_url() {
     let files = ui_web::render_with(&m, &single(&m, OVERLAY))
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["figures.html"]);
+    assert_eq!(paths, ["figures.html", "figures.sourcemap.json"]);
+    // The single file's source map lies beside it, and holds it (D180).
+    common::assert_sourcemaps(&files, &m);
     let svg = std::fs::read(root().join("writers/fixtures/brand/logo.svg")).expect("the logo");
     let url = format!(
         "data:image/svg+xml;base64,{}",
@@ -810,7 +826,7 @@ fn a_single_file_takes_the_brand_and_its_logo_as_a_data_url() {
     let files = ui_web::render_with(&m, &single(&m, "probe::probeOverlay"))
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["figures.html"]);
+    assert_eq!(paths, ["figures.html", "figures.sourcemap.json"]);
     let page = file(&files, "figures.html");
     assert!(
         page.contains(

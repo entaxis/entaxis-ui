@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ui-web/sourcemap/1",
+  "title": "The source map of a page of the writer ui-web",
+  "description": "The file <stem>.sourcemap.json beside the page <stem>.html (records/console-design.md D180 to D184): the page's elements by their stable IDs, the model's nodes and spans they were written from with the bindings they evaluate, the components the page reaches and their uses, and the page's actions. A node is a node id of the model's spans (spec docs/contracts.md §1), the key of the reader's provenance of the unit it read (spec docs/plugins.md §6.5, read.json); a span is the model's span of that node, half-open bytes of its unit, written only for a file of the project. The version is the member schema; a change a reader of this version cannot read is ui-web/sourcemap/2.",
+  "type": "object",
+  "required": ["schema", "page", "components", "nodes", "elements", "actions"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "ui-web/sourcemap/1"},
+    "page": {
+      "description": "The page: its file, its ui::Page, its entry component and the page's span.",
+      "type": "object",
+      "required": ["file"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {"type": "string", "pattern": "^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html$"},
+        "node": {"$ref": "#/$defs/node"},
+        "entry": {"$ref": "#/$defs/node"},
+        "span": {"$ref": "#/$defs/span"}
+      }
+    },
+    "components": {
+      "description": "Each component the page reaches, in the order of the instances' names (D182).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["uses"],
+        "additionalProperties": false,
+        "properties": {
+          "node": {"$ref": "#/$defs/node"},
+          "symbol": {"type": "string"},
+          "span": {"$ref": "#/$defs/span"},
+          "uses": {
+            "description": "The page for the entry; each call the page made of the component, in the order of the calls' names, with the component the call stands in.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "node": {"$ref": "#/$defs/node"},
+                "in": {"$ref": "#/$defs/node"},
+                "span": {"$ref": "#/$defs/span"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "nodes": {
+      "description": "Each element of the model the page writes, once, in the order of the node ids (D180).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["node", "control", "bindings"],
+        "additionalProperties": false,
+        "properties": {
+          "node": {"$ref": "#/$defs/node"},
+          "component": {"description": "The component whose body holds the element.", "$ref": "#/$defs/node"},
+          "control": {"$ref": "#/$defs/control"},
+          "span": {"$ref": "#/$defs/span"},
+          "bindings": {
+            "description": "The bindings the element evaluates, reached through its own parts, not its children, in the order of its fields.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "node": {"$ref": "#/$defs/node"},
+                "expression": {"type": "string"},
+                "span": {"$ref": "#/$defs/span"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "elements": {
+      "description": "Each element the page writes from an IR element, in the order of the page (D180, D181): its node, whose entry of nodes says the rest; an element the writer added when it lowered a document has no node and holds its control and span.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "calls"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "node": {"$ref": "#/$defs/node"},
+          "calls": {
+            "description": "The calls the element is written through, the innermost first.",
+            "type": "array",
+            "items": {"$ref": "#/$defs/node"}
+          },
+          "control": {"$ref": "#/$defs/control"},
+          "span": {"$ref": "#/$defs/span"}
+        }
+      }
+    },
+    "actions": {
+      "description": "Each submission and press on the page, in the order of the page (D183).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "event", "control", "use", "method", "literals"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "element": {"$ref": "#/$defs/node"},
+          "node": {"description": "The ui::EventBinding.", "$ref": "#/$defs/node"},
+          "event": {"enum": ["Submit", "Press"]},
+          "control": {"$ref": "#/$defs/control"},
+          "action": {"description": "The ui::Action.", "$ref": "#/$defs/node"},
+          "name": {"description": "The action's name.", "type": "string"},
+          "use": {"description": "The use of the live program the action sends to.", "type": "string", "minLength": 1},
+          "method": {"enum": ["GET", "POST"]},
+          "path": {"description": "The path the call sends to, relative to the page's origin, each placeholder {field}.", "type": "string"},
+          "route": {"description": "The route of the request's route table whose method and path these are.", "type": "string"},
+          "target": {"description": "That route's target, <action> <type> (spec docs/routes.md §4).", "type": "string"},
+          "literals": {
+            "description": "The action's arguments known when the page is built, each its text.",
+            "type": "object",
+            "additionalProperties": {"type": "string"}
+          },
+          "span": {"$ref": "#/$defs/span"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "The stable ID of an element (D181): the pattern of the instance path its HTML id holds, segments joined by '.', each a local ID or a key as the writer writes it ([A-Za-z0-9-] kept, every other byte _XX, _ when empty), '*' for one known only at run time. It names no position: an edit elsewhere leaves it.",
+      "type": "string",
+      "pattern": "^([A-Za-z0-9_-]+|[*])([.]([A-Za-z0-9_-]+|[*]))*$"
+    },
+    "control": {
+      "description": "An element's control, else its kind (.model/ir.spec, .model/semantics.spec).",
+      "type": "string",
+      "minLength": 1
+    },
+    "node": {
+      "description": "A node id of the model's spans: an instance.",
+      "type": "string",
+      "pattern": "^instance:[^/]+$"
+    },
+    "span": {
+      "description": "The model's span of a node: a file of the project, relative and '/' separated, and half-open UTF-8 bytes of it.",
+      "type": "object",
+      "required": ["file", "start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {"type": "string", "pattern": "^(?!.*(^|/)[.][.]?(/|$))([^/\\\\]+/)*[^/\\\\]+$"},
+        "start": {"type": "integer", "minimum": 0},
+        "end": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

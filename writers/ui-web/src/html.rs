@@ -51,39 +51,56 @@
 //! Parts are a text or a list of texts, `{"x": expr}` and `{"sx": parts}`,
 //! a segment of an instance path (entaxis-ui.md §5): the parts' text with
 //! every byte outside `[A-Za-z0-9-]` written `_XX`, or `_` when empty.
+//!
+//! An element's `src`, its source for the page's source map
+//! (records/console-design.md D180), stays out of the HTML: the writer
+//! keeps it, in the order of the page, with the element's instance path as
+//! a pattern, each segment known only at run time written `*` (a key of a
+//! live repetition, a live anchor), and the element's submission and press.
 
 use serde_json::{Map, Value as Json, json};
 
-/// The HTML of a page's body and the bindings of its live program.
+/// The HTML of a page's body, the bindings of its live program and the
+/// sources of its elements.
 pub(crate) struct Written {
     pub(crate) html: String,
     pub(crate) bindings: Vec<Json>,
+    /// Per element with a source, in the order of the page: `{"id":
+    /// pattern, "src": source, "submit"?: action, "press"?: action}`.
+    pub(crate) sources: Vec<Json>,
 }
 
 /// The instance path of the current place and the paths of the enclosing
-/// elements with an ID, the nearest last; each a list of parts.
+/// elements with an ID, the nearest last; each a list of parts. And the
+/// segments of the current instance path, `*` for one known only at run
+/// time.
 #[derive(Clone, Default)]
 struct Ctx {
     path: Vec<Json>,
     paths: Vec<Vec<Json>>,
+    pattern: Vec<String>,
 }
 
-/// The HTML of the staged nodes `root` and their bindings.
+/// The HTML of the staged nodes `root`, their bindings and the sources of
+/// their elements.
 pub(crate) fn write(root: &[Json]) -> Written {
     let mut w = Writer {
         out: String::new(),
         bindings: Vec::new(),
+        sources: Vec::new(),
     };
     w.nodes(root, &Ctx::default());
     Written {
         html: w.out,
         bindings: w.bindings,
+        sources: w.sources,
     }
 }
 
 struct Writer {
     out: String,
     bindings: Vec<Json>,
+    sources: Vec<Json>,
 }
 
 impl Writer {
@@ -131,9 +148,12 @@ impl Writer {
             let key = &node["key"];
             let path = join(&ctx.path, json!({ "sx": [{ "x": key }] }));
             let at = format!("i{}", self.bindings.len());
+            let mut pattern = ctx.pattern.clone();
+            pattern.push(LIVE.into());
             let item = Ctx {
                 path: vec![json!({ "x": { "p": [at] } })],
                 paths: ctx.paths.clone(),
+                pattern,
             };
             let mut binding = json!({
                 "each": list, "as": node["as"], "key": key, "path": normalize(path), "at": at,
@@ -143,9 +163,12 @@ impl Writer {
             }
             self.template(binding, node, &item);
         } else if let Some(seg) = node.get("seg") {
+            let mut pattern = ctx.pattern.clone();
+            pattern.push(segment_pattern(seg));
             let inner = Ctx {
                 path: join(&ctx.path, segment_part(seg)),
                 paths: ctx.paths.clone(),
+                pattern,
             };
             self.kids(node, &inner);
         } else if let Some(raw) = node.get("raw") {
@@ -176,6 +199,18 @@ impl Writer {
             ctx.paths.push(path.clone());
             attributes.push(("id".into(), normalize(path.clone())));
             ctx.path = path;
+            ctx.pattern.push(segment_pattern(id));
+        }
+        // The element's source, for the page's source map (D180): kept by
+        // the writer, never written into the HTML.
+        if let Some(src) = node.get("src") {
+            let mut source = json!({ "id": ctx.pattern.join("."), "src": src });
+            for key in ["submit", "press"] {
+                if let Some(action) = node.get(key) {
+                    source[key] = action.clone();
+                }
+            }
+            self.sources.push(source);
         }
         if let Some(Json::Object(a)) = node.get("a") {
             for (name, parts) in a {
@@ -240,6 +275,21 @@ fn static_text(parts: &Json) -> Option<String> {
         Json::String(s) => Some(s.clone()),
         Json::Array(items) => items.iter().map(|p| p.as_str()).collect(),
         _ => None,
+    }
+}
+
+/// The segment of an instance path a pattern of the source map names for a
+/// segment known only at run time (D180).
+pub(crate) const LIVE: &str = "*";
+
+/// A segment of an instance path's pattern from the parts of a local ID or
+/// a key: its text as [`segment`] writes it, or [`LIVE`] for one known only
+/// at run time. No segment holds `.` or `*`, which [`segment`] writes
+/// `_2E` and `_2A`.
+fn segment_pattern(parts: &Json) -> String {
+    match static_text(parts) {
+        Some(text) => segment(&text),
+        None => LIVE.into(),
     }
 }
 

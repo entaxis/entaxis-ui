@@ -35,6 +35,11 @@ impl<'m> Ir<'m> {
             .cloned()
     }
 
+    /// The instance `name`, of any type, when the model holds it.
+    pub(crate) fn instance(&self, name: &str) -> Option<&'m Instance> {
+        self.instances.get(name).copied()
+    }
+
     /// The instance `name`, which must be a record of the IR type `ty`
     /// (`ui::Body`).
     pub(crate) fn obj(&self, name: &str, ty: &str) -> Result<Obj<'m, '_>, Refusal> {

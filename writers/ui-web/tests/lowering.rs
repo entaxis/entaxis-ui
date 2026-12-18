@@ -15,6 +15,8 @@
 //! test serves the golden pages. Every refusal class has its case: the
 //! lowering refuses by name, at the instance's span, and writes nothing.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -273,7 +275,15 @@ fn the_contract_s_scenario_lowers_to_its_golden_page() {
     assert!(m.instances.iter().all(|i| i.ty != "ui::Page"));
     let files = render(&m);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        [
+            GUIDE,
+            "app.css",
+            "app.js",
+            "guides/getting-started.sourcemap.json"
+        ]
+    );
     hold_to_golden(&files, "document-lowered", &[GUIDE]);
 }
 
@@ -286,7 +296,15 @@ fn the_contract_s_scenario_with_its_tests_expands_to_its_golden_page() {
     assert_eq!(m.impls.len(), 2);
     let files = render(&m);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        [
+            GUIDE,
+            "app.css",
+            "app.js",
+            "guides/getting-started.sourcemap.json"
+        ]
+    );
     hold_to_golden(&files, "document-expanded", &[GUIDE]);
 }
 
@@ -296,7 +314,15 @@ fn the_contract_s_scenario_with_its_tests_expands_to_its_golden_page() {
 fn the_catalog_expands_to_its_golden_page() {
     let files = render(&catalog());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, [CATALOG_PAGE, "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        [
+            CATALOG_PAGE,
+            "app.css",
+            "app.js",
+            "shop/catalog.sourcemap.json"
+        ]
+    );
     hold_to_golden(&files, "documents", &[CATALOG_PAGE]);
 }
 
@@ -306,7 +332,15 @@ fn the_catalog_expands_to_its_golden_page() {
 fn the_report_renders_its_data_to_its_golden_page() {
     let files = render(&report());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, [REPORT_PAGE, "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        [
+            REPORT_PAGE,
+            "app.css",
+            "app.js",
+            "report/data.sourcemap.json"
+        ]
+    );
     hold_to_golden(&files, "documents", &[REPORT_PAGE]);
 }
 
@@ -314,8 +348,29 @@ fn the_report_renders_its_data_to_its_golden_page() {
 fn the_handbook_lowers_to_its_golden_pages() {
     let files = render(&handbook());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, [INDEX, RETURNS, "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        [
+            INDEX,
+            RETURNS,
+            "app.css",
+            "app.js",
+            "handbook/index.sourcemap.json",
+            "handbook/shop/returns.sourcemap.json"
+        ]
+    );
     hold_to_golden(&files, "documents", &[INDEX, RETURNS]);
+    // Each lowered page's source map holds it: an element the writer added
+    // when it lowered a document names no node, and keeps the span of the
+    // block it was lowered from (D180).
+    let maps = common::assert_sourcemaps(&files, &handbook());
+    assert_eq!(maps.len(), 2);
+    for (_, map) in &maps {
+        for e in map["elements"].as_array().expect("the elements") {
+            assert!(e.get("node").is_none(), "{e}");
+            assert!(e.get("span").is_some(), "{e}");
+        }
+    }
 }
 
 /// A lowered page is production content alone: no template, no binding, no

@@ -113,7 +113,16 @@ fn a_raster_image_is_written_beside_the_page_and_an_svg_into_it() {
     let m = model(&same);
     let files = render(&m, Output::Site);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["images.html", "app.css", "app.js", "photo.png"]);
+    assert_eq!(
+        paths,
+        [
+            "images.html",
+            "app.css",
+            "app.js",
+            "photo.png",
+            "images.sourcemap.json"
+        ]
+    );
     let png = std::fs::read(root().join("writers/fixtures/images/photo.png")).expect("the png");
     let photo = find(&files, "photo.png");
     assert_eq!(photo.text(), None, "a binary file");
@@ -185,7 +194,7 @@ fn a_single_file_holds_a_raster_image_as_a_data_url() {
     let m = model(&same);
     let files = render(&m, Output::SingleFile);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["images.html"]);
+    assert_eq!(paths, ["images.html", "images.sourcemap.json"]);
     let png = std::fs::read(root().join("writers/fixtures/images/photo.png")).expect("the png");
     let url = format!(
         "data:image/png;base64,{}",

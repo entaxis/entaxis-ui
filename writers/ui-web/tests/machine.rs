@@ -183,7 +183,16 @@ fn marks(page: &str) -> Json {
 fn the_machine_page_renders_its_graph() {
     let files = render(&checked(&|_, t| t).unwrap_or_else(|e| panic!("{e:#?}")));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["machines.html", "app.css", "app.js", "routes.json"]);
+    assert_eq!(
+        paths,
+        [
+            "machines.html",
+            "app.css",
+            "app.js",
+            "routes.json",
+            "machines.sourcemap.json"
+        ]
+    );
     let out = root().join("build/writers/ui-web/machine-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
@@ -358,7 +367,16 @@ fn a_graph_known_when_built_ships_no_layout_module() {
     let files = ui_web::render_with(&model, &options)
         .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["machines.html", "app.css", "app.js", "routes.json"]);
+    assert_eq!(
+        paths,
+        [
+            "machines.html",
+            "app.css",
+            "app.js",
+            "routes.json",
+            "machines.sourcemap.json"
+        ]
+    );
 }
 
 /// The layout library refuses a grid whose node labels need a pitch above

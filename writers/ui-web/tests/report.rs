@@ -160,7 +160,10 @@ fn production(html: &str) -> String {
 fn the_report_page_renders_its_landmarks_meters_and_bars() {
     let files = render();
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["report.html", "app.css", "app.js"]);
+    assert_eq!(
+        paths,
+        ["report.html", "app.css", "app.js", "report.sourcemap.json"]
+    );
     let out = root().join("build/writers/ui-web/report-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
