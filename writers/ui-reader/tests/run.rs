@@ -63,7 +63,11 @@ fn spans_hold_what_their_kind_says() {
 
 /// The unit of Echo.jsx.
 fn echo(answer: &spec_protocol::ReaderAnswer) -> &spec_protocol::File {
-    answer.units.iter().find(|u| u.path == "Echo.spec").expect("the unit of Echo.jsx")
+    answer
+        .units
+        .iter()
+        .find(|u| u.path == "Echo.spec")
+        .expect("the unit of Echo.jsx")
 }
 
 /// The Program is a Body of its own form, its scope the run it names, and
@@ -106,7 +110,10 @@ fn a_call_of_the_button_binds_press() {
     actions.sort();
     assert_eq!(actions, ["startEcho", "stopEcho"]);
     for (ty, call) in all.values() {
-        if ty == "Call" && call.contains_key("events") && call["component"].ends_with("kitActionButton") {
+        if ty == "Call"
+            && call.contains_key("events")
+            && call["component"].ends_with("kitActionButton")
+        {
             assert!(!call.contains_key("as"));
         }
     }
@@ -137,9 +144,13 @@ fn an_unknown_run_and_a_press_on_no_button_are_refused_by_name() {
     let (message, bytes) = refusal(
         "<Stack id=\"s\">\n  <Program run=\"noRun\" as=\"run\">\n    <Badge id=\"b\">{run.phase}</Badge>\n  </Program>\n</Stack>\n",
     );
-    assert!(message.contains("the model has no ui::ProgramRun `noRun`"), "{message}");
+    assert!(
+        message.contains("the model has no ui::ProgramRun `noRun`"),
+        "{message}"
+    );
     assert_eq!(bytes, "run=\"noRun\"");
-    let (message, bytes) = refusal("<Stack id=\"s\">\n  <Badge id=\"b\" onPress={startEcho()}>x</Badge>\n</Stack>\n");
+    let (message, bytes) =
+        refusal("<Stack id=\"s\">\n  <Badge id=\"b\" onPress={startEcho()}>x</Badge>\n</Stack>\n");
     assert!(
         message.contains("<Badge> binds onPress on the root of its body, which is no button"),
         "{message}"

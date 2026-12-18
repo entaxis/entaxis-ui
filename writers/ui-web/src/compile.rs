@@ -2337,11 +2337,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // (records/run-host-design.md §3.1).
         if let Some(instance) = action.reference("run")? {
             if action.has("transport") {
-                return Err(action.invalid(
-                    "an action has a transport or a run, never both",
-                ));
+                return Err(action.invalid("an action has a transport or a run, never both"));
             }
-            if !action.references("parameters")?.is_empty() || !binding.references("arguments")?.is_empty() {
+            if !action.references("parameters")?.is_empty()
+                || !binding.references("arguments")?.is_empty()
+            {
                 return Err(action.invalid(format!(
                     "the action {action_name} on a run takes no parameters"
                 )));

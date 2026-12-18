@@ -43,8 +43,12 @@ fn the_program_is_its_text_compiled() {
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::write(root().join(PROGRAM), &compiled).expect("the program written");
     }
-    let committed = std::fs::read(root().join(PROGRAM)).unwrap_or_else(|e| panic!("{PROGRAM}: {e}"));
-    assert!(committed == compiled, "{PROGRAM} is not {SOURCE} compiled: UI_WEB_BLESS=1 writes it");
+    let committed =
+        std::fs::read(root().join(PROGRAM)).unwrap_or_else(|e| panic!("{PROGRAM}: {e}"));
+    assert!(
+        committed == compiled,
+        "{PROGRAM} is not {SOURCE} compiled: UI_WEB_BLESS=1 writes it"
+    );
     assert_eq!(&committed[..8], b"\0asm\x01\0\0\0");
 }
 
@@ -52,7 +56,12 @@ fn the_program_is_its_text_compiled() {
 fn spec_files(dir: &str) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(root().join(dir))
         .unwrap_or_else(|e| panic!("{dir}: {e}"))
-        .map(|e| e.expect("an entry").file_name().into_string().expect("UTF-8"))
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
         .filter(|n| n.ends_with(".spec") && n != ".spec")
         .map(|n| format!("{dir}/{n}"))
         .collect();
@@ -70,7 +79,10 @@ fn checked(edit: &dyn Fn(&str, String) -> String) -> Result<Model, Vec<String>> 
     let sources: Vec<SourceFile> = names
         .into_iter()
         .map(|name| SourceFile {
-            text: edit(&name, std::fs::read_to_string(root().join(&name)).expect("a source")),
+            text: edit(
+                &name,
+                std::fs::read_to_string(root().join(&name)).expect("a source"),
+            ),
             name: root().join(&name).display().to_string(),
         })
         .collect();
@@ -117,20 +129,29 @@ fn host() -> RunHost {
     *HOST.get_or_init(|| {
         let dir = root().join("build/run-host");
         let read = |name: &str| -> &'static [u8] {
-            let bytes = std::fs::read(dir.join(name))
-                .unwrap_or_else(|e| panic!("build/run-host/{name}: {e}: run `task run-host` first"));
+            let bytes = std::fs::read(dir.join(name)).unwrap_or_else(|e| {
+                panic!("build/run-host/{name}: {e}: run `task run-host` first")
+            });
             Box::leak(bytes.into_boxed_slice())
         };
         let text = |name: &str| std::str::from_utf8(read(name)).expect("UTF-8");
-        let sums = std::fs::read_to_string(root().join("writers/run-host/run-host.sha256")).expect("the digests");
+        let sums = std::fs::read_to_string(root().join("writers/run-host/run-host.sha256"))
+            .expect("the digests");
         for line in sums.lines() {
             let (sum, name) = line.split_once("  ").expect("<sha256>  <file>");
-            assert_eq!(&digest(read(name))[7..], sum, "build/run-host/{name} is not the pinned build");
+            assert_eq!(
+                &digest(read(name))[7..],
+                sum,
+                "build/run-host/{name} is not the pinned build"
+            );
         }
-        let interpreter = dir.join(ui_web::RUN_INTERPRETER_WASM).is_file().then(|| ui_web::RunInterpreter {
-            glue: text(ui_web::RUN_INTERPRETER_GLUE),
-            wasm: read(ui_web::RUN_INTERPRETER_WASM),
-        });
+        let interpreter =
+            dir.join(ui_web::RUN_INTERPRETER_WASM)
+                .is_file()
+                .then(|| ui_web::RunInterpreter {
+                    glue: text(ui_web::RUN_INTERPRETER_GLUE),
+                    wasm: read(ui_web::RUN_INTERPRETER_WASM),
+                });
         RunHost {
             module: text(ui_web::RUN_MODULE),
             host_glue: text(ui_web::RUN_HOST_GLUE),
@@ -143,7 +164,10 @@ fn host() -> RunHost {
 /// `sha256:<hex>` of `bytes`.
 fn digest(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    let hex: String = Sha256::digest(bytes).iter().map(|x| format!("{x:02x}")).collect();
+    let hex: String = Sha256::digest(bytes)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect();
     format!("sha256:{hex}")
 }
 
@@ -207,12 +231,21 @@ fn the_pages_are_written_with_the_run_host_and_the_program_beside_them() {
     assert_eq!(paths, expected);
     let host = host();
     assert_eq!(file(&files, ui_web::RUN_MODULE).text(), Some(host.module));
-    assert_eq!(file(&files, ui_web::RUN_HOST_GLUE).text(), Some(host.host_glue));
-    assert!(matches!(file(&files, ui_web::RUN_HOST_WASM), WrittenFile::Bytes(_)));
+    assert_eq!(
+        file(&files, ui_web::RUN_HOST_GLUE).text(),
+        Some(host.host_glue)
+    );
+    assert!(matches!(
+        file(&files, ui_web::RUN_HOST_WASM),
+        WrittenFile::Bytes(_)
+    ));
     assert_eq!(file(&files, ui_web::RUN_HOST_WASM).bytes(), host.host_wasm);
     let program = file(&files, "echo-api.wasm");
     assert!(matches!(program, WrittenFile::Bytes(_)), "a binary file");
-    assert_eq!(program.bytes(), std::fs::read(root().join(PROGRAM)).expect("the program"));
+    assert_eq!(
+        program.bytes(),
+        std::fs::read(root().join(PROGRAM)).expect("the program")
+    );
     let out = root().join("build/writers/ui-web/run-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
@@ -225,8 +258,12 @@ fn the_pages_are_written_with_the_run_host_and_the_program_beside_them() {
             std::fs::create_dir_all(&golden).expect("the golden directory");
             std::fs::write(golden.join(name), page).expect("a golden file");
         }
-        let expected = std::fs::read_to_string(golden.join(name)).unwrap_or_else(|e| panic!("golden {name}: {e}"));
-        assert!(page == expected, "{name} differs from its golden file; see build/writers/ui-web/run-page");
+        let expected = std::fs::read_to_string(golden.join(name))
+            .unwrap_or_else(|e| panic!("golden {name}: {e}"));
+        assert!(
+            page == expected,
+            "{name} differs from its golden file; see build/writers/ui-web/run-page"
+        );
     }
 }
 
@@ -267,15 +304,26 @@ fn the_live_program_names_the_run_its_digests_and_the_bases() {
             ui_web::RUN_HOST_WASM: digest(host.host_wasm),
         })
     );
-    assert_eq!(program["uses"]["items"]["base"], json!({"run": 0, "listener": "api"}));
-    assert_eq!(program["uses"]["add"]["base"], json!({"run": 0, "listener": "api"}));
+    assert_eq!(
+        program["uses"]["items"]["base"],
+        json!({"run": 0, "listener": "api"})
+    );
+    assert_eq!(
+        program["uses"]["add"]["base"],
+        json!({"run": 0, "listener": "api"})
+    );
     let bindings = program["bindings"].as_array().expect("bindings");
     let scope = bindings
         .iter()
         .find(|b| b.get("program").is_some())
         .expect("the Program scope");
     assert_eq!(scope["program"], 0);
-    let codes: Vec<&str> = scope["messages"].as_object().expect("messages").keys().map(String::as_str).collect();
+    let codes: Vec<&str> = scope["messages"]
+        .as_object()
+        .expect("messages")
+        .keys()
+        .map(String::as_str)
+        .collect();
     assert_eq!(codes, ["isolation", "load", "refused", "start", "trap"]);
     let mut commands: Vec<String> = bindings
         .iter()
@@ -295,17 +343,31 @@ fn each_page_names_the_runs_it_holds() {
     let files = render(&m, &carrying(&m));
     let names = |page: &str| -> Vec<String> {
         let program = live(file(&files, page).text().expect("a page"));
-        program["runs"].as_array().expect("runs").iter().map(|r| r["name"].as_str().expect("a name").to_string()).collect()
+        program["runs"]
+            .as_array()
+            .expect("runs")
+            .iter()
+            .map(|r| r["name"].as_str().expect("a name").to_string())
+            .collect()
     };
     assert_eq!(names("pair.html"), ["echo", "other"]);
     assert_eq!(names("actors.html"), ["echo"]);
     assert_eq!(names("narrow.html"), ["narrow"]);
     let pair = live(file(&files, "pair.html").text().expect("a page"));
-    assert_eq!(pair["uses"]["items"]["base"], json!({"run": 0, "listener": "api"}));
-    assert_eq!(pair["uses"]["otherItems"]["base"], json!({"run": 1, "listener": "api"}));
+    assert_eq!(
+        pair["uses"]["items"]["base"],
+        json!({"run": 0, "listener": "api"})
+    );
+    assert_eq!(
+        pair["uses"]["otherItems"]["base"],
+        json!({"run": 1, "listener": "api"})
+    );
     assert_eq!(pair["runs"][1]["env"], json!({"NAME": "other"}));
     let narrow = live(file(&files, "narrow.html").text().expect("a page"));
-    assert_eq!(narrow["runs"][0]["grant"], json!({"stdio": {}, "httpIn": {"listeners": ["api"]}}));
+    assert_eq!(
+        narrow["runs"][0]["grant"],
+        json!({"stdio": {}, "httpIn": {"listeners": ["api"]}})
+    );
     assert_eq!(narrow["uses"], json!({}));
 }
 
@@ -348,7 +410,9 @@ fn a_page_no_server_isolates_is_refused_by_name() {
     let (code, message) = refusal(&m, &static_host);
     assert_eq!(code, ui_web::UNSUPPORTED);
     assert!(
-        message.contains("serving = static is a host that sends no headers: build with serving = isolated"),
+        message.contains(
+            "serving = static is a host that sends no headers: build with serving = isolated"
+        ),
         "{message}"
     );
 }
@@ -363,11 +427,17 @@ fn a_page_without_its_host_or_interpreter_is_refused_by_name() {
         ..carrying(&m)
     };
     let (_, message) = refusal(&m, &bare);
-    assert!(message.contains("this writer carries no run host"), "{message}");
+    assert!(
+        message.contains("this writer carries no run host"),
+        "{message}"
+    );
     // A cir/1 program needs cir's interpreter, which waits for cir's pin.
     if host().interpreter.is_none() {
         // Every run of the fixture's one program, which holds the bytes of a cir/1 document.
-        let m = edited("writers/fixtures/jsx/run/transport.spec", &[("form = Compiled", "form = Interpreted")]);
+        let m = edited(
+            "writers/fixtures/jsx/run/transport.spec",
+            &[("form = Compiled", "form = Interpreted")],
+        );
         let mut options = carrying(&m);
         for f in &mut options.resources {
             if f.path == "echo-api.wasm" {
@@ -399,11 +469,17 @@ fn a_run_the_page_cannot_start_is_refused_by_name() {
              `format` with the value `cir/1`",
         ),
         (
-            &[("    listeners = [\"api\"]\n}", "    listeners = [\"api\"]\n    records = [\"instances\"]\n}")],
+            &[(
+                "    listeners = [\"api\"]\n}",
+                "    listeners = [\"api\"]\n    records = [\"instances\"]\n}",
+            )],
             "is granted the record collections instances: no host in a page provides a RecordStore",
         ),
         (
-            &[("    name = \"api\"\n}", "    name = \"api\"\n    table = Served\n}")],
+            &[(
+                "    name = \"api\"\n}",
+                "    name = \"api\"\n    table = Served\n}",
+            )],
             "the listener `api` serves the route table of the build the page calls, and this build \
              has none",
         ),

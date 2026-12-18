@@ -8,9 +8,8 @@ use crate::header;
 use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, RawValue, syntax};
 use crate::{
     Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, GRAPH_BINDINGS,
-    GRAPH_MESSAGES, If, Insertion, Key, Node, PortableKind, Program, Query, RUN_MESSAGES, Refusal, Slot,
-    Span, Tag,
-    TextBody, TextRun, Value, is_message, message_code, placeholder_problem,
+    GRAPH_MESSAGES, If, Insertion, Key, Node, PortableKind, Program, Query, RUN_MESSAGES, Refusal,
+    Slot, Span, Tag, TextBody, TextRun, Value, is_message, message_code, placeholder_problem,
 };
 
 const NOT_IN_SLICE: &str = "not in the slice";
@@ -922,7 +921,11 @@ fn call(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         .find(|a: &&Attribute| matches!(a.value, Value::Action { .. }) && a.name == "onPress");
     let scope = attrs.iter().find(|a: &&Attribute| a.name == "as");
     if let (Some(_), Some(b)) = (submit, press) {
-        refusals.push(unsupported("attribute:event", "a second event on one element", b.span));
+        refusals.push(unsupported(
+            "attribute:event",
+            "a second event on one element",
+            b.span,
+        ));
         ok = false;
     }
     let problem = match (submit, scope) {
@@ -1268,7 +1271,10 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
             raws.pop()?
         }
     };
-    if matches!(child.name.as_str(), "If" | "Else" | "Each" | "Query" | "Program") {
+    if matches!(
+        child.name.as_str(),
+        "If" | "Else" | "Each" | "Query" | "Program"
+    ) {
         refusals.push(control(keyed, Class::Unsupported, child.span));
         return None;
     }

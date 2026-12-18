@@ -22,9 +22,13 @@ fn run_host() {
     let dir = manifest.join("../../build/run-host");
     let sums = manifest.join("../run-host/run-host.sha256");
     println!("cargo:rerun-if-changed={}", sums.display());
-    let sums = std::fs::read_to_string(&sums)
-        .unwrap_or_else(|e| panic!("{}: {e}", sums.display()));
-    for name in ["entaxis-host-web.js", "entaxis_host_web.js", "entaxis_host_web_bg.wasm", "run-host.json"] {
+    let sums = std::fs::read_to_string(&sums).unwrap_or_else(|e| panic!("{}: {e}", sums.display()));
+    for name in [
+        "entaxis-host-web.js",
+        "entaxis_host_web.js",
+        "entaxis_host_web_bg.wasm",
+        "run-host.json",
+    ] {
         let file = dir.join(name);
         println!("cargo:rerun-if-changed={}", file.display());
         if !file.is_file() {
@@ -38,7 +42,10 @@ fn run_host() {
     for line in sums.lines().filter(|l| !l.trim().is_empty()) {
         let (sum, name) = line.split_once("  ").expect("<sha256>  <file>");
         let bytes = std::fs::read(dir.join(name)).expect("a file of the run host");
-        let got: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        let got: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         if got != sum {
             panic!(
                 "build/run-host/{name} has the SHA-256 {got}, not {sum} of the pinned revision \
@@ -57,7 +64,9 @@ fn run_host() {
             wasm.display().to_string()
         ),
         (false, false) => "None".to_string(),
-        _ => panic!("build/run-host holds one of the interpreter's two files: run `task run-host` again"),
+        _ => panic!(
+            "build/run-host holds one of the interpreter's two files: run `task run-host` again"
+        ),
     };
     let file = |name: &str| format!("{:?}", dir.join(name).display().to_string());
     let code = format!(

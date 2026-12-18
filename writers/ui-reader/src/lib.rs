@@ -51,8 +51,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jsx_syntax::{
     Attribute, Call, CallBody, Class, CompareOp, Component, Each, Element, Expr, GRAPH_BINDINGS,
-    If, Key, Node, PortableKind, Program, Query, Refusal, Span, TextBody, TextRun, Value, is_message,
-    message_code,
+    If, Key, Node, PortableKind, Program, Query, Refusal, Span, TextBody, TextRun, Value,
+    is_message, message_code,
 };
 use spec_model::{BinOp, Expr as SpecExpr, Value as SpecValue};
 use spec_protocol::{

@@ -591,12 +591,18 @@ fn run_host_of(
         )));
     };
     let mut digests = serde_json::Map::new();
-    digests.insert(RUN_MODULE.into(), json!(run::digest(host.module.as_bytes())));
+    digests.insert(
+        RUN_MODULE.into(),
+        json!(run::digest(host.module.as_bytes())),
+    );
     for instance in &program.run_instances {
         let r = &runs.by_instance[instance];
         match r.form {
             run::Form::Compiled => {
-                digests.insert(RUN_HOST_GLUE.into(), json!(run::digest(host.host_glue.as_bytes())));
+                digests.insert(
+                    RUN_HOST_GLUE.into(),
+                    json!(run::digest(host.host_glue.as_bytes())),
+                );
                 digests.insert(RUN_HOST_WASM.into(), json!(run::digest(host.host_wasm)));
             }
             run::Form::Interpreted => {
@@ -609,7 +615,10 @@ fn run_host_of(
                         r.name
                     )));
                 };
-                digests.insert(RUN_INTERPRETER_GLUE.into(), json!(run::digest(i.glue.as_bytes())));
+                digests.insert(
+                    RUN_INTERPRETER_GLUE.into(),
+                    json!(run::digest(i.glue.as_bytes())),
+                );
                 digests.insert(RUN_INTERPRETER_WASM.into(), json!(run::digest(i.wasm)));
             }
         }
@@ -951,7 +960,9 @@ fn render_pages(
             // root directory and at each program's path
             // (records/run-host-design.md §5).
             if !used_runs.is_empty() {
-                let host = options.run_host.expect("a page ran a program with the run host");
+                let host = options
+                    .run_host
+                    .expect("a page ran a program with the run host");
                 let used: Vec<&run::Run> = used_runs.iter().map(|r| &runs.by_instance[r]).collect();
                 files.push(text_file(RUN_MODULE, host.module));
                 if used.iter().any(|r| r.form == run::Form::Compiled) {
@@ -959,7 +970,9 @@ fn render_pages(
                     files.push(binary_file(RUN_HOST_WASM, host.host_wasm.to_vec()));
                 }
                 if used.iter().any(|r| r.form == run::Form::Interpreted) {
-                    let i = host.interpreter.expect("an interpreter for a cir/1 program");
+                    let i = host
+                        .interpreter
+                        .expect("an interpreter for a cir/1 program");
                     files.push(text_file(RUN_INTERPRETER_GLUE, i.glue));
                     files.push(binary_file(RUN_INTERPRETER_WASM, i.wasm.to_vec()));
                 }

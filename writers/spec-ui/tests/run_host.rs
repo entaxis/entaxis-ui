@@ -19,7 +19,10 @@ fn root() -> PathBuf {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The files the program carries, by their names in build/run-host.
@@ -41,7 +44,10 @@ fn the_program_carries_the_files_task_run_host_wrote() {
     for (name, bytes) in carried() {
         let file = root().join("build/run-host").join(name);
         let written = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        assert!(written == bytes, "{name} is not the file task run-host wrote");
+        assert!(
+            written == bytes,
+            "{name} is not the file task run-host wrote"
+        );
     }
 }
 
@@ -49,12 +55,15 @@ fn the_program_carries_the_files_task_run_host_wrote() {
 fn the_record_names_the_pinned_revisions_and_each_file_s_digest() {
     let record: Json = serde_json::from_str(RUN_HOST_RECORD).expect("run-host.json");
     assert_eq!(record["schema"], "run-host/1");
-    let pins = std::fs::read_to_string(root().join("writers/run-host/Cargo.toml"))
-        .expect("the pins");
+    let pins =
+        std::fs::read_to_string(root().join("writers/run-host/Cargo.toml")).expect("the pins");
     for key in ["host", "interpreter"] {
         let revision = record[key]["revision"].as_str().expect("a revision");
         assert_eq!(revision.len(), 40, "{key}: {revision}");
-        assert!(pins.contains(&format!("rev = \"{revision}\"")), "{key}: {revision} is not pinned");
+        assert!(
+            pins.contains(&format!("rev = \"{revision}\"")),
+            "{key}: {revision} is not pinned"
+        );
     }
     let files = record["files"].as_object().expect("files");
     assert_eq!(files.len(), carried().len());
@@ -79,7 +88,10 @@ fn the_host_is_the_pinned_build_by_its_digests() {
     let mut named = 0;
     for line in sums.lines() {
         let (sum, name) = line.split_once("  ").expect("<sha256>  <file>");
-        let (_, bytes) = carried.iter().find(|(n, _)| *n == name).expect("a carried file");
+        let (_, bytes) = carried
+            .iter()
+            .find(|(n, _)| *n == name)
+            .expect("a carried file");
         assert_eq!(hex(bytes), sum, "{name}");
         named += 1;
     }

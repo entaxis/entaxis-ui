@@ -144,7 +144,9 @@ fn read(
     }
     let args = r.texts("args")?;
     if !args.is_empty() && grant.bool("process")? != Some(true) {
-        return Err(r.invalid(format!("{what} gives arguments, which its grant does not grant (process)")));
+        return Err(r.invalid(format!(
+            "{what} gives arguments, which its grant does not grant (process)"
+        )));
     }
     let mut listeners = Vec::new();
     let mut tables = Map::new();
