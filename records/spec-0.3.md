@@ -2,10 +2,11 @@
 
 Inventory for the move to entaxis:systems/2 (systems/N) and its spec profile `spec 0.3`. Every
 item below reads or writes spec today, at the pin d0572a4 (spec main). This branch pins
-`w16-sysn` 09fe8e8, which holds the writers of `spec-plugin/4` (cbbfe66) and the fixes of
-`spec-service/4` (§ Pinned branch build). § Status at a578054 lists what this branch codes on
-the deliveries and what still waits; § Delivery d at cbbfe66 the writer over `/4`;
-§ spec-service/4 at 09fe8e8 the commands that can move. Each item says:
+`w16-sysn` bec9bb4, which holds the writers of `spec-plugin/4` (cbbfe66), the fixes of
+`spec-service/4` (09fe8e8), B6's numbers and spec main 67f83c4 (§ Pinned branch build).
+§ Status at a578054 lists what this branch codes on the deliveries and what still waits;
+§ Delivery d at cbbfe66 the writer over `/4`; § spec-service/4 at 09fe8e8 the commands that
+can move; § `embed` and the checks at bec9bb4 what embeds now. Each item says:
 
 - **(a)** what changes with `spec-model/2` and with `spec 0.3`;
 - **(b)** what is missing on spec's branches, with the reference: a gap;
@@ -309,8 +310,8 @@ No task runs `spec sim` or `spec test`.
 | A4 / d | delivered at 2346679: `schemas/4`, `spec model --v2`, `--lifecycle`, G20, `embed` of records that hold instances, G4 as type rules, B6, G7, G9. The console with a service as one model embeds at `w16-embed` 6c0b98a. `spec build` sends `spec-plugin/4` to writers at `w16-writers4` cbbfe66. Open: checks and readers of `/4` |
 | B2 | `spec model` of `spec 0.3`; G14 `use a::{B, C}`; `--lifecycle` for `systems 2` files |
 | B4 | a field holding an instance of a declared record in `spec 0.3` source: 124 fields of 57 IR record types |
-| B6 | `Decimal` and its literals: 13 forms in `.model`, 6 in `console-kinds` |
-| B7 | G9 duration literals: surface everywhere; `embed` refuses only a field default (`console-kinds`) |
+| B6 | built at bec9bb4 (`Int`, `Number`, the signed exact decimal, `/`). `Decimal` embeds as `decimal`: 8 fields and 5 defaults in `.model`, 5 places in `console-kinds` (§ `embed` and the checks at bec9bb4). The Go service on `spec-service/4` does not hold `Number` yet |
+| B7 | G9 duration literals: surface everywhere. `embed` takes the field default of `console-kinds` |
 | B10 | G4 `check` clauses (384 in `.model`, ui-web's decoders and keys); G7 generics (2); G8 the surface of instances, `impl` and the manifest |
 | B11 / e | `spec upgrade` |
 | B12 | G21 readers of `/1` and `/2` after the switch |
@@ -325,7 +326,8 @@ Org's order after the checker (answer 6): B10 and B3, then B4, then B9 and B7.
 spec revision: first `w14-model-embed` 3d87b31 (65fbdb2), the commit that holds
 `spec_model::v2`, then `w16-plugin-4` 1eb126a (80cab5b) and 2346679 (06f45e6), now `w16-embed`
 6c0b98a (cacb83b), then `w16-sysn` a578054 (9b5e6e1), then `w16-writers4` cbbfe66
-(0158159), now `w16-sysn` 09fe8e8 (b91ed9e). The API drift at 2346679: a `spec-model/2` duration is
+(0158159), then `w16-sysn` 09fe8e8 (b91ed9e), now `w16-sysn` bec9bb4 (07caa3d). The API
+drift at 2346679: a `spec-model/2` duration is
 `Duration { seconds }`, so `ui_model::value_v1` converts the seconds back to `spec-model/1`'s
 milliseconds. 6c0b98a builds with no change; the view reads its `compat.collection` and the
 lifecycle's `inferred`. a578054 builds with no change, and `spec model --v2` gives the
@@ -333,7 +335,14 @@ declarations of 6c0b98a, the spans now covering instances. cbbfe66 builds with n
 adds `v4::coverage_problems` and `spec build`'s writers over `/4`. The API drift at 09fe8e8:
 an instance of `spec-model/2` holds values of `spec-model/2` (B2f, `v2::FieldValue`), so the
 service view gives them as `spec-model/1`'s with `ui_model::value_v1`, as it does the other
-values, and the reader's resolver with spec's `v2::step_value_of_v1`. All four crates come from one revision: `spec-check`, `spec-protocol`
+values, and the reader's resolver with spec's `v2::step_value_of_v1`. The API drift at
+bec9bb4 (spec main 67f83c4, § `embed` and the checks at bec9bb4):
+- a writer's answer holds `WrittenFile`;
+- `spec-model/1`'s `Value` has `Absent`;
+- `spec_protocol::schemas` is `/3`'s;
+- the checker refuses a missing resource file.
+
+All four crates come from one revision: `spec-check`, `spec-protocol`
 and `spec-document` depend on `spec-model`, so two
 revisions in one graph would give two incompatible `spec-model` types. `w14-syntax-n` 9e35c79
 changes only `spec-syntax`, `spec-check`'s language-line dispatch and `spec-cli`. The writers
@@ -371,6 +380,8 @@ At 2346679, `spec model --v2` and `--lifecycle` of that commit's spec-cli:
   `TodoTask`). With `console-kinds` it is 118 types, the same 74 structs, and 5 served
   systems (`Ticket` and `Note` in place of `TodoTask`). The generic `ui::Loaded` and
   `ui::FormScope` have no collection. `project(embed(m))` has the digest of `m` for both sets.
+
+At bec9bb4 all 19 sets below embed, no form refused (§ `embed` and the checks at bec9bb4).
 
 Before 2346679, at 3d87b31: a throwaway example, not committed, gives the evidence below. It checks each source set as the
 writer tests do (`spec_check::check_sources`), runs `spec_model::v2::embed` on the model, and
@@ -674,6 +685,103 @@ a fresh build, as intended (§ Delivery d at cbbfe66).
 
 Nothing. Neither real build hit `unsupported-construct` (plugins §6.7) or `bad-answer`
 (`v4::coverage_problems`). The Go services answered every step as build §5.1 says.
+
+## `embed` and the checks at bec9bb4
+
+`w16-sysn` bec9bb4 holds 09fe8e8 and adds the following:
+
+- B6's numbers: `Int`, `Number`, the signed exact decimal, `/`, `idiv`, `irem`, `mod`, and named
+  run errors (`docs/numbers.md`);
+- B2g's checker fixes G1 to G10;
+- spec main 67f83c4, with `spec-plugin/3` published.
+
+`/4` is unchanged for a writer. Its request still has no route table, libraries or resources,
+which `/3` gives a writer; `/4`'s schema has no field for them yet (bec9bb4 `docs/plugins.md`
+:811-813). That line still says "until `/3` lands here", while bec9bb4 holds `/3`. The Go service on `spec-service/4` does not hold `Number` values
+yet; that fix is on another spec branch, and no unit of ours has a `Number`.
+
+The pin moves to bec9bb4 (07caa3d).
+
+### `embed` over every unit set
+
+`spec model --v2` (spec's `v2::embed`) of bec9bb4 runs over the 19 sets of the probe at 3d87b31
+(§ `embed` over entaxis-ui's units):
+- `.model/`;
+- `.model/` with the kit;
+- the console package, alone and with each service;
+- each service alone;
+- `.model/` with the kit and each reader fixture.
+
+Each set embeds. No form is refused under any gap or slice:
+
+| Units | `spec-model/2` |
+|---|---|
+| `.model/` | 120 types, 5 systems, 174 instances |
+| `.model/` with the kit; with each reader fixture | 120 to 122 types, 5 systems, 943 to 1177 instances |
+| the console package; with `todo-docker`; with `console-kinds` | 120, 123, 124 types; 5, 6, 7 systems; 2114 to 2119 instances |
+| `todo-docker`, `todo-demo`, `console-kinds` alone | 4, 3, 5 types; 1, 1, 2 systems |
+
+Of the 523 forms refused at 3d87b31 in `.model/`, every one now embeds:
+
+| Form | Count | Embedded since | Now |
+|---|---|---|---|
+| G4 | 384 | 2346679 | type rules |
+| B4 | 124 | 2346679 | instance values |
+| B6 | 13 | 2346679 | `decimal` |
+| G7 | 2 | 2346679 | `type_params` |
+
+`console-kinds`' seven forms embed too:
+- B6, 6: `decimal`;
+- G9, 1: a duration.
+
+**Decimals** at bec9bb4:
+- The IR's eight `Decimal` fields are `decimal`, for example `ui::Token.leading`.
+- Its five decimal defaults are decimal values, for example `ui::Size.units` `0.0` and
+  `ui::Size.weight` `1.0`.
+- `console-kinds` has five `decimal` places: the state `cost` and the inputs of `quote`,
+  `comment`, `plan` and `stock`. `cost`'s default is the decimal `0.0`, and `effort`'s default
+  is the duration `{"seconds": "0"}`.
+
+### Checks at bec9bb4, all through the pool
+
+The API drift at bec9bb4, fixed in 07caa3d:
+
+- **Written files.** `spec-plugin/3` adds binary files: a writer's answer holds `WrittenFile`,
+  text or bytes (bec9bb4 `docs/plugins.md` :452). ui-web writes text files only.
+  `ui_web::v4::write` builds its answer from them with `WriterAnswer::of_version`, and the
+  tests read a file through `WrittenFile`.
+- **`Absent`.** `spec-model/1`'s `Value` has `Absent`, the known absence of an `Option`
+  (`docs/records.md` §2).
+  - The answer decoders leave out a check clause that compares with it, like other clauses the
+    runtime does not evaluate.
+  - A default of `absent` has no form in an answer and is refused by name.
+  - No unit of ours writes `absent`.
+- **Schemas.** `spec_protocol::schemas` gives `/3`'s. spec-ui still speaks `/2`, so its protocol
+  test holds its messages to the frozen `/2` schemas in the pinned checkout
+  (`crates/protocol/schemas/2/`).
+- **Resource files.** The checker refuses a `Product` resource whose path names nothing,
+  relative to the file that declares it (`resource-missing`, `docs/resources.md` :94). The
+  tests of links to shipped files (D108) name their unit beside two synthetic files committed
+  for them, `writers/fixtures/resources/report.csv` and `logs/run.txt`.
+
+| Check | Where | Result |
+|---|---|---|
+| `cargo test --locked` | build-1d | 55 suites, 438 tests pass |
+| `cargo clippy --all-targets -D warnings`, `cargo fmt --check` | build-1d, here | clean |
+| `node --test ui-web/runtime/*.test.mjs` | `slot --here` | 116 pass |
+| `task writers:browser` | `slot --here` | 52 pass |
+| `task writers:console4` (`spec build --target ui-web` over `/4`, the pin's CLI) | `slot --here`, within `writers:service` | todo `coverage 11 mapped, 0 as comments, 0 refused`, kinds `coverage 21 mapped, 0 as comments, 0 refused`; each page, `app.css` and `app.js` byte for byte as before |
+| `task writers:service` | `slot --here` | 3 of 3 |
+
+`task spec-cli` built bec9bb4's CLI fresh in its own target directory. `spec --version`
+prints `spec 0.1.0 (unknown)` for it, and for the CLI built in the spec worktree through the
+pool: neither build sees a `.git` (cargo's git checkout, slot's synced tree).
+
+### What spec refused
+
+Nothing. `spec model --v2` embeds all 19 sets. Neither real build hit `unsupported-construct`
+(plugins §6.7) or `bad-answer` (`v4::coverage_problems`). The Go services answered as at
+09fe8e8.
 
 ## `spec upgrade`
 
