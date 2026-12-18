@@ -12,9 +12,9 @@ jsx-syntax = { path = "jsx-syntax" }
 ui-model = { path = "ui-model" }
 ui-reader = { path = "ui-reader" }
 ui-web = { path = "ui-web" }
-spec-model = { git = "https://github.com/entaxis/spec", rev = "3d87b3145191b2b28b27b239a11a28c6387cf190" }
-spec-protocol = { git = "https://github.com/entaxis/spec", rev = "3d87b3145191b2b28b27b239a11a28c6387cf190" }
-spec-check = { git = "https://github.com/entaxis/spec", rev = "3d87b3145191b2b28b27b239a11a28c6387cf190" }
-spec-document = { git = "https://github.com/entaxis/spec", rev = "3d87b3145191b2b28b27b239a11a28c6387cf190" }
+spec-model = { git = "https://github.com/entaxis/spec", rev = "1eb126a73a8e548233dd2617d6a772effe738fae" }
+spec-protocol = { git = "https://github.com/entaxis/spec", rev = "1eb126a73a8e548233dd2617d6a772effe738fae" }
+spec-check = { git = "https://github.com/entaxis/spec", rev = "1eb126a73a8e548233dd2617d6a772effe738fae" }
+spec-document = { git = "https://github.com/entaxis/spec", rev = "1eb126a73a8e548233dd2617d6a772effe738fae" }
 serde_json = "1"
 jsonschema = { version = "0.63", default-features = false }
