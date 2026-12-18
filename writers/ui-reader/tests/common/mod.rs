@@ -111,7 +111,7 @@ fn sources(with: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// The model a request of `spec-plugin/2` carries for the `--with` sources
+/// The model a reader's request carries (spec-plugin/2 on) for the `--with` sources
 /// `with` (spec docs/plugins.md §6.5): those sources checked by themselves.
 pub fn model_of(with: &[&str]) -> Model {
     let sources: Vec<SourceFile> = sources(with)

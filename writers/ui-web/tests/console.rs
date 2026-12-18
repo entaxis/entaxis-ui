@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::{File, WriterRequest};
+use spec_protocol::{WriterRequest, WrittenFile};
 
 const KINDS: &str = "writers/fixtures/console-kinds/kinds.spec";
 
@@ -126,17 +126,18 @@ fn console(service: &[&str], inline: &[(&str, &str)]) -> Model {
     model(&rel, inline)
 }
 
-fn render_kinds() -> Vec<File> {
+fn render_kinds() -> Vec<WrittenFile> {
     let m = console(&[KINDS], &[]);
     ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
-fn file<'f>(files: &'f [File], path: &str) -> &'f str {
-    &files
+fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
+    files
         .iter()
-        .find(|f| f.path == path)
+        .find(|f| f.path() == path)
         .unwrap_or_else(|| panic!("no {path}"))
-        .text
+        .text()
+        .expect("a text file")
 }
 
 /// The text of `index` between `open` and the next `close`.
@@ -206,12 +207,12 @@ fn production(html: &str) -> String {
 #[test]
 fn the_console_renders_over_the_synthetic_service() {
     let files = render_kinds();
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["index.html", "app.css", "app.js"]);
     let out = root().join("build/writers/ui-web/console-kinds");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
-        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+        std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let pretty = serde_json::to_string_pretty(&live(file(&files, "index.html"))).expect("JSON");
     std::fs::write(out.join("live.json"), pretty).expect("the live program written for review");
@@ -246,7 +247,7 @@ fn the_console_of_the_todo_docker_service_is_its_golden_page() {
     let out = root().join("build/writers/ui-web/todo-docker");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
-        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+        std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/todo-docker");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
@@ -838,7 +839,7 @@ fn refusal(m: &Model) -> ui_web::Refusal {
     match ui_web::render(m) {
         Ok(files) => panic!(
             "written: {:?}",
-            files.iter().map(|f| &f.path).collect::<Vec<_>>()
+            files.iter().map(|f| f.path()).collect::<Vec<_>>()
         ),
         Err(r) => r,
     }

@@ -120,7 +120,7 @@ repository. Run steps 1 and 2 in the checkout, steps 3 and 4 in your project.
    uiWeb : Plugin {
        name = "ui-web"
        version = "0.1.0"
-       protocol = 2
+       protocol = 3
        contributes = [Writer]
        program = "spec-ui"
    }

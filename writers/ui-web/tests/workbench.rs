@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::File;
+use spec_protocol::WrittenFile;
 
 const SERVICE: &str = "writers/fixtures/console-kinds/kinds.spec";
 
@@ -72,20 +72,21 @@ fn model(edit: &dyn Fn(&str, String) -> String) -> Model {
     checked.model.expect("a model")
 }
 
-fn render(edit: &dyn Fn(&str, String) -> String) -> Result<Vec<File>, ui_web::Refusal> {
+fn render(edit: &dyn Fn(&str, String) -> String) -> Result<Vec<WrittenFile>, ui_web::Refusal> {
     ui_web::render(&model(edit))
 }
 
-fn rendered() -> Vec<File> {
+fn rendered() -> Vec<WrittenFile> {
     render(&|_, t| t).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
-fn page(files: &[File]) -> &str {
-    &files
+fn page(files: &[WrittenFile]) -> &str {
+    files
         .iter()
-        .find(|f| f.path == "workbench.html")
+        .find(|f| f.path() == "workbench.html")
         .expect("workbench.html")
-        .text
+        .text()
+        .expect("a text file")
 }
 
 fn live(html: &str) -> serde_json::Value {
@@ -121,7 +122,7 @@ fn the_workbench_page_is_its_golden_page() {
     let out = root().join("build/writers/ui-web/workbench-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
-        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+        std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/workbench-page");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
@@ -136,12 +137,13 @@ fn the_workbench_page_is_its_golden_page() {
          build/writers/ui-web/workbench-page"
     );
     // The browser test serves the console's app.css beside this page.
-    let css = &files
+    let css = files
         .iter()
-        .find(|f| f.path == "app.css")
+        .find(|f| f.path() == "app.css")
         .expect("app.css")
-        .text;
-    assert!(*css == text("writers/ui-web/tests/golden/console-kinds/app.css"));
+        .text()
+        .expect("a text file");
+    assert!(css == text("writers/ui-web/tests/golden/console-kinds/app.css"));
 }
 
 /// The number of the model's types is known when the page is built: the

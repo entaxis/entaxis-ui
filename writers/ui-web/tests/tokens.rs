@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::File;
+use spec_protocol::WrittenFile;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -69,12 +69,13 @@ fn console(edit: &dyn Fn(&str, String) -> String) -> Result<Model, Vec<String>> 
     }
 }
 
-fn file<'f>(files: &'f [File], path: &str) -> &'f str {
-    &files
+fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
+    files
         .iter()
-        .find(|f| f.path == path)
+        .find(|f| f.path() == path)
         .unwrap_or_else(|| panic!("no {path}"))
-        .text
+        .text()
+        .expect("a text file")
 }
 
 fn app_css() -> String {

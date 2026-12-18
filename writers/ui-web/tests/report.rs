@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::Model;
-use spec_protocol::File;
+use spec_protocol::WrittenFile;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -85,7 +85,7 @@ fn model_or_errors(rel: &[String], inline: &[(&str, String)]) -> Result<Model, V
     }
 }
 
-fn render() -> Vec<File> {
+fn render() -> Vec<WrittenFile> {
     let mut rel = spec_files("writers/fixtures/report");
     rel.extend(spec_files("writers/fixtures/jsx/report"));
     rel.extend(spec_files("writers/fixtures/kit"));
@@ -93,12 +93,13 @@ fn render() -> Vec<File> {
     ui_web::render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
-fn file<'f>(files: &'f [File], path: &str) -> &'f str {
-    &files
+fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
+    files
         .iter()
-        .find(|f| f.path == path)
+        .find(|f| f.path() == path)
         .unwrap_or_else(|| panic!("no {path}"))
-        .text
+        .text()
+        .expect("a text file")
 }
 
 /// The live program the page holds.
@@ -158,12 +159,12 @@ fn production(html: &str) -> String {
 #[test]
 fn the_report_page_renders_its_landmarks_meters_and_bars() {
     let files = render();
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["report.html", "app.css", "app.js"]);
     let out = root().join("build/writers/ui-web/report-page");
     std::fs::create_dir_all(&out).expect("the review directory");
     for f in &files {
-        std::fs::write(out.join(&f.path), &f.text).expect("a file written for review");
+        std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/report-page");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
@@ -305,7 +306,7 @@ fn a_bar_list_is_an_ordered_list_whose_bars_are_measured() {
 /// The files of a probe page whose entry's body is a Column holding the
 /// bodies `children`, with the instances `units` beside it; the report's
 /// transport is in the model, so a probe may read its use.
-fn probe(children: &[&str], units: &str) -> Result<Vec<File>, ui_web::Refusal> {
+fn probe(children: &[&str], units: &str) -> Result<Vec<WrittenFile>, ui_web::Refusal> {
     let unit = format!(
         "spec 0.1\n\npackage probe\n\nuse ui::{{Binding, Body, Component, Destination, Element, Page, Query, \
          Run, Semantics, TextRuns}}\n\nprobePage : Page {{\n    file = \"probe.html\"\n    title \
@@ -316,7 +317,14 @@ fn probe(children: &[&str], units: &str) -> Result<Vec<File>, ui_web::Refusal> {
         children.join(", ")
     );
     let rel = vec!["writers/fixtures/jsx/report/transport.spec".to_string()];
-    ui_web::render(&model(&rel, &[("probe.spec", unit)]))
+    // The probe lies beside the files of writers/fixtures/shipped, against
+    // whose directory the checker resolves a resource's path
+    // (`resource-missing`, spec docs/resources.md §2).
+    let name = root()
+        .join("writers/fixtures/shipped/probe.spec")
+        .display()
+        .to_string();
+    ui_web::render(&model(&rel, &[(&name, unit)]))
 }
 
 /// An element body `name` of the kind `kind` with the fields `fields`.
@@ -354,11 +362,11 @@ fn landmark(name: &str, role: &str, children: &[&str]) -> String {
     out
 }
 
-fn refused(result: Result<Vec<File>, ui_web::Refusal>, code: &str, says: &str) {
+fn refused(result: Result<Vec<WrittenFile>, ui_web::Refusal>, code: &str, says: &str) {
     match result {
         Ok(files) => panic!(
             "written: {:?}",
-            files.iter().map(|f| &f.path).collect::<Vec<_>>()
+            files.iter().map(|f| f.path()).collect::<Vec<_>>()
         ),
         Err(r) => {
             assert_eq!(r.code, code, "{}", r.message);

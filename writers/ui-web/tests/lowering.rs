@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 
 use spec_check::{Options, Phase, SourceFile, check_sources_with};
 use spec_model::{Model, Value};
-use spec_protocol::File;
+use spec_protocol::WrittenFile;
 use ui_web::Refusal;
 
 fn root() -> PathBuf {
@@ -186,7 +186,7 @@ fn report() -> Model {
     checked(&sources, &[Phase::Build]).unwrap_or_else(|errors| panic!("{errors:#?}"))
 }
 
-fn render(model: &Model) -> Vec<File> {
+fn render(model: &Model) -> Vec<WrittenFile> {
     ui_web::render(model).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
@@ -197,12 +197,13 @@ fn refused(what: &str, model: &Model) -> Refusal {
     }
 }
 
-fn file<'f>(files: &'f [File], path: &str) -> &'f str {
-    &files
+fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
+    files
         .iter()
-        .find(|f| f.path == path)
+        .find(|f| f.path() == path)
         .unwrap_or_else(|| panic!("no {path}"))
-        .text
+        .text()
+        .expect("a text file")
 }
 
 /// The text of `page` between `open` and the next `close`.
@@ -232,12 +233,12 @@ fn live(page: &str) -> serde_json::Value {
 /// build/writers/ui-web/`golden` for review; `UI_WEB_BLESS=1` writes the
 /// golden pages anew. app.css is the console's, the kit's theme, and app.js
 /// the runtime.
-fn hold_to_golden(files: &[File], golden: &str, pages: &[&str]) {
+fn hold_to_golden(files: &[WrittenFile], golden: &str, pages: &[&str]) {
     let out = root().join("build/writers/ui-web").join(golden);
     for f in files {
-        let path = out.join(&f.path);
+        let path = out.join(f.path());
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("the review directory");
-        std::fs::write(path, &f.text).expect("a file written for review");
+        std::fs::write(path, f.bytes()).expect("a file written for review");
     }
     let dir = root().join("writers/ui-web/tests/golden").join(golden);
     for page in pages {
@@ -271,7 +272,7 @@ fn the_contract_s_scenario_lowers_to_its_golden_page() {
     // ui-web takes a model of documents that holds no ui::Page.
     assert!(m.instances.iter().all(|i| i.ty != "ui::Page"));
     let files = render(&m);
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
     hold_to_golden(&files, "document-lowered", &[GUIDE]);
 }
@@ -284,7 +285,7 @@ fn the_contract_s_scenario_with_its_tests_expands_to_its_golden_page() {
     let m = scenario_with_tests();
     assert_eq!(m.impls.len(), 2);
     let files = render(&m);
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
     hold_to_golden(&files, "document-expanded", &[GUIDE]);
 }
@@ -294,7 +295,7 @@ fn the_contract_s_scenario_with_its_tests_expands_to_its_golden_page() {
 #[test]
 fn the_catalog_expands_to_its_golden_page() {
     let files = render(&catalog());
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [CATALOG_PAGE, "app.css", "app.js"]);
     hold_to_golden(&files, "documents", &[CATALOG_PAGE]);
 }
@@ -304,7 +305,7 @@ fn the_catalog_expands_to_its_golden_page() {
 #[test]
 fn the_report_renders_its_data_to_its_golden_page() {
     let files = render(&report());
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [REPORT_PAGE, "app.css", "app.js"]);
     hold_to_golden(&files, "documents", &[REPORT_PAGE]);
 }
@@ -312,7 +313,7 @@ fn the_report_renders_its_data_to_its_golden_page() {
 #[test]
 fn the_handbook_lowers_to_its_golden_pages() {
     let files = render(&handbook());
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [INDEX, RETURNS, "app.css", "app.js"]);
     hold_to_golden(&files, "documents", &[INDEX, RETURNS]);
 }
@@ -831,11 +832,22 @@ fn linking(hrefs: &[&str], more: &str) -> Model {
     }
     block.push_str(more);
     let doc = with_block(&block).replace("\"guide\"", "\"guides/run\"");
-    documents(&[("doc.spec", &doc)])
+    documents(&[(&shipped_unit(), &doc)])
+}
+
+/// The name of a unit beside the files of writers/fixtures/shipped, against
+/// whose directory the checker resolves a resource's path
+/// (`resource-missing`, spec docs/resources.md §2).
+fn shipped_unit() -> String {
+    root()
+        .join("writers/fixtures/shipped/doc.spec")
+        .display()
+        .to_string()
 }
 
 /// The files the build ships (records/console-design.md D108): each a
-/// `std::core::Resource` of placement Product, the default.
+/// `std::core::Resource` of placement Product, the default, whose file lies
+/// in writers/fixtures/shipped.
 const SHIPPED: &str = "report : Resource {\n    path = \"report.csv\"\n    media = \
                        \"text/csv\"\n}\n\nlog : Resource {\n    path = \"logs/run.txt\"\n    \
                        placement = Product\n}\n\n";
