@@ -53,6 +53,19 @@ tasks:
             }
           ' build/layout-cir/report.json
 
+  wasm:
+    desc: Write ui-layout as a WebAssembly library with cir's wasm writer in library mode, build/layout-wasm/graph.wasm and its glue graph.mjs, which ui-web's runtime loads beside app.js for a graph known at run time alone
+    preconditions:
+      - sh: command -v cir > /dev/null
+        msg: "layout:wasm: cir is not on PATH: the task writes writers/layout as a wasm library with cir translate --to wasm --library"
+      - sh: command -v cir-read-rust > /dev/null
+        msg: "layout:wasm: cir-read-rust is not on PATH: cir translate reads writers/layout with it"
+    cmds:
+      - rm -rf build/layout-wasm
+      - cir translate writers/layout --to wasm --library -o build/layout-wasm/cir
+      - cp build/layout-wasm/cir/ui_layout/ui_layout.wasm build/layout-wasm/graph.wasm
+      - cp build/layout-wasm/cir/ui_layout/ui_layout.mjs build/layout-wasm/graph.mjs
+
   analytic:
     desc: Check projected geometry, sizing, snapping and diagnostics without a browser
     cmds:

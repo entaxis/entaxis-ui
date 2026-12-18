@@ -428,8 +428,9 @@ pub enum PortableKind {
 pub const GRAPH_BINDINGS: [&str; 4] = ["graph", "current", "enabled", "taken"];
 
 /// The codes of a Graph's messages (`ui::Diagram.messages`, D121): the
-/// attributes `nodeMessage`, `initialMessage` and `edgeMessage`.
-pub const GRAPH_MESSAGES: [&str; 3] = ["node", "initial", "edge"];
+/// attributes `nodeMessage`, `initialMessage`, `edgeMessage` and, for a graph
+/// known at run time alone, `layoutMessage` (D125).
+pub const GRAPH_MESSAGES: [&str; 4] = ["node", "initial", "edge", "layout"];
 
 impl PortableKind {
     /// Every portable kind of the slice.

@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Diagram, Element, MessageText, Parameter, Run, Semantics, TextRuns}
 
-# A state machine's graph, its states as nodes and one edge per pair of states a transition joins, drawn where the layout library places them; the current state, the transitions enabled now and the one the last step took are marked from data. nodeMessage names a node by its id, initialMessage the initial node, and edgeMessage an edge by its states and its labels.
+# A state machine's graph, its states as nodes and one edge per pair of states a transition joins, drawn where the layout library places them; the current state, the transitions enabled now and the one the last step took are marked from data. nodeMessage names a node by its id, initialMessage the initial node, edgeMessage an edge by its states and its labels, and layoutMessage says why a graph known at run time alone is not drawn.
 kitMachineGraph : Component {
     symbol = "MachineGraph"
-    parameters = [kitMachineGraph_p_id, kitMachineGraph_p_label, kitMachineGraph_p_graph, kitMachineGraph_p_current, kitMachineGraph_p_enabled, kitMachineGraph_p_taken, kitMachineGraph_p_nodeMessage, kitMachineGraph_p_initialMessage, kitMachineGraph_p_edgeMessage]
+    parameters = [kitMachineGraph_p_id, kitMachineGraph_p_label, kitMachineGraph_p_graph, kitMachineGraph_p_current, kitMachineGraph_p_enabled, kitMachineGraph_p_taken, kitMachineGraph_p_nodeMessage, kitMachineGraph_p_initialMessage, kitMachineGraph_p_edgeMessage, kitMachineGraph_p_layoutMessage]
     body = kitMachineGraph_n0
 }
 
@@ -59,6 +59,12 @@ kitMachineGraph_p_edgeMessage : Parameter {
     default = "{from} to {to}: {labels}"
 }
 
+kitMachineGraph_p_layoutMessage : Parameter {
+    name = "layoutMessage"
+    valueType = "Text"
+    default = "The diagram cannot be drawn: {detail}"
+}
+
 kitMachineGraph_n0 : Body {
     form = Element
     element = kitMachineGraph_n0_el
@@ -83,7 +89,7 @@ kitMachineGraph_n0_diagram : Diagram {
     current = kitMachineGraph_n0_current
     enabled = kitMachineGraph_n0_enabled
     taken = kitMachineGraph_n0_taken
-    messages = [kitMachineGraph_n0_nodeMessage, kitMachineGraph_n0_initialMessage, kitMachineGraph_n0_edgeMessage]
+    messages = [kitMachineGraph_n0_nodeMessage, kitMachineGraph_n0_initialMessage, kitMachineGraph_n0_edgeMessage, kitMachineGraph_n0_layoutMessage]
 }
 
 kitMachineGraph_n0_graph : Binding {
@@ -161,6 +167,25 @@ kitMachineGraph_n0_edgeMessage_text_r0 : Run {
 kitMachineGraph_n0_edgeMessage_text_r0_v : Binding {
     expression = "edgeMessage"
     dependencies = ["edgeMessage"]
+}
+
+kitMachineGraph_n0_layoutMessage : MessageText {
+    code = "layout"
+    text = kitMachineGraph_n0_layoutMessage_text
+}
+
+kitMachineGraph_n0_layoutMessage_text : TextRuns {
+    runs = [kitMachineGraph_n0_layoutMessage_text_r0]
+}
+
+kitMachineGraph_n0_layoutMessage_text_r0 : Run {
+    form = Binding
+    binding = kitMachineGraph_n0_layoutMessage_text_r0_v
+}
+
+kitMachineGraph_n0_layoutMessage_text_r0_v : Binding {
+    expression = "layoutMessage"
+    dependencies = ["layoutMessage"]
 }
 
 kitMachineGraph_n0_app : Appearance {

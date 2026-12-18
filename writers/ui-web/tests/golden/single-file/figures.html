@@ -897,12 +897,17 @@ form[aria-busy="true"] { cursor: progress; }
 // list or a map, the entry's position (with the kit's defaults `budget value`, `steps item 2`,
 // `levels key 3`).
 //
-// Graphs (records/console-design.md D121 to D123). The writer draws a state machine's graph known when
+// Graphs (records/console-design.md D121 to D125). The writer draws a state machine's graph known when
 // the page is built, placed by the layout library; an SVG element whose binding holds `marks` takes
 // the live marks (markGraph): the current node by its id (data-node), the enabled transitions and
 // the one the last step took by the indices each edge holds (data-transitions), as classes and ARIA
-// states, moving nothing. The runtime places no graph: a live graph's layout waits for ui-layout's
-// wasm module (D123).
+// states, moving nothing. An SVG whose binding holds `graph` draws a graph known at run time alone
+// (placeGraph): whenever its value changes, the runtime clones a node, an edge, a label's line and
+// an arrowhead from the template of parts beside it, measures each label in the face the browser
+// sets, has ui-layout's wasm module place the graph (its glue graph.mjs and graph.wasm in the site's
+// root directory beside this file, cir's wasm writer in library mode, loaded when a page first needs
+// it) and sets the geometry from the positions; it holds no layout rule. When it cannot place the
+// graph, the paragraph beside it shows the IR's message `layout` with the reason.
 
 export const POLL_MS = 2000
 
@@ -2419,6 +2424,272 @@ function markGraph(svg, marks, env) {
   }
 }
 
+/** ui-layout's wasm module and its glue, beside this file (records/console-design.md D125). */
+const LAYOUT_GLUE = "graph.mjs"
+const LAYOUT_WASM = "graph.wasm"
+let layoutGlue
+
+/**
+ * The glue of ui-layout's wasm module (cir's wasm writer, library mode), loaded once from the site's
+ * root directory, beside this file, the way up `root` from the page (the live program's), when a
+ * page first draws a graph known at run time alone (records/console-design.md D125). A load that
+ * fails is a ValueError naming the module, and the next graph tries again.
+ */
+export function layoutModule(root = "") {
+  layoutGlue ??= (async () => {
+    const at = name => new URL(root + name, globalThis.document?.baseURI)
+    try {
+      const glue = await import(at(LAYOUT_GLUE))
+      const answer = await globalThis.fetch(at(LAYOUT_WASM))
+      if (!answer.ok) throw new HttpError("GET", LAYOUT_WASM, answer.status, "")
+      await glue.init(answer)
+      if (typeof glue.graph_place !== "function") throw new ValueError(`${LAYOUT_GLUE} exports no graph_place`)
+      return glue
+    } catch (e) {
+      layoutGlue = undefined
+      throw new ValueError(`the layout module ${LAYOUT_WASM} does not load: ${e?.message ?? String(e)}`)
+    }
+  })()
+  return layoutGlue
+}
+
+const naturalOf = t => (typeof t === "bigint" && t >= 0n) || (Number.isSafeInteger(t) && t >= 0)
+
+/**
+ * The graph a live value holds (ui::StateGraph, records/console-design.md D121), as the drawing
+ * needs it: each node's id, given once, and whether it is the initial node; each edge's nodes by
+ * their positions and ids, its labels and its transitions as decimal texts. Undefined for an
+ * absent value; a ValueError by name for a value that is no such graph.
+ */
+export function stateGraph(value) {
+  if (value === undefined || value === null) return undefined
+  if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.edges)) {
+    throw new ValueError(`the graph ${show(value)} is no ui::StateGraph`)
+  }
+  const index = new Map()
+  const nodes = value.nodes.map((n, i) => {
+    if (!isRecord(n) || typeof n.id !== "string" || n.id === "") throw new ValueError(`node ${i + 1} of the graph has no id`)
+    if (index.has(n.id)) throw new ValueError(`the id ${show(n.id)} of node ${i + 1} is the id of an earlier node`)
+    index.set(n.id, i)
+    return {id: n.id, initial: n.initial === true}
+  })
+  const edges = value.edges.map((e, i) => {
+    if (!isRecord(e)) throw new ValueError(`edge ${i + 1} of the graph is no ui::GraphEdge`)
+    for (const end of [e.from, e.to]) {
+      if (!index.has(end)) throw new ValueError(`edge ${i + 1} names ${show(end)}, which is no node of the graph`)
+    }
+    const labels = e.labels ?? []
+    const transitions = e.transitions ?? []
+    if (!Array.isArray(labels) || !labels.every(l => typeof l === "string")) throw new ValueError(`the labels of edge ${i + 1} are no texts`)
+    if (!Array.isArray(transitions) || !transitions.every(naturalOf)) throw new ValueError(`the transitions of edge ${i + 1} are no naturals`)
+    return {from: index.get(e.from), to: index.get(e.to), fromId: e.from, toId: e.to, labels, transitions: transitions.map(String)}
+  })
+  return {nodes, edges}
+}
+
+/**
+ * The request of `graph` (stateGraph) to ui-layout's graph_place (records/console-design.md D125): no
+ * width offered, as the writer's page offers none; the box of the largest node id; each edge's
+ * nodes and the box of its labels. `measure(lines, kind)` gives a box {width, height} for the lines
+ * of a node ("node", its id) or an edge ("edge", its labels): the runtime measures them in the face
+ * the browser sets, the writer estimates them.
+ */
+export function graphRequest(graph, measure) {
+  const node = {width: 0, height: 0}
+  for (const n of graph.nodes) {
+    const box = measure([n.id], "node")
+    node.width = Math.max(node.width, box.width)
+    node.height = Math.max(node.height, box.height)
+  }
+  return {
+    width: 0,
+    nodes: graph.nodes.length,
+    node: {present: true, value: node},
+    links: graph.edges.map(e => ({from: e.from, to: e.to, label: measure(e.labels, "edge")})),
+  }
+}
+
+const plainNumbers = v => typeof v === "bigint" ? Number(v)
+  : Array.isArray(v) ? v.map(plainNumbers)
+  : v !== null && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainNumbers(x)]))
+  : v
+
+/**
+ * The positions in graph_place's answer (ui_layout::diagram::CheckedGraphPositions) as the JSON the
+ * writer serialises (runtime/positions.schema.json), every Int a Number; a ValueError naming why
+ * the answer holds none: its error, an unsupported grid by its reason, a label without a clear place.
+ */
+export function graphPositions(answer) {
+  const checked = plainNumbers(answer)
+  if (checked?.error) throw new ValueError(checked.error)
+  const p = checked?.value
+  if (!p?.fit?.layout?.present) throw new ValueError(`the layout library refuses the graph as unsupported (${p?.fit?.reason})`)
+  if (p.unplaced >= 0) throw new ValueError(`the label of edge ${p.unplaced + 1} finds no clear place within the widenings (label-limit)`)
+  return p
+}
+
+/** The part `selector` of a live graph's template of parts, cloned into the page. */
+function graphPart(svg, selector) {
+  const parts = svg.parentElement?.querySelector(":scope > template.ui-graph-parts")?.content.firstElementChild
+  const part = parts?.querySelector(`:scope > ${selector}`)
+  if (!part) throw new ValueError(`the graph's template of parts holds no ${selector}`)
+  return svg.ownerDocument.importNode(part, true)
+}
+
+function graphGroup(svg, selector) {
+  const group = svg.querySelector(`:scope > ${selector}`)
+  if (!group) throw new ValueError(`the graph's SVG holds no ${selector}`)
+  return group
+}
+
+/**
+ * Draws `graph` (stateGraph) into the empty groups of `svg` with the IR's messages `messages` and
+ * the labels' line height `line`, placed by `glue` (layoutModule): the nodes and edges cloned from
+ * the parts and named, each label measured as the browser sets it, then the positions' geometry, as
+ * the writer draws a graph known when the page is built (src/diagram.rs).
+ */
+function drawGraph(svg, graph, messages, line, glue) {
+  const nodes = graph.nodes.map(n => {
+    const g = graphPart(svg, "g.ui-node")
+    if (n.initial) g.classList.add("ui-initial")
+    g.setAttribute("data-node", n.id)
+    g.setAttribute("aria-label", message(messages, n.initial ? "initial" : "node", {id: n.id}))
+    g.querySelector("text").textContent = n.id
+    return g
+  })
+  const edges = graph.edges.map(e => {
+    const g = graphPart(svg, "g.ui-edge")
+    g.setAttribute("data-transitions", e.transitions.join(" "))
+    g.setAttribute("aria-label", message(messages, "edge", {from: e.fromId, to: e.toId, labels: e.labels.join(", ")}))
+    const text = g.querySelector("text")
+    if (e.labels.length === 0) text.remove()
+    for (const label of e.labels) {
+      const span = graphPart(svg, "tspan")
+      span.textContent = label
+      text.append(span)
+    }
+    return g
+  })
+  graphGroup(svg, "defs").replaceChildren()
+  graphGroup(svg, "g.ui-nodes").replaceChildren(...nodes)
+  graphGroup(svg, "g.ui-edges").replaceChildren(...edges)
+  // Each label as the browser sets it: the widest line, rounded up, by the lines' height.
+  const widths = (texts, n) => n === 0 ? {width: 0, height: 0}
+    : {width: Math.max(...texts.map(t => Math.ceil(t.getComputedTextLength()))), height: n * line}
+  const boxes = {
+    node: nodes.map(g => widths([g.querySelector("text")], 1)),
+    edge: edges.map((g, i) => widths([...g.querySelectorAll("tspan")], graph.edges[i].labels.length)),
+  }
+  const seen = {node: 0, edge: 0}
+  const p = graphPositions(glue.graph_place(graphRequest(graph, (lines, kind) => boxes[kind][seen[kind]++])))
+  if (p.nodes.length !== nodes.length || p.edges.length !== edges.length) {
+    throw new ValueError(`the positions place ${p.nodes.length} nodes and ${p.edges.length} edges of a graph of ${nodes.length} and ${edges.length}`)
+  }
+  const b = p.bounds
+  svg.setAttribute("viewBox", `${b.x} ${b.y} ${b.width} ${b.height}`)
+  svg.setAttribute("width", String(b.width))
+  svg.setAttribute("height", String(b.height))
+  const r = String(p.layout.radius)
+  nodes.forEach((g, i) => {
+    const c = p.nodes[i].center
+    const circle = g.querySelector("circle")
+    circle.setAttribute("cx", String(c.x))
+    circle.setAttribute("cy", String(c.y))
+    circle.setAttribute("r", r)
+    const text = g.querySelector("text")
+    text.setAttribute("x", String(c.x))
+    text.setAttribute("y", String(c.y))
+  })
+  const base = svg.parentElement.id
+  const markers = new Set()
+  edges.forEach((g, i) => {
+    const {arrow: a, label: l} = p.edges[i]
+    markers.add(a.marker)
+    const path = g.querySelector("path")
+    path.setAttribute("d", `M ${a.start.x} ${a.start.y} Q ${a.control.x} ${a.control.y} ${a.end.x} ${a.end.y}`)
+    path.setAttribute("stroke-width", String(a.stroke))
+    path.setAttribute("marker-end", `url(#${base}-m${a.marker})`)
+    const text = g.querySelector("text")
+    if (!text) return
+    text.setAttribute("x", String(l.x))
+    text.setAttribute("y", String(l.y))
+    const top = l.y - graph.edges[i].labels.length * line / 2
+    g.querySelectorAll("tspan").forEach((span, k) => {
+      span.setAttribute("x", String(l.x))
+      span.setAttribute("y", String(top + k * line + line / 2))
+    })
+  })
+  for (const m of [...markers].sort((x, y) => x - y)) {
+    const marker = graphPart(svg, "marker")
+    marker.setAttribute("id", `${base}-m${m}`)
+    marker.setAttribute("markerWidth", String(m))
+    marker.setAttribute("markerHeight", String(m))
+    graphGroup(svg, "defs").append(marker)
+  }
+}
+
+/** Shows `text` in the paragraph beside a live graph that says why it is not drawn, or hides it. */
+function graphFault(svg, text) {
+  const fault = svg.parentElement?.querySelector(":scope > .ui-graph-fault")
+  if (!fault) return
+  fault.textContent = text ?? ""
+  fault.hidden = text === undefined
+}
+
+/**
+ * Places and draws the graph a live Graph's SVG binds (`b.graph`, records/console-design.md D125)
+ * when its value changes, `state` holding the value drawn and the number of the last change, the
+ * layout module loaded from the site's root directory, the way up `root` (layoutModule): an
+ * absent value draws nothing; the module is loaded, the graph drawn (drawGraph) and its marks set
+ * again (markGraph); a change that arrives first draws instead. When the graph cannot be placed,
+ * nothing is drawn and the paragraph beside it shows the IR's message `layout` with the reason
+ * until the value changes.
+ */
+function placeGraph(svg, b, env, state, root) {
+  const clear = () => {
+    graphGroup(svg, "defs").replaceChildren()
+    graphGroup(svg, "g.ui-nodes").replaceChildren()
+    graphGroup(svg, "g.ui-edges").replaceChildren()
+    svg.removeAttribute("viewBox")
+  }
+  const failed = e => {
+    clear()
+    graphFault(svg, message(b.graph.messages, "layout", {detail: e?.message ?? String(e)}))
+  }
+  let graph
+  let key
+  try {
+    graph = stateGraph(evaluate(b.graph.value, env))
+    key = graph === undefined ? "" : JSON.stringify(graph)
+  } catch (e) {
+    state.key = undefined
+    state.seq++
+    failed(e)
+    return
+  }
+  if (key === state.key) return
+  state.key = key
+  const seq = ++state.seq
+  if (graph === undefined) {
+    clear()
+    graphFault(svg, undefined)
+    return
+  }
+  layoutModule(root).then(glue => {
+    if (seq !== state.seq) return
+    // A graph outside the page has no face to measure its labels in: the next update draws it.
+    if (!svg.isConnected) {
+      state.key = undefined
+      return
+    }
+    drawGraph(svg, graph, b.graph.messages, b.graph.line, glue)
+    graphFault(svg, undefined)
+    if (b.marks) markGraph(svg, b.marks, env)
+  }).catch(e => {
+    if (seq === state.seq) failed(e)
+  })
+}
+
 const isLive = b => Object.hasOwn(b, "if") || Object.hasOwn(b, "each") || Object.hasOwn(b, "query")
 
 /**
@@ -2514,6 +2785,7 @@ function elementView(el, b, env, rt) {
   }
   if (b.local) inner = extend(inner, b.local, localRecord({present: false, items: [], next: 0}, () => refresh()))
   if (b.messages) MESSAGES.set(el, {messages: b.messages, label: () => partsText(b.label ?? "", inner)})
+  const graph = b.graph ? {key: undefined, seq: 0} : undefined
   function apply() {
     for (const [name, parts] of attributes) {
       let value
@@ -2537,6 +2809,7 @@ function elementView(el, b, env, rt) {
       const tone = mappedTone(b.tone, partsText(b.tone.of, inner))
       if (el.getAttribute("data-tone") !== tone) el.setAttribute("data-tone", tone)
     }
+    if (graph) placeGraph(el, b, inner, graph, rt.root)
     if (b.marks) markGraph(el, b.marks, inner)
   }
   apply()

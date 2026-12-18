@@ -1,7 +1,7 @@
 spec 0.1
 
 # A state machine's graph and what an element of kind Graph draws of it
-# (records/console-design.md D121 to D123). The graph has the shape of
+# (records/console-design.md D121 to D125). The graph has the shape of
 # entaxis-studio's data (`graph` of each machine in
 # schema/studio-data-1.schema.json at 781ea5e); the writer ui-web derives the
 # same from a service type's machine (ServiceType.graph). Where its nodes
@@ -70,8 +70,11 @@ type StateGraph {
 # `messages` are the element's texts, each filled with the machine values
 # of its node or edge: `node` (placeholder `id`) the name of a node,
 # `initial` (`id`) the name of the initial node, and `edge` (`from`, `to`,
-# `labels`, the edge's labels joined by `, `) the name of an edge. A node
-# shows its id.
+# `labels`, the edge's labels joined by `, `) the name of an edge, and
+# `layout` (`detail`) the text a graph known at run time alone shows in
+# its place when the runtime cannot place it, the reason a machine value
+# (D125): the layout module that did not load, a value that is no graph, a
+# label without a place. A node shows its id.
 type Diagram {
     graph : Binding
     current : Option<Binding>
@@ -82,5 +85,5 @@ type Diagram {
     check unique(messages)
     check unique(messages.code)
     check contains(messages.code, "node") and contains(messages.code, "initial") and contains(messages.code, "edge")
-    check all m in messages : m.code == "node" or m.code == "initial" or m.code == "edge"
+    check all m in messages : m.code == "node" or m.code == "initial" or m.code == "edge" or m.code == "layout"
 }

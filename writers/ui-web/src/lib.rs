@@ -52,7 +52,9 @@
 //! The one exception is a Graph's drawing ([`diagram`], records/console-design.md
 //! D121 to D123), whose positions the writer takes from the layout library
 //! ui-layout itself (`ui_layout::diagram::graph_place`) when the graph is
-//! known as the page is built.
+//! known as the page is built; a graph known at run time alone the runtime
+//! places with ui-layout's wasm module, when the host serves it ([`Serving`],
+//! D125).
 //!
 //! A build may name a branding overlay, the writer's option `overlay`
 //! (records/console-design.md D99): the `ui::Overlay` of that name, whose
@@ -105,6 +107,26 @@ pub const STYLE: &str = include_str!("../runtime/app.css");
 
 /// The schema of the live program in `index.html`.
 pub const SCHEMA: &str = "ui-web/6";
+
+/// The glue of ui-layout's wasm module, which cir's wasm writer writes in
+/// library mode (`task layout:wasm`), served beside `app.js`
+/// (records/console-design.md D125).
+pub const LAYOUT_MODULE: &str = "graph.mjs";
+
+/// ui-layout's wasm module, served beside `app.js` and its glue (D125).
+pub const LAYOUT_WASM: &str = "graph.wasm";
+
+/// What the host that serves the pages serves beside them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Serving {
+    /// ui-layout's wasm module and its glue, [`LAYOUT_WASM`] and
+    /// [`LAYOUT_MODULE`], beside `app.js`: a page may then draw a graph
+    /// known at run time alone, which the runtime places with the module
+    /// (records/console-design.md D125). spec's writer protocol answers text
+    /// files alone (spec S-11, spec-plugin/3), so a writer request cannot
+    /// ship them: [`write`] serves none and refuses such a graph by name.
+    pub layout_module: bool,
+}
 
 /// The code of an IR that breaks a rule the writer relies on.
 pub const INVALID: &str = "ui-web-invalid";
@@ -255,7 +277,8 @@ fn page_file(file: &str) -> bool {
 }
 
 /// The files of the model's pages, the documents' lowered pages among them,
-/// written as a site; the service view is the model's.
+/// written as a site; the service view is the model's. Nothing is served
+/// beside them ([`Serving`]).
 pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
     render_with(model, &Options::default())
 }
@@ -264,15 +287,30 @@ pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
 /// a site or each as a single file (records/console-design.md D104), the
 /// overlay laid over every page (D99).
 pub fn render_with(model: &Model, options: &Options) -> Result<Vec<File>, Refusal> {
+    render_serving(model, options, Serving::default())
+}
+
+/// The files of [`render_with`] for a host that serves `serving` beside
+/// them (records/console-design.md D125).
+pub fn render_serving(
+    model: &Model,
+    options: &Options,
+    serving: Serving,
+) -> Result<Vec<File>, Refusal> {
     let lowered = lowering::lower(model)?;
-    render_pages(lowered.as_ref().unwrap_or(model), options, &mut || {
-        let view = ui_model::service_view(model).map_err(|e| Refusal {
-            code: e.code(),
-            message: e.to_string(),
-            span: None,
-        })?;
-        service::service_value(&view)
-    })
+    render_pages(
+        lowered.as_ref().unwrap_or(model),
+        options,
+        serving,
+        &mut || {
+            let view = ui_model::service_view(model).map_err(|e| Refusal {
+                code: e.code(),
+                message: e.to_string(),
+                span: None,
+            })?;
+            service::service_value(&view)
+        },
+    )
 }
 
 /// The largest logo the writer reads, in bytes.
@@ -386,6 +424,7 @@ fn brand(o: &model::Obj, project: &Path) -> Result<Option<(page::Brand, Option<S
 fn render_pages(
     model: &Model,
     options: &Options,
+    serving: Serving,
     service: &mut dyn FnMut() -> Result<PVal, Refusal>,
 ) -> Result<Vec<File>, Refusal> {
     let ir = Ir::new(model);
@@ -434,6 +473,11 @@ fn render_pages(
         Output::Site => vec!["app.css", "app.js"],
         Output::SingleFile => Vec::new(),
     };
+    // ui-layout's wasm module and its glue beside the runtime, when the host
+    // serves them (D125); a single file is the page alone.
+    if serving.layout_module && options.output == Output::Site {
+        written.extend([LAYOUT_MODULE, LAYOUT_WASM]);
+    }
     if let Some((_, Some(_))) = &branded {
         written.push(LOGO);
     }
