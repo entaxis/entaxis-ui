@@ -76,6 +76,7 @@ mod page;
 mod routes;
 mod service;
 mod types;
+pub mod v4;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -259,12 +260,33 @@ pub fn render(model: &Model) -> Result<Vec<File>, Refusal> {
 pub fn render_with(model: &Model, options: &Options) -> Result<Vec<File>, Refusal> {
     let lowered = lowering::lower(model)?;
     render_pages(lowered.as_ref().unwrap_or(model), options, &mut || {
-        let view = ui_model::service_view(model).map_err(|e| Refusal {
-            code: e.code(),
-            message: e.to_string(),
-            span: None,
-        })?;
-        service::service_value(&view)
+        service::service_value(&view_of(ui_model::service_view(model))?)
+    })
+}
+
+/// The files of [`render_with`] for the IR of `ir`, a `ui::Service` bound
+/// to `service`: the service view of a model of either version
+/// (`ui_model::service_view`, `ui_model::service_view_v2`). The IR is read
+/// from `spec-model/1` until it has `spec-model/2` data (records/spec-0.3.md).
+pub fn render_with_service(
+    ir: &Model,
+    service: &ui_model::ServiceView,
+    options: &Options,
+) -> Result<Vec<File>, Refusal> {
+    let lowered = lowering::lower(ir)?;
+    render_pages(lowered.as_ref().unwrap_or(ir), options, &mut || {
+        service::service_value(service)
+    })
+}
+
+/// A view, or its error as a refusal.
+fn view_of(
+    view: Result<ui_model::ServiceView, ui_model::ViewError>,
+) -> Result<ui_model::ServiceView, Refusal> {
+    view.map_err(|e| Refusal {
+        code: e.code(),
+        message: e.to_string(),
+        span: None,
     })
 }
 

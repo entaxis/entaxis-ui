@@ -157,7 +157,7 @@ fn docker_todo_task() {
         assert_eq!(inputs(t, event), [actor(), expected()], "{event}");
     }
     let refusal = Refusal {
-        set: "EditRefusal".into(),
+        set: Some("EditRefusal".into()),
         members: vec!["NotMember".into(), "Stale".into(), "EmptyTitle".into()],
     };
     for event in &t.events {
@@ -249,7 +249,7 @@ fn demo_todo() {
     );
     assert_eq!(inputs(t, "delete"), [actor()]);
     let refusal = Refusal {
-        set: "TodoRefusal".into(),
+        set: Some("TodoRefusal".into()),
         members: vec!["NotMember".into(), "EmptyTitle".into()],
     };
     for event in &t.events {

@@ -39,7 +39,9 @@
 use std::collections::BTreeMap;
 
 use jsx_syntax::{Attribute, Call, Component, Each, Element, Expr, If, Node, Query, Span, Value};
-use spec_model::{BUILTIN_TYPES, Instance, Model, TypeRef, Value as SpecValue};
+use spec_model::{Instance, TypeRef, Value as SpecValue};
+
+use crate::types::{Members, Shape, Types, unwrap_option};
 
 /// What does not resolve: the coverage kind of its construct, why, and its
 /// place in the input.
@@ -59,7 +61,7 @@ pub(crate) type Inputs = BTreeMap<String, (String, Vec<(String, String)>)>;
 type Ty = Option<TypeRef>;
 
 pub(crate) struct Resolver<'a> {
-    model: &'a Model,
+    types: &'a Types<'a>,
     inputs: &'a Inputs,
     /// The package the units declare (D73), where a bare name of an action
     /// or a use resolves first.
@@ -72,9 +74,9 @@ pub(crate) struct Resolver<'a> {
 }
 
 impl<'a> Resolver<'a> {
-    pub(crate) fn new(model: &'a Model, inputs: &'a Inputs, package: &'a str) -> Resolver<'a> {
+    pub(crate) fn new(types: &'a Types<'a>, inputs: &'a Inputs, package: &'a str) -> Resolver<'a> {
         Resolver {
-            model,
+            types,
             inputs,
             package,
             scope: Vec::new(),
@@ -157,11 +159,11 @@ impl<'a> Resolver<'a> {
     fn attribute(&mut self, a: &Attribute) -> Option<Ty> {
         match &a.value {
             Value::Expr { expr, .. } => self.type_of(expr),
-            Value::Text { .. } => Some(Some(TypeRef::named("Text"))),
+            Value::Text { .. } => Some(Some(self.types.text())),
             Value::Action { .. } => Some(None),
             Value::Message { call, .. } => {
                 self.message(call);
-                Some(Some(TypeRef::named("Text")))
+                Some(Some(self.types.text()))
             }
         }
     }
@@ -179,15 +181,17 @@ impl<'a> Resolver<'a> {
                 ),
                 call.action_span,
             ),
-            Some(Some(t)) if class(self.model, &t).as_deref() != Some("Text") => self.problem(
-                "attribute:message",
-                format!(
-                    "`{}` is a {}; a message is held by a Text",
-                    call.action,
-                    type_text(&t)
-                ),
-                call.action_span,
-            ),
+            Some(Some(t)) if self.types.class(&t).as_deref() != Some(self.types.text_class()) => {
+                self.problem(
+                    "attribute:message",
+                    format!(
+                        "`{}` is a {}; a message is held by a Text",
+                        call.action,
+                        type_text(&t)
+                    ),
+                    call.action_span,
+                )
+            }
             Some(_) => {}
         }
         for arg in &call.arguments {
@@ -217,7 +221,7 @@ impl<'a> Resolver<'a> {
         let (Some(Some(given)), Some(ty)) = (given, ty) else {
             return;
         };
-        let (Some(a), Some(b)) = (class(self.model, &given), class(self.model, ty)) else {
+        let (Some(a), Some(b)) = (self.types.class(&given), self.types.class(ty)) else {
             return;
         };
         if a != b {
@@ -345,7 +349,7 @@ impl<'a> Resolver<'a> {
                 .collect();
             Some((instance.clone(), params))
         } else {
-            self.model
+            self.types
                 .instances
                 .iter()
                 .find(|i| i.ty == "ui::Component" && text(i, "symbol") == Some(tag))
@@ -400,7 +404,7 @@ impl<'a> Resolver<'a> {
     fn choose(&mut self, i: &If) {
         if let Value::Expr { expr, .. } = &i.test.value
             && let Some(Some(t)) = self.type_of(expr)
-            && class(self.model, &t).as_deref() != Some("Bool")
+            && self.types.class(&t).as_deref() != Some("Bool")
         {
             self.problem(
                 "test",
@@ -512,7 +516,7 @@ impl<'a> Resolver<'a> {
     /// The instance `name` of type `ty`, `name` qualified as the model's
     /// references give it.
     fn instance_of(&self, name: &str, ty: &str) -> Option<&'a Instance> {
-        self.model
+        self.types
             .instances
             .iter()
             .find(|i| i.name == name && i.ty == ty)
@@ -534,9 +538,9 @@ impl<'a> Resolver<'a> {
     fn type_of(&mut self, e: &Expr) -> Option<Ty> {
         match e {
             Expr::Path { segments, span } => self.path(segments, *span),
-            Expr::Text { .. } => Some(Some(TypeRef::named("Text"))),
+            Expr::Text { .. } => Some(Some(self.types.text())),
             Expr::Bool { .. } => Some(Some(TypeRef::named("Bool"))),
-            Expr::Nat { .. } => Some(Some(TypeRef::named("Natural"))),
+            Expr::Nat { .. } => Some(Some(self.types.natural())),
             Expr::Compare { left, right, .. } => {
                 self.compare(left, right);
                 Some(Some(TypeRef::named("Bool")))
@@ -584,22 +588,21 @@ impl<'a> Resolver<'a> {
         };
         match t.as_str() {
             "Map" => Ok(args.get(1).cloned()),
-            builtin if BUILTIN_TYPES.contains(&builtin) => {
+            builtin if self.types.is_builtin(builtin) => {
                 Err(format!("a {} has no field `{name}`", type_text(ty)))
             }
             _ => {
-                let Some(decl) = self.model.type_decl(t) else {
+                let Some(decl) = self.types.decl(t) else {
                     return Err(format!("the model has no type `{t}`"));
                 };
-                if decl.is_closed_set() {
-                    return Err(format!("the closed set `{t}` has no field `{name}`"));
-                }
-                match decl.field(name) {
-                    Some(f) if f.ty.signature().is_some() => {
-                        Err(format!("`{name}` of `{t}` is an event, no value"))
-                    }
-                    Some(f) => Ok(substitute(&f.ty, &decl.params, args)),
-                    None => Err(format!("`{t}` has no field `{name}`")),
+                match &decl.shape {
+                    Shape::Members(_) => Err(format!("the closed set `{t}` has no field `{name}`")),
+                    Shape::Alias(base) => self.field(&base.clone(), name),
+                    Shape::Record(fields) => match fields.iter().find(|(n, _)| n == name) {
+                        Some((_, None)) => Err(format!("`{name}` of `{t}` is an event, no value")),
+                        Some((_, Some(f))) => Ok(substitute(f, &decl.params, args)),
+                        None => Err(format!("`{t}` has no field `{name}`")),
+                    },
                 }
             }
         }
@@ -609,12 +612,7 @@ impl<'a> Resolver<'a> {
     fn known(&self, ty: &TypeRef) -> Result<(), String> {
         match ty {
             TypeRef::Named { name, args } => {
-                let arity = match name.as_str() {
-                    "List" | "Set" | "Option" => Some(1),
-                    "Map" => Some(2),
-                    b if BUILTIN_TYPES.contains(&b) => Some(0),
-                    _ => self.model.type_decl(name).map(|d| d.params.len()),
-                };
+                let arity = self.types.arity(name);
                 match arity {
                     None => Err(format!("the model has no type `{name}`")),
                     Some(n) if n != args.len() => Err(format!(
@@ -656,7 +654,7 @@ impl<'a> Resolver<'a> {
                 let (Some(l), Some(r)) = (l, r) else {
                     return;
                 };
-                let (Some(cl), Some(cr)) = (class(self.model, &l), class(self.model, &r)) else {
+                let (Some(cl), Some(cr)) = (self.types.class(&l), self.types.class(&r)) else {
                     return;
                 };
                 if cl != cr {
@@ -681,7 +679,7 @@ impl<'a> Resolver<'a> {
         let Some(Some(t)) = self.type_of(other) else {
             return;
         };
-        match members(self.model, &t) {
+        match self.types.members(&t) {
             Members::Unknown => {}
             Members::Of(set) if set.iter().any(|s| s == m) => {}
             Members::Of(set) => self.problem(
@@ -717,56 +715,6 @@ impl SpanTo for Span {
             start: self.start,
             end: end.end,
         }
-    }
-}
-
-enum Members {
-    /// A type whose values the resolver does not know: a `Value`.
-    Unknown,
-    /// A closed set or an inline enum.
-    Of(Vec<String>),
-    /// A type without members.
-    None,
-}
-
-fn members(model: &Model, ty: &TypeRef) -> Members {
-    match unwrap_option(ty) {
-        TypeRef::Enum { members } => Members::Of(members.clone()),
-        TypeRef::Named { name, .. } if name == "Value" => Members::Unknown,
-        TypeRef::Named { name, .. } => match model.type_decl(name) {
-            Some(d) if d.is_closed_set() => Members::Of(d.closed.clone()),
-            _ => Members::None,
-        },
-        TypeRef::Signature { .. } => Members::None,
-    }
-}
-
-/// The kind of a value of `ty` as comparisons tell them apart (contracts
-/// §3: values of different kinds are unequal); none for a `Value`.
-fn class(model: &Model, ty: &TypeRef) -> Option<String> {
-    match unwrap_option(ty) {
-        TypeRef::Named { name, .. } => match name.as_str() {
-            "Value" => None,
-            "Text" | "Path" | "Digest" => Some("Text".into()),
-            "Bool" | "Natural" | "Decimal" | "Duration" | "List" | "Set" | "Map" => {
-                Some(name.clone())
-            }
-            _ => match model.type_decl(name) {
-                Some(d) if d.is_closed_set() => Some(format!("member of {name}")),
-                _ => Some(name.clone()),
-            },
-        },
-        TypeRef::Enum { members } => Some(format!("member of {}", members.join(" | "))),
-        TypeRef::Signature { .. } => Some("event".into()),
-    }
-}
-
-fn unwrap_option(ty: &TypeRef) -> &TypeRef {
-    match ty {
-        TypeRef::Named { name, args } if name == "Option" && args.len() == 1 => {
-            unwrap_option(&args[0])
-        }
-        other => other,
     }
 }
 
