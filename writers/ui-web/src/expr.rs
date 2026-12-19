@@ -12,7 +12,10 @@
 //! `==` or `!=` that the binding does not list among its dependencies is a
 //! member (records/console-design.md D21); every other name is the root of a
 //! field path. Any other form of spec 0.1 is refused by name, so nothing is
-//! evaluated that the runtime would evaluate differently.
+//! evaluated that the runtime would evaluate differently. The name `absent`
+//! alone is spec's literal of the absent value, which no form of a binding
+//! evaluates: it is neither a member nor a path, and the compiler refuses
+//! the binding that holds it ([`Ast::names_absent`], D170).
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -99,7 +102,38 @@ impl Ast {
             _ => "the expression".into(),
         }
     }
+
+    /// Whether the expression holds the name `absent` alone, spec's literal
+    /// of the absent value: "Names in expressions resolve in this order:
+    /// the name `absent` alone, the absent literal" (spec
+    /// docs/contracts.md:227 at the writers' pin, §1), and no declaration
+    /// takes the name (the same document, Absent values, Reserved). The
+    /// parser reads it as it reads any name: a member where it is an
+    /// operand of `==` or `!=`, a path of one name anywhere else. Neither
+    /// is the literal, whose equality is true exactly for an absent value
+    /// (spec docs/records.md:410), so the compiler refuses the binding
+    /// (records/console-design.md D170).
+    pub(crate) fn names_absent(&self) -> bool {
+        match self {
+            Ast::Member(name) => name == "absent",
+            Ast::Path(path) => path.len() == 1 && path[0] == "absent",
+            Ast::Eq(a, b)
+            | Ast::Ne(a, b)
+            | Ast::And(a, b)
+            | Ast::Or(a, b)
+            | Ast::Order(_, a, b) => a.names_absent() || b.names_absent(),
+            Ast::Not(a) | Ast::Count(a) => a.names_absent(),
+            Ast::Text(_) | Ast::Nat(_) | Ast::Decimal(_) | Ast::Duration(_) | Ast::Bool(_) => false,
+        }
+    }
 }
+
+/// The rule the refusal of a binding that holds the literal `absent` ends
+/// with (D170): `present(x)`, `absent(x)` and `x == absent` are the forms
+/// of spec that ask whether a value is absent, and a binding evaluates none
+/// of them.
+pub(crate) const NO_ABSENT: &str = "`absent` is the literal of the absent value, and the form of \
+                                    a binding that asks whether a value is absent is not built";
 
 /// A value known when the page is built: a component argument, the service
 /// view of the model, an item of a build-time repetition, a literal.
@@ -112,8 +146,9 @@ impl Ast {
 /// other value and shows nothing where a page shows it. A read through it,
 /// a count of it, and an ordering, `not`, `and` or `or` that it leaves
 /// unknown refuse the page, as every result over a value of a model's
-/// record does that is unknown when the page is built (module `compile`);
-/// beside a live value it is the runtime's absent value. A decimal is held
+/// record does that is unknown when the page is built (module `compile`),
+/// also where it would stand as an operand beside a live value; the absent
+/// stored value itself is the runtime's absent value there. A decimal is held
 /// in units of 10^-9 and a duration in milliseconds, as spec holds them
 /// (contracts §1, Values; D148): no value of the service view is one, only
 /// a literal and a stored field of a model's record. `Instance` is a
@@ -722,6 +757,39 @@ mod tests {
         assert_eq!(PVal::StoredAbsent.kind(), None);
         assert_eq!(PVal::StoredAbsent.truth(), None);
         assert_eq!(PVal::StoredAbsent.ordered(Order::Lt, &PVal::Nat(1)), None);
+    }
+
+    #[test]
+    fn the_name_absent_alone_is_found_wherever_it_stands() {
+        // The parser reads it as a member beside `==` or `!=` and as a path
+        // of one name elsewhere, and as a path everywhere when the binding
+        // lists it among its dependencies.
+        let listed: [&[&str]; 2] = [&["x"], &["x", "absent"]];
+        for dependencies in listed {
+            for text in [
+                "x == absent",
+                "absent != x",
+                "(x == absent) or true",
+                "not (x == absent)",
+                "x < absent",
+                "count(absent)",
+                "absent",
+            ] {
+                let ast = parse(text, dependencies).expect(text);
+                assert!(ast.names_absent(), "{text}");
+            }
+            // A member spelled otherwise, a field of that name below a path
+            // and a text are not the literal.
+            for text in [
+                "x == Absent",
+                "x.absent == 1",
+                "x == \"absent\"",
+                "x and true",
+            ] {
+                let ast = parse(text, dependencies).expect(text);
+                assert!(!ast.names_absent(), "{text}");
+            }
+        }
     }
 
     #[test]

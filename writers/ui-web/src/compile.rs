@@ -86,7 +86,7 @@ use spec_model::TypeRef;
 use crate::Refusal;
 use crate::answer::Answers;
 use crate::diagram;
-use crate::expr::{self, Ast, PVal, from_truth};
+use crate::expr::{self, Ast, NO_ABSENT, PVal, from_truth};
 use crate::images::Picture;
 use crate::messages;
 use crate::model::{Ir, Obj};
@@ -936,11 +936,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
     fn stage(&mut self, binding: &str, scope: &Scope) -> Result<Staged, Refusal> {
         let b = self.ir.obj(binding, "ui::Binding")?;
         let text = b.req_text("expression")?;
-        let deps = b.texts("dependencies")?;
-        let ast = expr::parse(text, &deps).map_err(|e| b.unsupported(e))?;
+        let ast = parsed(&b, &self.page)?;
         let before = scope.reads.count();
         // A value of the model's records that a page cannot read is refused
-        // by the page, the path and the field (D170).
+        // by the page, the path and the field (D170), and so is an unknown
+        // result over one that would stand beside a live value.
         let staged = resolve(&ast, scope, self.ir).map_err(|e| match e {
             Unresolved::Expression(why) => b.invalid(format!("`{text}`: {why}")),
             Unresolved::Record(path, Unread::Invalid(why)) => {
@@ -948,6 +948,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
             Unresolved::Record(path, Unread::Unsupported(why)) => {
                 b.unsupported(format!("`{path}` on the page `{}`: {why}", self.page))
+            }
+            Unresolved::Unknown(why) => {
+                b.invalid(format!("`{text}` on the page `{}`: {why}", self.page))
             }
         })?;
         // The unknown result of an expression over a value of the model's
@@ -959,11 +962,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // count of a value that has no number of items. Where `and` and
         // `or` are known beside an unknown operand, the result is a
         // Boolean and passes. An unknown over the service view alone stays
-        // the writer's, as the runtime evaluates a live value.
-        if !matches!(ast, Ast::Path(_))
-            && matches!(staged, Staged::Const(PVal::Absent))
-            && scope.reads.since(before).is_some()
-        {
+        // the writer's, as the runtime evaluates a live value. Such a
+        // result as an operand beside a live value is refused in
+        // [`resolve`], before the program holds it.
+        if unknown_over_records(&ast, &staged, scope, before) {
             return Err(b.invalid(format!(
                 "`{text}` on the page `{}`: {}, so the result is unknown in the model, and \
                  {NO_UNKNOWN}",
@@ -2138,9 +2140,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     /// The field path a binding is, when it is one.
     fn path_of(&self, binding: &Obj<'m, 'i>) -> Result<Option<Vec<String>>, Refusal> {
-        let text = binding.req_text("expression")?;
-        let deps = binding.texts("dependencies")?;
-        match expr::parse(text, &deps).map_err(|e| binding.unsupported(e))? {
+        match parsed(binding, &self.page)? {
             Ast::Path(p) => Ok(Some(p)),
             _ => Ok(None),
         }
@@ -2378,7 +2378,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
             body.push(json!([member, kind]));
         }
-        let query_parameters = query_parameters(&route, &u, &key, &fields)?;
+        let query_parameters = query_parameters(&route, &u, &key, &fields, &self.page)?;
         if !query && !query_parameters.is_empty() {
             return Err(route.invalid("query parameters belong to a GET"));
         }
@@ -5214,11 +5214,13 @@ fn route_path(route: &Obj, fields: &[&str]) -> Result<(Option<Json>, Vec<Segment
 /// `kind` the tagged value's kind (`text`, `nat`, `bool`) and `value` a
 /// constant of the program or `{"f": field}`, a field of the use. A
 /// parameter is bound once; one given twice is `bad-input` to the service.
+/// `page` is the page a refusal of an argument's binding names.
 fn query_parameters(
     route: &Obj,
     u: &Obj,
     key: &str,
     fields: &[&str],
+    page: &str,
 ) -> Result<Vec<Json>, Refusal> {
     let ir_route = route.name();
     let mut declared: Vec<(&str, &str, &str)> = Vec::new();
@@ -5280,8 +5282,7 @@ fn query_parameters(
             "Binding" => {
                 let b = a.ir().obj(a.req_reference("value")?, "ui::Binding")?;
                 let text = b.req_text("expression")?;
-                let deps = b.texts("dependencies")?;
-                let ast = expr::parse(text, &deps).map_err(|e| b.unsupported(e))?;
+                let ast = parsed(&b, page)?;
                 match (ast, kind) {
                     (Ast::Path(p), _) if p.len() == 1 && fields.contains(&p[0].as_str()) => {
                         json!({ "f": p[0] })
@@ -5493,11 +5494,14 @@ fn comparison(key: &str, a: Json, b: Json, of: Option<&str>) -> Json {
 }
 
 /// Why an expression does not resolve: a reason its binding's text names,
-/// or a field of a model's record that gives a page no value, with the path
-/// that reads it (records/console-design.md D170).
+/// a field of a model's record that gives a page no value, with the path
+/// that reads it, or an unknown result over a value of a model's record
+/// that an expression would hand to the runtime, with its reason
+/// (records/console-design.md D170).
 enum Unresolved {
     Expression(String),
     Record(String, Unread),
+    Unknown(String),
 }
 
 impl From<String> for Unresolved {
@@ -5530,6 +5534,65 @@ fn has_no_count(ir: &Ir, ty: &TypeRef) -> bool {
             ) || ir.type_decl(name).is_some()
         }
         _ => false,
+    }
+}
+
+/// The parsed expression of the binding `b` of the page `page`. A binding
+/// that holds the name `absent` alone, spec's literal of the absent value,
+/// is refused by the binding, the page and the rule, wherever the name
+/// stands in its expression: no form of a binding asks whether a value is
+/// absent, and the name read as a member or as a path would answer
+/// otherwise than the model ([`Ast::names_absent`],
+/// records/console-design.md D170). The reader refuses the name beside a
+/// path of a known type; this holds for every unit that reaches the writer.
+fn parsed(b: &Obj, page: &str) -> Result<Ast, Refusal> {
+    let text = b.req_text("expression")?;
+    let deps = b.texts("dependencies")?;
+    let ast = expr::parse(text, &deps).map_err(|e| b.unsupported(e))?;
+    if ast.names_absent() {
+        return Err(b.unsupported(format!("`{text}` on the page `{page}`: {NO_ABSENT}")));
+    }
+    Ok(ast)
+}
+
+/// Whether `staged`, what `ast` resolved to since the page's count of reads
+/// was `before`, is an unknown result over a value of the model's records
+/// (D170): an expression that is no path and has no value, after it read
+/// such a value.
+fn unknown_over_records(ast: &Ast, staged: &Staged, scope: &Scope, before: u64) -> bool {
+    !matches!(ast, Ast::Path(_))
+        && matches!(staged, Staged::Const(PVal::Absent))
+        && scope.reads.since(before).is_some()
+}
+
+/// An operand of a comparison, an `and` or an `or` resolved in `scope`, and
+/// whether it is an unknown result over a value of the model's records
+/// ([`unknown_over_records`]).
+fn operand(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<(Staged, bool), Unresolved> {
+    let before = scope.reads.count();
+    let staged = resolve(ast, scope, ir)?;
+    let is_unknown = unknown_over_records(ast, &staged, scope, before);
+    Ok((staged, is_unknown))
+}
+
+/// Refuses an expression one of whose `operands` is an unknown result over
+/// a value of the model's records while the other is live: the program
+/// would hold it as the runtime's one absent value, and the page would show
+/// nothing or take a branch for it. Unknown is unknown for a part of an
+/// expression as for the whole (D170). An absent stored value that is no
+/// unknown result, and a result spec's rule leaves known, stand beside a
+/// live value.
+fn no_unknown_beside_live(
+    operands: [(&Ast, bool); 2],
+    scope: &Scope,
+    ir: &Ir,
+) -> Result<(), Unresolved> {
+    match operands.into_iter().find(|(_, is_unknown)| *is_unknown) {
+        Some((ast, _)) => Err(Unresolved::Unknown(format!(
+            "{}, so an operand beside a live value is unknown in the model, and {NO_UNKNOWN}",
+            unknown(ast, scope, ir)
+        ))),
+        None => Ok(()),
     }
 }
 
@@ -5687,35 +5750,44 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
         Ast::Duration(ms) => Staged::Const(PVal::Duration(*ms)),
         Ast::Bool(b) => Staged::Const(PVal::Bool(*b)),
         Ast::Member(m) => Staged::Const(PVal::Member(m.clone())),
+        // Where one operand is live, the other stands in the program as a
+        // literal. An unknown result over a value of the model's records is
+        // none: it refuses the page ([`no_unknown_beside_live`]).
         Ast::Eq(x, y) | Ast::Ne(x, y) => {
             let eq = matches!(ast, Ast::Eq(..));
-            let (a, b) = (resolve(x, scope, ir)?, resolve(y, scope, ir)?);
+            let ((a, ua), (b, ub)) = (operand(x, scope, ir)?, operand(y, scope, ir)?);
             let of = compared(if eq { "==" } else { "!=" }, (x, &a), (y, &b), scope, ir)?;
             match (a, b) {
                 (Staged::Const(a), Staged::Const(b)) => {
                     let same = a.same(&b);
                     Staged::Const(from_truth(if eq { same } else { same.map(|s| !s) }))
                 }
-                (a, b) => Staged::Live(comparison(
-                    if eq { "eq" } else { "ne" },
-                    live(a)?,
-                    live(b)?,
-                    of,
-                )),
+                (a, b) => {
+                    no_unknown_beside_live([(&**x, ua), (&**y, ub)], scope, ir)?;
+                    Staged::Live(comparison(
+                        if eq { "eq" } else { "ne" },
+                        live(a)?,
+                        live(b)?,
+                        of,
+                    ))
+                }
             }
         }
-        Ast::And(a, b) | Ast::Or(a, b) => {
+        Ast::And(x, y) | Ast::Or(x, y) => {
             let is_and = matches!(ast, Ast::And(..));
-            let (a, b) = (resolve(a, scope, ir)?, resolve(b, scope, ir)?);
+            let ((a, ua), (b, ub)) = (operand(x, scope, ir)?, operand(y, scope, ir)?);
             match (a, b) {
                 (Staged::Const(a), Staged::Const(b)) => Staged::Const(from_truth(if is_and {
                     expr::and(a.truth(), b.truth())
                 } else {
                     expr::or(a.truth(), b.truth())
                 })),
-                (a, b) => Staged::Live(json!({
-                    (if is_and { "and" } else { "or" }): [live(a)?, live(b)?]
-                })),
+                (a, b) => {
+                    no_unknown_beside_live([(&**x, ua), (&**y, ub)], scope, ir)?;
+                    Staged::Live(json!({
+                        (if is_and { "and" } else { "or" }): [live(a)?, live(b)?]
+                    }))
+                }
             }
         }
         Ast::Not(a) => match resolve(a, scope, ir)? {
@@ -5768,13 +5840,16 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
         // runtime orders the rest (D141), a decimal and a duration as the
         // kind its `of` names (D148).
         Ast::Order(order, x, y) => {
-            let (a, b) = (resolve(x, scope, ir)?, resolve(y, scope, ir)?);
+            let ((a, ua), (b, ub)) = (operand(x, scope, ir)?, operand(y, scope, ir)?);
             let of = compared(order.symbol(), (x, &a), (y, &b), scope, ir)?;
             match (a, b) {
                 (Staged::Const(a), Staged::Const(b)) => {
                     Staged::Const(from_truth(a.ordered(*order, &b)))
                 }
-                (a, b) => Staged::Live(comparison(order.key(), live(a)?, live(b)?, of)),
+                (a, b) => {
+                    no_unknown_beside_live([(&**x, ua), (&**y, ub)], scope, ir)?;
+                    Staged::Live(comparison(order.key(), live(a)?, live(b)?, of))
+                }
             }
         }
     })
