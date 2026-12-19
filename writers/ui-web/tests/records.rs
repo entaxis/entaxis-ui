@@ -17,6 +17,15 @@
 //! argument that names no instance or one of another type, a derived field,
 //! an answer of a query and a field without a value are refused by name,
 //! never shown as an empty or a stored stand-in (org adr-0010).
+//!
+//! A path is judged against the types before any value, so a derived
+//! field, a field a run changes, a query and a name no type declares are
+//! refused behind a reference whether the records set that reference or
+//! leave it absent. A field read through an absent reference, and the
+//! number of items of an absent list, are unknown in spec
+//! (docs/contracts.md §3, row `var`; docs/records.md §2.4) and refuse the
+//! page by name. The absent value itself is decided: it equals itself and
+//! no other value (docs/records.md:410 at the writers' pin).
 
 use std::path::{Path, PathBuf};
 
@@ -100,6 +109,7 @@ fn render() -> Vec<WrittenFile> {
 }
 
 /// The refusal of `model`: its code and its message, which has a span.
+#[track_caller]
 fn refusal(model: &Model) -> (&'static str, String) {
     match ui_web::render(model) {
         Ok(files) => panic!(
@@ -476,4 +486,320 @@ fn two_records_of_one_identity_are_refused_by_the_key() {
         message.ends_with("the key `loops` occurs twice"),
         "{message}"
     );
+}
+
+/// `text` with `from` replaced by `to`, once; `from` stands in it.
+fn replaced(text: String, from: &str, to: &str) -> String {
+    assert!(text.contains(from), "{from}");
+    text.replacen(from, to, 1)
+}
+
+/// Both edits, `first` before `then`.
+fn both(
+    first: impl Fn(&str, String) -> String,
+    then: impl Fn(&str, String) -> String,
+) -> impl Fn(&str, String) -> String {
+    move |name: &str, t: String| then(name, first(name, t))
+}
+
+/// The unit of the board's screen with its text `from` replaced by `to`,
+/// once.
+fn unit_with(from: &'static str, to: &'static str) -> impl Fn(&str, String) -> String {
+    move |name: &str, t: String| {
+        if name.ends_with("records/Board.spec") {
+            replaced(t, from, to)
+        } else {
+            t
+        }
+    }
+}
+
+/// The binding of the board's unit that counts the gaps a milestone needs.
+const COUNT_OF_NEEDS: &str =
+    "    expression = \"count(m.needs)\"\n    dependencies = [\"m.needs\"]\n";
+
+/// The binding of the board's unit that repeats over the gaps a milestone
+/// needs.
+const EACH_OF_NEEDS: &str =
+    "    expression = \"m.needs\"\n    resultType = \"List\"\n    dependencies = [\"m.needs\"]\n";
+
+/// The board's model with `first` an optional reference that the board
+/// leaves absent.
+fn without_a_first_milestone(name: &str, t: String) -> String {
+    if name == MODEL {
+        let t = replaced(
+            t,
+            "    first : Milestone\n",
+            "    first : Option<Milestone> = absent\n",
+        );
+        replaced(t, "    first = firstPage\n", "")
+    } else {
+        t
+    }
+}
+
+/// The board's model with a machine on a milestone, whose state a run
+/// changes, an event that moves it and a query it answers.
+fn with_a_machine_and_a_query(name: &str, t: String) -> String {
+    if name == MODEL {
+        replaced(
+            t,
+            "    derived open : Natural = count(needs.status, Open)\n",
+            "    derived open : Natural = count(needs.status, Open)\n    close : () -> ()\n    \
+             query size : () -> (n : Natural)\n    state : Planned | Closed = Planned\n\n    \
+             Planned -> Closed on close\n\n    on size answer n = tasks\n",
+        )
+    } else {
+        t
+    }
+}
+
+/// The board's model with an optional list of gaps that the board leaves
+/// absent.
+fn with_an_absent_list(name: &str, t: String) -> String {
+    if name == MODEL {
+        replaced(
+            t,
+            "    lead : Team\n",
+            "    lead : Team\n    extra : Option<List<Gap>> = absent\n",
+        )
+    } else {
+        t
+    }
+}
+
+/// What a read through the absent reference `reference` to the field
+/// `field` is refused with, after the path and the page.
+fn through_an_absent_reference(reference: &str, field: &str) -> String {
+    format!(
+        "`{reference}` is absent in the model's records, so its field `{field}` is unknown in \
+         the model, and a page shows no unknown value as an empty one"
+    )
+}
+
+/// A field read through an absent reference is unknown (spec
+/// docs/contracts.md §3, row `var`: a further segment of a path after a
+/// value that is no reference is unknown): `board.first.title`, with
+/// `first` an optional reference the board leaves absent, refuses the page
+/// by the path, the reference and the field, as a field without a value
+/// does. It is not the empty text.
+#[test]
+fn a_field_behind_an_absent_reference_is_refused_never_shown_as_empty() {
+    let (code, message) = refusal(&model(&without_a_first_milestone));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.starts_with("ui::Binding `records::board_n2_r3_v`: ")
+            && message.ends_with(&format!(
+                "`board.first.title` on the page `records::boardPage`: {}",
+                through_an_absent_reference("board.first", "title")
+            )),
+        "{message}"
+    );
+}
+
+/// `count(board.first.needs)` with `first` absent counts a list read
+/// through an absent reference: the path is unknown, so the page is
+/// refused by it and no tile reads "Gaps needed: " with nothing after it.
+/// The unit is edited: the lead reads the board's title in place of the
+/// first milestone's, and a tile counts `board.first.needs`.
+#[test]
+fn a_count_behind_an_absent_reference_is_refused_never_shown_as_empty() {
+    let unit = both(
+        unit_reading("board.first.title", "board.title"),
+        unit_with(
+            COUNT_OF_NEEDS,
+            "    expression = \"count(board.first.needs)\"\n    dependencies = \
+             [\"board.first.needs\"]\n",
+        ),
+    );
+    let (code, message) = refusal(&model(&both(without_a_first_milestone, unit)));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.starts_with("ui::Binding `records::board_n7_r1_v`: ")
+            && message.ends_with(&format!(
+                "`board.first.needs` on the page `records::boardPage`: {}",
+                through_an_absent_reference("board.first", "needs")
+            )),
+        "{message}"
+    );
+}
+
+/// A repetition over a list read through an absent reference is refused
+/// likewise, by the binding of its collection; it does not repeat over no
+/// items.
+#[test]
+fn a_repetition_behind_an_absent_reference_is_refused_never_empty() {
+    let unit = both(
+        unit_reading("board.first.title", "board.title"),
+        unit_with(
+            EACH_OF_NEEDS,
+            "    expression = \"board.first.needs\"\n    resultType = \"List\"\n    dependencies \
+             = [\"board.first.needs\"]\n",
+        ),
+    );
+    let (code, message) = refusal(&model(&both(without_a_first_milestone, unit)));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.starts_with("ui::Binding `records::board_n10_of`: ")
+            && message.ends_with(&format!(
+                "`board.first.needs` on the page `records::boardPage`: {}",
+                through_an_absent_reference("board.first", "needs")
+            )),
+        "{message}"
+    );
+}
+
+/// A path is judged against the types before any value: a derived field, a
+/// field a run changes, a query and a name the type does not declare are
+/// refused behind the reference `board.first` with one text, whether the
+/// board names its first milestone or leaves the reference absent. Whether
+/// a page builds does not depend on which records happen to leave a
+/// reference out. Behind a reference the refusal names the path that reads
+/// the record, since no value says which record it is.
+#[test]
+fn a_name_behind_a_reference_is_judged_whether_the_reference_is_set_or_absent() {
+    let stored_alone = "and a page shows only the values a model stores: no evaluated state of \
+                        the model reaches the writer yet, so `board.first` has no value for";
+    let cases: [(&'static str, &str, String); 4] = [
+        (
+            "board.first.open",
+            "ui-web-unsupported",
+            format!("the field `open` of gov::Milestone is derived, {stored_alone} `open` here"),
+        ),
+        (
+            "board.first.state",
+            "ui-web-unsupported",
+            format!(
+                "the field `state` of gov::Milestone changes in a run, as its machine's state or \
+                 by an update, {stored_alone} `state` here"
+            ),
+        ),
+        (
+            "board.first.size",
+            "ui-web-unsupported",
+            "the field `size` of gov::Milestone is a query, and a page shows only the values a \
+             model stores: no evaluated answer of a query reaches the writer yet"
+                .to_string(),
+        ),
+        (
+            "board.first.titel",
+            "ui-web-invalid",
+            "`board.first` is a gov::Milestone, which declares no field `titel`".to_string(),
+        ),
+    ];
+    for (path, code, says) in cases {
+        for reference in ["set", "absent"] {
+            let typed = both(
+                with_a_machine_and_a_query,
+                unit_reading("board.first.title", path),
+            );
+            let (got, message) = if reference == "absent" {
+                refusal(&model(&both(without_a_first_milestone, typed)))
+            } else {
+                refusal(&model(&typed))
+            };
+            assert_eq!(got, code, "{path}, the reference {reference}: {message}");
+            assert!(
+                message.ends_with(&format!(
+                    "`{path}` on the page `records::boardPage`: {says}"
+                )),
+                "{path}, the reference {reference}: {message}"
+            );
+        }
+    }
+}
+
+/// The unit of the board's screen with the cell of a gap's note showing
+/// `expression`, which reads `g.note`, instead.
+fn note_showing(expression: &str) -> impl Fn(&str, String) -> String {
+    let to = format!(
+        "    expression = \"{}\"\n    dependencies = [\"g.note\"]\n",
+        expression.replace('\\', "\\\\").replace('"', "\\\"")
+    );
+    move |name: &str, t: String| {
+        if name.ends_with("records/Board.spec") {
+            replaced(
+                t,
+                "    expression = \"g.note\"\n    dependencies = [\"g.note\"]\n",
+                &to,
+            )
+        } else {
+            t
+        }
+    }
+}
+
+/// The absent value is decided, not unknown: "The absent value equals
+/// itself and no other value, so `x == absent` is true exactly when `x` is
+/// absent, and false for every present value" (spec docs/records.md:410 at
+/// the writers' pin, §2.4, row `a == b`, `a != b`). The note of the gaps
+/// `collections` and `tables` is absent and the one of `loops` a text: a
+/// comparison of a note with a text is false and true, its negation true
+/// and false, and a note equals itself, absent or not. None is unknown, so
+/// no cell is empty.
+#[test]
+fn an_absent_value_equals_itself_and_no_other_value() {
+    let cases: [(&str, [&str; 3]); 3] = [
+        (
+            "g.note == \"Waits for collections\"",
+            ["false", "true", "false"],
+        ),
+        (
+            "g.note != \"Waits for collections\"",
+            ["true", "false", "true"],
+        ),
+        ("g.note == g.note", ["true", "true", "true"]),
+    ];
+    for (expression, shown) in cases {
+        let files = ui_web::render(&model(&note_showing(expression)))
+            .unwrap_or_else(|r| panic!("{expression}: {}: {}", r.code, r.message));
+        let html = page(&files);
+        for (id, shown) in ["collections", "loops", "tables"].into_iter().zip(shown) {
+            let cell = format!("<td id=\"board.gaps.{id}.gap.note\">{shown}</td>");
+            assert!(html.contains(&cell), "{expression}: {cell}\n{html}");
+        }
+    }
+}
+
+/// The number of items of an absent list is unknown (spec docs/records.md
+/// §2.4: a built-in with an absent argument where it takes a collection),
+/// so `count(board.extra)`, with `extra` an optional list the board leaves
+/// absent, refuses the page by the path. It is not the empty text.
+#[test]
+fn the_count_of_an_absent_list_is_refused_never_shown_as_empty() {
+    let unit = unit_with(
+        COUNT_OF_NEEDS,
+        "    expression = \"count(board.extra)\"\n    dependencies = [\"board.extra\"]\n",
+    );
+    let (code, message) = refusal(&model(&both(with_an_absent_list, unit)));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.starts_with("ui::Binding `records::board_n7_r1_v`: ")
+            && message.ends_with(
+                "`board.extra` on the page `records::boardPage`: it is absent in the model's \
+                 records, so its number of items is unknown in the model, and a page shows no \
+                 unknown value as an empty one"
+            ),
+        "{message}"
+    );
+}
+
+/// An absent option that the page shows itself is a stored value: a text
+/// run shows nothing for it (the golden page's notes), and a repetition
+/// over an absent list repeats over no item.
+#[test]
+fn a_repetition_over_an_absent_list_shows_no_item() {
+    let unit = unit_with(
+        EACH_OF_NEEDS,
+        "    expression = \"board.extra\"\n    resultType = \"List\"\n    dependencies = \
+         [\"board.extra\"]\n",
+    );
+    let files = ui_web::render(&model(&both(with_an_absent_list, unit)))
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let html = page(&files);
+    assert!(
+        html.contains("<ul id=\"board.first-page.milestone.needed\"></ul>"),
+        "{html}"
+    );
+    assert!(!html.contains(".milestone.needed."), "{html}");
 }
