@@ -14,9 +14,15 @@
 //! nor a default gives a value is unknown: a path that reads one is refused
 //! by name, and none is shown as an empty or a stored stand-in (org
 //! adr-0010).
+//!
+//! A path is judged against the types before any value is read
+//! ([`judged`]): what a type declares of a name does not depend on which
+//! records set a reference, so a derived field, a field a run changes, a
+//! query, an event and a name no type declares are refused behind a
+//! reference whether the records set it or leave it absent.
 
 use spec_model::builtin::{self, Record};
-use spec_model::{Instance, TypeRef, Value};
+use spec_model::{Field, Instance, TypeDecl, TypeRef, Value};
 
 use crate::expr::PVal;
 use crate::model::Ir;
@@ -58,23 +64,21 @@ pub(crate) fn instances(ir: &Ir<'_>, ty: &str, args: &[TypeRef]) -> PVal {
     )
 }
 
-/// The value the model stores for the field `field` of the instance
-/// `instance`, or why a page has none.
-pub(crate) fn field(ir: &Ir<'_>, instance: &str, field: &str) -> Result<PVal, Unread> {
-    let Some(inst) = ir.instance(instance) else {
-        return Err(Unread::Invalid(format!(
-            "the model has no instance `{instance}`"
-        )));
-    };
-    let ty = inst.ty.as_str();
-    let Some(decl) = ir.type_decl(ty) else {
-        return Err(Unread::Invalid(format!(
-            "`{instance}` is a {ty}, a type the model does not declare"
-        )));
-    };
+/// The field `field` as the type `ty`, declared by `decl`, declares it,
+/// when a record of the type stores a value for it that a page reads; else
+/// why a page reads none: the type declares no such name, or it is a query,
+/// an event, a derived field or a field a run changes. This is judged on
+/// the declaration alone, before any value. `holder` names the record in a
+/// refusal: the instance, or the path that reads a reference to one.
+fn declared<'m>(
+    decl: &'m TypeDecl,
+    ty: &str,
+    holder: &str,
+    field: &str,
+) -> Result<&'m Field, Unread> {
     let Some(f) = decl.field(field) else {
         return Err(Unread::Invalid(format!(
-            "`{instance}` is a {ty}, which declares no field `{field}`"
+            "`{holder}` is a {ty}, which declares no field `{field}`"
         )));
     };
     if f.query {
@@ -91,8 +95,8 @@ pub(crate) fn field(ir: &Ir<'_>, instance: &str, field: &str) -> Result<PVal, Un
     let stored_alone = |what: &str| {
         Unread::Unsupported(format!(
             "the field `{field}` of {ty} {what}, and a page shows only the values a model \
-             stores: no evaluated state of the model reaches the writer yet, so `{instance}` \
-             has no value for `{field}` here"
+             stores: no evaluated state of the model reaches the writer yet, so `{holder}` has \
+             no value for `{field}` here"
         ))
     };
     if f.derived.is_some() {
@@ -103,6 +107,67 @@ pub(crate) fn field(ir: &Ir<'_>, instance: &str, field: &str) -> Result<PVal, Un
             "changes in a run, as its machine's state or by an update",
         ));
     }
+    Ok(f)
+}
+
+/// Judges the fields `fields`, which a path reads in turn from the instance
+/// `instance`, against the types alone, before any value is read: the first
+/// of them from the instance's type, each further one from the declared
+/// type of the field before it, through a reference and an `Option` of one.
+/// So a name is refused the same whether the records set the reference
+/// before it or leave it absent. `at` is the path that reads the instance;
+/// a refusal names the instance for the first field and, behind a
+/// reference, the path that reads the record, since no value says which
+/// record it is. The judgement ends at a type that is no record type the
+/// model declares: what a path reads there is the value's to say.
+pub(crate) fn judged(
+    ir: &Ir<'_>,
+    instance: &str,
+    at: &str,
+    fields: &[String],
+) -> Result<(), Unread> {
+    let Some(inst) = ir.instance(instance) else {
+        return Ok(());
+    };
+    let mut ty = TypeRef::Named {
+        name: inst.ty.clone(),
+        args: inst.args.clone(),
+    };
+    let mut holder = instance.to_string();
+    let mut read = at.to_string();
+    for field in fields {
+        let TypeRef::Named { name, .. } = types::unwrap_option(&ty) else {
+            return Ok(());
+        };
+        let Some(decl) = ir.type_decl(name).filter(|d| d.closed.is_empty()) else {
+            return Ok(());
+        };
+        declared(decl, name, &holder, field)?;
+        let Some(next) = types::field(ir, &ty, field) else {
+            return Ok(());
+        };
+        read = format!("{read}.{field}");
+        holder = read.clone();
+        ty = next;
+    }
+    Ok(())
+}
+
+/// The value the model stores for the field `field` of the instance
+/// `instance`, or why a page has none.
+pub(crate) fn field(ir: &Ir<'_>, instance: &str, field: &str) -> Result<PVal, Unread> {
+    let Some(inst) = ir.instance(instance) else {
+        return Err(Unread::Invalid(format!(
+            "the model has no instance `{instance}`"
+        )));
+    };
+    let ty = inst.ty.as_str();
+    let Some(decl) = ir.type_decl(ty) else {
+        return Err(Unread::Invalid(format!(
+            "`{instance}` is a {ty}, a type the model does not declare"
+        )));
+    };
+    let f = declared(decl, ty, instance, field)?;
     let record = Record {
         ty,
         values: &inst.values,
@@ -114,11 +179,11 @@ pub(crate) fn field(ir: &Ir<'_>, instance: &str, field: &str) -> Result<PVal, Un
              empty one"
         )));
     };
-    let declared = TypeRef::Named {
+    let of_type = TypeRef::Named {
         name: ty.to_string(),
         args: inst.args.clone(),
     };
-    let field_ty = types::field(ir, &declared, field).unwrap_or_else(|| f.ty.clone());
+    let field_ty = types::field(ir, &of_type, field).unwrap_or_else(|| f.ty.clone());
     stored(value, &field_ty).map_err(|type_name| {
         Unread::Unsupported(format!(
             "the field `{field}` of {ty} holds a {type_name}, which a page reads from a \
@@ -142,7 +207,8 @@ fn stored(value: &Value, ty: &TypeRef) -> Result<PVal, String> {
         return Err(name.to_string());
     }
     Ok(match value {
-        Value::Absent => PVal::Absent,
+        // The absent value is stored and known (spec docs/records.md §2).
+        Value::Absent => PVal::StoredAbsent,
         Value::Bool { value } => PVal::Bool(*value),
         Value::Nat { value } => PVal::Nat(*value),
         Value::Duration { ms } => PVal::Duration(*ms),

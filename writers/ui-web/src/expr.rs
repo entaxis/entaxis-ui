@@ -103,17 +103,24 @@ impl Ast {
 
 /// A value known when the page is built: a component argument, the service
 /// view of the model, an item of a build-time repetition, a literal.
-/// `Absent` is an absent option and the unknown result of a comparison with
-/// one. A decimal is held in units of 10^-9 and a duration in milliseconds,
-/// as spec holds them (contracts §1, Values; D148): no value of the service
-/// view is one, only a literal and a stored field of a model's record.
-/// `Instance` is a record of the model by its name, which an argument of a
-/// page names or a reference holds (records/console-design.md D170): its
-/// fields are read from the model when a path names one (module `records`),
-/// so a record that names itself through its references is a value too.
+/// `Absent` is an absent option of the service view or of a call, and the
+/// unknown result of a comparison with one, as the runtime compares a live
+/// value. `StoredAbsent` is the absent value a record of the model stores
+/// (D170): there is none, and that is known (spec docs/records.md §2), so
+/// it equals itself and no other value, shows nothing where a page shows
+/// it, and a read through it or a count of it is unknown, which refuses
+/// the page (module `compile`). A decimal is held in units of 10^-9 and a
+/// duration in milliseconds, as spec holds them (contracts §1, Values;
+/// D148): no value of the service view is one, only a literal and a stored
+/// field of a model's record. `Instance` is a record of the model by its
+/// name, which an argument of a page names or a reference holds
+/// (records/console-design.md D170): its fields are read from the model
+/// when a path names one (module `records`), so a record that names itself
+/// through its references is a value too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PVal {
     Absent,
+    StoredAbsent,
     Text(String),
     Nat(u64),
     Decimal(u64),
@@ -154,7 +161,7 @@ impl PVal {
     /// The text a run shows for a scalar; a list or a record has none.
     pub(crate) fn shown(&self) -> Option<String> {
         match self {
-            PVal::Absent => Some(String::new()),
+            PVal::Absent | PVal::StoredAbsent => Some(String::new()),
             PVal::Text(s) | PVal::Member(s) => Some(s.clone()),
             PVal::Nat(n) => Some(n.to_string()),
             // Their canonical texts (contracts §1, Values; D148).
@@ -170,7 +177,7 @@ impl PVal {
     /// `record`; none for an absent value, which is of every kind.
     pub(crate) fn kind(&self) -> Option<&'static str> {
         Some(match self {
-            PVal::Absent => return None,
+            PVal::Absent | PVal::StoredAbsent => return None,
             PVal::Text(_) => "Text",
             PVal::Nat(_) => "Natural",
             PVal::Decimal(_) => "Decimal",
@@ -184,7 +191,8 @@ impl PVal {
 
     /// `count` of contracts §3: the number of items of a list; unknown for
     /// an absent value and for any other kind (no build-time value is a
-    /// map).
+    /// map). The compiler refuses the count of an absent value a record
+    /// stores before it asks, so that unknown is never shown (D170).
     pub(crate) fn count(&self) -> PVal {
         match self {
             PVal::List(items) => PVal::Nat(items.len() as u64),
@@ -192,11 +200,15 @@ impl PVal {
         }
     }
 
-    /// Three-valued equality of contracts §3: unknown when an operand is
-    /// absent, false between values of different kinds.
+    /// Three-valued equality of contracts §3: false between values of
+    /// different kinds. The absent value a record stores equals itself and
+    /// no other value (spec docs/records.md §2.4, row `a == b`). An absent
+    /// option of the service view stays unknown beside any value, as the
+    /// runtime compares a live one.
     pub(crate) fn same(&self, other: &PVal) -> Option<bool> {
         match (self, other) {
             (PVal::Absent, _) | (_, PVal::Absent) => None,
+            (PVal::StoredAbsent, PVal::StoredAbsent) => Some(true),
             (PVal::Text(a), PVal::Text(b)) | (PVal::Member(a), PVal::Member(b)) => Some(a == b),
             (PVal::Nat(a), PVal::Nat(b))
             | (PVal::Decimal(a), PVal::Decimal(b))
@@ -684,6 +696,25 @@ mod tests {
         assert_eq!(and(Some(true), None), None);
         assert_eq!(or(Some(true), None), Some(true));
         assert_eq!(or(Some(false), None), None);
+    }
+
+    #[test]
+    fn the_absent_value_a_record_stores_is_decided() {
+        // It equals itself and no other value (spec docs/records.md §2.4,
+        // row `a == b`).
+        assert_eq!(PVal::StoredAbsent.same(&PVal::StoredAbsent), Some(true));
+        assert_eq!(PVal::StoredAbsent.same(&PVal::text("")), Some(false));
+        assert_eq!(PVal::Nat(0).same(&PVal::StoredAbsent), Some(false));
+        // Beside an absent option of the service view the comparison stays
+        // unknown, as the runtime compares a live value.
+        assert_eq!(PVal::StoredAbsent.same(&PVal::Absent), None);
+        assert_eq!(PVal::Absent.same(&PVal::StoredAbsent), None);
+        // A page shows nothing for it; it is of no kind, no Boolean and no
+        // number.
+        assert_eq!(PVal::StoredAbsent.shown(), Some(String::new()));
+        assert_eq!(PVal::StoredAbsent.kind(), None);
+        assert_eq!(PVal::StoredAbsent.truth(), None);
+        assert_eq!(PVal::StoredAbsent.ordered(Order::Lt, &PVal::Nat(1)), None);
     }
 
     #[test]

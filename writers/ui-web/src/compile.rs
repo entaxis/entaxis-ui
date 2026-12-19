@@ -1159,7 +1159,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Staged::Const(PVal::Text(t)) => {
                     editor.insert("file".into(), json!({ "v": t }));
                 }
-                Staged::Const(PVal::Absent) => {}
+                Staged::Const(PVal::Absent | PVal::StoredAbsent) => {}
                 Staged::Const(v) => {
                     return Err(el.invalid(format!(
                         "the file of {what} is {}; a file is named by a Text",
@@ -1214,7 +1214,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         types::fits(self.ir, types::unwrap_option(&given), &expected).map_err(refuse)?;
         match self.stage(b, scope)? {
             Staged::Live(e) => Ok(Some(e)),
-            Staged::Const(PVal::Absent) => Ok(None),
+            Staged::Const(PVal::Absent | PVal::StoredAbsent) => Ok(None),
             Staged::Const(_) => Err(el.unsupported(format!(
                 "the {kind} `{text}` of {what} known when the page is built: they come from the \
                  data, a field of a Query's answer"
@@ -1235,7 +1235,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         match self.stage(b, scope)? {
             Staged::Live(e) => Ok(Some(e)),
             Staged::Const(PVal::Text(t)) => Ok(Some(json!({ "v": t }))),
-            Staged::Const(PVal::Absent) => Ok(None),
+            Staged::Const(PVal::Absent | PVal::StoredAbsent) => Ok(None),
             Staged::Const(v) => Err(el.invalid(format!(
                 "the first text of {what} is {}; a draft's first text is a Text",
                 described(&v)
@@ -2018,7 +2018,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let staged = self.stage(collection, scope)?;
         let stored = scope.reads.since(before);
         match staged {
-            Staged::Const(PVal::Absent) => Ok(Vec::new()),
+            // An absent list shows no item, as an absent option shows
+            // nothing: of the service view and, stored, of the model's
+            // records (D170).
+            Staged::Const(PVal::Absent | PVal::StoredAbsent) => Ok(Vec::new()),
             Staged::Const(PVal::List(items)) => {
                 let mut out = Vec::new();
                 let mut seen = BTreeSet::new();
@@ -2728,10 +2731,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
             };
             match (mark, &value) {
                 ("current", PVal::Text(t)) => marks.current = Some(Some(t.clone())),
-                ("current", PVal::Absent) => marks.current = Some(None),
-                ("taken", PVal::Absent) => marks.taken = Some(None),
+                ("current", PVal::Absent | PVal::StoredAbsent) => marks.current = Some(None),
+                ("taken", PVal::Absent | PVal::StoredAbsent) => marks.taken = Some(None),
                 ("taken", PVal::Nat(n)) => marks.taken = Some(Some(*n)),
-                ("enabled" | "maybe" | "failing", PVal::Absent) => {}
+                ("enabled" | "maybe" | "failing", PVal::Absent | PVal::StoredAbsent) => {}
                 ("enabled" | "maybe" | "failing", PVal::List(items)) => {
                     let mut set = BTreeSet::new();
                     for item in items.iter() {
@@ -2750,7 +2753,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 _ => return Err(wrong()),
             }
-            if !matches!(value, PVal::Absent) {
+            if !matches!(value, PVal::Absent | PVal::StoredAbsent) {
                 bound.push(mark);
             }
         }
@@ -5331,7 +5334,7 @@ fn described(v: &PVal) -> String {
         PVal::Duration(_) => format!("the duration {}", v.shown().unwrap_or_default()),
         PVal::Bool(b) => format!("the Boolean {b}"),
         PVal::Member(m) => format!("the member {m}"),
-        PVal::Absent => "no value".into(),
+        PVal::Absent | PVal::StoredAbsent => "no value".into(),
         PVal::List(_) | PVal::Record(_) => "a list or a record".into(),
         PVal::Instance(name) => format!("the record `{name}`"),
     }
@@ -5340,7 +5343,9 @@ fn described(v: &PVal) -> String {
 /// A build-time scalar as a literal of the program.
 fn literal(v: &PVal) -> Option<Json> {
     Some(match v {
-        PVal::Absent => json!({ "none": true }),
+        // The runtime has one absent value: an absent value a record stores
+        // stands beside a live value as it.
+        PVal::Absent | PVal::StoredAbsent => json!({ "none": true }),
         PVal::Text(s) => json!({ "v": s }),
         PVal::Bool(b) => json!({ "v": b }),
         PVal::Nat(n) => json!({ "n": n.to_string() }),
@@ -5477,9 +5482,26 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                 }
                 Some(Bound::Value(v)) => {
                     let mut at = v.clone();
+                    let mut judged = false;
                     for (i, field) in path[1..].iter().enumerate() {
                         at = match at {
                             PVal::Absent => PVal::Absent,
+                            // A field read through an absent reference of
+                            // the model's records is unknown (spec
+                            // docs/contracts.md §3, row `var`), and an
+                            // unknown value is never shown as an empty
+                            // one (D170).
+                            PVal::StoredAbsent => {
+                                return Err(Unresolved::Record(
+                                    path.join("."),
+                                    Unread::Invalid(format!(
+                                        "`{}` is absent in the model's records, so its field \
+                                         `{field}` is unknown in the model, and a page shows no \
+                                         unknown value as an empty one",
+                                        path[..=i].join(".")
+                                    )),
+                                ));
+                            }
                             PVal::Record(fields) => match fields.get(field) {
                                 Some(v) => v.clone(),
                                 None => {
@@ -5490,10 +5512,26 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                                     .into());
                                 }
                             },
-                            // A record of the model: the value it stores
-                            // for the field, read from the model (D170).
-                            PVal::Instance(name) => records::field(ir, &name, field)
-                                .map_err(|why| Unresolved::Record(path.join("."), why))?,
+                            // A record of the model: the rest of the path
+                            // is judged against the types before any value
+                            // is read, so a name is refused the same
+                            // whether a reference before it is set or
+                            // absent; then the value the record stores for
+                            // the field is read from the model (D170).
+                            PVal::Instance(name) => {
+                                if !judged {
+                                    records::judged(
+                                        ir,
+                                        &name,
+                                        &path[..=i].join("."),
+                                        &path[1 + i..],
+                                    )
+                                    .map_err(|why| Unresolved::Record(path.join("."), why))?;
+                                    judged = true;
+                                }
+                                records::field(ir, &name, field)
+                                    .map_err(|why| Unresolved::Record(path.join("."), why))?
+                            }
                             _ => {
                                 return Err(format!(
                                     "`{}` is no record, so it has no field `{field}`",
@@ -5573,6 +5611,18 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
         // The number of items of a list known when the page is built is
         // folded; a live list's is the runtime's (D140).
         Ast::Count(a) => match resolve(a, scope, ir)? {
+            // The number of items of an absent list of the model's records
+            // is unknown (spec docs/records.md §2.4), never an empty text.
+            Staged::Const(PVal::StoredAbsent) => {
+                return Err(Unresolved::Record(
+                    a.text(),
+                    Unread::Invalid(
+                        "it is absent in the model's records, so its number of items is unknown \
+                         in the model, and a page shows no unknown value as an empty one"
+                            .into(),
+                    ),
+                ));
+            }
             Staged::Const(a) => Staged::Const(a.count()),
             Staged::Live(e) => Staged::Live(json!({ "count": e })),
         },
