@@ -26,6 +26,16 @@
 //! (docs/contracts.md §3, row `var`; docs/records.md §2.4) and refuse the
 //! page by name. The absent value itself is decided: it equals itself and
 //! no other value (docs/records.md:410 at the writers' pin).
+//!
+//! An expression over a value of a model's record whose result is unknown
+//! refuses the page by name where it stands: an ordering, `not`, `and` and
+//! `or` with an absent operand (docs/records.md:411 and :414 at the pin), a
+//! count of a value that has no number of items, and a choice whose
+//! condition is unknown. A page shows no unknown value of a model's record
+//! as an empty one, a false one or a branch. Where `and` and `or` are known
+//! beside an absent operand (`false and x`, `true or x`), the result is
+//! written. The values of a running service are not held to this here: the
+//! runtime evaluates them.
 
 use std::path::{Path, PathBuf};
 
@@ -107,6 +117,10 @@ fn page(files: &[WrittenFile]) -> &str {
 fn render() -> Vec<WrittenFile> {
     ui_web::render(&model(&|_, t| t)).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
+
+/// The rule a refusal of an unknown value ends with.
+const NO_UNKNOWN: &str = "a page shows no unknown value of a model's record as an empty one, a \
+                          false one or a branch";
 
 /// The refusal of `model`: its code and its message, which has a span.
 #[track_caller]
@@ -443,11 +457,11 @@ fn a_stored_field_without_a_value_is_refused_never_shown_as_empty() {
     let (code, message) = refusal(&model(&edit));
     assert_eq!(code, "ui-web-invalid", "{message}");
     assert!(
-        message.ends_with(
+        message.ends_with(&format!(
             "`g.note` on the page `records::boardPage`: `gov::collections` gives its field \
              `note` no value and gov::Gap declares no default for it: the value is unknown in \
-             the model, and a page shows no unknown value as an empty one"
-        ),
+             the model, and {NO_UNKNOWN}"
+        )),
         "{message}"
     );
 }
@@ -573,7 +587,7 @@ fn with_an_absent_list(name: &str, t: String) -> String {
 fn through_an_absent_reference(reference: &str, field: &str) -> String {
     format!(
         "`{reference}` is absent in the model's records, so its field `{field}` is unknown in \
-         the model, and a page shows no unknown value as an empty one"
+         the model, and {NO_UNKNOWN}"
     )
 }
 
@@ -775,11 +789,10 @@ fn the_count_of_an_absent_list_is_refused_never_shown_as_empty() {
     assert_eq!(code, "ui-web-invalid", "{message}");
     assert!(
         message.starts_with("ui::Binding `records::board_n7_r1_v`: ")
-            && message.ends_with(
+            && message.ends_with(&format!(
                 "`board.extra` on the page `records::boardPage`: it is absent in the model's \
-                 records, so its number of items is unknown in the model, and a page shows no \
-                 unknown value as an empty one"
-            ),
+                 records, so its number of items is unknown in the model, and {NO_UNKNOWN}"
+            )),
         "{message}"
     );
 }
@@ -802,6 +815,416 @@ fn a_repetition_over_an_absent_list_shows_no_item() {
         "{html}"
     );
     assert!(!html.contains(".milestone.needed."), "{html}");
+}
+
+/// The board's model with two optional fields of a gap that the type leaves
+/// absent, the number `estimate` and the Boolean `urgent`: the gap `loops`
+/// sets both, the gaps `collections` and `tables` neither.
+fn with_an_estimate_and_an_urgency(name: &str, t: String) -> String {
+    if name == MODEL {
+        let t = replaced(
+            t,
+            "    note : Option<Text> = absent\n",
+            "    note : Option<Text> = absent\n    estimate : Option<Natural> = absent\n    \
+             urgent : Option<Bool> = absent\n",
+        );
+        replaced(
+            t,
+            "    note = \"Waits for collections\"\n",
+            "    note = \"Waits for collections\"\n    estimate = 5\n    urgent = true\n",
+        )
+    } else {
+        t
+    }
+}
+
+/// That model with both fields set by every gap: the estimates 1, 5 and 8,
+/// and `loops` alone urgent.
+fn with_every_estimate_and_urgency(name: &str, t: String) -> String {
+    let t = with_an_estimate_and_an_urgency(name, t);
+    if name == MODEL {
+        let t = replaced(
+            t,
+            "    status = Resolved\n    owner = language\n",
+            "    status = Resolved\n    owner = language\n    estimate = 1\n    urgent = false\n",
+        );
+        replaced(
+            t,
+            "    owner = writers\n",
+            "    owner = writers\n    estimate = 8\n    urgent = false\n",
+        )
+    } else {
+        t
+    }
+}
+
+/// The binding of the board's unit that the cell of a gap's note shows.
+const THE_NOTE: &str = "    expression = \"g.note\"\n    dependencies = [\"g.note\"]\n";
+
+/// The unit of the board's screen with the cell of a gap's note showing
+/// `expression`, which reads `reads`, instead.
+fn note_cell_showing(expression: &str, reads: &str) -> impl Fn(&str, String) -> String {
+    let to = format!(
+        "    expression = \"{}\"\n    dependencies = [\"{reads}\"]\n",
+        expression.replace('\\', "\\\\").replace('"', "\\\"")
+    );
+    move |name: &str, t: String| {
+        if name.ends_with("records/Board.spec") {
+            replaced(t, THE_NOTE, &to)
+        } else {
+            t
+        }
+    }
+}
+
+/// What the cells of the notes of the gaps `collections`, `loops` and
+/// `tables` hold on the page of the model `edit` gives.
+fn note_cells(edit: &dyn Fn(&str, String) -> String) -> [String; 3] {
+    let files =
+        ui_web::render(&model(edit)).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let html = page(&files);
+    ["collections", "loops", "tables"].map(|id| {
+        let open = format!("<td id=\"board.gaps.{id}.gap.note\">");
+        let start = html
+            .find(&open)
+            .unwrap_or_else(|| panic!("no note cell of {id}\n{html}"))
+            + open.len();
+        let end = start + html[start..].find("</td>").expect("the cell's end");
+        html[start..end].to_string()
+    })
+}
+
+/// What the binding `binding` of the board's unit is refused with when the
+/// result of its expression `expression` is unknown for the reason `cause`.
+fn an_unknown_result(binding: &str, expression: &str, cause: &str) -> String {
+    format!(
+        "ui::Binding `records::{binding}`: `{expression}` on the page `records::boardPage`: \
+         {cause}, so the result is unknown in the model, and {NO_UNKNOWN}"
+    )
+}
+
+/// An ordering with an absent operand is unknown: "`<`, `<=`, `>`, `>=`,
+/// `+`, `-`, `*` | an absent operand: unknown (it is no number, text or
+/// duration)" (spec docs/records.md:411 at the writers' pin, §2.4). The
+/// gaps `collections` and `tables` leave their estimate absent, so a cell
+/// that shows `g.estimate < 3` refuses the page by the binding, the
+/// expression and the absent operand, on either side of the ordering. It
+/// is not the empty text. With an estimate for every gap the ordering is
+/// known and written.
+#[test]
+fn an_ordering_over_an_absent_number_of_a_record_refuses_the_page() {
+    assert_eq!(
+        note_cells(&both(
+            with_every_estimate_and_urgency,
+            note_cell_showing("g.estimate < 3", "g.estimate")
+        )),
+        ["true", "false", "false"]
+    );
+    for expression in [
+        "g.estimate < 3",
+        "g.estimate <= 3",
+        "3 > g.estimate",
+        "3 >= g.estimate",
+    ] {
+        let (code, message) = refusal(&model(&both(
+            with_an_estimate_and_an_urgency,
+            note_cell_showing(expression, "g.estimate"),
+        )));
+        assert_eq!(code, "ui-web-invalid", "{expression}: {message}");
+        assert_eq!(
+            message,
+            an_unknown_result(
+                "board_n26_r0_v",
+                expression,
+                "`g.estimate` is absent in the model's records"
+            )
+        );
+    }
+}
+
+/// `not`, `and` and `or` with an absent operand are unknown: "`not e`,
+/// `and`, `or`, `implies`, a guard, a `require` | an absent operand is no
+/// Boolean: unknown" (spec docs/records.md:414 at the writers' pin, §2.4),
+/// unless the other operand of `and` is false or the other operand of `or`
+/// is true (the test below). The gaps `collections` and `tables` leave
+/// `urgent` absent, so each expression refuses the page by the binding, the
+/// expression and the absent operand. With `urgent` set by every gap the
+/// negation is known and written.
+#[test]
+fn not_and_and_or_over_an_absent_boolean_of_a_record_refuse_the_page() {
+    assert_eq!(
+        note_cells(&both(
+            with_every_estimate_and_urgency,
+            note_cell_showing("not g.urgent", "g.urgent")
+        )),
+        ["true", "false", "true"]
+    );
+    for expression in [
+        "not g.urgent",
+        "g.urgent and true",
+        "true and g.urgent",
+        "g.urgent or false",
+        "false or g.urgent",
+    ] {
+        let (code, message) = refusal(&model(&both(
+            with_an_estimate_and_an_urgency,
+            note_cell_showing(expression, "g.urgent"),
+        )));
+        assert_eq!(code, "ui-web-invalid", "{expression}: {message}");
+        assert_eq!(
+            message,
+            an_unknown_result(
+                "board_n26_r0_v",
+                expression,
+                "`g.urgent` is absent in the model's records"
+            )
+        );
+    }
+}
+
+/// Where spec's rule gives a known result although an operand is absent,
+/// the page is written as before: `and` is "False if either is false; else
+/// unknown if either is unknown; else true", and `or` true if either is
+/// true (spec crates/sim/src/eval.rs:595-614 at the writers' pin). So
+/// `false and x` is false and `true or x` true for every gap, whether `x`
+/// is absent, unknown or known.
+#[test]
+fn false_and_x_and_true_or_x_are_known_beside_an_absent_value_and_written() {
+    let cases: [(&str, &str, &str); 6] = [
+        ("false and g.urgent", "g.urgent", "false"),
+        ("g.urgent and false", "g.urgent", "false"),
+        ("true or g.urgent", "g.urgent", "true"),
+        ("g.urgent or true", "g.urgent", "true"),
+        ("false and g.estimate < 3", "g.estimate", "false"),
+        ("true or not g.urgent", "g.urgent", "true"),
+    ];
+    for (expression, reads, shown) in cases {
+        assert_eq!(
+            note_cells(&both(
+                with_an_estimate_and_an_urgency,
+                note_cell_showing(expression, reads)
+            )),
+            [shown; 3],
+            "{expression}"
+        );
+    }
+}
+
+/// `count` takes "a `List`, a `Set` or a `Map`" (spec docs/contracts.md:556
+/// at the writers' pin, the row `count(c)`). The title of a gap is a Text,
+/// which the type says before any value: `count(g.title)` refuses the page
+/// by the binding, the path and its type, and so does
+/// `count(board.first.title)` with one text whether the board names its
+/// first milestone or leaves the reference absent. Neither is the empty
+/// text.
+#[test]
+fn the_count_of_a_text_of_a_record_is_refused_from_its_type() {
+    let no_count = |path: &str| {
+        format!(
+            "`{path}` on the page `records::boardPage`: its type is Text, which has no number \
+             of items: `count` takes a List, a Set or a Map"
+        )
+    };
+    let (code, message) = refusal(&model(&note_cell_showing("count(g.title)", "g.title")));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert_eq!(
+        message,
+        format!(
+            "ui::Binding `records::board_n26_r0_v`: {}",
+            no_count("g.title")
+        )
+    );
+    for reference in ["set", "absent"] {
+        let unit = both(
+            unit_reading("board.first.title", "board.title"),
+            unit_with(
+                COUNT_OF_NEEDS,
+                "    expression = \"count(board.first.title)\"\n    dependencies = \
+                 [\"board.first.title\"]\n",
+            ),
+        );
+        let (code, message) = if reference == "absent" {
+            refusal(&model(&both(without_a_first_milestone, unit)))
+        } else {
+            refusal(&model(&unit))
+        };
+        assert_eq!(
+            code, "ui-web-invalid",
+            "the reference {reference}: {message}"
+        );
+        assert_eq!(
+            message,
+            format!(
+                "ui::Binding `records::board_n7_r1_v`: {}",
+                no_count("board.first.title")
+            ),
+            "the reference {reference}"
+        );
+    }
+}
+
+/// Where no type tells, the value does: the number of the gaps a gap needs
+/// is a natural, and `count` of it has no number of items, so its result is
+/// unknown and the page is refused by the binding, the expression and the
+/// value counted. It is not the empty text.
+#[test]
+fn the_count_of_a_value_without_a_number_of_items_is_refused_by_the_value() {
+    let expression = "count(count(g.needs))";
+    let (code, message) = refusal(&model(&note_cell_showing(expression, "g.needs")));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert_eq!(
+        message,
+        an_unknown_result(
+            "board_n26_r0_v",
+            expression,
+            "`count(g.needs)` is the natural 0, which has no number of items"
+        )
+    );
+}
+
+/// The unit of the board's screen with a choice in the cell of a gap's
+/// note: the note where `condition`, which reads `g.urgent`, is true, and
+/// the text "No hurry" in its else branch.
+fn note_cell_choosing(condition: &str) -> impl Fn(&str, String) -> String {
+    let choice = format!(
+        "board_n26_text : Body {{\n    form = Choose\n    choose = board_n26_choice\n}}\n\n\
+         board_n26_choice : Choose {{\n    predicate = board_n26_test\n    thenBody = \
+         board_n26_then\n    elseBody = board_n26_else\n}}\n\nboard_n26_test : Binding {{\n    \
+         expression = \"{condition}\"\n    resultType = \"Bool\"\n    dependencies = \
+         [\"g.urgent\"]\n}}\n\nboard_n26_then : Body {{\n    form = TextRuns\n    runs = \
+         board_n26_runs\n}}\n\nboard_n26_else : Body {{\n    form = TextRuns\n    runs = \
+         board_n26_else_runs\n}}\n\nboard_n26_else_runs : TextRuns {{\n    runs = \
+         [board_n26_else_r0]\n}}\n\nboard_n26_else_r0 : Run {{\n    form = Literal\n    literal = \
+         \"No hurry\"\n}}\n"
+    );
+    move |name: &str, t: String| {
+        if name.ends_with("records/Board.spec") {
+            let t = replaced(
+                t,
+                "use ui::{Argument, Binding, Body, Call, Component,",
+                "use ui::{Argument, Binding, Body, Call, Choose, Component,",
+            );
+            replaced(
+                t,
+                "board_n26_text : Body {\n    form = TextRuns\n    runs = board_n26_runs\n}\n",
+                &choice,
+            )
+        } else {
+            t
+        }
+    }
+}
+
+/// A choice whose condition is unknown is refused; it does not take its
+/// else branch. The condition of a choice is a guard of the page: "`not
+/// e`, `and`, `or`, `implies`, a guard, a `require` | an absent operand is
+/// no Boolean: unknown" (spec docs/records.md:414 at the writers' pin).
+/// `g.urgent` is absent for the gaps `collections` and `tables`: the choice
+/// refuses the page by the binding of its condition, and so does a choice
+/// on `not g.urgent`, whose result is unknown. The equality
+/// `g.urgent == true` is decided (docs/records.md:410), false for an absent
+/// `urgent`, so that choice is written with its else branch for those gaps.
+#[test]
+fn a_choice_whose_condition_is_unknown_is_refused_and_takes_no_branch() {
+    assert_eq!(
+        note_cells(&both(
+            with_an_estimate_and_an_urgency,
+            note_cell_choosing("g.urgent == true")
+        )),
+        ["No hurry", "Waits for collections", "No hurry"]
+    );
+    let (code, message) = refusal(&model(&both(
+        with_an_estimate_and_an_urgency,
+        note_cell_choosing("g.urgent"),
+    )));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert_eq!(
+        message,
+        format!(
+            "ui::Binding `records::board_n26_test`: `g.urgent` on the page \
+             `records::boardPage`: `g.urgent` is absent in the model's records, so the condition \
+             of the choice is unknown in the model, and {NO_UNKNOWN}"
+        )
+    );
+    let (code, message) = refusal(&model(&both(
+        with_an_estimate_and_an_urgency,
+        note_cell_choosing("not g.urgent"),
+    )));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert_eq!(
+        message,
+        an_unknown_result(
+            "board_n26_test",
+            "not g.urgent",
+            "`g.urgent` is absent in the model's records"
+        )
+    );
+}
+
+/// The unit of the board's screen with the cell of a gap's note showing the
+/// message "Small: {small}", the default of a parameter `estimated` the
+/// screen declares, with `expression`, which reads `g.estimate`, for its
+/// placeholder.
+fn note_cell_with_a_placeholder(expression: &str) -> impl Fn(&str, String) -> String {
+    let filled = note_cell_showing(expression, "g.estimate");
+    move |name: &str, t: String| {
+        let t = filled(name, t);
+        if name.ends_with("records/Board.spec") {
+            let t = replaced(
+                t,
+                "Component, Element, Parameter,",
+                "Component, Element, Message, Parameter,",
+            );
+            let t = replaced(
+                t,
+                "    parameters = [board_p_board, board_p_milestones, board_p_gaps]\n",
+                "    parameters = [board_p_board, board_p_milestones, board_p_gaps, \
+                 board_p_estimated]\n",
+            );
+            let t = replaced(
+                t,
+                "board_n26_r0 : Run {\n    form = Binding\n    binding = board_n26_r0_v\n}\n",
+                "board_n26_r0 : Run {\n    form = Message\n    message = board_n26_r0_m\n}\n\n\
+                 board_n26_r0_m : Message {\n    key = \"estimated\"\n    arguments = \
+                 [board_n26_r0_m_small]\n}\n\nboard_n26_r0_m_small : Argument {\n    parameter = \
+                 \"small\"\n    form = Binding\n    value = board_n26_r0_v\n}\n",
+            );
+            t + "\nboard_p_estimated : Parameter {\n    name = \"estimated\"\n    valueType = \
+                 \"Text\"\n    default = \"Small: {small}\"\n}\n"
+        } else {
+            t
+        }
+    }
+}
+
+/// No writer of a value receives an unknown one: the placeholder of a
+/// message is refused as a text run is, by the binding that gives it its
+/// value. The message "Small: {small}" with `g.estimate < 3` for its
+/// placeholder refuses the page for a gap without an estimate; it is not
+/// "Small: " with nothing after it. With the decided `g.estimate == 5` the
+/// message is filled and written.
+#[test]
+fn a_placeholder_of_a_message_takes_no_unknown_result() {
+    assert_eq!(
+        note_cells(&both(
+            with_an_estimate_and_an_urgency,
+            note_cell_with_a_placeholder("g.estimate == 5")
+        )),
+        ["Small: false", "Small: true", "Small: false"]
+    );
+    let (code, message) = refusal(&model(&both(
+        with_an_estimate_and_an_urgency,
+        note_cell_with_a_placeholder("g.estimate < 3"),
+    )));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert_eq!(
+        message,
+        an_unknown_result(
+            "board_n26_r0_v",
+            "g.estimate < 3",
+            "`g.estimate` is absent in the model's records"
+        )
+    );
 }
 
 /// The instance `name` of `model`, to change after the check what no
