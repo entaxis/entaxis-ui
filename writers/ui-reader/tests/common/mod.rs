@@ -109,6 +109,11 @@ pub fn with_of(dir: &str) -> &'static [&'static str] {
             "writers/fixtures/kit",
             "writers/fixtures/jsx/stamp/model.spec",
         ],
+        "writers/fixtures/jsx/links" => &[
+            ".model",
+            "writers/fixtures/kit",
+            "writers/fixtures/jsx/links/model.spec",
+        ],
         _ => &[".model", "writers/fixtures/kit"],
     }
 }
@@ -241,16 +246,22 @@ pub fn assert_expected_units(answer: &ReaderAnswer, fixtures: &str, review: &str
 
 /// The units of `answers`, named `<dir>/<path>`, check with `.model/` and
 /// `with` as one unit with no error, and every declaration has its
-/// provenance.
+/// provenance. A source of `with` is named by its path, against whose
+/// directory the checker resolves a resource it declares (spec
+/// docs/resources.md §2; records/console-design.md D172).
 pub fn assert_check(answers: &[(&str, &ReaderAnswer)], with: &[&str]) {
+    let beside = sources(with);
     let mut sources: Vec<SourceFile> = files(".model", ".spec")
         .into_iter()
-        .chain(sources(with))
         .map(|name| SourceFile {
             text: text(&name),
             name,
         })
         .collect();
+    sources.extend(beside.into_iter().map(|name| SourceFile {
+        text: text(&name),
+        name: root().join(&name).display().to_string(),
+    }));
     for (dir, answer) in answers {
         sources.extend(answer.units.iter().map(|u| SourceFile {
             name: format!("{dir}/{}", u.path),
@@ -500,6 +511,14 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
             ),
             "EventBinding" => assert!(
                 bytes.starts_with(&format!("on{}=", fields["event"])),
+                "{name}: {bytes}"
+            ),
+            // A link's destination is the attribute that gives its address
+            // (records/console-design.md D172).
+            "Destination" => assert!(
+                fields
+                    .keys()
+                    .any(|field| bytes.starts_with(&format!("{field}="))),
                 "{name}: {bytes}"
             ),
             "SlotFill" | "TextRuns" | "Body" => assert!(!bytes.is_empty(), "{name}"),

@@ -50,8 +50,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jsx_syntax::{
     Attribute, Call, CallBody, Class, CompareOp, Component, Each, Element, Expr, GRAPH_BINDINGS,
-    If, Key, Node, PortableKind, Query, Refusal, Span, TextBody, TextRun, Value, is_message,
-    message_code,
+    If, Key, LINK_DESTINATIONS, Node, PortableKind, Query, Refusal, Span, TextBody, TextRun, Value,
+    is_message, message_code,
 };
 use spec_model::{BinOp, Expr as SpecExpr, Value as SpecValue};
 use spec_protocol::{
@@ -66,7 +66,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 73] = [
+pub const KIT: [&str; 75] = [
     "AccessNotice",
     "ActionRow",
     "AppShell",
@@ -87,6 +87,7 @@ pub const KIT: [&str; 73] = [
     "DecimalField",
     "Disclosure",
     "DurationField",
+    "ExternalLink",
     "FieldTable",
     "Form",
     "Heading",
@@ -138,6 +139,7 @@ pub const KIT: [&str; 73] = [
     "TableHeader",
     "Tabs",
     "TextField",
+    "TextLink",
     "Toolbar",
     "Unavailable",
 ];
@@ -1098,6 +1100,15 @@ impl<'a> Lower<'a> {
         } else {
             (Vec::new(), message_attributes)
         };
+        // A Link's destination, its `href` or its `external` address, and
+        // its role, which its kind is (rule linkHasLinkRole; D172).
+        let destination = match e.kind {
+            PortableKind::Link => LINK_DESTINATIONS
+                .iter()
+                .find_map(|d| get(d).map(|a| (*d, a))),
+            _ => None,
+        };
+        let link = e.kind == PortableKind::Link;
         let semantics = [
             "role",
             "control",
@@ -1109,7 +1120,8 @@ impl<'a> Lower<'a> {
         ]
         .iter()
         .any(|a| get(a).is_some())
-            || !message_attributes.is_empty();
+            || !message_attributes.is_empty()
+            || link;
 
         // A bound id is the anchor a caller supplies; the local ID beside it
         // is the node's own name `n<k>`, unique in the definition (D26).
@@ -1124,6 +1136,9 @@ impl<'a> Lower<'a> {
         }
         if e.text.is_some() {
             fields.push(("text", format!("{n}_runs")));
+        }
+        if destination.is_some() {
+            fields.push(("destination", format!("{n}_destination")));
         }
         if let Some(scope) = literal("as") {
             fields.push(("as", text(&scope)));
@@ -1191,6 +1206,18 @@ impl<'a> Lower<'a> {
         }
         if let Some(body) = &e.text {
             self.text_runs(&n, body);
+        }
+        // The address is text runs, a literal or a binding; the writer
+        // holds it to the rule of its kind where it is known (D172).
+        if let Some((field, a)) = destination {
+            let address = format!("{n}_{field}");
+            self.inst(
+                format!("{n}_destination"),
+                "Destination",
+                vec![(field, address.clone())],
+                a.span,
+            );
+            self.attribute_runs(address, a);
         }
         if let Some(a) = get("name") {
             self.attribute_runs(format!("{n}_name"), a);
@@ -1267,6 +1294,9 @@ impl<'a> Lower<'a> {
             let mut sem = Vec::new();
             if let Some(role) = literal("role") {
                 sem.push(("role", upper_first(&role)));
+            }
+            if link {
+                sem.push(("role", "Link".to_string()));
             }
             if let Some(control) = literal("control") {
                 sem.push(("control", control));

@@ -8,8 +8,8 @@ use crate::header;
 use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, RawValue, syntax};
 use crate::{
     Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, GRAPH_BINDINGS,
-    GRAPH_MESSAGES, If, Insertion, Key, Node, PortableKind, Query, Refusal, Slot, Span, Tag,
-    TextBody, TextRun, Value, is_message, message_code, placeholder_problem,
+    GRAPH_MESSAGES, If, Insertion, Key, LINK_DESTINATIONS, Node, PortableKind, Query, Refusal,
+    Slot, Span, Tag, TextBody, TextRun, Value, is_message, message_code, placeholder_problem,
 };
 
 const NOT_IN_SLICE: &str = "not in the slice";
@@ -263,7 +263,7 @@ fn node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         return element(src, raw, kind, parent, refusals);
     }
     match name.as_str() {
-        "Grid" | "Link" => {
+        "Grid" => {
             refusals.push(unsupported(
                 "element:portable",
                 &format!("the portable kind {name}"),
@@ -661,6 +661,7 @@ fn element(
             _ => "",
         };
         let graph = kind == PortableKind::Graph;
+        let link = kind == PortableKind::Link;
         let problem = match a.name.as_str() {
             // A Graph (records/console-design.md D121) takes its ID, variant
             // and label, the expressions of what it draws and marks, and the
@@ -676,6 +677,20 @@ fn element(
                 None
             }
             other if graph && other != "key" => Some(undeclared(other, a.span)),
+            // A Link (records/console-design.md D172) takes its ID, its variant
+            // and its one destination, `href` or `external`.
+            "id" | "variant" if link => None,
+            other if link && LINK_DESTINATIONS.contains(&other) => attrs
+                .iter()
+                .any(|b: &Attribute| LINK_DESTINATIONS.contains(&b.name.as_str()))
+                .then(|| {
+                    portable(
+                        "a Link has one destination: `href` or `external`, not both",
+                        Class::Invalid,
+                        a.span,
+                    )
+                }),
+            other if link && other != "key" => Some(undeclared(other, a.span)),
             "id" | "variant" if kind.is_document() => None,
             other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
             // A bar list takes its label and a bar its value beside `id`,
@@ -825,6 +840,22 @@ fn element(
             "element:portable",
             Class::Invalid,
             "a portable kind needs an `id`",
+            tag.span,
+        ));
+        ok = false;
+    }
+    // A Link goes somewhere (records/console-design.md D172); a destination
+    // refused for its form is refused there, not here again.
+    if kind == PortableKind::Link
+        && !raw.attrs.iter().any(|a| {
+            matches!(&a.kind, RawAttrKind::Named { name, .. }
+                if LINK_DESTINATIONS.contains(&name.as_str()))
+        })
+    {
+        refusals.push(refusal(
+            "element:portable",
+            Class::Invalid,
+            "a Link needs its destination: `href` or `external`",
             tag.span,
         ));
         ok = false;

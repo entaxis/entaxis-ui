@@ -76,7 +76,7 @@
 //!   "unread"?, "values"?}`: `values` is `spec-model/2` for a use whose
 //!   `ui::HttpUse.values` is SpecModel2, left out for spec-model/1.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -213,23 +213,69 @@ enum Bound {
 }
 
 /// A name in scope: what it is bound to and its declared type, when the
-/// model gives one ([`crate::types`]).
+/// model gives one ([`crate::types`]). `stored` is set where what the name
+/// is bound to holds a value of the model's records (D170): it names the
+/// argument of the page that gives the records, which a refusal names
+/// (D172).
 struct Frame {
     name: String,
     bound: Bound,
     ty: Option<TypeRef>,
+    stored: Option<Rc<str>>,
     parent: Env,
 }
 
 type Env = Option<Rc<Frame>>;
 
 fn bind(env: &Env, name: &str, bound: Bound, ty: Option<TypeRef>) -> Env {
+    bind_stored(env, name, bound, ty, None)
+}
+
+/// [`bind`] for a name whose value holds a value of the model's records
+/// where `stored` names the argument of the page that gives them.
+fn bind_stored(
+    env: &Env,
+    name: &str,
+    bound: Bound,
+    ty: Option<TypeRef>,
+    stored: Option<Rc<str>>,
+) -> Env {
     Some(Rc::new(Frame {
         name: name.to_string(),
         bound,
         ty,
+        stored,
         parent: env.clone(),
     }))
+}
+
+/// The reads of the model's records while one page is compiled
+/// (records/console-design.md D172): how often a binding or a message read
+/// a name bound to a value of them, and the argument of the page that gave
+/// the records of the last read. What is composed between two counts holds
+/// a value of the records when the counts differ: a value reaches a text
+/// by a name alone, and a name bound to a value composed from such names
+/// is itself bound as one ([`bind_stored`]).
+#[derive(Default)]
+struct Reads {
+    count: Cell<u64>,
+    through: RefCell<Option<Rc<str>>>,
+}
+
+impl Reads {
+    fn count(&self) -> u64 {
+        self.count.get()
+    }
+
+    /// The argument of the page whose records a name read last since the
+    /// count was `before`; none when no name read any since.
+    fn since(&self, before: u64) -> Option<Rc<str>> {
+        if self.count.get() == before {
+            None
+        } else {
+            self.through.borrow().clone()
+        }
+    }
 }
 
 fn frame<'e>(env: &'e Env, name: &str) -> Option<&'e Frame> {
@@ -243,10 +289,6 @@ fn frame<'e>(env: &'e Env, name: &str) -> Option<&'e Frame> {
     None
 }
 
-fn lookup<'e>(env: &'e Env, name: &str) -> Option<&'e Bound> {
-    frame(env, name).map(|f| &f.bound)
-}
-
 /// The content a call gives one slot, with the scope it was written in.
 #[derive(Clone)]
 struct Fill {
@@ -255,7 +297,9 @@ struct Fill {
 }
 
 /// What a body sees by its names: the component's arguments and the items
-/// and scopes around it, and the slot fills of the call.
+/// and scopes around it, and the slot fills of the call. `reads` is the
+/// page's count of reads of the model's records, one for every scope of a
+/// page (D172).
 #[derive(Clone)]
 struct Scope {
     env: Env,
@@ -263,6 +307,21 @@ struct Scope {
     declared: Rc<BTreeSet<String>>,
     slots: Rc<BTreeMap<String, Fill>>,
     depth: usize,
+    reads: Rc<Reads>,
+}
+
+impl Scope {
+    /// What `name` is bound to, read for its value by a binding or a
+    /// message: a read of a name bound to a value of the model's records
+    /// is counted (D172).
+    fn read(&self, name: &str) -> Option<&Bound> {
+        let frame = frame(&self.env, name)?;
+        if let Some(through) = &frame.stored {
+            self.reads.count.set(self.reads.count.get() + 1);
+            *self.reads.through.borrow_mut() = Some(through.clone());
+        }
+        Some(&frame.bound)
+    }
 }
 
 /// What an element's position gives it, through calls and slots: the
@@ -581,7 +640,19 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     }
                 }
             };
-            env = bind(&env, name, Bound::Value(value), types::parse(ty));
+            // A parameter the page gives the model's records is bound as
+            // one: a read of its name is counted (D172).
+            let stored = match given.get(name) {
+                Some(arg) => matches!(arg.req_member("form")?, "Record" | "Instances"),
+                None => false,
+            };
+            env = bind_stored(
+                &env,
+                name,
+                Bound::Value(value),
+                types::parse(ty),
+                stored.then(|| Rc::from(name)),
+            );
         }
         let scope = Scope {
             env,
@@ -589,6 +660,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             declared: Rc::new(self.declared_slots(&entry)?),
             slots: Rc::new(BTreeMap::new()),
             depth: 0,
+            reads: Rc::new(Reads::default()),
         };
         let root = self.body(entry.req_reference("body")?, &scope, &Place::default())?;
         if !self.main
@@ -666,6 +738,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             declared: Rc::new(BTreeSet::new()),
             slots: Rc::new(BTreeMap::new()),
             depth: 0,
+            reads: Rc::new(Reads::default()),
         };
         let value = match self.argument(arg, &constant)? {
             Staged::Const(v) => v,
@@ -1228,7 +1301,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
     fn message_named(&self, binding: &str, scope: &Scope) -> Result<Option<Vec<Json>>, Refusal> {
         let b = self.ir.obj(binding, "ui::Binding")?;
         Ok(match self.path_of(&b)?.as_deref() {
-            Some([name]) => match lookup(&scope.env, name) {
+            Some([name]) => match scope.read(name) {
                 Some(Bound::Parts(parts)) => Some(parts.clone()),
                 _ => None,
             },
@@ -1247,7 +1320,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let ir = self.ir;
         let m = ir.obj(name, "ui::Message")?;
         let key = m.req_text("key")?;
-        let text = match lookup(&scope.env, key) {
+        let text = match scope.read(key) {
             Some(Bound::Value(PVal::Text(t))) => t.clone(),
             Some(Bound::Value(v)) => {
                 return Err(m.invalid(format!(
@@ -1532,6 +1605,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// does not ship, is refused by name; a live one the runtime holds to its
     /// rule (`ext` marks a live external address), which takes no file: a
     /// file is checked against the build's inputs when the page is built.
+    /// An external address that holds a value of the model's records is
+    /// refused as not built, by the page and the argument that gives the
+    /// records: the form in which a value enters an external address is not
+    /// decided (D172). An `href` may hold one.
     fn link(&mut self, d: &Obj<'m, 'i>, scope: &Scope, a: &mut El) -> Result<(), Refusal> {
         if d.has("route") {
             return Err(d.unsupported(
@@ -1550,7 +1627,19 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 );
             }
         };
+        let before = scope.reads.count();
         let href = self.runs(href, scope)?;
+        // An external address is literal text for now: the form in which a
+        // value of the model's records enters one is not decided (D172).
+        if external && let Some(through) = scope.reads.since(before) {
+            return Err(d.unsupported(format!(
+                "an external address that holds a value of the model's records, which the \
+                 argument `{through}` of the page `{}` gives: an external address is literal \
+                 text for now, the screen's or its page's, and the form in which a value of a \
+                 record enters one is not decided",
+                self.page
+            )));
+        }
         match &href {
             Json::String(text) if external && !external_link(text) => {
                 return Err(d.invalid(format!(
@@ -1649,8 +1738,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 types::fits(ir, types::unwrap_option(&given), wanted)
                     .map_err(|why| call.invalid(format!("argument `{name}` of {symbol}: {why}")))?;
             }
+            // An argument composed from a name bound to a value of the
+            // model's records binds its parameter as one (D172).
+            let before = scope.reads.count();
             let bound = self.argument_bound(&arg, scope)?;
-            env = bind(&env, name, bound, declared);
+            env = bind_stored(&env, name, bound, declared, scope.reads.since(before));
         }
         // A Text or a Value parameter the call gives no argument binds its
         // default (D80, D141), the text its component declares; a parameter
@@ -1709,6 +1801,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             declared: Rc::new(declared),
             slots: Rc::new(slots),
             depth: scope.depth + 1,
+            reads: scope.reads.clone(),
         };
         self.forward = forward;
         let mut nodes = self.body(component.req_reference("body")?, &callee, place)?;
@@ -1919,18 +2012,24 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
             other => return Err(repeat.unsupported(format!("the key form {other}"))),
         };
-        match self.stage(collection, scope)? {
+        // The items of a list composed from a name bound to a value of the
+        // model's records are bound as such values (D172).
+        let before = scope.reads.count();
+        let staged = self.stage(collection, scope)?;
+        let stored = scope.reads.since(before);
+        match staged {
             Staged::Const(PVal::Absent) => Ok(Vec::new()),
             Staged::Const(PVal::List(items)) => {
                 let mut out = Vec::new();
                 let mut seen = BTreeSet::new();
                 for (index, value) in items.iter().enumerate() {
                     let inner = Scope {
-                        env: bind(
+                        env: bind_stored(
                             &scope.env,
                             item,
                             Bound::Value(value.clone()),
                             item_ty.clone(),
+                            stored.clone(),
                         ),
                         ..scope.clone()
                     };
@@ -1959,11 +2058,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Staged::Live(collection) => {
                 let var = self.fresh();
                 let inner = Scope {
-                    env: bind(
+                    env: bind_stored(
                         &scope.env,
                         item,
                         Bound::Live(json!({ "p": [var] })),
                         item_ty.clone(),
+                        stored,
                     ),
                     ..scope.clone()
                 };
@@ -5369,7 +5469,7 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
     Ok(match ast {
         Ast::Path(path) => {
             let root = &path[0];
-            match lookup(&scope.env, root) {
+            match scope.read(root) {
                 None => {
                     return Err(
                         format!("`{root}` names nothing in scope in {}", scope.component).into(),

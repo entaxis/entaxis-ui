@@ -80,6 +80,10 @@
 // writes them; its SVG stands in the page (D161).
 // The synthetic board of writers/fixtures/jsx/records, which shows the stored values of a model's
 // records, lies at /board.html (tests/golden/records-page) and calls no API (D170).
+// The synthetic pages of writers/fixtures/jsx/links, whose links go to an anchor, to a page of the
+// site, to a file the build ships and to external addresses, lie at /links.html and, one directory
+// below the root, at /guide/about.html (tests/golden/links-page); the file their unit declares as a
+// resource, the fixture's files/issues.csv, lies at /files/issues.csv, where a build ships it (D172).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -113,6 +117,9 @@ const FILES = {
   "/workbench.html": ["text/html; charset=utf-8", new URL("../golden/workbench-page/workbench.html", import.meta.url)],
   "/images.html": ["text/html; charset=utf-8", new URL("../golden/images-page/images.html", import.meta.url)],
   "/board.html": ["text/html; charset=utf-8", new URL("../golden/records-page/board.html", import.meta.url)],
+  "/links.html": ["text/html; charset=utf-8", new URL("../golden/links-page/links.html", import.meta.url)],
+  "/guide/about.html": ["text/html; charset=utf-8", new URL("../golden/links-page/guide/about.html", import.meta.url)],
+  "/files/issues.csv": ["text/csv; charset=utf-8", new URL("../../../fixtures/jsx/links/files/issues.csv", import.meta.url)],
   "/photo.png": ["image/png", new URL("../../../fixtures/images/photo.png", import.meta.url)],
   "/marks/marks.html": ["text/html; charset=utf-8", new URL("../golden/marks-page/marks.html", import.meta.url)],
   "/marks/app.css": ["text/css; charset=utf-8", new URL("../golden/marks-page/app.css", import.meta.url)],

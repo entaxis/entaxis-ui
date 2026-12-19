@@ -113,3 +113,6 @@ attribute-portable-emphasis.jsx	attribute:portable	invalid	123	138	emphasis name
 attribute-portable-emphasis-column.jsx	attribute:portable	invalid	71	87	Column declares no attribute `emphasis`
 attribute-portable-row-closed-set.jsx	attribute:portable	invalid	68	85	Row declares no attribute `closedSet`
 attribute-portable-row-accessible-name.jsx	attribute:portable	invalid	68	86	Row declares no attribute `accessibleName`
+attribute-portable-link-both.jsx	attribute:portable	invalid	104	135	a Link has one destination: `href` or `external`, not both
+attribute-portable-link-role.jsx	attribute:portable	invalid	104	115	Link declares no attribute `role`
+element-portable-link-without-destination.jsx	element:portable	invalid	73	103	a Link needs its destination: `href` or `external`

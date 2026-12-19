@@ -398,8 +398,9 @@ pub struct Key {
 /// (records/console-design.md D52 to D54): the lists and their items, the
 /// quote, the table, its rows, cells and caption; a bar list and its
 /// bars (D107); the description list, its groups, each a term and
-/// its details (D111); and the graph of a state machine (D121), an empty
-/// element whose attributes bind its graph and marks.
+/// its details (D111); the graph of a state machine (D121), an empty
+/// element whose attributes bind its graph and marks; and the link (D172),
+/// which holds runs and takes its one destination as `href` or `external`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
@@ -421,7 +422,14 @@ pub enum PortableKind {
     DescriptionTerm,
     DescriptionDetails,
     Graph,
+    Link,
 }
+
+/// The attributes of a Link that give its destination (`ui::Destination`,
+/// records/console-design.md D172), one of them: `href`, a page of the
+/// site, an anchor of a page or a file the build ships beside the pages, or
+/// `external`, an address outside the site.
+pub const LINK_DESTINATIONS: [&str; 2] = ["href", "external"];
 
 /// The attributes of a Graph that bind what it draws and marks (`ui::Diagram`,
 /// records/console-design.md D121), each an expression; `maybe` and
@@ -451,7 +459,7 @@ pub const GRAPH_MESSAGES: [&str; 11] = [
 
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 19] = [
+    pub const ALL: [PortableKind; 20] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
@@ -471,12 +479,14 @@ impl PortableKind {
         PortableKind::DescriptionTerm,
         PortableKind::DescriptionDetails,
         PortableKind::Graph,
+        PortableKind::Link,
     ];
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
     /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`, `Table`, `TableRow`,
     /// `HeaderCell`, `Cell`, `Caption`, `BarList`, `Bar`, `DescriptionList`,
-    /// `DescriptionGroup`, `DescriptionTerm`, `DescriptionDetails`, `Graph`.
+    /// `DescriptionGroup`, `DescriptionTerm`, `DescriptionDetails`, `Graph`,
+    /// `Link`.
     pub fn name(self) -> &'static str {
         match self {
             PortableKind::Column => "Column",
@@ -498,6 +508,7 @@ impl PortableKind {
             PortableKind::DescriptionTerm => "DescriptionTerm",
             PortableKind::DescriptionDetails => "DescriptionDetails",
             PortableKind::Graph => "Graph",
+            PortableKind::Link => "Link",
         }
     }
 
@@ -509,7 +520,8 @@ impl PortableKind {
     /// Whether the kind holds runs, exactly `{children}`, as a Text does;
     /// every other kind holds nodes. A data cell holds nodes, so its
     /// `{children}` shows text or kit elements, a header cell runs
-    /// (records/console-design.md D143).
+    /// (records/console-design.md D143). A Link holds runs: its text is its
+    /// name (D172).
     pub fn holds_text(self) -> bool {
         matches!(
             self,
@@ -521,6 +533,7 @@ impl PortableKind {
                 | PortableKind::Bar
                 | PortableKind::DescriptionTerm
                 | PortableKind::DescriptionDetails
+                | PortableKind::Link
         )
     }
 
@@ -535,6 +548,7 @@ impl PortableKind {
                 | PortableKind::BarList
                 | PortableKind::Bar
                 | PortableKind::Graph
+                | PortableKind::Link
         )
     }
 
