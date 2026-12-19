@@ -30,7 +30,7 @@
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
-use spec_model::Model;
+use spec_model::{Assignment, Instance, Model, Value};
 use spec_protocol::{WriterRequest, WrittenFile};
 
 const UNITS: &str = "writers/fixtures/records";
@@ -802,4 +802,245 @@ fn a_repetition_over_an_absent_list_shows_no_item() {
         "{html}"
     );
     assert!(!html.contains(".milestone.needed."), "{html}");
+}
+
+/// The instance `name` of `model`, to change after the check what no
+/// checked source gives the writer.
+fn instance_mut<'m>(model: &'m mut Model, name: &str) -> &'m mut Instance {
+    model
+        .instances
+        .iter_mut()
+        .find(|i| i.name == name)
+        .unwrap_or_else(|| panic!("no instance {name}"))
+}
+
+/// A model reaches the writer as its caller gives it, and the writer
+/// refuses by name what spec's check would have: a reference to an
+/// instance the model does not hold, and an instance of a type the model
+/// does not declare. Each model is the checked one with a record or a type
+/// taken out after the check, since no checked source holds either.
+#[test]
+fn a_reference_into_a_model_without_its_record_or_its_type_is_refused_by_name() {
+    let mut no_instance = model(&|_, t| t);
+    let instances = no_instance.instances.len();
+    no_instance.instances.retain(|i| i.name != "gov::language");
+    assert_eq!(no_instance.instances.len(), instances - 1);
+    let (code, message) = refusal(&no_instance);
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.ends_with(
+            "`board.lead.name` on the page `records::boardPage`: the model has no instance \
+             `gov::language`"
+        ),
+        "{message}"
+    );
+    let mut no_type = model(&|_, t| t);
+    let types = no_type.types.len();
+    no_type.types.retain(|t| t.name != "gov::Team");
+    assert_eq!(no_type.types.len(), types - 1);
+    let (code, message) = refusal(&no_type);
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.ends_with(
+            "`board.lead.name` on the page `records::boardPage`: `gov::language` is a \
+             gov::Team, a type the model does not declare"
+        ),
+        "{message}"
+    );
+}
+
+/// An event of a record's type is no value: a path that names one is
+/// refused by the event and the type. The unit is edited: its lead reads
+/// `board.first.close`.
+#[test]
+fn an_event_is_refused_as_no_value() {
+    let unit = unit_reading("board.first.title", "board.first.close");
+    let (code, message) = refusal(&model(&both(with_a_machine_and_a_query, unit)));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.ends_with(
+            "`board.first.close` on the page `records::boardPage`: `close` of gov::Milestone is \
+             an event, no value"
+        ),
+        "{message}"
+    );
+}
+
+/// The board's model with a map the board's type gives a default and a
+/// field of type Value the board assigns.
+fn with_a_map_and_a_value(name: &str, t: String) -> String {
+    if name == MODEL {
+        let t = replaced(
+            t,
+            "    lead : Team\n",
+            "    lead : Team\n    limits : Map<Text, Natural> = [[\"open\", 2]]\n    mark : \
+             Value\n",
+        );
+        replaced(
+            t,
+            "    lead = language\n",
+            "    lead = language\n    mark = 3\n",
+        )
+    } else {
+        t
+    }
+}
+
+/// A stored field of type Map or Value is refused by the field and its
+/// type: a page reads a map's entries and a value of any kind from a
+/// service's answer alone. The unit is edited: its heading reads the field.
+#[test]
+fn a_stored_map_and_a_stored_value_are_refused_by_the_field_and_its_type() {
+    let cases: [(&'static str, &str, &str); 2] = [
+        ("board.limits", "limits", "Map"),
+        ("board.mark", "mark", "Value"),
+    ];
+    for (path, field, holds) in cases {
+        let unit = unit_reading("board.title", path);
+        let (code, message) = refusal(&model(&both(with_a_map_and_a_value, unit)));
+        assert_eq!(code, "ui-web-unsupported", "{path}: {message}");
+        assert!(
+            message.ends_with(&format!(
+                "`{path}` on the page `records::boardPage`: the field `{field}` of gov::Board \
+                 holds a {holds}, which a page reads from a service's answer alone: a stored \
+                 value of a model's record is a text, a number, a Boolean, a duration, a \
+                 member, an absent option, a record or a list of these"
+            )),
+            "{path}: {message}"
+        );
+    }
+}
+
+/// An argument of the form Record or Instances holds no field of another
+/// form. The rule of `ui::Argument` says so and spec's check leaves it
+/// open, so the writer holds it: each argument is given the other field
+/// after the check.
+#[test]
+fn an_argument_of_a_form_of_records_holds_no_field_of_another_form() {
+    let mut record = model(&|_, t| t);
+    instance_mut(&mut record, "records::boardPage_board")
+        .values
+        .push(Assignment {
+            field: "literal".into(),
+            value: Value::Text {
+                value: "roadmap".into(),
+            },
+        });
+    assert_eq!(
+        refusal(&record),
+        (
+            "ui-web-invalid",
+            "ui::Argument `records::boardPage_board`: an argument of form Record holds `literal`"
+                .to_string()
+        )
+    );
+    let mut instances = model(&|_, t| t);
+    instance_mut(&mut instances, "records::boardPage_gaps")
+        .values
+        .push(Assignment {
+            field: "record".into(),
+            value: Value::Text {
+                value: "gov::loops".into(),
+            },
+        });
+    assert_eq!(
+        refusal(&instances),
+        (
+            "ui-web-invalid",
+            "ui::Argument `records::boardPage_gaps`: an argument of form Instances holds `record`"
+                .to_string()
+        )
+    );
+}
+
+/// The forms Record and Instances give a page's entry the model's records
+/// and nothing else: in an argument of a call each is refused by the form.
+/// No source of a screen writes one, so the argument `id` of the screen's
+/// first call is given the form after the check.
+#[test]
+fn a_call_takes_no_argument_of_a_form_of_records() {
+    for form in ["Record", "Instances"] {
+        let mut m = model(&|_, t| t);
+        let argument = instance_mut(&mut m, "records::board_n0_a_id");
+        argument.values.retain(|a| a.field != "literal");
+        argument.values.retain(|a| a.field != "form");
+        argument.values.push(Assignment {
+            field: "form".into(),
+            value: Value::Member { name: form.into() },
+        });
+        if form == "Record" {
+            argument.values.push(Assignment {
+                field: "record".into(),
+                value: Value::Text {
+                    value: "gov::roadmap".into(),
+                },
+            });
+        }
+        assert_eq!(
+            refusal(&m),
+            (
+                "ui-web-invalid",
+                format!(
+                    "ui::Argument `records::board_n0_a_id`: the argument form {form} gives an \
+                     entry's parameter the model's records, in an argument of a page; a call, an \
+                     action and a message take a literal, a binding or a message"
+                )
+            )
+        );
+    }
+}
+
+/// A stored text and a stored key are written as text: in an element, in a
+/// table cell, in a list item and in the `id` of the row its key names, on
+/// the site's page and in the single file, which holds no more script and
+/// style elements for it.
+#[test]
+fn a_stored_text_is_written_as_text_wherever_the_page_shows_it() {
+    let title = "</td><script>alert(1)</script><img src=x onerror=alert(2)>&\"'";
+    let id = "x\"><svg onload=alert(3)>";
+    let literal = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+    let hostile = |name: &str, t: String| {
+        if name == MODEL {
+            let t = replaced(
+                t,
+                "title = \"A table of records\"",
+                &format!("title = \"{}\"", literal(title)),
+            );
+            replaced(t, "id = \"tables\"", &format!("id = \"{}\"", literal(id)))
+        } else {
+            t
+        }
+    };
+    let files =
+        ui_web::render(&model(&hostile)).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let html = page(&files);
+    assert!(
+        html.contains(
+            "&lt;/td&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x \
+             onerror=alert(2)&gt;&amp;&quot;&#39;"
+        ),
+        "{html}"
+    );
+    for raw in ["<script>alert(1)", "<img src=x", "<svg", "onload=alert(3)>"] {
+        assert!(!html.contains(raw), "{raw}\n{html}");
+    }
+    let single = |model: Model| {
+        let mut request = WriterRequest::new("ui-web", model);
+        request
+            .options
+            .insert("output".into(), "single-file".into());
+        let answer = ui_web::write(&request);
+        assert_eq!(answer.diagnostics, vec![]);
+        answer.files[0].text().expect("a text file").to_string()
+    };
+    let plain = single(model(&|_, t| t));
+    let with_it = single(model(&hostile));
+    for tag in ["<script", "</script", "<style", "</style"] {
+        assert_eq!(
+            plain.matches(tag).count(),
+            with_it.matches(tag).count(),
+            "{tag}"
+        );
+    }
+    assert!(!with_it.contains("<script>alert(1)"));
 }

@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
-use spec_model::Model;
+use spec_model::{Model, Value};
 use spec_protocol::{Severity, WriterAnswer, WriterRequest};
 
 const UNITS: &str = "writers/fixtures/stamp";
@@ -274,6 +274,74 @@ fn an_argument_for_the_parameter_of_the_model_is_refused() {
              contains(arguments.parameter, p.name)` of `ui::Page`"
                 .to_string()
         ]
+    );
+}
+
+/// The writer holds that rule itself for a model that reaches it without
+/// spec's check: the page's one argument is given the parameter `model`
+/// after the check, and the writer refuses it by the argument, the page
+/// and the parameter.
+#[test]
+fn the_writer_refuses_an_argument_for_the_parameter_of_the_model_itself() {
+    let mut model = model(&|_, t| t);
+    let argument = model
+        .instances
+        .iter_mut()
+        .find(|i| i.name == "stamp::stampPage_note")
+        .expect("the page's argument");
+    let parameter = argument
+        .values
+        .iter_mut()
+        .find(|a| a.field == "parameter")
+        .expect("its parameter");
+    parameter.value = Value::Text {
+        value: "model".into(),
+    };
+    let answer = ui_web::write(&request(model));
+    assert!(answer.files.is_empty());
+    assert_eq!(
+        errors(&answer),
+        vec![
+            "ui-web-invalid: ui::Argument `stamp::stampPage_note`: argument `model` of the page \
+             `stamp::stampPage`: the parameter `model` of type ui::Model takes the model the \
+             page is built from, no argument"
+                .to_string()
+        ]
+    );
+}
+
+/// A field a transition's update sets changes in a run and has no value on
+/// a page: the page is refused by the page, the path and the field. The
+/// note's type is given a machine whose one transition sets its title.
+#[test]
+fn a_field_a_transition_sets_is_refused_by_name() {
+    let model = model(&|name, t| {
+        if name == MODEL {
+            let edited = t.replacen(
+                "    title : Text\n",
+                "    title : Text\n    finish : () -> ()\n    state : Draft | Final = Draft\n\n    \
+                 Draft -> Final on finish set title = \"Final note\"\n",
+                1,
+            );
+            assert_ne!(edited, t);
+            edited
+        } else {
+            t
+        }
+    });
+    let answer = ui_web::write(&request(model));
+    assert!(answer.files.is_empty());
+    let errors = errors(&answer);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].starts_with("ui-web-unsupported: ui::Binding `stamp::stamp_")
+            && errors[0].ends_with(
+                "`note.title` on the page `stamp::stampPage`: the field `title` of notes::Note \
+                 changes in a run, as its machine's state or by an update, and a page shows \
+                 only the values a model stores: no evaluated state of the model reaches the \
+                 writer yet, so `notes::first` has no value for `title` here"
+            ),
+        "{errors:?}"
     );
 }
 
