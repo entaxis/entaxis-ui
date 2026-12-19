@@ -28,6 +28,13 @@ use crate::expr::PVal;
 use crate::model::Ir;
 use crate::types;
 
+/// The rule a refusal of an unknown value ends with (D170): what is unknown
+/// in the model for a value of a record, a field without a value, a read
+/// through an absent reference, the result of an expression over an absent
+/// value, refuses the page where it arises.
+pub(crate) const NO_UNKNOWN: &str =
+    "a page shows no unknown value of a model's record as an empty one, a false one or a branch";
+
 /// Why a field of an instance gives a page no value.
 pub(crate) enum Unread {
     /// The page breaks a rule: the type declares no such field, the field is
@@ -175,8 +182,7 @@ pub(crate) fn field(ir: &Ir<'_>, instance: &str, field: &str) -> Result<PVal, Un
     let Some(value) = builtin::through(ir.model(), record, field) else {
         return Err(Unread::Invalid(format!(
             "`{instance}` gives its field `{field}` no value and {ty} declares no default for \
-             it: the value is unknown in the model, and a page shows no unknown value as an \
-             empty one"
+             it: the value is unknown in the model, and {NO_UNKNOWN}"
         )));
     };
     let of_type = TypeRef::Named {

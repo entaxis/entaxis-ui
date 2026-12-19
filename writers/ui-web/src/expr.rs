@@ -104,16 +104,21 @@ impl Ast {
 /// A value known when the page is built: a component argument, the service
 /// view of the model, an item of a build-time repetition, a literal.
 /// `Absent` is an absent option of the service view or of a call, and the
-/// unknown result of a comparison with one, as the runtime compares a live
-/// value. `StoredAbsent` is the absent value a record of the model stores
-/// (D170): there is none, and that is known (spec docs/records.md §2), so
-/// it equals itself and no other value, shows nothing where a page shows
-/// it, and a read through it or a count of it is unknown, which refuses
-/// the page (module `compile`). A decimal is held in units of 10^-9 and a
-/// duration in milliseconds, as spec holds them (contracts §1, Values;
-/// D148): no value of the service view is one, only a literal and a stored
-/// field of a model's record. `Instance` is a record of the model by its
-/// name, which an argument of a page names or a reference holds
+/// unknown result of an expression: a comparison with one, as the runtime
+/// compares a live value, an ordering, `not`, `and` or `or` that has no
+/// known result, and a count of a value that is no list. `StoredAbsent` is
+/// the absent value a record of the model stores (D170): there is none,
+/// and that is known (spec docs/records.md §2), so it equals itself and no
+/// other value and shows nothing where a page shows it. A read through it,
+/// a count of it, and an ordering, `not`, `and` or `or` that it leaves
+/// unknown refuse the page, as every result over a value of a model's
+/// record does that is unknown when the page is built (module `compile`);
+/// beside a live value it is the runtime's absent value. A decimal is held
+/// in units of 10^-9 and a duration in milliseconds, as spec holds them
+/// (contracts §1, Values; D148): no value of the service view is one, only
+/// a literal and a stored field of a model's record. `Instance` is a
+/// record of the model by its name, which an argument of a page names or a
+/// reference holds
 /// (records/console-design.md D170): its fields are read from the model
 /// when a path names one (module `records`), so a record that names itself
 /// through its references is a value too.
@@ -191,8 +196,10 @@ impl PVal {
 
     /// `count` of contracts §3: the number of items of a list; unknown for
     /// an absent value and for any other kind (no build-time value is a
-    /// map). The compiler refuses the count of an absent value a record
-    /// stores before it asks, so that unknown is never shown (D170).
+    /// map). Over a value of a model's record the compiler shows no such
+    /// unknown: it refuses the count of an absent stored value and of a
+    /// path whose type has no number of items before it asks, and an
+    /// unknown count of any other such value after (D170).
     pub(crate) fn count(&self) -> PVal {
         match self {
             PVal::List(items) => PVal::Nat(items.len() as u64),

@@ -90,7 +90,7 @@ use crate::expr::{self, Ast, PVal, from_truth};
 use crate::images::Picture;
 use crate::messages;
 use crate::model::{Ir, Obj};
-use crate::records::{self, Unread};
+use crate::records::{self, NO_UNKNOWN, Unread};
 use crate::routes::{self, FrontEnd, INVALID_ROUTE, Segment, held};
 use crate::types;
 
@@ -938,9 +938,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let text = b.req_text("expression")?;
         let deps = b.texts("dependencies")?;
         let ast = expr::parse(text, &deps).map_err(|e| b.unsupported(e))?;
+        let before = scope.reads.count();
         // A value of the model's records that a page cannot read is refused
         // by the page, the path and the field (D170).
-        resolve(&ast, scope, self.ir).map_err(|e| match e {
+        let staged = resolve(&ast, scope, self.ir).map_err(|e| match e {
             Unresolved::Expression(why) => b.invalid(format!("`{text}`: {why}")),
             Unresolved::Record(path, Unread::Invalid(why)) => {
                 b.invalid(format!("`{path}` on the page `{}`: {why}", self.page))
@@ -948,7 +949,29 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Unresolved::Record(path, Unread::Unsupported(why)) => {
                 b.unsupported(format!("`{path}` on the page `{}`: {why}", self.page))
             }
-        })
+        })?;
+        // The unknown result of an expression over a value of the model's
+        // records is refused here, where it arises, so no writer of a value
+        // receives it: a text run, a placeholder of a message, a key, a
+        // choice (D170). An expression that is no path and has no value is
+        // such a result: an ordering, `not`, `and` or `or` that spec leaves
+        // unknown (docs/records.md:411 and :414 at the writers' pin) and a
+        // count of a value that has no number of items. Where `and` and
+        // `or` are known beside an unknown operand, the result is a
+        // Boolean and passes. An unknown over the service view alone stays
+        // the writer's, as the runtime evaluates a live value.
+        if !matches!(ast, Ast::Path(_))
+            && matches!(staged, Staged::Const(PVal::Absent))
+            && scope.reads.since(before).is_some()
+        {
+            return Err(b.invalid(format!(
+                "`{text}` on the page `{}`: {}, so the result is unknown in the model, and \
+                 {NO_UNKNOWN}",
+                self.page,
+                unknown(&ast, scope, self.ir)
+            )));
+        }
+        Ok(staged)
     }
 
     /// A binding as an expression of the program.
@@ -1945,7 +1968,31 @@ impl<'m, 'i> Compiler<'m, 'i> {
     ) -> Result<Vec<Json>, Refusal> {
         let then_body = choose.req_reference("thenBody")?;
         let else_body = choose.reference("elseBody")?;
-        match self.stage(choose.req_reference("predicate")?, scope)? {
+        let predicate = choose.req_reference("predicate")?;
+        let before = scope.reads.count();
+        let staged = self.stage(predicate, scope)?;
+        // A condition is a guard, and a guard that is no Boolean is unknown
+        // (spec docs/records.md:414 at the writers' pin). A choice whose
+        // condition reads a value of the model's records and is unknown is
+        // refused; it does not take its else branch (D170).
+        if let Staged::Const(v) = &staged
+            && v.truth().is_none()
+            && scope.reads.since(before).is_some()
+        {
+            let b = self.ir.obj(predicate, "ui::Binding")?;
+            let text = b.req_text("expression")?;
+            return Err(b.invalid(format!(
+                "`{text}` on the page `{}`: `{text}` is {}, so the condition of the choice is \
+                 unknown in the model, and {NO_UNKNOWN}",
+                self.page,
+                match v {
+                    PVal::StoredAbsent => "absent in the model's records".to_string(),
+                    PVal::Absent => "without a value".to_string(),
+                    other => format!("{}, no Boolean", described(other)),
+                }
+            )));
+        }
+        match staged {
             Staged::Const(v) => {
                 if v.truth() == Some(true) {
                     self.body(then_body, scope, place)
@@ -5468,6 +5515,74 @@ fn sha256_digest(digest: &str) -> bool {
     })
 }
 
+/// Whether the declared type `ty` says that a value of it has no number of
+/// items: a scalar of spec, a closed set of members or a type the model
+/// declares, also inside an `Option`. A `List`, a `Set` and a `Map` have
+/// one; a `Value` holds a value of any kind and a type parameter stands for
+/// any type, so neither says.
+fn has_no_count(ir: &Ir, ty: &TypeRef) -> bool {
+    match types::unwrap_option(ty) {
+        TypeRef::Enum { .. } => true,
+        TypeRef::Named { name, .. } => {
+            matches!(
+                name.as_str(),
+                "Text" | "Bool" | "Natural" | "Duration" | "Decimal" | "Digest" | "Path"
+            ) || ir.type_decl(name).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// Why the result of `ast`, an expression that is no path and has no value
+/// when the page is built, is unknown, as a refusal names it
+/// (records/console-design.md D170): the operand that makes it so, through
+/// any expression around it. An ordering is unknown beside an absent
+/// operand, `not`, `and` and `or` beside one that is no Boolean (spec
+/// docs/records.md:411 and :414 at the writers' pin), a count for a value
+/// that is no list, and an equality beside an unknown operand alone.
+fn unknown(ast: &Ast, scope: &Scope, ir: &Ir) -> String {
+    let value = |a: &Ast| match resolve(a, scope, ir) {
+        Ok(Staged::Const(v)) => Some(v),
+        _ => None,
+    };
+    let named = |a: &Ast, v: &PVal, lacks: &str| match (v, a) {
+        (PVal::StoredAbsent, _) => format!("`{}` is absent in the model's records", a.text()),
+        (PVal::Absent, Ast::Path(_)) => format!("`{}` has no value", a.text()),
+        // An operand that is unknown itself gives its own reason.
+        (PVal::Absent, _) => unknown(a, scope, ir),
+        _ => format!("`{}` is {}, {lacks}", a.text(), described(v)),
+    };
+    let found = match ast {
+        Ast::Eq(x, y) | Ast::Ne(x, y) => [&**x, &**y].into_iter().find_map(|a| {
+            let v = value(a)?;
+            matches!(v, PVal::Absent).then(|| named(a, &v, "no value to compare"))
+        }),
+        Ast::Order(_, x, y) => [&**x, &**y].into_iter().find_map(|a| {
+            let v = value(a)?;
+            matches!(v, PVal::Absent | PVal::StoredAbsent)
+                .then(|| named(a, &v, "no value to order"))
+        }),
+        Ast::And(x, y) | Ast::Or(x, y) => [&**x, &**y].into_iter().find_map(|a| {
+            let v = value(a)?;
+            v.truth().is_none().then(|| named(a, &v, "no Boolean"))
+        }),
+        Ast::Not(a) => {
+            let a = &**a;
+            value(a)
+                .filter(|v| v.truth().is_none())
+                .map(|v| named(a, &v, "no Boolean"))
+        }
+        Ast::Count(a) => {
+            let a = &**a;
+            value(a)
+                .filter(|v| !matches!(v, PVal::List(_)))
+                .map(|v| named(a, &v, "which has no number of items"))
+        }
+        _ => None,
+    };
+    found.unwrap_or_else(|| "an operand has no value".into())
+}
+
 /// A parsed expression resolved in `scope`: a constant where every operand
 /// is known at build time, else an expression of the program.
 fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
@@ -5488,16 +5603,15 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                             PVal::Absent => PVal::Absent,
                             // A field read through an absent reference of
                             // the model's records is unknown (spec
-                            // docs/contracts.md §3, row `var`), and an
-                            // unknown value is never shown as an empty
-                            // one (D170).
+                            // docs/contracts.md §3, row `var`), and no
+                            // unknown value of a model's record is shown
+                            // as an empty one (D170).
                             PVal::StoredAbsent => {
                                 return Err(Unresolved::Record(
                                     path.join("."),
                                     Unread::Invalid(format!(
                                         "`{}` is absent in the model's records, so its field \
-                                         `{field}` is unknown in the model, and a page shows no \
-                                         unknown value as an empty one",
+                                         `{field}` is unknown in the model, and {NO_UNKNOWN}",
                                         path[..=i].join(".")
                                     )),
                                 ));
@@ -5610,22 +5724,46 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
         },
         // The number of items of a list known when the page is built is
         // folded; a live list's is the runtime's (D140).
-        Ast::Count(a) => match resolve(a, scope, ir)? {
-            // The number of items of an absent list of the model's records
-            // is unknown (spec docs/records.md §2.4), never an empty text.
-            Staged::Const(PVal::StoredAbsent) => {
+        Ast::Count(a) => {
+            // `count` takes "a `List`, a `Set` or a `Map`" (spec
+            // docs/contracts.md:556 at the writers' pin). A path into the
+            // model's records whose declared type is none of them is
+            // refused from the type, before any value is read: with one
+            // text whether a reference before it is set or absent (D170).
+            if let Ast::Path(path) = &**a
+                && frame(&scope.env, &path[0]).is_some_and(|f| f.stored.is_some())
+                && let Some(ty) = path_type(path, scope, ir)
+                && has_no_count(ir, &ty)
+            {
                 return Err(Unresolved::Record(
                     a.text(),
-                    Unread::Invalid(
-                        "it is absent in the model's records, so its number of items is unknown \
-                         in the model, and a page shows no unknown value as an empty one"
-                            .into(),
-                    ),
+                    Unread::Invalid(format!(
+                        "its type is {}, which has no number of items: `count` takes a List, a \
+                         Set or a Map",
+                        types::text(&ty)
+                    )),
                 ));
             }
-            Staged::Const(a) => Staged::Const(a.count()),
-            Staged::Live(e) => Staged::Live(json!({ "count": e })),
-        },
+            match resolve(a, scope, ir)? {
+                // The number of items of an absent list of the model's
+                // records is unknown (spec docs/records.md §2.4), never an
+                // empty text.
+                Staged::Const(PVal::StoredAbsent) => {
+                    return Err(Unresolved::Record(
+                        a.text(),
+                        Unread::Invalid(format!(
+                            "it is absent in the model's records, so its number of items is \
+                             unknown in the model, and {NO_UNKNOWN}"
+                        )),
+                    ));
+                }
+                // A value that is no list has no number of items: the
+                // count is unknown, which [`Compiler::stage`] refuses over
+                // a value of the model's records.
+                Staged::Const(a) => Staged::Const(a.count()),
+                Staged::Live(e) => Staged::Live(json!({ "count": e })),
+            }
+        }
         // An ordering of values known when the page is built is folded; the
         // runtime orders the rest (D141), a decimal and a duration as the
         // kind its `of` names (D148).
