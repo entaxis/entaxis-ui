@@ -69,6 +69,17 @@ impl<'m> Ir<'m> {
         self.types.get(name).copied()
     }
 
+    /// The model the records are read from.
+    pub(crate) fn model(&self) -> &'m Model {
+        self.model
+    }
+
+    /// The instance `name`, a qualified name as the model's references give
+    /// it (`gov::roadmap`), of any type.
+    pub(crate) fn instance(&self, name: &str) -> Option<&'m Instance> {
+        self.instances.get(name).copied()
+    }
+
     /// Every instance of the type `ty`, in the model's order.
     pub(crate) fn of_type(&self, ty: &str) -> Vec<Obj<'m, '_>> {
         let Some(decl) = self.types.get(ty) else {
@@ -102,6 +113,12 @@ impl<'m, 'i> Obj<'m, 'i> {
     /// The name of this record's IR type (`ui::Query`).
     pub(crate) fn type_name(&self) -> &'m str {
         &self.decl.name
+    }
+
+    /// The package of the unit that declares this record, none for the root
+    /// package.
+    pub(crate) fn package(&self) -> Option<&'m str> {
+        self.inst.package.as_deref()
     }
 
     /// The model this record is read from.

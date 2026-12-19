@@ -106,7 +106,11 @@ impl Ast {
 /// `Absent` is an absent option and the unknown result of a comparison with
 /// one. A decimal is held in units of 10^-9 and a duration in milliseconds,
 /// as spec holds them (contracts §1, Values; D148): no value of the service
-/// view is one, only a literal.
+/// view is one, only a literal and a stored field of a model's record.
+/// `Instance` is a record of the model by its name, which an argument of a
+/// page names or a reference holds (records/console-design.md D170): its
+/// fields are read from the model when a path names one (module `records`),
+/// so a record that names itself through its references is a value too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PVal {
     Absent,
@@ -118,6 +122,7 @@ pub(crate) enum PVal {
     Member(String),
     List(Rc<Vec<PVal>>),
     Record(Rc<BTreeMap<String, PVal>>),
+    Instance(Rc<str>),
 }
 
 impl PVal {
@@ -156,7 +161,7 @@ impl PVal {
             PVal::Decimal(units) => Some(decimal_text(*units)),
             PVal::Duration(ms) => Some(format!("{ms}ms")),
             PVal::Bool(b) => Some(b.to_string()),
-            PVal::List(_) | PVal::Record(_) => None,
+            PVal::List(_) | PVal::Record(_) | PVal::Instance(_) => None,
         }
     }
 
@@ -173,7 +178,7 @@ impl PVal {
             PVal::Bool(_) => "Bool",
             PVal::Member(_) => "member",
             PVal::List(_) => "list",
-            PVal::Record(_) => "record",
+            PVal::Record(_) | PVal::Instance(_) => "record",
         })
     }
 
@@ -199,6 +204,8 @@ impl PVal {
             (PVal::Bool(a), PVal::Bool(b)) => Some(a == b),
             (PVal::List(a), PVal::List(b)) => Some(a == b),
             (PVal::Record(a), PVal::Record(b)) => Some(a == b),
+            // Two references are the same when they name one instance.
+            (PVal::Instance(a), PVal::Instance(b)) => Some(a == b),
             _ => Some(false),
         }
     }

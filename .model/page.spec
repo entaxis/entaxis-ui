@@ -13,12 +13,17 @@ spec 0.1
 
 package ui
 
-# `arguments` bind the entry's parameters of plain values (Text, Natural,
-# Bool) when the page is built: each names a parameter and gives a literal
-# text or a binding of a constant (`50`, `true`); a Text parameter with a
-# default takes it when no argument names it (D80). An entry parameter of type
-# `Service` takes the service view of the model and no argument
-# (records/console-design.md §2.1, D47).
+# `arguments` bind the entry's parameters when the page is built. A
+# parameter of a plain value (Text, Natural, Bool) takes a literal text or
+# a binding of a constant (`50`, `true`); a Text parameter with a default
+# takes it when no argument names it (D80). A parameter of a record type of
+# the model takes the one instance an argument of form Record names, and a
+# parameter of type `List<T>` every instance of the record type `T`, in the
+# model's order, from an argument of form Instances: the page then reads
+# what the model stores for them, a field, a field through a reference and
+# the number of items of a list (records/page-values-design.md §2.2, D170).
+# An entry parameter of type `Service` takes the service view of the model
+# and no argument (records/console-design.md §2.1, D47).
 type Page {
     file : Text
     title : Text

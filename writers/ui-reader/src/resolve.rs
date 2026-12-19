@@ -699,6 +699,13 @@ impl<'a> Resolver<'a> {
                     return Err(format!("the closed set `{t}` has no field `{name}`"));
                 }
                 match decl.field(name) {
+                    // A query answers data, which no page reads yet: an
+                    // answer is no value of the model's source
+                    // (records/page-values-design.md §3, D170).
+                    Some(f) if f.query => Err(format!(
+                        "`{name}` of `{t}` is a query, and a page reads no answer: no evaluated \
+                         answer of a model's query reaches a page yet"
+                    )),
                     Some(f) if f.ty.signature().is_some() => {
                         Err(format!("`{name}` of `{t}` is an event, no value"))
                     }

@@ -83,7 +83,15 @@
 //!
 //! The page's arguments bind its entry's parameters of plain values (Text,
 //! Natural, Bool), which the page shows as they are (records/console-design.md
-//! D47). An entry argument of type `ui::Service` takes the service view of the
+//! D47). An argument of form Record gives a parameter of a record type of
+//! the model one instance by its name, and one of form Instances gives a
+//! parameter of type `List<T>` every instance of the record type `T` in the
+//! model's order (D170, module `records`): the page shows what the model
+//! stores for them, a field, a field through a reference and the number of
+//! items of a list, each read as a run reads a field through a reference.
+//! No value is evaluated: a derived field, an answer of a query and a field
+//! without a value are refused by the page, the path and the field.
+//! An entry argument of type `ui::Service` takes the service view of the
 //! model on the route table of the request (records/console-design.md §2.1,
 //! D160): the types the table's targets name, each with the path of its
 //! first `list` route and each event with the path of the first route that
@@ -100,6 +108,7 @@ mod lowering;
 mod messages;
 mod model;
 mod page;
+mod records;
 mod routes;
 mod service;
 mod types;

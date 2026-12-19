@@ -90,6 +90,7 @@ use crate::expr::{self, Ast, PVal, from_truth};
 use crate::images::Picture;
 use crate::messages;
 use crate::model::{Ir, Obj};
+use crate::records::{self, Unread};
 use crate::routes::{self, FrontEnd, INVALID_ROUTE, Segment, held};
 use crate::types;
 
@@ -400,6 +401,9 @@ enum Staged {
 
 pub(crate) struct Compiler<'m, 'i> {
     ir: &'i Ir<'m>,
+    /// The name of the page being compiled, which a refusal of a value of
+    /// the model's records names (records/console-design.md D170).
+    page: String,
     /// The way up from the page's directory to the site's root directory:
     /// `""`, or `../` once per directory (records/console-design.md D58).
     root: String,
@@ -459,6 +463,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
     ) -> Self {
         Compiler {
             ir,
+            page: String::new(),
             root: root.to_string(),
             front,
             pictures,
@@ -487,14 +492,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
     }
 
     /// The program of the page `page`: its entry's parameters bound to the
-    /// page's arguments, plain values known when the page is built, and a
-    /// parameter of type `ui::Service` to the value `service` gives.
+    /// page's arguments, plain values known when the page is built and the
+    /// records of the model (D170), and a parameter of type `ui::Service` to
+    /// the value `service` gives.
     pub(crate) fn page(
         mut self,
         page: &Obj<'m, 'i>,
         service: &mut dyn FnMut() -> Result<PVal, Refusal>,
     ) -> Result<Program, Refusal> {
         let ir = self.ir;
+        self.page = page.name().to_string();
         let entry = ir.obj(page.req_reference("entry")?, "ui::Component")?;
         let symbol = entry.req_text("symbol")?;
         let mut given: BTreeMap<&str, Obj<'m, 'i>> = BTreeMap::new();
@@ -580,8 +587,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
     }
 
     /// The value the page's argument `arg` gives the entry's parameter
-    /// `name` of type `ty`: a literal text, or a binding of a constant; a
-    /// value of another type is refused by name.
+    /// `name` of type `ty`: a literal text or a binding of a constant for a
+    /// plain value, one instance of the model for a record type (form
+    /// Record) and every instance of a record type for a list of it (form
+    /// Instances; records/console-design.md D170); a value of another type
+    /// is refused by name.
     fn entry_value(
         &mut self,
         page: &Obj<'m, 'i>,
@@ -590,11 +600,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
         ty: &str,
     ) -> Result<PVal, Refusal> {
         let at = || format!("argument `{name}` of the page `{}`", page.name());
+        match arg.req_member("form")? {
+            "Record" => return self.entry_record(page, arg, name, ty),
+            "Instances" => return self.entry_instances(page, arg, name, ty),
+            _ => {}
+        }
         if !matches!(ty, "Text" | "Natural" | "Bool") {
             return Err(arg.unsupported(format!(
                 "{}: the parameter `{name}` of type {ty}: an entry's parameter takes a plain \
-                 value (Text, Natural, Bool) from the page's arguments, or the service view for a \
-                 ui::Service",
+                 value (Text, Natural, Bool) from a literal or a binding, one record of the \
+                 model from an argument of form Record, every record of a type from one of form \
+                 Instances, or the service view for a ui::Service",
                 at()
             )));
         }
@@ -623,6 +639,102 @@ impl<'m, 'i> Compiler<'m, 'i> {
             )));
         }
         Ok(value)
+    }
+
+    /// The record type the type text `ty` names, with its type arguments,
+    /// when the model declares it.
+    fn record_type(&self, ty: &str) -> Option<(String, Vec<TypeRef>)> {
+        match types::parse(ty)? {
+            TypeRef::Named { name, args }
+                if !matches!(name.as_str(), "Option" | "List" | "Set" | "Map")
+                    && self
+                        .ir
+                        .type_decl(&name)
+                        .is_some_and(|d| d.closed.is_empty()) =>
+            {
+                Some((name, args))
+            }
+            _ => None,
+        }
+    }
+
+    /// No field of another form on an argument of the form `form`.
+    fn no_other_form(&self, arg: &Obj<'m, 'i>, form: &str, others: &[&str]) -> Result<(), Refusal> {
+        match others.iter().find(|f| arg.has(f)) {
+            Some(other) => Err(arg.invalid(format!("an argument of form {form} holds `{other}`"))),
+            None => Ok(()),
+        }
+    }
+
+    /// The instance an argument of form Record gives a parameter of a
+    /// record type (records/console-design.md D170): the one its `record`
+    /// names, as spec resolves a name in the page's unit, which is of
+    /// exactly the parameter's type. A name of no instance, and one of an
+    /// instance of another type, is refused by the argument, the name and
+    /// the type.
+    fn entry_record(
+        &self,
+        page: &Obj<'m, 'i>,
+        arg: &Obj<'m, 'i>,
+        name: &str,
+        ty: &str,
+    ) -> Result<PVal, Refusal> {
+        let at = || format!("argument `{name}` of the page `{}`", page.name());
+        self.no_other_form(arg, "Record", &["literal", "value", "message"])?;
+        let Some((record_ty, args)) = self.record_type(ty) else {
+            return Err(arg.invalid(format!(
+                "{}: an argument of form Record gives a parameter of a record type one instance \
+                 of it, and the parameter `{name}` is of type {ty}",
+                at()
+            )));
+        };
+        let record = arg.req_text("record")?;
+        let Some(instance) = records::named(self.ir, page.package(), record) else {
+            return Err(arg.invalid(format!(
+                "{}: `{record}` names no instance of the model; an argument of form Record names \
+                 one instance of its parameter's type, {ty}",
+                at()
+            )));
+        };
+        if instance.ty != record_ty || instance.args != args {
+            let given = types::text(&TypeRef::Named {
+                name: instance.ty.clone(),
+                args: instance.args.clone(),
+            });
+            return Err(arg.invalid(format!(
+                "{}: `{record}` is a {given}, and the parameter `{name}` takes a {ty}",
+                at()
+            )));
+        }
+        Ok(PVal::Instance(instance.name.as_str().into()))
+    }
+
+    /// The instances an argument of form Instances gives a parameter of
+    /// type `List<T>` (records/console-design.md D170): every instance of
+    /// exactly the record type `T`, in the model's order.
+    fn entry_instances(
+        &self,
+        page: &Obj<'m, 'i>,
+        arg: &Obj<'m, 'i>,
+        name: &str,
+        ty: &str,
+    ) -> Result<PVal, Refusal> {
+        self.no_other_form(arg, "Instances", &["literal", "value", "message", "record"])?;
+        let item = match types::parse(ty) {
+            Some(TypeRef::Named { name: list, args }) if list == "List" && args.len() == 1 => {
+                self.record_type(&types::text(&args[0]))
+            }
+            _ => None,
+        };
+        let Some((record_ty, args)) = item else {
+            return Err(arg.invalid(format!(
+                "argument `{name}` of the page `{}`: an argument of form Instances gives a \
+                 parameter of type List<T> every instance of the record type T, and the \
+                 parameter `{name}` is of type {ty}",
+                page.name()
+            )));
+        };
+        Ok(records::instances(self.ir, &record_ty, &args))
     }
 
     fn fresh(&mut self) -> String {
@@ -707,7 +819,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let text = b.req_text("expression")?;
         let deps = b.texts("dependencies")?;
         let ast = expr::parse(text, &deps).map_err(|e| b.unsupported(e))?;
-        resolve(&ast, scope, self.ir).map_err(|e| b.invalid(format!("`{text}`: {e}")))
+        // A value of the model's records that a page cannot read is refused
+        // by the page, the path and the field (D170).
+        resolve(&ast, scope, self.ir).map_err(|e| match e {
+            Unresolved::Expression(why) => b.invalid(format!("`{text}`: {why}")),
+            Unresolved::Record(path, Unread::Invalid(why)) => {
+                b.invalid(format!("`{path}` on the page `{}`: {why}", self.page))
+            }
+            Unresolved::Record(path, Unread::Unsupported(why)) => {
+                b.unsupported(format!("`{path}` on the page `{}`: {why}", self.page))
+            }
+        })
     }
 
     /// A binding as an expression of the program.
@@ -1019,6 +1141,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     arg.req_text("parameter")?
                 ))),
             },
+            // The model's records are given to a page's entry alone (D170).
+            form @ ("Record" | "Instances") => Err(arg.invalid(format!(
+                "the argument form {form} gives an entry's parameter the model's records, in an \
+                 argument of a page; a call, an action and a message take a literal, a binding or \
+                 a message"
+            ))),
             other => Err(arg.unsupported(format!("the argument form {other}"))),
         }
     }
@@ -5059,6 +5187,7 @@ fn described(v: &PVal) -> String {
         PVal::Member(m) => format!("the member {m}"),
         PVal::Absent => "no value".into(),
         PVal::List(_) | PVal::Record(_) => "a list or a record".into(),
+        PVal::Instance(name) => format!("the record `{name}`"),
     }
 }
 
@@ -5074,7 +5203,7 @@ fn literal(v: &PVal) -> Option<Json> {
         PVal::Decimal(_) => json!({ "dec": v.shown() }),
         PVal::Duration(ms) => json!({ "dur": ms.to_string() }),
         PVal::Member(m) => json!({ "m": m }),
-        PVal::List(_) | PVal::Record(_) => return None,
+        PVal::List(_) | PVal::Record(_) | PVal::Instance(_) => return None,
     })
 }
 
@@ -5165,18 +5294,31 @@ fn comparison(key: &str, a: Json, b: Json, of: Option<&str>) -> Json {
     node
 }
 
+/// Why an expression does not resolve: a reason its binding's text names,
+/// or a field of a model's record that gives a page no value, with the path
+/// that reads it (records/console-design.md D170).
+enum Unresolved {
+    Expression(String),
+    Record(String, Unread),
+}
+
+impl From<String> for Unresolved {
+    fn from(why: String) -> Self {
+        Unresolved::Expression(why)
+    }
+}
+
 /// A parsed expression resolved in `scope`: a constant where every operand
 /// is known at build time, else an expression of the program.
-fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, String> {
+fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
     Ok(match ast {
         Ast::Path(path) => {
             let root = &path[0];
             match lookup(&scope.env, root) {
                 None => {
-                    return Err(format!(
-                        "`{root}` names nothing in scope in {}",
-                        scope.component
-                    ));
+                    return Err(
+                        format!("`{root}` names nothing in scope in {}", scope.component).into(),
+                    );
                 }
                 Some(Bound::Value(v)) => {
                     let mut at = v.clone();
@@ -5189,14 +5331,20 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, String> {
                                     return Err(format!(
                                         "`{}` has no field `{field}`",
                                         path[..=i].join(".")
-                                    ));
+                                    )
+                                    .into());
                                 }
                             },
+                            // A record of the model: the value it stores
+                            // for the field, read from the model (D170).
+                            PVal::Instance(name) => records::field(ir, &name, field)
+                                .map_err(|why| Unresolved::Record(path.join("."), why))?,
                             _ => {
                                 return Err(format!(
                                     "`{}` is no record, so it has no field `{field}`",
                                     path[..=i].join(".")
-                                ));
+                                )
+                                .into());
                             }
                         };
                     }
@@ -5210,7 +5358,9 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, String> {
                         p.extend(path[1..].iter().map(|f| json!(f)));
                         Staged::Live(json!({ "p": p }))
                     } else {
-                        return Err(format!("`{root}` is bound to an expression without fields"));
+                        return Err(
+                            format!("`{root}` is bound to an expression without fields").into()
+                        );
                     }
                 }
                 // A message the runtime fills (D146) is a text to show.
@@ -5219,7 +5369,8 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, String> {
                         "`{root}` holds a message whose placeholders are filled at run time: it \
                          stands alone as a text run, an accessible name or an argument of a call, \
                          and is no value to compare, count or send"
-                    ));
+                    )
+                    .into());
                 }
             }
         }

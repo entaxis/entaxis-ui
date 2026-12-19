@@ -78,6 +78,8 @@
 // The synthetic page of pictures of writers/fixtures/images lies at /images.html
 // (tests/golden/images-page) beside its raster image /photo.png, the resource's bytes as the writer
 // writes them; its SVG stands in the page (D161).
+// The synthetic board of writers/fixtures/jsx/records, which shows the stored values of a model's
+// records, lies at /board.html (tests/golden/records-page) and calls no API (D170).
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -110,6 +112,7 @@ const FILES = {
   "/report.html": ["text/html; charset=utf-8", new URL("../golden/report-page/report.html", import.meta.url)],
   "/workbench.html": ["text/html; charset=utf-8", new URL("../golden/workbench-page/workbench.html", import.meta.url)],
   "/images.html": ["text/html; charset=utf-8", new URL("../golden/images-page/images.html", import.meta.url)],
+  "/board.html": ["text/html; charset=utf-8", new URL("../golden/records-page/board.html", import.meta.url)],
   "/photo.png": ["image/png", new URL("../../../fixtures/images/photo.png", import.meta.url)],
   "/marks/marks.html": ["text/html; charset=utf-8", new URL("../golden/marks-page/marks.html", import.meta.url)],
   "/marks/app.css": ["text/css; charset=utf-8", new URL("../golden/marks-page/app.css", import.meta.url)],

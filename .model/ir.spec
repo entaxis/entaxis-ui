@@ -420,7 +420,18 @@ type Destination {
 # Literal and bound values are distinct forms, so a literal needs no
 # escaping and its span is the quoted text (records/jsx-corpus.md, decision
 # 4). Tagged as Body is.
-type ArgumentForm = Literal | Binding | Message
+#
+# An argument of a page gives an entry's parameter the model's records too
+# (records/page-values-design.md §2.2, records/console-design.md D170):
+# Record gives a parameter of a record type the one instance `record`
+# names, and Instances gives a parameter of type `List<T>` every instance of
+# exactly the record type `T`, in the model's order; it names nothing.
+# `record` is a text, the instance's name as a unit writes it: spec 0.1 has
+# no type for a reference to an instance of any type, so the writer holds
+# the name to an instance of the parameter's type and refuses any other by
+# name. No JSX form writes these two: a page is library source
+# (`page.spec`), and a call, an action and a message take the other three.
+type ArgumentForm = Literal | Binding | Message | Record | Instances
 
 type Argument {
     parameter : Text
@@ -428,13 +439,17 @@ type Argument {
     literal : Option<Text>
     value : Option<Binding>
     message : Option<Message>
+    record : Option<Text>
 
     check parameter != ""
     # Open: the value the form names is present and no other. Needs
     # `present` and `absent` evaluated at check time.
-    check form == Literal implies present(literal) and absent(value) and absent(message)
-    check form == Binding implies present(value) and absent(literal) and absent(message)
-    check form == Message implies present(message) and absent(literal) and absent(value)
+    check form == Literal implies present(literal) and absent(value) and absent(message) and absent(record)
+    check form == Binding implies present(value) and absent(literal) and absent(message) and absent(record)
+    check form == Message implies present(message) and absent(literal) and absent(value) and absent(record)
+    check form == Record implies present(record) and absent(literal) and absent(value) and absent(message)
+    check form == Instances implies absent(literal) and absent(value) and absent(message) and absent(record)
+    check form == Record implies record != ""
 }
 
 # The content a call supplies for one slot of the component it calls.

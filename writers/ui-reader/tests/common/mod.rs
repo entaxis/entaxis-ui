@@ -99,6 +99,11 @@ pub fn with_of(dir: &str) -> &'static [&'static str] {
             "writers/fixtures/kit",
             "writers/fixtures/jsx/workbench/transport.spec",
         ],
+        "writers/fixtures/jsx/records" | "writers/fixtures/jsx/records/refused" => &[
+            ".model",
+            "writers/fixtures/kit",
+            "writers/fixtures/jsx/records/model.spec",
+        ],
         _ => &[".model", "writers/fixtures/kit"],
     }
 }
@@ -190,12 +195,21 @@ pub fn answer(dir: &str) -> (ReaderRequest, ReaderAnswer) {
 }
 
 /// The answer's units are the expected units of `fixtures` byte for byte;
-/// they are also written to `review` for review.
+/// they are also written to `review` for review. `UI_READER_BLESS=1` writes
+/// the expected units anew first, as `UI_WEB_BLESS` does the writer's golden
+/// pages: the capture of a fixture, read in review before it is committed.
 pub fn assert_expected_units(answer: &ReaderAnswer, fixtures: &str, review: &str) {
     let out = root().join(review);
     std::fs::create_dir_all(&out).unwrap_or_else(|e| panic!("{review}: {e}"));
     for unit in &answer.units {
         std::fs::write(out.join(&unit.path), &unit.text).expect("a unit written for review");
+    }
+    if std::env::var_os("UI_READER_BLESS").is_some() {
+        let expected = root().join(fixtures);
+        std::fs::create_dir_all(&expected).unwrap_or_else(|e| panic!("{fixtures}: {e}"));
+        for unit in &answer.units {
+            std::fs::write(expected.join(&unit.path), &unit.text).expect("an expected unit");
+        }
     }
     let expected = files(fixtures, ".spec");
     let names: Vec<String> = answer

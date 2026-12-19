@@ -7,6 +7,11 @@ record before the owner has answered §6: how a page gets a model's values is ar
 the owner decides (org adr-0009, adr-0082). The record is written for the owner and for the
 sessions that maintain this repository and spec.
 
+Built after this record was written, on entaxis-org's order of 2026-12-19, which needs no answer
+to §6: part 1 of §3, the same whoever evaluates later. The two argument forms of §2.2 for stored
+values and the refusals of §4.2 that need no evaluator are `records/console-design.md` D170. A
+derived field and an answer are refused there by name until §6 is answered.
+
 How to read it:
 
 - Read for it: this repository at `ada7f77`; spec at main `32f39e8a` (the writers pin `d458bb2`,
