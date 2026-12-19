@@ -6,26 +6,31 @@ vars:
   LAYOUT_STATIC: '{{.LAYOUT_WORLD}} --closure entaxis-layout-gallery --closure entaxis-placement-cases --closure entaxis-layout-edges'
   LAYOUT_BROWSER: '{{.LAYOUT_WORLD}} -w "{{.CATALOG}}" --closure entaxis-layout-browser'
   LAYOUT_RUN: 'build/layout/run/.entaxis-run/process/entaxis-layout-browser.Browser.geometry.json'
+  CIR_REV: 331271f2f6fb9228d001fc08b3a219bc3f1f6152
+  CIR_TOOLS: '{{.ROOT_DIR}}/build/cir/{{.CIR_REV}}'
+  CIR: '"{{.CIR_TOOLS}}/cir/bin/cir"'
+  CIR_READ_RUST: '"{{.CIR_TOOLS}}/read-rust/bin/read-rust"'
 
 tasks:
-  cir:test:
-    desc: Run every test of writers/layout on the cir interpreter with cir test and fail on any test that fails or is refused
-    preconditions:
-      - sh: command -v cir > /dev/null
-        msg: "layout:cir:test: cir is not on PATH: the task runs the tests of writers/layout on the cir interpreter with cir test"
-      - sh: command -v cir-read-rust > /dev/null
-        msg: "layout:cir:test: cir-read-rust is not on PATH: cir test reads writers/layout with it"
+  cir:tools:
+    desc: Install cir and its Rust front-end read-rust of the cir revision CIR_REV into build/cir/<revision>, cir with the feature installed, which runs the front-end installed beside it and none from PATH
+    run: once
     cmds:
-      - cir test writers/layout
+      - cargo install --git https://github.com/entaxis/cir.git --rev {{.CIR_REV}} --locked --features installed --root "{{.CIR_TOOLS}}/cir" cir-cli
+      - cargo install --git https://github.com/entaxis/cir.git --rev {{.CIR_REV}} --locked --root "{{.CIR_TOOLS}}/read-rust" read-rust
+
+  cir:test:
+    desc: Run every test of writers/layout on the cir interpreter with cir test of the pinned cir and fail on any test that fails or is refused
+    deps: [cir:tools]
+    cmds:
+      - '{{.CIR}} test writers/layout'
 
   cir:
-    desc: Read the Rust library writers/layout with its tests into cir/1 with cir-read-rust and fail on any function it refuses
-    preconditions:
-      - sh: command -v cir-read-rust > /dev/null
-        msg: "layout:cir: cir-read-rust is not on PATH: the task reads writers/layout into cir/1 with cir's Rust reader cir-read-rust"
+    desc: Read the Rust library writers/layout with its tests into cir/1 with read-rust, the Rust front-end of the pinned cir, and fail on any function it refuses
+    deps: [cir:tools]
     cmds:
       - rm -rf build/layout-cir
-      - cir-read-rust -out build/layout-cir -tests writers/layout
+      - '{{.CIR_READ_RUST}} -out build/layout-cir -tests writers/layout'
       - silent: true
         cmd: |
           node -e '
@@ -56,14 +61,10 @@ tasks:
   wasm:
     desc: Write ui-layout as a WebAssembly library with cir's wasm writer in library mode, build/layout-wasm/graph.wasm and its glue graph.mjs, which spec-ui builds in and ui-web answers beside a page that draws a graph known at run time alone, and which ui-web's runtime loads beside app.js
     run: once
-    preconditions:
-      - sh: command -v cir > /dev/null
-        msg: "layout:wasm: cir is not on PATH: the task writes writers/layout as a wasm library with cir translate --to wasm --library"
-      - sh: command -v cir-read-rust > /dev/null
-        msg: "layout:wasm: cir-read-rust is not on PATH: cir translate reads writers/layout with it"
+    deps: [cir:tools]
     cmds:
       - rm -rf build/layout-wasm
-      - cir translate writers/layout --to wasm --library -o build/layout-wasm/cir
+      - '{{.CIR}} translate writers/layout --to wasm --library -o build/layout-wasm/cir'
       - cp build/layout-wasm/cir/ui_layout/ui_layout.wasm build/layout-wasm/graph.wasm
       - cp build/layout-wasm/cir/ui_layout/ui_layout.mjs build/layout-wasm/graph.mjs
 
