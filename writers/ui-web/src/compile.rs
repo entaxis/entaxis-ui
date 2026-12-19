@@ -436,6 +436,10 @@ pub(crate) struct Compiler<'m, 'i> {
     brand: bool,
     /// The overlay's brand, which fills the page's Brand.
     fill: Option<&'i BrandFill>,
+    /// The digest of the request the page is written for, which an entry's
+    /// parameter of type `ui::Model` shows (records/console-design.md D171);
+    /// none when the writer is called on a model without a request.
+    digest: Option<&'i str>,
     /// The form scope and the submission a call of a form binds, which the
     /// root element of its body takes (records/console-design.md D142).
     forward: Option<Box<Forward>>,
@@ -480,8 +484,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
             header: false,
             brand: false,
             fill: None,
+            digest: None,
             forward: None,
         }
+    }
+
+    /// The compiler with the digest `digest` of the writer's request, the
+    /// digest of the model the page is built from (D171).
+    pub(crate) fn with_digest(mut self, digest: Option<&'i str>) -> Self {
+        self.digest = digest;
+        self
     }
 
     /// The compiler with the brand `fill` of a branding overlay, which fills
@@ -493,8 +505,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     /// The program of the page `page`: its entry's parameters bound to the
     /// page's arguments, plain values known when the page is built and the
-    /// records of the model (D170), and a parameter of type `ui::Service` to
-    /// the value `service` gives.
+    /// records of the model (D170), a parameter of type `ui::Service` to the
+    /// value `service` gives, and one of type `ui::Model` to the model the
+    /// page is built from (D171).
     pub(crate) fn page(
         mut self,
         page: &Obj<'m, 'i>,
@@ -545,6 +558,15 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     )));
                 }
                 service()?
+            } else if ty == "ui::Model" {
+                if let Some(arg) = given.get(name) {
+                    return Err(arg.invalid(format!(
+                        "argument `{name}` of the page `{}`: the parameter `{name}` of type \
+                         ui::Model takes the model the page is built from, no argument",
+                        page.name()
+                    )));
+                }
+                self.built_from(page, name, symbol)?
             } else {
                 match (given.get(name), defaults.get(name)) {
                     (Some(arg), _) => self.entry_value(page, arg, name, ty)?,
@@ -586,6 +608,29 @@ impl<'m, 'i> Compiler<'m, 'i> {
         })
     }
 
+    /// The value of the entry's parameter `name` of type `ui::Model`
+    /// (records/console-design.md D171): the model the page is built from,
+    /// which has its digest alone, the digest the writer's request carries
+    /// (spec-plugin/3 `WriterRequest.digest`). The writer computes none
+    /// beside it; called on a model without a request, it shows the model's
+    /// own (`Model::digest`). A digest that is not `sha256:` and 64
+    /// hexadecimal digits is refused by the page and the digest: a page
+    /// shows no other text as the digest of its model.
+    fn built_from(&self, page: &Obj<'m, 'i>, name: &str, symbol: &str) -> Result<PVal, Refusal> {
+        let digest = match self.digest {
+            Some(digest) => digest.to_string(),
+            None => self.ir.model().digest(),
+        };
+        if !sha256_digest(&digest) {
+            return Err(page.invalid(format!(
+                "the parameter `{name}` of its entry {symbol} takes the model the page is built \
+                 from, and the request's digest `{digest}` is not `sha256:` and 64 hexadecimal \
+                 digits"
+            )));
+        }
+        Ok(PVal::record(vec![("digest", PVal::text(digest))]))
+    }
+
     /// The value the page's argument `arg` gives the entry's parameter
     /// `name` of type `ty`: a literal text or a binding of a constant for a
     /// plain value, one instance of the model for a record type (form
@@ -610,7 +655,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "{}: the parameter `{name}` of type {ty}: an entry's parameter takes a plain \
                  value (Text, Natural, Bool) from a literal or a binding, one record of the \
                  model from an argument of form Record, every record of a type from one of form \
-                 Instances, or the service view for a ui::Service",
+                 Instances, the service view for a ui::Service, or the model the page is built \
+                 from for a ui::Model",
                 at()
             )));
         }
@@ -5306,6 +5352,15 @@ impl From<String> for Unresolved {
     fn from(why: String) -> Self {
         Unresolved::Expression(why)
     }
+}
+
+/// Whether `digest` is a digest as spec writes one (`Model::digest`):
+/// `sha256:` and the 64 lowercase hexadecimal digits of a SHA-256, the rule
+/// of `ui::Model.digest` (records/console-design.md D171).
+fn sha256_digest(digest: &str) -> bool {
+    digest.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
 }
 
 /// A parsed expression resolved in `scope`: a constant where every operand

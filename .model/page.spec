@@ -23,7 +23,8 @@ package ui
 # what the model stores for them, a field, a field through a reference and
 # the number of items of a list (records/page-values-design.md §2.2, D170).
 # An entry parameter of type `Service` takes the service view of the model
-# and no argument (records/console-design.md §2.1, D47).
+# and no argument (records/console-design.md §2.1, D47), and one of type
+# `Model` the model the page is built from and no argument (D171).
 type Page {
     file : Text
     title : Text
@@ -43,13 +44,29 @@ type Page {
     # name, ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html$, written without
     # groups.
     check matches(file, "[a-zA-Z0-9_/-]+[.]html") and not startsWith(file, "/") and not contains(file, "//") and not contains(file, "/.")
-    # One argument per parameter of the entry other than a Service, which
-    # takes none, or none for a Text parameter with its default
-    # (records/console-design.md D80), each naming a parameter.
+    # One argument per parameter of the entry other than a Service and a
+    # Model, which take none (D171), or none for a Text parameter with its
+    # default (records/console-design.md D80), each naming a parameter.
     check all a in arguments : contains(entry.parameters.name, a.parameter)
-    check all p in entry.parameters : p.valueType != "ui::Service" implies (count(arguments.parameter, p.name) == 1 or (p.default != "" and count(arguments.parameter, p.name) == 0))
-    check all p in entry.parameters : p.valueType == "ui::Service" implies not contains(arguments.parameter, p.name)
+    check all p in entry.parameters : (p.valueType != "ui::Service" and p.valueType != "ui::Model") implies (count(arguments.parameter, p.name) == 1 or (p.default != "" and count(arguments.parameter, p.name) == 0))
+    check all p in entry.parameters : (p.valueType == "ui::Service" or p.valueType == "ui::Model") implies not contains(arguments.parameter, p.name)
     # Open: each argument is of its parameter's type. Needs paths through
     # `Option` (Argument.value) and the type of a host expression.
     check entryArguments(entry, arguments)
+}
+
+# The model a page is built from, as the page's entry reads it
+# (records/page-values-design.md §4.1, §5.4; records/console-design.md
+# D171). An entry's parameter of this type takes no argument, as one of
+# type `Service` takes none. Its `digest` is the digest of the model in the
+# writer's request (spec-plugin/3 `WriterRequest.digest`, `Model::digest`):
+# `sha256:` and the 64 hexadecimal digits of the SHA-256 of the model's
+# semantic part, of which sources and spans are no part. A page shows it so
+# that a reader can tell which model the page was built from: another value
+# of a record is another digest, another layout of the source is not. No
+# unit declares an instance of it: the writer gives the value.
+type Model {
+    digest : Text
+
+    check matches(digest, "sha256:[0-9a-f]{64}")
 }

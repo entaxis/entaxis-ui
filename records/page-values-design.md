@@ -10,7 +10,8 @@ sessions that maintain this repository and spec.
 Built after this record was written, on entaxis-org's order of 2026-12-19, which needs no answer
 to §6: part 1 of §3, the same whoever evaluates later. The two argument forms of §2.2 for stored
 values and the refusals of §4.2 that need no evaluator are `records/console-design.md` D170. A
-derived field and an answer are refused there by name until §6 is answered.
+derived field and an answer are refused there by name until §6 is answered. The digest as a value
+a page shows (§5.4) is D171; the digest in the head of every page (§4.1) is not built.
 
 How to read it:
 

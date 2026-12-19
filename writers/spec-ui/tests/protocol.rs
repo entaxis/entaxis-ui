@@ -383,6 +383,47 @@ fn a_picture_reaches_the_writer_as_a_resource_and_comes_back_as_a_binary_file() 
     assert!(page.contains("role=\"img\"><svg"), "{page}");
 }
 
+/// The stamped page of writers/fixtures/jsx/stamp over spec-plugin/3
+/// (records/console-design.md D171): the program gives the writer the
+/// `digest` of its request, and the page whose entry takes the model it is
+/// built from shows that digest, `sha256:` and 64 hexadecimal digits.
+#[test]
+fn the_digest_of_a_request_reaches_the_page_that_shows_it() {
+    let model = with_model(&[
+        ".model",
+        "writers/fixtures/kit",
+        "writers/fixtures/stamp",
+        "writers/fixtures/jsx/stamp/model.spec",
+        "writers/fixtures/jsx/stamp/page.spec",
+    ]);
+    let request = writer_request("ui-web", model);
+    let hex = request
+        .digest
+        .strip_prefix("sha256:")
+        .unwrap_or_else(|| panic!("{}", request.digest));
+    assert!(
+        hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        "{}",
+        request.digest
+    );
+    let answer = answer_of(&request, "the stamped page");
+    assert_eq!(answer.diagnostics, vec![]);
+    let page = answer
+        .files
+        .iter()
+        .find(|f| f.path() == "stamp.html")
+        .expect("stamp.html")
+        .text()
+        .expect("the page");
+    assert!(
+        page.contains(&format!(
+            "<p id=\"stamp.digest\" class=\"kit-paragraph\">Built from the model {}</p>",
+            request.digest
+        )),
+        "{page}"
+    );
+}
+
 /// The live graph pages of writers/fixtures/jsx/livegraph over spec-plugin/3
 /// (records/console-design.md D125, D165, D166, D167): the program answers the
 /// pages and, beside them once, ui-layout's wasm module it carries, a

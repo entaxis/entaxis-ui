@@ -350,8 +350,8 @@ fn the_forms_of_records_hold_to_the_type_of_their_parameter() {
             "argument `board` of the page `records::boardPage`: the parameter `board` of type \
              gov::Board: an entry's parameter takes a plain value (Text, Natural, Bool) from a \
              literal or a binding, one record of the model from an argument of form Record, \
-             every record of a type from one of form Instances, or the service view for a \
-             ui::Service",
+             every record of a type from one of form Instances, the service view for a \
+             ui::Service, or the model the page is built from for a ui::Model",
         ),
     ];
     for (from, to, code, says) in cases {

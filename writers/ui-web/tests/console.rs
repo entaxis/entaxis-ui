@@ -2293,7 +2293,8 @@ fn an_entry_without_parameters_takes_no_arguments() {
 
 /// An argument that names no parameter, or whose value is not of the
 /// parameter's type, is refused by name; so are a missing argument, one
-/// given twice, one for the service view and a parameter of another type.
+/// given twice, one for the service view, one for the model the page is
+/// built from and a parameter of another type.
 #[test]
 fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
     type Case<'c> = (
@@ -2303,7 +2304,7 @@ fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
         &'c str,
         &'c str,
     );
-    let cases: [Case; 9] = [
+    let cases: [Case; 10] = [
         (
             "an argument that names no parameter",
             &[("title", "Text")],
@@ -2345,26 +2346,34 @@ fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
             &[("title", "Text")],
             &[],
             "check-failed",
-            "`all p in entry.parameters : p.valueType != \"ui::Service\" implies \
-             count(arguments.parameter, p.name) == 1 or p.default != \"\" and \
-             count(arguments.parameter, p.name) == 0` of `ui::Page`",
+            "`all p in entry.parameters : p.valueType != \"ui::Service\" and p.valueType != \
+             \"ui::Model\" implies count(arguments.parameter, p.name) == 1 or p.default != \"\" \
+             and count(arguments.parameter, p.name) == 0` of `ui::Page`",
         ),
         (
             "an argument given twice",
             &[("title", "Text")],
             &[("title", "Literal", "A"), ("title", "Literal", "B")],
             "check-failed",
-            "`all p in entry.parameters : p.valueType != \"ui::Service\" implies \
-             count(arguments.parameter, p.name) == 1 or p.default != \"\" and \
-             count(arguments.parameter, p.name) == 0` of `ui::Page`",
+            "`all p in entry.parameters : p.valueType != \"ui::Service\" and p.valueType != \
+             \"ui::Model\" implies count(arguments.parameter, p.name) == 1 or p.default != \"\" \
+             and count(arguments.parameter, p.name) == 0` of `ui::Page`",
         ),
         (
             "an argument for the service view",
             &[("service", "ui::Service")],
             &[("service", "Literal", "x")],
             "check-failed",
-            "`all p in entry.parameters : p.valueType == \"ui::Service\" implies not \
-             contains(arguments.parameter, p.name)` of `ui::Page`",
+            "`all p in entry.parameters : p.valueType == \"ui::Service\" or p.valueType == \
+             \"ui::Model\" implies not contains(arguments.parameter, p.name)` of `ui::Page`",
+        ),
+        (
+            "an argument for the model the page is built from",
+            &[("model", "ui::Model")],
+            &[("model", "Literal", "x")],
+            "check-failed",
+            "`all p in entry.parameters : p.valueType == \"ui::Service\" or p.valueType == \
+             \"ui::Model\" implies not contains(arguments.parameter, p.name)` of `ui::Page`",
         ),
         (
             "a parameter of another type",

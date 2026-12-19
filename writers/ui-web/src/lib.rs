@@ -91,6 +91,11 @@
 //! items of a list, each read as a run reads a field through a reference.
 //! No value is evaluated: a derived field, an answer of a query and a field
 //! without a value are refused by the page, the path and the field.
+//! An entry argument of type `ui::Model` takes the model the page is built
+//! from and no argument (D171): its `digest` is the digest of the writer's
+//! request, `sha256:` and 64 hexadecimal digits, which the writer shows as
+//! the request carries it and does not compute beside it; a call on a model
+//! without a request shows the model's own (`Model::digest`).
 //! An entry argument of type `ui::Service` takes the service view of the
 //! model on the route table of the request (records/console-design.md §2.1,
 //! D160): the types the table's targets name, each with the path of its
@@ -274,6 +279,12 @@ pub struct Options {
     /// (records/console-design.md D165): spec-ui builds them in; a build
     /// without them refuses such a graph by name.
     pub layout: Option<LayoutModule>,
+    /// The digest of the model the pages are built from (spec-plugin/3
+    /// `WriterRequest.digest`), which an entry's parameter of type
+    /// `ui::Model` shows (records/console-design.md D171); without one, as
+    /// in a call on a model without a request, such a parameter shows the
+    /// model's own digest.
+    pub digest: Option<String>,
 }
 
 impl Options {
@@ -301,6 +312,7 @@ impl Options {
             resources: Vec::new(),
             routes: None,
             layout: None,
+            digest: None,
         })
     }
 }
@@ -325,6 +337,7 @@ pub fn write_with(request: &WriterRequest, layout: Option<LayoutModule>) -> Writ
             routes: request.routes.clone(),
             resources: request.resources.clone(),
             layout,
+            digest: Some(request.digest.clone()),
             ..o
         };
         render_with(&request.model, &options)
@@ -633,6 +646,7 @@ fn render_pages(
         });
         let program = compile::Compiler::new(&ir, &root, &front, &pictures, single)
             .with_brand(fill.as_ref())
+            .with_digest(options.digest.as_deref())
             .page(p, &mut cached)?;
         if let Some((name, _)) = &branded
             && program.header
