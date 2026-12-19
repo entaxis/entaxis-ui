@@ -35,7 +35,16 @@
 //! as an empty one, a false one or a branch. Where `and` and `or` are known
 //! beside an absent operand (`false and x`, `true or x`), the result is
 //! written. The values of a running service are not held to this here: the
-//! runtime evaluates them.
+//! runtime evaluates them. An unknown result over a value of a model's
+//! record is refused as an operand too, where the same binding reads a
+//! value of a running service; a known one and an absent stored value stand
+//! beside it.
+//!
+//! The name `absent` alone is spec's literal of the absent value
+//! (docs/contracts.md:227 at the pin). No form of a binding asks whether a
+//! value is absent, so a binding that holds the literal refuses the page by
+//! name wherever it stands; it is never read as a member. A call keyed by
+//! an absent value takes the segment of an empty text.
 
 use std::path::{Path, PathBuf};
 
@@ -1224,6 +1233,457 @@ fn a_placeholder_of_a_message_takes_no_unknown_result() {
             "g.estimate < 3",
             "`g.estimate` is absent in the model's records"
         )
+    );
+}
+
+/// The rule a refusal of the literal `absent` ends with.
+const NO_ABSENT: &str = "`absent` is the literal of the absent value, and the form of a binding \
+                         that asks whether a value is absent is not built";
+
+/// What the binding `binding` of the board's unit is refused with for the
+/// literal `absent` in its expression `expression`.
+fn the_literal_absent(binding: &str, expression: &str) -> String {
+    format!(
+        "ui::Binding `records::{binding}`: `{expression}` on the page `records::boardPage`: \
+         {NO_ABSENT}"
+    )
+}
+
+/// The name `absent` alone is the literal of the absent value: "Names in
+/// expressions resolve in this order: the name `absent` alone, the absent
+/// literal" (spec docs/contracts.md:227 at the writers' pin, §1, What the
+/// checker puts in a model), and no declaration takes the name (the same
+/// document, Absent values, Reserved). The model's answer to `x == absent`
+/// is true exactly when `x` is absent (docs/records.md:410, §2.4). No form
+/// of a binding asks whether a value is absent (D170, Not built), and the
+/// name read as a member would answer false for every record. So a binding
+/// that holds the literal refuses the page by the binding, the page and the
+/// rule, wherever the literal stands: on either side of an equality or an
+/// inequality, inside an expression whose result would be known, under
+/// `not`, as an operand of an ordering, as the argument of `count` and
+/// alone.
+#[test]
+fn the_literal_absent_in_a_binding_refuses_the_page_wherever_it_stands() {
+    let cases: [(&str, &str); 8] = [
+        ("g.note == absent", "g.note"),
+        ("g.note != absent", "g.note"),
+        ("absent == g.note", "g.note"),
+        ("(g.note == absent) or true", "g.note"),
+        ("not (g.urgent == absent)", "g.urgent"),
+        ("g.estimate < absent", "g.estimate"),
+        ("count(absent)", "g.note"),
+        ("absent", "g.note"),
+    ];
+    for (expression, reads) in cases {
+        let (code, message) = refusal(&model(&both(
+            with_an_estimate_and_an_urgency,
+            note_cell_showing(expression, reads),
+        )));
+        assert_eq!(code, "ui-web-unsupported", "{expression}: {message}");
+        assert_eq!(message, the_literal_absent("board_n26_r0_v", expression));
+    }
+}
+
+/// The text runs of the cell of a gap's note, which an edit below puts
+/// into a component or a Query.
+const THE_NOTE_BODY: &str =
+    "board_n26_text : Body {\n    form = TextRuns\n    runs = board_n26_runs\n}\n";
+
+/// The cell of a gap's note as a call of `NoteProbe`, a component of the
+/// board's unit whose body is the text runs of the cell: the call gives the
+/// parameter `x`, of type `@TYPE@`, the binding `@ARGUMENT@`, which reads
+/// `@READS@`.
+const A_CALL_OF_THE_NOTE: &str = r#"board_n26_text : Body {
+    form = Call
+    call = board_n26_probe
+}
+
+board_n26_probe : Call {
+    component = noteProbe
+    arguments = [board_n26_probe_x]
+}
+
+board_n26_probe_x : Argument {
+    parameter = "x"
+    form = Binding
+    value = board_n26_probe_x_v
+}
+
+board_n26_probe_x_v : Binding {
+    expression = "@ARGUMENT@"
+    dependencies = ["@READS@"]
+}
+
+noteProbe : Component {
+    symbol = "NoteProbe"
+    parameters = [noteProbe_p_x]
+    body = noteProbe_n0
+}
+
+noteProbe_p_x : Parameter {
+    name = "x"
+    valueType = "@TYPE@"
+}
+
+noteProbe_n0 : Body {
+    form = TextRuns
+    runs = board_n26_runs
+}
+"#;
+
+/// The unit of the board's screen with the cell of a gap's note as a call
+/// of a component ([`A_CALL_OF_THE_NOTE`]): the call gives the parameter
+/// `x`, of type `ty`, the binding `argument`, which reads `argument_reads`,
+/// and the component shows `shown`, which reads `shown_reads`.
+fn note_cell_calling(
+    (argument, argument_reads): (&str, &str),
+    ty: &str,
+    (shown, shown_reads): (&str, &str),
+) -> impl Fn(&str, String) -> String {
+    let shows = note_cell_showing(shown, shown_reads);
+    let call = A_CALL_OF_THE_NOTE
+        .replace("@ARGUMENT@", argument)
+        .replace("@READS@", argument_reads)
+        .replace("@TYPE@", ty);
+    move |name: &str, t: String| {
+        // The binding the component shows first: the argument's binding
+        // may read the note as the cell's did.
+        let t = shows(name, t);
+        if name.ends_with("records/Board.spec") {
+            replaced(t, THE_NOTE_BODY, &call)
+        } else {
+            t
+        }
+    }
+}
+
+/// The literal is refused at the binding that holds it, whatever takes the
+/// binding's value: the condition of a choice, an argument of a call and
+/// the placeholder of a message.
+#[test]
+fn the_literal_absent_is_refused_in_a_condition_an_argument_and_a_placeholder() {
+    let (code, message) = refusal(&model(&both(
+        with_an_estimate_and_an_urgency,
+        note_cell_choosing("g.urgent != absent"),
+    )));
+    assert_eq!(code, "ui-web-unsupported", "{message}");
+    assert_eq!(
+        message,
+        the_literal_absent("board_n26_test", "g.urgent != absent")
+    );
+    let (code, message) = refusal(&model(&note_cell_calling(
+        ("g.note == absent", "g.note"),
+        "Bool",
+        ("x", "x"),
+    )));
+    assert_eq!(code, "ui-web-unsupported", "{message}");
+    assert_eq!(
+        message,
+        the_literal_absent("board_n26_probe_x_v", "g.note == absent")
+    );
+    let (code, message) = refusal(&model(&both(
+        with_an_estimate_and_an_urgency,
+        note_cell_with_a_placeholder("g.estimate == absent"),
+    )));
+    assert_eq!(code, "ui-web-unsupported", "{message}");
+    assert_eq!(
+        message,
+        the_literal_absent("board_n26_r0_v", "g.estimate == absent")
+    );
+}
+
+/// The route through the reader: beside a parameter of type `Value` the
+/// reader holds the name `absent` to no set of members, so it writes the
+/// comparison into the binding as it stands (ui-reader tests/scope.rs,
+/// `the_name_absent_is_refused_beside_a_typed_path_and_read_beside_a_value`).
+/// The writer refuses that binding as it refuses any other that holds the
+/// literal. The component's call is sound: with the title of a gap for `x`
+/// the cell shows it.
+#[test]
+fn the_literal_absent_beside_a_value_parameter_refuses_the_page() {
+    assert_eq!(
+        note_cells(&note_cell_calling(
+            ("g.title", "g.title"),
+            "Value",
+            ("x", "x")
+        )),
+        [
+            "Collections in a type",
+            "Loops over a list",
+            "A table of records"
+        ]
+    );
+    let (code, message) = refusal(&model(&note_cell_calling(
+        ("g.note", "g.note"),
+        "Value",
+        ("x == absent", "x"),
+    )));
+    assert_eq!(code, "ui-web-unsupported", "{message}");
+    assert_eq!(message, the_literal_absent("board_n26_r0_v", "x == absent"));
+}
+
+/// The cell of a gap's note inside a Query, the smallest live value beside
+/// the model's records: the Query reads the instances of `api/items` and
+/// binds its answer to `list`, so the binding of the cell reads the gap `g`
+/// of the model and the answer of a running service.
+const A_LIVE_NOTE: &str = r#"board_n26_text : Body {
+    form = Query
+    query = board_n26_query
+}
+
+board_n26_query : Query {
+    source = board_items
+    as = "list"
+    body = board_n26_shown
+}
+
+board_items_route : HttpRoutePlan {
+    name = "items"
+    method = "GET"
+    path = "api/items"
+}
+
+board_items : HttpUse {
+    name = "items"
+    query = true
+    fields = []
+    opening = false
+    route = board_items_route
+    answer = "List<ui::ServiceInstance>"
+}
+
+board_n26_shown : Body {
+    form = TextRuns
+    runs = board_n26_runs
+}
+"#;
+
+/// The unit of the board's screen with the cell of a gap's note inside a
+/// Query ([`A_LIVE_NOTE`]) and showing `expression`, which reads `reads`: a
+/// value of the gap and a value of the Query's answer `list`.
+fn note_cell_beside_a_live_value(
+    expression: &str,
+    reads: [&str; 2],
+) -> impl Fn(&str, String) -> String {
+    let to = format!(
+        "    expression = \"{expression}\"\n    dependencies = [\"{}\", \"{}\"]\n",
+        reads[0], reads[1]
+    );
+    move |name: &str, t: String| {
+        if name.ends_with("records/Board.spec") {
+            let t = replaced(
+                t,
+                "Component, Element, Parameter, Repeat,",
+                "Component, Element, HttpRoutePlan, HttpUse, Parameter, Query, Repeat,",
+            );
+            let t = replaced(t, THE_NOTE, &to);
+            replaced(t, THE_NOTE_BODY, A_LIVE_NOTE)
+        } else {
+            t
+        }
+    }
+}
+
+/// What the note's binding is refused with when an operand of its
+/// expression `expression` is unknown, for the reason `cause`, beside a
+/// live value.
+fn an_unknown_operand(expression: &str, cause: &str) -> String {
+    format!(
+        "ui::Binding `records::board_n26_r0_v`: `{expression}` on the page \
+         `records::boardPage`: {cause}, so an operand beside a live value is unknown in the \
+         model, and {NO_UNKNOWN}"
+    )
+}
+
+/// An unknown result over a value of a model's record refuses the page as
+/// an operand too, where the same binding reads a live value: the runtime
+/// would take it as its one absent value, and show nothing or take a
+/// branch for it. The rows are spec's: an ordering with an absent operand
+/// and `not`, `and` and `or` with one that is no Boolean are unknown
+/// (docs/records.md:411 and :414 at the writers' pin, §2.4), and `count`
+/// takes "a `List`, a `Set` or a `Map`" (docs/contracts.md:556). The gaps
+/// `collections` and `tables` leave `estimate` and `urgent` absent, and the
+/// number of the gaps a gap needs is a natural. Each binding refuses the
+/// page by the binding, the expression and the operand that makes the
+/// result unknown, on either side of the live value.
+#[test]
+fn an_unknown_result_beside_a_live_value_refuses_the_page() {
+    let cases: [(&str, [&str; 2], &str); 4] = [
+        (
+            "(g.estimate < 3) or list.phase == Ready",
+            ["g.estimate", "list.phase"],
+            "`g.estimate` is absent in the model's records",
+        ),
+        (
+            "list.phase == Ready and g.estimate < 3",
+            ["g.estimate", "list.phase"],
+            "`g.estimate` is absent in the model's records",
+        ),
+        (
+            "(not g.urgent) == (list.phase == Ready)",
+            ["g.urgent", "list.phase"],
+            "`g.urgent` is absent in the model's records",
+        ),
+        (
+            "count(count(g.needs)) < count(list.data)",
+            ["g.needs", "list.data"],
+            "`count(g.needs)` is the natural 0, which has no number of items",
+        ),
+    ];
+    for (expression, reads, cause) in cases {
+        let (code, message) = refusal(&model(&both(
+            with_an_estimate_and_an_urgency,
+            note_cell_beside_a_live_value(expression, reads),
+        )));
+        assert_eq!(code, "ui-web-invalid", "{expression}: {message}");
+        assert_eq!(message, an_unknown_operand(expression, cause));
+    }
+}
+
+/// The live program of the page `html`.
+fn program(html: &str) -> serde_json::Value {
+    let json = between(
+        html,
+        "<script type=\"application/json\" id=\"ui-live\">",
+        "</script>",
+    );
+    serde_json::from_str(json).expect("the live program is JSON")
+}
+
+/// What the cells of the notes of the gaps `collections`, `loops` and
+/// `tables` show when the page of the model `edit` gives runs: for each the
+/// name its Query binds the answer to, and the expression of its one live
+/// text.
+fn live_note_cells(edit: &dyn Fn(&str, String) -> String) -> Vec<(String, serde_json::Value)> {
+    let files =
+        ui_web::render(&model(edit)).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let program = program(page(&files));
+    let bindings = program["bindings"]
+        .as_array()
+        .expect("the bindings of the program");
+    let queries: Vec<String> = bindings
+        .iter()
+        .filter(|b| b.get("query").is_some())
+        .map(|b| b["as"].as_str().expect("the name of an answer").to_string())
+        .collect();
+    let texts: Vec<serde_json::Value> = bindings
+        .iter()
+        .filter_map(|b| b.get("t"))
+        .map(|t| t[0]["x"].clone())
+        .collect();
+    assert_eq!((queries.len(), texts.len()), (3, 3), "{bindings:#?}");
+    queries.into_iter().zip(texts).collect()
+}
+
+/// What stays written beside a live value. A result that spec's rule
+/// leaves known beside an absent operand is a Boolean of the program:
+/// `false and x` is false and `true or x` true (spec
+/// crates/sim/src/eval.rs:595-614 at the writers' pin). An absent stored
+/// value that is no unknown result is the runtime's one absent value
+/// beside a live one, as D170 says under *Not built*: the urgency of a gap
+/// compared with the readiness of the answer.
+#[test]
+fn a_known_result_and_an_absent_value_beside_a_live_value_are_written() {
+    let ready =
+        |query: &str| serde_json::json!({ "eq": [{ "p": [query, "phase"] }, { "m": "Ready" }] });
+    let known: [(&str, [&str; 2], &str, bool); 2] = [
+        (
+            "(false and g.urgent) or list.phase == Ready",
+            ["g.urgent", "list.phase"],
+            "or",
+            false,
+        ),
+        (
+            "(true or g.estimate < 3) and list.phase == Ready",
+            ["g.estimate", "list.phase"],
+            "and",
+            true,
+        ),
+    ];
+    for (expression, reads, operator, value) in known {
+        let cells = live_note_cells(&both(
+            with_an_estimate_and_an_urgency,
+            note_cell_beside_a_live_value(expression, reads),
+        ));
+        for (query, shown) in cells {
+            let live = ready(query.as_str());
+            assert_eq!(
+                shown,
+                serde_json::json!({ operator: [{ "v": value }, live] }),
+                "{expression}"
+            );
+        }
+    }
+    let cells = live_note_cells(&both(
+        with_an_estimate_and_an_urgency,
+        note_cell_beside_a_live_value(
+            "g.urgent == (list.phase == Ready)",
+            ["g.urgent", "list.phase"],
+        ),
+    ));
+    let urgent = [
+        serde_json::json!({ "none": true }),
+        serde_json::json!({ "v": true }),
+        serde_json::json!({ "none": true }),
+    ];
+    for ((query, shown), urgent) in cells.into_iter().zip(urgent) {
+        let live = ready(query.as_str());
+        assert_eq!(shown, serde_json::json!({ "eq": [urgent, live] }));
+    }
+}
+
+/// The unit of the board's screen with the call of the cell of a gap's
+/// note keyed by `expression`, which reads `reads` (`ui::Call.key`).
+fn note_cell_keyed_by(expression: &str, reads: &str) -> impl Fn(&str, String) -> String {
+    let key = format!(
+        "\nboard_n26_key : Binding {{\n    expression = \"{expression}\"\n    dependencies = \
+         [\"{reads}\"]\n}}\n"
+    );
+    move |name: &str, t: String| {
+        if name.ends_with("records/Board.spec") {
+            replaced(
+                t,
+                "    arguments = [board_n26_a_id]\n    slots = [board_n26_children]\n",
+                "    arguments = [board_n26_a_id]\n    slots = [board_n26_children]\n    key = \
+                 board_n26_key\n",
+            ) + &key
+        } else {
+            t
+        }
+    }
+}
+
+/// The ids of the cells of the notes on the page `html`, in its order.
+fn note_cell_ids(html: &str) -> Vec<&str> {
+    html.split("<td id=\"")
+        .skip(1)
+        .map(|rest| &rest[..rest.find('"').expect("the end of an id")])
+        .filter(|id| id.ends_with(".note"))
+        .collect()
+}
+
+/// The ids two calls get whose key is absent. A key is a segment of the
+/// instance path of its call (`ui::Call.key`: "`key` identifies the
+/// instance among its siblings", `.model/ir.spec`). The call of the cell of
+/// a gap's note keyed by `g.estimate`: the gap `loops` has the estimate 5,
+/// the gaps `collections` and `tables` leave it absent. An absent stored
+/// value shows nothing, so its segment is the one of an empty text, `_`.
+/// The ids of the two cells are distinct and well formed, by the key of the
+/// row each stands in.
+#[test]
+fn a_call_keyed_by_an_absent_value_takes_the_segment_of_an_empty_text() {
+    let files = ui_web::render(&model(&both(
+        with_an_estimate_and_an_urgency,
+        note_cell_keyed_by("g.estimate", "g.estimate"),
+    )))
+    .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    assert_eq!(
+        note_cell_ids(page(&files)),
+        [
+            "board.gaps.collections.gap._.note",
+            "board.gaps.loops.gap.5.note",
+            "board.gaps.tables.gap._.note",
+        ]
     );
 }
 

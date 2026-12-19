@@ -194,3 +194,35 @@ fn the_slot_is_in_scope() {
         ("id == children".into(), r#"["id", "children"]"#.into())
     );
 }
+
+/// The name `absent` is in no scope, so the reader reads it as a member
+/// (D21), not as spec's literal of the absent value (spec
+/// docs/contracts.md:227 at the writers' pin): no form of a binding asks
+/// whether a value is absent (D170). Beside a path whose type the model
+/// knows, the name is refused as no member of that type. Beside a parameter
+/// of type `Value`, whose members the reader does not know, the comparison
+/// is written into the binding as it stands, and the writer refuses that
+/// binding by name (ui-web tests/records.rs,
+/// `the_literal_absent_beside_a_value_parameter_refuses_the_page`).
+#[test]
+fn the_name_absent_is_refused_beside_a_typed_path_and_read_beside_a_value() {
+    let template = |test: &str| {
+        format!(
+            "<Stack id=\"s\">\n  <If test={{{test}}}>\n    <Badge id=\"c\">c</Badge>\n  </If>\n</Stack>\n"
+        )
+    };
+    let d = refused(
+        "  type: ui::ServiceType\n",
+        &template("type.name == absent"),
+    );
+    assert_eq!(d.code, "jsx-invalid");
+    assert_eq!(
+        d.message,
+        "member: `absent` names nothing in scope, and `type.name`, a Text, has no members"
+    );
+    let unit = probe("  x: Value\n", &template("x == absent"));
+    assert_eq!(
+        binding(&unit, "probe_n1_test"),
+        ("x == absent".into(), r#"["x"]"#.into())
+    );
+}
