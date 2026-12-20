@@ -5846,6 +5846,12 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                 (Staged::Const(a), Staged::Const(b)) => {
                     Staged::Const(from_truth(a.ordered(*order, &b)))
                 }
+                // A stored absence makes the ordering unknown for every
+                // live answer (spec docs/records.md §2.4). Fold it here so
+                // a surrounding Boolean can still decide the result.
+                (Staged::Const(PVal::StoredAbsent), _) | (_, Staged::Const(PVal::StoredAbsent)) => {
+                    Staged::Const(PVal::Absent)
+                }
                 (a, b) => {
                     no_unknown_beside_live([(&**x, ua), (&**y, ub)], scope, ir)?;
                     Staged::Live(comparison(order.key(), live(a)?, live(b)?, of))

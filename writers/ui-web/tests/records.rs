@@ -1540,6 +1540,38 @@ fn an_unknown_result_beside_a_live_value_refuses_the_page() {
     }
 }
 
+/// An absent operand makes an ordering unknown for every service answer
+/// (spec docs/records.md §2.4). A present number still reaches the runtime.
+#[test]
+fn an_ordering_of_an_absent_stored_value_and_a_live_value_refuses_the_page() {
+    for (expression, reads) in [
+        ("g.estimate < count(list.data)", ["g.estimate", "list.data"]),
+        (
+            "g.estimate <= count(list.data)",
+            ["g.estimate", "list.data"],
+        ),
+        ("count(list.data) > g.estimate", ["list.data", "g.estimate"]),
+        (
+            "count(list.data) >= g.estimate",
+            ["list.data", "g.estimate"],
+        ),
+    ] {
+        let edit = note_cell_beside_a_live_value(expression, reads);
+        let (code, message) = refusal(&model(&both(with_an_estimate_and_an_urgency, &edit)));
+        assert_eq!(code, "ui-web-invalid", "{expression}: {message}");
+        assert_eq!(
+            message,
+            an_unknown_result(
+                "board_n26_r0_v",
+                expression,
+                "`g.estimate` is absent in the model's records",
+            )
+        );
+        let cells = live_note_cells(&both(with_every_estimate_and_urgency, &edit));
+        assert_eq!(cells.len(), 3);
+    }
+}
+
 /// The live program of the page `html`.
 fn program(html: &str) -> serde_json::Value {
     let json = between(
