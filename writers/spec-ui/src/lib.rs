@@ -1,5 +1,5 @@
 //! The entaxis-ui writers and reader, served by name over `spec-plugin/3`
-//! (spec `docs/plugins.md` §6.2-6.5) and, for the writer, over the draft
+//! (spec `docs/plugins.md` §6.2-6.5) and over the draft
 //! `spec-plugin/4` (§6.7): spec writes one request as JSON to stdin and
 //! closes it; the program writes one answer as JSON to stdout and exits 0.
 //! A request of another protocol, `spec-plugin/1` and `spec-plugin/2`
@@ -15,16 +15,15 @@
 //! may hold binary files (`spec_protocol::WrittenFile`), which no earlier
 //! version carries. With `protocol = 4` the writer's request carries
 //! `spec-model/2` (a spec 0.1 unit embedded), no route table and no
-//! resources, and its answer gives coverage at the model's spans. spec
-//! speaks `/4` to writers only (§6.7); a check or a reader of `/4` is
-//! answered as `/3` answers one, the reader's names resolved against the
-//! `spec-model/2` model (records/spec-0.3.md).
+//! resources, and its answer gives coverage at the model's spans.
+//! The draft reader resolves names in that model and emits Spec 0.3.
+//! Checks remain unsupported (records/spec-0.3.md).
 //!
 //! The writers are named by [`WRITERS`], the readers by [`READERS`]. The
 //! writer `ui-web` writes a static page from the IR units of the model and
 //! from each document of `contracts::document`, which it lowers into the IR
 //! first (crate `ui_web`); the reader `jsx` reads `.jsx` components into
-//! spec 0.1 units (crate `ui_reader`).
+//! Spec 0.1 or 0.3 units (crate `ui_reader`).
 //!
 //! The program carries ui-layout's wasm module and its glue, [`LAYOUT`],
 //! built in when the program is built (`build.rs`, `task layout:wasm`

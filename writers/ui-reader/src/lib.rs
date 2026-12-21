@@ -1,6 +1,6 @@
 //! The reader `jsx` of entaxis-ui (records/console-design.md §3): `.jsx`
-//! component files read into spec 0.1 source units of the entaxis-ui IR
-//! (`.model/`, package `ui`), answered over `spec-plugin/3` (spec
+//! component files read into source units of the entaxis-ui IR. Published
+//! requests use Spec 0.1 and draft /4 uses Spec 0.3 (Spec
 //! `docs/plugins.md` §6.2, §6.5) with the provenance of every declaration
 //! and the coverage of every construct.
 //!
@@ -163,7 +163,29 @@ pub const PACKAGE: &str = "package";
 /// The answer to a request of the reader [`READER`].
 pub fn read(request: &ReaderRequest) -> ReaderAnswer {
     let types = request.model.as_ref().map(types::Types::of_v1);
-    read_with(&request.options, &request.inputs, types.as_ref())
+    read_with(
+        &request.options,
+        &request.inputs,
+        types.as_ref(),
+        SourceSyntax::Spec01,
+    )
+}
+
+/// The protocol selects the grammar for the same resolved declarations.
+/// Keep field values, coverage and source locations common to both.
+#[derive(Clone, Copy)]
+enum SourceSyntax {
+    Spec01,
+    Spec03,
+}
+
+impl SourceSyntax {
+    fn reference(self, mut name: String, roots: &BTreeSet<String>) -> String {
+        if matches!(self, Self::Spec03) && roots.contains(&name) {
+            name.insert_str(0, "::");
+        }
+        name
+    }
 }
 
 /// The answer to the inputs `inputs` with the options `options`, names
@@ -173,6 +195,7 @@ fn read_with(
     options: &BTreeMap<String, String>,
     inputs_given: &[File],
     types: Option<&types::Types<'_>>,
+    syntax: SourceSyntax,
 ) -> ReaderAnswer {
     let mut answer = ReaderAnswer::new(Vec::new());
     for name in options.keys().filter(|n| *n != PACKAGE) {
@@ -282,7 +305,7 @@ fn read_with(
             Some((i.stem.to_string(), (component_ref(i.stem), params)))
         })
         .collect();
-    let mut calls: BTreeMap<&str, BTreeMap<String, String>> = BTreeMap::new();
+    let mut names = BTreeMap::new();
     for input in &mut inputs {
         let Some(component) = &input.component else {
             continue;
@@ -303,7 +326,7 @@ fn read_with(
                 if !problems.is_empty() {
                     input.component = None;
                 }
-                calls.insert(input.file, resolved);
+                names.insert(input.file, resolved);
             }
             None => {
                 if let Some((span, what)) = resolve::needs_model(component, &callable) {
@@ -334,8 +357,18 @@ fn read_with(
         let Some(component) = &input.component else {
             continue;
         };
-        let resolved = calls.remove(input.file).unwrap_or_default();
-        let unit = Lower::new(input.file, input.stem, package, resolved).component(component);
+        let mut resolved: resolve::References = names.remove(input.file).unwrap_or_default();
+        if matches!(syntax, SourceSyntax::Spec03) {
+            // Calls among inputs belong to the unit's own package. A bare
+            // model identity instead names a component at the root.
+            for (tag, name) in &mut resolved.calls {
+                if !callable.contains_key(tag) && !name.contains("::") {
+                    name.insert_str(0, "::");
+                }
+            }
+        }
+        let unit =
+            Lower::new(input.file, input.stem, package, resolved, syntax).component(component);
         answer.coverage.entries.extend(unit.coverage);
         if !failed {
             answer.units.push(File {
@@ -629,7 +662,8 @@ struct Lower<'a> {
     scope: Vec<String>,
     /// The component instance each tag names, as the model resolves it
     /// (S-4); a tag of an input is the input's.
-    calls: BTreeMap<String, String>,
+    refs: resolve::References,
+    syntax: SourceSyntax,
     /// The literal attributes that land in a plain field of an instance
     /// (`id`, `as`, `source`; S-3), each with the field and its range.
     values: Vec<(String, &'static str, Span)>,
@@ -640,7 +674,8 @@ impl<'a> Lower<'a> {
         file: &'a str,
         stem: &'a str,
         package: &'a str,
-        calls: BTreeMap<String, String>,
+        refs: resolve::References,
+        syntax: SourceSyntax,
     ) -> Lower<'a> {
         Lower {
             file,
@@ -651,7 +686,8 @@ impl<'a> Lower<'a> {
             coverage: Vec::new(),
             uses: BTreeSet::new(),
             scope: Vec::new(),
-            calls,
+            refs,
+            syntax,
             values: Vec::new(),
         }
     }
@@ -764,17 +800,40 @@ impl<'a> Lower<'a> {
     }
 
     fn unit(self) -> Unit {
-        let mut out = format!("spec 0.1\n\npackage {}\n\n", self.package);
+        let syntax = self.syntax;
         let uses: Vec<&str> = self.uses.iter().copied().collect();
-        out.push_str(&format!("use ui::{{{}}}\n", uses.join(", ")));
+        let package = self.package;
+        let uses = uses.join(", ");
+        let mut out = match syntax {
+            SourceSyntax::Spec01 => {
+                format!("spec 0.1\n\npackage {package}\n\nuse ui::{{{uses}}}\n")
+            }
+            SourceSyntax::Spec03 => {
+                format!("spec 0.3\n\npackage {package};\n\nuse ui::{{{uses}}};\n")
+            }
+        };
         for i in &self.instances {
             out.push('\n');
             if let Some(c) = &i.comment {
-                out.push_str(&format!("# {c}\n"));
+                let marker = match syntax {
+                    SourceSyntax::Spec01 => "#",
+                    SourceSyntax::Spec03 => "//",
+                };
+                out.push_str(&format!("{marker} {c}\n"));
             }
-            out.push_str(&format!("{} : {} {{\n", i.name, i.ty));
-            for (k, v) in &i.fields {
-                out.push_str(&format!("    {k} = {v}\n"));
+            match syntax {
+                SourceSyntax::Spec01 => {
+                    out.push_str(&format!("{} : {} {{\n", i.name, i.ty));
+                    for (k, v) in &i.fields {
+                        out.push_str(&format!("    {k} = {v}\n"));
+                    }
+                }
+                SourceSyntax::Spec03 => {
+                    out.push_str(&format!("{} {} {{\n", i.ty, i.name));
+                    for (k, v) in &i.fields {
+                        out.push_str(&format!("    {k}: {v};\n"));
+                    }
+                }
             }
             out.push_str("}\n");
         }
@@ -1390,7 +1449,11 @@ impl<'a> Lower<'a> {
                 .collect();
             let mut fields = vec![
                 ("event", a.name[2..].to_string()),
-                ("action", call.action.clone()),
+                (
+                    "action",
+                    self.syntax
+                        .reference(call.action.clone(), &self.refs.root_actions),
+                ),
             ];
             if !args.is_empty() {
                 fields.push(("arguments", list(&args)));
@@ -1465,7 +1528,7 @@ impl<'a> Lower<'a> {
         // A component of the units' package is named bare, one of another
         // package of the model by its qualified name (D73).
         let own = format!("{}::", self.package);
-        let component = match self.calls.get(&call.tag.name) {
+        let component = match self.refs.calls.get(&call.tag.name) {
             Some(name) => match name.strip_prefix(&own) {
                 Some(bare) if !bare.contains("::") => bare.to_string(),
                 _ => name.clone(),
@@ -1677,7 +1740,11 @@ impl<'a> Lower<'a> {
             .iter()
             .map(|a| format!("{n}_a_{}", a.name))
             .collect();
-        let mut fields = vec![("source", literal(&q.source))];
+        let mut fields = vec![(
+            "source",
+            self.syntax
+                .reference(literal(&q.source), &self.refs.root_sources),
+        )];
         if !args.is_empty() {
             fields.push(("arguments", list(&args)));
         }

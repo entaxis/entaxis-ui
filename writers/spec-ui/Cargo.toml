@@ -1,6 +1,6 @@
 [package]
 name = "spec-ui"
-description = "The entaxis-ui writers, served by name over spec-plugin/3 and, for the writer, spec-plugin/4"
+description = "The entaxis-ui writers and JSX reader over spec-plugin/3 and the draft spec-plugin/4"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

@@ -631,6 +631,38 @@ const SCREENS: [(&str, &str); 10] = [
     ),
 ];
 
+/// Send the same files through the executable in both supported versions.
+/// The package, units and locations survive the change of source grammar.
+fn draft_units(request: &ReaderRequest, published: &ReaderAnswer, package: &str) {
+    use spec_protocol::v4;
+    let mut draft = v4::ReaderRequest::new("jsx", request.inputs.clone());
+    draft.options = request.options.clone();
+    draft.model =
+        Some(spec_model::v2::embed(request.model.as_ref().unwrap()).expect("context embeds"));
+    let out = run(&to_json(&draft));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let answer = v4::ReaderAnswer::from_json(std::str::from_utf8(&out.stdout).unwrap(), &draft)
+        .expect("draft reply");
+    assert!(answer.diagnostics.is_empty(), "{:?}", answer.diagnostics);
+    assert!(answer.manifest.is_none() && answer.scenarios.is_empty());
+    assert_eq!(answer.provenance, published.provenance);
+    assert_eq!(answer.coverage, published.coverage);
+    assert_eq!(answer.units.len(), published.units.len());
+    for (unit, before) in answer.units.iter().zip(&published.units) {
+        assert_eq!(unit.path, before.path);
+        assert!(
+            unit.text
+                .starts_with(&format!("spec 0.3\n\npackage {package};\n")),
+            "{}",
+            unit.path
+        );
+    }
+}
+
 fn reader_answer(request: &ReaderRequest, what: &str) -> ReaderAnswer {
     let input = to_json(request);
     assert_valid("reader-request", &input, what);
@@ -660,6 +692,7 @@ fn the_reader_jsx_reads_the_console_screens() {
     ]));
     let answer = reader_answer(&request, "jsx");
     assert_eq!(answer.diagnostics, vec![]);
+    draft_units(&request, &answer, "ui::console");
     let units: Vec<&str> = answer.units.iter().map(|u| u.path.as_str()).collect();
     assert_eq!(
         units,
@@ -741,6 +774,7 @@ fn the_reader_jsx_reads_the_kit() {
     let mut request = reader_request("jsx", inputs, "ui::kit");
     request.model = Some(with_model(&[".model"]));
     let answer = reader_answer(&request, "jsx kit");
+    draft_units(&request, &answer, "ui::kit");
     assert_eq!(answer.diagnostics, vec![]);
     let units: Vec<String> = answer.units.iter().map(|u| u.path.clone()).collect();
     let expected: Vec<String> = names.iter().map(|n| n.replace(".jsx", ".spec")).collect();

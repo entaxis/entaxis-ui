@@ -119,7 +119,7 @@ pub fn with_of(dir: &str) -> &'static [&'static str] {
 }
 
 /// The `.spec` files of `with`: a directory gives its own, sorted.
-fn sources(with: &[&str]) -> Vec<String> {
+pub fn sources(with: &[&str]) -> Vec<String> {
     with.iter()
         .flat_map(|w| {
             if w.ends_with(".spec") {

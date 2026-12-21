@@ -1,6 +1,6 @@
 [package]
 name = "ui-reader"
-description = "The entaxis-ui JSX reader: .jsx components read into spec 0.1 units of the entaxis-ui IR over spec-plugin/3, and the draft spec-plugin/4 request"
+description = "Read JSX components into the entaxis-ui IR in Spec 0.1 over spec-plugin/3 and Spec 0.3 over the draft spec-plugin/4"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

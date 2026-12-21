@@ -49,7 +49,7 @@
 //! `items`, a `List<Value>` of the items of a list, absent for every other
 //! kind.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use jsx_syntax::{Attribute, Call, Component, Each, Element, Expr, If, Node, Query, Span, Value};
 use spec_model::{Instance, TypeRef, Value as SpecValue};
@@ -73,6 +73,15 @@ pub(crate) type Inputs = BTreeMap<String, (String, Vec<(String, String)>)>;
 /// it does not know.
 type Ty = Option<TypeRef>;
 
+/// Names are resolved once, before choosing a source grammar. The same
+/// spelling can denote a local action and a root query in one component.
+#[derive(Default)]
+pub(crate) struct References {
+    pub calls: BTreeMap<String, String>,
+    pub root_actions: BTreeSet<String>,
+    pub root_sources: BTreeSet<String>,
+}
+
 pub(crate) struct Resolver<'a> {
     types: &'a Types<'a>,
     inputs: &'a Inputs,
@@ -82,8 +91,7 @@ pub(crate) struct Resolver<'a> {
     /// The names in scope, innermost last (D45).
     scope: Vec<(String, Ty)>,
     problems: Vec<Problem>,
-    /// The component instance each tag names, of those resolved.
-    pub calls: BTreeMap<String, String>,
+    refs: References,
 }
 
 impl<'a> Resolver<'a> {
@@ -94,12 +102,12 @@ impl<'a> Resolver<'a> {
             package,
             scope: Vec::new(),
             problems: Vec::new(),
-            calls: BTreeMap::new(),
+            refs: References::default(),
         }
     }
 
     /// The problems of `c`.
-    pub(crate) fn component(mut self, c: &Component) -> (Vec<Problem>, BTreeMap<String, String>) {
+    pub(crate) fn component(mut self, c: &Component) -> (Vec<Problem>, References) {
         for p in c.parameters() {
             let ty = match self.parse(&p.value_type) {
                 Some(t) => match self.known(&t) {
@@ -132,7 +140,7 @@ impl<'a> Resolver<'a> {
             self.scope.push((s.name.clone(), None));
         }
         self.node(&c.root);
-        (self.problems, self.calls)
+        (self.problems, self.refs)
     }
 
     fn problem(&mut self, kind: &'static str, reason: String, span: Span) {
@@ -305,6 +313,9 @@ impl<'a> Resolver<'a> {
             );
             return;
         };
+        if !action.name.contains("::") {
+            self.refs.root_actions.insert(call.action.clone());
+        }
         let parameters = self.parameters(action, "parameters");
         let of = format!("the action `{}`", call.action);
         for arg in &call.arguments {
@@ -371,7 +382,7 @@ impl<'a> Resolver<'a> {
         let of = format!("<{tag}>");
         let params: Vec<(String, Option<TypeRef>)> = match callee {
             Some((instance, params)) => {
-                self.calls.insert(tag.to_string(), instance);
+                self.refs.calls.insert(tag.to_string(), instance);
                 params
             }
             None => {
@@ -383,7 +394,7 @@ impl<'a> Resolver<'a> {
                 Vec::new()
             }
         };
-        let known = !params.is_empty() || self.calls.contains_key(tag);
+        let known = !params.is_empty() || self.refs.calls.contains_key(tag);
         // The form scope and the submission a call of a form binds (D142)
         // are no arguments.
         let submit = c.attributes.iter().find_map(|a| match &a.value {
@@ -420,7 +431,7 @@ impl<'a> Resolver<'a> {
                 }),
                 Some((a, call)),
             ) => {
-                if let Some(instance) = self.calls.get(tag).cloned()
+                if let Some(instance) = self.refs.calls.get(tag).cloned()
                     && !self.inputs.contains_key(tag)
                     && !self.is_form(&instance)
                 {
@@ -530,6 +541,9 @@ impl<'a> Resolver<'a> {
                 q.source.span,
             ),
             Some(u) => {
+                if !u.name.contains("::") {
+                    self.refs.root_sources.insert(source_name.clone());
+                }
                 if !matches!(value(u, "query"), Some(SpecValue::Bool { value: true })) {
                     self.problem(
                         "source",

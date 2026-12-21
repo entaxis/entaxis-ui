@@ -148,6 +148,41 @@ fn requests_of_another_form_are_refused() {
     assert!(v4::ReaderRequest::from_json(&v1.to_string()).is_err());
 }
 
+/// A draft answer names its package and all uses in the target grammar.
+/// Preserve each declaration's identity and every coverage range.
+fn same_units(old: &ReaderAnswer, draft: &ReaderAnswer, package: &str) {
+    assert_eq!(draft.units.len(), old.units.len());
+    assert_eq!(draft.provenance, old.provenance);
+    assert_eq!(draft.coverage, old.coverage);
+    for (before, after) in old.units.iter().zip(&draft.units) {
+        assert_eq!(after.path, before.path);
+        assert!(before.text.starts_with("spec 0.1\n"));
+        assert!(
+            after
+                .text
+                .starts_with(&format!("spec 0.3\n\npackage {package};\n\nuse ui::{{")),
+            "{}",
+            after.path
+        );
+        assert!(after.text.contains("Component "), "{}", after.path);
+        for at in draft
+            .provenance
+            .iter()
+            .filter(|at| at.unit == after.path && !at.node.contains('/'))
+        {
+            let name = at.node.rsplit("::").next().unwrap();
+            assert!(
+                after
+                    .text
+                    .lines()
+                    .any(|l| l.ends_with(&format!(" {name} {{"))),
+                "{}",
+                at.node
+            );
+        }
+    }
+}
+
 /// The same component and type in `spec 0.1`, read over `/2` with the
 /// checked model and over `/4` with its embedding: the same answer. The
 /// inline enum becomes the lifted enum `Shelf.state` (G6) and `Text`
@@ -176,8 +211,16 @@ fn an_embedded_model_answers_as_its_model1() {
         .expect("a /2 reader request");
         let v1 = ui_reader::read(&v1_request);
         let v2 = read4(&request(&text, serde_json::to_value(&m2).expect("JSON")));
-        assert_eq!(v2.units, v1.units);
         // A message names the lifted enum where spec-model/1 wrote the inline one.
+        // The coverage refusal carries the same message as its diagnostic.
+        let mut v2 = v2;
+        if refused {
+            assert_eq!(v2.coverage.entries.len(), 1);
+            let reason = v2.coverage.entries[0].reason.as_ref().unwrap();
+            assert_eq!(errors(&v2), [format!("member: {reason}")]);
+            v2.coverage.entries[0].reason = Some(reason.replace("Shelf.state", "Open | Closed"));
+        }
+        same_units(&v1, &v2, "app");
         let lifted: Vec<String> = errors(&v2)
             .iter()
             .map(|m| m.replace("Shelf.state", "Open | Closed"))
@@ -192,7 +235,7 @@ fn an_embedded_model_answers_as_its_model1() {
 /// and the JSX fixtures), read over `/4` with its `--with` sources
 /// checked and embedded into `spec-model/2` by spec's own `embed` (what
 /// `spec model --v2` prints for them, the same digest), answers the
-/// expected units of `spec-model/1` byte for byte, with no diagnostic, in
+/// corresponding 0.3 units with identical component names and provenance in
 /// an answer the schema `reader-answer` holds valid: every name the reader
 /// resolves is found in the embedded model.
 #[test]
@@ -233,13 +276,85 @@ fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
             "reader-answer",
             &serde_json::to_value(&answer).expect("JSON"),
         );
+        let published = ui_reader::read(&v1);
+        same_units(&published, &answer, common::package_of(dir));
         common::assert_expected_units(
-            &answer,
+            &published,
             fixtures,
             &format!(
                 "build/writers/model2-units/{}",
                 fixtures.rsplit('/').next().expect("a name")
             ),
         );
+    }
+}
+
+/// Root references in the checked context have no package in their model
+/// identity. Only the draft source has to spell that distinction (D73).
+/// Check the same JSX against both arrangements of the declarations.
+#[test]
+fn the_draft_names_only_resolved_root_instances_explicitly() {
+    let dir = "console/screens";
+    let mut previous = common::request(dir);
+    for root in [false, true] {
+        let sources: Vec<_> = common::sources(common::with_of(dir))
+            .into_iter()
+            .map(|name| {
+                let mut text = common::text(&name);
+                if root
+                    && (name == "console/console.spec" || name == "writers/fixtures/kit/Stack.spec")
+                {
+                    text = text
+                        .replace("package ui::console\n", "")
+                        .replace("package ui::kit\n", "");
+                }
+                SourceFile { name, text }
+            })
+            .collect();
+        let checked = check_sources(&sources);
+        previous.model = Some(
+            checked
+                .model
+                .unwrap_or_else(|| panic!("{:#?}", checked.diagnostics)),
+        );
+        let mut request = spec_protocol::v4::ReaderRequest::new("jsx", previous.inputs.clone());
+        request.options = previous.options.clone();
+        request.model = Some(v2::embed(previous.model.as_ref().unwrap()).unwrap());
+        let published = ui_reader::read(&previous);
+        let draft = read4(&serde_json::to_value(&request).unwrap());
+        assert!(errors(&draft).is_empty(), "{:?}", errors(&draft));
+        assert!(errors(&published).is_empty(), "{:?}", errors(&published));
+        same_units(&published, &draft, common::package_of(dir));
+        let rendered = |answer: &ReaderAnswer| {
+            answer
+                .units
+                .iter()
+                .map(|u| u.text.as_str())
+                .collect::<String>()
+        };
+        let text = rendered(&draft);
+        let old = rendered(&published);
+        for (field, name) in [
+            ("source", "instances"),
+            ("action", "fireEvent"),
+            ("component", "kitStack"),
+        ] {
+            let other = if field == "component" {
+                "ui::kit::"
+            } else {
+                ""
+            };
+            let prefix = if root { "::" } else { other };
+            assert!(
+                text.contains(&format!("    {field}: {prefix}{name};")),
+                "{field} root={root}"
+            );
+            assert!(old.contains(&format!(
+                "    {field} = {}{name}\n",
+                if root { "" } else { other }
+            )));
+        }
+        assert!(text.contains("    component: ui::kit::kitPanel;"));
+        assert!(!text.contains("component: ::kitPanel;"));
     }
 }
