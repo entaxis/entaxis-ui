@@ -1,0 +1,14 @@
+spec 0.1
+
+live : Build {
+    sources = ["model", "kit", "Live.spec", "Current.spec", "Hidden.spec", "page.spec", "transport.spec"]
+    out = "out"
+}
+
+uiWeb : Plugin {
+    name = "ui-web"
+    version = "0.1.0"
+    protocol = 3
+    contributes = [Writer]
+    program = @writer@
+}

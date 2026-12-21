@@ -1,0 +1,35 @@
+{
+  "tickets": {
+    "type": "Ticket",
+    "instances": [
+      {
+        "name": "t1",
+        "type": "Ticket",
+        "lifecycle": "Open",
+        "params": {"owners": {"kind": "list", "items": [{"kind": "string", "value": "ann"}, {"kind": "string", "value": "ben"}]}},
+        "state": {
+          "cost": {"kind": "decimal", "value": "0.0"},
+          "effort": {"kind": "duration", "seconds": "0"},
+          "points": {"kind": "int", "value": 0, "natural": true},
+          "priority": {"kind": "member", "type": "Priority", "name": "Low"},
+          "state": {"kind": "member", "type": "Ticket.state", "name": "Open"},
+          "title": {"kind": "string", "value": "Fix login"},
+          "urgent": {"kind": "bool", "value": false}
+        },
+        "commands": [{"name": "estimate", "unknown": true}, {"name": "quote", "unknown": true}, {"name": "comment", "unknown": true}, {"name": "plan", "unknown": true}, {"name": "stock", "unknown": true}, {"name": "prioritize", "unknown": true}, {"name": "close"}]
+      }
+    ],
+    "signatures": {
+      "open": {"actor": "String", "title": "String"},
+      "estimate": {"actor": "String", "points": "Natural", "urgent": "Bool"},
+      "quote": {"actor": "String", "cost": "decimal", "effort": "Duration"},
+      "comment": {"actor": "String", "remark": {"option": "String"}, "budget": {"option": "decimal"}},
+      "plan": {"actor": "String", "steps": {"list": "String"}, "costs": {"list": {"list": "decimal"}}, "levels": {"list": {"member": "Priority"}}},
+      "stock": {"actor": "String", "counts": {"map": ["String", "Natural"]}, "rates": {"map": [{"member": "Priority"}, "decimal"]}},
+      "prioritize": {"actor": "String", "priority": {"member": "Priority"}},
+      "close": {}
+    },
+    "copies": {"prioritize": ["priority"], "quote": ["cost", "effort"], "estimate": ["points", "urgent"]}
+  },
+  "enums": {"Priority": ["Low", "High"]}
+}

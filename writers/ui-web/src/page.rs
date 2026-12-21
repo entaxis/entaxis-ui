@@ -741,6 +741,7 @@ pub(crate) fn inline_safe(text: &str, tag: &str) -> bool {
 /// (records/console-design.md D104, D161).
 pub(crate) fn index_html(
     title: &str,
+    language: Option<&str>,
     body: &str,
     main: bool,
     live: &str,
@@ -763,8 +764,11 @@ pub(crate) fn index_html(
         ),
     };
     let header = brand.map(|b| b.header(root)).unwrap_or_default();
+    let lang = language
+        .map(|s| format!(" lang=\"{}\"", escape(s)))
+        .unwrap_or_default();
     format!(
-        "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" \
+        "<!doctype html>\n<html{lang}>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" \
          content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n{head}\n</head>\n<body>\n\
          {header}<{element} id=\"ui-root\">{body}</{element}>\n<script type=\"application/json\" \
          id=\"ui-live\">{json}</script>\n</body>\n</html>\n",

@@ -14,5 +14,6 @@ use ui::{Page}
 workbenchPage : Page {
     file = "workbench.html"
     title = "Workbench"
+    language = "en"
     entry = workbench
 }

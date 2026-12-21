@@ -45,6 +45,8 @@
 //! (the Message an argument of a call gives, D83).
 
 mod resolve;
+mod types;
+pub mod v4;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -160,8 +162,20 @@ pub const PACKAGE: &str = "package";
 
 /// The answer to a request of the reader [`READER`].
 pub fn read(request: &ReaderRequest) -> ReaderAnswer {
+    let types = request.model.as_ref().map(types::Types::of_v1);
+    read_with(&request.options, &request.inputs, types.as_ref())
+}
+
+/// The answer to the inputs `inputs` with the options `options`, names
+/// resolved against `types`, the model the request carries in either
+/// version (module `types`).
+fn read_with(
+    options: &BTreeMap<String, String>,
+    inputs_given: &[File],
+    types: Option<&types::Types<'_>>,
+) -> ReaderAnswer {
     let mut answer = ReaderAnswer::new(Vec::new());
-    for name in request.options.keys().filter(|n| *n != PACKAGE) {
+    for name in options.keys().filter(|n| *n != PACKAGE) {
         answer.diagnostics.push(Diagnostic::error(
             "jsx-invalid",
             format!(
@@ -172,7 +186,7 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
     }
     // Without a package no name resolves as spec would resolve it in the
     // units, so the reader resolves none and writes nothing.
-    let package = match request.options.get(PACKAGE) {
+    let package = match options.get(PACKAGE) {
         Some(name) => match package_problem(name) {
             None => name.as_str(),
             Some(why) => {
@@ -205,7 +219,7 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
     }
     let mut inputs: Vec<Input<'_>> = Vec::new();
     let mut stems: BTreeMap<&str, &str> = BTreeMap::new();
-    for input in &request.inputs {
+    for input in inputs_given {
         let (file, text) = (input.path.as_str(), input.text.as_str());
         let whole =
             |class, kind: &str, reason: String| Refusal::new(kind, class, reason, 0, text.len());
@@ -278,10 +292,10 @@ pub fn read(request: &ReaderRequest) -> ReaderAnswer {
         }
         // Names resolve against the model the units join (S-4); a request
         // without one is refused where a construct needs it.
-        match &request.model {
-            Some(model) => {
+        match types {
+            Some(types) => {
                 let (problems, resolved) =
-                    resolve::Resolver::new(model, &callable, package).component(component);
+                    resolve::Resolver::new(types, &callable, package).component(component);
                 for p in &problems {
                     let r = Refusal::new(p.kind, Class::Invalid, p.reason.clone(), 0, 0);
                     refuse(&mut answer, input.file, &Refusal { span: p.span, ..r });

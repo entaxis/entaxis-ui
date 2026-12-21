@@ -11,9 +11,10 @@ spec-protocol.workspace = true
 spec-document.workspace = true
 ui-model.workspace = true
 ui-layout.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-spec-check.workspace = true
 jsonschema.workspace = true
+spec-check.workspace = true
 sha2.workspace = true

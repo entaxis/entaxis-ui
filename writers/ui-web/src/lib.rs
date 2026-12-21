@@ -102,6 +102,12 @@
 //! first `list` route and each event with the path of the first route that
 //! fires it, which the console's plans take whole (`console/console.spec`);
 //! nothing reads `TypeDecl.collection` or derives a path from a type's name.
+//!
+//! Over the draft spec-plugin/4 ([`v4`], records/spec-0.3.md) the request
+//! carries the model in `spec-model/2` and no route table: the service view
+//! is read from that model, the console reads `spec-service/4`, and its
+//! paths are those of the default table spec builds that service with
+//! ([`v4::default_table`]).
 
 mod answer;
 mod compile;
@@ -117,6 +123,7 @@ mod records;
 mod routes;
 mod service;
 mod types;
+pub mod v4;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -384,6 +391,51 @@ fn page_file(file: &str) -> bool {
     name.strip_suffix(".html").is_some_and(safe) && (dirs.is_empty() || dirs.split('/').all(safe))
 }
 
+/// The Page profile of RFC 5646 §2.1 (D175). Validate the same subset
+/// when receiving an already constructed model from a writer request.
+fn page_language(tag: &str) -> bool {
+    let alpha = |s: &str| s.bytes().all(|b| b.is_ascii_alphabetic());
+    let mut parts = tag.split('-').peekable();
+    if !parts
+        .next()
+        .is_some_and(|s| (2..=3).contains(&s.len()) && alpha(s))
+    {
+        return false;
+    }
+    parts.next_if(|s| s.len() == 4 && alpha(s));
+    parts.next_if(|s| {
+        (s.len() == 2 && alpha(s)) || (s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit()))
+    });
+    parts.next().is_none()
+}
+
+#[test]
+fn the_language_of_a_page_is_a_tag_in_the_page_profile() {
+    for tag in [
+        "en",
+        "de-CH",
+        "sr-Latn",
+        "sr-Latn-RS",
+        "es-419",
+        "yue-Hant-HK",
+    ] {
+        assert!(page_language(tag), "{tag}");
+    }
+    for tag in [
+        "",
+        "e",
+        "en_US",
+        "en--US",
+        "en-",
+        "en-12",
+        "en-US-Latn",
+        "en\" hidden",
+        "en🙂",
+    ] {
+        assert!(!page_language(tag), "{tag}");
+    }
+}
+
 /// The files of the model's pages, the documents' lowered pages among them,
 /// written as a site; the service view is the model's. The writer carries
 /// no layout module ([`LayoutModule`]).
@@ -398,19 +450,11 @@ pub fn render(model: &Model) -> Result<Vec<WrittenFile>, Refusal> {
 /// run time alone (D165). It renders on a thread of the writer's own with
 /// its stack of [`STACK`] bytes (D137).
 pub fn render_with(model: &Model, options: &Options) -> Result<Vec<WrittenFile>, Refusal> {
-    std::thread::scope(|s| {
-        let rendering = std::thread::Builder::new()
-            .name(WRITER.into())
-            .stack_size(STACK)
-            .spawn_scoped(s, || render_on_this_thread(model, options))
-            .map_err(|e| Refusal {
-                code: UNSUPPORTED,
-                message: format!("the writer cannot start the thread it renders on: {e}"),
-                span: None,
-            })?;
-        rendering
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    render_with_view(model, options, &mut || {
+        service::service_value(
+            &view_of(ui_model::service_view(model))?,
+            options.routes.as_ref(),
+        )
     })
 }
 
@@ -425,16 +469,60 @@ pub fn render_with(model: &Model, options: &Options) -> Result<Vec<WrittenFile>,
 /// can write. Memory the thread does not touch is not committed.
 const STACK: usize = 64 * 1024 * 1024;
 
-/// The files of [`render_with`], rendered on the calling thread.
-fn render_on_this_thread(model: &Model, options: &Options) -> Result<Vec<WrittenFile>, Refusal> {
-    let lowered = lowering::lower(model)?;
-    render_pages(lowered.as_ref().unwrap_or(model), options, &mut || {
-        let view = ui_model::service_view(model).map_err(|e| Refusal {
-            code: e.code(),
-            message: e.to_string(),
-            span: None,
-        })?;
-        service::service_value(&view, options.routes.as_ref())
+/// The files of [`render_with`] for the IR of `ir`, a `ui::Service` bound
+/// to `service`, the service view of a model of either version
+/// (`ui_model::service_view`, `ui_model::service_view_v2`), on the routes
+/// of `table` (records/console-design.md D160; over spec-plugin/4 the
+/// default table of [`v4::default_table`]). The options' own table, when
+/// they carry one, is written as `routes.json`. The IR is read from
+/// `spec-model/1` until it has `spec-model/2` data (records/spec-0.3.md).
+pub fn render_with_service(
+    ir: &Model,
+    service: &ui_model::ServiceView,
+    table: &RouteTable,
+    options: &Options,
+) -> Result<Vec<WrittenFile>, Refusal> {
+    render_with_view(ir, options, &mut || {
+        service::service_value(service, Some(table))
+    })
+}
+
+/// The files of [`render_with`] for the IR of `ir`, a `ui::Service` bound
+/// to what `service` gives, which runs once, when a page first binds it;
+/// rendered on a thread of the writer's own with its stack of [`STACK`]
+/// bytes (D137).
+fn render_with_view(
+    ir: &Model,
+    options: &Options,
+    service: &mut (dyn FnMut() -> Result<PVal, Refusal> + Send),
+) -> Result<Vec<WrittenFile>, Refusal> {
+    std::thread::scope(|s| {
+        let rendering = std::thread::Builder::new()
+            .name(WRITER.into())
+            .stack_size(STACK)
+            .spawn_scoped(s, || {
+                let lowered = lowering::lower(ir)?;
+                render_pages(lowered.as_ref().unwrap_or(ir), options, service)
+            })
+            .map_err(|e| Refusal {
+                code: UNSUPPORTED,
+                message: format!("the writer cannot start the thread it renders on: {e}"),
+                span: None,
+            })?;
+        rendering
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+/// A view, or its error as a refusal.
+fn view_of(
+    view: Result<ui_model::ServiceView, ui_model::ViewError>,
+) -> Result<ui_model::ServiceView, Refusal> {
+    view.map_err(|e| Refusal {
+        code: e.code(),
+        message: e.to_string(),
+        span: None,
     })
 }
 
@@ -628,6 +716,12 @@ fn render_pages(
             }
         }
         let title = p.req_text("title")?;
+        let language = p.text("language")?;
+        if language.is_some_and(|tag| !page_language(tag)) {
+            return Err(p.invalid(
+                "a page language needs a language code, with an optional script and region",
+            ));
+        }
         // An overlay's brand fills the page's Brand in its own Header, and
         // stands in a banner of its own only above a page without a Header:
         // a page shows one banner (records/console-design.md D118). Its logo
@@ -693,6 +787,7 @@ fn render_pages(
         staged.push((
             file,
             title,
+            language,
             written.html,
             program.main,
             live.to_string(),
@@ -717,11 +812,12 @@ fn render_pages(
     let mut files = Vec::new();
     match options.output {
         Output::Site => {
-            for (file, title, html, main, live, root, header) in &staged {
+            for (file, title, language, html, main, live, root, header) in &staged {
                 files.push(text_file(
                     file.to_string(),
                     page::index_html(
                         title,
+                        *language,
                         html,
                         *main,
                         live,
@@ -766,10 +862,18 @@ fn render_pages(
                 css: &css,
                 js: RUNTIME,
             };
-            for (file, title, html, main, live, _, header) in &staged {
+            for (file, title, language, html, main, live, _, header) in &staged {
                 files.push(text_file(
                     file.to_string(),
-                    page::index_html(title, html, *main, live, &assets, brand.filter(|_| !header)),
+                    page::index_html(
+                        title,
+                        *language,
+                        html,
+                        *main,
+                        live,
+                        &assets,
+                        brand.filter(|_| !header),
+                    ),
                 ));
             }
         }

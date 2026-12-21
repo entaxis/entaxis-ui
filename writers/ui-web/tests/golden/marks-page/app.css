@@ -81,6 +81,7 @@
   --ui-measure-card: 360px;
   --ui-measure-key: 128px;
   --ui-editor-height: 240px;
+  --ui-touch-target: 44px;
 }
 
 @media (prefers-color-scheme: light) {
@@ -624,6 +625,13 @@ th {
    as a row's Run, is no section of its own (D142, D143). */
 .kit-actions > .kit-form, .kit-toolbar > .kit-form, td > .kit-form { border-block-start: 0; padding-block-start: 0; }
 
+/* An input's preferred size must not push its form through the toolbar. */
+.kit-toolbar > .kit-form { min-inline-size: 0; }
+.kit-toolbar > .kit-form input[type="text"] {
+  max-inline-size: -webkit-fill-available;
+  max-inline-size: stretch;
+}
+
 /* Availability (records/console-design.md D116, D173): a disclosure is available when the page says
    so, its state data-available, or when it holds an Available note; closed, one that is not
    available is hidden from its row of actions, and open, it stays with its answer, its summary
@@ -1053,6 +1061,8 @@ form[aria-busy="true"] { cursor: progress; }
 }
 
 .ui-panel {
+  /* Allow a wide table to scroll inside a flex panel (D174). */
+  min-inline-size: 0;
   order: 1;
   flex-basis: 100%;
   display: none;
@@ -1081,6 +1091,24 @@ form[aria-busy="true"] { cursor: progress; }
 }
 
 .kit-segmented > .ui-tab > .ui-panel { padding-block-start: var(--ui-space-md); }
+
+/* D174. Only a coarse primary pointer needs the larger targets. Let
+   text wrap when a label spans the viewport. Keep inline prose inline. */
+@media (pointer: coarse) {
+  button, summary, select, textarea,
+  input:not([type="radio"], [type="checkbox"], [type="hidden"]),
+  label[for], .ui-checkbox, .ui-option {
+    min-block-size: var(--ui-touch-target);
+    min-inline-size: var(--ui-touch-target);
+  }
+
+  .ui-tab > label, .ui-field > label[for] {
+    display: flex;
+    align-items: center;
+  }
+
+  .ui-disclosure > summary { align-content: center; }
+}
 
 /* A state machine's graph (records/console-design.md D121, D123, D126): a framed well of the
    canvas, inside a panel as on the page, as wide as its place whatever the drawing's width, that

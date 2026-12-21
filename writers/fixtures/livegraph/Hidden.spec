@@ -2,7 +2,7 @@ spec 0.1
 
 package livegraph
 
-use ui::{Argument, Binding, Body, Call, Choose, Component, MessageText, Parameter, Query, Run, SlotFill, TextRuns}
+use ui::{Argument, Binding, Body, Call, Choose, Component, Element, MessageText, Parameter, Query, Run, SlotFill, TextRuns}
 
 # The machine of one type drawn from the graph its simulation answers at run time, from the route _/machine/{type}/live, once in the second panel of segmented tabs and once in a closed disclosure, both hidden when the answer arrives, as entaxis-studio opens on its first tab; the runtime places each graph when it is rendered.
 hidden : Component {
@@ -201,7 +201,7 @@ hidden_n3_a_id : Argument {
 
 hidden_n3_children : SlotFill {
     slot = "children"
-    content = [hidden_n4, hidden_n6, hidden_n11]
+    content = [hidden_n4, hidden_n6, hidden_n22]
 }
 
 hidden_n4 : Body {
@@ -291,7 +291,7 @@ hidden_n6_a_label : Argument {
 
 hidden_n6_children : SlotFill {
     slot = "children"
-    content = [hidden_n7, hidden_n9]
+    content = [hidden_n7, hidden_n20]
 }
 
 hidden_n7 : Body {
@@ -328,7 +328,7 @@ hidden_n8 : Body {
 }
 
 hidden_n8_call : Call {
-    component = ui::kit::kitParagraph
+    component = ui::kit::kitStack
     arguments = [hidden_n8_a_id]
     slots = [hidden_n8_children]
 }
@@ -336,41 +336,12 @@ hidden_n8_call : Call {
 hidden_n8_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "current"
+    literal = "state-detail"
 }
 
 hidden_n8_children : SlotFill {
     slot = "children"
-    content = [hidden_n8_text]
-}
-
-hidden_n8_text : Body {
-    form = TextRuns
-    runs = hidden_n8_runs
-}
-
-hidden_n8_runs : TextRuns {
-    runs = [hidden_n8_r0, hidden_n8_r1, hidden_n8_r2]
-}
-
-hidden_n8_r0 : Run {
-    form = Literal
-    literal = "The article is in "
-}
-
-hidden_n8_r1 : Run {
-    form = Binding
-    binding = hidden_n8_r1_v
-}
-
-hidden_n8_r1_v : Binding {
-    expression = "sim.data.state"
-    dependencies = ["sim.data.state"]
-}
-
-hidden_n8_r2 : Run {
-    form = Literal
-    literal = "."
+    content = [hidden_n9, hidden_n10]
 }
 
 hidden_n9 : Body {
@@ -379,26 +350,49 @@ hidden_n9 : Body {
 }
 
 hidden_n9_call : Call {
-    component = ui::kit::kitTab
-    arguments = [hidden_n9_a_id, hidden_n9_a_label]
+    component = ui::kit::kitParagraph
+    arguments = [hidden_n9_a_id]
     slots = [hidden_n9_children]
 }
 
 hidden_n9_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "machine"
-}
-
-hidden_n9_a_label : Argument {
-    parameter = "label"
-    form = Literal
-    literal = "Machine"
+    literal = "current"
 }
 
 hidden_n9_children : SlotFill {
     slot = "children"
-    content = [hidden_n10]
+    content = [hidden_n9_text]
+}
+
+hidden_n9_text : Body {
+    form = TextRuns
+    runs = hidden_n9_runs
+}
+
+hidden_n9_runs : TextRuns {
+    runs = [hidden_n9_r0, hidden_n9_r1, hidden_n9_r2]
+}
+
+hidden_n9_r0 : Run {
+    form = Literal
+    literal = "The article is in "
+}
+
+hidden_n9_r1 : Run {
+    form = Binding
+    binding = hidden_n9_r1_v
+}
+
+hidden_n9_r1_v : Binding {
+    expression = "sim.data.state"
+    dependencies = ["sim.data.state"]
+}
+
+hidden_n9_r2 : Run {
+    form = Literal
+    literal = "."
 }
 
 hidden_n10 : Body {
@@ -407,42 +401,20 @@ hidden_n10 : Body {
 }
 
 hidden_n10_call : Call {
-    component = ui::kit::kitMachineGraph
-    arguments = [hidden_n10_a_id, hidden_n10_a_label, hidden_n10_a_graph, hidden_n10_a_current]
+    component = ui::kit::kitDataTable
+    arguments = [hidden_n10_a_id]
+    slots = [hidden_n10_children]
 }
 
 hidden_n10_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "tab-graph"
+    literal = "history"
 }
 
-hidden_n10_a_label : Argument {
-    parameter = "label"
-    form = Literal
-    literal = "Article in a tab"
-}
-
-hidden_n10_a_graph : Argument {
-    parameter = "graph"
-    form = Binding
-    value = hidden_n10_a_graph_v
-}
-
-hidden_n10_a_graph_v : Binding {
-    expression = "sim.data.graph"
-    dependencies = ["sim.data.graph"]
-}
-
-hidden_n10_a_current : Argument {
-    parameter = "current"
-    form = Binding
-    value = hidden_n10_a_current_v
-}
-
-hidden_n10_a_current_v : Binding {
-    expression = "sim.data.state"
-    dependencies = ["sim.data.state"]
+hidden_n10_children : SlotFill {
+    slot = "children"
+    content = [hidden_n11, hidden_n12, hidden_n16]
 }
 
 hidden_n11 : Body {
@@ -451,68 +423,419 @@ hidden_n11 : Body {
 }
 
 hidden_n11_call : Call {
-    component = ui::kit::kitDisclosure
-    arguments = [hidden_n11_a_id, hidden_n11_a_label]
+    component = ui::kit::kitTableCaption
+    arguments = [hidden_n11_a_id]
     slots = [hidden_n11_children]
 }
 
 hidden_n11_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "more"
+    literal = "label"
 }
 
-hidden_n11_a_label : Argument {
+hidden_n11_children : SlotFill {
+    slot = "children"
+    content = [hidden_n11_text]
+}
+
+hidden_n11_text : Body {
+    form = TextRuns
+    runs = hidden_n11_runs
+}
+
+hidden_n11_runs : TextRuns {
+    runs = [hidden_n11_r0]
+}
+
+hidden_n11_r0 : Run {
+    form = Literal
+    literal = "Review history"
+}
+
+hidden_n12 : Body {
+    form = Element
+    element = hidden_n12_el
+}
+
+hidden_n12_el : Element {
+    id = "head"
+    kind = TableRow
+    children = [hidden_n13, hidden_n14, hidden_n15]
+}
+
+hidden_n13 : Body {
+    form = Call
+    call = hidden_n13_call
+}
+
+hidden_n13_call : Call {
+    component = ui::kit::kitTableHeader
+    arguments = [hidden_n13_a_id]
+    slots = [hidden_n13_children]
+}
+
+hidden_n13_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "revision"
+}
+
+hidden_n13_children : SlotFill {
+    slot = "children"
+    content = [hidden_n13_text]
+}
+
+hidden_n13_text : Body {
+    form = TextRuns
+    runs = hidden_n13_runs
+}
+
+hidden_n13_runs : TextRuns {
+    runs = [hidden_n13_r0]
+}
+
+hidden_n13_r0 : Run {
+    form = Literal
+    literal = "Revision"
+}
+
+hidden_n14 : Body {
+    form = Call
+    call = hidden_n14_call
+}
+
+hidden_n14_call : Call {
+    component = ui::kit::kitTableHeader
+    arguments = [hidden_n14_a_id]
+    slots = [hidden_n14_children]
+}
+
+hidden_n14_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "review"
+}
+
+hidden_n14_children : SlotFill {
+    slot = "children"
+    content = [hidden_n14_text]
+}
+
+hidden_n14_text : Body {
+    form = TextRuns
+    runs = hidden_n14_runs
+}
+
+hidden_n14_runs : TextRuns {
+    runs = [hidden_n14_r0]
+}
+
+hidden_n14_r0 : Run {
+    form = Literal
+    literal = "Review"
+}
+
+hidden_n15 : Body {
+    form = Call
+    call = hidden_n15_call
+}
+
+hidden_n15_call : Call {
+    component = ui::kit::kitTableHeader
+    arguments = [hidden_n15_a_id]
+    slots = [hidden_n15_children]
+}
+
+hidden_n15_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "state"
+}
+
+hidden_n15_children : SlotFill {
+    slot = "children"
+    content = [hidden_n15_text]
+}
+
+hidden_n15_text : Body {
+    form = TextRuns
+    runs = hidden_n15_runs
+}
+
+hidden_n15_runs : TextRuns {
+    runs = [hidden_n15_r0]
+}
+
+hidden_n15_r0 : Run {
+    form = Literal
+    literal = "State"
+}
+
+hidden_n16 : Body {
+    form = Element
+    element = hidden_n16_el
+}
+
+hidden_n16_el : Element {
+    id = "first"
+    kind = TableRow
+    children = [hidden_n17, hidden_n18, hidden_n19]
+}
+
+hidden_n17 : Body {
+    form = Call
+    call = hidden_n17_call
+}
+
+hidden_n17_call : Call {
+    component = ui::kit::kitTableCell
+    arguments = [hidden_n17_a_id]
+    slots = [hidden_n17_children]
+}
+
+hidden_n17_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "revision"
+}
+
+hidden_n17_children : SlotFill {
+    slot = "children"
+    content = [hidden_n17_text]
+}
+
+hidden_n17_text : Body {
+    form = TextRuns
+    runs = hidden_n17_runs
+}
+
+hidden_n17_runs : TextRuns {
+    runs = [hidden_n17_r0]
+}
+
+hidden_n17_r0 : Run {
+    form = Literal
+    literal = "article-revision-de9e77097c14da5690dd2a97e8fa"
+}
+
+hidden_n18 : Body {
+    form = Call
+    call = hidden_n18_call
+}
+
+hidden_n18_call : Call {
+    component = ui::kit::kitTableCell
+    arguments = [hidden_n18_a_id]
+    slots = [hidden_n18_children]
+}
+
+hidden_n18_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "review"
+}
+
+hidden_n18_children : SlotFill {
+    slot = "children"
+    content = [hidden_n18_text]
+}
+
+hidden_n18_text : Body {
+    form = TextRuns
+    runs = hidden_n18_runs
+}
+
+hidden_n18_runs : TextRuns {
+    runs = [hidden_n18_r0]
+}
+
+hidden_n18_r0 : Run {
+    form = Literal
+    literal = "First reading"
+}
+
+hidden_n19 : Body {
+    form = Call
+    call = hidden_n19_call
+}
+
+hidden_n19_call : Call {
+    component = ui::kit::kitTableCell
+    arguments = [hidden_n19_a_id]
+    slots = [hidden_n19_children]
+}
+
+hidden_n19_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "state"
+}
+
+hidden_n19_children : SlotFill {
+    slot = "children"
+    content = [hidden_n19_text]
+}
+
+hidden_n19_text : Body {
+    form = TextRuns
+    runs = hidden_n19_runs
+}
+
+hidden_n19_runs : TextRuns {
+    runs = [hidden_n19_r0]
+}
+
+hidden_n19_r0 : Run {
+    form = Binding
+    binding = hidden_n19_r0_v
+}
+
+hidden_n19_r0_v : Binding {
+    expression = "sim.data.state"
+    dependencies = ["sim.data.state"]
+}
+
+hidden_n20 : Body {
+    form = Call
+    call = hidden_n20_call
+}
+
+hidden_n20_call : Call {
+    component = ui::kit::kitTab
+    arguments = [hidden_n20_a_id, hidden_n20_a_label]
+    slots = [hidden_n20_children]
+}
+
+hidden_n20_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "machine"
+}
+
+hidden_n20_a_label : Argument {
     parameter = "label"
     form = Literal
     literal = "Machine"
 }
 
-hidden_n11_children : SlotFill {
+hidden_n20_children : SlotFill {
     slot = "children"
-    content = [hidden_n12]
+    content = [hidden_n21]
 }
 
-hidden_n12 : Body {
+hidden_n21 : Body {
     form = Call
-    call = hidden_n12_call
+    call = hidden_n21_call
 }
 
-hidden_n12_call : Call {
+hidden_n21_call : Call {
     component = ui::kit::kitMachineGraph
-    arguments = [hidden_n12_a_id, hidden_n12_a_label, hidden_n12_a_graph, hidden_n12_a_current]
+    arguments = [hidden_n21_a_id, hidden_n21_a_label, hidden_n21_a_graph, hidden_n21_a_current]
 }
 
-hidden_n12_a_id : Argument {
+hidden_n21_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "tab-graph"
+}
+
+hidden_n21_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Article in a tab"
+}
+
+hidden_n21_a_graph : Argument {
+    parameter = "graph"
+    form = Binding
+    value = hidden_n21_a_graph_v
+}
+
+hidden_n21_a_graph_v : Binding {
+    expression = "sim.data.graph"
+    dependencies = ["sim.data.graph"]
+}
+
+hidden_n21_a_current : Argument {
+    parameter = "current"
+    form = Binding
+    value = hidden_n21_a_current_v
+}
+
+hidden_n21_a_current_v : Binding {
+    expression = "sim.data.state"
+    dependencies = ["sim.data.state"]
+}
+
+hidden_n22 : Body {
+    form = Call
+    call = hidden_n22_call
+}
+
+hidden_n22_call : Call {
+    component = ui::kit::kitDisclosure
+    arguments = [hidden_n22_a_id, hidden_n22_a_label]
+    slots = [hidden_n22_children]
+}
+
+hidden_n22_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "more"
+}
+
+hidden_n22_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Machine"
+}
+
+hidden_n22_children : SlotFill {
+    slot = "children"
+    content = [hidden_n23]
+}
+
+hidden_n23 : Body {
+    form = Call
+    call = hidden_n23_call
+}
+
+hidden_n23_call : Call {
+    component = ui::kit::kitMachineGraph
+    arguments = [hidden_n23_a_id, hidden_n23_a_label, hidden_n23_a_graph, hidden_n23_a_current]
+}
+
+hidden_n23_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "disclosure-graph"
 }
 
-hidden_n12_a_label : Argument {
+hidden_n23_a_label : Argument {
     parameter = "label"
     form = Literal
     literal = "Article in a disclosure"
 }
 
-hidden_n12_a_graph : Argument {
+hidden_n23_a_graph : Argument {
     parameter = "graph"
     form = Binding
-    value = hidden_n12_a_graph_v
+    value = hidden_n23_a_graph_v
 }
 
-hidden_n12_a_graph_v : Binding {
+hidden_n23_a_graph_v : Binding {
     expression = "sim.data.graph"
     dependencies = ["sim.data.graph"]
 }
 
-hidden_n12_a_current : Argument {
+hidden_n23_a_current : Argument {
     parameter = "current"
     form = Binding
-    value = hidden_n12_a_current_v
+    value = hidden_n23_a_current_v
 }
 
-hidden_n12_a_current_v : Binding {
+hidden_n23_a_current_v : Binding {
     expression = "sim.data.state"
     dependencies = ["sim.data.state"]
 }

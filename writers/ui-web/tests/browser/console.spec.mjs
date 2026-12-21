@@ -35,6 +35,8 @@ async function form(scope, event) {
   if (!(await summary.evaluate(s => s.parentElement.open))) await summary.click()
   return scope.getByRole("form", {name: event, exact: true})
 }
+/** The form of an operation in a card of the console on spec-service/4, which stands open. */
+const form4 = (scope, event) => scope.getByRole("form", {name: event, exact: true})
 /** The value a card shows for a field: the group of its description list that names the field and holds the value. */
 const value = (scope, field, shown) => scope.locator("dl > div")
   .filter({has: scope.page().locator("dt").getByText(field, {exact: true})})
@@ -540,7 +542,7 @@ test("a list keyed by position shows lines whose fields repeat and keeps each pl
   const first = page.locator('[id="trace.lines.0.line"]')
   await first.evaluate(e => { e.kept = true })
 
-  api.trace.push({step: 1, instance: "alice", event: "open", from: "Absent", to: "Open", outcome: "moved"})
+  api.trace.push({step: 1, instance: "alice", event: "open", transition: "system:Ticket/operation:open/outcome:0", from: "Absent", to: "Open", outcome: "moved"})
   await page.clock.runFor(2000)
   await expect(lines).toHaveText(["Step 0: alice Initial", "Step 0: bob Initial", "Step 1: alice Moved"])
   expect(await first.evaluate(e => e.kept)).toBe(true)
@@ -559,7 +561,7 @@ test("a list keyed by position shows lines whose fields repeat and keeps each pl
 test("a live source sends its query parameters as percent-encoded tagged values, which the server checks", async ({browser, api}) => {
   api.trace.push(
     {step: 0, instance: "alice", event: "", from: "Absent", to: "Absent", outcome: "initial"},
-    {step: 1, instance: "alice", event: "open", from: "Absent", to: "Open", outcome: "moved"},
+    {step: 1, instance: "alice", event: "open", transition: "system:Ticket/operation:open/outcome:0", from: "Absent", to: "Open", outcome: "moved"},
   )
   const context = await browser.newContext()
   const page = await context.newPage()
@@ -572,18 +574,69 @@ test("a live source sends its query parameters as percent-encoded tagged values,
   const reads = api.log.filter(r => r.path === "/api/_trace")
   expect(reads.length).toBe(1)
   const tagged = value => encodeURIComponent(JSON.stringify(value))
-  expect(reads[0].query).toBe(`?limit=${tagged({kind: "nat", value: 50})}&initial=${tagged({kind: "bool", value: true})}`)
-  expect(reads[0].query).toBe("?limit=%7B%22kind%22%3A%22nat%22%2C%22value%22%3A50%7D&initial=%7B%22kind%22%3A%22bool%22%2C%22value%22%3Atrue%7D")
+  expect(reads[0].query).toBe(`?limit=${tagged({kind: "int", value: 50})}&initial=${tagged({kind: "bool", value: true})}`)
+  expect(reads[0].query).toBe("?limit=%7B%22kind%22%3A%22int%22%2C%22value%22%3A50%7D&initial=%7B%22kind%22%3A%22bool%22%2C%22value%22%3Atrue%7D")
 
   const refused = async query => {
     const response = await page.request.get(api.url + "api/_trace" + query)
     return [response.status(), (await response.json()).code]
   }
-  expect(await refused(reads[0].query + `&limit=${tagged({kind: "nat", value: 1})}`)).toEqual([400, "bad-input"])
+  expect(await refused(reads[0].query + `&limit=${tagged({kind: "int", value: 1})}`)).toEqual([400, "bad-input"])
+  expect(await refused(`?limit=${tagged({kind: "nat", value: 50})}&initial=${tagged({kind: "bool", value: true})}`)).toEqual([400, "bad-input"])
   expect(await refused("?limit=50&initial=true")).toEqual([400, "bad-input"])
   expect(await refused(`?limit=${tagged({kind: "text", value: "50"})}&initial=${tagged({kind: "bool", value: true})}`)).toEqual([400, "bad-input"])
-  const last = await page.request.get(api.url + `api/_trace?limit=${tagged({kind: "nat", value: 1})}&initial=${tagged({kind: "bool", value: false})}`)
-  expect(await last.json()).toEqual([{step: 1, instance: "alice", event: "open", from: "Absent", to: "Open", outcome: "moved"}])
+  const last = await page.request.get(api.url + `api/_trace?limit=${tagged({kind: "int", value: 1})}&initial=${tagged({kind: "bool", value: false})}`)
+  expect(await last.json()).toEqual([{step: 1, instance: "alice", event: "open", transition: "system:Ticket/operation:open/outcome:0", from: "Absent", to: "Open", outcome: "moved"}])
+  await context.close()
+})
+
+// The console built from spec-model/2 (tests/golden/console-kinds-v2) in front of the stand-in of
+// spec-service/4 at /v2/: a Choice names its closed set, so the member it gives is sent as
+// {kind: member, type, name}, alone, as a list's item and as a map's key (records/spec-0.3.md).
+test("on spec-service/4 a picked member is sent with its closed set, alone, in a list and as a map's key", async ({browser, api}) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.goto(api.url + "v2/")
+  const t1 = card(page, "t1")
+  await expect(state(t1)).toHaveText("Open")
+  await expect(t1.getByText("priority = Priority.Low", {exact: true})).toBeVisible()
+  const posted = () => api.log.filter(r => r.method === "POST").map(r => ({path: r.path, args: JSON.parse(r.body).args}))
+  const member = name => ({kind: "member", type: "Priority", name})
+  const entries = scope => scope.locator(":scope > ol > li")
+  const add = scope => scope.locator(":scope > button").click()
+
+  const prioritize = form4(t1, "prioritize")
+  await submit(prioritize, "prioritize", {actor: "ann", High: true})
+  await expect(prioritize.getByRole("status")).toHaveText("Step 1: Open to Open")
+  expect(posted().at(-1)).toEqual({path: "/v2/api/tickets/t1/prioritize", args: {actor: {kind: "string", value: "ann"}, priority: member("High")}})
+
+  const plan = form4(t1, "plan")
+  const levels = plan.getByRole("group", {name: "levels", exact: true})
+  await add(levels)
+  await add(levels)
+  await entries(levels).nth(0).getByRole("radio", {name: "Low", exact: true}).check()
+  await entries(levels).nth(1).getByRole("radio", {name: "High", exact: true}).check()
+  await submit(plan, "plan", {actor: "ann"})
+  await expect(plan.getByRole("status")).toHaveText("Step 2: Open to Open")
+  expect(posted().at(-1).args.levels).toEqual({kind: "list", items: [member("Low"), member("High")]})
+
+  const stock = form4(t1, "stock")
+  const rates = stock.getByRole("group", {name: "rates", exact: true})
+  await add(rates)
+  await entries(rates).nth(0).getByRole("radio", {name: "High", exact: true}).check()
+  await entries(rates).nth(0).getByLabel("rates value", {exact: true}).fill("1.25")
+  await submit(stock, "stock", {actor: "ben"})
+  await expect(stock.getByRole("status")).toHaveText("Step 3: Open to Open")
+  expect(posted().at(-1).args).toEqual({
+    actor: {kind: "string", value: "ben"},
+    counts: {kind: "map", entries: []},
+    rates: {kind: "map", entries: [{key: member("High"), value: {kind: "decimal", value: "1.25"}}]},
+  })
+
+  // The stand-in refuses a member without its closed set, as spec-service/4 does.
+  const refused = await page.request.post(api.url + "v2/api/tickets/t1/prioritize",
+    {data: {args: {actor: {kind: "string", value: "ann"}, priority: {kind: "member", name: "High"}}}})
+  expect(refused.status()).toBe(400)
   await context.close()
 })
 

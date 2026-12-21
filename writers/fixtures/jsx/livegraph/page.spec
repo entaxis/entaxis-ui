@@ -43,6 +43,7 @@ currentPage_title : Argument {
 hiddenPage : Page {
     file = "hidden.html"
     title = "Hidden machine"
+    language = "en"
     entry = hidden
     arguments = [hiddenPage_title]
 }

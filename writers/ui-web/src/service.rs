@@ -22,7 +22,7 @@
 
 use spec_model::TypeRef;
 use spec_protocol::routes::RouteTable;
-use ui_model::{FieldView, ServiceType, ServiceView, StateGraph};
+use ui_model::{FieldView, ModelVersion, ServiceType, ServiceView, StateGraph};
 
 use crate::Refusal;
 use crate::expr::PVal;
@@ -260,6 +260,18 @@ fn service_type(
     Ok(PVal::record(vec![
         ("name", PVal::text(&t.name)),
         ("listPath", PVal::Text(list)),
+        // The API the console reads: spec-model/1's, or spec-service/4 for a
+        // service built from spec-model/2 (records/spec-0.3.md).
+        (
+            "model",
+            PVal::Member(
+                match view.version {
+                    ModelVersion::V1 => "SpecModel1",
+                    ModelVersion::V2 => "SpecModel2",
+                }
+                .into(),
+            ),
+        ),
         ("stateField", state_field),
         ("states", PVal::list(states)),
         ("transitions", PVal::list(transitions)),
@@ -378,6 +390,13 @@ fn input(
         }
         _ => {}
     }
+    // A member of spec-model/2 names its closed set (contracts §1,
+    // `member{type, name}`): the input's type, an enum the model declares
+    // (an inline enum is lifted to one, G6).
+    let closed_set = match (view.version, kind, ty) {
+        (ModelVersion::V2, "Member", TypeRef::Named { name, .. }) => name.clone(),
+        _ => String::new(),
+    };
     Ok(PVal::record(vec![
         ("name", PVal::text(name)),
         ("label", PVal::text(label)),
@@ -387,6 +406,7 @@ fn input(
             "members",
             PVal::list(members.iter().map(PVal::text).collect()),
         ),
+        ("closedSet", PVal::Text(closed_set)),
         ("parts", PVal::list(parts)),
     ]))
 }
@@ -401,13 +421,19 @@ fn kind_of(view: &ServiceView, ty: &TypeRef) -> (&'static str, Vec<String>) {
         }
         TypeRef::Named { name, args } if name == "List" && args.len() == 1 => ("List", Vec::new()),
         TypeRef::Named { name, args } if name == "Map" && args.len() == 2 => ("Map", Vec::new()),
-        TypeRef::Named { name, args } if args.is_empty() => match name.as_str() {
-            "Text" => ("Text", Vec::new()),
-            "Natural" => ("Natural", Vec::new()),
-            "Decimal" => ("Decimal", Vec::new()),
-            "Duration" => ("Duration", Vec::new()),
-            "Bool" => ("Bool", Vec::new()),
-            other => match view.closed_sets.get(other) {
+        TypeRef::Named { name, args } if args.is_empty() => match (view.version, name.as_str()) {
+            (ModelVersion::V1, "Text") | (ModelVersion::V2, "String") => ("Text", Vec::new()),
+            // `Natural` is spec-model/2's alias of `Int` marked natural (G17).
+            (_, "Natural") => ("Natural", Vec::new()),
+            // spec-model/2's whole number, signed (records/console-design.md
+            // D145), which spec-model/1 does not have.
+            (ModelVersion::V2, "Int") => ("Int", Vec::new()),
+            (ModelVersion::V1, "Decimal") | (ModelVersion::V2, "decimal") => {
+                ("Decimal", Vec::new())
+            }
+            (_, "Duration") => ("Duration", Vec::new()),
+            (_, "Bool") => ("Bool", Vec::new()),
+            (_, other) => match view.closed_sets.get(other) {
                 Some(members) => ("Member", members.clone()),
                 None => ("Other", Vec::new()),
             },

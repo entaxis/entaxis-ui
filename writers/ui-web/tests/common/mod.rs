@@ -77,6 +77,7 @@ pub fn table_in(model: &Model, build: &str) -> RouteTable {
                 method: Method::from_name(&text("method")).expect("a method"),
                 path: text("path"),
                 target: text("target"),
+                ..Route::default()
             }
         })
         .collect();

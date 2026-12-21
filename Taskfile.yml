@@ -310,18 +310,16 @@ tasks:
 
   writers:
     desc: Build the Entaxis Spec writers program spec-ui into build/writers, after ui-layout's wasm module, which spec-ui builds in
-    dir: writers
     deps: [layout:wasm]
     cmds:
-      - cargo build --locked --release --target-dir "{{.ROOT_DIR}}/build/writers"
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- writer
 
   install:
     desc: Build spec-ui in release mode, after ui-layout's wasm module, which it builds in, and install it to ~/.local/bin, or to <prefix>/bin with PREFIX=<prefix>
-    deps: [layout:wasm]
+    deps: [writers]
     vars:
       PREFIX: '{{.PREFIX | default (print .HOME "/.local")}}'
     cmds:
-      - cd writers && cargo build --locked --release -p spec-ui --target-dir "{{.ROOT_DIR}}/build/writers"
       - install -D -m 0755 build/writers/release/spec-ui "{{.PREFIX}}/bin/spec-ui"
 
   writers:test:
@@ -345,124 +343,45 @@ tasks:
       - npm ci --no-audit --no-fund
       - npx playwright test --workers=2
 
-  spec-cli:
-    desc: Build the spec command line of the spec revision writers/Cargo.lock pins into build/spec-cli, unless SPEC names one built from that revision
+  writers:tools:test:
+    desc: Check the writer fixture and tool selection rules
     run: once
-    status:
-      - test -n "$SPEC"
     cmds:
-      - |
-        set -eu
-        pin=$(sed -n 's|^source = "git+\(https://github.com/entaxis/spec\)?rev=\([0-9a-f]\{40\}\)#\2"$|\1 \2|p' writers/Cargo.lock | sort -u)
-        if [ -z "$pin" ] || [ "$(printf '%s\n' "$pin" | wc -l)" -ne 1 ]; then
-          echo "spec-cli: writers/Cargo.lock pins no single revision of github.com/entaxis/spec: $pin" >&2
-          exit 1
-        fi
-        set -- $pin
-        cargo install --locked --git "$1" --rev "$2" spec-cli --root "{{.ROOT_DIR}}/build/spec-cli" --target-dir "{{.ROOT_DIR}}/build/spec-cli/target-$2"
-        installed=$(node -e 'const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(Object.keys(d.installs || {}).filter(k => k.startsWith("spec-cli ")).join("\n"))' "{{.ROOT_DIR}}/build/spec-cli/.crates2.json")
-        case "$installed" in
-          *"?rev=$2#$2)") ;;
-          *)
-            echo "spec-cli: build/spec-cli holds $installed, not the pinned revision $2 of $1" >&2
-            exit 1
-            ;;
-        esac
-        "{{.ROOT_DIR}}/build/spec-cli/bin/spec" --version
+      - cargo test --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build
+
+  spec-cli:
+    desc: Check the installed spec on PATH or the one named by SPEC against writers/Cargo.lock
+    run: once
+    cmds:
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- spec-cli {{.SPEC | default "spec" | shellQuote}}
 
   writers:todo:
-    desc: Build the project of writers/fixtures/todo-docker into DIR with the spec command line SPEC, the console of a Build that names the served build todo in routesOf with spec build --target ui-web, for the default table into DIR/default, for the binding moved alone (profile moved) into DIR/moved and with the collection renamed too (profiles moved and renamed) into DIR/renamed, and the Go service of todo for the profiles PROFILES into DIR/service
+    desc: Build the default, moved and renamed consoles and the Go service for PROFILES into DIR
     internal: true
     deps: [writers]
-    vars:
-      PROFILES: '{{.PROFILES | default ""}}'
     cmds:
-      - |
-        set -eu
-        dir="{{.DIR}}"
-        spec=$(command -v "{{.SPEC}}")
-        case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
-        rm -rf "$dir"
-        mkdir -p "$dir/project"
-        for f in todo.spec renamed.spec build.spec routes.spec; do cp "writers/fixtures/todo-docker/$f" "$dir/project/$f"; done
-        export XDG_DATA_HOME="$dir/data"
-        "$spec" install console > "$dir/dependency"
-        digest=$(sed -n 's/^ *digest = "\(sha256:[0-9a-f]*\)"$/\1/p' "$dir/dependency")
-        [ -n "$digest" ] || { echo "writers:todo: spec install console printed no digest" >&2; exit 1; }
-        printf '%s\n' 'spec 0.1' '' \
-          'entaxisUiConsole : Dependency {' '    name = "entaxis-ui-console"' "    digest = \"$digest\"" '}' '' \
-          'console : Build {' '    sources = ["todo.spec", "renamed.spec"]' '    deps = [entaxisUiConsole]' '    out = "out"' '    routesOf = todo' '}' '' \
-          'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 3' '    contributes = [Writer]' \
-          '    program = "{{.ROOT_DIR}}/build/writers/release/spec-ui"' '}' > "$dir/project/console.spec"
-        cd "$dir/project"
-        "$spec" build console.spec build.spec routes.spec --target ui-web
-        mv out/ui-web "$dir/default"
-        "$spec" build console.spec build.spec routes.spec --target ui-web --profile moved
-        mv out/ui-web "$dir/moved"
-        "$spec" build console.spec build.spec routes.spec --target ui-web --profile moved --profile renamed
-        mv out/ui-web "$dir/renamed"
-        profiles=""
-        {{if .PROFILES}}for p in {{.PROFILES}}; do profiles="$profiles --profile $p"; done{{end}}
-        CGO_ENABLED=0 "$spec" build build.spec routes.spec --target go --entry service $profiles --out "$dir/service"
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- todo {{.SPEC | default "spec" | shellQuote}} {{.DIR | shellQuote}} {{.PROFILES | default "" | shellQuote}}
 
   writers:livegraph:
-    desc: Build the synthetic live graph pages of writers/fixtures/jsx/livegraph into DIR/site with a real spec build --target ui-web of the spec command line SPEC and spec-ui, which answers ui-layout's wasm module and its glue beside the pages
+    desc: Build the synthetic live graph pages with the layout module and glue into DIR/site
     internal: true
     deps: [writers]
     cmds:
-      - |
-        set -eu
-        dir="{{.DIR}}"
-        spec=$(command -v "{{.SPEC}}")
-        case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
-        rm -rf "$dir"
-        mkdir -p "$dir/project/model" "$dir/project/kit"
-        cp .model/*.spec "$dir/project/model/"
-        cp writers/fixtures/kit/*.spec "$dir/project/kit/"
-        cp writers/fixtures/livegraph/Live.spec writers/fixtures/livegraph/Current.spec writers/fixtures/livegraph/Hidden.spec writers/fixtures/jsx/livegraph/page.spec writers/fixtures/jsx/livegraph/transport.spec "$dir/project/"
-        printf '%s\n' 'spec 0.1' '' \
-          'live : Build {' '    sources = ["model", "kit", "Live.spec", "Current.spec", "Hidden.spec", "page.spec", "transport.spec"]' '    out = "out"' '}' '' \
-          'uiWeb : Plugin {' '    name = "ui-web"' '    version = "0.1.0"' '    protocol = 3' '    contributes = [Writer]' \
-          '    program = "{{.ROOT_DIR}}/build/writers/release/spec-ui"' '}' > "$dir/project/live.spec"
-        cd "$dir/project"
-        "$spec" build live.spec --target ui-web
-        mv out/ui-web "$dir/site"
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- livegraph {{.SPEC | default "spec" | shellQuote}} {{.DIR | shellQuote}}
 
   writers:service:
-    desc: Build the console of writers/fixtures/todo-docker with spec build --target ui-web and the Go service of its served build with the API moved to /api/todos and the collection renamed in the profile (profiles moved and renamed), with the pinned spec command line or the one SPEC names; hold the console of the default table to the writer's golden page, the consoles of the moved binding with and without the rename to each other, and test them in two browser contexts against the real service, on the binding moved alone too
+    desc: Compare the todo, live graph and spec-service/4 consoles with their goldens and test the sites and Go services in the browser
     deps: [spec-cli]
-    vars:
-      SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec-cli/bin/spec")}}'
-      DIR: '{{.ROOT_DIR}}/build/writers/todo-console'
-      LIVE: '{{.ROOT_DIR}}/build/writers/livegraph-site'
     cmds:
-      - task: writers:todo
-        vars:
-          SPEC: '{{.SPEC}}'
-          DIR: '{{.DIR}}'
-          PROFILES: moved renamed
-      - task: writers:livegraph
-        vars:
-          SPEC: '{{.SPEC}}'
-          DIR: '{{.LIVE}}'
-      - cmp "{{.LIVE}}/site/live.html" writers/ui-web/tests/golden/livegraph-page/live.html
-      - cmp "{{.LIVE}}/site/current.html" writers/ui-web/tests/golden/livegraph-page/current.html
-      - cmp "{{.LIVE}}/site/hidden.html" writers/ui-web/tests/golden/livegraph-page/hidden.html
-      - cmp "{{.LIVE}}/site/app.js" writers/ui-web/runtime/app.js
-      - cmp "{{.LIVE}}/site/graph.mjs" build/layout-wasm/graph.mjs
-      - cmp "{{.LIVE}}/site/graph.wasm" build/layout-wasm/graph.wasm
-      - cmp "{{.DIR}}/default/index.html" writers/ui-web/tests/golden/todo-docker/index.html
-      - cmp "{{.DIR}}/default/routes.json" writers/ui-web/tests/golden/todo-docker/routes.json
-      - cmp "{{.DIR}}/moved/app.css" writers/ui-web/tests/golden/console-kinds/app.css
-      - cmp "{{.DIR}}/moved/app.js" writers/ui-web/runtime/app.js
-      - for: [index.html, app.css, app.js, routes.json]
-        cmd: cmp "{{.DIR}}/moved/{{.ITEM}}" "{{.DIR}}/renamed/{{.ITEM}}"
-      - cd writers/ui-web/tests/browser && npm ci --no-audit --no-fund
-      - |
-        spec=$(command -v "{{.SPEC}}")
-        case $spec in /*) ;; *) spec="$PWD/$spec" ;; esac
-        cd writers/ui-web/tests/browser
-        UI_WEB_SERVICE="{{.DIR}}/service/go/todo" UI_WEB_CONSOLE="{{.DIR}}/renamed" UI_WEB_CONSOLE_MOVED="{{.DIR}}/moved" UI_WEB_PROJECT="{{.DIR}}/project" UI_WEB_SPEC="$spec" UI_WEB_SITE="{{.LIVE}}/site" npx playwright test --config playwright.service.config.mjs --workers=1
+      - task: writers:tools:test
+      - task: writers
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- service {{.SPEC | default "spec" | shellQuote}}
+
+  writers:console4:
+    desc: Build the todo and kinds consoles with spec-plugin/4 into OUT and check each page against its golden
+    deps: [writers]
+    cmds:
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- console4 {{.SPEC | default "spec" | shellQuote}} {{.OUT | default "build/writers/console4" | shellQuote}}
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream

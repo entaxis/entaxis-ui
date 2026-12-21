@@ -21,14 +21,17 @@ fn text(rel: &str) -> String {
 }
 
 /// The screens and the number of their nodes in preorder.
-const SCREENS: [(&str, usize); 7] = [
+const SCREENS: [(&str, usize); 10] = [
     ("Console", 9),
-    ("TypeScreen", 21),
+    ("TypeScreen", 32),
     ("TypeView", 46),
     ("InstanceView", 24),
     ("EventForm", 16),
+    ("InstanceView4", 34),
+    ("EventForm4", 8),
     ("InputControl", 32),
     ("TraceLine", 16),
+    ("TraceLine4", 20),
 ];
 
 #[test]

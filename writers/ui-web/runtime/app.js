@@ -30,9 +30,10 @@
 // writer let through, which assumes no api/ (records/console-design.md D67). The console's uses
 // take the paths of the service's route table, which the writer puts in each call (D160): the
 // first `list` route of a type answers its items, each with its values; the first route that fires
-// an event takes {"facts":{},"args":{..},"out":{}} (requestBody) and answers one trace line
-// (readTraceLine). There are no server-sent events: a poller reloads every POLL_MS and after every
-// POST (send). The program names each route in its HTTP uses, or a call its own path when its use
+// an event takes {"facts":{},"args":{..},"out":{}} (requestBody) and answers one trace line,
+// spec-model/1's or, on spec-service/4, spec-model/2's (readTraceLine; G20). There are no server-sent
+// events: a poller reloads every POLL_MS and after every POST (send). The program names each route
+// in its HTTP uses, or a call its own path when its use
 // names none (buildRequest), each placeholder of a path one escaped segment (pathSegment), a GET's
 // query parameters each as the percent-encoded JSON text of one tagged value (queryString); a POST
 // carries an Idempotency-Key of a new nonce (run.md rev 5), its time corrected by the instance's
@@ -132,7 +133,14 @@ export const POLL_MS = 2000
 const MAX_NATURAL = 9223372036854775807n
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
 const DECIMAL_ONE = 1000000000n
-const OUTCOMES = ["moved", "refused", "ambiguous", "unknown", "initial"]
+const OUTCOMES = ["moved", "refused", "unknown", "answered", "initial"]
+
+/** The keys of a trace line of spec-model/2 (trace-line.schema.json, StepLine and InitialLine). */
+const TRACE_KEYS = ["case", "step", "instance", "event", "transition", "from", "to", "outcome", "refusal", "set",
+  "answer", "violations", "unknown", "open"]
+
+/** The node a step took: an outcome, a require or the operation (trace-line.schema.json). */
+const TRANSITION = /^system:[^/]+\/operation:[^/]+(\/(require|outcome):[0-9]+)?$/
 
 /** A value that does not fit its type, or a message that breaks the transport contract. */
 export class ValueError extends Error {
@@ -173,11 +181,19 @@ export function stringifyJson(value) {
   return JSON.stringify(value)
 }
 
+// A trace can hold a mask, even inside a composite. Never print data attached
+// to an invalid mask when reporting a malformed response.
+function hasSecretMarker(value) {
+  return value !== null && typeof value === "object" &&
+    (value.kind === "secret" || Object.values(value).some(hasSecretMarker))
+}
+
 function show(value) {
   try {
+    if (hasSecretMarker(value)) return "<secret>"
     return stringifyJson(value) ?? String(value)
   } catch {
-    return String(value)
+    return "?"
   }
 }
 
@@ -208,7 +224,8 @@ export function canonical(value, model = MODEL1) {
 // records/console-design.md D144): spec-model/1 unless it says spec-model/2, so a page may read a
 // service of one model and a simulation of the other. A value of spec-model/2 is one of contracts
 // §1 (spec-model/2, Values): bool, int (natural for a Natural, G17), number, decimal, string,
-// duration (its seconds as a decimal numeral, G9), time, a member with its enum's type and its
+// octets (canonical base64url), a secret mask, duration (seconds as a decimal numeral, G9),
+// time, a member with its enum's type and its
 // payload, record, list, map, null (the known absent value) and ref; JSON null in its place is a
 // value nobody knows, which the page shows as the text its IR gives (`unknown` of the program,
 // ui::Page.unknownText). Its canonical text is contracts §1's (spec-model/2, Canonical text). A
@@ -219,10 +236,12 @@ export const MODEL2 = "spec-model/2"
 const MIN_INT = -9223372036854775808n
 const MAX_INT = 9223372036854775807n
 const NUMERAL2 = /^-?[0-9]+(\.[0-9]+)?$/
+// The last character must carry zeroes in all its unused bits (spec-model/2).
+const OCTETS2 = /^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048])?$/
 const BARE_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
 const KEYS2 = {
   bool: ["value"], int: ["value", "natural"], number: ["value"], decimal: ["value"], string: ["value"],
-  duration: ["seconds"], time: ["ms"], member: ["type", "name", "payload"], record: ["type", "fields"],
+  octets: ["value"], secret: [], duration: ["seconds"], time: ["ms"], member: ["type", "name", "payload"], record: ["type", "fields"],
   list: ["items"], map: ["entries"], null: [], ref: ["name"],
 }
 const ESCAPES2 = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t", "\0": "\\0", "\f": "\\f"}
@@ -248,7 +267,8 @@ const small = n => n >= -MAX_SAFE && n <= MAX_SAFE ? Number(n) : n
 
 /** `value` checked as a value of spec-model/2 (contracts §1): its kind, its keys and their forms. */
 function value2(value, what) {
-  if (!isRecord(value) || !Object.hasOwn(KEYS2, value.kind)) throw new ValueError(`${what}: ${show(value)} is no value of ${MODEL2}`)
+  if (!isRecord(value) || typeof value.kind !== "string" || !Object.hasOwn(KEYS2, value.kind)) throw new ValueError(`${what}: ${show(value)} is no value of ${MODEL2}`)
+  if (value.kind === "secret" && Object.keys(value).length !== 1) throw new ValueError(`${what}: a secret mask carries no data`)
   for (const key of Object.keys(value)) {
     if (key !== "kind" && !KEYS2[value.kind].includes(key)) throw new ValueError(`${what}: ${show(value)} has the key ${show(key)}, which a ${value.kind} has not`)
   }
@@ -269,6 +289,9 @@ function value2(value, what) {
       if (typeof value.value !== "string" || !NUMERAL2.test(value.value)) throw new ValueError(`${what}: ${show(value)} holds no decimal numeral`)
       break
     case "string": if (typeof value.value !== "string") throw new ValueError(`${what}: ${show(value)} holds no text`); break
+    case "octets":
+      if (typeof value.value !== "string" || !OCTETS2.test(value.value)) throw new ValueError(`${what}: octets require canonical base64url`)
+      break
     case "duration":
       if (typeof value.seconds !== "string" || !NUMERAL2.test(value.seconds)) throw new ValueError(`${what}: ${show(value)} holds no numeral of seconds`)
       break
@@ -340,6 +363,8 @@ function text2(v) {
     case "number": return number2(Number(v.value))
     case "decimal": return v.value
     case "string": return '"' + v.value.replace(/[\\"\n\r\t\0\f]/g, c => ESCAPES2[c]) + '"'
+    case "octets": return '"' + v.value + '"'
+    case "secret": return "<secret>"
     case "duration": return v.seconds + "s"
     case "time": return String(v.ms) + "ms"
     case "member": return `${v.type}.${v.name}` + (v.payload === undefined ? "" : `(${text2(v.payload)})`)
@@ -367,8 +392,8 @@ function shape2(type, sets) {
     case "String":
     case "Path":
     case "Url":
-    case "Digest":
-    case "Secret": arity(0); return {kind: "string"}
+    case "Digest": arity(0); return {kind: "string"}
+    case "Secret": throw new ValueError("the page cannot exchange Secret values")
     case "Bool": arity(0); return {kind: "bool"}
     case "Int": arity(0); return {kind: "int"}
     case "Natural": arity(0); return {kind: "natural"}
@@ -404,7 +429,7 @@ function decodeValue2(value, type, sets, what, opts) {
   if (s.kind === "option") return value === undefined || value?.kind === "null" ? undefined : decodeValue2(value, s.item, sets, what, opts)
   value2(value, what)
   switch (s.kind) {
-    case "string": return kindOf(value, "string", what).value
+    case "string": return value.kind === "octets" ? value.value : kindOf(value, "string", what).value
     case "bool": return kindOf(value, "bool", what).value
     case "int": return small(whole(kindOf(value, "int", what).value, what, MIN_INT, MAX_INT))
     case "natural": return small(whole(kindOf(value, "int", what).value, what, 0n, MAX_INT))
@@ -460,7 +485,11 @@ function encodeValue2(js, type, sets, what, opts) {
       return {kind: "duration", seconds: js}
     case "time": return {kind: "time", ms: natural(js, what)}
     case "member": return {kind: "member", type: s.type, name: member(js instanceof Member ? js.name : js, s.members, what)}
-    case "any": return js instanceof Tagged && js.model === MODEL2 ? js.value : value2(js, what)
+    case "any": {
+      const value = js instanceof Tagged && js.model === MODEL2 ? js.value : js
+      if (hasSecretMarker(value)) throw new ValueError(`${what}: a secret mask is display only`)
+      return value2(value, what)
+    }
     case "ref":
       if (typeof js !== "string" || js === "") throw new ValueError(`${what}: ${show(js)} names no instance`)
       return {kind: "ref", name: js}
@@ -488,7 +517,10 @@ function encodeValue2(js, type, sets, what, opts) {
 
 /** The tagged value of spec-model/2 of a runtime value a draft holds. */
 function tagged2(value, what) {
-  if (value instanceof Tagged) return value.model === MODEL2 ? value.value : model2Of(value.value, what)
+  if (value instanceof Tagged) {
+    if (hasSecretMarker(value.value)) throw new ValueError(`${what}: a secret mask is display only`)
+    return value.model === MODEL2 ? value.value : model2Of(value.value, what)
+  }
   if (value instanceof Map) {
     return {kind: "map", entries: [...value].map(([k, v], i) =>
       ({key: tagged2(k, `${what} key ${i + 1}`), value: tagged2(v, `${what} value ${i + 1}`)}))}
@@ -730,36 +762,61 @@ export function requestBody(inputs, args, sets = {}, opts = {}) {
   return stringifyJson({facts: {}, args: out, out: {}})
 }
 
-/** One trace line (contracts §4), its fields checked. */
+/**
+ * One line of a trace on spec-model/2 (contracts §4, On spec-model/2; trace-line.schema.json, G20):
+ * an initial line or the line of a step, its keys those of the schema and its rules checked. A step
+ * names the node it took (`transition`); `refusal` stands on every refused line, may stand on an
+ * unknown one, and never on a moved or answered one; `set` holds no unknown value; `unknown` and
+ * `open` list the invariants beside `violations`; a run of cases tags its lines by `case`, a text
+ * (an unnamed case's index as a text). The end line of such a run is no answer to a step.
+ */
 export function readTraceLine(json) {
   const fail = problem => { throw new ValueError(`not a trace line: ${problem}: ${show(json)}`) }
   if (json === null || typeof json !== "object" || Array.isArray(json)) fail("no object")
+  for (const key of Object.keys(json)) if (!TRACE_KEYS.includes(key)) fail(key)
   if (!Number.isSafeInteger(json.step) || json.step < 0) fail("step")
   for (const key of ["instance", "event", "from", "to"]) if (typeof json[key] !== "string") fail(key)
   if (!OUTCOMES.includes(json.outcome)) fail("outcome")
+  const initial = json.outcome === "initial"
+  if (initial !== (json.step === 0)) fail("step")
+  if (initial !== (json.event === "")) fail("event")
+  if (json.outcome !== "moved" && json.to !== json.from) fail("to")
   const line = {step: json.step, instance: json.instance, event: json.event, from: json.from, to: json.to, outcome: json.outcome}
+  if (json.case !== undefined) {
+    if (typeof json.case !== "string") fail("case")
+    line.case = json.case
+  }
+  if (initial) {
+    for (const key of ["transition", "refusal", "set", "answer"]) if (json[key] !== undefined) fail(key)
+  } else {
+    if (typeof json.transition !== "string" || !TRANSITION.test(json.transition)) fail("transition")
+    line.transition = json.transition
+  }
   if (json.refusal !== undefined) {
-    if (typeof json.refusal !== "string" || json.refusal === "" || json.outcome !== "moved") fail("refusal")
+    if (typeof json.refusal !== "string" || json.refusal === "" || !["refused", "unknown"].includes(json.outcome)) fail("refusal")
     line.refusal = json.refusal
+  } else if (json.outcome === "refused") fail("refusal")
+  for (const key of ["set", "answer"]) {
+    if (json[key] === undefined) continue
+    const map = json[key]
+    if (map === null || typeof map !== "object" || Array.isArray(map) || Object.values(map).some(v => typeof v !== "string")) fail(key)
+    if (key === "set" && Object.values(map).includes("unknown")) fail(key)
+    line[key] = {...map}
   }
-  if (json.set !== undefined) {
-    if (json.set === null || typeof json.set !== "object" || Object.values(json.set).some(v => typeof v !== "string")) fail("set")
-    line.set = {...json.set}
-  }
-  if (json.violations !== undefined) {
-    if (!Array.isArray(json.violations) || json.violations.some(v => typeof v !== "string")) fail("violations")
-    line.violations = [...json.violations]
+  for (const key of ["violations", "unknown", "open"]) {
+    if (json[key] === undefined) continue
+    if (!Array.isArray(json[key]) || json[key].some(v => typeof v !== "string")) fail(key)
+    line[key] = [...json[key]]
   }
   return line
 }
 
 /**
- * What a trace line says happened: `refusal` with the member's name when a refusal transition was
- * taken (the outcome stays "moved"); `refused` when no transition matched; else the outcome.
+ * What a trace line says happened: its outcome, with the reason when a require refused the call or
+ * gave unknown (`no-outcome` when no outcome took it).
  */
 export function traceOutcome(line) {
-  if (line.refusal !== undefined) return {kind: "refusal", refusal: line.refusal}
-  return {kind: line.outcome}
+  return line.refusal === undefined ? {kind: line.outcome} : {kind: line.outcome, refusal: line.refusal}
 }
 
 /** A way up to the site's root directory: "" or "../" once per directory. */
@@ -1003,6 +1060,8 @@ function taggedPart(t, field) {
 
 /** Equality of contracts §3: unknown (undefined) when either side is absent, false across kinds. */
 export function same(a, b) {
+  // A trace mask contains no value on which to decide equality.
+  if ((a instanceof Tagged && hasSecretMarker(a.value)) || (b instanceof Tagged && hasSecretMarker(b.value))) return undefined
   const ka = kindOfValue(a)
   const kb = kindOfValue(b)
   if (ka === undefined || kb === undefined) return undefined
@@ -1908,7 +1967,8 @@ export function loadedStep(state, step) {
 /**
  * The run error of a failed request (adr-0044, run.md rev 5): the `runError` of an answer
  * {code: "run-error", error, runError}, the service's 500 for a step it stopped with a named run
- * error; "" for any other failure.
+ * error, its code; on spec-service/4 `runError` is {code, message, node} (spec docs/build.md
+ * §5.1, Run errors) and gives its code too; "" for any other failure.
  */
 export function runErrorOf(e) {
   if (!(e instanceof HttpError)) return ""
@@ -1918,7 +1978,9 @@ export function runErrorOf(e) {
   } catch {
     return ""
   }
-  return isRecord(json) && json.code === "run-error" && typeof json.runError === "string" ? json.runError : ""
+  if (!isRecord(json) || json.code !== "run-error") return ""
+  const run = isRecord(json.runError) ? json.runError.code : json.runError
+  return typeof run === "string" ? run : ""
 }
 
 /**

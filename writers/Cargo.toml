@@ -13,10 +13,11 @@ ui-model = { path = "ui-model" }
 ui-reader = { path = "ui-reader" }
 ui-web = { path = "ui-web" }
 ui-layout = { path = "layout" }
-spec-model = { git = "https://github.com/entaxis/spec", rev = "d458bb2807b9978eddd04ad6225e12c20006d7e0" }
-spec-protocol = { git = "https://github.com/entaxis/spec", rev = "d458bb2807b9978eddd04ad6225e12c20006d7e0" }
-spec-check = { git = "https://github.com/entaxis/spec", rev = "d458bb2807b9978eddd04ad6225e12c20006d7e0" }
-spec-document = { git = "https://github.com/entaxis/spec", rev = "d458bb2807b9978eddd04ad6225e12c20006d7e0" }
+spec-model = { git = "https://github.com/entaxis/spec", rev = "c8f30e4f319241021f289f5b1d51310bd7aca8a2" }
+spec-protocol = { git = "https://github.com/entaxis/spec", rev = "c8f30e4f319241021f289f5b1d51310bd7aca8a2" }
+spec-check = { git = "https://github.com/entaxis/spec", rev = "c8f30e4f319241021f289f5b1d51310bd7aca8a2" }
+spec-document = { git = "https://github.com/entaxis/spec", rev = "c8f30e4f319241021f289f5b1d51310bd7aca8a2" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 jsonschema = { version = "0.63", default-features = false }
 sha2 = "0.10"

@@ -5,7 +5,8 @@
 //! (`spec_protocol::schemas`, which spec keeps equal to
 //! `crates/protocol/schemas/3/`) and to the protocol's rules
 //! (`WriterAnswer::from_json_as`, `ReaderAnswer::from_json`). A request of
-//! `spec-plugin/1` or `spec-plugin/2` is refused.
+//! `spec-plugin/1` or `spec-plugin/2` is refused. A writer request of the
+//! draft `spec-plugin/4` is answered in `/4`, held to its schemas.
 
 #[path = "../../ui-web/tests/common/mod.rs"]
 mod common;
@@ -473,6 +474,77 @@ fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
     assert_eq!(answer.files[5].text(), Some(glue.as_str()));
 }
 
+/// The schema `stem` of the draft `spec-plugin/4`.
+fn schema_4(stem: &str) -> Value {
+    spec_protocol::v4::schemas()
+        .into_iter()
+        .find(|(s, _)| *s == stem)
+        .unwrap_or_else(|| panic!("no schema {stem} of /4"))
+        .1
+}
+
+/// The writer over the draft `spec-plugin/4`, which spec speaks to a writer
+/// of `protocol = 4` (docs/plugins.md §6.7): the console's build over
+/// todo-docker, embedded as `spec build` embeds a spec 0.1 unit, answered in
+/// `/4`, valid against its schema, its coverage at spans of the request's
+/// model (`v4::coverage_problems`, `bad-answer` otherwise). The console reads
+/// its instances from `spec-service/4` on the default table's paths. The
+/// program still answers `/3` beside it.
+#[test]
+fn ui_web_answers_a_writer_request_of_spec_plugin_4() {
+    assert_eq!(spec_ui::PROTOCOL_4, Version::V4);
+    let model = spec_model::v2::embed(&console_model(FIXTURES[0].1)).expect("it embeds");
+    let request = spec_protocol::v4::WriterRequest::new("ui-web", model);
+    let input = to_json(&request);
+    let validator =
+        jsonschema::draft202012::new(&schema_4("writer-request")).expect("a valid JSON Schema");
+    assert!(validator.is_valid(&serde_json::from_str(&input).expect("JSON")));
+    let out = run(&input);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{:?}: {stderr}", out.status);
+    let stdout = String::from_utf8(out.stdout).expect("UTF-8");
+    let validator =
+        jsonschema::draft202012::new(&schema_4("writer-answer")).expect("a valid JSON Schema");
+    let value: Value = serde_json::from_str(&stdout).expect("JSON");
+    let errors: Vec<String> = validator
+        .iter_errors(&value)
+        .map(|e| e.to_string())
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    let answer = WriterAnswer::from_json_as(&stdout, Version::V4)
+        .unwrap_or_else(|e| panic!("{}: {e}", e.code()));
+    assert_eq!(answer.diagnostics, vec![]);
+    assert_eq!(
+        spec_protocol::v4::coverage_problems(&answer, &request.model),
+        Vec::<String>::new()
+    );
+    assert!(!answer.coverage.entries.is_empty());
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
+    assert_eq!(paths, ["index.html", "app.css", "app.js"]);
+    let index = answer.files[0].text().expect("a text file");
+    assert!(index.contains("instances4"), "{index}");
+    // No route table travels over /4: the console calls the default table's
+    // paths, which spec builds the service on spec-service/4 with.
+    assert!(index.contains("\"api/todotasks\""), "{index}");
+
+    let mut request = writer_request("ui-web", console_model(FIXTURES[0].1));
+    request.routes = Some(common::table(
+        &[
+            "writers/fixtures/todo-docker/build.spec",
+            "writers/fixtures/todo-docker/routes.spec",
+        ],
+        "todo",
+        &[],
+    ));
+    let answer = answer_of(&request, "todo-docker over /3");
+    assert_eq!(answer.diagnostics, vec![]);
+    assert!(
+        answer.files[0]
+            .text()
+            .is_some_and(|t| !t.contains("instances4"))
+    );
+}
+
 #[test]
 fn an_unknown_writer_is_refused() {
     let request = writer_request("ui-swift", model(FIXTURES[0].1));
@@ -516,7 +588,7 @@ fn a_request_of_an_earlier_version_is_refused() {
     }
 }
 
-const SCREENS: [(&str, &str); 7] = [
+const SCREENS: [(&str, &str); 10] = [
     (
         "Console",
         include_str!("../../../console/screens/Console.jsx"),
@@ -524,6 +596,10 @@ const SCREENS: [(&str, &str); 7] = [
     (
         "EventForm",
         include_str!("../../../console/screens/EventForm.jsx"),
+    ),
+    (
+        "EventForm4",
+        include_str!("../../../console/screens/EventForm4.jsx"),
     ),
     (
         "InputControl",
@@ -534,8 +610,16 @@ const SCREENS: [(&str, &str); 7] = [
         include_str!("../../../console/screens/InstanceView.jsx"),
     ),
     (
+        "InstanceView4",
+        include_str!("../../../console/screens/InstanceView4.jsx"),
+    ),
+    (
         "TraceLine",
         include_str!("../../../console/screens/TraceLine.jsx"),
+    ),
+    (
+        "TraceLine4",
+        include_str!("../../../console/screens/TraceLine4.jsx"),
     ),
     (
         "TypeScreen",
@@ -582,9 +666,12 @@ fn the_reader_jsx_reads_the_console_screens() {
         [
             "Console.spec",
             "EventForm.spec",
+            "EventForm4.spec",
             "InputControl.spec",
             "InstanceView.spec",
+            "InstanceView4.spec",
             "TraceLine.spec",
+            "TraceLine4.spec",
             "TypeScreen.spec",
             "TypeView.spec"
         ]
@@ -664,4 +751,19 @@ fn the_reader_jsx_reads_the_kit() {
             .iter()
             .all(|u| u.text.starts_with("spec 0.1\n\npackage ui::kit\n"))
     );
+}
+
+#[test]
+fn version_needs_no_plugin_request() {
+    let output = Command::new(env!("CARGO_BIN_EXE_spec-ui"))
+        .args(["--version", "--json"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["version"], env!("CARGO_PKG_VERSION"));
+    assert!(report["commit"].is_string());
+    assert!(report["dirty"].is_boolean());
 }

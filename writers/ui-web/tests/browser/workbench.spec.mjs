@@ -10,6 +10,7 @@
 import {expect, test as base} from "playwright/test"
 import {fileURLToPath} from "node:url"
 import {start} from "./server.mjs"
+import {ARTICLE} from "./article.mjs"
 
 const SHOTS = fileURLToPath(new URL("../../../../build/writers/ui-web/screenshots/", import.meta.url))
 
@@ -465,4 +466,76 @@ test("the workbench at 1400 px in the dark mode", async ({browser, api}) => {
   await expect(page.locator("tbody > tr")).toHaveCount(2)
   await page.screenshot({path: `${SHOTS}workbench-dark-1400.png`, fullPage: true})
   await context.close()
+})
+
+// D174. A wide data table scrolls within its own panel even before the
+// first tab selection. A touch on any visible action reaches that action.
+test.describe("touch in a workbench", () => {
+  test.use({hasTouch: true, isMobile: true})
+
+  test("a tab panel fits its viewport and each action has a full touch target", async ({page, api}) => {
+    seed(api)
+    api.machine.live.Article = {graph: ARTICLE, state: "Draft"}
+    const errors = []
+    page.on("pageerror", e => errors.push(e.message))
+    await page.clock.install()
+    const table = page.getByRole("table", {name: "Review history"})
+    const viewports = [[257, 568], [320, 568], [844, 390], [390, 844]]
+    const label = name => page.locator("label", {hasText: name})
+    const fit = async phase => {
+      const size = await page.evaluate(() => {
+        const {scrollWidth, clientWidth} = document.documentElement
+        const overflows = [...document.querySelectorAll("body *")].filter(el =>
+          el.getBoundingClientRect().right > clientWidth + 0.5 && !el.closest("table, pre"))
+          .map(el => [el.id || el.className || el.nodeName, el.getBoundingClientRect().right])
+        return {pageWidth: scrollWidth, windowWidth: clientWidth, overflows}
+      })
+      expect.soft(size.pageWidth, phase + " " + JSON.stringify(size.overflows)).toBeLessThanOrEqual(size.windowWidth)
+      const small = await page.locator("button, summary, a[href], select, textarea, input:not([type=radio]):not([type=checkbox]):not([type=hidden]), label[for]").evaluateAll(nodes =>
+        nodes.filter(n => n.getClientRects().length && (n.offsetWidth < 44 || n.offsetHeight < 44))
+          .map(n => [n.id || n.outerHTML.slice(0, 64), n.offsetWidth, n.offsetHeight]))
+      expect.soft(small, phase).toEqual([])
+    }
+    for (const [width, height] of viewports) {
+      await page.setViewportSize({width, height})
+      await page.goto(api.url + "hidden.html")
+      await expect(table).toBeVisible()
+      expect.soft(await page.locator("html").getAttribute("lang")).toBe("en")
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
+      await fit("first tab at " + width)
+      await page.screenshot({path: SHOTS + "touch-" + width + ".png"})
+      if (width <= 320) {
+        const scroll = await table.evaluate(el => {
+          el.scrollLeft = el.scrollWidth
+          const moved = el.scrollLeft
+          el.scrollLeft = 0
+          return moved
+        })
+        expect.soft(scroll).toBeGreaterThan(0)
+      }
+      await label("Machine").tap()
+      await expect(table).toBeHidden()
+      await expect(page.getByRole("group", {name: "Article in a tab", exact: true})).toBeVisible()
+      await fit("second tab at " + width)
+      await label("State").tap()
+      await expect(table).toBeVisible()
+      await page.locator("summary").tap()
+      await expect(page.locator("details")).toHaveAttribute("open", "")
+      await fit("first tab and open disclosure at " + width)
+    }
+    await page.goto(api.url + "workbench.html")
+    const run = page.getByRole("button", {name: "Run reopen", exact: true})
+    await expect(run).toBeVisible()
+    for (const [width, height] of viewports) {
+      await page.setViewportSize({width, height})
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
+      await fit("workbench at " + width)
+      expect((await run.boundingBox()).height).toBeGreaterThanOrEqual(44)
+      await page.screenshot({path: SHOTS + "actions-" + width + ".png"})
+    }
+    await run.tap()
+    await expect(page.getByRole("row").filter({hasText: "reopen"})).toContainText("passed")
+    expect(api.log.filter(r => r.method === "POST").map(r => r.path)).toEqual(["/api/workbench/scenarios/reopen/run"])
+    expect(errors).toEqual([])
+  })
 })

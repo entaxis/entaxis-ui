@@ -1,0 +1,27 @@
+spec 0.1
+
+version = 2
+
+entaxisUiConsole : Dependency {
+    name = "entaxis-ui-console"
+    digest = "@digest@"
+}
+
+project : Project {
+    name = "@name@-console4"
+    sources = ["@name@.spec"]
+}
+
+@name@ : Build {
+    sources = ["@name@.spec"]
+    deps = [entaxisUiConsole]
+    out = "out"
+}
+
+uiWeb : Plugin {
+    name = "ui-web"
+    version = "0.1.0"
+    protocol = 4
+    contributes = [Writer]
+    program = @writer@
+}

@@ -1,6 +1,11 @@
 {
- "description": "Values of spec-model/2 with their canonical text (spec docs/contracts.md §1, spec-model/2, Values and Canonical text): the literals of spec's crates/model/tests/v2/expressions.json at w16-plugin-4 2346679, then the number texts contracts §1 writes and the bounds of an int; values of spec-model/1 (contracts §1, `spec-model/1`) with theirs; and values the schema refuses. The runtime's node tests (values.test.mjs) format, decode and encode each, and require `model2` to cover every kind of Value. Their schema, schemas/4/spec-model.schema.json, is not in the spec pin of these writers (5618d6e), so no test here holds `model2`, `model1` and `invalid2` to its Value and V1Value definitions (records/console-design.md D144).",
+ "description": "Values of spec-model/2 with their canonical text (spec docs/contracts.md §1, spec-model/2, Values and Canonical text): the literals of spec's crates/model/tests/v2/expressions.json at w16-embed 6c0b98a (unchanged since w16-plugin-4 2346679), then the number texts contracts §1 writes and the bounds of an int; values of spec-model/1 (contracts §1, `spec-model/1`) with theirs; and values the schema refuses. writers/ui-web/tests/plugin4.rs holds `model2` and `model1` valid against the Value and V1Value definitions of schemas/4/spec-model.schema.json, `invalid2` invalid, and `model2` to cover every kind of Value; the runtime's node tests format, decode and encode each.",
  "model2": [
+  {"text": "\"\"", "value": {"kind": "octets", "value": ""}},
+  {"text": "\"AP8\"", "value": {"kind": "octets", "value": "AP8"}},
+  {"text": "\"_-4A\"", "value": {"kind": "octets", "value": "_-4A"}},
+  {"text": "<secret>", "value": {"kind": "secret"}},
+  {"text": "[<secret>]", "value": {"kind": "list", "items": [{"kind": "secret"}]}},
   {
    "text": "7",
    "value": {
@@ -385,6 +390,11 @@
   }
  ],
  "invalid2": [
+  {"why": "octets with padding", "value": {"kind": "octets", "value": "AP8="}},
+  {"why": "octets with nonzero unused bits", "value": {"kind": "octets", "value": "AP9"}},
+  {"why": "octets outside base64url", "value": {"kind": "octets", "value": "+/8"}},
+  {"why": "a secret with a value", "value": {"kind": "secret", "value": "unexpected"}},
+  {"why": "a secret with a handle", "value": {"kind": "secret", "id": 7}},
   {
    "value": {
     "kind": "nat",

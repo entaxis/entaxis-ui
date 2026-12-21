@@ -1417,3 +1417,28 @@ The [runtime test](../writers/ui-web/runtime/values.test.mjs) changes the diagno
 checks the attribute, including a missing list. The [browser checks](../writers/ui-web/tests/browser/workbench.spec.mjs)
 cover visibility, the accessible groups and which action is primary as Publish becomes
 unavailable, stays open, closes and becomes available again.
+
+**D174 A workbench at narrow widths.** A panel can shrink to the available
+width even when a hidden tab contains a wide table. On a coarse pointer the
+theme gives controls a 44 CSS pixel minimum touch target. A toolbar can wrap,
+and an input on its own row uses that row. The [browser checks](../writers/ui-web/tests/browser/workbench.spec.mjs)
+use 257, 320, 390 and 844 CSS pixels, tap the controls, and measure the
+document with the table hidden and visible.
+
+**D175 The primary language of a page.** The author can set `Page.language`
+in [the model](../.model/page.spec). Linked and single-file pages then have
+a [language on the root element](https://html.spec.whatwg.org/multipage/dom.html#the-lang-and-xml:lang-attributes).
+An unset language leaves the attribute absent. The model and the writer
+accept the same subset of [RFC 5646 §2.1](https://www.rfc-editor.org/rfc/rfc5646#section-2.1).
+A two- or three-letter language can be followed by a four-letter script,
+a two-letter or three-digit region, or both in that order. The tags use
+ASCII letters and digits, with hyphens between the subtags. The writer
+checks syntax only and makes no registry lookup.
+
+**D176 A moved step can name its transition.** In a `spec-service/3` reply
+`TraceLine.node` can name the transition that fired. It is optional for older
+replies. A present node is nonempty and requires a moved step. A
+`spec-service/4` trace keeps its own `transition` field. Both versions use
+the same [two-actor service checks](../writers/ui-web/tests/browser/service.spec.mjs)
+against the generated services. The older case also inspects the actual node
+in the HTTP response.

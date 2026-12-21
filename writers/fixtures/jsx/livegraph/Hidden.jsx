@@ -12,7 +12,22 @@ args:
       </If>
       <SegmentedTabs id="views" label="Views">
         <Tab id="state" label="State">
-          <Paragraph id="current">The article is in {sim.data.state}.</Paragraph>
+          <Stack id="state-detail">
+            <Paragraph id="current">The article is in {sim.data.state}.</Paragraph>
+            <DataTable id="history">
+              <TableCaption id="label">Review history</TableCaption>
+              <TableRow id="head">
+                <TableHeader id="revision">Revision</TableHeader>
+                <TableHeader id="review">Review</TableHeader>
+                <TableHeader id="state">State</TableHeader>
+              </TableRow>
+              <TableRow id="first">
+                <TableCell id="revision">article-revision-de9e77097c14da5690dd2a97e8fa</TableCell>
+                <TableCell id="review">First reading</TableCell>
+                <TableCell id="state">{sim.data.state}</TableCell>
+              </TableRow>
+            </DataTable>
+          </Stack>
         </Tab>
         <Tab id="machine" label="Machine">
           <MachineGraph id="tab-graph" label="Article in a tab" graph={sim.data.graph} current={sim.data.state} />

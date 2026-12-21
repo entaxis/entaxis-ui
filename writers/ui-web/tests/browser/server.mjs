@@ -84,9 +84,18 @@
 // site, to a file the build ships and to external addresses, lie at /links.html and, one directory
 // below the root, at /guide/about.html (tests/golden/links-page); the file their unit declares as a
 // resource, the fixture's files/issues.csv, lies at /files/issues.csv, where a build ships it (D172).
+// The console over console-kinds built from spec-model/2 lies at /v2/ (tests/golden/console-kinds-v2),
+// in front of a stand-in of spec-service/4 (spec docs/build.md §5.1) under /v2/api/ with the fixture
+// api4.json: GET /v2/api/<collection> its instances, each with its lifecycle, params, state and the
+// commands that can move, as the Go service of console-kinds lists them at spec w16-sysn 09fe8e8
+// (unknown until the inputs are given; close alone known), and POST
+// /v2/api/<collection>/<id>/<event> one trace line of spec-model/2, each argument a tagged value of
+// spec-model/2 of its parameter's type (argumentProblem4): a member with its enum's name (`type`),
+// a map as {kind: map, entries}. The fixture's copies stand in for the
+// outcomes' effects. No Idempotency-Key is required (/4 ignores it).
 import http from "node:http"
 import {readFileSync} from "node:fs"
-import {canonical, parseJson, stringifyJson} from "../../runtime/app.js"
+import {MODEL2, canonical, parseJson, stringifyJson} from "../../runtime/app.js"
 
 const golden = new URL("../golden/console-kinds/", import.meta.url)
 const FILES = {
@@ -124,15 +133,64 @@ const FILES = {
   "/marks/marks.html": ["text/html; charset=utf-8", new URL("../golden/marks-page/marks.html", import.meta.url)],
   "/marks/app.css": ["text/css; charset=utf-8", new URL("../golden/marks-page/app.css", import.meta.url)],
   "/marks/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
+  "/v2/": ["text/html; charset=utf-8", new URL("../golden/console-kinds-v2/index.html", import.meta.url)],
+  "/v2/index.html": ["text/html; charset=utf-8", new URL("../golden/console-kinds-v2/index.html", import.meta.url)],
+  "/v2/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
+  "/v2/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
 }
 const FIXTURE = JSON.parse(readFileSync(new URL("api.json", import.meta.url), "utf8"))
+const FIXTURE4 = JSON.parse(readFileSync(new URL("api4.json", import.meta.url), "utf8"))
+
+/**
+ * Why the tagged value `v` of spec-model/2 is no value of the parameter type `type` of api4.json:
+ * a built-in's name, {member: enum}, {list: T}, {map: [K, V]} or {option: T}; undefined when it is
+ * one.
+ */
+function argumentProblem4(v, type, enums) {
+  if (!isTagged2(v)) return `${stringifyJson(v)} is no tagged value of spec-model/2`
+  const no = () => `${stringifyJson(v)} is no ${stringifyJson(type)}`
+  if (Object.hasOwn(type, "option")) return v.kind === "null" ? undefined : argumentProblem4(v, type.option, enums)
+  if (Object.hasOwn(type, "member")) {
+    return v.kind === "member" && v.type === type.member && enums[type.member].includes(v.name) ? undefined : no()
+  }
+  if (Object.hasOwn(type, "list")) {
+    if (v.kind !== "list") return no()
+    for (const item of v.items) {
+      const problem = argumentProblem4(item, type.list, enums)
+      if (problem) return problem
+    }
+    return undefined
+  }
+  if (Object.hasOwn(type, "map")) {
+    if (v.kind !== "map") return no()
+    for (const e of v.entries) {
+      const problem = argumentProblem4(e.key, type.map[0], enums) ?? argumentProblem4(e.value, type.map[1], enums)
+      if (problem) return problem
+    }
+    return undefined
+  }
+  const kinds = {String: "string", Natural: "int", Bool: "bool", decimal: "decimal", Duration: "duration"}
+  if (v.kind !== kinds[type]) return no()
+  if (type === "Natural" && BigInt(v.value) < 0n) return no()
+  return undefined
+}
 const KEY = /^[0-9]{1,15}:[A-Za-z0-9_-]{8,48}$/
 
 function isTagged(v) {
   try {
     canonical(v)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Whether `v` is a tagged value of spec-model/2 (contracts §1). */
+function isTagged2(v) {
+  try {
+    canonical(v, MODEL2)
     return true
   } catch {
     return false
@@ -185,13 +243,13 @@ function typeName(type) {
 }
 
 /**
- * The query of GET api/_trace as the service API takes query parameters (spec batch 2b, A-8): each
- * parameter once, its value the percent-encoded JSON text of one tagged value (contracts §1), here
- * `limit` a nat and `initial` a bool; anything else is an error, which the server answers with
- * bad-input.
+ * The query of GET api/_trace as spec-service/4 takes it (spec docs/build.md §5.1, Reads): each
+ * parameter once, its value the percent-encoded JSON text of one tagged value of spec-model/2
+ * (contracts §1), here `limit` an int and `initial` a bool; anything else is an error, which the
+ * server answers with bad-input.
  */
 function traceQuery(search) {
-  const kinds = {limit: "nat", initial: "bool"}
+  const kinds = {limit: "int", initial: "bool"}
   const given = {}
   for (const pair of search.replace(/^\?/, "").split("&").filter(p => p !== "")) {
     const at = pair.indexOf("=")
@@ -204,7 +262,7 @@ function traceQuery(search) {
     } catch {
       return {error: `the query parameter ${name} is no JSON text`}
     }
-    if (at < 0 || !isTagged(value) || value.kind !== kinds[name]) return {error: `the query parameter ${name} is no tagged ${kinds[name]} value`}
+    if (at < 0 || !isTagged2(value) || value.kind !== kinds[name]) return {error: `the query parameter ${name} is no tagged ${kinds[name]} value`}
     given[name] = value.value
   }
   for (const name of Object.keys(kinds)) if (!Object.hasOwn(given, name)) return {error: `no value for the query parameter ${name}`}
@@ -217,6 +275,8 @@ const texts = list => list?.kind === "list" ? list.items.filter(i => i.kind === 
 /** Starts a server on a free local port with a fresh copy of the fixture. */
 export async function start() {
   const collections = structuredClone(FIXTURE)
+  const collections4 = structuredClone(FIXTURE4)
+  let step4 = 0
   const log = []
   const failing = {get: false, post: false, runError: null, runErrors: {}, twice: null, panic: false}
   const trace = []
@@ -307,6 +367,44 @@ export async function start() {
           return sim ? answer(res, 200, sim) : answer(res, 404, {code: "unknown-type", error: `no type ${parts[3]}`})
         }
         return noRoute(res, 404)
+      }
+      if (parts[0] === "v2" && parts[1] === "api") {
+        const collection = collections4[parts[2]]
+        if (!collection || parts[2] === "enums") return noRoute(res, 404)
+        if (req.method === "GET" && parts.length === 3) return answer(res, 200, collection.instances)
+        if (req.method !== "POST" || parts.length !== 5) return noRoute(res, 404)
+        let json
+        try {
+          json = parseJson(body)
+        } catch {
+          return answer(res, 400, {code: "bad-body", error: "the body is no JSON object"})
+        }
+        if (json === null || typeof json !== "object" || Object.keys(json).some(k => !["facts", "args", "out"].includes(k))) {
+          return answer(res, 400, {code: "bad-body", error: "the body is no object of facts, args and out"})
+        }
+        const signature = collection.signatures[parts[4]]
+        if (!signature) return answer(res, 404, {code: "unknown-operation", error: `${collection.type} has no operation ${parts[4]}`})
+        const args = json.args ?? {}
+        for (const [name, value] of Object.entries(args)) {
+          if (!Object.hasOwn(signature, name)) return answer(res, 400, {code: "bad-input", error: `the argument "${name}": no input of ${parts[4]}`})
+          const problem = argumentProblem4(value, signature[name], collections4.enums)
+          if (problem) return answer(res, 400, {code: "bad-input", error: `the argument "${name}": ${problem}`})
+        }
+        const instance = collection.instances.find(i => i.name === parts[3])
+        if (!instance) return answer(res, 404, {code: "unknown-instance", error: `no instance ${parts[3]}`})
+        step4 += 1
+        const set = {}
+        for (const field of collection.copies[parts[4]] ?? []) {
+          if (!Object.hasOwn(args, field)) continue
+          instance.state[field] = args[field]
+          set[field] = canonical(args[field], MODEL2)
+        }
+        return answer(res, 200, {
+          step: step4, instance: instance.name, event: parts[4],
+          transition: `system:${collection.type}/operation:${parts[4]}/outcome:0`,
+          from: instance.lifecycle, to: instance.lifecycle, outcome: "moved",
+          ...(Object.keys(set).length ? {set} : {}),
+        })
       }
       if (parts[0] !== "api") return noRoute(res, 404)
       if (req.method === "GET" && path === "/api/report/jobs") return answer(res, 200, report.jobs)

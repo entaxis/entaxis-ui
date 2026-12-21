@@ -284,6 +284,27 @@ fn the_board_page_as_a_single_file_holds_the_same_values() {
     );
 }
 
+/// D175. The declaration serves both a linked page and a file opened offline.
+#[test]
+fn each_output_declares_only_the_language_the_page_names() {
+    let board = model(&page_with(
+        "file = \"board.html\"",
+        "file = \"board.html\"\n    language = \"sr-Latn-RS\"",
+    ));
+    let site = ui_web::render(&board).expect("the site");
+    let start = "<!doctype html>\n<html lang=\"sr-Latn-RS\">\n";
+    assert!(page(&site).starts_with(start));
+    let mut request = WriterRequest::new("ui-web", board);
+    request
+        .options
+        .insert("output".into(), "single-file".into());
+    let answer = ui_web::write(&request);
+    assert_eq!(answer.diagnostics, vec![]);
+    assert!(answer.files[0].text().unwrap().starts_with(start));
+    let unnamed = ui_web::render(&model(&|_, t| t)).expect("the unnamed page");
+    assert!(page(&unnamed).starts_with("<!doctype html>\n<html>\n"));
+}
+
 /// `page.spec` with `from` replaced by `to`, once.
 fn page_with(from: &'static str, to: &'static str) -> impl Fn(&str, String) -> String {
     move |name: &str, t: String| {

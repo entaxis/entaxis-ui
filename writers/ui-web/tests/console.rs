@@ -1,4 +1,4 @@
-//! The writer over the console (records/console-design.md §5.3): the seven
+//! The writer over the console (records/console-design.md §5.3): the ten
 //! console units of writers/fixtures/console, the kit's units as the reader
 //! writes them from kit/ (writers/fixtures/kit), `.model/`,
 //! `console/page.spec`, `console/console.spec` and the synthetic service
@@ -480,6 +480,7 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
             "from",
             "to",
             "outcome",
+            "node",
             "refusal",
             "set",
             "answer",
@@ -521,9 +522,13 @@ fn the_live_program_declares_the_answer_types_by_their_fields() {
     let line = &p["types"]["ui::TraceLine"]["fields"];
     assert_eq!(
         line[6],
+        serde_json::json!({ "name": "node", "type": { "kind": "named", "name": "Option", "args": [text] }, "required": false })
+    );
+    assert_eq!(
+        line[7],
         serde_json::json!({ "name": "refusal", "type": { "kind": "named", "name": "Option", "args": [text] }, "required": false })
     );
-    assert_eq!(line[7]["default"], serde_json::json!({}));
+    assert_eq!(line[8]["default"], serde_json::json!({}));
     assert_eq!(
         p["types"]["ui::StepOutcome"],
         serde_json::json!({ "members": ["Moved", "Refused", "Unknown", "Ambiguous", "Initial"] })
@@ -596,6 +601,8 @@ fn the_check_clauses_of_the_answer_types_are_compiled_or_listed_unchecked() {
             "outcome == Initial implies step == 0 and event == \"\"",
             "step == 0 implies outcome == Initial",
             "present(refusal) implies outcome == Moved",
+            "present(node) implies outcome == Moved",
+            "node != \"\"",
         ]
     );
     assert_eq!(

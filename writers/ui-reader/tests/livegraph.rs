@@ -131,6 +131,7 @@ fn the_graph_and_its_marks_are_bound_to_the_simulation() {
         ("ui::kit::kitSegmentedTabs", 1),
         ("ui::kit::kitTab", 2),
         ("ui::kit::kitDisclosure", 1),
+        ("ui::kit::kitDataTable", 1),
         ("ui::kit::kitMachineGraph", 2),
     ] {
         assert_eq!(

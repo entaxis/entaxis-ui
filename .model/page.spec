@@ -28,6 +28,8 @@ package ui
 type Page {
     file : Text
     title : Text
+    # The primary language of this page, when known (D175).
+    language : Option<Text>
     entry : Component
     arguments : List<Argument> = []
     theme : Theme = nightTheme
@@ -35,6 +37,8 @@ type Page {
     unknownText : Text = "unknown"
 
     check trim(title) != ""
+    # RFC 5646 §2.1, the language, optional script and optional region.
+    check matches(language, "[A-Za-z]{2,3}") or matches(language, "[A-Za-z]{2,3}-[A-Za-z]{4}") or matches(language, "[A-Za-z]{2,3}-[A-Za-z]{2}") or matches(language, "[A-Za-z]{2,3}-[0-9]{3}") or matches(language, "[A-Za-z]{2,3}-[A-Za-z]{4}-[A-Za-z]{2}") or matches(language, "[A-Za-z]{2,3}-[A-Za-z]{4}-[0-9]{3}")
     check trim(unknownText) != ""
     check unique(arguments)
     # A document of the site, in its root directory (`index.html`) or below

@@ -4,7 +4,7 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, MessageText, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# One service type, a toolbar of its facts, its declaration from the model in panels and its instances from the service as a grid of cards under the status of their read; the messages of a failed read name its status, code, reason or detail.
+# One service type, a toolbar of its facts, its declaration from the model in panels and its instances from the service as a grid of cards under the status of their read, read from spec-service/4 when the service is built from spec-model/2; the messages of a failed read name its status, code, reason or detail.
 typeScreen : Component {
     symbol = "TypeScreen"
     parameters = [typeScreen_p_type]
@@ -337,133 +337,128 @@ typeScreen_n10_a_type_v : Binding {
 }
 
 typeScreen_n11 : Body {
+    form = Choose
+    choose = typeScreen_n11_choose
+}
+
+typeScreen_n11_choose : Choose {
+    predicate = typeScreen_n11_test
+    thenBody = typeScreen_n12
+    elseBody = typeScreen_n22
+}
+
+typeScreen_n11_test : Binding {
+    expression = "type.model == SpecModel2"
+    resultType = "Bool"
+    dependencies = ["type.model"]
+}
+
+typeScreen_n12 : Body {
     form = Query
-    query = typeScreen_n11_query
+    query = typeScreen_n12_query
 }
 
-typeScreen_n11_query : Query {
-    source = instances
-    arguments = [typeScreen_n11_a_path]
+typeScreen_n12_query : Query {
+    source = instances4
+    arguments = [typeScreen_n12_a_path]
     as = "list"
-    body = typeScreen_n12
-    messages = [typeScreen_n11_httpMessage, typeScreen_n11_httpTextMessage, typeScreen_n11_httpEmptyMessage, typeScreen_n11_networkMessage, typeScreen_n11_answerMessage, typeScreen_n11_inputMessage]
+    body = typeScreen_n13
+    messages = [typeScreen_n12_httpMessage, typeScreen_n12_httpTextMessage, typeScreen_n12_httpEmptyMessage, typeScreen_n12_networkMessage, typeScreen_n12_answerMessage, typeScreen_n12_inputMessage]
 }
 
-typeScreen_n11_a_path : Argument {
+typeScreen_n12_a_path : Argument {
     parameter = "path"
     form = Binding
-    value = typeScreen_n11_a_path_v
+    value = typeScreen_n12_a_path_v
 }
 
-typeScreen_n11_a_path_v : Binding {
+typeScreen_n12_a_path_v : Binding {
     expression = "type.listPath"
     dependencies = ["type.listPath"]
 }
 
-typeScreen_n11_httpMessage : MessageText {
+typeScreen_n12_httpMessage : MessageText {
     code = "http"
-    text = typeScreen_n11_httpMessage_text
+    text = typeScreen_n12_httpMessage_text
 }
 
-typeScreen_n11_httpMessage_text : TextRuns {
-    runs = [typeScreen_n11_httpMessage_text_r0]
+typeScreen_n12_httpMessage_text : TextRuns {
+    runs = [typeScreen_n12_httpMessage_text_r0]
 }
 
-typeScreen_n11_httpMessage_text_r0 : Run {
+typeScreen_n12_httpMessage_text_r0 : Run {
     form = Literal
     literal = "HTTP {status}: {code}: {error}"
 }
 
-typeScreen_n11_httpTextMessage : MessageText {
+typeScreen_n12_httpTextMessage : MessageText {
     code = "httpText"
-    text = typeScreen_n11_httpTextMessage_text
+    text = typeScreen_n12_httpTextMessage_text
 }
 
-typeScreen_n11_httpTextMessage_text : TextRuns {
-    runs = [typeScreen_n11_httpTextMessage_text_r0]
+typeScreen_n12_httpTextMessage_text : TextRuns {
+    runs = [typeScreen_n12_httpTextMessage_text_r0]
 }
 
-typeScreen_n11_httpTextMessage_text_r0 : Run {
+typeScreen_n12_httpTextMessage_text_r0 : Run {
     form = Literal
     literal = "HTTP {status}: {text}"
 }
 
-typeScreen_n11_httpEmptyMessage : MessageText {
+typeScreen_n12_httpEmptyMessage : MessageText {
     code = "httpEmpty"
-    text = typeScreen_n11_httpEmptyMessage_text
+    text = typeScreen_n12_httpEmptyMessage_text
 }
 
-typeScreen_n11_httpEmptyMessage_text : TextRuns {
-    runs = [typeScreen_n11_httpEmptyMessage_text_r0]
+typeScreen_n12_httpEmptyMessage_text : TextRuns {
+    runs = [typeScreen_n12_httpEmptyMessage_text_r0]
 }
 
-typeScreen_n11_httpEmptyMessage_text_r0 : Run {
+typeScreen_n12_httpEmptyMessage_text_r0 : Run {
     form = Literal
     literal = "HTTP {status}"
 }
 
-typeScreen_n11_networkMessage : MessageText {
+typeScreen_n12_networkMessage : MessageText {
     code = "network"
-    text = typeScreen_n11_networkMessage_text
+    text = typeScreen_n12_networkMessage_text
 }
 
-typeScreen_n11_networkMessage_text : TextRuns {
-    runs = [typeScreen_n11_networkMessage_text_r0]
+typeScreen_n12_networkMessage_text : TextRuns {
+    runs = [typeScreen_n12_networkMessage_text_r0]
 }
 
-typeScreen_n11_networkMessage_text_r0 : Run {
+typeScreen_n12_networkMessage_text_r0 : Run {
     form = Literal
     literal = "network: {reason}"
 }
 
-typeScreen_n11_answerMessage : MessageText {
+typeScreen_n12_answerMessage : MessageText {
     code = "answer"
-    text = typeScreen_n11_answerMessage_text
+    text = typeScreen_n12_answerMessage_text
 }
 
-typeScreen_n11_answerMessage_text : TextRuns {
-    runs = [typeScreen_n11_answerMessage_text_r0]
+typeScreen_n12_answerMessage_text : TextRuns {
+    runs = [typeScreen_n12_answerMessage_text_r0]
 }
 
-typeScreen_n11_answerMessage_text_r0 : Run {
+typeScreen_n12_answerMessage_text_r0 : Run {
     form = Literal
     literal = "bad answer: {detail}"
 }
 
-typeScreen_n11_inputMessage : MessageText {
+typeScreen_n12_inputMessage : MessageText {
     code = "input"
-    text = typeScreen_n11_inputMessage_text
+    text = typeScreen_n12_inputMessage_text
 }
 
-typeScreen_n11_inputMessage_text : TextRuns {
-    runs = [typeScreen_n11_inputMessage_text_r0]
+typeScreen_n12_inputMessage_text : TextRuns {
+    runs = [typeScreen_n12_inputMessage_text_r0]
 }
 
-typeScreen_n11_inputMessage_text_r0 : Run {
+typeScreen_n12_inputMessage_text_r0 : Run {
     form = Literal
     literal = "bad input: {detail}"
-}
-
-typeScreen_n12 : Body {
-    form = Call
-    call = typeScreen_n12_call
-}
-
-typeScreen_n12_call : Call {
-    component = ui::kit::kitStack
-    arguments = [typeScreen_n12_a_id]
-    slots = [typeScreen_n12_children]
-}
-
-typeScreen_n12_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "live"
-}
-
-typeScreen_n12_children : SlotFill {
-    slot = "children"
-    content = [typeScreen_n13, typeScreen_n16, typeScreen_n18]
 }
 
 typeScreen_n13 : Body {
@@ -472,7 +467,7 @@ typeScreen_n13 : Body {
 }
 
 typeScreen_n13_call : Call {
-    component = ui::kit::kitPanelHeader
+    component = ui::kit::kitStack
     arguments = [typeScreen_n13_a_id]
     slots = [typeScreen_n13_children]
 }
@@ -480,12 +475,12 @@ typeScreen_n13_call : Call {
 typeScreen_n13_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "instances-head"
+    literal = "live"
 }
 
 typeScreen_n13_children : SlotFill {
     slot = "children"
-    content = [typeScreen_n14, typeScreen_n15]
+    content = [typeScreen_n14, typeScreen_n17, typeScreen_n19]
 }
 
 typeScreen_n14 : Body {
@@ -494,44 +489,20 @@ typeScreen_n14 : Body {
 }
 
 typeScreen_n14_call : Call {
-    component = ui::kit::kitSectionHeading
-    arguments = [typeScreen_n14_a_id, typeScreen_n14_a_level]
+    component = ui::kit::kitPanelHeader
+    arguments = [typeScreen_n14_a_id]
     slots = [typeScreen_n14_children]
 }
 
 typeScreen_n14_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "instances-title"
-}
-
-typeScreen_n14_a_level : Argument {
-    parameter = "level"
-    form = Binding
-    value = typeScreen_n14_a_level_v
-}
-
-typeScreen_n14_a_level_v : Binding {
-    expression = "3"
+    literal = "instances-head"
 }
 
 typeScreen_n14_children : SlotFill {
     slot = "children"
-    content = [typeScreen_n14_text]
-}
-
-typeScreen_n14_text : Body {
-    form = TextRuns
-    runs = typeScreen_n14_runs
-}
-
-typeScreen_n14_runs : TextRuns {
-    runs = [typeScreen_n14_r0]
-}
-
-typeScreen_n14_r0 : Run {
-    form = Literal
-    literal = "Instances"
+    content = [typeScreen_n15, typeScreen_n16]
 }
 
 typeScreen_n15 : Body {
@@ -540,15 +511,25 @@ typeScreen_n15 : Body {
 }
 
 typeScreen_n15_call : Call {
-    component = ui::kit::kitStatus
-    arguments = [typeScreen_n15_a_id]
+    component = ui::kit::kitSectionHeading
+    arguments = [typeScreen_n15_a_id, typeScreen_n15_a_level]
     slots = [typeScreen_n15_children]
 }
 
 typeScreen_n15_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "read"
+    literal = "instances-title"
+}
+
+typeScreen_n15_a_level : Argument {
+    parameter = "level"
+    form = Binding
+    value = typeScreen_n15_a_level_v
+}
+
+typeScreen_n15_a_level_v : Binding {
+    expression = "3"
 }
 
 typeScreen_n15_children : SlotFill {
@@ -566,90 +547,65 @@ typeScreen_n15_runs : TextRuns {
 }
 
 typeScreen_n15_r0 : Run {
-    form = Binding
-    binding = typeScreen_n15_r0_v
+    form = Literal
+    literal = "Instances"
 }
 
-typeScreen_n15_r0_v : Binding {
+typeScreen_n16 : Body {
+    form = Call
+    call = typeScreen_n16_call
+}
+
+typeScreen_n16_call : Call {
+    component = ui::kit::kitStatus
+    arguments = [typeScreen_n16_a_id]
+    slots = [typeScreen_n16_children]
+}
+
+typeScreen_n16_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "read"
+}
+
+typeScreen_n16_children : SlotFill {
+    slot = "children"
+    content = [typeScreen_n16_text]
+}
+
+typeScreen_n16_text : Body {
+    form = TextRuns
+    runs = typeScreen_n16_runs
+}
+
+typeScreen_n16_runs : TextRuns {
+    runs = [typeScreen_n16_r0]
+}
+
+typeScreen_n16_r0 : Run {
+    form = Binding
+    binding = typeScreen_n16_r0_v
+}
+
+typeScreen_n16_r0_v : Binding {
     expression = "list.phase"
     dependencies = ["list.phase"]
 }
 
-typeScreen_n16 : Body {
+typeScreen_n17 : Body {
     form = Choose
-    choose = typeScreen_n16_choose
+    choose = typeScreen_n17_choose
 }
 
-typeScreen_n16_choose : Choose {
-    predicate = typeScreen_n16_test
-    thenBody = typeScreen_n17
+typeScreen_n17_choose : Choose {
+    predicate = typeScreen_n17_test
+    thenBody = typeScreen_n18
 }
 
-typeScreen_n16_test : Binding {
+typeScreen_n17_test : Binding {
     expression = "list.phase == Failed"
     resultType = "Bool"
     dependencies = ["list.phase"]
-}
-
-typeScreen_n17 : Body {
-    form = Call
-    call = typeScreen_n17_call
-}
-
-typeScreen_n17_call : Call {
-    component = ui::kit::kitAccessNotice
-    arguments = [typeScreen_n17_a_id]
-    slots = [typeScreen_n17_children]
-}
-
-typeScreen_n17_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "read-error"
-}
-
-typeScreen_n17_children : SlotFill {
-    slot = "children"
-    content = [typeScreen_n17_text]
-}
-
-typeScreen_n17_text : Body {
-    form = TextRuns
-    runs = typeScreen_n17_runs
-}
-
-typeScreen_n17_runs : TextRuns {
-    runs = [typeScreen_n17_r0, typeScreen_n17_r1, typeScreen_n17_r2, typeScreen_n17_r3]
-}
-
-typeScreen_n17_r0 : Run {
-    form = Literal
-    literal = "Could not read "
-}
-
-typeScreen_n17_r1 : Run {
-    form = Binding
-    binding = typeScreen_n17_r1_v
-}
-
-typeScreen_n17_r1_v : Binding {
-    expression = "type.listPath"
-    dependencies = ["type.listPath"]
-}
-
-typeScreen_n17_r2 : Run {
-    form = Literal
-    literal = ": "
-}
-
-typeScreen_n17_r3 : Run {
-    form = Binding
-    binding = typeScreen_n17_r3_v
-}
-
-typeScreen_n17_r3_v : Binding {
-    expression = "list.error"
-    dependencies = ["list.error"]
 }
 
 typeScreen_n18 : Body {
@@ -658,84 +614,549 @@ typeScreen_n18 : Body {
 }
 
 typeScreen_n18_call : Call {
-    component = ui::kit::kitCardGrid
-    arguments = [typeScreen_n18_a_id, typeScreen_n18_a_label]
+    component = ui::kit::kitAccessNotice
+    arguments = [typeScreen_n18_a_id]
     slots = [typeScreen_n18_children]
 }
 
 typeScreen_n18_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "instances"
-}
-
-typeScreen_n18_a_label : Argument {
-    parameter = "label"
-    form = Binding
-    value = typeScreen_n18_a_label_v
-}
-
-typeScreen_n18_a_label_v : Binding {
-    expression = "type.listPath"
-    dependencies = ["type.listPath"]
+    literal = "read-error"
 }
 
 typeScreen_n18_children : SlotFill {
     slot = "children"
-    content = [typeScreen_n19]
+    content = [typeScreen_n18_text]
+}
+
+typeScreen_n18_text : Body {
+    form = TextRuns
+    runs = typeScreen_n18_runs
+}
+
+typeScreen_n18_runs : TextRuns {
+    runs = [typeScreen_n18_r0, typeScreen_n18_r1, typeScreen_n18_r2, typeScreen_n18_r3]
+}
+
+typeScreen_n18_r0 : Run {
+    form = Literal
+    literal = "Could not read "
+}
+
+typeScreen_n18_r1 : Run {
+    form = Binding
+    binding = typeScreen_n18_r1_v
+}
+
+typeScreen_n18_r1_v : Binding {
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
+}
+
+typeScreen_n18_r2 : Run {
+    form = Literal
+    literal = ": "
+}
+
+typeScreen_n18_r3 : Run {
+    form = Binding
+    binding = typeScreen_n18_r3_v
+}
+
+typeScreen_n18_r3_v : Binding {
+    expression = "list.error"
+    dependencies = ["list.error"]
 }
 
 typeScreen_n19 : Body {
+    form = Call
+    call = typeScreen_n19_call
+}
+
+typeScreen_n19_call : Call {
+    component = ui::kit::kitCardGrid
+    arguments = [typeScreen_n19_a_id, typeScreen_n19_a_label]
+    slots = [typeScreen_n19_children]
+}
+
+typeScreen_n19_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "instances"
+}
+
+typeScreen_n19_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = typeScreen_n19_a_label_v
+}
+
+typeScreen_n19_a_label_v : Binding {
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
+}
+
+typeScreen_n19_children : SlotFill {
+    slot = "children"
+    content = [typeScreen_n20]
+}
+
+typeScreen_n20 : Body {
     form = Repeat
-    repeat = typeScreen_n19_repeat
+    repeat = typeScreen_n20_repeat
 }
 
-typeScreen_n19_repeat : Repeat {
-    collection = typeScreen_n19_of
+typeScreen_n20_repeat : Repeat {
+    collection = typeScreen_n20_of
     item = "instance"
-    key = typeScreen_n20_key
-    body = typeScreen_n20
+    key = typeScreen_n21_key
+    body = typeScreen_n21
 }
 
-typeScreen_n19_of : Binding {
+typeScreen_n20_of : Binding {
     expression = "list.data"
     resultType = "List"
     dependencies = ["list.data"]
 }
 
-typeScreen_n20_key : Binding {
+typeScreen_n21_key : Binding {
     expression = "instance.name"
     dependencies = ["instance.name"]
 }
 
-typeScreen_n20 : Body {
+typeScreen_n21 : Body {
     form = Call
-    call = typeScreen_n20_call
+    call = typeScreen_n21_call
 }
 
-typeScreen_n20_call : Call {
-    component = instanceView
-    arguments = [typeScreen_n20_a_type, typeScreen_n20_a_instance]
+typeScreen_n21_call : Call {
+    component = instanceView4
+    arguments = [typeScreen_n21_a_type, typeScreen_n21_a_instance]
 }
 
-typeScreen_n20_a_type : Argument {
+typeScreen_n21_a_type : Argument {
     parameter = "type"
     form = Binding
-    value = typeScreen_n20_a_type_v
+    value = typeScreen_n21_a_type_v
 }
 
-typeScreen_n20_a_type_v : Binding {
+typeScreen_n21_a_type_v : Binding {
     expression = "type"
     dependencies = ["type"]
 }
 
-typeScreen_n20_a_instance : Argument {
+typeScreen_n21_a_instance : Argument {
     parameter = "instance"
     form = Binding
-    value = typeScreen_n20_a_instance_v
+    value = typeScreen_n21_a_instance_v
 }
 
-typeScreen_n20_a_instance_v : Binding {
+typeScreen_n21_a_instance_v : Binding {
+    expression = "instance"
+    dependencies = ["instance"]
+}
+
+typeScreen_n22 : Body {
+    form = Query
+    query = typeScreen_n22_query
+}
+
+typeScreen_n22_query : Query {
+    source = instances
+    arguments = [typeScreen_n22_a_path]
+    as = "list"
+    body = typeScreen_n23
+    messages = [typeScreen_n22_httpMessage, typeScreen_n22_httpTextMessage, typeScreen_n22_httpEmptyMessage, typeScreen_n22_networkMessage, typeScreen_n22_answerMessage, typeScreen_n22_inputMessage]
+}
+
+typeScreen_n22_a_path : Argument {
+    parameter = "path"
+    form = Binding
+    value = typeScreen_n22_a_path_v
+}
+
+typeScreen_n22_a_path_v : Binding {
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
+}
+
+typeScreen_n22_httpMessage : MessageText {
+    code = "http"
+    text = typeScreen_n22_httpMessage_text
+}
+
+typeScreen_n22_httpMessage_text : TextRuns {
+    runs = [typeScreen_n22_httpMessage_text_r0]
+}
+
+typeScreen_n22_httpMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {code}: {error}"
+}
+
+typeScreen_n22_httpTextMessage : MessageText {
+    code = "httpText"
+    text = typeScreen_n22_httpTextMessage_text
+}
+
+typeScreen_n22_httpTextMessage_text : TextRuns {
+    runs = [typeScreen_n22_httpTextMessage_text_r0]
+}
+
+typeScreen_n22_httpTextMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}: {text}"
+}
+
+typeScreen_n22_httpEmptyMessage : MessageText {
+    code = "httpEmpty"
+    text = typeScreen_n22_httpEmptyMessage_text
+}
+
+typeScreen_n22_httpEmptyMessage_text : TextRuns {
+    runs = [typeScreen_n22_httpEmptyMessage_text_r0]
+}
+
+typeScreen_n22_httpEmptyMessage_text_r0 : Run {
+    form = Literal
+    literal = "HTTP {status}"
+}
+
+typeScreen_n22_networkMessage : MessageText {
+    code = "network"
+    text = typeScreen_n22_networkMessage_text
+}
+
+typeScreen_n22_networkMessage_text : TextRuns {
+    runs = [typeScreen_n22_networkMessage_text_r0]
+}
+
+typeScreen_n22_networkMessage_text_r0 : Run {
+    form = Literal
+    literal = "network: {reason}"
+}
+
+typeScreen_n22_answerMessage : MessageText {
+    code = "answer"
+    text = typeScreen_n22_answerMessage_text
+}
+
+typeScreen_n22_answerMessage_text : TextRuns {
+    runs = [typeScreen_n22_answerMessage_text_r0]
+}
+
+typeScreen_n22_answerMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad answer: {detail}"
+}
+
+typeScreen_n22_inputMessage : MessageText {
+    code = "input"
+    text = typeScreen_n22_inputMessage_text
+}
+
+typeScreen_n22_inputMessage_text : TextRuns {
+    runs = [typeScreen_n22_inputMessage_text_r0]
+}
+
+typeScreen_n22_inputMessage_text_r0 : Run {
+    form = Literal
+    literal = "bad input: {detail}"
+}
+
+typeScreen_n23 : Body {
+    form = Call
+    call = typeScreen_n23_call
+}
+
+typeScreen_n23_call : Call {
+    component = ui::kit::kitStack
+    arguments = [typeScreen_n23_a_id]
+    slots = [typeScreen_n23_children]
+}
+
+typeScreen_n23_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "live"
+}
+
+typeScreen_n23_children : SlotFill {
+    slot = "children"
+    content = [typeScreen_n24, typeScreen_n27, typeScreen_n29]
+}
+
+typeScreen_n24 : Body {
+    form = Call
+    call = typeScreen_n24_call
+}
+
+typeScreen_n24_call : Call {
+    component = ui::kit::kitPanelHeader
+    arguments = [typeScreen_n24_a_id]
+    slots = [typeScreen_n24_children]
+}
+
+typeScreen_n24_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "instances-head"
+}
+
+typeScreen_n24_children : SlotFill {
+    slot = "children"
+    content = [typeScreen_n25, typeScreen_n26]
+}
+
+typeScreen_n25 : Body {
+    form = Call
+    call = typeScreen_n25_call
+}
+
+typeScreen_n25_call : Call {
+    component = ui::kit::kitSectionHeading
+    arguments = [typeScreen_n25_a_id, typeScreen_n25_a_level]
+    slots = [typeScreen_n25_children]
+}
+
+typeScreen_n25_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "instances-title"
+}
+
+typeScreen_n25_a_level : Argument {
+    parameter = "level"
+    form = Binding
+    value = typeScreen_n25_a_level_v
+}
+
+typeScreen_n25_a_level_v : Binding {
+    expression = "3"
+}
+
+typeScreen_n25_children : SlotFill {
+    slot = "children"
+    content = [typeScreen_n25_text]
+}
+
+typeScreen_n25_text : Body {
+    form = TextRuns
+    runs = typeScreen_n25_runs
+}
+
+typeScreen_n25_runs : TextRuns {
+    runs = [typeScreen_n25_r0]
+}
+
+typeScreen_n25_r0 : Run {
+    form = Literal
+    literal = "Instances"
+}
+
+typeScreen_n26 : Body {
+    form = Call
+    call = typeScreen_n26_call
+}
+
+typeScreen_n26_call : Call {
+    component = ui::kit::kitStatus
+    arguments = [typeScreen_n26_a_id]
+    slots = [typeScreen_n26_children]
+}
+
+typeScreen_n26_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "read"
+}
+
+typeScreen_n26_children : SlotFill {
+    slot = "children"
+    content = [typeScreen_n26_text]
+}
+
+typeScreen_n26_text : Body {
+    form = TextRuns
+    runs = typeScreen_n26_runs
+}
+
+typeScreen_n26_runs : TextRuns {
+    runs = [typeScreen_n26_r0]
+}
+
+typeScreen_n26_r0 : Run {
+    form = Binding
+    binding = typeScreen_n26_r0_v
+}
+
+typeScreen_n26_r0_v : Binding {
+    expression = "list.phase"
+    dependencies = ["list.phase"]
+}
+
+typeScreen_n27 : Body {
+    form = Choose
+    choose = typeScreen_n27_choose
+}
+
+typeScreen_n27_choose : Choose {
+    predicate = typeScreen_n27_test
+    thenBody = typeScreen_n28
+}
+
+typeScreen_n27_test : Binding {
+    expression = "list.phase == Failed"
+    resultType = "Bool"
+    dependencies = ["list.phase"]
+}
+
+typeScreen_n28 : Body {
+    form = Call
+    call = typeScreen_n28_call
+}
+
+typeScreen_n28_call : Call {
+    component = ui::kit::kitAccessNotice
+    arguments = [typeScreen_n28_a_id]
+    slots = [typeScreen_n28_children]
+}
+
+typeScreen_n28_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "read-error"
+}
+
+typeScreen_n28_children : SlotFill {
+    slot = "children"
+    content = [typeScreen_n28_text]
+}
+
+typeScreen_n28_text : Body {
+    form = TextRuns
+    runs = typeScreen_n28_runs
+}
+
+typeScreen_n28_runs : TextRuns {
+    runs = [typeScreen_n28_r0, typeScreen_n28_r1, typeScreen_n28_r2, typeScreen_n28_r3]
+}
+
+typeScreen_n28_r0 : Run {
+    form = Literal
+    literal = "Could not read "
+}
+
+typeScreen_n28_r1 : Run {
+    form = Binding
+    binding = typeScreen_n28_r1_v
+}
+
+typeScreen_n28_r1_v : Binding {
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
+}
+
+typeScreen_n28_r2 : Run {
+    form = Literal
+    literal = ": "
+}
+
+typeScreen_n28_r3 : Run {
+    form = Binding
+    binding = typeScreen_n28_r3_v
+}
+
+typeScreen_n28_r3_v : Binding {
+    expression = "list.error"
+    dependencies = ["list.error"]
+}
+
+typeScreen_n29 : Body {
+    form = Call
+    call = typeScreen_n29_call
+}
+
+typeScreen_n29_call : Call {
+    component = ui::kit::kitCardGrid
+    arguments = [typeScreen_n29_a_id, typeScreen_n29_a_label]
+    slots = [typeScreen_n29_children]
+}
+
+typeScreen_n29_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "instances"
+}
+
+typeScreen_n29_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = typeScreen_n29_a_label_v
+}
+
+typeScreen_n29_a_label_v : Binding {
+    expression = "type.listPath"
+    dependencies = ["type.listPath"]
+}
+
+typeScreen_n29_children : SlotFill {
+    slot = "children"
+    content = [typeScreen_n30]
+}
+
+typeScreen_n30 : Body {
+    form = Repeat
+    repeat = typeScreen_n30_repeat
+}
+
+typeScreen_n30_repeat : Repeat {
+    collection = typeScreen_n30_of
+    item = "instance"
+    key = typeScreen_n31_key
+    body = typeScreen_n31
+}
+
+typeScreen_n30_of : Binding {
+    expression = "list.data"
+    resultType = "List"
+    dependencies = ["list.data"]
+}
+
+typeScreen_n31_key : Binding {
+    expression = "instance.name"
+    dependencies = ["instance.name"]
+}
+
+typeScreen_n31 : Body {
+    form = Call
+    call = typeScreen_n31_call
+}
+
+typeScreen_n31_call : Call {
+    component = instanceView
+    arguments = [typeScreen_n31_a_type, typeScreen_n31_a_instance]
+}
+
+typeScreen_n31_a_type : Argument {
+    parameter = "type"
+    form = Binding
+    value = typeScreen_n31_a_type_v
+}
+
+typeScreen_n31_a_type_v : Binding {
+    expression = "type"
+    dependencies = ["type"]
+}
+
+typeScreen_n31_a_instance : Argument {
+    parameter = "instance"
+    form = Binding
+    value = typeScreen_n31_a_instance_v
+}
+
+typeScreen_n31_a_instance_v : Binding {
     expression = "instance"
     dependencies = ["instance"]
 }
