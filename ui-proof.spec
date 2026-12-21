@@ -708,8 +708,7 @@ file-set spec_model {
     paths: [".model/**"];
 }
 
-/// The Entaxis Spec writers, their fixtures and the tool that builds and
-/// exercises the writers (records/headless-writer.md §7).
+/// Entaxis Spec writers, their fixtures and the writer build tool.
 file-set writers {
     kind: "ui-owner";
     paths: ["writers/**", "tools/ui-build/**"];
