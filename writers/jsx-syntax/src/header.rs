@@ -107,10 +107,16 @@ struct Entry {
     nested: Vec<Line>,
 }
 
-/// The field block of `src`, or the refusal that ends reading it; the
-/// refusals of single entries go to `refusals`.
-pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Refusal> {
+pub(crate) fn sections(src: &str) -> Result<(Span, usize), Refusal> {
     let all = lines(src);
+    let close = closing_line(src, &all)?;
+    Ok((
+        Span::new(after_line(src, all[0].end), all[close].start),
+        after_line(src, all[close].end),
+    ))
+}
+
+fn closing_line(src: &str, all: &[Line]) -> Result<usize, Refusal> {
     let opens = all.first().is_some_and(|l| &src[l.start..l.end] == "---");
     if !opens {
         let end = all.first().map_or(0, |l| l.end);
@@ -133,9 +139,16 @@ pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Ref
             "the field block is not closed by `---`",
         ));
     };
-    let block = &all[1..close + 1];
-    let close_line = &all[close + 1];
-    let template = after_line(src, close_line.end);
+    Ok(close + 1)
+}
+
+/// The field block of `src`, or the refusal that ends reading it; the
+/// refusals of single entries go to `refusals`.
+pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Refusal> {
+    let all = lines(src);
+    let close = closing_line(src, &all)?;
+    let block = &all[1..close];
+    let template = after_line(src, all[close].end);
 
     let mut entries: Vec<Entry> = Vec::new();
     for line in block {

@@ -27,6 +27,7 @@
 //! assert!(component.args.is_none() && component.parameters().is_empty());
 //! ```
 
+pub mod document;
 mod expr;
 mod header;
 mod markup;

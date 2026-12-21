@@ -8,6 +8,15 @@ built from `website/entaxis-ui-gallery.spec` and `website/entaxis-ui-samples.spe
 files are counted. A one-off scanner, not kept in the repository, took the counts by parsing
 every component template. No build or test ran.
 
+## Reading source structure
+
+The `jsx-syntax` library exposes the original field block and template through
+`document::component`. Use `document::template` for markup inside a declaration.
+Both use the same tag parser and byte spans as `parse`. They preserve siblings,
+comments and literal text in source order. The catalog scorecard can count syntax
+before it checks which components have a rendering. Use `parse` to decide if the
+renderer supports a component.
+
 ## Corpus
 
 | Part | Source | Components | Files | Tag occurrences |

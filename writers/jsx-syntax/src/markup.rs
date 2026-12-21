@@ -11,7 +11,7 @@ use crate::{Class, Refusal, Span};
 pub(crate) const MAX_DEPTH: usize = 200;
 
 #[derive(Debug)]
-pub(crate) struct RawNode {
+pub struct RawNode {
     /// The tag's name as written; empty for a fragment `<>`.
     pub name: String,
     pub name_span: Span,
@@ -23,7 +23,7 @@ pub(crate) struct RawNode {
 }
 
 #[derive(Debug)]
-pub(crate) enum RawBody {
+pub enum RawBody {
     SelfClosing,
     /// `span` runs from the end of the start tag to the start of the end
     /// tag.
@@ -34,7 +34,7 @@ pub(crate) enum RawBody {
 }
 
 #[derive(Debug)]
-pub(crate) enum RawItem {
+pub enum RawItem {
     Text {
         span: Span,
     },
@@ -51,14 +51,14 @@ pub(crate) enum RawItem {
 }
 
 #[derive(Debug)]
-pub(crate) struct RawAttr {
+pub struct RawAttr {
     /// From the name, or `{` of a spread, to the end of the value.
     pub span: Span,
     pub kind: RawAttrKind,
 }
 
 #[derive(Debug)]
-pub(crate) enum RawAttrKind {
+pub enum RawAttrKind {
     Named {
         name: String,
         name_span: Span,
@@ -71,7 +71,7 @@ pub(crate) enum RawAttrKind {
 }
 
 #[derive(Debug)]
-pub(crate) enum RawValue {
+pub enum RawValue {
     /// The name alone.
     None,
     /// `"..."` or `'...'`; `value` is the text between the quotes.
@@ -297,37 +297,59 @@ impl<'a> Markup<'a> {
                     };
                     return Ok((RawItem::Node(node), end));
                 }
-                b'<' => {
-                    let (item, end) = self.item(i, depth + 1)?;
-                    items.push(item);
-                    i = end;
-                }
-                b'{' => {
-                    let end = self.braces(i)?;
-                    items.push(RawItem::Expr {
-                        span: Span::new(i, end),
-                        inner: Span::new(i + 1, end - 1),
-                    });
-                    i = end;
-                }
                 _ => {
-                    let len = self.src[i..].find(['<', '{']).unwrap_or(self.b.len() - i);
-                    let end = i + len;
-                    if let Some(j) = self.src[i..end].find(['}', '>']) {
-                        let bad = self.src[i + j..].chars().next().unwrap_or('}');
-                        return Err(syntax(
-                            i + j,
-                            i + j + 1,
-                            format!("`{bad}` in text; JSX writes it as {{\"{bad}\"}}"),
-                        ));
-                    }
-                    items.push(RawItem::Text {
-                        span: Span::new(i, end),
-                    });
+                    let (item, end) = self.child(i, depth + 1)?;
+                    items.push(item);
                     i = end;
                 }
             }
         }
+    }
+
+    /// The same grammar is used for the children of an element and
+    /// the top-level siblings of a component template.
+    fn child(&self, i: usize, depth: usize) -> Result<(RawItem, usize), Refusal> {
+        match self.b[i] {
+            b'<' => self.item(i, depth),
+            b'{' => {
+                let end = self.braces(i)?;
+                Ok((
+                    RawItem::Expr {
+                        span: Span::new(i, end),
+                        inner: Span::new(i + 1, end - 1),
+                    },
+                    end,
+                ))
+            }
+            _ => {
+                let len = self.src[i..].find(['<', '{']).unwrap_or(self.b.len() - i);
+                let end = i + len;
+                if let Some(j) = self.src[i..end].find(['}', '>']) {
+                    let bad = self.src[i + j..].chars().next().unwrap_or('}');
+                    return Err(syntax(
+                        i + j,
+                        i + j + 1,
+                        format!("`{bad}` in text; JSX writes it as {{\"{bad}\"}}"),
+                    ));
+                }
+                Ok((
+                    RawItem::Text {
+                        span: Span::new(i, end),
+                    },
+                    end,
+                ))
+            }
+        }
+    }
+
+    pub(crate) fn siblings(&self, mut offset: usize) -> Result<Vec<RawItem>, Refusal> {
+        let mut items = Vec::new();
+        while offset < self.b.len() {
+            let (item, end) = self.child(offset, 0)?;
+            items.push(item);
+            offset = end;
+        }
+        Ok(items)
     }
 
     /// The attribute value at `at`, and the offset after it.
