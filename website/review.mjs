@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { compareLayouts, compareStudio } from "./campaign.mjs";
 import { prove } from "../targets/web/static-review.mjs";
+import { jobBound } from "../targets/web/web-driver.mjs";
 import { createRequire } from "node:module";
 import { lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
@@ -20,11 +21,27 @@ const scripts = {
   "playground.html": ["playground-runtime.js", "interpreter.js", "playground.js"],
   "climb.html": ["playground-runtime.js", "interpreter.js", "climb.js"],
 };
+// No action of this review has a clock of its own. Each wait ends on the page's own event: a
+// document that loaded, a state the page reports, a search that ended. Where a page reports an
+// error state, the wait ends on it too, and the check fails with it. The one bound of this job
+// is where the browser starts, at the end of the file.
+const unclocked = async (browser, options) => {
+  const page = await browser.newPage(options);
+  page.setDefaultTimeout(0);
+  return page;
+};
+// A search or an Accept ends in one of these states; Studio's own bound for a search ends it as
+// failed. Wait for its end, then require the expected one, so a failure fails with its status.
+async function tuned(page, expected, ends) {
+  await page.locator("#ui-tuning:is(" + ends.map(state => "[data-state=" + state + "]").join(",") + ")").waitFor();
+  assert.equal(await page.locator("#ui-tuning").getAttribute("data-state"), expected,
+    await page.innerText("#ui-search-status"));
+}
 
 // Exercise a real offline search independently from the JSX editor and its worker.
 async function reviewClimb(browser) {
-  const page = await browser.newPage({ viewport:{width:1280,height:900}, isMobile:true, hasTouch:true, offline:true });
-  page.setDefaultTimeout(15000);
+  bound.step("the live climb");
+  const page = await unclocked(browser, { viewport:{width:1280,height:900}, isMobile:true, hasTouch:true, offline:true });
   page.on("pageerror", e => checks.errors.push(e.message));
   page.on("request", r => { if (/^https?:/.test(r.url())) checks.errors.push(r.url()); });
   await page.clock.install();
@@ -214,6 +231,7 @@ async function reviewStudio(browser) {
   const readSession=async()=>JSON.parse(await readFile(sessionFile,"utf8"));
   let session=await readSession();
   if(!Object.hasOwn(session,"proof")) {
+    bound.step("the published proof");
     await prove(site,sessionFile);
     session=await readSession();
   }
@@ -236,8 +254,8 @@ async function reviewStudio(browser) {
   }
   assert(proof.samples.every(s=>s.height>0 && s.heightPx>0 && s.elapsedMs>=0 && s.scrollPx>=0 &&
     s.actionable===0 && s.steps.length===s.planned && s.steps.every(step=>!step.violations)));
-  const page=await browser.newPage({viewport:{width:375,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
-  page.setDefaultTimeout(30000);
+  bound.step("Try it");
+  const page=await unclocked(browser,{viewport:{width:375,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
   const errors=[];
   page.on("pageerror",error=>errors.push(error.message));
   const serve=route=>{
@@ -384,12 +402,10 @@ async function reviewStudio(browser) {
     };
     await check(1);
     await page.tap("#ui-evolve");
-    const tuning=page.locator("#ui-tuning");
-    await page.locator("#ui-tuning:is([data-state=proposed],[data-state=failed],[data-state=unchanged])").waitFor({timeout:100000});
-    assert.equal(await tuning.getAttribute("data-state"),"proposed",await page.innerText("#ui-search-status"));
+    await tuned(page,"proposed",["proposed","failed","unchanged"]);
     assert.match(await page.innerText("#ui-scope"),/in this tab/);
     await page.tap("#ui-accept");
-    await page.locator("#ui-tuning[data-state=accepted]").waitFor();
+    await tuned(page,"accepted",["accepted","failed"]);
     assert.notEqual(await page.evaluate(()=>entaxisProject.sandbox.css),original);
     await page.locator('#ui-evidence[data-origin="mismatch"]').waitFor();
     assert(await page.isHidden("#ui-measured"));
@@ -406,7 +422,8 @@ async function reviewStudio(browser) {
     assert(await page.isHidden("#ui-replay-dialog"));
     await page.tap("#back-docs");
     await page.waitForURL(root+"index.html");
-    const trial=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:"reduce"});
+    bound.step("Studio's own layout");
+    const trial=await unclocked(browser,{viewport:{width:1280,height:800},reducedMotion:"reduce"});
     trial.on("pageerror",error=>errors.push(error.message));
     try {
       await trial.route(/^https?:/,serve);
@@ -421,8 +438,8 @@ async function reviewStudio(browser) {
 }
 
 async function reviewDocs(browser) {
-  const page = await browser.newPage({ javaScriptEnabled: false });
-  page.setDefaultTimeout(4500);
+  bound.step("the pages at 17 widths");
+  const page = await unclocked(browser, { javaScriptEnabled: false });
   page.on("pageerror", e => checks.errors.push(e.message));
   page.on("requestfailed", r => checks.errors.push(r.url()));
   page.on("request", r => {
@@ -581,8 +598,8 @@ async function reviewDocs(browser) {
   await page.locator("#back").click();
   assert.equal(page.url(), url("reference.html"));
   // Real touch controls and the page interpreter must work from disk without a server.
-  const touch = await browser.newPage({ viewport:{width:390,height:844}, hasTouch:true, isMobile:true, offline:true });
-  touch.setDefaultTimeout(7500);
+  bound.step("the touch walk and the playground");
+  const touch = await unclocked(browser, { viewport:{width:390,height:844}, hasTouch:true, isMobile:true, offline:true });
   touch.on("pageerror", e => checks.errors.push(e.message));
   touch.on("request", r => { if (/^https?:/.test(r.url())) checks.errors.push(r.url()); });
   const tap = selector => touch.locator(selector).tap();
@@ -750,7 +767,8 @@ async function reviewDocs(browser) {
   await touch.close();
   await reviewClimb(browser);
   assert.deepEqual(checks.errors, []);
-  const audit = await browser.newPage({ reducedMotion:"reduce" });
+  bound.step("the accessibility scans");
+  const audit = await unclocked(browser, { reducedMotion:"reduce" });
   for (const file of html) {
     for (const theme of ["light", "dark"]) {
       await audit.emulateMedia({ colorScheme:theme });
@@ -769,13 +787,21 @@ async function reviewDocs(browser) {
   console.log(checks.pages.length + " pages, " + checks.screens.length + " page and width combinations, " + checks.views.length + " playground views, " + kit.length + " kit components, " + checks.climbs.length + " completed climbs, touch, keyboard and 14 accessibility scans passed");
 }
 
+// The one bound of this review. The whole website step took 233 to 285 s at a load of 24 to 26 and
+// 532 s at 55 to 83, so the bound ends only a run that never finishes. It leaves room for the
+// published proof's own 10 minutes and ends the run inside the Studio plan's 30-minute step limit.
 const browser = await chromium.launch({ ignoreDefaultArgs:["--hide-scrollbars"] });
+const bound = jobBound(browser, 20, "The website review");
 try {
   if (process.argv[5]!=="--studio") await reviewDocs(browser);
   await reviewStudio(browser);
+  bound.step("the paired layouts");
   checks.layoutPairs=await compareLayouts(browser,html,url);
   console.log(checks.layoutPairs.length+" paired layouts · "+checks.layoutPairs.filter(x=>x.heldOut).length+" held out");
   await writeFile(out + "/browser.json", JSON.stringify(checks, null, 2));
+} catch (error) {
+  bound.fail(error);
 } finally {
+  bound.end();
   await browser.close();
 }

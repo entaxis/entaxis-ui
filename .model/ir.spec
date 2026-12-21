@@ -139,7 +139,13 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # Caption, DescriptionTerm or DescriptionDetails, and a Cell holds runs or
 # children, such as a badge or a form (records/console-design.md D143);
 # `capability` names the leaf the application supplies for a Host;
-# `enabled` binds the availability of a Button. `as` names the FormScope a
+# `enabled` binds the availability of a Button, and `available` whether a
+# Disclosure's action is available, a Bool known when the page is built
+# or from the data: in a row of actions a closed disclosure shows only
+# while it is available, and the first available one is the row's primary
+# action; one that holds an Available note is available too, and an
+# absent or false `available` leaves the notes to say it
+# (records/console-design.md D116, D173). `as` names the FormScope a
 # form binds for its content (JSX `as="form"`). `field` is the key of a
 # control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
 # `required` binds whether a TextField, a NaturalField or a Choice needs a
@@ -196,6 +202,7 @@ type Element {
     destination : Option<Destination>
     capability : Option<Text>
     enabled : Option<Binding>
+    available : Option<Binding>
     as : Option<Text>
     field : Option<TextRuns>
     required : Option<Binding>
@@ -324,9 +331,10 @@ type Element {
     # a CodeView has lines.
     # Also needs `present` evaluated at check time.
     check editorAttributes(semantics, markers, tabIndents, lines, file, initial)
-    # Open: text, a destination, a capability, `enabled` and a form scope
-    # appear only on the kinds that take them. Needs `present` evaluated at
-    # check time.
+    # Open: text, a destination, a capability, `enabled`, `available` and a
+    # form scope appear only on the kinds that take them. Needs `present`
+    # evaluated at check time. The writer holds `available` to a
+    # Disclosure.
     check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
@@ -338,6 +346,7 @@ type Element {
     check present(file) implies kind == Text
     check present(initial) implies kind == Text
     check present(enabled) implies kind == Button
+    check present(available) implies kind == Column
     check present(as) implies kind == Column
     # A layout container (§6 Primitives) holds no bare text runs (§4).
     check kind == Column or kind == Row or kind == Grid or kind == Stack or kind == Scroll implies all c in children : c.form != TextRuns

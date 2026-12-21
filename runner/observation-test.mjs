@@ -2,14 +2,17 @@ import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 import {fileURLToPath} from "node:url"
 import "./assets/observation.js"
-import {observePage} from "../targets/web/web-driver.mjs"
+import {jobBound,observePage} from "../targets/web/web-driver.mjs"
 
 for (const name of ["violations","object_text","load_ms","projection_ms","first_paint_ms","screen_ready_ms"])
   assert.throws(()=>componentMeasures([{key:"$",measures:{}}],{"$":{[name]:1}}),/conflicting/)
 
 const {chromium}=createRequire(import.meta.url)("playwright")
 const browser=await chromium.launch()
+// One bound for this job; no action has a clock of its own. The checks take seconds.
+const bound=jobBound(browser,10,"The observer test")
 const context=await browser.newContext({offline:true,serviceWorkers:"block",viewport:{width:400,height:300}})
+context.setDefaultTimeout(0)
 const page=await context.newPage()
 const observe=async()=>{
   const {components}=await page.evaluate(globalThis.readObservation)
@@ -270,6 +273,9 @@ try {
   })
   assert.deepEqual(svgSnapshot,[["$",1],["icon",1]])
   console.log("Web observer passed object text, visibility, identity, clipping, occlusion, nested reach and iframe checks")
+} catch (error) {
+  bound.fail(error)
 } finally {
+  bound.end()
   await browser.close()
 }

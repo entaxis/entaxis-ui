@@ -815,13 +815,14 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
           "Accepted · entaxis.ui.css applied across the app.");
         return;
       }
-      setTimeout(async()=>{
-        if (pending!==edit || edit.rebuilt) return;
-        const receipt=await fetch("/api/jobs/"+encodeURIComponent(job.id)).then(r=>r.json()).catch(()=>null);
-        if (pending!==edit || edit.rebuilt) return;
-        pending=null;
-        status("failed",receipt?.reason || "Reload to verify the queued edit.");
-      },8000);
+      // The store write ends with an event, not after a clock. A refused write fails here with
+      // its reason. An accepted one changes the source: the rebuild it starts ends the edit
+      // below, or its failure does ("model-failed"), each with an event of its own.
+      edit.queued=true;
+      const receipt=await ended(job.id,"Could not verify the saved edit.");
+      if (pending!==edit || edit.rebuilt || receipt.status==="accepted") return;
+      pending=null;
+      status("failed",receipt.reason || "Reload to verify the queued edit.");
     } catch (error) {
       if (pending===edit) { pending=null; status("failed",error.message); }
     }
@@ -872,6 +873,13 @@ globalThis.setupTuning = function setupTuning(preview,apply) {
     resetInteractions(false);
     invalidate();
     status("loading","Checking the current source…");
+  });
+  // A queued source edit whose rebuild failed ends with that failure.
+  window.addEventListener("model-failed",event=>{
+    const edit=pending;
+    if (!edit?.queued || edit.rebuilt) return;
+    pending=null;
+    status("failed",event.detail || "Reload to verify the queued edit.");
   });
   // Color scheme can change native control sizes as well as paint. Discard
   // proposals scored in the other scheme, while retaining the last undo.

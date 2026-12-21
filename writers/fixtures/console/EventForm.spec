@@ -4,7 +4,7 @@ package ui::console
 
 use ui::{Argument, Binding, Body, Call, Choose, Component, EventBinding, Message, Parameter, Repeat, Run, SlotFill, TextRuns}
 
-# The form of one event of one instance in a disclosure that its name opens, named for a screen reader by the message disclosureName with the event's and the instance's names, whether the instance's state has a transition on the event, the refusals the event may answer, every input as a typed control, then the answer, in the kit's Form, whose messages of a failed submission name its status, code, reason or detail.
+# The form of one event of one instance in a disclosure that its name opens, named for a screen reader by the message disclosureName with the event's and the instance's names, whether the instance's state has a transition on the event, while an event of a type without a machine is available with no note, the refusals the event may answer, every input as a typed control, then the answer, in the kit's Form, whose messages of a failed submission name its status, code, reason or detail.
 eventForm : Component {
     symbol = "EventForm"
     parameters = [eventForm_p_type, eventForm_p_instance, eventForm_p_event, eventForm_p_disclosureName]
@@ -39,7 +39,7 @@ eventForm_n0 : Body {
 
 eventForm_n0_call : Call {
     component = ui::kit::kitDisclosure
-    arguments = [eventForm_n0_a_id, eventForm_n0_a_label, eventForm_n0_a_accessibleName]
+    arguments = [eventForm_n0_a_id, eventForm_n0_a_label, eventForm_n0_a_accessibleName, eventForm_n0_a_available]
     slots = [eventForm_n0_children]
 }
 
@@ -91,6 +91,17 @@ eventForm_n0_a_accessibleName_message_instance : Argument {
 eventForm_n0_a_accessibleName_message_instance_v : Binding {
     expression = "instance.name"
     dependencies = ["instance.name"]
+}
+
+eventForm_n0_a_available : Argument {
+    parameter = "available"
+    form = Binding
+    value = eventForm_n0_a_available_v
+}
+
+eventForm_n0_a_available_v : Binding {
+    expression = "count(type.states) == 0"
+    dependencies = ["type.states"]
 }
 
 eventForm_n0_children : SlotFill {
@@ -181,7 +192,7 @@ eventForm_n1_x_args_v : Binding {
 
 eventForm_n1_children : SlotFill {
     slot = "children"
-    content = [eventForm_n2, eventForm_n10, eventForm_n13, eventForm_n15, eventForm_n16]
+    content = [eventForm_n2, eventForm_n9, eventForm_n12, eventForm_n14, eventForm_n15]
 }
 
 eventForm_n2 : Body {
@@ -192,7 +203,6 @@ eventForm_n2 : Body {
 eventForm_n2_choose : Choose {
     predicate = eventForm_n2_test
     thenBody = eventForm_n3
-    elseBody = eventForm_n9
 }
 
 eventForm_n2_test : Binding {
@@ -397,149 +407,145 @@ eventForm_n9 : Body {
 }
 
 eventForm_n9_call : Call {
-    component = ui::kit::kitAvailable
-    arguments = [eventForm_n9_a_id]
+    component = ui::kit::kitChipRow
+    arguments = [eventForm_n9_a_id, eventForm_n9_a_label]
     slots = [eventForm_n9_children]
 }
 
 eventForm_n9_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "always"
-}
-
-eventForm_n9_children : SlotFill {
-    slot = "children"
-    content = [eventForm_n9_text]
-}
-
-eventForm_n9_text : Body {
-    form = TextRuns
-    runs = eventForm_n9_runs
-}
-
-eventForm_n9_runs : TextRuns {
-    runs = [eventForm_n9_r0]
-}
-
-eventForm_n9_r0 : Run {
-    form = Literal
-    literal = "Available in every state"
-}
-
-eventForm_n10 : Body {
-    form = Call
-    call = eventForm_n10_call
-}
-
-eventForm_n10_call : Call {
-    component = ui::kit::kitChipRow
-    arguments = [eventForm_n10_a_id, eventForm_n10_a_label]
-    slots = [eventForm_n10_children]
-}
-
-eventForm_n10_a_id : Argument {
-    parameter = "id"
-    form = Literal
     literal = "refusals"
 }
 
-eventForm_n10_a_label : Argument {
+eventForm_n9_a_label : Argument {
     parameter = "label"
     form = Literal
     literal = "Refusals"
 }
 
-eventForm_n10_children : SlotFill {
+eventForm_n9_children : SlotFill {
     slot = "children"
-    content = [eventForm_n11]
+    content = [eventForm_n10]
 }
 
-eventForm_n11 : Body {
+eventForm_n10 : Body {
     form = Repeat
-    repeat = eventForm_n11_repeat
+    repeat = eventForm_n10_repeat
 }
 
-eventForm_n11_repeat : Repeat {
-    collection = eventForm_n11_of
+eventForm_n10_repeat : Repeat {
+    collection = eventForm_n10_of
     item = "refusal"
-    key = eventForm_n12_key
-    body = eventForm_n12
+    key = eventForm_n11_key
+    body = eventForm_n11
 }
 
-eventForm_n11_of : Binding {
+eventForm_n10_of : Binding {
     expression = "event.refusals"
     resultType = "List"
     dependencies = ["event.refusals"]
 }
 
-eventForm_n12_key : Binding {
+eventForm_n11_key : Binding {
     expression = "refusal"
     dependencies = ["refusal"]
 }
 
-eventForm_n12 : Body {
+eventForm_n11 : Body {
     form = Call
-    call = eventForm_n12_call
+    call = eventForm_n11_call
 }
 
-eventForm_n12_call : Call {
+eventForm_n11_call : Call {
     component = ui::kit::kitBadge
-    arguments = [eventForm_n12_a_id]
-    slots = [eventForm_n12_children]
+    arguments = [eventForm_n11_a_id]
+    slots = [eventForm_n11_children]
 }
 
-eventForm_n12_a_id : Argument {
+eventForm_n11_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "refusal"
 }
 
-eventForm_n12_children : SlotFill {
+eventForm_n11_children : SlotFill {
     slot = "children"
-    content = [eventForm_n12_text]
+    content = [eventForm_n11_text]
 }
 
-eventForm_n12_text : Body {
+eventForm_n11_text : Body {
     form = TextRuns
-    runs = eventForm_n12_runs
+    runs = eventForm_n11_runs
 }
 
-eventForm_n12_runs : TextRuns {
-    runs = [eventForm_n12_r0]
+eventForm_n11_runs : TextRuns {
+    runs = [eventForm_n11_r0]
 }
 
-eventForm_n12_r0 : Run {
+eventForm_n11_r0 : Run {
     form = Binding
-    binding = eventForm_n12_r0_v
+    binding = eventForm_n11_r0_v
 }
 
-eventForm_n12_r0_v : Binding {
+eventForm_n11_r0_v : Binding {
     expression = "refusal"
     dependencies = ["refusal"]
 }
 
-eventForm_n13 : Body {
+eventForm_n12 : Body {
     form = Repeat
-    repeat = eventForm_n13_repeat
+    repeat = eventForm_n12_repeat
 }
 
-eventForm_n13_repeat : Repeat {
-    collection = eventForm_n13_of
+eventForm_n12_repeat : Repeat {
+    collection = eventForm_n12_of
     item = "input"
-    key = eventForm_n14_key
-    body = eventForm_n14
+    key = eventForm_n13_key
+    body = eventForm_n13
 }
 
-eventForm_n13_of : Binding {
+eventForm_n12_of : Binding {
     expression = "event.inputs"
     resultType = "List"
     dependencies = ["event.inputs"]
 }
 
-eventForm_n14_key : Binding {
+eventForm_n13_key : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
+}
+
+eventForm_n13 : Body {
+    form = Call
+    call = eventForm_n13_call
+}
+
+eventForm_n13_call : Call {
+    component = inputControl
+    arguments = [eventForm_n13_a_input, eventForm_n13_a_label]
+}
+
+eventForm_n13_a_input : Argument {
+    parameter = "input"
+    form = Binding
+    value = eventForm_n13_a_input_v
+}
+
+eventForm_n13_a_input_v : Binding {
+    expression = "input"
+    dependencies = ["input"]
+}
+
+eventForm_n13_a_label : Argument {
+    parameter = "label"
+    form = Binding
+    value = eventForm_n13_a_label_v
+}
+
+eventForm_n13_a_label_v : Binding {
+    expression = "input.label"
+    dependencies = ["input.label"]
 }
 
 eventForm_n14 : Body {
@@ -548,30 +554,39 @@ eventForm_n14 : Body {
 }
 
 eventForm_n14_call : Call {
-    component = inputControl
-    arguments = [eventForm_n14_a_input, eventForm_n14_a_label]
+    component = ui::kit::kitSubmitButton
+    arguments = [eventForm_n14_a_id]
+    slots = [eventForm_n14_children]
 }
 
-eventForm_n14_a_input : Argument {
-    parameter = "input"
+eventForm_n14_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "fire"
+}
+
+eventForm_n14_children : SlotFill {
+    slot = "children"
+    content = [eventForm_n14_text]
+}
+
+eventForm_n14_text : Body {
+    form = TextRuns
+    runs = eventForm_n14_runs
+}
+
+eventForm_n14_runs : TextRuns {
+    runs = [eventForm_n14_r0]
+}
+
+eventForm_n14_r0 : Run {
     form = Binding
-    value = eventForm_n14_a_input_v
+    binding = eventForm_n14_r0_v
 }
 
-eventForm_n14_a_input_v : Binding {
-    expression = "input"
-    dependencies = ["input"]
-}
-
-eventForm_n14_a_label : Argument {
-    parameter = "label"
-    form = Binding
-    value = eventForm_n14_a_label_v
-}
-
-eventForm_n14_a_label_v : Binding {
-    expression = "input.label"
-    dependencies = ["input.label"]
+eventForm_n14_r0_v : Binding {
+    expression = "event.name"
+    dependencies = ["event.name"]
 }
 
 eventForm_n15 : Body {
@@ -580,58 +595,17 @@ eventForm_n15 : Body {
 }
 
 eventForm_n15_call : Call {
-    component = ui::kit::kitSubmitButton
-    arguments = [eventForm_n15_a_id]
-    slots = [eventForm_n15_children]
-}
-
-eventForm_n15_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "fire"
-}
-
-eventForm_n15_children : SlotFill {
-    slot = "children"
-    content = [eventForm_n15_text]
-}
-
-eventForm_n15_text : Body {
-    form = TextRuns
-    runs = eventForm_n15_runs
-}
-
-eventForm_n15_runs : TextRuns {
-    runs = [eventForm_n15_r0]
-}
-
-eventForm_n15_r0 : Run {
-    form = Binding
-    binding = eventForm_n15_r0_v
-}
-
-eventForm_n15_r0_v : Binding {
-    expression = "event.name"
-    dependencies = ["event.name"]
-}
-
-eventForm_n16 : Body {
-    form = Call
-    call = eventForm_n16_call
-}
-
-eventForm_n16_call : Call {
     component = traceLine
-    arguments = [eventForm_n16_a_form]
+    arguments = [eventForm_n15_a_form]
 }
 
-eventForm_n16_a_form : Argument {
+eventForm_n15_a_form : Argument {
     parameter = "form"
     form = Binding
-    value = eventForm_n16_a_form_v
+    value = eventForm_n15_a_form_v
 }
 
-eventForm_n16_a_form_v : Binding {
+eventForm_n15_a_form_v : Binding {
     expression = "form"
     dependencies = ["form"]
 }

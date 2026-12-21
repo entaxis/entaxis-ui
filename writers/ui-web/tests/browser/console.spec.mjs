@@ -451,7 +451,8 @@ test("maps: entries of keys and values are added and removed, a key given twice 
 })
 
 // An event the machine no longer takes reaches the service from a view another actor made stale: the
-// page shows the event only from the states it leaves (records/console-design.md D116).
+// page shows the event only from the states it leaves (records/console-design.md D116). The events of
+// a type without a machine are available with no note (D173).
 test("an event refused by the machine, a type without a machine and an event without inputs", async ({actors: [a, b]}) => {
   const open = await form(card(a, "t2"), "open")
   await submit(open, "open", {actor: "ann", title: ""})
@@ -466,6 +467,15 @@ test("an event refused by the machine, a type without a machine and an event wit
   await a.locator("label", {hasText: /^Note$/}).click()
   const note = card(a, "n1")
   await expect(value(note, "text", "first")).toBeVisible()
+  // A type without a machine: each event is available with no note, by its disclosure's state
+  // data-available (records/console-design.md D173), and the first is the primary action.
+  const events = note.locator(".kit-actions > details").filter({visible: true})
+  await expect(events.locator(":scope > summary")).toHaveText(["write"])
+  await expect(events.first()).toHaveAttribute("data-available", "")
+  await expect(note.locator(".kit-available, .kit-unavailable")).toHaveCount(0)
+  await a.mouse.move(0, 0)
+  const background = locator => locator.evaluate(e => getComputedStyle(e).backgroundColor)
+  expect(await background(events.first().locator(":scope > summary"))).toBe(await background(note.locator("button.kit-submit").first()))
   const write = await form(note, "write")
   await submit(write, "write", {text: "second", pinned: true})
   await expect(write.getByRole("status")).toHaveText(/^Step 4: Refused in state\s*$/)

@@ -1,5 +1,5 @@
 // Offline developer runner built from examples/form. Only the Run actions need the project.
-import { replayScreen } from "../targets/web/web-driver.mjs";
+import { jobBound, replayScreen } from "../targets/web/web-driver.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -28,6 +28,17 @@ const mobile = [[257,568], [320,568], [844,390], [390,844]];
 // A browser job ends on its own: the observer has one bound of ten minutes and Studio
 // reports it. Every wait for a job's outcome uses this bound, never a shorter clock.
 const browserJob = {timeout:610000};
+// No other wait of this review has a clock of its own: each ends on Studio's or the runner's
+// own event, and Studio ends each operation it starts with a bound of its own. The review has
+// one bound, set where the browser starts at the end of the file.
+
+// A search ends proposed, failed or unchanged; Studio's own bound for it ends it as failed.
+// Wait for its end, then require the expected one, so a failed search fails with its status.
+async function searched(page, expected) {
+  await page.locator("#ui-tuning:is([data-state=proposed],[data-state=failed],[data-state=unchanged])").waitFor();
+  assert.equal(await page.locator("#ui-tuning").getAttribute("data-state"),expected,
+    await page.locator("#ui-search-status").innerText());
+}
 
 async function fit(page, sizes, phase, touch = false) {
   for (const [width,height] of sizes) {
@@ -57,11 +68,12 @@ async function audit(page, name, scope="body") {
 }
 
 async function review(browser, touch) {
+  bound.step("the offline runner with "+(touch ? "touch" : "the keyboard"));
   // A new context gives the touch run an empty cache and a separate worker.
   const page = await browser.newPage({
     offline:true, hasTouch:touch, isMobile:touch, viewport:touch ? {width:390,height:844} : {width:1440,height:920},
   });
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(0);
   const sizes = touch ? mobile : [[1280,800],[1440,920]];
   const mode = touch ? "touch" : "keyboard";
   let loads = 0;
@@ -155,8 +167,9 @@ async function review(browser, touch) {
 }
 
 async function checkFailure(browser) {
+  bound.step("the failing model and the starter");
   const page = await browser.newPage({offline:true,viewport:{width:320,height:640}});
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(0);
   page.on("pageerror", e => checks.errors.push(e.message));
   try {
     await page.goto(pathToFileURL(resolve(failing,"index.html")).href);
@@ -227,6 +240,7 @@ async function reviewInstallation(browser,home,binary,tools) {
 
 async function reviewDevelopment(browser, cwd, review,
     {command=resolve(cli),env={...process.env,ENTAXIS_HOME:release}}={}) {
+  bound.step("Studio on "+basename(cwd)+(review.name ? " ("+review.name+")" : ""));
   const page = await browser.newPage({viewport:{width:1280,height:850}});
   const dev = spawn(command, ["dev","--ui","--no-open"], {
     cwd, env, stdio:["ignore","pipe","pipe"]
@@ -234,7 +248,7 @@ async function reviewDevelopment(browser, cwd, review,
   const closed = once(dev,"exit");
   let diagnostic = "";
   dev.stderr.on("data",chunk=>{diagnostic = (diagnostic+chunk).slice(-600);});
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(0);
   try {
     const [chunk] = await Promise.race([once(dev.stdout,"data"),closed.then(()=>{throw Error(diagnostic);})]);
     const url = chunk.toString().trim();
@@ -512,7 +526,7 @@ async function reviewVerifiedSource(page,cwd) {
   const kpi=value=>page.locator("#ui-kpis").filter({hasText:String(value)}).waitFor();
   await kpi(48);
   await page.click("#ui-objective");
-  await page.locator("#ui-tuning[data-state=proposed]").waitFor();
+  await searched(page,"proposed");
   assert(await page.isDisabled("#ui-accept"));
   await page.click("#ui-verify");
   await page.locator('#ui-evidence[data-origin="proposal"][data-passed="true"]').waitFor(browserJob);
@@ -529,7 +543,7 @@ async function reviewVerifiedSource(page,cwd) {
   await page.locator('#ui-evidence[data-origin="local"][data-passed="true"]').waitFor(browserJob);
   assert.doesNotMatch(await page.innerText("#ui-kpi-pair"),/→/);
   await page.click("#ui-objective");
-  await page.locator("#ui-tuning[data-state=unchanged]").waitFor();
+  await searched(page,"unchanged");
   assert.equal(await page.locator("#ui-accept:visible").count(),0);
   await page.click("#ui-undo");
   await kpi(48);
@@ -566,8 +580,9 @@ async function reviewEvolution(page, cwd) {
   assert(await page.isEnabled("#ui-evolve"));
   await page.evaluate(()=>document.getElementById("force-mismatch").remove());
   await page.locator("#ui-evolve").click();
+  // The search ends in one of these states; Studio's own bound for it ends it as failed.
   await page.locator("#ui-tuning:is([data-state=proposed],[data-state=failed],[data-state=unchanged])")
-    .waitFor({timeout:100000});
+    .waitFor();
   const status = await page.locator("#ui-search-status").innerText();
   assert.equal(await page.locator("#ui-tuning").getAttribute("data-state"),"proposed",status);
   assert.match(status,/21 views each/);
@@ -674,6 +689,7 @@ async function reviewEvolution(page, cwd) {
   for (const name of pages) assert((await readFile(resolve(dest,name),"utf8"))
     .includes('<link rel="stylesheet" href="entaxis.ui.css">'),name);
   const published=await browser.newPage();
+  published.setDefaultTimeout(0);
   try {
     await published.setViewportSize({width:1280,height:800});
     await published.goto(pathToFileURL(resolve(dest,"index.html")).href);
@@ -762,6 +778,7 @@ async function localDriver(root,command,home) {
 // Exercise the installed protocol as an independent IDE process. Receipt renames
 // wake the test. A slow machine must never turn a second submission into a retry.
 async function reviewJobs(bin,project,driver) {
+  bound.step("the Studio job protocol on "+basename(project));
   const state=await mkdtemp(resolve(bin,"../job-state-"));
   const cwd=await mkdtemp(resolve(bin,"../job-source-"));
   await cp(project,cwd,{recursive:true});
@@ -842,7 +859,7 @@ async function reviewStudio(browser) {
       await page.locator("#metric-detail p").filter({hasText:"Derived disclosure · Passed"}).waitFor();
       await page.locator("#back-metrics").click();
       await page.locator("#ui-evolve").click();
-      await page.locator("#ui-tuning[data-state=proposed]").waitFor();
+      await searched(page,"proposed");
       assert.deepEqual(await page.locator("#ui-width option").allTextContents(),["390 × 844","960 × 640"]);
       await page.selectOption("#ui-width","960");
       assert.deepEqual((await screenshots(page)).map(s=>s[1]),[960,960]);
@@ -973,6 +990,7 @@ async function reviewStateful(browser,driver) {
       console.log("Studio run + replay passed",target);
     },driver);
   }
+  bound.step("the refused stateful replays");
   const {runStateful}=await import(pathToFileURL(resolve(driver.observer,"targets/web/static-review.mjs")));
   const project=projects.screen;
   await writeFile(resolve(project,"entaxis.ui.json"),"null");
@@ -1030,6 +1048,7 @@ async function reviewStateful(browser,driver) {
 }
 
 async function reviewScreen(browser) {
+  bound.step("the Books screen replay");
   const receipt = resolve(out,"browser.json");
   await rm(receipt,{force:true});
   const read = async name=>JSON.parse(await readFile(resolve(out,name),"utf8"));
@@ -1123,7 +1142,11 @@ async function reviewScreen(browser) {
   })));
 }
 
+// The one bound of this review. Its longest mode, the Studio step, took 18 to 22 minutes at a load
+// of 35; a stage whose review runs past 25 minutes is past its 30 minutes in any case. The bound
+// ends a review that never finishes before the Studio plan's own step limit, naming its step.
 const browser = await chromium.launch({ignoreDefaultArgs:["--hide-scrollbars"]});
+const bound = jobBound(browser,25,"The Studio review");
 try {
   if (site === "--screen") {
     await reviewScreen(browser);
@@ -1150,6 +1173,9 @@ try {
   } else {
     await reviewStudio(browser);
   }
+} catch (error) {
+  bound.fail(error);
 } finally {
+  bound.end();
   await browser.close();
 }

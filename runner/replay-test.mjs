@@ -8,6 +8,7 @@ import {join} from "node:path"
 import {fileURLToPath} from "node:url"
 import {Worker} from "node:worker_threads"
 import {checkCollection,checkCreation,checkEditor,publishReview,scoreProject} from "./plan.mjs"
+import {jobBound} from "../targets/web/web-driver.mjs"
 import "../website/assets/interpreter.js"
 import "./assets/replay.js"
 
@@ -78,9 +79,11 @@ async function reviewDrafts(creation,profile,shared) {
     collectionPlanned:4,remaining:2,gaps:[{path:profile.path,command:"add",remaining:2}]}})
   const report=JSON.parse(readFileSync(join(project,"build/ui-review.json")))
   const browser=await chromium.launch()
+  // One bound for this job; no action has a clock of its own. The replays take seconds.
+  const bound=jobBound(browser,10,"The review panel replay")
   try {
     const page=await browser.newPage({offline:true,serviceWorkers:"block"})
-    page.setDefaultTimeout(8000)
+    page.setDefaultTimeout(0)
     const origin="http://127.0.0.1:1234",unexpected=[]
     page.on("pageerror",error=>unexpected.push(error.message))
     await page.route("**/*",route=>{
@@ -145,7 +148,12 @@ async function reviewDrafts(creation,profile,shared) {
     assert.match(await rows.first().innerText(),/Unmatched draft/)
     assert.equal(await rows.first().getByRole("button").count(),0)
     assert.deepEqual(unexpected,[])
-  } finally { await browser.close() }
+  } catch (error) {
+    bound.fail(error)
+  } finally {
+    bound.end()
+    await browser.close()
+  }
 }
 
 try {

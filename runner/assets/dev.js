@@ -154,6 +154,7 @@
       status.textContent = pages ? "Build failed · Showing the last working page" : "Build failed";
       issue.textContent = message;
       issue.hidden = false;
+      window.dispatchEvent(new CustomEvent("model-failed",{detail:message}));
     }
     try {
       let files = sources;

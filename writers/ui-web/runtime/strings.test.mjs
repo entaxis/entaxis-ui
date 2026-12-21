@@ -57,6 +57,8 @@ const MACHINE = new Set([
   "id", "class", "role", "for", "href", "pattern", "inputmode", "aria", "describedby", "errormessage", "invalid",
   // The closed set of a Choice's members (data-closed-set, D150), which a member of spec-model/2 names.
   "closed",
+  // The state of an available disclosure, which the style sheet reads (data-available, D173).
+  "available",
   "busy", "true", "required", "checked", "disabled", "radio", "submit", "button", "click", "change", "live",
   "root",
   // A meter's numbers and a bar's value and fill (D105, D107).

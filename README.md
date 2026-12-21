@@ -171,8 +171,9 @@ sha256sum -c "$archive.sha256" &&
 tar -xzf "$archive"
 export ENTAXIS_HOME="$PWD"
 export PATH="$ENTAXIS_HOME/bin:$PATH"
-cd ..
 ```
+
+Open your project directory in the same terminal before running the examples.
 
 Keep the installed files together. The [Linux x86-64 build](DEVELOPMENT.md#build-the-native-linux-command)
 uses a compiled command planner beside the launcher. The other targets use

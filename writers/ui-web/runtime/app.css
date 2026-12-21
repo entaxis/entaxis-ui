@@ -486,28 +486,29 @@ th {
    as a row's Run, is no section of its own (D142, D143). */
 .kit-actions > .kit-form, .kit-toolbar > .kit-form, td > .kit-form { border-block-start: 0; padding-block-start: 0; }
 
-/* Availability (records/console-design.md D116): a disclosure that holds an Available note is
-   available; closed, one that holds none is hidden from its row of actions, and open, it stays with
-   its answer, its summary muted, and shows its Unavailable note. The first available disclosure of
-   a row is its primary action, its summary on the accent, open or closed. */
+/* Availability (records/console-design.md D116, D173): a disclosure is available when the page says
+   so, its state data-available, or when it holds an Available note; closed, one that is not
+   available is hidden from its row of actions, and open, it stays with its answer, its summary
+   muted, and shows its Unavailable note. The first available disclosure of a row is its primary
+   action, its summary on the accent, open or closed. */
 .kit-available, .kit-unavailable { color: var(--ui-muted); font-size: var(--ui-text-small); }
-.ui-disclosure:has(.kit-available) .kit-unavailable { display: none; }
-.kit-actions > .ui-disclosure:not([open]):not(:has(.kit-available)) { display: none; }
-.kit-actions > .ui-disclosure:not(:has(.kit-available)) > summary { color: var(--ui-muted); }
+.ui-disclosure:is([data-available], :has(.kit-available)) .kit-unavailable { display: none; }
+.kit-actions > .ui-disclosure:not([open]):not([data-available], :has(.kit-available)) { display: none; }
+.kit-actions > .ui-disclosure:not([data-available], :has(.kit-available)) > summary { color: var(--ui-muted); }
 
-.kit-actions > .ui-disclosure:has(.kit-available):not(.ui-disclosure:has(.kit-available) ~ .ui-disclosure) > summary {
+.kit-actions > .ui-disclosure:is([data-available], :has(.kit-available)):not(.ui-disclosure:is([data-available], :has(.kit-available)) ~ .ui-disclosure) > summary {
   color: var(--ui-on-accent);
   background: var(--ui-accent);
   border-color: var(--ui-accent);
   font-weight: var(--ui-weight-strong);
 }
 
-.kit-actions > .ui-disclosure:has(.kit-available):not(.ui-disclosure:has(.kit-available) ~ .ui-disclosure) > summary:hover {
+.kit-actions > .ui-disclosure:is([data-available], :has(.kit-available)):not(.ui-disclosure:is([data-available], :has(.kit-available)) ~ .ui-disclosure) > summary:hover {
   background: var(--ui-accent-hover);
   border-color: var(--ui-accent-hover);
 }
 
-.kit-actions > .ui-disclosure:has(.kit-available):not(.ui-disclosure:has(.kit-available) ~ .ui-disclosure) > summary::marker {
+.kit-actions > .ui-disclosure:is([data-available], :has(.kit-available)):not(.ui-disclosure:is([data-available], :has(.kit-available)) ~ .ui-disclosure) > summary::marker {
   color: var(--ui-on-accent);
 }
 

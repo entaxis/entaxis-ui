@@ -116,3 +116,5 @@ attribute-portable-row-accessible-name.jsx	attribute:portable	invalid	68	86	Row 
 attribute-portable-link-both.jsx	attribute:portable	invalid	104	135	a Link has one destination: `href` or `external`, not both
 attribute-portable-link-role.jsx	attribute:portable	invalid	104	115	Link declares no attribute `role`
 element-portable-link-without-destination.jsx	element:portable	invalid	73	103	a Link needs its destination: `href` or `external`
+attribute-portable-row-available.jsx	attribute:portable	invalid	68	84	Row declares no attribute `available`
+attribute-portable-available-literal.jsx	attribute:portable	unsupported	71	86	not in the slice: available takes {true}, {false} or an expression

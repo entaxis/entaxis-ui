@@ -1,12 +1,12 @@
 ---
-summary: The form of one event of one instance in a disclosure that its name opens, named for a screen reader by the message disclosureName with the event's and the instance's names, whether the instance's state has a transition on the event, the refusals the event may answer, every input as a typed control, then the answer, in the kit's Form, whose messages of a failed submission name its status, code, reason or detail.
+summary: The form of one event of one instance in a disclosure that its name opens, named for a screen reader by the message disclosureName with the event's and the instance's names, whether the instance's state has a transition on the event, while an event of a type without a machine is available with no note, the refusals the event may answer, every input as a typed control, then the answer, in the kit's Form, whose messages of a failed submission name its status, code, reason or detail.
 args:
   type: ui::ServiceType
   instance: ui::ServiceInstance
   event: ui::ServiceEvent
   disclosureName: Text = "{event} {instance}"
 ---
-<Disclosure id="event" label={event.name} accessibleName={disclosureName(event: event.name, instance: instance.name)}>
+<Disclosure id="event" label={event.name} accessibleName={disclosureName(event: event.name, instance: instance.name)} available={count(type.states) == 0}>
   <Form id="form" label={event.name} as="form" onSubmit={fireEvent(path: event.firePath, id: instance.name, event: event.name, args: form.draft)}>
     <If test={type.stateField != ""}>
       <Inline id="availability">
@@ -19,9 +19,6 @@ args:
         </Each>
         <Unavailable id="blocked">No transition on {event.name} from {instance.state}</Unavailable>
       </Inline>
-      <Else>
-        <Available id="always">Available in every state</Available>
-      </Else>
     </If>
     <ChipRow id="refusals" label="Refusals">
       <Each of={event.refusals} as="refusal">

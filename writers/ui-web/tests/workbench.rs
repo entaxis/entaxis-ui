@@ -12,6 +12,9 @@
 //! gives; a live one is the ordering of the live program, whose Boolean the
 //! mapping maps (D141). Undo and Redo are the kit's Form called with the
 //! scope and the action it binds, each with a secondary SubmitButton (D142).
+//! A disclosure's availability is the state `data-available` of its
+//! details, written when it is known when the page is built and a Boolean
+//! attribute of the live program when it comes from the data (D173).
 
 mod common;
 
@@ -713,7 +716,7 @@ fn a_closed_set_from_the_data_is_a_live_attribute_of_the_choice() {
     let bindings = program["bindings"].as_array().expect("bindings");
     let param = bindings
         .iter()
-        .find(|b| b["each"] == serde_json::json!({ "p": ["v13", "data"] }))
+        .find(|b| b["each"] == serde_json::json!({ "p": ["v14", "data"] }))
         .expect("the repetition of the parameters");
     let var = param["as"].as_str().expect("its variable");
     let choice = bindings
@@ -887,6 +890,141 @@ fn an_integer_field_on_a_use_of_spec_model_1_is_refused_by_name() {
     assert!(
         r.message
             .contains("`required` belongs to a control that may lack a value"),
+        "{}",
+        r.message
+    );
+}
+
+/// A disclosure's availability known when the page is built (D173): in the
+/// events row, `available={true}` writes the state `data-available` on the
+/// details of add and clear, and `available={false}` none on archive, as
+/// none on purge, which gives none; the noted row's disclosures give none
+/// and leave it to their Available and Unavailable notes (D116). Export,
+/// beside the live Publish, is available when the page is built too. The
+/// live program binds none of them.
+#[test]
+fn an_availability_known_when_built_is_the_state_of_the_details() {
+    let files = rendered();
+    let html = page(&files);
+    for (id, available) in [
+        ("events.add", true),
+        ("events.clear", true),
+        ("events.archive", false),
+        ("events.purge", false),
+        ("noted.open", false),
+        ("noted.close", false),
+        ("release.export", true),
+    ] {
+        let tag = format!(
+            "<details id=\"workbench.{id}\" class=\"Column ui-disclosure kit-disclosure\"{}>",
+            if available { " data-available" } else { "" }
+        );
+        assert!(html.contains(&tag), "{tag}: {html}");
+    }
+    assert_eq!(html.matches(" data-available>").count(), 3, "{html}");
+    assert!(
+        html.contains(
+            "<p id=\"workbench.noted.open.note\" class=\"kit-available\">Available in Draft</p>"
+        ),
+        "{html}"
+    );
+    let program = live(html);
+    let bound = program["bindings"]
+        .as_array()
+        .expect("bindings")
+        .iter()
+        .filter(|b| b["b"].get("data-available").is_some())
+        .count();
+    assert_eq!(bound, 1, "Publish alone is live");
+}
+
+/// A disclosure's availability from the data (D173): Publish's
+/// `available={count(health.data.errors) == 0}` is an expression of the
+/// live program, the Boolean attribute `data-available` of its details'
+/// binding, which the runtime sets while it holds and removes otherwise; the
+/// page writes none.
+#[test]
+fn a_live_availability_is_a_boolean_attribute_of_the_live_program() {
+    let files = rendered();
+    let html = page(&files);
+    assert!(
+        html.contains(
+            "<details id=\"workbench.release.publish\" class=\"Column ui-disclosure \
+             kit-disclosure\" data-ui="
+        ),
+        "{html}"
+    );
+    let program = live(html);
+    let bindings = program["bindings"].as_array().expect("bindings");
+    let publish = bindings
+        .iter()
+        .find(|b| b["b"].get("data-available").is_some())
+        .expect("the live availability");
+    let var = publish["b"]["data-available"]["istrue"]["eq"][0]["count"]["p"][0]
+        .as_str()
+        .unwrap_or_else(|| panic!("the scope: {publish}"));
+    assert!(
+        bindings
+            .iter()
+            .any(|b| b["query"] == "diagnostics" && b["as"] == var),
+        "{var}"
+    );
+    assert_eq!(
+        publish,
+        &serde_json::json!({ "b": { "data-available": { "istrue": { "eq": [
+            { "count": { "p": [var, "data", "errors"] } },
+            { "n": "0" }
+        ] } } } })
+    );
+}
+
+/// An availability belongs to a Disclosure (D173): the IR's rule is open
+/// and reads the kind alone, so the checker takes a Form given one, which
+/// the writer refuses by name; and an availability that is no Bool is
+/// refused by its value.
+#[test]
+fn an_availability_elsewhere_or_of_another_type_is_refused_by_name() {
+    let elsewhere = |n: &str, t: String| {
+        if n.ends_with("kit/Form.spec") {
+            t.replace(
+                "    semantics = kitForm_n0_sem\n    children = [kitForm_n1]\n}\n",
+                "    semantics = kitForm_n0_sem\n    available = kitForm_n0_available\n    \
+                 children = [kitForm_n1]\n}\n\nkitForm_n0_available : Binding {\n    \
+                 expression = \"true\"\n}\n",
+            )
+        } else {
+            t
+        }
+    };
+    let r = match render(&elsewhere) {
+        Ok(_) => panic!("an availability on a Form: written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("an availability belongs to a Disclosure"),
+        "{}",
+        r.message
+    );
+    let text = |n: &str, t: String| {
+        if n.ends_with("Workbench.spec") {
+            t.replace(
+                "workbench_n14_a_available_v : Binding {\n    expression = \"true\"\n}\n",
+                "workbench_n14_a_available_v : Binding {\n    expression = \"\\\"yes\\\"\"\n}\n",
+            )
+        } else {
+            t
+        }
+    };
+    let r = match render(&text) {
+        Ok(_) => panic!("an availability of a Text: written"),
+        Err(r) => r,
+    };
+    assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+    assert!(
+        r.message
+            .contains("the availability of a Disclosure is the text \"yes\"; it is a Bool"),
         "{}",
         r.message
     );

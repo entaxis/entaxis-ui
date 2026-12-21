@@ -1149,6 +1149,10 @@ impl<'a> Lower<'a> {
         if get("required").is_some() {
             fields.push(("required", format!("{n}_required")));
         }
+        // A Disclosure's availability (records/console-design.md D173).
+        if get("available").is_some() {
+            fields.push(("available", format!("{n}_available")));
+        }
         if get("value").is_some() {
             fields.push(("value", format!("{n}_value")));
         }
@@ -1228,6 +1232,13 @@ impl<'a> Lower<'a> {
         }) = get("required")
         {
             self.binding(format!("{n}_required"), expr, None);
+        }
+        if let Some(Attribute {
+            value: Value::Expr { expr, .. },
+            ..
+        }) = get("available")
+        {
+            self.binding(format!("{n}_available"), expr, None);
         }
         if let Some(a) = get("value") {
             self.attribute_runs(format!("{n}_value"), a);

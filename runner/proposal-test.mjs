@@ -5,6 +5,7 @@ import {createRequire} from "node:module"
 import {fileURLToPath} from "node:url"
 import {execFileSync} from "node:child_process"
 import {join} from "node:path"
+import {jobBound} from "../targets/web/web-driver.mjs"
 const home=process.argv[2]??process.env.ENTAXIS_HOME
 const catalog=join(home,"systems/specs")
 const live=execFileSync(join(home,"bin/entaxis-systems"),["--no-stdlib",
@@ -14,7 +15,10 @@ const live=execFileSync(join(home,"bin/entaxis-systems"),["--no-stdlib",
 ],{encoding:"utf8"})
 const {chromium}=createRequire(import.meta.url)("playwright")
 const browser=await chromium.launch()
+// One bound for this job; no action has a clock of its own. The checks take seconds.
+const bound=jobBound(browser,10,"The proposal test")
 const context=await browser.newContext({offline:true,serviceWorkers:"block"})
+context.setDefaultTimeout(0)
 const page=await context.newPage()
 const errors=[]
 page.on("pageerror",error=>errors.push(error.message))
@@ -124,6 +128,9 @@ try {
   assert.equal(invalid.state,"failed")
   assert.deepEqual(errors,[])
   console.log("Both final proposal checks passed on two pages at three widths, including custom veto and lost control")
+} catch (error) {
+  bound.fail(error)
 } finally {
+  bound.end()
   await browser.close()
 }

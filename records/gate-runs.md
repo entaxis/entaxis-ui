@@ -56,8 +56,8 @@ From 06:45 CET every build node was gone, and some branch checks ran with `slot 
 
 - The browser approval is a queue job, `entaxis-ui-browser verify` (targets/web/static-review.mjs). Inside it every Playwright wait ended after 7.5 s (`setDefaultTimeout(7500)`), each `entaxis-ui build` after 90 s, the keyboard-scroll check after 650 ms and the download check after 2 s (targets/web/static-evidence.mjs). Past any of them the observer threw, the job ended `failed`, and Studio printed "Browser check unavailable" and "No browser approval issued" (runner/assets/tuning.js). The test failed at runner/review.mjs:618. Above the job sat Studio's 600 s and the test's 610 s. None of these limits depends on the load. Studio's "Browser check expired" would have named its own 600 s; the recorded text names a failed job.
 - Reproduced at HEAD with the review step alone (scratch timestamps, load 32 to 92, mean 58): it failed after 350 s with `locator.waitFor: Timeout 7500ms exceeded` in the observer's page open (`open` → `visit` → `explore` → `review`, here called by runner/static-test.mjs inside the step). That open took 2.9 s to load and 4.7 s more until `main` was ready, 7.66 s in all. 9 other opens took 2 to 3 s.
-- `ui-studio/interact` fails the same way: runner/interaction-test.mjs gives its pages 1.55 to 2.0 s per action (`setDefaultTimeout(1600)` in `reviewCollection`), and web-driver.mjs:1567-1569 reports any timeout of `exerciseCollection` as "Cannot verify private collection".
-- `ui-studio/website` has its own limits: 4.5, 7.5, 15 and 30 s per action and 100 s for the evolve search (website/review.mjs). It checks 119 page and width combinations of 7 pages, 15 playground views, 25 kit components, 4 climbs and 14 axe scans one after the other; its time was not measured.
+- `ui-studio/interact` failed the same way: runner/interaction-test.mjs gave its pages 1.55 to 2.0 s per action (`setDefaultTimeout(1600)` in `reviewCollection`), and web-driver.mjs:1567-1569 reported any timeout of `exerciseCollection` as "Cannot verify private collection". Fixed by 5506683 (below).
+- `ui-studio/website` has its own limits: 4.5, 7.5, 15 and 30 s per action and 100 s for the evolve search (website/review.mjs). Removed by 1f145f2, below. It checks 119 page and width combinations of 7 pages, 15 playground views, 25 kit components, 4 climbs and 14 axe scans one after the other; its time was not measured.
 
 ### Where the time of `ui-studio/review` goes
 
@@ -128,6 +128,82 @@ Every run went through the scheduler on this host (`slot --here`); none ran outs
 
 4abd039 makes the test fail at once, with the verdict and the views Studio marks as blocked, when the retry is hidden. baa078f adds the failed browser job's record from Studio's queue to the failure.
 
+### Fix: no clock per action in the interaction checks, the replays and the review (5506683, 4ad34dd, 1393a8e)
+
+Removed:
+
+- runner/interaction-test.mjs: 1.55 to 2.0 s per action on seven pages and Playwright's 30 s on the other two. The driver reported any of them as "Cannot verify private collection" (the a856c6b failure).
+- web-driver.mjs `replayScreen` and `replayServed`: 7.5 s per action, 30 s per API read and 30 s for the service to start.
+- The other scripts of the interact step: navigation-test 3 s, replay-test 8 s, inline-review 7.5 s, observation-test and proposal-test Playwright's 30 s, each per action.
+- runner/review.mjs: 15 s per action in the offline runner, 12 s in the failing model, 45 s in Studio (shorter than Studio's own 90 s for a search), Playwright's 30 s on the published page and 100 s for the website's evolve search.
+- Studio (runner/assets/tuning.js): after Accept of a source edit, such as the verified integer default, 8 s for the rebuild before "Reload to verify the queued edit".
+
+In their place:
+
+- One bound per job (web-driver.mjs `jobBound`). At the bound the browser closes, every pending wait ends, and the job fails with its bound and step, for example "ran past its bound of 10 minutes in reviewOpenings", which a run during this work printed after 602 s, before the tab fix below. The interaction test and each other script of the interact step: 10 minutes; the whole step took 231 s at load 55. The review: 25 minutes; it took 18 to 22 minutes at load 35, and a stage whose review runs longer is over its 30 minutes anyway. The stateful replays: the bound of a browser approval, the job's deadline, 10 minutes by default and inside a verify job that job's own deadline; a replay stopped there fails with reason `past-bound`. The service start ends when the service prints its address, when it exits, or at that deadline.
+- Four negative checks of the interaction test ended only on the clock. Each ends on an event now, with the same failure:
+  - A write the guard refuses ends the wait after a submission (`guardedWrites` hands the run an `until`): the collection page that keeps its dialog open after a refused POST ("extra").
+  - A tab is open once its panel is attached and no longer aria-busy, or it failed. An opening control must be mounted once its scope is ready ("tab": the empty panel never became visible, and the run waited for it).
+  - An autosave refresh must start before the owner reports the page settled; the wait for a later GET is gone ("early").
+  - A dialog that never drops aria-busy ("loading"): the owner's `settled`, called with the busy dialog open, arms a bound for that one wait. No step before it has one, so the load cannot end an earlier step instead.
+- A search wait of the review waits for the search's end, proposed, failed or unchanged, and requires the expected state, so a failed search fails with Studio's status.
+- Studio waits for the store write's end event after Accept of a source edit, as it did for a stylesheet. A refused write fails with its reason. An accepted one is ended by its rebuild: accepted, or failed with the publication's error (`model-failed`, new in runner/assets/dev.js).
+
+Kept:
+
+- Studio's own bound for each job it starts: 10 minutes for a browser job, 90 s for an evolve search, 30 s for an objective search, a publication and an interpreter request. Each ends one job of the product and is shown to the user; the checks wait for the job's end, not on a clock of their own. The website's evolve search took 25 s at load 55.
+- review.mjs `reviewJobs`, 610 s: the browser job's bound.
+- The keyboard-scroll check: 40 rendered frames.
+- The download check's 2 s (static-evidence.mjs `saveLocal`). The browser's download event follows the key press by 16 to 68 ms at load 60. The 2 s ends only the case without a download; an event for that case needs a hook into how a page starts its download, which the observer cannot know for an arbitrary publication.
+- The 30 s fetch abort of a generated HTTP page (targets/web/entaxis-ui-http-web/binding.spec): a bound of the product per request.
+- Outside runner/, targets/web/ and studio/, in the same stage: website/review.mjs gave each action 4.5, 7.5, 15 or 30 s and the evolve search 100 s (Studio's 90 s and 10 s). Removed by 1f145f2, below.
+
+### The repeated replays share no context or page
+
+- Books, 4 replays. Run and Replay are two Studio jobs, each an `entaxis-ui-browser verify` process with its own Chromium. Replay proves the same walks again in a fresh job, against the build Run recorded; one page or context for both would need one process and would no longer prove that. The third and fourth replay the current and the degraded candidate build at once, on two pages of one browser (`runStateful` with a candidate). One page for both would run them one after the other and share the page's routes and scripts between two builds. Each replay already uses one page for its 4 viewports and loads a fresh document for each path.
+- Shelf, 3 replays. Run and Replay are again two Studio jobs. The third is the external owner, a different fixture and service. Each replay already uses one context for its pages and starts its service twice, for the read after the restart.
+- The time is work, not waiting: each Books replay runs 4 viewports of 88 in-page paths, 72 keyboard paths and 16 walks of 12 steps.
+
+### Proof of 5506683, 4ad34dd and 1393a8e
+
+Every run went through the scheduler on this host (`slot --here`), the stages on the clean commit d9ccd5d, which is 1393a8e before the rebase onto e102bbc, after `task check:build` on it. Load is the scheduler's 1-minute load average over the run, sampled every 10 s, on 20 hardware threads, and `uptime` before and after.
+
+| run | code | load mean, max (`uptime` before → after) | result |
+|---|---|---|---|
+| `task check:studio` | d9ccd5d | 25.6, 42.4 (18.5 → 19.4) | **passed** in 1,206 s: website 285 s, interact 86 s (the interaction test 40 s), review 633 s |
+| `task check:studio`, right after | d9ccd5d | 23.7, 46.8 (17.4 → 31.0) | **passed** in 973 s: website 233 s, interact 71 s (the interaction test 36 s), review 597 s |
+| interact step alone | b335211 | 32.9, 36.3 (30.0 → 25.7) | passed in 125 s, the interaction test 78 s |
+| interact step alone | b335211 | 15.7, 22.6 (9.7 → 23.0) | passed in 108 s, the interaction test 47 s |
+| interaction test alone | d9ccd5d | 8.2, 9.2 | passed in 38 s |
+| stateful walks and job protocol alone (`review.mjs --stateful`) | d9ccd5d | 10.3, 13.4 | passed in 211 s |
+
+- Both stages ran at a mean load above 20, so no CPU workers were added. The load rose to 42 and 47 while the review ran.
+- Before, at a similar load: the same stage of the Studio steps of b335211 passed in 1,112 s at 22.7, run by another branch beside the first stage above; at load 20 one failed in `ui-studio/review` after 1,420 s (the table under "Cause").
+- The interaction test waited for its clocks in its negative checks. It took 47 s at load 15.7 and 78 s at 32.9 before, and 36 and 40 s at load 24 to 26 inside the stages above.
+
+### Fix: no clock per action in the website review (1f145f2)
+
+Removed, in the website step (P-studio-15):
+
+- website/review.mjs: 4.5 s per action on the pages at 17 widths, 7.5 s in the touch walk and the playground, 15 s in the live climb, 30 s in Try it, Playwright's 30 s on Try it's second page and in the accessibility scans, and 100 s for Try it's evolve search.
+- website/campaign.mjs: 90 s for the evolve search of Studio's own layout and Playwright's 30 s in the paired layouts.
+
+In their place:
+
+- One bound of 20 minutes for the review (`jobBound`, "The website review"), with its step: the pages at 17 widths, the touch walk and the playground, the live climb, the accessibility scans, the published proof, Try it, Studio's own layout or the paired layouts. The published proof keeps its own 10 minutes inside it. Before this change the whole step took 233 to 285 s at a load of 24 to 26, in the two stages above.
+- Both evolve searches wait for the search's end, proposed, failed or unchanged, and require a proposal, with Studio's status as the failure. Accept in Try it waits for accepted or failed in the same way. No check changed.
+- The live climb's page keeps Playwright's clock (`page.clock`). It drives the page's timers, not the test's waits.
+
+The review script alone, on the same build of the site, through the scheduler (`slot --here`):
+
+| code | load mean, max | result |
+|---|---|---|
+| b335211 | 25.9, 29.9 (`uptime` 19.3 → 30.0) | passed in 185 s |
+| 1f145f2 | 28.8, 32.8 (31.8 → 32.0), right after | passed in 178 s |
+| 1f145f2 | 11.4, 18.7 (12.3 → 18.5) | passed in 129 s |
+
+The time is the work: 119 page and width checks, 15 playground views, 4 climbs, 14 axe scans, Try it and 126 paired layouts. The clocks cost no time while they held; past one, the step failed.
+
 ### What `ui-studio/review` covers that entaxis-studio does not
 
 For the decision whether the step retires with the 0.6.x Studio (adr-0027). The step is `node runner/review.mjs` in its default mode, ledger row P-studio-22. entaxis-studio main 939de5f checks with `cargo fmt --check`, `cargo clippy`, 46 Rust tests (`tests/cli.rs`, `document.rs`, `live.rs`, `serve.rs`, `session.rs`), `scripts/acceptance` and `scripts/ui`, which reads its screens with entaxis-ui's JSX reader, checks them and writes them with ui-web. Its subject is an Entaxis Spec model: types, machines, diagnostics, the `spec sim --step` session and scenarios over HTTP. None of its checks starts a browser, and it has no design view of a UI model yet. Its own plan puts measurements after spec's `std::measure` (P5) and editing after entaxis-ui's code editor (P6).
@@ -163,8 +239,7 @@ For the decision whether the step retires with the 0.6.x Studio (adr-0027). The 
 
 ### Still open
 
-- The stateful walks (882 s at load 55) replay the Books screen 4 times and the Shelf service 3 times. web-driver.mjs `replayScreen` and `replayServed` still wait 7.5 s per action and 30 s for the service to start.
-- The rest of the step's clocks are unchanged: Studio's 90 s for the evolve search and 30 s for an objective, dev.js's 30 s for a publication, the 8 s for the rebuild after a parameter edit, the download check's 2 s (16 to 68 ms at load 60).
-- Load still sets the stage's time. With the fix, `ui-studio/website` took 532 s at load 55 to 83 (741 s at load 42 before, 237 s on an idle machine); `ui-studio/interact` took 231 s (133 s idle) and keeps its own clocks.
+- Closed by 5506683, 4ad34dd, 1393a8e and 1f145f2: the stateful replays' 7.5 s per action and 30 s for the service, the interact step's own clocks, the 8 s for the rebuild after a parameter edit, the review's own clocks and the website review's. They replay the Books screen 4 times and the Shelf service 3 times still; see above why they share no context. Kept, with the reasons above: Studio's bounds for its own jobs and the download check's 2 s.
+- Load still sets the stage's time. Apart from the interaction test's negative checks, the removed clocks cost no time while they held; past one, a slow step failed. On d9ccd5d the stage passed in 1,206 s at a mean load of 25.6 and in 973 s at 23.7. Another branch's stage, whose Studio steps are those of b335211, ran beside the first and passed in 1,112 s at 22.7. The steps' time is their work: the website's 119 page and width checks, the review's stateful walks and its website evolution.
 - Capacity. The two passing stages took 1,809 s and 1,658 s at a mean load of 36.7 and 35.0. The first is 9 s over the gate's 30-minute limit, and both are over 25 minutes. At a mean load of 42.3, `ui-studio/review` alone ran past the Studio plan's own 30-minute step limit: about 12 minutes of stateful walks and about 18 minutes of website evolution (two searches and two paired verifications of 28 views). Whether the gate gets more capacity or a lighter step is for org.
 - Two failures are not explained. At a mean load of 34.9 (f3ae922), Studio hid Retry without edits again; the same flow with its reports kept passed at 45.5. At 30.0 (4abd039), the website's first browser job failed about 2 minutes into the evolution; the same verification replayed outside Studio passed three times at 43.5. Studio's dev server does not keep a job's error. Since 4abd039 and baa078f the test names the blocked views and adds the failed job's record, so the next occurrence says why.

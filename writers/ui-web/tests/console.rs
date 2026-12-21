@@ -2747,3 +2747,34 @@ fn an_accessible_name_on_another_control_is_refused() {
         r.message
     );
 }
+
+/// An event of a type without a machine is available without a note
+/// (records/console-design.md D173): EventForm gives the kit's Disclosure
+/// `available={count(type.states) == 0}`, known when the page is built, so
+/// the Note's `write` disclosure carries the state `data-available` in the
+/// page and holds no Available note, where it said `Available in every
+/// state` until D173; the eight events of the Ticket, whose type has a
+/// machine, carry none and say it by their notes (D116). The live program
+/// binds no availability.
+#[test]
+fn an_event_of_a_type_without_a_machine_is_available_without_a_note() {
+    let files = render_kinds();
+    let index = file(&files, "index.html");
+    let html = body(index);
+    let available =
+        "<details class=\"Column ui-disclosure kit-disclosure\" data-available data-ui=";
+    assert_eq!(html.matches(available).count(), 1, "{html}");
+    let at = html.find(available).expect("the available disclosure");
+    let write = &html[at..at + html[at..].find("</details>").expect("its end")];
+    assert!(write.contains(">write</summary>"), "{write}");
+    assert!(!write.contains("kit-available"), "{write}");
+    assert!(!write.contains("kit-unavailable"), "{write}");
+    assert!(!html.contains("Available in every state"), "{html}");
+    assert_eq!(
+        html.matches("<details class=\"Column ui-disclosure kit-disclosure\" data-ui=")
+            .count(),
+        8,
+        "{html}"
+    );
+    assert!(!index.contains("\"data-available\""), "{index}");
+}

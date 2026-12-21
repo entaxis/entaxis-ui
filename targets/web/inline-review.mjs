@@ -3,7 +3,7 @@ import {constants,copyFileSync,mkdirSync} from "node:fs"
 import {createRequire} from "node:module"
 import {join} from "node:path"
 import {browserPlan,checkInline,inlineCoverage,publishReview} from "../../runner/plan.mjs"
-import {apiOrigin,observePage,runInline} from "./web-driver.mjs"
+import {apiOrigin,jobBound,observePage,runInline} from "./web-driver.mjs"
 
 // Keep baseline and trial keys aligned without exporting row identities or DOM paths.
 function anonymous(observation,keys) {
@@ -41,9 +41,12 @@ if (output) {
 }
 const {chromium} = createRequire(import.meta.url)("playwright")
 const browser = await chromium.launch()
+// One bound for this job; no action has a clock of its own. Each wait ends on the page's own
+// event, such as the session opener's data-done or the readback that appears after a write.
+const bound = jobBound(browser,10,"The inline review")
 try {
   const context = await browser.newContext({serviceWorkers:"block",viewport:viewports.at(-1)})
-  context.setDefaultTimeout(7500)
+  context.setDefaultTimeout(0)
   for (const {site,readback} of checks) {
     // Keep cookies and owner state. An observed document stays read-only until it closes.
     // The following document can then run its own session opener.
@@ -94,6 +97,9 @@ try {
     publishReview({project:output,source:output,arrivals,journeys,coverage,edits:{models,pending}})
   }
   process.stdout.write(JSON.stringify({submissions:checks.length,pending})+"\n")
+} catch (error) {
+  bound.fail(error)
 } finally {
+  bound.end()
   await browser.close()
 }

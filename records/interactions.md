@@ -628,7 +628,11 @@ dispatch commands cannot provide a path. The browser uses one eligible
 fixture row throughout an omission test, waits for reads and checks focus
 and draft preservation when a child closes. Row keys stay out of receipts.
 Absent rows, unmet guards, seeded edits and unsupported groups remain visible
-as gaps. A missing unconditional control fails the review.
+as gaps. A missing unconditional control fails the review. The driver
+decides that when the owner reports the page settled and the tab panel or
+dialog no longer carries `aria-busy`; it waits on no clock for a control
+that mounts later. A write the guard refuses ends the review at once, also
+when the page keeps its dialog open after it.
 
 The counts describe the marked controls. Keep the importer's unresolved
 members and unknown commands separate. A refusal earns no saved-change or
@@ -875,8 +879,10 @@ PUT or PATCH route and a GET. A dotted field submits only its nested member.
 Use `carry: ["namespace"]` for constant identity fields carried from the
 original row. If GET wraps a record, supply `unwrap: reply => reply.item`.
 The independent `read({method, path})` returns the record directly.
-After the write succeeds the app must initiate its own fresh GET. Both
-reads must match the complete expected row, including untouched members.
+After the write succeeds the app must initiate its own fresh GET before
+the owner's `settled` resolves; the driver waits on no clock for a later
+one. Both reads must match the complete expected row, including untouched
+members.
 Every visible value is checked after each step. The final reload must
 restore the original form and record before any coverage is credited.
 For a selected bounded integer, Entaxis derives attempts below and above

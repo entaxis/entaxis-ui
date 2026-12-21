@@ -10,6 +10,7 @@
 //! A data cell holds kit elements, a header cell its text (D143).
 //! The seed is the kit's IntegerField, a whole number of spec-model/2 (D145).
 //! Each row's Run form and button are named by a message of the row (D146).
+//! Its rows of actions give Disclosures their availability (D173).
 //! The answer is also written to build/writers/workbench-units/ for review.
 
 mod common;
@@ -289,7 +290,7 @@ fn a_form_call_binds_its_scope_and_its_action() {
         assert_eq!(binding["concurrency"], "Exclusive");
         assert_eq!(binding.get("arguments"), arguments.as_ref(), "{name}");
     }
-    let (_, scenario) = &all["workbench_n37_x_scenario_v"];
+    let (_, scenario) = &all["workbench_n57_x_scenario_v"];
     assert_eq!(scenario["expression"], "\"scenario.name\"");
     assert_eq!(
         unit.matches("parameter = \"variant\"\n    form = Literal\n    literal = \"secondary\"")
@@ -346,9 +347,9 @@ fn a_table_cell_holds_kit_elements_and_a_header_cell_its_text() {
     let (_, units) = answer(DIR);
     let screen = &units.units[0].text;
     for (cell, body, component) in [
-        ("n31", "n32", "kitBadge"),
-        ("n34", "n35", "kitBadge"),
-        ("n36", "n37", "kitForm"),
+        ("n51", "n52", "kitBadge"),
+        ("n54", "n55", "kitBadge"),
+        ("n56", "n57", "kitForm"),
     ] {
         let part = format!(
             "workbench_{cell}_call : Call {{\n    component = ui::kit::kitTableCell\n    arguments \
