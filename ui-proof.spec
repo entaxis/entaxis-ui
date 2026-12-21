@@ -72,6 +72,8 @@ fn ui_owners(path: String) -> List<String> {
 examples ui_owners {
     case("0-spec/state.spec") => ["ui-proof/portable"];
     case("2-web/render.spec") => ["ui-proof/browser"];
+    case("tools/ui-build/src/main.rs") => ["ui-proof/writers"];
+    case("tools/unrelated/src/main.rs") => [];
     case("3-web/server.go") => [];
     case("studio/assets/mutate.js") => [];
     case("runner/assets/another.js") => [];
@@ -706,11 +708,11 @@ file-set spec_model {
     paths: [".model/**"];
 }
 
-/// The Rust workspace of the Entaxis Spec writers and their spec 0.1 fixtures
-/// (records/headless-writer.md §7).
+/// The Entaxis Spec writers, their fixtures and the tool that builds and
+/// exercises the writers (records/headless-writer.md §7).
 file-set writers {
     kind: "ui-owner";
-    paths: ["writers/**"];
+    paths: ["writers/**", "tools/ui-build/**"];
 }
 
 /// The generic service console of the new line: its JSX screens and the hand-written spec 0.1 unit
