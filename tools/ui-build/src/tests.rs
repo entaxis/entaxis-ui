@@ -385,7 +385,7 @@ fn every_page_names_its_units_and_its_golden_files() {
         .unwrap();
     let fixtures = root.join("writers/fixtures");
     for page in pages::PAGES {
-        for source in page.sources() {
+        for source in page.staged() {
             assert!(fixtures.join(&source).exists(), "{}: {source}", page.name);
         }
         for file in page.files {
@@ -395,7 +395,7 @@ fn every_page_names_its_units_and_its_golden_files() {
         let writer = Path::new("/tools/spec-ui");
         let text = page.manifest(writer).unwrap();
         assert!(text.starts_with("spec 0.1\n") && !text.contains('@'));
-        assert_eq!(text.contains("single-file\"]]"), page.single.is_some());
+        assert_eq!(text.contains("options = [[\""), page.variant.is_some());
         assert_eq!(text.contains("routesOf = "), page.service.is_some());
         if let Some(service) = page.service {
             for unit in service.sources() {

@@ -18,8 +18,6 @@ use std::path::{Path, PathBuf};
 use super::{Build, FIXTURES, Fixture, GOLDEN, Result, compare, copy, output, run};
 
 const MODEL: &str = "model-01";
-/// The golden files of the pages built into a single file.
-const SINGLE: &str = "single-file";
 /// The build of a page on a route table.
 const SITE: &str = "site.spec";
 
@@ -70,10 +68,33 @@ impl Service {
 /// holds a service alone (spec docs/plugins.md §6.7).
 const NO_ROUTES: &str = "the model holds no ui::Page";
 
+/// Another build of the units of a page.
+pub struct Variant {
+    /// The page whose units it has.
+    of: &'static str,
+    /// The options of the writer.
+    options: &'static [[&'static str; 2]],
+    /// The further unit it has, and the files that unit ships.
+    unit: Option<&'static str>,
+    ships: &'static [&'static str],
+    /// The directory of its golden files.
+    golden: &'static str,
+}
+
+/// The page of the units `of`, built into a single file.
+const fn single(of: &'static str) -> Variant {
+    Variant {
+        of,
+        options: &[["output", "single-file"]],
+        unit: None,
+        ships: &[],
+        golden: "single-file",
+    }
+}
+
 pub struct Page {
     pub name: &'static str,
-    /// The page of these units, when this one is built into a single file.
-    pub single: Option<&'static str>,
+    pub variant: Option<Variant>,
     /// The files held to the golden ones.
     pub files: &'static [&'static str],
     pub service: Option<&'static Service>,
@@ -84,7 +105,7 @@ pub struct Page {
 const fn page(name: &'static str, files: &'static [&'static str]) -> Page {
     Page {
         name,
-        single: None,
+        variant: None,
         files,
         service: None,
         draft: None,
@@ -98,13 +119,27 @@ pub const PAGES: &[Page] = &[
     page("links", &["links.html", "guide/about.html"]),
     page("report", &["report.html"]),
     Page {
-        single: Some("figures"),
+        variant: Some(single("figures")),
         ..page("single-figures", &["figures.html"])
     },
     page("filter", &["filter.html"]),
     Page {
-        single: Some("filter"),
+        variant: Some(single("filter")),
         ..page("single-filter", &["filter.html"])
+    },
+    Page {
+        variant: Some(Variant {
+            of: "figures",
+            options: &[["overlay", "shipped::exampleShipped"]],
+            unit: Some("brand/shipped.spec"),
+            ships: &["brand/example-blocks.ttf", "brand/icon.svg"],
+            golden: "shipped-page",
+        }),
+        draft: Some("ui-web-invalid"),
+        ..page(
+            "shipped",
+            &["figures.html", "app.css", "example-blocks.ttf", "icon.svg"],
+        )
     },
     page("rings", &["rings.html"]),
     page("rows", &["rows.html"]),
@@ -207,8 +242,8 @@ const CONSOLES: [Console; 2] = [
 
 impl Page {
     pub fn golden(&self) -> PathBuf {
-        Path::new(GOLDEN).join(match self.single {
-            Some(_) => SINGLE.to_owned(),
+        Path::new(GOLDEN).join(match &self.variant {
+            Some(variant) => variant.golden.to_owned(),
             None => format!("{}-page", self.name),
         })
     }
@@ -216,12 +251,26 @@ impl Page {
     /// Its own units below writers/fixtures, the model first.
     pub fn sources(&self) -> Vec<String> {
         let mut out = vec![MODEL.to_owned()];
-        match self.single.unwrap_or(self.name) {
+        match self.variant.as_ref().map_or(self.name, |v| v.of) {
             "images" => out.push("images".into()),
             name => {
                 out.extend(["kit".into(), name.into(), format!("jsx/{name}")]);
             }
         }
+        out.extend(self.variant.iter().filter_map(|v| v.unit).map(String::from));
+        out
+    }
+
+    /// What its project holds: its units and the files they ship from no
+    /// directory of their own.
+    pub fn staged(&self) -> Vec<String> {
+        let mut out = self.unit();
+        out.extend(
+            self.variant
+                .iter()
+                .flat_map(|v| v.ships)
+                .map(|s| (*s).into()),
+        );
         out
     }
 
@@ -248,14 +297,14 @@ impl Page {
                 .replace("@server@", service.build)
                 .replace("@unit@", &serde_json::to_string(service.unit)?));
         }
-        let options = match self.single {
-            Some(_) => "    options = [[\"output\", \"single-file\"]]\n",
-            None => "",
+        let options = match &self.variant {
+            Some(v) => format!("    options = {}\n", serde_json::to_string(v.options)?),
+            None => String::new(),
         };
         Ok(include_str!("../fixtures/page.spec.in")
             .replace("@name@", self.name)
             .replace("@sources@", &serde_json::to_string(&sources)?)
-            .replace("@options@", options)
+            .replace("@options@", &options)
             .replace("@writer@", &serde_json::to_string(writer)?))
     }
 
@@ -378,7 +427,7 @@ impl Build {
         self.read(&dir.join("reader"), &writer)?;
         for page in PAGES {
             let project = dir.join(page.name);
-            let sources = page.unit();
+            let sources = page.staged();
             self.staged(&project, &sources, &page.manifest(&writer)?)?;
             self.upgrade(&project, page.service.map(|_| "site"))?;
             self.activate(&project, &sources)?;
