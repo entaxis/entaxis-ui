@@ -10,7 +10,7 @@ import {
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
   evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
-  stateGraph, tagged, taggedRecord, textOf, barWidths, ringArcs, ringTotal,
+  stateGraph, tagged, taggedRecord, textOf, barWidths, ringArcs, ringTotal, leaveMenus,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -268,6 +268,20 @@ test("the arcs of a ring fill it", () => {
   for (const value of ["-1", "1.", "one", "", undefined]) {
     assert.throws(() => ringArcs(["1", value]),
       e => e instanceof ValueError && e.message === `the part's value ${JSON.stringify(value)} is no number`, String(value))
+  }
+})
+
+// A menu (records/console-design.md D183) closes when the click leaves it or chooses a link in it, and
+// stays while the person clicks elsewhere in it.
+test("a click outside a menu or on its link closes it", () => {
+  const link = {closest: () => link}
+  const text = {closest: () => null}
+  const outside = {closest: () => null}
+  const menu = () => ({open: true, contains: t => t === link || t === text})
+  for (const [target, open] of [[link, false], [text, true], [outside, false]]) {
+    const menus = [menu()]
+    leaveMenus(menus, target)
+    assert.equal(menus[0].open, open)
   }
 })
 

@@ -3661,7 +3661,19 @@ export function sender(api, io) {
   }
 }
 
+/**
+ * Closes each open menu (records/console-design.md D183) of `menus` that a click on `target` leaves: a
+ * click outside it, or on a link in it, which chooses. Without the runtime a menu stays open until
+ * the person closes it by its label.
+ */
+export function leaveMenus(menus, target) {
+  for (const menu of menus) if (!menu.contains(target) || target.closest("a[href]")) menu.open = false
+}
+
 if (typeof document !== "undefined") {
+  document.addEventListener("click", event => {
+    if (event.target instanceof Element) leaveMenus(document.querySelectorAll(".kit-menu[open]"), event.target)
+  })
   const source = document.getElementById("ui-live")
   const root = document.getElementById("ui-root")
   if (source && root) {

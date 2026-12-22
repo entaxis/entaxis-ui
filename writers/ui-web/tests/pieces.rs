@@ -17,7 +17,7 @@ use spec_model::Model;
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 3] = ["pictures", "rings", "tally"];
+const PIECES: [&str; 4] = ["hub", "pictures", "rings", "tally"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -322,4 +322,34 @@ fn a_part_of_no_ring_and_a_ring_without_a_name_are_refused_by_name() {
         bar.contains("a Bar in a ring, which holds elements of the kind RingPart"),
         "{bar}"
     );
+}
+
+/// The views of a map (D183) and their hubs (D182): each part has a view
+/// whose anchor its links name, the nodes before its center are the parts it
+/// needs and the ones after it those that need it, and a side without nodes
+/// holds an empty list, which the style sheet hides.
+#[test]
+fn each_view_is_the_target_of_the_links_that_name_it() {
+    let page = page_of("hub", &same);
+    let nodes = |part: &str, side: &str| {
+        element(
+            &page,
+            &format!("neighbours.body.map.parts.{part}.part.hub.{side}.nodes"),
+            "</ul>",
+        )
+        .split("<a ")
+        .skip(1)
+        .map(|a| {
+            let href = a.split("href=\"#").nth(1).and_then(|h| h.split('"').next());
+            let href = href.expect("the anchor of a node").to_string();
+            assert!(page.contains(&format!(" id=\"{href}\"")), "{href}");
+            a[a.find('>').expect("its tag") + 1..a.find("</a>").expect("its end")].to_string()
+        })
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(nodes("engine", "needs"), ["Frame", "Tank"]);
+    assert_eq!(nodes("engine", "users"), ["Cart"]);
+    assert_eq!(nodes("frame", "needs"), Vec::<String>::new());
+    assert_eq!(nodes("frame", "users"), ["Engine", "Tank", "Cart"]);
+    assert_eq!(page.matches("class=\"Column kit-view\"").count(), 5);
 }

@@ -8,7 +8,8 @@
    primary one, a form's submission, on the accent (D86). Everything flows in the browser: nothing
    here positions or measures an element, as layout computation belongs to the layout library (org
    adr-0040), but a code editor's overlay and line numbers, laid over the box of its textarea and
-   its gutter (D132); the only lengths a rule gives a column are the measures of the theme (D112),
+   its gutter (D132), and, in site.css, the sum of a ring in its middle, the lines of a hub and a menu
+   over what stands below it (D181 to D183); the only lengths a rule gives a column are the measures of the theme (D112),
    and a code editor's textarea takes its least height from a token (D132). */
 
 /* The banner a branding overlay puts above every page (D99): its logo, decorative beside the

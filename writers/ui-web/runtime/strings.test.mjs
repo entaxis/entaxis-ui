@@ -64,8 +64,8 @@ const MACHINE = new Set([
   "root",
   // A meter's numbers and a bar's value and fill (D105, D107).
   "min", "max", "low", "high", "optimum", "bar", "fill",
-  // A ring's value, its track, its arcs and their sum (D181).
-  "part", "ring", "track", "arc", "pathLength", "dasharray", "dashoffset", "sum",
+  // A ring's value, its track, its arcs and their sum (D181), and a menu to close (D183).
+  "part", "ring", "track", "arc", "pathLength", "dasharray", "dashoffset", "sum", "kit", "menu",
   // A state graph's marks (D121): the bindings, the attributes that name a node and an edge, the
   // classes and the value of aria-current of the current node.
   "current", "enabled", "taken", "node", "transitions",

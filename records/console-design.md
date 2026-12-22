@@ -1481,3 +1481,20 @@ it end, so rounding leaves no gap. The colors are the tokens `mark-ok`,
 `mark-info`, `mark-warn`, `mark-error` and `mark-neutral`: a mark is a
 graphic at 3:1, so a branding can give it a lighter color than the tone's
 text, which needs 4.5:1. In the theme each mark is its tone's color.
+
+**D182 A hub and its neighbours.** Hub, HubBefore, HubCenter, HubAfter,
+HubNodes and HubNode show one thing and what stands on either side of it,
+each neighbour joined to it by a line. The lines are borders the style sheet
+draws: every node draws its own part of the spine, so they fit whatever the
+nodes hold and need no geometry, no script and no element of the IR. A side
+without nodes shows nothing. On a narrow page the center stands above its
+sides and the lines are gone. This is no graph: nodes that are joined to one
+another need a layout, which the graph of a state machine has.
+
+**D183 One view of several, and a menu.** Views shows one of its View
+children: the one a link of the page names by its anchor, or that holds what
+the link names, else the first. The style sheet chooses with `:target`, so it
+works with scripts off, the address keeps the choice and the browser's back
+button returns to the view before. Menu is a Disclosure whose links lie over
+what stands below it. The runtime closes it when a click chooses a link or
+falls outside it; without the runtime the person closes it by its label.
