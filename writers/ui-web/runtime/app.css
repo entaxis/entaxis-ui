@@ -383,7 +383,9 @@ th {
   overflow-wrap: anywhere;
 }
 
-.kit-rows > li > .kit-inline > :last-child { min-inline-size: 0; color: var(--ui-muted); }
+/* The last value of a row is grey unless it has a color of its own, as a badge or a button has. */
+.kit-rows > li > .kit-inline > :last-child { min-inline-size: 0; }
+:where(.kit-rows > li > .kit-inline > :last-child) { color: var(--ui-muted); }
 
 .kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
 

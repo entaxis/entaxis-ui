@@ -490,7 +490,9 @@ th {
   overflow-wrap: anywhere;
 }
 
-.kit-rows > li > .kit-inline > :last-child { min-inline-size: 0; color: var(--ui-muted); }
+/* The last value of a row is grey unless it has a color of its own, as a badge or a button has. */
+.kit-rows > li > .kit-inline > :last-child { min-inline-size: 0; }
+:where(.kit-rows > li > .kit-inline > :last-child) { color: var(--ui-muted); }
 
 .kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
 
@@ -1507,9 +1509,11 @@ body:has(.kit-site) { padding: 0; }
 .kit-site .kit-rows { font-size: var(--ui-text-body); }
 .kit-site .kit-rows > li { padding-block: var(--ui-space-md); }
 .kit-site .kit-rows > li > .kit-inline { gap: var(--ui-space-lg); }
-.kit-site .kit-rows > li > .kit-inline > :first-child { color: var(--ui-muted); font-weight: var(--ui-weight-strong); }
+.kit-site .kit-rows > li > .kit-inline > :first-child { font-weight: var(--ui-weight-strong); }
+:where(.kit-site .kit-rows > li > .kit-inline > :first-child) { color: var(--ui-muted); }
 .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child { inline-size: calc(var(--ui-measure-key) + var(--ui-space-xl) + var(--ui-space-xl)); }
-.kit-site .kit-rows > li > .kit-inline > :nth-child(2) { flex-grow: 1; min-inline-size: 0; color: var(--ui-ink); }
+.kit-site .kit-rows > li > .kit-inline > :nth-child(2) { flex-grow: 1; min-inline-size: 0; }
+:where(.kit-site .kit-rows > li > .kit-inline > :nth-child(2)) { color: var(--ui-ink); }
 .kit-site .kit-rows > li > .kit-inline > .kit-badge { flex: none; }
 .kit-site .kit-rows .kit-label { font-size: var(--ui-text-control); }
 
