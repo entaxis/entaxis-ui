@@ -371,6 +371,10 @@ enum Parent {
     Descriptions,
     /// A description group, which holds a term and its details.
     DescriptionGroup,
+    /// A disclosure, whose first part may be its summary (D186).
+    Disclosure,
+    /// The summary of a disclosure, which holds texts and pictures.
+    Summary,
 }
 
 impl Parent {
@@ -390,7 +394,8 @@ impl Parent {
                 "a description group",
                 &["DescriptionTerm", "DescriptionDetails"],
             )),
-            Parent::Tabs(_) | Parent::Choice { .. } => None,
+            Parent::Summary => Some(("a summary", &["Text", "Heading", "Image"])),
+            Parent::Tabs(_) | Parent::Choice { .. } | Parent::Disclosure => None,
         }
     }
 }
@@ -3310,6 +3315,25 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if let Some((parent, false)) = parent_of {
             return Err(el.invalid(format!("a {kind} is a child of {parent}")));
         }
+        // A summary is what a person presses to open its disclosure, so
+        // nothing in it answers a press of its own (D186).
+        if matches!(place.parent, Some(Parent::Summary))
+            && kind == "Text"
+            && (!control.is_empty()
+                || !matches!(role, None | Some("Paragraph" | "Heading" | "Subheading")))
+        {
+            return Err(el.invalid(
+                "a Summary holds texts, headings and pictures, no control, status or code",
+            ));
+        }
+        if control == "Summary" {
+            if !matches!(place.parent, Some(Parent::Disclosure)) {
+                return Err(el.invalid("a Summary is the first part of a Disclosure"));
+            }
+            if label.is_some() {
+                return Err(el.invalid("a Summary has no label: it is named by what it holds"));
+            }
+        }
         let document = DOCUMENT.contains(&kind);
         if document && (role.is_some() || label.is_some()) {
             return Err(el.unsupported(format!(
@@ -3432,6 +3456,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 | "Tab"
                 | "Dialog"
                 | "Disclosure"
+                | "Summary"
                 | "Collection"
                 | "Choice"
                 | "OptionalField"
@@ -3589,6 +3614,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             (_, "Choice") => Some(Parent::Choice {
                 required: required.clone(),
             }),
+            (_, "Disclosure") => Some(Parent::Disclosure),
+            (_, "Summary") => Some(Parent::Summary),
             ("OrderedList" | "UnorderedList", _) => Some(Parent::List),
             ("Table", _) => Some(Parent::Table),
             ("TableRow", _) => Some(Parent::Row),
@@ -3946,7 +3973,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // one (D173) carries the state `data-available`, written when
                 // it is true when the page is built and set by the runtime
                 // while its expression is; the style sheet reads it beside an
-                // Available note it holds (D116).
+                // Available note it holds (D116). A Disclosure without a label
+                // is opened by its first part, its Summary (D186).
                 node.tag = "details";
                 node.attr(
                     "class",
@@ -3955,16 +3983,23 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if let Some(on) = &available {
                     node.bools.insert("data-available".into(), on.clone());
                 }
-                let mut summary =
-                    json!({ "el": "summary", "c": [{ "t": need_label("Disclosure")? }] });
+                let (mut summary, body) =
+                    disclosure_parts(label.clone(), kids).map_err(|why| el.invalid(why))?;
                 if let Some(name) = &accessible_name {
                     node.attr("aria-label", name.clone());
-                    summary["a"] = json!({ "aria-label": name });
+                    summary["a"]["aria-label"] = name.clone();
                 }
                 node.kids = vec![
                     summary,
-                    json!({ "el": "div", "a": { "class": "ui-disclosure-body" }, "c": kids }),
+                    json!({ "el": "div", "a": { "class": "ui-disclosure-body" }, "c": body }),
                 ];
+            }
+            (_, "Summary") => {
+                // The part a person opens a disclosure by (D186): a summary
+                // element, which holds phrases, so its texts are spans.
+                node.tag = "summary";
+                node.attr("class", kind_class(kind));
+                node.kids = kids;
             }
             (_, "Dialog") => {
                 return Err(el.unsupported(
@@ -4246,7 +4281,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 };
             }
             ("Text", "") => {
+                let phrase = matches!(place.parent, Some(Parent::Summary));
                 let (tag, status) = match role {
+                    None | Some("Paragraph") if phrase => ("span", false),
                     Some("Heading") => (heading, false),
                     Some("Subheading") => ("h2", false),
                     None | Some("Paragraph") => ("p", false),
@@ -5224,6 +5261,39 @@ pub(crate) fn unshipped(href: &str) -> String {
          ship: no std::core::Resource of placement Product the model declares has the path \
          `{href}`"
     )
+}
+
+/// The summary of a Disclosure and what it opens (D110, D186): the summary is
+/// the label, or the Summary its first part is.
+fn disclosure_parts(label: Option<Json>, mut kids: Vec<Json>) -> Result<(Json, Vec<Json>), String> {
+    let first = kids.first().is_some_and(is_summary);
+    if kids.iter().skip(usize::from(first)).any(holds_summary) {
+        return Err(
+            "a Summary is the first part of its Disclosure, once and outside any repetition or \
+             choice"
+                .into(),
+        );
+    }
+    match (label, first) {
+        (Some(_), true) => Err("a Disclosure has a label or a Summary, not both".into()),
+        (Some(label), false) => Ok((json!({ "el": "summary", "c": [{ "t": label }] }), kids)),
+        (None, true) => Ok((kids.remove(0), kids)),
+        (None, false) => Err("a Disclosure needs a label or a Summary as its first part".into()),
+    }
+}
+
+fn is_summary(node: &Json) -> bool {
+    node.get("el").and_then(Json::as_str) == Some("summary")
+}
+
+/// Whether `node` is a Summary or a repetition or a choice that holds one.
+fn holds_summary(node: &Json) -> bool {
+    match node {
+        Json::Object(fields) if fields.contains_key("el") => is_summary(node),
+        Json::Object(fields) => fields.values().any(holds_summary),
+        Json::Array(items) => items.iter().any(holds_summary),
+        _ => false,
+    }
 }
 
 /// A code block's language, safe in a class: a letter or a digit, then at

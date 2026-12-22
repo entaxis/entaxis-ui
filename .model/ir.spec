@@ -260,7 +260,7 @@ type Element {
     # unselected branch (controls.spec control_kind):
     # semantics.control == Form or semantics.control == Tabs
     #   or semantics.control == Tab or semantics.control == Dialog
-    #   or semantics.control == Disclosure
+    #   or semantics.control == Disclosure or semantics.control == Summary
     #   or semantics.control == Collection or semantics.control == Choice
     #   or semantics.control == OptionalField
     #   or semantics.control == ListField

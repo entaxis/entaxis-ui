@@ -1,6 +1,6 @@
 # Expected units of the kit
 
-The ninety-one `.spec` files here are the expected answer of the JSX reader `jsx` to the components of `kit/` (records/console-design.md §3.6, D19, D51 to D54, D57, D76 to D80, D83, D84, D100, D105 to D107, D110, D111, D113, D116 to D118, D121, D125, D126, D129, D134 to D136, D141 to D143, D145, D172, D173, D181 to D184): one spec 0.1 unit per component, the instance `kit<Name>` in the lowering and naming of §3 and D26 to D30. They declare the package `ui::kit` (D73). They are the tests' expectations and the kit the console's package installs (`console/.spec`, `spec install console`).
+The ninety-four `.spec` files here are the expected answer of the JSX reader `jsx` to the components of `kit/` (records/console-design.md §3.6, D19, D51 to D54, D57, D76 to D80, D83, D84, D100, D105 to D107, D110, D111, D113, D116 to D118, D121, D125, D126, D129, D134 to D136, D141 to D143, D145, D172, D173, D181 to D186): one spec 0.1 unit per component, the instance `kit<Name>` in the lowering and naming of §3 and D26 to D30. They declare the package `ui::kit` (D73). They are the tests' expectations and the kit the console's package installs (`console/.spec`, `spec install console`).
 
 - `writers/ui-reader/tests/kit.rs` sends the kit as `spec read` does (sorted, named `kit/<Name>.jsx`) and requires these files byte for byte. A run also writes the reader's answer to `build/writers/kit-units/` for review.
 - `writers/ui-web/tests/console.rs` and `writers/spec-ui/tests/protocol.rs` take them, beside the console's units of `writers/fixtures/console/`, as the kit of the console's build that the writer `ui-web` renders (records/console-design.md D36).
@@ -12,5 +12,5 @@ checks that the Column uses this binding and that EventForm supplies it for a ty
 a machine. [The kit test](../../ui-reader/tests/kit.rs) compares all units byte for byte,
 including the updated summaries of Available and Unavailable.
 
-Since D181 to D184 it holds the pieces of a site too: RingChart and RingSlice; Hub, HubBefore, HubCenter,
-HubAfter, HubNodes and HubNode; Views, View and Menu; SiteShell, Pill, KpiHead, Split and PanelFooter.
+Since D181 to D186 it holds the pieces of a site too: RingChart and RingSlice; Hub, HubBefore, HubCenter,
+HubAfter, HubNodes and HubNode; Views, View and Menu; SiteShell, Pill, KpiHead, Split and PanelFooter; OpenRow, RowHead and RowList.

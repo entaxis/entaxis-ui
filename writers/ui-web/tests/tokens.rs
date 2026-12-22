@@ -370,7 +370,7 @@ fn zero(n: &str) -> bool {
 /// the halves of a node its lines join, the columns of a split and of the
 /// key figures on a site's page, the centered column of a site and the layer
 /// of an open menu above what it covers.
-const LAYOUT: [(&str, &str); 18] = [
+const LAYOUT: [(&str, &str); 21] = [
     (
         "grid-template-columns",
         "minmax(0, 1fr) auto minmax(0, 1fr)",
@@ -396,7 +396,10 @@ const LAYOUT: [(&str, &str); 18] = [
         "padding-inline",
         "max(var(--ui-space-xl), calc(50% - var(--ui-measure-page) / 2))",
     ),
+    ("grid-area", "1 / 1"),
+    ("grid-area", "2 / 1"),
     ("transform", "rotate(45deg)"),
+    ("transform", "rotate(225deg)"),
     ("z-index", "1"),
 ];
 

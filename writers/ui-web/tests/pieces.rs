@@ -17,7 +17,7 @@ use spec_model::Model;
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 5] = ["hub", "pictures", "rings", "site", "tally"];
+const PIECES: [&str; 6] = ["hub", "pictures", "rings", "rows", "site", "tally"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -369,4 +369,62 @@ fn the_banner_of_a_site_marks_the_page_it_stands_on() {
     let pill = element(top, "front.top.access", "</p>");
     assert!(pill.contains("class=\"Row kit-pill\""), "{pill}");
     assert!(pill.contains("<svg "), "{pill}");
+}
+
+/// A row that opens (D186): its head is the summary, whose texts are phrases,
+/// and what follows it is the body.
+#[test]
+fn a_row_opens_by_its_head() {
+    let page = page_of("rows", &same);
+    let row = element(&page, "site.body.loans.rows.grammar.loan", "</details>");
+    assert!(row.contains("<summary"), "{row}");
+    let head = element(
+        &page,
+        "site.body.loans.rows.grammar.loan.head",
+        "</summary>",
+    );
+    assert!(!head.contains("<p") && !head.contains("<div"), "{head}");
+    assert!(head.contains(">A short grammar</span>"), "{head}");
+    assert!(head.contains("data-tone=\"error\""), "{head}");
+    let body = row.split("</summary>").nth(1).expect("the body");
+    assert!(
+        body.starts_with("<div class=\"ui-disclosure-body\">"),
+        "{body}"
+    );
+    assert!(body.contains(">Kept as grammar</p>"), "{body}");
+    assert_eq!(page.matches("<details").count(), 3);
+}
+
+/// A Disclosure has one summary, its label or the first part it holds, and
+/// nothing in a summary answers a press of its own.
+#[test]
+fn a_summary_out_of_place_is_refused_by_name() {
+    let with = |unit: &str, from: &str, to: &str| {
+        refusal("rows", &|name, text| {
+            if name == unit {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        })
+    };
+    let none = with("RowHead.spec", "    control = Summary\n", "");
+    assert!(
+        none.contains("a Disclosure needs a label or a Summary as its first part"),
+        "{none}"
+    );
+    let alone = with("OpenRow.spec", "    control = Disclosure\n", "");
+    assert!(
+        alone.contains("a Summary is the first part of a Disclosure"),
+        "{alone}"
+    );
+    let status = with(
+        "Badge.spec",
+        "    role = Paragraph\n",
+        "    role = Status\n",
+    );
+    assert!(
+        status.contains("a Summary holds texts, headings and pictures, no control, status or code"),
+        "{status}"
+    );
 }

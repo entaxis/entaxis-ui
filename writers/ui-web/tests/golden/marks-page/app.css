@@ -1445,6 +1445,7 @@ body:has(.kit-site) { padding: 0; }
 .kit-site { gap: var(--ui-space-xl); padding-block-end: var(--ui-space-xl); }
 .kit-site > * { padding-inline: max(var(--ui-space-xl), calc(50% - var(--ui-measure-page) / 2)); }
 .kit-site > main { gap: var(--ui-space-xl); padding-block-start: var(--ui-space-sm); }
+.kit-site > main > .kit-heading + .kit-paragraph { margin-block-start: calc(0px - var(--ui-space-md)); color: var(--ui-muted); }
 .kit-site > .kit-footer { padding-block-start: var(--ui-space-xl); }
 
 .kit-site > .kit-header {
@@ -1564,6 +1565,58 @@ body:has(.kit-site) { padding: 0; }
 .kit-site .kit-inline:has(> .kit-icon:first-child) { align-items: center; gap: var(--ui-space-sm); }
 .kit-site .kit-panel-footer .kit-label { font-weight: inherit; }
 
+/* Rows a person opens (D186), ruled apart: the head holds a title, a line about it below, badges at the
+   end and the mark that it opens, and what it opens lies below it. In a panel they reach its edges, ruled
+   off from what stands above them. */
+.kit-row-list { gap: 0; }
+.kit-row-list > li + li { border-block-start: var(--ui-border) solid var(--ui-line); }
+.kit-open-row.ui-disclosure[open] { display: block; padding: 0; background: transparent; border: 0; border-radius: 0; }
+
+.kit-open-row > .kit-row-head {
+  display: grid;
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ui-space-2xs) var(--ui-space-lg);
+  inline-size: auto;
+  padding: var(--ui-space-lg) var(--ui-space-xl);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-size: var(--ui-text-body);
+  font-weight: inherit;
+  list-style: none;
+}
+
+.kit-open-row > .kit-row-head:hover, .kit-open-row[open] > .kit-row-head { background: var(--ui-control); }
+.kit-row-head > :first-child { grid-area: 1 / 1; font-weight: var(--ui-weight-strong); }
+.kit-row-head > :nth-child(2) { grid-area: 2 / 1; color: var(--ui-muted); }
+.kit-row-head > :nth-child(n + 3) { grid-row: 1 / 3; }
+
+.kit-row-head::after {
+  content: "";
+  grid-row: 1 / 3;
+  inline-size: var(--ui-space-sm);
+  block-size: var(--ui-space-sm);
+  border: solid var(--ui-muted);
+  border-width: 0 var(--ui-border-strong) var(--ui-border-strong) 0;
+  transform: rotate(45deg);
+}
+
+.kit-open-row[open] > .kit-row-head::after { transform: rotate(225deg); }
+
+.kit-open-row > .ui-disclosure-body {
+  overflow-wrap: anywhere;
+  padding: var(--ui-space-lg) var(--ui-space-xl) var(--ui-space-xl);
+  border-block-start: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-site .kit-panel > .kit-row-list { margin: 0; }
+.kit-site .kit-panel > .kit-row-list:not(:first-child) { margin-block-start: calc(0px - var(--ui-space-lg)); }
+.kit-site .kit-panel > :not(.kit-panel-header) + .kit-row-list { margin-block-start: 0; border-block-start: var(--ui-border) solid var(--ui-line); }
+.kit-site .kit-panel > .kit-row-list:last-child { margin-block-end: calc(0px - var(--ui-space-xl)); }
+
 /* On a page narrower than the narrow measure of the theme (records/console-design.md D184), whose value
    the writer puts in the query, which knows no custom property: the banner's links lie below the
    brand, what stands side by side lies below one another, a hub's center stands above its two sides,
@@ -1590,6 +1643,7 @@ body:has(.kit-site) { padding: 0; }
   .kit-hub .kit-hub-nodes { align-self: start; }
   .kit-hub .kit-hub-nodes::before, .kit-hub .kit-hub-nodes > li::before, .kit-hub .kit-hub-nodes > li::after { display: none; }
 
+  .kit-site .kit-open-row > :is(.kit-row-head, .ui-disclosure-body) { padding-inline: var(--ui-space-lg); }
   .kit-site .kit-rows > li > .kit-inline { flex-wrap: wrap; gap: var(--ui-space-xs) var(--ui-space-md); }
   .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child { flex: auto; inline-size: min-content; }
   .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child + * { order: 1; flex-basis: 100%; }

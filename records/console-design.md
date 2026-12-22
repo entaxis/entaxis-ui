@@ -1517,3 +1517,13 @@ it is true for, in the model's order, so a page can have two lists of one
 type and count each. The writer evaluates it when it builds the page. A
 member the field's type does not declare and a result that is no Boolean are
 refused by name: a list with a record too many looks like a right one.
+
+**D186 A row that opens.** A Disclosure is opened by its label, which is one
+text. A Disclosure without a label is opened by its first part instead, a
+Column with the control Summary: `<summary>` in HTML, so its texts are
+phrases (`span`) and it holds texts, headings and pictures, no control, no
+status and no code. A Summary anywhere else, a second one, one inside an Each
+or an If, and a Disclosure with neither or with both are refused by name.
+RowList, OpenRow and RowHead are the components: a list ruled apart, whose
+rows show a title, a line about it, badges at the end and the mark that the
+row opens. The browser opens and closes a row, so it works with scripts off.
