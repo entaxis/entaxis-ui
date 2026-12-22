@@ -60,6 +60,7 @@ workbenchScenariosRoute : HttpRoutePlan {
 workbenchDiagnostics : HttpUse {
     name = "diagnostics"
     query = true
+    fields = []
     opening = false
     route = workbenchDiagnosticsRoute
     answer = "WorkbenchDiagnostics"
@@ -70,6 +71,7 @@ workbenchDiagnostics : HttpUse {
 workbenchScenarios : HttpUse {
     name = "scenarios"
     query = true
+    fields = []
     opening = false
     route = workbenchScenariosRoute
     answer = "List<WorkbenchScenario>"
@@ -265,6 +267,7 @@ workbenchParamsRoute : HttpRoutePlan {
 workbenchParams : HttpUse {
     name = "params"
     query = true
+    fields = []
     opening = false
     route = workbenchParamsRoute
     answer = "List<WorkbenchParam>"

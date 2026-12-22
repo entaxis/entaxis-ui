@@ -37,6 +37,7 @@ studioTypesRoute : HttpRoutePlan {
 studioTypes : HttpUse {
     name = "types"
     query = true
+    fields = []
     opening = false
     route = studioTypesRoute
     answer = "List<StudioType>"

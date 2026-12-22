@@ -103,6 +103,7 @@ editorSourceRoute : HttpRoutePlan {
 editorCheck : HttpUse {
     name = "check"
     query = true
+    fields = []
     opening = false
     route = editorCheckRoute
     answer = "EditorCheck"
