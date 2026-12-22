@@ -10,15 +10,17 @@
 //! `count(e)`, the number of items of a list or entries of a map (D140),
 //! `count(path, x)`, the number of items equal to `x` of the list the path
 //! reads, or of the values a field has in the items of a list (D178),
+//! `present(e)` and `absent(e)`, whether a value is there, which
+//! `e != absent` and `e == absent` ask too (D191),
 //! and parentheses. A one-name operand of
 //! `==` or `!=`, and the one-name value of a count, that the binding does
 //! not list among its dependencies is a
 //! member (records/console-design.md D21); every other name is the root of a
 //! field path. Any other form of spec 0.1 is refused by name, so nothing is
 //! evaluated that the runtime would evaluate differently. The name `absent`
-//! alone is spec's literal of the absent value, which no form of a binding
-//! evaluates: it is neither a member nor a path, and the compiler refuses
-//! the binding that holds it ([`Ast::names_absent`], D170).
+//! alone is spec's literal of the absent value: one side of `==` or `!=`,
+//! and nowhere else a member or a path, so the compiler refuses the binding
+//! that holds it there ([`Ast::names_absent`], D170, D191).
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -46,6 +48,10 @@ pub(crate) enum Ast {
     Count(Box<Ast>),
     /// `count(path, x)` (records/console-design.md D178).
     CountOf(Vec<String>, Box<Ast>),
+    /// `present(e)` and `e != absent` (records/console-design.md D191).
+    Present(Box<Ast>),
+    /// `absent(e)` and `e == absent` (D191).
+    Absent(Box<Ast>),
     /// `<`, `<=`, `>` or `>=` (records/console-design.md D141).
     Order(Order, Box<Ast>, Box<Ast>),
 }
@@ -106,42 +112,51 @@ impl Ast {
             Ast::Member(m) => m.clone(),
             Ast::Count(a) => format!("count({})", a.text()),
             Ast::CountOf(p, x) => format!("count({}, {})", p.join("."), x.text()),
+            Ast::Present(a) => format!("present({})", a.text()),
+            Ast::Absent(a) => format!("absent({})", a.text()),
             _ => "the expression".into(),
         }
     }
 
-    /// Whether the expression holds the name `absent` alone, spec's literal
-    /// of the absent value: "Names in expressions resolve in this order:
-    /// the name `absent` alone, the absent literal" (spec
-    /// docs/contracts.md:227 at the writers' pin, §1), and no declaration
-    /// takes the name (the same document, Absent values, Reserved). The
-    /// parser reads it as it reads any name: a member where it is an
-    /// operand of `==` or `!=`, a path of one name anywhere else. Neither
-    /// is the literal, whose equality is true exactly for an absent value
-    /// (spec docs/records.md:410), so the compiler refuses the binding
-    /// (records/console-design.md D170).
+    /// Whether the expression is the name `absent` alone, spec's literal of
+    /// the absent value: "Names in expressions resolve in this order: the
+    /// name `absent` alone, the absent literal" (spec docs/contracts.md:227
+    /// at the writers' pin, §1), and no declaration takes the name (the
+    /// same document, Absent values, Reserved).
+    fn is_absent(&self) -> bool {
+        matches!(self, Ast::Path(path) if path.len() == 1 && path[0] == "absent")
+    }
+
+    /// Whether the expression holds the literal `absent` where it is not
+    /// one side of `==` or `!=` beside a value: an operand of an ordering,
+    /// the argument of a call, beside itself or alone. The parser reads it
+    /// there as a path of one name, which it is not, so the compiler
+    /// refuses the binding (records/console-design.md D170, D191).
     pub(crate) fn names_absent(&self) -> bool {
         match self {
-            Ast::Member(name) => name == "absent",
-            Ast::Path(path) => path.len() == 1 && path[0] == "absent",
+            Ast::Path(_) => self.is_absent(),
             Ast::Eq(a, b)
             | Ast::Ne(a, b)
             | Ast::And(a, b)
             | Ast::Or(a, b)
             | Ast::Order(_, a, b) => a.names_absent() || b.names_absent(),
-            Ast::Not(a) | Ast::Count(a) => a.names_absent(),
+            Ast::Not(a) | Ast::Count(a) | Ast::Present(a) | Ast::Absent(a) => a.names_absent(),
             Ast::CountOf(p, x) => (p.len() == 1 && p[0] == "absent") || x.names_absent(),
-            Ast::Text(_) | Ast::Nat(_) | Ast::Decimal(_) | Ast::Duration(_) | Ast::Bool(_) => false,
+            Ast::Text(_)
+            | Ast::Nat(_)
+            | Ast::Decimal(_)
+            | Ast::Duration(_)
+            | Ast::Bool(_)
+            | Ast::Member(_) => false,
         }
     }
 }
 
-/// The rule the refusal of a binding that holds the literal `absent` ends
-/// with (D170): `present(x)`, `absent(x)` and `x == absent` are the forms
-/// of spec that ask whether a value is absent, and a binding evaluates none
-/// of them.
-pub(crate) const NO_ABSENT: &str = "`absent` is the literal of the absent value, and the form of \
-                                    a binding that asks whether a value is absent is not built";
+/// The rule the refusal of a binding that holds the literal `absent` where
+/// it asks nothing ends with (D170, D191).
+pub(crate) const NO_ABSENT: &str = "`absent` is the literal of the absent value, and a binding \
+                                    takes it as one side of `==` or `!=` beside the value it \
+                                    asks for";
 
 /// A value known when the page is built: a component argument, the service
 /// view of the model, an item of a build-time repetition, a literal.
@@ -590,6 +605,21 @@ impl Parser<'_> {
         };
         self.at += 1;
         let right = self.atom()?;
+        // `x == absent` is true exactly when `x` is absent (spec
+        // docs/records.md §2.4, row `a == b`), as `absent(x)` is (D191).
+        let asked = match (left.is_absent(), right.is_absent()) {
+            (false, false) => None,
+            (true, false) => Some(&right),
+            _ => Some(&left),
+        };
+        if let Some(asked) = asked {
+            let asked = Box::new(asked.clone());
+            return Ok(if op {
+                Ast::Absent(asked)
+            } else {
+                Ast::Present(asked)
+            });
+        }
         let (l, r) = (self.operand(left), self.operand(right));
         Ok(if op {
             Ast::Eq(Box::new(l), Box::new(r))
@@ -640,6 +670,24 @@ impl Parser<'_> {
                 }
                 self.at += 1;
                 Ok(Ast::Count(Box::new(inner)))
+            }
+            Tok::Name(n)
+                if matches!(n.as_str(), "present" | "absent")
+                    && self.peek() == Some(&Tok::Open) =>
+            {
+                self.at += 1;
+                let inner = Box::new(self.or()?);
+                if self.peek() != Some(&Tok::Close) {
+                    return Err(format!(
+                        "`{n}` takes one argument: {n}(e), whether a value is there"
+                    ));
+                }
+                self.at += 1;
+                Ok(if n == "present" {
+                    Ast::Present(inner)
+                } else {
+                    Ast::Absent(inner)
+                })
             }
             Tok::Name(n) => {
                 if self.peek() == Some(&Tok::Open) {
@@ -846,19 +894,49 @@ mod tests {
     }
 
     #[test]
-    fn the_name_absent_alone_is_found_wherever_it_stands() {
-        // The parser reads it as a member beside `==` or `!=` and as a path
-        // of one name elsewhere, and as a path everywhere when the binding
-        // lists it among its dependencies.
+    fn a_question_of_presence_has_a_call_and_a_comparison() {
+        let listed: [&[&str]; 2] = [&["x"], &["x", "absent"]];
+        let x = || Box::new(path("x"));
+        for dependencies in listed {
+            for (text, ast) in [
+                ("absent(x)", Ast::Absent(x())),
+                ("x == absent", Ast::Absent(x())),
+                ("absent == x", Ast::Absent(x())),
+                ("present(x)", Ast::Present(x())),
+                ("x != absent", Ast::Present(x())),
+                ("not absent(x)", Ast::Not(Box::new(Ast::Absent(x())))),
+                (
+                    "present(x) and x.y == 1",
+                    Ast::And(
+                        Box::new(Ast::Present(x())),
+                        Box::new(Ast::Eq(Box::new(path("x.y")), Box::new(Ast::Nat(1)))),
+                    ),
+                ),
+            ] {
+                assert_eq!(parse(text, dependencies), Ok(ast), "{text}");
+            }
+        }
+        // A name beside the literal is the value asked for, never a member.
+        assert_eq!(
+            parse("y == absent", &["x"]),
+            Ok(Ast::Absent(Box::new(path("y"))))
+        );
+        assert!(parse("absent(x, y)", &["x", "y"]).is_err());
+        assert!(parse("present()", &["x"]).is_err());
+    }
+
+    #[test]
+    fn the_name_absent_alone_is_found_where_it_asks_nothing() {
+        // The parser reads it as a path of one name there, whether or not
+        // the binding lists it among its dependencies.
         let listed: [&[&str]; 2] = [&["x"], &["x", "absent"]];
         for dependencies in listed {
             for text in [
-                "x == absent",
-                "absent != x",
-                "(x == absent) or true",
-                "not (x == absent)",
+                "absent == absent",
                 "x < absent",
+                "not (x < absent)",
                 "count(absent)",
+                "absent(absent)",
                 "absent",
             ] {
                 let ast = parse(text, dependencies).expect(text);
@@ -871,6 +949,8 @@ mod tests {
                 "x.absent == 1",
                 "x == \"absent\"",
                 "x and true",
+                "x == absent",
+                "absent(x)",
             ] {
                 let ast = parse(text, dependencies).expect(text);
                 assert!(!ast.names_absent(), "{text}");

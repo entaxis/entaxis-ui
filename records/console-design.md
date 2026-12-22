@@ -1583,3 +1583,37 @@ tests and its browser checks no longer install cir. Two alternatives were left
 out. A build script that translates the library needs cir's Rust front-end, a
 program of its own on rust-analyzer. A downloaded module needs a release and
 the network during a build.
+
+**D191 A binding asks whether a stored value is absent (extends D170).** D170 let a page show what a
+model stores and refused a read through an absent reference, and no form of a binding could ask first.
+A screen now writes `present(path)`, `absent(path)`, `path == absent` or `path != absent`:
+
+```jsx
+<If test={present(g.reviewer)}>
+  <Paragraph id="reviewer">Reviewed by {g.reviewer.name}</Paragraph>
+  <Else>
+    <Paragraph id="unreviewed">No reviewer</Paragraph>
+  </Else>
+</If>
+```
+
+A choice compiles the branch it takes, so the read stands only for a record whose reference is set.
+
+- *Meaning.* Spec's own: `x == absent` is true exactly when `x` is absent, and `present` and `absent`
+  take a value of any type (spec docs/records.md §2.4 at the writers' pin). A stored value is there
+  whatever it holds, an empty list among them. An unknown value is neither, so a question over a read
+  through an absent reference, or over an unknown result, refuses the page as D170 says.
+- *Guards.* `and` and `or` beside an operand that decides them (`false and x`, `true or x`) are known
+  also where `x` reads through an absent reference or counts an absent list. A unit can therefore write
+  `present(r) and r.name == "a"`. The JSX grammar has no `and`; a screen nests two choices.
+- *Live values.* Refused by name (`ui-web-unsupported`). The runtime and the service view hold one
+  absent value for a value that is absent and for one that is not known yet, so an answer would be
+  wrong for one of the two. The runtime and the schema `ui-web/9` are unchanged.
+- *The literal elsewhere.* `x < absent`, `count(absent)`, `absent == absent` and `absent` alone ask
+  nothing. The reader refuses them at the expression and the writer at the binding.
+- *Tests.* The screen [Reviews.jsx](../writers/fixtures/jsx/records/Reviews.jsx) over one gap with a
+  reviewer and two without, with its [golden page](../writers/ui-web/tests/golden/records-page/reviews.html);
+  the same screen without its guard is refused. The [writer's cases](../writers/ui-web/tests/records.rs)
+  cover each form, a question over an unknown and over a live value, and a condition, an argument, a
+  placeholder and a parameter of type `Value`. The [reader's](../writers/ui-reader/tests/scope.rs)
+  cover the types and the refusals at the path.

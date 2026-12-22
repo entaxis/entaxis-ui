@@ -690,7 +690,9 @@ type Query {
 # a binding): a field path, a text, natural or Boolean literal, a member,
 # `==` and `!=`, `count(path)`, the number of items of a list or
 # entries of a map (records/console-design.md D140), `count(path, value)`, of
-# the items that equal the value (D178), and the orderings `<`,
+# the items that equal the value (D178), `present(path)` and
+# `absent(path)`, whether a value is there, which `!=` and `==` beside the
+# literal `absent` ask too (D191), and the orderings `<`,
 # `<=`, `>` and `>=` (D141), and a decimal and a duration literal as an
 # operand of a comparison, in their canonical texts: `1.5`, and `1500ms`
 # for the `1.5s` a screen writes (D148).

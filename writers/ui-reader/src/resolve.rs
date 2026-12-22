@@ -31,6 +31,10 @@
 //!   the type reached, through `Option` and the values of a `Map`;
 //! - `count(path)` (records/console-design.md D140): its path a list, a set
 //!   or a map, its value a `Natural`;
+//! - `present(path)` and `absent(path)` (D191): a `Bool`, over a path of any
+//!   type; `path == absent` and `path != absent` ask the same, since the
+//!   name `absent` is spec's literal of the absent value before it is a
+//!   name in scope or a member;
 //! - an ordering, `<`, `<=`, `>` or `>=` (D141): its operands are values,
 //!   never members, of one kind of natural, decimal or duration; a decimal
 //!   literal is a `Decimal` and a duration literal a `Duration` (D148), so
@@ -660,6 +664,10 @@ impl<'a> Resolver<'a> {
                 }
                 Some(Some(self.types.natural()))
             }
+            Expr::Presence { of, .. } => {
+                self.type_of(of)?;
+                Some(Some(TypeRef::named("Bool")))
+            }
             Expr::Compare {
                 op, left, right, ..
             } => {
@@ -888,6 +896,22 @@ impl<'a> Resolver<'a> {
     /// closed set or inline enum of the other side's type; two sides of
     /// known types are of one kind.
     fn compare(&mut self, left: &Expr, right: &Expr) {
+        // The literal of the absent value asks whether the other side is
+        // absent (D191): a path of any type, which resolves.
+        match (is_absent(left), is_absent(right)) {
+            (false, false) => {}
+            (true, true) => {
+                return self.problem(
+                    "comparison",
+                    "`absent` beside `absent` asks of no value".into(),
+                    left.span().to(right.span()),
+                );
+            }
+            (asks, _) => {
+                self.type_of(if asks { right } else { left });
+                return;
+            }
+        }
         let member = |r: &Self, e: &Expr| match e {
             Expr::Path { segments, span }
                 if segments.len() == 1 && r.in_scope(&segments[0]).is_none() =>
@@ -1107,6 +1131,13 @@ fn type_text(ty: &TypeRef) -> String {
     }
 }
 
+/// Whether `e` is the name `absent` alone, spec's literal of the absent
+/// value: "Names in expressions resolve in this order: the name `absent`
+/// alone, the absent literal" (spec docs/contracts.md §1).
+pub(crate) fn is_absent(e: &Expr) -> bool {
+    matches!(e, Expr::Path { segments, .. } if segments.len() == 1 && segments[0] == "absent")
+}
+
 /// The source text of a path or a literal, as the template writes it.
 fn source(e: &Expr) -> String {
     match e {
@@ -1122,6 +1153,11 @@ fn source(e: &Expr) -> String {
             ..
         } => format!("count({}, {})", source(of), source(value)),
         Expr::Count { of, .. } => format!("count({})", source(of)),
+        Expr::Presence { absent, of, .. } => format!(
+            "{}({})",
+            if *absent { "absent" } else { "present" },
+            source(of)
+        ),
         Expr::Compare {
             op, left, right, ..
         } => format!("{} {} {}", source(left), op.symbol(), source(right)),

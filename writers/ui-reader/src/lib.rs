@@ -514,9 +514,11 @@ fn list(items: &[String]) -> String {
 /// Whether the operand `e` of `==` or `!=` is a bare name the writer
 /// resolves as a closed-set member: one name that names nothing in `scope`
 /// (D21, D45). A name in scope is a field path, whatever it is compared
-/// with: the scope comes first.
+/// with: the scope comes first. The name `absent` is spec's literal of the
+/// absent value before both (D191), whose canonical text is a member's.
 fn is_member(e: &Expr, scope: &[String]) -> bool {
-    matches!(e, Expr::Path { segments, .. } if segments.len() == 1 && !scope.contains(&segments[0]))
+    resolve::is_absent(e)
+        || matches!(e, Expr::Path { segments, .. } if segments.len() == 1 && !scope.contains(&segments[0]))
 }
 
 /// The spec 0.1 expression of a slice expression. A one-name operand of
@@ -557,6 +559,10 @@ fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
             args: std::iter::once(spec_expr(of, true, scope))
                 .chain(value.iter().map(|v| spec_expr(v, false, scope)))
                 .collect(),
+        },
+        Expr::Presence { absent, of, .. } => SpecExpr::Call {
+            func: if *absent { "absent" } else { "present" }.into(),
+            args: vec![spec_expr(of, true, scope)],
         },
         Expr::Compare {
             op, left, right, ..
@@ -599,6 +605,7 @@ fn reads(e: &Expr, whole: bool, scope: &[String], out: &mut Vec<String>) {
                 reads(value, false, scope, out);
             }
         }
+        Expr::Presence { of, .. } => reads(of, true, scope, out),
         Expr::Compare {
             op, left, right, ..
         } => {

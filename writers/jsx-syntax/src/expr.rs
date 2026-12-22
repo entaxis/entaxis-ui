@@ -7,7 +7,8 @@
 //! numeral (`1.5`) and a duration (`90s`, `1.5s`, `250ms`) as an operand of
 //! a comparison (D148), `count(path)`, the number of items of a list or
 //! entries of a map (D140), `count(path, value)`, the number of items equal
-//! to a value (D178), and in an event attribute an action call with named
+//! to a value (D178), `present(path)` and `absent(path)`, whether a value is
+//! there (D191), and in an event attribute an action call with named
 //! arguments. A comparison does not chain, as spec's
 //! does not. Every other form is refused: `inexpressible` where spec
 //! 0.1 has no form for it (docs/grammar.md), `unsupported` where it has one
@@ -48,6 +49,14 @@ pub enum Expr {
     Count {
         of: Box<Expr>,
         value: Option<Box<Expr>>,
+        span: Span,
+    },
+    /// `present(path)`, and with `absent` `absent(path)`: whether the value
+    /// a field path reads is there (spec's built-ins `present` and `absent`,
+    /// records/console-design.md D191); `of` is the path.
+    Presence {
+        absent: bool,
+        of: Box<Expr>,
         span: Span,
     },
     /// `left == right`, `left != right`, and since D141 `left < right`,
@@ -104,12 +113,14 @@ impl Expr {
             | Expr::Decimal { span, .. }
             | Expr::Duration { span, .. }
             | Expr::Count { span, .. }
+            | Expr::Presence { span, .. }
             | Expr::Compare { span, .. } => *span,
         }
     }
 
     /// The form's name in the coverage kinds: `path`, `operator`, `text`,
-    /// `bool`, `natural`, `decimal`, `duration`, `count`.
+    /// `bool`, `natural`, `decimal`, `duration`, `count`, `present`,
+    /// `absent`.
     pub fn form(&self) -> &'static str {
         match self {
             Expr::Path { .. } => "path",
@@ -120,6 +131,8 @@ impl Expr {
             Expr::Decimal { .. } => "decimal",
             Expr::Duration { .. } => "duration",
             Expr::Count { .. } => "count",
+            Expr::Presence { absent: false, .. } => "present",
+            Expr::Presence { absent: true, .. } => "absent",
         }
     }
 }
@@ -514,6 +527,17 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
                  Boolean"
                     .into()
             }
+            // `present(path)` and `absent(path)` (D191).
+            Tok::Ident(n)
+                if matches!(n.as_str(), "present" | "absent")
+                    && next.is_some_and(|n| is_punct(n, "("))
+                    && !prev.is_some_and(|p| is_punct(p, ".")) =>
+            {
+                if presence_call(&tokens[i..]).is_some() {
+                    continue;
+                }
+                format!("`{n}` of anything but one field path, {n}(path)")
+            }
             Tok::Ident(_) if next.is_some_and(|n| is_punct(n, "(")) => "a function call".into(),
             // A natural in its canonical digits is an operand (D141), and a
             // decimal or a duration in its canonical form an operand of a
@@ -710,6 +734,18 @@ fn number(text: &str) -> Result<Number, Bad> {
     }
 }
 
+/// `present(path)` or `absent(path)` at the start of `tokens` (D191):
+/// whether it asks for absence, and the number of its tokens.
+fn presence_call(tokens: &[Token]) -> Option<(bool, usize)> {
+    let absent = is_ident(tokens.first()?, "absent");
+    if !(absent || is_ident(tokens.first()?, "present")) || !is_punct(tokens.get(1)?, "(") {
+        return None;
+    }
+    let mut path = Cursor { tokens, at: 2 };
+    let of = operand(&mut path)?;
+    (matches!(of, Expr::Path { .. }) && is_punct(path.next()?, ")")).then_some((absent, path.at))
+}
+
 struct Cursor<'t> {
     tokens: &'t [Token],
     at: usize,
@@ -742,6 +778,17 @@ fn operand(c: &mut Cursor<'_>) -> Option<Expr> {
         return Some(Expr::Count {
             of: Box::new(of),
             value,
+            span: Span::new(first.start, last.end),
+        });
+    }
+    if let Some((absent, len)) = presence_call(&c.tokens[c.at..]) {
+        let (first, last) = (&c.tokens[c.at], &c.tokens[c.at + len - 1]);
+        c.at += 2;
+        let of = operand(c)?;
+        c.at += 1;
+        return Some(Expr::Presence {
+            absent,
+            of: Box::new(of),
             span: Span::new(first.start, last.end),
         });
     }
@@ -1250,6 +1297,51 @@ mod tests {
             );
             assert!(r.reason.contains(what), "{text}: {}", r.reason);
         }
+    }
+
+    /// `present(path)` and `absent(path)` (D191) ask of one field path, in a
+    /// test, a comparison and an argument of an action.
+    #[test]
+    fn a_question_of_presence_reads_one_field_path() {
+        for (text, absent, form) in [
+            ("present(g.owner)", false, "present"),
+            ("absent(g.owner)", true, "absent"),
+        ] {
+            let expr = p(text).unwrap();
+            assert_eq!(expr.form(), form);
+            assert_eq!(expr.span(), Span::new(0, text.len()));
+            let Expr::Presence {
+                absent: got, of, ..
+            } = expr
+            else {
+                panic!("{text}")
+            };
+            assert_eq!((got, of.form()), (absent, "path"), "{text}");
+        }
+        assert_eq!(p("absent(a) == true").unwrap().form(), "operator");
+        assert_eq!(p("a.b == absent").unwrap().form(), "operator");
+        // A field or a name spelled so is a path.
+        for t in ["g.present", "present", "g.absent"] {
+            assert_eq!(p(t).unwrap().form(), "path", "{t}");
+        }
+        for (t, form) in [
+            ("present(a, b)", "present(path)"),
+            ("present(\"x\")", "present(path)"),
+            ("absent(count(a))", "absent(path)"),
+            ("absent()", "absent(path)"),
+            ("absent(a.)", "absent(path)"),
+            ("absent(true)", "absent(path)"),
+        ] {
+            let r = p(t).unwrap_err();
+            assert_eq!(
+                (r.kind.as_str(), r.class),
+                ("expression:form", Class::Unsupported),
+                "{t}"
+            );
+            assert!(r.reason.contains(form), "{t}: {}", r.reason);
+        }
+        let call = parse_action("f(n: absent(x.items))", 0, 21).unwrap();
+        assert_eq!(call.arguments[0].value.form(), "absent");
     }
 
     #[test]

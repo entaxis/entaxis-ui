@@ -44,6 +44,11 @@ pub(crate) enum Unread {
     /// an answer of a query, a field a run changes, a value of a type a
     /// page does not read when it is built.
     Unsupported(String),
+    /// The model leaves the value unknown: a field read through an absent
+    /// reference and the number of items of an absent list. It refuses the
+    /// page as an invalid one does, except beside an operand that decides
+    /// an `and` or an `or` without it (records/console-design.md D191).
+    Unknown(String),
 }
 
 /// The instance a name written in a unit of `package` names, as spec

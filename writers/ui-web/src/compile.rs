@@ -1120,7 +1120,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // result over one that would stand beside a live value.
         let staged = resolve(&ast, scope, self.ir).map_err(|e| match e {
             Unresolved::Expression(why) => b.invalid(format!("`{text}`: {why}")),
-            Unresolved::Record(path, Unread::Invalid(why)) => {
+            Unresolved::Unsupported(why) => {
+                b.unsupported(format!("`{text}` on the page `{}`: {why}", self.page))
+            }
+            Unresolved::Record(path, Unread::Invalid(why) | Unread::Unknown(why)) => {
                 b.invalid(format!("`{path}` on the page `{}`: {why}", self.page))
             }
             Unresolved::Record(path, Unread::Unsupported(why)) => {
@@ -5886,7 +5889,7 @@ fn strange_member(ast: &Ast, ty: &TypeRef, ir: &Ir) -> Option<(String, String, T
         Ast::And(x, y) | Ast::Or(x, y) | Ast::Order(_, x, y) => {
             strange_member(x, ty, ir).or_else(|| strange_member(y, ty, ir))
         }
-        Ast::Not(x) => strange_member(x, ty, ir),
+        Ast::Not(x) | Ast::Present(x) | Ast::Absent(x) => strange_member(x, ty, ir),
         Ast::CountOf(path, x) => match &**x {
             Ast::Member(m) => holds(path, m),
             x => strange_member(x, ty, ir),
@@ -5982,13 +5985,14 @@ fn comparison(key: &str, a: Json, b: Json, of: Option<&str>) -> Json {
     node
 }
 
-/// Why an expression does not resolve: a reason its binding's text names,
-/// a field of a model's record that gives a page no value, with the path
-/// that reads it, or an unknown result over a value of a model's record
-/// that an expression would hand to the runtime, with its reason
-/// (records/console-design.md D170).
+/// Why an expression does not resolve: a reason its binding's text names, a
+/// form this writer has no answer for, a field of a model's record that
+/// gives a page no value, with the path that reads it, or an unknown result
+/// over a value of a model's record that an expression would hand to the
+/// runtime, with its reason (records/console-design.md D170).
 enum Unresolved {
     Expression(String),
+    Unsupported(String),
     Record(String, Unread),
     Unknown(String),
 }
@@ -6028,12 +6032,10 @@ fn has_no_count(ir: &Ir, ty: &TypeRef) -> bool {
 
 /// The parsed expression of the binding `b` of the page `page`. A binding
 /// that holds the name `absent` alone, spec's literal of the absent value,
-/// is refused by the binding, the page and the rule, wherever the name
-/// stands in its expression: no form of a binding asks whether a value is
-/// absent, and the name read as a member or as a path would answer
+/// where it is not one side of `==` or `!=` beside a value is refused by the
+/// binding, the page and the rule: read as a path there it would answer
 /// otherwise than the model ([`Ast::names_absent`],
-/// records/console-design.md D170). The reader refuses the name beside a
-/// path of a known type; this holds for every unit that reaches the writer.
+/// records/console-design.md D170, D191).
 fn parsed(b: &Obj, page: &str) -> Result<Ast, Refusal> {
     let text = b.req_text("expression")?;
     let deps = b.texts("dependencies")?;
@@ -6124,6 +6126,8 @@ fn unknown(ast: &Ast, scope: &Scope, ir: &Ir) -> String {
                 .filter(|v| v.truth().is_none())
                 .map(|v| named(a, &v, "no Boolean"))
         }
+        // An unknown operand gives its own reason.
+        Ast::Present(a) | Ast::Absent(a) => return unknown(a, scope, ir),
         Ast::Count(a) => {
             let a = &**a;
             value(a)
@@ -6168,7 +6172,7 @@ fn read_fields(at: PVal, path: &[String], from: usize, ir: &Ir) -> Result<PVal, 
             PVal::StoredAbsent => {
                 return Err(Unresolved::Record(
                     path.join("."),
-                    Unread::Invalid(format!(
+                    Unread::Unknown(format!(
                         "`{}` is absent in the model's records, so its field `{field}` is unknown \
                          in the model, and {NO_UNKNOWN}",
                         holder()
@@ -6292,7 +6296,19 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
         }
         Ast::And(x, y) | Ast::Or(x, y) => {
             let is_and = matches!(ast, Ast::And(..));
-            let ((a, ua), (b, ub)) = (operand(x, scope, ir)?, operand(y, scope, ir)?);
+            let (a, b) = (operand(x, scope, ir), operand(y, scope, ir));
+            // `false and x` is false and `true or x` true whatever `x` is
+            // (spec crates/sim/src/eval.rs:595-614 at the writers' pin),
+            // also where `x` reads through an absent reference: so
+            // `present(r) and r.name == "a"` guards its own read (D191).
+            let decides = |r: &Result<(Staged, bool), Unresolved>| matches!(r, Ok((Staged::Const(PVal::Bool(t)), _)) if *t != is_and);
+            let unread = |r: &Result<(Staged, bool), Unresolved>| {
+                matches!(r, Err(Unresolved::Record(_, Unread::Unknown(_))))
+            };
+            if (decides(&a) && unread(&b)) || (unread(&a) && decides(&b)) {
+                return Ok(Staged::Const(PVal::Bool(!is_and)));
+            }
+            let ((a, ua), (b, ub)) = (a?, b?);
             match (a, b) {
                 (Staged::Const(a), Staged::Const(b)) => Staged::Const(from_truth(if is_and {
                     expr::and(a.truth(), b.truth())
@@ -6311,6 +6327,30 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
             Staged::Const(a) => Staged::Const(from_truth(a.truth().map(|t| !t))),
             a => Staged::Live(json!({ "not": live(a)? })),
         },
+        // Whether a value of the model's records is there (D191): the
+        // absent value a record stores is not, any other known value is
+        // (spec docs/records.md §2.4). An unknown result stays unknown,
+        // and [`Compiler::stage`] refuses it. The runtime holds one absent
+        // value for a value that is absent and for one that is not known
+        // yet, and so does the service view, so neither is asked.
+        Ast::Present(a) | Ast::Absent(a) => {
+            let asks_absent = matches!(ast, Ast::Absent(_));
+            match operand(a, scope, ir)? {
+                (Staged::Const(PVal::Absent), true) => Staged::Const(PVal::Absent),
+                (Staged::Const(PVal::Absent), false) | (Staged::Live(_), _) => {
+                    return Err(Unresolved::Unsupported(format!(
+                        "`{}` is a value of a running service or of its view, where a page \
+                         holds one absent value for a value that is absent and for one that is \
+                         not known, so a binding asks only a value of the model's records \
+                         whether it is absent",
+                        a.text()
+                    )));
+                }
+                (Staged::Const(v), _) => {
+                    Staged::Const(PVal::Bool(matches!(v, PVal::StoredAbsent) == asks_absent))
+                }
+            }
+        }
         // The number of items of a list known when the page is built is
         // folded; a live list's is the runtime's (D140).
         Ast::Count(a) => {
@@ -6340,7 +6380,7 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                 Staged::Const(PVal::StoredAbsent) => {
                     return Err(Unresolved::Record(
                         a.text(),
-                        Unread::Invalid(format!(
+                        Unread::Unknown(format!(
                             "it is absent in the model's records, so its number of items is \
                              unknown in the model, and {NO_UNKNOWN}"
                         )),
