@@ -12,7 +12,8 @@ evaluator are `records/console-design.md` D170. A derived field and an answer ar
 name until the request carries them (`spec-writer-request-carries-no-evaluated-values`). `task
 writers:values` holds the pages to what spec prints (D202). The digest as a value a page shows
 (§5.4) is D171; the digest in the head of every page (§4.1) is not built. A link in authored JSX
-(§5.1) is D172. The filter control and the dependency graph (§5.2, §5.3) are not built.
+(§5.1) is D172. The filter control and the dependency graph (§5.2, §5.3) are not built. §9 holds
+what spec sends and what the writer builds with it.
 
 How to read it:
 
@@ -506,9 +507,9 @@ differently, and every writer gets the values instead of ui-web alone.
 
 | Open | Who decides |
 |---|---|
-| The letter of §6 and its second question | the owner |
+| The letter of §6 and its second question | decided: A, and part 1 first (org adr-0235) |
 | Whether this work is inside the focus rule (org adr-0080) | the owner; entaxis-org holds the question |
-| Which protocol version carries the values, and which instances a build evaluates | entaxis-spec designs; the owner where it is architecture |
+| Which protocol version carries the values, and which instances a build evaluates | the draft `/4` (§9.2); the instances are proposed there, entaxis-spec designs |
 | The surface form for the records of a type outside a check | the owner; entaxis-org has put the question |
 | The other forms of §3 and the line of the language they land in | entaxis-spec; entaxis-org records the gaps |
 | The names in the IR (`Record`, `Instances`, `record`), the refusal texts, the decision numbers in `records/console-design.md` §7 | this repository's session, or entaxis-org while it is not running (org adr-0009) |
@@ -517,7 +518,8 @@ differently, and every writer gets the values instead of ui-web alone.
 
 ## 8. To confirm
 
-Statements about spec that were not read to the end, or that only a run can tell:
+Statements about spec that were not read to the end, or that only a run can tell. §9.5 answers them as
+far as they are answered:
 
 1. That a derived field of a record without a machine that reads a stored field of other
    records through a list of references has a value in the initial state (the `ready` and
@@ -537,3 +539,114 @@ Statements about spec that were not read to the end, or that only a run can tell
 Not established in this repository: whether the boundary check places a new file under
 `records/` (the file set is `ui-proof.spec:731-735`; only the gate tells); and the point of
 §5.2 on a control with local state.
+
+## 9. What Spec sends and what the writer builds
+
+The shape after the owner's choice of A, on the terms entaxis-org accepted on 2026-12-22. Nothing of
+this section is built. *Measured* marks what the `spec` at the pin `81573681` printed for a small
+synthetic unit; *Reading* and *Proposed* are as at the top.
+
+### 9.1 What a model can compute today
+
+In spec 0.3 a system holds computed values as lets, and a page's figures, chosen lists and rows are
+such values. The model of §2.2 in that form:
+
+```spec
+spec 0.3
+
+package gov;
+
+enum Status { Open, Resolved }
+
+struct Gap { id: String, title: String, status: Status, weight: Natural, needs: List<Gap> }
+
+struct Row { gap: Gap, ready: Bool }
+
+system Board {
+    params { gaps: List<Gap> }
+    let open: Natural = count(params.gaps, |g| g.status == Status.Open);
+    let next: List<Gap> = sort_by(filter(params.gaps, |g| g.status == Status.Open), |g| g.weight);
+    let rows: List<Row> = map(params.gaps, |g| Row {
+        gap: g,
+        ready: g.status == Status.Open && all(g.needs, |n| n.status == Status.Resolved),
+    });
+}
+```
+
+| | Measured | Consequence |
+|---|---|---|
+| M1 | `spec sim --v2 --step --initial` prints `open`, `next` in the order of the weights and `rows` under `lets` of the instance `gov::board`, and each `Gap` with its stored fields under `state`. | A figure, a ranked list and a computed column need no new form of the language. The rows of §3 "a list computed item by item", "a ranked list" and "a count of the items a predicate holds for" are closed in spec 0.3 and stay open in spec 0.1. |
+| M2 | A struct has no computed field. A value for each record is a list of rows that name the record. | The table of §2.2 repeats over `board.rows` and reads `r.gap.title` and `r.ready`. |
+| M3 | Of a spec 0.1 unit, `spec sim --v2` prints a derived field of a record that no other record names (`Milestone.open`). A record with a derived field that another record names is refused: "a value holding an instance of `gov::Gap`, which embeds as a system: a part or a port". | *Reading* (spec `docs/plugins.md` §6.7): a writer on `spec-plugin/4` gets no request at all for such a unit, also when its page reads no derived field. `spec sim` without `--v2` prints the same unit. |
+| M4 | An index outside its list in one let ends the whole answer with exit 2 and one error at its node, `system:gov::Board/let:head`. No value of another instance is printed. | The document of today cannot say which values are known when one is not. |
+
+All records of a type have no name outside a check yet (`spec-all-instances-of-a-type`), so the board
+names its gaps one by one.
+
+### 9.2 What the request carries
+
+*Proposed* to entaxis-spec, which designs it:
+
+- The `state` of `schemas/4/sim-initial.schema.json`, for the instances of systems alone. The model
+  of the request holds the stored values of a struct already, and what a page is written in are instances
+  of structs, so a page adds nothing to the document.
+- For each let its value, `null` when it is unknown, or the error its evaluation stopped with, by
+  code, message and node. A page that reads another let is built.
+- Computed by the `spec` that checks the unit, from the instances' start, as `--initial` is.
+
+The order, as accepted:
+
+1. The values in the request of `spec-plugin/4` (`spec-writer-request-carries-no-evaluated-values`).
+   A page of text files alone proves it.
+2. Bytes, resources and the route table in the same draft
+   (`spec-draft-plugin-protocol-lacks-routes-and-bytes`). Until then a page with an icon, a font or a
+   graph known at run time stays on `/3` and gets no value.
+3. Answers as values (`spec-answers-as-json`), when a page shows the answer of a query. The gap of
+   this record does not need it.
+
+M3 is not in that order. It holds back a consumer whose model is in spec 0.1 and derives a field of a
+record that others name. The consumer moves to spec 0.3, or spec gives that shape a form in
+`spec-model/2`. entaxis-org decides which.
+
+### 9.3 What a page writes
+
+Nothing new in the JSX. The entry takes the board as a parameter and the page names its instance with
+the form `Record`, which is built for record types (D170):
+
+```jsx
+<Paragraph id="open">{board.open} open</Paragraph>
+<Each of={board.rows} as="r">
+  <TableRow id="gap" key={r.gap.id}>
+    <TableCell id="title">{r.gap.title}</TableCell>
+    <TableCell id="ready">{r.ready}</TableCell>
+  </TableRow>
+</Each>
+```
+
+The reader gives a system's params, state and lets as fields already
+(`writers/ui-reader/src/types.rs:19`). A list of the model shows in the order spec gives it. The
+filter and the order of an `Instances` argument (D185, D189) stay for stored fields.
+
+### 9.4 What this repository builds, once the request carries the values
+
+| | Part | Place |
+|---|---|---|
+| 1 | The page's own units are projected to `spec-model/1` alone, and the rest of the model is read in `spec-model/2`. *Reading:* today the whole model is projected, and a unit with a closure is outside what `project` takes, so M1's unit is refused. | `writers/ui-web/src/v4.rs` |
+| 2 | `Record` takes an instance of a system. | `entry_record` in `writers/ui-web/src/compile.rs` |
+| 3 | A path that reads a let takes its value from the request. On `/3` the refusal of today stays. | `writers/ui-web/src/records.rs` |
+| 4 | Four refusals, each with the page, the path, the instance and the field: no such instance, an unknown value, a stopped evaluation with spec's error, a list with an unknown item. | §4.2 |
+| 5 | A fixture in spec 0.3 with a figure, a table over rows and a ranked list, its golden page and the comparison with spec's own output. | `writers/fixtures/jsx/`, `task writers:values` (D202) |
+
+Closing test: every value in the page equals what `spec sim --v2 --step --initial` prints for the
+unit, the ranked list is in its order, the page shows them with scripts off, and each of the four
+refusals has a negative case. When `spec test` can hold that comparison, `values.rs` goes.
+
+### 9.5 The points of §8
+
+1. Yes for spec 0.1 without `--v2`: `ready` and `open` of §2.2 have values in the initial state.
+2. It fails whole (M4).
+3. and 7. fell away with the owner's choice.
+4. The draft `/4`, in the order of §9.2.
+5. The document holds the instances of systems alone, so its size is the board's and not the page's.
+   Not measured on a model of the first consumer's size.
+6. Open until `spec-answers-as-json` closes.
