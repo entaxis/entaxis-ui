@@ -1,5 +1,7 @@
 # Entaxis UI
 
+Read the rules of the organization to the end before you work: `docs/rules/agent-rules.md` of the private repository `entaxis/org`, checked out beside this one as `../org`. They bind every session and every sub-agent here, and a brief to a sub-agent starts with `docs/rules/wave-brief.md` of the same place.
+
 `entaxis-ui.md` describes the product design. Record compatibility decisions, fixture evidence and profile gaps in `records/`. Implement portable behavior in typed Entaxis functions and systems. Keep platform bindings in targets. The model must check without the catalog or a target.
 
 - Track open work and ownership changes in [the roadmap](.model/plan/roadmap.spec). Keep portable rules independent of browser, service and deployment APIs. Ask the owner before forwarding a language gap to Core.
