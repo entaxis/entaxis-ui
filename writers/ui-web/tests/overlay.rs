@@ -64,10 +64,10 @@ fn spec_files(dir: &str) -> Vec<String> {
 /// The checked model of the console over the synthetic service with the
 /// overlay fixture and the units `inline` (name, text).
 fn console(inline: &[(&str, String)]) -> Model {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(spec_files("writers/fixtures/console"));
-    names.push("console/page.spec".into());
-    names.push("console/console.spec".into());
+    names.push("writers/fixtures/console-01/page.spec".into());
+    names.push("writers/fixtures/console-01/console.spec".into());
     names.extend(spec_files("writers/fixtures/kit"));
     names.push("writers/fixtures/console-kinds/kinds.spec".into());
     names.extend(spec_files("writers/fixtures/brand"));
@@ -79,19 +79,19 @@ fn console(inline: &[(&str, String)]) -> Model {
 /// (records/console-design.md D114), and this one holds both, so a test reads
 /// the overlay's tokens over each mode.
 fn console_of_both_modes(inline: &[(&str, String)]) -> Model {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(spec_files("writers/fixtures/console"));
-    names.push("console/console.spec".into());
+    names.push("writers/fixtures/console-01/console.spec".into());
     names.extend(spec_files("writers/fixtures/kit"));
     names.push("writers/fixtures/console-kinds/kinds.spec".into());
     names.extend(spec_files("writers/fixtures/brand"));
-    let page = text("console/page.spec").replacen(
+    let page = text("writers/fixtures/console-01/page.spec").replacen(
         "    entry = console\n",
         "    entry = console\n    mode = System\n",
         1,
     );
     assert!(page.contains("mode = System"), "{page}");
-    let mut all: Vec<(&str, String)> = vec![("console/page.spec", page)];
+    let mut all: Vec<(&str, String)> = vec![("writers/fixtures/console-01/page.spec", page)];
     all.extend(inline.iter().cloned());
     checked(names, &all)
 }
@@ -100,7 +100,7 @@ fn console_of_both_modes(inline: &[(&str, String)]) -> Model {
 /// records/console-design.md D100), which has no live binding, with the
 /// overlay fixture and the units `inline` (name, text).
 fn figures(inline: &[(&str, String)]) -> Model {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(spec_files("writers/fixtures/figures"));
     names.extend(spec_files("writers/fixtures/jsx/figures"));
     names.extend(spec_files("writers/fixtures/kit"));
@@ -265,7 +265,7 @@ fn the_overlay_fills_the_brand_and_lays_its_tokens_and_changes_no_screen() {
     assert!(css.ends_with(ui_web::STYLE));
 }
 
-/// One `name : Token {...}` of `.model/theme.spec`: its instance, name,
+/// One `name : Token {...}` of `writers/fixtures/model-01/theme.spec`: its instance, name,
 /// kind and value field with its value as written.
 struct Written {
     instance: String,
@@ -276,7 +276,7 @@ struct Written {
 }
 
 fn theme_tokens() -> Vec<Written> {
-    let t = text(".model/theme.spec");
+    let t = text("writers/fixtures/model-01/theme.spec");
     let mut out = Vec::new();
     for block in t.split("\n}\n") {
         let Some((head, body)) = block.split_once(" : Token {\n") else {
@@ -306,9 +306,9 @@ fn theme_tokens() -> Vec<Written> {
     out
 }
 
-/// The channels of the Color instance `name` of `.model/theme.spec`.
+/// The channels of the Color instance `name` of `writers/fixtures/model-01/theme.spec`.
 fn theme_color(name: &str) -> [u64; 3] {
-    let t = text(".model/theme.spec");
+    let t = text("writers/fixtures/model-01/theme.spec");
     let at = t
         .find(&format!("\n{name} : Color {{\n"))
         .unwrap_or_else(|| panic!("no {name}"));
@@ -707,7 +707,7 @@ fn a_page_shows_one_banner_and_a_header_without_a_brand_is_refused() {
     assert_eq!(index.matches(FILLED).count(), 1, "{index}");
 
     let report = |inline: &[(&str, String)]| {
-        let mut names = spec_files(".model");
+        let mut names = spec_files("writers/fixtures/model-01");
         names.extend(spec_files("writers/fixtures/report"));
         names.extend(spec_files("writers/fixtures/kit"));
         names.push("writers/fixtures/jsx/report/transport.spec".into());

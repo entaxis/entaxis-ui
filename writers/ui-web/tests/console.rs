@@ -1,7 +1,7 @@
 //! The writer over the console (records/console-design.md §5.3): the ten
 //! console units of writers/fixtures/console, the kit's units as the reader
-//! writes them from kit/ (writers/fixtures/kit), `.model/`,
-//! `console/page.spec`, `console/console.spec` and the synthetic service
+//! writes them from kit/ (writers/fixtures/kit), `writers/fixtures/model-01/`,
+//! `writers/fixtures/console-01/page.spec`, `writers/fixtures/console-01/console.spec` and the synthetic service
 //! model of writers/fixtures/console-kinds. The output is held byte for byte
 //! to tests/golden/console-kinds/ (`app.js` to the runtime itself) and also
 //! written to build/writers/ui-web/console-kinds/ for review and for the
@@ -107,7 +107,7 @@ fn spec_files(dir: &str) -> Vec<String> {
     out
 }
 
-/// The checked model of `.model/` and the files `rel`, then the units
+/// The checked model of `writers/fixtures/model-01/` and the files `rel`, then the units
 /// `inline` (name, text).
 fn model(rel: &[&str], inline: &[(&str, &str)]) -> Model {
     model_or_errors(rel, inline).unwrap_or_else(|errors| panic!("{errors:#?}"))
@@ -118,7 +118,7 @@ fn model(rel: &[&str], inline: &[(&str, &str)]) -> Model {
 /// (quantifiers, projections, patterns), and refuses an IR that breaks one
 /// before any writer reads it.
 fn model_or_errors(rel: &[&str], inline: &[(&str, &str)]) -> Result<Model, Vec<String>> {
-    let mut sources: Vec<SourceFile> = spec_files(".model")
+    let mut sources: Vec<SourceFile> = spec_files("writers/fixtures/model-01")
         .into_iter()
         .map(|name| SourceFile {
             text: text(&name),
@@ -183,8 +183,8 @@ fn assert_check_failed(errors: &[String], rule: &str, what: &str) {
 /// a service.
 fn console(service: &[&str], inline: &[(&str, &str)]) -> Model {
     let mut rel: Vec<String> = spec_files("writers/fixtures/console");
-    rel.push("console/page.spec".into());
-    rel.push("console/console.spec".into());
+    rel.push("writers/fixtures/console-01/page.spec".into());
+    rel.push("writers/fixtures/console-01/console.spec".into());
     rel.extend(spec_files("writers/fixtures/kit"));
     rel.extend(service.iter().map(|s| s.to_string()));
     let rel: Vec<&str> = rel.iter().map(String::as_str).collect();
@@ -1980,7 +1980,7 @@ fn keyed_list(key: &Key, item: &str) -> String {
 const COLUMN: &str = "    id = \"item\"\n    kind = Column\n}\n";
 
 /// A key is a declared identity of the item or its position; a key that
-/// may repeat is refused by name (`.model/ir.spec`, RepeatKey).
+/// may repeat is refused by name (`writers/fixtures/model-01/ir.spec`, RepeatKey).
 #[test]
 fn a_key_that_is_no_declared_identity_is_refused_by_name() {
     let cases: [(&str, Key, &str); 6] = [
@@ -2721,8 +2721,8 @@ fn each_event_disclosure_is_named_by_its_event_and_its_instance() {
 #[test]
 fn an_accessible_name_on_another_control_is_refused() {
     let mut rel: Vec<String> = spec_files("writers/fixtures/console");
-    rel.push("console/page.spec".into());
-    rel.push("console/console.spec".into());
+    rel.push("writers/fixtures/console-01/page.spec".into());
+    rel.push("writers/fixtures/console-01/console.spec".into());
     rel.push(KINDS.into());
     let kit: Vec<(String, String)> = spec_files("writers/fixtures/kit")
         .into_iter()

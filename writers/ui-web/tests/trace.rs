@@ -3,7 +3,7 @@
 //! it (writers/fixtures/trace, captured from the reader), the kit's units of
 //! writers/fixtures/kit, and the screen's page and transport beside the
 //! screen. It covers entry arguments, query parameters and a list keyed by
-//! position (`.model/ir.spec`, RepeatKey). The output is held byte for byte
+//! position (`writers/fixtures/model-01/ir.spec`, RepeatKey). The output is held byte for byte
 //! to tests/golden/trace-page/ and also written to
 //! build/writers/ui-web/trace-page/ for review; the browser test serves it
 //! beside the console. `UI_WEB_BLESS=1` writes the golden file anew.
@@ -39,9 +39,9 @@ fn spec_files(dir: &str) -> Vec<String> {
     names
 }
 
-/// The checked model of `.model/` and the files `rel`.
+/// The checked model of `writers/fixtures/model-01/` and the files `rel`.
 fn model(rel: &[String]) -> Model {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(rel.iter().cloned());
     let sources: Vec<SourceFile> = names
         .into_iter()

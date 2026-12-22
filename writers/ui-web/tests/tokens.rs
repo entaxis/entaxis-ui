@@ -57,10 +57,10 @@ fn spec_files(dir: &str) -> Vec<String> {
 /// The checked model of the console over the synthetic service, each text
 /// through `edit` (name, text), or the errors of its check.
 fn console(edit: &dyn Fn(&str, String) -> String) -> Result<Model, Vec<String>> {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(spec_files("writers/fixtures/console"));
-    names.push("console/page.spec".into());
-    names.push("console/console.spec".into());
+    names.push("writers/fixtures/console-01/page.spec".into());
+    names.push("writers/fixtures/console-01/console.spec".into());
     names.extend(spec_files("writers/fixtures/kit"));
     names.push("writers/fixtures/console-kinds/kinds.spec".into());
     let sources: Vec<SourceFile> = names
@@ -590,7 +590,7 @@ fn each_kind_of_token_is_written_as_its_custom_property() {
 
 /// `theme.spec` with the token `instance`'s body replaced by `body`.
 fn retoken(name: &str, text: String, instance: &str, body: &str) -> String {
-    if name != ".model/theme.spec" {
+    if name != "writers/fixtures/model-01/theme.spec" {
         return text;
     }
     let open = format!("{instance} : Token {{\n");
@@ -663,10 +663,10 @@ fn a_token_whose_value_does_not_fit_its_kind_is_refused_by_name() {
 fn the_modes_of_a_theme_share_their_geometry() {
     let other_space = |n: &str, t: String| {
         // The light mode is checked where a page takes it (records/console-design.md D114).
-        if n == "console/page.spec" {
+        if n == "writers/fixtures/console-01/page.spec" {
             return page_with(n, t, "mode = Light");
         }
-        if n != ".model/theme.spec" {
+        if n != "writers/fixtures/model-01/theme.spec" {
             return t;
         }
         let at = t.find("nightLightTheme : Theme").expect("the light theme");
@@ -686,7 +686,7 @@ fn the_modes_of_a_theme_share_their_geometry() {
         r.message
     );
     let lacking = |n: &str, t: String| {
-        if n != ".model/theme.spec" {
+        if n != "writers/fixtures/model-01/theme.spec" {
             return t;
         }
         let at = t.find("nightLightTheme : Theme").expect("the light theme");
@@ -712,10 +712,10 @@ fn a_color_pair_below_the_contrast_floor_is_refused_by_name() {
     let edit = |n: &str, t: String| {
         // The light mode is checked where a page takes it
         // (records/console-design.md D114).
-        if n == "console/page.spec" {
+        if n == "writers/fixtures/console-01/page.spec" {
             return page_with(n, t, "mode = Light");
         }
-        if n != ".model/theme.spec" {
+        if n != "writers/fixtures/model-01/theme.spec" {
             return t;
         }
         let at = t
@@ -740,9 +740,9 @@ fn a_color_pair_below_the_contrast_floor_is_refused_by_name() {
     assert!(r.message.contains("below 4.5:1"), "{}", r.message);
 }
 
-/// `console/page.spec` with `line` added to its page.
+/// `writers/fixtures/console-01/page.spec` with `line` added to its page.
 fn page_with(name: &str, text: String, line: &str) -> String {
-    if name != "console/page.spec" {
+    if name != "writers/fixtures/console-01/page.spec" {
         return text;
     }
     text.replacen(
@@ -798,7 +798,7 @@ fn a_page_is_dark_by_default_and_keeps_the_mode_it_sets() {
 #[test]
 fn a_theme_without_a_token_the_style_sheet_reads_is_refused_by_name() {
     let edit = |n: &str, t: String| {
-        if n != ".model/theme.spec" {
+        if n != "writers/fixtures/model-01/theme.spec" {
             return t;
         }
         t.replace(", nightRadiusMd", "")
@@ -821,7 +821,7 @@ fn a_theme_without_a_token_the_style_sheet_reads_is_refused_by_name() {
 fn a_control_outline_below_three_to_one_is_refused_and_a_decorative_line_is_not() {
     let edit = |n: &str, t: String| {
         let t = page_with(n, t, "mode = Light");
-        if n != ".model/theme.spec" {
+        if n != "writers/fixtures/model-01/theme.spec" {
             return t;
         }
         let at = t

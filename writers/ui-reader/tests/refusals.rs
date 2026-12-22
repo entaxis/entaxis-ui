@@ -3,7 +3,7 @@
 //! entry refused with the expected kind, class, range and reason, and one
 //! diagnostic `jsx-<class>` at that range: an error, a note for out-of-scope.
 //! A fixture is sent as the component `Refused.jsx`, unless it is about the
-//! file itself. Each request carries the model of `.model/` and the kit's
+//! file itself. Each request carries the model of `writers/fixtures/model-01/` and the kit's
 //! units, as `spec read jsx` gives it for `--with .model --with <kit units>`.
 
 mod common;
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use spec_protocol::{File, Severity, Status};
 
-const WITH: [&str; 2] = [".model", "writers/fixtures/kit"];
+const WITH: [&str; 2] = ["writers/fixtures/model-01", "writers/fixtures/kit"];
 
 /// The package of the units a fixture would be read into (D73).
 const PACKAGE: &str = "refusals";

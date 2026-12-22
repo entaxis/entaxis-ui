@@ -38,11 +38,11 @@ fn spec_files(dir: &str) -> Vec<String> {
     names
 }
 
-/// The checked model of `.model/` and the pictures page, its unit
+/// The checked model of `writers/fixtures/model-01/` and the pictures page, its unit
 /// changed by `edit`, each source named by its path, against whose
 /// directory the checker resolves a resource (spec docs/resources.md §2).
 fn model(edit: &dyn Fn(String) -> String) -> Model {
-    let mut sources: Vec<SourceFile> = spec_files(".model")
+    let mut sources: Vec<SourceFile> = spec_files("writers/fixtures/model-01")
         .into_iter()
         .map(|name| SourceFile {
             text: std::fs::read_to_string(root().join(&name)).expect("a source"),

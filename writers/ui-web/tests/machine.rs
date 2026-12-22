@@ -105,7 +105,7 @@ fn spec_files(dir: &str) -> Vec<String> {
 /// The checked model of the machine page's sources, each text through
 /// `edit` (name, text), or the errors of its check.
 fn checked(edit: &dyn Fn(&str, String) -> String) -> Result<Model, Vec<String>> {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(spec_files("writers/fixtures/machine"));
     names.extend(spec_files("writers/fixtures/jsx/machine"));
     names.extend(spec_files("writers/fixtures/kit"));

@@ -82,11 +82,11 @@ fn spec_files(dir: &str) -> Vec<String> {
     names
 }
 
-/// The checked model of `.model/`, the read units of `units`, the model the
+/// The checked model of `writers/fixtures/model-01/`, the read units of `units`, the model the
 /// screen reads, the page `page` and the kit's units, each text through
 /// `edit` (name, text).
 fn model_of(units: &str, page: &str, edit: &dyn Fn(&str, String) -> String) -> Model {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(spec_files(units));
     names.push(MODEL.into());
     names.push(page.into());
@@ -1717,7 +1717,7 @@ fn note_cell_ids(html: &str) -> Vec<&str> {
 
 /// The ids two calls get whose key is absent. A key is a segment of the
 /// instance path of its call (`ui::Call.key`: "`key` identifies the
-/// instance among its siblings", `.model/ir.spec`). The call of the cell of
+/// instance among its siblings", `writers/fixtures/model-01/ir.spec`). The call of the cell of
 /// a gap's note keyed by `g.estimate`: the gap `loops` has the estimate 5,
 /// the gaps `collections` and `tables` leave it absent. An absent stored
 /// value shows nothing, so its segment is the one of an empty text, `_`.

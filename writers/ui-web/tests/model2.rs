@@ -338,10 +338,10 @@ fn graph(html: &str) -> (String, Vec<String>, Vec<String>) {
 #[test]
 fn the_console_renders_with_the_service_view_of_model2() {
     for (service, refusals) in [(TODO, 13), (KINDS, 9)] {
-        let mut rel = spec_files(".model");
+        let mut rel = spec_files("writers/fixtures/model-01");
         rel.extend(spec_files("writers/fixtures/console"));
-        rel.push("console/page.spec".into());
-        rel.push("console/console.spec".into());
+        rel.push("writers/fixtures/console-01/page.spec".into());
+        rel.push("writers/fixtures/console-01/console.spec".into());
         rel.extend(spec_files("writers/fixtures/kit"));
         rel.push(service.into());
         let ir = checked(&rel);

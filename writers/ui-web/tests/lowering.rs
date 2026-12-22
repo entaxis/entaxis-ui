@@ -1,6 +1,6 @@
 //! The lowering of documents (records/console-design.md D70): documents of
 //! the catalog contract `contracts::document`, checked with the contract of
-//! the spec revision Cargo.lock pins and with `.model/`, the IR, rendered by
+//! the spec revision Cargo.lock pins and with `writers/fixtures/model-01/`, the IR, rendered by
 //! ui-web. The contract and its scenario `spec/contracts/scenarios/
 //! document.spec` are read from the dependency's checkout, never copied; the
 //! documents of writers/fixtures/documents are authored contract instances.
@@ -89,10 +89,10 @@ fn from_here(rel: &str) -> SourceFile {
     }
 }
 
-/// The `.spec` files of `.model/`, the IR.
+/// The `.spec` files of `writers/fixtures/model-01/`, the IR.
 fn ir() -> Vec<SourceFile> {
-    let mut names: Vec<String> = std::fs::read_dir(root().join(".model"))
-        .expect(".model")
+    let mut names: Vec<String> = std::fs::read_dir(root().join("writers/fixtures/model-01"))
+        .expect("writers/fixtures/model-01")
         .map(|e| {
             e.expect("an entry")
                 .file_name()
@@ -100,7 +100,7 @@ fn ir() -> Vec<SourceFile> {
                 .expect("UTF-8")
         })
         .filter(|n| n.ends_with(".spec") && n != ".spec")
-        .map(|n| format!(".model/{n}"))
+        .map(|n| format!("writers/fixtures/model-01/{n}"))
         .collect();
     names.sort();
     names.iter().map(|n| from_here(n)).collect()

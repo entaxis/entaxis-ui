@@ -41,11 +41,11 @@ fn spec_files(dir: &str) -> Vec<String> {
     names
 }
 
-/// The sources of the studio page: `.model/`, the read screen, the kit's
+/// The sources of the studio page: `writers/fixtures/model-01/`, the read screen, the kit's
 /// units and the screen's page and transport, each text through `edit`
 /// (name, text).
 fn sources(edit: &dyn Fn(&str, String) -> String) -> Vec<SourceFile> {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(spec_files("writers/fixtures/studio"));
     names.extend(spec_files("writers/fixtures/jsx/studio"));
     names.extend(spec_files("writers/fixtures/kit"));
@@ -290,7 +290,7 @@ fn a_path_on_a_held_path_is_refused_by_its_class() {
 }
 
 /// A path that is no template of routes.md §3: the IR refuses most
-/// (`.model/http.spec`, check-failed), and the writer refuses each with
+/// (`writers/fixtures/model-01/http.spec`, check-failed), and the writer refuses each with
 /// `invalid-route`, also in a model no checker gave. A rooted path, which
 /// the IR takes for other targets, is the writer's alone.
 #[test]

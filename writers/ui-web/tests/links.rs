@@ -112,13 +112,13 @@ fn spec_files(dir: &str) -> Vec<String> {
     names
 }
 
-/// The checked model of `.model/`, the read units, the model the screen
+/// The checked model of `writers/fixtures/model-01/`, the read units, the model the screen
 /// reads, the pages and the kit's units, each text through `edit` (name,
 /// text). The pages' unit is named by its path, against whose directory
 /// the checker resolves the resource it declares (spec docs/resources.md
 /// §2).
 fn model(edit: &dyn Fn(&str, String) -> String) -> Model {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(spec_files(UNITS));
     names.push(MODEL.into());
     names.push(PAGE.into());

@@ -1,7 +1,7 @@
 //! The reader over the ten console screens (records/console-design.md
 //! §1.2, §5.2): its units are the expected units of writers/fixtures/console
-//! byte for byte; they check with `.model/`, `console/console.spec`,
-//! `console/page.spec` and the kit's units as the reader writes them from
+//! byte for byte; they check with `.model/`, `writers/fixtures/console-01/console.spec`,
+//! `writers/fixtures/console-01/page.spec` and the kit's units as the reader writes them from
 //! `kit/`, no stub; every
 //! declaration has its provenance and every construct its coverage, at the
 //! bytes its kind says. The answer is also written to
@@ -32,16 +32,19 @@ fn the_units_check_with_the_read_kit_and_every_declaration_has_its_provenance() 
     assert_eq!(kit.units.len(), ui_reader::KIT.len());
     assert_check(
         &[("console", &screens), ("kit", &kit)],
-        &["console/console.spec", "console/page.spec"],
+        &[
+            "writers/fixtures/console-01/console.spec",
+            "writers/fixtures/console-01/page.spec",
+        ],
     );
 }
 
 /// The transport checks with `.model/` alone, without the units the reader
 /// writes: so `--with .model --with console/console.spec` is a model of its
-/// own (spec gap S-4), and only `console/page.spec` names the read `console`.
+/// own (spec gap S-4), and only `writers/fixtures/console-01/page.spec` names the read `console`.
 #[test]
 fn the_transport_checks_without_the_units() {
-    assert_check(&[], &["console/console.spec"]);
+    assert_check(&[], &["writers/fixtures/console-01/console.spec"]);
 }
 
 #[test]

@@ -41,7 +41,7 @@ fn spec_files(dir: &str) -> Vec<String> {
     names
 }
 
-/// The checked model of `.model/`, the files `rel` and the units `inline`.
+/// The checked model of `writers/fixtures/model-01/`, the files `rel` and the units `inline`.
 fn model(rel: &[String], inline: &[(&str, String)]) -> Model {
     model_or_errors(rel, inline).unwrap_or_else(|errors| panic!("{errors:#?}"))
 }
@@ -49,7 +49,7 @@ fn model(rel: &[String], inline: &[(&str, String)]) -> Model {
 /// The model of [`model`], or the errors of its check, each its code, its
 /// message and the file and bytes of its span.
 fn model_or_errors(rel: &[String], inline: &[(&str, String)]) -> Result<Model, Vec<String>> {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(rel.iter().cloned());
     let mut sources: Vec<SourceFile> = names
         .into_iter()

@@ -49,11 +49,11 @@ fn spec_files(dir: &str) -> Vec<String> {
     names
 }
 
-/// The model of `.model/`, the read unit, the model the screen is built
+/// The model of `writers/fixtures/model-01/`, the read unit, the model the screen is built
 /// from, its page and the kit's units, each text through `edit` (name,
 /// text), or the errors of its check.
 fn checked(edit: &dyn Fn(&str, String) -> String) -> Result<Model, Vec<String>> {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     names.extend(spec_files(UNITS));
     names.push(MODEL.into());
     names.push(PAGE.into());

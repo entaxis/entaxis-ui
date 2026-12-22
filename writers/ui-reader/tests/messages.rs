@@ -1,7 +1,7 @@
 //! The reader over the synthetic screen of the messages
 //! (records/console-design.md D83): writers/fixtures/jsx/messages reads
 //! into the expected unit of writers/fixtures/messages byte for byte, which
-//! checks with `.model/`, the kit's units as the reader writes them from
+//! checks with `writers/fixtures/model-01/`, the kit's units as the reader writes them from
 //! `kit/`, the screen's page and its transport. Its controls take their
 //! messages as the kit's parameters, its form and its Query name theirs as
 //! attributes, each a MessageText with the text and its placeholders, and a
@@ -143,7 +143,11 @@ fn a_default_holds_any_text_a_literal_attribute_holds() {
         path: "defaults/Defaults.jsx".into(),
         text: src,
     };
-    let request = request_with(vec![file], &[".model", "writers/fixtures/kit"], "defaults");
+    let request = request_with(
+        vec![file],
+        &["writers/fixtures/model-01", "writers/fixtures/kit"],
+        "defaults",
+    );
     let answer = ui_reader::read(&request);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());

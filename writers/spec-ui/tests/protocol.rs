@@ -153,13 +153,17 @@ fn serves_the_writer_ui_web_and_the_reader_jsx() {
 }
 
 /// The model of the console's build (records/console-design.md §2.5):
-/// `.model/`, `console/page.spec`, `console/console.spec`, the console's
+/// `writers/fixtures/model-01/`, `writers/fixtures/console-01/page.spec`, `writers/fixtures/console-01/console.spec`, the console's
 /// units, the kit's units as the reader writes them from kit/
 /// (writers/fixtures/kit) and a service.
 fn console_model(service: &str) -> Model {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut names: Vec<String> = Vec::new();
-    for dir in [".model", "writers/fixtures/console", "writers/fixtures/kit"] {
+    for dir in [
+        "writers/fixtures/model-01",
+        "writers/fixtures/console",
+        "writers/fixtures/kit",
+    ] {
         let mut files: Vec<String> = std::fs::read_dir(root.join(dir))
             .unwrap_or_else(|e| panic!("{dir}: {e}"))
             .map(|e| {
@@ -174,8 +178,8 @@ fn console_model(service: &str) -> Model {
         files.sort();
         names.extend(files);
     }
-    names.push("console/page.spec".into());
-    names.push("console/console.spec".into());
+    names.push("writers/fixtures/console-01/page.spec".into());
+    names.push("writers/fixtures/console-01/console.spec".into());
     let mut sources: Vec<SourceFile> = names
         .into_iter()
         .map(|name| SourceFile {
@@ -338,8 +342,8 @@ fn the_index_of_a_list_reaches_the_writer_over_spec_plugin_3_only() {
 #[test]
 fn a_picture_reaches_the_writer_as_a_resource_and_comes_back_as_a_binary_file() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut names: Vec<String> = std::fs::read_dir(root.join(".model"))
-        .expect(".model")
+    let mut names: Vec<String> = std::fs::read_dir(root.join("writers/fixtures/model-01"))
+        .expect("writers/fixtures/model-01")
         .map(|e| {
             e.expect("an entry")
                 .file_name()
@@ -347,7 +351,7 @@ fn a_picture_reaches_the_writer_as_a_resource_and_comes_back_as_a_binary_file() 
                 .expect("UTF-8")
         })
         .filter(|n| n.ends_with(".spec") && n != ".spec")
-        .map(|n| format!(".model/{n}"))
+        .map(|n| format!("writers/fixtures/model-01/{n}"))
         .collect();
     names.sort();
     let mut sources: Vec<SourceFile> = names
@@ -391,7 +395,7 @@ fn a_picture_reaches_the_writer_as_a_resource_and_comes_back_as_a_binary_file() 
 #[test]
 fn the_digest_of_a_request_reaches_the_page_that_shows_it() {
     let model = with_model(&[
-        ".model",
+        "writers/fixtures/model-01",
         "writers/fixtures/kit",
         "writers/fixtures/stamp",
         "writers/fixtures/jsx/stamp/model.spec",
@@ -436,7 +440,7 @@ fn the_digest_of_a_request_reaches_the_page_that_shows_it() {
 #[test]
 fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
     let mut with = vec![
-        ".model",
+        "writers/fixtures/model-01",
         "writers/fixtures/kit",
         "writers/fixtures/livegraph",
     ];
@@ -686,8 +690,8 @@ fn the_reader_jsx_reads_the_console_screens() {
         .collect();
     let mut request = reader_request("jsx", inputs, "ui::console");
     request.model = Some(with_model(&[
-        ".model",
-        "console/console.spec",
+        "writers/fixtures/model-01",
+        "writers/fixtures/console-01/console.spec",
         "writers/fixtures/kit",
     ]));
     let answer = reader_answer(&request, "jsx");
@@ -772,7 +776,7 @@ fn the_reader_jsx_reads_the_kit() {
         })
         .collect();
     let mut request = reader_request("jsx", inputs, "ui::kit");
-    request.model = Some(with_model(&[".model"]));
+    request.model = Some(with_model(&["writers/fixtures/model-01"]));
     let answer = reader_answer(&request, "jsx kit");
     draft_units(&request, &answer, "ui::kit");
     assert_eq!(answer.diagnostics, vec![]);

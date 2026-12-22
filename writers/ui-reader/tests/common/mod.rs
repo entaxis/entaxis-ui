@@ -1,5 +1,5 @@
 //! What the reader's tests share: the repository's files, the requests
-//! `spec read jsx` sends, the check of units with `.model/`, and the rule
+//! `spec read jsx` sends, the check of units with `writers/fixtures/model-01/`, and the rule
 //! that every provenance and coverage range holds the bytes its kind says
 //! (records/console-design.md §3.4, §5.2).
 
@@ -42,79 +42,83 @@ pub fn files(dir: &str, ext: &str) -> Vec<String> {
 /// units as the reader writes them from kit/, a fixture's own types).
 pub fn with_of(dir: &str) -> &'static [&'static str] {
     match dir {
-        "kit" => &[".model"],
-        "console/screens" => &[".model", "console/console.spec", "writers/fixtures/kit"],
+        "kit" => &["writers/fixtures/model-01"],
+        "console/screens" => &[
+            "writers/fixtures/model-01",
+            "writers/fixtures/console-01/console.spec",
+            "writers/fixtures/kit",
+        ],
         "writers/fixtures/jsx/scope" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/scope/machine.spec",
         ],
         "writers/fixtures/jsx/trace" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/trace/transport.spec",
         ],
         "writers/fixtures/jsx/studio" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/studio/transport.spec",
         ],
         "writers/fixtures/jsx/tones" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/tones/transport.spec",
         ],
         "writers/fixtures/jsx/machine" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/machine/transport.spec",
         ],
         "writers/fixtures/jsx/marks" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/marks/transport.spec",
         ],
         "writers/fixtures/jsx/livegraph" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/livegraph/transport.spec",
         ],
         "writers/fixtures/jsx/messages" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/messages/transport.spec",
         ],
         "writers/fixtures/jsx/report" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/report/transport.spec",
         ],
         "writers/fixtures/jsx/editor" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/editor/transport.spec",
         ],
         "writers/fixtures/jsx/workbench" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/workbench/transport.spec",
         ],
         "writers/fixtures/jsx/records" | "writers/fixtures/jsx/records/refused" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/records/model.spec",
         ],
         "writers/fixtures/jsx/stamp" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/stamp/model.spec",
         ],
         "writers/fixtures/jsx/links" => &[
-            ".model",
+            "writers/fixtures/model-01",
             "writers/fixtures/kit",
             "writers/fixtures/jsx/links/model.spec",
         ],
-        _ => &[".model", "writers/fixtures/kit"],
+        _ => &["writers/fixtures/model-01", "writers/fixtures/kit"],
     }
 }
 
@@ -244,14 +248,14 @@ pub fn assert_expected_units(answer: &ReaderAnswer, fixtures: &str, review: &str
     );
 }
 
-/// The units of `answers`, named `<dir>/<path>`, check with `.model/` and
+/// The units of `answers`, named `<dir>/<path>`, check with `writers/fixtures/model-01/` and
 /// `with` as one unit with no error, and every declaration has its
 /// provenance. A source of `with` is named by its path, against whose
 /// directory the checker resolves a resource it declares (spec
 /// docs/resources.md §2; records/console-design.md D172).
 pub fn assert_check(answers: &[(&str, &ReaderAnswer)], with: &[&str]) {
     let beside = sources(with);
-    let mut sources: Vec<SourceFile> = files(".model", ".spec")
+    let mut sources: Vec<SourceFile> = files("writers/fixtures/model-01", ".spec")
         .into_iter()
         .map(|name| SourceFile {
             text: text(&name),

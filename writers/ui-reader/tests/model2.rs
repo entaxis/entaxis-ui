@@ -302,7 +302,8 @@ fn the_draft_names_only_resolved_root_instances_explicitly() {
             .map(|name| {
                 let mut text = common::text(&name);
                 if root
-                    && (name == "console/console.spec" || name == "writers/fixtures/kit/Stack.spec")
+                    && (name == "writers/fixtures/console-01/console.spec"
+                        || name == "writers/fixtures/kit/Stack.spec")
                 {
                     text = text
                         .replace("package ui::console\n", "")

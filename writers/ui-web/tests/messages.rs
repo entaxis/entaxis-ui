@@ -63,14 +63,14 @@ fn spec_files(dir: &str) -> Vec<String> {
     names
 }
 
-/// The checked model of `.model/` and the files of `dirs`, each text
+/// The checked model of `writers/fixtures/model-01/` and the files of `dirs`, each text
 /// through `edit` (name, text); the errors of its check, if any.
 fn model_of(
     dirs: &[&str],
     files: &[&str],
     edit: &dyn Fn(&str, String) -> String,
 ) -> Result<Model, Vec<String>> {
-    let mut names = spec_files(".model");
+    let mut names = spec_files("writers/fixtures/model-01");
     for d in dirs {
         names.extend(spec_files(d));
     }
@@ -115,8 +115,8 @@ fn console(edit: &dyn Fn(&str, String) -> String) -> Model {
     model_of(
         &["writers/fixtures/console", "writers/fixtures/kit"],
         &[
-            "console/page.spec",
-            "console/console.spec",
+            "writers/fixtures/console-01/page.spec",
+            "writers/fixtures/console-01/console.spec",
             "writers/fixtures/console-kinds/kinds.spec",
         ],
         edit,
@@ -472,8 +472,8 @@ fn every_word_of_the_console_is_a_text_of_its_ir_or_a_name_of_its_service() {
     let page = file(&files, "index.html");
     let mut sources = spec_files("writers/fixtures/console");
     sources.extend(spec_files("writers/fixtures/kit"));
-    sources.push("console/page.spec".into());
-    sources.push("console/console.spec".into());
+    sources.push("writers/fixtures/console-01/page.spec".into());
+    sources.push("writers/fixtures/console-01/console.spec".into());
     let mut allowed = text_words(&sources);
     let service = text("writers/fixtures/console-kinds/kinds.spec");
     for line in service.lines() {
@@ -575,7 +575,7 @@ fn a_missing_or_unknown_message_is_refused_by_name() {
         }
     };
     // The checker holds the rules it decides: a DecimalField names every
-    // case it meets (`.model/semantics.spec`).
+    // case it meets (`writers/fixtures/model-01/semantics.spec`).
     let without = refused(&|name, text| {
         if name.ends_with("kit/DecimalField.spec") {
             text.replace(
