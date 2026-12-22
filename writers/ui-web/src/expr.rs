@@ -20,6 +20,7 @@
 //! evaluates: it is neither a member nor a path, and the compiler refuses
 //! the binding that holds it ([`Ast::names_absent`], D170).
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -80,7 +81,7 @@ impl Order {
     }
 
     /// Whether `ordering` of the left operand to the right one satisfies it.
-    pub(crate) fn holds(self, ordering: std::cmp::Ordering) -> bool {
+    pub(crate) fn holds(self, ordering: Ordering) -> bool {
         match self {
             Order::Lt => ordering.is_lt(),
             Order::Le => ordering.is_le(),
@@ -298,6 +299,21 @@ impl PVal {
             (PVal::Nat(a), PVal::Nat(b))
             | (PVal::Decimal(a), PVal::Decimal(b))
             | (PVal::Duration(a), PVal::Duration(b)) => Some(order.holds(a.cmp(b))),
+            _ => None,
+        }
+    }
+
+    /// Where this value stands beside `other` when records are put in order
+    /// (records/console-design.md D189): false before true, a text by its
+    /// characters, a number and a duration by its size; none for any other
+    /// pair.
+    pub(crate) fn place(&self, other: &PVal) -> Option<Ordering> {
+        match (self, other) {
+            (PVal::Bool(a), PVal::Bool(b)) => Some(a.cmp(b)),
+            (PVal::Text(a), PVal::Text(b)) => Some(a.cmp(b)),
+            (PVal::Nat(a), PVal::Nat(b))
+            | (PVal::Decimal(a), PVal::Decimal(b))
+            | (PVal::Duration(a), PVal::Duration(b)) => Some(a.cmp(b)),
             _ => None,
         }
     }

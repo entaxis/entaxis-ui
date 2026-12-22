@@ -1553,3 +1553,14 @@ as a component. The same event on another Text is refused, and the button
 binds no other event. A button of a list names its item by a `label` the page
 fills. In a FieldTable a badge or a button at the end of a row keeps its own
 color: the grey of a last value yields to any color of its own.
+
+**D189 The order of an argument's records.** `Argument.order` holds keys of the
+type OrderKey: a binding that reads one record under the name `record`, as a
+filter does, and `descending`. The first key decides, the next one among the
+records that are equal by it, and the model's order among the rest, so
+`record.floor == Upper`, descending, and then `record.title` show the books of
+the upper floor first and each floor's books by their titles. The keys know
+nothing of what the records are about. A key gives a Boolean, a text, a
+natural, a decimal or a duration; a member of a closed set has no order and
+is refused by name. The writer orders when it builds the page: a reader cannot
+reorder a list, and a page needs no script for it.

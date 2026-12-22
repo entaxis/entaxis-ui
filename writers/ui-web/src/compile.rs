@@ -80,6 +80,7 @@
 //!   `ui::HttpUse.values` is SpecModel2, left out for spec-model/1.
 
 use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -853,8 +854,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     /// The instances an argument of form Instances gives a parameter of
     /// type `List<T>` (records/console-design.md D170): every instance of
-    /// exactly the record type `T`, in the model's order, that its `filter`
-    /// is true for when it has one (D185).
+    /// exactly the record type `T` that its `filter` is true for when it has
+    /// one (D185), in the model's order or the one of its keys (D189).
     fn entry_instances(
         &mut self,
         page: &Obj<'m, 'i>,
@@ -877,34 +878,111 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 page.name()
             )));
         };
-        let all = records::instances(self.ir, &record_ty, &args);
-        match (arg.reference("filter")?, all) {
-            (Some(filter), PVal::List(all)) => {
-                let ty = TypeRef::Named {
-                    name: record_ty,
-                    args,
-                };
-                self.chosen(page, filter, name, &ty, &all)
-            }
-            (_, all) => Ok(all),
+        let mut taken = records::instances(self.ir, &record_ty, &args);
+        let ty = TypeRef::Named {
+            name: record_ty,
+            args,
+        };
+        if let Some(filter) = arg.reference("filter")? {
+            taken = self.chosen(page, filter, name, &ty, taken)?;
         }
+        // The last key first: a stable sort keeps the order a later key
+        // gave the records an earlier one finds equal.
+        for key in arg.references("order")?.into_iter().rev() {
+            taken = self.in_order(page, key, name, &ty, taken)?;
+        }
+        Ok(PVal::list(taken))
     }
 
     /// The records of `all`, of type `ty`, that the binding `filter` of the
-    /// argument `name` is true for (records/console-design.md D185). It
-    /// reads one record at a time under the name [`RECORD`]. A member the
-    /// compared field's type does not declare is refused, and so is a
-    /// result that is no Boolean: a list with too much or too little in it
-    /// would look like a right one.
+    /// argument `name` is true for (records/console-design.md D185). A
+    /// result that is no Boolean is refused: a list with too much or too
+    /// little in it would look like a right one.
     fn chosen(
         &mut self,
         page: &Obj<'m, 'i>,
         filter: &str,
         name: &str,
         ty: &TypeRef,
-        all: &[PVal],
-    ) -> Result<PVal, Refusal> {
-        let b = self.ir.obj(filter, "ui::Binding")?;
+        all: Vec<PVal>,
+    ) -> Result<Vec<PVal>, Refusal> {
+        let values = self.of_each(page, filter, "filter", name, ty, &all)?;
+        let mut out = Vec::new();
+        for (record, value) in all.into_iter().zip(values) {
+            match value.and_then(|v| v.truth()) {
+                Some(true) => out.push(record),
+                Some(false) => {}
+                None => {
+                    let b = self.ir.obj(filter, "ui::Binding")?;
+                    return Err(b.invalid(format!(
+                        "`{}` on the page `{}` is no Boolean, so it chooses no record for the \
+                         argument `{name}`",
+                        b.req_text("expression")?,
+                        self.page
+                    )));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The records of `all`, of type `ty`, in the order of the key `key` of
+    /// the argument `name` (records/console-design.md D189); two that are
+    /// equal by it keep their order. A value that has no place among the
+    /// others is refused: the rows would stand anywhere.
+    fn in_order(
+        &mut self,
+        page: &Obj<'m, 'i>,
+        key: &str,
+        name: &str,
+        ty: &TypeRef,
+        all: Vec<PVal>,
+    ) -> Result<Vec<PVal>, Refusal> {
+        let key = self.ir.obj(key, "ui::OrderKey")?;
+        let by = key.req_reference("by")?;
+        let descending = key.bool("descending")?.unwrap_or(false);
+        let values = self.of_each(page, by, "order", name, ty, &all)?;
+        let mut rows: Vec<(PVal, PVal)> = Vec::with_capacity(all.len());
+        for (record, value) in all.into_iter().zip(values) {
+            let value = value.filter(|v| {
+                rows.first()
+                    .map_or(v, |(first, _)| first)
+                    .place(v)
+                    .is_some()
+            });
+            let Some(value) = value else {
+                let b = self.ir.obj(by, "ui::Binding")?;
+                return Err(b.invalid(format!(
+                    "`{}` on the page `{}` is no Boolean, text, natural, decimal or duration, so \
+                     it puts no record of the argument `{name}` in order",
+                    b.req_text("expression")?,
+                    self.page
+                )));
+            };
+            rows.push((value, record));
+        }
+        rows.sort_by(|(a, _), (b, _)| {
+            let place = a.place(b).unwrap_or(Ordering::Equal);
+            if descending { place.reverse() } else { place }
+        });
+        Ok(rows.into_iter().map(|(_, record)| record).collect())
+    }
+
+    /// The value of the binding `binding`, the `what` of the argument
+    /// `name`, for each of `records`, which are of type `ty`: it reads one
+    /// record at a time under the name [`RECORD`]. No value where it is
+    /// known only at run time. A member the compared field's type does not
+    /// declare is refused.
+    fn of_each(
+        &mut self,
+        page: &Obj<'m, 'i>,
+        binding: &str,
+        what: &str,
+        name: &str,
+        ty: &TypeRef,
+        records: &[PVal],
+    ) -> Result<Vec<Option<PVal>>, Refusal> {
+        let b = self.ir.obj(binding, "ui::Binding")?;
         let text = b.req_text("expression")?;
         let ast = parsed(&b, &self.page)?;
         if let Some((member, path, of)) = strange_member(&ast, ty, self.ir) {
@@ -915,7 +993,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             )));
         }
         let mut out = Vec::new();
-        for record in all {
+        for record in records {
             let scope = Scope {
                 env: bind_stored(
                     &None,
@@ -925,7 +1003,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     Some(Rc::from(name)),
                 ),
                 component: format!(
-                    "the filter of the argument `{name}`, page `{}`",
+                    "the {what} of the argument `{name}`, page `{}`",
                     page.name()
                 ),
                 declared: Rc::new(BTreeSet::new()),
@@ -933,23 +1011,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 depth: 0,
                 reads: Rc::new(Reads::default()),
             };
-            let holds = match self.stage(filter, &scope)? {
-                Staged::Const(v) => v.truth(),
+            out.push(match self.stage(binding, &scope)? {
+                Staged::Const(v) => Some(v),
                 Staged::Live(_) => None,
-            };
-            match holds {
-                Some(true) => out.push(record.clone()),
-                Some(false) => {}
-                None => {
-                    return Err(b.invalid(format!(
-                        "`{text}` on the page `{}` is no Boolean, so it chooses no record for \
-                         the argument `{name}`",
-                        self.page
-                    )));
-                }
-            }
+            });
         }
-        Ok(PVal::list(out))
+        Ok(out)
     }
 
     fn fresh(&mut self) -> String {

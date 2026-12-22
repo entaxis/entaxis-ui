@@ -450,7 +450,9 @@ type Destination {
 # `filter` leaves records out of Instances (records/console-design.md D185):
 # a binding with a Boolean result that reads one record under the name
 # `record`, `record.status == Open`. The parameter takes the records it is
-# true for.
+# true for. `order` puts them in order (D189): its first key decides, the
+# next one among the records that are equal by it, and the model's order
+# among the rest.
 type ArgumentForm = Literal | Binding | Message | Record | Instances
 
 type Argument {
@@ -461,6 +463,7 @@ type Argument {
     message : Option<Message>
     record : Option<Text>
     filter : Option<Binding>
+    order : List<OrderKey> = []
 
     check parameter != ""
     # Open: the value the form names is present and no other. Needs
@@ -471,6 +474,16 @@ type Argument {
     check form == Record implies present(record) and absent(literal) and absent(value) and absent(message) and absent(filter)
     check form == Instances implies absent(literal) and absent(value) and absent(message) and absent(record)
     check form == Record implies record != ""
+    check form != Instances implies order == []
+}
+
+# One key the records of an argument are in order by: `by` reads one record
+# under the name `record`, as a filter does, and gives a Boolean, a text, a
+# natural, a decimal or a duration. False stands before true, a text by its
+# characters and a number by its size; `descending` turns that around.
+type OrderKey {
+    by : Binding
+    descending : Bool = false
 }
 
 # The content a call supplies for one slot of the component it calls.

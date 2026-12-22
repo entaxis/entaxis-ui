@@ -60,15 +60,13 @@ pub(crate) fn named<'m>(ir: &Ir<'m>, package: Option<&str>, name: &str) -> Optio
 
 /// Every instance of exactly the type `ty` with the type arguments `args`,
 /// in the model's order, each as the value a parameter takes.
-pub(crate) fn instances(ir: &Ir<'_>, ty: &str, args: &[TypeRef]) -> PVal {
-    PVal::list(
-        ir.model()
-            .instances
-            .iter()
-            .filter(|i| i.ty == ty && i.args == args)
-            .map(|i| PVal::Instance(i.name.as_str().into()))
-            .collect(),
-    )
+pub(crate) fn instances(ir: &Ir<'_>, ty: &str, args: &[TypeRef]) -> Vec<PVal> {
+    ir.model()
+        .instances
+        .iter()
+        .filter(|i| i.ty == ty && i.args == args)
+        .map(|i| PVal::Instance(i.name.as_str().into()))
+        .collect()
 }
 
 /// The field `field` as the type `ty`, declared by `decl`, declares it,

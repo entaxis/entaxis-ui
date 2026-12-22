@@ -515,6 +515,96 @@ fn a_filter_without_its_facet_or_its_rows_is_refused_by_name() {
     );
 }
 
+/// The keys of an order: an expression and whether it descends.
+type Keys = &'static [(&'static str, bool)];
+
+/// The bookshelf's page whose argument `books` is in order by `keys`.
+fn ordered(keys: Keys) -> impl Fn(&str, String) -> String {
+    move |_: &str, text: String| {
+        let from = "    parameter = \"books\"\n    form = Instances\n";
+        if !text.contains(from) {
+            return text;
+        }
+        let names: Vec<String> = (0..keys.len()).map(|i| format!("key{i}")).collect();
+        let to = format!("{from}    order = [{}]\n", names.join(", "));
+        let mut out = replaced(
+            replaced(text, from, &to),
+            "use ui::{Argument, Page}",
+            "use ui::{Argument, Binding, OrderKey, Page}",
+        );
+        for (name, (expression, descending)) in names.iter().zip(keys) {
+            out.push_str(&format!(
+                "\n{name} : OrderKey {{\n    by = {name}_v\n    descending = {descending}\n}}\n\n\
+                 {name}_v : Binding {{\n    expression = \"{expression}\"\n    \
+                 dependencies = [\"record\"]\n}}\n"
+            ));
+        }
+        out
+    }
+}
+
+/// The keys of an argument put its records in order (D189), whatever the
+/// records are about: a key is a field of one record or a test of it. The
+/// first key decides, the next one among the records equal by it, and the
+/// model's order among the rest, also where a key descends.
+#[test]
+fn the_keys_of_an_argument_put_its_records_in_order() {
+    let cases: [(Keys, [&str; 4]); 5] = [
+        (
+            &[("record.title", true)],
+            ["streets", "songs", "ferries", "atlas"],
+        ),
+        (
+            &[("record.floor == Upper", true)],
+            ["ferries", "songs", "streets", "atlas"],
+        ),
+        (
+            &[("record.floor == Upper", false), ("record.title", true)],
+            ["atlas", "streets", "songs", "ferries"],
+        ),
+        (
+            &[("count(record.subjects)", false)],
+            ["ferries", "songs", "streets", "atlas"],
+        ),
+        (
+            &[("count(record.subjects)", true), ("record.title", false)],
+            ["atlas", "ferries", "songs", "streets"],
+        ),
+    ];
+    for (keys, rows) in cases {
+        let page = page_of("filter", &ordered(keys));
+        let at = rows.map(|id| {
+            page.find(&format!(" id=\"site.body.books.list.rows.{id}.book\""))
+                .unwrap_or_else(|| panic!("{keys:?}: no row {id}"))
+        });
+        assert!(at.is_sorted(), "{keys:?}: {rows:?} at {at:?}");
+    }
+}
+
+/// A key that puts no record in order is refused by name (D189): a member
+/// of a closed set, a list, and a member the field's type does not declare.
+#[test]
+fn a_key_that_orders_nothing_is_refused_by_name() {
+    let nothing = "is no Boolean, text, natural, decimal or duration, so it puts no record of the \
+                   argument `books` in order";
+    let cases: [(Keys, &str); 3] = [
+        (&[("record.floor", false)], nothing),
+        (
+            &[("record.title", false), ("record.subjects", true)],
+            nothing,
+        ),
+        (
+            &[("record.floor == Uper", false)],
+            "`Uper` is no member of Lower | Upper, the type of `record.floor`",
+        ),
+    ];
+    for (keys, says) in cases {
+        let refused = refusal("filter", &ordered(keys));
+        assert!(refused.starts_with("ui-web-invalid: "), "{refused}");
+        assert!(refused.contains(says), "{says}\n{refused}");
+    }
+}
+
 /// A button in no form (D188) is a button of the type `button` that carries
 /// its action and its arguments, named by the label of its row; the page
 /// holds no form.
