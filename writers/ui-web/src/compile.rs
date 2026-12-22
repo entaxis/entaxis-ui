@@ -431,17 +431,17 @@ fn brand_nodes(fill: &BrandFill) -> Vec<Json> {
 
 /// What an element of `kind` holds: a kind of [`HOLDS_RUNS`] its runs and
 /// no children, but a data cell, which holds runs or children, not both
-/// (records/console-design.md D143); a link runs or children; every other
-/// kind children and no runs. Apart from the element's compile, whose frame
-/// each level of a page's nesting takes.
+/// (records/console-design.md D143); a link runs or children, not both
+/// (D203); every other kind children and no runs. Apart from the element's
+/// compile, whose frame each level of a page's nesting takes.
 #[inline(never)]
 fn holds(el: &Obj, kind: &str, text: bool, children: bool) -> Result<(), Refusal> {
     let runs = HOLDS_RUNS.contains(&kind);
     if text && kind != "Link" && !runs {
         return Err(el.invalid(format!("a {kind} holds no text")));
     }
-    if kind == "Cell" && text && children {
-        return Err(el.invalid("a Cell holds runs or children, not both"));
+    if matches!(kind, "Cell" | "Link") && text && children {
+        return Err(el.invalid(format!("a {kind} holds runs or children, not both")));
     }
     if runs && kind != "Cell" && children {
         return Err(el.invalid(format!("a {kind} holds runs, not children")));
@@ -3372,6 +3372,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
             return Err(el.invalid("a capability belongs to a Host"));
         }
         holds(el, kind, text.is_some(), !children.is_empty())?;
+        // A link or a button holds no other interactive element (§4, D203):
+        // a press would answer to both.
+        if place.interactive
+            && (matches!(kind, "Link" | "Button")
+                || !matches!(control, "" | "AccessNotice" | "FilterCount"))
+        {
+            return Err(el.invalid(format!(
+                "a {} inside a link or a button: an interactive element holds no other",
+                if control.is_empty() { kind } else { control }
+            )));
+        }
         // The structure of a document: a list holds list items, a table its
         // caption and rows, a row its cells, and each of these is a child of
         // its parent (calls, slots, repetitions and choices between them are
@@ -4545,7 +4556,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
-                node.kids = text_nodes();
+                // Its runs or its children (D203).
+                node.kids = if text.is_none() { kids } else { text_nodes() };
             }
             (
                 "OrderedList" | "UnorderedList" | "TableRow" | "DescriptionList"

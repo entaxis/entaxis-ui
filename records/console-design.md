@@ -1746,3 +1746,23 @@ changes fails by name. The digest on the stamped page is the one of `spec check 
 is not the one of `spec model --digest`, which D171 and the design named: a digest covers the active
 contexts (spec `docs/manifest.md` §7), a build has the phase `build` and `spec model` has none, so the two
 differ for every page. A check of a stale page compares with the phase `build`.
+
+**D203 A page repeats no ID, and an interactive element holds no other.** `valid_page` of UI 0.6.x
+refused both; the page writer did not, and it dropped the children of a link without a message. It now
+refuses three things, and a page that has one of them is changed as follows:
+
+- Two elements with one ID. The ID in the page is the instance path, the IDs from the page's root joined by
+  a point, so a child may repeat its parent's ID and two elements beside each other may not. Give the two
+  different IDs. An item of a repetition has its own path and needs no change.
+- A Link, a Button or a control such as a field inside a link or a button. Put the inner element beside the
+  outer one. A notice of access and the count of a filter only show a text, so they may stay.
+- A Link with a text and children. Put the text into a child, for instance a Text. A link with children and
+  no text now shows them.
+
+Two elements in different choices may have one ID, because the two branches of a choice are never shown
+together. The writer does not compute whether two choices of different conditions exclude each other, so it
+does not refuse such a pair. The tests are in `writers/ui-web/tests/page_rules.rs`, each with the
+number of the old example it holds. With `writers/layout/tests/web_cells.rs` they hold the 18 scenarios of
+`task layout:analytic` that had no counterpart; the other 53 have tests of the same names
+([parity ledger](parity.md), P-layout-analytic-03 to -08). The recipe stays until the units of this
+repository are in Spec 0.3.
