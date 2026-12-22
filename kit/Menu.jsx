@@ -5,4 +5,4 @@ args:
   label: Text
   children: html
 ---
-<Column id={id} role="group" control="Disclosure" variant="kit-menu" label={label}>{children}</Column>
+<Column id={id} role="group" control="Menu" variant="kit-menu" label={label}>{children}</Column>

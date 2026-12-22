@@ -3551,6 +3551,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 | "Tab"
                 | "Dialog"
                 | "Disclosure"
+                | "Menu"
                 | "Summary"
                 | "Filtered"
                 | "Filter"
@@ -3653,6 +3654,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "Tabs"
                     | "Tab"
                     | "Disclosure"
+                    | "Menu"
                     | "OptionalField"
                     | "ListField"
                     | "MapField"
@@ -4065,7 +4067,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 let panel = json!({ "el": "div", "a": { "class": "ui-panel" }, "c": kids });
                 node.kids = vec![input, tab_label, panel];
             }
-            (_, "Disclosure") => {
+            (_, "Disclosure" | "Menu") => {
                 // A disclosure (D110): the native details element, closed at
                 // first, its summary the label the person opens it by, its
                 // content in a body below. The browser keeps it open or closed
@@ -4076,17 +4078,22 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // it is true when the page is built and set by the runtime
                 // while its expression is; the style sheet reads it beside an
                 // Available note it holds (D116). A Disclosure without a label
-                // is opened by its first part, its Summary (D186).
+                // is opened by its first part, its Summary (D186). A Menu is one
+                // with a label (D183), marked by the class `ui-menu`, which the
+                // runtime closes it by.
                 node.tag = "details";
-                node.attr(
-                    "class",
-                    class(&[json!(kind), json!("ui-disclosure")], &variant),
-                );
+                let mut marks = vec![json!(kind), json!("ui-disclosure")];
+                let mut label = label.clone();
+                if control == "Menu" {
+                    marks.push(json!("ui-menu"));
+                    label = Some(need_label("Menu")?);
+                }
+                node.attr("class", class(&marks, &variant));
                 if let Some(on) = &available {
                     node.bools.insert("data-available".into(), on.clone());
                 }
                 let (mut summary, body) =
-                    disclosure_parts(label.clone(), kids).map_err(|why| el.invalid(why))?;
+                    disclosure_parts(label, kids).map_err(|why| el.invalid(why))?;
                 if let Some(name) = &accessible_name {
                     node.attr("aria-label", name.clone());
                     summary["a"]["aria-label"] = name.clone();

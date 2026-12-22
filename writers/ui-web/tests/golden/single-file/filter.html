@@ -5384,7 +5384,7 @@ export function leaveMenus(menus, target) {
 
 if (typeof document !== "undefined") {
   document.addEventListener("click", event => {
-    if (event.target instanceof Element) leaveMenus(document.querySelectorAll(".kit-menu[open]"), event.target)
+    if (event.target instanceof Element) leaveMenus(document.querySelectorAll(".ui-menu[open]"), event.target)
   })
   const source = document.getElementById("ui-live")
   const root = document.getElementById("ui-root")

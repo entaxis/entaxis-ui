@@ -18,6 +18,12 @@ import {test} from "node:test"
 
 const SOURCE = readFileSync(new URL("./app.js", import.meta.url), "utf8")
 
+// What the runtime does with a node is a statement of the tree, which the writer marks (D183): a name
+// of the kit is a look, and a component outside the kit may have another.
+test("the runtime names no class of the kit", () => {
+  assert.deepEqual(SOURCE.match(/\bkit-[a-z-]+/g) ?? [], [])
+})
+
 // The machine tokens of the runtime's literals outside its diagnostics.
 const MACHINE = new Set([
   // The codes of the cases of the IR's messages and the placeholders the runtime fills by a computed
@@ -65,7 +71,7 @@ const MACHINE = new Set([
   // A meter's numbers and a bar's value and fill (D105, D107).
   "min", "max", "low", "high", "optimum", "bar", "fill",
   // A ring's value, its track, its arcs and their sum (D181), and a menu to close (D183).
-  "part", "ring", "track", "arc", "pathLength", "dasharray", "dashoffset", "sum", "kit", "menu",
+  "part", "ring", "track", "arc", "pathLength", "dasharray", "dashoffset", "sum", "menu",
   // A state graph's marks (D121): the bindings, the attributes that name a node and an edge, the
   // classes and the value of aria-current of the current node.
   "current", "enabled", "taken", "node", "transitions",

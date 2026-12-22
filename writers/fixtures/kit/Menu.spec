@@ -61,7 +61,7 @@ kitMenu_n0_variant_r0 : Run {
 
 kitMenu_n0_sem : Semantics {
     role = Group
-    control = Disclosure
+    control = Menu
     label = kitMenu_n0_label
 }
 

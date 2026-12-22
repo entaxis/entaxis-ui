@@ -21,7 +21,9 @@ type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Co
 # D77; ListField, a group of the items the person adds and removes, D78;
 # MapField, a group of the entries of distinct keys the person adds and
 # removes, D79; Disclosure, a group whose content shows while the person
-# opens it by its label, closed at first, D110; Summary, the first part of a
+# opens it by its label, closed at first, D110; Menu, a disclosure of links
+# that lies over what stands below it and closes when the person chooses one
+# or clicks elsewhere, D183; Summary, the first part of a
 # Disclosure without a label, the texts and pictures the person opens it by,
 # D186; CodeEditor, a field of many
 # lines of code whose value is its text, with the markers of a check drawn
@@ -31,7 +33,7 @@ type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Co
 # value of a facet of the rows, and FilterCount, the text that says how many
 # rows show, D187). Behavior belongs to the portable tree; a theme only
 # changes its presentation.
-type Control = Form | TextField | NaturalField | IntegerField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Disclosure | Summary | Collection | Choice | Option | OptionalField | ListField | MapField | CodeEditor | CodeView | Filtered | Filter | FilterCount
+type Control = Form | TextField | NaturalField | IntegerField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Disclosure | Menu | Summary | Collection | Choice | Option | OptionalField | ListField | MapField | CodeEditor | CodeView | Filtered | Filter | FilterCount
 
 # The semantics of an element: its role, control, accessible name, the
 # texts of the buttons of a list or a map that add and remove an entry
@@ -83,7 +85,7 @@ type Semantics {
     level : Option<Binding>
 
     # The roles of the controls (controls.spec control_shape).
-    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure or control == Summary or control == Filtered or control == Filter implies role == Group
+    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure or control == Menu or control == Summary or control == Filtered or control == Filter implies role == Group
     check control == Collection implies role == Collection
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
@@ -95,12 +97,12 @@ type Semantics {
     check control == AccessNotice or control == FilterCount implies role == Status
     # Open: a decorative element has no role and no label, and a text,
     # natural, integer, decimal or duration field, a form, a dialog, a
-    # choice and tabs have a label (§7:
+    # choice, a menu and tabs have a label (§7:
     # every control has a role and a localized name). A disclosure has a
     # label or a Summary (D186), which the writer holds. Needs `present` and
     # `absent` evaluated at check time.
     check decorative implies absent(role) and absent(label)
-    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField or control == MapField or control == Filter implies present(label)
+    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField or control == MapField or control == Menu or control == Filter implies present(label)
     check control == Summary implies absent(label)
     # Open: a list and a map name the texts of their buttons that add and
     # remove an entry, and only they do (records/console-design.md D80).

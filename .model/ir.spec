@@ -263,7 +263,8 @@ type Element {
     # unselected branch (controls.spec control_kind):
     # semantics.control == Form or semantics.control == Tabs
     #   or semantics.control == Tab or semantics.control == Dialog
-    #   or semantics.control == Disclosure or semantics.control == Summary
+    #   or semantics.control == Disclosure or semantics.control == Menu
+    #   or semantics.control == Summary
     #   or semantics.control == Filtered or semantics.control == Filter
     #   or semantics.control == Collection or semantics.control == Choice
     #   or semantics.control == OptionalField
@@ -794,7 +795,7 @@ type Instance {
     check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
     check kind == Link implies role == Link
     # A control's role, name and content (controls.spec control_shape).
-    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure implies role == Group
+    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure or control == Menu implies role == Group
     check control == Collection implies role == Collection
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
@@ -804,7 +805,7 @@ type Instance {
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
     check control == CodeView implies role == Code and trim(name) != ""
-    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Disclosure or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
+    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Disclosure or control == Menu or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
     check control == Collection implies kind == Column and trim(name) != ""
     check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
     # A form key, a requirement and an option value on the controls that

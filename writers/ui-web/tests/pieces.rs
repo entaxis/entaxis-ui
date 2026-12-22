@@ -356,6 +356,35 @@ fn each_view_is_the_target_of_the_links_that_name_it() {
     assert_eq!(page.matches("class=\"Column kit-view\"").count(), 5);
 }
 
+/// A menu (D183) is what its control says, whatever its look: the mark the
+/// runtime closes it by stands on a component of any variant, a disclosure
+/// that is no menu has none, and a menu without a label is refused by name.
+#[test]
+fn a_menu_is_marked_by_its_control() {
+    let with = |from: &'static str, to: &'static str| {
+        move |name: &str, text: String| {
+            if name == "Menu.spec" {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        }
+    };
+    let look = "    literal = \"kit-menu\"\n";
+    let page = page_of("hub", &with(look, "    literal = \"own-look\"\n"));
+    assert_eq!(
+        page.matches("class=\"Column ui-disclosure ui-menu own-look\"")
+            .count(),
+        1,
+        "{page}"
+    );
+    let control = "    control = Menu\n";
+    let page = page_of("hub", &with(control, "    control = Disclosure\n"));
+    assert!(!page.contains("ui-menu"), "{page}");
+    let unnamed = refusal("hub", &with("    label = kitMenu_n0_label\n", ""));
+    assert!(unnamed.contains("a Menu needs a label"), "{unnamed}");
+}
+
 /// The banner of a site's page (D184) holds the brand as the page's first
 /// heading's sibling, the links, the page's own marked, and a pill with its
 /// icon.

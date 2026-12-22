@@ -1495,9 +1495,13 @@ another need a layout, which the graph of a state machine has.
 children: the one a link of the page names by its anchor, or that holds what
 the link names, else the first. The style sheet chooses with `:target`, so it
 works with scripts off, the address keeps the choice and the browser's back
-button returns to the view before. Menu is a Disclosure whose links lie over
-what stands below it. The runtime closes it when a click chooses a link or
-falls outside it; without the runtime the person closes it by its label.
+button returns to the view before. A menu is the control Menu, a disclosure
+with a label whose links lie over what stands below it. The runtime closes it
+when a click chooses a link or falls outside it; without the runtime the
+person closes it by its label. That is what the control says and no look: the
+writer marks the node with the class `ui-menu`, the runtime reads that mark
+alone, and the kit's component Menu adds its variant. So a component outside
+the kit has the same menu with a look of its own.
 
 **D184 The frame of a site.** SiteShell is the frame of a page of a site, as
 AppShell is an application's: the PageHeader is a bar over the whole width

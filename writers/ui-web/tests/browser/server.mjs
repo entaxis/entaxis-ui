@@ -119,6 +119,7 @@ const FILES = {
   "/report/data.html": ["text/html; charset=utf-8", new URL("../golden/documents/report/data.html", import.meta.url)],
   "/tones.html": ["text/html; charset=utf-8", new URL("../golden/tones-page/tones.html", import.meta.url)],
   "/runs.html": ["text/html; charset=utf-8", new URL("../golden/runs-page/runs.html", import.meta.url)],
+  "/hub.html": ["text/html; charset=utf-8", new URL("../golden/hub-page/hub.html", import.meta.url)],
   "/figures.html": ["text/html; charset=utf-8", new URL("../golden/figures-page/figures.html", import.meta.url)],
   "/brand/index.html": ["text/html; charset=utf-8", new URL("../golden/brand-console/index.html", import.meta.url)],
   "/brand/app.css": ["text/css; charset=utf-8", new URL("../golden/brand-console/app.css", import.meta.url)],
