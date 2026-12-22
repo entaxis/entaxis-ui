@@ -2,8 +2,8 @@
 
 `todo.spec` and `routes.spec` are copies of `examples/e2e/todo-docker/todo.spec` and
 `examples/e2e/todo-docker/routes.spec` of the spec repository (github.com/entaxis/spec) at commit
-`d458bb2807b9978eddd04ad6225e12c20006d7e0`, spec main and the spec pin of `writers/Cargo.toml`. They are
-unchanged: `todo.spec` is the service model whose `todoApi : Api {}` serves the type `TodoTask`, the
+`d458bb2807b9978eddd04ad6225e12c20006d7e0`, and the same at `73451fa9f194ba477c7f3a21744476e55e5eee24`,
+the pin of `writers/Cargo.toml` on 2026-12-22. They are unchanged: `todo.spec` is the service model whose `todoApi : Api {}` serves the type `TodoTask`, the
 same as at the earlier pins `b09f2d9`, `5618d6e`, `d0572a4` and `0078078`, and `routes.spec`, the same as at `b09f2d9`, is the default route table of
 its build `todo`, the five routes of `TodoTask` under `/api/todotasks`.
 
@@ -27,3 +27,8 @@ collection renamed in the profile, with the moved console in front of it; and th
 binding moved alone, the collection unchanged, whose test builds the Go service with the profile
 `moved` alone, an expected failure naming S-16 until spec d458bb2 closed it (records/console-design.md
 D68, D71, D160, D163).
+
+The units here stay `spec 0.1`, and so does the console of the demo, which uses the frozen package
+`writers/fixtures/console-01`. A unit has one Spec version. To test the active package,
+`task writers:console4` copies the units, rewrites the copy with `spec upgrade` and adds a `Page` of
+its own (`tools/ui-build/fixtures/service.spec.in`).

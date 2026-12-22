@@ -88,53 +88,81 @@ checkout of this repository. Run steps 1 and 2 in the checkout, steps 3 and 4 in
    package holds the IR too.
 
    ```sh
-   spec install .model    # entaxis-ui: the IR, for pages and documents
+   spec install .model    # entaxis-ui: the IR, for pages
    spec install console   # entaxis-ui-console: the IR, the kit and the console of a service
    ```
 
-   Each command prints the `Dependency` to copy into your manifest, with its digest. Documents
-   also need spec's catalog: run `spec install spec/contracts` in a checkout of spec.
+   Each command prints the name and the digest of the `Dependency` for your manifest. Both
+   packages are `spec 0.3`, and all files of a unit have one version, so your manifest and
+   your sources are `spec 0.3` too. `spec upgrade --project` rewrites a `spec 0.1` project. It
+   needs every list of an `HttpUse` written out, `fields = []` included.
 
-3. Declare the dependencies and the plugin in your project's `.spec`. This manifest builds the
-   documents of `report.spec`:
+   Documents of spec's catalog (`contracts::document`) are `spec 0.1` until the catalog
+   changes its version. A project with documents installs the package `entaxis-ui` from
+   revision `49b257f` of this repository and stays in `spec 0.1`. The writer of step 1 builds
+   both.
+
+   A service console also needs that revision for now, with a project in `spec 0.1`. In
+   `spec 0.3` the build stops with `ui-web-invalid`: a component names the types of its
+   parameters as text, and such a type of an installed package is not part of your unit
+   ([records/spec-0.3.md](records/spec-0.3.md), "Open: a component of an installed package").
+   The same holds for a component of your own that names a type of `ui` this way.
+
+3. Declare the dependency and the plugin in your project's `.spec`. This manifest builds the
+   pages of `report.spec`:
 
    ```spec
-   spec 0.1
+   spec 0.3
 
-   version = 2
+   version = 2;
 
-   contracts : Dependency {
-       digest = "sha256:…"
+   Dependency entaxisUi {
+       name: "entaxis-ui";
+       digest: "sha256:…";
    }
 
-   entaxisUi : Dependency {
-       name = "entaxis-ui"
-       digest = "sha256:…"
+   Project project {
+       name: "report";
+       sources: ["report.spec"];
+       deps: [entaxisUi];
    }
 
-   project : Project {
-       name = "report"
-       sources = ["report.spec"]
-       deps = [contracts, entaxisUi]
+   Build site {
+       sources: ["report.spec"];
+       deps: [entaxisUi];
+       out: "out";
    }
 
-   site : Build {
-       sources = ["report.spec"]
-       deps = [contracts, entaxisUi]
-       out = "out"
-   }
-
-   uiWeb : Plugin {
-       name = "ui-web"
-       version = "0.1.0"
-       protocol = 3
-       contributes = [Writer]
-       program = "spec-ui"
+   Plugin uiWeb {
+       name: "ui-web";
+       version: "0.1.0";
+       protocol: 3;
+       contributes: [Contribution.Writer];
+       program: "spec-ui";
    }
    ```
 
-   `program = "spec-ui"` finds the installed writer on `PATH`. For a service's console, the
-   Build depends on `entaxis-ui-console` alone, in place of `contracts` and `entaxisUi`, and
+   Declare each `Page` in your own files. A unit is judged by what its own declarations reach,
+   and a page of an installed package that nothing names is not one of them. This one shows the
+   console of a service:
+
+   ```spec
+   spec 0.3
+
+   use ui;
+
+   use ui::console;
+
+   Page servicePage {
+       file: "index.html";
+       title: "Service console";
+       language: "en";
+       entry: ui::console::console;
+   }
+   ```
+
+   `program: "spec-ui"` finds the installed writer on `PATH`. For a service's console, the
+   Build depends on `entaxis-ui-console` in place of `entaxis-ui` and
    names the service's own Build in `routesOf`. The service's Build sits in the same unit with
    the `Route` instances that name it; `spec routes --default --build <name>` prints a table to
    start from. The console calls the paths of that table and nothing else, and ui-web writes

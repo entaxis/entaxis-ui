@@ -1,8 +1,92 @@
 # spec 0.3 and spec-model/2: what entaxis-ui reads of spec
 
+## The packages in Spec 0.3, 22 December 2026
+
+The active declarations are `spec 0.3`: the package `ui` in [.model](../.model/), the kit and
+the console package `ui::console` in [console](../console/). The JSX reader writes `spec 0.3`
+over the draft `spec-plugin/4` and `spec 0.1` over the published versions. The writer takes a
+`spec 0.3` unit over both.
+
+### How the move is proved
+
+The Spec 0.1 declarations are frozen beside the fixtures (adr-0194) and stay the oracle:
+
+| Frozen in Spec 0.1 | Active in Spec 0.3 |
+|---|---|
+| `writers/fixtures/model-01` | `.model` |
+| `writers/fixtures/console-01` | `console/console.spec`, `console/page.spec` |
+| `writers/fixtures/kit`, read from `writers/fixtures/jsx/kit` | `writers/fixtures/kit-03`, read from `kit` |
+| `writers/fixtures/console`, read from `writers/fixtures/jsx/console` | `writers/fixtures/console-03`, read from `console/screens` |
+
+`task writers:pages SPEC=<path>` proves both directions. `spec upgrade` compares the models as
+the crate map of Spec says (`docs/systems-n-crates.md` §3.4): the embedded 0.1 model equals the
+0.3 model, and the 0.3 model projected equals the 0.1 model. Each unit it writes for these four
+directories has to be the active file byte for byte. The manifests are not compared. Then the task
+upgrades each fixture page, builds it on the active files over protocol 3 and over the draft 4, and
+holds it to the page that the tests of the writer render from the frozen model. The two service
+consoles are built the same way from the active files, as sources of the project.
+
+A page on the routes of a service is upgraded without the units of the service, which are a project
+of their own. In Spec 0.1 an `Api` serves every type of its unit, records included. In Spec 0.3 it
+serves systems alone, so `spec upgrade` refuses an `Api` beside the records of `ui`. For the same
+reason the service of the machine page is a file of its own,
+`writers/fixtures/jsx/machine/service.spec`. The build of such a page stands in a file beside the
+units: a manifest is read alone, so its `routesOf` can name no build of another file.
+
+Page and service are one unit all the same (Spec `docs/routes.md` §2, a client build), and two
+upgrades number its declarations twice. The page `workbench` has types of its own beside the service
+and stops with `bad-attribute: two declarations have the same place`. It stays red until
+`spec upgrade --build` reads `routesOf` and the task upgrades such a page as one unit.
+
+An upgrade writes each `#[seq(n)]` as the place of the declaration in the whole unit it proves.
+A package upgraded together with other declarations can hold other numbers than the same package
+upgraded alone. The checker counts the places of each package on its own, so both read the same.
+
+### What a consumer changes
+
+- All files of a unit have one version, so a Spec 0.1 unit cannot use a Spec 0.3 package. A
+  consumer moves its manifest and its sources in the same step as its dependency.
+- `spec upgrade --project` needs the whole unit in 0.1. Give every list of a `ui::HttpUse` first:
+  0.3 refuses an instance that leaves out a field without a default (`missing-field`).
+- Declare each `ui::Page` in the files of the project. A unit is judged by what its own
+  declarations reach (org adr-0099), and nothing reaches a page of an installed package that no
+  declaration names. Without one the writer stops with `ui-web-invalid: the model holds no ui::Page`.
+
+### Open: a component of an installed package
+
+A Spec 0.3 project cannot yet build the service console from the installed package
+`entaxis-ui-console`. A component names the type of a parameter as text (`valueType` in
+`.model/ir.spec`, `answer` in `.model/http.spec`). Text reaches nothing, so the model the writer gets
+lacks `ui::Service`, `ui::ServiceType` and every other type that only a component names, and it stops
+at `console_n6_repeat` with `ui-web-invalid: … of no record type the model declares`. The same holds
+for each component of an installed package with a record type in its parameters, and for a component of
+the project that names a type of `ui` when `ui` is installed. Spec has no form for a field that
+names a declaration. The owner decides that form (org gap `spec-field-cannot-name-a-type`).
+
+Until then `task writers:console4` and `task writers:service` end red. Both first build the consoles
+of a Spec 0.1 project with the frozen package, and `writers:service` then builds the fixture pages and
+the consoles from the active files and runs the browser tests. The red part comes last. It closes
+when both consoles and the three todo profiles equal their goldens (`todo-docker-v2`,
+`console-kinds-v2`, `todo-docker`) with the installed package.
+
+### What stays in Spec 0.1
+
+- Documents: `contracts::document` of the catalog is 0.1, so a document that uses the published
+  catalog keeps the package `entaxis-ui` of revision `49b257f`.
+- The fixture `records`: its derived fields have no 0.3 form in the pinned Spec.
+- The frozen declarations above, which nothing but the tests reads.
+
+The draft 4 carries text files only and neither resources nor a route table for the writer (Spec
+`docs/plugins.md` §6.7). The page `images` stops there with `ui-web-invalid` and `livegraph` with
+`ui-web-unsupported`. The four pages on the routes of a service (`machine`, `marks`, `messages`,
+`workbench`) stop with `ui-web-invalid`: without the table the writer cannot tell that the build
+of the service needs no page. Over protocol 3 all but `workbench` equal their golden pages, with
+Spec at `4d8b8be7`: the pin of the writers gives a build in Spec 0.3 no route table yet. The two
+service consoles build over the draft on the default routes.
+
 ## Integration on 21 December 2026
 
-The [writers](../writers/Cargo.toml) now pin Spec `c8f30e4f`. The plugin
+The [writers](../writers/Cargo.toml) pinned Spec `c8f30e4f` on that day. The plugin
 accepts the published writer request and the draft `spec-plugin/4`. Reader
 requests keep their existing version. Model 2 values use Spec's canonical
 byte text. The UI rejects supplied secret contents and masks secret markers
