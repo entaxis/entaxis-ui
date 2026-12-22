@@ -281,6 +281,8 @@ tree/8228cd1/62f684a/patches/catalog. Portable page profile components use none 
 0/0/0/0/1, `caption` 0/0/0/0/1, `dialog` 1/0/0/0/0, `h5` 0/0/0/0/1, `h6` 0/0/0/0/1, `output`
 0/0/0/0/1, `video` 0/0/0/0/1
 
+[The map of HTML elements](html-map.md) says which kind of the UI model each becomes.
+
 Component tags called by name are counted in section 1. There are 214 distinct component tags,
 and each resolves to a component of its own corpus part.
 
