@@ -1608,7 +1608,7 @@ A choice compiles the branch it takes, so the read stands only for a record whos
   `present(r) and r.name == "a"`. The JSX grammar has no `and`; a screen nests two choices.
 - *Live values.* Refused by name (`ui-web-unsupported`). The runtime and the service view hold one
   absent value for a value that is absent and for one that is not known yet, so an answer would be
-  wrong for one of the two. The runtime and the schema `ui-web/9` are unchanged.
+  wrong for one of the two. The runtime and the schema of the live program are unchanged.
 - *The literal elsewhere.* `x < absent`, `count(absent)`, `absent == absent` and `absent` alone ask
   nothing. The reader refuses them at the expression and the writer at the binding.
 - *Tests.* The screen [Reviews.jsx](../writers/fixtures/jsx/records/Reviews.jsx) over one gap with a
