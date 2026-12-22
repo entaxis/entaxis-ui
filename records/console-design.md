@@ -1509,3 +1509,11 @@ two parts side by side. Below the token `measure-narrow` they stand below one
 another. A media query reads no custom property, so the writer puts the
 token's value there. These rules are in `runtime/site.css`, which the writer
 appends to `app.css`; every page still has one style sheet.
+
+**D185 An argument that takes some of the records.** `Argument.filter` is a
+binding that reads one record under the name `record`, such as
+`record.status == Open`. An argument of the form Instances takes the records
+it is true for, in the model's order, so a page can have two lists of one
+type and count each. The writer evaluates it when it builds the page. A
+member the field's type does not declare and a result that is no Boolean are
+refused by name: a list with a record too many looks like a right one.

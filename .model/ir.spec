@@ -442,6 +442,10 @@ type Destination {
 # the name to an instance of the parameter's type and refuses any other by
 # name. No JSX form writes these two: a page is library source
 # (`page.spec`), and a call, an action and a message take the other three.
+# `filter` leaves records out of Instances (records/console-design.md D185):
+# a binding with a Boolean result that reads one record under the name
+# `record`, `record.status == Open`. The parameter takes the records it is
+# true for.
 type ArgumentForm = Literal | Binding | Message | Record | Instances
 
 type Argument {
@@ -451,14 +455,15 @@ type Argument {
     value : Option<Binding>
     message : Option<Message>
     record : Option<Text>
+    filter : Option<Binding>
 
     check parameter != ""
     # Open: the value the form names is present and no other. Needs
     # `present` and `absent` evaluated at check time.
-    check form == Literal implies present(literal) and absent(value) and absent(message) and absent(record)
-    check form == Binding implies present(value) and absent(literal) and absent(message) and absent(record)
-    check form == Message implies present(message) and absent(literal) and absent(value) and absent(record)
-    check form == Record implies present(record) and absent(literal) and absent(value) and absent(message)
+    check form == Literal implies present(literal) and absent(value) and absent(message) and absent(record) and absent(filter)
+    check form == Binding implies present(value) and absent(literal) and absent(message) and absent(record) and absent(filter)
+    check form == Message implies present(message) and absent(literal) and absent(value) and absent(record) and absent(filter)
+    check form == Record implies present(record) and absent(literal) and absent(value) and absent(message) and absent(filter)
     check form == Instances implies absent(literal) and absent(value) and absent(message) and absent(record)
     check form == Record implies record != ""
 }

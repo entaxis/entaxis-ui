@@ -415,6 +415,98 @@ fn the_forms_of_records_hold_to_the_type_of_their_parameter() {
     }
 }
 
+/// The board's page whose argument `gaps` has the filter `expression`.
+fn filtered(expression: &'static str) -> impl Fn(&str, String) -> String {
+    move |name: &str, t: String| {
+        if name == PAGE {
+            let from = "    parameter = \"gaps\"\n    form = Instances\n";
+            assert!(t.contains(from), "{t}");
+            format!(
+                "{}\nboardPage_gaps_v : Binding {{\n    expression = \"{expression}\"\n    \
+                 dependencies = [\"record\"]\n}}\n",
+                t.replacen(from, &format!("{from}    filter = boardPage_gaps_v\n"), 1)
+                    .replacen(
+                        "use ui::{Argument, Page}",
+                        "use ui::{Argument, Binding, Page}",
+                        1
+                    )
+            )
+        } else {
+            t
+        }
+    }
+}
+
+/// An argument of form Instances with a filter takes the records it is true
+/// for, in the model's order (records/console-design.md D185); the other
+/// arguments keep theirs.
+#[test]
+fn a_filter_chooses_the_records_of_an_argument() {
+    let row = |id: &str| format!("id=\"board.gaps.{id}.gap");
+    for (expression, kept) in [
+        ("record.status == Open", ["loops", "tables"].as_slice()),
+        ("record.status != Open", &["collections"]),
+        (
+            r#"not (record.status == Open) or record.owner.id == \"writers\""#,
+            &["collections", "tables"],
+        ),
+        ("count(record.needs.status, Open) > 0", &["tables"]),
+        (r#"record.id == \"none\""#, &[]),
+    ] {
+        let files = ui_web::render(&model(&filtered(expression)))
+            .unwrap_or_else(|r| panic!("{expression}: {}: {}", r.code, r.message));
+        for id in ["collections", "loops", "tables"] {
+            assert_eq!(
+                page(&files).contains(&row(id)),
+                kept.contains(&id),
+                "{expression}: {id}"
+            );
+        }
+    }
+}
+
+/// What a filter cannot decide is refused by name (D185): a member the
+/// field's type does not declare, a field the type does not declare, a name
+/// that is not the record, a result that is no Boolean, and a filter beside
+/// another form.
+#[test]
+fn a_filter_that_decides_nothing_is_refused_by_name() {
+    for (expression, says) in [
+        (
+            "record.status == Opne",
+            "`Opne` is no member of Open | Resolved, the type of `record.status`",
+        ),
+        (
+            "record.title != Open",
+            "`Open` is no member of Text, the type of `record.title`",
+        ),
+        (
+            "record.size == 1",
+            "`gov::collections` is a gov::Gap, which declares no field `size`",
+        ),
+        (
+            "record.title",
+            "is no Boolean, so it chooses no record for the argument `gaps`",
+        ),
+    ] {
+        let (code, message) = refusal(&model(&filtered(expression)));
+        assert_eq!(code, "ui-web-invalid", "{message}");
+        assert!(message.contains(says), "{says}\n{message}");
+    }
+    let (code, message) = refusal(&model(&|name, t| {
+        filtered("record.status == Open")(name, t).replacen(
+            "    form = Record\n",
+            "    form = Record\n    filter = boardPage_gaps_v\n",
+            1,
+        )
+    }));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.ends_with("an argument of form Record holds `filter`"),
+        "{message}"
+    );
+}
+
 /// A page that reads a derived field is refused with one diagnostic that
 /// names the page, the path, the field and what is missing: no evaluated
 /// state of the model reaches the writer (records/page-values-design.md §3,

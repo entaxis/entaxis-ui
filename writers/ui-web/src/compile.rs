@@ -811,7 +811,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         ty: &str,
     ) -> Result<PVal, Refusal> {
         let at = || format!("argument `{name}` of the page `{}`", page.name());
-        self.no_other_form(arg, "Record", &["literal", "value", "message"])?;
+        self.no_other_form(arg, "Record", &["literal", "value", "message", "filter"])?;
         let Some((record_ty, args)) = self.record_type(ty) else {
             return Err(arg.invalid(format!(
                 "{}: an argument of form Record gives a parameter of a record type one instance \
@@ -842,9 +842,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     /// The instances an argument of form Instances gives a parameter of
     /// type `List<T>` (records/console-design.md D170): every instance of
-    /// exactly the record type `T`, in the model's order.
+    /// exactly the record type `T`, in the model's order, that its `filter`
+    /// is true for when it has one (D185).
     fn entry_instances(
-        &self,
+        &mut self,
         page: &Obj<'m, 'i>,
         arg: &Obj<'m, 'i>,
         name: &str,
@@ -865,7 +866,79 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 page.name()
             )));
         };
-        Ok(records::instances(self.ir, &record_ty, &args))
+        let all = records::instances(self.ir, &record_ty, &args);
+        match (arg.reference("filter")?, all) {
+            (Some(filter), PVal::List(all)) => {
+                let ty = TypeRef::Named {
+                    name: record_ty,
+                    args,
+                };
+                self.chosen(page, filter, name, &ty, &all)
+            }
+            (_, all) => Ok(all),
+        }
+    }
+
+    /// The records of `all`, of type `ty`, that the binding `filter` of the
+    /// argument `name` is true for (records/console-design.md D185). It
+    /// reads one record at a time under the name [`RECORD`]. A member the
+    /// compared field's type does not declare is refused, and so is a
+    /// result that is no Boolean: a list with too much or too little in it
+    /// would look like a right one.
+    fn chosen(
+        &mut self,
+        page: &Obj<'m, 'i>,
+        filter: &str,
+        name: &str,
+        ty: &TypeRef,
+        all: &[PVal],
+    ) -> Result<PVal, Refusal> {
+        let b = self.ir.obj(filter, "ui::Binding")?;
+        let text = b.req_text("expression")?;
+        let ast = parsed(&b, &self.page)?;
+        if let Some((member, path, of)) = strange_member(&ast, ty, self.ir) {
+            return Err(b.invalid(format!(
+                "`{text}` on the page `{}`: `{member}` is no member of {}, the type of `{path}`",
+                self.page,
+                types::text(&of)
+            )));
+        }
+        let mut out = Vec::new();
+        for record in all {
+            let scope = Scope {
+                env: bind_stored(
+                    &None,
+                    RECORD,
+                    Bound::Value(record.clone()),
+                    Some(ty.clone()),
+                    Some(Rc::from(name)),
+                ),
+                component: format!(
+                    "the filter of the argument `{name}`, page `{}`",
+                    page.name()
+                ),
+                declared: Rc::new(BTreeSet::new()),
+                slots: Rc::new(BTreeMap::new()),
+                depth: 0,
+                reads: Rc::new(Reads::default()),
+            };
+            let holds = match self.stage(filter, &scope)? {
+                Staged::Const(v) => v.truth(),
+                Staged::Live(_) => None,
+            };
+            match holds {
+                Some(true) => out.push(record.clone()),
+                Some(false) => {}
+                None => {
+                    return Err(b.invalid(format!(
+                        "`{text}` on the page `{}` is no Boolean, so it chooses no record for \
+                         the argument `{name}`",
+                        self.page
+                    )));
+                }
+            }
+        }
+        Ok(PVal::list(out))
     }
 
     fn fresh(&mut self) -> String {
@@ -1285,7 +1358,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// placeholder known only at run time is a text to show, which a call
     /// binds its parameter to (D146), and no value here.
     fn argument(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Staged, Refusal> {
-        match arg.req_member("form")? {
+        let form = arg.req_member("form")?;
+        if !matches!(form, "Record" | "Instances") {
+            self.no_other_form(arg, form, &["filter"])?;
+        }
+        match form {
             "Literal" => Ok(Staged::Const(PVal::text(arg.req_text("literal")?))),
             "Binding" => self.stage(arg.req_reference("value")?, scope),
             "Message" => match self.message(arg.req_reference("message")?, scope)? {
@@ -5500,6 +5577,50 @@ fn literal(v: &PVal) -> Option<Json> {
         PVal::Member(m) => json!({ "m": m }),
         PVal::List(_) | PVal::Record(_) | PVal::Instance(_) => return None,
     })
+}
+
+/// The name an argument's filter reads each record under (D185).
+const RECORD: &str = "record";
+
+/// The first comparison of `ast` with a member its other side cannot hold
+/// (records/console-design.md D185): the member, the path beside it and the
+/// path's type. `ty` is the type of the record the filter reads. The reader
+/// refuses such a comparison in a screen; a page's argument is library
+/// source, so the writer holds it.
+fn strange_member(ast: &Ast, ty: &TypeRef, ir: &Ir) -> Option<(String, String, TypeRef)> {
+    let holds = |path: &[String], member: &str| {
+        let mut at = ty.clone();
+        for f in path.split_first().filter(|(root, _)| *root == RECORD)?.1 {
+            at = types::field(ir, &types::item(&at).unwrap_or(at), f)?;
+        }
+        let at = types::item(&at).unwrap_or(at);
+        let declared = match types::unwrap_option(&at) {
+            TypeRef::Enum { members } => members.iter().any(|m| m == member),
+            TypeRef::Named { name, .. } => {
+                name == "Value"
+                    || ir
+                        .type_decl(name)
+                        .is_some_and(|d| d.closed.iter().any(|m| m == member))
+            }
+            TypeRef::Signature { .. } => false,
+        };
+        (!declared).then(|| (member.to_string(), path.join("."), at))
+    };
+    match ast {
+        Ast::Eq(x, y) | Ast::Ne(x, y) => match (&**x, &**y) {
+            (Ast::Path(p), Ast::Member(m)) | (Ast::Member(m), Ast::Path(p)) => holds(p, m),
+            (x, y) => strange_member(x, ty, ir).or_else(|| strange_member(y, ty, ir)),
+        },
+        Ast::And(x, y) | Ast::Or(x, y) | Ast::Order(_, x, y) => {
+            strange_member(x, ty, ir).or_else(|| strange_member(y, ty, ir))
+        }
+        Ast::Not(x) => strange_member(x, ty, ir),
+        Ast::CountOf(path, x) => match &**x {
+            Ast::Member(m) => holds(path, m),
+            x => strange_member(x, ty, ir),
+        },
+        _ => None,
+    }
 }
 
 /// The declared type of the field path `path` in `scope`, when the model
