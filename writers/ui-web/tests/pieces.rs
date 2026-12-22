@@ -17,8 +17,8 @@ use spec_model::Model;
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 7] = [
-    "filter", "hub", "pictures", "rings", "rows", "site", "tally",
+const PIECES: [&str; 8] = [
+    "filter", "hub", "pictures", "rings", "rows", "runs", "site", "tally",
 ];
 
 fn root() -> PathBuf {
@@ -513,4 +513,41 @@ fn a_filter_without_its_facet_or_its_rows_is_refused_by_name() {
         unnamed.contains("a facet is named by letters, digits and `-`"),
         "{unnamed}"
     );
+}
+
+/// A button in no form (D188) is a button of the type `button` that carries
+/// its action and its arguments, named by the label of its row; the page
+/// holds no form.
+#[test]
+fn a_button_outside_a_form_carries_its_action() {
+    let page = page_of("runs", &same);
+    assert!(!page.contains("<form"), "{page}");
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert_eq!(program.matches("\"press\":").count(), 1, "{program}");
+    assert_eq!(page.matches("<button ").count(), 1, "{page}");
+    assert!(page.contains(" type=\"button\""), "{page}");
+    assert!(!program.contains("\"submit\":"), "{program}");
+}
+
+/// The last value of a row takes the grey of a value through a rule that
+/// yields to any color of its own, so a badge keeps the ink of its tone.
+#[test]
+fn a_badge_at_the_end_of_a_row_keeps_its_tone() {
+    let page = page_of("runs", &same);
+    for tone in ["ok", "info", "warn", "error"] {
+        let badge = element(&page, &format!("runs.tones.{tone}.value"), "</p>");
+        assert!(badge.contains(&format!("data-tone=\"{tone}\"")), "{badge}");
+    }
+    for (selector, body) in ui_web::STYLE
+        .split('}')
+        .filter_map(|rule| rule.rsplit_once('{'))
+    {
+        let selector = selector.rsplit("*/").next().unwrap_or(selector).trim();
+        assert!(
+            !(selector.contains(".kit-rows > li > .kit-inline > :")
+                && body.split(';').any(|d| d.trim().starts_with("color:")))
+                || selector.starts_with(":where("),
+            "{selector} colors a value over its own color"
+        );
+    }
 }

@@ -1543,3 +1543,13 @@ runtime every row shows and the style sheet hides the filters. Filters read
 what the page shows and call nothing, so D104 writes a page whose only live
 parts they are as a single file. Ordering a table by a column is no part of
 this.
+
+**D188 A button outside a form.** A Text with `control="ActionButton"` binds
+`onPress={action(name: expr, ...)}` in authored JSX, as a Column binds its
+events: the IR and ui-web had the button, only the slice bound events on a
+Column alone. The control is written in the element, so what a press does is
+read there; as every Text it holds `{children}`, so a screen writes its button
+as a component. The same event on another Text is refused, and the button
+binds no other event. A button of a list names its item by a `label` the page
+fills. In a FieldTable a badge or a button at the end of a row keeps its own
+color: the grey of a last value yields to any color of its own.

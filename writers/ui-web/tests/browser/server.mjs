@@ -52,6 +52,8 @@
 // /figures.html and calls no API. The synthetic page of tones a mapping gives (D101,
 // tests/golden/tones-page) lies at /tones.html and reads GET api/tickets; a test changes an
 // instance's state through `collections`, the fixture's live data, to see its badge's tone follow.
+// The synthetic page of runs of writers/fixtures/jsx/runs (D188, tests/golden/runs-page) lies at
+// /runs.html, reads GET api/workbench/scenarios and posts the runs its buttons press.
 // The page of key figures written as a single file (records/console-design.md D104,
 // tests/golden/single-file), a static report with no live binding, lies at /single-file.html,
 // which holds its style sheet and its runtime and calls no API.
@@ -116,6 +118,7 @@ const FILES = {
   "/shop/catalog.html": ["text/html; charset=utf-8", new URL("../golden/documents/shop/catalog.html", import.meta.url)],
   "/report/data.html": ["text/html; charset=utf-8", new URL("../golden/documents/report/data.html", import.meta.url)],
   "/tones.html": ["text/html; charset=utf-8", new URL("../golden/tones-page/tones.html", import.meta.url)],
+  "/runs.html": ["text/html; charset=utf-8", new URL("../golden/runs-page/runs.html", import.meta.url)],
   "/figures.html": ["text/html; charset=utf-8", new URL("../golden/figures-page/figures.html", import.meta.url)],
   "/brand/index.html": ["text/html; charset=utf-8", new URL("../golden/brand-console/index.html", import.meta.url)],
   "/brand/app.css": ["text/css; charset=utf-8", new URL("../golden/brand-console/app.css", import.meta.url)],

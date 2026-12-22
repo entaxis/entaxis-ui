@@ -131,3 +131,5 @@ each-if-unkeyed.jsx	control:form	unsupported	110	168	not in the slice: an Each c
 attribute-portable-ring-value.jsx	attribute:portable	invalid	83	92	Ring declares no attribute `value`
 attribute-portable-ringpart-label.jsx	attribute:portable	invalid	113	126	RingPart declares no attribute `label`
 attribute-portable-row-facet.jsx	attribute:portable	invalid	68	80	Row declares no attribute `facet`
+event-text-button.jsx	attribute:event	unsupported	105	123	not in the slice: a Text binds onPress with control="ActionButton"
+event-button-submit.jsx	attribute:event	unsupported	125	142	not in the slice: a Text with control="ActionButton" binds onPress alone

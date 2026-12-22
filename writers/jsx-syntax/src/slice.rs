@@ -36,11 +36,14 @@ enum Parent {
     Query,
 }
 
-/// What may carry an event attribute: a Column binds events, a Row or a
-/// Text does not in the slice.
+/// What may carry an event attribute: a Column binds events, a Text that is
+/// a button (`control="ActionButton"`) the press of it (D188), another Text
+/// and any other kind none in the slice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Host {
     Portable,
+    Button,
+    Text,
     Plain,
     Call,
     Control,
@@ -355,6 +358,15 @@ fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal>
         let refused = match host {
             Host::Portable if matches!(name.as_str(), "onPress" | "onSubmit" | "onChange") => None,
             Host::Portable => Some("the IR binds the events onPress, onSubmit and onChange"),
+            Host::Button if name == "onPress" => None,
+            Host::Button => Some("a Text with control=\"ActionButton\" binds onPress alone"),
+            Host::Text if name == "onPress" => {
+                Some("a Text binds onPress with control=\"ActionButton\"")
+            }
+            Host::Text => Some(
+                "a Text binds onPress alone, with control=\"ActionButton\"; a Column binds the \
+                 other events",
+            ),
             Host::Plain => Some("the slice binds events on a Column"),
             // A call binds onSubmit on the form its component's body is
             // (records/console-design.md D142).
@@ -642,6 +654,15 @@ fn is_true(value: &Value) -> bool {
     )
 }
 
+/// Whether the attributes of a Text make it a button a press of which an
+/// event binds (D188): `control="ActionButton"`.
+fn is_button(src: &str, attrs: &[RawAttr]) -> bool {
+    attrs.iter().any(|a| {
+        matches!(&a.kind, RawAttrKind::Named { name, value: RawValue::Str { value, .. }, .. }
+            if name == "control" && value.text(src) == "ActionButton")
+    })
+}
+
 fn element(
     src: &str,
     raw: RawNode,
@@ -653,10 +674,11 @@ fn element(
     let mut ok = true;
     let mut attrs = Vec::new();
     let mut the_key = None;
-    let host = if kind == PortableKind::Column {
-        Host::Portable
-    } else {
-        Host::Plain
+    let host = match kind {
+        PortableKind::Column => Host::Portable,
+        PortableKind::Text if is_button(src, &raw.attrs) => Host::Button,
+        PortableKind::Text => Host::Text,
+        _ => Host::Plain,
     };
     let undeclared = |name: &str, span: Span| {
         portable(
