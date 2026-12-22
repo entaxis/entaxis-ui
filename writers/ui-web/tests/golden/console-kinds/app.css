@@ -1387,6 +1387,9 @@ form[aria-busy="true"] { cursor: progress; }
 
 .kit-menu > .ui-disclosure-body a:hover { background: var(--ui-control-hover); }
 
+/* A badge in a cell of a table stays on one line; a table wider than its place scrolls. */
+td > .kit-badge { white-space: nowrap; }
+
 /* A page of a site (D184): the banner a bar over the whole width on the surface, the rest a centered
    column of the page measure. The banner holds the brand, the site's links in its middle, the one of
    this page underlined in the accent at the bar's edge, and what stands at its end. A panel sets its
