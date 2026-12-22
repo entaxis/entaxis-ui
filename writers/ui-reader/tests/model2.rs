@@ -9,7 +9,7 @@ mod common;
 
 use serde_json::{Value as Json, json};
 use spec_check::{SourceFile, check_sources};
-use spec_model::v2;
+use spec_model::{TypeRef, v2};
 use spec_protocol::{ReaderAnswer, ReaderRequest, Severity};
 use ui_reader::v4;
 
@@ -148,6 +148,74 @@ fn requests_of_another_form_are_refused() {
     assert!(v4::ReaderRequest::from_json(&v1.to_string()).is_err());
 }
 
+/// The instances of a `spec 0.3` unit, in its order: type, name and fields.
+fn draft_instances(unit: &str) -> Vec<(String, String, Vec<(String, String)>)> {
+    let mut out: Vec<(String, String, Vec<(String, String)>)> = Vec::new();
+    for line in unit.lines() {
+        if let Some((ty, name)) = line.strip_suffix(" {").and_then(|l| l.split_once(' ')) {
+            out.push((ty.into(), name.into(), Vec::new()));
+        } else if let Some((k, v)) = line
+            .strip_prefix("    ")
+            .and_then(|l| l.strip_suffix(';'))
+            .and_then(|l| l.split_once(": "))
+        {
+            let (_, _, fields) = out.last_mut().expect("an open instance");
+            fields.push((k.into(), v.into()));
+        }
+    }
+    out
+}
+
+/// A `spec 0.3` value names an enum member by its declaring type, and only
+/// a field of an enum holds one. The declared types of `model` decide which
+/// fields those are, so a field the reader writes cannot be left out.
+/// Counts the members held.
+fn hold_enum_members(model: &v2::Model, answer: &ReaderAnswer) -> usize {
+    let enums = || model.types.iter().filter(|t| t.kind == v2::TypeKind::Enum);
+    let mut members = 0;
+    for unit in &answer.units {
+        for (ty, name, fields) in draft_instances(&unit.text) {
+            let declared = model
+                .types
+                .iter()
+                .find(|t| t.name == format!("ui::{ty}"))
+                .unwrap_or_else(|| panic!("{name}: no type ui::{ty}"));
+            for (field, value) in fields {
+                let at = format!("{}: {name}.{field}: {value}", unit.path);
+                let kind = declared
+                    .fields
+                    .iter()
+                    .find(|f| f.name == field)
+                    .unwrap_or_else(|| panic!("{at}: no such field"));
+                let mut named = vec![&kind.ty];
+                while let Some(TypeRef::Named { args, .. }) = named.last()
+                    && let [arg] = &args[..]
+                {
+                    named.push(arg);
+                }
+                let closed = named.iter().find_map(|t| match t {
+                    TypeRef::Named { name, .. } => enums().find(|e| &e.name == name),
+                    _ => None,
+                });
+                match closed {
+                    Some(closed) => {
+                        let member = value
+                            .strip_prefix(&format!("{}.", closed.name))
+                            .unwrap_or_else(|| panic!("{at}: names no member of {}", closed.name));
+                        assert!(closed.members.iter().any(|m| m.name == member), "{at}");
+                        members += 1;
+                    }
+                    None => assert!(
+                        !enums().any(|e| value.starts_with(&format!("{}.", e.name))),
+                        "{at}"
+                    ),
+                }
+            }
+        }
+    }
+    members
+}
+
 /// A draft answer names its package and all uses in the target grammar.
 /// Preserve each declaration's identity and every coverage range.
 fn same_units(old: &ReaderAnswer, draft: &ReaderAnswer, package: &str) {
@@ -160,7 +228,7 @@ fn same_units(old: &ReaderAnswer, draft: &ReaderAnswer, package: &str) {
         assert!(
             after
                 .text
-                .starts_with(&format!("spec 0.3\n\npackage {package};\n\nuse ui::{{")),
+                .starts_with(&format!("spec 0.3\n\npackage {package};\n\nuse ui;")),
             "{}",
             after.path
         );
@@ -244,8 +312,16 @@ fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
         ("kit", "writers/fixtures/kit"),
         ("console/screens", "writers/fixtures/console"),
         ("writers/fixtures/jsx/document", "writers/fixtures/document"),
+        ("writers/fixtures/jsx/editor", "writers/fixtures/editor"),
         ("writers/fixtures/jsx/figures", "writers/fixtures/figures"),
         ("writers/fixtures/jsx/labels", "writers/fixtures/labels"),
+        ("writers/fixtures/jsx/links", "writers/fixtures/links"),
+        (
+            "writers/fixtures/jsx/livegraph",
+            "writers/fixtures/livegraph",
+        ),
+        ("writers/fixtures/jsx/machine", "writers/fixtures/machine"),
+        ("writers/fixtures/jsx/marks", "writers/fixtures/marks"),
         ("writers/fixtures/jsx/messages", "writers/fixtures/messages"),
         (
             "writers/fixtures/jsx/parameters",
@@ -253,10 +329,16 @@ fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
         ),
         ("writers/fixtures/jsx/report", "writers/fixtures/report"),
         ("writers/fixtures/jsx/scope", "writers/fixtures/scope"),
+        ("writers/fixtures/jsx/stamp", "writers/fixtures/stamp"),
         ("writers/fixtures/jsx/studio", "writers/fixtures/studio"),
         ("writers/fixtures/jsx/tones", "writers/fixtures/tones"),
         ("writers/fixtures/jsx/trace", "writers/fixtures/trace"),
+        (
+            "writers/fixtures/jsx/workbench",
+            "writers/fixtures/workbench",
+        ),
     ];
+    let mut members = 0;
     for (dir, fixtures) in dirs {
         let v1 = common::request(dir);
         let m1 = v1.model.as_ref().expect("a --with model");
@@ -278,6 +360,18 @@ fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
         );
         let published = ui_reader::read(&v1);
         same_units(&published, &answer, common::package_of(dir));
+        members += hold_enum_members(request.model.as_ref().unwrap(), &answer);
+        // The units of the console's package (console/.spec), byte for byte.
+        if let "kit" | "console/screens" = dir {
+            common::assert_expected_units(
+                &answer,
+                &format!("{fixtures}-03"),
+                &format!(
+                    "build/writers/model2-units/{}-03",
+                    common::package_of(dir).replace("::", "-")
+                ),
+            );
+        }
         common::assert_expected_units(
             &published,
             fixtures,
@@ -287,6 +381,7 @@ fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
             ),
         );
     }
+    assert_ne!(members, 0);
 }
 
 /// Root references in the checked context have no package in their model

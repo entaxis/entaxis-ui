@@ -635,6 +635,30 @@ struct Instance {
     span: Span,
 }
 
+impl Instance {
+    /// Spec 0.3 spells an enum member with its declaring type. These are
+    /// the enum fields emitted by the JSX reader, including for a standalone
+    /// component with no context. Keep values of other fields literal.
+    fn draft_value(&self, field: &str, value: &str) -> String {
+        let kind = match (self.ty, field) {
+            ("SlotDecl", "content") | ("Component", "result") => "ResultKind",
+            ("SlotDecl", "cardinality") => "Cardinality",
+            ("Body", "form") => "BodyForm",
+            ("Run", "form") => "RunForm",
+            ("Run", "inline") => "InlineForm",
+            ("Element", "kind") => "ElementKind",
+            ("Semantics", "role") => "Role",
+            ("Semantics", "control") => "Control",
+            ("Argument", "form") => "ArgumentForm",
+            ("EventBinding", "event") => "UiEvent",
+            ("EventBinding", "concurrency") => "Concurrency",
+            ("Repeat", "keyBy") => "RepeatKey",
+            _ => return value.to_owned(),
+        };
+        format!("ui::{kind}.{value}")
+    }
+}
+
 /// One unit: its path, text, the source range of each instance, and the
 /// coverage of its input.
 struct Unit {
@@ -809,7 +833,7 @@ impl<'a> Lower<'a> {
                 format!("spec 0.1\n\npackage {package}\n\nuse ui::{{{uses}}}\n")
             }
             SourceSyntax::Spec03 => {
-                format!("spec 0.3\n\npackage {package};\n\nuse ui::{{{uses}}};\n")
+                format!("spec 0.3\n\npackage {package};\n\nuse ui;\n")
             }
         };
         for i in &self.instances {
@@ -831,7 +855,7 @@ impl<'a> Lower<'a> {
                 SourceSyntax::Spec03 => {
                     out.push_str(&format!("{} {} {{\n", i.ty, i.name));
                     for (k, v) in &i.fields {
-                        out.push_str(&format!("    {k}: {v};\n"));
+                        out.push_str(&format!("    {k}: {};\n", i.draft_value(k, v)));
                     }
                 }
             }
