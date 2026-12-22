@@ -42,11 +42,10 @@
 
 use crate::graph::{
     CheckedGraphArrow, CheckedGraphLayout, CheckedGraphPoint, GraphArrow, GraphCell, GraphFit,
-    GraphLabel, GraphLayout, GraphPoint, GraphRequest, OptGraphLabel, graph_arrow, graph_center,
-    graph_fit, graph_grid, graph_limits, some_label,
+    GraphLabel, GraphLayout, GraphPoint, GraphRequest, graph_arrow, graph_center, graph_fit,
+    graph_grid, graph_limits,
 };
 use crate::int;
-use crate::num;
 
 /// The height of a self-loop's arc above its node's circle.
 pub const LOOP: i64 = 20;
@@ -87,7 +86,7 @@ pub struct GraphLink {
 pub struct GraphPlaceRequest {
     pub width: i64,
     pub nodes: i64,
-    pub node: OptGraphLabel,
+    pub node: Option<GraphLabel>,
     pub links: Vec<GraphLink>,
 }
 
@@ -138,15 +137,6 @@ pub struct GraphPositions {
 pub struct CheckedGraphPositions {
     pub error: String,
     pub value: GraphPositions,
-}
-
-/// The root of a sum of squares, which is never negative.
-fn root(x: f64) -> f64 {
-    let r = num::sqrt(x);
-    if !r.error.is_empty() {
-        panic!("diagram: a sum of squares is never negative");
-    }
-    r.value
 }
 
 fn origin() -> GraphPoint {
@@ -219,10 +209,7 @@ fn refused(error: String) -> CheckedGraphPositions {
         value: GraphPositions {
             fit: GraphFit {
                 status: String::new(),
-                layout: crate::graph::OptGraphLayout {
-                    present: false,
-                    value: zero_layout(),
-                },
+                layout: None,
                 room: 0,
                 clearance: 0,
                 reason: String::new(),
@@ -316,7 +303,7 @@ pub fn graph_loop_nested(
     if !err.is_empty() {
         return no_arc(&err);
     }
-    let length = root(squares as f64);
+    let length = (squares as f64).sqrt();
     let dx = across as f64 / length;
     let dy = 4.0 / length;
     let r = g.radius as f64;
@@ -389,7 +376,7 @@ pub fn graph_clear_arc(
     let b = b.value;
     let dx = b.x - a.x;
     let dy = b.y - a.y;
-    let d = root(dx * dx + dy * dy);
+    let d = (dx * dx + dy * dy).sqrt();
     if d == 0.0 {
         return arc;
     }
@@ -433,7 +420,7 @@ pub fn graph_clear_arc(
         if !joined && t > 0.0 && t < 1.0 {
             let h = vx * nx + vy * ny;
             let off = side + 2.0 * t * (1.0 - t) * (bend - side);
-            if num::abs(off - h) < r {
+            if (off - h).abs() < r {
                 crossed = true;
                 if k < loops.len() && loops[k] {
                     looped = true;
@@ -465,7 +452,7 @@ pub fn graph_clear_arc(
         let past = off - h;
         if past < clear && past > -r {
             let need = side_w + (h + clear - side_w) / weight;
-            bend_w = num::max(bend_w, need);
+            bend_w = bend_w.max(need);
         }
         i += 1;
     }
@@ -522,7 +509,7 @@ fn node_box(c: &GraphPoint, radius: f64) -> GraphBox {
 fn head_box(a: &GraphArrow) -> GraphBox {
     let dx = a.end.x - a.control.x;
     let dy = a.end.y - a.control.y;
-    let length = root(dx * dx + dy * dy);
+    let length = (dx * dx + dy * dy).sqrt();
     let ux = if length > 0.0 { dx / length } else { 1.0 };
     let uy = if length > 0.0 { dy / length } else { 0.0 };
     let size = a.marker as f64 * a.stroke;
@@ -539,12 +526,12 @@ fn head_box(a: &GraphArrow) -> GraphBox {
         bottom: a.end.y,
     };
     for x in &xs {
-        b.left = num::min(b.left, *x);
-        b.right = num::max(b.right, *x);
+        b.left = b.left.min(*x);
+        b.right = b.right.max(*x);
     }
     for y in &ys {
-        b.top = num::min(b.top, *y);
-        b.bottom = num::max(b.bottom, *y);
+        b.top = b.top.min(*y);
+        b.bottom = b.bottom.max(*y);
     }
     b
 }
@@ -558,14 +545,14 @@ fn inside(p: &GraphPoint, b: &GraphBox) -> bool {
 fn shares_at_zero(a: f64, b: f64, c: f64) -> Vec<f64> {
     let mut out = Vec::new();
     let mut found = Vec::new();
-    if num::abs(a) < 1e-12 {
-        if num::abs(b) >= 1e-12 {
+    if a.abs() < 1e-12 {
+        if b.abs() >= 1e-12 {
             found.push(-c / b);
         }
     } else {
         let d = b * b - 4.0 * a * c;
         if d >= 0.0 {
-            let s = root(d);
+            let s = d.sqrt();
             found.push((-b - s) / (2.0 * a));
             found.push((-b + s) / (2.0 * a));
         }
@@ -721,7 +708,7 @@ pub fn graph_label_on(
     if !err.is_empty() {
         return no_point(&err);
     }
-    let d = root(squares as f64);
+    let d = (squares as f64).sqrt();
     // The normal the arc bends along: (-y, x) of its unit direction (x, y).
     if d == 0.0 {
         return no_point("");
@@ -732,7 +719,7 @@ pub fn graph_label_on(
     let my = w0 * a.start.y + w1 * a.control.y + w2 * a.end.y;
     // Half the arrowhead, `marker` strokes wide, keeps the box off the head too.
     let head = a.marker as f64 * a.stroke / 2.0;
-    let reach = half_w * num::abs(nx) + half_h * num::abs(ny) + GAP as f64 + head;
+    let reach = half_w * nx.abs() + half_h * ny.abs() + GAP as f64 + head;
     some_point(mx + nx * reach, my + ny * reach)
 }
 
@@ -964,7 +951,7 @@ fn place_on(q: &GraphPlaceRequest, g: &GraphLayout, columns: i64) -> CheckedPlac
                 let o = &q.links[j];
                 if o.from == l.from && o.to == l.from {
                     let h = head_box(&arcs[j]);
-                    right = num::max(right, num::max(arcs[j].end.x, h.right));
+                    right = right.max(arcs[j].end.x.max(h.right));
                 }
                 j += 1;
             }
@@ -1098,13 +1085,17 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
     if !err.is_empty() {
         return refused(err);
     }
+    let no_ticks = GraphLabel {
+        width: 0,
+        height: 0,
+    };
     let mut request = GraphRequest {
         width: q.width,
         columns,
         rows,
         node: q.node.clone(),
-        column: some_label(0, 0),
-        row: some_label(0, 0),
+        column: Some(no_ticks.clone()),
+        row: Some(no_ticks),
     };
     // A static page offers no width: it takes the full frame, the readable
     // optimum, whose outer width `graph_fit` then reports as `default`.
@@ -1131,10 +1122,10 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
         return refused(format!("{}(): {}", f, fit.error));
     }
     let fit = fit.value;
-    if !fit.layout.present {
-        return unplaced(fit, -1);
-    }
-    let g = fit.layout.value.clone();
+    let g = match fit.layout.clone() {
+        Some(g) => g,
+        None => return unplaced(fit, -1),
+    };
 
     // The widest label of an edge between two nodes, the tallest label of
     // any edge, and how far above its circle a node's self-loops and their
@@ -1245,14 +1236,14 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
 
     let r = grid.radius as f64;
     let mut min_x = -(grid.inset as f64);
-    let mut min_y = 0.0;
+    let mut min_y: f64 = 0.0;
     let mut max_x = (grid.width + grid.inset) as f64;
     let mut max_y = grid.height as f64;
     for n in &placement.nodes {
-        min_x = num::min(min_x, n.center.x - r);
-        min_y = num::min(min_y, n.center.y - r);
-        max_x = num::max(max_x, n.center.x + r);
-        max_y = num::max(max_y, n.center.y + r);
+        min_x = min_x.min(n.center.x - r);
+        min_y = min_y.min(n.center.y - r);
+        max_x = max_x.max(n.center.x + r);
+        max_y = max_y.max(n.center.y + r);
     }
     let mut k = 0;
     while k < placement.edges.len() {
@@ -1264,22 +1255,22 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
             e.arrow.end.clone(),
         ];
         for p in &points {
-            min_x = num::min(min_x, p.x);
-            min_y = num::min(min_y, p.y);
-            max_x = num::max(max_x, p.x);
-            max_y = num::max(max_y, p.y);
+            min_x = min_x.min(p.x);
+            min_y = min_y.min(p.y);
+            max_x = max_x.max(p.x);
+            max_y = max_y.max(p.y);
         }
         let h = head_box(&e.arrow);
-        min_x = num::min(min_x, h.left);
-        min_y = num::min(min_y, h.top);
-        max_x = num::max(max_x, h.right);
-        max_y = num::max(max_y, h.bottom);
+        min_x = min_x.min(h.left);
+        min_y = min_y.min(h.top);
+        max_x = max_x.max(h.right);
+        max_y = max_y.max(h.bottom);
         if l.label.width > 0 {
             let b = label_box(&e.label, &l.label);
-            min_x = num::min(min_x, b.left);
-            min_y = num::min(min_y, b.top);
-            max_x = num::max(max_x, b.right);
-            max_y = num::max(max_y, b.bottom);
+            min_x = min_x.min(b.left);
+            min_y = min_y.min(b.top);
+            max_x = max_x.max(b.right);
+            max_y = max_y.max(b.bottom);
         }
         k += 1;
     }

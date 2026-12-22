@@ -518,12 +518,9 @@ fn lower_in(c: &str, keys: &str, values: &str, n: i64, width: i64) -> String {
     }
     let slot = &values[(k * width) as usize..((k + 1) * width) as usize];
     let mut out = String::new();
-    let mut i = 0;
-    while i < width {
-        let piece = crate::text::char_at(slot, i);
-        i += piece.len() as i64;
-        if piece != " " {
-            out += &piece;
+    for c in slot.chars() {
+        if c != ' ' {
+            out.push(c);
         }
     }
     out

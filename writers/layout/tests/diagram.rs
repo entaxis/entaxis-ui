@@ -14,7 +14,7 @@ use ui_layout::diagram::{
 };
 use ui_layout::graph::{
     GraphCell, GraphLabel, GraphLayout, GraphParams, GraphPoint, graph_arrow, graph_center,
-    graph_fit, graph_search_measures, graph_search_params, graph_search_readable, some_label,
+    graph_fit, graph_search_measures, graph_search_params, graph_search_readable,
 };
 
 fn cell(column: i64, row: i64) -> GraphCell {
@@ -43,7 +43,7 @@ fn machine(width: i64) -> GraphPlaceRequest {
     GraphPlaceRequest {
         width,
         nodes: 5,
-        node: some_label(65, 14),
+        node: Some(label(65, 14)),
         links: vec![
             link(0, 1, 44, 14),
             link(1, 0, 44, 14),
@@ -66,18 +66,18 @@ fn default_layout() -> GraphLayout {
     let p = graph_search_params();
     let r = graph_fit(&ui_layout::graph::graph_search_request(&p, p.width));
     assert_eq!(r.error, "");
-    r.value.layout.value
+    r.value.layout.expect("the default layout fits")
 }
 
 fn distance(a: &GraphPoint, b: &GraphPoint) -> f64 {
     let dx = a.x - b.x;
     let dy = a.y - b.y;
-    ui_layout::num::sqrt(dx * dx + dy * dy).value
+    (dx * dx + dy * dy).sqrt()
 }
 
 /// Whether a difference of numbers is zero up to rounding.
 fn near(difference: f64) -> bool {
-    ui_layout::num::abs(difference) < 1e-9
+    difference.abs() < 1e-9
 }
 
 /// The middle of a quadratic arc: a quarter of each end and half the control.
@@ -146,7 +146,7 @@ fn the_machine_is_placed_row_by_row_in_its_full_frame() {
     let p = placed(&machine(0));
     assert_eq!(p.fit.status, "default");
     assert_eq!(p.fit.room, 0);
-    let fit = &p.fit.layout.value;
+    let fit = p.fit.layout.as_ref().expect("the full frame fits");
     assert_eq!(
         (fit.columns, fit.rows, fit.across, fit.inset),
         (4, 2, 112, 16)
@@ -223,8 +223,8 @@ fn a_resize_keeps_the_cells() {
             columns: 4,
             rows: 2,
             node: q.node.clone(),
-            column: some_label(0, 0),
-            row: some_label(0, 0),
+            column: Some(label(0, 0)),
+            row: Some(label(0, 0)),
         };
         assert_eq!(p.fit, graph_fit(&request).value, "fit at {width}");
         for i in 0..5 {
@@ -252,8 +252,8 @@ fn the_machine_grid_keeps_the_readable_choice() {
         let o = graph_search_readable(&p).value;
         assert_eq!(o.candidates, 348);
         let selected = graph_search_measures(&p, width).value.selected;
-        if o.best.present {
-            assert_eq!(o.best.value.value, selected, "at {width}");
+        if let Some(best) = o.best {
+            assert_eq!(best.value, selected, "at {width}");
         } else {
             assert_eq!(selected, -1, "at {width}");
             assert_eq!(placed(&machine(width)).fit.status, "scroll", "at {width}");
@@ -266,7 +266,7 @@ fn one_node_and_many_nodes() {
     let p = placed(&GraphPlaceRequest {
         width: 0,
         nodes: 1,
-        node: some_label(26, 14),
+        node: Some(label(26, 14)),
         links: vec![link(0, 0, 30, 14)],
     });
     assert_eq!((p.layout.columns, p.layout.rows), (1, 1));
@@ -275,7 +275,7 @@ fn one_node_and_many_nodes() {
     let p = placed(&GraphPlaceRequest {
         width: 0,
         nodes: 17,
-        node: some_label(26, 14),
+        node: Some(label(26, 14)),
         links: vec![],
     });
     assert_eq!((p.layout.columns, p.layout.rows), (4, 5));
@@ -295,7 +295,7 @@ fn one_node_and_many_nodes() {
 #[test]
 fn measured_labels_enlarge_the_circles() {
     let small = placed(&GraphPlaceRequest {
-        node: some_label(26, 14),
+        node: Some(label(26, 14)),
         ..machine(0)
     });
     let large = placed(&machine(0));
@@ -308,7 +308,7 @@ fn unsupported_input_is_refused_by_name() {
     let none = placed(&GraphPlaceRequest {
         width: 0,
         nodes: 0,
-        node: some_label(26, 14),
+        node: Some(label(26, 14)),
         links: vec![],
     });
     assert_eq!(
@@ -317,13 +317,13 @@ fn unsupported_input_is_refused_by_name() {
     );
     assert!(none.nodes.is_empty() && none.edges.is_empty());
     let long = placed(&GraphPlaceRequest {
-        node: some_label(90, 14),
+        node: Some(label(90, 14)),
         ..machine(0)
     });
     assert_eq!(long.fit.reason, "pitch-limit");
-    assert!(!long.fit.layout.present);
+    assert!(long.fit.layout.is_none());
     let bad = placed(&GraphPlaceRequest {
-        node: some_label(0, 14),
+        node: Some(label(0, 14)),
         ..machine(0)
     });
     assert_eq!(bad.fit.reason, "invalid-label");

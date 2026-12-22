@@ -11,7 +11,7 @@
 //! rounded up, 14 a line.
 
 use ui_layout::diagram::{GraphLink, GraphPlaceRequest, GraphPositions, graph_place};
-use ui_layout::graph::{GraphLabel, some_label};
+use ui_layout::graph::GraphLabel;
 
 /// The width of a label of `chars` characters: 7.2 units each, rounded up.
 fn width(chars: i64) -> i64 {
@@ -33,7 +33,10 @@ fn request(nodes: i64, chars: i64, links: Vec<GraphLink>) -> GraphPlaceRequest {
     GraphPlaceRequest {
         width: 0,
         nodes,
-        node: some_label(width(chars), 14),
+        node: Some(GraphLabel {
+            width: width(chars),
+            height: 14,
+        }),
         links,
     }
 }
@@ -59,7 +62,7 @@ fn nearest(p: &GraphPositions, e: usize, n: usize) -> f64 {
         let y = rest * rest * a.start.y + 2.0 * rest * t * a.control.y + t * t * a.end.y;
         let dx = x - c.x;
         let dy = y - c.y;
-        let d = ui_layout::num::sqrt(dx * dx + dy * dy).value;
+        let d = (dx * dx + dy * dy).sqrt();
         if best < 0.0 || d < best {
             best = d;
         }

@@ -3110,7 +3110,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             return Err(d.invalid(format!("the graph of a Graph: {}", placed.error)));
         }
         let fit = &placed.value.fit;
-        if !fit.layout.present {
+        if fit.layout.is_none() {
             return Err(d.unsupported(format!(
                 "the graph of a Graph: the layout library refuses it as unsupported ({}): {}",
                 fit.reason,

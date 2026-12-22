@@ -6,33 +6,15 @@
 use std::collections::BTreeMap;
 
 use ui_layout::engine::{UiInstance, UiTree};
-use ui_layout::layout::{
-    Child, Layout, Measurement, Size, Variant, no_measurements, no_size, some_measurements,
-    some_size,
-};
-use ui_layout::opt::{OptNum, OptStr, no_bool, no_num, no_str, some_bool, some_num, some_str};
-
-pub fn n(x: Option<f64>) -> OptNum {
-    match x {
-        Some(v) => some_num(v),
-        None => no_num(),
-    }
-}
-
-pub fn s(x: Option<&str>) -> OptStr {
-    match x {
-        Some(v) => some_str(v),
-        None => no_str(),
-    }
-}
+use ui_layout::layout::{Child, Layout, Measurement, Size, Variant};
 
 /// `{kind, value, min, max}`.
 pub fn size(kind: &str, value: Option<f64>, min: Option<f64>, max: Option<f64>) -> Size {
     Size {
         kind: kind.to_string(),
-        value: n(value),
-        min: n(min),
-        max: n(max),
+        value,
+        min,
+        max,
     }
 }
 
@@ -55,28 +37,28 @@ impl C {
     pub fn new(id: &str) -> C {
         C(Child {
             id: id.to_string(),
-            width: no_size(),
-            height: no_size(),
-            preferred_width: no_num(),
-            preferred_height: no_num(),
-            measurements: no_measurements(),
-            required: no_bool(),
+            width: None,
+            height: None,
+            preferred_width: None,
+            preferred_height: None,
+            measurements: None,
+            required: None,
         })
     }
     pub fn w(mut self, x: Size) -> C {
-        self.0.width = some_size(&x);
+        self.0.width = Some(x);
         self
     }
     pub fn h(mut self, x: Size) -> C {
-        self.0.height = some_size(&x);
+        self.0.height = Some(x);
         self
     }
     pub fn pw(mut self, x: f64) -> C {
-        self.0.preferred_width = some_num(x);
+        self.0.preferred_width = Some(x);
         self
     }
     pub fn ph(mut self, x: f64) -> C {
-        self.0.preferred_height = some_num(x);
+        self.0.preferred_height = Some(x);
         self
     }
     pub fn ms(mut self, xs: &[(f64, f64)]) -> C {
@@ -84,11 +66,11 @@ impl C {
             .iter()
             .map(|&(width, height)| Measurement { width, height })
             .collect();
-        self.0.measurements = some_measurements(&ms);
+        self.0.measurements = Some(ms);
         self
     }
     pub fn required(mut self, x: bool) -> C {
-        self.0.required = some_bool(x);
+        self.0.required = Some(x);
         self
     }
     pub fn build(self) -> Child {
@@ -104,65 +86,65 @@ impl B {
         B(Layout {
             id: id.to_string(),
             kind: kind.to_string(),
-            width: no_num(),
-            height: no_num(),
-            padding: no_num(),
-            border: no_num(),
-            gap: no_num(),
-            direction: no_str(),
-            writing: no_str(),
-            align: no_str(),
-            distribution: no_str(),
-            overflow: no_str(),
-            scroll_axis: no_str(),
+            width: None,
+            height: None,
+            padding: None,
+            border: None,
+            gap: None,
+            direction: None,
+            writing: None,
+            align: None,
+            distribution: None,
+            overflow: None,
+            scroll_axis: None,
         })
     }
     pub fn width(mut self, x: f64) -> B {
-        self.0.width = some_num(x);
+        self.0.width = Some(x);
         self
     }
     pub fn width_opt(mut self, x: Option<f64>) -> B {
-        self.0.width = n(x);
+        self.0.width = x;
         self
     }
     pub fn height(mut self, x: f64) -> B {
-        self.0.height = some_num(x);
+        self.0.height = Some(x);
         self
     }
     pub fn padding(mut self, x: f64) -> B {
-        self.0.padding = some_num(x);
+        self.0.padding = Some(x);
         self
     }
     pub fn border(mut self, x: f64) -> B {
-        self.0.border = some_num(x);
+        self.0.border = Some(x);
         self
     }
     pub fn gap(mut self, x: f64) -> B {
-        self.0.gap = some_num(x);
+        self.0.gap = Some(x);
         self
     }
     pub fn direction(mut self, x: &str) -> B {
-        self.0.direction = some_str(x);
+        self.0.direction = Some(x.to_string());
         self
     }
     pub fn writing(mut self, x: &str) -> B {
-        self.0.writing = some_str(x);
+        self.0.writing = Some(x.to_string());
         self
     }
     pub fn align(mut self, x: &str) -> B {
-        self.0.align = some_str(x);
+        self.0.align = Some(x.to_string());
         self
     }
     pub fn distribution(mut self, x: &str) -> B {
-        self.0.distribution = some_str(x);
+        self.0.distribution = Some(x.to_string());
         self
     }
     pub fn overflow(mut self, x: &str) -> B {
-        self.0.overflow = some_str(x);
+        self.0.overflow = Some(x.to_string());
         self
     }
     pub fn scroll_axis(mut self, x: &str) -> B {
-        self.0.scroll_axis = some_str(x);
+        self.0.scroll_axis = Some(x.to_string());
         self
     }
     pub fn build(self) -> Layout {
@@ -179,9 +161,9 @@ pub fn variant(
 ) -> Variant {
     Variant {
         name: name.to_string(),
-        ancestor: s(ancestor),
-        min_width: n(min_width),
-        max_width: n(max_width),
+        ancestor: ancestor.map(|a| a.to_string()),
+        min_width,
+        max_width,
     }
 }
 
@@ -237,9 +219,4 @@ pub fn tree(nodes: Vec<UiInstance>) -> UiTree {
         focus: String::new(),
         nodes,
     }
-}
-
-/// Unwrap an optional for a comparison.
-pub fn opt(x: &OptNum) -> Option<f64> {
-    if x.present { Some(x.value) } else { None }
 }

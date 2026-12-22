@@ -6,7 +6,7 @@ vars:
   LAYOUT_STATIC: '{{.LAYOUT_WORLD}} --closure entaxis-layout-gallery --closure entaxis-placement-cases --closure entaxis-layout-edges'
   LAYOUT_BROWSER: '{{.LAYOUT_WORLD}} -w "{{.CATALOG}}" --closure entaxis-layout-browser'
   LAYOUT_RUN: 'build/layout/run/.entaxis-run/process/entaxis-layout-browser.Browser.geometry.json'
-  CIR_REV: 331271f2f6fb9228d001fc08b3a219bc3f1f6152
+  CIR_REV: 2cf559dd98a46480943c040bcf02a339f7dd2664
   CIR_TOOLS: '{{.ROOT_DIR}}/build/cir/{{.CIR_REV}}'
   CIR: '"{{.CIR_TOOLS}}/cir/bin/cir"'
   CIR_READ_RUST: '"{{.CIR_TOOLS}}/read-rust/bin/read-rust"'

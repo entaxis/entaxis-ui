@@ -196,12 +196,9 @@ fn eui_geometry_matches(sample: &LayoutCase) -> bool {
             r.findings.len() == 1
                 && r.findings[0].code == "UI102"
                 && r.findings[0].parent == "L03"
-                && r.findings[0].deficit.present
-                && r.findings[0].deficit.value == 20.0
-                && r.findings[0].reservations.present
-                && r.findings[0].reservations.value == vec![200.0, 0.0, 0.0]
-                && r.findings[0].gap_space.present
-                && r.findings[0].gap_space.value == 40.0
+                && r.findings[0].deficit == Some(20.0)
+                && r.findings[0].reservations == Some(vec![200.0, 0.0, 0.0])
+                && r.findings[0].gap_space == Some(40.0)
         } else {
             r.findings.is_empty()
         }

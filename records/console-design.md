@@ -1617,3 +1617,13 @@ A choice compiles the branch it takes, so the read stands only for a record whos
   cover each form, a question over an unknown and over a live value, and a condition, an argument, a
   placeholder and a parameter of type `Value`. The [reader's](../writers/ui-reader/tests/scope.rs)
   cover the types and the refusals at the path.
+
+**D192 The layout library is plain Rust (revises the reading rules of ui-layout).**
+cir reads Rust into the module that places a live graph. Its first reader knew no `Option`, no
+`char`, no closure and no method of `f64`, so `writers/layout` had a record with `present` and
+`value` for each optional type, its own square root, rounding and minimum, and a decimal parser on
+big integers. The reader at `CIR_REV` reads those forms of the standard library, and the stand-ins
+are gone, with `decimal.rs`. Four remain, because the reader still refuses the plain form: a map is
+read by a loop, `lower` has its own tables, an absent value returns through a `match`, and a result
+that can fail is a `Checked` record. The header of `lib.rs` names each. Layouts are unchanged: the
+fixture tests, the comparison of 20000 random decimals and the golden pages pass as they were.

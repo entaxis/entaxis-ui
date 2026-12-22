@@ -5,15 +5,38 @@
 // CirPanic with its message.
 
 const $NAME = "ui_layout";
+const $MAP_MAX = 23;
+const $MAP_CH = 384;
+const $MAP_LEAF = 384;
+const $MAP_INNER = 480;
 
 const $TYPES = {
   records: {
+    "Option(Bool)": [["present", "bool"], ["value", "bool"]],
+    "Option(Int)": [["present", "bool"], ["value", "int"]],
+    "Option(ListOfNum)": [["present", "bool"], ["value", {"list":"float64"}]],
+    "Option(ListOflayout::Measurement)": [["present", "bool"], ["value", {"list":{"record":"layout::Measurement"}}]],
+    "Option(ListOfplacement::Responsive)": [["present", "bool"], ["value", {"list":{"record":"placement::Responsive"}}]],
+    "Option(MapOfNum)": [["present", "bool"], ["value", {"map":"float64"}]],
+    "Option(MapOfplacement::Preferred)": [["present", "bool"], ["value", {"map":{"record":"placement::Preferred"}}]],
+    "Option(Num)": [["present", "bool"], ["value", "float64"]],
+    "Option(Str)": [["present", "bool"], ["value", "string"]],
+    "Option(fitting::FitCandidate)": [["present", "bool"], ["value", {"record":"fitting::FitCandidate"}]],
+    "Option(graph::GraphCandidate)": [["present", "bool"], ["value", {"record":"graph::GraphCandidate"}]],
+    "Option(graph::GraphLabel)": [["present", "bool"], ["value", {"record":"graph::GraphLabel"}]],
+    "Option(graph::GraphLayout)": [["present", "bool"], ["value", {"record":"graph::GraphLayout"}]],
+    "Option(layout::Axis)": [["present", "bool"], ["value", {"record":"layout::Axis"}]],
+    "Option(layout::Choice)": [["present", "bool"], ["value", {"record":"layout::Choice"}]],
+    "Option(layout::Size)": [["present", "bool"], ["value", {"record":"layout::Size"}]],
+    "Option(page::PageLayout)": [["present", "bool"], ["value", {"record":"page::PageLayout"}]],
+    "Option(page::PageVariant)": [["present", "bool"], ["value", {"record":"page::PageVariant"}]],
+    "Option(placement::Placed)": [["present", "bool"], ["value", {"record":"placement::Placed"}]],
+    "Option(text::ParsedNumber)": [["present", "bool"], ["value", {"record":"text::ParsedNumber"}]],
     "Tuple(Str,Int)": [["r0", "string"], ["r1", "int"]],
-    "decimal::Nearest": [["present", "bool"], ["value", "float64"]],
     "diagram::CheckedGraphPositions": [["error", "string"], ["value", {"record":"diagram::GraphPositions"}]],
     "diagram::GraphBounds": [["x", "int"], ["y", "int"], ["width", "int"], ["height", "int"]],
     "diagram::GraphLink": [["from", "int"], ["to", "int"], ["label", {"record":"graph::GraphLabel"}]],
-    "diagram::GraphPlaceRequest": [["width", "int"], ["nodes", "int"], ["node", {"record":"graph::OptGraphLabel"}], ["links", {"list":{"record":"diagram::GraphLink"}}]],
+    "diagram::GraphPlaceRequest": [["width", "int"], ["nodes", "int"], ["node", {"record":"Option(graph::GraphLabel)"}], ["links", {"list":{"record":"diagram::GraphLink"}}]],
     "diagram::GraphPlacedEdge": [["arrow", {"record":"graph::GraphArrow"}], ["label", {"record":"graph::GraphPoint"}]],
     "diagram::GraphPlacedNode": [["cell", {"record":"graph::GraphCell"}], ["center", {"record":"graph::GraphPoint"}]],
     "diagram::GraphPositions": [["fit", {"record":"graph::GraphFit"}], ["layout", {"record":"graph::GraphLayout"}], ["nodes", {"list":{"record":"diagram::GraphPlacedNode"}}], ["edges", {"list":{"record":"diagram::GraphPlacedEdge"}}], ["bounds", {"record":"diagram::GraphBounds"}], ["unplaced", "int"]],
@@ -27,11 +50,10 @@ const $TYPES = {
     "fitting::FitCandidate": [["one_until", "int"], ["two_until", "int"], ["value", "int"], ["feasible", "bool"], ["measures", {"record":"fitting::FitMeasures"}]],
     "fitting::FitInput": [["min_card", "int"], ["gap", "int"], ["groups", {"list":"int"}]],
     "fitting::FitMeasures": [["rows", "int"], ["min_width", "int"], ["feasible", "int"]],
-    "fitting::FitOptimum": [["candidates", "int"], ["feasible", "int"], ["best", {"record":"fitting::OptFitCandidate"}], ["rows", {"list":{"record":"fitting::FitCandidate"}}]],
+    "fitting::FitOptimum": [["candidates", "int"], ["feasible", "int"], ["best", {"record":"Option(fitting::FitCandidate)"}], ["rows", {"list":{"record":"fitting::FitCandidate"}}]],
     "fitting::FitParams": [["min_card", "int"], ["gap", "int"], ["groups", {"list":"int"}], ["one_until", "int"], ["two_until", "int"]],
     "fitting::FitPoint": [["one_until", "int"], ["two_until", "int"], ["score", "int"], ["min_width", "int"], ["feasible", "bool"]],
-    "fitting::FitReport": [["min_card", "int"], ["gap", "int"], ["groups", {"list":"int"}], ["trace", {"list":{"record":"fitting::FitPoint"}}], ["best", {"record":"fitting::FitPoint"}], ["layout", {"record":"page::OptPageLayout"}]],
-    "fitting::OptFitCandidate": [["present", "bool"], ["value", {"record":"fitting::FitCandidate"}]],
+    "fitting::FitReport": [["min_card", "int"], ["gap", "int"], ["groups", {"list":"int"}], ["trace", {"list":{"record":"fitting::FitPoint"}}], ["best", {"record":"fitting::FitPoint"}], ["layout", {"record":"Option(page::PageLayout)"}]],
     "graph::CheckedGraphArrow": [["error", "string"], ["present", "bool"], ["value", {"record":"graph::GraphArrow"}]],
     "graph::CheckedGraphFit": [["error", "string"], ["value", {"record":"graph::GraphFit"}]],
     "graph::CheckedGraphLayout": [["error", "string"], ["value", {"record":"graph::GraphLayout"}]],
@@ -42,58 +64,40 @@ const $TYPES = {
     "graph::GraphArrow": [["start", {"record":"graph::GraphPoint"}], ["control", {"record":"graph::GraphPoint"}], ["end", {"record":"graph::GraphPoint"}], ["clearance", "float64"], ["marker", "int"], ["stroke", "float64"]],
     "graph::GraphCandidate": [["across", "int"], ["inset", "int"], ["margin", "int"], ["value", "int"], ["feasible", "bool"], ["measures", {"record":"graph::GraphMeasures"}]],
     "graph::GraphCell": [["column", "int"], ["row", "int"]],
-    "graph::GraphFit": [["status", "string"], ["layout", {"record":"graph::OptGraphLayout"}], ["room", "int"], ["clearance", "int"], ["reason", "string"]],
+    "graph::GraphFit": [["status", "string"], ["layout", {"record":"Option(graph::GraphLayout)"}], ["room", "int"], ["clearance", "int"], ["reason", "string"]],
     "graph::GraphLabel": [["width", "int"], ["height", "int"]],
     "graph::GraphLayout": [["columns", "int"], ["rows", "int"], ["width", "int"], ["height", "int"], ["inset", "int"], ["left", "int"], ["right", "int"], ["top", "int"], ["bottom", "int"], ["across", "int"], ["down", "int"], ["radius", "int"], ["column_y", "int"], ["row_x", "int"]],
     "graph::GraphLimits": [["left", "int"], ["right", "int"], ["top", "int"], ["bottom", "int"], ["down", "int"], ["radius", "int"], ["column_y", "int"], ["row_x", "int"], ["min_pitch", "int"], ["reason", "string"]],
     "graph::GraphMeasures": [["room", "int"], ["clearance", "int"], ["pitch", "int"], ["rank", "int"], ["selected", "int"], ["feasible", "int"]],
-    "graph::GraphOptimum": [["candidates", "int"], ["feasible", "int"], ["best", {"record":"graph::OptGraphCandidate"}], ["rows", {"list":{"record":"graph::GraphCandidate"}}]],
+    "graph::GraphOptimum": [["candidates", "int"], ["feasible", "int"], ["best", {"record":"Option(graph::GraphCandidate)"}], ["rows", {"list":{"record":"graph::GraphCandidate"}}]],
     "graph::GraphParams": [["width", "int"], ["columns", "int"], ["rows", "int"], ["node", {"record":"graph::GraphLabel"}], ["column", {"record":"graph::GraphLabel"}], ["row", {"record":"graph::GraphLabel"}], ["across", "int"], ["inset", "int"], ["margin", "int"]],
     "graph::GraphPoint": [["x", "float64"], ["y", "float64"]],
-    "graph::GraphRequest": [["width", "int"], ["columns", "int"], ["rows", "int"], ["node", {"record":"graph::OptGraphLabel"}], ["column", {"record":"graph::OptGraphLabel"}], ["row", {"record":"graph::OptGraphLabel"}]],
-    "graph::OptGraphCandidate": [["present", "bool"], ["value", {"record":"graph::GraphCandidate"}]],
-    "graph::OptGraphLabel": [["present", "bool"], ["value", {"record":"graph::GraphLabel"}]],
-    "graph::OptGraphLayout": [["present", "bool"], ["value", {"record":"graph::GraphLayout"}]],
+    "graph::GraphRequest": [["width", "int"], ["columns", "int"], ["rows", "int"], ["node", {"record":"Option(graph::GraphLabel)"}], ["column", {"record":"Option(graph::GraphLabel)"}], ["row", {"record":"Option(graph::GraphLabel)"}]],
     "layout::Axis": [["inner", "float64"], ["sizes", {"list":"float64"}], ["offsets", {"list":"float64"}], ["findings", {"list":{"record":"layout::Finding"}}]],
     "layout::CheckedFindings": [["error", "string"], ["value", {"list":{"record":"layout::Finding"}}]],
     "layout::CheckedFrame": [["error", "string"], ["value", {"record":"layout::Frame"}]],
     "layout::CheckedResult": [["error", "string"], ["present", "bool"], ["value", {"record":"layout::Result"}]],
     "layout::CheckedShares": [["error", "string"], ["value", {"record":"layout::Shares"}]],
-    "layout::Child": [["id", "string"], ["width", {"record":"layout::OptSize"}], ["height", {"record":"layout::OptSize"}], ["preferred_width", {"record":"opt::OptNum"}], ["preferred_height", {"record":"opt::OptNum"}], ["measurements", {"record":"layout::OptListOfMeasurement"}], ["required", {"record":"opt::OptBool"}]],
+    "layout::Child": [["id", "string"], ["width", {"record":"Option(layout::Size)"}], ["height", {"record":"Option(layout::Size)"}], ["preferred_width", {"record":"Option(Num)"}], ["preferred_height", {"record":"Option(Num)"}], ["measurements", {"record":"Option(ListOflayout::Measurement)"}], ["required", {"record":"Option(Bool)"}]],
     "layout::Choice": [["selected", "string"], ["code", "string"]],
-    "layout::Demand": [["id", "string"], ["size", {"record":"layout::Size"}], ["preferred", {"record":"opt::OptNum"}]],
-    "layout::Finding": [["code", "string"], ["parent", "string"], ["axis", "string"], ["path", {"list":"string"}], ["correction", "string"], ["deficit", {"record":"opt::OptNum"}], ["reservations", {"record":"opt::OptListOfNum"}], ["gap_space", {"record":"opt::OptNum"}]],
+    "layout::Demand": [["id", "string"], ["size", {"record":"layout::Size"}], ["preferred", {"record":"Option(Num)"}]],
+    "layout::Finding": [["code", "string"], ["parent", "string"], ["axis", "string"], ["path", {"list":"string"}], ["correction", "string"], ["deficit", {"record":"Option(Num)"}], ["reservations", {"record":"Option(ListOfNum)"}], ["gap_space", {"record":"Option(Num)"}]],
     "layout::Frame": [["id", "string"], ["x", "float64"], ["y", "float64"], ["width", "float64"], ["height", "float64"], ["z", "int"]],
-    "layout::Layout": [["id", "string"], ["kind", "string"], ["width", {"record":"opt::OptNum"}], ["height", {"record":"opt::OptNum"}], ["padding", {"record":"opt::OptNum"}], ["border", {"record":"opt::OptNum"}], ["gap", {"record":"opt::OptNum"}], ["direction", {"record":"opt::OptStr"}], ["writing", {"record":"opt::OptStr"}], ["align", {"record":"opt::OptStr"}], ["distribution", {"record":"opt::OptStr"}], ["overflow", {"record":"opt::OptStr"}], ["scroll_axis", {"record":"opt::OptStr"}]],
+    "layout::Layout": [["id", "string"], ["kind", "string"], ["width", {"record":"Option(Num)"}], ["height", {"record":"Option(Num)"}], ["padding", {"record":"Option(Num)"}], ["border", {"record":"Option(Num)"}], ["gap", {"record":"Option(Num)"}], ["direction", {"record":"Option(Str)"}], ["writing", {"record":"Option(Str)"}], ["align", {"record":"Option(Str)"}], ["distribution", {"record":"Option(Str)"}], ["overflow", {"record":"Option(Str)"}], ["scroll_axis", {"record":"Option(Str)"}]],
     "layout::Measurement": [["width", "float64"], ["height", "float64"]],
-    "layout::OptAxis": [["present", "bool"], ["value", {"record":"layout::Axis"}]],
-    "layout::OptChoice": [["present", "bool"], ["value", {"record":"layout::Choice"}]],
-    "layout::OptListOfMeasurement": [["present", "bool"], ["value", {"list":{"record":"layout::Measurement"}}]],
-    "layout::OptSize": [["present", "bool"], ["value", {"record":"layout::Size"}]],
     "layout::Result": [["width", "float64"], ["height", "float64"], ["frames", {"list":{"record":"layout::Frame"}}], ["findings", {"list":{"record":"layout::Finding"}}]],
     "layout::Shares": [["widths", {"list":"float64"}], ["remaining", "float64"]],
-    "layout::Size": [["kind", "string"], ["value", {"record":"opt::OptNum"}], ["min", {"record":"opt::OptNum"}], ["max", {"record":"opt::OptNum"}]],
-    "layout::Variant": [["name", "string"], ["ancestor", {"record":"opt::OptStr"}], ["min_width", {"record":"opt::OptNum"}], ["max_width", {"record":"opt::OptNum"}]],
+    "layout::Size": [["kind", "string"], ["value", {"record":"Option(Num)"}], ["min", {"record":"Option(Num)"}], ["max", {"record":"Option(Num)"}]],
+    "layout::Variant": [["name", "string"], ["ancestor", {"record":"Option(Str)"}], ["min_width", {"record":"Option(Num)"}], ["max_width", {"record":"Option(Num)"}]],
     "opt::CheckedBool": [["error", "string"], ["value", "bool"]],
     "opt::CheckedInt": [["error", "string"], ["present", "bool"], ["value", "int"]],
-    "opt::CheckedNum": [["error", "string"], ["value", "float64"]],
-    "opt::OptBool": [["present", "bool"], ["value", "bool"]],
-    "opt::OptListOfNum": [["present", "bool"], ["value", {"list":"float64"}]],
-    "opt::OptMapOfNum": [["present", "bool"], ["value", {"map":"float64"}]],
-    "opt::OptNum": [["present", "bool"], ["value", "float64"]],
-    "opt::OptStr": [["present", "bool"], ["value", "string"]],
-    "page::OptPageLayout": [["present", "bool"], ["value", {"record":"page::PageLayout"}]],
-    "page::OptPageVariant": [["present", "bool"], ["value", {"record":"page::PageVariant"}]],
     "page::PageLayout": [["name", "string"], ["variants", {"list":{"record":"page::PageVariant"}}]],
-    "page::PageVariant": [["max", "int"], ["tracks", {"list":"int"}], ["gap", "int"], ["limit", "int"], ["inset", "int"], ["leading", {"record":"opt::OptBool"}]],
-    "placement::OptListOfResponsive": [["present", "bool"], ["value", {"list":{"record":"placement::Responsive"}}]],
-    "placement::OptMapOfPreferred": [["present", "bool"], ["value", {"map":{"record":"placement::Preferred"}}]],
-    "placement::OptPlaced": [["present", "bool"], ["value", {"record":"placement::Placed"}]],
+    "page::PageVariant": [["max", "int"], ["tracks", {"list":"int"}], ["gap", "int"], ["limit", "int"], ["inset", "int"], ["leading", {"record":"Option(Bool)"}]],
     "placement::Placed": [["variant", "string"], ["result", {"record":"layout::Result"}]],
-    "placement::Placement": [["width", {"record":"opt::OptNum"}], ["height", {"record":"opt::OptNum"}], ["tokens", {"record":"opt::OptMapOfNum"}], ["offers", {"record":"opt::OptMapOfNum"}], ["variants", {"record":"placement::OptListOfResponsive"}], ["preferred", {"record":"placement::OptMapOfPreferred"}]],
-    "placement::Preferred": [["width", {"record":"opt::OptNum"}], ["height", {"record":"opt::OptNum"}], ["measurements", {"record":"layout::OptListOfMeasurement"}]],
+    "placement::Placement": [["width", {"record":"Option(Num)"}], ["height", {"record":"Option(Num)"}], ["tokens", {"record":"Option(MapOfNum)"}], ["offers", {"record":"Option(MapOfNum)"}], ["variants", {"record":"Option(ListOfplacement::Responsive)"}], ["preferred", {"record":"Option(MapOfplacement::Preferred)"}]],
+    "placement::Preferred": [["width", {"record":"Option(Num)"}], ["height", {"record":"Option(Num)"}], ["measurements", {"record":"Option(ListOflayout::Measurement)"}]],
     "placement::Responsive": [["when", {"record":"layout::Variant"}], ["layout", {"map":"string"}]],
-    "text::ParsedNumber": [["present", "bool"], ["integer", "bool"], ["int_value", "int"], ["value", "float64"]],
+    "text::ParsedNumber": [["int", {"record":"Option(Int)"}], ["value", "float64"]],
   },
   enums: {
   },
@@ -103,7 +107,6 @@ const $SIGNATURES = {
   "case::lower_char": { js: "lower_char", params: [["c", "string"]], result: "string" },
   "case::is_skipped": { js: "is_skipped", params: [["c", "string"]], result: "bool" },
   "case::is_cased": { js: "is_cased", params: [["c", "string"]], result: "bool" },
-  "decimal::nearest": { js: "nearest", params: [["digits", {"list":"int"}], ["exp10", "int"]], result: {"record":"decimal::Nearest"} },
   "diagram::graph_loop": { js: "graph_loop", params: [["g", {"record":"graph::GraphLayout"}], ["cell", {"record":"graph::GraphCell"}]], result: {"record":"graph::CheckedGraphArrow"} },
   "diagram::graph_loop_nested": { js: "graph_loop_nested", params: [["g", {"record":"graph::GraphLayout"}], ["cell", {"record":"graph::GraphCell"}], ["nth", "int"], ["rise", "int"]], result: {"record":"graph::CheckedGraphArrow"} },
   "diagram::graph_clear_arc": { js: "graph_clear_arc", params: [["g", {"record":"graph::GraphLayout"}], ["from", {"record":"graph::GraphCell"}], ["to", {"record":"graph::GraphCell"}], ["nodes", {"list":{"record":"diagram::GraphPlacedNode"}}], ["loops", {"list":"bool"}]], result: {"record":"graph::CheckedGraphArrow"} },
@@ -125,8 +128,6 @@ const $SIGNATURES = {
   "fitting::fit_measures": { js: "fit_measures", params: [["p", {"record":"fitting::FitParams"}]], result: {"record":"fitting::CheckedFitMeasures"} },
   "fitting::fit_search": { js: "fit_search", params: [["p", {"record":"fitting::FitParams"}]], result: {"record":"fitting::CheckedFitReport"} },
   "fitting::fit_compact": { js: "fit_compact", params: [["p", {"record":"fitting::FitParams"}]], result: {"record":"fitting::CheckedFitOptimum"} },
-  "graph::some_label": { js: "some_label", params: [["width", "int"], ["height", "int"]], result: {"record":"graph::OptGraphLabel"} },
-  "graph::no_label": { js: "no_label", params: [], result: {"record":"graph::OptGraphLabel"} },
   "graph::graph_limits": { js: "graph_limits", params: [["q", {"record":"graph::GraphRequest"}]], result: {"record":"graph::CheckedGraphLimits"} },
   "graph::graph_grid": { js: "graph_grid", params: [["q", {"record":"graph::GraphRequest"}], ["m", {"record":"graph::GraphLimits"}], ["across", "int"], ["inset", "int"], ["margin", "int"]], result: {"record":"graph::CheckedGraphLayout"} },
   "graph::graph_clearance": { js: "graph_clearance", params: [["g", {"record":"graph::GraphLayout"}]], result: {"record":"opt::CheckedInt"} },
@@ -147,91 +148,60 @@ const $SIGNATURES = {
   "int::floor_div": { js: "floor_div", params: [["err", "string"], ["f", "string"], ["a", "int"], ["b", "int"]], result: {"record":"Tuple(Str,Int)"} },
   "int::ceil_div": { js: "ceil_div", params: [["err", "string"], ["f", "string"], ["a", "int"], ["b", "int"]], result: {"record":"Tuple(Str,Int)"} },
   "int::ceil_of": { js: "ceil_of", params: [["err", "string"], ["f", "string"], ["x", "float64"], ["text", "string"]], result: {"record":"Tuple(Str,Int)"} },
-  "layout::no_choice": { js: "no_choice", params: [], result: {"record":"layout::OptChoice"} },
-  "layout::some_size": { js: "some_size", params: [["value", {"record":"layout::Size"}]], result: {"record":"layout::OptSize"} },
-  "layout::no_size": { js: "no_size", params: [], result: {"record":"layout::OptSize"} },
-  "layout::some_measurements": { js: "some_measurements", params: [["value", {"list":{"record":"layout::Measurement"}}]], result: {"record":"layout::OptListOfMeasurement"} },
-  "layout::no_measurements": { js: "no_measurements", params: [], result: {"record":"layout::OptListOfMeasurement"} },
-  "layout::default_measurements": { js: "default_measurements", params: [["ms", {"record":"layout::OptListOfMeasurement"}]], result: {"list":{"record":"layout::Measurement"}} },
-  "layout::layout_extent": { js: "layout_extent", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"]], result: {"record":"opt::OptNum"} },
+  "layout::layout_extent": { js: "layout_extent", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"]], result: {"record":"Option(Num)"} },
   "layout::plain_finding": { js: "plain_finding", params: [["code", "string"], ["parent", "string"], ["axis", "string"], ["path", {"list":"string"}], ["correction", "string"]], result: {"record":"layout::Finding"} },
-  "layout::eui_variant": { js: "eui_variant", params: [["offers", {"map":"float64"}], ["variants", {"list":{"record":"layout::Variant"}}]], result: {"record":"layout::OptChoice"} },
+  "layout::eui_variant": { js: "eui_variant", params: [["offers", {"map":"float64"}], ["variants", {"list":{"record":"layout::Variant"}}]], result: {"record":"Option(layout::Choice)"} },
   "layout::eui_variant_valid": { js: "eui_variant_valid", params: [["offers", {"map":"float64"}], ["v", {"record":"layout::Variant"}], ["fallback", "bool"]], result: "bool" },
   "layout::eui_matches_offer": { js: "eui_matches_offer", params: [["offers", {"map":"float64"}], ["v", {"record":"layout::Variant"}]], result: "bool" },
-  "layout::eui_demand": { js: "eui_demand", params: [["c", {"record":"layout::Child"}], ["axis", "string"], ["preferred", {"record":"opt::OptNum"}]], result: {"record":"layout::Demand"} },
+  "layout::eui_demand": { js: "eui_demand", params: [["c", {"record":"layout::Child"}], ["axis", "string"], ["preferred", {"record":"Option(Num)"}]], result: {"record":"layout::Demand"} },
   "layout::eui_clamp": { js: "eui_clamp", params: [["v", "float64"], ["s", {"record":"layout::Size"}]], result: "float64" },
-  "layout::eui_reserve": { js: "eui_reserve", params: [["d", {"record":"layout::Demand"}], ["inner", "float64"]], result: {"record":"opt::OptNum"} },
+  "layout::eui_reserve": { js: "eui_reserve", params: [["d", {"record":"layout::Demand"}], ["inner", "float64"]], result: {"record":"Option(Num)"} },
   "layout::eui_weight": { js: "eui_weight", params: [["s", {"record":"layout::Size"}], ["n", "float64"]], result: "float64" },
   "layout::eui_redistribute": { js: "eui_redistribute", params: [["demands", {"list":{"record":"layout::Demand"}}], ["a", {"record":"layout::Shares"}]], result: {"record":"layout::CheckedShares"} },
   "layout::eui_offset": { js: "eui_offset", params: [["mode", "string"], ["spare", "float64"]], result: "float64" },
   "layout::eui_positions": { js: "eui_positions", params: [["sizes", {"list":"float64"}], ["gap", "float64"], ["distribution", "string"], ["spare", "float64"]], result: {"list":"float64"} },
   "layout::eui_deficit": { js: "eui_deficit", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"], ["sizes", {"list":"float64"}], ["gaps", "float64"], ["delta", "float64"]], result: {"list":{"record":"layout::Finding"}} },
   "layout::eui_unresolved": { js: "eui_unresolved", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"], ["ds", {"list":{"record":"layout::Demand"}}], ["linear", "bool"]], result: {"list":{"record":"layout::Finding"}} },
-  "layout::eui_linear": { js: "eui_linear", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"], ["extent", {"record":"opt::OptNum"}], ["ds", {"list":{"record":"layout::Demand"}}]], result: {"record":"layout::OptAxis"} },
-  "layout::eui_intrinsic": { js: "eui_intrinsic", params: [["d", {"record":"layout::Demand"}]], result: {"record":"opt::OptNum"} },
-  "layout::eui_shared": { js: "eui_shared", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"], ["extent", {"record":"opt::OptNum"}], ["ds", {"list":{"record":"layout::Demand"}}]], result: {"record":"layout::OptAxis"} },
-  "layout::eui_axis": { js: "eui_axis", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"], ["inset", "float64"], ["ds", {"list":{"record":"layout::Demand"}}]], result: {"record":"layout::OptAxis"} },
-  "layout::eui_size_valid": { js: "eui_size_valid", params: [["s", {"record":"layout::OptSize"}]], result: "bool" },
+  "layout::eui_linear": { js: "eui_linear", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"], ["extent", {"record":"Option(Num)"}], ["ds", {"list":{"record":"layout::Demand"}}]], result: {"record":"Option(layout::Axis)"} },
+  "layout::eui_intrinsic": { js: "eui_intrinsic", params: [["d", {"record":"layout::Demand"}]], result: {"record":"Option(Num)"} },
+  "layout::eui_shared": { js: "eui_shared", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"], ["extent", {"record":"Option(Num)"}], ["ds", {"list":{"record":"layout::Demand"}}]], result: {"record":"Option(layout::Axis)"} },
+  "layout::eui_axis": { js: "eui_axis", params: [["box_", {"record":"layout::Layout"}], ["axis", "string"], ["inset", "float64"], ["ds", {"list":{"record":"layout::Demand"}}]], result: {"record":"Option(layout::Axis)"} },
+  "layout::eui_size_valid": { js: "eui_size_valid", params: [["s", {"record":"Option(layout::Size)"}]], result: "bool" },
   "layout::eui_child_valid": { js: "eui_child_valid", params: [["c", {"record":"layout::Child"}]], result: "bool" },
   "layout::eui_box_problems": { js: "eui_box_problems", params: [["box_", {"record":"layout::Layout"}], ["cs", {"list":{"record":"layout::Child"}}]], result: {"list":{"record":"layout::Finding"}} },
-  "layout::eui_measured_height": { js: "eui_measured_height", params: [["c", {"record":"layout::Child"}], ["width", "float64"]], result: {"record":"opt::OptNum"} },
+  "layout::eui_measured_height": { js: "eui_measured_height", params: [["c", {"record":"layout::Child"}], ["width", "float64"]], result: {"record":"Option(Num)"} },
   "layout::eui_frame": { js: "eui_frame", params: [["box_", {"record":"layout::Layout"}], ["child", {"record":"layout::Child"}], ["inset", "float64"], ["x", {"record":"layout::Axis"}], ["y", {"record":"layout::Axis"}], ["i", "int"]], result: {"record":"layout::CheckedFrame"} },
   "layout::eui_clip_problems": { js: "eui_clip_problems", params: [["box_", {"record":"layout::Layout"}], ["cs", {"list":{"record":"layout::Child"}}], ["frames", {"list":{"record":"layout::Frame"}}], ["width", "float64"], ["height", "float64"]], result: {"record":"layout::CheckedFindings"} },
   "layout::eui_reject_layout": { js: "eui_reject_layout", params: [["box_", {"record":"layout::Layout"}], ["issues", {"list":{"record":"layout::Finding"}}]], result: {"record":"layout::Result"} },
   "layout::eui_place_layout": { js: "eui_place_layout", params: [["box_", {"record":"layout::Layout"}], ["cs", {"list":{"record":"layout::Child"}}], ["inset", "float64"], ["x", {"record":"layout::Axis"}]], result: {"record":"layout::CheckedResult"} },
   "layout::eui_layout": { js: "eui_layout", params: [["box_", {"record":"layout::Layout"}], ["children", {"list":{"record":"layout::Child"}}]], result: {"record":"layout::Result"} },
   "layout::eui_snap": { js: "eui_snap", params: [["f", {"record":"layout::Frame"}], ["scale", "float64"]], result: {"record":"layout::CheckedFrame"} },
-  "num::min": { js: "min", params: [["a", "float64"], ["b", "float64"]], result: "float64" },
-  "num::max": { js: "max", params: [["a", "float64"], ["b", "float64"]], result: "float64" },
-  "num::abs": { js: "abs", params: [["x", "float64"]], result: "float64" },
-  "num::trunc": { js: "trunc", params: [["x", "float64"]], result: "float64" },
-  "num::floor": { js: "floor", params: [["x", "float64"]], result: "float64" },
-  "num::ceil": { js: "ceil", params: [["x", "float64"]], result: "float64" },
   "num::round": { js: "round", params: [["x", "float64"]], result: "float64" },
-  "num::sqrt": { js: "sqrt", params: [["x", "float64"]], result: {"record":"opt::CheckedNum"} },
   "num::sum": { js: "sum", params: [["xs", {"list":"float64"}]], result: "float64" },
   "opt::checked_int": { js: "checked_int", params: [["value", "int"]], result: {"record":"opt::CheckedInt"} },
   "opt::failed_int": { js: "failed_int", params: [["message", "string"]], result: {"record":"opt::CheckedInt"} },
-  "opt::some_num": { js: "some_num", params: [["value", "float64"]], result: {"record":"opt::OptNum"} },
-  "opt::no_num": { js: "no_num", params: [], result: {"record":"opt::OptNum"} },
-  "opt::some_str": { js: "some_str", params: [["value", "string"]], result: {"record":"opt::OptStr"} },
-  "opt::no_str": { js: "no_str", params: [], result: {"record":"opt::OptStr"} },
-  "opt::some_bool": { js: "some_bool", params: [["value", "bool"]], result: {"record":"opt::OptBool"} },
-  "opt::no_bool": { js: "no_bool", params: [], result: {"record":"opt::OptBool"} },
-  "opt::some_nums": { js: "some_nums", params: [["value", {"list":"float64"}]], result: {"record":"opt::OptListOfNum"} },
-  "opt::no_nums": { js: "no_nums", params: [], result: {"record":"opt::OptListOfNum"} },
-  "opt::some_num_map": { js: "some_num_map", params: [["value", {"map":"float64"}]], result: {"record":"opt::OptMapOfNum"} },
-  "opt::no_num_map": { js: "no_num_map", params: [], result: {"record":"opt::OptMapOfNum"} },
-  "opt::default_num": { js: "default_num", params: [["x", {"record":"opt::OptNum"}], ["d", "float64"]], result: "float64" },
-  "opt::default_str": { js: "default_str", params: [["x", {"record":"opt::OptStr"}], ["d", "string"]], result: "string" },
-  "opt::default_bool": { js: "default_bool", params: [["x", {"record":"opt::OptBool"}], ["d", "bool"]], result: "bool" },
-  "opt::default_num_map": { js: "default_num_map", params: [["x", {"record":"opt::OptMapOfNum"}]], result: {"map":"float64"} },
-  "opt::lookup_num": { js: "lookup_num", params: [["m", {"map":"float64"}], ["key", "string"]], result: {"record":"opt::OptNum"} },
-  "opt::lookup_str": { js: "lookup_str", params: [["m", {"map":"string"}], ["key", "string"]], result: {"record":"opt::OptStr"} },
+  "opt::text_or": { js: "text_or", params: [["x", {"record":"Option(Str)"}], ["d", "string"]], result: "string" },
+  "opt::lookup_num": { js: "lookup_num", params: [["m", {"map":"float64"}], ["key", "string"]], result: {"record":"Option(Num)"} },
+  "opt::lookup_str": { js: "lookup_str", params: [["m", {"map":"string"}], ["key", "string"]], result: {"record":"Option(Str)"} },
   "opt::contains_text": { js: "contains_text", params: [["xs", {"list":"string"}], ["x", "string"]], result: "bool" },
   "opt::distinct_texts": { js: "distinct_texts", params: [["xs", {"list":"string"}]], result: "bool" },
   "page::frame": { js: "frame", params: [["upper", "int"], ["tracks", {"list":"int"}], ["gap", "int"], ["limit", "int"], ["inset", "int"]], result: {"record":"page::PageVariant"} },
-  "page::page_frame": { js: "page_frame", params: [["layout", {"record":"page::PageLayout"}], ["width", "int"]], result: {"record":"page::OptPageVariant"} },
+  "page::page_frame": { js: "page_frame", params: [["layout", {"record":"page::PageLayout"}], ["width", "int"]], result: {"record":"Option(page::PageVariant)"} },
   "page::valid_layout": { js: "valid_layout", params: [["rule", {"record":"page::PageLayout"}]], result: {"record":"opt::CheckedBool"} },
   "placement::no_placement": { js: "no_placement", params: [], result: {"record":"placement::Placement"} },
-  "placement::eui_units": { js: "eui_units", params: [["text", {"record":"opt::OptStr"}], ["tokens", {"map":"float64"}]], result: {"record":"opt::OptNum"} },
+  "placement::eui_units": { js: "eui_units", params: [["text", {"record":"Option(Str)"}], ["tokens", {"map":"float64"}]], result: {"record":"Option(Num)"} },
   "placement::eui_axis_request": { js: "eui_axis_request", params: [["style", {"map":"string"}], ["axis", "string"], ["tokens", {"map":"float64"}]], result: {"record":"layout::Size"} },
   "placement::eui_known_style": { js: "eui_known_style", params: [["style", {"map":"string"}]], result: "bool" },
   "placement::eui_to_child": { js: "eui_to_child", params: [["x", {"record":"engine::UiInstance"}], ["env", {"record":"placement::Placement"}], ["actions", {"list":"string"}]], result: {"record":"layout::Child"} },
-  "placement::eui_choose_layout": { js: "eui_choose_layout", params: [["parent", {"record":"engine::UiInstance"}], ["env", {"record":"placement::Placement"}]], result: {"record":"layout::OptChoice"} },
-  "placement::eui_group_extent": { js: "eui_group_extent", params: [["request", {"record":"layout::Size"}], ["allocation", {"record":"opt::OptNum"}]], result: {"record":"opt::OptNum"} },
+  "placement::eui_choose_layout": { js: "eui_choose_layout", params: [["parent", {"record":"engine::UiInstance"}], ["env", {"record":"placement::Placement"}]], result: {"record":"Option(layout::Choice)"} },
+  "placement::eui_group_extent": { js: "eui_group_extent", params: [["request", {"record":"layout::Size"}], ["allocation", {"record":"Option(Num)"}]], result: {"record":"Option(Num)"} },
   "placement::eui_to_box": { js: "eui_to_box", params: [["parent", {"record":"engine::UiInstance"}], ["env", {"record":"placement::Placement"}], ["style", {"map":"string"}]], result: {"record":"layout::Layout"} },
   "placement::eui_bad_group": { js: "eui_bad_group", params: [["path", "string"], ["code", "string"], ["correction", "string"]], result: {"record":"placement::Placed"} },
   "placement::eui_place_measured": { js: "eui_place_measured", params: [["box_", {"record":"layout::Layout"}], ["cs", {"list":{"record":"layout::Child"}}]], result: {"record":"layout::CheckedResult"} },
   "placement::eui_place_chosen": { js: "eui_place_chosen", params: [["p", {"record":"engine::UiInstance"}], ["children", {"list":{"record":"engine::UiInstance"}}], ["actions", {"list":"string"}], ["env", {"record":"placement::Placement"}], ["variant", "string"]], result: {"record":"placement::Placed"} },
-  "placement::eui_place_group": { js: "eui_place_group", params: [["tree", {"record":"engine::UiTree"}], ["parent", "string"], ["env", {"record":"placement::Placement"}]], result: {"record":"placement::OptPlaced"} },
-  "text::char_len": { js: "char_len", params: [["s", "string"], ["i", "int"]], result: "int" },
-  "text::char_at": { js: "char_at", params: [["s", "string"], ["i", "int"]], result: "string" },
-  "text::chars": { js: "chars", params: [["s", "string"]], result: {"list":"string"} },
+  "placement::eui_place_group": { js: "eui_place_group", params: [["tree", {"record":"engine::UiTree"}], ["parent", "string"], ["env", {"record":"placement::Placement"}]], result: {"record":"Option(placement::Placed)"} },
   "text::lower": { js: "lower", params: [["s", "string"]], result: "string" },
-  "text::is_space": { js: "is_space", params: [["c", "string"]], result: "bool" },
-  "text::trim": { js: "trim", params: [["s", "string"]], result: "string" },
-  "text::parse_number": { js: "parse_number", params: [["s", "string"]], result: {"record":"text::ParsedNumber"} },
+  "text::parse_number": { js: "parse_number", params: [["s", "string"]], result: {"record":"Option(text::ParsedNumber)"} },
 };
 
 export const types = $TYPES;
@@ -440,18 +410,54 @@ function $map(where, et, v) {
     return [$enc.encode(k), k, x];
   });
   keyed.sort((p, q) => $cmpBytes(p[0], q[0]));
-  const n = keyed.length;
-  const a = $alloc(16 + 16 * n);
-  $dv.setUint32(a + 8, n, true);
-  $dv.setUint32(a + 12, n, true);
-  keyed.forEach(([, k, x], i) => {
-    const e = a + 16 + 16 * i;
-    const ka = $text(`${where}: a key`, k);
-    $view();
-    $dv.setUint32(e, ka, true);
-    $store(et, e + 8, $put(et, x, `${where}[${JSON.stringify(k)}]`));
-  });
-  return a;
+  // The keys and values made first: a node is written right after it is
+  // made, with nothing made between.
+  let items = keyed.map(([, k, x]) => [
+    $text(`${where}: a key`, k),
+    $put(et, x, `${where}[${JSON.stringify(k)}]`),
+  ]);
+  // The B-tree of docs/cir.md §5.1 from the leaves up: a level's entries
+  // spread evenly over the fewest nodes that hold them, an entry between
+  // two nodes going up to the next level.
+  let kids = null;
+  let height = 0;
+  for (;;) {
+    const m = items.length;
+    const count = Math.ceil((m + 1) / ($MAP_MAX + 1));
+    const each = Math.floor((m - count + 1) / count);
+    const more = (m - count + 1) % count;
+    const nodes = [];
+    const up = [];
+    let at = 0;
+    let kid = 0;
+    for (let j = 0; j < count; j++) {
+      const n = each + (j < more ? 1 : 0);
+      const node = $alloc(kids === null ? $MAP_LEAF : $MAP_INNER);
+      $dv.setUint32(node + 8, n, true);
+      $dv.setUint32(node + 12, kids === null ? 1 : 0, true);
+      for (let i = 0; i < n; i++) {
+        const [ka, x] = items[at + i];
+        $dv.setUint32(node + 16 + 16 * i, ka, true);
+        $store(et, node + 24 + 16 * i, x);
+      }
+      if (kids !== null)
+        for (let i = 0; i <= n; i++) $dv.setUint32(node + $MAP_CH + 4 * i, kids[kid + i], true);
+      kid += n + 1;
+      at += n;
+      nodes.push(node);
+      if (j + 1 < count) up.push(items[at++]);
+    }
+    height++;
+    if (count === 1) {
+      const a = $alloc(20);
+      $dv.setUint32(a + 8, keyed.length, true);
+      $dv.setUint32(a + 12, height, true);
+      $dv.setUint32(a + 16, nodes[0], true);
+      return a;
+    }
+    items = up;
+    kids = nodes;
+  }
 }
 
 function $record(where, name, v) {
@@ -487,10 +493,16 @@ function $load(t, a) {
   return $get(t, $dv.getUint32(a, true));
 }
 
+// A text of the module as a JS string; one that is not UTF-8 has none
+// (docs/cir.md §0.11, §5.3) and throws a TypeError named so.
 function $textAt(a) {
   if (a === 0) return "";
   const n = $dv.getUint32(a + 8, true);
-  return $dec.decode($u8.subarray(a + 12, a + 12 + n));
+  try {
+    return $dec.decode($u8.subarray(a + 12, a + 12 + n));
+  } catch (e) {
+    throw new TypeError("text-not-utf8: a text that is not UTF-8");
+  }
 }
 
 // The value of shape `t` held by the block at `a`.
@@ -512,13 +524,21 @@ function $get(t, a) {
     return out;
   }
   if (t.map !== undefined) {
+    // The nodes in order (docs/cir.md §5.1): each child before the entry
+    // after it.
     const m = new Map();
-    if (a === 0) return m;
-    const n = $dv.getUint32(a + 8, true);
-    for (let i = 0; i < n; i++) {
-      const e = a + 16 + 16 * i;
-      m.set($textAt($dv.getUint32(e, true)), $load(t.map, e + 8));
-    }
+    if (a === 0 || $dv.getUint32(a + 8, true) === 0) return m;
+    const walk = (x) => {
+      const n = $dv.getUint32(x + 8, true);
+      const leaf = $dv.getUint32(x + 12, true) !== 0;
+      for (let i = 0; i <= n; i++) {
+        if (!leaf) walk($dv.getUint32(x + $MAP_CH + 4 * i, true));
+        if (i === n) break;
+        const e = x + 16 + 16 * i;
+        m.set($textAt($dv.getUint32(e, true)), $load(t.map, e + 8));
+      }
+    };
+    walk($dv.getUint32(a + 16, true));
     return m;
   }
   const o = {};
@@ -576,10 +596,6 @@ export function is_skipped(...args) {
 
 export function is_cased(...args) {
   return $call("case::is_cased", args);
-}
-
-export function nearest(...args) {
-  return $call("decimal::nearest", args);
 }
 
 export function graph_loop(...args) {
@@ -666,14 +682,6 @@ export function fit_compact(...args) {
   return $call("fitting::fit_compact", args);
 }
 
-export function some_label(...args) {
-  return $call("graph::some_label", args);
-}
-
-export function no_label(...args) {
-  return $call("graph::no_label", args);
-}
-
 export function graph_limits(...args) {
   return $call("graph::graph_limits", args);
 }
@@ -752,30 +760,6 @@ export function ceil_div(...args) {
 
 export function ceil_of(...args) {
   return $call("int::ceil_of", args);
-}
-
-export function no_choice(...args) {
-  return $call("layout::no_choice", args);
-}
-
-export function some_size(...args) {
-  return $call("layout::some_size", args);
-}
-
-export function no_size(...args) {
-  return $call("layout::no_size", args);
-}
-
-export function some_measurements(...args) {
-  return $call("layout::some_measurements", args);
-}
-
-export function no_measurements(...args) {
-  return $call("layout::no_measurements", args);
-}
-
-export function default_measurements(...args) {
-  return $call("layout::default_measurements", args);
 }
 
 export function layout_extent(...args) {
@@ -890,36 +874,8 @@ export function eui_snap(...args) {
   return $call("layout::eui_snap", args);
 }
 
-export function min(...args) {
-  return $call("num::min", args);
-}
-
-export function max(...args) {
-  return $call("num::max", args);
-}
-
-export function abs(...args) {
-  return $call("num::abs", args);
-}
-
-export function trunc(...args) {
-  return $call("num::trunc", args);
-}
-
-export function floor(...args) {
-  return $call("num::floor", args);
-}
-
-export function ceil(...args) {
-  return $call("num::ceil", args);
-}
-
 export function round(...args) {
   return $call("num::round", args);
-}
-
-export function sqrt(...args) {
-  return $call("num::sqrt", args);
 }
 
 export function sum(...args) {
@@ -934,60 +890,8 @@ export function failed_int(...args) {
   return $call("opt::failed_int", args);
 }
 
-export function some_num(...args) {
-  return $call("opt::some_num", args);
-}
-
-export function no_num(...args) {
-  return $call("opt::no_num", args);
-}
-
-export function some_str(...args) {
-  return $call("opt::some_str", args);
-}
-
-export function no_str(...args) {
-  return $call("opt::no_str", args);
-}
-
-export function some_bool(...args) {
-  return $call("opt::some_bool", args);
-}
-
-export function no_bool(...args) {
-  return $call("opt::no_bool", args);
-}
-
-export function some_nums(...args) {
-  return $call("opt::some_nums", args);
-}
-
-export function no_nums(...args) {
-  return $call("opt::no_nums", args);
-}
-
-export function some_num_map(...args) {
-  return $call("opt::some_num_map", args);
-}
-
-export function no_num_map(...args) {
-  return $call("opt::no_num_map", args);
-}
-
-export function default_num(...args) {
-  return $call("opt::default_num", args);
-}
-
-export function default_str(...args) {
-  return $call("opt::default_str", args);
-}
-
-export function default_bool(...args) {
-  return $call("opt::default_bool", args);
-}
-
-export function default_num_map(...args) {
-  return $call("opt::default_num_map", args);
+export function text_or(...args) {
+  return $call("opt::text_or", args);
 }
 
 export function lookup_num(...args) {
@@ -1066,28 +970,8 @@ export function eui_place_group(...args) {
   return $call("placement::eui_place_group", args);
 }
 
-export function char_len(...args) {
-  return $call("text::char_len", args);
-}
-
-export function char_at(...args) {
-  return $call("text::char_at", args);
-}
-
-export function chars(...args) {
-  return $call("text::chars", args);
-}
-
 export function lower(...args) {
   return $call("text::lower", args);
-}
-
-export function is_space(...args) {
-  return $call("text::is_space", args);
-}
-
-export function trim(...args) {
-  return $call("text::trim", args);
 }
 
 export function parse_number(...args) {
@@ -1098,7 +982,6 @@ export const functions = {
   "case::lower_char": lower_char,
   "case::is_skipped": is_skipped,
   "case::is_cased": is_cased,
-  "decimal::nearest": nearest,
   "diagram::graph_loop": graph_loop,
   "diagram::graph_loop_nested": graph_loop_nested,
   "diagram::graph_clear_arc": graph_clear_arc,
@@ -1120,8 +1003,6 @@ export const functions = {
   "fitting::fit_measures": fit_measures,
   "fitting::fit_search": fit_search,
   "fitting::fit_compact": fit_compact,
-  "graph::some_label": some_label,
-  "graph::no_label": no_label,
   "graph::graph_limits": graph_limits,
   "graph::graph_grid": graph_grid,
   "graph::graph_clearance": graph_clearance,
@@ -1142,12 +1023,6 @@ export const functions = {
   "int::floor_div": floor_div,
   "int::ceil_div": ceil_div,
   "int::ceil_of": ceil_of,
-  "layout::no_choice": no_choice,
-  "layout::some_size": some_size,
-  "layout::no_size": no_size,
-  "layout::some_measurements": some_measurements,
-  "layout::no_measurements": no_measurements,
-  "layout::default_measurements": default_measurements,
   "layout::layout_extent": layout_extent,
   "layout::plain_finding": plain_finding,
   "layout::eui_variant": eui_variant,
@@ -1176,31 +1051,11 @@ export const functions = {
   "layout::eui_place_layout": eui_place_layout,
   "layout::eui_layout": eui_layout,
   "layout::eui_snap": eui_snap,
-  "num::min": min,
-  "num::max": max,
-  "num::abs": abs,
-  "num::trunc": trunc,
-  "num::floor": floor,
-  "num::ceil": ceil,
   "num::round": round,
-  "num::sqrt": sqrt,
   "num::sum": sum,
   "opt::checked_int": checked_int,
   "opt::failed_int": failed_int,
-  "opt::some_num": some_num,
-  "opt::no_num": no_num,
-  "opt::some_str": some_str,
-  "opt::no_str": no_str,
-  "opt::some_bool": some_bool,
-  "opt::no_bool": no_bool,
-  "opt::some_nums": some_nums,
-  "opt::no_nums": no_nums,
-  "opt::some_num_map": some_num_map,
-  "opt::no_num_map": no_num_map,
-  "opt::default_num": default_num,
-  "opt::default_str": default_str,
-  "opt::default_bool": default_bool,
-  "opt::default_num_map": default_num_map,
+  "opt::text_or": text_or,
   "opt::lookup_num": lookup_num,
   "opt::lookup_str": lookup_str,
   "opt::contains_text": contains_text,
@@ -1220,11 +1075,6 @@ export const functions = {
   "placement::eui_place_measured": eui_place_measured,
   "placement::eui_place_chosen": eui_place_chosen,
   "placement::eui_place_group": eui_place_group,
-  "text::char_len": char_len,
-  "text::char_at": char_at,
-  "text::chars": chars,
   "text::lower": lower,
-  "text::is_space": is_space,
-  "text::trim": trim,
   "text::parse_number": parse_number,
 };

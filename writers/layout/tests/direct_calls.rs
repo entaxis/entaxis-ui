@@ -15,15 +15,12 @@ use ui_layout::graph::{
     GraphCell, GraphLabel, GraphLayout, GraphParams, GraphPoint, GraphRequest, graph_arrow,
     graph_center, graph_clearance, graph_fit, graph_grid, graph_limits, graph_rank,
     graph_search_invariants, graph_search_measures, graph_search_params, graph_search_readable,
-    no_label, some_label,
 };
 use ui_layout::layout::{
     Axis, Demand, Frame, Layout, Shares, eui_axis, eui_frame, eui_intrinsic, eui_linear,
     eui_place_layout, eui_redistribute, eui_reserve, eui_shared, eui_snap, eui_unresolved,
     eui_variant,
 };
-use ui_layout::num::sqrt;
-use ui_layout::opt::{no_num, some_num};
 use ui_layout::page::{PageLayout, frame, valid_layout};
 use ui_layout::placement::{eui_place_measured, no_placement};
 
@@ -31,7 +28,7 @@ fn demand(id: &str, s: ui_layout::layout::Size) -> Demand {
     Demand {
         id: id.to_string(),
         size: s,
-        preferred: no_num(),
+        preferred: None,
     }
 }
 
@@ -56,7 +53,7 @@ fn eui_variant_negative_viewport() {
         &nums(&[("viewport", -5.0)]),
         &[variant("base", None, None, None)],
     );
-    assert!(!r.present);
+    assert!(r.is_none());
     let r = eui_variant(
         &nums(&[("pane", 500.0), ("viewport", -5.0)]),
         &[
@@ -64,12 +61,12 @@ fn eui_variant_negative_viewport() {
             variant("base", None, None, None),
         ],
     );
-    assert!(!r.present);
+    assert!(r.is_none());
 }
 
 #[test]
 fn eui_place_group_negative_viewport() {
-    use ui_layout::placement::{OptListOfResponsive, Responsive, eui_place_group};
+    use ui_layout::placement::{Responsive, eui_place_group};
     let body = r#"["ChapterLink","open","body"]"#;
     let tree = common::tree(vec![common::instance(
         "body",
@@ -86,16 +83,13 @@ fn eui_place_group_negative_viewport() {
         ],
     )]);
     let mut env = no_placement();
-    env.width = some_num(320.0);
-    env.offers = ui_layout::opt::some_num_map(&nums(&[("viewport", -5.0)]));
-    env.variants = OptListOfResponsive {
-        present: true,
-        value: vec![Responsive {
-            when: variant("plain", None, None, None),
-            layout: Default::default(),
-        }],
-    };
-    assert!(!eui_place_group(&tree, body, &env).present);
+    env.width = Some(320.0);
+    env.offers = Some(nums(&[("viewport", -5.0)]));
+    env.variants = Some(vec![Responsive {
+        when: variant("plain", None, None, None),
+        layout: Default::default(),
+    }]);
+    assert!(eui_place_group(&tree, body, &env).is_none());
 }
 
 // Item: errors.
@@ -152,71 +146,64 @@ fn eui_fit_step_empty_trace() {
     assert!(!eui_fit_step(&[], &cfg).present);
 }
 
-#[test]
-fn sqrt_negative() {
-    assert_eq!(sqrt(-1.0).error, "sqrt(): argument must not be negative");
-    let z = sqrt(-0.0);
-    assert!(z.error.is_empty() && z.value == 0.0 && z.value.is_sign_positive());
-}
-
 // Item: requests without their values, absent measurements.
 
 #[test]
 fn eui_reserve_without_value() {
-    assert!(!eui_reserve(&demand("a", size("fraction", None, None, None)), 100.0).present);
-    assert!(!eui_reserve(&demand("a", size("fixed", None, None, None)), 100.0).present);
-    assert!(!eui_reserve(&demand("a", size("fixed", None, Some(5.0), None)), 100.0).present);
-    assert!(!eui_reserve(&demand("a", size("fraction", None, None, Some(5.0))), 100.0).present);
-    assert_eq!(eui_reserve(&demand("a", fixed(5.0)), 100.0), some_num(5.0));
+    assert!(eui_reserve(&demand("a", size("fraction", None, None, None)), 100.0).is_none());
+    assert!(eui_reserve(&demand("a", size("fixed", None, None, None)), 100.0).is_none());
+    assert!(eui_reserve(&demand("a", size("fixed", None, Some(5.0), None)), 100.0).is_none());
+    assert!(eui_reserve(&demand("a", size("fraction", None, None, Some(5.0))), 100.0).is_none());
+    assert_eq!(eui_reserve(&demand("a", fixed(5.0)), 100.0), Some(5.0));
 }
 
 #[test]
 fn eui_axes_without_value() {
     let no_fixed = demand("a", size("fixed", None, None, None));
     let no_fraction = demand("b", size("fraction", None, None, None));
-    assert!(!eui_intrinsic(&no_fixed).present);
+    assert!(eui_intrinsic(&no_fixed).is_none());
     assert!(
-        !eui_linear(
+        eui_linear(
             &row(),
             "width",
-            &some_num(100.0),
+            Some(100.0),
             std::slice::from_ref(&no_fixed)
         )
-        .present
+        .is_none()
     );
     assert!(
-        !eui_linear(
+        eui_linear(
             &row(),
             "width",
-            &some_num(100.0),
+            Some(100.0),
             &[demand("a", fixed(5.0)), no_fraction.clone()]
         )
-        .present
+        .is_none()
     );
-    assert!(!eui_linear(&row(), "width", &no_num(), std::slice::from_ref(&no_fixed)).present);
+    assert!(eui_linear(&row(), "width", None, std::slice::from_ref(&no_fixed)).is_none());
     assert!(
-        !eui_shared(
+        eui_shared(
             &row(),
             "height",
-            &some_num(100.0),
+            Some(100.0),
             std::slice::from_ref(&no_fraction)
         )
-        .present
+        .is_none()
     );
     assert!(
-        !eui_shared(
+        eui_shared(
             &row(),
             "height",
-            &some_num(100.0),
+            Some(100.0),
             &[
                 demand("a", common::fill()),
                 demand("b", size("fixed", None, None, None))
             ]
         )
-        .present
+        .is_none()
     );
     let wide = B::new("p", "row").width(100.0).build();
-    assert!(!eui_axis(&wide, "width", 0.0, std::slice::from_ref(&no_fixed)).present);
+    assert!(eui_axis(&wide, "width", 0.0, std::slice::from_ref(&no_fixed)).is_none());
     assert!(eui_unresolved(&row(), "width", &[no_fixed], false).is_empty());
 }
 
@@ -239,7 +226,7 @@ fn eui_place_layout_without_value() {
     assert!(r.value.frames.is_empty());
     assert_eq!(r.value.findings.len(), 1);
     assert_eq!(r.value.findings[0].code, "UI105");
-    assert_eq!(r.value.findings[0].reservations.value, vec![10.0]);
+    assert_eq!(r.value.findings[0].reservations, Some(vec![10.0]));
 }
 
 /// The outcome of `eui_place_measured`: its error, else `None` for unknown,
@@ -406,9 +393,9 @@ fn request(width: i64, columns: i64, rows: i64) -> GraphRequest {
         width,
         columns,
         rows,
-        node: no_label(),
-        column: no_label(),
-        row: no_label(),
+        node: None,
+        column: None,
+        row: None,
     }
 }
 
@@ -422,9 +409,12 @@ fn overflow_graph_limits() {
         width: 100,
         columns: 2,
         rows: 2,
-        node: some_label(3037000500, 1),
-        column: no_label(),
-        row: no_label(),
+        node: Some(GraphLabel {
+            width: 3037000500,
+            height: 1,
+        }),
+        column: None,
+        row: None,
     };
     assert_eq!(graph_limits(&q).error, SQUARE);
 }
@@ -725,8 +715,7 @@ fn int_within_2_30() {
                 assert_eq!(graph_search_readable(&p).error, "");
                 let f = graph_fit(&request(width, count, count));
                 assert_eq!(f.error, "");
-                if f.value.layout.present {
-                    let g = &f.value.layout.value;
+                if let Some(g) = &f.value.layout {
                     let last = cell(g.columns - 1, g.rows - 1);
                     assert_eq!(graph_center(g, last.column, last.row).error, "");
                     let span = (g.columns - 1) * g.across;
@@ -869,16 +858,15 @@ fn absent_fields_read_as_null() {
     let hug = Demand {
         id: "a".to_string(),
         size: size("hug", None, None, None),
-        preferred: some_num(5.0),
+        preferred: Some(5.0),
     };
-    let w = eui_axis(&scroll, "width", 0.0, std::slice::from_ref(&hug));
-    assert!(w.present);
-    assert_eq!((w.value.inner, w.value.sizes.clone()), (80.0, vec![5.0]));
-    let h = eui_axis(&scroll, "height", 0.0, std::slice::from_ref(&hug));
-    assert_eq!((h.value.inner, h.value.sizes.clone()), (5.0, vec![5.0]));
+    let w = eui_axis(&scroll, "width", 0.0, std::slice::from_ref(&hug)).unwrap();
+    assert_eq!((w.inner, w.sizes), (80.0, vec![5.0]));
+    let h = eui_axis(&scroll, "height", 0.0, std::slice::from_ref(&hug)).unwrap();
+    assert_eq!((h.inner, h.sizes), (5.0, vec![5.0]));
     assert!(eui_matches_offer(
         &Default::default(),
         &variant("a", None, None, None)
     ));
-    assert!(!eui_measured_height(&C::new("a").build(), 10.0).present);
+    assert!(eui_measured_height(&C::new("a").build(), 10.0).is_none());
 }
