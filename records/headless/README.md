@@ -12,7 +12,7 @@ Captured on 2026-12-17 at commit 782a579 on a clean tree with entaxis-systems 0.
 
 ## Commands
 
-Run from the repository root. `task releases` downloads and verifies the release. `ui`, `library` and `books` are the worlds `UI`, `LIBRARY` and `BOOKS` of [Taskfile.yml](../../Taskfile.yml).
+Run from the root of revision `391c0d9`, whose `task releases` downloads and verifies the release. `ui`, `library` and `books` are the worlds `UI`, `LIBRARY` and `BOOKS` of its `Taskfile.yml`.
 
 ```sh
 task releases

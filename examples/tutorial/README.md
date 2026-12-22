@@ -11,7 +11,6 @@ published site depends on this comparison.
 Run from the root of this repository on Linux x86-64 with Git, tar and patch.
 Set `TUTORIAL` to an absolute path to a clone containing the pinned revision and
 `LEGACY` to the unpacked [Entaxis 0.3.0 distribution](../../DEVELOPMENT.md).
-`task releases` unpacks it to `build/releases/entaxis-0.3.0-x86_64-unknown-linux-gnu`.
 Start with no `build/tutorial` directory so an earlier comparison stays intact.
 Each edition gets a fresh copy of the archive. The production reads tutorial
 content and records in addition to the packages it imports.

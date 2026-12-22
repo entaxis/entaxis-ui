@@ -4,6 +4,8 @@ The owner's rule of 2026-12-17: no feature of UI 0.6.x may be lost when this rep
 
 Source: the full `task check` gate of commit 5e03c91 on Linux x86_64 with Entaxis 0.7.3: 25 test runs, 4,166 scenarios, 0 failed. Rows follow the order of the gate, grouped by task. Commands are shortened: `ES` is `entaxis-systems`, `ER` is `entaxis-realize`, and world flags are left out where the Taskfiles name them in a variable (`UI`, `PROOF`, `HTTP`, `LIBRARY`, `BOOKS`, `LAYOUT_STATIC`, `LAYOUT_BROWSER`, `DRIVER`, `LIBES`, `OBSERVE`, `EXERCISE`, `STUDIO`). A check that runs once per output or width says so in its row.
 
+The recipes that a row names are those of revision `391c0d9`: `Taskfile.yml`, `Layout.yml`, `Library.yml`, `Pages.yml`, `Tutorial.yml` and `.github/workflows/site.yml`. They run the engine that org adr-0075 stopped and were removed on 22 December 2026 (D204 in [console-design.md](console-design.md)). The removal proves nothing: a row without a check on the new line stays open, and the sources it names stay.
+
 Columns:
 
 - **id**: stable row id. `P-<task>-NN` for a gate check, `U-<kind>-NN` for a user-facing feature, `R-<area>-NN` for a reviewed record that no gate check produces.
@@ -11,7 +13,7 @@ Columns:
 - **feature**: what the check protects.
 - **packages**: from the [package table](migration.md#package-classes), with their phase. A used package is named when it raises the phase. Inputs outside the table (toolchain, catalog, tutorial repository, Qt reader) are named as such.
 - **phase**: the phase that must carry the row: the latest phase of the packages named. A package's direct `use` of a later-phase package raises it. `ThemeSearch` follows the table's judgement call and moves with Studio. Toolchain pins take phase 1, the first phase on the new toolchain. The legacy release and the tutorial repository take phase 3, the tutorial comparison; the Qt reader takes phase 4, the page comparison. `-` means the row protects no feature of this repository.
-- **new line**: the check on the Entaxis Spec line. `open` until a phase proves it. Phase 6 rows are proven in entaxis-studio, the new line's Studio (owner, 2026-12-17); their 0.6.x checks stay in this repository until then.
+- **new line**: the check on the Entaxis Spec line. `open` until a phase proves it. Phase 6 rows are proven in entaxis-studio, the new line's Studio (owner, 2026-12-17); the sources of their 0.6.x checks stay in this repository until then.
 
 ## Ledger
 

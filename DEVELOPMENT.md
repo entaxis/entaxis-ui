@@ -1,5 +1,8 @@
 # Developing Entaxis UI
 
+This guide builds UI 0.6.x with its own release, Entaxis 0.7.3. The task files check the writers for
+Entaxis Spec only: run `task check`.
+
 ## Run the projects with Entaxis
 
 Set `ENTAXIS_HOME` to the absolute path of the unpacked Entaxis 0.7.3 release.
@@ -265,7 +268,7 @@ Git, tar and patch. The standalone command does not need these inputs for a norm
 - `ENTAXIS_HOME` points at the [0.7.3 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.7.3%2Bzigcore.deb06b0c.zigrealize.31137c16.systems.52ace167). The Linux archive has SHA-256 `415402c8af64b255f90133d4f9da12ea89a2ff98bfd09da57d041a28a594e96b`.
 - `LEGACY` points at the [0.3.0 distribution](https://github.com/entaxis/entaxis/releases/tag/v0.3.0%2Bcore.f02aa549.systems.6928f15d). The Linux archive has SHA-256 `13d00b9610517e5333a7cb04fb45c2dae6d61cc36f5497021c121bf73370c7cf`.
 
-`task releases` downloads both Linux archives into `build/releases`, checks them against these digests and unpacks them. The Taskfiles use those copies unless `RELEASE` or `LEGACY` names another one.
+Download both Linux archives, check them against these digests and unpack them.
 
 Set `TUTORIAL` to an absolute path to a clone of the tutorial containing the linked commit.
 Start at this repository's root with a fresh `build/tutorial-preview`. The two exports

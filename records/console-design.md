@@ -1734,8 +1734,7 @@ the site with it and published the result. So a change of the writers alone star
 adr-0075 stopped, and published the same 41 files again with a new record of its browser timings. It now
 starts by hand only, and its name says why. The published site stays as the run of `3ad1761` left it. A
 change of the documentation is published once the site is built by `spec build --target ui-web`.
-`task check:release` says in its description that it is not to be run. Its tasks and the workflow's
-steps go one by one, each when its row of the [parity ledger](parity.md) is proven.
+`task check:release` said in its description that it is not to be run. D204 removed it and the workflow.
 
 **D202 The pages of a model's records are held to what spec prints (extends D170 and D171).** The tests
 of the writer compared a page with the writer's own reading of the model. `task writers:values` builds
@@ -1765,3 +1764,13 @@ does not refuse such a pair. The tests are in `writers/ui-web/tests/page_rules.r
 number of the old example it holds. With `writers/layout/tests/web_cells.rs` they hold the 18 scenarios of
 `task layout:analytic` that had no counterpart; the other 53 have tests of the same names
 ([parity ledger](parity.md), P-layout-analytic-03 to -08). The recipe is gone (D204).
+
+**D204 The recipes of UI 0.6.x and the workflow of its documentation are gone (revises D199 and D201).**
+They run the engine that org's adr-0075 stopped, so nobody may run them, and a recipe that is never run
+proves nothing. D199 and D201 kept each one until its row of the [parity ledger](parity.md) is proven.
+Org decided on 22 December 2026 to remove them at once. What they protected stays on the list: each
+row keeps its state and names its recipe at `391c0d9`, the last revision with all of them, and the
+packages, fixtures, runner and website they read stay as sources. Nothing is dropped for a user by
+this: a row closes by a test of the new line or by the owner's word. No task file and no workflow names
+the old engine now, and `task check` is the whole gate. The published documentation stays as D201 left it.
+What each group still needs is in [docs/old-engine.md](../docs/old-engine.md).
