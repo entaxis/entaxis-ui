@@ -1764,5 +1764,4 @@ together. The writer does not compute whether two choices of different condition
 does not refuse such a pair. The tests are in `writers/ui-web/tests/page_rules.rs`, each with the
 number of the old example it holds. With `writers/layout/tests/web_cells.rs` they hold the 18 scenarios of
 `task layout:analytic` that had no counterpart; the other 53 have tests of the same names
-([parity ledger](parity.md), P-layout-analytic-03 to -08). The recipe stays until the units of this
-repository are in Spec 0.3.
+([parity ledger](parity.md), P-layout-analytic-03 to -08). The recipe is gone (D204).

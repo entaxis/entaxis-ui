@@ -478,7 +478,6 @@ tasks:
       - task: build
       - task: http-browser
       - task: books
-      - task: layout:check
       - install -m 755 build/command/machine-sys/program build/entaxis-ui-host
       - go build -trimpath -ldflags "-X=main.hostDigest=$(sha256sum build/entaxis-ui-host | cut -d' ' -f1)" -o build/entaxis-ui .
       - 'TMPDIR=/dev/null ENTAXIS_HOME=/dev/null build/entaxis-ui --help | cmp - CLI.txt'
