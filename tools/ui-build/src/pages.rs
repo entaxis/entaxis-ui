@@ -2,9 +2,8 @@
 //!
 //! The sources of a page are staged in Spec 0.1 at their paths below
 //! writers/fixtures, beside the frozen model and kit, and `spec upgrade`
-//! rewrites them as one project. What it writes for the model, the kit and
-//! the console package, upgraded without a page, has to be their active files
-//! byte for byte. A page is upgraded with the frozen ones and built on the
+//! rewrites them as one project. The active files are the source, the frozen
+//! ones a fixture. A page is upgraded with the frozen ones and built on the
 //! active ones, and it has to be the golden file that the tests of the writer
 //! render from the frozen model. The published protocol 3 builds every page,
 //! the draft 4 all but those that name what it does not carry. The reader over
@@ -348,24 +347,25 @@ fn stage(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The upgraded units are the active ones: the same names, the same bytes.
-pub fn compare_units(upgraded: &Path, active: &Path) -> Result<()> {
+/// The units the reader wrote are the active ones: the same names, the same
+/// bytes.
+pub fn compare_units(written: &Path, active: &Path) -> Result<()> {
     let units = |dir: &Path| -> Result<BTreeSet<OsString>> {
         let mut names = names(dir)?;
         names.retain(|n| n.as_encoded_bytes().ends_with(b".spec"));
         Ok(names)
     };
     let expected = units(active)?;
-    if expected.is_empty() || units(upgraded)? != expected {
+    if expected.is_empty() || units(written)? != expected {
         return Err(format!(
             "{} and {} hold other units",
-            upgraded.display(),
+            written.display(),
             active.display()
         )
         .into());
     }
     for name in expected {
-        compare(&upgraded.join(&name), &active.join(&name))?;
+        compare(&written.join(&name), &active.join(&name))?;
     }
     Ok(())
 }
@@ -412,18 +412,11 @@ impl Build {
         Ok(())
     }
 
-    /// Upgrade and build every page of [`PAGES`], and the console package.
+    /// Upgrade and build every page of [`PAGES`] and every console.
     pub fn pages(&self, out: &Path) -> Result<()> {
-        let mut owned = vec!["console", "consoles", "reader", "services"];
+        let mut owned = vec!["consoles", "reader", "services"];
         owned.extend(PAGES.iter().map(|p| p.name));
         let dir = self.fresh(out, &owned)?;
-        let package = ACTIVE.map(|(frozen, _)| frozen.to_owned());
-        let console = dir.join("console");
-        self.staged(&console, &package, &units(&package)?)?;
-        self.upgrade(&console, None)?;
-        for (frozen, active) in ACTIVE {
-            compare_units(&console.join(frozen), &self.root.join(active))?;
-        }
         let writer = self.root.join("build/writers/release/spec-ui");
         self.read(&dir.join("reader"), &writer)?;
         for page in PAGES {

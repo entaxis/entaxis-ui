@@ -448,26 +448,26 @@ fn a_page_is_built_over_the_draft_by_one_changed_line() {
 }
 
 #[test]
-fn upgraded_units_are_the_active_ones() {
+fn written_units_are_the_active_ones() {
     let tmp = Scratch::new();
-    let [upgraded, active] = ["upgraded", "active"].map(|n| tmp.0.join(n));
-    for dir in [&upgraded, &active] {
+    let [written, active] = ["written", "active"].map(|n| tmp.0.join(n));
+    for dir in [&written, &active] {
         fs::create_dir(dir).unwrap();
-        assert!(pages::compare_units(&upgraded, &active).is_err());
+        assert!(pages::compare_units(&written, &active).is_err());
     }
     let unit = |dir: &Path, name: &str, text: &str| fs::write(dir.join(name), text).unwrap();
-    for dir in [&upgraded, &active] {
+    for dir in [&written, &active] {
         unit(dir, "page.spec", "expected");
     }
     unit(&active, "README.md", "notes");
     unit(&active, ".spec", "a manifest");
     unit(&active, "Page.jsx", "its source");
-    pages::compare_units(&upgraded, &active).unwrap();
-    unit(&upgraded, "page.spec", "unexpected");
-    assert!(pages::compare_units(&upgraded, &active).is_err());
-    unit(&upgraded, "page.spec", "expected");
+    pages::compare_units(&written, &active).unwrap();
+    unit(&written, "page.spec", "unexpected");
+    assert!(pages::compare_units(&written, &active).is_err());
+    unit(&written, "page.spec", "expected");
     unit(&active, "other.spec", "added");
-    assert!(pages::compare_units(&upgraded, &active).is_err());
-    unit(&upgraded, "other.spec", "added");
-    pages::compare_units(&upgraded, &active).unwrap();
+    assert!(pages::compare_units(&written, &active).is_err());
+    unit(&written, "other.spec", "added");
+    pages::compare_units(&written, &active).unwrap();
 }

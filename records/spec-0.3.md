@@ -9,7 +9,8 @@ over the draft `spec-plugin/4` and `spec 0.1` over the published versions. The w
 
 ### How the move is proved
 
-The Spec 0.1 declarations are frozen beside the fixtures (adr-0194) and stay the oracle:
+The files in Spec 0.3 are the source. The Spec 0.1 declarations they come from are frozen beside the
+fixtures (adr-0194) and do not follow a change of the active ones:
 
 | Frozen in Spec 0.1 | Active in Spec 0.3 |
 |---|---|
@@ -18,13 +19,20 @@ The Spec 0.1 declarations are frozen beside the fixtures (adr-0194) and stay the
 | `writers/fixtures/kit`, read from `writers/fixtures/jsx/kit` | `writers/fixtures/kit-03`, read from `kit` |
 | `writers/fixtures/console`, read from `writers/fixtures/jsx/console` | `writers/fixtures/console-03`, read from `console/screens` |
 
-`task writers:pages SPEC=<path>` proves both directions. `spec upgrade` compares the models as
-the crate map of Spec says (`docs/systems-n-crates.md` §3.4): the embedded 0.1 model equals the
-0.3 model, and the 0.3 model projected equals the 0.1 model. Each unit it writes for these four
-directories has to be the active file byte for byte. The manifests are not compared. Then the task
-upgrades each fixture page, builds it on the active files over protocol 3 and over the draft 4, and
-holds it to the page that the tests of the writer render from the frozen model. The two service
-consoles are built the same way from the active files, as sources of the project.
+The move itself was proved once, at revision `6948357` with Spec `81573681`, by `task writers:pages`
+within `task check`: each unit that `spec upgrade` wrote for these four directories was the active file
+byte for byte, manifests aside. `spec upgrade` compares the models as the crate map of Spec says
+(`docs/systems-n-crates.md` §3.4): the embedded 0.1 model equals the 0.3 model, and the 0.3 model
+projected equals the 0.1 model. That comparison left the task afterwards, so an active file may say
+what Spec 0.1 cannot. The test `the_active_package_keeps_every_frozen_declaration` stays: the
+active model may gain a declaration and may not lose or change one.
+
+`task writers:pages SPEC=<path>` upgrades each fixture page, builds it on the active files over
+protocol 3 and over the draft 4, and holds it to the page that the tests of the writer render from
+the frozen model. The two service consoles are built the same way from the active files, as sources
+of the project. The active kit and console are what the reader writes from their JSX over the draft
+4, byte for byte. `UI_READER_BLESS=1` with the test
+`the_console_package_holds_the_units_of_its_components` writes them again after a change of the JSX.
 
 A page on the routes of a service and the unit of that service are one unit (Spec `docs/routes.md` §2,
 a client build), so they are upgraded in one step. Two upgrades would number its declarations twice.
