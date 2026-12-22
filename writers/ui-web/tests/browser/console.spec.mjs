@@ -68,6 +68,9 @@ const startOf = (before, parts) =>
   new RegExp("^" + (before + parts.slice(0, parts.findIndex(p => typeof p !== "string"))
     .join("")).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
 
+/** What a form says after a request whose outcome is not known, up to the values of its cause `code`. */
+const notKnown = (messages, code) => startOf(said(messages.unknown) + " (", messages[code])
+
 /** The messages of the control the page `page` labels `label`, of its event forms, of its Query. */
 const fieldMessages = async (page, label) => (await program(page)).bindings.find(b => b.messages && b.label === label).messages
 const formMessages = async page => (await program(page)).bindings.find(b => b.submit && b.messages).messages
@@ -744,7 +747,7 @@ test("a run error the Go service ends in a panic shows as a failure and keeps th
 
   const open = await form(t1, "open")
   await submit(open, "open", {actor: "ann", title: "Fix login"})
-  await expect(open.getByRole("status")).toHaveText(startOf("Request failed: ", (await formMessages(a)).network))
+  await expect(open.getByRole("status")).toHaveText(notKnown(await formMessages(a), "network"))
   await expect(state(t1)).toHaveText("Absent")
 
   api.failing.panic = false
@@ -753,45 +756,90 @@ test("a run error the Go service ends in a panic shows as a failure and keeps th
 })
 
 // The answer to a POST is lost on its way back: the service took the step and the page cannot know it
-// (run.md rev 5, Retries). The page sends the request once, also for two clicks in one turn, says
-// that it failed, keeps what the person entered and asks for the instances. While those reads are
-// lost too, the last values stay. The first read that arrives shows the step. A person who acts again
-// sends a new request under a new key, which the service answers from the state the step led to.
-test("a POST whose answer is lost is sent once, and the next read shows the step it took", async ({actors: [a], api}) => {
+// (run.md rev 5, Retries; records/console-design.md D208). The page sends the request once, also for
+// two clicks in one turn, says that the outcome is not known and keeps what the person entered. While
+// the reads are lost too, a press reads and sends nothing. After a read the same entries go out under
+// the key of the lost request, whose answer the service kept: the step is not taken twice, and the
+// form says whose answer it shows. The next press is a request of its own.
+test("after a lost answer no press sends before a read, and the same request takes no second step", async ({actors: [a], api}) => {
   const t1 = card(a, "t1")
-  await expect(state(t1)).toHaveText("Absent")
-  const open = await form(t1, "open")
-  const press = open.getByRole("button", {name: "open", exact: true})
-  const answers = []
-  await a.route("**/api/tickets/t1/open", async route => {
-    answers.push((await route.fetch()).status())
+  await submit(await form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
+  await expect(state(t1)).toHaveText("Open")
+  const comment = await form(t1, "comment")
+  const press = comment.getByRole("button", {name: "comment", exact: true})
+  const told = comment.getByRole("status")
+  const messages = await formMessages(a)
+  const comments = () => api.steps.filter(line => line.event === "comment").length
+  const keys = () => api.log.filter(r => r.path.endsWith("/comment")).map(r => r.headers["idempotency-key"])
+  await a.route("**/api/tickets/t1/comment", async route => {
+    await route.fetch()
     await route.abort("connectionreset")
   })
-  await a.route("**/api/tickets", route => route.abort("connectionreset"))
-  await fill(open, {actor: "ann", title: "Fix login"})
+  let reads = 0
+  await a.route("**/api/tickets", route => {
+    reads += 1
+    return route.abort("connectionreset")
+  })
+  await fill(comment, {actor: "ann"})
   await press.evaluate(button => {
     button.click()
     button.click()
   })
-  await expect(open.getByRole("status")).toHaveText(startOf("Request failed: ", (await formMessages(a)).network))
+  await expect(told).toHaveText(notKnown(messages, "network"))
   await expect(a.getByText(startOf("Could not read api/tickets: ", (await queryMessages(a)).network))).toBeVisible()
-  await expect(state(t1)).toHaveText("Absent")
-  await expect(open.getByLabel("title", {exact: true})).toHaveValue("Fix login")
-  expect(answers).toEqual([200])
+  await expect(comment.getByLabel("actor", {exact: true})).toHaveValue("ann")
+  await a.unroute("**/api/tickets/t1/comment")
+  const before = reads
+  await press.click()
+  await expect.poll(() => reads).toBeGreaterThan(before)
+  await expect(told).toHaveText(notKnown(messages, "network"))
+  expect([keys().length, comments()]).toEqual([1, 1])
 
   await a.unroute("**/api/tickets")
   await a.clock.runFor(2000)
-  await expect(state(t1)).toHaveText("Open")
-  await expect(value(t1, "title", "Fix login")).toBeVisible()
   await expect(a.getByText(/^Could not read api\/tickets/)).toHaveCount(0)
-  const keys = () => api.log.filter(r => r.method === "POST").map(r => r.headers["idempotency-key"])
-  expect(keys()).toHaveLength(1)
-
-  await a.unroute("**/api/tickets/t1/open")
   await press.click()
-  await expect(open.getByRole("status")).toHaveText(/^Step 2: /)
+  await expect(told).toHaveCount(2)
+  expect([keys().length, new Set(keys()).size, comments()]).toEqual([2, 1, 1])
+  await expect(told).toHaveText([said(messages.repeated), "Step 2: Open to Open"])
+
+  await press.click()
+  await expect(told).toHaveText(["Step 3: Open to Open"])
+  expect([keys().length, new Set(keys()).size, comments()]).toEqual([3, 2, 2])
+})
+
+// Other entries after the read are a request of their own. A key the service calls expired says
+// nothing about the lost request either: the page drops it, and after a read the next press takes a
+// new one. The title of the other ticket shows when the read after an answer has arrived.
+test("after a lost answer other entries take a new key, and so does a press after an expired one", async ({actors: [a], api}) => {
+  const t1 = card(a, "t1")
+  await submit(await form(t1, "open"), "open", {actor: "ann", title: "Fix login"})
   await expect(state(t1)).toHaveText("Open")
-  expect(new Set(keys()).size).toBe(2)
+  const comment = await form(t1, "comment")
+  const press = comment.getByRole("button", {name: "comment", exact: true})
+  const messages = await formMessages(a)
+  const keys = []
+  const answers = [
+    route => route.abort("connectionreset"),
+    route => route.fulfill({status: 502, contentType: "text/html", body: "<p>Bad gateway</p>"}),
+    route => route.fulfill({status: 422, json: {code: "key-expired", error: "outside the window", time: Date.now()}}),
+    route => route.continue(),
+  ]
+  await a.route("**/api/tickets/t1/comment", route => {
+    keys.push(route.request().headers()["idempotency-key"])
+    return answers.shift()(route)
+  })
+  for (const [actor, cause] of [["ann", "network"], ["ben", "httpText"], ["ben", "http"]]) {
+    const title = `read after request ${keys.length + 1}`
+    api.collections.tickets.instances[1].values.title.value = title
+    await fill(comment, {actor})
+    await press.click()
+    await expect(comment.getByRole("status")).toHaveText(notKnown(messages, cause))
+    await expect(value(card(a, "t2"), "title", title)).toBeVisible()
+  }
+  await press.click()
+  await expect(comment.getByRole("status")).toHaveText(["Step 2: Open to Open"])
+  expect(keys.map(key => keys.indexOf(key))).toEqual([0, 1, 1, 3])
 })
 
 test("only the API's list and event paths leave the page, one list read per poll", async ({actors: [a, b], api}) => {

@@ -303,7 +303,7 @@ messages_n6_sem : Semantics {
     role = Group
     control = Form
     label = messages_n6_label
-    messages = [messages_n6_httpMessage, messages_n6_httpTextMessage, messages_n6_httpEmptyMessage, messages_n6_networkMessage, messages_n6_answerMessage, messages_n6_inputMessage, messages_n6_timeoutMessage]
+    messages = [messages_n6_httpMessage, messages_n6_httpTextMessage, messages_n6_httpEmptyMessage, messages_n6_networkMessage, messages_n6_answerMessage, messages_n6_inputMessage, messages_n6_timeoutMessage, messages_n6_unknownMessage, messages_n6_repeatedMessage]
 }
 
 messages_n6_httpMessage : MessageText {
@@ -402,6 +402,34 @@ messages_n6_timeoutMessage_text : TextRuns {
 messages_n6_timeoutMessage_text_r0 : Run {
     form = Literal
     literal = "Keine Antwort; der Ausgang ist unbekannt"
+}
+
+messages_n6_unknownMessage : MessageText {
+    code = "unknown"
+    text = messages_n6_unknownMessage_text
+}
+
+messages_n6_unknownMessage_text : TextRuns {
+    runs = [messages_n6_unknownMessage_text_r0]
+}
+
+messages_n6_unknownMessage_text_r0 : Run {
+    form = Literal
+    literal = "Es ist nicht bekannt, ob die Anfrage gewirkt hat; vor dem nächsten Senden den Stand prüfen"
+}
+
+messages_n6_repeatedMessage : MessageText {
+    code = "repeated"
+    text = messages_n6_repeatedMessage_text
+}
+
+messages_n6_repeatedMessage_text : TextRuns {
+    runs = [messages_n6_repeatedMessage_text_r0]
+}
+
+messages_n6_repeatedMessage_text_r0 : Run {
+    form = Literal
+    literal = "Die Anfrage von vorhin ist beantwortet"
 }
 
 messages_n6_label : TextRuns {
@@ -1167,47 +1195,125 @@ messages_n19_test : Binding {
 }
 
 messages_n20 : Body {
+    form = Choose
+    choose = messages_n20_choose
+}
+
+messages_n20_choose : Choose {
+    predicate = messages_n20_test
+    thenBody = messages_n21
+    elseBody = messages_n22
+}
+
+messages_n20_test : Binding {
+    expression = "form.note != \"\""
+    resultType = "Bool"
+    dependencies = ["form.note"]
+}
+
+messages_n21 : Body {
     form = Call
-    call = messages_n20_call
+    call = messages_n21_call
 }
 
-messages_n20_call : Call {
+messages_n21_call : Call {
     component = ui::kit::kitAccessNotice
-    arguments = [messages_n20_a_id]
-    slots = [messages_n20_children]
+    arguments = [messages_n21_a_id]
+    slots = [messages_n21_children]
 }
 
-messages_n20_a_id : Argument {
+messages_n21_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "unknown"
+}
+
+messages_n21_children : SlotFill {
+    slot = "children"
+    content = [messages_n21_text]
+}
+
+messages_n21_text : Body {
+    form = TextRuns
+    runs = messages_n21_runs
+}
+
+messages_n21_runs : TextRuns {
+    runs = [messages_n21_r0, messages_n21_r1, messages_n21_r2, messages_n21_r3]
+}
+
+messages_n21_r0 : Run {
+    form = Binding
+    binding = messages_n21_r0_v
+}
+
+messages_n21_r0_v : Binding {
+    expression = "form.note"
+    dependencies = ["form.note"]
+}
+
+messages_n21_r1 : Run {
+    form = Literal
+    literal = " ("
+}
+
+messages_n21_r2 : Run {
+    form = Binding
+    binding = messages_n21_r2_v
+}
+
+messages_n21_r2_v : Binding {
+    expression = "form.error"
+    dependencies = ["form.error"]
+}
+
+messages_n21_r3 : Run {
+    form = Literal
+    literal = ")"
+}
+
+messages_n22 : Body {
+    form = Call
+    call = messages_n22_call
+}
+
+messages_n22_call : Call {
+    component = ui::kit::kitAccessNotice
+    arguments = [messages_n22_a_id]
+    slots = [messages_n22_children]
+}
+
+messages_n22_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "failed"
 }
 
-messages_n20_children : SlotFill {
+messages_n22_children : SlotFill {
     slot = "children"
-    content = [messages_n20_text]
+    content = [messages_n22_text]
 }
 
-messages_n20_text : Body {
+messages_n22_text : Body {
     form = TextRuns
-    runs = messages_n20_runs
+    runs = messages_n22_runs
 }
 
-messages_n20_runs : TextRuns {
-    runs = [messages_n20_r0, messages_n20_r1]
+messages_n22_runs : TextRuns {
+    runs = [messages_n22_r0, messages_n22_r1]
 }
 
-messages_n20_r0 : Run {
+messages_n22_r0 : Run {
     form = Literal
     literal = "Senden fehlgeschlagen: "
 }
 
-messages_n20_r1 : Run {
+messages_n22_r1 : Run {
     form = Binding
-    binding = messages_n20_r1_v
+    binding = messages_n22_r1_v
 }
 
-messages_n20_r1_v : Binding {
+messages_n22_r1_v : Binding {
     expression = "form.error"
     dependencies = ["form.error"]
 }

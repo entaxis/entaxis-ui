@@ -295,6 +295,9 @@ export async function start() {
   const log = []
   const failing = {get: false, post: false, runError: null, runErrors: {}, twice: null, panic: false}
   const trace = []
+  // The steps the console's API took, and the answer to each by its instance and key (run.md rev 5, Retries).
+  const steps = []
+  const answers = new Map()
   const studio = {types: [], sims: {}}
   const report = {jobs: []}
   const machine = {sims: {}, live: {}}
@@ -561,7 +564,14 @@ export async function start() {
           effect: "none",
         })
       }
-      answer(res, 200, fire(collection, instance, parts[3], args))
+      const held = answers.get(instance.name + " " + key)
+      if (held && held.request !== parts[3] + body) return answer(res, 422, {code: "key-reused", error: `the key was used with another request at ${instance.name}`})
+      const line = held?.line ?? fire(collection, instance, parts[3], args)
+      if (!held) {
+        steps.push(line)
+        answers.set(instance.name + " " + key, {request: parts[3] + body, line})
+      }
+      answer(res, 200, line)
     })
   })
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
@@ -571,6 +581,7 @@ export async function start() {
     collections,
     failing,
     trace,
+    steps,
     studio,
     report,
     machine,

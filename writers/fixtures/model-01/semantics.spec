@@ -70,7 +70,8 @@ type Control = Form | TextField | NaturalField | IntegerField | DecimalField | D
 # TextField `changed`, where it takes its first text from the data; a
 # FilterCount `shown` (`shown`, `total`), how many of the rows show; a Form the
 # texts of its scope's `error`, as a Query's (ir.spec)
-# and `timeout` (none) when no answer arrives within the use's timeout. The
+# and `timeout` (none) when no answer arrives within the use's timeout, and the
+# texts of its `note`, `unknown` and `repeated` (none; live.spec). The
 # label of a control is its accessible name; a part in an entry is named by
 # its holder's message.
 type Semantics {
@@ -138,7 +139,7 @@ type Semantics {
     check all m in messages : control == OptionalField implies m.code == "value" or m.code == "missing"
     check all m in messages : control == CodeEditor implies m.code == "heading" or m.code == "error" or m.code == "warning" or m.code == "note" or m.code == "marker" or m.code == "changed"
     check all m in messages : control == CodeView implies m.code == "heading" or m.code == "error" or m.code == "warning" or m.code == "note" or m.code == "marker"
-    check all m in messages : control == Form implies m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input" or m.code == "timeout"
+    check all m in messages : control == Form implies m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input" or m.code == "timeout" or m.code == "unknown" or m.code == "repeated"
     # Open: a level belongs to a heading. Needs `present` evaluated at check
     # time.
     check present(level) implies role == Heading

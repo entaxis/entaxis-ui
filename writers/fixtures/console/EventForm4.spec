@@ -58,7 +58,7 @@ eventForm4_n0_sem : Semantics {
     role = Group
     control = Form
     label = eventForm4_n0_label
-    messages = [eventForm4_n0_httpMessage, eventForm4_n0_httpTextMessage, eventForm4_n0_httpEmptyMessage, eventForm4_n0_networkMessage, eventForm4_n0_answerMessage, eventForm4_n0_inputMessage, eventForm4_n0_timeoutMessage]
+    messages = [eventForm4_n0_httpMessage, eventForm4_n0_httpTextMessage, eventForm4_n0_httpEmptyMessage, eventForm4_n0_networkMessage, eventForm4_n0_answerMessage, eventForm4_n0_inputMessage, eventForm4_n0_timeoutMessage, eventForm4_n0_unknownMessage, eventForm4_n0_repeatedMessage]
 }
 
 eventForm4_n0_httpMessage : MessageText {
@@ -157,6 +157,34 @@ eventForm4_n0_timeoutMessage_text : TextRuns {
 eventForm4_n0_timeoutMessage_text_r0 : Run {
     form = Literal
     literal = "no answer; the outcome is unknown"
+}
+
+eventForm4_n0_unknownMessage : MessageText {
+    code = "unknown"
+    text = eventForm4_n0_unknownMessage_text
+}
+
+eventForm4_n0_unknownMessage_text : TextRuns {
+    runs = [eventForm4_n0_unknownMessage_text_r0]
+}
+
+eventForm4_n0_unknownMessage_text_r0 : Run {
+    form = Literal
+    literal = "It is not known whether the request took effect; check the state before you send it again"
+}
+
+eventForm4_n0_repeatedMessage : MessageText {
+    code = "repeated"
+    text = eventForm4_n0_repeatedMessage_text
+}
+
+eventForm4_n0_repeatedMessage_text : TextRuns {
+    runs = [eventForm4_n0_repeatedMessage_text_r0]
+}
+
+eventForm4_n0_repeatedMessage_text_r0 : Run {
+    form = Literal
+    literal = "The request from before was answered"
 }
 
 eventForm4_n0_label : TextRuns {

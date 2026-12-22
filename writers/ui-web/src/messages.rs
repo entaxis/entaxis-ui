@@ -105,8 +105,9 @@ pub(crate) const QUERY: &[Code] = &[
     ("input", &["detail"]),
 ];
 
-/// A form: the failures of a submission, a Query's and the timeout.
-const FORM: &[Code] = &[
+/// A form: the failures of a submission, a Query's and the timeout, and last the
+/// texts of its scope's `note` ([`FORM_NOTE`]).
+pub(crate) const FORM: &[Code] = &[
     ("http", &["status", "code", "error"]),
     ("httpText", &["status", "text"]),
     ("httpEmpty", &["status"]),
@@ -114,7 +115,14 @@ const FORM: &[Code] = &[
     ("answer", &["detail"]),
     ("input", &["detail"]),
     ("timeout", &[]),
+    ("unknown", &[]),
+    ("repeated", &[]),
 ];
+
+/// How many codes at the end of [`FORM`] are the texts of the scope's `note`:
+/// that the outcome of a request is not known, and that the answer came to a
+/// request sent before (records/console-design.md D208).
+pub(crate) const FORM_NOTE: usize = 2;
 
 /// The codes of the messages of a control (`ui::Semantics.messages`), or
 /// none for a control that shows none.

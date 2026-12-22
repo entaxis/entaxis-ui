@@ -79,7 +79,9 @@ fn messages_read_into_message_texts_arguments_and_a_message() {
             "network",
             "answer",
             "input",
-            "timeout"
+            "timeout",
+            "unknown",
+            "repeated"
         ]
     );
     let text = &unit["messages_n6_timeoutMessage"].1["text"];

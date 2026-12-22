@@ -8,15 +8,23 @@ args:
     <AccessNotice id="pending">Sending</AccessNotice>
   </If>
   <If test={form.phase == Failed}>
-    <If test={form.runError != ""}>
-      <AccessNotice id="run-error">Run error {form.runError}: {form.error}</AccessNotice>
+    <If test={form.note != ""}>
+      <AccessNotice id="unknown">{form.note} ({form.error})</AccessNotice>
       <Else>
-        <AccessNotice id="failed">Request failed: {form.error}</AccessNotice>
+        <If test={form.runError != ""}>
+          <AccessNotice id="run-error">Run error {form.runError}: {form.error}</AccessNotice>
+          <Else>
+            <AccessNotice id="failed">Request failed: {form.error}</AccessNotice>
+          </Else>
+        </If>
       </Else>
     </If>
   </If>
   <If test={form.phase == Answered}>
     <Stack id="line">
+      <If test={form.note != ""}>
+        <AccessNotice id="repeated">{form.note}</AccessNotice>
+      </If>
       <If test={form.answer.refusal != ""}>
         <AccessNotice id="refusal">Step {form.answer.step}: refusal {form.answer.refusal}</AccessNotice>
         <Else>

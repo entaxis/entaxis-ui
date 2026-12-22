@@ -58,7 +58,7 @@ Semantics eventForm4_n0_sem {
     role: ui::Role.Group;
     control: ui::Control.Form;
     label: eventForm4_n0_label;
-    messages: [eventForm4_n0_httpMessage, eventForm4_n0_httpTextMessage, eventForm4_n0_httpEmptyMessage, eventForm4_n0_networkMessage, eventForm4_n0_answerMessage, eventForm4_n0_inputMessage, eventForm4_n0_timeoutMessage];
+    messages: [eventForm4_n0_httpMessage, eventForm4_n0_httpTextMessage, eventForm4_n0_httpEmptyMessage, eventForm4_n0_networkMessage, eventForm4_n0_answerMessage, eventForm4_n0_inputMessage, eventForm4_n0_timeoutMessage, eventForm4_n0_unknownMessage, eventForm4_n0_repeatedMessage];
 }
 
 MessageText eventForm4_n0_httpMessage {
@@ -157,6 +157,34 @@ TextRuns eventForm4_n0_timeoutMessage_text {
 Run eventForm4_n0_timeoutMessage_text_r0 {
     form: ui::RunForm.Literal;
     literal: "no answer; the outcome is unknown";
+}
+
+MessageText eventForm4_n0_unknownMessage {
+    code: "unknown";
+    text: eventForm4_n0_unknownMessage_text;
+}
+
+TextRuns eventForm4_n0_unknownMessage_text {
+    runs: [eventForm4_n0_unknownMessage_text_r0];
+}
+
+Run eventForm4_n0_unknownMessage_text_r0 {
+    form: ui::RunForm.Literal;
+    literal: "It is not known whether the request took effect; check the state before you send it again";
+}
+
+MessageText eventForm4_n0_repeatedMessage {
+    code: "repeated";
+    text: eventForm4_n0_repeatedMessage_text;
+}
+
+TextRuns eventForm4_n0_repeatedMessage_text {
+    runs: [eventForm4_n0_repeatedMessage_text_r0];
+}
+
+Run eventForm4_n0_repeatedMessage_text_r0 {
+    form: ui::RunForm.Literal;
+    literal: "The request from before was answered";
 }
 
 TextRuns eventForm4_n0_label {

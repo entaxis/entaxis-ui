@@ -1744,12 +1744,14 @@ body:has(.kit-site) { padding: 0; }
 // first `list` route of a type answers its items, each with its values; the first route that fires
 // an event takes {"facts":{},"args":{..},"out":{}} (requestBody) and answers one trace line,
 // spec-model/1's or, on spec-service/4, spec-model/2's (readTraceLine; G20). There are no server-sent
-// events: a poller reloads every POLL_MS and after every POST (send). The program names each route
-// in its HTTP uses, or a call its own path when its use
-// names none (buildRequest), each placeholder of a path one escaped segment (pathSegment), a GET's
-// query parameters each as the percent-encoded JSON text of one tagged value (queryString); a POST
-// carries an Idempotency-Key of a new nonce (run.md rev 5), its time corrected by the instance's
-// time a key-expired answer gave (keySkew), and is never retried (sender). An answer is read by its
+// events: a poller reloads every POLL_MS, and a source reads again after each action its use names,
+// the rows of a list after the list (readAfter, D207). The program names each route in its HTTP uses,
+// or a call its own path when its use names none (buildRequest), each placeholder of a path one
+// escaped segment (pathSegment), a GET's query parameters each as the percent-encoded JSON text of
+// one tagged value (queryString); a POST carries an Idempotency-Key of a new nonce (run.md rev 5), its
+// time corrected by the instance's time a key-expired answer gave (keySkew), and is sent once
+// (sender). A form keeps the request whose outcome it does not know: a press then reads the state
+// first, and the same request goes out under its first key (outcomeUnknown, D208). An answer is read by its
 // status and body: no header is required of it, neither the key echoed nor Spec-Service, which
 // spec's Go service does not send (A-9). An error answer is
 // {"code", "error"}. A failure is shown as the message of its case that the form or the Query
@@ -3636,17 +3638,32 @@ export function idempotencyKey(ms, bytes) {
  * reads the instance again before the user acts anew.
  */
 export function keySkew(e, now) {
-  if (!(e instanceof HttpError) || e.status !== 422) return undefined
-  let json
+  const time = keyExpired(e) ? apiError(e).time : undefined
+  return typeof time === "number" && Number.isSafeInteger(time) && time >= 0 ? time - now : undefined
+}
+
+/** The API's error body {code, error, ...} of a failed request; undefined for any other failure. */
+function apiError(e) {
+  if (!(e instanceof HttpError)) return undefined
   try {
-    json = parseJson(e.body ?? "")
+    const json = parseJson(e.body ?? "")
+    return isRecord(json) && typeof json.code === "string" && typeof json.error === "string" ? json : undefined
   } catch {
     return undefined
   }
-  if (!isRecord(json) || json.code !== "key-expired") return undefined
-  const time = json.time
-  if (!(typeof time === "number" && Number.isSafeInteger(time) && time >= 0)) return undefined
-  return time - now
+}
+
+const keyExpired = e => e.status === 422 && apiError(e)?.code === "key-expired"
+
+/**
+ * Whether the page does not know what became of a failed request (records/console-design.md D208): no
+ * answer arrived, the answer says so (`effect` "unknown"), or a 502, 503 or 504 came without the
+ * API's error body, as a gateway sends it.
+ */
+export function outcomeUnknown(e) {
+  if (!(e instanceof HttpError)) return ![ValueError, EntryError, SyntaxError].some(known => e instanceof known)
+  const body = apiError(e)
+  return body ? body.effect === "unknown" : e.status >= 502 && e.status <= 504
 }
 
 /**
@@ -3661,14 +3678,8 @@ export function keySkew(e, now) {
 export function failureOf(e) {
   if (e instanceof HttpError) {
     const body = e.body ?? ""
-    try {
-      const json = JSON.parse(body)
-      if (isRecord(json) && typeof json.code === "string" && typeof json.error === "string") {
-        return {code: "http", values: {status: e.status, code: json.code, error: json.error.slice(0, 200)}}
-      }
-    } catch {
-      // the answer's text as it is
-    }
+    const json = apiError(e)
+    if (json) return {code: "http", values: {status: e.status, code: json.code, error: json.error.slice(0, 200)}}
     return body ? {code: "httpText", values: {status: e.status, text: body.slice(0, 200)}} : {code: "httpEmpty", values: {status: e.status}}
   }
   if (e instanceof NoAnswer) return {code: "timeout", values: {}}
@@ -3717,35 +3728,30 @@ export function loadedStep(state, step) {
  * §5.1, Run errors) and gives its code too; "" for any other failure.
  */
 export function runErrorOf(e) {
-  if (!(e instanceof HttpError)) return ""
-  let json
-  try {
-    json = JSON.parse(e.body ?? "")
-  } catch {
-    return ""
-  }
-  if (!isRecord(json) || json.code !== "run-error") return ""
+  const json = apiError(e)
+  if (json?.code !== "run-error") return ""
   const run = isRecord(json.runError) ? json.runError.code : json.runError
   return typeof run === "string" ? run : ""
 }
 
 /**
  * The next state of a FormScope (.model/live.spec) on {event: "submit"}, {event: "answered",
- * answer}, {event: "failed", error, runError?} or {event: "dispose"}: {refused: "Busy"} for a
- * submission while one is pending, null when the machine takes no such step (an answer after
- * disposal). `runError` is the run error's code of a failure that is one, else "".
+ * data, note?}, {event: "failed", error, runError?, note?} or {event: "dispose"}: {refused: "Busy"}
+ * for a submission while one is pending, null when the machine takes no such step (an answer after
+ * disposal). `runError` is the run error's code of a failure that is one, else ""; `note` the form's
+ * message of a kept request (D208), else "".
  */
 export function formStep(state, step) {
   const phase = state.phase.name
   switch (step.event) {
     case "submit":
       if (phase === "Pending") return {refused: "Busy"}
-      return phase === "Disposed" ? null : {...state, phase: new Member("Pending"), error: "", runError: ""}
+      return phase === "Disposed" ? null : {...state, phase: new Member("Pending"), error: "", runError: "", note: ""}
     case "answered":
-      return phase === "Pending" ? {...state, phase: new Member("Answered"), answer: step.answer} : null
+      return phase === "Pending" ? {...state, phase: new Member("Answered"), answer: step.data, note: step.note ?? ""} : null
     case "failed":
       return phase === "Pending" && step.error
-        ? {...state, phase: new Member("Failed"), error: step.error, runError: step.runError ?? ""}
+        ? {...state, phase: new Member("Failed"), error: step.error, runError: step.runError ?? "", note: step.note ?? ""}
         : null
     case "dispose":
       return phase === "Disposed" ? null : {...state, phase: new Member("Disposed")}
@@ -4787,8 +4793,8 @@ function elementView(el, b, env, rt) {
   let disposed = false
   let pending = false
   if (b.scope) {
-    holder = {state: {phase: new Member("Idle"), answer: undefined, error: "", runError: ""}}
-    inner = extend(env, b.scope, scopeRecord(holder, ["phase", "answer", "error", "runError"], () => draftOf(controlsOf(el))))
+    holder = {state: {phase: new Member("Idle"), answer: undefined, error: "", runError: "", note: ""}}
+    inner = extend(env, b.scope, scopeRecord(holder, ["phase", "answer", "error", "runError", "note"], () => draftOf(controlsOf(el))))
   }
   if (b.local) inner = extend(inner, b.local, localRecord({present: false, items: [], next: 0}, () => refresh()))
   if (b.messages) MESSAGES.set(el, {messages: b.messages, label: () => partsText(b.label ?? "", inner)})
@@ -4860,15 +4866,19 @@ function elementView(el, b, env, rt) {
     else el.removeAttribute("aria-busy")
     for (const button of el.querySelectorAll('button[type="submit"]')) button.disabled = on
   }
+  // The last request while its outcome is not known (D208): `request`, which holds the key it was sent
+  // with, absent once the service calls that key expired, and `at`, the reads begun before the loss.
+  let lost
+  const note = code => Object.hasOwn(b.messages ?? {}, code) ? fill(b.messages[code], {}) : code
   async function act(action) {
     const use = rt.program.uses[action.use]
-    if (holder) {
-      const next = formStep(holder.state, {event: "submit"})
-      if (!next || next.refused) return
-      holder.state = next
-    } else if (action.exclusive && pending) {
+    const next = holder && formStep(holder.state, {event: "submit"})
+    if (holder ? !next || next.refused : action.exclusive && pending) return
+    if (lost && !rt.readSince(action.use, lost.at)) {
+      rt.reloadAfter(action.use)
       return
     }
+    if (holder) holder.state = next
     pending = true
     busy(true)
     refresh()
@@ -4898,10 +4908,17 @@ function elementView(el, b, env, rt) {
       finish({event: "failed", error: inputText(e, b.messages)})
       return
     }
+    const kept = lost?.request
+    const again = kept?.path === request.path && kept.body === request.body
+    if (again) request = kept
+    lost = undefined
     try {
-      finish({event: "answered", answer: decodeAnswer(rt.program.types, use.answer, await rt.send(request, use), use.unread, valueOptions(rt, use))})
+      const answer = decodeAnswer(rt.program.types, use.answer, await rt.send(request, use), use.unread, valueOptions(rt, use))
+      finish({event: "answered", data: answer, note: again ? note("repeated") : ""})
     } catch (e) {
-      finish({event: "failed", error: errorText(e, b.messages), runError: runErrorOf(e)})
+      const expired = keyExpired(e)
+      if (expired || outcomeUnknown(e)) lost = {request: expired ? undefined : request, at: rt.reads.begun}
+      finish({event: "failed", error: errorText(e, b.messages), runError: runErrorOf(e), note: lost ? note("unknown") : ""})
     } finally {
       rt.reloadAfter(action.use)
     }
@@ -5293,12 +5310,21 @@ export function readAfter(queries, command) {
   inside(undefined)
 }
 
+/**
+ * Whether each of `queries` whose use names `command` in `after` has read since the first `at` reads
+ * of the page (records/console-design.md D208): its `answered` is the number of the last read the
+ * service answered.
+ */
+export function readSince(queries, command, at) {
+  return [...queries].every(q => !q.use.after?.includes(command) || q.answered > at)
+}
+
 /** A template whose content shows once in a Query scope, which its use loads and reloads. */
 function queryView(anchor, b, env, rt) {
   const use = rt.program.uses[b.query]
   if (!use) throw new ValueError(`the program has no use ${show(b.query)}`)
   const holder = {state: {phase: new Member("Loading"), data: undefined, error: ""}}
-  const entry = {use, outer: rt.within, stale: false}
+  const entry = {use, outer: rt.within, stale: false, answered: 0}
   const body = instance(anchor, extend(env, b.as, scopeRecord(holder, ["phase", "data", "error"])), {...rt, within: entry})
   anchor.parentNode.insertBefore(body.fragment, anchor)
   let path
@@ -5323,13 +5349,21 @@ function queryView(anchor, b, env, rt) {
     for (const [field, expr] of Object.entries(b.args ?? {})) args[field] = evaluate(expr, env)
     return buildRequest(use, args, b.path).path
   }
+  let begun = 0
   const poll = poller({
     load() {
       entry.stale = false
+      begun = ++rt.reads.begun
       return rt.api.get(path ?? currentPath())
     },
-    onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json, use.unread, valueOptions(rt, use))}),
-    onError: e => step({event: "failed", error: errorText(e, b.messages)}),
+    onData(json) {
+      entry.answered = begun
+      step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json, use.unread, valueOptions(rt, use))})
+    },
+    onError(e) {
+      if (!outcomeUnknown(e)) entry.answered = begun
+      step({event: "failed", error: errorText(e, b.messages)})
+    },
     every: use.refresh ?? null,
     timers: rt.timers,
   })
@@ -5384,12 +5418,14 @@ export function mount(program, root, io) {
     api,
     timers: io.timers,
     queries: new Set(),
+    reads: {begun: 0},
     binding(n) {
       const b = program.bindings?.[Number(n)]
       if (b === null || typeof b !== "object") throw new ValueError(`the program has no binding ${show(n)}`)
       return b
     },
     reloadAfter: command => readAfter(rt.queries, command),
+    readSince: (command, at) => readSince(rt.queries, command, at),
     send: sender(api, io),
   }
   return bind([...root.childNodes], Object.create(null), rt)
@@ -5401,9 +5437,10 @@ function valueOptions(rt, use) {
 }
 
 /**
- * The POST of a command's request {path, body} by `api` (client): it carries an Idempotency-Key of
- * a new nonce, its time the clock's corrected by the last key-expired answer (keySkew), and is
- * never retried; after the use's timeout it fails with NoAnswer. The answer is read by its status
+ * The POST of a command's request {path, body, key} by `api` (client): it carries the
+ * Idempotency-Key `key`; a request without one gets one of a new nonce and holds it from then on, its
+ * time the clock's corrected by the last key-expired answer (keySkew). It is sent once; after the
+ * use's timeout it fails with NoAnswer. The answer is read by its status
  * and body alone: no response header is required, neither the key echoed nor `Spec-Service`, which
  * the runner's service sends and spec's Go service does not (A-9); that service ignores the key.
  * `io` holds `timers`, `now` and `random`.
@@ -5413,12 +5450,13 @@ export function sender(api, io) {
   // (keySkew); added to the time of every key.
   let skew = 0
   return async function send(request, use) {
+    request.key ??= idempotencyKey(Math.max(0, io.now() + skew), io.random(16))
     const controller = new AbortController()
     let timedOut = false
     const timer = use.timeout ? io.timers.setTimeout(() => { timedOut = true; controller.abort() }, use.timeout) : null
     try {
       return await api.post(request.path, request.body, {
-        headers: {"idempotency-key": idempotencyKey(Math.max(0, io.now() + skew), io.random(16))},
+        headers: {"idempotency-key": request.key},
         signal: controller.signal,
       })
     } catch (e) {

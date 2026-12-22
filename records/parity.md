@@ -146,13 +146,13 @@ Note on the Books exploration rows P-books-05 and P-books-09 (its `exploration` 
 
 | id | 0.6.x evidence | feature | packages | phase | new line |
 |---|---|---|---|---|---|
-| P-layout-check-01 | `LAYOUT_BROWSER check` | The browser driver checks with the catalog's CDP | `entaxis-layout-browser` (5) | 5 | open |
-| P-layout-check-02 | `LAYOUT_BROWSER test --under targets/layout/vendors --full`: `entaxis-layout-browser/Browser`, **4 scenarios** (recorded-open, no-browser, other-release, geometry) | A dry run exercises the protocol and refuses a missing or different browser | `entaxis-layout-browser` (5) | 5 | open |
-| P-layout-check-03 | same run: examples of `layout_probe`, **6 scenarios** | Injected browser observations hit the rejection paths | `entaxis-layout-browser` (5) | 5 | open |
-| P-layout-check-04 | `measure` 375×1320 light: `run --execute … --scenario geometry`, `query layout_record`, `grep ui-evidence/1`, gallery digests in the record, screenshot | Measured browser edges and Stack paint order, bound to the gallery bytes | `entaxis-layout-browser` (5), `entaxis-layout-gallery` (3) | 5 | open |
-| P-layout-check-05 | same at 375×1320 dark | Same, narrow and dark | `entaxis-layout-browser` (5) | 5 | open |
-| P-layout-check-06 | same at 1280×1000 light | Same, wide and light | `entaxis-layout-browser` (5) | 5 | open |
-| P-layout-check-07 | same at 1280×1000 dark, then `cat` of the four records to `evidence.jsonl` | Same, wide and dark | `entaxis-layout-browser` (5) | 5 | open |
+| P-layout-check-01 | `LAYOUT_BROWSER check` | The browser driver checks with the catalog's CDP | `entaxis-layout-browser` (5) | 5 | open: `entaxis-ui-page-places-no-layout` |
+| P-layout-check-02 | `LAYOUT_BROWSER test --under targets/layout/vendors --full`: `entaxis-layout-browser/Browser`, **4 scenarios** (recorded-open, no-browser, other-release, geometry) | A dry run exercises the protocol and refuses a missing or different browser | `entaxis-layout-browser` (5) | 5 | open: `entaxis-ui-page-places-no-layout` |
+| P-layout-check-03 | same run: examples of `layout_probe`, **6 scenarios** | Injected browser observations hit the rejection paths | `entaxis-layout-browser` (5) | 5 | open: `entaxis-ui-page-places-no-layout` |
+| P-layout-check-04 | `measure` 375×1320 light: `run --execute … --scenario geometry`, `query layout_record`, `grep ui-evidence/1`, gallery digests in the record, screenshot | Measured browser edges and Stack paint order, bound to the gallery bytes | `entaxis-layout-browser` (5), `entaxis-layout-gallery` (3) | 5 | open: `entaxis-ui-page-places-no-layout` |
+| P-layout-check-05 | same at 375×1320 dark | Same, narrow and dark | `entaxis-layout-browser` (5) | 5 | open: `entaxis-ui-page-places-no-layout` |
+| P-layout-check-06 | same at 1280×1000 light | Same, wide and light | `entaxis-layout-browser` (5) | 5 | open: `entaxis-ui-page-places-no-layout` |
+| P-layout-check-07 | same at 1280×1000 dark, then `cat` of the four records to `evidence.jsonl` | Same, wide and dark | `entaxis-layout-browser` (5) | 5 | open: `entaxis-ui-page-places-no-layout` |
 
 ### `tutorial:build`
 
@@ -293,7 +293,7 @@ Note on the Books exploration rows P-books-05 and P-books-09 (its `exploration` 
 | id | 0.6.x evidence | feature | packages | phase | new line |
 |---|---|---|---|---|---|
 | P-library-01 | `models`: `LIBES check` | The interactive profile and the lending host check with the catalog | `entaxis-ui-interactive` (5), `entaxis-ui-library` (5) | 5 | open |
-| P-library-02 | `models`: `LIBES test --full`: `entaxis-ui-interactive/BorrowSession`, **4 scenarios** (double-activation, reconcile, replace-while-pending, single-flight property) | A request belongs to one view generation and book; a lost transport keeps its key for a receipt check | `entaxis-ui-interactive` (5) | 5 | open: one request at a time, a lost answer and a disposed form are held by `a POST whose answer is lost is sent once, and the next read shows the step it took` in `writers/ui-web/tests/browser/console.spec.mjs` and by `a FormScope steps as .model/live.spec` in `writers/ui-web/runtime/interpreter.test.mjs`. The page then reads the state again. It asks for no receipt with the key of the lost request |
+| P-library-02 | `models`: `LIBES test --full`: `entaxis-ui-interactive/BorrowSession`, **4 scenarios** (double-activation, reconcile, replace-while-pending, single-flight property) | A request belongs to one view generation and book; a lost transport keeps its key for a receipt check | `entaxis-ui-interactive` (5) | 5 | proven: `after a lost answer no press sends before a read, and the same request takes no second step` in `writers/ui-web/tests/browser/console.spec.mjs` (one request at a time, the kept key, one entry), `after a lost answer of the real todo service a press sends no request before a read arrives` in `service.spec.mjs`, and `a FormScope steps as .model/live.spec` in `writers/ui-web/runtime/interpreter.test.mjs` (a disposed form takes no answer) |
 | P-library-03 | same run: `entaxis-ui-library/LibraryHost`, **5 scenarios** (readers-race, lost-response, deny, one-loan and both-can-borrow properties) | One loan at a time; either reader can borrow; refusals | `entaxis-ui-library` (5) | 5 | open |
 | P-library-04 | same run: `information/Sampler`, **1 scenario** | Catalog example; runs because the world loads the catalog | catalog | - | open |
 | P-library-05 | same run: examples of `library_check`, **3 scenarios** | A target mismatch returns only the stable diagnostic | `entaxis-ui-interactive` (5) | 5 | open |
@@ -311,7 +311,7 @@ Note on the Books exploration rows P-books-05 and P-books-09 (its `exploration` 
 | P-library-17 | `build`: `query library_check("web-interactive/1") == "index.html,library.css,library.js" --exit-status` | The interactive profile emits exactly three files | `entaxis-ui-interactive` (5) | 5 | open |
 | P-library-18 | `build`: `query library_artifacts(…).files[f] --exit-status` for the three files | The lending page, its style and its external binding are generated | `entaxis-ui-interactive` (5) | 5 | open |
 | P-library-19 | `build`: the same queries again, `cmp` with each file | Generation is deterministic | `entaxis-ui-interactive` (5) | 5 | open |
-| P-library-20 | `browser`: `node examples/library/browser.mjs ER 0-spec build/library`: I01, I02, I03 pass, 10 screenshots, unauthenticated borrow refused | Live borrower, two readers, lost acknowledgement and receipt query, authorization; credentials stay at the transport | `entaxis-ui-interactive` (5), `entaxis-ui-library` (5) | 5 | open: I01 and I03 as P-library-02, two readers by `two actors: one sees the other's move after the poll, and a refusal is shown by name` in `console.spec.mjs`. The sign-in and the receipt of one reader wait for `entaxis-ui-no-session-of-an-app` |
+| P-library-20 | `browser`: `node examples/library/browser.mjs ER 0-spec build/library`: I01, I02, I03 pass, 10 screenshots, unauthenticated borrow refused | Live borrower, two readers, lost acknowledgement and receipt query, authorization; credentials stay at the transport | `entaxis-ui-interactive` (5), `entaxis-ui-library` (5) | 5 | open: I01 and I03 are held as P-library-02, two readers by `two actors: one sees the other's move after the poll, and a refusal is shown by name` in `console.spec.mjs`. The sign-in and the receipt of one reader wait for `entaxis-ui-no-session-of-an-app` |
 
 ### `pages:*`
 

@@ -43,8 +43,11 @@ type Loaded<T> {
 # D83), and, when the service stopped the step with a named run error (adr-0044,
 # run.md rev 5: 500 `{code: "run-error", error, runError}`), that run
 # error's own code, such as `number-overflow`; empty for any other failure.
+# `note` is the form's message `unknown` when the page does not know what became
+# of a request, and `repeated` when the answer came to a request sent before
+# under the key the form kept (records/console-design.md D208); else empty.
 # A submission is an activation of the §8 protocol of `Offer`: refused while
-# one is pending (concurrency Exclusive); a failure, also a timeout whose
+# one is pending (concurrency Exclusive); a failure, also one whose
 # outcome is unknown, is reconciled by the reload of each source whose
 # `after` names the action. The draft is the values of the form's controls
 # by their `field` (Element.field), each a value of the type its control
@@ -56,18 +59,19 @@ type FormScope<A> {
     answer : Option<A>
     error : Text = ""
     runError : Text = ""
+    note : Text = ""
 
     submit : () -> () refuses OfferRefusal
-    answered : (answer : A) -> ()
-    failed : (error : Text, runError : Text) -> ()
+    answered : (data : A, note : Text) -> ()
+    failed : (error : Text, runError : Text, note : Text) -> ()
     dispose : () -> ()
 
     Idle -> Pending on submit
-    Answered -> Pending on submit
-    Failed -> Pending on submit set error = "", runError = ""
+    Answered -> Pending on submit set note = ""
+    Failed -> Pending on submit set error = "", runError = "", note = ""
     Pending -> Pending on submit refused Busy
-    Pending -> Answered on answered set answer = answered.in.answer
-    Pending -> Failed on failed set error = failed.in.error, runError = failed.in.runError
+    Pending -> Answered on answered set answer = answered.in.data, note = answered.in.note
+    Pending -> Failed on failed set error = failed.in.error, runError = failed.in.runError, note = failed.in.note
     Idle -> Disposed on dispose
     Pending -> Disposed on dispose
     Answered -> Disposed on dispose
@@ -76,4 +80,5 @@ type FormScope<A> {
     require phase == Failed implies error != ""
     require phase == Idle or phase == Pending or phase == Answered implies error == ""
     require phase == Idle or phase == Pending or phase == Answered implies runError == ""
+    require phase == Idle or phase == Pending implies note == ""
 }

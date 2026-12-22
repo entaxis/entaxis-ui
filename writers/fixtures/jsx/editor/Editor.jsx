@@ -10,14 +10,19 @@ args:
       <If test={check.phase == Failed}>
         <AccessNotice id="check-error">Could not read the check: {check.error}</AccessNotice>
       </If>
-      <Column id="form" role="group" control="Form" variant="kit-form" label="Source and notes" as="form" onSubmit={saveSource(args: form.draft)} httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" timeoutMessage="no answer; the outcome is unknown">
+      <Column id="form" role="group" control="Form" variant="kit-form" label="Source and notes" as="form" onSubmit={saveSource(args: form.draft)} httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}" timeoutMessage="no answer; the outcome is unknown" unknownMessage="It is not known whether the request took effect; check the state before you send it again" repeatedMessage="The request from before was answered">
         <TextField id="caption" name="caption" label="Caption" required={false} initial={check.data.caption}>A line that names the unit.</TextField>
         <CodeEditor id="source" name="source" label="Source" initial={check.data.source.text} lines={check.data.source.lines} file={check.data.source.path} markers={check.data.diagnostics} tabIndents={true}>The unit to check. Tab indents; press Escape, then Tab, to move on.</CodeEditor>
         <CodeEditor id="notes" name="notes" label="Notes" markers={check.data.notes} tabIndents={false}>Notes on the unit, checked for their wording.</CodeEditor>
         <SubmitButton id="save">Save and check</SubmitButton>
         <Stack id="answer">
           <If test={form.phase == Failed}>
-            <AccessNotice id="failed">Could not save: {form.error}</AccessNotice>
+            <If test={form.note != ""}>
+              <AccessNotice id="unknown">{form.note} ({form.error})</AccessNotice>
+              <Else>
+                <AccessNotice id="failed">Could not save: {form.error}</AccessNotice>
+              </Else>
+            </If>
           </If>
         </Stack>
       </Column>

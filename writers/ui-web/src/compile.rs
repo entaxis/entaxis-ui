@@ -3935,17 +3935,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.tag = "form";
                 node.attr("class", kind_class(kind));
                 node.attr("aria-label", need_label("Form")?);
-                // The page shows the form scope's `error`: each failure has
-                // the IR's message (D83).
-                if let Some(var) = &scope_var
-                    && reads(&kids, var, "error")
-                {
-                    Self::require_messages(
-                        el,
-                        &texts,
-                        messages::codes("Form").unwrap_or(&[]),
-                        &what,
-                    )?;
+                // The page shows the form scope's `error` or its `note`: each
+                // of its cases has the IR's message (D83, D208).
+                let (errors, notes) =
+                    messages::FORM.split_at(messages::FORM.len() - messages::FORM_NOTE);
+                for (field, codes) in [("error", errors), ("note", notes)] {
+                    if let Some(var) = &scope_var
+                        && reads(&kids, var, field)
+                    {
+                        Self::require_messages(el, &texts, codes, &what)?;
+                    }
                 }
                 if !texts.is_empty() {
                     node.extra

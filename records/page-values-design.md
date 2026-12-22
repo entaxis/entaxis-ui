@@ -605,8 +605,8 @@ The order, as accepted:
    this record does not need it.
 
 M3 is not in that order. It holds back a consumer whose model is in spec 0.1 and derives a field of a
-record that others name. The consumer moves to spec 0.3, or spec gives that shape a form in
-`spec-model/2`. entaxis-org decides which.
+record that others name. The consumer moves to spec 0.3; `spec-model/2` gets no new form for that shape
+(decided by entaxis-org on 22 December 2026).
 
 ### 9.3 What a page writes
 

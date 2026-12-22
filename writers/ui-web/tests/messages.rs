@@ -298,8 +298,17 @@ fn every_message_is_the_screen_s_text_with_its_placeholders() {
     };
     let mut form = failures("Senden", "Eingabe nicht gesendet: {detail}");
     form.push((
+        "repeated".into(),
+        "Die Anfrage von vorhin ist beantwortet".into(),
+    ));
+    form.push((
         "timeout".into(),
         "Keine Antwort; der Ausgang ist unbekannt".into(),
+    ));
+    form.push((
+        "unknown".into(),
+        "Es ist nicht bekannt, ob die Anfrage gewirkt hat; vor dem nächsten Senden den Stand prüfen"
+            .into(),
     ));
     let expected: Vec<(String, Vec<(String, String)>)> = vec![
         (
@@ -619,7 +628,7 @@ fn a_missing_or_unknown_message_is_refused_by_name() {
     // failure.
     for (last, case) in [
         ("messages_n2_inputMessage", "input"),
-        ("messages_n6_timeoutMessage", "timeout"),
+        ("messages_n6_repeatedMessage", "repeated"),
     ] {
         let refused = refused(&|name, text| {
             if name.ends_with("messages/Messages.spec") {

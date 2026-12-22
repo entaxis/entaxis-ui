@@ -9,7 +9,7 @@ import {
   EntryError, EntryProblem, HttpError, Member, NoAnswer, SCHEMA, Tagged, ValueError, buildRequest, client,
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
   evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
-  liveAttribute, loadedStep, mappedTone, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
+  liveAttribute, loadedStep, mappedTone, message, mount, outcomeUnknown, parseJson, partsText, queryString, readSince, runErrorOf, same, segment, sender,
   stateGraph, tagged, taggedRecord, textOf, barWidths, ringArcs, ringTotal, leaveMenus, shownRows,
 } from "./app.js"
 
@@ -1329,6 +1329,24 @@ test("a step stopped with a named run error keeps the run error's code; any othe
   assert.equal(runErrorOf(new HttpError("POST", "api/t/x/e", 500, '{"code":"run-error","error":"x","runError":{"message":"no code"}}')), "")
 })
 
+// What the page does not know of a request (records/console-design.md D208; run.md rev 5, Errors: `effect`).
+test("the outcome of a request is not known without an answer, by its effect, or by a gateway that answers for the service", () => {
+  const failed = (status, body) => new HttpError("POST", "api/t/x/e", status, body)
+  const unknown = [new NoAnswer(), new TypeError("Failed to fetch"), failed(502, ""), failed(503, "<p>busy</p>"), failed(504, "not JSON"),
+    failed(504, '{"code":"store-unknown","error":"x","effect":"unknown"}'), failed(500, '{"code":"panic","error":"x","effect":"unknown"}')]
+  const known = [failed(503, '{"code":"store-failed","error":"x","effect":"none"}'), failed(503, '{"code":"busy","error":"x"}'), failed(500, ""),
+    failed(422, '{"code":"key-reused","error":"x"}'), failed(404, "404 page not found"), new ValueError("no list"), new EntryError("cost"), new SyntaxError("no JSON")]
+  assert.deepEqual(unknown.map(outcomeUnknown), unknown.map(() => true))
+  assert.deepEqual(known.map(outcomeUnknown), known.map(() => false))
+})
+
+test("the state was read since a loss once every source the command names has an answer to a later read", () => {
+  const queries = [{use: {after: ["fire"]}, answered: 4}, {use: {after: ["fire"]}, answered: 3}, {use: {}, answered: 0}]
+  assert.equal(readSince(queries, "fire", 2), true)
+  assert.equal(readSince(queries, "fire", 3), false)
+  assert.equal(readSince(queries, "save", 9), true)
+})
+
 // spec's Go service at the pin handles no Idempotency-Key and sends no Spec-Service header, both the
 // runner's alone (records/console-design.md A-9, D75): its answers carry Content-Type and nothing
 // more. The console still sends a key, which the service ignores, and requires no header of the
@@ -1382,26 +1400,31 @@ test("a Loaded scope steps as .model/live.spec: a failure keeps the data, dispos
   assert.equal(loadedStep(s, {event: "answered", data: [3]}), null)
 })
 
-const idle = () => ({phase: new Member("Idle"), answer: undefined, error: "", runError: ""})
+const idle = () => ({phase: new Member("Idle"), answer: undefined, error: "", runError: "", note: ""})
 
 test("a FormScope steps as .model/live.spec: Busy while pending, nothing after disposal", () => {
   let s = formStep(idle(), {event: "submit"})
   assert.equal(s.phase.name, "Pending")
   assert.deepEqual(formStep(s, {event: "submit"}), {refused: "Busy"})
-  assert.equal(formStep(idle(), {event: "answered", answer: 1}), null)
+  assert.equal(formStep(idle(), {event: "answered", data: 1}), null)
   s = formStep(s, {event: "failed", error: "HTTP 500: panic: x"})
   assert.deepEqual([s.phase.name, s.error, s.runError], ["Failed", "HTTP 500: panic: x", ""])
   s = formStep(s, {event: "submit"})
   assert.deepEqual([s.phase.name, s.error, s.runError], ["Pending", "", ""])
   s = formStep(s, {event: "failed", error: "HTTP 500: run-error: x", runError: "number-overflow"})
   assert.deepEqual([s.phase.name, s.error, s.runError], ["Failed", "HTTP 500: run-error: x", "number-overflow"])
+  s = formStep(formStep(s, {event: "submit"}), {event: "failed", error: "network: x", note: "not known"})
+  assert.deepEqual([s.phase.name, s.error, s.note], ["Failed", "network: x", "not known"])
   s = formStep(s, {event: "submit"})
   assert.deepEqual([s.phase.name, s.error, s.runError], ["Pending", "", ""])
-  s = formStep(s, {event: "answered", answer: "line"})
-  assert.deepEqual([s.phase.name, s.answer], ["Answered", "line"])
+  s = formStep(s, {event: "answered", data: "line"})
+  assert.deepEqual([s.phase.name, s.answer, s.note], ["Answered", "line", ""])
+  s = formStep(formStep(s, {event: "submit"}), {event: "answered", data: "line", note: "from before"})
+  assert.equal(s.note, "from before")
+  assert.equal(formStep(s, {event: "submit"}).note, "")
   s = formStep(formStep(s, {event: "submit"}), {event: "dispose"})
   assert.equal(s.phase.name, "Disposed")
-  assert.equal(formStep(s, {event: "answered", answer: "late"}), null)
+  assert.equal(formStep(s, {event: "answered", data: "late"}), null)
   assert.equal(formStep(s, {event: "submit"}), null)
 })
 

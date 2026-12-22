@@ -71,7 +71,8 @@ enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, Durati
 // TextField `changed`, where it takes its first text from the data; a
 // FilterCount `shown` (`shown`, `total`), how many of the rows show; a Form the
 // texts of its scope's `error`, as a Query's (ir.spec)
-// and `timeout` (none) when no answer arrives within the use's timeout. The
+// and `timeout` (none) when no answer arrives within the use's timeout, and the
+// texts of its `note`, `unknown` and `repeated` (none; live.spec). The
 // label of a control is its accessible name; a part in an entry is named by
 // its holder's message.
 // The roles of the controls (controls.spec control_shape).
@@ -137,7 +138,7 @@ all(self.messages, |m| !(self.control == Control.MapField) || (m.code == "key" |
 all(self.messages, |m| !(self.control == Control.OptionalField) || (m.code == "value" || m.code == "missing")),
 all(self.messages, |m| !(self.control == Control.CodeEditor) || (m.code == "heading" || m.code == "error" || m.code == "warning" || m.code == "note" || m.code == "marker" || m.code == "changed")),
 all(self.messages, |m| !(self.control == Control.CodeView) || (m.code == "heading" || m.code == "error" || m.code == "warning" || m.code == "note" || m.code == "marker")),
-all(self.messages, |m| !(self.control == Control.Form) || (m.code == "http" || m.code == "httpText" || m.code == "httpEmpty" || m.code == "network" || m.code == "answer" || m.code == "input" || m.code == "timeout")),
+all(self.messages, |m| !(self.control == Control.Form) || (m.code == "http" || m.code == "httpText" || m.code == "httpEmpty" || m.code == "network" || m.code == "answer" || m.code == "input" || m.code == "timeout" || m.code == "unknown" || m.code == "repeated")),
 !spec01::present(self.level) || self.role == Role.Heading,
 headingLevel(self.level)
 ])]

@@ -194,7 +194,7 @@ editor_n3_a_id : Argument {
 
 editor_n3_children : SlotFill {
     slot = "children"
-    content = [editor_n4, editor_n6, editor_n14]
+    content = [editor_n4, editor_n6, editor_n16]
 }
 
 editor_n4 : Body {
@@ -291,7 +291,7 @@ editor_n6_sem : Semantics {
     role = Group
     control = Form
     label = editor_n6_label
-    messages = [editor_n6_httpMessage, editor_n6_httpTextMessage, editor_n6_httpEmptyMessage, editor_n6_networkMessage, editor_n6_answerMessage, editor_n6_inputMessage, editor_n6_timeoutMessage]
+    messages = [editor_n6_httpMessage, editor_n6_httpTextMessage, editor_n6_httpEmptyMessage, editor_n6_networkMessage, editor_n6_answerMessage, editor_n6_inputMessage, editor_n6_timeoutMessage, editor_n6_unknownMessage, editor_n6_repeatedMessage]
 }
 
 editor_n6_httpMessage : MessageText {
@@ -390,6 +390,34 @@ editor_n6_timeoutMessage_text : TextRuns {
 editor_n6_timeoutMessage_text_r0 : Run {
     form = Literal
     literal = "no answer; the outcome is unknown"
+}
+
+editor_n6_unknownMessage : MessageText {
+    code = "unknown"
+    text = editor_n6_unknownMessage_text
+}
+
+editor_n6_unknownMessage_text : TextRuns {
+    runs = [editor_n6_unknownMessage_text_r0]
+}
+
+editor_n6_unknownMessage_text_r0 : Run {
+    form = Literal
+    literal = "It is not known whether the request took effect; check the state before you send it again"
+}
+
+editor_n6_repeatedMessage : MessageText {
+    code = "repeated"
+    text = editor_n6_repeatedMessage_text
+}
+
+editor_n6_repeatedMessage_text : TextRuns {
+    runs = [editor_n6_repeatedMessage_text_r0]
+}
+
+editor_n6_repeatedMessage_text_r0 : Run {
+    form = Literal
+    literal = "The request from before was answered"
 }
 
 editor_n6_label : TextRuns {
@@ -734,49 +762,20 @@ editor_n12_test : Binding {
 }
 
 editor_n13 : Body {
-    form = Call
-    call = editor_n13_call
+    form = Choose
+    choose = editor_n13_choose
 }
 
-editor_n13_call : Call {
-    component = ui::kit::kitAccessNotice
-    arguments = [editor_n13_a_id]
-    slots = [editor_n13_children]
+editor_n13_choose : Choose {
+    predicate = editor_n13_test
+    thenBody = editor_n14
+    elseBody = editor_n15
 }
 
-editor_n13_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "failed"
-}
-
-editor_n13_children : SlotFill {
-    slot = "children"
-    content = [editor_n13_text]
-}
-
-editor_n13_text : Body {
-    form = TextRuns
-    runs = editor_n13_runs
-}
-
-editor_n13_runs : TextRuns {
-    runs = [editor_n13_r0, editor_n13_r1]
-}
-
-editor_n13_r0 : Run {
-    form = Literal
-    literal = "Could not save: "
-}
-
-editor_n13_r1 : Run {
-    form = Binding
-    binding = editor_n13_r1_v
-}
-
-editor_n13_r1_v : Binding {
-    expression = "form.error"
-    dependencies = ["form.error"]
+editor_n13_test : Binding {
+    expression = "form.note != \"\""
+    resultType = "Bool"
+    dependencies = ["form.note"]
 }
 
 editor_n14 : Body {
@@ -785,54 +784,15 @@ editor_n14 : Body {
 }
 
 editor_n14_call : Call {
-    component = ui::kit::kitCodeView
-    arguments = [editor_n14_a_id, editor_n14_a_label, editor_n14_a_lines, editor_n14_a_file, editor_n14_a_markers]
+    component = ui::kit::kitAccessNotice
+    arguments = [editor_n14_a_id]
     slots = [editor_n14_children]
 }
 
 editor_n14_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "view"
-}
-
-editor_n14_a_label : Argument {
-    parameter = "label"
-    form = Literal
-    literal = "Checked source"
-}
-
-editor_n14_a_lines : Argument {
-    parameter = "lines"
-    form = Binding
-    value = editor_n14_a_lines_v
-}
-
-editor_n14_a_lines_v : Binding {
-    expression = "check.data.source.lines"
-    dependencies = ["check.data.source.lines"]
-}
-
-editor_n14_a_file : Argument {
-    parameter = "file"
-    form = Binding
-    value = editor_n14_a_file_v
-}
-
-editor_n14_a_file_v : Binding {
-    expression = "check.data.source.path"
-    dependencies = ["check.data.source.path"]
-}
-
-editor_n14_a_markers : Argument {
-    parameter = "markers"
-    form = Binding
-    value = editor_n14_a_markers_v
-}
-
-editor_n14_a_markers_v : Binding {
-    expression = "check.data.diagnostics"
-    dependencies = ["check.data.diagnostics"]
+    literal = "unknown"
 }
 
 editor_n14_children : SlotFill {
@@ -846,10 +806,156 @@ editor_n14_text : Body {
 }
 
 editor_n14_runs : TextRuns {
-    runs = [editor_n14_r0]
+    runs = [editor_n14_r0, editor_n14_r1, editor_n14_r2, editor_n14_r3]
 }
 
 editor_n14_r0 : Run {
+    form = Binding
+    binding = editor_n14_r0_v
+}
+
+editor_n14_r0_v : Binding {
+    expression = "form.note"
+    dependencies = ["form.note"]
+}
+
+editor_n14_r1 : Run {
+    form = Literal
+    literal = " ("
+}
+
+editor_n14_r2 : Run {
+    form = Binding
+    binding = editor_n14_r2_v
+}
+
+editor_n14_r2_v : Binding {
+    expression = "form.error"
+    dependencies = ["form.error"]
+}
+
+editor_n14_r3 : Run {
+    form = Literal
+    literal = ")"
+}
+
+editor_n15 : Body {
+    form = Call
+    call = editor_n15_call
+}
+
+editor_n15_call : Call {
+    component = ui::kit::kitAccessNotice
+    arguments = [editor_n15_a_id]
+    slots = [editor_n15_children]
+}
+
+editor_n15_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "failed"
+}
+
+editor_n15_children : SlotFill {
+    slot = "children"
+    content = [editor_n15_text]
+}
+
+editor_n15_text : Body {
+    form = TextRuns
+    runs = editor_n15_runs
+}
+
+editor_n15_runs : TextRuns {
+    runs = [editor_n15_r0, editor_n15_r1]
+}
+
+editor_n15_r0 : Run {
+    form = Literal
+    literal = "Could not save: "
+}
+
+editor_n15_r1 : Run {
+    form = Binding
+    binding = editor_n15_r1_v
+}
+
+editor_n15_r1_v : Binding {
+    expression = "form.error"
+    dependencies = ["form.error"]
+}
+
+editor_n16 : Body {
+    form = Call
+    call = editor_n16_call
+}
+
+editor_n16_call : Call {
+    component = ui::kit::kitCodeView
+    arguments = [editor_n16_a_id, editor_n16_a_label, editor_n16_a_lines, editor_n16_a_file, editor_n16_a_markers]
+    slots = [editor_n16_children]
+}
+
+editor_n16_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "view"
+}
+
+editor_n16_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Checked source"
+}
+
+editor_n16_a_lines : Argument {
+    parameter = "lines"
+    form = Binding
+    value = editor_n16_a_lines_v
+}
+
+editor_n16_a_lines_v : Binding {
+    expression = "check.data.source.lines"
+    dependencies = ["check.data.source.lines"]
+}
+
+editor_n16_a_file : Argument {
+    parameter = "file"
+    form = Binding
+    value = editor_n16_a_file_v
+}
+
+editor_n16_a_file_v : Binding {
+    expression = "check.data.source.path"
+    dependencies = ["check.data.source.path"]
+}
+
+editor_n16_a_markers : Argument {
+    parameter = "markers"
+    form = Binding
+    value = editor_n16_a_markers_v
+}
+
+editor_n16_a_markers_v : Binding {
+    expression = "check.data.diagnostics"
+    dependencies = ["check.data.diagnostics"]
+}
+
+editor_n16_children : SlotFill {
+    slot = "children"
+    content = [editor_n16_text]
+}
+
+editor_n16_text : Body {
+    form = TextRuns
+    runs = editor_n16_runs
+}
+
+editor_n16_runs : TextRuns {
+    runs = [editor_n16_r0]
+}
+
+editor_n16_r0 : Run {
     form = Literal
     literal = "The source as the last check read it."
 }

@@ -356,6 +356,47 @@ test("two actors against the real todo service on spec-service/4: the operations
   }
 })
 
+// The Go service keeps no answer by key, so a press that sent the request again would act twice. After
+// a lost answer the page sends nothing before a read of the instances has arrived, which shows the
+// step the service took (records/console-design.md D208).
+test("after a lost answer of the real todo service a press sends no request before a read arrives", async ({browser}) => {
+  const {service, api} = await startService4(env("UI_WEB_SERVICE4"), env("UI_WEB_CONSOLE4"))
+  const contexts = []
+  try {
+    const [page] = await pagesOn(browser, api.url, contexts, 1)
+    const milk = card(page, "milk")
+    await expect(state(milk)).toHaveText("Absent")
+    await page.route("**/api/todotasks/milk/add", async route => {
+      await route.fetch()
+      await route.abort("connectionreset")
+    })
+    let reads = 0
+    await page.route("**/api/todotasks", route => {
+      reads += 1
+      return route.abort("connectionreset")
+    })
+    const add = form4(milk, "add")
+    const posts = () => api.log.filter(r => r.method === "POST").map(r => r.path)
+    for (const title of ["Milk", "Milk", "Oat milk"]) {
+      const before = reads
+      await submit(add, "add", {actor: "alice", title})
+      await expect.poll(() => reads).toBeGreaterThan(before)
+      await expect(add.getByRole("status")).toHaveText(/^It is not known whether the request took effect/)
+    }
+    expect(posts()).toEqual(["/api/todotasks/milk/add"])
+    await expect(state(milk)).toHaveText("Absent")
+
+    await page.unroute("**/api/todotasks")
+    await page.clock.runFor(2000)
+    await expect(state(milk)).toHaveText("Open")
+    expect(posts()).toEqual(["/api/todotasks/milk/add"])
+  } finally {
+    for (const context of contexts) await context.close()
+    await api.close()
+    await service.stop()
+  }
+})
+
 test("members a Choice gives reach the real console-kinds service on spec-service/4 with their closed set", async ({browser}) => {
   const {service, api} = await startService4(env("UI_WEB_SERVICE4_KINDS"), env("UI_WEB_CONSOLE4_KINDS"))
   const contexts = []

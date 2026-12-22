@@ -86,8 +86,11 @@ system Loaded<T> {
 // D83), and, when the service stopped the step with a named run error (adr-0044,
 // run.md rev 5: 500 `{code: "run-error", error, runError}`), that run
 // error's own code, such as `number-overflow`; empty for any other failure.
+// `note` is the form's message `unknown` when the page does not know what became
+// of a request, and `repeated` when the answer came to a request sent before
+// under the key the form kept (records/console-design.md D208); else empty.
 // A submission is an activation of the §8 protocol of `Offer`: refused while
-// one is pending (concurrency Exclusive); a failure, also a timeout whose
+// one is pending (concurrency Exclusive); a failure, also one whose
 // outcome is unknown, is reconciled by the reload of each source whose
 // `after` names the action. The draft is the values of the form's controls
 // by their `field` (Element.field), each a value of the type its control
@@ -120,7 +123,11 @@ system FormScope<A> {
         #[seq(4)]
         runError: String = "";
     }
-    #[seq(5)]
+    state {
+        #[seq(5)]
+        note: String = "";
+    }
+    #[seq(6)]
     #[refuses(OfferRefusal)]
     operation submit() {
         #[seq(3)]
@@ -131,29 +138,28 @@ system FormScope<A> {
         }
         #[seq(1)]
         outcome _ if state.phase == FormScope_phase_Inline.Answered {
-            update { phase: FormScope_phase_Inline.Pending };
+            update { phase: FormScope_phase_Inline.Pending, note: "" };
         }
         #[seq(2)]
         outcome _ if state.phase == FormScope_phase_Inline.Failed {
-            update { phase: FormScope_phase_Inline.Pending, error: "", runError: "" };
-        }
-    }
-    #[seq(6)]
-    #[input({answer: A})]
-    operation answered() {
-        #[seq(4)]
-        outcome _ if state.phase == FormScope_phase_Inline.Pending {
-            update { phase: FormScope_phase_Inline.Answered, answer: input.answer };
+            update { phase: FormScope_phase_Inline.Pending, error: "", runError: "", note: "" };
         }
     }
     #[seq(7)]
-    operation failed(error: String, runError: String) {
-        #[seq(5)]
+    operation answered(data: A, note: String) {
+        #[seq(4)]
         outcome _ if state.phase == FormScope_phase_Inline.Pending {
-            update { phase: FormScope_phase_Inline.Failed, error: input.error, runError: input.runError };
+            update { phase: FormScope_phase_Inline.Answered, answer: input.data, note: input.note };
         }
     }
     #[seq(8)]
+    operation failed(error: String, runError: String, note: String) {
+        #[seq(5)]
+        outcome _ if state.phase == FormScope_phase_Inline.Pending {
+            update { phase: FormScope_phase_Inline.Failed, error: input.error, runError: input.runError, note: input.note };
+        }
+    }
+    #[seq(9)]
     operation dispose() {
         #[seq(6)]
         outcome _ if state.phase == FormScope_phase_Inline.Idle {
@@ -175,4 +181,5 @@ system FormScope<A> {
     invariant !(state.phase == FormScope_phase_Inline.Failed) || state.error != "";
     invariant !(state.phase == FormScope_phase_Inline.Idle || state.phase == FormScope_phase_Inline.Pending || state.phase == FormScope_phase_Inline.Answered) || state.error == "";
     invariant !(state.phase == FormScope_phase_Inline.Idle || state.phase == FormScope_phase_Inline.Pending || state.phase == FormScope_phase_Inline.Answered) || state.runError == "";
+    invariant !(state.phase == FormScope_phase_Inline.Idle || state.phase == FormScope_phase_Inline.Pending) || state.note == "";
 }

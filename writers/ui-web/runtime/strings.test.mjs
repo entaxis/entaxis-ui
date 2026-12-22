@@ -30,7 +30,7 @@ const MACHINE = new Set([
   // name (D83); the others are names of properties, no literals.
   "above", "answer", "below", "duplicate", "empty", "entry", "error", "fraction",
   "http", "httpEmpty", "httpText", "input", "item", "key", "label", "malformed", "missing",
-  "negative", "network", "text", "timeout", "value",
+  "negative", "network", "repeated", "text", "timeout", "value",
   // The kinds of the controls (data-value) and of the tagged values (contracts §1) and the part `kind`
   // a path reads of one (D117), the members of the body of a request, the fields of the scopes and of
   // their steps (.model/live.spec), the local state.

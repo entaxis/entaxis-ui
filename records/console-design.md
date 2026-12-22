@@ -1799,3 +1799,27 @@ ended. So an action that empties a list costs one read of the list and none of a
 ends while the read of the list before it is open. A source that is removed forgets a read asked for during
 its last one. The cost: the rows are read after the list and not beside it, and while a read of the list does
 not end, its rows show their last values. `console.spec.mjs` holds the rule on the synthetic studio page.
+
+**D208 A form keeps the request whose outcome it does not know (extends D43 and D83).** A second press after a
+lost answer sent the request again under a new key, so an operation that adds an entry added two. The page now
+keeps the request with its Idempotency-Key when no answer arrives, when the use's timeout ends, when the answer
+says `effect: unknown`, and when 502, 503 or 504 comes without the error body of the API. Every other answer
+releases it. `key-expired` releases it too, and its outcome counts as not known, as run.md §1.5 reads it.
+
+- **No press sends before a read.** After such a loss a press reads the state again and sends nothing until
+  each source whose `after` names the action has an answer to a read that began after the loss. An answer that
+  names an error is an answer, since the page shows it. An action that no source names has nothing to read, and
+  its next press sends at once.
+- **The same request keeps its key.** After that read, the same path and body go out under the kept key, and a
+  service that keeps its answers by key gives the first answer and takes no second step. Another path or body
+  is a request of its own with a new key.
+- **The form says so.** `FormScope.note` holds one of two new messages of a form: `unknown`, that the outcome
+  is not known, and `repeated`, that the request from before was answered. A page that shows `note` names both,
+  or the writer refuses it. The phase stays `Failed` or `Answered`, so a page that does not show `note` reads as
+  before. The console, the editor and the kit's form name both.
+- **What it does not cover.** The Go service ignores the key: after the read, the same press takes the step a
+  second time there. The read before it shows the person the step that was taken. The kept request goes with the
+  page or the row that holds the form.
+
+`console.spec.mjs` holds the rule against a stand-in that keeps its answers by key, `service.spec.mjs` against
+the Go service.
