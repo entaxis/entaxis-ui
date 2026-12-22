@@ -1,10 +1,7 @@
 version: "3"
 
 includes:
-  library: ./Library.yml
   layout: ./Layout.yml
-  tutorial: ./Tutorial.yml
-  pages: ./Pages.yml
 
 vars:
   RELEASES: '{{.ROOT_DIR}}/build/releases'
@@ -482,7 +479,6 @@ tasks:
       - task: http-browser
       - task: books
       - task: layout:check
-      - task: tutorial:check
       - install -m 755 build/command/machine-sys/program build/entaxis-ui-host
       - go build -trimpath -ldflags "-X=main.hostDigest=$(sha256sum build/entaxis-ui-host | cut -d' ' -f1)" -o build/entaxis-ui .
       - 'TMPDIR=/dev/null ENTAXIS_HOME=/dev/null build/entaxis-ui --help | cmp - CLI.txt'
@@ -501,6 +497,4 @@ tasks:
         NODE_PATH="{{.NODE_PATH | default (print (.UX_TOOL | default (print .HOME "/.cache/entaxis-ui/ux-tool")) "/node_modules")}}" \
         node runner/review.mjs --install build/runner-proof "$PWD/build/entaxis-ui" "{{.RELEASE}}"
       - '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-command.spec -w ui-install.spec --closure ui-install test --full'
-      - task: library:check
-      - task: pages:check
       - task: reviewed
