@@ -19,7 +19,7 @@ We rejected a tighter layout that shrank four links.
 
 - [Entaxis UI](0-spec/) defines portable screens and actions. [Headless](2-headless/) and the [Web renderer](2-web/) read the same checked tree.
 - [UI Kit](1-kit/) supplies reusable [components](https://entaxis.github.io/entaxis-ui/components.html), forms, dialogs and themes.
-- [Entaxis Web](3-web/) builds sites and provides [HTTP bindings](records/review.md#direct-browser-http) for apps. The standalone web framework package is [planned](roadmap.spec).
+- [Entaxis Web](3-web/) builds sites and provides [HTTP bindings](records/review.md#direct-browser-http) for apps. The standalone web framework package is [planned](.model/plan/roadmap.spec).
 - [UI Studio](studio/) explores states, runs keyboard walks and [verifies proposed changes](records/exploration.md#verify-a-change-in-studio). You control what gets saved.
 - The [Entaxis UI SDK](#build-a-page) ships the libraries, CLI, Studio and Books together in one add-on.
 

@@ -119,7 +119,7 @@ Realizations become writers against spec-plugin/3 (spec b09f2d9, records/console
 
 ### Freeze of the old format
 
-UI 0.6.x receives fixes and release maintenance only. Add no package, part, system, function, query or scenario in entaxis:systems/1. A fix changes existing declarations and puts its check into an existing scenario or `examples` block. The `source-and-imports` scenario of `ui-proof/Boundary` holds the tracked `.spec` files at 135. Lower that ceiling when a file is retired.
+UI 0.6.x receives fixes and release maintenance only. Add no package, part, system, function, query or scenario in entaxis:systems/1. A fix changes existing declarations and puts its check into an existing scenario or `examples` block. The `source-and-imports` scenario of `ui-proof/Boundary` holds the tracked `.spec` files at 134. Lower that ceiling when a file is retired.
 
 ### Package classes
 
@@ -202,7 +202,7 @@ The phase column names the phase that replaces the package or, for a record, the
 | [`ui-install`](../ui-install.spec) | tool | 8 | 1 | 107 |
 | [`ui-proof`](../ui-proof.spec) | tool | 8 | 1 | 709 |
 | [`ui-results`](../ui-results.spec) | tool | 8 | 1 | 216 |
-| [`entaxis-ui-plan`](../roadmap.spec) | record | - | 1 | 714 |
+| [`entaxis-ui-plan`](../.model/plan/roadmap.spec), replaced on 2026-12-22 | record | 7 | 1 | 714 |
 | [`appearance-fixtures`](../fixtures/appearance.spec) | record | 1 | 1 | 75 |
 | [`books`](../fixtures/books.spec) | record | 1 | 1 | 311 |
 | [`navigation-fixtures`](../fixtures/navigation.spec) | record | 1 | 1 | 71 |
@@ -253,6 +253,7 @@ Judgement calls in the table:
 - The packages under `runner/` are the review models of Studio's browser runner. They move with the runner provider in phase 5.
 - `examples/pages/index.spec` is a part of the tutorial's package, which lives in the tutorial repository.
 - Each `app-theme` row is a separate world: the default theme of `3-web` and the starter theme of `website/hello`.
+- `entaxis-ui-plan` belongs to phase 7, because its one reader outside this repository is org's check of its product links. `.model/plan/` replaced it on 2026-12-22, a project of its own beside the IR, so the installed IR keeps its digest. Each field of its 4 goals, 13 measures, 4 milestones, 16 epics and 2 roles is equal to the old file's. The new unit checks what org's query checked: each goal names its measures and each name resolves. It also refuses an epic that waits for one of a later milestone. The commands to inspect progress with Entaxis 0.7.3 are left out, since they run the old engine; they are in `roadmap.spec` at 49b257f. The scenario `first-action`, the frontier before any run, has no counterpart: the unit has no run records to compute one from.
 
 ### Second classification
 

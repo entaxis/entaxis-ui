@@ -10,13 +10,13 @@
 | First consumer | [Entaxis tutorial](https://github.com/entaxis/tutorial) |
 | Initial realizations | Static web and headless semantics |
 | Portability test | One interactive view shared by the web and SwiftUI |
-| Delivery | [Product roadmap and evidence requirements](roadmap.spec) |
+| Delivery | [Product roadmap and evidence requirements](.model/plan/roadmap.spec) |
 
 A reader follows a chapter link on the web. A native app opens the same chapter in its navigation stack. A test asks which chapter the link opens. **One specification should answer all three questions.** The visual arrangement can adapt to each platform. The chapter identity, visible words, reading order and destination must survive every realization.
 
 Entaxis UI gives a system an explicit interface. A view projects permitted state into content, layout and available interactions. A realization maps that projection onto a platform. Evidence records what the realization actually did.
 
-Entaxis UI is the portable interface library. Entaxis Web combines the kit, the web target and application services. UI Studio provides inspection and scenario tools. The [delivery plan](roadmap.spec) tracks implementation and conformance. The examples below describe the design. See the [review](records/review.md) for verified behavior on each target.
+Entaxis UI is the portable interface library. Entaxis Web combines the kit, the web target and application services. UI Studio provides inspection and scenario tools. The [delivery plan](.model/plan/roadmap.spec) tracks implementation and conformance. The examples below describe the design. See the [review](records/review.md) for verified behavior on each target.
 
 ## Contents
 
@@ -489,12 +489,12 @@ On every change, type-check the module, verify package dependencies, run fixture
 | `targets/` | Existing stylesheet emitters, browser bindings, Linux and SwiftUI adapters |
 | `runner/` | Existing browser automation, assets and session-specific models |
 | `ui-proof.spec` | Physical ownership, package dependencies and limits on remaining host code |
-| `roadmap.spec` | Product dependencies, evidence, measurements and pending work |
+| `.model/plan/roadmap.spec` | Product dependencies, evidence, measurements and pending work |
 | `fixtures/` | Versioned inputs, independent expectations and negative cases |
 | `examples/` | Chapter card, tutorial integration and library interaction |
 | `records/` | Evidence manifests and reviewed compatibility decisions |
 
-The [product roadmap](roadmap.spec) assigns the library, kit, independent targets, Entaxis Web and UI Studio to projects in this repository. Keep large generated outputs in build artifacts. Track reproducible fixtures, reviewed records and manifests in source control.
+The [product roadmap](.model/plan/roadmap.spec) assigns the library, kit, independent targets, Entaxis Web and UI Studio to projects in this repository. Keep large generated outputs in build artifacts. Track reproducible fixtures, reviewed records and manifests in source control.
 
 ### Milestones and exit criteria
 

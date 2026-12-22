@@ -352,6 +352,11 @@ tasks:
     cmds:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- spec-cli {{.SPEC | default "spec" | shellQuote}}
 
+  plan:
+    desc: Check the product roadmap and the refusals of its rules with the spec on PATH or the one named by SPEC
+    cmds:
+      - '{{.SPEC | default "spec" | shellQuote}} test .model/plan'
+
   writers:todo:
     desc: Build the default, moved and renamed consoles and the Go service for PROFILES into DIR
     internal: true

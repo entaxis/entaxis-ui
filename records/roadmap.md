@@ -1,6 +1,6 @@
 # UI boundaries and open work
 
-Use the [product roadmap](../roadmap.spec) for ownership and delivery order. These
+Use the [product roadmap](../.model/plan/roadmap.spec) for ownership and delivery order. These
 notes describe existing behavior and its limits. Close an item with a link to a
 passing example and the limits of that example. Keep application records, service
 addresses and test data with the consumer. [Migration decisions](migration.md)
@@ -177,7 +177,7 @@ a finite model. The served test uses the packaged Shelf owner exclusively.
 2. **Separate web runtime responsibilities.** Inventory the catalog browser
    application writer, the declared HTTP adapter, client navigation and the
    disposable host. Keep reusable web behavior in [Entaxis Web](../3-web/).
-   Review extraction separately under the [product plan](../roadmap.spec). Migrate one read,
+   Review extraction separately under the [product plan](../.model/plan/roadmap.spec). Migrate one read,
    one guarded submit and one fresh readback with rollback. Leave existing
    callers working until parity is demonstrated. [Record confirmation](interactions.md#confirming-saved-records)
    now checks declared create and edit associations, including
@@ -244,7 +244,7 @@ a finite model. The served test uses the packaged Shelf owner exclusively.
    the failing trace, affected screenshot, source diff and reversible acceptance.
    Recheck after application. Track handwritten consumer files as a lower-is-better
    project KPI. Move repeated adapters into the owning library.
-6. **Retire the Go host.** Use the [ordered host checks](../roadmap.spec)
+6. **Retire the Go host.** Use the [ordered host checks](../.model/plan/roadmap.spec)
    for each replacement. Preserve a single developer command
    and the existing zero-framework static output path. Support raw target
    assets in dev builds before moving the navigation emitter into separate
