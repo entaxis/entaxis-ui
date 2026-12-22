@@ -4,8 +4,9 @@ Design for the gap `entaxis-ui-no-terminal-output`: resolved elements become row
 the keyboard become the actions of the screen, with focus, scrolling and resize. Nothing of it is built. Line numbers
 refer to this repository at 2cfca1b.
 
-Points marked **open** are architecture or security. Each lists its options, and the organization decides it before
-the build starts.
+The organization decided the two points of architecture on 2026-12-22: who resolves the elements (adr-0314) and who
+computes the layout in cells (adr-0315). One point is **open** and is the owner's: what a record of a run keeps (§5).
+The build waits for the organization's order.
 
 ## 1. Form
 
@@ -48,38 +49,42 @@ Four small units outside the repository, with the installed `spec`:
 - A type rule that names an element a terminal cannot show. `spec check` stops with the element's name (§3).
 - The application above. Its answer to an action repaints the screen in the same step.
 
-### Open: who resolves the elements
+### One resolver in Spec (adr-0314)
 
 The resolver of a page is Rust inside the page writer: `writers/ui-web/src/compile.rs` (6,994 lines) mixes scope,
 calls, slots, choices and repetitions with the writing of HTML, and `expr.rs` (1,066 lines) evaluates the bindings.
-The terminal cannot call it.
+The terminal cannot call it. The resolver is written in Spec over the components as the reader gives them today, and
+without a word about cells, so a page can use it too.
 
-- **A. The reader writes each component as a function of Spec as well.** Spec types the values and the bindings, and
-  the build compiles them. A binding's text is already Spec's own expression, so it is copied. Costs: new Rust in
-  `ui-reader` for eight body forms, and two forms of each component that have to agree.
-- **B. A resolver in Spec over the components as they are read today (recommended).** No new Rust, one form of a
-  component, and nothing for Spec to build first. Costs: a small evaluator of the binding texts in Spec, beside
-  `expr.rs` until the page writer uses it; a wrong path is found by a scenario or at the run, not by the type check;
-  the bindings are evaluated for each frame. The time of a frame is not measured. Spec allows 256 nested calls, so a
-  test has to hold the deepest screen, sixteen levels of elements.
-- **C. A Rust writer for the terminal** that takes the resolver out of `compile.rs`. It adds handwritten Rust for
-  what Spec can say, against adr-0203 and adr-0309.
+- **A binding is read once.** Its text becomes a typed value, an enum with one member for each form `expr.rs` lists. A
+  frame evaluates the value and never reads the text.
+- **A wrong path fails the check.** A type rule goes over all bindings of the screen, as the rule of §3 goes over its
+  elements. Whether a rule sees the declared types of the program's values is not known yet. It is found out first, and
+  if a rule does not see them, the work stops and the organization is asked.
+- **The page follows.** It resolves with the same functions later, and then `expr.rs` and the resolving half of
+  `compile.rs` go. Until then the cases of `expr.rs` run through both, and a difference fails the gate.
+- **The time of a frame.** Before anything is built on the resolver, its limit is written here. Then it is measured on
+  the benchmark machine with the deepest screen of §6. The measurement waits for the organization's word.
+- **Depth.** Spec allows 256 nested calls, so a test holds the deepest screen, sixteen levels of elements.
 
-B is written without a word about cells, so a page can use the same resolver later. If the measured time of a frame
-is too long, A replaces it and the parts after the resolver stay.
+Not chosen: the reader writing each component as a function of Spec as well (new Rust, two forms of a component), and a
+Rust writer for the terminal (handwritten Rust for what Spec can say, against adr-0203 and adr-0309).
 
-### Open: who computes the layout in cells
+### The layout in cells is Spec (adr-0315)
 
 `writers/layout` holds the rules of width: hug, fixed, fill, fractions, tracks, caps, gaps, variants by width. adr-0040
 put them in Rust because adr-0039 ruled out functions in Spec. `systems 2` has functions, so that reason is gone. The
-page writer uses `diagram` and `graph` of the library and no other module.
+page writer uses `diagram` and `graph` of the library and no other module, and these two stay in Rust.
 
-- **A. The rules move to Spec (recommended).** The functions of `layout`, `placement`, `fitting` and `page` are written
-  again in `systems 2` with the cases of their tests as examples, and the Rust goes. It needs an amendment of adr-0040;
-  `diagram` and `graph` stay under it.
-- **B. Spec calls the Rust library.** Nothing is written twice, and nothing goes. Spec calls a library with whole
-  numbers, texts, lists and records (its docs/build.md, section 8.0), and this one computes in fractions, so Spec has to
-  build that first.
+- **The cases first.** The cases of the seven test files become examples in Spec and pass. Then the Rust and its tests
+  go in the same landing.
+- **Whole cells.** How a remainder is shared is a rule with examples at 80 and at 40 columns. The shares add up to the
+  width.
+- **One layout for terminals.** The catalog has one already, `tui_split` and `system Layout` in its `terminal-ui`. It is
+  read before the first function is written, and one of the two stays.
+
+Not chosen: Spec calling the Rust library. Nothing would go, and Spec calls a library with whole numbers, texts, lists
+and records, while this one computes in fractions.
 
 ### What goes
 
@@ -201,8 +206,6 @@ the native library.
    a model that reads the clock or fires by itself takes its clock from the runner (docs/run.md §1.5), on Cir/WasiWasm32
    only: on Rust/LinuxX64 no runner serves it". This is the part adr-0237 describes, with the terminal of the host
    linked in. Both ways are tested, WebAssembly and native.
-5. A finding from the trial: a declared function with the name of a built-in, `wrap`, is accepted and never called. The
-   built-in runs in its place, and the check does not say so.
 
 Everything before the real terminal needs none of these: §1 to §4 and the closing test run on what Spec has today.
 
@@ -227,8 +230,10 @@ compares its bytes with the scenario's.
 
 ## 7. Order of the build
 
-1. `rows`, `bytes`, `Screen` and the closing test over a tree written by hand.
-2. The resolver over the components of the kit, and the refusals of §3.
+1. `rows`, `bytes`, `Screen` and the closing test over a tree written by hand. Two questions of §1 are answered beside
+   it: whether a rule sees the types of the program's values, and which of the two terminal layouts stays.
+2. The resolver over the components of the kit, and the refusals of §3. Its limit for a frame is written down and
+   measured before step 3.
 3. `stroke` in the model, the reader and the page writer.
 4. The rules of width in Spec, then the Rust modules of §1 go.
 5. `frames` in the reader.
