@@ -789,6 +789,12 @@ fn render_pages(
             )));
         }
         let written = html::write(&program.root);
+        if let Some(id) = &written.repeated {
+            return Err(p.invalid(format!(
+                "the page `{file}` holds two elements with the ID `{id}`: an ID is unique in its \
+                 page, so elements beside each other have different IDs (rule validPage)"
+            )));
+        }
         // A single file opened from file:// is a static report with no API;
         // a page that talks to an API is served same-origin by the service
         // at `/` (records/console-design.md D104, org adr-0028 and adr-0029).

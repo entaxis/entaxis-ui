@@ -425,6 +425,12 @@ tasks:
     cmds:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- console4 {{.SPEC | shellQuote}} {{.OUT | default "build/writers/console4" | shellQuote}}
 
+  writers:values:
+    desc: Build two pages of a model's records and compare each value and the digest they show with what spec prints for the same unit
+    deps: [spec-cli, writers]
+    cmds:
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- values {{.SPEC | shellQuote}}
+
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream
     dir: writers
@@ -459,6 +465,7 @@ tasks:
       - task: model
       - task: plan
       - task: writers:service
+      - task: writers:values
       - task: layout:cir:test
       - task: layout:wasm
 

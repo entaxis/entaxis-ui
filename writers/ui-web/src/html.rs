@@ -55,20 +55,27 @@
 //! a segment of an instance path (entaxis-ui.md §5): the parts' text with
 //! every byte outside `[A-Za-z0-9-]` written `_XX`, or `_` when empty.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value as Json, json};
 
-/// The HTML of a page's body and the bindings of its live program.
+/// The HTML of a page's body, the bindings of its live program and the first
+/// ID that two elements of the page show at the same time, which no page
+/// may hold (`.model/ir.spec`, rule validPage).
 pub(crate) struct Written {
     pub(crate) html: String,
     pub(crate) bindings: Vec<Json>,
+    pub(crate) repeated: Option<String>,
 }
 
 /// The instance path of the current place and the paths of the enclosing
-/// elements with an ID, the nearest last; each a list of parts.
+/// elements with an ID, the nearest last; each a list of parts. `tests` are
+/// the bindings of the choices around the place, the outermost first.
 #[derive(Clone, Default)]
 struct Ctx {
     path: Vec<Json>,
     paths: Vec<Vec<Json>>,
+    tests: Vec<usize>,
 }
 
 /// The HTML of the staged nodes `root` and their bindings.
@@ -76,23 +83,44 @@ pub(crate) fn write(root: &[Json]) -> Written {
     let mut w = Writer {
         out: String::new(),
         bindings: Vec::new(),
+        ids: BTreeMap::new(),
+        repeated: None,
     };
     w.nodes(root, &Ctx::default());
     Written {
         html: w.out,
         bindings: w.bindings,
+        repeated: w.repeated,
     }
 }
 
 struct Writer {
     out: String,
     bindings: Vec<Json>,
+    /// The choices around each element of an ID, by the ID's parts as JSON.
+    ids: BTreeMap<String, Vec<Vec<usize>>>,
+    repeated: Option<String>,
 }
 
 impl Writer {
     fn bind(&mut self, binding: Json) -> usize {
         self.bindings.push(binding);
         self.bindings.len() - 1
+    }
+
+    /// Notes the ID `parts` of an element below the choices `tests`. Two
+    /// elements show one ID at the same time when the choices around one of
+    /// them are the first choices around the other. Below different choices,
+    /// such as the two branches of one, they are taken to exclude each other.
+    fn id(&mut self, parts: &Json, tests: &[usize]) {
+        let places = self.ids.entry(parts.to_string()).or_default();
+        let both = places
+            .iter()
+            .any(|p| p.starts_with(tests) || tests.starts_with(p));
+        places.push(tests.to_vec());
+        if both && self.repeated.is_none() {
+            self.repeated = Some(shown(parts));
+        }
     }
 
     fn nodes(&mut self, nodes: &[Json], ctx: &Ctx) {
@@ -127,7 +155,9 @@ impl Writer {
                 }
             }
         } else if let Some(test) = node.get("if") {
-            self.template(json!({ "if": test }), node, ctx);
+            let mut inner = ctx.clone();
+            inner.tests.push(self.bindings.len());
+            self.template(json!({ "if": test }), node, &inner);
         } else if let Some(list) = node.get("each") {
             // An item's paths start at the item's own path, which the runtime
             // binds to `at` once per item.
@@ -137,6 +167,7 @@ impl Writer {
             let item = Ctx {
                 path: vec![json!({ "x": { "p": [at] } })],
                 paths: ctx.paths.clone(),
+                tests: ctx.tests.clone(),
             };
             let mut binding = json!({
                 "each": list, "as": node["as"], "key": key, "path": normalize(path), "at": at,
@@ -149,6 +180,7 @@ impl Writer {
             let inner = Ctx {
                 path: join(&ctx.path, segment_part(seg)),
                 paths: ctx.paths.clone(),
+                tests: ctx.tests.clone(),
             };
             self.kids(node, &inner);
         } else if let Some(raw) = node.get("raw") {
@@ -184,6 +216,9 @@ impl Writer {
             for (name, parts) in a {
                 attributes.push((name.clone(), resolve(parts, &ctx.paths)));
             }
+        }
+        for (_, parts) in attributes.iter().filter(|(name, _)| name == "id") {
+            self.id(parts, &ctx.tests);
         }
         self.out.push('<');
         self.out.push_str(tag);
@@ -234,6 +269,15 @@ impl Writer {
         }
         self.kids(node, &ctx);
         self.out.push_str(&format!("</{tag}>"));
+    }
+}
+
+/// Parts as a refusal names them: their texts, `{…}` for each live part.
+fn shown(parts: &Json) -> String {
+    match parts {
+        Json::String(s) => s.clone(),
+        Json::Array(items) => items.iter().map(shown).collect(),
+        _ => "{…}".into(),
     }
 }
 
@@ -402,6 +446,53 @@ mod tests {
         );
         assert_eq!(w.bindings[2], json!({ "t": ["x = ", { "x": key }] }));
         assert_eq!(w.bindings[3], json!({ "if": { "v": true } }));
+    }
+
+    #[test]
+    fn one_id_shown_twice_at_a_time_is_found() {
+        let p = |id: &str| json!({ "el": "p", "id": id });
+        let when = |test: &str, c: Json| json!({ "if": { "p": [test] }, "c": [c] });
+        let each = |id: &str| {
+            json!({ "each": { "p": ["v0"] }, "as": "v1", "key": { "p": ["v1"] },
+                    "c": [p(id), p("b")] })
+        };
+        let input = json!({ "el": "input", "a": { "id": [{ "path": 0, "s": "-input" }] } });
+        let repeated = |c: Json| write(&[json!({ "el": "div", "id": "x", "c": c })]).repeated;
+
+        for (what, c, id) in [
+            ("beside each other", json!([p("a"), p("a")]), "x.a"),
+            (
+                "in a choice and beside it",
+                json!([when("t", p("a")), p("a")]),
+                "x.a",
+            ),
+            (
+                "in one item of a repetition",
+                json!([each("a"), each("b")]),
+                "{…}.b",
+            ),
+            (
+                "of a part of an element",
+                json!([input.clone(), input.clone()]),
+                "x-input",
+            ),
+        ] {
+            assert_eq!(repeated(c).as_deref(), Some(id), "{what}");
+        }
+        for (what, c) in [
+            ("two elements", json!([p("a"), p("b")])),
+            (
+                "the branches of a choice",
+                json!([when("t", p("a")), when("f", p("a"))]),
+            ),
+            ("two repetitions", json!([each("a"), each("a")])),
+            (
+                "a segment and an element",
+                json!([p("a"), { "seg": "a", "c": [p("a")] }]),
+            ),
+        ] {
+            assert_eq!(repeated(c), None, "{what}");
+        }
     }
 
     #[test]

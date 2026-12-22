@@ -6,6 +6,7 @@ mod pages;
 mod spec;
 #[cfg(test)]
 mod tests;
+mod values;
 mod writer;
 
 use std::env;
@@ -473,6 +474,7 @@ fn task() -> Result<()> {
     match (task.to_str(), args) {
         (Some("spec-cli"), []) => Ok(()),
         (Some("service"), []) => ui.service(),
+        (Some("values"), []) => ui.values(),
         (Some("console4"), [out]) => {
             ui.console4(Path::new(out), Line::Spec01)?;
             ui.installed()
