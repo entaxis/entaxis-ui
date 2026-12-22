@@ -803,9 +803,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
-    /// No field of another form on an argument of the form `form`.
+    /// No field of another form on an argument of the form `form`, and an
+    /// order only on one of the form Instances (D189), which alone has
+    /// records to put in one: `order` is a list, empty when none is given.
     fn no_other_form(&self, arg: &Obj<'m, 'i>, form: &str, others: &[&str]) -> Result<(), Refusal> {
-        match others.iter().find(|f| arg.has(f)) {
+        let ordered = form != "Instances" && !arg.references("order")?.is_empty();
+        let order = ordered.then_some(&"order");
+        match others.iter().find(|f| arg.has(f)).or(order) {
             Some(other) => Err(arg.invalid(format!("an argument of form {form} holds `{other}`"))),
             None => Ok(()),
         }

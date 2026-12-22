@@ -13,7 +13,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
-use spec_model::Model;
+use spec_model::{Assignment, Model, Value};
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
@@ -679,6 +679,52 @@ fn a_key_that_orders_nothing_is_refused_by_name() {
         let refused = refusal("filter", &ordered(keys));
         assert!(refused.starts_with("ui-web-invalid: "), "{refused}");
         assert!(refused.contains(says), "{says}\n{refused}");
+    }
+}
+
+/// Only an argument of the form Instances has records to put in order
+/// (D189): on another form the writer refuses the order, as the model's check
+/// does. No checked source holds one there, so the argument is given its
+/// order, and the page's its form, after the check.
+#[test]
+fn an_order_on_an_argument_without_records_is_refused_by_name() {
+    for (argument, form) in [
+        ("filter::bookshelf_n9_a_label", "Literal"),
+        ("filter::bookshelfPage_books", "Record"),
+    ] {
+        let mut m = model("filter", &ordered(&[("record.title", false)]));
+        let argument = m
+            .instances
+            .iter_mut()
+            .find(|i| i.name == argument)
+            .unwrap_or_else(|| panic!("no instance {argument}"));
+        argument
+            .values
+            .retain(|a| a.field != "form" && a.field != "order");
+        argument.values.push(Assignment {
+            field: "form".into(),
+            value: Value::Member { name: form.into() },
+        });
+        argument.values.push(Assignment {
+            field: "order".into(),
+            value: Value::List {
+                items: vec![Value::Ref {
+                    name: "filter::key0".into(),
+                }],
+            },
+        });
+        match rendered(&m) {
+            Ok(_) => panic!("{form}: written"),
+            Err(r) => {
+                assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+                assert!(
+                    r.message
+                        .contains(&format!("an argument of form {form} holds `order`")),
+                    "{}",
+                    r.message
+                );
+            }
+        }
     }
 }
 
