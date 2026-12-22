@@ -22,6 +22,7 @@ const LIVE: &str = "build/writers/livegraph-site";
 const CONSOLES: &str = "build/writers/console4";
 const GOLDEN: &str = "writers/ui-web/tests/golden";
 const RUNTIME: &str = "writers/ui-web/runtime/app.js";
+const LAYOUT: &str = "writers/spec-ui/layout";
 
 struct Fixture {
     name: &'static str,
@@ -291,7 +292,7 @@ impl Build {
         for file in ["graph.mjs", "graph.wasm"] {
             compare(
                 &site.join(file),
-                &self.root.join("build/layout-wasm").join(file),
+                &self.root.join(LAYOUT).join(file),
             )?;
         }
         for file in ["index.html", "routes.json"] {

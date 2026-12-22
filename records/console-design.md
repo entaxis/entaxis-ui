@@ -1570,3 +1570,16 @@ nothing of what the records are about. A key gives a Boolean, a text, a
 natural, a decimal or a duration; a member of a closed set has no order and
 is refused by name. The writer orders when it builds the page: a reader cannot
 reorder a list, and a page needs no script for it.
+
+**D190 spec-ui builds from a revision alone (revises where D165 takes the bytes).**
+The program read the layout module from `build/layout-wasm`, which a task of a
+checkout had to write first with cir and its Rust reader. A consumer that pins
+this repository by revision could not install the writer. `writers/spec-ui/layout`
+now holds `graph.wasm` and `graph.mjs` as a reviewed record. `task layout:wasm`
+translates `writers/layout` with the pinned cir and compares both files byte for
+byte. `task check:build` runs it. After a change of the layout library or of
+`CIR_REV`, `task layout:wasm:record` writes the record again. The writer, its
+tests and its browser checks no longer install cir. Two alternatives were left
+out. A build script that translates the library needs cir's Rust front-end, a
+program of its own on rust-analyzer. A downloaded module needs a release and
+the network during a build.

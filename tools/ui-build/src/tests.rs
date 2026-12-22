@@ -147,7 +147,7 @@ fn a_change_to_any_expected_artifact_fails_the_comparison() {
             golden.join("livegraph-page"),
             "live.html current.html hidden.html",
         ),
-        (ui.root.join("build/layout-wasm"), "graph.mjs graph.wasm"),
+        (ui.root.join(LAYOUT), "graph.mjs graph.wasm"),
         (todo.join("default"), "index.html routes.json"),
         (golden.join("todo-docker"), "index.html routes.json"),
         (todo.join("moved"), "index.html routes.json app.css app.js"),

@@ -27,8 +27,8 @@
 //! spec 0.1 units (crate `ui_reader`).
 //!
 //! The program carries ui-layout's wasm module and its glue, [`LAYOUT`],
-//! built in when the program is built (`build.rs`, `task layout:wasm`
-//! first): the writer `ui-web` answers them beside the pages, the module a
+//! built in from the tracked files of `layout/` (records/console-design.md
+//! D190): the writer `ui-web` answers them beside the pages, the module a
 //! binary file, when a page draws a graph known at run time alone
 //! (records/console-design.md D125, D165). The module belongs to the writer,
 //! not to a project: no project declares it, and every build of one program
@@ -54,19 +54,14 @@ pub const WRITERS: &[&str] = &[ui_web::WRITER];
 /// The readers this program serves (`spec read <name>`).
 pub const READERS: &[&str] = &[ui_reader::READER];
 
-/// ui-layout's wasm module and its glue as `task layout:wasm` wrote them
-/// when the program was built (`build/layout-wasm/`, cir's wasm writer in
-/// library mode), which the writer `ui-web` answers beside the pages that
-/// need them (records/console-design.md D165).
+/// ui-layout's wasm module and its glue, which the writer `ui-web` answers
+/// beside the pages that need them (records/console-design.md D165). cir's
+/// wasm writer wrote both files from `writers/layout`; `layout/` holds them
+/// as a record, so that the program builds from a revision alone, and
+/// `task layout:wasm` compares the record with a fresh translation (D190).
 pub const LAYOUT: LayoutModule = LayoutModule {
-    glue: include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../build/layout-wasm/graph.mjs"
-    )),
-    wasm: include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../build/layout-wasm/graph.wasm"
-    )),
+    glue: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/layout/graph.mjs")),
+    wasm: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/layout/graph.wasm")),
 };
 
 /// The answer to the request `text`, as one line of JSON, in the version it

@@ -36,8 +36,8 @@
 // its current node alone marked (records/console-design.md D166), the third in the second panel of
 // segmented tabs and in a closed disclosure (D167): their GET _/machine/<type>/live answers
 // `machine.live[type]`, the graph with its marks, and the server serves ui-layout's wasm module
-// and its glue beside app.js, /graph.wasm and /graph.mjs, as `task layout:wasm` writes them to
-// build/layout-wasm/ (records/console-design.md D125); 404 while they are not built. The
+// and its glue beside app.js, /graph.wasm and /graph.mjs, as spec-ui builds them in from
+// writers/spec-ui/layout/ (records/console-design.md D125, D190). The
 // synthetic marks page of writers/fixtures/jsx/marks (D168, tests/golden/marks-page) lies at
 // /marks/marks.html with its own app.css, which holds both modes, and calls no API.
 // The lowered documents (records/console-design.md D70) lie below the root too: the contract's
@@ -110,8 +110,8 @@ const FILES = {
   "/live.html": ["text/html; charset=utf-8", new URL("../golden/livegraph-page/live.html", import.meta.url)],
   "/current.html": ["text/html; charset=utf-8", new URL("../golden/livegraph-page/current.html", import.meta.url)],
   "/hidden.html": ["text/html; charset=utf-8", new URL("../golden/livegraph-page/hidden.html", import.meta.url)],
-  "/graph.mjs": ["text/javascript; charset=utf-8", new URL("../../../../build/layout-wasm/graph.mjs", import.meta.url)],
-  "/graph.wasm": ["application/wasm", new URL("../../../../build/layout-wasm/graph.wasm", import.meta.url)],
+  "/graph.mjs": ["text/javascript; charset=utf-8", new URL("../../../spec-ui/layout/graph.mjs", import.meta.url)],
+  "/graph.wasm": ["application/wasm", new URL("../../../spec-ui/layout/graph.wasm", import.meta.url)],
   "/guides/getting-started.html": ["text/html; charset=utf-8", new URL("../golden/document-lowered/guides/getting-started.html", import.meta.url)],
   "/handbook/index.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/index.html", import.meta.url)],
   "/handbook/shop/returns.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/shop/returns.html", import.meta.url)],

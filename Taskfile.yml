@@ -309,13 +309,12 @@ tasks:
       - '{{.STUDIO}} run "{{.WORKSPACE}}/plan.json" --execute --out "{{.WORKSPACE}}/run.json"'
 
   writers:
-    desc: Build the Entaxis Spec writers program spec-ui into build/writers, after ui-layout's wasm module, which spec-ui builds in
-    deps: [layout:wasm]
+    desc: Build the Entaxis Spec writers program spec-ui into build/writers
     cmds:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- writer
 
   install:
-    desc: Build spec-ui in release mode, after ui-layout's wasm module, which it builds in, and install it to ~/.local/bin, or to <prefix>/bin with PREFIX=<prefix>
+    desc: Build spec-ui in release mode and install it to ~/.local/bin, or to <prefix>/bin with PREFIX=<prefix>
     deps: [writers]
     vars:
       PREFIX: '{{.PREFIX | default (print .HOME "/.local")}}'
@@ -323,9 +322,8 @@ tasks:
       - install -D -m 0755 build/writers/release/spec-ui "{{.PREFIX}}/bin/spec-ui"
 
   writers:test:
-    desc: Test the service view and the spec-plugin/3 answers of spec-ui, after ui-layout's wasm module, which spec-ui builds in
+    desc: Test the service view and the spec-plugin/3 answers of spec-ui
     dir: writers
-    deps: [layout:wasm]
     cmds:
       - cargo test --locked --target-dir "{{.ROOT_DIR}}/build/writers"
 
@@ -339,7 +337,6 @@ tasks:
     desc: Test the console's ui-web output in two browser contexts against the test server's API, ui-layout's wasm module beside the runtime
     dir: writers/ui-web/tests/browser
     cmds:
-      - task: layout:wasm
       - npm ci --no-audit --no-fund
       - npx playwright test --workers=2
 
@@ -424,7 +421,7 @@ tasks:
 
   check:build:
     desc: Check model, targets and CLI and build the pair used by Studio
-    deps: [writers:test, writers:runtime, writers:serve, writers:browser, layout:cir]
+    deps: [writers:test, writers:runtime, writers:serve, writers:browser, layout:cir, layout:wasm]
     cmds:
       - task: build
       - task: http-browser

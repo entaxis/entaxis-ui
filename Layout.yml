@@ -58,15 +58,28 @@ tasks:
             }
           ' build/layout-cir/report.json
 
-  wasm:
-    desc: Write ui-layout as a WebAssembly library with cir's wasm writer in library mode, build/layout-wasm/graph.wasm and its glue graph.mjs, which spec-ui builds in and ui-web answers beside a page that draws a graph known at run time alone, and which ui-web's runtime loads beside app.js
+  wasm:translate:
+    desc: Translate writers/layout into a WebAssembly library and its glue with cir's wasm writer in library mode, into build/layout-wasm
+    internal: true
     run: once
     deps: [cir:tools]
     cmds:
       - rm -rf build/layout-wasm
-      - '{{.CIR}} translate writers/layout --to wasm --library -o build/layout-wasm/cir'
-      - cp build/layout-wasm/cir/ui_layout/ui_layout.wasm build/layout-wasm/graph.wasm
-      - cp build/layout-wasm/cir/ui_layout/ui_layout.mjs build/layout-wasm/graph.mjs
+      - '{{.CIR}} translate writers/layout --to wasm --library -o build/layout-wasm'
+
+  wasm:
+    desc: Compare the layout module that spec-ui builds in, writers/spec-ui/layout, with a fresh translation of writers/layout
+    deps: [wasm:translate]
+    cmds:
+      - cmp build/layout-wasm/ui_layout/ui_layout.wasm writers/spec-ui/layout/graph.wasm
+      - cmp build/layout-wasm/ui_layout/ui_layout.mjs writers/spec-ui/layout/graph.mjs
+
+  wasm:record:
+    desc: Write a fresh translation of writers/layout to writers/spec-ui/layout, after a change of the layout library or of CIR_REV
+    deps: [wasm:translate]
+    cmds:
+      - cp build/layout-wasm/ui_layout/ui_layout.wasm writers/spec-ui/layout/graph.wasm
+      - cp build/layout-wasm/ui_layout/ui_layout.mjs writers/spec-ui/layout/graph.mjs
 
   analytic:
     desc: Check projected geometry, sizing, snapping and diagnostics without a browser
