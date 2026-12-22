@@ -1680,6 +1680,13 @@ secret, so a repository that scans its commits could not hold the unit of some s
 digit of the component's name as `_` and its word, so `Row1` and `RowOne` keep names of their own. Every
 other generated name keeps its number.
 
+**D197 On a narrow page a row's badges stand below its text (extends D186).** The head of a row a person
+opens held its badges beside the title and the line about it at every width. On a page of 390 px a badge
+of three words took about as much width as the text, which then wrapped to a narrow column. Below the
+token `measure-narrow` the title and the line now each take the row's width, less the room of the mark
+that it opens, and the badges follow below them, side by side where they fit. The padding of a row on a
+narrow page no longer asks for a site's page around it.
+
 **D198 A list the writer reads as empty is empty in the model too.** A use of a binding that takes no input
 left `HttpUse.fields` out, and the writer and the reader read that as an empty list. The model declared no
 default, so its own rules on `fields` stayed open for such a use, and an upgrade of a project to a later
