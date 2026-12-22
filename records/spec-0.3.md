@@ -70,10 +70,19 @@ Before that both tasks build the consoles of a Spec 0.1 project with the frozen 
 `writers:service` builds the fixture pages and the consoles from the active files and runs the
 browser tests.
 
+### Open: the Go service of a Spec 0.3 project
+
+A project builds its Go service at O1. There the optimizer of Spec removes functions that the service
+calls, and `spec build --target go --entry service` stops with `the service manifest does not fit the
+module` (org gap `spec-optimizer-removes-what-the-go-service-calls`). The same two tasks hold that
+refusal by its text for the todo project. The browser tests use the service of the Spec 0.1 project.
+The next move of the pin takes the repair, and with it the service of a 0.3 build serves its declared
+routes (`spec-go-service-of-a-new-unit-has-no-routes`).
+
 ### What stays in Spec 0.1
 
 - Documents: `contracts::document` of the catalog is 0.1, so a document that uses the published
-  catalog keeps the package `entaxis-ui` of revision `0d38f21`, the last one with the IR in Spec 0.1.
+  catalog keeps the package `entaxis-ui` of revision `391c0d9`, the last one with the IR in Spec 0.1.
 - The fixture `records`: its derived fields have no 0.3 form in the pinned Spec.
 - The roadmap `.model/plan`, a project of its own that no page reads.
 - The frozen declarations above, which nothing but the tests reads.
@@ -83,8 +92,8 @@ The draft 4 carries text files only and neither resources nor a route table for 
 `ui-web-unsupported`. The four pages on the routes of a service (`machine`, `marks`, `messages`,
 `workbench`) stop with `ui-web-invalid`: without the table the writer cannot tell that the build
 of the service needs no page. Over protocol 3 every page equals its golden page, with Spec at
-`2b75f6de`: the pin of the writers gives a build in Spec 0.3 no route table yet. The two service
-consoles build over the draft on the default routes, and stop with `ui-web-invalid` on moved ones.
+`02165911`, the pin of the writers. The two service consoles build over the draft on the default
+routes, and stop with `ui-web-invalid` on moved ones.
 
 ## Integration on 21 December 2026
 

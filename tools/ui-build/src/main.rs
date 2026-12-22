@@ -53,6 +53,17 @@ impl Line {
         refused(cmd, &texts, "spec-field-cannot-name-a-type").map(|()| false)
     }
 
+    /// Build the Go service of a project. In Spec 0.3 the optimizer removes
+    /// functions the service calls, and Spec stops before it writes one.
+    fn service(self, cmd: &mut Command) -> Result<()> {
+        if self == Self::Spec01 {
+            return run(cmd);
+        }
+        let texts = ["the service manifest does not fit the module"];
+        let gap = "spec-optimizer-removes-what-the-go-service-calls";
+        refused(cmd, &texts, gap)
+    }
+
     fn package(self) -> &'static str {
         match self {
             Self::Spec01 => "writers/fixtures/console-01",
@@ -92,13 +103,13 @@ fn run(cmd: &mut Command) -> Result<()> {
 }
 
 /// Run a build that an open gap makes fail, with `texts` in what it prints. A
-/// build that passes is an error too: the gap is closed, and its page has to be
-/// compared with the golden one again.
+/// build that passes is an error too: the gap is closed, and what it writes has
+/// to be checked again.
 fn refused(cmd: &mut Command, texts: &[&str], gap: &str) -> Result<()> {
     let out = cmd.output().map_err(|e| format!("{cmd:?}: {e}"))?;
     if out.status.success() {
         return Err(
-            format!("{cmd:?}: passes, so the gap {gap} is closed: compare its page").into(),
+            format!("{cmd:?}: passes, so the gap {gap} is closed: check its output").into(),
         );
     }
     let printed = [out.stderr, out.stdout].concat();
@@ -235,7 +246,7 @@ impl Build {
                 fs::rename(project.join("out/ui-web"), dir.join(target))?;
             }
         }
-        run(&mut self.todo_build(&dir, profiles, true))?;
+        line.service(&mut self.todo_build(&dir, profiles, true))?;
         output::inspect(&dir)
     }
 
@@ -452,7 +463,8 @@ impl Build {
 
     /// The consoles of the active package. Each is refused; when one builds,
     /// it has to equal the page of the Spec 0.1 project that the browser tests
-    /// cover, the todo console by [`Build::compare_todo`].
+    /// cover, the todo console by [`Build::compare_todo`]. The Go service of
+    /// the todo project is refused for a gap of its own.
     fn installed(&self) -> Result<()> {
         let out = Path::new(INSTALLED);
         self.console4(&out.join("console4"), Line::Spec03)?;

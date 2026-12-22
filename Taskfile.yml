@@ -25,7 +25,7 @@ vars:
   BOOKS: '--no-stdlib -w 0-spec -w 1-kit -w 2-web -w 2-headless -w targets/web -w "{{.CATALOG}}/std/html.spec" -w "{{.CATALOG}}/pillars/information.spec" -w "{{.CATALOG}}/pillars/logic.spec" -w studio/analysis -w examples/books/books-app.spec -w fixtures/books-targets.spec -w ui-preview.spec --closure ui-preview'
   HTTP: '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-http.spec -w targets/web/entaxis-ui-http-web.spec -w fixtures/http -w "{{.CATALOG}}" --closure entaxis-ui-http-fixtures'
 
-  SPEC_REV: 73451fa9f194ba477c7f3a21744476e55e5eee24
+  SPEC_REV: 02165911a0a83ac0aa54dadad5733fad4d2f4143
   SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec/" .SPEC_REV "/bin/spec")}}'
 
 env:
@@ -420,7 +420,7 @@ tasks:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- service {{.SPEC | shellQuote}}
 
   writers:console4:
-    desc: Build the todo and kinds consoles with spec-plugin/4 into OUT from Spec 0.1 projects, check each page against its golden, then build those of the active package from Spec 0.3 projects and check that each is refused as the gap spec-field-cannot-name-a-type says
+    desc: Build the todo and kinds consoles with spec-plugin/4 into OUT from Spec 0.1 projects, check each page against its golden, then build those of the active package from Spec 0.3 projects and check that each is refused as the gap spec-field-cannot-name-a-type says, and the Go service of the todo project as spec-optimizer-removes-what-the-go-service-calls says
     deps: [spec-cli, writers]
     cmds:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- console4 {{.SPEC | shellQuote}} {{.OUT | default "build/writers/console4" | shellQuote}}

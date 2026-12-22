@@ -103,7 +103,7 @@ console package of step 2.
 
    Documents of spec's catalog (`contracts::document`) are `spec 0.1` until the catalog
    changes its version. A project with documents installs the package `entaxis-ui` from
-   revision `0d38f21` of this repository and stays in `spec 0.1`. The writer of step 1 builds
+   revision `391c0d9` of this repository and stays in `spec 0.1`. The writer of step 1 builds
    both.
 
    A service console also needs that revision for now, with a project in `spec 0.1`. In
