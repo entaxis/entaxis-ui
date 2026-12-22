@@ -92,7 +92,7 @@ marks_n2 : Body {
 marks_n2_repeat : Repeat {
     collection = marks_n2_of
     item = "t"
-    key = marks_n3_key
+    key = marks_key_d
     body = marks_n3
 }
 
@@ -102,7 +102,7 @@ marks_n2_of : Binding {
     dependencies = ["service.types"]
 }
 
-marks_n3_key : Binding {
+marks_key_d : Binding {
     expression = "t.name"
     dependencies = ["t.name"]
 }

@@ -38,7 +38,8 @@
 //! `_el`, `_sem`, `_app`, `_children`, `_text` (the Body of a call's text
 //! body), `_runs` (the TextRuns of a call's text body or of a Text),
 //! `_r<i>`, `_slot` (a SlotRef), `_a_<attr>`, `_x_<name>`, `_v`, `_test`,
-//! `_of`, `_key`, `_<attr>` (the TextRuns or Binding of a portable kind's
+//! `_of`, `_key_<letters>` (the key of a repetition of the k-th node, k in
+//! letters, D196), `_<attr>` (the TextRuns or Binding of a portable kind's
 //! attribute, `_id` the Binding of a bound id), `_<event>` (an
 //! EventBinding), `_<code>Message` (the MessageText of a message attribute
 //! of an element or a Query) with `_text`, its TextRuns, and `_message`
@@ -722,6 +723,29 @@ impl<'a> Lower<'a> {
 
     fn nk(&self, k: usize) -> String {
         format!("{}_n{k}", self.comp)
+    }
+
+    /// The name of the key the `k`-th node has in a repetition, without a
+    /// digit: a unit holds `key = <name>`, and a scan for secrets takes a
+    /// name of many letters and a digit there for one
+    /// (records/console-design.md D196). `k` is written in letters, a digit
+    /// of the component's name as `_` and its word: a component's name holds
+    /// no `_`, so `Row1` and `RowOne` keep names of their own.
+    fn key_name(&self, k: usize) -> String {
+        const WORDS: [&str; 10] = [
+            "_zero", "_one", "_two", "_three", "_four", "_five", "_six", "_seven", "_eight",
+            "_nine",
+        ];
+        let mut name = String::new();
+        for c in self.comp.chars() {
+            match c.to_digit(10) {
+                Some(d) => name.push_str(WORDS[d as usize]),
+                None => name.push(c),
+            }
+        }
+        name.push_str("_key_");
+        name.push_str(&letters(k));
+        name
     }
 
     fn component(mut self, c: &Component) -> Unit {
@@ -1686,7 +1710,7 @@ impl<'a> Lower<'a> {
         // carries the key, and the coverage of that child has it.
         let key = match &e.key_by {
             Some(_) => ("keyBy", "Index".to_string()),
-            None => ("key", format!("{child}_key")),
+            None => ("key", self.key_name(k + 1)),
         };
         self.value(&format!("{n}_repeat"), "item", Some(&e.item));
         self.inst(
@@ -1707,7 +1731,7 @@ impl<'a> Lower<'a> {
         // not in `of`.
         self.scoped(Some(item), |l| {
             if let Some(key) = e.body.key() {
-                l.binding(format!("{child}_key"), &key.expr, None);
+                l.binding(l.key_name(k + 1), &key.expr, None);
             }
             l.node(&e.body, k + 1);
         });
@@ -1758,4 +1782,25 @@ impl<'a> Lower<'a> {
         // The scope is in scope in the body, not in the arguments.
         self.scoped(Some(literal(&q.item)), |l| l.node(&q.body, k + 1));
     }
+}
+
+/// `k` in letters: a to z, then aa to az, ba and on.
+fn letters(mut k: usize) -> String {
+    let mut out = Vec::new();
+    loop {
+        out.push(char::from(b'a' + (k % 26) as u8));
+        if k < 26 {
+            break;
+        }
+        k = k / 26 - 1;
+    }
+    out.iter().rev().collect()
+}
+
+#[test]
+fn a_number_in_letters_names_one_number() {
+    let first: Vec<String> = [0, 25, 26, 51, 52, 701, 702].map(letters).into();
+    assert_eq!(first, ["a", "z", "aa", "az", "ba", "zz", "aaa"]);
+    let all: BTreeSet<String> = (0..20_000).map(letters).collect();
+    assert_eq!(all.len(), 20_000);
 }

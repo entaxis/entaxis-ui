@@ -608,7 +608,7 @@ bookshelf_n16 : Body {
 bookshelf_n16_repeat : Repeat {
     collection = bookshelf_n16_of
     item = "b"
-    key = bookshelf_n17_key
+    key = bookshelf_key_r
     body = bookshelf_n17
 }
 
@@ -618,7 +618,7 @@ bookshelf_n16_of : Binding {
     dependencies = ["books"]
 }
 
-bookshelf_n17_key : Binding {
+bookshelf_key_r : Binding {
     expression = "b.id"
     dependencies = ["b.id"]
 }

@@ -219,7 +219,7 @@ tally_n5 : Body {
 tally_n5_repeat : Repeat {
     collection = tally_n5_of
     item = "p"
-    key = tally_n6_key
+    key = tally_key_g
     body = tally_n6
 }
 
@@ -229,7 +229,7 @@ tally_n5_of : Binding {
     dependencies = ["parts"]
 }
 
-tally_n6_key : Binding {
+tally_key_g : Binding {
     expression = "p.id"
     dependencies = ["p.id"]
 }
@@ -395,7 +395,7 @@ tally_n11 : Body {
 tally_n11_repeat : Repeat {
     collection = tally_n11_of
     item = "n"
-    key = tally_n12_key
+    key = tally_key_m
     body = tally_n12
 }
 
@@ -405,7 +405,7 @@ tally_n11_of : Binding {
     dependencies = ["p.needs"]
 }
 
-tally_n12_key : Binding {
+tally_key_m : Binding {
     expression = "n.id"
     dependencies = ["n.id"]
 }
@@ -481,7 +481,7 @@ tally_n14 : Body {
 tally_n14_repeat : Repeat {
     collection = tally_n14_of
     item = "other"
-    key = tally_n15_key
+    key = tally_key_p
     body = tally_n15
 }
 
@@ -491,7 +491,7 @@ tally_n14_of : Binding {
     dependencies = ["parts"]
 }
 
-tally_n15_key : Binding {
+tally_key_p : Binding {
     expression = "other.id"
     dependencies = ["other.id"]
 }
@@ -762,7 +762,7 @@ tally_n21 : Body {
 tally_n21_repeat : Repeat {
     collection = tally_n21_of
     item = "s"
-    key = tally_n22_key
+    key = tally_key_w
     body = tally_n22
 }
 
@@ -772,7 +772,7 @@ tally_n21_of : Binding {
     dependencies = ["stock.data"]
 }
 
-tally_n22_key : Binding {
+tally_key_w : Binding {
     expression = "s.name"
     dependencies = ["s.name"]
 }

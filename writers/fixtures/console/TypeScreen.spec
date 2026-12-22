@@ -710,7 +710,7 @@ typeScreen_n20 : Body {
 typeScreen_n20_repeat : Repeat {
     collection = typeScreen_n20_of
     item = "instance"
-    key = typeScreen_n21_key
+    key = typeScreen_key_v
     body = typeScreen_n21
 }
 
@@ -720,7 +720,7 @@ typeScreen_n20_of : Binding {
     dependencies = ["list.data"]
 }
 
-typeScreen_n21_key : Binding {
+typeScreen_key_v : Binding {
     expression = "instance.name"
     dependencies = ["instance.name"]
 }
@@ -1114,7 +1114,7 @@ typeScreen_n30 : Body {
 typeScreen_n30_repeat : Repeat {
     collection = typeScreen_n30_of
     item = "instance"
-    key = typeScreen_n31_key
+    key = typeScreen_key_af
     body = typeScreen_n31
 }
 
@@ -1124,7 +1124,7 @@ typeScreen_n30_of : Binding {
     dependencies = ["list.data"]
 }
 
-typeScreen_n31_key : Binding {
+typeScreen_key_af : Binding {
     expression = "instance.name"
     dependencies = ["instance.name"]
 }

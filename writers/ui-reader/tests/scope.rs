@@ -75,7 +75,7 @@ fn an_item_in_scope_is_a_path() {
             r#"["state", "machine.initial"]"#.into()
         )
     );
-    assert_eq!(binding(unit, "stateList_n2_key").1, r#"["state"]"#);
+    assert_eq!(binding(unit, "stateList_key_c").1, r#"["state"]"#);
 }
 
 /// A bare name in no scope is a member, beside a path or a parameter.

@@ -561,7 +561,7 @@ fn a_second_filter_of_a_facet_is_refused_by_name() {
             replaced(text, content, &content.replace("n9", "each"))
                 + "\nbookshelf_each : Body {\n    form = Repeat\n    repeat = bookshelf_each_repeat\n}\n\n\
                    bookshelf_each_repeat : Repeat {\n    collection = bookshelf_n16_of\n    \
-                   item = \"b\"\n    key = bookshelf_n17_key\n    body = bookshelf_n9\n}\n"
+                   item = \"b\"\n    key = bookshelf_key_r\n    body = bookshelf_n9\n}\n"
         }),
         ("runs", "Runs.spec", "state", |text| {
             let text = replaced(

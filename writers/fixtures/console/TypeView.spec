@@ -186,7 +186,7 @@ typeView_n6 : Body {
 typeView_n6_repeat : Repeat {
     collection = typeView_n6_of
     item = "field"
-    key = typeView_n7_key
+    key = typeView_key_h
     body = typeView_n7
 }
 
@@ -196,7 +196,7 @@ typeView_n6_of : Binding {
     dependencies = ["type.fields"]
 }
 
-typeView_n7_key : Binding {
+typeView_key_h : Binding {
     expression = "field.name"
     dependencies = ["field.name"]
 }
@@ -557,7 +557,7 @@ typeView_n19 : Body {
 typeView_n19_repeat : Repeat {
     collection = typeView_n19_of
     item = "event"
-    key = typeView_n20_key
+    key = typeView_key_u
     body = typeView_n20
 }
 
@@ -567,7 +567,7 @@ typeView_n19_of : Binding {
     dependencies = ["type.events"]
 }
 
-typeView_n20_key : Binding {
+typeView_key_u : Binding {
     expression = "event.name"
     dependencies = ["event.name"]
 }
@@ -671,7 +671,7 @@ typeView_n23 : Body {
 typeView_n23_repeat : Repeat {
     collection = typeView_n23_of
     item = "input"
-    key = typeView_n24_key
+    key = typeView_key_y
     body = typeView_n24
 }
 
@@ -681,7 +681,7 @@ typeView_n23_of : Binding {
     dependencies = ["event.inputs"]
 }
 
-typeView_n24_key : Binding {
+typeView_key_y : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
 }
@@ -884,7 +884,7 @@ typeView_n30 : Body {
 typeView_n30_repeat : Repeat {
     collection = typeView_n30_of
     item = "state"
-    key = typeView_n31_key
+    key = typeView_key_af
     body = typeView_n31
 }
 
@@ -894,7 +894,7 @@ typeView_n30_of : Binding {
     dependencies = ["type.states"]
 }
 
-typeView_n31_key : Binding {
+typeView_key_af : Binding {
     expression = "state"
     dependencies = ["state"]
 }
@@ -1208,7 +1208,7 @@ typeView_n40 : Body {
 typeView_n40_repeat : Repeat {
     collection = typeView_n40_of
     item = "move"
-    key = typeView_n41_key
+    key = typeView_key_ap
     body = typeView_n41
 }
 
@@ -1218,7 +1218,7 @@ typeView_n40_of : Binding {
     dependencies = ["type.transitions"]
 }
 
-typeView_n41_key : Binding {
+typeView_key_ap : Binding {
     expression = "move.index"
     dependencies = ["move.index"]
 }

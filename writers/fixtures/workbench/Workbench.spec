@@ -1731,7 +1731,7 @@ workbench_n48 : Body {
 workbench_n48_repeat : Repeat {
     collection = workbench_n48_of
     item = "scenario"
-    key = workbench_n49_key
+    key = workbench_key_ax
     body = workbench_n49
 }
 
@@ -1741,7 +1741,7 @@ workbench_n48_of : Binding {
     dependencies = ["scenarios.data"]
 }
 
-workbench_n49_key : Binding {
+workbench_key_ax : Binding {
     expression = "scenario.name"
     dependencies = ["scenario.name"]
 }
@@ -2876,7 +2876,7 @@ workbench_n77 : Body {
 workbench_n77_repeat : Repeat {
     collection = workbench_n77_of
     item = "param"
-    key = workbench_n78_key
+    key = workbench_key_ca
     body = workbench_n78
 }
 
@@ -2886,7 +2886,7 @@ workbench_n77_of : Binding {
     dependencies = ["params.data"]
 }
 
-workbench_n78_key : Binding {
+workbench_key_ca : Binding {
     expression = "param.name"
     dependencies = ["param.name"]
 }
@@ -2954,7 +2954,7 @@ workbench_n79 : Body {
 workbench_n79_repeat : Repeat {
     collection = workbench_n79_of
     item = "member"
-    key = workbench_n80_key
+    key = workbench_key_cc
     body = workbench_n80
 }
 
@@ -2964,7 +2964,7 @@ workbench_n79_of : Binding {
     dependencies = ["param.members"]
 }
 
-workbench_n80_key : Binding {
+workbench_key_cc : Binding {
     expression = "member"
     dependencies = ["member"]
 }

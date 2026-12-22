@@ -52,7 +52,7 @@ stateList_n1 : Body {
 stateList_n1_repeat : Repeat {
     collection = stateList_n1_of
     item = "state"
-    key = stateList_n2_key
+    key = stateList_key_c
     body = stateList_n2
 }
 
@@ -62,7 +62,7 @@ stateList_n1_of : Binding {
     dependencies = ["machine.states"]
 }
 
-stateList_n2_key : Binding {
+stateList_key_c : Binding {
     expression = "state"
     dependencies = ["state"]
 }

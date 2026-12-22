@@ -523,7 +523,7 @@ traceLine4_n14 : Body {
 traceLine4_n14_repeat : Repeat {
     collection = traceLine4_n14_of
     item = "violation"
-    key = traceLine4_n15_key
+    key = traceLine_four_key_p
     body = traceLine4_n15
 }
 
@@ -533,7 +533,7 @@ traceLine4_n14_of : Binding {
     dependencies = ["form.answer.violations"]
 }
 
-traceLine4_n15_key : Binding {
+traceLine_four_key_p : Binding {
     expression = "violation"
     dependencies = ["violation"]
 }
@@ -592,7 +592,7 @@ traceLine4_n16 : Body {
 traceLine4_n16_repeat : Repeat {
     collection = traceLine4_n16_of
     item = "unknownInvariant"
-    key = traceLine4_n17_key
+    key = traceLine_four_key_r
     body = traceLine4_n17
 }
 
@@ -602,7 +602,7 @@ traceLine4_n16_of : Binding {
     dependencies = ["form.answer.unknown"]
 }
 
-traceLine4_n17_key : Binding {
+traceLine_four_key_r : Binding {
     expression = "unknownInvariant"
     dependencies = ["unknownInvariant"]
 }
@@ -661,7 +661,7 @@ traceLine4_n18 : Body {
 traceLine4_n18_repeat : Repeat {
     collection = traceLine4_n18_of
     item = "openInvariant"
-    key = traceLine4_n19_key
+    key = traceLine_four_key_t
     body = traceLine4_n19
 }
 
@@ -671,7 +671,7 @@ traceLine4_n18_of : Binding {
     dependencies = ["form.answer.open"]
 }
 
-traceLine4_n19_key : Binding {
+traceLine_four_key_t : Binding {
     expression = "openInvariant"
     dependencies = ["openInvariant"]
 }

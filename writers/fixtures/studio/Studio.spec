@@ -295,7 +295,7 @@ studio_n7 : Body {
 studio_n7_repeat : Repeat {
     collection = studio_n7_of
     item = "t"
-    key = studio_n8_key
+    key = studio_key_i
     body = studio_n8
 }
 
@@ -305,7 +305,7 @@ studio_n7_of : Binding {
     dependencies = ["types.data"]
 }
 
-studio_n8_key : Binding {
+studio_key_i : Binding {
     expression = "t.name"
     dependencies = ["t.name"]
 }

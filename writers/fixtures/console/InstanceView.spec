@@ -220,7 +220,7 @@ instanceView_n6 : Body {
 instanceView_n6_repeat : Repeat {
     collection = instanceView_n6_of
     item = "entry"
-    key = instanceView_n7_key
+    key = instanceView_key_h
     body = instanceView_n7
 }
 
@@ -230,7 +230,7 @@ instanceView_n6_of : Binding {
     dependencies = ["instance.values"]
 }
 
-instanceView_n7_key : Binding {
+instanceView_key_h : Binding {
     expression = "entry.field"
     dependencies = ["entry.field"]
 }
@@ -534,7 +534,7 @@ instanceView_n17 : Body {
 instanceView_n17_repeat : Repeat {
     collection = instanceView_n17_of
     item = "failure"
-    key = instanceView_n18_key
+    key = instanceView_key_s
     body = instanceView_n18
 }
 
@@ -544,7 +544,7 @@ instanceView_n17_of : Binding {
     dependencies = ["instance.runErrors"]
 }
 
-instanceView_n18_key : Binding {
+instanceView_key_s : Binding {
     expression = "failure.field"
     dependencies = ["failure.field"]
 }
@@ -688,7 +688,7 @@ instanceView_n22 : Body {
 instanceView_n22_repeat : Repeat {
     collection = instanceView_n22_of
     item = "event"
-    key = instanceView_n23_key
+    key = instanceView_key_x
     body = instanceView_n23
 }
 
@@ -698,7 +698,7 @@ instanceView_n22_of : Binding {
     dependencies = ["type.events"]
 }
 
-instanceView_n23_key : Binding {
+instanceView_key_x : Binding {
     expression = "event.name"
     dependencies = ["event.name"]
 }

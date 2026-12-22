@@ -377,7 +377,7 @@ links_n11 : Body {
 links_n11_repeat : Repeat {
     collection = links_n11_of
     item = "i"
-    key = links_n12_key
+    key = links_key_m
     body = links_n12
 }
 
@@ -387,7 +387,7 @@ links_n11_of : Binding {
     dependencies = ["issues"]
 }
 
-links_n12_key : Binding {
+links_key_m : Binding {
     expression = "i.id"
     dependencies = ["i.id"]
 }

@@ -219,7 +219,7 @@ board_n4 : Body {
 board_n4_repeat : Repeat {
     collection = board_n4_of
     item = "m"
-    key = board_n5_key
+    key = board_key_f
     body = board_n5
 }
 
@@ -229,7 +229,7 @@ board_n4_of : Binding {
     dependencies = ["milestones"]
 }
 
-board_n5_key : Binding {
+board_key_f : Binding {
     expression = "m.id"
     dependencies = ["m.id"]
 }
@@ -459,7 +459,7 @@ board_n10 : Body {
 board_n10_repeat : Repeat {
     collection = board_n10_of
     item = "n"
-    key = board_n11_key
+    key = board_key_l
     body = board_n11
 }
 
@@ -469,7 +469,7 @@ board_n10_of : Binding {
     dependencies = ["m.needs"]
 }
 
-board_n11_key : Binding {
+board_key_l : Binding {
     expression = "n.id"
     dependencies = ["n.id"]
 }
@@ -772,7 +772,7 @@ board_n20 : Body {
 board_n20_repeat : Repeat {
     collection = board_n20_of
     item = "g"
-    key = board_n21_key
+    key = board_key_v
     body = board_n21
 }
 
@@ -782,7 +782,7 @@ board_n20_of : Binding {
     dependencies = ["gaps"]
 }
 
-board_n21_key : Binding {
+board_key_v : Binding {
     expression = "g.id"
     dependencies = ["g.id"]
 }

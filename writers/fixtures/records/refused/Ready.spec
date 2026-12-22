@@ -46,7 +46,7 @@ ready_n1 : Body {
 ready_n1_repeat : Repeat {
     collection = ready_n1_of
     item = "g"
-    key = ready_n2_key
+    key = ready_key_c
     body = ready_n2
 }
 
@@ -56,7 +56,7 @@ ready_n1_of : Binding {
     dependencies = ["gaps"]
 }
 
-ready_n2_key : Binding {
+ready_key_c : Binding {
     expression = "g.id"
     dependencies = ["g.id"]
 }

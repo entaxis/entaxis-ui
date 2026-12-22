@@ -1672,6 +1672,14 @@ it has no place for JSX, and `spec install` fetches nothing by a revision. The k
 would do without JSX, but a project reads them with its own options. The console package still needs a
 checkout, since it takes the console's units too.
 
+**D196 The name of a repetition's key holds no digit (revises D14's names).** The reader named the key of
+a repetition after its child, `bookshelf_n17_key`, and wrote `key = bookshelf_n17_key` into the unit. The
+stock rule of the secret scan takes a value of many different letters and a digit after `key =` for a
+secret, so a repository that scans its commits could not hold the unit of some screens. The key is now
+`<component>_key_<letters>`: the number of the child's node in letters, `a` for 0 and `aa` for 26, and a
+digit of the component's name as `_` and its word, so `Row1` and `RowOne` keep names of their own. Every
+other generated name keeps its number.
+
 **D198 A list the writer reads as empty is empty in the model too.** A use of a binding that takes no input
 left `HttpUse.fields` out, and the writer and the reader read that as an empty list. The model declared no
 default, so its own rules on `fields` stayed open for such a use, and an upgrade of a project to a later
