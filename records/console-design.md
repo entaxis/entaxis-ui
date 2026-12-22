@@ -1727,3 +1727,12 @@ named by its words, so its label is refused by name, as a Bar's is (D107), and s
 Link or a Button. A label that is absent when the page is built is none. The other fields of an element
 were read for the same loss: each is written or refused. No component of the kit gives such a label, so
 no page of the kit changes.
+
+**D201 The documentation is published by hand until the new writer builds it.** The workflow
+`site.yml` ran at every push to `main` and at every pull request: it downloaded Entaxis 0.7.3, rendered
+the site with it and published the result. So a change of the writers alone started the engine that org's
+adr-0075 stopped, and published the same 41 files again with a new record of its browser timings. It now
+starts by hand only, and its name says why. The published site stays as the run of `3ad1761` left it. A
+change of the documentation is published once the site is built by `spec build --target ui-web`.
+`task check:release` says in its description that it is not to be run. Its tasks and the workflow's
+steps go one by one, each when its row of the [parity ledger](parity.md) is proven.

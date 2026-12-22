@@ -1,9 +1,6 @@
-name: Documentation
+name: Documentation, started by hand because it builds with Entaxis 0.7.3, which org adr-0075 stopped
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions: {}
@@ -71,7 +68,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       pages: write

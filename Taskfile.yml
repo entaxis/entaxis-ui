@@ -464,7 +464,7 @@ tasks:
       - task: layout:wasm
 
   check:release:
-    desc: Run the checks of Entaxis UI 0.6.x, which need the pinned Entaxis releases, the installed browsers, Qt 6 and the tutorial checkout
+    desc: Not to be run (org adr-0075). The checks of Entaxis UI 0.6.x, which run the stopped engine; each goes when its row in records/parity.md is proven
     cmds:
       - task: check:build
       - task: check:studio
