@@ -2569,7 +2569,8 @@ export function client(fetch, root = "") {
 /**
  * Calls `load` now and `every` ms after each load ends (never again when `every` is null), giving
  * its result to `onData` and a failure to `onError`. Loads never overlap: a reload asked for during
- * one runs once after it. `timers` holds setTimeout and clearTimeout.
+ * one runs once after it, unless `stop` came first. `ended` waits for the load at hand and the one
+ * asked for after it. `timers` holds setTimeout and clearTimeout.
  */
 export function poller({load, onData, onError, every = POLL_MS, timers = globalThis}) {
   let started = false
@@ -2611,18 +2612,11 @@ export function poller({load, onData, onError, every = POLL_MS, timers = globalT
     },
     stop() {
       started = false
+      again = false
       cancel()
     },
     reload,
-  }
-}
-
-/** POSTs `body` to `path`, then reloads through `poll` whether or not the POST succeeded. */
-export async function send(api, poll, path, body) {
-  try {
-    return readTraceLine(await api.post(path, body))
-  } finally {
-    await poll.reload()
+    ended: () => running ?? Promise.resolve(),
   }
 }
 
@@ -5278,12 +5272,34 @@ function repeatView(anchor, b, env, rt) {
   }
 }
 
+/**
+ * Reads again each of `queries` whose use names `command` in `after` (records/console-design.md
+ * D207). A query inside another of them waits until the read around it has ended: one that this read
+ * drops is not read, and one that has read since the command ended is not read twice. A query is
+ * {use, outer, stale, read}: `outer` the query around it, `stale` that no read of it has begun since
+ * the command ended, `read` ends with the read it begins or finds open.
+ */
+export function readAfter(queries, command) {
+  const asked = new Set([...queries].filter(q => q.use.after?.includes(command)))
+  for (const q of asked) q.stale = true
+  const around = q => {
+    let at = q.outer
+    while (at && !asked.has(at)) at = at.outer
+    return at
+  }
+  const inside = outer => {
+    for (const q of asked) if (queries.has(q) && around(q) === outer) q.read().finally(() => inside(q))
+  }
+  inside(undefined)
+}
+
 /** A template whose content shows once in a Query scope, which its use loads and reloads. */
 function queryView(anchor, b, env, rt) {
   const use = rt.program.uses[b.query]
   if (!use) throw new ValueError(`the program has no use ${show(b.query)}`)
   const holder = {state: {phase: new Member("Loading"), data: undefined, error: ""}}
-  const body = instance(anchor, extend(env, b.as, scopeRecord(holder, ["phase", "data", "error"])), rt)
+  const entry = {use, outer: rt.within, stale: false}
+  const body = instance(anchor, extend(env, b.as, scopeRecord(holder, ["phase", "data", "error"])), {...rt, within: entry})
   anchor.parentNode.insertBefore(body.fragment, anchor)
   let path
   let disposed = false
@@ -5308,13 +5324,16 @@ function queryView(anchor, b, env, rt) {
     return buildRequest(use, args, b.path).path
   }
   const poll = poller({
-    load: () => rt.api.get(path ?? currentPath()),
+    load() {
+      entry.stale = false
+      return rt.api.get(path ?? currentPath())
+    },
     onData: json => step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json, use.unread, valueOptions(rt, use))}),
     onError: e => step({event: "failed", error: errorText(e, b.messages)}),
     every: use.refresh ?? null,
     timers: rt.timers,
   })
-  const entry = {use, reload: () => poll.reload()}
+  entry.read = () => entry.stale ? poll.reload() : poll.ended()
   rt.queries.add(entry)
   const view = {
     update() {
@@ -5370,9 +5389,7 @@ export function mount(program, root, io) {
       if (b === null || typeof b !== "object") throw new ValueError(`the program has no binding ${show(n)}`)
       return b
     },
-    reloadAfter(command) {
-      for (const q of rt.queries) if (q.use.after?.includes(command)) q.reload()
-    },
+    reloadAfter: command => readAfter(rt.queries, command),
     send: sender(api, io),
   }
   return bind([...root.childNodes], Object.create(null), rt)

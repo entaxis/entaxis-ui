@@ -6,7 +6,7 @@ import {readFileSync} from "node:fs"
 import {test} from "node:test"
 import {
   HttpError, POLL_MS, ValueError, argValue, canonical, client, decodeValue, encodeValue,
-  parseJson, poller, readTraceLine, requestBody, send, stringifyJson, traceOutcome,
+  parseJson, poller, readTraceLine, requestBody, stringifyJson, traceOutcome,
 } from "./app.js"
 
 const named = (name, ...args) => args.length ? {kind: "named", name, args} : {kind: "named", name}
@@ -461,19 +461,17 @@ test("a failed load goes to onError and polling goes on until stopped", async ()
   assert.equal(timers.pending.size, 0)
 })
 
-test("send answers the trace line and reloads after the POST, also after a failed one", async () => {
-  const timers = fakeTimers()
-  let reloads = 0
-  const poll = poller({load: async () => ++reloads, onData: () => {}, onError: assert.fail, timers})
-  const {fetch, calls} = fakeFetch([[200, JSON.stringify(LINE[1])], [409, "busy"], [200, '{"status":500}']])
-  const api = client(fetch)
-  const body = requestBody([{name: "actor", type: TEXT}, {name: "title", type: TEXT}], {actor: "ann", title: "Bread"})
-  const line = await send(api, poll, "api/todos/bread/create", body)
-  assert.deepEqual([line.step, line.from, line.to, line.outcome, line.set], [1, "Online", "Offline", "moved", {seen: "3"}])
-  assert.equal(reloads, 1)
-  await assert.rejects(send(api, poll, "api/todos/bread/create", body), HttpError)
-  assert.equal(reloads, 2)
-  await assert.rejects(send(api, poll, "api/todos/bread/create", body), /not a trace line/)
-  assert.equal(reloads, 3)
-  assert.deepEqual(calls.map(c => [c.init.method, c.path]), Array(3).fill(["POST", "api/todos/bread/create"]))
+test("a reload asked for during a load is forgotten once the poller stops", async () => {
+  const loads = []
+  const load = () => {
+    loads.push(deferred())
+    return loads.at(-1).promise
+  }
+  const poll = poller({load, onData() {}, onError: assert.fail, timers: fakeTimers()})
+  poll.start()
+  poll.reload()
+  poll.stop()
+  loads[0].resolve("last")
+  await poll.ended()
+  assert.equal(loads.length, 1)
 })

@@ -4,11 +4,13 @@ spec 0.1
 # studio serves itself, under `_/studio` (records/console-design.md D67,
 # spec docs/routes.md rev 2, adr-0046 "Any path"): GET _/studio/types, the
 # types it serves, and GET _/studio/sim/{type}, a simulation of one type,
-# its path holding the field `type` the screen's Query gives. As
+# its path holding the field `type` the screen's Query gives, and POST
+# _/studio/forget, which drops the first type and has the types and the
+# simulations read again (D207). As
 # console/console.spec, it is library source in spec 0.1 and checks with
 # `.model/` alone: no JSX form writes a route or a use.
 
-use ui::{HttpRoutePlan, HttpUse}
+use ui::{Action, HttpRoutePlan, HttpUse}
 
 # A type the studio serves, as GET _/studio/types lists it.
 type StudioType {
@@ -40,6 +42,7 @@ studioTypes : HttpUse {
     opening = false
     route = studioTypesRoute
     answer = "List<StudioType>"
+    after = [studioForgetUse]
 }
 
 studioSimRoute : HttpRoutePlan {
@@ -55,4 +58,26 @@ studioSim : HttpUse {
     opening = false
     route = studioSimRoute
     answer = "StudioSim"
+    after = [studioForgetUse]
+}
+
+studioForgetRoute : HttpRoutePlan {
+    name = "forget"
+    method = "POST"
+    path = "_/studio/forget"
+}
+
+studioForgetUse : HttpUse {
+    name = "forget"
+    query = false
+    fields = []
+    opening = false
+    route = studioForgetRoute
+    answer = "List<StudioType>"
+    timeout = 10s
+}
+
+studioForget : Action {
+    name = "studioForget"
+    transport = studioForgetUse
 }

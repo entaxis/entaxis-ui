@@ -665,6 +665,42 @@ test("a page whose routes lie under _/studio reads its types and each type's sim
   await context.close()
 })
 
+// An action reads again what its uses name in `after` (records/console-design.md D207): the list, then
+// the rows that still stand. A row it drops is not read, also when the action ends while the list's
+// read is open and the row still shows.
+test("an action reads the list again, then each row that stays, and never a row it drops", async ({page, api}) => {
+  for (const name of ["Door", "Gate", "Lamp", "Task"]) {
+    api.studio.types.push({name})
+    api.studio.sims[name] = {steps: 2, state: "Open"}
+  }
+  const types = page.getByRole("list", {name: "Types"}).getByRole("listitem")
+  const forget = page.getByRole("button", {name: "Forget the first type"})
+  const calls = method => api.log.filter(r => r.method === method).map(r => r.path.replace("/_/studio/", ""))
+  await page.goto(api.url + "studio.html")
+  await expect(page.getByText("2 steps to Open")).toHaveCount(4)
+
+  api.log.length = 0
+  await forget.click()
+  await expect(types).toHaveCount(3)
+  await expect.poll(() => calls("GET")).toEqual(["types", "sim/Gate", "sim/Lamp", "sim/Task"])
+
+  api.log.length = 0
+  const held = []
+  let holding = true
+  await page.route("**/_/studio/types", route => holding ? void held.push(route) : route.continue())
+  for (const presses of [1, 2]) {
+    await forget.click()
+    await expect.poll(() => calls("POST")).toHaveLength(presses)
+    await expect(forget).toBeEnabled()
+  }
+  await expect(types).toHaveCount(3)
+  holding = false
+  expect(held).toHaveLength(1)
+  await held[0].continue()
+  await expect(types).toHaveCount(1)
+  await expect.poll(() => calls("GET")).toEqual(["types", "types", "sim/Task"])
+})
+
 test("run errors: a read names a field in error by name, a step stopped with one shows it by name", async ({actors: [a], api}) => {
   const t1 = card(a, "t1")
   await expect(state(t1)).toHaveText("Absent")

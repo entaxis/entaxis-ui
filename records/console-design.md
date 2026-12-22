@@ -1790,3 +1790,12 @@ rule is for a link that stands as a child of a column. A link in a cell of a tab
 the table scrolls (D193). `links.spec.mjs` holds the rule and with it the card of the old tutorial: a number, a
 title that is the one link, a lead and the minutes, at 320, 375, 768 and 1280 px, in both modes, in both
 directions and with the text at twice its size.
+
+**D207 An action reads the list first, then the rows that still stand (revises D17).** After an answer the page
+read each source whose `after` names the action, all at once. A row whose list dropped it in that answer was
+still on the page, so its source was read too and answered 404. A source inside another one now waits until
+the read around it has ended. It is read then if it still stands and no read of it has begun since the action
+ended. So an action that empties a list costs one read of the list and none of a row, also when the action
+ends while the read of the list before it is open. A source that is removed forgets a read asked for during
+its last one. The cost: the rows are read after the list and not beside it, and while a read of the list does
+not end, its rows show their last values. `console.spec.mjs` holds the rule on the synthetic studio page.

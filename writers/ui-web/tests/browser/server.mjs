@@ -27,7 +27,8 @@
 // root directory (tests/golden/document-page), which calls no API, and the synthetic studio page of
 // writers/fixtures/jsx/studio at /studio.html (tests/golden/studio-page), whose routes lie under
 // /_/studio, outside api/ (records/console-design.md D67): GET _/studio/types answers `studio.types`
-// and GET _/studio/sim/<type> the simulation `studio.sims[type]`, 404 for a type it has none of.
+// and GET _/studio/sim/<type> the simulation `studio.sims[type]`, 404 for a type it has none of;
+// POST _/studio/forget drops the first type and answers it.
 // The synthetic machine page of writers/fixtures/jsx/machine at /machines.html
 // (tests/golden/machine-page) draws each type's graph, and its GET _/machine/<type> answers the
 // simulation `machine.sims[type]`, the marks of the graph, 404 for a type it has none of. The
@@ -374,6 +375,7 @@ export async function start() {
         return sim ? answer(res, 200, sim) : answer(res, 404, {code: "unknown-type", error: `no type ${parts[2]}`})
       }
       if (parts[0] === "_" && parts[1] === "studio") {
+        if (req.method === "POST" && path === "/_/studio/forget") return answer(res, 200, studio.types.splice(0, 1))
         if (req.method !== "GET") return noRoute(res, 405)
         if (parts.length === 3 && parts[2] === "types") return answer(res, 200, studio.types)
         if (parts.length === 4 && parts[2] === "sim") {
