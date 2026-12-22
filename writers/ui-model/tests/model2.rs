@@ -426,7 +426,7 @@ fn byte_text_and_masked_values_are_distinct() {
     assert!(serde_json::from_value::<v2::Value>(marker).is_err());
     assert_eq!(ui_model::value_v1(&masked), Err("a Secret".into()));
     let list = v2::Value::List {
-        items: vec![masked],
+        items: vec![masked].into(),
     };
     assert_eq!(ui_model::value_v1(&list), Err("a Secret".into()));
 }

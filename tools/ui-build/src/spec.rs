@@ -100,13 +100,19 @@ pub fn select(root: &Path, name: &OsStr) -> Result<PathBuf> {
     })
 }
 
-/// The dependency declaration printed by 'spec install console'.
+/// The digest in the dependency declaration printed by 'spec install console',
+/// in the language of the package: `digest = "…"` in Spec 0.1, `digest: "…";`
+/// in Spec 0.3.
 pub fn digest(dependency: &str) -> Result<&str> {
     let mut found = dependency
         .lines()
-        .filter_map(|line| line.trim().split_once('='))
-        .filter(|(name, _)| name.trim() == "digest")
-        .map(|(_, value)| value.trim());
+        .filter_map(|line| line.trim().strip_prefix("digest"))
+        .filter_map(|rest| {
+            let rest = rest.trim_start();
+            rest.strip_prefix('=')
+                .or_else(|| rest.strip_prefix(':')?.strip_suffix(';'))
+        })
+        .map(str::trim);
     let digest = found
         .next()
         .and_then(|value| value.strip_prefix('"')?.strip_suffix('"'))
@@ -194,16 +200,22 @@ mod tests {
     #[test]
     fn install_prints_one_digest() {
         let hash = format!("sha256:{}", "a".repeat(64));
-        let declaration = format!("    digest = \"{hash}\"\n");
-        assert_eq!(digest(&declaration).unwrap(), hash);
-        for invalid in [
-            String::new(),
-            declaration.repeat(2),
-            declaration.replace(&hash, "sha256:abc"),
-            declaration.replace(&hash, &format!("sha256:{}", "x".repeat(64))),
-            declaration.replace('"', ""),
-        ] {
-            assert!(digest(&invalid).is_err());
+        let old = format!("    digest = \"{hash}\"\n");
+        let new = format!("    digest: \"{hash}\";\n");
+        for declaration in [&old, &new] {
+            assert_eq!(digest(declaration).unwrap(), hash);
+            for invalid in [
+                String::new(),
+                declaration.repeat(2),
+                declaration.replace(&hash, "sha256:abc"),
+                declaration.replace(&hash, &format!("sha256:{}", "x".repeat(64))),
+                declaration.replace('"', ""),
+            ] {
+                assert!(digest(&invalid).is_err());
+            }
+        }
+        for mixed in [new.replace(';', ""), old.replace("\"\n", "\";\n")] {
+            assert!(digest(&mixed).is_err());
         }
     }
 }

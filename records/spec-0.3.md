@@ -70,14 +70,8 @@ Before that both tasks build the consoles of a Spec 0.1 project with the frozen 
 `writers:service` builds the fixture pages and the consoles from the active files and runs the
 browser tests.
 
-### Open: the Go service of a Spec 0.3 project
-
-A project builds its Go service at O1. There the optimizer of Spec removes functions that the service
-calls, and `spec build --target go --entry service` stops with `the service manifest does not fit the
-module` (org gap `spec-optimizer-removes-what-the-go-service-calls`). The same two tasks hold that
-refusal by its text for the todo project. The browser tests use the service of the Spec 0.1 project.
-The next move of the pin takes the repair, and with it the service of a 0.3 build serves its declared
-routes (`spec-go-service-of-a-new-unit-has-no-routes`).
+The two tasks build the Go service of the todo project in Spec 0.3 too. The browser tests use the
+service of the Spec 0.1 project, whose console is the one that builds.
 
 ### What stays in Spec 0.1
 
@@ -92,7 +86,7 @@ The draft 4 carries text files only and neither resources nor a route table for 
 `ui-web-unsupported`. The four pages on the routes of a service (`machine`, `marks`, `messages`,
 `workbench`) stop with `ui-web-invalid`: without the table the writer cannot tell that the build
 of the service needs no page. Over protocol 3 every page equals its golden page, with Spec at
-`02165911`, the pin of the writers. The two service consoles build over the draft on the default
+`81573681`, the pin of the writers. The two service consoles build over the draft on the default
 routes, and stop with `ui-web-invalid` on moved ones.
 
 ## Integration on 21 December 2026

@@ -53,17 +53,6 @@ impl Line {
         refused(cmd, &texts, "spec-field-cannot-name-a-type").map(|()| false)
     }
 
-    /// Build the Go service of a project. In Spec 0.3 the optimizer removes
-    /// functions the service calls, and Spec stops before it writes one.
-    fn service(self, cmd: &mut Command) -> Result<()> {
-        if self == Self::Spec01 {
-            return run(cmd);
-        }
-        let texts = ["the service manifest does not fit the module"];
-        let gap = "spec-optimizer-removes-what-the-go-service-calls";
-        refused(cmd, &texts, gap)
-    }
-
     fn package(self) -> &'static str {
         match self {
             Self::Spec01 => "writers/fixtures/console-01",
@@ -246,7 +235,7 @@ impl Build {
                 fs::rename(project.join("out/ui-web"), dir.join(target))?;
             }
         }
-        line.service(&mut self.todo_build(&dir, profiles, true))?;
+        run(&mut self.todo_build(&dir, profiles, true))?;
         output::inspect(&dir)
     }
 
@@ -463,8 +452,7 @@ impl Build {
 
     /// The consoles of the active package. Each is refused; when one builds,
     /// it has to equal the page of the Spec 0.1 project that the browser tests
-    /// cover, the todo console by [`Build::compare_todo`]. The Go service of
-    /// the todo project is refused for a gap of its own.
+    /// cover, the todo console by [`Build::compare_todo`].
     fn installed(&self) -> Result<()> {
         let out = Path::new(INSTALLED);
         self.console4(&out.join("console4"), Line::Spec03)?;
