@@ -29,7 +29,6 @@ reportJobsRoute : HttpRoutePlan {
 reportJobs : HttpUse {
     name = "jobs"
     query = true
-    fields = []
     opening = false
     route = reportJobsRoute
     answer = "List<ReportJob>"

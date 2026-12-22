@@ -368,9 +368,11 @@ fn zero(n: &str) -> bool {
 /// layout's own, which is no size, no color and no radius of the look
 /// (records/console-design.md D182 to D184): the columns and rows of a hub,
 /// the halves of a node its lines join, the columns of a split and of the
-/// key figures on a site's page, the centered column of a site and the layer
-/// of an open menu above what it covers.
-const LAYOUT: [(&str, &str); 21] = [
+/// key figures on a site's page, the centered column of a site, the layer
+/// of an open menu above what it covers, and of a table (D193) the height
+/// that fits the window, the room of its head row and the layer of its head
+/// above its first column.
+const LAYOUT: [(&str, &str); 24] = [
     (
         "grid-template-columns",
         "minmax(0, 1fr) auto minmax(0, 1fr)",
@@ -401,6 +403,12 @@ const LAYOUT: [(&str, &str); 21] = [
     ("transform", "rotate(45deg)"),
     ("transform", "rotate(225deg)"),
     ("z-index", "1"),
+    ("z-index", "2"),
+    ("max-block-size", "calc(100dvh - 2 * var(--ui-space-xl))"),
+    (
+        "scroll-padding-block-start",
+        "calc(var(--ui-text-small) + 2 * var(--ui-space-md))",
+    ),
 ];
 
 /// The literals of the declaration `property: value` that are a look's
@@ -472,7 +480,7 @@ fn the_scan_finds_every_kind_of_literal() {
         ("order", "2"),
         ("grid-template-columns", "auto 2fr auto"),
         ("grid-column", "1 / 3"),
-        ("z-index", "2"),
+        ("z-index", "3"),
         ("inset-block-start", "25%"),
         ("grid-template-columns", "minmax(0, 3fr) minmax(0, 1fr)"),
         (

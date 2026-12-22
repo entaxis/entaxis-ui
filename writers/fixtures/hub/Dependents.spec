@@ -182,7 +182,7 @@ dependents_n6 : Body {
 dependents_n6_repeat : Repeat {
     collection = dependents_n6_of
     item = "p"
-    key = dependents_n7_key
+    key = dependents_key_h
     body = dependents_n7
 }
 
@@ -192,7 +192,7 @@ dependents_n6_of : Binding {
     dependencies = ["parts"]
 }
 
-dependents_n7_key : Binding {
+dependents_key_h : Binding {
     expression = "p.id"
     dependencies = ["p.id"]
 }
@@ -290,7 +290,7 @@ dependents_n9 : Body {
 dependents_n9_repeat : Repeat {
     collection = dependents_n9_of
     item = "p"
-    key = dependents_n10_key
+    key = dependents_key_k
     body = dependents_n10
 }
 
@@ -300,7 +300,7 @@ dependents_n9_of : Binding {
     dependencies = ["parts"]
 }
 
-dependents_n10_key : Binding {
+dependents_key_k : Binding {
     expression = "p.id"
     dependencies = ["p.id"]
 }
@@ -443,7 +443,7 @@ dependents_n15 : Body {
 dependents_n15_repeat : Repeat {
     collection = dependents_n15_of
     item = "n"
-    key = dependents_n16_key
+    key = dependents_key_q
     body = dependents_n16
 }
 
@@ -453,7 +453,7 @@ dependents_n15_of : Binding {
     dependencies = ["p.needs"]
 }
 
-dependents_n16_key : Binding {
+dependents_key_q : Binding {
     expression = "n.id"
     dependencies = ["n.id"]
 }
@@ -760,7 +760,7 @@ dependents_n25 : Body {
 dependents_n25_repeat : Repeat {
     collection = dependents_n25_of
     item = "u"
-    key = dependents_n26_key
+    key = dependents_key_aa
     body = dependents_n26
 }
 
@@ -770,7 +770,7 @@ dependents_n25_of : Binding {
     dependencies = ["parts"]
 }
 
-dependents_n26_key : Binding {
+dependents_key_aa : Binding {
     expression = "u.id"
     dependencies = ["u.id"]
 }

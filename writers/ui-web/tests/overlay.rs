@@ -10,7 +10,11 @@
 //! build/writers/ui-web/brand-console/ for review and the browser test. An
 //! overlay may replace every token; a token the theme has not, of another
 //! kind or form, is refused by name. A raster logo is written beside the
-//! pages byte for byte, and a single file holds a logo as a data URL.
+//! pages byte for byte, and a single file holds a logo as a data URL. The
+//! synthetic overlay of writers/fixtures/brand/shipped.spec ships the page's
+//! icon and the font of a face (D194): its pages are held byte for byte to
+//! tests/golden/shipped-page/ and tests/golden/single-file/shipped.html,
+//! which the browser test opens.
 
 mod common;
 
@@ -473,7 +477,7 @@ fn an_overlay_replaces_every_token_of_the_theme() {
 
 fn probe(body: &str, tokens: &str) -> String {
     format!(
-        "spec 0.1\n\npackage probe\n\nuse ui::{{Color, Overlay, Token}}\n\nprobeOverlay : Overlay \
+        "spec 0.1\n\npackage probe\n\nuse ui::{{Color, FontFile, Overlay, Token}}\n\nprobeOverlay : Overlay \
          {{\n{body}\n}}\n\n{tokens}"
     )
 }
@@ -824,4 +828,228 @@ fn a_single_file_takes_the_brand_and_its_logo_as_a_data_url() {
         !page.contains("logo.svg") && !page.contains("<link "),
         "{page}"
     );
+}
+
+const SHIPPED: &str = "shipped::exampleShipped";
+
+/// The page of key figures under the overlay `overlay` of `m`, written as
+/// `output`, without a route table.
+fn shipped(m: &Model, overlay: &str, output: Output) -> Vec<WrittenFile> {
+    let options = Options {
+        output,
+        overlay: Some(overlay.into()),
+        resources: common::resources(m),
+        ..Options::default()
+    };
+    ui_web::render_with(m, &options).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+}
+
+/// The bytes of the file `name` of the brand fixture.
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(root().join("writers/fixtures/brand").join(name))
+        .unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+/// Holds `files` to the golden files of `dir`, by their names there, and
+/// writes them for review.
+fn hold(files: &[(&str, &[u8])], dir: &str) {
+    let out = root().join("build/writers/ui-web").join(dir);
+    let golden = root().join("writers/ui-web/tests/golden").join(dir);
+    std::fs::create_dir_all(&out).expect("the review directory");
+    for (name, bytes) in files {
+        std::fs::write(out.join(name), bytes).expect("a file written for review");
+        if std::env::var_os("UI_WEB_BLESS").is_some() {
+            std::fs::create_dir_all(&golden).expect("the golden directory");
+            std::fs::write(golden.join(name), bytes).expect("a golden file");
+        }
+        let expected =
+            std::fs::read(golden.join(name)).unwrap_or_else(|e| panic!("golden {name}: {e}"));
+        assert!(
+            *bytes == expected.as_slice(),
+            "{name} differs from tests/golden/{dir}; see build/writers/ui-web/{dir}"
+        );
+    }
+}
+
+/// The icon and the font file of an overlay are written beside the pages
+/// byte for byte (records/console-design.md D194): the page's head links the
+/// icon, the style sheet declares the family from the file, and nothing else
+/// of the page changes but the face.
+#[test]
+fn an_overlay_ships_the_icon_and_the_font_of_a_face_beside_the_page() {
+    let m = figures(&[]);
+    let files = shipped(&m, SHIPPED, Output::Site);
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
+    assert_eq!(
+        paths,
+        [
+            "figures.html",
+            "app.css",
+            "app.js",
+            "example-blocks.ttf",
+            "icon.svg"
+        ]
+    );
+    for name in ["example-blocks.ttf", "icon.svg"] {
+        let written = files.iter().find(|f| f.path() == name).expect("the file");
+        assert_eq!(written.text(), None, "{name} is a binary file");
+        assert_eq!(written.bytes(), fixture(name).as_slice(), "{name}");
+    }
+    let plain = ui_web::render(&m).unwrap_or_else(|r| panic!("{}", r.message));
+    let page = file(&files, "figures.html");
+    let link = "<link rel=\"icon\" href=\"icon.svg\" type=\"image/svg+xml\">\n";
+    assert_eq!(page.matches(link).count(), 1, "{page}");
+    assert_eq!(page.replacen(link, "", 1), file(&plain, "figures.html"));
+    let css = file(&files, "app.css");
+    let face = "@font-face {\n  font-family: \"Example Blocks\";\n  \
+                src: url(\"example-blocks.ttf\") format(\"truetype\");\n  \
+                font-weight: 400;\n  font-style: normal;\n  font-display: swap;\n}\n\n";
+    assert_eq!(css.matches(face).count(), 1, "{css}");
+    let line = "  --ui-font-body: \"Example Blocks\", sans-serif;\n";
+    assert_eq!(css.matches(line).count(), 1, "{css}");
+    assert_eq!(
+        css.replacen(face, "", 1)
+            .replacen(line, "  --ui-font-body: system-ui, sans-serif;\n", 1),
+        file(&plain, "app.css")
+    );
+    let held: Vec<(&str, &[u8])> = files
+        .iter()
+        .filter(|f| f.path() != "app.js")
+        .map(|f| (f.path(), f.bytes()))
+        .collect();
+    hold(&held, "shipped-page");
+}
+
+/// A single file holds the icon and the font file as data URLs of their
+/// bytes (records/console-design.md D194) and links nothing beside itself.
+#[test]
+fn a_single_file_holds_the_icon_and_the_font_as_data_urls() {
+    let m = figures(&[]);
+    let files = shipped(&m, SHIPPED, Output::SingleFile);
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
+    assert_eq!(paths, ["figures.html"]);
+    let page = file(&files, "figures.html");
+    let url = |media: &str, name: &str| {
+        format!(
+            "data:{media};base64,{}",
+            spec_protocol::base64::encode(&fixture(name))
+        )
+    };
+    let icon = url("image/svg+xml", "icon.svg");
+    let link = format!("<link rel=\"icon\" href=\"{icon}\" type=\"image/svg+xml\">\n");
+    assert_eq!(page.matches(&link).count(), 1, "{page}");
+    assert_eq!(page.matches("<link ").count(), 1, "{page}");
+    let source = format!(
+        "  src: url(\"{}\") format(\"truetype\");\n",
+        url("font/ttf", "example-blocks.ttf")
+    );
+    assert_eq!(page.matches(&source).count(), 1, "{page}");
+    assert!(
+        !page.contains("icon.svg") && !page.contains("example-blocks.ttf"),
+        "{page}"
+    );
+    hold(&[("shipped.html", page.as_bytes())], "single-file");
+}
+
+/// The body of an overlay of the font files `fonts` whose body face names
+/// Example Blocks, and that face.
+const BLOCKS: &str = "    tokens = [face]";
+const FACE: &str = "face : Token {\n    name = \"font-body\"\n    kind = Typography\n    face = \
+                    \"Example Blocks, sans-serif\"\n}\n\n";
+
+/// A font file `name` of Example Blocks with the fields `extra`, and its
+/// resource with the fields `source`.
+fn blocks(name: &str, extra: &str, source: &str) -> String {
+    format!(
+        "{name} : FontFile {{\n    family = \"Example Blocks\"\n    source = {name}File\n{extra}}}\n\n\
+         {name}File : Resource {{\n{source}}}\n\n"
+    )
+}
+
+/// A variable font has the weights from `weight` to `heaviest`, and an
+/// italic is a file of its own.
+#[test]
+fn a_font_file_has_its_weights_and_its_style() {
+    let ttf = "    path = \"example-blocks.ttf\"\n";
+    let unit = probe(
+        &format!("    fonts = [upright, slanted]\n{BLOCKS}"),
+        &format!(
+            "{FACE}{}{}",
+            blocks("upright", "    weight = 100\n    heaviest = 900\n", ttf),
+            blocks("slanted", "    weight = 700\n    italic = true\n", ttf)
+        ),
+    );
+    let m = figures(&[("writers/fixtures/brand/probe.spec", unit)]);
+    let files = shipped(&m, "probe::probeOverlay", Output::Site);
+    let css = file(&files, "app.css");
+    for rule in [
+        "  font-weight: 100 900;\n  font-style: normal;\n",
+        "  font-weight: 700;\n  font-style: italic;\n",
+    ] {
+        assert_eq!(css.matches(rule).count(), 1, "{rule}\n{css}");
+    }
+}
+
+/// A font file no face names, of a generic family, of weights that are none,
+/// of placement Host, no font, of bytes that are not the font they say and a
+/// second one of a weight and a style, and an icon that is no image, are
+/// refused by name.
+#[test]
+fn an_unfit_font_file_or_icon_is_refused_by_name() {
+    let ttf = "    path = \"example-blocks.ttf\"\n    media = \"font/ttf\"\n";
+    let one = format!("    fonts = [plain]\n{BLOCKS}");
+    let with = |extra: &str, source: &str| format!("{FACE}{}", blocks("plain", extra, source));
+    for (body, tokens, why) in [
+        (
+            "    fonts = [plain]".to_string(),
+            blocks("plain", "", ttf),
+            "ui::FontFile `probe::plain`: the family `Example Blocks` is named by no face of the \
+             page's tokens",
+        ),
+        (
+            one.clone(),
+            with("", ttf).replace("family = \"Example Blocks\"", "family = \"serif\""),
+            "the family `serif` is no name of a font's family",
+        ),
+        (
+            one.clone(),
+            with("    weight = 700\n    heaviest = 400\n", ttf),
+            "the weights 700 to 400: a font file holds a weight of 1 to 1000",
+        ),
+        (
+            one.clone(),
+            with(
+                "",
+                "    path = \"/srv/blocks.ttf\"\n    placement = Host\n    digest = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\n",
+            ),
+            "the resource `probe::plainFile` is of placement Host, read on the host when the \
+             system runs: a font file is a resource of placement Product",
+        ),
+        (
+            one.clone(),
+            with("", "    path = \"example.spec\"\n"),
+            "the resource `probe::plainFile` (`example.spec`) is no font a page loads",
+        ),
+        (
+            one.clone(),
+            with("", "    path = \"mark.png\"\n    media = \"font/ttf\"\n"),
+            "(`mark.png`) is declared font/ttf, and its bytes do not begin as a file of font/ttf \
+             does",
+        ),
+        (
+            format!("    fonts = [plain, other]\n{BLOCKS}"),
+            format!("{}{}", with("", ttf), blocks("other", "", ttf)),
+            "ui::FontFile `probe::other`: a second font file of the family `Example Blocks` in \
+             the weight 400",
+        ),
+        (
+            "    icon = probeIcon".to_string(),
+            "probeIcon : Resource {\n    path = \"example.spec\"\n}\n".to_string(),
+            "the resource `probe::probeIcon` (`example.spec`) is no image the page shows",
+        ),
+    ] {
+        let r = probe_refusal(&body, &tokens);
+        assert_eq!(r.code, "ui-web-invalid", "{body}: {}", r.message);
+        assert!(r.message.contains(why), "{body}: {}", r.message);
+    }
 }

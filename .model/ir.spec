@@ -19,7 +19,7 @@ package ui;
 // A module: the schema it is written in, the capability names its
 // components need, the modules it imports, its components, routes and themes.
 // One symbol per component and one name per route.
-#[seq(55)]
+#[seq(56)]
 #[rules([
 self.schema == "entaxis:ui/1",
 spec01::unique(self.components),
@@ -45,11 +45,11 @@ struct Module {
 
 // What a component or a slot holds: a block of elements, or inline text
 // runs (§4: a string in a label slot becomes a text run).
-#[seq(56)]
+#[seq(57)]
 enum ResultKind { Block, Inline }
 
 // How often a slot may be filled.
-#[seq(57)]
+#[seq(58)]
 enum Cardinality { One, Optional, Many }
 
 // A typed parameter of a component or an action; `valueType` names a host
@@ -61,7 +61,7 @@ enum Cardinality { One, Optional, Many }
 // which its mapping maps whatever its kind. A parameter of type `Option<T>`
 // takes no argument from a call that gives none and is then absent; an
 // attribute bound to it alone is left out (D105).
-#[seq(58)]
+#[seq(59)]
 #[rules([
 self.name != "",
 self.valueType != "",
@@ -75,7 +75,7 @@ struct Parameter {
 }
 
 // A slot a component declares (§4, Named slots).
-#[seq(59)]
+#[seq(60)]
 #[rules([
 self.name != ""
 ])]
@@ -96,7 +96,7 @@ struct SlotDecl {
 #[undeclared]
 fn rootedTree(body: Body) -> Bool;
 
-#[seq(60)]
+#[seq(61)]
 #[rules([
 self.symbol != "",
 spec01::unique(self.parameters),
@@ -122,12 +122,12 @@ struct Component {
 // types (`unsupported-union`), and an instance of a refining type does not
 // fit a field of the refined type, so a Body is tagged by its form and holds
 // the record of that form.
-#[seq(61)]
+#[seq(62)]
 enum BodyForm { Element, Call, TextRuns, Choose, Repeat, SlotRef, Query }
 
 // Open: the record the form names is present and no other. Needs
 // `present` and `absent` evaluated at check time.
-#[seq(62)]
+#[seq(63)]
 #[rules([
 !(self.form == BodyForm.Element) || spec01::present(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
 !(self.form == BodyForm.Call) || spec01::present(self.call) && spec01::absent(self.element) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
@@ -158,7 +158,7 @@ struct Body {
 // stands in the middle (D181); a description list of groups, each a name and
 // its value: a description term and its description details (D111); and the
 // graph of a state machine (D121).
-#[seq(63)]
+#[seq(64)]
 enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
 
 // An element: its local ID, kind, content, destination, layout request,
@@ -398,7 +398,7 @@ fn barParts(kind: ElementKind, children: List<Body>, value: TextRuns?, semantics
 #[undeclared]
 fn descriptionGroups(kind: ElementKind, children: List<Body>) -> Bool;
 
-#[seq(64)]
+#[seq(65)]
 #[rules([
 self.id != "",
 self.as != "",
@@ -479,7 +479,7 @@ struct Element {
 
 // A registered application route (§2: the chapter route resolves a chapter
 // ID through the application's route table).
-#[seq(65)]
+#[seq(66)]
 #[rules([
 self.name != "",
 self.parameter != ""
@@ -514,7 +514,7 @@ fn localPageLink(href: TextRuns?) -> Bool;
 #[undeclared]
 fn externalLink(external: TextRuns?) -> Bool;
 
-#[seq(66)]
+#[seq(67)]
 #[rules([
 spec01::present(self.route) == spec01::present(self.argument),
 !spec01::present(self.route) || spec01::absent(self.href) && spec01::absent(self.external),
@@ -554,12 +554,12 @@ struct Destination {
 // true for. `order` puts them in order (D189): its first key decides, the
 // next one among the records that are equal by it, and the model's order
 // among the rest.
-#[seq(67)]
+#[seq(68)]
 enum ArgumentForm { Literal, Binding, Message, Record, Instances }
 
 // Open: the value the form names is present and no other. Needs
 // `present` and `absent` evaluated at check time.
-#[seq(68)]
+#[seq(69)]
 #[rules([
 self.parameter != "",
 !(self.form == ArgumentForm.Literal) || spec01::present(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.record) && spec01::absent(self.filter),
@@ -586,7 +586,7 @@ struct Argument {
 // under the name `record`, as a filter does, and gives a Boolean, a text, a
 // natural, a decimal or a duration. False stands before true, a text by its
 // characters and a number by its size; `descending` turns that around.
-#[seq(69)]
+#[seq(70)]
 struct OrderKey {
     by: Binding;
     #[default(false)]
@@ -594,7 +594,7 @@ struct OrderKey {
 }
 
 // The content a call supplies for one slot of the component it calls.
-#[seq(70)]
+#[seq(71)]
 #[rules([
 self.slot != "",
 spec01::unique(self.content)
@@ -625,7 +625,7 @@ struct SlotFill {
 #[undeclared]
 fn formCall(component: Component, as: String?, events: List<EventBinding>) -> Bool;
 
-#[seq(71)]
+#[seq(72)]
 #[rules([
 spec01::unique(self.arguments),
 spec01::unique(self.slots),
@@ -655,7 +655,7 @@ struct Call {
 // Ordered text content (§4): literals, bindings, localized messages and the
 // content of an inline slot, in reading order. A text value that may be
 // literal or bound (an href, a variant) is TextRuns too.
-#[seq(72)]
+#[seq(73)]
 #[rules([
 spec01::nonempty(self.runs)
 ])]
@@ -666,7 +666,7 @@ struct TextRuns {
 // The forms of a run (§5: Literal | Binding | Message, and SlotRef for the
 // inline slot a component's text shows, as `<Text>{children}</Text>` of the
 // kit), tagged as Body is.
-#[seq(73)]
+#[seq(74)]
 enum RunForm { Literal, Binding, Message, SlotRef }
 
 // How a run shows inline (records/console-design.md D55): Plain text, or
@@ -675,13 +675,13 @@ enum RunForm { Literal, Binding, Message, SlotRef }
 // a slot's content may be emphasized. A document's text comes as such runs,
 // never as markup: a literal holding `*`, `_`, a backquote, `[`, `<` or `\`
 // is text with those characters.
-#[seq(74)]
+#[seq(75)]
 enum InlineForm { Plain, Emphasis, Strong, Code, Link }
 
 // Open: the value the form names is present and no other. Needs
 // `present` and `absent` evaluated at check time.
 // Open: a link run goes to its destination, and no other run has one.
-#[seq(75)]
+#[seq(76)]
 #[rules([
 !(self.form == RunForm.Literal) || spec01::present(self.literal) && spec01::absent(self.binding) && spec01::absent(self.message) && spec01::absent(self.slot),
 !(self.form == RunForm.Binding) || spec01::present(self.binding) && spec01::absent(self.literal) && spec01::absent(self.message) && spec01::absent(self.slot),
@@ -709,7 +709,7 @@ struct Run {
 // argument may be live, such as a field of a row: the message is then a
 // text the page shows, an accessible name or a text run, whose placeholder
 // the runtime fills for each row, never a value (D146).
-#[seq(76)]
+#[seq(77)]
 #[rules([
 self.key != "",
 spec01::unique(self.arguments),
@@ -729,7 +729,7 @@ struct Message {
 // Message's text holds them, the runtime fills with the machine values of
 // the case: a label, the entry as a JSON text, a position, a status, a code.
 // Those stay untranslated; the words around them are the IR's.
-#[seq(77)]
+#[seq(78)]
 #[rules([
 self.code != ""
 ])]
@@ -740,7 +740,7 @@ struct MessageText {
 
 // A conditional: only the chosen branch is evaluated, and an absent branch
 // contributes no item or gap (§4, Dynamic composition).
-#[seq(78)]
+#[seq(79)]
 struct Choose {
     predicate: Binding;
     thenBody: Body;
@@ -757,14 +757,14 @@ struct Choose {
 // A position is no stable key (§5): a stateful or actionable node keeps
 // neither its draft nor its focus when the list moves, so a live list keyed
 // by position holds none.
-#[seq(79)]
+#[seq(80)]
 enum RepeatKey { Identity, Index }
 
 // A keyed repetition. A repeated stateful or actionable node needs a stable
 // key unique among its siblings (§4).
 // Open: a key by identity names its path and a key by position none.
 // Needs `present` and `absent` evaluated at check time.
-#[seq(80)]
+#[seq(81)]
 #[rules([
 self.item != "",
 !(self.keyBy == RepeatKey.Identity) || spec01::present(self.key),
@@ -780,7 +780,7 @@ struct Repeat {
 }
 
 // A place in a component's body where a slot's content appears.
-#[seq(81)]
+#[seq(82)]
 #[rules([
 self.name != ""
 ])]
@@ -801,7 +801,7 @@ struct SlotRef {
 // no answer arrives, `answer` (`detail`) for an answer that breaks its
 // declared type and `input` (`detail`) for a request the page cannot build.
 // One argument per input of the use, named by its fields.
-#[seq(82)]
+#[seq(83)]
 #[rules([
 self.source.query,
 self.as != "",
@@ -837,7 +837,7 @@ struct Query {
 // `<=`, `>` and `>=` (D141), and a decimal and a duration literal as an
 // operand of a comparison, in their canonical texts: `1.5`, and `1500ms`
 // for the `1.5s` a screen writes (D148).
-#[seq(83)]
+#[seq(84)]
 #[rules([
 self.expression != "",
 self.resultType != "",
@@ -852,7 +852,7 @@ struct Binding {
 
 // The kinds of a resolved instance: the element kinds, a host slot and an
 // embedded component instance (0.6.x page Card).
-#[seq(84)]
+#[seq(85)]
 enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Slot, Card }
 
 // One resolved text run: the definition node it came from, its presentation
@@ -869,7 +869,7 @@ enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Butto
 // a host of dot-separated labels of letters, digits and `-` or [::1], an
 // optional port of one to five digits, then an optional path, query or
 // fragment.
-#[seq(85)]
+#[seq(86)]
 #[rules([
 self.node != "",
 spec01::length(self.text) <= spec01::natural(16384),
@@ -891,7 +891,7 @@ struct ResolvedRun {
 }
 
 // Route intent, independent of the web address.
-#[seq(86)]
+#[seq(87)]
 #[rules([
 self.id != ""
 ])]
@@ -939,7 +939,7 @@ fn controlGroups(control: Control?, children: List<Instance>) -> Bool;
 #[undeclared]
 fn validChapter(kind: InstanceKind, path: List<String>, content: List<ResolvedRun>, name: String, destination: RouteIntent?) -> Bool;
 
-#[seq(87)]
+#[seq(88)]
 #[rules([
 self.id != "",
 spec01::nonempty(self.path),

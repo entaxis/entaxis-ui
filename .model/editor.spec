@@ -15,7 +15,7 @@ package ui;
 // column, excluded, each counted from 1, the columns in Unicode code points
 // from the start of the line, as spec places a diagnostic (D130): studio's
 // `at` of a place, by spec's line_col of its byte span's two ends.
-#[seq(10)]
+#[seq(11)]
 #[rules([
 self.line >= spec01::natural(1),
 self.column >= spec01::natural(1),
@@ -32,7 +32,7 @@ struct MarkerRange {
 
 // The place of a marker: the file it lies in and, when that file could be
 // read, its range; studio's `place`, whose byte span and text stay unread.
-#[seq(11)]
+#[seq(12)]
 struct MarkerSpan {
     file: String;
     at: MarkerRange?;
@@ -43,7 +43,7 @@ struct MarkerSpan {
 // diagnostic, whose code and rendering stay unread. A marker without a
 // place, without a range, or in another file than the one an editor or a
 // view names, is not drawn (D134).
-#[seq(12)]
+#[seq(13)]
 #[rules([
 self.severity == "error" || self.severity == "warning" || self.severity == "note"
 ])]
@@ -58,7 +58,7 @@ struct Marker {
 // event, instance, call, text, number, comment, operator, punctuation,
 // name), none for the text between two tokens. A class the theme has no
 // color of, also one spec adds later, shows as plain code (D135).
-#[seq(13)]
+#[seq(14)]
 struct CodeRun {
     text: String;
     class: String?;
@@ -66,7 +66,7 @@ struct CodeRun {
 
 // A line of code, its runs in order; studio's line of runs, whose number
 // stays unread: the lines are numbered by their position from 1.
-#[seq(14)]
+#[seq(15)]
 struct CodeLine {
     runs: List<CodeRun>;
 }

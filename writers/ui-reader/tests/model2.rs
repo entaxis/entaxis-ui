@@ -9,8 +9,8 @@ mod common;
 
 use serde_json::{Value as Json, json};
 use spec_check::{SourceFile, check_sources};
-use spec_model::{TypeRef, v2};
-use spec_protocol::{ReaderAnswer, ReaderRequest, Severity};
+use spec_model::{TypeRef, Value, v2};
+use spec_protocol::{File, ReaderAnswer, ReaderRequest, Severity};
 use ui_reader::v4;
 
 const SHELF: &str = "---
@@ -302,6 +302,111 @@ fn an_embedded_model_answers_as_its_model1() {
     }
 }
 
+/// A list a use leaves out has the default its type declares, in either
+/// version of the model (records/console-design.md D198): the empty list of
+/// the IR, or another. A type that declares none is refused by the use and
+/// the list.
+#[test]
+fn a_list_left_out_has_the_default_of_its_type() {
+    let dir = "writers/fixtures/jsx/rings";
+    let screen = common::text(&format!("{dir}/Rings.jsx"));
+    let query = "<Query source=\"visitList\"";
+    let text = screen.replace(query, &format!("{query} day={{count(parts)}}"));
+    assert_ne!(text, screen);
+    let (model, transport) = (format!("{dir}/model.spec"), format!("{dir}/transport.spec"));
+    let mut request = common::request_with(
+        vec![File {
+            path: "screens/Rings.jsx".into(),
+            text,
+        }],
+        &[
+            "writers/fixtures/model-01",
+            "writers/fixtures/kit",
+            &model,
+            &transport,
+        ],
+        "rings",
+    );
+    let day = Value::Text {
+        value: "day".into(),
+    };
+    for (default, expected) in [
+        (
+            Some(vec![]),
+            Some("argument: the use `visitList` has no field `day`; its fields are none"),
+        ),
+        (Some(vec![day]), None),
+        (
+            None,
+            Some(
+                "source: the ui::HttpUse `visitList` has neither a value nor a default for its \
+                 list `fields`",
+            ),
+        ),
+    ] {
+        let model = request.model.as_mut().expect("a model");
+        let fields = model
+            .types
+            .iter_mut()
+            .find(|t| t.name == "ui::HttpUse")
+            .and_then(|t| t.fields.iter_mut().find(|f| f.name == "fields"))
+            .expect("the field");
+        fields.default = default.map(|items| Value::List { items });
+        let embedded = v4::ReaderRequest {
+            protocol: v4::PROTOCOL.into(),
+            contribution: "reader".into(),
+            plugin: "jsx".into(),
+            options: request.options.clone(),
+            inputs: request.inputs.clone(),
+            model: Some(v2::embed(model).expect("the sources embed")),
+        };
+        for answer in [ui_reader::read(&request), v4::read(&embedded)] {
+            let found = errors(&answer);
+            assert_eq!(found.first().map(String::as_str), expected, "{found:#?}");
+        }
+    }
+}
+
+/// A use of a `spec 0.3` unit has the default the active `ui` declares for the
+/// list it leaves out (D198): the checker of `spec 0.3` gives the reader a
+/// literal, as `embed` does.
+#[test]
+fn a_list_left_out_of_a_spec_0_3_use_has_the_default_of_its_type() {
+    let screen = "---\n\
+summary: The visits of a day.\n\
+---\n\
+<Stack id=\"days\">\n  \
+<Query source=\"visitList\" as=\"visits\" day=\"monday\" httpMessage=\"HTTP {status}\" \
+networkMessage=\"network: {reason}\" answerMessage=\"bad answer: {detail}\" \
+inputMessage=\"bad input: {detail}\">\n    \
+<Paragraph id=\"visits\">visits</Paragraph>\n  \
+</Query>\n\
+</Stack>\n";
+    let transport = "spec 0.3\n\nuse ui;\n\nHttpUse visitList {\n    name: \"visits\";\n    \
+                     query: true;\n    opening: false;\n    answer: \"String\";\n}\n";
+    let request = v4::ReaderRequest {
+        protocol: v4::PROTOCOL.into(),
+        contribution: "reader".into(),
+        plugin: "jsx".into(),
+        options: [("package".into(), "visits".into())].into(),
+        inputs: vec![File {
+            path: "screens/Visits.jsx".into(),
+            text: screen.into(),
+        }],
+        model: Some(checked_draft_and(
+            &[".model", "writers/fixtures/kit-03"],
+            Some(SourceFile {
+                name: "transport.spec".into(),
+                text: transport.into(),
+            }),
+        )),
+    };
+    assert_eq!(
+        errors(&v4::read(&request)),
+        ["argument: the use `visitList` has no field `day`; its fields are none"]
+    );
+}
+
 /// Every directory the reader's tests read (the kit, the console's screens
 /// and the JSX fixtures), read over `/4` with its `--with` sources
 /// checked and embedded into `spec-model/2` by spec's own `embed` (what
@@ -378,12 +483,18 @@ fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
 
 /// The model of `spec 0.3` sources, checked by themselves.
 fn checked_draft(with: &[&str]) -> v2::Model {
+    checked_draft_and(with, None)
+}
+
+/// The model of `spec 0.3` sources and the unit `unit`.
+fn checked_draft_and(with: &[&str], unit: Option<SourceFile>) -> v2::Model {
     let sources: Vec<SourceFile> = common::sources(with)
         .into_iter()
         .map(|name| SourceFile {
             text: common::text(&name),
             name,
         })
+        .chain(unit)
         .collect();
     let checked = check_sources(&sources);
     let errors: Vec<_> = checked

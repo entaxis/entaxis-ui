@@ -8,7 +8,7 @@ package ui;
 
 // An independent test oracle for an application's field component. When a
 // collision uses a formatted draft, `conflictCanonical` gives the wire value.
-#[seq(15)]
+#[seq(16)]
 struct FieldExamples {
     initial: String;
     change: String;
@@ -30,7 +30,7 @@ struct FieldExamples {
 #[undeclared]
 fn samplesObeyRule(pattern: String?, remove: String?, prefix: String?, samples: FieldExamples?) -> Bool;
 
-#[seq(16)]
+#[seq(17)]
 #[rules([
 self.message != "",
 samplesObeyRule(self.pattern, self.remove, self.prefix, self.samples)
@@ -54,7 +54,7 @@ struct InputRule {
 // Inclusive limits on a whole number, which may be required, and its unit. A
 // blank is distinct from zero. The limits are open: 0.6.x types them Int, and
 // spec 0.1 has no signed integer (Natural and Decimal are never negative).
-#[seq(17)]
+#[seq(18)]
 struct IntegerRange {
     required: Bool;
     unit: String;
@@ -63,7 +63,7 @@ struct IntegerRange {
 // A control in reading order. Its key is the owner's field name and the
 // form-local identity; `kind` is the input kind (text, number, choice, ...),
 // `control` the component that renders it.
-#[seq(18)]
+#[seq(19)]
 #[rules([
 self.key != ""
 ])]
@@ -77,7 +77,7 @@ struct FormControl {
 }
 
 // A group addresses members of one record in the loaded document.
-#[seq(19)]
+#[seq(20)]
 struct FormGroup {
     id: String;
     prefix: String;
@@ -86,7 +86,7 @@ struct FormGroup {
 // The source and public controls of an authored form. Owner rules and
 // samples stay separate.
 // One control per key.
-#[seq(20)]
+#[seq(21)]
 #[rules([
 spec01::unique(self.fields),
 spec01::unique(map(self.fields, |item| item.key))
@@ -101,7 +101,7 @@ struct FormLayout {
 }
 
 // Controls that share one record-update contract.
-#[seq(21)]
+#[seq(22)]
 struct InputPolicy {
     partial: Bool;
     fields: Map<String, InputRule>;
@@ -110,7 +110,7 @@ struct InputPolicy {
 
 // A reference to a control or component from a page, also in conditional
 // branches. The component namespace is local to the surface.
-#[seq(22)]
+#[seq(23)]
 #[rules([
 self.name != ""
 ])]
@@ -130,7 +130,7 @@ struct ComponentUse {
 // control, by a binding, or not inferable by the form. Missing metadata is
 // distinct from a command known to have no mandatory inputs.
 // The three lists are disjoint.
-#[seq(23)]
+#[seq(24)]
 #[rules([
 spec01::unique(self.controls),
 spec01::unique(self.bindings),
@@ -147,12 +147,12 @@ struct FormRequirements {
 }
 
 // The transformations an owner declares for submitted fields.
-#[seq(24)]
+#[seq(25)]
 enum RecordNormalization { Trim, Labels, LowercaseLabels }
 
 // A collection field with generated member keys or an owner-defined order.
 // On replacement an edit starts from a complete, current copy.
-#[seq(25)]
+#[seq(26)]
 struct RecordCollection {
     ordered: Bool;
     generated: String?;
@@ -173,7 +173,7 @@ struct RecordCollection {
 #[undeclared]
 fn policiesWritable(normalize: Map<String, RecordNormalization>?, collections: Map<String, RecordCollection>?) -> Bool;
 
-#[seq(26)]
+#[seq(27)]
 #[rules([
 !(self.detail != "") || self.rows != "" && self.rows != self.detail,
 !(self.detail != "" && self.parent != "") || self.parent != self.parameter,
@@ -206,7 +206,7 @@ struct RecordStore {
 
 // The check of one write: creation takes its identity from the answer, an
 // edit keeps the identity the caller submitted, a parent scopes the read.
-#[seq(27)]
+#[seq(28)]
 #[rules([
 self.view != "",
 spec01::unique(self.writable)
@@ -224,7 +224,7 @@ struct RecordCheck {
 }
 
 // Invalid or ambiguous associations never yield a partial plan.
-#[seq(28)]
+#[seq(29)]
 #[rules([
 !!self.valid || spec01::empty(self.bindings)
 ])]
@@ -236,7 +236,7 @@ struct RecordChecks {
 // The original values to check before a destructive replacement: `input`
 // the baseline values by field, each a value of any kind (0.6.x
 // `Map<String, Any>`; the built-in type Value, spec batch 2b).
-#[seq(29)]
+#[seq(30)]
 #[rules([
 !self.needsRead || self.valid
 ])]

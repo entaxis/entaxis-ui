@@ -20,7 +20,7 @@ package ui;
 // `natural` (contracts.md §1, spec-model/2; records/console-design.md D145),
 // which a service view of spec-model/1 never gives. Other is any type a
 // console does not edit (Set, a record).
-#[seq(108)]
+#[seq(109)]
 enum ValueKind { Text, Natural, Int, Decimal, Duration, Bool, Member, Optional, List, Map, Other }
 
 // A field of a service type other than its machine field and signatures:
@@ -29,7 +29,7 @@ enum ValueKind { Text, Natural, Int, Decimal, Duration, Bool, Member, Optional, 
 // Open: the name identifies a field among the fields of a list (ir.spec,
 // RepeatKey). Needs a rule over each list that holds the records; a rule
 // over all instances of the type is another rule.
-#[seq(109)]
+#[seq(110)]
 #[rules([
 self.name != "",
 self.typeText != "",
@@ -62,7 +62,7 @@ struct ServiceField {
 // Open: the name identifies an input among the inputs of a list. Needs a
 // rule over each list that holds the records; a rule over all instances
 // of the type is another rule.
-#[seq(110)]
+#[seq(111)]
 #[rules([
 self.name != "",
 self.label != "",
@@ -110,7 +110,7 @@ struct ServiceInput {
 // Open: the name identifies an event among the events of a list. Needs a
 // rule over each list that holds the records; a rule over all instances
 // of the type is another rule.
-#[seq(111)]
+#[seq(112)]
 #[rules([
 self.name != "",
 self.firePath != "",
@@ -137,7 +137,7 @@ struct ServiceEvent {
 // Open: the declaration index identifies a transition among the
 // transitions of a list. Needs a rule over each list that holds the
 // records; a rule over all instances of the type is another rule.
-#[seq(112)]
+#[seq(113)]
 #[rules([
 self.from != "",
 self.to != "",
@@ -182,7 +182,7 @@ struct ServiceTransition {
 // Open: the name identifies a service type among the types of a list.
 // Needs a rule over each list that holds the records; a rule over all
 // instances of the type is another rule.
-#[seq(113)]
+#[seq(114)]
 #[rules([
 self.name != "",
 self.listPath != "",
@@ -227,7 +227,7 @@ struct ServiceType {
 
 // The service types of a model.
 // One type per name and per list path.
-#[seq(114)]
+#[seq(115)]
 #[rules([
 spec01::unique(self.types),
 spec01::unique(map(self.types, |item| item.name)),
@@ -247,7 +247,7 @@ struct Service {
 // Open: the field identifies an entry among the values of an instance.
 // Needs a rule over each list that holds the records; a rule over all
 // instances of the type is another rule.
-#[seq(115)]
+#[seq(116)]
 #[rules([
 self.field != "",
 identity(self.field)
@@ -264,7 +264,7 @@ struct ValueEntry {
 // Open: the field identifies an entry among the run errors of an
 // instance. Needs a rule over each list that holds the records; a rule
 // over all instances of the type is another rule.
-#[seq(116)]
+#[seq(117)]
 #[rules([
 self.field != "",
 self.runError != "",
@@ -286,7 +286,7 @@ struct RunErrorEntry {
 // Open: the name identifies an instance among the instances of a list.
 // Needs a rule over each list that holds the records; a rule over all
 // instances of the type is another rule.
-#[seq(117)]
+#[seq(118)]
 #[rules([
 self.name != "",
 spec01::unique(self.values),
@@ -306,7 +306,7 @@ struct ServiceInstance {
 // A run error on `spec-service/4` and of `spec sim --v2 --step` (spec
 // docs/build.md §5.1, An instance; schemas/4/sim-error.schema.json): its
 // code (`number-overflow`), its message and the node of what stopped.
-#[seq(118)]
+#[seq(119)]
 #[rules([
 self.code != "",
 self.node != ""
@@ -324,7 +324,7 @@ struct RunError {
 // Open: the let identifies an entry among the run errors of an instance.
 // Needs a rule over each list that holds the records; a rule over all
 // instances of the type is another rule.
-#[seq(119)]
+#[seq(120)]
 #[rules([
 self.field != "",
 identity(self.field)
@@ -343,7 +343,7 @@ struct LetRunError {
 // Open: the name identifies an operation among the commands or queries
 // of an instance. Needs a rule over each list that holds the records; a
 // rule over all instances of the type is another rule.
-#[seq(120)]
+#[seq(121)]
 #[rules([
 self.name != "",
 identity(self.name)
@@ -367,7 +367,7 @@ struct Availability {
 // Open: the name identifies an instance among the instances of a list.
 // Needs a rule over each list that holds the records; a rule over all
 // instances of the type is another rule.
-#[seq(121)]
+#[seq(122)]
 #[rules([
 self.name != "",
 spec01::unique(self.params),
@@ -401,7 +401,7 @@ struct ServiceInstance4 {
 
 // The outcome of a step (docs/contracts.md §3, firing rule 4, and the
 // initial line): `moved`, `refused`, `unknown`, `ambiguous`, `initial`.
-#[seq(122)]
+#[seq(123)]
 enum StepOutcome { Moved, Refused, Unknown, Ambiguous, Initial }
 
 // The answer to an event: one line of a trace (docs/contracts.md §4). The
@@ -412,7 +412,7 @@ enum StepOutcome { Moved, Refused, Unknown, Ambiguous, Initial }
 // transition it took (Spec contracts §4, firing rule 9). Earlier services
 // omit the node. The v2 answer below calls its own node `transition`.
 // Open: needs `present` evaluated at check time.
-#[seq(123)]
+#[seq(124)]
 #[rules([
 self.instance != "",
 self.refusal != "",
@@ -446,7 +446,7 @@ struct TraceLine {
 // G20): `moved`, `refused`, `unknown`, `answered` (a query's step), `initial`.
 // The first outcome whose conditions hold is taken, so no step is ambiguous
 // (C10).
-#[seq(124)]
+#[seq(125)]
 enum StepOutcome4 { Moved, Refused, Unknown, Answered, Initial }
 
 // The answer to an operation on spec-service/4: an initial line or the line
@@ -465,7 +465,7 @@ enum StepOutcome4 { Moved, Refused, Unknown, Answered, Initial }
 // (failures), `open` those left unknown only by open requirements, reported
 // and no failure (N2).
 // Open: needs `present` and `absent` evaluated at check time.
-#[seq(125)]
+#[seq(126)]
 #[rules([
 self.instance != "",
 self.refusal != "",

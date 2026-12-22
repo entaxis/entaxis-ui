@@ -577,7 +577,7 @@ Body inputControl_n15 {
 Repeat inputControl_n15_repeat {
     collection: inputControl_n15_of;
     item: "part";
-    key: inputControl_n16_key;
+    key: inputControl_key_q;
     body: inputControl_n16;
 }
 
@@ -587,7 +587,7 @@ Binding inputControl_n15_of {
     dependencies: ["input.parts"];
 }
 
-Binding inputControl_n16_key {
+Binding inputControl_key_q {
     expression: "part.name";
     dependencies: ["part.name"];
 }
@@ -703,7 +703,7 @@ Body inputControl_n19 {
 Repeat inputControl_n19_repeat {
     collection: inputControl_n19_of;
     item: "part";
-    key: inputControl_n20_key;
+    key: inputControl_key_u;
     body: inputControl_n20;
 }
 
@@ -713,7 +713,7 @@ Binding inputControl_n19_of {
     dependencies: ["input.parts"];
 }
 
-Binding inputControl_n20_key {
+Binding inputControl_key_u {
     expression: "part.name";
     dependencies: ["part.name"];
 }
@@ -829,7 +829,7 @@ Body inputControl_n23 {
 Repeat inputControl_n23_repeat {
     collection: inputControl_n23_of;
     item: "part";
-    key: inputControl_n24_key;
+    key: inputControl_key_y;
     body: inputControl_n24;
 }
 
@@ -839,7 +839,7 @@ Binding inputControl_n23_of {
     dependencies: ["input.parts"];
 }
 
-Binding inputControl_n24_key {
+Binding inputControl_key_y {
     expression: "part.name";
     dependencies: ["part.name"];
 }
@@ -1048,7 +1048,7 @@ Body inputControl_n30 {
 Repeat inputControl_n30_repeat {
     collection: inputControl_n30_of;
     item: "member";
-    key: inputControl_n31_key;
+    key: inputControl_key_af;
     body: inputControl_n31;
 }
 
@@ -1058,7 +1058,7 @@ Binding inputControl_n30_of {
     dependencies: ["input.members"];
 }
 
-Binding inputControl_n31_key {
+Binding inputControl_key_af {
     expression: "member";
     dependencies: ["member"];
 }

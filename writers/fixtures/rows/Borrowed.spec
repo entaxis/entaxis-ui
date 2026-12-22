@@ -154,7 +154,7 @@ borrowed_n5 : Body {
 borrowed_n5_repeat : Repeat {
     collection = borrowed_n5_of
     item = "l"
-    key = borrowed_n6_key
+    key = borrowed_key_g
     body = borrowed_n6
 }
 
@@ -164,7 +164,7 @@ borrowed_n5_of : Binding {
     dependencies = ["loans"]
 }
 
-borrowed_n6_key : Binding {
+borrowed_key_g : Binding {
     expression = "l.id"
     dependencies = ["l.id"]
 }

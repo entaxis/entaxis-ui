@@ -914,7 +914,7 @@ front_n29 : Body {
 front_n29_repeat : Repeat {
     collection = front_n29_of
     item = "s"
-    key = front_n30_key
+    key = front_key_ae
     body = front_n30
 }
 
@@ -924,7 +924,7 @@ front_n29_of : Binding {
     dependencies = ["shelves"]
 }
 
-front_n30_key : Binding {
+front_key_ae : Binding {
     expression = "s.id"
     dependencies = ["s.id"]
 }

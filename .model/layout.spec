@@ -6,7 +6,7 @@ spec 0.3
 package ui;
 
 // How an extent is requested on one axis (§6 Sizing).
-#[seq(88)]
+#[seq(89)]
 enum SizeKind { Hug, Fixed, Fill, Fraction }
 
 // A size request in logical units: Fixed reserves `units`, Fill shares the
@@ -16,7 +16,7 @@ enum SizeKind { Hug, Fixed, Fill, Fraction }
 // Nonpositive weights and fractions outside [0, 1] are errors; a fixed
 // size cannot contradict explicit limits (§6). Decimals are never
 // negative.
-#[seq(89)]
+#[seq(90)]
 #[rules([
 !(self.kind == SizeKind.Fill) || self.weight > 0.0,
 self.fraction <= 1.0,
@@ -44,7 +44,7 @@ struct Size {
 #[undeclared]
 fn spacingToken(token: Token?) -> Bool;
 
-#[seq(90)]
+#[seq(91)]
 #[rules([
 spacingToken(self.token)
 ])]
@@ -56,24 +56,24 @@ struct Length {
 
 // Alignment of a child in its slot on the cross axis; a cross-axis Fill
 // stretches instead (§6).
-#[seq(91)]
+#[seq(92)]
 enum Align { Start, Center, End }
 
 // Distribution of unused space on the main axis.
-#[seq(92)]
+#[seq(93)]
 enum Distribute { Start, Center, End, SpaceBetween }
 
 // The overflow policy: keep content visible and emit a finding, or an
 // explicit scroll, clip or text ellipsis (§6 Overflow and adaptation).
-#[seq(93)]
+#[seq(94)]
 enum Overflow { Visible, Scroll, Clip, Ellipsis }
 
 // An axis of a box: inline (horizontal in the initial profile) or block.
-#[seq(94)]
+#[seq(95)]
 enum Axis { Inline, Block }
 
 // The inline direction; source order stays the reading order (§6).
-#[seq(95)]
+#[seq(96)]
 enum Direction { LeftToRight, RightToLeft }
 
 // The layout request of an element. Absent sizes are Hug; an absent gap,
@@ -81,7 +81,7 @@ enum Direction { LeftToRight, RightToLeft }
 // defaults). `scroll` is the scrollable axis of a Scroll viewport,
 // `direction` the inline direction a container declares for its content,
 // `responsive` the variants that select a frame by an offered width.
-#[seq(96)]
+#[seq(97)]
 struct Layout {
     width: Size?;
     height: Size?;
@@ -101,10 +101,10 @@ struct Layout {
 
 // One track of a frame: an equal share, a fixed extent, or a withheld child
 // (0, >0 and -1 in the tracks of 0.6.x).
-#[seq(97)]
+#[seq(98)]
 enum TrackKind { Share, Fixed, Withheld }
 
-#[seq(98)]
+#[seq(99)]
 #[rules([
 !(self.kind == TrackKind.Fixed) || self.units > spec01::natural(0),
 !(self.kind != TrackKind.Fixed) || self.units == spec01::natural(0)
@@ -123,7 +123,7 @@ struct Track {
 // `leading` aligns it with the reading edge.
 // Some track is not withheld, unless the only track is (a lone withheld
 // track hides the region).
-#[seq(99)]
+#[seq(100)]
 #[rules([
 spec01::nonempty(self.tracks),
 self.limit == spec01::natural(0) || self.limit > spec01::natural(2) * self.inset,
@@ -154,7 +154,7 @@ struct Frame {
 #[undeclared]
 fn increasingBounds(frames: List<Frame>) -> Bool;
 
-#[seq(100)]
+#[seq(101)]
 #[rules([
 self.name != "",
 spec01::nonempty(self.frames),

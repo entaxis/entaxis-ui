@@ -186,7 +186,7 @@ Body typeView_n6 {
 Repeat typeView_n6_repeat {
     collection: typeView_n6_of;
     item: "field";
-    key: typeView_n7_key;
+    key: typeView_key_h;
     body: typeView_n7;
 }
 
@@ -196,7 +196,7 @@ Binding typeView_n6_of {
     dependencies: ["type.fields"];
 }
 
-Binding typeView_n7_key {
+Binding typeView_key_h {
     expression: "field.name";
     dependencies: ["field.name"];
 }
@@ -557,7 +557,7 @@ Body typeView_n19 {
 Repeat typeView_n19_repeat {
     collection: typeView_n19_of;
     item: "event";
-    key: typeView_n20_key;
+    key: typeView_key_u;
     body: typeView_n20;
 }
 
@@ -567,7 +567,7 @@ Binding typeView_n19_of {
     dependencies: ["type.events"];
 }
 
-Binding typeView_n20_key {
+Binding typeView_key_u {
     expression: "event.name";
     dependencies: ["event.name"];
 }
@@ -671,7 +671,7 @@ Body typeView_n23 {
 Repeat typeView_n23_repeat {
     collection: typeView_n23_of;
     item: "input";
-    key: typeView_n24_key;
+    key: typeView_key_y;
     body: typeView_n24;
 }
 
@@ -681,7 +681,7 @@ Binding typeView_n23_of {
     dependencies: ["event.inputs"];
 }
 
-Binding typeView_n24_key {
+Binding typeView_key_y {
     expression: "input.name";
     dependencies: ["input.name"];
 }
@@ -884,7 +884,7 @@ Body typeView_n30 {
 Repeat typeView_n30_repeat {
     collection: typeView_n30_of;
     item: "state";
-    key: typeView_n31_key;
+    key: typeView_key_af;
     body: typeView_n31;
 }
 
@@ -894,7 +894,7 @@ Binding typeView_n30_of {
     dependencies: ["type.states"];
 }
 
-Binding typeView_n31_key {
+Binding typeView_key_af {
     expression: "state";
     dependencies: ["state"];
 }
@@ -1208,7 +1208,7 @@ Body typeView_n40 {
 Repeat typeView_n40_repeat {
     collection: typeView_n40_of;
     item: "move";
-    key: typeView_n41_key;
+    key: typeView_key_ap;
     body: typeView_n41;
 }
 
@@ -1218,7 +1218,7 @@ Binding typeView_n40_of {
     dependencies: ["type.transitions"];
 }
 
-Binding typeView_n41_key {
+Binding typeView_key_ap {
     expression: "move.index";
     dependencies: ["move.index"];
 }

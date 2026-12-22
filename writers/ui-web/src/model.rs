@@ -239,7 +239,7 @@ impl<'m, 'i> Obj<'m, 'i> {
             .ok_or_else(|| self.invalid(format!("field `{field}` is absent")))
     }
 
-    /// The instances a list field names; an absent list is empty.
+    /// The instances a list field names.
     pub(crate) fn references(&self, field: &str) -> Result<Vec<&'m str>, Refusal> {
         self.items(field)?
             .iter()
@@ -250,7 +250,7 @@ impl<'m, 'i> Obj<'m, 'i> {
             .collect()
     }
 
-    /// The texts a list field holds; an absent list is empty.
+    /// The texts a list field holds.
     pub(crate) fn texts(&self, field: &str) -> Result<Vec<&'m str>, Refusal> {
         self.items(field)?
             .iter()
@@ -261,9 +261,12 @@ impl<'m, 'i> Obj<'m, 'i> {
             .collect()
     }
 
+    /// The items of a list field, its declared default where the record
+    /// assigns none. A field with neither is refused: the model asks for its
+    /// value (records/console-design.md D198).
     fn items(&self, field: &str) -> Result<&'m [Value], Refusal> {
         match self.value(field) {
-            None => Ok(&[]),
+            None => Err(self.invalid(format!("field `{field}` is absent"))),
             Some(Value::List { items }) => Ok(items),
             Some(_) => Err(self.wrong(field, "list")),
         }

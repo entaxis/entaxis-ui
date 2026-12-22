@@ -14,7 +14,6 @@ stockRoute : HttpRoutePlan {
 stockList : HttpUse {
     name = "stock"
     query = true
-    fields = []
     opening = false
     route = stockRoute
     answer = "List<atlas::StockPart>"

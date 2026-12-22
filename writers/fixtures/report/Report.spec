@@ -758,7 +758,7 @@ report_n18 : Body {
 report_n18_repeat : Repeat {
     collection = report_n18_of
     item = "job"
-    key = report_n19_key
+    key = report_key_t
     body = report_n19
 }
 
@@ -768,7 +768,7 @@ report_n18_of : Binding {
     dependencies = ["run.data"]
 }
 
-report_n19_key : Binding {
+report_key_t : Binding {
     expression = "job.name"
     dependencies = ["job.name"]
 }

@@ -1608,7 +1608,7 @@ A choice compiles the branch it takes, so the read stands only for a record whos
   `present(r) and r.name == "a"`. The JSX grammar has no `and`; a screen nests two choices.
 - *Live values.* Refused by name (`ui-web-unsupported`). The runtime and the service view hold one
   absent value for a value that is absent and for one that is not known yet, so an answer would be
-  wrong for one of the two. The runtime and the schema `ui-web/9` are unchanged.
+  wrong for one of the two. The runtime and the schema of the live program are unchanged.
 - *The literal elsewhere.* `x < absent`, `count(absent)`, `absent == absent` and `absent` alone ask
   nothing. The reader refuses them at the expression and the writer at the binding.
 - *Tests.* The screen [Reviews.jsx](../writers/fixtures/jsx/records/Reviews.jsx) over one gap with a
@@ -1627,3 +1627,74 @@ are gone, with `decimal.rs`. Four remain, because the reader still refuses the p
 read by a loop, `lower` has its own tables, an absent value returns through a `match`, and a result
 that can fail is a `Checked` record. The header of `lib.rs` names each. Layouts are unchanged: the
 fixture tests, the comparison of 20000 random decimals and the golden pages pass as they were.
+
+**D193 A wide or long table stays readable (extends D113).** A table scrolled sideways in a box as
+tall as its rows, so its head row and its first column left the window and the bar lay at its end. Its
+box is now at most as tall as the window less a space on both sides, and scrolls both ways: the bar is
+in reach from every row, the head rows stay at the box's top and the first column at its start. A table
+that fits shows no change but its ground: a cell that stays covers what scrolls under it, so every
+table stands on the surface. The cells keep their own rules in place of collapsed ones, which a browser
+leaves behind when a cell stays. Below the token `measure-narrow` the first column scrolls with the
+others, because it could fill the page. On paper the box is as tall as its rows. What the focus or a
+link brings into view stops clear of one head row and of a first column as wide as `measure-key`; a
+wider first column can cover it, since no style sheet knows a column's width. All of it is the style
+sheet's, so it holds without scripts and for a table lowered from a document. The browser test grows a
+table of the guide page to 28 columns and 281 rows in a window of 1400 by 1000.
+
+**D194 A brand ships the page's icon and the fonts of its faces (extends D99 and D161).** An overlay
+held a name, a logo, a mode and tokens: the browser's tab showed no icon, and a face named a font the
+reader's machine may not have. `Overlay.icon` is a declared resource as the logo is, any image the
+writer takes; each page's head links it, and it needs no brand's name, since the page's title stands
+beside it. `Overlay.fonts` holds a list of `FontFile`: a family, its file as a declared resource, its
+weight or the weights of a variable font, and whether it is an italic. The file belongs to the family
+and the token still names families, so one face of several weights takes several files and no token
+changes its form. The writer declares each file in `app.css` by an `@font-face` and never looks for the
+family on the reader's machine, so every reader sees the same letters; a text shows in the next family
+of its face until the file is loaded. Both are written beside the pages byte for byte, and in a single
+file as data URLs. A file is a WOFF2, WOFF, TrueType or OpenType font by its declared media type, or
+else its extension, whose bytes begin as its format says. The writer reads no more of it: it does not
+hold the family or the weights to what the file says. A family no face names is refused, because the
+page would ship a file it never shows. The synthetic font of the tests, `writers/fixtures/brand/example-blocks.ttf`,
+was made for them with fontTools: every printable character is one square, so the browser test knows
+the font by the width of a line. Three open rules more: `brandIcon`, `fontsNamed` and `fontSource`.
+
+**D195 The program writes the unit, the plan and the kit of its revision (extends D190).** D190 let a
+project install spec-ui by a revision alone. Its pages also need the unit `ui` and, for screens in JSX,
+the kit's components, and both came from a checkout of this repository, whose revision nothing held to
+the program's. `spec-ui source <directory>` now writes `.model` and `kit` of the revision the program was
+built from, byte for byte, and with them `.model/plan`, the roadmap as a package of its own, which
+another repository's records may link. A build script lists the files, so a new component needs no second
+entry. The command refuses a directory that holds something, because a component a later revision removed
+would stay in it. It writes into a directory beside the one it names, `<directory>.partial-<process>`,
+and renames that at the end, so a run that is cut off leaves nothing a project could take for the whole.
+Two alternatives were left out. An installed package of Spec holds `*.spec` files and their resources, so
+it has no place for JSX, and `spec install` fetches nothing by a revision. The kit's generated units
+would do without JSX, but a project reads them with its own options. The console package still needs a
+checkout, since it takes the console's units too.
+
+**D196 The name of a repetition's key holds no digit (revises D14's names).** The reader named the key of
+a repetition after its child, `bookshelf_n17_key`, and wrote `key = bookshelf_n17_key` into the unit. The
+stock rule of the secret scan takes a value of many different letters and a digit after `key =` for a
+secret, so a repository that scans its commits could not hold the unit of some screens. The key is now
+`<component>_key_<letters>`: the number of the child's node in letters, `a` for 0 and `aa` for 26, and a
+digit of the component's name as `_` and its word, so `Row1` and `RowOne` keep names of their own. Every
+other generated name keeps its number.
+
+**D197 On a narrow page a row's badges stand below its text (extends D186).** The head of a row a person
+opens held its badges beside the title and the line about it at every width. On a page of 390 px a badge
+of three words took about as much width as the text, which then wrapped to a narrow column. Below the
+token `measure-narrow` the title and the line now each take the row's width, less the room of the mark
+that it opens, and the badges follow below them, side by side where they fit. The padding of a row on a
+narrow page no longer asks for a site's page around it.
+
+**D198 A list the writer reads as empty is empty in the model too.** A use of a binding that takes no
+input left `HttpUse.fields` out, and the writer and the reader read that as an empty list. The model
+declared no default, so its own rules on `fields` stayed open for such a use, and an upgrade of a project
+to a later language had no value to write. `fields` now has the default `[]`, as `after`,
+`queryArguments` and `unread` have. The writer read every missing list so, also one the model asks for: a
+`TextRuns` without `runs` showed an empty text. It now takes the declared default and refuses a list that
+has neither a value nor a default, by the record and the field. Of the lists it reads, `TextRuns.runs`
+and `Theme.tokens` have none. The reader took a missing list as empty too. It now takes the default from
+the model it is given, in both versions of the model, and refuses a list without one at the place in the
+JSX that names the record. It reads `HttpUse.fields` and the `parameters` of an `Action` and a
+`Component`, all empty by default. The digest of the package `entaxis-ui` changes with the model.

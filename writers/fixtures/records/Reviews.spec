@@ -82,7 +82,7 @@ reviews_n2 : Body {
 reviews_n2_repeat : Repeat {
     collection = reviews_n2_of
     item = "g"
-    key = reviews_n3_key
+    key = reviews_key_d
     body = reviews_n3
 }
 
@@ -92,7 +92,7 @@ reviews_n2_of : Binding {
     dependencies = ["gaps"]
 }
 
-reviews_n3_key : Binding {
+reviews_key_d : Binding {
     expression = "g.id"
     dependencies = ["g.id"]
 }

@@ -1956,7 +1956,7 @@ fn a_known_result_and_an_absent_value_beside_a_live_value_are_written() {
 /// note keyed by `expression`, which reads `reads` (`ui::Call.key`).
 fn note_cell_keyed_by(expression: &str, reads: &str) -> impl Fn(&str, String) -> String {
     let key = format!(
-        "\nboard_n26_key : Binding {{\n    expression = \"{expression}\"\n    dependencies = \
+        "\nboard_key_aa : Binding {{\n    expression = \"{expression}\"\n    dependencies = \
          [\"{reads}\"]\n}}\n"
     );
     move |name: &str, t: String| {
@@ -1965,7 +1965,7 @@ fn note_cell_keyed_by(expression: &str, reads: &str) -> impl Fn(&str, String) ->
                 t,
                 "    arguments = [board_n26_a_id]\n    slots = [board_n26_children]\n",
                 "    arguments = [board_n26_a_id]\n    slots = [board_n26_children]\n    key = \
-                 board_n26_key\n",
+                 board_key_aa\n",
             ) + &key
         } else {
             t

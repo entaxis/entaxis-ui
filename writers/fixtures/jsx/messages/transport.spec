@@ -26,7 +26,6 @@ sendRoute : HttpRoutePlan {
 entries : HttpUse {
     name = "entries"
     query = true
-    fields = []
     opening = false
     route = entriesRoute
     answer = "List<ui::TraceLine>"

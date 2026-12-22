@@ -205,7 +205,7 @@ Body instanceView4_n6 {
 Repeat instanceView4_n6_repeat {
     collection: instanceView4_n6_of;
     item: "param";
-    key: instanceView4_n7_key;
+    key: instanceView_four_key_h;
     body: instanceView4_n7;
 }
 
@@ -215,7 +215,7 @@ Binding instanceView4_n6_of {
     dependencies: ["instance.params"];
 }
 
-Binding instanceView4_n7_key {
+Binding instanceView_four_key_h {
     expression: "param.field";
     dependencies: ["param.field"];
 }
@@ -284,7 +284,7 @@ Body instanceView4_n8 {
 Repeat instanceView4_n8_repeat {
     collection: instanceView4_n8_of;
     item: "entry";
-    key: instanceView4_n9_key;
+    key: instanceView_four_key_j;
     body: instanceView4_n9;
 }
 
@@ -294,7 +294,7 @@ Binding instanceView4_n8_of {
     dependencies: ["instance.state"];
 }
 
-Binding instanceView4_n9_key {
+Binding instanceView_four_key_j {
     expression: "entry.field";
     dependencies: ["entry.field"];
 }
@@ -363,7 +363,7 @@ Body instanceView4_n10 {
 Repeat instanceView4_n10_repeat {
     collection: instanceView4_n10_of;
     item: "computed";
-    key: instanceView4_n11_key;
+    key: instanceView_four_key_l;
     body: instanceView4_n11;
 }
 
@@ -373,7 +373,7 @@ Binding instanceView4_n10_of {
     dependencies: ["instance.lets"];
 }
 
-Binding instanceView4_n11_key {
+Binding instanceView_four_key_l {
     expression: "computed.field";
     dependencies: ["computed.field"];
 }
@@ -442,7 +442,7 @@ Body instanceView4_n12 {
 Repeat instanceView4_n12_repeat {
     collection: instanceView4_n12_of;
     item: "recordField";
-    key: instanceView4_n13_key;
+    key: instanceView_four_key_n;
     body: instanceView4_n13;
 }
 
@@ -452,7 +452,7 @@ Binding instanceView4_n12_of {
     dependencies: ["instance.fields"];
 }
 
-Binding instanceView4_n13_key {
+Binding instanceView_four_key_n {
     expression: "recordField.field";
     dependencies: ["recordField.field"];
 }
@@ -521,7 +521,7 @@ Body instanceView4_n14 {
 Repeat instanceView4_n14_repeat {
     collection: instanceView4_n14_of;
     item: "failure";
-    key: instanceView4_n15_key;
+    key: instanceView_four_key_p;
     body: instanceView4_n15;
 }
 
@@ -531,7 +531,7 @@ Binding instanceView4_n14_of {
     dependencies: ["instance.runErrors"];
 }
 
-Binding instanceView4_n15_key {
+Binding instanceView_four_key_p {
     expression: "failure.field";
     dependencies: ["failure.field"];
 }
@@ -637,7 +637,7 @@ Body instanceView4_n17 {
 Repeat instanceView4_n17_repeat {
     collection: instanceView4_n17_of;
     item: "command";
-    key: instanceView4_n18_key;
+    key: instanceView_four_key_s;
     body: instanceView4_n18;
 }
 
@@ -647,7 +647,7 @@ Binding instanceView4_n17_of {
     dependencies: ["instance.commands"];
 }
 
-Binding instanceView4_n18_key {
+Binding instanceView_four_key_s {
     expression: "command.name";
     dependencies: ["command.name"];
 }
@@ -739,7 +739,7 @@ Body instanceView4_n21 {
 Repeat instanceView4_n21_repeat {
     collection: instanceView4_n21_of;
     item: "event";
-    key: instanceView4_n22_key;
+    key: instanceView_four_key_w;
     body: instanceView4_n22;
 }
 
@@ -749,7 +749,7 @@ Binding instanceView4_n21_of {
     dependencies: ["type.events"];
 }
 
-Binding instanceView4_n22_key {
+Binding instanceView_four_key_w {
     expression: "event.name";
     dependencies: ["event.name"];
 }
@@ -865,7 +865,7 @@ Body instanceView4_n26 {
 Repeat instanceView4_n26_repeat {
     collection: instanceView4_n26_of;
     item: "query";
-    key: instanceView4_n27_key;
+    key: instanceView_four_key_ab;
     body: instanceView4_n27;
 }
 
@@ -875,7 +875,7 @@ Binding instanceView4_n26_of {
     dependencies: ["instance.queries"];
 }
 
-Binding instanceView4_n27_key {
+Binding instanceView_four_key_ab {
     expression: "query.name";
     dependencies: ["query.name"];
 }
@@ -967,7 +967,7 @@ Body instanceView4_n30 {
 Repeat instanceView4_n30_repeat {
     collection: instanceView4_n30_of;
     item: "event";
-    key: instanceView4_n31_key;
+    key: instanceView_four_key_af;
     body: instanceView4_n31;
 }
 
@@ -977,7 +977,7 @@ Binding instanceView4_n30_of {
     dependencies: ["type.events"];
 }
 
-Binding instanceView4_n31_key {
+Binding instanceView_four_key_af {
     expression: "event.name";
     dependencies: ["event.name"];
 }

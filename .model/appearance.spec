@@ -106,27 +106,49 @@ struct Theme {
 // the theme, of its kind and its form of value. `logo` is the picture shown
 // beside `brand`, its text alternative: a `std::core::Resource` of placement
 // Product the build ships, an SVG or a raster image, written beside the pages
-// or into a single file as a data URL (records/console-design.md D161).
+// or into a single file as a data URL (records/console-design.md D161). `icon`
+// is the picture a browser shows for the page, in its tab and its bookmarks,
+// a resource as the logo is; it needs no name, as the page's title stands
+// beside it. `fonts` are the font files the build ships for the faces of the
+// tokens (records/console-design.md D194).
 // Open: a logo needs the brand's name; the brand's name is no empty
 // text; the logo is a Product resource of an SVG, PNG, JPEG, GIF, WebP
 // or AVIF image (records/console-design.md D161). Needs `present` at
 // check time and paths through `Option`.
+// Open: the icon is a Product resource of an image as the logo's is.
+// Needs paths through `Option`.
+// Open: a face of the theme's tokens, the overlay's laid over them,
+// names the family of each font file, and no two files hold one family
+// in one weight and one style. Needs the texts of a list's instances
+// split at `, `, and the theme of the page.
 #[undeclared]
 fn brandLogo(brand: String?, logo: std::core::Resource?) -> Bool;
 
+#[undeclared]
+fn brandIcon(icon: std::core::Resource?) -> Bool;
+
+#[undeclared]
+fn fontsNamed(fonts: List<FontFile>, tokens: List<Token>) -> Bool;
+
 #[seq(8)]
 #[rules([
+spec01::unique(self.fonts),
 spec01::unique(self.tokens),
 spec01::unique(self.light),
 spec01::unique(self.dark),
 spec01::unique(map(self.tokens, |item| item.name)),
 spec01::unique(map(self.light, |item| item.name)),
 spec01::unique(map(self.dark, |item| item.name)),
-brandLogo(self.brand, self.logo)
+brandLogo(self.brand, self.logo),
+brandIcon(self.icon),
+fontsNamed(self.fonts, self.tokens)
 ])]
 struct Overlay {
     brand: String?;
     logo: std::core::Resource?;
+    icon: std::core::Resource?;
+    #[default([])]
+    fonts: List<FontFile>;
     mode: ThemeMode?;
     #[default([])]
     tokens: List<Token>;
@@ -134,6 +156,38 @@ struct Overlay {
     light: List<Token>;
     #[default([])]
     dark: List<Token>;
+}
+
+// A font file the build ships for the family a token's face names, so that a
+// page shows the face where it is not installed (records/console-design.md
+// D194): `source` is a `std::core::Resource` of placement Product, a WOFF2,
+// WOFF, TrueType or OpenType file, written beside the pages or into a single
+// file as a data URL. `weight` is the weight its letters have; a variable
+// font has each weight from `weight` to `heaviest`. A family of several
+// weights or of an italic takes a file for each.
+// The name of one family, of letters, digits, spaces and `-`, as a face
+// writes it.
+// Open: the source is a Product resource of a font; `heaviest` is above
+// `weight` and at most 1000. Needs paths through a reference and
+// `Option`.
+#[undeclared]
+fn fontSource(source: std::core::Resource, weight: Natural, heaviest: Natural?) -> Bool;
+
+#[seq(9)]
+#[rules([
+spec01::matches(self.family, "[a-zA-Z0-9-][a-zA-Z0-9 -]*") && !spec01::endsWith(self.family, " "),
+self.weight >= spec01::natural(1),
+self.weight <= spec01::natural(1000),
+fontSource(self.source, self.weight, self.heaviest)
+])]
+struct FontFile {
+    family: String;
+    source: std::core::Resource;
+    #[default(400)]
+    weight: Natural;
+    heaviest: Natural?;
+    #[default(false)]
+    italic: Bool;
 }
 
 // The presentation of an element: the variant the theme binds, literal (a
@@ -158,7 +212,7 @@ fn toneName(tone: TextRuns?, tones: TextRuns?) -> Bool;
 #[undeclared]
 fn emphasisName(emphasis: TextRuns?) -> Bool;
 
-#[seq(9)]
+#[seq(10)]
 #[rules([
 toneName(self.tone, self.tones),
 emphasisName(self.emphasis)

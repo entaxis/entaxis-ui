@@ -190,7 +190,7 @@ Body console_n6 {
 Repeat console_n6_repeat {
     collection: console_n6_of;
     item: "type";
-    key: console_n7_key;
+    key: console_key_h;
     body: console_n7;
 }
 
@@ -200,7 +200,7 @@ Binding console_n6_of {
     dependencies: ["service.types"];
 }
 
-Binding console_n7_key {
+Binding console_key_h {
     expression: "type.name";
     dependencies: ["type.name"];
 }

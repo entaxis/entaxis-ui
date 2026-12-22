@@ -351,7 +351,7 @@ rings_n7 : Body {
 rings_n7_repeat : Repeat {
     collection = rings_n7_of
     item = "v"
-    key = rings_n8_key
+    key = rings_key_i
     body = rings_n8
 }
 
@@ -361,7 +361,7 @@ rings_n7_of : Binding {
     dependencies = ["visits.data"]
 }
 
-rings_n8_key : Binding {
+rings_key_i : Binding {
     expression = "v.result"
     dependencies = ["v.result"]
 }

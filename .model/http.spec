@@ -33,7 +33,7 @@ package ui;
 // {id}, an input's name in braces (http_id); or the path is one
 // placeholder of a whole path, {field...}.
 // The empty and record members are body members, and none is both.
-#[seq(34)]
+#[seq(35)]
 #[rules([
 self.name != "",
 spec01::unique(self.body),
@@ -69,7 +69,7 @@ struct HttpRoutePlan {
 // gateway supplies as headers, and whether the client supports it.
 // Each field has one source, a path placeholder `{field}`, a body member
 // or a header, so every field is mapped (http_use_problems).
-#[seq(35)]
+#[seq(36)]
 #[rules([
 spec01::unique(self.fields),
 spec01::unique(self.headers),
@@ -92,7 +92,7 @@ struct HttpBinding {
 // `map`, `null`, and JSON `null` for an unknown value). A use names its
 // model, since a page may read one model's service and the other's
 // simulation; a value of the other model is refused by name.
-#[seq(36)]
+#[seq(37)]
 enum ValueModel { SpecModel1, SpecModel2 }
 
 // One use of a binding by a screen. Opening is an explicitly selected
@@ -100,7 +100,8 @@ enum ValueModel { SpecModel1, SpecModel2 }
 // its own `route` and the type of its `answer` (a host type, as
 // Parameter.valueType). A query may read again every `refresh` and once
 // after each answer of the commands in `after`. `timeout` bounds the wait
-// for an answer, after which the outcome is unknown (§8).
+// for an answer, after which the outcome is unknown (§8). `fields` names
+// the inputs a screen gives the use, none unless it says so.
 // `queryArguments` bind the values of the route's query parameters: each
 // names one and gives a literal text, a binding of a constant (`50`,
 // `true`) or a binding of one of the use's `fields`, whose value the screen
@@ -137,7 +138,7 @@ fn matchesBinding(name: String, query: Bool, fields: List<String>) -> Bool;
 #[undeclared]
 fn ownRoute(route: HttpRoutePlan?, name: String, query: Bool, fields: List<String>) -> Bool;
 
-#[seq(37)]
+#[seq(38)]
 #[rules([
 spec01::unique(self.fields),
 spec01::unique(self.unread),
@@ -158,6 +159,7 @@ all(self.after, |u| !u.query)
 struct HttpUse {
     name: String;
     query: Bool;
+    #[default([])]
     fields: List<String>;
     opening: Bool;
     route: HttpRoutePlan?;
@@ -186,7 +188,7 @@ struct HttpUse {
 #[undeclared]
 fn validSession(read: String, identity: List<String>) -> Bool;
 
-#[seq(38)]
+#[seq(39)]
 #[rules([
 spec01::unique(self.identity),
 !(self.read != "") || spec01::nonempty(self.identity),

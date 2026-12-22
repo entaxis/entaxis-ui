@@ -14,7 +14,6 @@ visitRoute : HttpRoutePlan {
 visitList : HttpUse {
     name = "visits"
     query = true
-    fields = []
     opening = false
     route = visitRoute
     answer = "List<shop::Visits>"

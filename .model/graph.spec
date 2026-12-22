@@ -19,7 +19,7 @@ package ui;
 #[undeclared]
 fn identity(id: Any) -> Bool;
 
-#[seq(30)]
+#[seq(31)]
 #[rules([
 self.id != "",
 identity(self.id)
@@ -36,7 +36,7 @@ struct GraphNode {
 // ordered pair of states a transition joins, in the order of its first
 // transition, so the two edges between two states run in opposite
 // directions, and an edge from a state to itself is a self-loop.
-#[seq(31)]
+#[seq(32)]
 #[rules([
 self.from != "",
 self.to != "",
@@ -64,7 +64,7 @@ fn distinctEdges(edges: List<GraphEdge>) -> Bool;
 #[undeclared]
 fn oneInitial(nodes: List<GraphNode>) -> Bool;
 
-#[seq(32)]
+#[seq(33)]
 #[rules([
 spec01::unique(self.nodes),
 spec01::unique(map(self.nodes, |item| item.id)),
@@ -104,7 +104,7 @@ struct StateGraph {
 // `legendMaybe` and `legendFailing` are the texts of the legend's entries,
 // one per mark the graph binds, which the legend lists while a node or an
 // edge carries it (D168). A node shows its id.
-#[seq(33)]
+#[seq(34)]
 #[rules([
 spec01::unique(self.messages),
 spec01::unique(map(self.messages, |item| item.code)),

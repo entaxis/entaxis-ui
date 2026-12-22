@@ -10,7 +10,7 @@ package ui;
 // information, its one main content and a set of links (D106). A Brand is
 // the brand of a page in its Header, the page's heading of level 1, which a
 // branding overlay's brand fills with its name and logo (D118).
-#[seq(105)]
+#[seq(106)]
 enum Role { Link, Button, Heading, Subheading, Paragraph, Code, Group, Collection, Dialog, Choice, Option, Field, Checkbox, Status, Image, Meter, Header, Footer, Main, Navigation, Brand }
 
 // The behavior a control has (0.6.x UiControl, and NaturalField,
@@ -33,7 +33,7 @@ enum Role { Link, Button, Heading, Subheading, Paragraph, Code, Group, Collectio
 // value of a facet of the rows, and FilterCount, the text that says how many
 // rows show, D187). Behavior belongs to the portable tree; a theme only
 // changes its presentation.
-#[seq(106)]
+#[seq(107)]
 enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, DurationField, Checkbox, SubmitButton, ActionButton, AccessNotice, Tabs, Tab, Dialog, Disclosure, Menu, Summary, Collection, Choice, Option, OptionalField, ListField, MapField, CodeEditor, CodeView, Filtered, Filter, FilterCount }
 
 // The semantics of an element: its role, control, accessible name, the
@@ -95,7 +95,7 @@ enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, Durati
 #[undeclared]
 fn headingLevel(level: Binding?) -> Bool;
 
-#[seq(107)]
+#[seq(108)]
 #[rules([
 !(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.Disclosure || self.control == Control.Menu || self.control == Control.Summary || self.control == Control.Filtered || self.control == Control.Filter) || self.role == Role.Group,
 !(self.control == Control.Collection) || self.role == Role.Collection,

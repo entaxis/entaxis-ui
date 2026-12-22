@@ -190,7 +190,7 @@ console_n6 : Body {
 console_n6_repeat : Repeat {
     collection = console_n6_of
     item = "type"
-    key = console_n7_key
+    key = console_key_h
     body = console_n7
 }
 
@@ -200,7 +200,7 @@ console_n6_of : Binding {
     dependencies = ["service.types"]
 }
 
-console_n7_key : Binding {
+console_key_h : Binding {
     expression = "type.name"
     dependencies = ["type.name"]
 }

@@ -159,7 +159,7 @@ sketches_n5 : Body {
 sketches_n5_repeat : Repeat {
     collection = sketches_n5_of
     item = "s"
-    key = sketches_n6_key
+    key = sketches_key_g
     body = sketches_n6
 }
 
@@ -169,7 +169,7 @@ sketches_n5_of : Binding {
     dependencies = ["shapes"]
 }
 
-sketches_n6_key : Binding {
+sketches_key_g : Binding {
     expression = "s.id"
     dependencies = ["s.id"]
 }

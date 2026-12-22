@@ -182,7 +182,7 @@ tones_n5 : Body {
 tones_n5_repeat : Repeat {
     collection = tones_n5_of
     item = "instance"
-    key = tones_n6_key
+    key = tones_key_g
     body = tones_n6
 }
 
@@ -192,7 +192,7 @@ tones_n5_of : Binding {
     dependencies = ["list.data"]
 }
 
-tones_n6_key : Binding {
+tones_key_g : Binding {
     expression = "instance.name"
     dependencies = ["instance.name"]
 }

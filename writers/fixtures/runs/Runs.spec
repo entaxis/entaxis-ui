@@ -738,7 +738,7 @@ runs_n23 : Body {
 runs_n23_repeat : Repeat {
     collection = runs_n23_of
     item = "scenario"
-    key = runs_n24_key
+    key = runs_key_y
     body = runs_n24
 }
 
@@ -748,7 +748,7 @@ runs_n23_of : Binding {
     dependencies = ["list.data"]
 }
 
-runs_n24_key : Binding {
+runs_key_y : Binding {
     expression = "scenario.name"
     dependencies = ["scenario.name"]
 }

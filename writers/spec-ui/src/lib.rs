@@ -32,6 +32,14 @@
 //! (records/console-design.md D125, D165). The module belongs to the writer,
 //! not to a project: no project declares it, and every build of one program
 //! answers the same bytes.
+//!
+//! It also carries the unit `ui`, the plan and the kit of its own revision,
+//! [`SOURCE`], and [`write_source`] writes them into a directory
+//! (`spec-ui source <directory>`, records/console-design.md D195): a project
+//! that installs the program by a revision has the unit its screens name and
+//! the components they use without a checkout of this repository.
+
+use std::path::Path;
 
 use spec_protocol::{
     CheckAnswer, Diagnostic, ProtocolError, ReaderAnswer, ReaderRequest, Request, Version,
@@ -62,6 +70,47 @@ pub const LAYOUT: LayoutModule = LayoutModule {
     glue: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/layout/graph.mjs")),
     wasm: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/layout/graph.wasm")),
 };
+
+/// The files of the unit `ui` (`.model/<name>`), of the plan, a package of
+/// its own (`.model/plan/<name>`), and of the kit (`kit/<name>.jsx`), each by
+/// its path in this repository, which the build script lists.
+pub const SOURCE: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/source.rs"));
+
+/// Writes [`SOURCE`] as the directory `to`, whole or not at all: the files go
+/// into a directory of this process beside it, which takes the name `to` at
+/// the end. A run that is cut off leaves that one, `<to>.partial-<process>`,
+/// and no `to`. A directory that holds anything is refused and left as it is,
+/// since a file of another revision would stay beside the new ones.
+pub fn write_source(to: &Path) -> Result<(), String> {
+    let shown = to.display();
+    match std::fs::read_dir(to).map(|mut entries| entries.next().is_some()) {
+        Ok(true) => return Err(format!("`{shown}` is not empty: remove it first")),
+        Ok(false) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("cannot read `{shown}`: {e}")),
+    }
+    let Some(name) = to.file_name() else {
+        return Err(format!("`{shown}` names no directory to create"));
+    };
+    let mut partial = name.to_os_string();
+    partial.push(format!(".partial-{}", std::process::id()));
+    let partial = to.with_file_name(partial);
+    let written = write_files(&partial).and_then(|()| std::fs::rename(&partial, to));
+    written.map_err(|e| {
+        // What this run wrote is of no use to anyone.
+        let _ = std::fs::remove_dir_all(&partial);
+        format!("cannot write `{shown}`: {e}")
+    })
+}
+
+fn write_files(to: &Path) -> std::io::Result<()> {
+    for (path, bytes) in SOURCE {
+        let file = to.join(path);
+        std::fs::create_dir_all(file.parent().expect("a directory"))?;
+        std::fs::write(&file, bytes)?;
+    }
+    Ok(())
+}
 
 /// The answer to the request `text`, as one line of JSON, in the version it
 /// names. A request of another version than [`PROTOCOL`] and [`PROTOCOL_4`]

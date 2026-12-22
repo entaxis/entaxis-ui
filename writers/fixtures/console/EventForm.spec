@@ -241,7 +241,7 @@ eventForm_n4 : Body {
 eventForm_n4_repeat : Repeat {
     collection = eventForm_n4_of
     item = "from"
-    key = eventForm_n5_key
+    key = eventForm_key_f
     body = eventForm_n5
 }
 
@@ -251,7 +251,7 @@ eventForm_n4_of : Binding {
     dependencies = ["event.from"]
 }
 
-eventForm_n5_key : Binding {
+eventForm_key_f : Binding {
     expression = "from"
     dependencies = ["from"]
 }
@@ -437,7 +437,7 @@ eventForm_n10 : Body {
 eventForm_n10_repeat : Repeat {
     collection = eventForm_n10_of
     item = "refusal"
-    key = eventForm_n11_key
+    key = eventForm_key_l
     body = eventForm_n11
 }
 
@@ -447,7 +447,7 @@ eventForm_n10_of : Binding {
     dependencies = ["event.refusals"]
 }
 
-eventForm_n11_key : Binding {
+eventForm_key_l : Binding {
     expression = "refusal"
     dependencies = ["refusal"]
 }
@@ -501,7 +501,7 @@ eventForm_n12 : Body {
 eventForm_n12_repeat : Repeat {
     collection = eventForm_n12_of
     item = "input"
-    key = eventForm_n13_key
+    key = eventForm_key_n
     body = eventForm_n13
 }
 
@@ -511,7 +511,7 @@ eventForm_n12_of : Binding {
     dependencies = ["event.inputs"]
 }
 
-eventForm_n13_key : Binding {
+eventForm_key_n : Binding {
     expression = "input.name"
     dependencies = ["input.name"]
 }

@@ -486,8 +486,13 @@ body:has(.kit-site) { padding: 0; }
 /* On a page narrower than the narrow measure of the theme (records/console-design.md D184), whose value
    the writer puts in the query, which knows no custom property: the banner's links lie below the
    brand, what stands side by side lies below one another, a hub's center stands above its two sides,
-   whose lines are gone, and a ruled row wraps its parts. */
+   whose lines are gone, a ruled row wraps its parts, a row a person opens has its badges below its
+   text (D197), and a table's first column scrolls with the others, because it could fill the page
+   (D193). */
 @media (width < var(--ui-measure-narrow)) {
+  table { scroll-padding-inline-start: 0; }
+  th:first-child, td:first-child { position: static; }
+
   .kit-site > * { padding-inline: var(--ui-space-md); }
   .kit-site .kit-panel > * { margin-inline: var(--ui-space-lg); }
   .kit-site .kit-panel > :is(.kit-panel-header, .kit-panel-footer) { padding-inline: var(--ui-space-lg); }
@@ -509,7 +514,19 @@ body:has(.kit-site) { padding: 0; }
   .kit-hub .kit-hub-nodes { align-self: start; }
   .kit-hub .kit-hub-nodes::before, .kit-hub .kit-hub-nodes > li::before, .kit-hub .kit-hub-nodes > li::after { display: none; }
 
-  .kit-site .kit-open-row > :is(.kit-row-head, .ui-disclosure-body) { padding-inline: var(--ui-space-lg); }
+  .kit-open-row > :is(.kit-row-head, .ui-disclosure-body) { padding-inline: var(--ui-space-lg); }
+  .kit-open-row > .kit-row-head {
+    position: relative;
+    display: flex;
+    flex-flow: row wrap;
+    padding-inline-end: calc(var(--ui-space-lg) + var(--ui-space-lg) + var(--ui-space-sm));
+  }
+  .kit-row-head > :is(:first-child, :nth-child(2)) { flex-basis: 100%; }
+  .kit-row-head::after {
+    position: absolute;
+    inset-block-start: calc(var(--ui-space-lg) + var(--ui-space-xs));
+    inset-inline-end: var(--ui-space-lg);
+  }
   .kit-site .kit-filtered > :is(.ui-filter, .ui-filter-count) { padding-inline: var(--ui-space-lg); }
   .kit-site .kit-rows > li > .kit-inline { flex-wrap: wrap; gap: var(--ui-space-xs) var(--ui-space-md); }
   .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child { flex: auto; inline-size: min-content; }

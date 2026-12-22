@@ -92,7 +92,7 @@ machines_n2 : Body {
 machines_n2_repeat : Repeat {
     collection = machines_n2_of
     item = "t"
-    key = machines_n3_key
+    key = machines_key_d
     body = machines_n3
 }
 
@@ -102,7 +102,7 @@ machines_n2_of : Binding {
     dependencies = ["service.types"]
 }
 
-machines_n3_key : Binding {
+machines_key_d : Binding {
     expression = "t.name"
     dependencies = ["t.name"]
 }

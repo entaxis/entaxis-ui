@@ -561,7 +561,7 @@ fn a_second_filter_of_a_facet_is_refused_by_name() {
             replaced(text, content, &content.replace("n9", "each"))
                 + "\nbookshelf_each : Body {\n    form = Repeat\n    repeat = bookshelf_each_repeat\n}\n\n\
                    bookshelf_each_repeat : Repeat {\n    collection = bookshelf_n16_of\n    \
-                   item = \"b\"\n    key = bookshelf_n17_key\n    body = bookshelf_n9\n}\n"
+                   item = \"b\"\n    key = bookshelf_key_r\n    body = bookshelf_n9\n}\n"
         }),
         ("runs", "Runs.spec", "state", |text| {
             let text = replaced(
@@ -590,6 +590,25 @@ fn a_second_filter_of_a_facet_is_refused_by_name() {
             "{refused}"
         );
     }
+}
+
+/// A list the model asks for has no default, so the writer refuses a record
+/// that leaves it out, by the field, and shows no empty text in its place
+/// (D198).
+#[test]
+fn a_text_without_its_runs_is_refused_by_name() {
+    let refused = refusal("filter", &|name, text| {
+        if name != "Bookshelf.spec" {
+            return text;
+        }
+        let start = text.find(" : TextRuns {\n    runs = [").expect("a text");
+        let runs = start + " : TextRuns {\n".len();
+        let end = runs + text[runs..].find("]\n").expect("its runs") + 2;
+        format!("{}{}", &text[..runs], &text[end..])
+    });
+    assert!(refused.starts_with("ui-web-invalid: "), "{refused}");
+    assert!(refused.contains("ui::TextRuns `"), "{refused}");
+    assert!(refused.contains("field `runs` is absent"), "{refused}");
 }
 
 /// The keys of an order: an expression and whether it descends.

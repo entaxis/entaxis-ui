@@ -26,7 +26,6 @@ runListRoute : HttpRoutePlan {
 runList : HttpUse {
     name = "scenarios"
     query = true
-    fields = []
     opening = false
     route = runListRoute
     answer = "List<RunScenario>"

@@ -44,8 +44,9 @@ upgraded alone. The checker counts the places of each package on its own, so bot
 
 - All files of a unit have one version, so a Spec 0.1 unit cannot use a Spec 0.3 package. A
   consumer moves its manifest and its sources in the same step as its dependency.
-- `spec upgrade --project` needs the whole unit in 0.1. Give every list of a `ui::HttpUse` first:
-  0.3 refuses an instance that leaves out a field without a default (`missing-field`).
+- `spec upgrade --project` needs the whole unit in 0.1. It refuses an instance that leaves out a
+  field without a default (`missing-field`). `HttpUse.fields` has the empty list as its default since
+  D198, so a transport on an older `ui` writes `fields = []` or takes this revision first.
 - Declare each `ui::Page` in the files of the project. A unit is judged by what its own
   declarations reach (org adr-0099), and nothing reaches a page of an installed package that no
   declaration names. Without one the writer stops with `ui-web-invalid: the model holds no ui::Page`.

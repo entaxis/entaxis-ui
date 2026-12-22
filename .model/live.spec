@@ -16,7 +16,7 @@ package ui;
 #[lifted("Loaded.phase")]
 enum Loaded_phase_Inline { Loading, Ready, Failed, Disposed }
 
-#[seq(101)]
+#[seq(102)]
 system Loaded<T> {
     state {
         #[seq(0)]
@@ -96,7 +96,7 @@ system Loaded<T> {
 #[lifted("FormScope.phase")]
 enum FormScope_phase_Inline { Idle, Pending, Answered, Failed, Disposed }
 
-#[seq(102)]
+#[seq(103)]
 system FormScope<A> {
     state {
         #[seq(0)]

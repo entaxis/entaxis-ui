@@ -8,11 +8,11 @@ package ui;
 // The event of an element that invokes an action. Its JSX attribute is `on`
 // and the member, an action call with named arguments on a portable kind:
 // `onSubmit={fireEvent(id: instance.name)}`, `onPress`, `onChange`.
-#[seq(39)]
+#[seq(40)]
 enum UiEvent { Press, Submit, Change }
 
 // Whether an action may run again while a request of it is pending.
-#[seq(40)]
+#[seq(41)]
 enum Concurrency { Exclusive, Concurrent }
 
 // A host operation an element may request; the host derives the principal,
@@ -26,7 +26,7 @@ enum Concurrency { Exclusive, Concurrent }
 #[undeclared]
 fn commandTransport(parameters: List<Parameter>, transport: HttpUse?) -> Bool;
 
-#[seq(41)]
+#[seq(42)]
 #[rules([
 self.name != "",
 spec01::unique(self.parameters),
@@ -42,7 +42,7 @@ struct Action {
 // An event of an element bound to an action with typed arguments, each named
 // by the parameter it fills (§5 EventBinding).
 // One argument per parameter of the action.
-#[seq(42)]
+#[seq(43)]
 #[rules([
 spec01::unique(self.arguments),
 all(self.arguments, |a| spec01::contains(map(self.action.parameters, |item| item.name), a.parameter)),
@@ -60,11 +60,11 @@ struct EventBinding {
 
 // Whether an offer can be taken (§8: unavailable and unknown are distinct;
 // unknown disables submission and offers a refresh path).
-#[seq(43)]
+#[seq(44)]
 enum OfferState { Available, Unavailable, Unknown }
 
 // Why an activation is refused.
-#[seq(44)]
+#[seq(45)]
 enum OfferRefusal { NotAvailable, Stale, Busy }
 
 // An offer rendered against a known state revision (0.6.x BorrowView), and
@@ -83,7 +83,7 @@ fn oneEffectPerOffer(subject: String, revision: Natural) -> Bool;
 #[lifted("Offer.phase")]
 enum Offer_phase_Inline { Shown, Pending, Unsettled, Disposed }
 
-#[seq(45)]
+#[seq(46)]
 system Offer {
     state {
         #[seq(0)]
@@ -194,7 +194,7 @@ system Offer {
 }
 
 // The logical focus destination after a presentation change.
-#[seq(46)]
+#[seq(47)]
 enum PanelFocus { Keep, Trigger, Panel }
 
 // A persistent panel and its transient presentation (0.6.x PanelMode,
@@ -207,7 +207,7 @@ enum PanelFocus { Keep, Trigger, Panel }
 #[lifted("Panel.mode")]
 enum Panel_mode_Inline { Docked, Closed, Opened }
 
-#[seq(47)]
+#[seq(48)]
 system Panel {
     state {
         #[seq(0)]
@@ -331,7 +331,7 @@ system Panel {
 
 // Where a menu key moves focus among the enabled commands (0.6.x MenuMove);
 // the target resolves it against the current list of enabled items.
-#[seq(48)]
+#[seq(49)]
 enum MenuMove { First, Last, Previous, Next }
 
 // Movement among the enabled commands of an open menu, wrapping at either
@@ -341,7 +341,7 @@ enum MenuMove { First, Last, Previous, Next }
 #[lifted("Menu.state")]
 enum Menu_state_Inline { Closed, Open }
 
-#[seq(49)]
+#[seq(50)]
 system Menu {
     state {
         #[seq(0)]
@@ -405,14 +405,14 @@ system Menu {
 }
 
 // The stable parts of a pager across page and page-size changes.
-#[seq(50)]
+#[seq(51)]
 enum PagerControl { Previous, Next, Size }
 
 // Where focus goes after a pager control is invoked (0.6.x pager_focus): the
 // first available control of `order`. Focus stays on the invoker when it is
 // available, at an endpoint it takes the reverse direction, and if one page
 // remains the size control still accepts it.
-#[seq(51)]
+#[seq(52)]
 #[rules([
 spec01::first(self.order) == self.invoked,
 spec01::unique(self.order),
@@ -440,13 +440,13 @@ PagerFocus pagerFromSize {
 
 // Where a part of a row lives: a row editor, a toggle or an upload keeps its
 // native interaction; only secondary commands belong in a menu.
-#[seq(52)]
+#[seq(53)]
 enum RowPart { Primary, Secondary, Field }
 
 // How many filter positions stay outside the disclosure: a filter group
 // takes one position even when several of its fields are bound; search,
 // pinned fields and reset stay outside it.
-#[seq(53)]
+#[seq(54)]
 #[rules([
 self.keep <= self.limit
 ])]
@@ -459,7 +459,7 @@ struct FilterLayout {
 // widest compact display, the compact and wide filter bars, and which row
 // parts live in a menu. Its tables `edge`, `inside` and `changes` are the
 // transitions of Menu and Panel.
-#[seq(54)]
+#[seq(55)]
 struct DisclosurePolicy {
     compact_max_width: Natural;
     compact: FilterLayout;
