@@ -92,7 +92,8 @@ type ValueModel = SpecModel1 | SpecModel2
 # its own `route` and the type of its `answer` (a host type, as
 # Parameter.valueType). A query may read again every `refresh` and once
 # after each answer of the commands in `after`. `timeout` bounds the wait
-# for an answer, after which the outcome is unknown (§8).
+# for an answer, after which the outcome is unknown (§8). `fields` names
+# the inputs a screen gives the use, none unless it says so.
 # `queryArguments` bind the values of the route's query parameters: each
 # names one and gives a literal text, a binding of a constant (`50`,
 # `true`) or a binding of one of the use's `fields`, whose value the screen
@@ -107,7 +108,7 @@ type ValueModel = SpecModel1 | SpecModel2
 type HttpUse {
     name : Text
     query : Bool
-    fields : List<Text>
+    fields : List<Text> = []
     opening : Bool
     route : Option<HttpRoutePlan>
     answer : Option<Text>

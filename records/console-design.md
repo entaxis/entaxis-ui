@@ -1639,3 +1639,13 @@ removed would stay in it. Two alternatives were left out. An installed package o
 files and their resources, so it has no place for JSX, and `spec install` fetches nothing by a revision.
 The kit's generated units would do without JSX, but a project reads them with its own options. The
 console package still needs a checkout, since it takes the console's units too.
+
+**D198 A list the writer reads as empty is empty in the model too.** A use of a binding that takes no input
+left `HttpUse.fields` out, and the writer and the reader read that as an empty list. The model declared no
+default, so its own rules on `fields` stayed open for such a use, and an upgrade of a project to a later
+language had no value to write. `fields` now has the default `[]`, as `after`, `queryArguments` and `unread`
+have. The writer read every missing list so, also one the model asks for: a `TextRuns` without `runs` showed
+an empty text. It now takes the declared default and refuses a list that has neither a value nor a default,
+by the record and the field. Of the lists it reads, `TextRuns.runs` and `Theme.tokens` have none. The reader
+reads only what a record assigns, and the two lists it reads, `HttpUse.fields` and `Action.parameters`, are
+empty by default. The digest of the package `entaxis-ui` changes with the model.

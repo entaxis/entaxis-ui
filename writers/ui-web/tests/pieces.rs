@@ -592,6 +592,25 @@ fn a_second_filter_of_a_facet_is_refused_by_name() {
     }
 }
 
+/// A list the model asks for has no default, so the writer refuses a record
+/// that leaves it out, by the field, and shows no empty text in its place
+/// (D198).
+#[test]
+fn a_text_without_its_runs_is_refused_by_name() {
+    let refused = refusal("filter", &|name, text| {
+        if name != "Bookshelf.spec" {
+            return text;
+        }
+        let start = text.find(" : TextRuns {\n    runs = [").expect("a text");
+        let runs = start + " : TextRuns {\n".len();
+        let end = runs + text[runs..].find("]\n").expect("its runs") + 2;
+        format!("{}{}", &text[..runs], &text[end..])
+    });
+    assert!(refused.starts_with("ui-web-invalid: "), "{refused}");
+    assert!(refused.contains("ui::TextRuns `"), "{refused}");
+    assert!(refused.contains("field `runs` is absent"), "{refused}");
+}
+
 /// The keys of an order: an expression and whether it descends.
 type Keys = &'static [(&'static str, bool)];
 

@@ -1191,6 +1191,8 @@ fn text<'i>(i: &'i Instance, field: &str) -> Option<&'i str> {
     }
 }
 
+/// The texts `i` assigns to `field`, none where it assigns no list: the
+/// default of each list the reader reads is empty (D198).
 fn texts(i: &Instance, field: &str) -> Vec<String> {
     match value(i, field) {
         Some(SpecValue::List { items }) => items
@@ -1211,6 +1213,8 @@ fn reference<'i>(i: &'i Instance, field: &str) -> Option<&'i str> {
     }
 }
 
+/// The instances `i` names in `field`, none where it assigns no list, as
+/// [`texts`].
 fn references<'i>(i: &'i Instance, field: &str) -> Vec<&'i str> {
     match value(i, field) {
         Some(SpecValue::List { items }) => items
