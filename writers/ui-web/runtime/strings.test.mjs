@@ -41,8 +41,8 @@ const MACHINE = new Set([
   "items", "data", "draft", "phase", "runError", "answered", "failed", "dispose", "present",
   // The members of the scopes' phases and the outcomes and fields of a trace line (service.spec).
   "Answered", "Disposed", "Failed", "Idle", "Loading", "Pending", "Ready", "Busy",
-  "moved", "refused", "unknown", "initial", "outcome", "refusal", "violations", "case", "transition", "open",
-  "step", "instance", "event", "from", "to", "set",
+  "unknown", "initial", "refusal", "open",
+  "step", "set",
   // The names of the error classes.
   "ValueError", "HttpError", "NoAnswer", "EntryProblem", "EntryError",
   // The transport: methods, headers, media type, cache mode, the API's codes (key-expired,
@@ -56,11 +56,10 @@ const MACHINE = new Set([
   // the kinds a comparison compares, decimal and duration, listed above (D148).
   "count", "lt", "le", "gt", "ge", "dec", "dur",
   "absent", "unique", "identity", "named", "enum", "null", "false",
-  "Option", "List", "Map", "Set", "Text", "Natural", "Bool", "Decimal", "Duration", "Value", "Path", "Digest",
+  "Option", "List", "Map", "Text", "Natural", "Bool", "Value",
   // The values of spec-model/2 (contracts §1, spec-model/2; D144): the models a use names, the kinds
-  // and keys of its tagged values, and the built-in types of spec 0.3.
-  "spec", "model", "kind", "int", "natural", "seconds", "time", "payload", "fields", "field", "entries", "any",
-  "String", "Url", "Secret", "Int", "Number", "Time", "Any", "Stream",
+  // and keys of its tagged values.
+  "spec", "model", "kind", "int", "natural", "seconds", "time", "payload", "fields", "field", "entries",
   "octets", "secret",
   // HTML: the attributes the runtime reads or sets and their values.
   "id", "class", "role", "for", "href", "pattern", "inputmode", "aria", "describedby", "errormessage", "invalid",

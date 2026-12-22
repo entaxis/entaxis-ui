@@ -1835,3 +1835,11 @@ chosen uses to it. The run host design holds the rules; this entry holds how it 
 - **Publishing.** No public site with a page that runs a program is published before the owner has said yes to it.
 - **A form on a run.** A request to a run that is not running was never sent: the form keeps nothing for it
   (D208), and a read that fails so is no read of the state.
+
+**D210 The runtime has one decoder of values (amends D144).** The type-directed decoder and encoder of D144
+(`decodeValue`, `encodeValue`, `argValue`, `requestBody`) and the reader of a trace line (`readTraceLine`,
+`traceOutcome`) were written before a program declared the types of its answers. No page reached them since:
+`decodeAnswer` reads every answer, a trace line included, by the declared types, and a draft gives its tagged
+values (`draftOf`, `tagged`). They and their tests are gone, 17 names and 366 lines of `app.js`, which every page
+loads. The tests of the canonical text, of bytes and of a secret mask call the functions the pages use.
+`writers/fixtures/plugin4/trace-lines.json` stays: `tests/plugin4.rs` holds it to the schema of spec.

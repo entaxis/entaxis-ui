@@ -1,6 +1,6 @@
 // The tagged values of spec-model/2 beside those of spec-model/1 (records/console-design.md D144,
-// records/spec-0.3.md): their canonical text, the type-directed decoder and encoder, a draft's values
-// in a body, a use's model and the page's unknown text. The values and their texts are
+// records/spec-0.3.md): their canonical text, the Value fields of an answer, a draft's values in a
+// body, a use's model and the page's unknown text. The values and their texts are
 // writers/fixtures/plugin4/values.json, which writers/ui-web/tests/plugin4.rs holds to the Value and
 // V1Value definitions of spec's schemas/4/spec-model.schema.json; the states and lines of real
 // simulations are sim-v2-todo.json and sim-v2-kinds.json.
@@ -9,8 +9,8 @@ import {readFileSync} from "node:fs"
 import {test} from "node:test"
 import {
   EntryError, EntryProblem, HttpError, MODEL1, MODEL2, Member, Tagged, Unknown, ValueError, buildRequest, canonical,
-  count, decodeAnswer, decodeJson, decodeValue, draftOf, encodeValue, entryProblem, equal, evaluate, integerEntry, liveBooleans,
-  order, parseJson, partsText, queryString, requestBody, runErrorOf, same, seconds, stringifyJson, tagged,
+  count, decodeAnswer, decodeJson, draftOf, entryProblem, equal, evaluate, integerEntry, liveBooleans,
+  order, parseJson, partsText, queryString, runErrorOf, same, seconds, stringifyJson, tagged,
   taggedRecord, textOf,
 } from "./app.js"
 
@@ -33,12 +33,12 @@ test("each value of spec-model/2 has the canonical text contracts §1 writes", (
 
 test("octets show their canonical text and keep their kind in a tagged request", () => {
   const value = {kind: "octets", value: "AP8"}
-  assert.equal(decodeValue(value, named("String"), {}, "bytes", V2), "AP8")
-  const entry = decodeValue(value, named("Any"), {}, "bytes", V2)
-  assert.deepEqual(encodeValue(entry, named("Any"), {}, "bytes", V2), value)
+  const entry = decodeJson(value, named("Value"), {}, "bytes", [], V2)
+  assert.equal(textOf(entry), '"AP8"')
+  assert.deepEqual(tagged(entry, "bytes", MODEL2), value)
   assert.equal(canonical({kind: "map", entries: [{key: value, value}]}, MODEL2), '{["AP8"]: "AP8"}')
   for (const bad of ["AP8=", "AP9", "8", "++", "aA\n", 0]) {
-    assert.throws(() => decodeValue({kind: "octets", value: bad}, named("String"), {}, "bytes", V2), ValueError)
+    assert.throws(() => decodeJson({kind: "octets", value: bad}, named("Value"), {}, "bytes", [], V2), ValueError)
   }
 })
 
@@ -48,15 +48,12 @@ test("a trace may display a mask but the page cannot exchange secret values", ()
   const displayed = new Tagged(list, MODEL2)
   assert.equal(textOf(displayed), "[<secret>]")
   assert.equal(same(displayed, displayed), undefined)
-  assert.throws(() => encodeValue(displayed, named("Any"), {}, "item", V2), /display only/)
   assert.throws(() => tagged(displayed, "a draft", MODEL2), /display only/)
   const invalid = {...marker, value: "unexpected"}
   const masked = err => err instanceof ValueError && !err.message.includes("unexpected")
   assert.throws(() => canonical(invalid, MODEL2), masked)
   assert.throws(() => canonical({kind: "record", extra: invalid}, MODEL2), masked)
-  assert.throws(() => decodeValue({kind: "string", value: "unexpected"}, named("Secret"), {}, "item", V2), masked)
-  assert.throws(() => requestBody([{name: "item", type: named("Secret")}], {item: "unexpected"}, {}, V2), masked)
-  assert.throws(() => requestBody([{name: "item", type: named("List", named("Secret"))}], {item: ["unexpected"]}, {}, V2), masked)
+  assert.throws(() => decodeJson(invalid, named("Value"), {}, "item", [], V2), masked)
 })
 
 test("each value of spec-model/1 keeps its canonical text", () => {
@@ -105,63 +102,6 @@ test("two tagged values are equal by model and canonical text", () => {
   assert.equal(equal(new Tagged({kind: "int", value: 7}, MODEL2), new Tagged({kind: "int", value: 7, natural: false}, MODEL2)), true)
 })
 
-// The type of each kind of spec-model/2, with a plain JavaScript form and its tagged value.
-const KINDS = [
-  [named("Bool"), true, {kind: "bool", value: true}],
-  [named("Int"), -7, {kind: "int", value: -7}],
-  [named("Int"), 9223372036854775807n, {kind: "int", value: 9223372036854775807n}],
-  [named("Natural"), 7, {kind: "int", value: 7, natural: true}],
-  [named("Number"), 1.5, {kind: "number", value: 1.5}],
-  [named("decimal"), "-1.50", {kind: "decimal", value: "-1.50"}],
-  [named("String"), "tea", {kind: "string", value: "tea"}],
-  [named("Path"), "a/b", {kind: "string", value: "a/b"}],
-  [named("Duration"), "1.5", {kind: "duration", seconds: "1.5"}],
-  [named("Time"), 1700000000000, {kind: "time", ms: 1700000000000}],
-  [named("Phase"), "open", {kind: "member", type: "Phase", name: "open"}],
-  [named("Task"), "front", {kind: "ref", name: "front"}],
-  [named("List", named("String")), ["a", "b"], {kind: "list", items: [{kind: "string", value: "a"}, {kind: "string", value: "b"}]}],
-  [named("Map", named("String"), named("Int")), new Map([["milk", 2]]), {kind: "map", entries: [{key: {kind: "string", value: "milk"}, value: {kind: "int", value: 2}}]}],
-]
-const SETS = {Phase: ["open", "closed"]}
-
-test("the type-directed decoder and encoder of spec-model/2 hold each kind both ways", () => {
-  for (const [type, js, value] of KINDS) {
-    assert.deepEqual(encodeValue(js, type, SETS, undefined, V2), value, JSON.stringify(type))
-    assert.deepEqual(decodeValue(value, type, SETS, undefined, V2), js, JSON.stringify(type))
-  }
-  const option = named("Option", named("String"))
-  assert.equal(decodeValue({kind: "null"}, option, SETS, "o", V2), undefined)
-  assert.equal(decodeValue(undefined, option, SETS, "o", V2), undefined)
-  assert.equal(encodeValue(undefined, option, SETS, "o", V2), undefined)
-  assert.ok(decodeValue(null, named("Int"), SETS, "i", V2) instanceof Unknown)
-})
-
-test("the decoder of spec-model/2 refuses a value of another kind, enum or model by name", () => {
-  assert.throws(() => decodeValue({kind: "nat", value: 7}, named("Natural"), SETS, "count", V2), /count: .* is no value of spec-model\/2/)
-  assert.throws(() => decodeValue({kind: "int", value: -1}, named("Natural"), SETS, "count", V2), /count: -1 is outside 0/)
-  assert.throws(() => decodeValue({kind: "member", type: "Other", name: "open"}, named("Phase"), SETS, "phase", V2), /phase: .* is no member of Phase/)
-  assert.throws(() => decodeValue({kind: "member", type: "Phase", name: "gone"}, named("Phase"), SETS, "phase", V2), /phase: "gone" is none of open, closed/)
-  assert.throws(() => encodeValue("1.5", named("Number"), SETS, "weight", V2), /weight: "1.5" is no finite number/)
-  assert.throws(() => encodeValue(1500, named("Duration"), SETS, "effort", V2), /effort: 1500 is no numeral of seconds/)
-  assert.throws(() => encodeValue([["a", 1], ["a", 2]], named("Map", named("String"), named("Int")), SETS, "m", V2), /m keys: "a" occurs twice/)
-})
-
-test("the type-directed decoder and encoder of spec-model/1 are unchanged", () => {
-  assert.deepEqual(encodeValue(7, named("Natural")), {kind: "nat", value: 7})
-  assert.deepEqual(encodeValue("12.50", named("Decimal")), {kind: "member", name: "12.5"})
-  assert.deepEqual(encodeValue(1500, named("Duration")), {kind: "duration", ms: 1500})
-  assert.equal(decodeValue({kind: "text", value: "a"}, named("Text")), "a")
-  assert.throws(() => decodeValue({kind: "string", value: "a"}, named("Text")), /expected a text value/)
-})
-
-test("a POST body of a use on spec-model/2 carries spec-model/2's values", () => {
-  const inputs = [{name: "title", type: named("String")}, {name: "count", type: named("Natural")}, {name: "note", type: named("Option", named("String"))}]
-  assert.equal(requestBody(inputs, {title: "tea", count: 2, note: undefined}, {}, V2),
-    '{"facts":{},"args":{"title":{"kind":"string","value":"tea"},"count":{"kind":"int","value":2,"natural":true}},"out":{}}')
-  assert.equal(requestBody([{name: "title", type: named("Text")}], {title: "tea"}),
-    '{"facts":{},"args":{"title":{"kind":"text","value":"tea"}},"out":{}}')
-})
-
 test("a draft's values are sent in the use's model: a decimal and a duration of spec-model/2 in its form", () => {
   const controls = [
     {name: "title", kind: "text", value: "tea"},
@@ -194,22 +134,6 @@ test("a query of a use on spec-model/2 carries its values", () => {
   const query = new URLSearchParams(queryString(use, {who: "ann"}).slice(1))
   assert.deepEqual([...query].map(([k, v]) => [k, JSON.parse(v)]), [
     ["limit", {kind: "int", value: 50}], ["initial", {kind: "bool", value: true}], ["who", {kind: "string", value: "ann"}]])
-})
-
-test("the state of a real simulation (spec sim --v2, todo-docker) decodes by its system's types", () => {
-  const sets = {"TodoTask.state": ["Absent", "Open", "Done"]}
-  const types = {members: named("List", named("String")), state: named("TodoTask.state"), title: named("String"), version: named("Natural"), done: named("Bool")}
-  // The instances of TodoTask, which has a lifecycle; todoApi is the service's.
-  const states = Object.entries(SIM.initial.state).filter(([, i]) => i.lifecycle !== undefined)
-  assert.ok(states.length > 0)
-  for (const [name, instance] of states) {
-    const parts = {...instance.params, ...instance.state, ...instance.lets}
-    for (const [field, value] of Object.entries(parts)) {
-      const js = decodeValue(value, types[field], sets, `${name}.${field}`, V2)
-      assert.deepEqual(encodeValue(js, types[field], sets, field, V2), value.kind === "int" ? {...value, natural: true} : value)
-    }
-    assert.equal(decodeValue(instance.state.state, types.state, sets, name, V2), instance.lifecycle)
-  }
 })
 
 test("a value of spec-model/2 equals a value of another type by its kind, its parts read as values of its model, and an int orders as a whole number (D117, D140, D141)", () => {
@@ -479,28 +403,6 @@ test("a disclosure's data-available follows its binding on each change of the da
   assert.equal(details.hasAttribute("data-available"), true)
   liveBooleans(details, [["data-available", false]], {})
   assert.equal(details.hasAttribute("data-available"), false)
-})
-
-test("the state of a real simulation of console-kinds decodes by its types: decimals, durations, members", () => {
-  const sets = {Priority: ["Low", "High"], "Ticket.state": ["Absent", "Open", "Closed"]}
-  const types = {
-    owners: named("List", named("String")), title: named("String"), points: named("Natural"), urgent: named("Bool"),
-    priority: named("Priority"), cost: named("decimal"), effort: named("Duration"), state: named("Ticket.state"),
-    text: named("String"), pinned: named("Bool"),
-  }
-  const seen = new Set()
-  for (const state of [KINDS_SIM.initial.state, KINDS_SIM.step.state]) {
-    for (const [name, instance] of Object.entries(state).filter(([n]) => n !== "kindsApi")) {
-      for (const [field, value] of Object.entries({...instance.params, ...instance.state, ...instance.lets})) {
-        const js = decodeValue(value, types[field], sets, `${name}.${field}`, V2)
-        assert.deepEqual(encodeValue(js, types[field], sets, field, V2), value, `${name}.${field}`)
-        seen.add(value.kind)
-      }
-    }
-  }
-  assert.deepEqual([...seen].sort(), ["bool", "decimal", "duration", "int", "list", "member", "string"])
-  assert.equal(decodeValue(KINDS_SIM.initial.state.t1.state.effort, types.effort, sets, "effort", V2), "0")
-  assert.equal(canonical(KINDS_SIM.initial.state.t1.state.effort, MODEL2), "0s")
 })
 
 test("a step's set texts are the canonical texts of the values the step leaves", () => {
