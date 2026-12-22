@@ -17,8 +17,8 @@ use spec_model::{Assignment, Model, Value};
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 8] = [
-    "filter", "hub", "pictures", "rings", "rows", "runs", "site", "tally",
+const PIECES: [&str; 9] = [
+    "filter", "hub", "pictures", "recorded", "rings", "rows", "runs", "site", "tally",
 ];
 
 fn root() -> PathBuf {
@@ -484,28 +484,29 @@ fn a_filter_chooses_rows_by_the_texts_they_show() {
     );
 }
 
-/// Filters read the rows the page shows and call nothing, so a page whose
-/// only live parts they are is written as a single file (D104), held byte
-/// for byte to tests/golden/single-file/filter.html, which the browser test
-/// opens from a file:// URL.
-#[test]
-fn a_page_with_filters_is_written_as_a_single_file() {
-    let m = model("filter", &same);
+/// The page of `piece` written as a single file (D104) with the recording
+/// `recorded`, held byte for byte to tests/golden/single-file/, whose files
+/// the browser tests open from a file:// URL.
+fn held_as_a_single_file(piece: &str, recorded: Option<&str>) -> String {
+    let m = model(piece, &same);
     let options = Options {
         resources: common::resources(&m),
         output: ui_web::Output::SingleFile,
+        recorded: recorded.map(String::from),
         ..Options::default()
     };
     let files =
         ui_web::render_with(&m, &options).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let name = format!("{piece}.html");
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["filter.html"]);
-    let single = file(&files, "filter.html");
-    assert_eq!(live(single), live(&page_of("filter", &same)));
+    assert_eq!(paths, [name.as_str()]);
+    let single = file(&files, &name);
     let out = root().join("build/writers/ui-web/single-file");
     std::fs::create_dir_all(&out).expect("the review directory");
-    std::fs::write(out.join("filter.html"), single).expect("a file written for review");
-    let golden = root().join("writers/ui-web/tests/golden/single-file/filter.html");
+    std::fs::write(out.join(&name), single).expect("a file written for review");
+    let golden = root()
+        .join("writers/ui-web/tests/golden/single-file")
+        .join(&name);
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::write(&golden, single).expect("the golden file");
     }
@@ -514,6 +515,39 @@ fn a_page_with_filters_is_written_as_a_single_file() {
         *single == expected,
         "the single file differs from tests/golden/single-file; see build/writers/ui-web/single-file"
     );
+    single.to_string()
+}
+
+/// Filters read the rows the page shows and call nothing, so a page whose
+/// only live parts they are is written as a single file.
+#[test]
+fn a_page_with_filters_is_written_as_a_single_file() {
+    let single = held_as_a_single_file("filter", None);
+    assert_eq!(live(&single), live(&page_of("filter", &same)));
+}
+
+/// A page that calls its service is written as a single file with the
+/// answers recorded for it (D211): its program is the site's and the answers,
+/// each by the method and the path of its request.
+#[test]
+fn a_page_with_recorded_answers_is_written_as_a_single_file() {
+    let single = held_as_a_single_file("recorded", Some("recorded::parcelAnswers"));
+    let mut program = live(&single);
+    let answers = program["recorded"].take();
+    let requests: Vec<&String> = answers.as_object().expect("the answers").keys().collect();
+    assert_eq!(
+        requests,
+        [
+            "GET api/parcels",
+            "GET api/parcels/P%201/note",
+            "POST api/parcels/close"
+        ]
+    );
+    assert_eq!(answers["GET api/parcels"][0], 200);
+    assert_eq!(answers["POST api/parcels/close"][0], 409);
+    let mut site = live(&page_of("recorded", &same));
+    site["recorded"] = serde_json::Value::Null;
+    assert_eq!(program, site);
 }
 
 /// A filter names its facet and stands beside its rows.

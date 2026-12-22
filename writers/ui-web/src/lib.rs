@@ -15,7 +15,7 @@
 //!   maps each element to HTML, [`html`] writes everything production as
 //!   HTML the browser shows without script, one `<template>` per live node,
 //!   and the bindings and declared answer types of the live program (schema
-//!   `ui-web/11`) as JSON.
+//!   `ui-web/12`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
 //!   sheet of `runtime/app.css` and `runtime/site.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
@@ -29,7 +29,8 @@
 //! mailed or archived as one file shows as it does in the site. A single
 //! file opened from file:// is a static report with no API, so a page with
 //! live bindings is refused by name: a page that talks to an API is served
-//! same-origin by the service at `/`. Filters read the rows the page shows
+//! same-origin by the service at `/`, or shows the answers recorded with the
+//! build, the `ui::Recording` the option `recorded` names (D211). Filters read the rows the page shows
 //! and call nothing, so a single file holds them (D187). Its raster images
 //! and an overlay's logo, icon and font files are data URLs of their bytes,
 //! its SVG images stand in it (D161, D194).
@@ -160,7 +161,7 @@ pub const STYLE: &str = concat!(
 );
 
 /// The schema of the live program in `index.html`.
-pub const SCHEMA: &str = "ui-web/11";
+pub const SCHEMA: &str = "ui-web/12";
 
 /// The file of the glue of ui-layout's wasm module beside `app.js`
 /// (records/console-design.md D125).
@@ -297,15 +298,19 @@ pub const OUTPUT: &str = "output";
 /// (records/console-design.md D99).
 pub const OVERLAY: &str = "overlay";
 
+/// The option that names the `ui::Recording` whose answers the pages show in
+/// place of their origin's (records/console-design.md D211).
+pub const RECORDED: &str = "recorded";
+
 /// The option that says how the site is served, [`Serving`]
 /// (records/run-host-design.md §6).
 pub const SERVING: &str = "serving";
 
 /// The options the writer reads, of its plugin's declaration
 /// (`std::plugin::Plugin.options`, spec `docs/plugins.md` §6.1), which a
-/// context block amends per profile: [`OUTPUT`], [`OVERLAY`] and
-/// [`SERVING`].
-pub const OPTIONS: [&str; 3] = [OUTPUT, OVERLAY, SERVING];
+/// context block amends per profile: [`OUTPUT`], [`OVERLAY`], [`RECORDED`]
+/// and [`SERVING`].
+pub const OPTIONS: [&str; 4] = [OUTPUT, OVERLAY, RECORDED, SERVING];
 
 /// How a site is served (records/run-host-design.md §6): by a host that
 /// sends no response header of its own (`static`, the default: GitHub
@@ -381,6 +386,9 @@ pub struct Options {
     /// The name of the `ui::Overlay` laid over every page, the option
     /// `overlay` (records/console-design.md D99).
     pub overlay: Option<String>,
+    /// The name of the `ui::Recording` the pages answer their requests from,
+    /// the option `recorded` (records/console-design.md D211).
+    pub recorded: Option<String>,
     /// The bytes of the unit's resources (spec-plugin/3
     /// `WriterRequest.resources`, spec docs/resources.md §6), each by its
     /// resource's path: the pictures of Images, and the logo, the icon and
@@ -422,7 +430,8 @@ impl Options {
             return Err(Refusal::invalid(
                 format!(
                     "the writer ui-web reads the options `{OUTPUT}` (`site` or `single-file`), \
-                     `{OVERLAY}` and `{SERVING}` (`static` or `isolated`) alone; given: {}",
+                     `{OVERLAY}`, `{RECORDED}` and `{SERVING}` (`static` or `isolated`) alone; \
+                     given: {}",
                     unknown.join(", ")
                 ),
                 None,
@@ -432,6 +441,7 @@ impl Options {
             output: Output::of(options.get(OUTPUT).map(String::as_str))?,
             serving: Serving::of(options.get(SERVING).map(String::as_str))?,
             overlay: options.get(OVERLAY).cloned(),
+            recorded: options.get(RECORDED).cloned(),
             resources: Vec::new(),
             routes: None,
             layout: None,
@@ -519,6 +529,24 @@ fn page_file(file: &str) -> bool {
     };
     let (dirs, name) = file.rsplit_once('/').unwrap_or(("", file));
     name.strip_suffix(".html").is_some_and(safe) && (dirs.is_empty() || dirs.split('/').all(safe))
+}
+
+/// The answers of the `ui::Recording` `name` as the live program holds them:
+/// `[status, body]` by the method and the path of the request
+/// (records/console-design.md D211).
+fn recording(ir: &Ir, name: &str) -> Result<serde_json::Value, Refusal> {
+    let recording = ir.obj(name, "ui::Recording")?;
+    let mut out = serde_json::Map::new();
+    for (field, method) in [("reads", "GET"), ("commands", "POST")] {
+        for answer in recording.references(field)? {
+            let answer = ir.obj(answer, "ui::RecordedAnswer")?;
+            out.insert(
+                format!("{method} {}", answer.req_text("path")?),
+                json!([answer.nat("status")?, answer.req_text("body")?]),
+            );
+        }
+    }
+    Ok(out.into())
 }
 
 /// Whether a live binding of a page reads and changes that page alone: rows
@@ -781,6 +809,10 @@ fn render_pages(
         Some(o) => Some(page::Layer::read(&ir, o)?),
         None => None,
     };
+    let recorded = match &options.recorded {
+        Some(name) => Some(recording(&ir, name)?),
+        None => None,
+    };
     // The pictures of the model's Images and of the overlay, its logo and
     // its icon, and the overlay's font files, each a resource whose bytes
     // the request carries (D161, D194).
@@ -1006,7 +1038,7 @@ fn render_pages(
         // at `/` (records/console-design.md D104, org adr-0028 and adr-0029).
         // What the page does with the values it shows needs no service.
         let served = written.bindings.iter().filter(|b| !of_the_page(b)).count();
-        if options.output == Output::SingleFile && served > 0 {
+        if options.output == Output::SingleFile && served > 0 && recorded.is_none() {
             let calls = if program.uses.is_empty() {
                 String::new()
             } else {
@@ -1016,7 +1048,8 @@ fn render_pages(
             return Err(p.unsupported(format!(
                 "the page `{file}` has {served} live bindings{calls}, and output = single-file writes \
                  a static report, opened from file:// with no API: a page with live bindings is \
-                 served same-origin by the service at `/` (output = site)"
+                 served same-origin by the service at `/` (output = site), or shows the answers \
+                 the option `{RECORDED}` names"
             )));
         }
         let mut live = json!({
@@ -1027,6 +1060,11 @@ fn render_pages(
         });
         if !root.is_empty() {
             live["root"] = json!(root);
+        }
+        if let Some(answers) = &recorded
+            && !program.uses.is_empty()
+        {
+            live["recorded"] = answers.clone();
         }
         if let Some(host) = host {
             live["runs"] = json!(program.runs);

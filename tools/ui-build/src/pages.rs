@@ -129,6 +129,16 @@ pub const PAGES: &[Page] = &[
     },
     Page {
         variant: Some(Variant {
+            options: &[
+                ["output", "single-file"],
+                ["recorded", "recorded::parcelAnswers"],
+            ],
+            ..single("recorded")
+        }),
+        ..page("single-recorded", &["recorded.html"])
+    },
+    Page {
+        variant: Some(Variant {
             of: "figures",
             options: &[["overlay", "shipped::exampleShipped"]],
             unit: Some("brand/shipped.spec"),

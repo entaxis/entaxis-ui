@@ -395,7 +395,7 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
         assert!(!index.contains(instance), "{instance} in index.html");
     }
     let p = live(index);
-    assert_eq!(p["schema"], "ui-web/11");
+    assert_eq!(p["schema"], "ui-web/12");
     // The use names no path: each Query gives its type's list path, the
     // first `list` route of the table (records/console-design.md D160).
     assert_eq!(p["uses"]["instances"].get("path"), None);
@@ -1139,7 +1139,8 @@ fn a_single_file_of_a_page_with_live_bindings_is_refused_by_name() {
         " live bindings, which call ",
         "instances",
         "output = single-file writes a static report, opened from file:// with no API",
-        "served same-origin by the service at `/` (output = site)",
+        "served same-origin by the service at `/` (output = site), or shows the answers the option \
+         `recorded` names",
     ] {
         assert!(message.contains(part), "{part}: {message}");
     }

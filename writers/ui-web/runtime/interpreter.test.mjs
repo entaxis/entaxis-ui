@@ -1454,9 +1454,9 @@ test("the tones page's live program maps each state to its tone, its default for
 })
 
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/11")
-  for (let older = 4; older < 11; older += 1) {
-    assert.throws(() => mount({schema: `ui-web/${older}`, root: []}, null, {}), /no ui-web\/11/)
+  assert.equal(SCHEMA, "ui-web/12")
+  for (let older = 4; older < 12; older += 1) {
+    assert.throws(() => mount({schema: `ui-web/${older}`, root: []}, null, {}), /no ui-web\/12/)
   }
 })
 

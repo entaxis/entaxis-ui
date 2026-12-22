@@ -8,7 +8,7 @@
 // The page (mount). The writer writes everything production as HTML, so the page shows it without
 // script, and each live node as a <template> in its place; the one mapping of elements to HTML is
 // the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
-// program (schema ui-web/11) holds the HTTP uses, the declared types of their answers, by which
+// program (schema ui-web/12) holds the HTTP uses, the declared types of their answers, by which
 // decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
 // name: a template shows its content while its test is true (`if`), once per item of a list
 // (`each`), once in a Query scope (`query`) or once in the scope of a run (`program`); an element
@@ -58,6 +58,10 @@
 // press the run's; a use whose `base` names a run's listener sends its requests to the run's
 // fetch (runFetch) instead of the origin, and a run that is not running fails them as `network`.
 // The program's bytes are data handed to the host, which compiles them in its worker.
+//
+// Recorded answers (records/console-design.md D211). A program with `recorded` sends no request to the
+// page's origin: each gets the answer recorded for its method and path (recordedFetch), and one without
+// fails as `network`.
 //
 // Values (spec docs/contracts.md §1) are tagged: bool{value}, nat{value}, duration{ms},
 // text{value}, member{name}, ref{name}, list{items}; a Decimal is the member named by its
@@ -494,6 +498,20 @@ export function client(fetch, root = "") {
 }
 
 /**
+ * The fetch of a page that shows recorded answers (records/console-design.md D211): each request gets
+ * the answer `answers` holds for its method and path, [status, body]; one without an answer fails as a
+ * request no service took.
+ */
+export function recordedFetch(answers) {
+  return async (path, {method}) => {
+    const request = `${method} ${path}`
+    if (!Object.hasOwn(answers, request)) throw Object.assign(new TypeError(`no answer is recorded for ${request}`), {unsent: true})
+    const [status, body] = answers[request]
+    return {ok: status < 300, status, text: async () => body}
+  }
+}
+
+/**
  * Calls `load` now and `every` ms after each load ends (never again when `every` is null), giving
  * its result to `onData` and a failure to `onError`. Loads never overlap: a reload asked for during
  * one runs once after it, unless `stop` came first. `ended` waits for the load at hand and the one
@@ -547,10 +565,10 @@ export function poller({load, onData, onError, every = POLL_MS, timers = globalT
   }
 }
 
-// ---- The live program (schema ui-web/11) ---------------------------------------------------------
+// ---- The live program (schema ui-web/12) ---------------------------------------------------------
 
 /** The schema of the live program this runtime fills the page from. */
-export const SCHEMA = "ui-web/11"
+export const SCHEMA = "ui-web/12"
 
 /**
  * A member of a closed set or an inline enum, such as `Failed` or `Moved`; `type`, the enum, which a
@@ -3733,7 +3751,7 @@ export function mount(program, root, io) {
   if (program?.schema !== SCHEMA) throw new ValueError(`the program is no ${SCHEMA}: ${show(program?.schema)}`)
   const up = program.root ?? ""
   if (typeof up !== "string" || !ROOT.test(up)) throw new ValueError(`the program's root ${show(up)} is no way up to the site's root directory`)
-  const api = client(io.fetch, up)
+  const api = program.recorded ? client(recordedFetch(program.recorded)) : client(io.fetch, up)
   const send = sender(api, io)
   const loader = {fetch: io.fetch, import: io.import, subtle: io.subtle}
   const runs = (program.runs ?? []).map(spec => runHandle(spec, {

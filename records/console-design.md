@@ -1843,3 +1843,18 @@ chosen uses to it. The run host design holds the rules; this entry holds how it 
 values (`draftOf`, `tagged`). They and their tests are gone, 17 names and 366 lines of `app.js`, which every page
 loads. The tests of the canonical text, of bytes and of a secret mask call the functions the pages use.
 `writers/fixtures/plugin4/trace-lines.json` stays: `tests/plugin4.rs` holds it to the schema of spec.
+
+**D211 A page shows recorded answers (amends D104).** A page that calls its service could not be mailed, archived
+or opened from disk. The writer's option `recorded` names a `ui::Recording` of the unit (`.model/recorded.spec`):
+the answers of the page's reads and commands, each by the path of its request. Every page of the build that calls
+a use carries them in its live program (`recorded`, schema `ui-web/12`) and sends no request.
+- **A record of the model.** The answers are declared in Spec, not in a document of a format of their own: their
+  rules (one answer for each path, a relative path, a status of 200 to 599) are the model's, `spec check` holds
+  them, and the writer has no reader and no schema for them. The body is the text the service sent. The page
+  decodes it as it decodes any answer, by the declared types of its use.
+- **A request without an answer fails** as one that no service took: the scope shows its message `network` with
+  the method and the path, and a form keeps nothing for the request (D208).
+- **One file.** `output = single-file` writes a page that calls its service when the build names a recording, and
+  refuses it by name without one. A page that runs a program stays refused: it needs a cross-origin isolated page.
+- **Public.** The answers ship with the page, so a recording holds nothing that a reader of the page may not see.
+- **Not a service.** An answer is the same each time. A command changes nothing that a later read shows.

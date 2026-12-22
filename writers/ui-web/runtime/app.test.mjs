@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
-  HttpError, POLL_MS, ValueError, canonical, client, parseJson, poller, stringifyJson,
+  HttpError, POLL_MS, ValueError, canonical, client, parseJson, poller, recordedFetch, stringifyJson,
 } from "./app.js"
 
 const text = value => ({kind: "text", value})
@@ -117,6 +117,13 @@ test("any relative path is called, from a page below the site's root up first", 
   await assert.rejects(client(fetch, "../../").get("_/studio/types"),
     e => e instanceof HttpError && e.path === "../../_/studio/types" && e.status === 500)
   assert.deepEqual(calls.map(c => c.path), ["_/studio/types", "_/studio/sim/todo%3A%3ATask", "todos", "../../_/studio/types"])
+})
+
+test("a recorded answer is given for its method and path, and a request without one was never sent", async () => {
+  const api = client(recordedFetch({"GET api/a?x=1": [200, '{"n":1}'], "POST api/a": [409, ""]}))
+  assert.deepEqual(await api.get("api/a?x=1"), {n: 1})
+  await assert.rejects(api.post("api/a", "{}"), e => e instanceof HttpError && e.status === 409 && e.body === "")
+  await assert.rejects(api.get("api/a"), e => e.unsent && e.message === "no answer is recorded for GET api/a")
 })
 
 test("the poller loads at start and again every interval after a load ends", async () => {

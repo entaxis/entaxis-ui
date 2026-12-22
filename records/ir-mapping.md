@@ -24,6 +24,7 @@ Checked with the spec command line at spec main d458bb2, the writers' pinned rev
 | `page.spec` | `Page`: a published page |
 | `graph.spec` | `StateGraph`, `GraphNode`, `GraphEdge`: a state machine's graph; `Diagram`: what an element of kind Graph draws and marks (records/console-design.md D121) |
 | `run.spec` | a program run in the page: `ProgramForm`, `RunGrant`, `ListenerTable`, `RunListener`, `ProgramRun`, `OutputStream`, `OutputLine`, `ApiBase`, `RunCommand`, `ProgramScope` ([Run host](#run-host-recordsrun-host-designmd)) |
+| `recorded.spec` | the answers a build shows in place of its origin's: `RecordedAnswer`, `Recording` (records/console-design.md D211) |
 | `chapter.spec` | the chapter card `ChapterLink` as 49 instances of the package `ui`, the library's own as 0.6.x `eui_chapter_definition` is (records/console-design.md D73) |
 
 ## Readings

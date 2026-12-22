@@ -263,7 +263,7 @@ fn the_live_program_names_the_run_its_digests_and_the_bases() {
     let m = model();
     let files = render(&m, &carrying(&m));
     let program = live(file(&files, "echo.html").text().expect("a page"));
-    assert_eq!(program["schema"], "ui-web/11");
+    assert_eq!(program["schema"], "ui-web/12");
     let bytes = std::fs::read(root().join(PROGRAM)).expect("the program");
     let host = host();
     assert_eq!(
