@@ -4,8 +4,8 @@ spec 0.1
 # D161): a raster image, photo.png, written beside the page and named by its
 # label; an SVG, mark.svg, written into the page and named by its label; and
 # the same SVG as decorative imagery. Both files lie beside this unit and are
-# made up for this fixture. No JSX form writes an Image yet, so the IR is
-# written here by hand.
+# made up for this fixture. The IR is written here by
+# hand; an Image a screen writes (D177) is in writers/fixtures/jsx/pictures.
 
 package images
 

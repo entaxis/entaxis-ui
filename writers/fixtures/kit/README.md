@@ -9,5 +9,5 @@ The seventy-five `.spec` files here are the expected answer of the JSX reader `j
 
 D173 adds an optional `available: Option<Bool>` to Disclosure. [The reader test](../../ui-reader/tests/console.rs)
 checks that the Column uses this binding and that EventForm supplies it for a type without
-a machine. [The kit test](../../ui-reader/tests/kit.rs) compares all 75 units byte for byte,
+a machine. [The kit test](../../ui-reader/tests/kit.rs) compares all units byte for byte,
 including the updated summaries of Available and Unavailable.

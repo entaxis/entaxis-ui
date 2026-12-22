@@ -29,7 +29,8 @@ enum Parent {
     Body,
     /// A branch of an If.
     Branch,
-    /// The repeated child of an Each: it carries `key`.
+    /// The repeated child of an Each, or the child of the If that skips
+    /// items there (D179): it carries `key`.
     Each,
     /// The child of a Query.
     Query,
@@ -691,6 +692,26 @@ fn element(
                     )
                 }),
             other if link && other != "key" => Some(undeclared(other, a.span)),
+            // An Image (records/console-design.md D177) takes its ID, its
+            // variant, the resource of its picture, and its label or that it
+            // is decorative.
+            "id" | "variant" | "label" if image => None,
+            "source" if image => (!literal || !is_name(text)).then(|| {
+                portable(
+                    "source names a std::core::Resource of the model: source=\"mark\"",
+                    Class::Invalid,
+                    a.span,
+                )
+            }),
+            "decorative" if image => (!is_true(&a.value)).then(|| {
+                portable(
+                    "an Image that is no decoration has a label; one that is says \
+                     decorative={true}",
+                    Class::Invalid,
+                    a.span,
+                )
+            }),
+            other if image && other != "key" => Some(undeclared(other, a.span)),
             "id" | "variant" if kind.is_document() => None,
             other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
             // A bar list takes its label and a bar its value beside `id`,
@@ -859,6 +880,30 @@ fn element(
             tag.span,
         ));
         ok = false;
+    }
+    // An Image shows a picture and says what it is, or that it says nothing
+    // (records/console-design.md D177).
+    if kind == PortableKind::Image {
+        let given = |attribute: &str| {
+            raw.attrs
+                .iter()
+                .any(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == attribute))
+        };
+        let problem = if !given("source") {
+            Some("an Image needs the resource of its picture: `source`")
+        } else {
+            match (given("label"), given("decorative")) {
+                (true, true) => Some("a decorative Image has no label"),
+                (false, false) => Some(
+                    "an Image needs its text alternative, `label`, or says that it is decorative",
+                ),
+                _ => None,
+            }
+        };
+        if let Some(why) = problem {
+            refusals.push(refusal("element:portable", Class::Invalid, why, tag.span));
+            ok = false;
+        }
     }
     let content = match shape(src, raw.body, refusals) {
         None => None,
@@ -1135,7 +1180,26 @@ fn if_node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>)
         refusals.push(control(one_child, Class::Unsupported, tag.span));
         return None;
     }
-    let then = node(src, raws.pop()?, Parent::Branch, refusals);
+    // The If of an Each skips the items its test is not true for (D179): it
+    // holds the repeated child, which carries the key.
+    let within = if parent == Parent::Each {
+        if let Some(e) = &else_raw {
+            refusals.push(control(
+                "an If that skips the items of an Each takes no Else",
+                Class::Unsupported,
+                e.span,
+            ));
+            return None;
+        }
+        if CONTROLS.contains(&raws[0].name.as_str()) {
+            refusals.push(control(KEYED, Class::Unsupported, raws[0].span));
+            return None;
+        }
+        Parent::Each
+    } else {
+        Parent::Branch
+    };
+    let then = node(src, raws.pop()?, within, refusals);
     let otherwise = match else_raw {
         None => Some(None),
         Some(e) => else_node(src, e, refusals).map(Some),

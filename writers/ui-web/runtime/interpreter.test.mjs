@@ -88,6 +88,17 @@ test("count counts a list's items and a map's entries; anything else is unknown"
     assert.equal(evaluate({count: p("v", field)}, e), undefined, field)
   }
   assert.equal(evaluate({eq: [{count: p("v", "warnings")}, {n: "3"}]}, e), true)
+  // The number of items equal to a value (D178): of a list, and of a field of each item of one.
+  const g = {gaps: [{id: "a", status: new Member("Open"), n: 1}, {id: "b", status: new Member("Done"), n: 2},
+    {id: "c", status: new Member("Open")}], names: ["x", "y", "x"]}
+  assert.equal(evaluate({count: [p("names"), {v: "x"}]}, g), 2)
+  assert.equal(evaluate({count: [p("names"), {v: "z"}]}, g), 0)
+  assert.equal(evaluate({count: [p("gaps", "status"), {m: "Open"}]}, g), 2)
+  assert.equal(evaluate({count: [p("gaps", "status"), {v: "Open"}]}, g), 0, "a text is no member")
+  assert.equal(evaluate({count: [p("gaps", "n"), {n: "2"}]}, g), undefined, "an item without a value")
+  assert.equal(evaluate({count: [p("gaps"), {none: true}]}, g), undefined)
+  assert.equal(evaluate({count: [p("nothing"), {v: "x"}]}, g), undefined)
+  assert.throws(() => evaluate({count: [{v: "x"}, {v: "x"}]}, g), ValueError)
   assert.equal(textOf(evaluate({count: p("v", "open")}, e)), "2")
 })
 
@@ -1365,12 +1376,10 @@ test("the tones page's live program maps each state to its tone, its default for
 })
 
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/9")
-  assert.throws(() => mount({schema: "ui-web/8", root: []}, null, {}), /no ui-web\/9/)
-  assert.throws(() => mount({schema: "ui-web/7", root: []}, null, {}), /no ui-web\/9/)
-  assert.throws(() => mount({schema: "ui-web/6", root: []}, null, {}), /no ui-web\/9/)
-  assert.throws(() => mount({schema: "ui-web/5", root: []}, null, {}), /no ui-web\/9/)
-  assert.throws(() => mount({schema: "ui-web/4", root: []}, null, {}), /no ui-web\/9/)
+  assert.equal(SCHEMA, "ui-web/10")
+  for (let older = 4; older < 10; older += 1) {
+    assert.throws(() => mount({schema: `ui-web/${older}`, root: []}, null, {}), /no ui-web\/10/)
+  }
 })
 
 test("a program's root is a way up to the site's root directory, or it is refused before anything is bound", () => {

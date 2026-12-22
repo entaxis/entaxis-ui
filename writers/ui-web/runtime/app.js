@@ -8,7 +8,7 @@
 // The page (mount). The writer writes everything production as HTML, so the page shows it without
 // script, and each live node as a <template> in its place; the one mapping of elements to HTML is
 // the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
-// program (schema ui-web/9) holds the HTTP uses, the declared types of their answers, by which
+// program (schema ui-web/10) holds the HTTP uses, the declared types of their answers, by which
 // decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
 // name: a template shows its content while its test is true (`if`), once per item of a list
 // (`each`) or once in a Query scope (`query`); an element takes live attributes, the tone the IR's
@@ -914,10 +914,10 @@ export async function send(api, poll, path, body) {
   }
 }
 
-// ---- The live program (schema ui-web/9) ----------------------------------------------------------
+// ---- The live program (schema ui-web/10) ---------------------------------------------------------
 
 /** The schema of the live program this runtime fills the page from. */
-export const SCHEMA = "ui-web/9"
+export const SCHEMA = "ui-web/10"
 
 /**
  * A member of a closed set or an inline enum, such as `Failed` or `Moved`; `type`, the enum, which a
@@ -1175,7 +1175,11 @@ export function evaluate(expr, env) {
     return a === undefined ? undefined : !a
   }
   if (Object.hasOwn(expr, "istrue")) return truth(evaluate(expr.istrue, env)) === true
-  if (Object.hasOwn(expr, "count")) return count(evaluate(expr.count, env))
+  if (Object.hasOwn(expr, "count")) {
+    return Array.isArray(expr.count)
+      ? countOf(itemsOf(expr.count[0], env), evaluate(expr.count[1], env), kindOfExpr(expr))
+      : count(evaluate(expr.count, env))
+  }
   for (const op of ORDERS) {
     if (Object.hasOwn(expr, op)) {
       const c = order(evaluate(expr[op][0], env), evaluate(expr[op][1], env), kindOfExpr(expr))
@@ -1293,6 +1297,42 @@ export function count(value) {
   if (value instanceof Map) return value.size
   if (value instanceof Tagged && value.value.kind === "list") return value.value.items.length
   return undefined
+}
+
+/**
+ * What a count of a value counts (records/console-design.md D178): the list a path reads, or where a
+ * name before its end reads a list, what the fields after it read of each of its items.
+ */
+function itemsOf(expr, env) {
+  if (!Object.hasOwn(expr, "p")) throw new ValueError(`not an expression of ${SCHEMA}: ${show(expr)}`)
+  let value = env[expr.p[0]]
+  let through = false
+  for (const field of expr.p.slice(1)) {
+    const list = through ? undefined : listOf(value)
+    if (list !== undefined) {
+      value = list.map(item => fieldOf(item, field))
+      through = true
+    } else value = through ? value.map(item => fieldOf(item, field)) : fieldOf(value, field)
+  }
+  return through ? value : listOf(value)
+}
+
+/** The items of a list, also of a tagged one; undefined for any other value. */
+function listOf(value) {
+  if (Array.isArray(value)) return value
+  return value instanceof Tagged ? taggedPart(value, "items") : undefined
+}
+
+/** The number of `items` equal to `value`, as `count(list, value)` of contracts: unknown where an equality is. */
+function countOf(items, value, of) {
+  if (items === undefined) return undefined
+  let n = 0
+  for (const item of items) {
+    const s = equalAs(item, value, of)
+    if (s === undefined) return undefined
+    if (s) n += 1
+  }
+  return n
 }
 
 /**

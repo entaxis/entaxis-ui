@@ -43,7 +43,7 @@
 47-negation.jsx	expression:form	unsupported	86	93	spec 0.1 has the form; the slice does not read it: the operator `!`
 47-and-operator.jsx	expression:form	unsupported	77	88	spec 0.1 has the form; the slice does not read it: the operator `and`
 47-function-call.jsx	expression:form	unsupported	77	91	spec 0.1 has the form; the slice does not read it: a function call
-count-arguments.jsx	expression:form	unsupported	77	88	spec 0.1 has the form; the slice does not read it: a count of anything but one field path, count(path)
+count-arguments.jsx	expression:form	unsupported	77	91	spec 0.1 has the form; the slice does not read it: a count of anything but a field path and a value, count(path) or count(path, value), the value a name, a field path, a text, a natural or a Boolean
 47-text-literal-attribute.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a text literal as a whole expression
 47-number-literal.jsx	expression:form	unsupported	77	81	spec 0.1 has the form; the slice does not read it: a number other than a natural, a decimal or a duration in its canonical form, such as 2, 1.5, 90s, 1.5s or 250ms
 decimal-outside-comparison.jsx	expression:form	unsupported	77	80	spec 0.1 has the form; the slice does not read it: a decimal or a duration outside a comparison; it is an operand of ==, !=, <, <=, > or >=
@@ -118,3 +118,13 @@ attribute-portable-link-role.jsx	attribute:portable	invalid	104	115	Link declare
 element-portable-link-without-destination.jsx	element:portable	invalid	73	103	a Link needs its destination: `href` or `external`
 attribute-portable-row-available.jsx	attribute:portable	invalid	68	84	Row declares no attribute `available`
 attribute-portable-available-literal.jsx	attribute:portable	unsupported	71	86	not in the slice: available takes {true}, {false} or an expression
+element-portable-image-without-source.jsx	element:portable	invalid	76	106	an Image needs the resource of its picture: `source`
+element-portable-image-unnamed.jsx	element:portable	invalid	76	105	an Image needs its text alternative, `label`, or says that it is decorative
+element-portable-image-decorative-label.jsx	element:portable	invalid	76	138	a decorative Image has no label
+element-image-content.jsx	element:form	unsupported	121	125	not in the slice: an Image holds no children: it shows the picture of its source
+attribute-portable-image-source.jsx	attribute:portable	invalid	90	113	source names a std::core::Resource of the model: source="mark"
+attribute-portable-image-decorative.jsx	attribute:portable	invalid	104	122	an Image that is no decoration has a label; one that is says decorative={true}
+attribute-portable-image-tone.jsx	attribute:portable	invalid	119	128	Image declares no attribute `tone`
+each-if-else.jsx	control:form	unsupported	191	227	not in the slice: an If that skips the items of an Each takes no Else
+each-if-control.jsx	control:form	unsupported	139	211	not in the slice: an Each holds one keyed element or call, which an If may hold
+each-if-unkeyed.jsx	control:form	unsupported	110	168	not in the slice: an Each child without key

@@ -1442,3 +1442,29 @@ replies. A present node is nonempty and requires a moved step. A
 the same [two-actor service checks](../writers/ui-web/tests/browser/service.spec.mjs)
 against the generated services. The older case also inspects the actual node
 in the HTTP response.
+
+**D177 A picture in authored JSX.** The slice reads the portable kind Image:
+`<Image id="mark" source="app::mark" label="A ring" variant="kit-icon"/>`.
+`source` is the qualified name of a `std::core::Resource`, never a path: the
+path a resource holds is relative to the file that declares it, and the unit
+of a screen is generated somewhere else. An Image has a `label` or says
+`decorative={true}`. The reader refuses one with neither, one with children
+and a name that is no resource of the model. The variant `kit-icon` makes it
+as large as the token `size-icon`; a stroke in `currentColor` takes the ink of
+the text it stands beside.
+
+**D178 A count of the items that hold a value.** `count(path, value)` counts
+the items the path reaches that equal the value: `count(gaps.status, Open)`,
+`count(part.needs, other)`. The value is a member, a text, a natural, a
+Boolean, a field path or a record of the type the path reaches; another type
+is refused by name. The writer folds the count over the records of the model,
+the runtime counts a live one.
+
+**D179 An Each that skips items.** The child of an `Each` can stand in an
+`If` that reads the item. The key stays on the child. An item whose test is
+not true writes nothing, no empty list item either.
+
+**D180 The link to the page itself.** A Link whose address is the file of the
+page it stands on carries `aria-current="page"`, so one header serves every
+page. An address with a fragment names a place on the page and carries
+nothing.

@@ -5,9 +5,10 @@
 //! `false`, a natural number in its canonical digits as an operand or as the
 //! whole value of an attribute (D51, D141), a decimal in its canonical
 //! numeral (`1.5`) and a duration (`90s`, `1.5s`, `250ms`) as an operand of
-//! a comparison (D148), `count(path)`, the number of
-//! items of a list or entries of a map (D140), and in an event attribute an
-//! action call with named arguments. A comparison does not chain, as spec's
+//! a comparison (D148), `count(path)`, the number of items of a list or
+//! entries of a map (D140), `count(path, value)`, the number of items equal
+//! to a value (D178), and in an event attribute an action call with named
+//! arguments. A comparison does not chain, as spec's
 //! does not. Every other form is refused: `inexpressible` where spec
 //! 0.1 has no form for it (docs/grammar.md), `unsupported` where it has one
 //! that the slice does not read.
@@ -41,8 +42,14 @@ pub enum Expr {
     Duration { ms: u64, text: String, span: Span },
     /// `count(path)`: the number of items of the list or entries of the map
     /// a field path reads (spec's built-in `count`, records/console-design.md
-    /// D140); `of` is the path.
-    Count { of: Box<Expr>, span: Span },
+    /// D140); `of` is the path. With `value`, `count(path, value)`: the
+    /// number of items equal to the value, where the path may read a field
+    /// of each item of a list, `count(gaps.status, Open)` (D178).
+    Count {
+        of: Box<Expr>,
+        value: Option<Box<Expr>>,
+        span: Span,
+    },
     /// `left == right`, `left != right`, and since D141 `left < right`,
     /// `left <= right`, `left > right` and `left >= right`.
     Compare {
@@ -492,8 +499,8 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
             Tok::Ident(n) if matches!(n.as_str(), "and" | "or" | "not" | "implies") => {
                 format!("the operator `{n}`")
             }
-            // `count(path)` (D140); the built-in of two arguments and a count
-            // of anything but a field path stay unread.
+            // `count(path)` (D140) and `count(path, value)` (D178); a count
+            // of anything but a field path stays unread.
             Tok::Ident(n)
                 if n == "count"
                     && next.is_some_and(|n| is_punct(n, "("))
@@ -502,7 +509,10 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
                 if count_call(&tokens[i..]).is_some() {
                     continue;
                 }
-                "a count of anything but one field path, count(path)".into()
+                "a count of anything but a field path and a value, count(path) or \
+                 count(path, value), the value a name, a field path, a text, a natural or a \
+                 Boolean"
+                    .into()
             }
             Tok::Ident(_) if next.is_some_and(|n| is_punct(n, "(")) => "a function call".into(),
             // A natural in its canonical digits is an operand (D141), and a
@@ -545,8 +555,10 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
     None
 }
 
-/// The number of tokens of `count(path)` at the start of `tokens`: `count`,
-/// `(`, a name, then `.` and a name for each further segment, and `)`.
+/// The number of tokens of `count(path)` or `count(path, value)` at the
+/// start of `tokens`: `count`, `(`, a name, then `.` and a name for each
+/// further segment, then for a value `,` and a field path or one literal
+/// token, and `)`.
 fn count_call(tokens: &[Token]) -> Option<usize> {
     let ident = |i: usize| matches!(tokens.get(i).map(|t| &t.tok), Some(Tok::Ident(n)) if n != "true" && n != "false");
     if !(is_ident(tokens.first()?, "count") && is_punct(tokens.get(1)?, "(") && ident(2)) {
@@ -1257,6 +1269,38 @@ mod tests {
             assert!(r.reason.contains("count(path)"), "{t}: {}", r.reason);
         }
         let call = parse_action("f(n: count(x.items))", 0, 20).unwrap();
+        assert_eq!(call.arguments[0].value.form(), "count");
+    }
+
+    /// `count(path, value)` (D178): the value is a name, a field path or a
+    /// literal, and the count stands wherever a count of one argument does.
+    #[test]
+    fn a_count_reads_the_value_its_items_equal() {
+        let value = |t: &str| match p(t).unwrap() {
+            Expr::Count {
+                value: Some(v),
+                of,
+                span,
+            } => {
+                assert_eq!(of.form(), "path", "{t}");
+                assert_eq!(span, Span::new(0, t.len()), "{t}");
+                (v.form(), v.span())
+            }
+            other => panic!("{t}: {other:?}"),
+        };
+        assert_eq!(value("count(gaps.status, Open)").0, "path");
+        assert_eq!(value("count(gaps.status, Open)").1, Span::new(19, 23));
+        assert_eq!(value("count(r.uses, focus)").0, "path");
+        assert_eq!(value("count(r.names, \"x\")").0, "text");
+        assert_eq!(value("count(r.sizes, 2)").0, "natural");
+        assert_eq!(value("count(r.flags, true)").0, "bool");
+        let Expr::Compare { left, op, .. } = p("count(r.uses, focus) > 0").unwrap() else {
+            panic!("a comparison of a count")
+        };
+        assert_eq!((left.form(), op), ("count", CompareOp::Gt));
+        let t = "f(n: count(x.items, Open), m: 2)";
+        let call = parse_action(t, 0, t.len()).unwrap();
+        assert_eq!(call.arguments.len(), 2);
         assert_eq!(call.arguments[0].value.form(), "count");
     }
 

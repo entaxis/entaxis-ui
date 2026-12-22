@@ -1,0 +1,242 @@
+//! The writer over the synthetic pages of the pieces a site is made of
+//! (records/console-design.md D177 on): for each name of [`PIECES`] the units
+//! of its screens as the reader writes them (writers/fixtures/<name>, held to
+//! the reader by writers/ui-reader/tests/pieces.rs), the model and the pages
+//! beside the screens (writers/fixtures/jsx/<name>) and the kit's units. The
+//! page `<name>.html` is held byte for byte to tests/golden/<name>-page/
+//! (`UI_WEB_BLESS=1` writes it anew) and written to
+//! build/writers/ui-web/<name>-page/ for review; its style sheet is every
+//! page's.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use spec_check::{SourceFile, check_sources};
+use spec_model::Model;
+use spec_protocol::WrittenFile;
+use ui_web::{Options, Refusal};
+
+const PIECES: [&str; 2] = ["pictures", "tally"];
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The `.spec` files of `dir`, sorted, as `dir/<name>`.
+fn spec_files(dir: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(root().join(dir))
+        .unwrap_or_else(|e| panic!("{dir}: {e}"))
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .filter(|n| n.ends_with(".spec") && n != ".spec")
+        .map(|n| format!("{dir}/{n}"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// The checked model of `piece`, each source named by its path, against
+/// whose directory the checker resolves a resource, and changed by `edit`,
+/// which takes the source's name and its text.
+fn model(piece: &str, edit: &dyn Fn(&str, String) -> String) -> Model {
+    let mut names = spec_files(".model");
+    names.extend(spec_files(&format!("writers/fixtures/{piece}")));
+    names.extend(spec_files(&format!("writers/fixtures/jsx/{piece}")));
+    names.extend(spec_files("writers/fixtures/kit"));
+    let sources: Vec<SourceFile> = names
+        .into_iter()
+        .map(|name| {
+            let path = root().join(&name);
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            SourceFile {
+                text: edit(name.rsplit('/').next().expect("a file"), text),
+                name: path.display().to_string(),
+            }
+        })
+        .collect();
+    let checked = check_sources(&sources);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| format!("{}: {} {:?}", d.code, d.message, d.span))
+        .collect();
+    assert_eq!(errors, Vec::<String>::new(), "{piece}");
+    checked.model.expect("a model")
+}
+
+fn same(_: &str, text: String) -> String {
+    text
+}
+
+fn rendered(m: &Model) -> Result<Vec<WrittenFile>, Refusal> {
+    let options = Options {
+        resources: common::resources(m),
+        ..Options::default()
+    };
+    ui_web::render_with(m, &options)
+}
+
+/// The page of `piece`, whose sources `edit` changed.
+fn page_of(piece: &str, edit: &dyn Fn(&str, String) -> String) -> String {
+    let files = rendered(&model(piece, edit))
+        .unwrap_or_else(|r| panic!("{piece}: {}: {}", r.code, r.message));
+    file(&files, &format!("{piece}.html")).to_string()
+}
+
+fn refusal(piece: &str, edit: &dyn Fn(&str, String) -> String) -> String {
+    match rendered(&model(piece, edit)) {
+        Ok(_) => panic!("{piece}: written"),
+        Err(r) => format!("{}: {}", r.code, r.message),
+    }
+}
+
+fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
+    files
+        .iter()
+        .find(|f| f.path() == path)
+        .unwrap_or_else(|| panic!("no {path}"))
+        .text()
+        .expect("a text file")
+}
+
+/// `text` with `from`, which must stand in it once, replaced by `to`.
+fn replaced(text: String, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "{from}");
+    text.replacen(from, to, 1)
+}
+
+/// The live program the page holds.
+fn live(page: &str) -> serde_json::Value {
+    let open = "<script type=\"application/json\" id=\"ui-live\">";
+    let start = page.find(open).expect("the live program") + open.len();
+    let end = start + page[start..].find("</script>").expect("its end");
+    serde_json::from_str(&page[start..end]).expect("the live program is JSON")
+}
+
+/// The HTML of the element `id` of `page`, from its start tag to the first
+/// `close` after it.
+fn element<'p>(page: &'p str, id: &str, close: &str) -> &'p str {
+    let at = page
+        .find(&format!(" id=\"{id}\""))
+        .unwrap_or_else(|| panic!("no element {id}"));
+    let start = page[..at].rfind('<').expect("its start tag");
+    let end = start + page[start..].find(close).expect("its end tag") + close.len();
+    &page[start..end]
+}
+
+#[test]
+fn the_pages_are_their_golden_pages() {
+    let css =
+        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
+            .expect("the console's app.css");
+    let mut differ = Vec::new();
+    for piece in PIECES {
+        let files = rendered(&model(piece, &same))
+            .unwrap_or_else(|r| panic!("{piece}: {}: {}", r.code, r.message));
+        let out = root().join(format!("build/writers/ui-web/{piece}-page"));
+        std::fs::create_dir_all(&out).expect("the review directory");
+        for f in &files {
+            std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
+        }
+        let name = format!("{piece}.html");
+        let golden = root().join(format!("writers/ui-web/tests/golden/{piece}-page"));
+        if std::env::var_os("UI_WEB_BLESS").is_some() {
+            std::fs::create_dir_all(&golden).expect("the golden directory");
+            std::fs::write(golden.join(&name), file(&files, &name)).expect("a golden file");
+        }
+        let expected = std::fs::read_to_string(golden.join(&name)).unwrap_or_default();
+        if file(&files, &name) != expected {
+            differ.push(name);
+        }
+        assert_eq!(
+            file(&files, "app.css"),
+            css,
+            "{piece}: one app.css for every page"
+        );
+    }
+    assert_eq!(
+        differ,
+        Vec::<String>::new(),
+        "pages differ from tests/golden; see build/writers/ui-web/<name>-page"
+    );
+}
+
+/// A screen's Image (D177) shows the picture of the resource it names: the
+/// SVG stands in the page, its strokes in the ink of their place, named by
+/// its label or hidden from an assistive technology, and takes its variant.
+#[test]
+fn an_image_of_a_screen_shows_the_resource_it_names() {
+    let page = page_of("pictures", &same);
+    let mark = element(&page, "pictures.mark", "</span>");
+    assert!(
+        mark.starts_with(
+            "<span id=\"pictures.mark\" aria-label=\"A ring\" class=\"Image\" role=\"img\"><svg "
+        ),
+        "{mark}"
+    );
+    assert!(mark.contains("stroke=\"currentColor\""), "{mark}");
+    let ornament = element(&page, "pictures.line.ornament", "</span>");
+    assert!(
+        ornament.starts_with(
+            "<span id=\"pictures.line.ornament\" aria-hidden=\"true\" class=\"Image kit-icon\"><svg "
+        ),
+        "{ornament}"
+    );
+    assert_eq!(page.matches("<rect ").count(), 2, "one tile per shape");
+}
+
+/// The link to the page itself is the current page (D180): the one to an
+/// anchor of the page is not.
+#[test]
+fn the_link_to_the_page_itself_is_the_current_page() {
+    let page = page_of("tally", &same);
+    assert!(element(&page, "tally.pages.here", "</a>").contains(" aria-current=\"page\""));
+    assert!(!element(&page, "tally.pages.stock", "</a>").contains("aria-current"));
+    assert_eq!(page.matches("aria-current=\"page\"").count(), 1);
+}
+
+/// `count(path, value)` (D178) of the model's records is folded when the page
+/// is built: over a field of the items of a list, a member, a text and a
+/// record; the live one stands in the program with its value.
+#[test]
+fn a_count_of_a_value_is_folded_or_live() {
+    let page = page_of("tally", &same);
+    assert!(element(&page, "tally.built", "</p>").ends_with(">2 of 4 built</p>"));
+    assert!(
+        element(&page, "tally.frame.part.head.needed", "</p>").ends_with(">1 of this name</p>")
+    );
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert!(
+        program.contains(r#"{"count":[{"p":["v1","data","status"]},{"m":"Built"}]}"#),
+        "{program}"
+    );
+}
+
+/// An Each whose child stands in an If (D179) shows the items the test is
+/// true for: the parts that need a part, none for the one nothing needs, and
+/// no empty item for one it skips; live, the runtime chooses in each item.
+#[test]
+fn an_each_skips_the_items_its_test_is_not_true_for() {
+    let page = page_of("tally", &same);
+    let users = |part: &str| {
+        element(&page, &format!("tally.{part}.part.users"), "</ul>")
+            .split("<li")
+            .skip(1)
+            .map(|li| {
+                let start = li.find('>').expect("the item's tag") + 1;
+                li[start..li.find("</li>").expect("its end")].to_string()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(users("frame"), ["Engine", "Cart"]);
+    assert_eq!(users("engine"), ["Cart"]);
+    assert_eq!(users("cart"), Vec::<String>::new());
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert!(program.contains(r#""eq":[{"p":["#), "{program}");
+}

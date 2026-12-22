@@ -132,13 +132,15 @@ fn sources(with: &[&str]) -> Vec<String> {
 }
 
 /// The model a reader's request carries (spec-plugin/2 on) for the `--with` sources
-/// `with` (spec docs/plugins.md §6.5): those sources checked by themselves.
+/// `with` (spec docs/plugins.md §6.5): those sources checked by themselves, each
+/// named by its path, against whose directory the checker resolves a resource
+/// it declares (spec docs/resources.md §2).
 pub fn model_of(with: &[&str]) -> Model {
     let sources: Vec<SourceFile> = sources(with)
         .into_iter()
         .map(|name| SourceFile {
             text: text(&name),
-            name,
+            name: root().join(&name).display().to_string(),
         })
         .collect();
     let checked = check_sources(&sources);
@@ -432,7 +434,7 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
                 | ("Repeat", "item")
                 | ("Query", "as")
                 | ("Parameter", "default") => literal(value),
-                ("Query", "source") => value.clone(),
+                ("Query" | "Element", "source") => value.clone(),
                 other => panic!("{node}: a value of {other:?}"),
             };
             assert_eq!(bytes, expected, "{node}");

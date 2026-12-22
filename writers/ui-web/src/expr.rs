@@ -8,6 +8,8 @@
 //! writes one, D148), a member (`Failed`), `==` and `!=`, the orderings `<`,
 //! `<=`, `>` and `>=` (records/console-design.md D141), `and`, `or`, `not`,
 //! `count(e)`, the number of items of a list or entries of a map (D140),
+//! `count(path, x)`, the number of items equal to `x` of the list the path
+//! reads, or of the values a field has in the items of a list (D178),
 //! and parentheses. A one-name operand of
 //! `==` or `!=` that the binding does not list among its dependencies is a
 //! member (records/console-design.md D21); every other name is the root of a
@@ -240,6 +242,24 @@ impl PVal {
             PVal::List(items) => PVal::Nat(items.len() as u64),
             _ => PVal::Absent,
         }
+    }
+
+    /// `count` of two arguments (records/console-design.md D178): the number
+    /// of items of a list equal to `value`; unknown for a value that is no
+    /// list, and where an equality is unknown.
+    pub(crate) fn count_of(&self, value: &PVal) -> PVal {
+        let PVal::List(items) = self else {
+            return PVal::Absent;
+        };
+        let mut n = 0;
+        for item in items.iter() {
+            match item.same(value) {
+                Some(true) => n += 1,
+                Some(false) => {}
+                None => return PVal::Absent,
+            }
+        }
+        PVal::Nat(n)
     }
 
     /// Three-valued equality of contracts §3: false between values of

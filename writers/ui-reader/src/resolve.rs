@@ -51,10 +51,15 @@
 
 use std::collections::BTreeMap;
 
-use jsx_syntax::{Attribute, Call, Component, Each, Element, Expr, If, Node, Query, Span, Value};
+use jsx_syntax::{
+    Attribute, Call, Component, Each, Element, Expr, If, Node, PortableKind, Query, Span, Value,
+};
 use spec_model::{Instance, TypeRef, Value as SpecValue};
 
 use crate::types::{FieldKind, Members, Shape, Types, unwrap_option};
+
+/// The type of a resource, whose picture an Image shows (D177).
+const RESOURCE: &str = "std::core::Resource";
 
 /// What does not resolve: the coverage kind of its construct, why, and its
 /// place in the input.
@@ -265,6 +270,21 @@ impl<'a> Resolver<'a> {
             }
             _ => None,
         };
+        if e.kind == PortableKind::Image
+            && let Some(Attribute {
+                value: Value::Text {
+                    text: name, span, ..
+                },
+                ..
+            }) = e.attribute("source")
+            && self.named(name, RESOURCE).is_none()
+        {
+            self.problem(
+                "resource",
+                format!("the model has no {RESOURCE} `{name}`, whose picture an Image shows"),
+                *span,
+            );
+        }
         self.scoped(scope, |r| {
             for a in &e.attributes {
                 match &a.value {
@@ -611,6 +631,14 @@ impl<'a> Resolver<'a> {
             Expr::Nat { .. } => Some(Some(self.types.natural())),
             Expr::Decimal { .. } => Some(Some(self.types.decimal())),
             Expr::Duration { .. } => Some(Some(TypeRef::named("Duration"))),
+            Expr::Count {
+                of,
+                value: Some(value),
+                ..
+            } => {
+                self.count_of(of, value);
+                Some(Some(self.types.natural()))
+            }
             Expr::Count { of, .. } => {
                 if let Some(Some(t)) = self.type_of(of)
                     && !matches!(
@@ -643,6 +671,118 @@ impl<'a> Resolver<'a> {
                 Some(Some(TypeRef::named("Bool")))
             }
         }
+    }
+
+    /// `count(of, value)` (records/console-design.md D178): the items `of`
+    /// reads are values of the kind of `value`, and a bare name in no scope
+    /// is a member of their type.
+    fn count_of(&mut self, of: &Expr, value: &Expr) {
+        let Some(items) = self.items(of) else {
+            return;
+        };
+        let member = match value {
+            Expr::Path { segments, span }
+                if segments.len() == 1 && self.in_scope(&segments[0]).is_none() =>
+            {
+                Some((segments[0].clone(), *span))
+            }
+            _ => None,
+        };
+        if let Some((m, span)) = member {
+            if let Some(t) = items {
+                self.member_of(&m, span, &t, &format!("an item of `{}`", source(of)));
+            }
+            return;
+        }
+        let (Some(t), Some(Some(v))) = (items, self.type_of(value)) else {
+            return;
+        };
+        let (Some(ct), Some(cv)) = (self.types.class(&t), self.types.class(&v)) else {
+            return;
+        };
+        if ct != cv {
+            self.problem(
+                "comparison",
+                format!(
+                    "an item of `{}` is a {} and `{}` a {}: values of different kinds are unequal",
+                    source(of),
+                    type_text(&t),
+                    source(value),
+                    type_text(&v)
+                ),
+                of.span().to(value.span()),
+            );
+        }
+    }
+
+    /// The type of the items a count of a value reads: of the path's list
+    /// or set, or of a field each item of a list or a set of the path has,
+    /// `gaps.status` over `gaps: List<Gap>`; `None` after a problem.
+    fn items(&mut self, of: &Expr) -> Option<Ty> {
+        let Expr::Path { segments, span } = of else {
+            return self.type_of(of);
+        };
+        let Some(root) = self.in_scope(&segments[0]).cloned() else {
+            self.path(segments, *span);
+            return None;
+        };
+        let item = |t: &TypeRef| match unwrap_option(t) {
+            TypeRef::Named { name, args } if matches!(name.as_str(), "List" | "Set") => {
+                Some(args.first().cloned())
+            }
+            _ => None,
+        };
+        let mut ty = root;
+        let mut through = false;
+        for (i, segment) in segments.iter().enumerate().skip(1) {
+            let Some(t) = ty else {
+                return Some(None);
+            };
+            let of = match item(&t) {
+                Some(Some(each)) if !through => {
+                    through = true;
+                    each
+                }
+                Some(None) => return Some(None),
+                _ => t,
+            };
+            match self.field(&of, segment) {
+                Ok(next) => ty = next,
+                Err(why) => {
+                    self.problem(
+                        "path",
+                        format!("`{}`: {why}", segments[..=i].join(".")),
+                        *span,
+                    );
+                    return None;
+                }
+            }
+        }
+        if through {
+            return Some(ty);
+        }
+        let Some(t) = ty else {
+            return Some(None);
+        };
+        if let TypeRef::Named { name, .. } = unwrap_option(&t)
+            && self.types.is_any(name)
+        {
+            return Some(None);
+        }
+        let Some(each) = item(&t) else {
+            self.problem(
+                "count",
+                format!(
+                    "`{}` is a {}; count(path, value) counts the items of a list or a set, or the \
+                     values a field has in the items of one",
+                    source(of),
+                    type_text(&t)
+                ),
+                *span,
+            );
+            return None;
+        };
+        Some(each)
     }
 
     fn path(&mut self, segments: &[String], span: Span) -> Option<Ty> {
@@ -827,15 +967,19 @@ impl<'a> Resolver<'a> {
         let Some(Some(t)) = self.type_of(other) else {
             return;
         };
-        match self.types.members(&t) {
+        self.member_of(m, span, &t, &format!("`{}`", source(other)));
+    }
+
+    /// The member `m` against the type `t` of `what`.
+    fn member_of(&mut self, m: &str, span: Span, t: &TypeRef, what: &str) {
+        match self.types.members(t) {
             Members::Unknown => {}
             Members::Of(set) if set.iter().any(|s| s == m) => {}
             Members::Of(set) => self.problem(
                 "member",
                 format!(
-                    "`{m}` is no member of {}, the type of `{}`: {}",
-                    type_text(unwrap_option(&t)),
-                    source(other),
+                    "`{m}` is no member of {}, the type of {what}: {}",
+                    type_text(unwrap_option(t)),
                     set.join(", ")
                 ),
                 span,
@@ -843,9 +987,8 @@ impl<'a> Resolver<'a> {
             Members::None => self.problem(
                 "member",
                 format!(
-                    "`{m}` names nothing in scope, and `{}`, a {}, has no members",
-                    source(other),
-                    type_text(&t)
+                    "`{m}` names nothing in scope, and {what}, a {}, has no members",
+                    type_text(t)
                 ),
                 span,
             ),
@@ -973,6 +1116,11 @@ fn source(e: &Expr) -> String {
         Expr::Nat { value, .. } => value.to_string(),
         Expr::Decimal { numeral, .. } => numeral.clone(),
         Expr::Duration { text, .. } => text.clone(),
+        Expr::Count {
+            of,
+            value: Some(value),
+            ..
+        } => format!("count({}, {})", source(of), source(value)),
         Expr::Count { of, .. } => format!("count({})", source(of)),
         Expr::Compare {
             op, left, right, ..
@@ -1057,6 +1205,9 @@ pub(crate) fn needs_model(c: &Component, inputs: &Inputs) -> Option<(Span, &'sta
             Node::Query(q) => Some((q.source.span, "a Query")),
             Node::Element(e) => e.attributes.iter().find_map(|a| match &a.value {
                 Value::Action { .. } => Some((a.span, "an event")),
+                _ if e.kind == PortableKind::Image && a.name == "source" => {
+                    Some((a.span, "the resource of an Image"))
+                }
                 Value::Expr {
                     expr: Expr::Compare { .. },
                     ..

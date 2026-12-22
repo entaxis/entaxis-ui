@@ -48,6 +48,9 @@
 //!   `{"m": member}`, `{"none": true}`, `{"eq" | "ne" | "and" | "or": [a, b]}`,
 //!   `{"not": e}`, `{"istrue": e}`, `{"count": e}` (the number of items of
 //!   a list or entries of a map, records/console-design.md D140),
+//!   `{"count": [e, x]}` (the number of items equal to `x` of the list
+//!   the path `e` reads, which reads its further fields in each item of a
+//!   list, D178; with `of` as a comparison has),
 //!   `{"lt" | "le" | "gt" | "ge": [a, b]}` (an ordering, D141); a
 //!   comparison of a decimal or a duration names that kind, `"of":
 //!   "decimal" | "duration"`, which the runtime reads both sides as (D148).
@@ -1698,6 +1701,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
             other => other,
         };
         a.attr("href", href);
+        if current {
+            a.attr("aria-current", json!("page"));
+        }
         if external {
             a.attr("rel", json!("noopener"));
         }
@@ -5868,6 +5874,39 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                 // a value of the model's records.
                 Staged::Const(a) => Staged::Const(a.count()),
                 Staged::Live(e) => Staged::Live(json!({ "count": e })),
+            }
+        }
+        // The number of items equal to a value (D178), folded or the
+        // runtime's as the one of all items is.
+        Ast::CountOf(path, x) => {
+            let list = Ast::Path(path.clone());
+            let (value, is_unknown) = operand(x, scope, ir)?;
+            match (items(path, scope, ir)?, value) {
+                (Staged::Const(PVal::StoredAbsent), _) => {
+                    return Err(Unresolved::Record(
+                        list.text(),
+                        Unread::Invalid(format!(
+                            "it is absent in the model's records, so its number of items is \
+                             unknown in the model, and {NO_UNKNOWN}"
+                        )),
+                    ));
+                }
+                (Staged::Const(items), Staged::Const(value)) => {
+                    Staged::Const(items.count_of(&value))
+                }
+                (items, value) => {
+                    no_unknown_beside_live([(&list, false), (&**x, is_unknown)], scope, ir)?;
+                    let of = match operand_kind(x, &value, scope, ir).as_deref() {
+                        Some("Decimal") => Some("decimal"),
+                        Some("Duration") => Some("duration"),
+                        _ => None,
+                    };
+                    let mut node = json!({ "count": [live(items)?, live(value)?] });
+                    if let Some(of) = of {
+                        node["of"] = json!(of);
+                    }
+                    Staged::Live(node)
+                }
             }
         }
         // An ordering of values known when the page is built is folded; the

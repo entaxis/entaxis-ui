@@ -245,7 +245,8 @@ impl Node {
         }
     }
 
-    /// The `key` of the repeated child of an Each.
+    /// The `key` of the repeated child of an Each, which an If that skips
+    /// items may hold (D179).
     pub fn key(&self) -> Option<&Key> {
         match self {
             Node::Element(n) => n.key.as_ref(),
@@ -400,8 +401,10 @@ pub struct Key {
 /// quote, the table, its rows, cells and caption; a bar list and its
 /// bars (D107); the description list, its groups, each a term and
 /// its details (D111); the graph of a state machine (D121), an empty
-/// element whose attributes bind its graph and marks; and the link (D172),
-/// which holds runs and takes its one destination as `href` or `external`.
+/// element whose attributes bind its graph and marks; the link (D172),
+/// which holds runs and takes its one destination as `href` or `external`;
+/// and the image (D177), an empty element that names its picture's resource
+/// and has a label or is decorative.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
