@@ -1698,3 +1698,21 @@ and `Theme.tokens` have none. The reader took a missing list as empty too. It no
 the model it is given, in both versions of the model, and refuses a list without one at the place in the
 JSX that names the record. It reads `HttpUse.fields` and the `parameters` of an `Action` and a
 `Component`, all empty by default. The digest of the package `entaxis-ui` changes with the model.
+
+**D199 The gate runs on any machine with a toolchain (revises D74, D190 and the gate's stages).**
+`task check` mixed the checks of the writers with those of UI 0.6.x, which need two Entaxis releases,
+installed browsers, Qt 6 and a checkout of the tutorial. It could run on one workstation only, and
+since org's adr-0075 stopped that engine it could not run at all: each landing ran the writers' tasks one
+by one. `task check` now holds these and nothing else. It adds the format, clippy, the check of the model
+and the tests of the roadmap, which no task ran, and `writers:service`, which was a part of the stage of
+Studio. The checks of 0.6.x keep their names under `task check:release`; the parity ledger still lists
+each. The gate installs what it reads: the Spec command line at `SPEC_REV`, as D74 had it, held to the
+pin of `writers/Cargo.lock` by `task spec-cli`; cir at `CIR_REV`; Playwright by its lock file and the
+Chromium of that version. `SPEC=<path>` still names another build of the pinned revision.
+
+Two scripts went. `layout:cir` read the layout library a third time and counted the functions in an
+inline program. The translation reads the same functions and prints what it refuses, and `cir test`
+fails on a refused test, so the task is gone and the translation fails unless cir refuses nothing. A
+shell test for `spec` on the `PATH` went with the installed command line. Every other block script,
+`sh:` and inline program belongs to a task that runs an Entaxis release. They were not written again:
+no session may run that engine, so a new form could not be tested.

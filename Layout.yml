@@ -9,7 +9,6 @@ vars:
   CIR_REV: 2cf559dd98a46480943c040bcf02a339f7dd2664
   CIR_TOOLS: '{{.ROOT_DIR}}/build/cir/{{.CIR_REV}}'
   CIR: '"{{.CIR_TOOLS}}/cir/bin/cir"'
-  CIR_READ_RUST: '"{{.CIR_TOOLS}}/read-rust/bin/read-rust"'
 
 tasks:
   cir:tools:
@@ -25,47 +24,16 @@ tasks:
     cmds:
       - '{{.CIR}} test writers/layout'
 
-  cir:
-    desc: Read the Rust library writers/layout with its tests into cir/1 with read-rust, the Rust front-end of the pinned cir, and fail on any function it refuses
-    deps: [cir:tools]
-    cmds:
-      - rm -rf build/layout-cir
-      - '{{.CIR_READ_RUST}} -out build/layout-cir -tests writers/layout'
-      - silent: true
-        cmd: |
-          node -e '
-            const file = process.argv[1]
-            const report = JSON.parse(require("fs").readFileSync(file, "utf8"))
-            const crates = Array.isArray(report.crates) ? report.crates : []
-            if (!crates.length) {
-              console.error(`layout:cir: ${file} lists no crate`)
-              process.exit(1)
-            }
-            let funcs = 0
-            let read = 0
-            const refused = []
-            for (const crate of crates) {
-              funcs += crate.funcs
-              read += (crate.read ?? []).length
-              refused.push(...(crate.refused ?? []))
-            }
-            for (const r of refused) console.error(`layout:cir: refused ${r.func} at ${r.pos}: ${r.code}: ${r.reason}`)
-            console.log(`layout:cir: cir-read-rust read ${read} of ${funcs} functions of writers/layout including tests, ${refused.length} refused`)
-            if (refused.length) process.exit(1)
-            if (report.refused !== 0 || read !== funcs) {
-              console.error(`layout:cir: ${file} counts ${report.refused} refused and ${funcs - read} unread functions but lists none`)
-              process.exit(1)
-            }
-          ' build/layout-cir/report.json
-
   wasm:translate:
-    desc: Translate writers/layout into a WebAssembly library and its glue with cir's wasm writer in library mode, into build/layout-wasm
+    desc: Translate writers/layout into a WebAssembly library and its glue with cir's wasm writer in library mode, into build/layout-wasm, and fail on any function cir refuses
     internal: true
     run: once
     deps: [cir:tools]
+    set: [pipefail]
     cmds:
       - rm -rf build/layout-wasm
-      - '{{.CIR}} translate writers/layout --to wasm --library -o build/layout-wasm'
+      - '{{.CIR}} translate writers/layout --to wasm --library -o build/layout-wasm | tee build/layout-read.txt'
+      - 'grep -q "; refused: none$" build/layout-read.txt'
 
   wasm:
     desc: Compare the layout module that spec-ui builds in, writers/spec-ui/layout, with a fresh translation of writers/layout

@@ -290,10 +290,7 @@ impl Build {
         }
         compare(&site.join("app.js"), &self.root.join(RUNTIME))?;
         for file in ["graph.mjs", "graph.wasm"] {
-            compare(
-                &site.join(file),
-                &self.root.join(LAYOUT).join(file),
-            )?;
+            compare(&site.join(file), &self.root.join(LAYOUT).join(file))?;
         }
         for file in ["index.html", "routes.json"] {
             compare(

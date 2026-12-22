@@ -25,6 +25,9 @@ vars:
   BOOKS: '--no-stdlib -w 0-spec -w 1-kit -w 2-web -w 2-headless -w targets/web -w "{{.CATALOG}}/std/html.spec" -w "{{.CATALOG}}/pillars/information.spec" -w "{{.CATALOG}}/pillars/logic.spec" -w studio/analysis -w examples/books/books-app.spec -w fixtures/books-targets.spec -w ui-preview.spec --closure ui-preview'
   HTTP: '{{.ES}} --no-stdlib -w 3-web/entaxis-ui-http.spec -w targets/web/entaxis-ui-http-web.spec -w fixtures/http -w "{{.CATALOG}}" --closure entaxis-ui-http-fixtures'
 
+  SPEC_REV: c8f30e4f319241021f289f5b1d51310bd7aca8a2
+  SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec/" .SPEC_REV "/bin/spec")}}'
+
 env:
   ENTAXIS_RUN_HOME: '{{.TASKFILE_DIR}}/build/run'
 
@@ -333,11 +336,30 @@ tasks:
     cmds:
       - node --test "ui-web/runtime/*.test.mjs"
 
-  writers:browser:
-    desc: Test the console's ui-web output in two browser contexts against the test server's API, ui-layout's wasm module beside the runtime
+  writers:lint:
+    desc: Check the format of the writers and of their build tool, and every warning of clippy
+    cmds:
+      - cargo fmt --manifest-path writers/Cargo.toml --all --check
+      - cargo fmt --manifest-path tools/ui-build/Cargo.toml --check
+      - cargo clippy --locked --manifest-path writers/Cargo.toml --target-dir build/writers --all-targets -- -D warnings
+      - cargo clippy --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build --all-targets -- -D warnings
+
+  writers:browser:tools:
+    desc: Install the Playwright that package-lock.json pins and its headless Chromium
+    internal: true
+    run: once
     dir: writers/ui-web/tests/browser
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_GC: '1'
     cmds:
       - npm ci --no-audit --no-fund
+      - npx playwright install chromium-headless-shell
+
+  writers:browser:
+    desc: Test the console's ui-web output in two browser contexts against the test server's API, ui-layout's wasm module beside the runtime
+    deps: [writers:browser:tools]
+    dir: writers/ui-web/tests/browser
+    cmds:
       - npx playwright test --workers=2
 
   writers:tools:test:
@@ -346,44 +368,63 @@ tasks:
     cmds:
       - cargo test --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build
 
+  spec:tools:
+    desc: Install the spec command line of SPEC_REV into build/spec, unless it is there or SPEC names another
+    run: once
+    env:
+      SPEC_COMMIT: '{{.SPEC_REV}}'
+    status:
+      - command -v {{.SPEC | shellQuote}}
+    cmds:
+      - cargo install --git https://github.com/entaxis/spec --rev {{.SPEC_REV}} --locked --bin spec --root "{{.ROOT_DIR}}/build/spec/{{.SPEC_REV}}" spec-cli
+
   spec-cli:
-    desc: Check the installed spec on PATH or the one named by SPEC against writers/Cargo.lock
+    desc: Check the spec command line of SPEC_REV, or the one SPEC names, against the revision writers/Cargo.lock pins
+    deps: [spec:tools]
     run: once
     cmds:
-      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- spec-cli {{.SPEC | default "spec" | shellQuote}}
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- spec-cli {{.SPEC | shellQuote}}
+
+  model:
+    desc: Check the model of the interface
+    deps: [spec-cli]
+    cmds:
+      - '{{.SPEC | shellQuote}} fmt --check .model console'
+      - '{{.SPEC | shellQuote}} check .model'
 
   plan:
-    desc: Check the product roadmap and the refusals of its rules with the spec on PATH or the one named by SPEC
+    desc: Check the product roadmap and the refusals of its rules
+    deps: [spec-cli]
     cmds:
-      - '{{.SPEC | default "spec" | shellQuote}} test .model/plan'
+      - '{{.SPEC | shellQuote}} test .model/plan'
 
   writers:todo:
     desc: Build the default, moved and renamed consoles and the Go service for PROFILES into DIR
     internal: true
-    deps: [writers]
+    deps: [spec-cli, writers]
     cmds:
-      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- todo {{.SPEC | default "spec" | shellQuote}} {{.DIR | shellQuote}} {{.PROFILES | default "" | shellQuote}}
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- todo {{.SPEC | shellQuote}} {{.DIR | shellQuote}} {{.PROFILES | default "" | shellQuote}}
 
   writers:livegraph:
     desc: Build the synthetic live graph pages with the layout module and glue into DIR/site
     internal: true
-    deps: [writers]
+    deps: [spec-cli, writers]
     cmds:
-      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- livegraph {{.SPEC | default "spec" | shellQuote}} {{.DIR | shellQuote}}
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- livegraph {{.SPEC | shellQuote}} {{.DIR | shellQuote}}
 
   writers:service:
     desc: Compare the todo, live graph and spec-service/4 consoles with their goldens and test the sites and Go services in the browser
-    deps: [spec-cli]
+    deps: [spec-cli, writers:browser:tools]
     cmds:
       - task: writers:tools:test
       - task: writers
-      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- service {{.SPEC | default "spec" | shellQuote}}
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- service {{.SPEC | shellQuote}}
 
   writers:console4:
     desc: Build the todo and kinds consoles with spec-plugin/4 into OUT and check each page against its golden
-    deps: [writers]
+    deps: [spec-cli, writers]
     cmds:
-      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- console4 {{.SPEC | default "spec" | shellQuote}} {{.OUT | default "build/writers/console4" | shellQuote}}
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- console4 {{.SPEC | shellQuote}} {{.OUT | default "build/writers/console4" | shellQuote}}
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream
@@ -394,39 +435,42 @@ tasks:
   demo:todo:
     desc: Build the todo app of writers/fixtures/todo-docker, its console and its Go service, seed its tasks through their events, and serve both on 127.0.0.1:7430 (PORT=...) until Ctrl-C
     vars:
-      SPEC: '{{.SPEC | default "spec"}}'
       PORT: '{{.PORT | default "7430"}}'
       SERVICE_PORT: '{{.SERVICE_PORT | default "7431"}}'
-    preconditions: &needSpec
-      - sh: 'command -v "{{.SPEC}}" >/dev/null'
-        msg: 'demo:todo needs the spec command line of github.com/entaxis/spec: put spec on PATH or name it with SPEC=<path to spec>'
     cmds:
       - task: demo:todo:build
-        vars:
-          SPEC: '{{.SPEC}}'
       - node writers/ui-web/serve.mjs --root build/demo/todo/default --upstream 127.0.0.1:{{.SERVICE_PORT}} --port {{.PORT}} --seed writers/fixtures/todo-seed/seed.json -- build/demo/todo/service/go/todo --addr 127.0.0.1:{{.SERVICE_PORT}}
 
   demo:todo:build:
     desc: Build spec-ui, the console of writers/fixtures/todo-docker with spec build --target ui-web on the default route table, and its Go service into build/demo/todo
-    vars:
-      SPEC: '{{.SPEC | default "spec"}}'
-    preconditions: *needSpec
     cmds:
       - task: writers:todo
         vars:
-          SPEC: '{{.SPEC}}'
           DIR: '{{.ROOT_DIR}}/build/demo/todo'
 
   check:
-    desc: Run the conformance suite
+    desc: Run every check that needs no Entaxis release
+    cmds:
+      - task: writers:tools:test
+      - task: writers:lint
+      - task: writers:test
+      - task: writers:runtime
+      - task: writers:serve
+      - task: writers:browser
+      - task: model
+      - task: plan
+      - task: writers:service
+      - task: layout:cir:test
+      - task: layout:wasm
+
+  check:release:
+    desc: Run the checks of Entaxis UI 0.6.x, which need the pinned Entaxis releases, the installed browsers, Qt 6 and the tutorial checkout
     cmds:
       - task: check:build
       - task: check:studio
-      - task: check:cir
 
   check:build:
     desc: Check model, targets and CLI and build the pair used by Studio
-    deps: [writers:test, writers:runtime, writers:serve, writers:browser, layout:cir, layout:wasm]
     cmds:
       - task: build
       - task: http-browser
@@ -445,7 +489,6 @@ tasks:
 
   check:studio:
     desc: Check Studio and the installation against the pair from check:build
-    deps: [spec-cli, writers:service]
     cmds:
       - task: studio
       - |
@@ -455,8 +498,3 @@ tasks:
       - task: library:check
       - task: pages:check
       - task: reviewed
-
-  check:cir:
-    desc: Run the tests of writers/layout on the cir interpreter
-    cmds:
-      - task: layout:cir:test

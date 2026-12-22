@@ -8,7 +8,8 @@ requests keep their existing version. Model 2 values use Spec's canonical
 byte text. The UI rejects supplied secret contents and masks secret markers
 in a trace. A marker cannot be replayed as a credential.
 
-Use `task writers:service SPEC=<path>` with the exact compiler from that pin.
+`task writers:service` builds the compiler of that pin, or takes the one that
+`SPEC=<path>` names (since [D199](console-design.md)).
 The [build commands](../tools/ui-build/src/main.rs) check its commit and
 clean status before building the two service versions. They exercise the
 generated services with Chromium and compare the console pages with their
