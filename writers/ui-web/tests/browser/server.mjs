@@ -36,8 +36,8 @@
 // its current node alone marked (records/console-design.md D166), the third in the second panel of
 // segmented tabs and in a closed disclosure (D167): their GET _/machine/<type>/live answers
 // `machine.live[type]`, the graph with its marks, and the server serves ui-layout's wasm module
-// and its glue beside app.js, /graph.wasm and /graph.mjs, as `task layout:wasm` writes them to
-// build/layout-wasm/ (records/console-design.md D125); 404 while they are not built. The
+// and its glue beside app.js, /graph.wasm and /graph.mjs, as spec-ui builds them in from
+// writers/spec-ui/layout/ (records/console-design.md D125, D190). The
 // synthetic marks page of writers/fixtures/jsx/marks (D168, tests/golden/marks-page) lies at
 // /marks/marks.html with its own app.css, which holds both modes, and calls no API.
 // The lowered documents (records/console-design.md D70) lie below the root too: the contract's
@@ -52,6 +52,8 @@
 // /figures.html and calls no API. The synthetic page of tones a mapping gives (D101,
 // tests/golden/tones-page) lies at /tones.html and reads GET api/tickets; a test changes an
 // instance's state through `collections`, the fixture's live data, to see its badge's tone follow.
+// The synthetic page of runs of writers/fixtures/jsx/runs (D188, tests/golden/runs-page) lies at
+// /runs.html, reads GET api/workbench/scenarios and posts the runs its buttons press.
 // The page of key figures written as a single file (records/console-design.md D104,
 // tests/golden/single-file), a static report with no live binding, lies at /single-file.html,
 // which holds its style sheet and its runtime and calls no API.
@@ -108,14 +110,16 @@ const FILES = {
   "/live.html": ["text/html; charset=utf-8", new URL("../golden/livegraph-page/live.html", import.meta.url)],
   "/current.html": ["text/html; charset=utf-8", new URL("../golden/livegraph-page/current.html", import.meta.url)],
   "/hidden.html": ["text/html; charset=utf-8", new URL("../golden/livegraph-page/hidden.html", import.meta.url)],
-  "/graph.mjs": ["text/javascript; charset=utf-8", new URL("../../../../build/layout-wasm/graph.mjs", import.meta.url)],
-  "/graph.wasm": ["application/wasm", new URL("../../../../build/layout-wasm/graph.wasm", import.meta.url)],
+  "/graph.mjs": ["text/javascript; charset=utf-8", new URL("../../../spec-ui/layout/graph.mjs", import.meta.url)],
+  "/graph.wasm": ["application/wasm", new URL("../../../spec-ui/layout/graph.wasm", import.meta.url)],
   "/guides/getting-started.html": ["text/html; charset=utf-8", new URL("../golden/document-lowered/guides/getting-started.html", import.meta.url)],
   "/handbook/index.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/index.html", import.meta.url)],
   "/handbook/shop/returns.html": ["text/html; charset=utf-8", new URL("../golden/documents/handbook/shop/returns.html", import.meta.url)],
   "/shop/catalog.html": ["text/html; charset=utf-8", new URL("../golden/documents/shop/catalog.html", import.meta.url)],
   "/report/data.html": ["text/html; charset=utf-8", new URL("../golden/documents/report/data.html", import.meta.url)],
   "/tones.html": ["text/html; charset=utf-8", new URL("../golden/tones-page/tones.html", import.meta.url)],
+  "/runs.html": ["text/html; charset=utf-8", new URL("../golden/runs-page/runs.html", import.meta.url)],
+  "/hub.html": ["text/html; charset=utf-8", new URL("../golden/hub-page/hub.html", import.meta.url)],
   "/figures.html": ["text/html; charset=utf-8", new URL("../golden/figures-page/figures.html", import.meta.url)],
   "/brand/index.html": ["text/html; charset=utf-8", new URL("../golden/brand-console/index.html", import.meta.url)],
   "/brand/app.css": ["text/css; charset=utf-8", new URL("../golden/brand-console/app.css", import.meta.url)],

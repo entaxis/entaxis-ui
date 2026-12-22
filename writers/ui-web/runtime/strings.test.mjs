@@ -18,6 +18,12 @@ import {test} from "node:test"
 
 const SOURCE = readFileSync(new URL("./app.js", import.meta.url), "utf8")
 
+// What the runtime does with a node is a statement of the tree, which the writer marks (D183): a name
+// of the kit is a look, and a component outside the kit may have another.
+test("the runtime names no class of the kit", () => {
+  assert.deepEqual(SOURCE.match(/\bkit-[a-z-]+/g) ?? [], [])
+})
+
 // The machine tokens of the runtime's literals outside its diagnostics.
 const MACHINE = new Set([
   // The codes of the cases of the IR's messages and the placeholders the runtime fills by a computed
@@ -41,7 +47,7 @@ const MACHINE = new Set([
   // run-error).
   "GET", "POST", "HTTP", "application", "json", "content", "type", "idempotency", "no", "store",
   "expired", "run",
-  // The live program: its schema, binding forms, expression forms and types (schema ui-web/9,
+  // The live program: its schema, binding forms, expression forms and types (schema ui-web/10,
   // spec-model/1).
   "ui", "web", "if", "each", "query", "sx", "tone", "none", "eq", "ne", "and", "or", "not", "implies", "istrue",
   // A count of a list or a map (D140) and the orderings (D141); a decimal and a duration literal and
@@ -64,6 +70,8 @@ const MACHINE = new Set([
   "root",
   // A meter's numbers and a bar's value and fill (D105, D107).
   "min", "max", "low", "high", "optimum", "bar", "fill",
+  // A ring's value, its track, its arcs and their sum (D181), and a menu to close (D183).
+  "part", "ring", "track", "arc", "pathLength", "dasharray", "dashoffset", "sum", "menu",
   // A state graph's marks (D121): the bindings, the attributes that name a node and an edge, the
   // classes and the value of aria-current of the current node.
   "current", "enabled", "taken", "node", "transitions",
@@ -87,6 +95,8 @@ const MACHINE = new Set([
   "bigint", "boolean", "function", "number", "object", "string", "undefined",
   // The 64 characters of a nonce of an Idempotency-Key.
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+  // The rows a filter chooses from, the texts it reads and the count it writes (D187).
+  "li", "tr", "tbody", "filter", "facet", "shown",
 ])
 
 /** The index of the parameter `what` of each function `src` declares, by its name. */

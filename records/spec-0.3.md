@@ -26,17 +26,15 @@ upgrades each fixture page, builds it on the active files over protocol 3 and ov
 holds it to the page that the tests of the writer render from the frozen model. The two service
 consoles are built the same way from the active files, as sources of the project.
 
-A page on the routes of a service is upgraded without the units of the service, which are a project
-of their own. In Spec 0.1 an `Api` serves every type of its unit, records included. In Spec 0.3 it
-serves systems alone, so `spec upgrade` refuses an `Api` beside the records of `ui`. For the same
-reason the service of the machine page is a file of its own,
-`writers/fixtures/jsx/machine/service.spec`. The build of such a page stands in a file beside the
-units: a manifest is read alone, so its `routesOf` can name no build of another file.
-
-Page and service are one unit all the same (Spec `docs/routes.md` §2, a client build), and two
-upgrades number its declarations twice. The page `workbench` has types of its own beside the service
-and stops with `bad-attribute: two declarations have the same place`. It stays red until
-`spec upgrade --build` reads `routesOf` and the task upgrades such a page as one unit.
+A page on the routes of a service and the unit of that service are one unit (Spec `docs/routes.md` §2,
+a client build), so they are upgraded in one step. Two upgrades would number its declarations twice.
+In Spec 0.1 an `Api` serves every type of its unit, records included. In Spec 0.3 it serves systems
+alone, so the page is upgraded as the client of its service: `spec upgrade --build` takes the served
+types from the build in `routesOf`, and the records of `ui` are none of them. The service of the
+machine page is a file of its own, `writers/fixtures/jsx/machine/service.spec`, because the build of
+the service takes it alone. The route table is upgraded as a project of its own, and the build of the
+page stands in a file beside it: a manifest is read alone, so its `routesOf` can name no build of
+another file.
 
 An upgrade writes each `#[seq(n)]` as the place of the declaration in the whole unit it proves.
 A package upgraded together with other declarations can hold other numbers than the same package
@@ -74,15 +72,16 @@ when both consoles and the three todo profiles equal their goldens (`todo-docker
 - Documents: `contracts::document` of the catalog is 0.1, so a document that uses the published
   catalog keeps the package `entaxis-ui` of revision `49b257f`.
 - The fixture `records`: its derived fields have no 0.3 form in the pinned Spec.
+- The roadmap `.model/plan`, a project of its own that no page reads.
 - The frozen declarations above, which nothing but the tests reads.
 
 The draft 4 carries text files only and neither resources nor a route table for the writer (Spec
 `docs/plugins.md` §6.7). The page `images` stops there with `ui-web-invalid` and `livegraph` with
 `ui-web-unsupported`. The four pages on the routes of a service (`machine`, `marks`, `messages`,
 `workbench`) stop with `ui-web-invalid`: without the table the writer cannot tell that the build
-of the service needs no page. Over protocol 3 all but `workbench` equal their golden pages, with
-Spec at `4d8b8be7`: the pin of the writers gives a build in Spec 0.3 no route table yet. The two
-service consoles build over the draft on the default routes.
+of the service needs no page. Over protocol 3 every page equals its golden page, with Spec at
+`2b75f6de`: the pin of the writers gives a build in Spec 0.3 no route table yet. The two service
+consoles build over the draft on the default routes, and stop with `ui-web-invalid` on moved ones.
 
 ## Integration on 21 December 2026
 

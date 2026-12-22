@@ -59,7 +59,7 @@ fn fit_climb() {
     let report = fit_search(&fit_params());
     assert_eq!(report.best, report.trace[report.trace.len() - 1]);
     assert!(report.trace.len() <= 12);
-    assert_eq!(report.best.feasible, report.layout.present);
+    assert_eq!(report.best.feasible, report.layout.is_some());
 }
 
 #[test]
@@ -67,8 +67,7 @@ fn fit_tutorial() {
     let p = fit_params();
     let report = fit_search(&p);
     assert_eq!(scores(&report), [11790, 11406, 11022, 10894, 10766]);
-    assert!(report.layout.present);
-    assert_eq!(report.layout.value, eui_fit_grid(736, 1088, 16));
+    assert_eq!(report.layout, Some(eui_fit_grid(736, 1088, 16)));
     assert_eq!(report.best.min_width, 331);
     assert_eq!(report, eui_fit_climb(&fit_cfg(&p)));
 }
@@ -94,8 +93,7 @@ fn fit_different_groups() {
     };
     let report = fit_search(&p);
     assert_eq!(report.best.score, 9773);
-    assert!(report.layout.present);
-    assert_eq!(report.layout.value, eui_fit_grid(736, 1152, 40));
+    assert_eq!(report.layout, Some(eui_fit_grid(736, 1152, 40)));
 }
 
 #[test]
@@ -105,7 +103,7 @@ fn fit_impossible() {
         ..fit_params()
     };
     let report = fit_search(&p);
-    assert!(!report.best.feasible && !report.layout.present);
+    assert!(!report.best.feasible && report.layout.is_none());
     assert_eq!(report.trace.len(), 1);
 }
 
@@ -129,16 +127,14 @@ fn optimum(width: i64, expected: i64) {
     assert!(improving(&scores(&path)));
     if expected == 0 {
         assert_eq!(grid.feasible, 0);
-        assert!(!grid.best.present);
-        assert!(!path.best.feasible && !path.layout.present);
+        assert!(grid.best.is_none());
+        assert!(!path.best.feasible && path.layout.is_none());
     } else {
         assert!(grid.feasible > 0);
-        assert!(grid.best.present);
-        assert_eq!(grid.best.value.value, expected);
+        assert_eq!(grid.best.unwrap().value, expected);
         assert_eq!(path.best.score, expected);
         assert!(path.best.feasible);
-        assert!(path.layout.present);
-        assert_eq!(path.layout.value.name, "tiles");
+        assert_eq!(path.layout.unwrap().name, "tiles");
     }
 }
 
@@ -150,11 +146,9 @@ fn commands_layouts_320() {
         ..fit_params()
     });
     assert_eq!(grid.feasible, 12);
-    assert_eq!(
-        (grid.best.value.one_until, grid.best.value.two_until),
-        (736, 1088)
-    );
-    assert_eq!(grid.best.value.measures.min_width, 331);
+    let best = grid.best.unwrap();
+    assert_eq!((best.one_until, best.two_until), (736, 1088));
+    assert_eq!(best.measures.min_width, 331);
 }
 
 #[test]
@@ -165,11 +159,9 @@ fn commands_layouts_360() {
         ..fit_params()
     });
     assert_eq!(grid.feasible, 4);
-    assert_eq!(
-        (grid.best.value.one_until, grid.best.value.two_until),
-        (800, 1216)
-    );
-    assert_eq!(grid.best.value.measures.min_width, 372);
+    let best = grid.best.unwrap();
+    assert_eq!((best.one_until, best.two_until), (800, 1216));
+    assert_eq!(best.measures.min_width, 372);
 }
 
 #[test]

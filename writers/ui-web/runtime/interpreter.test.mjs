@@ -10,7 +10,7 @@ import {
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
   evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
-  stateGraph, tagged, taggedRecord, textOf, barWidths,
+  stateGraph, tagged, taggedRecord, textOf, barWidths, ringArcs, ringTotal, leaveMenus, shownRows,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -88,6 +88,17 @@ test("count counts a list's items and a map's entries; anything else is unknown"
     assert.equal(evaluate({count: p("v", field)}, e), undefined, field)
   }
   assert.equal(evaluate({eq: [{count: p("v", "warnings")}, {n: "3"}]}, e), true)
+  // The number of items equal to a value (D178): of a list, and of a field of each item of one.
+  const g = {gaps: [{id: "a", status: new Member("Open"), n: 1}, {id: "b", status: new Member("Done"), n: 2},
+    {id: "c", status: new Member("Open")}], names: ["x", "y", "x"]}
+  assert.equal(evaluate({count: [p("names"), {v: "x"}]}, g), 2)
+  assert.equal(evaluate({count: [p("names"), {v: "z"}]}, g), 0)
+  assert.equal(evaluate({count: [p("gaps", "status"), {m: "Open"}]}, g), 2)
+  assert.equal(evaluate({count: [p("gaps", "status"), {v: "Open"}]}, g), 0, "a text is no member")
+  assert.equal(evaluate({count: [p("gaps", "n"), {n: "2"}]}, g), undefined, "an item without a value")
+  assert.equal(evaluate({count: [p("gaps"), {none: true}]}, g), undefined)
+  assert.equal(evaluate({count: [p("nothing"), {v: "x"}]}, g), undefined)
+  assert.throws(() => evaluate({count: [{v: "x"}, {v: "x"}]}, g), ValueError)
   assert.equal(textOf(evaluate({count: p("v", "open")}, e)), "2")
 })
 
@@ -241,6 +252,60 @@ test("a bar is as long as its value's share of the largest value", () => {
     assert.throws(() => barWidths(["1", value]),
       e => e instanceof ValueError && e.message === `the bar's value ${JSON.stringify(value)} is no number`, String(value))
   }
+})
+
+// The one rule of a ring's arcs and of its sum (records/console-design.md D181), on the cases the
+// writer's unit tests hold (src/ring.rs).
+test("the arcs of a ring fill it", () => {
+  const of = values => ringArcs(values).map(a => `${a.start}+${a.length}`)
+  assert.deepEqual(of(["2", "1", "1"]), ["0.00+50.00", "50.00+25.00", "75.00+25.00"])
+  assert.deepEqual(of(["1", "1", "1"]), ["0.00+33.33", "33.33+33.33", "66.66+33.34"])
+  assert.deepEqual(of(["0", "3"]), ["0.00+0.00", "0.00+100.00"])
+  assert.deepEqual(of(["1.5", "0.5"]), ["0.00+75.00", "75.00+25.00"])
+  assert.deepEqual(of(["0", "0"]), ["0.00+0.00", "0.00+0.00"])
+  assert.deepEqual(of(["9223372036854775807", "1"]), ["0.00+99.99", "99.99+0.01"])
+  assert.deepEqual(of([]), [])
+  for (const value of ["-1", "1.", "one", "", undefined]) {
+    assert.throws(() => ringArcs(["1", value]),
+      e => e instanceof ValueError && e.message === `the part's value ${JSON.stringify(value)} is no number`, String(value))
+  }
+})
+
+// A menu (records/console-design.md D183) closes when the click leaves it or chooses a link in it, and
+// stays while the person clicks elsewhere in it.
+test("a click outside a menu or on its link closes it", () => {
+  const link = {closest: () => link}
+  const text = {closest: () => null}
+  const outside = {closest: () => null}
+  const menu = () => ({open: true, contains: t => t === link || t === text})
+  for (const [target, open] of [[link, false], [text, true], [outside, false]]) {
+    const menus = [menu()]
+    leaveMenus(menus, target)
+    assert.equal(menus[0].open, open)
+  }
+})
+
+// The rows two filters choose (records/console-design.md D187): a row shows when it has every chosen
+// value among its texts of that facet, and the empty value chooses every row.
+test("a row shows when it has the value every filter chose", () => {
+  const rows = [{status: ["Open"], goal: ["speed", "size"]}, {status: ["Closed"], goal: ["size"]}, {status: ["Open"]}]
+  assert.deepEqual(shownRows(rows, {}), [true, true, true])
+  assert.deepEqual(shownRows(rows, {status: "", goal: ""}), [true, true, true])
+  assert.deepEqual(shownRows(rows, {status: "Open", goal: ""}), [true, false, true])
+  assert.deepEqual(shownRows(rows, {status: "Open", goal: "size"}), [true, false, false])
+  assert.deepEqual(shownRows(rows, {status: "", goal: "size"}), [true, true, false])
+  assert.deepEqual(shownRows(rows, {status: "open"}), [false, false, false])
+  assert.deepEqual(shownRows(rows, {toString: "x"}), [false, false, false])
+  assert.deepEqual(shownRows([], {status: "Open"}), [])
+})
+
+
+test("the sum of a ring is written as a number is", () => {
+  assert.equal(ringTotal(["2", "1", "1"]), "4")
+  assert.equal(ringTotal(["1.5", "0.25"]), "1.75")
+  assert.equal(ringTotal(["0.5", "0.5"]), "1")
+  assert.equal(ringTotal(["10", "0"]), "10")
+  assert.equal(ringTotal([]), "0")
 })
 
 test("a live href of a page below the site's root directory goes up to the document it names", () => {
@@ -1365,12 +1430,10 @@ test("the tones page's live program maps each state to its tone, its default for
 })
 
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/9")
-  assert.throws(() => mount({schema: "ui-web/8", root: []}, null, {}), /no ui-web\/9/)
-  assert.throws(() => mount({schema: "ui-web/7", root: []}, null, {}), /no ui-web\/9/)
-  assert.throws(() => mount({schema: "ui-web/6", root: []}, null, {}), /no ui-web\/9/)
-  assert.throws(() => mount({schema: "ui-web/5", root: []}, null, {}), /no ui-web\/9/)
-  assert.throws(() => mount({schema: "ui-web/4", root: []}, null, {}), /no ui-web\/9/)
+  assert.equal(SCHEMA, "ui-web/10")
+  for (let older = 4; older < 10; older += 1) {
+    assert.throws(() => mount({schema: `ui-web/${older}`, root: []}, null, {}), /no ui-web\/10/)
+  }
 })
 
 test("a program's root is a way up to the site's root directory, or it is refused before anything is bound", () => {

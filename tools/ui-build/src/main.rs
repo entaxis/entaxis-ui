@@ -24,6 +24,7 @@ const LIVE: &str = "build/writers/pages/livegraph/out/ui-web";
 const CONSOLES: &str = "build/writers/console4";
 const GOLDEN: &str = "writers/ui-web/tests/golden";
 const RUNTIME: &str = "writers/ui-web/runtime/app.js";
+const LAYOUT: &str = "writers/spec-ui/layout";
 const INSTALLED: &str = "build/writers/installed";
 /// The page of a console in Spec 0.3: the package holds the component, its
 /// consumer the page.
@@ -132,19 +133,22 @@ impl Build {
         let text = include_str!("../fixtures/units.spec.in")
             .replace("@sources@", &serde_json::to_string(units)?);
         File::create_new(&manifest)?.write_all(text.as_bytes())?;
-        self.upgrade(project)?;
+        self.upgrade(project, None)?;
         fs::remove_file(manifest)?;
         File::create_new(project.join("page.spec"))?.write_all(PAGE.as_bytes())?;
         Ok(())
     }
 
-    /// Rewrite the project from Spec 0.1. Its files are copies.
-    fn upgrade(&self, project: &Path) -> Result<()> {
-        run(self
-            .command(&self.root)
-            .arg("upgrade")
-            .arg(project)
-            .args(["--project", "--allow-dirty"]))
+    /// Rewrite the project from Spec 0.1, or the unit of its build `build`.
+    /// Its files are copies.
+    fn upgrade(&self, project: &Path, build: Option<&str>) -> Result<()> {
+        let mut cmd = self.command(&self.root);
+        cmd.arg("upgrade").arg(project);
+        match build {
+            Some(name) => cmd.args(["--build", name]),
+            None => cmd.arg("--project"),
+        };
+        run(cmd.arg("--allow-dirty"))
     }
 
     fn manifest(&self, path: &Path, template: &str, name: &str, digest: &str) -> Result<()> {
@@ -305,10 +309,7 @@ impl Build {
         let site = self.root.join(LIVE);
         compare(&site.join("app.js"), &self.root.join(RUNTIME))?;
         for file in ["graph.mjs", "graph.wasm"] {
-            compare(
-                &site.join(file),
-                &self.root.join("build/layout-wasm").join(file),
-            )?;
+            compare(&site.join(file), &self.root.join(LAYOUT).join(file))?;
         }
         self.compare_todo(&self.root.join(TODO))
     }

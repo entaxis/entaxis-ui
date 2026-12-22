@@ -6,14 +6,10 @@ use std::collections::BTreeMap;
 
 use crate::engine::{UiInstance, UiTree};
 use crate::layout::{
-    CheckedResult, Child, Choice, Layout, OptChoice, OptListOfMeasurement, OptSize, Result, Size,
-    Variant, default_measurements, eui_layout, eui_reject_layout, eui_size_valid, eui_variant,
-    layout_extent, no_measurements, plain_finding, some_measurements, some_size,
+    CheckedResult, Child, Choice, Layout, Measurement, Result, Size, Variant, eui_layout,
+    eui_reject_layout, eui_size_valid, eui_variant, layout_extent, plain_finding,
 };
-use crate::opt::{
-    OptMapOfNum, OptNum, OptStr, contains_text, default_num_map, default_str, lookup_num,
-    lookup_str, no_num, no_num_map, some_bool, some_num, some_str,
-};
+use crate::opt::{contains_text, lookup_num, lookup_str, text_or};
 use crate::text::{lower, parse_number};
 
 /// A responsive change affects only layout properties. The projected
@@ -24,27 +20,13 @@ pub struct Responsive {
     pub layout: BTreeMap<String, String>,
 }
 
-/// `List<Responsive>?`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptListOfResponsive {
-    pub present: bool,
-    pub value: Vec<Responsive>,
-}
-
 /// Intrinsic measurements of one projected child, keyed by its complete
 /// instance path.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preferred {
-    pub width: OptNum,
-    pub height: OptNum,
-    pub measurements: OptListOfMeasurement,
-}
-
-/// `Map<String, Preferred>?`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptMapOfPreferred {
-    pub present: bool,
-    pub value: BTreeMap<String, Preferred>,
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    pub measurements: Option<Vec<Measurement>>,
 }
 
 /// Width and height are the allocations given to the group by its parent.
@@ -52,12 +34,12 @@ pub struct OptMapOfPreferred {
 /// responsive branch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
-    pub width: OptNum,
-    pub height: OptNum,
-    pub tokens: OptMapOfNum,
-    pub offers: OptMapOfNum,
-    pub variants: OptListOfResponsive,
-    pub preferred: OptMapOfPreferred,
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    pub tokens: Option<BTreeMap<String, f64>>,
+    pub offers: Option<BTreeMap<String, f64>>,
+    pub variants: Option<Vec<Responsive>>,
+    pub preferred: Option<BTreeMap<String, Preferred>>,
 }
 
 /// Source paths identify the parent, children and findings, even when keys
@@ -68,73 +50,45 @@ pub struct Placed {
     pub result: Result,
 }
 
-/// `Placed?`: unknown (null) when the responsive choice is.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptPlaced {
-    pub present: bool,
-    pub value: Placed,
-}
-
 /// A placement with every field absent (`{}`).
 pub fn no_placement() -> Placement {
     Placement {
-        width: no_num(),
-        height: no_num(),
-        tokens: no_num_map(),
-        offers: no_num_map(),
-        variants: OptListOfResponsive {
-            present: false,
-            value: Vec::new(),
-        },
-        preferred: OptMapOfPreferred {
-            present: false,
-            value: BTreeMap::new(),
-        },
-    }
-}
-
-/// `default(env.variants, [])`.
-fn default_variants(env: &Placement) -> Vec<Responsive> {
-    if env.variants.present {
-        env.variants.value.clone()
-    } else {
-        Vec::new()
+        width: None,
+        height: None,
+        tokens: None,
+        offers: None,
+        variants: None,
+        preferred: None,
     }
 }
 
 /// `default(default(env.preferred, {})[path], {})`.
 fn preferred_of(env: &Placement, path: &str) -> Preferred {
-    if env.preferred.present {
-        for (k, v) in &env.preferred.value {
+    if let Some(preferred) = &env.preferred {
+        for (k, v) in preferred {
             if k == path {
                 return v.clone();
             }
         }
     }
     Preferred {
-        width: no_num(),
-        height: no_num(),
-        measurements: no_measurements(),
+        width: None,
+        height: None,
+        measurements: None,
     }
 }
 
 /// Only previously resolved, nonnegative token values and numeric literals are
 /// lengths. The negative sentinel ensures an unknown token fails size
 /// validation.
-pub fn eui_units(text: &OptStr, tokens: &BTreeMap<String, f64>) -> OptNum {
-    if !text.present {
-        return no_num();
-    }
-    let token = lookup_num(tokens, &text.value);
-    if token.present {
-        return token;
-    }
-    let parsed = parse_number(&text.value);
-    if parsed.present {
-        some_num(parsed.value)
-    } else {
-        some_num(-1.0)
-    }
+pub fn eui_units(text: &Option<String>, tokens: &BTreeMap<String, f64>) -> Option<f64> {
+    text.as_ref().map(|name| match lookup_num(tokens, name) {
+        Some(token) => token,
+        None => match parse_number(name) {
+            Some(parsed) => parsed.value,
+            None => -1.0,
+        },
+    })
 }
 
 /// A numeric literal or length token requests a fixed dimension. Fill and
@@ -145,12 +99,12 @@ pub fn eui_axis_request(
     axis: &str,
     tokens: &BTreeMap<String, f64>,
 ) -> Size {
-    let v = default_str(&lookup_str(style, axis), "hug");
+    let v = text_or(&lookup_str(style, axis), "hug");
     let explicit = v == "hug" || v == "fill" || v == "fraction" || v == "fixed";
     let value = if explicit {
         lookup_str(style, &(axis.to_string() + "_value"))
     } else {
-        some_str(&v)
+        Some(v.clone())
     };
     Size {
         kind: if explicit {
@@ -192,12 +146,11 @@ fn group_key(k: &str) -> bool {
 
 /// A `<axis>_value` key needs an explicit Fixed, Fill or Fraction request.
 fn value_key_known(style: &BTreeMap<String, String>, axis: &str) -> bool {
-    if !lookup_str(style, &(axis.to_string() + "_value")).present {
+    if lookup_str(style, &(axis.to_string() + "_value")).is_none() {
         return true;
     }
-    let request = lookup_str(style, axis);
-    request.present
-        && (request.value == "fixed" || request.value == "fill" || request.value == "fraction")
+    let request = text_or(&lookup_str(style, axis), "hug");
+    request == "fixed" || request == "fill" || request == "fraction"
 }
 
 /// Reject unsupported layout keys instead of letting an unrecognized
@@ -214,59 +167,50 @@ pub fn eui_known_style(style: &BTreeMap<String, String>) -> bool {
 /// Preserve the child's full path as the layout key, never its title or list
 /// offset.
 pub fn eui_to_child(x: &UiInstance, env: &Placement, actions: &[String]) -> Child {
-    let t = default_num_map(&env.tokens);
+    let t = env.tokens.clone().unwrap_or(BTreeMap::new());
     let pref = preferred_of(env, &x.path);
     Child {
         id: x.path.clone(),
-        width: some_size(&eui_axis_request(&x.layout, "width", &t)),
-        height: some_size(&eui_axis_request(&x.layout, "height", &t)),
-        preferred_width: pref.width.clone(),
-        preferred_height: pref.height.clone(),
-        measurements: some_measurements(&default_measurements(&pref.measurements)),
-        required: some_bool(contains_text(actions, &x.path)),
+        width: Some(eui_axis_request(&x.layout, "width", &t)),
+        height: Some(eui_axis_request(&x.layout, "height", &t)),
+        preferred_width: pref.width,
+        preferred_height: pref.height,
+        measurements: Some(pref.measurements.unwrap_or(Vec::new())),
+        required: Some(contains_text(actions, &x.path)),
     }
 }
 
 /// Select one matching responsive declaration in source order. The viewport
 /// and ancestors have already been offered their widths. A group cannot be its
 /// own named ancestor. Unknown when `eui_variant` is.
-pub fn eui_choose_layout(parent: &UiInstance, env: &Placement) -> OptChoice {
-    let vs = default_variants(env);
+pub fn eui_choose_layout(parent: &UiInstance, env: &Placement) -> Option<Choice> {
+    let vs = env.variants.clone().unwrap_or(Vec::new());
     if vs.is_empty() {
-        return OptChoice {
-            present: true,
-            value: Choice {
-                selected: String::new(),
-                code: String::new(),
-            },
-        };
+        return Some(Choice {
+            selected: String::new(),
+            code: String::new(),
+        });
     }
     for v in &vs {
-        let ancestor = default_str(&v.when.ancestor, "");
+        let ancestor = text_or(&v.when.ancestor, "");
         if ancestor == parent.path || ancestor == parent.id {
-            return OptChoice {
-                present: true,
-                value: Choice {
-                    selected: String::new(),
-                    code: "UI103".to_string(),
-                },
-            };
+            return Some(Choice {
+                selected: String::new(),
+                code: "UI103".to_string(),
+            });
         }
     }
-    let mut whens = Vec::new();
-    for v in &vs {
-        whens.push(v.when.clone());
-    }
-    eui_variant(&default_num_map(&env.offers), &whens)
+    let whens: Vec<Variant> = vs.iter().map(|v| v.when.clone()).collect();
+    eui_variant(&env.offers.clone().unwrap_or(BTreeMap::new()), &whens)
 }
 
 /// An already allocated extent wins. A fixed request can establish the group's
 /// own extent.
-pub fn eui_group_extent(request: &Size, allocation: &OptNum) -> OptNum {
-    if !allocation.present && request.kind == "fixed" {
-        request.value.clone()
+pub fn eui_group_extent(request: &Size, allocation: Option<f64>) -> Option<f64> {
+    if allocation.is_none() && request.kind == "fixed" {
+        request.value
     } else {
-        allocation.clone()
+        allocation
     }
 }
 
@@ -276,12 +220,12 @@ pub fn eui_to_box(
     env: &Placement,
     style: &BTreeMap<String, String>,
 ) -> Layout {
-    let t = default_num_map(&env.tokens);
+    let t = env.tokens.clone().unwrap_or(BTreeMap::new());
     Layout {
         id: parent.path.clone(),
-        kind: lower(&default_str(&lookup_str(style, "kind"), &parent.kind)),
-        width: eui_group_extent(&eui_axis_request(style, "width", &t), &env.width),
-        height: eui_group_extent(&eui_axis_request(style, "height", &t), &env.height),
+        kind: lower(&text_or(&lookup_str(style, "kind"), &parent.kind)),
+        width: eui_group_extent(&eui_axis_request(style, "width", &t), env.width),
+        height: eui_group_extent(&eui_axis_request(style, "height", &t), env.height),
         padding: eui_units(&lookup_str(style, "padding"), &t),
         border: eui_units(&lookup_str(style, "border"), &t),
         gap: eui_units(&lookup_str(style, "gap"), &t),
@@ -314,26 +258,19 @@ pub fn eui_bad_group(path: &str, code: &str, correction: &str) -> Placed {
     }
 }
 
-/// Kleene `&&` of 0.6.x, its operands 1 (true), 0 (false) or -1 (unknown).
-fn and3(a: i64, b: i64) -> i64 {
-    if a == 0 || b == 0 {
-        0
-    } else if a == 1 && b == 1 {
-        1
-    } else {
-        -1
-    }
-}
-
-/// Whether an optional request is Hug: -1 (unknown) when it is absent, as
-/// 0.6.x reads a member of a missing field.
-fn hug3(s: &OptSize) -> i64 {
-    if !s.present {
-        -1
-    } else if s.value.kind == "hug" {
-        1
-    } else {
-        0
+/// Whether an optional request is Hug and `other` holds, by 0.6.x's Kleene
+/// `&&`: an absent request reads as unknown (`None`), which only a false
+/// `other` decides.
+fn hug_and(s: &Option<Size>, other: bool) -> Option<bool> {
+    match s {
+        Some(size) => Some(size.kind == "hug" && other),
+        None => {
+            if other {
+                None
+            } else {
+                Some(false)
+            }
+        }
     }
 }
 
@@ -351,44 +288,31 @@ pub fn eui_place_measured(box_: &Layout, cs: &[Child]) -> CheckedResult {
     let mut missing = Vec::new();
     let mut unknown = false;
     for c in cs {
-        let width_test = and3(
-            hug3(&c.width),
-            if c.preferred_width.present { 0 } else { 1 },
-        );
-        let mut test = width_test;
-        if width_test != 1 {
-            let mut height_test = and3(
-                hug3(&c.height),
-                if c.preferred_height.present { 0 } else { 1 },
-            );
-            if height_test != 0 {
-                if !c.measurements.present {
+        let width_test = hug_and(&c.width, c.preferred_width.is_none());
+        if width_test == Some(true) {
+            missing.push(c.id.clone());
+            continue;
+        }
+        let mut height_test = hug_and(&c.height, c.preferred_height.is_none());
+        if height_test != Some(false) {
+            match &c.measurements {
+                Some(ms) => {
+                    if !ms.is_empty() {
+                        height_test = Some(false);
+                    }
+                }
+                None => {
                     return CheckedResult {
                         error: "eui_place_measured(): let.missing: len() of null".to_string(),
                         present: false,
                         value: eui_reject_layout(box_, &Vec::new()),
                     };
                 }
-                height_test = and3(
-                    height_test,
-                    if c.measurements.value.is_empty() {
-                        1
-                    } else {
-                        0
-                    },
-                );
             }
-            test = if width_test == 0 && height_test == 0 {
-                0
-            } else if height_test == 1 {
-                1
-            } else {
-                -1
-            };
         }
-        if test == 1 {
+        if height_test == Some(true) {
             missing.push(c.id.clone());
-        } else if test == -1 {
+        } else if width_test.is_none() || height_test.is_none() {
             unknown = true;
         }
     }
@@ -449,16 +373,18 @@ pub fn eui_place_chosen(
     variant: &str,
 ) -> Placed {
     let mut style = p.layout.clone();
-    for v in &default_variants(env) {
-        if v.when.name == variant {
-            for (k, value) in &v.layout {
-                style.insert(k.clone(), value.clone());
+    if let Some(vs) = &env.variants {
+        for v in vs {
+            if v.when.name == variant {
+                for (k, value) in &v.layout {
+                    style.insert(k.clone(), value.clone());
+                }
+                break;
             }
-            break;
         }
     }
     let box_ = eui_to_box(p, env, &style);
-    let t = default_num_map(&env.tokens);
+    let t = env.tokens.clone().unwrap_or(BTreeMap::new());
     let mut requests = Vec::new();
     for i in 0..2 {
         requests.push(eui_axis_request(&style, &axis_name(i), &t));
@@ -466,7 +392,7 @@ pub fn eui_place_chosen(
     let mut indefinite = Vec::new();
     for i in 0..2 {
         let kind = &requests[i as usize].kind;
-        if !layout_extent(&box_, &axis_name(i)).present && (kind == "fill" || kind == "fraction") {
+        if layout_extent(&box_, &axis_name(i)).is_none() && (kind == "fill" || kind == "fraction") {
             indefinite.push(i);
         }
     }
@@ -483,7 +409,7 @@ pub fn eui_place_chosen(
         return eui_bad_group(&p.path, "UI401", "Use only supported layout keys.");
     }
     for r in &requests {
-        if !eui_size_valid(&some_size(r)) {
+        if !eui_size_valid(&Some(r.clone())) {
             return eui_bad_group(
                 &p.path,
                 "UI100",
@@ -530,7 +456,7 @@ pub fn eui_place_chosen(
 /// places each nested group again with its allocated frame. Inline runs stay
 /// with their text for measurement by the target. Unknown when the responsive
 /// choice is (no valid variant matches the offers).
-pub fn eui_place_group(tree: &UiTree, parent: &str, env: &Placement) -> OptPlaced {
+pub fn eui_place_group(tree: &UiTree, parent: &str, env: &Placement) -> Option<Placed> {
     let n = tree.nodes.len() as i64;
     let mut at = -1;
     for i in 0..n {
@@ -540,7 +466,7 @@ pub fn eui_place_group(tree: &UiTree, parent: &str, env: &Placement) -> OptPlace
         }
     }
     if at < 0 {
-        return some_placed(eui_bad_group(
+        return Some(eui_bad_group(
             parent,
             "UI001",
             "Select a projected layout group by instance path.",
@@ -548,13 +474,12 @@ pub fn eui_place_group(tree: &UiTree, parent: &str, env: &Placement) -> OptPlace
     }
     let p = &tree.nodes[at as usize];
     if !(p.kind == "Column" || p.kind == "Row" || p.kind == "Stack" || p.kind == "Scroll") {
-        return some_placed(eui_bad_group(
+        return Some(eui_bad_group(
             parent,
             "UI001",
             "Select a projected layout group by instance path.",
         ));
     }
-    let selection = eui_choose_layout(p, env);
     let mut children = Vec::new();
     for node in &tree.nodes {
         let k = node.ancestors.len() as i64;
@@ -575,32 +500,15 @@ pub fn eui_place_group(tree: &UiTree, parent: &str, env: &Placement) -> OptPlace
             }
         }
     }
-    if !selection.present {
-        return OptPlaced {
-            present: false,
-            value: eui_bad_group(parent, "", ""),
-        };
-    }
-    if !selection.value.code.is_empty() {
-        return some_placed(eui_bad_group(
-            parent,
-            &selection.value.code,
-            "Supply definite ancestor offers and a final unconditional branch.",
-        ));
-    }
-    some_placed(eui_place_chosen(
-        p,
-        &children,
-        &actions,
-        env,
-        &selection.value.selected,
-    ))
-}
-
-/// A known placement.
-fn some_placed(value: Placed) -> OptPlaced {
-    OptPlaced {
-        present: true,
-        value,
-    }
+    eui_choose_layout(p, env).map(|choice| {
+        if choice.code.is_empty() {
+            eui_place_chosen(p, &children, &actions, env, &choice.selected)
+        } else {
+            eui_bad_group(
+                parent,
+                &choice.code,
+                "Supply definite ancestor offers and a final unconditional branch.",
+            )
+        }
+    })
 }

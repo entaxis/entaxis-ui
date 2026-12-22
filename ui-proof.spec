@@ -295,7 +295,7 @@ system Boundary {
             measures.go_test_bytes <= 4575;
             measures.go_bytes == measures.go_host_bytes + measures.go_test_bytes;
             measures.foreign_strings <= 21;
-            measures.spec_files <= 135;
+            measures.spec_files <= 134;
             all(
                 let.packages,
                 |p| len(foreign_code(p)) <= ui_literal_budget(p, ui_package_sources(p)),
@@ -752,7 +752,6 @@ file-set project {
         "Pages.yml",
         "Taskfile.yml",
         "Tutorial.yml",
-        "roadmap.spec",
         "ui-proof.spec",
         "ui-install.spec",
         "ui-exercise.spec",

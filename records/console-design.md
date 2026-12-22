@@ -1442,3 +1442,188 @@ replies. A present node is nonempty and requires a moved step. A
 the same [two-actor service checks](../writers/ui-web/tests/browser/service.spec.mjs)
 against the generated services. The older case also inspects the actual node
 in the HTTP response.
+
+**D177 A picture in authored JSX.** The slice reads the portable kind Image:
+`<Image id="mark" source="app::mark" label="A ring" variant="kit-icon"/>`.
+`source` is the qualified name of a `std::core::Resource`, never a path: the
+path a resource holds is relative to the file that declares it, and the unit
+of a screen is generated somewhere else. An Image has a `label` or says
+`decorative={true}`. The reader refuses one with neither, one with children
+and a name that is no resource of the model. The variant `kit-icon` makes it
+as large as the token `size-icon`; a stroke in `currentColor` takes the ink of
+the text it stands beside.
+
+**D178 A count of the items that hold a value.** `count(path, value)` counts
+the items the path reaches that equal the value: `count(gaps.status, Open)`,
+`count(part.needs, other)`. The value is a member, a text, a natural, a
+Boolean, a field path or a record of the type the path reaches; another type
+is refused by name. The writer folds the count over the records of the model,
+the runtime counts a live one.
+
+**D179 An Each that skips items.** The child of an `Each` can stand in an
+`If` that reads the item. The key stays on the child. An item whose test is
+not true writes nothing, no empty list item either.
+
+**D180 The link to the page itself.** A Link whose address is the file of the
+page it stands on carries `aria-current="page"`, so one header serves every
+page. An address with a fragment names a place on the page and carries
+nothing.
+
+**D181 A ring of parts.** The portable kinds Ring and RingPart and the
+components RingChart and RingSlice show parts of a whole, as BarList and Bar
+compare values. A part has a value, a label and a tone. Its arc is its share
+of the sum, which stands in the middle over the ring's label. Below it the
+parts are a list of label and value, which is what an assistive technology
+reads; the drawing is hidden from it. The writer computes the arcs in
+hundredths when it knows every value, else the runtime does with the same
+rule, and both tests hold the same cases. An arc ends where the parts up to
+it end, so rounding leaves no gap. The colors are the tokens `mark-ok`,
+`mark-info`, `mark-warn`, `mark-error` and `mark-neutral`: a mark is a
+graphic at 3:1, so a branding can give it a lighter color than the tone's
+text, which needs 4.5:1. In the theme each mark is its tone's color.
+
+**D182 A hub and its neighbours.** Hub, HubBefore, HubCenter, HubAfter,
+HubNodes and HubNode show one thing and what stands on either side of it,
+each neighbour joined to it by a line. The lines are borders the style sheet
+draws: every node draws its own part of the spine, so they fit whatever the
+nodes hold and need no geometry, no script and no element of the IR. A side
+without nodes shows nothing. On a narrow page the center stands above its
+sides and the lines are gone. This is no graph: nodes that are joined to one
+another need a layout, which the graph of a state machine has.
+
+**D183 One view of several, and a menu.** Views shows one of its View
+children: the one a link of the page names by its anchor, or that holds what
+the link names, else the first. The style sheet chooses with `:target`, so it
+works with scripts off, the address keeps the choice and the browser's back
+button returns to the view before. A menu is the control Menu, a disclosure
+with a label whose links lie over what stands below it. The runtime closes it
+when a click chooses a link or falls outside it; without the runtime the
+person closes it by its label. That is what the control says and no look: the
+writer marks the node with the class `ui-menu`, the runtime reads that mark
+alone, and the kit's component Menu adds its variant. So a component outside
+the kit has the same menu with a look of its own.
+
+**D184 The frame of a site.** SiteShell is the frame of a page of a site, as
+AppShell is an application's: the PageHeader is a bar over the whole width
+with the brand, the links, the current one underlined, and what stands at its
+end, such as a Pill; below it a centered column as wide as the token
+`measure-page`. In it a Panel rules off its PanelHeader and its PanelFooter,
+a Kpi has a KpiHead with an icon and a name above its number, and Split puts
+two parts side by side. Below the token `measure-narrow` they stand below one
+another. A media query reads no custom property, so the writer puts the
+token's value there. These rules are in `runtime/site.css`, which the writer
+appends to `app.css`; every page still has one style sheet.
+
+**D185 An argument that takes some of the records.** `Argument.filter` is a
+binding that reads one record under the name `record`, such as
+`record.status == Open`. An argument of the form Instances takes the records
+it is true for, in the model's order, so a page can have two lists of one
+type and count each. The writer evaluates it when it builds the page. A
+member the field's type does not declare and a result that is no Boolean are
+refused by name: a list with a record too many looks like a right one.
+
+**D186 A row that opens.** A Disclosure is opened by its label, which is one
+text. A Disclosure without a label is opened by its first part instead, a
+Column with the control Summary: `<summary>` in HTML, so its texts are
+phrases (`span`) and it holds texts, headings and pictures, no control, no
+status and no code. A Summary anywhere else, a second one, one inside an Each
+or an If, and a Disclosure with neither or with both are refused by name.
+RowList, OpenRow and RowHead are the components: a list ruled apart, whose
+rows show a title, a line about it, badges at the end and the mark that the
+row opens. The browser opens and closes a row, so it works with scripts off.
+
+**D187 Rows and their filters.** Filtered holds rows and the filters that
+choose which of them show. A Filter names a facet and holds options, one of
+which is chosen, the first one at the start; an option without a value chooses
+every row. A row shows while it holds every chosen value, so filters over two
+facets are a combination. A Filtered has one Filter for each facet: the writer
+refuses a second one by the facet's name, for its choice would replace the
+first one's. What a row holds is what it shows: a Text with
+`facet="status"`, such as a Badge, is the row's value of that facet, and a row
+with several such texts has several values. FilterCount says how many rows
+show by its message `shown`; its own text stands while no script runs. A row
+is an item of the outermost list or a row of a table's body in the Filtered.
+The runtime hides the other rows (`shownRows`), after a choice and after a
+list is filled, and the style sheet a list of which no row shows. Without the
+runtime every row shows and the style sheet hides the filters. Filters read
+what the page shows and call nothing, so D104 writes a page whose only live
+parts they are as a single file. Ordering a table by a column is no part of
+this.
+
+**D188 A button outside a form.** A Text with `control="ActionButton"` binds
+`onPress={action(name: expr, ...)}` in authored JSX, as a Column binds its
+events: the IR and ui-web had the button, only the slice bound events on a
+Column alone. The control is written in the element, so what a press does is
+read there; as every Text it holds `{children}`, so a screen writes its button
+as a component. The same event on another Text is refused, and the button
+binds no other event. A button of a list names its item by a `label` the page
+fills. In a FieldTable a badge or a button at the end of a row keeps its own
+color: the grey of a last value yields to any color of its own.
+
+**D189 The order of an argument's records.** `Argument.order` holds keys of the
+type OrderKey: a binding that reads one record under the name `record`, as a
+filter does, and `descending`. The first key decides, the next one among the
+records that are equal by it, and the model's order among the rest, so
+`record.floor == Upper`, descending, and then `record.title` show the books of
+the upper floor first and each floor's books by their titles. The keys know
+nothing of what the records are about. A key gives a Boolean, a text, a
+natural, a decimal or a duration; a member of a closed set has no order and
+is refused by name. The writer orders when it builds the page: a reader cannot
+reorder a list, and a page needs no script for it.
+
+**D190 spec-ui builds from a revision alone (revises where D165 takes the bytes).**
+The program read the layout module from `build/layout-wasm`, which a task of a
+checkout had to write first with cir and its Rust reader. A consumer that pins
+this repository by revision could not install the writer. `writers/spec-ui/layout`
+now holds `graph.wasm` and `graph.mjs` as a reviewed record. `task layout:wasm`
+translates `writers/layout` with the pinned cir and compares both files byte for
+byte. `task check:build` runs it. After a change of the layout library or of
+`CIR_REV`, `task layout:wasm:record` writes the record again. The writer, its
+tests and its browser checks no longer install cir. Two alternatives were left
+out. A build script that translates the library needs cir's Rust front-end, a
+program of its own on rust-analyzer. A downloaded module needs a release and
+the network during a build.
+
+**D191 A binding asks whether a stored value is absent (extends D170).** D170 let a page show what a
+model stores and refused a read through an absent reference, and no form of a binding could ask first.
+A screen now writes `present(path)`, `absent(path)`, `path == absent` or `path != absent`:
+
+```jsx
+<If test={present(g.reviewer)}>
+  <Paragraph id="reviewer">Reviewed by {g.reviewer.name}</Paragraph>
+  <Else>
+    <Paragraph id="unreviewed">No reviewer</Paragraph>
+  </Else>
+</If>
+```
+
+A choice compiles the branch it takes, so the read stands only for a record whose reference is set.
+
+- *Meaning.* Spec's own: `x == absent` is true exactly when `x` is absent, and `present` and `absent`
+  take a value of any type (spec docs/records.md §2.4 at the writers' pin). A stored value is there
+  whatever it holds, an empty list among them. An unknown value is neither, so a question over a read
+  through an absent reference, or over an unknown result, refuses the page as D170 says.
+- *Guards.* `and` and `or` beside an operand that decides them (`false and x`, `true or x`) are known
+  also where `x` reads through an absent reference or counts an absent list. A unit can therefore write
+  `present(r) and r.name == "a"`. The JSX grammar has no `and`; a screen nests two choices.
+- *Live values.* Refused by name (`ui-web-unsupported`). The runtime and the service view hold one
+  absent value for a value that is absent and for one that is not known yet, so an answer would be
+  wrong for one of the two. The runtime and the schema `ui-web/9` are unchanged.
+- *The literal elsewhere.* `x < absent`, `count(absent)`, `absent == absent` and `absent` alone ask
+  nothing. The reader refuses them at the expression and the writer at the binding.
+- *Tests.* The screen [Reviews.jsx](../writers/fixtures/jsx/records/Reviews.jsx) over one gap with a
+  reviewer and two without, with its [golden page](../writers/ui-web/tests/golden/records-page/reviews.html);
+  the same screen without its guard is refused. The [writer's cases](../writers/ui-web/tests/records.rs)
+  cover each form, a question over an unknown and over a live value, and a condition, an argument, a
+  placeholder and a parameter of type `Value`. The [reader's](../writers/ui-reader/tests/scope.rs)
+  cover the types and the refusals at the path.
+
+**D192 The layout library is plain Rust (revises the reading rules of ui-layout).**
+cir reads Rust into the module that places a live graph. Its first reader knew no `Option`, no
+`char`, no closure and no method of `f64`, so `writers/layout` had a record with `present` and
+`value` for each optional type, its own square root, rounding and minimum, and a decimal parser on
+big integers. The reader at `CIR_REV` reads those forms of the standard library, and the stand-ins
+are gone, with `decimal.rs`. Four remain, because the reader still refuses the plain form: a map is
+read by a loop, `lower` has its own tables, an absent value returns through a `match`, and a result
+that can fail is a `Checked` record. The header of `lib.rs` names each. Layouts are unchanged: the
+fixture tests, the comparison of 20000 random decimals and the golden pages pass as they were.

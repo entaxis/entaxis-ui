@@ -149,7 +149,7 @@ fn a_change_to_any_expected_artifact_fails_the_comparison() {
     }
     for (dir, names) in [
         (ui.root.join(LIVE), "app.js graph.mjs graph.wasm"),
-        (ui.root.join("build/layout-wasm"), "graph.mjs graph.wasm"),
+        (ui.root.join(LAYOUT), "graph.mjs graph.wasm"),
         (todo.join("default"), "index.html routes.json"),
         (golden.join("todo-docker"), "index.html routes.json"),
         (todo.join("moved"), "index.html routes.json app.css app.js"),
@@ -395,7 +395,8 @@ fn every_page_names_its_units_and_its_golden_files() {
         let writer = Path::new("/tools/spec-ui");
         let text = page.manifest(writer).unwrap();
         assert!(text.starts_with("spec 0.1\n") && !text.contains('@'));
-        assert_eq!(text.contains("single-file\"]]"), page.name == "single-file");
+        assert_eq!(text.contains("single-file\"]]"), page.single.is_some());
+        assert_eq!(text.contains("routesOf = "), page.service.is_some());
         if let Some(service) = page.service {
             for unit in service.sources() {
                 assert!(fixtures.join(&unit).is_file(), "{unit}");

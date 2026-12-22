@@ -1,0 +1,766 @@
+//! The writer over the synthetic pages of the pieces a site is made of
+//! (records/console-design.md D177 on): for each name of [`PIECES`] the units
+//! of its screens as the reader writes them (writers/fixtures/<name>, held to
+//! the reader by writers/ui-reader/tests/pieces.rs), the model and the pages
+//! beside the screens (writers/fixtures/jsx/<name>) and the kit's units. The
+//! page `<name>.html` is held byte for byte to tests/golden/<name>-page/
+//! (`UI_WEB_BLESS=1` writes it anew) and written to
+//! build/writers/ui-web/<name>-page/ for review; its style sheet is every
+//! page's.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use spec_check::{SourceFile, check_sources};
+use spec_model::{Assignment, Model, Value};
+use spec_protocol::WrittenFile;
+use ui_web::{Options, Refusal};
+
+const PIECES: [&str; 8] = [
+    "filter", "hub", "pictures", "rings", "rows", "runs", "site", "tally",
+];
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The `.spec` files of `dir`, sorted, as `dir/<name>`.
+fn spec_files(dir: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(root().join(dir))
+        .unwrap_or_else(|e| panic!("{dir}: {e}"))
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .filter(|n| n.ends_with(".spec") && n != ".spec")
+        .map(|n| format!("{dir}/{n}"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// The checked model of `piece`, each source named by its path, against
+/// whose directory the checker resolves a resource, and changed by `edit`,
+/// which takes the source's name and its text.
+fn model(piece: &str, edit: &dyn Fn(&str, String) -> String) -> Model {
+    let mut names = spec_files("writers/fixtures/model-01");
+    names.extend(spec_files(&format!("writers/fixtures/{piece}")));
+    names.extend(spec_files(&format!("writers/fixtures/jsx/{piece}")));
+    names.extend(spec_files("writers/fixtures/kit"));
+    let sources: Vec<SourceFile> = names
+        .into_iter()
+        .map(|name| {
+            let path = root().join(&name);
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            SourceFile {
+                text: edit(name.rsplit('/').next().expect("a file"), text),
+                name: path.display().to_string(),
+            }
+        })
+        .collect();
+    let checked = check_sources(&sources);
+    let errors: Vec<String> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| format!("{}: {} {:?}", d.code, d.message, d.span))
+        .collect();
+    assert_eq!(errors, Vec::<String>::new(), "{piece}");
+    checked.model.expect("a model")
+}
+
+fn same(_: &str, text: String) -> String {
+    text
+}
+
+fn rendered(m: &Model) -> Result<Vec<WrittenFile>, Refusal> {
+    let options = Options {
+        resources: common::resources(m),
+        ..Options::default()
+    };
+    ui_web::render_with(m, &options)
+}
+
+/// The page of `piece`, whose sources `edit` changed.
+fn page_of(piece: &str, edit: &dyn Fn(&str, String) -> String) -> String {
+    let files = rendered(&model(piece, edit))
+        .unwrap_or_else(|r| panic!("{piece}: {}: {}", r.code, r.message));
+    file(&files, &format!("{piece}.html")).to_string()
+}
+
+fn refusal(piece: &str, edit: &dyn Fn(&str, String) -> String) -> String {
+    match rendered(&model(piece, edit)) {
+        Ok(_) => panic!("{piece}: written"),
+        Err(r) => format!("{}: {}", r.code, r.message),
+    }
+}
+
+fn file<'f>(files: &'f [WrittenFile], path: &str) -> &'f str {
+    files
+        .iter()
+        .find(|f| f.path() == path)
+        .unwrap_or_else(|| panic!("no {path}"))
+        .text()
+        .expect("a text file")
+}
+
+/// `text` with `from`, which must stand in it once, replaced by `to`.
+fn replaced(text: String, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "{from}");
+    text.replacen(from, to, 1)
+}
+
+/// The live program the page holds.
+fn live(page: &str) -> serde_json::Value {
+    let open = "<script type=\"application/json\" id=\"ui-live\">";
+    let start = page.find(open).expect("the live program") + open.len();
+    let end = start + page[start..].find("</script>").expect("its end");
+    serde_json::from_str(&page[start..end]).expect("the live program is JSON")
+}
+
+/// The HTML of the element `id` of `page`, from its start tag to the first
+/// `close` after it.
+fn element<'p>(page: &'p str, id: &str, close: &str) -> &'p str {
+    let at = page
+        .find(&format!(" id=\"{id}\""))
+        .unwrap_or_else(|| panic!("no element {id}"));
+    let start = page[..at].rfind('<').expect("its start tag");
+    let end = start + page[start..].find(close).expect("its end tag") + close.len();
+    &page[start..end]
+}
+
+#[test]
+fn the_pages_are_their_golden_pages() {
+    let css =
+        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
+            .expect("the console's app.css");
+    let mut differ = Vec::new();
+    for piece in PIECES {
+        let files = rendered(&model(piece, &same))
+            .unwrap_or_else(|r| panic!("{piece}: {}: {}", r.code, r.message));
+        let out = root().join(format!("build/writers/ui-web/{piece}-page"));
+        std::fs::create_dir_all(&out).expect("the review directory");
+        for f in &files {
+            std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
+        }
+        let name = format!("{piece}.html");
+        let golden = root().join(format!("writers/ui-web/tests/golden/{piece}-page"));
+        if std::env::var_os("UI_WEB_BLESS").is_some() {
+            std::fs::create_dir_all(&golden).expect("the golden directory");
+            std::fs::write(golden.join(&name), file(&files, &name)).expect("a golden file");
+        }
+        let expected = std::fs::read_to_string(golden.join(&name)).unwrap_or_default();
+        if file(&files, &name) != expected {
+            differ.push(name);
+        }
+        assert_eq!(
+            file(&files, "app.css"),
+            css,
+            "{piece}: one app.css for every page"
+        );
+    }
+    assert_eq!(
+        differ,
+        Vec::<String>::new(),
+        "pages differ from tests/golden; see build/writers/ui-web/<name>-page"
+    );
+}
+
+/// A screen's Image (D177) shows the picture of the resource it names: the
+/// SVG stands in the page, its strokes in the ink of their place, named by
+/// its label or hidden from an assistive technology, and takes its variant.
+#[test]
+fn an_image_of_a_screen_shows_the_resource_it_names() {
+    let page = page_of("pictures", &same);
+    let mark = element(&page, "pictures.mark", "</span>");
+    assert!(
+        mark.starts_with(
+            "<span id=\"pictures.mark\" aria-label=\"A ring\" class=\"Image\" role=\"img\"><svg "
+        ),
+        "{mark}"
+    );
+    assert!(mark.contains("stroke=\"currentColor\""), "{mark}");
+    let ornament = element(&page, "pictures.line.ornament", "</span>");
+    assert!(
+        ornament.starts_with(
+            "<span id=\"pictures.line.ornament\" aria-hidden=\"true\" class=\"Image kit-icon\"><svg "
+        ),
+        "{ornament}"
+    );
+    assert_eq!(page.matches("<rect ").count(), 2, "one tile per shape");
+}
+
+/// The link to the page itself is the current page (D180): the one to an
+/// anchor of the page is not.
+#[test]
+fn the_link_to_the_page_itself_is_the_current_page() {
+    let page = page_of("tally", &same);
+    assert!(element(&page, "tally.pages.here", "</a>").contains(" aria-current=\"page\""));
+    assert!(!element(&page, "tally.pages.stock", "</a>").contains("aria-current"));
+    assert_eq!(page.matches("aria-current=\"page\"").count(), 1);
+}
+
+/// `count(path, value)` (D178) of the model's records is folded when the page
+/// is built: over a field of the items of a list, a member, a text and a
+/// record; the live one stands in the program with its value.
+#[test]
+fn a_count_of_a_value_is_folded_or_live() {
+    let page = page_of("tally", &same);
+    assert!(element(&page, "tally.built", "</p>").ends_with(">2 of 4 built</p>"));
+    assert!(
+        element(&page, "tally.frame.part.head.needed", "</p>").ends_with(">1 of this name</p>")
+    );
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert!(
+        program.contains(r#"{"count":[{"p":["v1","data","status"]},{"m":"Built"}]}"#),
+        "{program}"
+    );
+}
+
+/// An Each whose child stands in an If (D179) shows the items the test is
+/// true for: the parts that need a part, none for the one nothing needs, and
+/// no empty item for one it skips; live, the runtime chooses in each item.
+#[test]
+fn an_each_skips_the_items_its_test_is_not_true_for() {
+    let page = page_of("tally", &same);
+    let users = |part: &str| {
+        element(&page, &format!("tally.{part}.part.users"), "</ul>")
+            .split("<li")
+            .skip(1)
+            .map(|li| {
+                let start = li.find('>').expect("the item's tag") + 1;
+                li[start..li.find("</li>").expect("its end")].to_string()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(users("frame"), ["Engine", "Cart"]);
+    assert_eq!(users("engine"), ["Cart"]);
+    assert_eq!(users("cart"), Vec::<String>::new());
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert!(program.contains(r#""eq":[{"p":["#), "{program}");
+}
+
+/// A ring (D181) of parts known when the page is built holds its arcs, each
+/// as long as its value's share of the sum, the sum and the list of its
+/// parts, each with its value; one the page fills holds its track alone and
+/// is marked for the runtime.
+#[test]
+fn a_ring_is_drawn_when_known_and_marked_when_live() {
+    let page = page_of("rings", &same);
+    let known = element(&page, "rings.status", "</ul>");
+    assert!(
+        known.starts_with(
+            "<div id=\"rings.status\" aria-label=\"parts\" class=\"ui-ring kit-ring\" role=\"group\">"
+        ),
+        "{known}"
+    );
+    let arcs: Vec<&str> = known
+        .split("<circle ")
+        .filter(|c| c.contains("ui-ring-arc"))
+        .collect();
+    assert_eq!(arcs.len(), 3, "{known}");
+    for (arc, (length, start, tone)) in arcs.iter().zip([
+        ("25.00", "0.00", Some("warn")),
+        ("75.00", "25.00", Some("ok")),
+        ("0.00", "100.00", Some("neutral")),
+    ]) {
+        assert!(
+            arc.contains(&format!("stroke-dasharray=\"{length} 100\"")),
+            "{arc}"
+        );
+        assert!(
+            arc.contains(&format!("stroke-dashoffset=\"-{start}\"")),
+            "{arc}"
+        );
+        assert_eq!(
+            arc.split("data-tone=\"")
+                .nth(1)
+                .and_then(|t| t.split('"').next()),
+            tone,
+            "{arc}"
+        );
+    }
+    assert!(
+        known.contains("<span class=\"ui-ring-sum\">4</span>"),
+        "{known}"
+    );
+    assert!(
+        known.contains("<span class=\"ui-ring-unit\">parts</span>"),
+        "{known}"
+    );
+    assert!(
+        known.contains(
+            "<span class=\"ui-ring-label\">Built</span> <span class=\"ui-ring-value\">3</span>"
+        ),
+        "{known}"
+    );
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert_eq!(program.matches("\"ring\":true").count(), 1, "{program}");
+}
+
+/// A part stands in a ring, and a ring is named.
+#[test]
+fn a_part_of_no_ring_and_a_ring_without_a_name_are_refused_by_name() {
+    let with = |unit: &'static str, from: &'static str, to: &'static str| {
+        refusal("rings", &move |name, text| {
+            if name == unit {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        })
+    };
+    let alone = with("RingChart.spec", "    kind = Ring\n", "    kind = Column\n");
+    assert!(alone.contains("a RingPart is a child of a Ring"), "{alone}");
+    let bar = with(
+        "RingSlice.spec",
+        "    kind = RingPart\n",
+        "    kind = Bar\n",
+    );
+    assert!(
+        bar.contains("a Bar in a ring, which holds elements of the kind RingPart"),
+        "{bar}"
+    );
+}
+
+/// The views of a map (D183) and their hubs (D182): each part has a view
+/// whose anchor its links name, the nodes before its center are the parts it
+/// needs and the ones after it those that need it, and a side without nodes
+/// holds an empty list, which the style sheet hides.
+#[test]
+fn each_view_is_the_target_of_the_links_that_name_it() {
+    let page = page_of("hub", &same);
+    let nodes = |part: &str, side: &str| {
+        element(
+            &page,
+            &format!("neighbours.body.map.parts.{part}.part.hub.{side}.nodes"),
+            "</ul>",
+        )
+        .split("<a ")
+        .skip(1)
+        .map(|a| {
+            let href = a.split("href=\"#").nth(1).and_then(|h| h.split('"').next());
+            let href = href.expect("the anchor of a node").to_string();
+            assert!(page.contains(&format!(" id=\"{href}\"")), "{href}");
+            a[a.find('>').expect("its tag") + 1..a.find("</a>").expect("its end")].to_string()
+        })
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(nodes("engine", "needs"), ["Frame", "Tank"]);
+    assert_eq!(nodes("engine", "users"), ["Cart"]);
+    assert_eq!(nodes("frame", "needs"), Vec::<String>::new());
+    assert_eq!(nodes("frame", "users"), ["Engine", "Tank", "Cart"]);
+    assert_eq!(page.matches("class=\"Column kit-view\"").count(), 5);
+}
+
+/// A menu (D183) is what its control says, whatever its look: the mark the
+/// runtime closes it by stands on a component of any variant, a disclosure
+/// that is no menu has none, and a menu without a label is refused by name.
+#[test]
+fn a_menu_is_marked_by_its_control() {
+    let with = |from: &'static str, to: &'static str| {
+        move |name: &str, text: String| {
+            if name == "Menu.spec" {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        }
+    };
+    let look = "    literal = \"kit-menu\"\n";
+    let page = page_of("hub", &with(look, "    literal = \"own-look\"\n"));
+    assert_eq!(
+        page.matches("class=\"Column ui-disclosure ui-menu own-look\"")
+            .count(),
+        1,
+        "{page}"
+    );
+    let control = "    control = Menu\n";
+    let page = page_of("hub", &with(control, "    control = Disclosure\n"));
+    assert!(!page.contains("ui-menu"), "{page}");
+    let unnamed = refusal("hub", &with("    label = kitMenu_n0_label\n", ""));
+    assert!(unnamed.contains("a Menu needs a label"), "{unnamed}");
+}
+
+/// The banner of a site's page (D184) holds the brand as the page's first
+/// heading's sibling, the links, the page's own marked, and a pill with its
+/// icon.
+#[test]
+fn the_banner_of_a_site_marks_the_page_it_stands_on() {
+    let page = page_of("site", &same);
+    let top = element(&page, "front.top", "</header>");
+    assert!(
+        element(top, "front.top.nav.front", "</a>").contains(" aria-current=\"page\""),
+        "{top}"
+    );
+    assert!(!element(top, "front.top.nav.shelves", "</a>").contains("aria-current"));
+    let pill = element(top, "front.top.access", "</p>");
+    assert!(pill.contains("class=\"Row kit-pill\""), "{pill}");
+    assert!(pill.contains("<svg "), "{pill}");
+}
+
+/// A row that opens (D186): its head is the summary, whose texts are phrases,
+/// and what follows it is the body.
+#[test]
+fn a_row_opens_by_its_head() {
+    let page = page_of("rows", &same);
+    let row = element(&page, "site.body.loans.rows.grammar.loan", "</details>");
+    assert!(row.contains("<summary"), "{row}");
+    let head = element(
+        &page,
+        "site.body.loans.rows.grammar.loan.head",
+        "</summary>",
+    );
+    assert!(!head.contains("<p") && !head.contains("<div"), "{head}");
+    assert!(head.contains(">A short grammar</span>"), "{head}");
+    assert!(head.contains("data-tone=\"error\""), "{head}");
+    let body = row.split("</summary>").nth(1).expect("the body");
+    assert!(
+        body.starts_with("<div class=\"ui-disclosure-body\">"),
+        "{body}"
+    );
+    assert!(body.contains(">Kept as grammar</p>"), "{body}");
+    assert_eq!(page.matches("<details").count(), 3);
+}
+
+/// A Disclosure has one summary, its label or the first part it holds, and
+/// nothing in a summary answers a press of its own.
+#[test]
+fn a_summary_out_of_place_is_refused_by_name() {
+    let with = |unit: &str, from: &str, to: &str| {
+        refusal("rows", &|name, text| {
+            if name == unit {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        })
+    };
+    let none = with("RowHead.spec", "    control = Summary\n", "");
+    assert!(
+        none.contains("a Disclosure needs a label or a Summary as its first part"),
+        "{none}"
+    );
+    let alone = with("OpenRow.spec", "    control = Disclosure\n", "");
+    assert!(
+        alone.contains("a Summary is the first part of a Disclosure"),
+        "{alone}"
+    );
+    let status = with(
+        "Badge.spec",
+        "    role = Paragraph\n",
+        "    role = Status\n",
+    );
+    assert!(
+        status.contains("a Summary holds texts, headings and pictures, no control, status or code"),
+        "{status}"
+    );
+}
+
+/// Rows and their filters (D187): a filter is a group of radios, the first
+/// one chosen, a row's texts carry their facet, and the live program holds the
+/// message of the count, which the runtime fills.
+#[test]
+fn a_filter_chooses_rows_by_the_texts_they_show() {
+    let page = page_of("filter", &same);
+    let floor = element(&page, "site.body.books.list.floor", "</fieldset>");
+    assert!(floor.contains(" data-filter=\"floor\""), "{floor}");
+    assert!(floor.contains("<legend>Floor</legend>"), "{floor}");
+    assert_eq!(floor.matches("type=\"radio\"").count(), 3, "{floor}");
+    assert_eq!(floor.matches(" checked").count(), 1, "{floor}");
+    assert!(floor.contains("value=\"\""), "{floor}");
+    assert!(floor.contains("value=\"Lower\""), "{floor}");
+    let row = element(&page, "site.body.books.list.rows.atlas.book", "</details>");
+    assert_eq!(row.matches("data-facet=\"floor\"").count(), 1, "{row}");
+    assert_eq!(row.matches("data-facet=\"subject\"").count(), 2, "{row}");
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert_eq!(program.matches("\"filtered\":true").count(), 1, "{program}");
+    assert!(
+        program.contains("\"shown\":[{\"ph\":\"shown\"},\" of \",{\"ph\":\"total\"},\" books\"]"),
+        "{program}"
+    );
+}
+
+/// Filters read the rows the page shows and call nothing, so a page whose
+/// only live parts they are is written as a single file (D104), held byte
+/// for byte to tests/golden/single-file/filter.html, which the browser test
+/// opens from a file:// URL.
+#[test]
+fn a_page_with_filters_is_written_as_a_single_file() {
+    let m = model("filter", &same);
+    let options = Options {
+        resources: common::resources(&m),
+        output: ui_web::Output::SingleFile,
+        ..Options::default()
+    };
+    let files =
+        ui_web::render_with(&m, &options).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
+    assert_eq!(paths, ["filter.html"]);
+    let single = file(&files, "filter.html");
+    assert_eq!(live(single), live(&page_of("filter", &same)));
+    let out = root().join("build/writers/ui-web/single-file");
+    std::fs::create_dir_all(&out).expect("the review directory");
+    std::fs::write(out.join("filter.html"), single).expect("a file written for review");
+    let golden = root().join("writers/ui-web/tests/golden/single-file/filter.html");
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::write(&golden, single).expect("the golden file");
+    }
+    let expected = std::fs::read_to_string(&golden).expect("the golden single file");
+    assert!(
+        *single == expected,
+        "the single file differs from tests/golden/single-file; see build/writers/ui-web/single-file"
+    );
+}
+
+/// A filter names its facet and stands beside its rows.
+#[test]
+fn a_filter_without_its_facet_or_its_rows_is_refused_by_name() {
+    let with = |unit: &str, from: &str, to: &str| {
+        refusal("filter", &|name, text| {
+            if name == unit {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        })
+    };
+    let alone = with("Filtered.spec", "    control = Filtered\n", "");
+    assert!(
+        alone.contains("a Filter stands in a Filtered, beside the rows it is about"),
+        "{alone}"
+    );
+    let unnamed = with(
+        "Bookshelf.spec",
+        "bookshelf_n9_a_facet : Argument {\n    parameter = \"facet\"\n    form = Literal\n    literal = \"subject\"",
+        "bookshelf_n9_a_facet : Argument {\n    parameter = \"facet\"\n    form = Literal\n    literal = \"a subject\"",
+    );
+    assert!(
+        unnamed.contains("a facet is named by letters, digits and `-`"),
+        "{unnamed}"
+    );
+}
+
+/// Rows have one filter for each facet (D187): the choice of a second one
+/// would replace the first one's, so the writer refuses it by the facet, be
+/// the two written one by one, by a repetition of the model's records or by
+/// one the page fills when it runs.
+#[test]
+fn a_second_filter_of_a_facet_is_refused_by_name() {
+    type Edit = fn(String) -> String;
+    let cases: [(&str, &str, &str, Edit); 3] = [
+        ("filter", "Bookshelf.spec", "floor", |text| {
+            let facet = "bookshelf_n9_a_facet : Argument {\n    parameter = \"facet\"\n    form = Literal\n    literal = \"subject\"";
+            replaced(text, facet, &facet.replace("subject", "floor"))
+        }),
+        ("filter", "Bookshelf.spec", "subject", |text| {
+            let content = "    content = [bookshelf_n5, bookshelf_n9, ";
+            replaced(text, content, &content.replace("n9", "each"))
+                + "\nbookshelf_each : Body {\n    form = Repeat\n    repeat = bookshelf_each_repeat\n}\n\n\
+                   bookshelf_each_repeat : Repeat {\n    collection = bookshelf_n16_of\n    \
+                   item = \"b\"\n    key = bookshelf_n17_key\n    body = bookshelf_n9\n}\n"
+        }),
+        ("runs", "Runs.spec", "state", |text| {
+            let text = replaced(
+                text,
+                "    component = ui::kit::kitFieldTable\n    arguments = [runs_n22_a_id, runs_n22_a_label]",
+                "    component = ui::kit::kitFiltered\n    arguments = [runs_n22_a_id]",
+            );
+            replaced(
+                text,
+                "    component = ui::kit::kitInline\n    arguments = [runs_n24_a_id]",
+                "    component = ui::kit::kitFilter\n    arguments = [runs_n24_a_id, runs_facet, runs_label]",
+            ) + "\nruns_facet : Argument {\n    parameter = \"facet\"\n    form = Literal\n    \
+                 literal = \"state\"\n}\n\nruns_label : Argument {\n    parameter = \"label\"\n    \
+                 form = Literal\n    literal = \"State\"\n}\n"
+        }),
+    ];
+    for (piece, unit, facet, edit) in cases {
+        let refused = refusal(piece, &|name, text| {
+            if name == unit { edit(text) } else { text }
+        });
+        assert!(refused.starts_with("ui-web-invalid: "), "{refused}");
+        assert!(
+            refused.contains(&format!(
+                "a second Filter of the facet `{facet}` in a Filtered"
+            )),
+            "{refused}"
+        );
+    }
+}
+
+/// The keys of an order: an expression and whether it descends.
+type Keys = &'static [(&'static str, bool)];
+
+/// The bookshelf's page whose argument `books` is in order by `keys`.
+fn ordered(keys: Keys) -> impl Fn(&str, String) -> String {
+    move |_: &str, text: String| {
+        let from = "    parameter = \"books\"\n    form = Instances\n";
+        if !text.contains(from) {
+            return text;
+        }
+        let names: Vec<String> = (0..keys.len()).map(|i| format!("key{i}")).collect();
+        let to = format!("{from}    order = [{}]\n", names.join(", "));
+        let mut out = replaced(
+            replaced(text, from, &to),
+            "use ui::{Argument, Page}",
+            "use ui::{Argument, Binding, OrderKey, Page}",
+        );
+        for (name, (expression, descending)) in names.iter().zip(keys) {
+            out.push_str(&format!(
+                "\n{name} : OrderKey {{\n    by = {name}_v\n    descending = {descending}\n}}\n\n\
+                 {name}_v : Binding {{\n    expression = \"{expression}\"\n    \
+                 dependencies = [\"record\"]\n}}\n"
+            ));
+        }
+        out
+    }
+}
+
+/// The keys of an argument put its records in order (D189), whatever the
+/// records are about: a key is a field of one record or a test of it. The
+/// first key decides, the next one among the records equal by it, and the
+/// model's order among the rest, also where a key descends.
+#[test]
+fn the_keys_of_an_argument_put_its_records_in_order() {
+    let cases: [(Keys, [&str; 4]); 5] = [
+        (
+            &[("record.title", true)],
+            ["streets", "songs", "ferries", "atlas"],
+        ),
+        (
+            &[("record.floor == Upper", true)],
+            ["ferries", "songs", "streets", "atlas"],
+        ),
+        (
+            &[("record.floor == Upper", false), ("record.title", true)],
+            ["atlas", "streets", "songs", "ferries"],
+        ),
+        (
+            &[("count(record.subjects)", false)],
+            ["ferries", "songs", "streets", "atlas"],
+        ),
+        (
+            &[("count(record.subjects)", true), ("record.title", false)],
+            ["atlas", "ferries", "songs", "streets"],
+        ),
+    ];
+    for (keys, rows) in cases {
+        let page = page_of("filter", &ordered(keys));
+        let at = rows.map(|id| {
+            page.find(&format!(" id=\"site.body.books.list.rows.{id}.book\""))
+                .unwrap_or_else(|| panic!("{keys:?}: no row {id}"))
+        });
+        assert!(at.is_sorted(), "{keys:?}: {rows:?} at {at:?}");
+    }
+}
+
+/// A key that puts no record in order is refused by name (D189): a member
+/// of a closed set, a list, and a member the field's type does not declare.
+#[test]
+fn a_key_that_orders_nothing_is_refused_by_name() {
+    let nothing = "is no Boolean, text, natural, decimal or duration, so it puts no record of the \
+                   argument `books` in order";
+    let cases: [(Keys, &str); 3] = [
+        (&[("record.floor", false)], nothing),
+        (
+            &[("record.title", false), ("record.subjects", true)],
+            nothing,
+        ),
+        (
+            &[("record.floor == Uper", false)],
+            "`Uper` is no member of library::Floor, the type of `record.floor`: Lower, Upper",
+        ),
+    ];
+    for (keys, says) in cases {
+        let refused = refusal("filter", &ordered(keys));
+        assert!(refused.starts_with("ui-web-invalid: "), "{refused}");
+        assert!(refused.contains(says), "{says}\n{refused}");
+    }
+}
+
+/// Only an argument of the form Instances has records to put in order
+/// (D189): on another form the writer refuses the order, as the model's check
+/// does. No checked source holds one there, so the argument is given its
+/// order, and the page's its form, after the check.
+#[test]
+fn an_order_on_an_argument_without_records_is_refused_by_name() {
+    for (argument, form) in [
+        ("filter::bookshelf_n9_a_label", "Literal"),
+        ("filter::bookshelfPage_books", "Record"),
+    ] {
+        let mut m = model("filter", &ordered(&[("record.title", false)]));
+        let argument = m
+            .instances
+            .iter_mut()
+            .find(|i| i.name == argument)
+            .unwrap_or_else(|| panic!("no instance {argument}"));
+        argument
+            .values
+            .retain(|a| a.field != "form" && a.field != "order");
+        argument.values.push(Assignment {
+            field: "form".into(),
+            value: Value::Member { name: form.into() },
+        });
+        argument.values.push(Assignment {
+            field: "order".into(),
+            value: Value::List {
+                items: vec![Value::Ref {
+                    name: "filter::key0".into(),
+                }],
+            },
+        });
+        match rendered(&m) {
+            Ok(_) => panic!("{form}: written"),
+            Err(r) => {
+                assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+                assert!(
+                    r.message
+                        .contains(&format!("an argument of form {form} holds `order`")),
+                    "{}",
+                    r.message
+                );
+            }
+        }
+    }
+}
+
+/// A button in no form (D188) is a button of the type `button` that carries
+/// its action and its arguments, named by the label of its row; the page
+/// holds no form.
+#[test]
+fn a_button_outside_a_form_carries_its_action() {
+    let page = page_of("runs", &same);
+    assert!(!page.contains("<form"), "{page}");
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert_eq!(program.matches("\"press\":").count(), 1, "{program}");
+    assert_eq!(page.matches("<button ").count(), 1, "{page}");
+    assert!(page.contains(" type=\"button\""), "{page}");
+    assert!(!program.contains("\"submit\":"), "{program}");
+}
+
+/// The last value of a row takes the grey of a value through a rule that
+/// yields to any color of its own, so a badge keeps the ink of its tone.
+#[test]
+fn a_badge_at_the_end_of_a_row_keeps_its_tone() {
+    let page = page_of("runs", &same);
+    for tone in ["ok", "info", "warn", "error"] {
+        let badge = element(&page, &format!("runs.tones.{tone}.value"), "</p>");
+        assert!(badge.contains(&format!("data-tone=\"{tone}\"")), "{badge}");
+    }
+    for (selector, body) in ui_web::STYLE
+        .split('}')
+        .filter_map(|rule| rule.rsplit_once('{'))
+    {
+        let selector = selector.rsplit("*/").next().unwrap_or(selector).trim();
+        assert!(
+            !(selector.contains(".kit-rows > li > .kit-inline > :")
+                && body.split(';').any(|d| d.trim().starts_with("color:")))
+                || selector.starts_with(":where("),
+            "{selector} colors a value over its own color"
+        );
+    }
+}

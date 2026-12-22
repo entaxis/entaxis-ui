@@ -39,7 +39,7 @@ package ui;
 #[undeclared]
 fn entryArguments(entry: Component, arguments: List<Argument>) -> Bool;
 
-#[seq(102)]
+#[seq(103)]
 #[rules([
 spec01::trim(self.title) != "",
 spec01::matches(self.language, "[A-Za-z]{2,3}") || spec01::matches(self.language, "[A-Za-z]{2,3}-[A-Za-z]{4}") || spec01::matches(self.language, "[A-Za-z]{2,3}-[A-Za-z]{2}") || spec01::matches(self.language, "[A-Za-z]{2,3}-[0-9]{3}") || spec01::matches(self.language, "[A-Za-z]{2,3}-[A-Za-z]{4}-[A-Za-z]{2}") || spec01::matches(self.language, "[A-Za-z]{2,3}-[A-Za-z]{4}-[0-9]{3}"),
@@ -77,7 +77,7 @@ struct Page {
 // that a reader can tell which model the page was built from: another value
 // of a record is another digest, another layout of the source is not. No
 // unit declares an instance of it: the writer gives the value.
-#[seq(103)]
+#[seq(104)]
 #[rules([
 spec01::matches(self.digest, "sha256:[0-9a-f]{64}")
 ])]

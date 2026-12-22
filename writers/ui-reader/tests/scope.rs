@@ -195,34 +195,58 @@ fn the_slot_is_in_scope() {
     );
 }
 
-/// The name `absent` is in no scope, so the reader reads it as a member
-/// (D21), not as spec's literal of the absent value (spec
-/// docs/contracts.md:227 at the writers' pin): no form of a binding asks
-/// whether a value is absent (D170). Beside a path whose type the model
-/// knows, the name is refused as no member of that type. Beside a parameter
-/// of type `Value`, whose members the reader does not know, the comparison
-/// is written into the binding as it stands, and the writer refuses that
-/// binding by name (ui-web tests/records.rs,
-/// `the_literal_absent_beside_a_value_parameter_refuses_the_page`).
+/// `present(path)` and `absent(path)` ask whether the value a path reads is
+/// there, and so does a path beside the name `absent`, spec's literal of
+/// the absent value (spec docs/contracts.md:227 at the writers' pin), which
+/// is no member and no name in scope (D191). The path is of any type, one
+/// whose members the reader does not know among them, and is the one
+/// dependency of the binding, whose text is as authored.
 #[test]
-fn the_name_absent_is_refused_beside_a_typed_path_and_read_beside_a_value() {
+fn a_test_asks_whether_the_value_of_a_path_is_absent() {
     let template = |test: &str| {
         format!(
             "<Stack id=\"s\">\n  <If test={{{test}}}>\n    <Badge id=\"c\">c</Badge>\n  </If>\n</Stack>\n"
         )
     };
-    let d = refused(
-        "  type: ui::ServiceType\n",
-        &template("type.name == absent"),
-    );
-    assert_eq!(d.code, "jsx-invalid");
-    assert_eq!(
-        d.message,
-        "member: `absent` names nothing in scope, and `type.name`, a Text, has no members"
-    );
-    let unit = probe("  x: Value\n", &template("x == absent"));
-    assert_eq!(
-        binding(&unit, "probe_n1_test"),
-        ("x == absent".into(), r#"["x"]"#.into())
-    );
+    let typed = "  type: ui::ServiceType\n";
+    for (args, test, reads) in [
+        (typed, "present(type.name)", "type.name"),
+        (typed, "absent(type.name)", "type.name"),
+        (typed, "type.name == absent", "type.name"),
+        (typed, "absent != type.states", "type.states"),
+        ("  x: Value\n", "x == absent", "x"),
+        ("  x: Value\n", "absent(x)", "x"),
+    ] {
+        assert_eq!(
+            binding(&probe(args, &template(test)), "probe_n1_test"),
+            (test.into(), format!("[\"{reads}\"]")),
+            "{test}"
+        );
+    }
+    for (test, message) in [
+        (
+            "present(type.nothing)",
+            "path: `type.nothing`: `ui::ServiceType` has no field `nothing`",
+        ),
+        (
+            "type.nothing == absent",
+            "path: `type.nothing`: `ui::ServiceType` has no field `nothing`",
+        ),
+        ("present(state)", "path: `state` names nothing in scope"),
+        (
+            "absent == absent",
+            "comparison: `absent` beside `absent` asks of no value",
+        ),
+        (
+            "count(type.states) < absent",
+            "path: `absent` names nothing in scope",
+        ),
+    ] {
+        let d = refused(typed, &template(test));
+        assert_eq!(
+            (d.code.as_str(), d.message.as_str()),
+            ("jsx-invalid", message),
+            "{test}"
+        );
+    }
 }

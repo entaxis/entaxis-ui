@@ -153,11 +153,13 @@ struct Body {
 // D51 to D58): an ordered or unordered list of list items, a quote, a table
 // of an optional caption and rows of header cells and cells; a bar
 // list, the bars of label and value pairs in the order given, each as long
-// as its value's share of the largest value (D107); a description
-// list of groups, each a name and its value: a description term and its
-// description details (D111); and the graph of a state machine (D121).
+// as its value's share of the largest value (D107); a ring of its parts,
+// each an arc as long as its value's share of the sum of the values, which
+// stands in the middle (D181); a description list of groups, each a name and
+// its value: a description term and its description details (D111); and the
+// graph of a state machine (D121).
 #[seq(63)]
-enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
+enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
 
 // An element: its local ID, kind, content, destination, layout request,
 // appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -193,15 +195,17 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // that entry, and two entries of one key are refused by name (D79);
 // `value` is the value an Option gives its Choice, else its resolved ID
 // (0.6.x Choice), the measured value of a meter, a Text of role Meter, and
-// the value of a Bar, each a number written as digits with an optional
-// point and digits (D105, D107). `language` names the language of a code
-// block, a Text of role Code (records/console-design.md D57; 0.6.x
-// CodeBlock `language`). `closedSet` names the closed set or enum the
+// the value of a Bar or of a RingPart, each a number written as digits with
+// an optional point and digits (D105, D107, D181). `language` names the
+// language of a code block, a Text of role Code (records/console-design.md
+// D57; 0.6.x CodeBlock `language`). `closedSet` names the closed set or enum the
 // members of a Choice belong to, which a member of spec-model/2 names
 // beside its own name (spec contracts §1, spec-model/2: `member{type,
 // name}`); a Choice without one gives spec-model/1's member, its name
 // alone (records/console-design.md D150); one bound to data, such as a
-// parameter's enum, is filled when the page runs (D151). `min` and `max`
+// parameter's enum, is filled when the page runs (D151). `facet` names what
+// a Filter chooses rows by, and on a Text that its text is its row's value
+// of that facet, one of several when a row has several (D187). `min` and `max`
 // bound a meter's range, `low` and `high` its low and high part, and
 // `optimum` is its best value, each such a number; an absent one takes the
 // browser's default (HTML meter, D105).
@@ -243,7 +247,9 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // unselected branch (controls.spec control_kind):
 // semantics.control == Form or semantics.control == Tabs
 //   or semantics.control == Tab or semantics.control == Dialog
-//   or semantics.control == Disclosure
+//   or semantics.control == Disclosure or semantics.control == Menu
+//   or semantics.control == Summary
+//   or semantics.control == Filtered or semantics.control == Filter
 //   or semantics.control == Collection or semantics.control == Choice
 //   or semantics.control == OptionalField
 //   or semantics.control == ListField
@@ -258,6 +264,7 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 //   or semantics.control == SubmitButton
 //   or semantics.control == ActionButton
 //   or semantics.control == AccessNotice or semantics.control == Option
+//   or semantics.control == FilterCount
 //   implies kind == Text
 // A form key belongs to a control that holds a value, `required` to one
 // that may lack one, and a value to an option (0.6.x form_controls):
@@ -274,7 +281,7 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // present(required) implies semantics.control == TextField
 //   or semantics.control == NaturalField or semantics.control == Choice
 // present(value) implies semantics.control == Option
-//   or semantics.role == Meter or kind == Bar
+//   or semantics.role == Meter or kind == Bar or kind == RingPart
 // A meter's range, parts and best value belong to a meter, which has
 // its value and its label (records/console-design.md D105):
 // present(min) or present(max) or present(low) or present(high)
@@ -397,7 +404,7 @@ self.id != "",
 self.as != "",
 spec01::unique(self.children),
 spec01::unique(self.events),
-!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.ListItem || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.DescriptionDetails || self.kind == ElementKind.Graph) || spec01::empty(self.children),
+!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.ListItem || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.DescriptionDetails || self.kind == ElementKind.Graph) || spec01::empty(self.children),
 spec01::present(self.diagram) == (self.kind == ElementKind.Graph),
 linkHasLinkRole(self.kind, self.semantics),
 buttonHasButtonRole(self.kind, self.semantics),
@@ -413,7 +420,7 @@ codeLanguage(self.semantics, self.language),
 formScope(self.semantics, self.as, self.events),
 raisedEvents(self.kind, self.semantics, self.events),
 editorAttributes(self.semantics, self.markers, self.tabIndents, self.lines, self.file, self.initial),
-!spec01::present(self.text) || (self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Link || self.kind == ElementKind.Host || self.kind == ElementKind.ListItem || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Cell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.DescriptionDetails),
+!spec01::present(self.text) || (self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Link || self.kind == ElementKind.Host || self.kind == ElementKind.ListItem || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Cell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.DescriptionDetails),
 !spec01::present(self.destination) || (self.kind == ElementKind.Link || self.kind == ElementKind.Host),
 !spec01::present(self.capability) || self.kind == ElementKind.Host,
 !spec01::present(self.language) || self.kind == ElementKind.Text,
@@ -448,6 +455,7 @@ struct Element {
     value: TextRuns?;
     language: TextRuns?;
     closedSet: TextRuns?;
+    facet: TextRuns?;
     min: TextRuns?;
     max: TextRuns?;
     low: TextRuns?;
@@ -540,6 +548,12 @@ struct Destination {
 // the name to an instance of the parameter's type and refuses any other by
 // name. No JSX form writes these two: a page is library source
 // (`page.spec`), and a call, an action and a message take the other three.
+// `filter` leaves records out of Instances (records/console-design.md D185):
+// a binding with a Boolean result that reads one record under the name
+// `record`, `record.status == Open`. The parameter takes the records it is
+// true for. `order` puts them in order (D189): its first key decides, the
+// next one among the records that are equal by it, and the model's order
+// among the rest.
 #[seq(67)]
 enum ArgumentForm { Literal, Binding, Message, Record, Instances }
 
@@ -548,12 +562,13 @@ enum ArgumentForm { Literal, Binding, Message, Record, Instances }
 #[seq(68)]
 #[rules([
 self.parameter != "",
-!(self.form == ArgumentForm.Literal) || spec01::present(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.record),
-!(self.form == ArgumentForm.Binding) || spec01::present(self.value) && spec01::absent(self.literal) && spec01::absent(self.message) && spec01::absent(self.record),
-!(self.form == ArgumentForm.Message) || spec01::present(self.message) && spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.record),
-!(self.form == ArgumentForm.Record) || spec01::present(self.record) && spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.message),
+!(self.form == ArgumentForm.Literal) || spec01::present(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.record) && spec01::absent(self.filter),
+!(self.form == ArgumentForm.Binding) || spec01::present(self.value) && spec01::absent(self.literal) && spec01::absent(self.message) && spec01::absent(self.record) && spec01::absent(self.filter),
+!(self.form == ArgumentForm.Message) || spec01::present(self.message) && spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.record) && spec01::absent(self.filter),
+!(self.form == ArgumentForm.Record) || spec01::present(self.record) && spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.filter),
 !(self.form == ArgumentForm.Instances) || spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.record),
-!(self.form == ArgumentForm.Record) || self.record != ""
+!(self.form == ArgumentForm.Record) || self.record != "",
+!(self.form != ArgumentForm.Instances) || self.order == []
 ])]
 struct Argument {
     parameter: String;
@@ -562,10 +577,24 @@ struct Argument {
     value: Binding?;
     message: Message?;
     record: String?;
+    filter: Binding?;
+    #[default([])]
+    order: List<OrderKey>;
+}
+
+// One key the records of an argument are in order by: `by` reads one record
+// under the name `record`, as a filter does, and gives a Boolean, a text, a
+// natural, a decimal or a duration. False stands before true, a text by its
+// characters and a number by its size; `descending` turns that around.
+#[seq(69)]
+struct OrderKey {
+    by: Binding;
+    #[default(false)]
+    descending: Bool;
 }
 
 // The content a call supplies for one slot of the component it calls.
-#[seq(69)]
+#[seq(70)]
 #[rules([
 self.slot != "",
 spec01::unique(self.content)
@@ -596,7 +625,7 @@ struct SlotFill {
 #[undeclared]
 fn formCall(component: Component, as: String?, events: List<EventBinding>) -> Bool;
 
-#[seq(70)]
+#[seq(71)]
 #[rules([
 spec01::unique(self.arguments),
 spec01::unique(self.slots),
@@ -626,7 +655,7 @@ struct Call {
 // Ordered text content (§4): literals, bindings, localized messages and the
 // content of an inline slot, in reading order. A text value that may be
 // literal or bound (an href, a variant) is TextRuns too.
-#[seq(71)]
+#[seq(72)]
 #[rules([
 spec01::nonempty(self.runs)
 ])]
@@ -637,7 +666,7 @@ struct TextRuns {
 // The forms of a run (§5: Literal | Binding | Message, and SlotRef for the
 // inline slot a component's text shows, as `<Text>{children}</Text>` of the
 // kit), tagged as Body is.
-#[seq(72)]
+#[seq(73)]
 enum RunForm { Literal, Binding, Message, SlotRef }
 
 // How a run shows inline (records/console-design.md D55): Plain text, or
@@ -646,13 +675,13 @@ enum RunForm { Literal, Binding, Message, SlotRef }
 // a slot's content may be emphasized. A document's text comes as such runs,
 // never as markup: a literal holding `*`, `_`, a backquote, `[`, `<` or `\`
 // is text with those characters.
-#[seq(73)]
+#[seq(74)]
 enum InlineForm { Plain, Emphasis, Strong, Code, Link }
 
 // Open: the value the form names is present and no other. Needs
 // `present` and `absent` evaluated at check time.
 // Open: a link run goes to its destination, and no other run has one.
-#[seq(74)]
+#[seq(75)]
 #[rules([
 !(self.form == RunForm.Literal) || spec01::present(self.literal) && spec01::absent(self.binding) && spec01::absent(self.message) && spec01::absent(self.slot),
 !(self.form == RunForm.Binding) || spec01::present(self.binding) && spec01::absent(self.literal) && spec01::absent(self.message) && spec01::absent(self.slot),
@@ -680,7 +709,7 @@ struct Run {
 // argument may be live, such as a field of a row: the message is then a
 // text the page shows, an accessible name or a text run, whose placeholder
 // the runtime fills for each row, never a value (D146).
-#[seq(75)]
+#[seq(76)]
 #[rules([
 self.key != "",
 spec01::unique(self.arguments),
@@ -700,7 +729,7 @@ struct Message {
 // Message's text holds them, the runtime fills with the machine values of
 // the case: a label, the entry as a JSON text, a position, a status, a code.
 // Those stay untranslated; the words around them are the IR's.
-#[seq(76)]
+#[seq(77)]
 #[rules([
 self.code != ""
 ])]
@@ -711,7 +740,7 @@ struct MessageText {
 
 // A conditional: only the chosen branch is evaluated, and an absent branch
 // contributes no item or gap (§4, Dynamic composition).
-#[seq(77)]
+#[seq(78)]
 struct Choose {
     predicate: Binding;
     thenBody: Body;
@@ -728,14 +757,14 @@ struct Choose {
 // A position is no stable key (§5): a stateful or actionable node keeps
 // neither its draft nor its focus when the list moves, so a live list keyed
 // by position holds none.
-#[seq(78)]
+#[seq(79)]
 enum RepeatKey { Identity, Index }
 
 // A keyed repetition. A repeated stateful or actionable node needs a stable
 // key unique among its siblings (§4).
 // Open: a key by identity names its path and a key by position none.
 // Needs `present` and `absent` evaluated at check time.
-#[seq(79)]
+#[seq(80)]
 #[rules([
 self.item != "",
 !(self.keyBy == RepeatKey.Identity) || spec01::present(self.key),
@@ -751,7 +780,7 @@ struct Repeat {
 }
 
 // A place in a component's body where a slot's content appears.
-#[seq(80)]
+#[seq(81)]
 #[rules([
 self.name != ""
 ])]
@@ -772,7 +801,7 @@ struct SlotRef {
 // no answer arrives, `answer` (`detail`) for an answer that breaks its
 // declared type and `input` (`detail`) for a request the page cannot build.
 // One argument per input of the use, named by its fields.
-#[seq(81)]
+#[seq(82)]
 #[rules([
 self.source.query,
 self.as != "",
@@ -800,12 +829,15 @@ struct Query {
 // types the expression against the model. The text is spec 0.1's canonical
 // text of the forms a screen writes (records/ir-mapping.md, Expressions of
 // a binding): a field path, a text, natural or Boolean literal, a member,
-// `==` and `!=`, and `count(path)`, the number of items of a list or
-// entries of a map (records/console-design.md D140), the orderings `<`,
+// `==` and `!=`, `count(path)`, the number of items of a list or
+// entries of a map (records/console-design.md D140), `count(path, value)`, of
+// the items that equal the value (D178), `present(path)` and
+// `absent(path)`, whether a value is there, which `!=` and `==` beside the
+// literal `absent` ask too (D191), and the orderings `<`,
 // `<=`, `>` and `>=` (D141), and a decimal and a duration literal as an
 // operand of a comparison, in their canonical texts: `1.5`, and `1500ms`
 // for the `1.5s` a screen writes (D148).
-#[seq(82)]
+#[seq(83)]
 #[rules([
 self.expression != "",
 self.resultType != "",
@@ -820,8 +852,8 @@ struct Binding {
 
 // The kinds of a resolved instance: the element kinds, a host slot and an
 // embedded component instance (0.6.x page Card).
-#[seq(83)]
-enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Slot, Card }
+#[seq(84)]
+enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Slot, Card }
 
 // One resolved text run: the definition node it came from, its presentation
 // variant, its text, how it shows inline and, for a link, its resolved local
@@ -837,7 +869,7 @@ enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Butto
 // a host of dot-separated labels of letters, digits and `-` or [::1], an
 // optional port of one to five digits, then an optional path, query or
 // fragment.
-#[seq(84)]
+#[seq(85)]
 #[rules([
 self.node != "",
 spec01::length(self.text) <= spec01::natural(16384),
@@ -859,7 +891,7 @@ struct ResolvedRun {
 }
 
 // Route intent, independent of the web address.
-#[seq(85)]
+#[seq(86)]
 #[rules([
 self.id != ""
 ])]
@@ -907,15 +939,15 @@ fn controlGroups(control: Control?, children: List<Instance>) -> Bool;
 #[undeclared]
 fn validChapter(kind: InstanceKind, path: List<String>, content: List<ResolvedRun>, name: String, destination: RouteIntent?) -> Bool;
 
-#[seq(86)]
+#[seq(87)]
 #[rules([
 self.id != "",
 spec01::nonempty(self.path),
 spec01::unique(self.children),
 spec01::unique(self.content),
-!(self.kind == InstanceKind.Text || self.kind == InstanceKind.Slot || self.kind == InstanceKind.Card || self.kind == InstanceKind.ListItem || self.kind == InstanceKind.Quote || self.kind == InstanceKind.HeaderCell || self.kind == InstanceKind.Cell || self.kind == InstanceKind.Caption || self.kind == InstanceKind.Bar || self.kind == InstanceKind.DescriptionTerm || self.kind == InstanceKind.DescriptionDetails) || spec01::empty(self.children),
+!(self.kind == InstanceKind.Text || self.kind == InstanceKind.Slot || self.kind == InstanceKind.Card || self.kind == InstanceKind.ListItem || self.kind == InstanceKind.Quote || self.kind == InstanceKind.HeaderCell || self.kind == InstanceKind.Cell || self.kind == InstanceKind.Caption || self.kind == InstanceKind.Bar || self.kind == InstanceKind.RingPart || self.kind == InstanceKind.DescriptionTerm || self.kind == InstanceKind.DescriptionDetails) || spec01::empty(self.children),
 !(self.kind == InstanceKind.Link) || self.role == Role.Link,
-!(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.Disclosure) || self.role == Role.Group,
+!(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.Disclosure || self.control == Control.Menu) || self.role == Role.Group,
 !(self.control == Control.Collection) || self.role == Role.Collection,
 !(self.control == Control.Dialog) || self.role == Role.Dialog,
 !(self.control == Control.Choice) || self.role == Role.Choice,
@@ -925,14 +957,14 @@ spec01::unique(self.content),
 !(self.control == Control.SubmitButton || self.control == Control.ActionButton) || self.role == Role.Button,
 !(self.control == Control.AccessNotice) || self.role == Role.Status,
 !(self.control == Control.CodeView) || self.role == Role.Code && spec01::trim(self.name) != "",
-!(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.Dialog || self.control == Control.Disclosure || self.control == Control.Choice || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField) || self.kind == InstanceKind.Column && spec01::trim(self.name) != "" && spec01::nonempty(self.children),
+!(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.Dialog || self.control == Control.Disclosure || self.control == Control.Menu || self.control == Control.Choice || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField) || self.kind == InstanceKind.Column && spec01::trim(self.name) != "" && spec01::nonempty(self.children),
 !(self.control == Control.Collection) || self.kind == InstanceKind.Column && spec01::trim(self.name) != "",
 !(self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.Checkbox || self.control == Control.SubmitButton || self.control == Control.ActionButton || self.control == Control.AccessNotice || self.control == Control.Option) || self.kind == InstanceKind.Text && spec01::trim(self.text) != "",
 spec01::trim(self.field) != "",
 !self.required || (self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.Choice),
 self.level >= spec01::natural(1) && self.level <= spec01::natural(6),
 !spec01::present(self.field) || (self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor || self.control == Control.Checkbox || self.control == Control.Choice || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField),
-!spec01::present(self.value) || (self.control == Control.Option || self.role == Role.Meter || self.kind == InstanceKind.Bar),
+!spec01::present(self.value) || (self.control == Control.Option || self.role == Role.Meter || self.kind == InstanceKind.Bar || self.kind == InstanceKind.RingPart),
 !spec01::present(self.level) || self.role == Role.Heading,
 !spec01::present(self.href) || spec01::absent(self.external),
 !spec01::present(self.language) || self.role == Role.Code,

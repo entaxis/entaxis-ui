@@ -20,7 +20,7 @@ package ui;
 Theme nightTheme {
     name: "night";
     scheme: ColorScheme.Dark;
-    tokens: [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkErrorSurface, nightDarkOk, nightDarkOkSurface, nightDarkWarn, nightDarkWarnSurface, nightDarkInfo, nightDarkInfoSurface, nightDarkEditorWarning, nightDarkEditorNote, nightDarkEditorErrorGround, nightDarkEditorWarningGround, nightDarkEditorNoteGround, nightDarkSyntaxKeyword, nightDarkSyntaxType, nightDarkSyntaxField, nightDarkSyntaxState, nightDarkSyntaxEvent, nightDarkSyntaxInstance, nightDarkSyntaxCall, nightDarkSyntaxText, nightDarkSyntaxNumber, nightDarkSyntaxComment, nightDarkSyntaxOperator, nightDarkSyntaxPunctuation, nightDarkSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightEditorHeight, nightTouchTarget];
+    tokens: [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkErrorSurface, nightDarkOk, nightDarkOkSurface, nightDarkWarn, nightDarkWarnSurface, nightDarkInfo, nightDarkInfoSurface, nightDarkMarkOk, nightDarkMarkInfo, nightDarkMarkWarn, nightDarkMarkError, nightDarkMarkNeutral, nightDarkEditorWarning, nightDarkEditorNote, nightDarkEditorErrorGround, nightDarkEditorWarningGround, nightDarkEditorNoteGround, nightDarkSyntaxKeyword, nightDarkSyntaxType, nightDarkSyntaxField, nightDarkSyntaxState, nightDarkSyntaxEvent, nightDarkSyntaxInstance, nightDarkSyntaxCall, nightDarkSyntaxText, nightDarkSyntaxNumber, nightDarkSyntaxComment, nightDarkSyntaxOperator, nightDarkSyntaxPunctuation, nightDarkSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightSizeIcon, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightMeasurePage, nightMeasureNarrow, nightEditorHeight, nightTouchTarget];
 }
 
 Token nightDarkBackground {
@@ -299,6 +299,36 @@ Color nightDarkInfoSurfaceRgb {
     blue: 62;
 }
 
+Token nightDarkMarkOk {
+    name: "mark-ok";
+    kind: TokenKind.Color;
+    color: nightDarkOkRgb;
+}
+
+Token nightDarkMarkInfo {
+    name: "mark-info";
+    kind: TokenKind.Color;
+    color: nightDarkInfoRgb;
+}
+
+Token nightDarkMarkWarn {
+    name: "mark-warn";
+    kind: TokenKind.Color;
+    color: nightDarkWarnRgb;
+}
+
+Token nightDarkMarkError {
+    name: "mark-error";
+    kind: TokenKind.Color;
+    color: nightDarkErrorRgb;
+}
+
+Token nightDarkMarkNeutral {
+    name: "mark-neutral";
+    kind: TokenKind.Color;
+    color: nightDarkMutedRgb;
+}
+
 Token nightDarkEditorWarning {
     name: "editor-warning";
     kind: TokenKind.Color;
@@ -518,7 +548,7 @@ Color nightDarkSyntaxNameRgb {
 Theme nightLightTheme {
     name: "night";
     scheme: ColorScheme.Light;
-    tokens: [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightErrorSurface, nightLightOk, nightLightOkSurface, nightLightWarn, nightLightWarnSurface, nightLightInfo, nightLightInfoSurface, nightLightEditorWarning, nightLightEditorNote, nightLightEditorErrorGround, nightLightEditorWarningGround, nightLightEditorNoteGround, nightLightSyntaxKeyword, nightLightSyntaxType, nightLightSyntaxField, nightLightSyntaxState, nightLightSyntaxEvent, nightLightSyntaxInstance, nightLightSyntaxCall, nightLightSyntaxText, nightLightSyntaxNumber, nightLightSyntaxComment, nightLightSyntaxOperator, nightLightSyntaxPunctuation, nightLightSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightEditorHeight, nightTouchTarget];
+    tokens: [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightErrorSurface, nightLightOk, nightLightOkSurface, nightLightWarn, nightLightWarnSurface, nightLightInfo, nightLightInfoSurface, nightLightMarkOk, nightLightMarkInfo, nightLightMarkWarn, nightLightMarkError, nightLightMarkNeutral, nightLightEditorWarning, nightLightEditorNote, nightLightEditorErrorGround, nightLightEditorWarningGround, nightLightEditorNoteGround, nightLightSyntaxKeyword, nightLightSyntaxType, nightLightSyntaxField, nightLightSyntaxState, nightLightSyntaxEvent, nightLightSyntaxInstance, nightLightSyntaxCall, nightLightSyntaxText, nightLightSyntaxNumber, nightLightSyntaxComment, nightLightSyntaxOperator, nightLightSyntaxPunctuation, nightLightSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightSizeIcon, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightMeasurePage, nightMeasureNarrow, nightEditorHeight, nightTouchTarget];
 }
 
 Token nightLightBackground {
@@ -795,6 +825,36 @@ Color nightLightInfoSurfaceRgb {
     red: 222;
     green: 238;
     blue: 252;
+}
+
+Token nightLightMarkOk {
+    name: "mark-ok";
+    kind: TokenKind.Color;
+    color: nightLightOkRgb;
+}
+
+Token nightLightMarkInfo {
+    name: "mark-info";
+    kind: TokenKind.Color;
+    color: nightLightInfoRgb;
+}
+
+Token nightLightMarkWarn {
+    name: "mark-warn";
+    kind: TokenKind.Color;
+    color: nightLightWarnRgb;
+}
+
+Token nightLightMarkError {
+    name: "mark-error";
+    kind: TokenKind.Color;
+    color: nightLightErrorRgb;
+}
+
+Token nightLightMarkNeutral {
+    name: "mark-neutral";
+    kind: TokenKind.Color;
+    color: nightLightMutedRgb;
 }
 
 Token nightLightEditorWarning {
@@ -1181,6 +1241,12 @@ Token nightSizeLogo {
     units: 24;
 }
 
+Token nightSizeIcon {
+    name: "size-icon";
+    kind: TokenKind.Spacing;
+    units: 18;
+}
+
 Token nightRadiusSm {
     name: "radius-sm";
     kind: TokenKind.Radius;
@@ -1233,6 +1299,18 @@ Token nightMeasureKey {
     name: "measure-key";
     kind: TokenKind.Measure;
     units: 128;
+}
+
+Token nightMeasurePage {
+    name: "measure-page";
+    kind: TokenKind.Measure;
+    units: 1184;
+}
+
+Token nightMeasureNarrow {
+    name: "measure-narrow";
+    kind: TokenKind.Measure;
+    units: 720;
 }
 
 Token nightEditorHeight {

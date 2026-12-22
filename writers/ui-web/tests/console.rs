@@ -395,7 +395,7 @@ fn the_page_holds_the_model_but_none_of_its_instances() {
         assert!(!index.contains(instance), "{instance} in index.html");
     }
     let p = live(index);
-    assert_eq!(p["schema"], "ui-web/9");
+    assert_eq!(p["schema"], "ui-web/10");
     // The use names no path: each Query gives its type's list path, the
     // first `list` route of the table (records/console-design.md D160).
     assert_eq!(p["uses"]["instances"].get("path"), None);
@@ -812,7 +812,7 @@ fn app_css_holds_the_dark_theme_alone() {
     assert!(css.contains("--ui-background: rgb(9 15 26);"), "{css}");
     assert!(!css.contains("prefers-color-scheme"), "{css}");
     assert!(!css.contains("--ui-background: rgb(243 246 250);"), "{css}");
-    assert!(css.ends_with(ui_web::STYLE));
+    assert!(css.ends_with(&common::fixed_style()));
 }
 
 /// The writer request carries the route table of the service's build

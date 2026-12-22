@@ -6,16 +6,13 @@
 mod common;
 
 use common::{nums, variant};
-use ui_layout::layout::{Choice, OptChoice, Variant, eui_variant};
+use ui_layout::layout::{Choice, Variant, eui_variant};
 
-fn choice(selected: &str, code: &str) -> OptChoice {
-    OptChoice {
-        present: true,
-        value: Choice {
-            selected: selected.to_string(),
-            code: code.to_string(),
-        },
-    }
+fn choice(selected: &str, code: &str) -> Option<Choice> {
+    Some(Choice {
+        selected: selected.to_string(),
+        code: code.to_string(),
+    })
 }
 
 fn wide_or_base() -> Vec<Variant> {

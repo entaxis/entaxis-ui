@@ -539,3 +539,20 @@ test.describe("touch in a workbench", () => {
     expect(errors).toEqual([])
   })
 })
+
+// A word with hyphens breaks where a line ends; the badge of a cell keeps it whole.
+test("a badge in a cell of a table stays on one line on a narrow page", async ({page, api}) => {
+  seed(api)
+  api.workbench.scenarios[1].status = "waiting-for-its-first-run"
+  await page.setViewportSize({width: 420, height: 900})
+  await page.goto(new URL("workbench.html", api.url).href)
+  const badge = page.locator("td > .kit-badge").filter({hasText: "waiting"})
+  await expect(badge).toBeVisible()
+  const lines = await badge.evaluate(el => {
+    const text = document.createRange()
+    text.selectNodeContents(el)
+    return new Set([...text.getClientRects()].map(r => r.top)).size
+  })
+  expect(lines).toBe(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(420)
+})

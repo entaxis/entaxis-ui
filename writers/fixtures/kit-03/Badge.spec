@@ -4,10 +4,10 @@ package ui::kit;
 
 use ui;
 
-// A short, visible label in small capitals; its tone, neutral, ok, info, warn or error, colors it; with tones, tone is a value of any kind, such as the Boolean of a comparison, that tones maps to its tone by its text, the entry * giving the tone of any other value.
+// A short, visible label in small capitals; its tone, neutral, ok, info, warn or error, colors it; with tones, tone is a value of any kind, such as the Boolean of a comparison, that tones maps to its tone by its text, the entry * giving the tone of any other value; with facet, its text is the value its row has for the Filter of that facet.
 Component kitBadge {
     symbol: "Badge";
-    parameters: [kitBadge_p_id, kitBadge_p_tone, kitBadge_p_tones];
+    parameters: [kitBadge_p_id, kitBadge_p_tone, kitBadge_p_tones, kitBadge_p_facet];
     slots: [kitBadge_s_children];
     body: kitBadge_n0;
 }
@@ -29,6 +29,11 @@ Parameter kitBadge_p_tones {
     default: "neutral=neutral, ok=ok, info=info, warn=warn, error=error, *=neutral";
 }
 
+Parameter kitBadge_p_facet {
+    name: "facet";
+    valueType: "Option<Text>";
+}
+
 SlotDecl kitBadge_s_children {
     name: "children";
     content: ui::ResultKind.Inline;
@@ -44,6 +49,7 @@ Element kitBadge_n0_el {
     kind: ui::ElementKind.Text;
     anchor: kitBadge_n0_id;
     text: kitBadge_n0_runs;
+    facet: kitBadge_n0_facet;
     appearance: kitBadge_n0_app;
     semantics: kitBadge_n0_sem;
 }
@@ -64,6 +70,20 @@ Run kitBadge_n0_r0 {
 
 SlotRef kitBadge_n0_r0_slot {
     name: "children";
+}
+
+TextRuns kitBadge_n0_facet {
+    runs: [kitBadge_n0_facet_r0];
+}
+
+Run kitBadge_n0_facet_r0 {
+    form: ui::RunForm.Binding;
+    binding: kitBadge_n0_facet_r0_v;
+}
+
+Binding kitBadge_n0_facet_r0_v {
+    expression: "facet";
+    dependencies: ["facet"];
 }
 
 Appearance kitBadge_n0_app {

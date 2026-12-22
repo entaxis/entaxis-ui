@@ -1,7 +1,8 @@
 //! The tokens of the IR are the only source of a page's look
 //! (records/console-design.md D85): the fixed style sheet
-//! `runtime/app.css` holds no literal color, size, radius, weight, line
-//! height, opacity or duration, only the custom properties `--ui-<name>`
+//! `runtime/app.css` and `runtime/site.css` holds no literal color, size,
+//! radius, weight, line height, opacity or duration, only the custom
+//! properties `--ui-<name>`
 //! the writer writes from the page's theme, and each property it reads is a
 //! token of the kit's theme; the written `app.css` holds literals only in
 //! its token blocks, above the fixed style sheet. A token whose value does
@@ -113,12 +114,12 @@ fn uncommented(css: &str) -> String {
     out
 }
 
-/// The declarations of the rules of `css` (no at-rules), each its
-/// property and value.
+/// The declarations of the rules of `css`, those of an at-rule's block
+/// among them, each its property and value.
 fn declarations(css: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for rule in uncommented(css).split('}') {
-        let Some((_, body)) = rule.split_once('{') else {
+        let Some((_, body)) = rule.rsplit_once('{') else {
             continue;
         };
         for d in body.split(';') {
@@ -363,6 +364,45 @@ fn zero(n: &str) -> bool {
         .all(|c| c == '0' || c == '.')
 }
 
+/// The declarations of the fixed style sheet that hold a number of the
+/// layout's own, which is no size, no color and no radius of the look
+/// (records/console-design.md D182 to D184): the columns and rows of a hub,
+/// the halves of a node its lines join, the columns of a split and of the
+/// key figures on a site's page, the centered column of a site and the layer
+/// of an open menu above what it covers.
+const LAYOUT: [(&str, &str); 21] = [
+    (
+        "grid-template-columns",
+        "minmax(0, 1fr) auto minmax(0, 1fr)",
+    ),
+    ("grid-template-columns", "minmax(0, 1fr) minmax(0, 1fr)"),
+    ("grid-template-columns", "minmax(0, 1fr)"),
+    ("grid-template-columns", "minmax(0, 2fr) minmax(0, 1fr)"),
+    (
+        "grid-template-columns",
+        "repeat(auto-fit, minmax(min(var(--ui-measure-key), 100%), 1fr))",
+    ),
+    ("grid-template-rows", "auto 1fr"),
+    ("grid-row", "1"),
+    ("grid-row", "2"),
+    ("grid-row", "1 / 3"),
+    ("grid-column", "1"),
+    ("grid-column", "2"),
+    ("grid-column", "3"),
+    ("inset-block-start", "50%"),
+    ("inset-block", "0 50%"),
+    ("inset-block", "50% 0"),
+    (
+        "padding-inline",
+        "max(var(--ui-space-xl), calc(50% - var(--ui-measure-page) / 2))",
+    ),
+    ("grid-area", "1 / 1"),
+    ("grid-area", "2 / 1"),
+    ("transform", "rotate(45deg)"),
+    ("transform", "rotate(225deg)"),
+    ("z-index", "1"),
+];
+
 /// The literals of the declaration `property: value` that are a look's
 /// value: a hex color, a color function, a named color, and a number other
 /// than 0, but for the layout's own numbers, the order `1` of a tab's panel
@@ -371,10 +411,11 @@ fn zero(n: &str) -> bool {
 /// trend (`flex-basis: 100%`), the
 /// clipping of a visually hidden legend (`inset(50%)`), the columns of a
 /// bar list, its label, its track taking the free space and its value
-/// (`auto 1fr auto`), which each bar spans (`grid-column: 1 / -1`), and
+/// (`auto 1fr auto`), which each bar spans (`grid-column: 1 / -1`), the
+/// far side of a box its lines start at (`inset-inline-start: 100%`), and
 /// the whole line that caps a column of cards narrower than its measure
-/// (`min(var(--ui-measure-card), 100%)`), none of which is a size, a
-/// color or a radius of the look.
+/// (`min(var(--ui-measure-card), 100%)`), and the declarations of
+/// [`LAYOUT`], none of which is a size, a color or a radius of the look.
 fn literals(property: &str, value: &str) -> Vec<String> {
     let mut found = Vec::new();
     let lower = value.to_ascii_lowercase();
@@ -392,7 +433,9 @@ fn literals(property: &str, value: &str) -> Vec<String> {
         }
     }
     for n in numbers(value) {
-        let layout = (property == "order" && n == "1")
+        let layout = LAYOUT.contains(&(property, value))
+            || (property == "order" && n == "1")
+            || (matches!(property, "inset-inline-start" | "inset-inline-end") && n == "100%")
             || (property == "flex-grow" && n == "1")
             || (property == "flex-basis" && n == "100%")
             || (property == "clip-path" && n == "50%" && value == "inset(50%)")
@@ -429,6 +472,13 @@ fn the_scan_finds_every_kind_of_literal() {
         ("order", "2"),
         ("grid-template-columns", "auto 2fr auto"),
         ("grid-column", "1 / 3"),
+        ("z-index", "2"),
+        ("inset-block-start", "25%"),
+        ("grid-template-columns", "minmax(0, 3fr) minmax(0, 1fr)"),
+        (
+            "padding-inline",
+            "max(24px, calc(50% - var(--ui-measure-page) / 2))",
+        ),
         (
             "grid-template-columns",
             "repeat(auto-fill, minmax(min(18rem, 100%), auto))",
@@ -538,11 +588,29 @@ fn the_fixed_style_sheet_holds_no_literal_outside_the_tokens() {
     assert_eq!(found, Vec::<String>::new());
 }
 
+/// A media query knows no custom property: the narrow measure, which only
+/// the query of the narrow page reads, stands in it as its value
+/// (records/console-design.md D184).
+#[test]
+fn a_media_query_holds_the_value_of_the_measure_it_reads() {
+    assert_eq!(
+        ui_web::STYLE.matches("var(--ui-measure-narrow)").count(),
+        1,
+        "read outside the query"
+    );
+    assert!(ui_web::STYLE.contains("\n@media (width < var(--ui-measure-narrow)) {\n"));
+    let css = app_css();
+    assert_eq!(css.matches("\n@media (width < 720px) {\n").count(), 1);
+    for line in css.lines().filter(|l| l.contains("@media")) {
+        assert!(!line.contains("var("), "{line}");
+    }
+}
+
 #[test]
 fn app_css_is_the_token_blocks_above_the_fixed_style_sheet_and_reads_only_tokens() {
     let css = app_css();
     let head = css
-        .strip_suffix(ui_web::STYLE)
+        .strip_suffix(&common::fixed_style())
         .expect("app.css ends with the fixed style sheet");
     let blocks = token_blocks(head);
     assert_eq!(blocks[0].0, "", "the first block is the page theme's");

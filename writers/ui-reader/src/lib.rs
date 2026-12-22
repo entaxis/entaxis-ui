@@ -68,7 +68,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 75] = [
+pub const KIT: [&str; 98] = [
     "AccessNotice",
     "ActionRow",
     "AppShell",
@@ -91,12 +91,23 @@ pub const KIT: [&str; 75] = [
     "DurationField",
     "ExternalLink",
     "FieldTable",
+    "Filter",
+    "FilterCount",
+    "FilterOption",
+    "Filtered",
     "Form",
     "Heading",
+    "Hub",
+    "HubAfter",
+    "HubBefore",
+    "HubCenter",
+    "HubNode",
+    "HubNodes",
     "Inline",
     "IntegerField",
     "Item",
     "Kpi",
+    "KpiHead",
     "KpiLabel",
     "KpiRow",
     "KpiTrend",
@@ -106,9 +117,11 @@ pub const KIT: [&str; 75] = [
     "ListField",
     "MachineGraph",
     "MapField",
+    "Menu",
     "Meter",
     "NaturalField",
     "NumberedList",
+    "OpenRow",
     "Option",
     "OptionalField",
     "PageFooter",
@@ -116,9 +129,11 @@ pub const KIT: [&str; 75] = [
     "PageMain",
     "PageNav",
     "Panel",
+    "PanelFooter",
     "PanelGrid",
     "PanelHeader",
     "Paragraph",
+    "Pill",
     "Properties",
     "Property",
     "PropertyChip",
@@ -128,8 +143,14 @@ pub const KIT: [&str; 75] = [
     "Quotation",
     "RankedBar",
     "RankedBars",
+    "RingChart",
+    "RingSlice",
+    "RowHead",
+    "RowList",
     "SectionHeading",
     "SegmentedTabs",
+    "SiteShell",
+    "Split",
     "Stack",
     "StatTile",
     "Status",
@@ -144,6 +165,8 @@ pub const KIT: [&str; 75] = [
     "TextLink",
     "Toolbar",
     "Unavailable",
+    "View",
+    "Views",
 ];
 
 /// The attributes of a meter's numbers, each the field of its name
@@ -524,14 +547,17 @@ fn list(items: &[String]) -> String {
 /// Whether the operand `e` of `==` or `!=` is a bare name the writer
 /// resolves as a closed-set member: one name that names nothing in `scope`
 /// (D21, D45). A name in scope is a field path, whatever it is compared
-/// with: the scope comes first.
+/// with: the scope comes first. The name `absent` is spec's literal of the
+/// absent value before both (D191), whose canonical text is a member's.
 fn is_member(e: &Expr, scope: &[String]) -> bool {
-    matches!(e, Expr::Path { segments, .. } if segments.len() == 1 && !scope.contains(&segments[0]))
+    resolve::is_absent(e)
+        || matches!(e, Expr::Path { segments, .. } if segments.len() == 1 && !scope.contains(&segments[0]))
 }
 
 /// The spec 0.1 expression of a slice expression. A one-name operand of
-/// `==` or `!=` is a member unless it names a name in `scope`; a one-name
-/// expression standing alone and an operand of an ordering are field paths.
+/// `==` or `!=` and the one-name value of a count (D178) is a member unless
+/// it names a name in `scope`; a one-name expression standing alone and an
+/// operand of an ordering are field paths.
 fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
     match e {
         Expr::Path { segments, .. } if !whole && is_member(e, scope) => SpecExpr::Member {
@@ -561,8 +587,14 @@ fn spec_expr(e: &Expr, whole: bool, scope: &[String]) -> SpecExpr {
         Expr::Duration { ms, .. } => SpecExpr::Lit {
             value: SpecValue::Duration { ms: *ms },
         },
-        Expr::Count { of, .. } => SpecExpr::Call {
+        Expr::Count { of, value, .. } => SpecExpr::Call {
             func: "count".into(),
+            args: std::iter::once(spec_expr(of, true, scope))
+                .chain(value.iter().map(|v| spec_expr(v, false, scope)))
+                .collect(),
+        },
+        Expr::Presence { absent, of, .. } => SpecExpr::Call {
+            func: if *absent { "absent" } else { "present" }.into(),
             args: vec![spec_expr(of, true, scope)],
         },
         Expr::Compare {
@@ -600,7 +632,13 @@ fn reads(e: &Expr, whole: bool, scope: &[String], out: &mut Vec<String>) {
                 out.push(path);
             }
         }
-        Expr::Count { of, .. } => reads(of, true, scope, out),
+        Expr::Count { of, value, .. } => {
+            reads(of, true, scope, out);
+            if let Some(value) = value {
+                reads(value, false, scope, out);
+            }
+        }
+        Expr::Presence { of, .. } => reads(of, true, scope, out),
         Expr::Compare {
             op, left, right, ..
         } => {
@@ -1206,6 +1244,8 @@ impl<'a> Lower<'a> {
             _ => None,
         };
         let link = e.kind == PortableKind::Link;
+        // An Image that is no part of what the page says (D177).
+        let decorative = get("decorative").is_some();
         let semantics = [
             "role",
             "control",
@@ -1218,7 +1258,8 @@ impl<'a> Lower<'a> {
         .iter()
         .any(|a| get(a).is_some())
             || !message_attributes.is_empty()
-            || link;
+            || link
+            || decorative;
 
         // A bound id is the anchor a caller supplies; the local ID beside it
         // is the node's own name `n<k>`, unique in the definition (D26).
@@ -1236,6 +1277,11 @@ impl<'a> Lower<'a> {
         }
         if destination.is_some() {
             fields.push(("destination", format!("{n}_destination")));
+        }
+        // The resource of an Image's picture, by the name the screen gives,
+        // which the resolver found (D177).
+        if let Some(resource) = literal("source") {
+            fields.push(("source", resource));
         }
         if let Some(scope) = literal("as") {
             fields.push(("as", text(&scope)));
@@ -1259,6 +1305,10 @@ impl<'a> Lower<'a> {
         // The closed set of a Choice's members (records/console-design.md D150).
         if get("closedSet").is_some() {
             fields.push(("closedSet", format!("{n}_closedSet")));
+        }
+        // The facet a Filter chooses by and a row's text is the value of (D187).
+        if get("facet").is_some() {
+            fields.push(("facet", format!("{n}_facet")));
         }
         // A meter's numbers (records/console-design.md D105).
         for number in METER {
@@ -1301,6 +1351,7 @@ impl<'a> Lower<'a> {
         self.inst(format!("{n}_el"), "Element", fields, span);
         self.value(&format!("{n}_el"), "id", get("id"));
         self.value(&format!("{n}_el"), "as", get("as"));
+        self.value(&format!("{n}_el"), "source", get("source"));
 
         if let Some(expr) = anchor {
             self.binding(format!("{n}_id"), expr, None);
@@ -1345,6 +1396,9 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("closedSet") {
             self.attribute_runs(format!("{n}_closedSet"), a);
+        }
+        if let Some(a) = get("facet") {
+            self.attribute_runs(format!("{n}_facet"), a);
         }
         for number in METER {
             if let Some(a) = get(number) {
@@ -1411,6 +1465,9 @@ impl<'a> Lower<'a> {
             }
             if get("label").is_some() {
                 sem.push(("label", format!("{n}_label")));
+            }
+            if decorative {
+                sem.push(("decorative", "true".to_string()));
             }
             // The texts of the buttons that add and remove an entry of a
             // list or a map (D80).
@@ -1712,7 +1769,8 @@ impl<'a> Lower<'a> {
         };
         // A key by position (`keyBy="index"`, D49) states `keyBy = Index` and
         // no key; a key by identity states the key's binding, and `keyBy`
-        // keeps its default.
+        // keeps its default. The child of an If that skips items (D179)
+        // carries the key, and the coverage of that child has it.
         let key = match &e.key_by {
             Some(_) => ("keyBy", "Index".to_string()),
             None => ("key", format!("{child}_key")),

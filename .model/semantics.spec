@@ -10,7 +10,7 @@ package ui;
 // information, its one main content and a set of links (D106). A Brand is
 // the brand of a page in its Header, the page's heading of level 1, which a
 // branding overlay's brand fills with its name and logo (D118).
-#[seq(104)]
+#[seq(105)]
 enum Role { Link, Button, Heading, Subheading, Paragraph, Code, Group, Collection, Dialog, Choice, Option, Field, Checkbox, Status, Image, Meter, Header, Footer, Main, Navigation, Brand }
 
 // The behavior a control has (0.6.x UiControl, and NaturalField,
@@ -21,13 +21,20 @@ enum Role { Link, Button, Heading, Subheading, Paragraph, Code, Group, Collectio
 // D77; ListField, a group of the items the person adds and removes, D78;
 // MapField, a group of the entries of distinct keys the person adds and
 // removes, D79; Disclosure, a group whose content shows while the person
-// opens it by its label, closed at first, D110; CodeEditor, a field of many
+// opens it by its label, closed at first, D110; Menu, a disclosure of links
+// that lies over what stands below it and closes when the person chooses one
+// or clicks elsewhere, D183; Summary, the first part of a
+// Disclosure without a label, the texts and pictures the person opens it by,
+// D186; CodeEditor, a field of many
 // lines of code whose value is its text, with the markers of a check drawn
 // over it, D129; CodeView, a block of lines of code shown with their
-// highlight classes and a check's markers, D135). Behavior belongs to the
-// portable tree; a theme only changes its presentation.
-#[seq(105)]
-enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, DurationField, Checkbox, SubmitButton, ActionButton, AccessNotice, Tabs, Tab, Dialog, Disclosure, Collection, Choice, Option, OptionalField, ListField, MapField, CodeEditor, CodeView }
+// highlight classes and a check's markers, D135; Filtered, a group of rows
+// and the filters that choose which of them show, Filter, a choice of one
+// value of a facet of the rows, and FilterCount, the text that says how many
+// rows show, D187). Behavior belongs to the portable tree; a theme only
+// changes its presentation.
+#[seq(106)]
+enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, DurationField, Checkbox, SubmitButton, ActionButton, AccessNotice, Tabs, Tab, Dialog, Disclosure, Menu, Summary, Collection, Choice, Option, OptionalField, ListField, MapField, CodeEditor, CodeView, Filtered, Filter, FilterCount }
 
 // The semantics of an element: its role, control, accessible name, the
 // texts of the buttons of a list or a map that add and remove an entry
@@ -61,7 +68,8 @@ enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, Durati
 // marker in the list, its severity named by its message (D129), and
 // `changed` (`label`), the note that the data's text changed under the
 // person's draft (D136); a CodeView the same but `changed` (D135); a
-// TextField `changed`, where it takes its first text from the data; a Form the
+// TextField `changed`, where it takes its first text from the data; a
+// FilterCount `shown` (`shown`, `total`), how many of the rows show; a Form the
 // texts of its scope's `error`, as a Query's (ir.spec)
 // and `timeout` (none) when no answer arrives within the use's timeout. The
 // label of a control is its accessible name; a part in an entry is named by
@@ -69,8 +77,9 @@ enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, Durati
 // The roles of the controls (controls.spec control_shape).
 // Open: a decorative element has no role and no label, and a text,
 // natural, integer, decimal or duration field, a form, a dialog, a
-// disclosure, a choice and tabs have a label (§7:
-// every control has a role and a localized name). Needs `present` and
+// choice, a menu and tabs have a label (§7:
+// every control has a role and a localized name). A disclosure has a
+// label or a Summary (D186), which the writer holds. Needs `present` and
 // `absent` evaluated at check time.
 // Open: a list and a map name the texts of their buttons that add and
 // remove an entry, and only they do (records/console-design.md D80).
@@ -86,9 +95,9 @@ enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, Durati
 #[undeclared]
 fn headingLevel(level: Binding?) -> Bool;
 
-#[seq(106)]
+#[seq(107)]
 #[rules([
-!(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.Disclosure) || self.role == Role.Group,
+!(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.Disclosure || self.control == Control.Menu || self.control == Control.Summary || self.control == Control.Filtered || self.control == Control.Filter) || self.role == Role.Group,
 !(self.control == Control.Collection) || self.role == Role.Collection,
 !(self.control == Control.Dialog) || self.role == Role.Dialog,
 !(self.control == Control.Choice) || self.role == Role.Choice,
@@ -97,9 +106,10 @@ fn headingLevel(level: Binding?) -> Bool;
 !(self.control == Control.CodeView) || self.role == Role.Code,
 !(self.control == Control.Checkbox) || self.role == Role.Checkbox,
 !(self.control == Control.SubmitButton || self.control == Control.ActionButton) || self.role == Role.Button,
-!(self.control == Control.AccessNotice) || self.role == Role.Status,
+!(self.control == Control.AccessNotice || self.control == Control.FilterCount) || self.role == Role.Status,
 !self.decorative || spec01::absent(self.role) && spec01::absent(self.label),
-!(self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.Form || self.control == Control.Dialog || self.control == Control.Disclosure || self.control == Control.Choice || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.Collection || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField) || spec01::present(self.label),
+!(self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.Form || self.control == Control.Dialog || self.control == Control.Choice || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.Collection || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.Menu || self.control == Control.Filter) || spec01::present(self.label),
+!(self.control == Control.Summary) || spec01::absent(self.label),
 !(self.control == Control.ListField || self.control == Control.MapField) || spec01::present(self.addLabel) && spec01::present(self.removeLabel),
 !(spec01::present(self.addLabel) || spec01::present(self.removeLabel)) || (self.control == Control.ListField || self.control == Control.MapField),
 !spec01::present(self.accessibleName) || self.control == Control.Disclosure,
@@ -114,7 +124,9 @@ spec01::unique(map(self.messages, |item| item.code)),
 !(self.control == Control.OptionalField) || spec01::contains(map(self.messages, |item| item.code), "value") && spec01::contains(map(self.messages, |item| item.code), "missing"),
 !(self.control == Control.CodeEditor) || spec01::contains(map(self.messages, |item| item.code), "heading") && spec01::contains(map(self.messages, |item| item.code), "error") && spec01::contains(map(self.messages, |item| item.code), "warning") && spec01::contains(map(self.messages, |item| item.code), "note") && spec01::contains(map(self.messages, |item| item.code), "marker") && spec01::contains(map(self.messages, |item| item.code), "changed"),
 !(self.control == Control.CodeView) || spec01::contains(map(self.messages, |item| item.code), "heading") && spec01::contains(map(self.messages, |item| item.code), "error") && spec01::contains(map(self.messages, |item| item.code), "warning") && spec01::contains(map(self.messages, |item| item.code), "note") && spec01::contains(map(self.messages, |item| item.code), "marker"),
-all(self.messages, |m| self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.OptionalField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.Form),
+!(self.control == Control.FilterCount) || spec01::contains(map(self.messages, |item| item.code), "shown"),
+all(self.messages, |m| self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.OptionalField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.FilterCount || self.control == Control.Form),
+all(self.messages, |m| !(self.control == Control.FilterCount) || m.code == "shown"),
 all(self.messages, |m| !(self.control == Control.TextField) || m.code == "changed"),
 all(self.messages, |m| !(self.control == Control.NaturalField) || m.code == "above"),
 all(self.messages, |m| !(self.control == Control.DecimalField) || (m.code == "empty" || m.code == "negative" || m.code == "malformed" || m.code == "fraction" || m.code == "above")),

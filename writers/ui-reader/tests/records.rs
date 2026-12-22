@@ -11,8 +11,10 @@
 //! at the path, and so is one that names a query: no answer reaches a page.
 //! The screen refused/Ready.jsx reads a derived field; it reads into the
 //! expected unit of writers/fixtures/records/refused, and the writer
-//! refuses its page (writers/ui-web/tests/records.rs). The answers are also
-//! written to build/writers/records-units/ for review.
+//! refuses its page (writers/ui-web/tests/records.rs). The screen
+//! Reviews.jsx asks whether an optional reference is absent before it reads
+//! through it (D191). The answers are also written to
+//! build/writers/records-units/ for review.
 
 mod common;
 
@@ -66,7 +68,11 @@ fn the_units_check_with_the_read_kit_the_model_and_the_page() {
     assert_eq!(kit.diagnostics, vec![]);
     assert_check(
         &[("records", &units), ("kit", &kit)],
-        &[MODEL, "writers/fixtures/jsx/records/page.spec"],
+        &[
+            MODEL,
+            "writers/fixtures/jsx/records/page.spec",
+            "writers/fixtures/jsx/records/reviews.spec",
+        ],
     );
 }
 

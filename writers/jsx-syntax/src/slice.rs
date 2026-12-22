@@ -29,17 +29,21 @@ enum Parent {
     Body,
     /// A branch of an If.
     Branch,
-    /// The repeated child of an Each: it carries `key`.
+    /// The repeated child of an Each, or the child of the If that skips
+    /// items there (D179): it carries `key`.
     Each,
     /// The child of a Query.
     Query,
 }
 
-/// What may carry an event attribute: a Column binds events, a Row or a
-/// Text does not in the slice.
+/// What may carry an event attribute: a Column binds events, a Text that is
+/// a button (`control="ActionButton"`) the press of it (D188), another Text
+/// and any other kind none in the slice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Host {
     Portable,
+    Button,
+    Text,
     Plain,
     Call,
     Control,
@@ -354,6 +358,15 @@ fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal>
         let refused = match host {
             Host::Portable if matches!(name.as_str(), "onPress" | "onSubmit" | "onChange") => None,
             Host::Portable => Some("the IR binds the events onPress, onSubmit and onChange"),
+            Host::Button if name == "onPress" => None,
+            Host::Button => Some("a Text with control=\"ActionButton\" binds onPress alone"),
+            Host::Text if name == "onPress" => {
+                Some("a Text binds onPress with control=\"ActionButton\"")
+            }
+            Host::Text => Some(
+                "a Text binds onPress alone, with control=\"ActionButton\"; a Column binds the \
+                 other events",
+            ),
             Host::Plain => Some("the slice binds events on a Column"),
             // A call binds onSubmit on the form its component's body is
             // (records/console-design.md D142).
@@ -623,6 +636,33 @@ pub const TONES: [&str; 4] = ["neutral", "ok", "warn", "error"];
 /// records/console-design.md D142).
 pub const EMPHASES: [&str; 3] = ["primary", "secondary", "quiet"];
 
+/// Whether `text` is the name of an instance of the model, qualified by its
+/// package or not.
+fn is_name(text: &str) -> bool {
+    text.split("::")
+        .all(|part| part.starts_with(|c: char| c.is_ascii_alphabetic()) && is_ident(part))
+}
+
+/// Whether a value is the constant `{true}`.
+fn is_true(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Expr {
+            expr: Expr::Bool { value: true, .. },
+            ..
+        }
+    )
+}
+
+/// Whether the attributes of a Text make it a button a press of which an
+/// event binds (D188): `control="ActionButton"`.
+fn is_button(src: &str, attrs: &[RawAttr]) -> bool {
+    attrs.iter().any(|a| {
+        matches!(&a.kind, RawAttrKind::Named { name, value: RawValue::Str { value, .. }, .. }
+            if name == "control" && value.text(src) == "ActionButton")
+    })
+}
+
 fn element(
     src: &str,
     raw: RawNode,
@@ -634,10 +674,11 @@ fn element(
     let mut ok = true;
     let mut attrs = Vec::new();
     let mut the_key = None;
-    let host = if kind == PortableKind::Column {
-        Host::Portable
-    } else {
-        Host::Plain
+    let host = match kind {
+        PortableKind::Column => Host::Portable,
+        PortableKind::Text if is_button(src, &raw.attrs) => Host::Button,
+        PortableKind::Text => Host::Text,
+        _ => Host::Plain,
     };
     let undeclared = |name: &str, span: Span| {
         portable(
@@ -662,6 +703,7 @@ fn element(
         };
         let graph = kind == PortableKind::Graph;
         let link = kind == PortableKind::Link;
+        let image = kind == PortableKind::Image;
         let problem = match a.name.as_str() {
             // A Graph (records/console-design.md D121) takes its ID, variant
             // and label, the expressions of what it draws and marks, and the
@@ -691,16 +733,41 @@ fn element(
                     )
                 }),
             other if link && other != "key" => Some(undeclared(other, a.span)),
+            // An Image (records/console-design.md D177) takes its ID, its
+            // variant, the resource of its picture, and its label or that it
+            // is decorative.
+            "id" | "variant" | "label" if image => None,
+            "source" if image => (!literal || !is_name(text)).then(|| {
+                portable(
+                    "source names a std::core::Resource of the model: source=\"mark\"",
+                    Class::Invalid,
+                    a.span,
+                )
+            }),
+            "decorative" if image => (!is_true(&a.value)).then(|| {
+                portable(
+                    "an Image that is no decoration has a label; one that is says \
+                     decorative={true}",
+                    Class::Invalid,
+                    a.span,
+                )
+            }),
+            other if image && other != "key" => Some(undeclared(other, a.span)),
             "id" | "variant" if kind.is_document() => None,
             other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
-            // A bar list takes its label and a bar its value beside `id`,
-            // `variant` and `key` (records/console-design.md D107).
-            "id" | "variant" if kind.bar_attribute().is_some() => None,
-            other if other != "key" && kind.bar_attribute().is_some_and(|b| b != other) => {
+            // A chart takes its label, and its part its value and, in a ring,
+            // its tone, beside `id`, `variant` and `key`
+            // (records/console-design.md D107, D181).
+            "id" | "variant" if !kind.chart_attributes().is_empty() => None,
+            other
+                if other != "key"
+                    && !kind.chart_attributes().is_empty()
+                    && !kind.chart_attributes().contains(&other) =>
+            {
                 Some(undeclared(other, a.span))
             }
             "as" if kind != PortableKind::Column => Some(undeclared(&a.name, a.span)),
-            "name" | "value" | "required" if kind == PortableKind::Row => {
+            "name" | "value" | "required" | "facet" if kind == PortableKind::Row => {
                 Some(undeclared(&a.name, a.span))
             }
             // A meter's numbers (D105), on its Text.
@@ -790,9 +857,9 @@ fn element(
             "emphasis" => None,
             "id" | "role" | "control" | "as" | "variant" | "tone" | "tones" | "label"
             | "addLabel" | "removeLabel" | "closedSet" | "accessibleName" | "available"
-            | "name" | "value" | "required" | "level" | "language" | "min" | "max" | "low"
-            | "high" | "optimum" | "markers" | "tabIndents" | "lines" | "file" | "initial"
-            | "onPress" | "onSubmit" | "onChange" => None,
+            | "facet" | "name" | "value" | "required" | "level" | "language" | "min" | "max"
+            | "low" | "high" | "optimum" | "markers" | "tabIndents" | "lines" | "file"
+            | "initial" | "onPress" | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),
@@ -860,6 +927,30 @@ fn element(
         ));
         ok = false;
     }
+    // An Image shows a picture and says what it is, or that it says nothing
+    // (records/console-design.md D177).
+    if kind == PortableKind::Image {
+        let given = |attribute: &str| {
+            raw.attrs
+                .iter()
+                .any(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == attribute))
+        };
+        let problem = if !given("source") {
+            Some("an Image needs the resource of its picture: `source`")
+        } else {
+            match (given("label"), given("decorative")) {
+                (true, true) => Some("a decorative Image has no label"),
+                (false, false) => Some(
+                    "an Image needs its text alternative, `label`, or says that it is decorative",
+                ),
+                _ => None,
+            }
+        };
+        if let Some(why) = problem {
+            refusals.push(refusal("element:portable", Class::Invalid, why, tag.span));
+            ok = false;
+        }
+    }
     let content = match shape(src, raw.body, refusals) {
         None => None,
         Some(Shape::Empty) if tag.body.is_some() => {
@@ -867,6 +958,14 @@ fn element(
                 "element:form",
                 "an empty element with a closing tag",
                 tag.span,
+            ));
+            None
+        }
+        Some(s) if kind == PortableKind::Image && !matches!(s, Shape::Empty) => {
+            refusals.push(unsupported(
+                "element:form",
+                "an Image holds no children: it shows the picture of its source",
+                tag.body.unwrap_or(tag.span),
             ));
             None
         }
@@ -1135,7 +1234,26 @@ fn if_node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>)
         refusals.push(control(one_child, Class::Unsupported, tag.span));
         return None;
     }
-    let then = node(src, raws.pop()?, Parent::Branch, refusals);
+    // The If of an Each skips the items its test is not true for (D179): it
+    // holds the repeated child, which carries the key.
+    let within = if parent == Parent::Each {
+        if let Some(e) = &else_raw {
+            refusals.push(control(
+                "an If that skips the items of an Each takes no Else",
+                Class::Unsupported,
+                e.span,
+            ));
+            return None;
+        }
+        if CONTROLS.contains(&raws[0].name.as_str()) {
+            refusals.push(control(KEYED, Class::Unsupported, raws[0].span));
+            return None;
+        }
+        Parent::Each
+    } else {
+        Parent::Branch
+    };
+    let then = node(src, raws.pop()?, within, refusals);
     let otherwise = match else_raw {
         None => Some(None),
         Some(e) => else_node(src, e, refusals).map(Some),
@@ -1150,6 +1268,12 @@ fn if_node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>)
         })
     })
 }
+
+/// The control flow tags, none of which is a repeated child of its own.
+const CONTROLS: [&str; 4] = ["If", "Else", "Each", "Query"];
+
+/// What an Each holds.
+const KEYED: &str = "an Each holds one keyed element or call, which an If may hold";
 
 fn else_node(src: &str, raw: RawNode, refusals: &mut Vec<Refusal>) -> Option<Else> {
     let tag = tag_of(&raw);
@@ -1260,10 +1384,9 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         ));
         ok = false;
     }
-    let keyed = "an Each holds one keyed element or call";
     let child = match shape(src, raw.body, refusals)? {
         Shape::Empty => {
-            refusals.push(control(keyed, Class::Unsupported, tag.span));
+            refusals.push(control(KEYED, Class::Unsupported, tag.span));
             return None;
         }
         Shape::Text(t) => {
@@ -1286,35 +1409,46 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
             raws.pop()?
         }
     };
-    if matches!(child.name.as_str(), "If" | "Else" | "Each" | "Query") {
-        refusals.push(control(keyed, Class::Unsupported, child.span));
+    let skips = child.name == "If";
+    if CONTROLS.contains(&child.name.as_str()) && !skips {
+        refusals.push(control(KEYED, Class::Unsupported, child.span));
         return None;
     }
     let key = child
         .attrs
         .iter()
-        .find(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == "key"));
-    match (&key_by, key) {
+        .find(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == "key"))
+        .map(|a| a.span);
+    let span = child.span;
+    // The repeated child has a key, or by position none; the key of a child
+    // in an If is known once that is read.
+    let keyed = |key: Option<Span>, refusals: &mut Vec<Refusal>| match (&key_by, key) {
         (Some(_), Some(k)) => {
             refusals.push(refusal(
                 "attribute:key",
                 Class::Invalid,
                 "a key by position (keyBy=\"index\") takes no key on the repeated child",
-                k.span,
+                k,
             ));
-            return None;
+            false
         }
         (None, None) => {
             refusals.push(control(
                 "an Each child without key",
                 Class::Unsupported,
-                child.span,
+                span,
             ));
-            return None;
+            false
         }
-        _ => {}
+        _ => true,
+    };
+    if !skips && !keyed(key, refusals) {
+        return None;
     }
     let body = node(src, child, Parent::Each, refusals)?;
+    if skips && !keyed(body.key().map(|k| k.span), refusals) {
+        return None;
+    }
     if !ok {
         return None;
     }

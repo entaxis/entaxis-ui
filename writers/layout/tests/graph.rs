@@ -10,9 +10,8 @@
 use std::collections::BTreeSet;
 
 use ui_layout::graph::{
-    GraphCell, GraphFit, GraphLabel, GraphMeasures, GraphOptimum, GraphParams, GraphPoint,
-    GraphRequest, graph_arrow, graph_center, graph_search_params, graph_search_request, no_label,
-    some_label,
+    GraphCell, GraphFit, GraphLabel, GraphLayout, GraphMeasures, GraphOptimum, GraphParams,
+    GraphPoint, GraphRequest, graph_arrow, graph_center, graph_search_params, graph_search_request,
 };
 
 /// The values below, each checked to come without an error.
@@ -55,15 +54,24 @@ fn cell(column: i64, row: i64) -> GraphCell {
     GraphCell { column, row }
 }
 
+fn label(width: i64, height: i64) -> Option<GraphLabel> {
+    Some(GraphLabel { width, height })
+}
+
+/// The layout of a fit that has one.
+fn layout(r: &GraphFit) -> &GraphLayout {
+    r.layout.as_ref().expect("a layout")
+}
+
 /// A request with the default labels, as `{width, columns, rows}`.
 fn request(width: i64, columns: i64, rows: i64) -> GraphRequest {
     GraphRequest {
         width,
         columns,
         rows,
-        node: no_label(),
-        column: no_label(),
-        row: no_label(),
+        node: None,
+        column: None,
+        row: None,
     }
 }
 
@@ -80,7 +88,7 @@ fn graph_search_resize() {
     let p = graph_search_params();
 
     let r = result(&p, 278);
-    let g = &r.layout.value;
+    let g = layout(&r);
     assert!(r.status == "fit" && r.room == 0 && r.clearance == 17);
     assert!(g.width == 270 && g.height == 284 && g.across == 62 && g.inset == 4);
     assert_eq!(graph_center(g, 3, 2).value, point(242.0, 240.0));
@@ -88,25 +96,25 @@ fn graph_search_resize() {
 
     let r = result(&p, 277);
     assert!(r.status == "scroll" && r.room == -1);
-    assert!(r.reason == "insufficient-width" && r.layout.value.across == 62);
+    assert!(r.reason == "insufficient-width" && layout(&r).across == 62);
 
     let r = result(&p, 333);
-    assert!(r.layout.value.across == 80 && r.room == 1 && r.clearance == 35);
+    assert!(layout(&r).across == 80 && r.room == 1 && r.clearance == 35);
 
     let r = result(&p, 348);
-    assert!(r.layout.value.across == 84 && r.room == 4 && r.clearance == 39);
+    assert!(layout(&r).across == 84 && r.room == 4 && r.clearance == 39);
 
     let r = result(&p, 495);
-    assert!(r.status == "fit" && r.layout.value.across == 112 && r.layout.value.inset == 16);
+    assert!(r.status == "fit" && layout(&r).across == 112 && layout(&r).inset == 16);
 
     let r = result(&p, 496);
-    let g = &r.layout.value;
+    let g = layout(&r);
     assert!(r.status == "default" && r.room == 0);
     assert!(g.width == 464 && g.left == 64 && g.right == 64 && g.inset == 16);
     assert_eq!(graph_center(g, 3, 2).value, point(400.0, 240.0));
 
     let r = result(&p, 0);
-    assert!(!r.layout.present && r.reason == "invalid-extent");
+    assert!(r.layout.is_none() && r.reason == "invalid-extent");
 
     let r = result(&p, 278);
     assert_eq!(r, graph_fit(&request(278, 4, 3)));
@@ -115,7 +123,7 @@ fn graph_search_resize() {
 #[test]
 fn graph_search_geometry() {
     let p = graph_search_params();
-    let g = result(&p, p.width).layout.value;
+    let g = result(&p, p.width).layout.expect("a layout");
     assert!(!graph_center(&g, 4, 0).present && !graph_center(&g, 0, -1).present);
     assert!(!graph_arrow(&g, &cell(0, 0), &cell(0, 0)).present);
     assert!(!graph_arrow(&g, &cell(0, 0), &cell(0, 3)).present);
@@ -148,7 +156,7 @@ fn graph_search_one_column() {
         ..graph_search_params()
     };
     let r = result(&p, p.width);
-    let g = &r.layout.value;
+    let g = layout(&r);
     assert!(g.width == 84 && g.height == 836 && r.room == 0);
     assert!(r.clearance == 47 && g.across == 112);
     assert_eq!(graph_fit(&request(160, 1, 1)).clearance, 0);
@@ -163,7 +171,7 @@ fn graph_search_many_columns() {
         ..graph_search_params()
     };
     let r = result(&p, p.width);
-    let g = &r.layout.value;
+    let g = layout(&r);
     assert!(g.width == 1076 && g.height == 100 && r.room == 0);
     assert_eq!(graph_center(g, 16, 0).value, point(1048.0, 56.0));
 }
@@ -189,29 +197,29 @@ fn graph_search_measured_labels() {
         ..graph_search_params()
     };
     let r = result(&p, 400);
-    let g = &r.layout.value;
+    let g = layout(&r);
     assert!(g.radius == 27 && g.across >= 90 && g.down == 100);
     assert!(g.row_x == 27 && g.column_y == 22);
     assert!(g.left >= 97 && g.right >= 45 && g.top >= 92 && g.bottom >= 50);
     assert!(r.room >= 0);
 
     let r = result(&p, 329);
-    assert!(r.status == "scroll" && r.layout.value.across == 90 && r.room == -1);
+    assert!(r.status == "scroll" && layout(&r).across == 90 && r.room == -1);
 }
 
 #[test]
 fn graph_search_unsupported() {
     assert_eq!(graph_fit(&request(400, 0, 2)).reason, "invalid-extent");
-    assert!(!graph_fit(&request(400, 2, -1)).layout.present);
+    assert!(graph_fit(&request(400, 2, -1)).layout.is_none());
     let mut q = request(400, 2, 2);
-    q.row = some_label(-1, 4);
+    q.row = label(-1, 4);
     assert_eq!(graph_fit(&q).reason, "invalid-label");
     let mut q = request(400, 2, 2);
-    q.node = some_label(90, 14);
+    q.node = label(90, 14);
     assert_eq!(graph_fit(&q).reason, "pitch-limit");
     let mut q = request(400, 2, 2);
-    q.column = some_label(109, 12);
-    assert!(!graph_fit(&q).layout.present);
+    q.column = label(109, 12);
+    assert!(graph_fit(&q).layout.is_none());
 }
 
 /// `property safe` (`AG invariants`) over `explore` (depth 2, `resize` with
@@ -249,10 +257,10 @@ fn readable(width: i64, feasible: i64, best: (i64, i64, i64), value: i64) {
     };
     let o = graph_search_readable(&p);
     assert_eq!(o.candidates, 348);
-    assert!(o.best.present && o.best.value.feasible);
-    assert_eq!(o.best.value.value, o.best.value.measures.selected);
     assert_eq!(o.feasible, feasible);
-    let b = &o.best.value;
+    let b = o.best.expect("a feasible candidate");
+    assert!(b.feasible);
+    assert_eq!(b.value, b.measures.selected);
     assert_eq!((b.across, b.inset, b.margin), best);
     assert_eq!(b.value, value);
 }

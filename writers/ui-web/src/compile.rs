@@ -48,6 +48,9 @@
 //!   `{"m": member}`, `{"none": true}`, `{"eq" | "ne" | "and" | "or": [a, b]}`,
 //!   `{"not": e}`, `{"istrue": e}`, `{"count": e}` (the number of items of
 //!   a list or entries of a map, records/console-design.md D140),
+//!   `{"count": [e, x]}` (the number of items equal to `x` of the list
+//!   the path `e` reads, which reads its further fields in each item of a
+//!   list, D178; with `of` as a comparison has),
 //!   `{"lt" | "le" | "gt" | "ge": [a, b]}` (an ordering, D141); a
 //!   comparison of a decimal or a duration names that kind, `"of":
 //!   "decimal" | "duration"`, which the runtime reads both sides as (D148).
@@ -77,6 +80,7 @@
 //!   `ui::HttpUse.values` is SpecModel2, left out for spec-model/1.
 
 use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -133,7 +137,7 @@ const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 /// The element kinds that hold runs (`.model/ir.spec`): each of them no
 /// children, but a data cell, which holds runs or children
 /// (records/console-design.md D143).
-const HOLDS_RUNS: [&str; 10] = [
+const HOLDS_RUNS: [&str; 11] = [
     "Text",
     "Heading",
     "ListItem",
@@ -142,6 +146,7 @@ const HOLDS_RUNS: [&str; 10] = [
     "Cell",
     "Caption",
     "Bar",
+    "RingPart",
     "DescriptionTerm",
     "DescriptionDetails",
 ];
@@ -328,7 +333,9 @@ impl Scope {
 /// control it is directly inside of, whether it is live, the live
 /// repetition keyed by position it is in, if any, whether it is inside a
 /// link or a button, which holds no link, the landmark it is inside of
-/// (D106), and the use the form it is inside of submits to (D145).
+/// (D106), the use the form it is inside of submits to (D145), the facets
+/// that the filters of its Filtered choose by, if it is in one, and whether
+/// a live repetition in there repeats it (D187).
 #[derive(Clone, Default)]
 struct Place {
     parent: Option<Parent>,
@@ -337,6 +344,8 @@ struct Place {
     interactive: bool,
     landmark: Option<&'static str>,
     form: Option<Rc<FormUse>>,
+    filtered: Option<Rc<RefCell<BTreeSet<String>>>>,
+    repeated: bool,
 }
 
 /// The use a form submits to, and whether it exchanges values of
@@ -361,10 +370,18 @@ enum Parent {
     Row,
     /// A bar list, which holds bars (D107).
     Bars,
+    /// A ring, which holds its parts (D181).
+    Ring,
     /// A description list, which holds description groups (D111).
     Descriptions,
     /// A description group, which holds a term and its details.
     DescriptionGroup,
+    /// A disclosure, whose first part may be its summary (D186).
+    Disclosure,
+    /// The summary of a disclosure, which holds texts and pictures.
+    Summary,
+    /// A filter; `placed` tells whether its first option is placed (D187).
+    Filter(Rc<Cell<bool>>),
 }
 
 impl Parent {
@@ -378,12 +395,16 @@ impl Parent {
             Parent::Table => Some(("a table", &["Caption", "TableRow"])),
             Parent::Row => Some(("a row", &["HeaderCell", "Cell"])),
             Parent::Bars => Some(("a bar list", &["Bar"])),
+            Parent::Ring => Some(("a ring", &["RingPart"])),
             Parent::Descriptions => Some(("a description list", &["DescriptionGroup"])),
             Parent::DescriptionGroup => Some((
                 "a description group",
                 &["DescriptionTerm", "DescriptionDetails"],
             )),
-            Parent::Tabs(_) | Parent::Choice { .. } => None,
+            Parent::Summary => Some(("a summary", &["Text", "Heading", "Image"])),
+            Parent::Tabs(_) | Parent::Choice { .. } | Parent::Disclosure | Parent::Filter(_) => {
+                None
+            }
         }
     }
 }
@@ -466,6 +487,9 @@ pub(crate) struct Compiler<'m, 'i> {
     /// The way up from the page's directory to the site's root directory:
     /// `""`, or `../` once per directory (records/console-design.md D58).
     root: String,
+    /// The page's file from the site's root directory, which a link to the
+    /// page itself is known by (records/console-design.md D180).
+    file: String,
     /// The paths of the front end ui-web writes, which no call takes.
     front: &'i FrontEnd,
     /// The pictures of the model's Images, by resource instance
@@ -528,6 +552,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ir,
             page: String::new(),
             root: root.to_string(),
+            file: String::new(),
             front,
             pictures,
             single,
@@ -574,6 +599,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
     ) -> Result<Program, Refusal> {
         let ir = self.ir;
         self.page = page.name().to_string();
+        self.file = page.req_text("file")?.to_string();
         let entry = ir.obj(page.req_reference("entry")?, "ui::Component")?;
         let symbol = entry.req_text("symbol")?;
         let mut given: BTreeMap<&str, Obj<'m, 'i>> = BTreeMap::new();
@@ -777,9 +803,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
-    /// No field of another form on an argument of the form `form`.
+    /// No field of another form on an argument of the form `form`, and an
+    /// order only on one of the form Instances (D189), which alone has
+    /// records to put in one: `order` is a list, empty when none is given.
     fn no_other_form(&self, arg: &Obj<'m, 'i>, form: &str, others: &[&str]) -> Result<(), Refusal> {
-        match others.iter().find(|f| arg.has(f)) {
+        let ordered = form != "Instances" && !arg.references("order")?.is_empty();
+        let order = ordered.then_some(&"order");
+        match others.iter().find(|f| arg.has(f)).or(order) {
             Some(other) => Err(arg.invalid(format!("an argument of form {form} holds `{other}`"))),
             None => Ok(()),
         }
@@ -799,7 +829,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         ty: &str,
     ) -> Result<PVal, Refusal> {
         let at = || format!("argument `{name}` of the page `{}`", page.name());
-        self.no_other_form(arg, "Record", &["literal", "value", "message"])?;
+        self.no_other_form(arg, "Record", &["literal", "value", "message", "filter"])?;
         let Some((record_ty, args)) = self.record_type(ty) else {
             return Err(arg.invalid(format!(
                 "{}: an argument of form Record gives a parameter of a record type one instance \
@@ -830,9 +860,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     /// The instances an argument of form Instances gives a parameter of
     /// type `List<T>` (records/console-design.md D170): every instance of
-    /// exactly the record type `T`, in the model's order.
+    /// exactly the record type `T` that its `filter` is true for when it has
+    /// one (D185), in the model's order or the one of its keys (D189).
     fn entry_instances(
-        &self,
+        &mut self,
         page: &Obj<'m, 'i>,
         arg: &Obj<'m, 'i>,
         name: &str,
@@ -853,7 +884,153 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 page.name()
             )));
         };
-        Ok(records::instances(self.ir, &record_ty, &args))
+        let mut taken = records::instances(self.ir, &record_ty, &args);
+        let ty = TypeRef::Named {
+            name: record_ty,
+            args,
+        };
+        if let Some(filter) = arg.reference("filter")? {
+            taken = self.chosen(page, filter, name, &ty, taken)?;
+        }
+        // The last key first: a stable sort keeps the order a later key
+        // gave the records an earlier one finds equal.
+        for key in arg.references("order")?.into_iter().rev() {
+            taken = self.in_order(page, key, name, &ty, taken)?;
+        }
+        Ok(PVal::list(taken))
+    }
+
+    /// The records of `all`, of type `ty`, that the binding `filter` of the
+    /// argument `name` is true for (records/console-design.md D185). A
+    /// result that is no Boolean is refused: a list with too much or too
+    /// little in it would look like a right one.
+    fn chosen(
+        &mut self,
+        page: &Obj<'m, 'i>,
+        filter: &str,
+        name: &str,
+        ty: &TypeRef,
+        all: Vec<PVal>,
+    ) -> Result<Vec<PVal>, Refusal> {
+        let values = self.of_each(page, filter, "filter", name, ty, &all)?;
+        let mut out = Vec::new();
+        for (record, value) in all.into_iter().zip(values) {
+            match value.and_then(|v| v.truth()) {
+                Some(true) => out.push(record),
+                Some(false) => {}
+                None => {
+                    let b = self.ir.obj(filter, "ui::Binding")?;
+                    return Err(b.invalid(format!(
+                        "`{}` on the page `{}` is no Boolean, so it chooses no record for the \
+                         argument `{name}`",
+                        b.req_text("expression")?,
+                        self.page
+                    )));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The records of `all`, of type `ty`, in the order of the key `key` of
+    /// the argument `name` (records/console-design.md D189); two that are
+    /// equal by it keep their order. A value that has no place among the
+    /// others is refused: the rows would stand anywhere.
+    fn in_order(
+        &mut self,
+        page: &Obj<'m, 'i>,
+        key: &str,
+        name: &str,
+        ty: &TypeRef,
+        all: Vec<PVal>,
+    ) -> Result<Vec<PVal>, Refusal> {
+        let key = self.ir.obj(key, "ui::OrderKey")?;
+        let by = key.req_reference("by")?;
+        let descending = key.bool("descending")?.unwrap_or(false);
+        let values = self.of_each(page, by, "order", name, ty, &all)?;
+        let mut rows: Vec<(PVal, PVal)> = Vec::with_capacity(all.len());
+        for (record, value) in all.into_iter().zip(values) {
+            let value = value.filter(|v| {
+                rows.first()
+                    .map_or(v, |(first, _)| first)
+                    .place(v)
+                    .is_some()
+            });
+            let Some(value) = value else {
+                let b = self.ir.obj(by, "ui::Binding")?;
+                return Err(b.invalid(format!(
+                    "`{}` on the page `{}` is no Boolean, text, natural, decimal or duration, so \
+                     it puts no record of the argument `{name}` in order",
+                    b.req_text("expression")?,
+                    self.page
+                )));
+            };
+            rows.push((value, record));
+        }
+        rows.sort_by(|(a, _), (b, _)| {
+            let place = a.place(b).unwrap_or(Ordering::Equal);
+            if descending { place.reverse() } else { place }
+        });
+        Ok(rows.into_iter().map(|(_, record)| record).collect())
+    }
+
+    /// The value of the binding `binding`, the `what` of the argument
+    /// `name`, for each of `records`, which are of type `ty`: it reads one
+    /// record at a time under the name [`RECORD`]. No value where it is
+    /// known only at run time. A member the compared field's type does not
+    /// declare is refused.
+    fn of_each(
+        &mut self,
+        page: &Obj<'m, 'i>,
+        binding: &str,
+        what: &str,
+        name: &str,
+        ty: &TypeRef,
+        records: &[PVal],
+    ) -> Result<Vec<Option<PVal>>, Refusal> {
+        let b = self.ir.obj(binding, "ui::Binding")?;
+        let text = b.req_text("expression")?;
+        let ast = parsed(&b, &self.page)?;
+        if let Some((member, path, of)) = strange_member(&ast, ty, self.ir) {
+            // The name of a closed set does not say its members, which the
+            // reader's refusal of the same mistake lists too.
+            let members = match types::unwrap_option(&of) {
+                TypeRef::Named { name, .. } => self.ir.type_decl(name).map(|d| d.closed.join(", ")),
+                _ => None,
+            };
+            let members = members.filter(|m| !m.is_empty());
+            return Err(b.invalid(format!(
+                "`{text}` on the page `{}`: `{member}` is no member of {}, the type of `{path}`{}",
+                self.page,
+                types::text(&of),
+                members.map_or(String::new(), |m| format!(": {m}"))
+            )));
+        }
+        let mut out = Vec::new();
+        for record in records {
+            let scope = Scope {
+                env: bind_stored(
+                    &None,
+                    RECORD,
+                    Bound::Value(record.clone()),
+                    Some(ty.clone()),
+                    Some(Rc::from(name)),
+                ),
+                component: format!(
+                    "the {what} of the argument `{name}`, page `{}`",
+                    page.name()
+                ),
+                declared: Rc::new(BTreeSet::new()),
+                slots: Rc::new(BTreeMap::new()),
+                depth: 0,
+                reads: Rc::new(Reads::default()),
+            };
+            out.push(match self.stage(binding, &scope)? {
+                Staged::Const(v) => Some(v),
+                Staged::Live(_) => None,
+            });
+        }
+        Ok(out)
     }
 
     fn fresh(&mut self) -> String {
@@ -943,7 +1120,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // result over one that would stand beside a live value.
         let staged = resolve(&ast, scope, self.ir).map_err(|e| match e {
             Unresolved::Expression(why) => b.invalid(format!("`{text}`: {why}")),
-            Unresolved::Record(path, Unread::Invalid(why)) => {
+            Unresolved::Unsupported(why) => {
+                b.unsupported(format!("`{text}` on the page `{}`: {why}", self.page))
+            }
+            Unresolved::Record(path, Unread::Invalid(why) | Unread::Unknown(why)) => {
                 b.invalid(format!("`{path}` on the page `{}`: {why}", self.page))
             }
             Unresolved::Record(path, Unread::Unsupported(why)) => {
@@ -1273,7 +1453,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// placeholder known only at run time is a text to show, which a call
     /// binds its parameter to (D146), and no value here.
     fn argument(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Staged, Refusal> {
-        match arg.req_member("form")? {
+        let form = arg.req_member("form")?;
+        if !matches!(form, "Record" | "Instances") {
+            self.no_other_form(arg, form, &["filter"])?;
+        }
+        match form {
             "Literal" => Ok(Staged::Const(PVal::text(arg.req_text("literal")?))),
             "Binding" => self.stage(arg.req_reference("value")?, scope),
             "Message" => match self.message(arg.req_reference("message")?, scope)? {
@@ -1693,11 +1877,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         // A known document of the site is written from the page's directory
         // (D58); a live one the runtime writes so, from the program's `root`.
+        // A link to the page itself says so (D180): an assistive technology
+        // names it the current page, and the style sheet shows it.
+        let current = !external && matches!(&href, Json::String(text) if *text == self.file);
         let href = match href {
             Json::String(text) if !external => json!(from_root(&self.root, &text)),
             other => other,
         };
         a.attr("href", href);
+        if current {
+            a.attr("aria-current", json!("page"));
+        }
         if external {
             a.attr("rel", json!("noopener"));
         }
@@ -2120,6 +2310,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     ..scope.clone()
                 };
                 let mut inner_place = place.live();
+                inner_place.repeated = true;
                 let (key, pos) = match key {
                     Some(key) => (self.expression(key, &inner)?, None),
                     None => {
@@ -2919,7 +3110,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             return Err(d.invalid(format!("the graph of a Graph: {}", placed.error)));
         }
         let fit = &placed.value.fit;
-        if !fit.layout.present {
+        if fit.layout.is_none() {
             return Err(d.unsupported(format!(
                 "the graph of a Graph: the layout library refuses it as unsupported ({}): {}",
                 fit.reason,
@@ -3079,6 +3270,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(l) => Some(self.language(l, scope, el)?),
             None => None,
         };
+        let facet = match el.reference("facet")? {
+            Some(f) => facet_name(&self.runs(f, scope)?).map_err(|why| el.invalid(why))?,
+            None => None,
+        };
         // The accessible name of a Disclosure apart from the label its
         // summary shows (D152): a text, or the parts of a message filled for
         // each row; none when empty.
@@ -3201,6 +3396,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Some(("a TableRow", matches!(place.parent, Some(Parent::Row))))
             }
             "Bar" => Some(("a BarList", matches!(place.parent, Some(Parent::Bars)))),
+            "RingPart" => Some(("a Ring", matches!(place.parent, Some(Parent::Ring)))),
             "DescriptionGroup" => Some((
                 "a DescriptionList",
                 matches!(place.parent, Some(Parent::Descriptions)),
@@ -3213,6 +3409,25 @@ impl<'m, 'i> Compiler<'m, 'i> {
         };
         if let Some((parent, false)) = parent_of {
             return Err(el.invalid(format!("a {kind} is a child of {parent}")));
+        }
+        // A summary is what a person presses to open its disclosure, so
+        // nothing in it answers a press of its own (D186).
+        if matches!(place.parent, Some(Parent::Summary))
+            && kind == "Text"
+            && (!control.is_empty()
+                || !matches!(role, None | Some("Paragraph" | "Heading" | "Subheading")))
+        {
+            return Err(el.invalid(
+                "a Summary holds texts, headings and pictures, no control, status or code",
+            ));
+        }
+        if control == "Summary" {
+            if !matches!(place.parent, Some(Parent::Disclosure)) {
+                return Err(el.invalid("a Summary is the first part of a Disclosure"));
+            }
+            if label.is_some() {
+                return Err(el.invalid("a Summary has no label: it is named by what it holds"));
+            }
         }
         let document = DOCUMENT.contains(&kind);
         if document && (role.is_some() || label.is_some()) {
@@ -3269,10 +3484,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
                  `removeLabel`) belong to a ListField or a MapField",
             ));
         }
-        if value.is_some() && control != "Option" && !meter && kind != "Bar" {
-            return Err(
-                el.invalid("a value belongs to an Option, a meter (a Text of role Meter) or a Bar")
-            );
+        if value.is_some() && control != "Option" && !meter && !matches!(kind, "Bar" | "RingPart") {
+            return Err(el.invalid(
+                "a value belongs to an Option, a meter (a Text of role Meter), a Bar or a RingPart",
+            ));
         }
         if !numbers.is_empty() && !(meter && control.is_empty()) {
             return Err(el.invalid(
@@ -3284,8 +3499,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "a {kind} with a role: the kind of a bar list and of a bar is its semantics"
             )));
         }
-        if kind == "Bar" && label.is_some() {
-            return Err(el.invalid("a Bar is named by its text, and takes no label"));
+        if matches!(kind, "Ring" | "RingPart") && role.is_some() {
+            return Err(el.unsupported(format!(
+                "a {kind} with a role: the kind of a ring and of its part is its semantics"
+            )));
+        }
+        if matches!(kind, "Bar" | "RingPart") && label.is_some() {
+            return Err(el.invalid(format!("a {kind} is named by its text, and takes no label")));
         }
         if (code.markers.is_some() || code.lines.is_some() || code.file.is_some())
             && !matches!(control, "CodeEditor" | "CodeView")
@@ -3324,6 +3544,34 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if closed_set.is_some() && control != "Choice" {
             return Err(el.invalid("a closed set belongs to a Choice"));
         }
+        // Rows and the filters that choose which of them show (D187).
+        if facet.is_some() != (control == "Filter")
+            && !(kind == "Text" && control.is_empty() && matches!(role, None | Some("Paragraph")))
+        {
+            return Err(el.invalid(if control == "Filter" {
+                "a Filter needs the facet of the rows it chooses by (`facet`)"
+            } else {
+                "a facet belongs to a Filter, or to a Text of a row whose text is its value"
+            }));
+        }
+        if matches!(control, "Filter" | "FilterCount") && place.filtered.is_none() {
+            return Err(el.invalid(format!(
+                "a {control} stands in a Filtered, beside the rows it is about"
+            )));
+        }
+        if control == "Filtered" && place.filtered.is_some() {
+            return Err(el.invalid("a Filtered in a Filtered: a row has one set of filters"));
+        }
+        // The runtime reads one chosen value for each facet, so the choice of
+        // a second filter would replace the first one's without a word.
+        if let (Some(facets), Some(name), "Filter") = (&place.filtered, &facet, control)
+            && (!facets.borrow_mut().insert(name.clone()) || place.repeated)
+        {
+            return Err(el.invalid(format!(
+                "a second Filter of the facet `{name}` in a Filtered: its rows have one filter \
+                 for each facet"
+            )));
+        }
         let container_control = matches!(
             control,
             "Form"
@@ -3331,6 +3579,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 | "Tab"
                 | "Dialog"
                 | "Disclosure"
+                | "Menu"
+                | "Summary"
+                | "Filtered"
+                | "Filter"
                 | "Collection"
                 | "Choice"
                 | "OptionalField"
@@ -3354,7 +3606,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 return Err(el.invalid(
                     "messages belong to a TextField, a NaturalField, an IntegerField, a \
                      DecimalField, a DurationField, a ListField, a MapField, an OptionalField, a \
-                     CodeEditor, a CodeView or a Form",
+                     CodeEditor, a CodeView, a FilterCount or a Form",
                 ));
             }
             None => Map::new(),
@@ -3430,9 +3682,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "Tabs"
                     | "Tab"
                     | "Disclosure"
+                    | "Menu"
                     | "OptionalField"
                     | "ListField"
                     | "MapField"
+                    | "Filter"
             ) {
                 Some(format!("the control {control}"))
             } else {
@@ -3488,10 +3742,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
             (_, "Choice") => Some(Parent::Choice {
                 required: required.clone(),
             }),
+            (_, "Disclosure") => Some(Parent::Disclosure),
+            (_, "Summary") => Some(Parent::Summary),
+            (_, "Filter") => Some(Parent::Filter(Rc::new(Cell::new(false)))),
             ("OrderedList" | "UnorderedList", _) => Some(Parent::List),
             ("Table", _) => Some(Parent::Table),
             ("TableRow", _) => Some(Parent::Row),
             ("BarList", _) => Some(Parent::Bars),
+            ("Ring", _) => Some(Parent::Ring),
             ("DescriptionList", _) => Some(Parent::Descriptions),
             ("DescriptionGroup", _) => Some(Parent::DescriptionGroup),
             _ => None,
@@ -3534,6 +3792,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if control == "Form" {
             child_place.form = self.form_use(submit.as_ref());
         }
+        if control == "Filtered" {
+            child_place.filtered = Some(Rc::default());
+            child_place.repeated = false;
+        }
         child_place.landmark = landmark.or(place.landmark);
         child_place.interactive |= matches!(kind, "Link" | "Button");
         if ENTRIES.contains(&control) {
@@ -3557,6 +3819,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             value,
             language,
             closed_set,
+            facet,
             accessible_name,
             available,
             numbers,
@@ -3608,6 +3871,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             value,
             language,
             closed_set,
+            facet,
             accessible_name,
             available,
             numbers,
@@ -3834,7 +4098,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 let panel = json!({ "el": "div", "a": { "class": "ui-panel" }, "c": kids });
                 node.kids = vec![input, tab_label, panel];
             }
-            (_, "Disclosure") => {
+            (_, "Disclosure" | "Menu") => {
                 // A disclosure (D110): the native details element, closed at
                 // first, its summary the label the person opens it by, its
                 // content in a body below. The browser keeps it open or closed
@@ -3844,25 +4108,58 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // one (D173) carries the state `data-available`, written when
                 // it is true when the page is built and set by the runtime
                 // while its expression is; the style sheet reads it beside an
-                // Available note it holds (D116).
+                // Available note it holds (D116). A Disclosure without a label
+                // is opened by its first part, its Summary (D186). A Menu is one
+                // with a label (D183), marked by the class `ui-menu`, which the
+                // runtime closes it by.
                 node.tag = "details";
-                node.attr(
-                    "class",
-                    class(&[json!(kind), json!("ui-disclosure")], &variant),
-                );
+                let mut marks = vec![json!(kind), json!("ui-disclosure")];
+                let mut label = label.clone();
+                if control == "Menu" {
+                    marks.push(json!("ui-menu"));
+                    label = Some(need_label("Menu")?);
+                }
+                node.attr("class", class(&marks, &variant));
                 if let Some(on) = &available {
                     node.bools.insert("data-available".into(), on.clone());
                 }
-                let mut summary =
-                    json!({ "el": "summary", "c": [{ "t": need_label("Disclosure")? }] });
+                let (mut summary, body) =
+                    disclosure_parts(label, kids).map_err(|why| el.invalid(why))?;
                 if let Some(name) = &accessible_name {
                     node.attr("aria-label", name.clone());
-                    summary["a"] = json!({ "aria-label": name });
+                    summary["a"]["aria-label"] = name.clone();
                 }
                 node.kids = vec![
                     summary,
-                    json!({ "el": "div", "a": { "class": "ui-disclosure-body" }, "c": kids }),
+                    json!({ "el": "div", "a": { "class": "ui-disclosure-body" }, "c": body }),
                 ];
+            }
+            (_, "Filtered") => {
+                // Rows and their filters (D187): the runtime hides the rows a
+                // filter does not choose; without it every row shows and the
+                // style sheet hides the filters.
+                node.attr(
+                    "class",
+                    class(&[json!(kind), json!("ui-filtered")], &variant),
+                );
+                node.extra.insert("filtered".into(), json!(true));
+                node.kids = kids;
+            }
+            (_, "Filter") => {
+                // A choice of one value of the facet it names: its radios are
+                // one group, named by its instance path, the first one chosen.
+                node.tag = "fieldset";
+                node.attr("class", class(&[json!(kind), json!("ui-filter")], &variant));
+                node.attr("data-filter", json!(facet));
+                node.kids = vec![legend(need_label("Filter")?)];
+                node.kids.extend(kids);
+            }
+            (_, "Summary") => {
+                // The part a person opens a disclosure by (D186): a summary
+                // element, which holds phrases, so its texts are spans.
+                node.tag = "summary";
+                node.attr("class", kind_class(kind));
+                node.kids = kids;
             }
             (_, "Dialog") => {
                 return Err(el.unsupported(
@@ -4074,8 +4371,22 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.kids.extend(text_nodes());
             }
             ("Text", "Option") => {
-                let Some(Parent::Choice { required }) = &place.parent else {
-                    return Err(el.invalid("an Option is a direct child of a Choice"));
+                // An Option of a Filter without a value stands for every row,
+                // and the first one is chosen until the person chooses (D187).
+                let (required, own, first) = match &place.parent {
+                    Some(Parent::Choice { required }) => {
+                        (required.clone(), json!([{ "path": 0 }]), false)
+                    }
+                    Some(Parent::Filter(placed)) => {
+                        let first = !placed.get() && !place.live;
+                        placed.set(true);
+                        (json!(false), json!(""), first)
+                    }
+                    _ => {
+                        return Err(
+                            el.invalid("an Option is a direct child of a Choice or a Filter")
+                        );
+                    }
                 };
                 node.tag = "label";
                 node.attr("class", variant_class(&[json!("ui-option")]));
@@ -4084,11 +4395,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // The group of the radios is the Choice: its instance path, the
                 // path of the element around this option (D78).
                 input.attr("name", json!([{ "path": 1 }]));
-                input.attr(
-                    "value",
-                    value.clone().unwrap_or_else(|| json!([{ "path": 0 }])),
-                );
-                input.bools.insert("required".into(), required.clone());
+                input.attr("value", value.clone().unwrap_or(own));
+                input.bools.insert("required".into(), required);
+                if first {
+                    input.bools.insert("checked".into(), json!(true));
+                }
                 node.kids = vec![input.json()];
                 node.kids.extend(text_nodes());
             }
@@ -4105,6 +4416,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if let Some(label) = label.clone().filter(|l| l != &json!("")) {
                     node.attr("aria-label", label);
                 }
+                node.kids = text_nodes();
+            }
+            ("Text", "FilterCount") => {
+                // How many rows show, which the runtime writes at its start and on
+                // each choice; until then its own text stands.
+                node.tag = "p";
+                node.attr("role", json!("status"));
+                node.attr("class", variant_class(&[json!("ui-filter-count")]));
+                node.extra
+                    .insert("messages".into(), Json::Object(texts.clone()));
                 node.kids = text_nodes();
             }
             ("Text", "AccessNotice") => {
@@ -4144,7 +4465,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 };
             }
             ("Text", "") => {
+                let phrase = matches!(place.parent, Some(Parent::Summary));
                 let (tag, status) = match role {
+                    None | Some("Paragraph") if phrase => ("span", false),
                     Some("Heading") => (heading, false),
                     Some("Subheading") => ("h2", false),
                     None | Some("Paragraph") => ("p", false),
@@ -4155,6 +4478,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     }
                 };
                 node.tag = tag;
+                if let Some(name) = &facet {
+                    node.attr("data-facet", json!(name));
+                }
                 if status {
                     node.attr("role", json!("status"));
                 }
@@ -4292,6 +4618,43 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 shown.kids = vec![json!({ "t": value.clone() })];
                 node.kids = vec![name.json(), track.json(), shown.json()];
                 node.extra.insert("bar".into(), value);
+            }
+            ("Ring", "") => {
+                // A ring (D181): its arcs around the sum of its values, then
+                // the list of its parts, named by its label. The arcs and the
+                // sum are written here when every part is known, else marked
+                // for the runtime, which draws them once the list is filled.
+                node.tag = "div";
+                node.attr("class", class(&[json!("ui-ring")], &variant));
+                node.attr("role", json!("group"));
+                let name = need_label("Ring")?;
+                node.attr("aria-label", name.clone());
+                let (drawn, known) = crate::ring::nodes(kids, name).map_err(|m| el.invalid(m))?;
+                node.kids = drawn;
+                if !known {
+                    node.extra.insert("ring".into(), json!(true));
+                }
+            }
+            ("RingPart", "") => {
+                // A part of a ring (D181): its label and its value shown; its
+                // dot and its arc take its tone.
+                node.tag = "li";
+                node.attr("class", class(&[json!("ui-ring-part")], &variant));
+                let value = value
+                    .clone()
+                    .ok_or_else(|| el.invalid("a RingPart needs its value (`value`)"))?;
+                if text.is_none() {
+                    return Err(el.invalid("a RingPart needs its label, its text"));
+                }
+                node.attr("data-part", value.clone());
+                let mut name = El::new("span", None);
+                name.attr("class", json!("ui-ring-label"));
+                name.kids = text_nodes();
+                let mut shown = El::new("span", None);
+                shown.attr("class", json!("ui-ring-value"));
+                shown.kids = vec![json!({ "t": value.clone() })];
+                node.kids = vec![name.json(), json!({ "t": " " }), shown.json()];
+                node.extra.insert("part".into(), value);
             }
             ("Image", "") => {
                 // A picture of a resource (D161): an SVG written into the
@@ -4450,6 +4813,7 @@ struct Before<'m> {
     value: Option<Json>,
     language: Option<String>,
     closed_set: Option<Json>,
+    facet: Option<String>,
     accessible_name: Option<Json>,
     available: Option<Json>,
     numbers: Vec<(&'static str, Json)>,
@@ -5087,6 +5451,56 @@ pub(crate) fn unshipped(href: &str) -> String {
     )
 }
 
+/// The name of a facet (D187), a name of letters, digits and `-` known when
+/// the page is built; none when it is empty, as an argument left out is.
+fn facet_name(runs: &Json) -> Result<Option<String>, String> {
+    match runs {
+        Json::String(name) if name.is_empty() => Ok(None),
+        Json::String(name) if name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') => {
+            Ok(Some(name.clone()))
+        }
+        Json::String(name) => Err(format!(
+            "the facet `{name}`: a facet is named by letters, digits and `-`"
+        )),
+        _ => {
+            Err("a facet known only at run time: its name is written when the page is built".into())
+        }
+    }
+}
+
+/// The summary of a Disclosure and what it opens (D110, D186): the summary is
+/// the label, or the Summary its first part is.
+fn disclosure_parts(label: Option<Json>, mut kids: Vec<Json>) -> Result<(Json, Vec<Json>), String> {
+    let first = kids.first().is_some_and(is_summary);
+    if kids.iter().skip(usize::from(first)).any(holds_summary) {
+        return Err(
+            "a Summary is the first part of its Disclosure, once and outside any repetition or \
+             choice"
+                .into(),
+        );
+    }
+    match (label, first) {
+        (Some(_), true) => Err("a Disclosure has a label or a Summary, not both".into()),
+        (Some(label), false) => Ok((json!({ "el": "summary", "c": [{ "t": label }] }), kids)),
+        (None, true) => Ok((kids.remove(0), kids)),
+        (None, false) => Err("a Disclosure needs a label or a Summary as its first part".into()),
+    }
+}
+
+fn is_summary(node: &Json) -> bool {
+    node.get("el").and_then(Json::as_str) == Some("summary")
+}
+
+/// Whether `node` is a Summary or a repetition or a choice that holds one.
+fn holds_summary(node: &Json) -> bool {
+    match node {
+        Json::Object(fields) if fields.contains_key("el") => is_summary(node),
+        Json::Object(fields) => fields.values().any(holds_summary),
+        Json::Array(items) => items.iter().any(holds_summary),
+        _ => false,
+    }
+}
+
 /// A code block's language, safe in a class: a letter or a digit, then at
 /// most 31 letters, digits and `_+#.-` (rule codeLanguage).
 pub(crate) fn code_language(language: &str) -> bool {
@@ -5440,6 +5854,50 @@ fn literal(v: &PVal) -> Option<Json> {
     })
 }
 
+/// The name an argument's filter reads each record under (D185).
+const RECORD: &str = "record";
+
+/// The first comparison of `ast` with a member its other side cannot hold
+/// (records/console-design.md D185): the member, the path beside it and the
+/// path's type. `ty` is the type of the record the filter reads. The reader
+/// refuses such a comparison in a screen; a page's argument is library
+/// source, so the writer holds it.
+fn strange_member(ast: &Ast, ty: &TypeRef, ir: &Ir) -> Option<(String, String, TypeRef)> {
+    let holds = |path: &[String], member: &str| {
+        let mut at = ty.clone();
+        for f in path.split_first().filter(|(root, _)| *root == RECORD)?.1 {
+            at = types::field(ir, &types::item(&at).unwrap_or(at), f)?;
+        }
+        let at = types::item(&at).unwrap_or(at);
+        let declared = match types::unwrap_option(&at) {
+            TypeRef::Enum { members } => members.iter().any(|m| m == member),
+            TypeRef::Named { name, .. } => {
+                name == "Value"
+                    || ir
+                        .type_decl(name)
+                        .is_some_and(|d| d.closed.iter().any(|m| m == member))
+            }
+            TypeRef::Signature { .. } => false,
+        };
+        (!declared).then(|| (member.to_string(), path.join("."), at))
+    };
+    match ast {
+        Ast::Eq(x, y) | Ast::Ne(x, y) => match (&**x, &**y) {
+            (Ast::Path(p), Ast::Member(m)) | (Ast::Member(m), Ast::Path(p)) => holds(p, m),
+            (x, y) => strange_member(x, ty, ir).or_else(|| strange_member(y, ty, ir)),
+        },
+        Ast::And(x, y) | Ast::Or(x, y) | Ast::Order(_, x, y) => {
+            strange_member(x, ty, ir).or_else(|| strange_member(y, ty, ir))
+        }
+        Ast::Not(x) | Ast::Present(x) | Ast::Absent(x) => strange_member(x, ty, ir),
+        Ast::CountOf(path, x) => match &**x {
+            Ast::Member(m) => holds(path, m),
+            x => strange_member(x, ty, ir),
+        },
+        _ => None,
+    }
+}
+
 /// The declared type of the field path `path` in `scope`, when the model
 /// gives its root a type and every field one.
 fn path_type(path: &[String], scope: &Scope, ir: &Ir) -> Option<TypeRef> {
@@ -5470,7 +5928,7 @@ fn operand_kind(ast: &Ast, staged: &Staged, scope: &Scope, ir: &Ir) -> Option<St
                 _ => None,
             }
         }
-        (Staged::Live(_), Ast::Count(_)) => Some("Natural".into()),
+        (Staged::Live(_), Ast::Count(_) | Ast::CountOf(..)) => Some("Natural".into()),
         (Staged::Live(_), Ast::Eq(..) | Ast::Ne(..) | Ast::Order(..)) => Some("Bool".into()),
         _ => None,
     }
@@ -5527,13 +5985,14 @@ fn comparison(key: &str, a: Json, b: Json, of: Option<&str>) -> Json {
     node
 }
 
-/// Why an expression does not resolve: a reason its binding's text names,
-/// a field of a model's record that gives a page no value, with the path
-/// that reads it, or an unknown result over a value of a model's record
-/// that an expression would hand to the runtime, with its reason
-/// (records/console-design.md D170).
+/// Why an expression does not resolve: a reason its binding's text names, a
+/// form this writer has no answer for, a field of a model's record that
+/// gives a page no value, with the path that reads it, or an unknown result
+/// over a value of a model's record that an expression would hand to the
+/// runtime, with its reason (records/console-design.md D170).
 enum Unresolved {
     Expression(String),
+    Unsupported(String),
     Record(String, Unread),
     Unknown(String),
 }
@@ -5573,12 +6032,10 @@ fn has_no_count(ir: &Ir, ty: &TypeRef) -> bool {
 
 /// The parsed expression of the binding `b` of the page `page`. A binding
 /// that holds the name `absent` alone, spec's literal of the absent value,
-/// is refused by the binding, the page and the rule, wherever the name
-/// stands in its expression: no form of a binding asks whether a value is
-/// absent, and the name read as a member or as a path would answer
+/// where it is not one side of `==` or `!=` beside a value is refused by the
+/// binding, the page and the rule: read as a path there it would answer
 /// otherwise than the model ([`Ast::names_absent`],
-/// records/console-design.md D170). The reader refuses the name beside a
-/// path of a known type; this holds for every unit that reaches the writer.
+/// records/console-design.md D170, D191).
 fn parsed(b: &Obj, page: &str) -> Result<Ast, Refusal> {
     let text = b.req_text("expression")?;
     let deps = b.texts("dependencies")?;
@@ -5669,15 +6126,106 @@ fn unknown(ast: &Ast, scope: &Scope, ir: &Ir) -> String {
                 .filter(|v| v.truth().is_none())
                 .map(|v| named(a, &v, "no Boolean"))
         }
+        // An unknown operand gives its own reason.
+        Ast::Present(a) | Ast::Absent(a) => return unknown(a, scope, ir),
         Ast::Count(a) => {
             let a = &**a;
             value(a)
                 .filter(|v| !matches!(v, PVal::List(_)))
                 .map(|v| named(a, &v, "which has no number of items"))
         }
+        Ast::CountOf(path, x) => {
+            let list = Ast::Path(path.clone());
+            match items(path, scope, ir) {
+                Ok(Staged::Const(v)) if !matches!(v, PVal::List(_)) => {
+                    Some(named(&list, &v, "which has no items"))
+                }
+                _ => value(x)
+                    .filter(|v| matches!(v, PVal::Absent))
+                    .map(|v| named(x, &v, "no value to compare"))
+                    .or_else(|| {
+                        Some(format!(
+                            "an item of `{}` has no value to compare",
+                            list.text()
+                        ))
+                    }),
+            }
+        }
         _ => None,
     };
     found.unwrap_or_else(|| "an operand has no value".into())
+}
+
+/// The value the fields `path[from..]` read of `at`, which the names
+/// before them read.
+fn read_fields(at: PVal, path: &[String], from: usize, ir: &Ir) -> Result<PVal, Unresolved> {
+    let mut at = at;
+    let mut judged = false;
+    for (i, field) in path.iter().enumerate().skip(from) {
+        let holder = || path[..i].join(".");
+        at = match at {
+            PVal::Absent => PVal::Absent,
+            // A field read through an absent reference of the model's
+            // records is unknown (spec docs/contracts.md §3, row `var`), and
+            // no unknown value of a model's record is shown as an empty one
+            // (D170).
+            PVal::StoredAbsent => {
+                return Err(Unresolved::Record(
+                    path.join("."),
+                    Unread::Unknown(format!(
+                        "`{}` is absent in the model's records, so its field `{field}` is unknown \
+                         in the model, and {NO_UNKNOWN}",
+                        holder()
+                    )),
+                ));
+            }
+            PVal::Record(fields) => match fields.get(field) {
+                Some(v) => v.clone(),
+                None => return Err(format!("`{}` has no field `{field}`", holder()).into()),
+            },
+            // A record of the model: the rest of the path is judged against
+            // the types before any value is read, so a name is refused the
+            // same whether a reference before it is set or absent; then the
+            // value the record stores for the field is read from the model
+            // (D170).
+            PVal::Instance(name) => {
+                if !judged {
+                    records::judged(ir, &name, &holder(), &path[i..])
+                        .map_err(|why| Unresolved::Record(path.join("."), why))?;
+                    judged = true;
+                }
+                records::field(ir, &name, field)
+                    .map_err(|why| Unresolved::Record(path.join("."), why))?
+            }
+            _ => {
+                return Err(
+                    format!("`{}` is no record, so it has no field `{field}`", holder()).into(),
+                );
+            }
+        };
+    }
+    Ok(at)
+}
+
+/// The items a count of a value counts (records/console-design.md D178): the
+/// list `path` reads, or where a name before its end reads a list, what the
+/// fields after it read of each of its items, in their order. A live path
+/// stays one, whose fields the runtime reads so.
+fn items(path: &[String], scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
+    for end in 1..path.len() {
+        match resolve(&Ast::Path(path[..end].to_vec()), scope, ir)? {
+            Staged::Const(PVal::List(list)) => {
+                return list
+                    .iter()
+                    .map(|item| read_fields(item.clone(), path, end, ir))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(|items| Staged::Const(PVal::list(items)));
+            }
+            Staged::Live(_) => break,
+            Staged::Const(_) => {}
+        }
+    }
+    resolve(&Ast::Path(path.to_vec()), scope, ir)
 }
 
 /// A parsed expression resolved in `scope`: a constant where every operand
@@ -5692,68 +6240,7 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                         format!("`{root}` names nothing in scope in {}", scope.component).into(),
                     );
                 }
-                Some(Bound::Value(v)) => {
-                    let mut at = v.clone();
-                    let mut judged = false;
-                    for (i, field) in path[1..].iter().enumerate() {
-                        at = match at {
-                            PVal::Absent => PVal::Absent,
-                            // A field read through an absent reference of
-                            // the model's records is unknown (spec
-                            // docs/contracts.md §3, row `var`), and no
-                            // unknown value of a model's record is shown
-                            // as an empty one (D170).
-                            PVal::StoredAbsent => {
-                                return Err(Unresolved::Record(
-                                    path.join("."),
-                                    Unread::Invalid(format!(
-                                        "`{}` is absent in the model's records, so its field \
-                                         `{field}` is unknown in the model, and {NO_UNKNOWN}",
-                                        path[..=i].join(".")
-                                    )),
-                                ));
-                            }
-                            PVal::Record(fields) => match fields.get(field) {
-                                Some(v) => v.clone(),
-                                None => {
-                                    return Err(format!(
-                                        "`{}` has no field `{field}`",
-                                        path[..=i].join(".")
-                                    )
-                                    .into());
-                                }
-                            },
-                            // A record of the model: the rest of the path
-                            // is judged against the types before any value
-                            // is read, so a name is refused the same
-                            // whether a reference before it is set or
-                            // absent; then the value the record stores for
-                            // the field is read from the model (D170).
-                            PVal::Instance(name) => {
-                                if !judged {
-                                    records::judged(
-                                        ir,
-                                        &name,
-                                        &path[..=i].join("."),
-                                        &path[1 + i..],
-                                    )
-                                    .map_err(|why| Unresolved::Record(path.join("."), why))?;
-                                    judged = true;
-                                }
-                                records::field(ir, &name, field)
-                                    .map_err(|why| Unresolved::Record(path.join("."), why))?
-                            }
-                            _ => {
-                                return Err(format!(
-                                    "`{}` is no record, so it has no field `{field}`",
-                                    path[..=i].join(".")
-                                )
-                                .into());
-                            }
-                        };
-                    }
-                    Staged::Const(at)
-                }
+                Some(Bound::Value(v)) => Staged::Const(read_fields(v.clone(), path, 1, ir)?),
                 Some(Bound::Live(e)) => {
                     if path.len() == 1 {
                         Staged::Live(e.clone())
@@ -5809,7 +6296,19 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
         }
         Ast::And(x, y) | Ast::Or(x, y) => {
             let is_and = matches!(ast, Ast::And(..));
-            let ((a, ua), (b, ub)) = (operand(x, scope, ir)?, operand(y, scope, ir)?);
+            let (a, b) = (operand(x, scope, ir), operand(y, scope, ir));
+            // `false and x` is false and `true or x` true whatever `x` is
+            // (spec crates/sim/src/eval.rs:595-614 at the writers' pin),
+            // also where `x` reads through an absent reference: so
+            // `present(r) and r.name == "a"` guards its own read (D191).
+            let decides = |r: &Result<(Staged, bool), Unresolved>| matches!(r, Ok((Staged::Const(PVal::Bool(t)), _)) if *t != is_and);
+            let unread = |r: &Result<(Staged, bool), Unresolved>| {
+                matches!(r, Err(Unresolved::Record(_, Unread::Unknown(_))))
+            };
+            if (decides(&a) && unread(&b)) || (unread(&a) && decides(&b)) {
+                return Ok(Staged::Const(PVal::Bool(!is_and)));
+            }
+            let ((a, ua), (b, ub)) = (a?, b?);
             match (a, b) {
                 (Staged::Const(a), Staged::Const(b)) => Staged::Const(from_truth(if is_and {
                     expr::and(a.truth(), b.truth())
@@ -5828,6 +6327,30 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
             Staged::Const(a) => Staged::Const(from_truth(a.truth().map(|t| !t))),
             a => Staged::Live(json!({ "not": live(a)? })),
         },
+        // Whether a value of the model's records is there (D191): the
+        // absent value a record stores is not, any other known value is
+        // (spec docs/records.md §2.4). An unknown result stays unknown,
+        // and [`Compiler::stage`] refuses it. The runtime holds one absent
+        // value for a value that is absent and for one that is not known
+        // yet, and so does the service view, so neither is asked.
+        Ast::Present(a) | Ast::Absent(a) => {
+            let asks_absent = matches!(ast, Ast::Absent(_));
+            match operand(a, scope, ir)? {
+                (Staged::Const(PVal::Absent), true) => Staged::Const(PVal::Absent),
+                (Staged::Const(PVal::Absent), false) | (Staged::Live(_), _) => {
+                    return Err(Unresolved::Unsupported(format!(
+                        "`{}` is a value of a running service or of its view, where a page \
+                         holds one absent value for a value that is absent and for one that is \
+                         not known, so a binding asks only a value of the model's records \
+                         whether it is absent",
+                        a.text()
+                    )));
+                }
+                (Staged::Const(v), _) => {
+                    Staged::Const(PVal::Bool(matches!(v, PVal::StoredAbsent) == asks_absent))
+                }
+            }
+        }
         // The number of items of a list known when the page is built is
         // folded; a live list's is the runtime's (D140).
         Ast::Count(a) => {
@@ -5857,7 +6380,7 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                 Staged::Const(PVal::StoredAbsent) => {
                     return Err(Unresolved::Record(
                         a.text(),
-                        Unread::Invalid(format!(
+                        Unread::Unknown(format!(
                             "it is absent in the model's records, so its number of items is \
                              unknown in the model, and {NO_UNKNOWN}"
                         )),
@@ -5868,6 +6391,39 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                 // a value of the model's records.
                 Staged::Const(a) => Staged::Const(a.count()),
                 Staged::Live(e) => Staged::Live(json!({ "count": e })),
+            }
+        }
+        // The number of items equal to a value (D178), folded or the
+        // runtime's as the one of all items is.
+        Ast::CountOf(path, x) => {
+            let list = Ast::Path(path.clone());
+            let (value, is_unknown) = operand(x, scope, ir)?;
+            match (items(path, scope, ir)?, value) {
+                (Staged::Const(PVal::StoredAbsent), _) => {
+                    return Err(Unresolved::Record(
+                        list.text(),
+                        Unread::Invalid(format!(
+                            "it is absent in the model's records, so its number of items is \
+                             unknown in the model, and {NO_UNKNOWN}"
+                        )),
+                    ));
+                }
+                (Staged::Const(items), Staged::Const(value)) => {
+                    Staged::Const(items.count_of(&value))
+                }
+                (items, value) => {
+                    no_unknown_beside_live([(&list, false), (&**x, is_unknown)], scope, ir)?;
+                    let of = match operand_kind(x, &value, scope, ir).as_deref() {
+                        Some("Decimal") => Some("decimal"),
+                        Some("Duration") => Some("duration"),
+                        _ => None,
+                    };
+                    let mut node = json!({ "count": [live(items)?, live(value)?] });
+                    if let Some(of) = of {
+                        node["of"] = json!(of);
+                    }
+                    Staged::Live(node)
+                }
             }
         }
         // An ordering of values known when the page is built is folded; the

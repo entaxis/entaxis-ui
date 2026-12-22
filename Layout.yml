@@ -6,7 +6,7 @@ vars:
   LAYOUT_STATIC: '{{.LAYOUT_WORLD}} --closure entaxis-layout-gallery --closure entaxis-placement-cases --closure entaxis-layout-edges'
   LAYOUT_BROWSER: '{{.LAYOUT_WORLD}} -w "{{.CATALOG}}" --closure entaxis-layout-browser'
   LAYOUT_RUN: 'build/layout/run/.entaxis-run/process/entaxis-layout-browser.Browser.geometry.json'
-  CIR_REV: 331271f2f6fb9228d001fc08b3a219bc3f1f6152
+  CIR_REV: 2cf559dd98a46480943c040bcf02a339f7dd2664
   CIR_TOOLS: '{{.ROOT_DIR}}/build/cir/{{.CIR_REV}}'
   CIR: '"{{.CIR_TOOLS}}/cir/bin/cir"'
   CIR_READ_RUST: '"{{.CIR_TOOLS}}/read-rust/bin/read-rust"'
@@ -58,15 +58,28 @@ tasks:
             }
           ' build/layout-cir/report.json
 
-  wasm:
-    desc: Write ui-layout as a WebAssembly library with cir's wasm writer in library mode, build/layout-wasm/graph.wasm and its glue graph.mjs, which spec-ui builds in and ui-web answers beside a page that draws a graph known at run time alone, and which ui-web's runtime loads beside app.js
+  wasm:translate:
+    desc: Translate writers/layout into a WebAssembly library and its glue with cir's wasm writer in library mode, into build/layout-wasm
+    internal: true
     run: once
     deps: [cir:tools]
     cmds:
       - rm -rf build/layout-wasm
-      - '{{.CIR}} translate writers/layout --to wasm --library -o build/layout-wasm/cir'
-      - cp build/layout-wasm/cir/ui_layout/ui_layout.wasm build/layout-wasm/graph.wasm
-      - cp build/layout-wasm/cir/ui_layout/ui_layout.mjs build/layout-wasm/graph.mjs
+      - '{{.CIR}} translate writers/layout --to wasm --library -o build/layout-wasm'
+
+  wasm:
+    desc: Compare the layout module that spec-ui builds in, writers/spec-ui/layout, with a fresh translation of writers/layout
+    deps: [wasm:translate]
+    cmds:
+      - cmp build/layout-wasm/ui_layout/ui_layout.wasm writers/spec-ui/layout/graph.wasm
+      - cmp build/layout-wasm/ui_layout/ui_layout.mjs writers/spec-ui/layout/graph.mjs
+
+  wasm:record:
+    desc: Write a fresh translation of writers/layout to writers/spec-ui/layout, after a change of the layout library or of CIR_REV
+    deps: [wasm:translate]
+    cmds:
+      - cp build/layout-wasm/ui_layout/ui_layout.wasm writers/spec-ui/layout/graph.wasm
+      - cp build/layout-wasm/ui_layout/ui_layout.mjs writers/spec-ui/layout/graph.mjs
 
   analytic:
     desc: Check projected geometry, sizing, snapping and diagnostics without a browser

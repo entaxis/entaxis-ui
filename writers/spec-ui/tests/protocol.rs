@@ -464,8 +464,9 @@ fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
         ]
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let wasm = std::fs::read(root.join("build/layout-wasm/graph.wasm")).expect("the module");
-    let glue = std::fs::read_to_string(root.join("build/layout-wasm/graph.mjs")).expect("the glue");
+    let wasm = std::fs::read(root.join("writers/spec-ui/layout/graph.wasm")).expect("the module");
+    let glue =
+        std::fs::read_to_string(root.join("writers/spec-ui/layout/graph.mjs")).expect("the glue");
     assert_eq!(spec_ui::LAYOUT.wasm, wasm.as_slice());
     assert_eq!(spec_ui::LAYOUT.glue, glue);
     assert!(

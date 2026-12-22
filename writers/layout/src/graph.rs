@@ -10,7 +10,6 @@
 //! operation and its operands, prefixed by each caller's name.
 
 use crate::int;
-use crate::num;
 use crate::opt::{CheckedBool, CheckedInt, checked_int, failed_int};
 
 /// A target's maximum measured ink box in logical units. Use zero by zero for
@@ -21,13 +20,6 @@ pub struct GraphLabel {
     pub height: i64,
 }
 
-/// `GraphLabel?`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptGraphLabel {
-    pub present: bool,
-    pub value: GraphLabel,
-}
-
 /// Width is the frame's inner offer before padding. Count all cells, including
 /// labelled empty ones.
 #[derive(Clone, Debug, PartialEq)]
@@ -35,9 +27,9 @@ pub struct GraphRequest {
     pub width: i64,
     pub columns: i64,
     pub rows: i64,
-    pub node: OptGraphLabel,
-    pub column: OptGraphLabel,
-    pub row: OptGraphLabel,
+    pub node: Option<GraphLabel>,
+    pub column: Option<GraphLabel>,
+    pub row: Option<GraphLabel>,
 }
 
 /// The minimum frame and separation required by the supplied labels and the
@@ -76,19 +68,12 @@ pub struct GraphLayout {
     pub row_x: i64,
 }
 
-/// `GraphLayout?`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptGraphLayout {
-    pub present: bool,
-    pub value: GraphLayout,
-}
-
 /// A scroll result preserves the readable grid and reports its signed deficit
 /// in room.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GraphFit {
     pub status: String,
-    pub layout: OptGraphLayout,
+    pub layout: Option<GraphLayout>,
     pub room: i64,
     pub clearance: i64,
     pub reason: String,
@@ -175,13 +160,6 @@ pub struct GraphCandidate {
     pub measures: GraphMeasures,
 }
 
-/// `GraphCandidate?`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptGraphCandidate {
-    pub present: bool,
-    pub value: GraphCandidate,
-}
-
 /// The grid search of the objective `readable`: the number of candidates and
 /// of feasible ones, the best feasible candidate (absent when none is), and
 /// every candidate in grid order.
@@ -189,7 +167,7 @@ pub struct OptGraphCandidate {
 pub struct GraphOptimum {
     pub candidates: i64,
     pub feasible: i64,
-    pub best: OptGraphCandidate,
+    pub best: Option<GraphCandidate>,
     pub rows: Vec<GraphCandidate>,
 }
 
@@ -228,41 +206,9 @@ pub struct CheckedGraphOptimum {
     pub value: GraphOptimum,
 }
 
-/// A present label.
-pub fn some_label(width: i64, height: i64) -> OptGraphLabel {
-    OptGraphLabel {
-        present: true,
-        value: GraphLabel { width, height },
-    }
-}
-
-/// An absent label.
-pub fn no_label() -> OptGraphLabel {
-    OptGraphLabel {
-        present: false,
-        value: GraphLabel {
-            width: 0,
-            height: 0,
-        },
-    }
-}
-
 /// `default(label, {width, height})`.
-fn label_or(label: &OptGraphLabel, width: i64, height: i64) -> GraphLabel {
-    if label.present {
-        label.value.clone()
-    } else {
-        GraphLabel { width, height }
-    }
-}
-
-/// The root of an exact square sum, which is never negative.
-fn root(x: f64) -> f64 {
-    let r = num::sqrt(x);
-    if !r.error.is_empty() {
-        panic!("graph: a square sum is never negative");
-    }
-    r.value
+fn label_or(label: &Option<GraphLabel>, width: i64, height: i64) -> GraphLabel {
+    label.clone().unwrap_or(GraphLabel { width, height })
 }
 
 /// A label with a negative extent, or with exactly one zero extent.
@@ -290,14 +236,6 @@ fn zero_layout() -> GraphLayout {
     }
 }
 
-/// An absent layout.
-fn no_layout() -> OptGraphLayout {
-    OptGraphLayout {
-        present: false,
-        value: zero_layout(),
-    }
-}
-
 /// Limits of zeros.
 fn zero_limits() -> GraphLimits {
     GraphLimits {
@@ -320,7 +258,7 @@ fn refused_fit(error: &str) -> CheckedGraphFit {
         error: error.to_string(),
         value: GraphFit {
             status: String::new(),
-            layout: no_layout(),
+            layout: None,
             room: 0,
             clearance: 0,
             reason: String::new(),
@@ -403,7 +341,7 @@ pub fn graph_limits(q: &GraphRequest) -> CheckedGraphLimits {
             value: zero_limits(),
         };
     }
-    let half = int::ceil_of(&mut err, f, root(squares as f64) / 2.0, "sqrt(...) / 2");
+    let half = int::ceil_of(&mut err, f, (squares as f64).sqrt() / 2.0, "sqrt(...) / 2");
     let radius = int::add(&mut err, f, half, 3).max(21);
     let ring = int::ceil_of(&mut err, f, 1.12 * radius as f64, "1.12 * radius");
     let ring = int::add(&mut err, f, ring, 2);
@@ -567,7 +505,7 @@ pub fn graph_fit(q: &GraphRequest) -> CheckedGraphFit {
             error: String::new(),
             value: GraphFit {
                 status: "unsupported".to_string(),
-                layout: no_layout(),
+                layout: None,
                 room: 0,
                 clearance: 0,
                 reason: m.reason,
@@ -632,10 +570,7 @@ pub fn graph_fit(q: &GraphRequest) -> CheckedGraphFit {
         error: String::new(),
         value: GraphFit {
             status: status.to_string(),
-            layout: OptGraphLayout {
-                present: true,
-                value: g,
-            },
+            layout: Some(g),
             room,
             clearance: clearance.value,
             reason: if room < 0 {
@@ -715,7 +650,7 @@ pub fn graph_arrow(g: &GraphLayout, from: &GraphCell, to: &GraphCell) -> Checked
     if !err.is_empty() {
         return no_arrow(&err);
     }
-    let d = root(squares as f64);
+    let d = (squares as f64).sqrt();
     let x = dx as f64 / d;
     let y = dy as f64 / d;
     let radius = g.radius as f64;
@@ -797,9 +732,9 @@ pub fn graph_search_request(p: &GraphParams, offer: i64) -> GraphRequest {
         width: offer,
         columns: p.columns,
         rows: p.rows,
-        node: some_label(p.node.width, p.node.height),
-        column: some_label(p.column.width, p.column.height),
-        row: some_label(p.row.width, p.row.height),
+        node: Some(p.node.clone()),
+        column: Some(p.column.clone()),
+        row: Some(p.row.clone()),
     }
 }
 
@@ -817,14 +752,13 @@ pub fn graph_search_invariants(p: &GraphParams, offer: i64) -> CheckedBool {
         return refused_bool(format!("{}(): {}", f, result.error));
     }
     let result = result.value;
-    let present = result.layout.present;
-    if (result.status == "unsupported") != !present {
+    if (result.status == "unsupported") != result.layout.is_none() {
         return verdict(false);
     }
-    if !present {
-        return verdict(true);
-    }
-    let g = &result.layout.value;
+    let g = match &result.layout {
+        Some(g) => g,
+        None => return verdict(true),
+    };
     let mut err = String::new();
     let twice = int::mul(&mut err, f, 2, g.inset);
     let total = int::add(&mut err, f, g.width, twice);
@@ -877,21 +811,21 @@ pub fn graph_search_measures(p: &GraphParams, offer: i64) -> CheckedGraphMeasure
     if !rank.error.is_empty() {
         return refused_measures(format!("{}(): {}", f, rank.error));
     }
-    let g = &result.layout.value;
-    let selected = if !result.layout.present || result.room < 0 {
-        -1
-    } else {
-        let margin = int::sub(&mut err, f, g.left, bounds.left);
-        let margin = int::add(&mut err, f, margin, 56);
-        if !err.is_empty() {
-            return refused_measures(err);
+    let mut selected = -1;
+    if let Some(g) = &result.layout {
+        if result.room >= 0 {
+            let margin = int::sub(&mut err, f, g.left, bounds.left);
+            let margin = int::add(&mut err, f, margin, 56);
+            if !err.is_empty() {
+                return refused_measures(err);
+            }
+            let r = graph_rank(g.across, g.inset, margin);
+            if !r.error.is_empty() {
+                return refused_measures(format!("{}(): {}", f, r.error));
+            }
+            selected = r.value;
         }
-        let r = graph_rank(g.across, g.inset, margin);
-        if !r.error.is_empty() {
-            return refused_measures(format!("{}(): {}", f, r.error));
-        }
-        r.value
-    };
+    }
     let outer = int::add(&mut err, f, trial.width, twice);
     if !err.is_empty() {
         return refused_measures(err);
@@ -922,7 +856,7 @@ pub fn graph_search_readable(p: &GraphParams) -> CheckedGraphOptimum {
     let empty = GraphOptimum {
         candidates: 0,
         feasible: 0,
-        best: no_candidate(),
+        best: None,
         rows: Vec::new(),
     };
     let invariants = graph_search_invariants(p, p.width);
@@ -979,12 +913,9 @@ pub fn graph_search_readable(p: &GraphParams) -> CheckedGraphOptimum {
         across += 2;
     }
     let best = if found {
-        OptGraphCandidate {
-            present: true,
-            value: rows[best as usize].clone(),
-        }
+        Some(rows[best as usize].clone())
     } else {
-        no_candidate()
+        None
     };
     CheckedGraphOptimum {
         error: String::new(),
@@ -993,21 +924,6 @@ pub fn graph_search_readable(p: &GraphParams) -> CheckedGraphOptimum {
             feasible,
             best,
             rows,
-        },
-    }
-}
-
-/// No candidate.
-fn no_candidate() -> OptGraphCandidate {
-    OptGraphCandidate {
-        present: false,
-        value: GraphCandidate {
-            across: 0,
-            inset: 0,
-            margin: 0,
-            value: 0,
-            feasible: false,
-            measures: zero_measures(),
         },
     }
 }

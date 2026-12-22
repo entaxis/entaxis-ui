@@ -126,10 +126,12 @@ type Body {
 # D51 to D58): an ordered or unordered list of list items, a quote, a table
 # of an optional caption and rows of header cells and cells; a bar
 # list, the bars of label and value pairs in the order given, each as long
-# as its value's share of the largest value (D107); a description
-# list of groups, each a name and its value: a description term and its
-# description details (D111); and the graph of a state machine (D121).
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
+# as its value's share of the largest value (D107); a ring of its parts,
+# each an arc as long as its value's share of the sum of the values, which
+# stands in the middle (D181); a description list of groups, each a name and
+# its value: a description term and its description details (D111); and the
+# graph of a state machine (D121).
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -165,15 +167,17 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # that entry, and two entries of one key are refused by name (D79);
 # `value` is the value an Option gives its Choice, else its resolved ID
 # (0.6.x Choice), the measured value of a meter, a Text of role Meter, and
-# the value of a Bar, each a number written as digits with an optional
-# point and digits (D105, D107). `language` names the language of a code
-# block, a Text of role Code (records/console-design.md D57; 0.6.x
-# CodeBlock `language`). `closedSet` names the closed set or enum the
+# the value of a Bar or of a RingPart, each a number written as digits with
+# an optional point and digits (D105, D107, D181). `language` names the
+# language of a code block, a Text of role Code (records/console-design.md
+# D57; 0.6.x CodeBlock `language`). `closedSet` names the closed set or enum the
 # members of a Choice belong to, which a member of spec-model/2 names
 # beside its own name (spec contracts §1, spec-model/2: `member{type,
 # name}`); a Choice without one gives spec-model/1's member, its name
 # alone (records/console-design.md D150); one bound to data, such as a
-# parameter's enum, is filled when the page runs (D151). `min` and `max`
+# parameter's enum, is filled when the page runs (D151). `facet` names what
+# a Filter chooses rows by, and on a Text that its text is its row's value
+# of that facet, one of several when a row has several (D187). `min` and `max`
 # bound a meter's range, `low` and `high` its low and high part, and
 # `optimum` is its best value, each such a number; an absent one takes the
 # browser's default (HTML meter, D105).
@@ -209,6 +213,7 @@ type Element {
     value : Option<TextRuns>
     language : Option<TextRuns>
     closedSet : Option<TextRuns>
+    facet : Option<TextRuns>
     min : Option<TextRuns>
     max : Option<TextRuns>
     low : Option<TextRuns>
@@ -235,7 +240,7 @@ type Element {
     # the terms and details of a description list hold runs, not children;
     # a data cell holds runs or children (D143);
     # images, host leaves and graphs have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails or kind == Graph implies empty(children)
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == DescriptionDetails or kind == Graph implies empty(children)
     # Open: a graph, and only a graph, draws a diagram. Needs `present`
     # evaluated at check time.
     check present(diagram) == (kind == Graph)
@@ -258,7 +263,9 @@ type Element {
     # unselected branch (controls.spec control_kind):
     # semantics.control == Form or semantics.control == Tabs
     #   or semantics.control == Tab or semantics.control == Dialog
-    #   or semantics.control == Disclosure
+    #   or semantics.control == Disclosure or semantics.control == Menu
+    #   or semantics.control == Summary
+    #   or semantics.control == Filtered or semantics.control == Filter
     #   or semantics.control == Collection or semantics.control == Choice
     #   or semantics.control == OptionalField
     #   or semantics.control == ListField
@@ -274,6 +281,7 @@ type Element {
     #   or semantics.control == SubmitButton
     #   or semantics.control == ActionButton
     #   or semantics.control == AccessNotice or semantics.control == Option
+    #   or semantics.control == FilterCount
     #   implies kind == Text
     check fieldControlOnText(kind, semantics)
     # A form key belongs to a control that holds a value, `required` to one
@@ -293,7 +301,7 @@ type Element {
     #   or semantics.control == NaturalField or semantics.control == Choice
     check requirableControl(semantics, required)
     # present(value) implies semantics.control == Option
-    #   or semantics.role == Meter or kind == Bar
+    #   or semantics.role == Meter or kind == Bar or kind == RingPart
     check optionValue(semantics, value)
     # A meter's range, parts and best value belong to a meter, which has
     # its value and its label (records/console-design.md D105):
@@ -335,7 +343,7 @@ type Element {
     # form scope appear only on the kinds that take them. Needs `present`
     # evaluated at check time. The writer holds `available` to a
     # Disclosure.
-    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails
+    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == DescriptionDetails
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
     check present(language) implies kind == Text
@@ -440,6 +448,12 @@ type Destination {
 # the name to an instance of the parameter's type and refuses any other by
 # name. No JSX form writes these two: a page is library source
 # (`page.spec`), and a call, an action and a message take the other three.
+# `filter` leaves records out of Instances (records/console-design.md D185):
+# a binding with a Boolean result that reads one record under the name
+# `record`, `record.status == Open`. The parameter takes the records it is
+# true for. `order` puts them in order (D189): its first key decides, the
+# next one among the records that are equal by it, and the model's order
+# among the rest.
 type ArgumentForm = Literal | Binding | Message | Record | Instances
 
 type Argument {
@@ -449,16 +463,28 @@ type Argument {
     value : Option<Binding>
     message : Option<Message>
     record : Option<Text>
+    filter : Option<Binding>
+    order : List<OrderKey> = []
 
     check parameter != ""
     # Open: the value the form names is present and no other. Needs
     # `present` and `absent` evaluated at check time.
-    check form == Literal implies present(literal) and absent(value) and absent(message) and absent(record)
-    check form == Binding implies present(value) and absent(literal) and absent(message) and absent(record)
-    check form == Message implies present(message) and absent(literal) and absent(value) and absent(record)
-    check form == Record implies present(record) and absent(literal) and absent(value) and absent(message)
+    check form == Literal implies present(literal) and absent(value) and absent(message) and absent(record) and absent(filter)
+    check form == Binding implies present(value) and absent(literal) and absent(message) and absent(record) and absent(filter)
+    check form == Message implies present(message) and absent(literal) and absent(value) and absent(record) and absent(filter)
+    check form == Record implies present(record) and absent(literal) and absent(value) and absent(message) and absent(filter)
     check form == Instances implies absent(literal) and absent(value) and absent(message) and absent(record)
     check form == Record implies record != ""
+    check form != Instances implies order == []
+}
+
+# One key the records of an argument are in order by: `by` reads one record
+# under the name `record`, as a filter does, and gives a Boolean, a text, a
+# natural, a decimal or a duration. False stands before true, a text by its
+# characters and a number by its size; `descending` turns that around.
+type OrderKey {
+    by : Binding
+    descending : Bool = false
 }
 
 # The content a call supplies for one slot of the component it calls.
@@ -662,8 +688,11 @@ type Query {
 # types the expression against the model. The text is spec 0.1's canonical
 # text of the forms a screen writes (records/ir-mapping.md, Expressions of
 # a binding): a field path, a text, natural or Boolean literal, a member,
-# `==` and `!=`, and `count(path)`, the number of items of a list or
-# entries of a map (records/console-design.md D140), the orderings `<`,
+# `==` and `!=`, `count(path)`, the number of items of a list or
+# entries of a map (records/console-design.md D140), `count(path, value)`, of
+# the items that equal the value (D178), `present(path)` and
+# `absent(path)`, whether a value is there, which `!=` and `==` beside the
+# literal `absent` ask too (D191), and the orderings `<`,
 # `<=`, `>` and `>=` (D141), and a decimal and a duration literal as an
 # operand of a comparison, in their canonical texts: `1.5`, and `1500ms`
 # for the `1.5s` a screen writes (D148).
@@ -679,7 +708,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local
@@ -765,10 +794,10 @@ type Instance {
     check nonempty(path)
     check unique(children)
     check unique(content)
-    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
+    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
     check kind == Link implies role == Link
     # A control's role, name and content (controls.spec control_shape).
-    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure implies role == Group
+    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure or control == Menu implies role == Group
     check control == Collection implies role == Collection
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
@@ -778,7 +807,7 @@ type Instance {
     check control == SubmitButton or control == ActionButton implies role == Button
     check control == AccessNotice implies role == Status
     check control == CodeView implies role == Code and trim(name) != ""
-    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Disclosure or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
+    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Disclosure or control == Menu or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
     check control == Collection implies kind == Column and trim(name) != ""
     check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
     # A form key, a requirement and an option value on the controls that
@@ -789,7 +818,7 @@ type Instance {
     check level >= 1 and level <= 6
     # Open: needs `present` evaluated at check time.
     check present(field) implies control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == Checkbox or control == Choice or control == OptionalField or control == ListField or control == MapField
-    check present(value) implies control == Option or role == Meter or kind == Bar
+    check present(value) implies control == Option or role == Meter or kind == Bar or kind == RingPart
     check present(level) implies role == Heading
     check present(href) implies absent(external)
     check present(language) implies role == Code

@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value as Json, json};
 use ui_layout::diagram::{GraphLink, GraphPlaceRequest, GraphPositions};
-use ui_layout::graph::{GraphArrow, GraphFit, GraphLabel, GraphLayout, GraphPoint, some_label};
+use ui_layout::graph::{GraphArrow, GraphLabel, GraphLayout, GraphPoint};
 
 use crate::expr::PVal;
 use crate::messages;
@@ -267,7 +267,7 @@ pub(crate) fn request(graph: &Graph) -> GraphPlaceRequest {
     GraphPlaceRequest {
         width: 0,
         nodes: graph.nodes.len() as i64,
-        node: some_label(node.width, node.height),
+        node: Some(node),
         links,
     }
 }
@@ -285,10 +285,17 @@ fn layout(g: &GraphLayout) -> Json {
     })
 }
 
-fn fit(f: &GraphFit) -> Json {
+/// The fit of `p`, its layout as cir/1 writes an `Option`: `present`, and a
+/// `value` that holds zeros beside an absent one, as the positions' own
+/// layout does then.
+fn fit(p: &GraphPositions) -> Json {
+    let f = &p.fit;
     json!({
         "status": f.status,
-        "layout": { "present": f.layout.present, "value": layout(&f.layout.value) },
+        "layout": {
+            "present": f.layout.is_some(),
+            "value": layout(f.layout.as_ref().unwrap_or(&p.layout)),
+        },
         "room": f.room,
         "clearance": f.clearance,
         "reason": f.reason,
@@ -307,7 +314,7 @@ fn arrow(a: &GraphArrow) -> Json {
 /// JSON number (runtime/positions.schema.json).
 pub(crate) fn positions_json(p: &GraphPositions) -> Json {
     json!({
-        "fit": fit(&p.fit),
+        "fit": fit(p),
         "layout": layout(&p.layout),
         "nodes": p.nodes.iter().map(|n| json!({
             "cell": { "column": n.cell.column, "row": n.cell.row },
@@ -822,7 +829,13 @@ mod tests {
     fn the_request_measures_the_ids_and_the_labels() {
         let q = request(&article());
         assert_eq!((q.width, q.nodes), (0, 5));
-        assert_eq!(q.node, some_label(65, 14));
+        assert_eq!(
+            q.node,
+            Some(GraphLabel {
+                width: 65,
+                height: 14
+            })
+        );
         let links: Vec<(i64, i64, i64, i64)> = q
             .links
             .iter()
@@ -849,13 +862,14 @@ mod tests {
     fn the_fixture_grid_keeps_the_readable_choice() {
         let q = request(&article());
         let p = graph_place(&q).value;
-        let g = &p.fit.layout.value;
+        let g = p.fit.layout.expect("the fixture's grid fits");
+        let node = q.node.expect("the request measures its nodes");
         for width in [278, 333, 348, 428, 496] {
             let params = GraphParams {
                 width,
                 columns: g.columns,
                 rows: g.rows,
-                node: q.node.value.clone(),
+                node: node.clone(),
                 column: GraphLabel {
                     width: 0,
                     height: 0,
@@ -870,8 +884,8 @@ mod tests {
             assert_eq!(o.candidates, 348);
             let selected = graph_search_measures(&params, width).value.selected;
             match &o.best {
-                b if b.present => assert_eq!(b.value.value, selected, "at {width}"),
-                _ => assert_eq!(selected, -1, "at {width}"),
+                Some(best) => assert_eq!(best.value, selected, "at {width}"),
+                None => assert_eq!(selected, -1, "at {width}"),
             }
         }
     }
@@ -904,7 +918,10 @@ mod tests {
         let none = graph_place(&GraphPlaceRequest {
             width: 0,
             nodes: 0,
-            node: some_label(26, 14),
+            node: Some(GraphLabel {
+                width: 26,
+                height: 14,
+            }),
             links: vec![],
         })
         .value;

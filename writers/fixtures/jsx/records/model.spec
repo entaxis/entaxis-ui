@@ -1,12 +1,13 @@
 spec 0.1
 
-# The model the synthetic screen Board.jsx reads its values from
-# (records/page-values-design.md §2.2; part 1 of its §3): the teams, the
+# The model the synthetic screens Board.jsx and Reviews.jsx read their
+# values from (records/page-values-design.md §2.2; part 1 of its §3): the teams, the
 # gaps they own, the milestones that need gaps, and one board. A page reads
 # the fields an instance or its type's default gives a value: `id`, `title`,
 # `status`, `note`, a milestone's `tasks`, `window`, `share` and `fixed` (a
 # number, a duration, a decimal and a Boolean), the references `owner`,
-# `lead` and `first`, and the lists of references `needs`. The derived
+# `lead` and `first`, the reference `reviewer`, which a gap may leave
+# absent, and the lists of references `needs`. The derived
 # fields `ready` and `open` and the answer of the query `leader` have no
 # value on a page yet: no evaluated state reaches the writer, and a page
 # that reads one is refused (refused/Ready.jsx, refused/Answer.jsx).
@@ -31,6 +32,7 @@ type Gap {
     title : Text
     status : Open | Resolved = Open
     owner : Team
+    reviewer : Option<Team> = absent
     note : Option<Text> = absent
     needs : List<Gap> = []
     derived ready : Bool = status == Open and (all n in needs : n.status == Resolved)
@@ -85,6 +87,7 @@ loops : Gap {
     id = "loops"
     title = "Loops over a list"
     owner = language
+    reviewer = writers
     note = "Waits for collections"
     needs = [collections]
 }

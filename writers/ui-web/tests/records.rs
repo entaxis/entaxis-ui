@@ -40,11 +40,15 @@
 //! value of a running service; a known one and an absent stored value stand
 //! beside it.
 //!
-//! The name `absent` alone is spec's literal of the absent value
-//! (docs/contracts.md:227 at the pin). No form of a binding asks whether a
-//! value is absent, so a binding that holds the literal refuses the page by
-//! name wherever it stands; it is never read as a member. A call keyed by
-//! an absent value takes the segment of an empty text.
+//! `present(x)`, `absent(x)` and `x` beside the name `absent`, spec's
+//! literal of the absent value (docs/contracts.md:227 at the pin), ask
+//! whether a stored value is there (D191), so a choice guards a read through
+//! an optional reference: the screen Reviews.jsx, whose page
+//! tests/golden/records-page/reviews.html shows a gap with a reviewer and
+//! two without. An unknown value and a value of a running service are not
+//! asked, and a binding that holds the literal anywhere else refuses the
+//! page by name; it is never read as a member. A call keyed by an absent
+//! value takes the segment of an empty text.
 
 use std::path::{Path, PathBuf};
 
@@ -56,6 +60,7 @@ const UNITS: &str = "writers/fixtures/records";
 const REFUSED_UNITS: &str = "writers/fixtures/records/refused";
 const MODEL: &str = "writers/fixtures/jsx/records/model.spec";
 const PAGE: &str = "writers/fixtures/jsx/records/page.spec";
+const REVIEWS_PAGE: &str = "writers/fixtures/jsx/records/reviews.spec";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -115,10 +120,14 @@ fn model(edit: &dyn Fn(&str, String) -> String) -> Model {
 }
 
 fn page(files: &[WrittenFile]) -> &str {
+    page_named(files, "board.html")
+}
+
+fn page_named<'f>(files: &'f [WrittenFile], name: &str) -> &'f str {
     files
         .iter()
-        .find(|f| f.path() == "board.html")
-        .expect("board.html")
+        .find(|f| f.path() == name)
+        .unwrap_or_else(|| panic!("{name}"))
         .text()
         .expect("a text file")
 }
@@ -146,25 +155,31 @@ fn refusal(model: &Model) -> (&'static str, String) {
     }
 }
 
-#[test]
-fn the_board_page_is_its_golden_page() {
-    let files = render();
+/// The page `name` of `files` is its golden page of tests/golden/records-page
+/// byte for byte; the files are written for review first.
+fn assert_golden(files: &[WrittenFile], name: &str) {
     let out = root().join("build/writers/ui-web/records-page");
     std::fs::create_dir_all(&out).expect("the review directory");
-    for f in &files {
+    for f in files {
         std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
     }
     let golden = root().join("writers/ui-web/tests/golden/records-page");
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::create_dir_all(&golden).expect("the golden directory");
-        std::fs::write(golden.join("board.html"), page(&files)).expect("a golden file");
+        std::fs::write(golden.join(name), page_named(files, name)).expect("a golden file");
     }
-    let expected = std::fs::read_to_string(golden.join("board.html"))
-        .unwrap_or_else(|e| panic!("golden board.html: {e}"));
+    let expected =
+        std::fs::read_to_string(golden.join(name)).unwrap_or_else(|e| panic!("golden {name}: {e}"));
     assert!(
-        page(&files) == expected,
-        "board.html differs from tests/golden/records-page; see build/writers/ui-web/records-page"
+        page_named(files, name) == expected,
+        "{name} differs from tests/golden/records-page; see build/writers/ui-web/records-page"
     );
+}
+
+#[test]
+fn the_board_page_is_its_golden_page() {
+    let files = render();
+    assert_golden(&files, "board.html");
     let css =
         std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
             .expect("the console's app.css");
@@ -413,6 +428,98 @@ fn the_forms_of_records_hold_to_the_type_of_their_parameter() {
         assert_eq!(got, code, "{message}");
         assert!(message.ends_with(says), "{says}\n{message}");
     }
+}
+
+/// The board's page whose argument `gaps` has the filter `expression`.
+fn filtered(expression: &'static str) -> impl Fn(&str, String) -> String {
+    move |name: &str, t: String| {
+        if name == PAGE {
+            let from = "    parameter = \"gaps\"\n    form = Instances\n";
+            assert!(t.contains(from), "{t}");
+            format!(
+                "{}\nboardPage_gaps_v : Binding {{\n    expression = \"{expression}\"\n    \
+                 dependencies = [\"record\"]\n}}\n",
+                t.replacen(from, &format!("{from}    filter = boardPage_gaps_v\n"), 1)
+                    .replacen(
+                        "use ui::{Argument, Page}",
+                        "use ui::{Argument, Binding, Page}",
+                        1
+                    )
+            )
+        } else {
+            t
+        }
+    }
+}
+
+/// An argument of form Instances with a filter takes the records it is true
+/// for, in the model's order (records/console-design.md D185); the other
+/// arguments keep theirs.
+#[test]
+fn a_filter_chooses_the_records_of_an_argument() {
+    let row = |id: &str| format!("id=\"board.gaps.{id}.gap");
+    for (expression, kept) in [
+        ("record.status == Open", ["loops", "tables"].as_slice()),
+        ("record.status != Open", &["collections"]),
+        (
+            r#"not (record.status == Open) or record.owner.id == \"writers\""#,
+            &["collections", "tables"],
+        ),
+        ("count(record.needs.status, Open) > 0", &["tables"]),
+        (r#"record.id == \"none\""#, &[]),
+    ] {
+        let files = ui_web::render(&model(&filtered(expression)))
+            .unwrap_or_else(|r| panic!("{expression}: {}: {}", r.code, r.message));
+        for id in ["collections", "loops", "tables"] {
+            assert_eq!(
+                page(&files).contains(&row(id)),
+                kept.contains(&id),
+                "{expression}: {id}"
+            );
+        }
+    }
+}
+
+/// What a filter cannot decide is refused by name (D185): a member the
+/// field's type does not declare, a field the type does not declare, a name
+/// that is not the record, a result that is no Boolean, and a filter beside
+/// another form.
+#[test]
+fn a_filter_that_decides_nothing_is_refused_by_name() {
+    for (expression, says) in [
+        (
+            "record.status == Opne",
+            "`Opne` is no member of Open | Resolved, the type of `record.status`",
+        ),
+        (
+            "record.title != Open",
+            "`Open` is no member of Text, the type of `record.title`",
+        ),
+        (
+            "record.size == 1",
+            "`gov::collections` is a gov::Gap, which declares no field `size`",
+        ),
+        (
+            "record.title",
+            "is no Boolean, so it chooses no record for the argument `gaps`",
+        ),
+    ] {
+        let (code, message) = refusal(&model(&filtered(expression)));
+        assert_eq!(code, "ui-web-invalid", "{message}");
+        assert!(message.contains(says), "{says}\n{message}");
+    }
+    let (code, message) = refusal(&model(&|name, t| {
+        filtered("record.status == Open")(name, t).replacen(
+            "    form = Record\n",
+            "    form = Record\n    filter = boardPage_gaps_v\n",
+            1,
+        )
+    }));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.ends_with("an argument of form Record holds `filter`"),
+        "{message}"
+    );
 }
 
 /// A page that reads a derived field is refused with one diagnostic that
@@ -1258,8 +1365,8 @@ fn a_placeholder_of_a_message_takes_no_unknown_result() {
 }
 
 /// The rule a refusal of the literal `absent` ends with.
-const NO_ABSENT: &str = "`absent` is the literal of the absent value, and the form of a binding \
-                         that asks whether a value is absent is not built";
+const NO_ABSENT: &str = "`absent` is the literal of the absent value, and a binding takes it as \
+                         one side of `==` or `!=` beside the value it asks for";
 
 /// What the binding `binding` of the board's unit is refused with for the
 /// literal `absent` in its expression `expression`.
@@ -1270,29 +1377,216 @@ fn the_literal_absent(binding: &str, expression: &str) -> String {
     )
 }
 
+/// The page of the screen Reviews.jsx: a choice on `present(g.reviewer)`
+/// guards the read `g.reviewer.name`, so the page is written for the gap
+/// `loops`, whose reviewer is set, and for `collections` and `tables`, which
+/// leave it absent, and a choice on `g.note == absent` shows its text for
+/// the two gaps without a note. Without the guard the read refuses the page.
+/// The page holds no live program, since every value is the model's.
+#[test]
+fn a_choice_guards_a_read_through_an_optional_reference() {
+    let reviews = |edit: &dyn Fn(&str, String) -> String| model_of(UNITS, REVIEWS_PAGE, edit);
+    let files =
+        ui_web::render(&reviews(&|_, t| t)).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    assert_golden(&files, "reviews.html");
+    let html = page_named(&files, "reviews.html");
+    for (id, shows) in [
+        (
+            "collections",
+            ["unreviewed\">No reviewer<", "unnoted\">No note<"],
+        ),
+        (
+            "tables",
+            ["unreviewed\">No reviewer<", "unnoted\">No note<"],
+        ),
+        (
+            "loops",
+            [
+                "name\">Loops over a list<",
+                "reviewer\">Reviewed by Writers<",
+            ],
+        ),
+    ] {
+        for show in shows {
+            let (part, text) = show.split_once('>').expect("a part and its text");
+            let open = format!("id=\"reviews.{id}.gap.{part}");
+            let at = html
+                .find(&open)
+                .unwrap_or_else(|| panic!("no {open}\n{html}"));
+            let body = &html[at + html[at..].find('>').expect("the tag's end") + 1..];
+            assert!(body.starts_with(text), "{open}: {}", &body[..40]);
+        }
+    }
+    for hidden in [
+        "reviews.loops.gap.unreviewed",
+        "reviews.loops.gap.unnoted",
+        "reviews.tables.gap.reviewer",
+    ] {
+        assert!(!html.contains(hidden), "{hidden}");
+    }
+    let (code, message) = refusal(&reviews(&|name, t| {
+        if name.ends_with("records/Reviews.spec") {
+            replaced(t, "\"present(g.reviewer)\"", "\"true\"")
+        } else {
+            t
+        }
+    }));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.ends_with(&format!(
+            "`g.reviewer.name` on the page `records::reviewsPage`: {}",
+            through_an_absent_reference("g.reviewer", "name")
+        )),
+        "{message}"
+    );
+}
+
+/// `present(x)` and `absent(x)` ask whether a stored value is there, and
+/// `x == absent` is "true exactly when `x` is absent" (spec
+/// docs/records.md:410 at the writers' pin, §2.4), on either side and with
+/// `!=` for the opposite. The gap `loops` alone sets its note, its estimate
+/// and its urgency. A stored value is there whatever it is, an empty list
+/// among them, and a guard decides an `and` or an `or` whose other operand
+/// reads through an absent reference, as `false` and `true` do beside any
+/// unknown operand (spec crates/sim/src/eval.rs:595-614).
+#[test]
+fn a_binding_asks_whether_a_stored_value_is_absent() {
+    let cases: [(&str, &str, [&str; 3]); 14] = [
+        ("present(g.note)", "g.note", ["false", "true", "false"]),
+        ("absent(g.note)", "g.note", ["true", "false", "true"]),
+        ("g.note == absent", "g.note", ["true", "false", "true"]),
+        ("absent == g.note", "g.note", ["true", "false", "true"]),
+        ("g.note != absent", "g.note", ["false", "true", "false"]),
+        (
+            "not (g.urgent == absent)",
+            "g.urgent",
+            ["false", "true", "false"],
+        ),
+        ("(g.note == absent) or true", "g.note", ["true"; 3]),
+        ("present(g.needs)", "g.needs", ["true"; 3]),
+        ("present(g.title)", "g.title", ["true"; 3]),
+        ("absent(count(g.needs))", "g.needs", ["false"; 3]),
+        (
+            "present(g.reviewer) and g.reviewer.name == \"Writers\"",
+            "g.reviewer",
+            ["false", "true", "false"],
+        ),
+        (
+            "g.reviewer.name == \"Writers\" and present(g.reviewer)",
+            "g.reviewer",
+            ["false", "true", "false"],
+        ),
+        (
+            "absent(g.reviewer) or g.reviewer.name == \"Language\"",
+            "g.reviewer",
+            ["true", "false", "true"],
+        ),
+        (
+            "present(g.estimate) and g.estimate < 3",
+            "g.estimate",
+            ["false"; 3],
+        ),
+    ];
+    for (expression, reads, shown) in cases {
+        assert_eq!(
+            note_cells(&both(
+                with_an_estimate_and_an_urgency,
+                note_cell_showing(expression, reads)
+            )),
+            shown,
+            "{expression}"
+        );
+    }
+}
+
+/// An unknown value is neither there nor absent (spec docs/records.md §2.4:
+/// an unknown operand makes the result unknown), so a question over a read
+/// through an absent reference and over an unknown result refuses the page
+/// as those do alone, and a guard that decides nothing leaves its other
+/// operand refused.
+#[test]
+fn a_question_over_an_unknown_value_refuses_the_page() {
+    for expression in [
+        "present(g.reviewer.name)",
+        "g.reviewer.name == absent",
+        "absent(g.reviewer) and g.reviewer.name == \"Writers\"",
+    ] {
+        let (code, message) = refusal(&model(&note_cell_showing(expression, "g.reviewer.name")));
+        assert_eq!(code, "ui-web-invalid", "{expression}: {message}");
+        assert_eq!(
+            message,
+            format!(
+                "ui::Binding `records::board_n26_r0_v`: `g.reviewer.name` on the page \
+                 `records::boardPage`: {}",
+                through_an_absent_reference("g.reviewer", "name")
+            ),
+            "{expression}"
+        );
+    }
+    let expression = "present(g.estimate < 3)";
+    let (code, message) = refusal(&model(&both(
+        with_an_estimate_and_an_urgency,
+        note_cell_showing(expression, "g.estimate"),
+    )));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert_eq!(
+        message,
+        an_unknown_result(
+            "board_n26_r0_v",
+            expression,
+            "`g.estimate` is absent in the model's records"
+        )
+    );
+}
+
+/// A page holds one absent value for a value of a running service that is
+/// absent and for one it does not know yet, so a binding that asks a live
+/// value whether it is absent refuses the page by the binding, the
+/// expression and the value asked.
+#[test]
+fn a_question_over_a_live_value_refuses_the_page() {
+    for (expression, asked) in [
+        ("absent(list)", "list"),
+        ("list != absent", "list"),
+        ("present(g.note) and present(count(list))", "count(list)"),
+    ] {
+        let (code, message) = refusal(&model(&note_cell_beside_a_live_value(
+            expression,
+            ["g.note", "list"],
+        )));
+        assert_eq!(code, "ui-web-unsupported", "{expression}: {message}");
+        assert_eq!(
+            message,
+            format!(
+                "ui::Binding `records::board_n26_r0_v`: `{expression}` on the page \
+                 `records::boardPage`: `{asked}` is a value of a running service or of its \
+                 view, where a page holds one absent value for a value that is absent and for \
+                 one that is not known, so a binding asks only a value of the model's records \
+                 whether it is absent"
+            )
+        );
+    }
+}
+
 /// The name `absent` alone is the literal of the absent value: "Names in
 /// expressions resolve in this order: the name `absent` alone, the absent
 /// literal" (spec docs/contracts.md:227 at the writers' pin, §1, What the
 /// checker puts in a model), and no declaration takes the name (the same
-/// document, Absent values, Reserved). The model's answer to `x == absent`
-/// is true exactly when `x` is absent (docs/records.md:410, §2.4). No form
-/// of a binding asks whether a value is absent (D170, Not built), and the
-/// name read as a member would answer false for every record. So a binding
-/// that holds the literal refuses the page by the binding, the page and the
-/// rule, wherever the literal stands: on either side of an equality or an
-/// inequality, inside an expression whose result would be known, under
-/// `not`, as an operand of an ordering, as the argument of `count` and
-/// alone.
+/// document, Absent values, Reserved). Where it is not one side of `==` or
+/// `!=` beside a value it asks nothing, and read as a path it would answer
+/// otherwise than the model, so the binding refuses the page by its name,
+/// the page and the rule: as an operand of an ordering, as the argument of
+/// a call, beside itself, inside an expression whose result would be known
+/// and alone (D170, D191).
 #[test]
-fn the_literal_absent_in_a_binding_refuses_the_page_wherever_it_stands() {
-    let cases: [(&str, &str); 8] = [
-        ("g.note == absent", "g.note"),
-        ("g.note != absent", "g.note"),
-        ("absent == g.note", "g.note"),
-        ("(g.note == absent) or true", "g.note"),
-        ("not (g.urgent == absent)", "g.urgent"),
+fn the_literal_absent_that_asks_nothing_refuses_the_page() {
+    let cases: [(&str, &str); 7] = [
         ("g.estimate < absent", "g.estimate"),
+        ("(g.estimate < absent) or true", "g.estimate"),
+        ("not (g.estimate < absent)", "g.estimate"),
         ("count(absent)", "g.note"),
+        ("present(absent)", "g.note"),
+        ("absent == absent", "g.note"),
         ("absent", "g.note"),
     ];
     for (expression, reads) in cases {
@@ -1378,69 +1672,42 @@ fn note_cell_calling(
     }
 }
 
-/// The literal is refused at the binding that holds it, whatever takes the
-/// binding's value: the condition of a choice, an argument of a call and
-/// the placeholder of a message.
+/// A question is answered wherever a binding stands: in the condition of a
+/// choice, in an argument of a call, in the placeholder of a message and in
+/// a component over its own parameter, of type `Value` here, which a call
+/// gives a stored note.
 #[test]
-fn the_literal_absent_is_refused_in_a_condition_an_argument_and_a_placeholder() {
-    let (code, message) = refusal(&model(&both(
-        with_an_estimate_and_an_urgency,
-        note_cell_choosing("g.urgent != absent"),
-    )));
-    assert_eq!(code, "ui-web-unsupported", "{message}");
+fn a_question_of_absence_stands_in_a_condition_an_argument_and_a_placeholder() {
     assert_eq!(
-        message,
-        the_literal_absent("board_n26_test", "g.urgent != absent")
+        note_cells(&both(
+            with_an_estimate_and_an_urgency,
+            note_cell_choosing("g.urgent == absent")
+        )),
+        ["", "No hurry", ""]
     );
-    let (code, message) = refusal(&model(&note_cell_calling(
-        ("g.note == absent", "g.note"),
-        "Bool",
-        ("x", "x"),
-    )));
-    assert_eq!(code, "ui-web-unsupported", "{message}");
-    assert_eq!(
-        message,
-        the_literal_absent("board_n26_probe_x_v", "g.note == absent")
-    );
-    let (code, message) = refusal(&model(&both(
-        with_an_estimate_and_an_urgency,
-        note_cell_with_a_placeholder("g.estimate == absent"),
-    )));
-    assert_eq!(code, "ui-web-unsupported", "{message}");
-    assert_eq!(
-        message,
-        the_literal_absent("board_n26_r0_v", "g.estimate == absent")
-    );
-}
-
-/// The route through the reader: beside a parameter of type `Value` the
-/// reader holds the name `absent` to no set of members, so it writes the
-/// comparison into the binding as it stands (ui-reader tests/scope.rs,
-/// `the_name_absent_is_refused_beside_a_typed_path_and_read_beside_a_value`).
-/// The writer refuses that binding as it refuses any other that holds the
-/// literal. The component's call is sound: with the title of a gap for `x`
-/// the cell shows it.
-#[test]
-fn the_literal_absent_beside_a_value_parameter_refuses_the_page() {
     assert_eq!(
         note_cells(&note_cell_calling(
-            ("g.title", "g.title"),
-            "Value",
+            ("g.note == absent", "g.note"),
+            "Bool",
             ("x", "x")
         )),
-        [
-            "Collections in a type",
-            "Loops over a list",
-            "A table of records"
-        ]
+        ["true", "false", "true"]
     );
-    let (code, message) = refusal(&model(&note_cell_calling(
-        ("g.note", "g.note"),
-        "Value",
-        ("x == absent", "x"),
-    )));
-    assert_eq!(code, "ui-web-unsupported", "{message}");
-    assert_eq!(message, the_literal_absent("board_n26_r0_v", "x == absent"));
+    assert_eq!(
+        note_cells(&both(
+            with_an_estimate_and_an_urgency,
+            note_cell_with_a_placeholder("g.estimate == absent")
+        )),
+        ["Small: true", "Small: false", "Small: true"]
+    );
+    assert_eq!(
+        note_cells(&note_cell_calling(
+            ("g.note", "g.note"),
+            "Value",
+            ("x == absent", "x")
+        )),
+        ["true", "false", "true"]
+    );
 }
 
 /// The cell of a gap's note inside a Query, the smallest live value beside

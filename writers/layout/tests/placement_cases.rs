@@ -15,12 +15,7 @@ use std::collections::BTreeMap;
 
 use common::{instance, nums, texts, tree, variant};
 use ui_layout::engine::UiTree;
-use ui_layout::layout::no_measurements;
-use ui_layout::opt::{some_num, some_num_map};
-use ui_layout::placement::{
-    OptListOfResponsive, OptMapOfPreferred, Placement, Preferred, Responsive, eui_place_group,
-    no_placement,
-};
+use ui_layout::placement::{Placement, Preferred, Responsive, eui_place_group, no_placement};
 
 const OPEN: &str = r#"["ChapterLink","open"]"#;
 const BODY: &str = r#"["ChapterLink","open","body"]"#;
@@ -79,37 +74,29 @@ fn placement_chapter_case(width: f64) -> Vec<f64> {
             (
                 c.path.clone(),
                 Preferred {
-                    width: some_num(64.0),
-                    height: some_num(20.0),
-                    measurements: no_measurements(),
+                    width: Some(64.0),
+                    height: Some(20.0),
+                    measurements: None,
                 },
             )
         })
         .collect();
     let mut env = no_placement();
-    env.width = some_num(width);
-    env.offers = some_num_map(&nums(&[("pane", width), ("viewport", 1200.0)]));
-    env.preferred = OptMapOfPreferred {
-        present: true,
-        value: pref,
-    };
-    env.tokens = some_num_map(&nums(&[("space.sm", 8.0), ("space.lg", 24.0)]));
-    env.variants = OptListOfResponsive {
-        present: true,
-        value: vec![
-            Responsive {
-                when: variant("wide", Some("pane"), Some(480.0), None),
-                layout: texts(&[("kind", "row")]),
-            },
-            Responsive {
-                when: variant("compact", None, None, None),
-                layout: BTreeMap::new(),
-            },
-        ],
-    };
-    let placed = eui_place_group(&tree, &body.path, &env);
-    assert!(placed.present);
-    let placement = placed.value;
+    env.width = Some(width);
+    env.offers = Some(nums(&[("pane", width), ("viewport", 1200.0)]));
+    env.preferred = Some(pref);
+    env.tokens = Some(nums(&[("space.sm", 8.0), ("space.lg", 24.0)]));
+    env.variants = Some(vec![
+        Responsive {
+            when: variant("wide", Some("pane"), Some(480.0), None),
+            layout: texts(&[("kind", "row")]),
+        },
+        Responsive {
+            when: variant("compact", None, None, None),
+            layout: BTreeMap::new(),
+        },
+    ]);
+    let placement = eui_place_group(&tree, &body.path, &env).unwrap();
     let r = &placement.result;
     let ids: Vec<&str> = r.frames.iter().map(|f| f.id.as_str()).collect();
     let paths: Vec<&str> = kids.iter().map(|k| k.path.as_str()).collect();
@@ -208,10 +195,9 @@ fn rail(show: bool) -> UiTree {
 fn placement_list_case(show: bool) -> Vec<f64> {
     let tree = rail(show);
     let mut env = no_placement();
-    env.width = some_num(200.0);
-    let place = eui_place_group(&tree, &tree.nodes[0].path, &env);
-    assert!(place.present);
-    place.value.result.frames.iter().map(|f| f.width).collect()
+    env.width = Some(200.0);
+    let place = eui_place_group(&tree, &tree.nodes[0].path, &env).unwrap();
+    place.result.frames.iter().map(|f| f.width).collect()
 }
 
 #[test]
@@ -228,10 +214,8 @@ fn placement_list_case_2() {
 fn placement_bad_case(env: &Placement) -> Vec<String> {
     let tree = placement_chapter();
     let parent = tree.nodes.iter().find(|n| n.id == "body").unwrap();
-    let placed = eui_place_group(&tree, &parent.path, env);
-    assert!(placed.present);
+    let placed = eui_place_group(&tree, &parent.path, env).unwrap();
     placed
-        .value
         .result
         .findings
         .iter()
@@ -242,8 +226,8 @@ fn placement_bad_case(env: &Placement) -> Vec<String> {
 #[test]
 fn placement_bad_case_1() {
     let mut env = no_placement();
-    env.width = some_num(320.0);
-    env.tokens = some_num_map(&nums(&[("space.sm", 8.0), ("space.lg", 16.0)]));
+    env.width = Some(320.0);
+    env.tokens = Some(nums(&[("space.sm", 8.0), ("space.lg", 16.0)]));
     assert_eq!(
         placement_bad_case(&env),
         ["UI105", "UI105", "UI105", "UI105"]
@@ -253,48 +237,42 @@ fn placement_bad_case_1() {
 #[test]
 fn placement_bad_case_2() {
     let mut env = no_placement();
-    env.width = some_num(320.0);
+    env.width = Some(320.0);
     assert_eq!(placement_bad_case(&env), ["UI100"]);
 }
 
 #[test]
 fn placement_bad_case_3() {
     let mut env = no_placement();
-    env.tokens = some_num_map(&nums(&[("space.sm", 8.0), ("space.lg", 16.0)]));
+    env.tokens = Some(nums(&[("space.sm", 8.0), ("space.lg", 16.0)]));
     assert_eq!(placement_bad_case(&env), ["UI101"]);
 }
 
 #[test]
 fn placement_bad_case_4() {
     let mut env = no_placement();
-    env.width = some_num(320.0);
-    env.offers = some_num_map(&nums(&[("body", 320.0)]));
-    env.variants = OptListOfResponsive {
-        present: true,
-        value: vec![
-            Responsive {
-                when: variant("wide", Some("body"), Some(300.0), None),
-                layout: BTreeMap::new(),
-            },
-            Responsive {
-                when: variant("small", None, None, None),
-                layout: BTreeMap::new(),
-            },
-        ],
-    };
+    env.width = Some(320.0);
+    env.offers = Some(nums(&[("body", 320.0)]));
+    env.variants = Some(vec![
+        Responsive {
+            when: variant("wide", Some("body"), Some(300.0), None),
+            layout: BTreeMap::new(),
+        },
+        Responsive {
+            when: variant("small", None, None, None),
+            layout: BTreeMap::new(),
+        },
+    ]);
     assert_eq!(placement_bad_case(&env), ["UI103"]);
 }
 
 #[test]
 fn placement_bad_case_5() {
     let mut env = no_placement();
-    env.width = some_num(320.0);
-    env.variants = OptListOfResponsive {
-        present: true,
-        value: vec![Responsive {
-            when: variant("plain", None, None, None),
-            layout: texts(&[("unknown_scale", "blue")]),
-        }],
-    };
+    env.width = Some(320.0);
+    env.variants = Some(vec![Responsive {
+        when: variant("plain", None, None, None),
+        layout: texts(&[("unknown_scale", "blue")]),
+    }]);
     assert_eq!(placement_bad_case(&env), ["UI401"]);
 }

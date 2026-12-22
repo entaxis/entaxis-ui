@@ -15,9 +15,9 @@
 //!   maps each element to HTML, [`html`] writes everything production as
 //!   HTML the browser shows without script, one `<template>` per live node,
 //!   and the bindings and declared answer types of the live program (schema
-//!   `ui-web/9`) as JSON.
+//!   `ui-web/10`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
-//!   sheet of `runtime/app.css`.
+//!   sheet of `runtime/app.css` and `runtime/site.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
 //!   (records/console-design.md D12): it holds no mapping of elements; it
 //!   clones the templates, fills the live places from the service's data,
@@ -29,8 +29,10 @@
 //! mailed or archived as one file shows as it does in the site. A single
 //! file opened from file:// is a static report with no API, so a page with
 //! live bindings is refused by name: a page that talks to an API is served
-//! same-origin by the service at `/`. Its raster images and an overlay's
-//! logo are data URLs of their bytes, its SVG images stand in it (D161).
+//! same-origin by the service at `/`. Filters read the rows the page shows
+//! and call nothing, so a single file holds them (D187). Its raster images
+//! and an overlay's logo are data URLs of their bytes, its SVG images stand
+//! in it (D161).
 //!
 //! A model may hold documents of the catalog contract `contracts::document`
 //! beside or instead of `ui::Page`s (records/console-design.md D70): before
@@ -120,6 +122,7 @@ mod messages;
 mod model;
 mod page;
 mod records;
+mod ring;
 mod routes;
 mod service;
 mod types;
@@ -144,11 +147,16 @@ pub const WRITER: &str = "ui-web";
 /// The runtime, written as `app.js` for every page.
 pub const RUNTIME: &str = include_str!("../runtime/app.js");
 
-/// The fixed part of `app.css`, below the theme's tokens.
-pub const STYLE: &str = include_str!("../runtime/app.css");
+/// The fixed part of `app.css`, below the theme's tokens: the look of the
+/// kit's applications and documents, then of a site's pages. An `@media`
+/// query in it that reads a token is written with the token's value.
+pub const STYLE: &str = concat!(
+    include_str!("../runtime/app.css"),
+    include_str!("../runtime/site.css")
+);
 
 /// The schema of the live program in `index.html`.
-pub const SCHEMA: &str = "ui-web/9";
+pub const SCHEMA: &str = "ui-web/10";
 
 /// The file of the glue of ui-layout's wasm module beside `app.js`
 /// (records/console-design.md D125).
@@ -389,6 +397,20 @@ fn page_file(file: &str) -> bool {
     };
     let (dirs, name) = file.rsplit_once('/').unwrap_or(("", file));
     name.strip_suffix(".html").is_some_and(safe) && (dirs.is_empty() || dirs.split('/').all(safe))
+}
+
+/// Whether a live binding of a page reads and changes that page alone: rows
+/// that their filters choose, and the text that counts them (D187).
+fn of_the_page(binding: &serde_json::Value) -> bool {
+    binding.as_object().is_some_and(|b| {
+        b.iter().all(|(name, value)| match name.as_str() {
+            "filtered" => true,
+            "messages" => value
+                .as_object()
+                .is_some_and(|m| m.keys().all(|case| case == "shown")),
+            _ => false,
+        })
+    })
 }
 
 /// The Page profile of RFC 5646 §2.1 (D175). Validate the same subset
@@ -756,7 +778,9 @@ fn render_pages(
         // A single file opened from file:// is a static report with no API;
         // a page that talks to an API is served same-origin by the service
         // at `/` (records/console-design.md D104, org adr-0028 and adr-0029).
-        if options.output == Output::SingleFile && !written.bindings.is_empty() {
+        // What the page does with the values it shows needs no service.
+        let served = written.bindings.iter().filter(|b| !of_the_page(b)).count();
+        if options.output == Output::SingleFile && served > 0 {
             let calls = if program.uses.is_empty() {
                 String::new()
             } else {
@@ -764,10 +788,9 @@ fn render_pages(
                 format!(", which call {}", names.join(", "))
             };
             return Err(p.unsupported(format!(
-                "the page `{file}` has {} live bindings{calls}, and output = single-file writes \
+                "the page `{file}` has {served} live bindings{calls}, and output = single-file writes \
                  a static report, opened from file:// with no API: a page with live bindings is \
-                 served same-origin by the service at `/` (output = site)",
-                written.bindings.len()
+                 served same-origin by the service at `/` (output = site)"
             )));
         }
         let mut live = json!({

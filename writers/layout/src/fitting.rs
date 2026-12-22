@@ -12,7 +12,7 @@
 
 use crate::int;
 use crate::opt::{CheckedInt, checked_int, failed_int};
-use crate::page::{OptPageLayout, PageLayout, frame, page_frame, valid_layout};
+use crate::page::{PageLayout, frame, page_frame, valid_layout};
 
 /// Desired minimum width, inter-card gap and the number of cards in each grid.
 #[derive(Clone, Debug, PartialEq)]
@@ -57,7 +57,7 @@ pub struct FitReport {
     pub groups: Vec<i64>,
     pub trace: Vec<FitPoint>,
     pub best: FitPoint,
-    pub layout: OptPageLayout,
+    pub layout: Option<PageLayout>,
 }
 
 /// A report or the error it is refused with.
@@ -103,13 +103,6 @@ pub struct FitCandidate {
     pub measures: FitMeasures,
 }
 
-/// `FitCandidate?`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptFitCandidate {
-    pub present: bool,
-    pub value: FitCandidate,
-}
-
 /// The grid search of the objective `compact`: the number of candidates and
 /// of feasible ones, the best feasible candidate (absent when none is), and
 /// every candidate in grid order.
@@ -117,7 +110,7 @@ pub struct OptFitCandidate {
 pub struct FitOptimum {
     pub candidates: i64,
     pub feasible: i64,
-    pub best: OptFitCandidate,
+    pub best: Option<FitCandidate>,
     pub rows: Vec<FitCandidate>,
 }
 
@@ -155,13 +148,7 @@ fn zero_report() -> FitReport {
         groups: Vec::new(),
         trace: Vec::new(),
         best: zero_point(),
-        layout: OptPageLayout {
-            present: false,
-            value: PageLayout {
-                name: String::new(),
-                variants: Vec::new(),
-            },
-        },
+        layout: None,
     }
 }
 
@@ -189,21 +176,23 @@ pub fn eui_fit_width(grid: &PageLayout, width: i64) -> CheckedInt {
             frame(0, vec![0], 0, 1248, 32),
         ],
     };
-    let host = page_frame(&overview, width);
-    let row = page_frame(grid, width);
-    if !row.present {
-        return CheckedInt {
-            error: String::new(),
-            present: false,
-            value: 0,
-        };
-    }
-    let n = row.value.tracks.len() as i64;
+    let host = page_frame(&overview, width).expect("eui_fit_width(): the overview has a default");
+    let row = match page_frame(grid, width) {
+        Some(row) => row,
+        None => {
+            return CheckedInt {
+                error: String::new(),
+                present: false,
+                value: 0,
+            };
+        }
+    };
+    let n = row.tracks.len() as i64;
     let mut err = String::new();
-    let inset = int::mul(&mut err, f, 2, host.value.inset);
-    let inner = int::sub(&mut err, f, width.min(host.value.limit), inset);
+    let inset = int::mul(&mut err, f, 2, host.inset);
+    let inner = int::sub(&mut err, f, width.min(host.limit), inset);
     let gaps = int::sub(&mut err, f, n, 1);
-    let gaps = int::mul(&mut err, f, gaps, row.value.gap);
+    let gaps = int::mul(&mut err, f, gaps, row.gap);
     let span = int::sub(&mut err, f, inner, gaps);
     if !err.is_empty() {
         return failed_int(&err);
@@ -428,18 +417,9 @@ pub fn eui_fit_climb(cfg: &FitInput) -> CheckedFitReport {
     }
     let best = path[path.len() - 1].clone();
     let layout = if best.feasible {
-        OptPageLayout {
-            present: true,
-            value: eui_fit_grid(best.one_until, best.two_until, cfg.gap),
-        }
+        Some(eui_fit_grid(best.one_until, best.two_until, cfg.gap))
     } else {
-        OptPageLayout {
-            present: false,
-            value: PageLayout {
-                name: String::new(),
-                variants: Vec::new(),
-            },
-        }
+        None
     };
     CheckedFitReport {
         error: String::new(),
@@ -535,7 +515,7 @@ pub fn fit_compact(p: &FitParams) -> CheckedFitOptimum {
                     value: FitOptimum {
                         candidates: 0,
                         feasible: 0,
-                        best: no_candidate(),
+                        best: None,
                         rows: Vec::new(),
                     },
                 };
@@ -562,12 +542,9 @@ pub fn fit_compact(p: &FitParams) -> CheckedFitOptimum {
         one += 64;
     }
     let best = if found {
-        OptFitCandidate {
-            present: true,
-            value: rows[best as usize].clone(),
-        }
+        Some(rows[best as usize].clone())
     } else {
-        no_candidate()
+        None
     };
     CheckedFitOptimum {
         error: String::new(),
@@ -576,24 +553,6 @@ pub fn fit_compact(p: &FitParams) -> CheckedFitOptimum {
             feasible,
             best,
             rows,
-        },
-    }
-}
-
-/// No candidate.
-fn no_candidate() -> OptFitCandidate {
-    OptFitCandidate {
-        present: false,
-        value: FitCandidate {
-            one_until: 0,
-            two_until: 0,
-            value: 0,
-            feasible: false,
-            measures: FitMeasures {
-                rows: 0,
-                min_width: 0,
-                feasible: 0,
-            },
         },
     }
 }

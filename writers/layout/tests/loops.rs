@@ -15,7 +15,7 @@
 use ui_layout::diagram::{
     GraphLink, GraphPlaceRequest, GraphPositions, LOOP, graph_loop, graph_place,
 };
-use ui_layout::graph::{GraphArrow, GraphCell, GraphLabel, GraphPoint, some_label};
+use ui_layout::graph::{GraphArrow, GraphCell, GraphLabel, GraphPoint};
 
 /// A rectangle: left, top, right, bottom.
 struct Rect {
@@ -55,7 +55,10 @@ fn request(nodes: i64, links: Vec<GraphLink>) -> GraphPlaceRequest {
     GraphPlaceRequest {
         width: 0,
         nodes,
-        node: some_label(width(7), 14),
+        node: Some(GraphLabel {
+            width: width(7),
+            height: 14,
+        }),
         links,
     }
 }
@@ -233,7 +236,7 @@ fn three_self_loops_of_a_lone_node_nest() {
         );
         let middle = at(&p.edges[k].arrow, 0.5);
         assert!(
-            ui_layout::num::abs(p.edges[k].label.y - middle.y) < 1e-9,
+            (p.edges[k].label.y - middle.y).abs() < 1e-9,
             "label {k} level with its loop"
         );
         k += 1;
@@ -281,7 +284,7 @@ fn a_loop_of_seven_labels_keeps_them_off_its_path() {
     let mut highest = at(a, 0.0).y;
     let mut k = 1;
     while k <= 256 {
-        highest = ui_layout::num::min(highest, at(a, k as f64 / 256.0).y);
+        highest = highest.min(at(a, k as f64 / 256.0).y);
         k += 1;
     }
     let top = at(a, 0.5);
@@ -293,8 +296,5 @@ fn a_loop_of_seven_labels_keeps_them_off_its_path() {
     );
     assert!(l.left < top.x && top.x < l.right);
     let rise = p.nodes[1].center.y - p.layout.radius as f64 - LOOP as f64 - top.y;
-    assert!(
-        ui_layout::num::abs(rise) < 1e-9,
-        "the loop rises LOOP above its circle"
-    );
+    assert!(rise.abs() < 1e-9, "the loop rises LOOP above its circle");
 }

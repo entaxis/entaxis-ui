@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use super::{Build, FIXTURES, Fixture, GOLDEN, Result, compare, copy, output, run};
 
 const MODEL: &str = "model-01";
+/// The golden files of the pages built into a single file.
 const SINGLE: &str = "single-file";
 /// The build of a page on a route table.
 const SITE: &str = "site.spec";
@@ -51,26 +52,16 @@ impl Service {
         [self.unit, self.routes].map(String::from)
     }
 
-    /// Take its units out of the project of the page. A service of Spec 0.3
-    /// serves systems alone, and a page is upgraded with the records of `ui`.
-    fn leave(&self, project: &Path) -> Result<()> {
-        for unit in [self.unit, self.routes].map(|u| project.join(u)) {
-            if unit.exists() {
-                fs::remove_file(unit)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Put its units, upgraded in the project `own`, beside those of the page.
+    /// Put its route table, upgraded in the project `own`, beside the page, in
+    /// the place of the Spec 0.1 copy that the directory of the page brings.
     fn join(&self, own: &Path, project: &Path) -> Result<()> {
-        for unit in [self.unit, self.routes] {
-            let dest = project.join(unit);
-            let dir = dest.parent().ok_or("a unit without a directory")?;
-            fs::create_dir_all(dir)?;
-            copy(&own.join(unit), dir)?;
+        let dest = project.join(self.routes);
+        if dest.exists() {
+            fs::remove_file(&dest)?;
         }
-        Ok(())
+        let dir = dest.parent().ok_or("a unit without a directory")?;
+        fs::create_dir_all(dir)?;
+        copy(&own.join(self.routes), dir)
     }
 }
 
@@ -81,6 +72,8 @@ const NO_ROUTES: &str = "the model holds no ui::Page";
 
 pub struct Page {
     pub name: &'static str,
+    /// The page of these units, when this one is built into a single file.
+    pub single: Option<&'static str>,
     /// The files held to the golden ones.
     pub files: &'static [&'static str],
     pub service: Option<&'static Service>,
@@ -91,6 +84,7 @@ pub struct Page {
 const fn page(name: &'static str, files: &'static [&'static str]) -> Page {
     Page {
         name,
+        single: None,
         files,
         service: None,
         draft: None,
@@ -103,13 +97,37 @@ pub const PAGES: &[Page] = &[
     page("figures", &["figures.html"]),
     page("links", &["links.html", "guide/about.html"]),
     page("report", &["report.html"]),
-    page(SINGLE, &["figures.html"]),
+    Page {
+        single: Some("figures"),
+        ..page("single-figures", &["figures.html"])
+    },
+    page("filter", &["filter.html"]),
+    Page {
+        single: Some("filter"),
+        ..page("single-filter", &["filter.html"])
+    },
+    page("rings", &["rings.html"]),
+    page("rows", &["rows.html"]),
+    page("runs", &["runs.html"]),
+    page("tally", &["tally.html"]),
     page("studio", &["studio.html"]),
     page("tones", &["tones.html"]),
     page("trace", &["trace.html"]),
     Page {
         draft: Some("ui-web-invalid"),
         ..page("images", &["images.html"])
+    },
+    Page {
+        draft: Some("ui-web-invalid"),
+        ..page("hub", &["hub.html"])
+    },
+    Page {
+        draft: Some("ui-web-invalid"),
+        ..page("pictures", &["pictures.html"])
+    },
+    Page {
+        draft: Some("ui-web-invalid"),
+        ..page("site", &["site.html"])
     },
     Page {
         draft: Some("ui-web-unsupported"),
@@ -189,37 +207,50 @@ const CONSOLES: [Console; 2] = [
 
 impl Page {
     pub fn golden(&self) -> PathBuf {
-        Path::new(GOLDEN).join(match self.name {
-            SINGLE => SINGLE.to_owned(),
-            name => format!("{name}-page"),
+        Path::new(GOLDEN).join(match self.single {
+            Some(_) => SINGLE.to_owned(),
+            None => format!("{}-page", self.name),
         })
     }
 
-    /// Its units below writers/fixtures, the model first, without those of
-    /// its service.
+    /// Its own units below writers/fixtures, the model first.
     pub fn sources(&self) -> Vec<String> {
         let mut out = vec![MODEL.to_owned()];
-        match self.name {
+        match self.single.unwrap_or(self.name) {
             "images" => out.push("images".into()),
             name => {
-                let name = if name == SINGLE { "figures" } else { name };
                 out.extend(["kit".into(), name.into(), format!("jsx/{name}")]);
             }
         }
         out
     }
 
-    /// The Spec 0.1 manifest its units are upgraded with. A manifest names no
-    /// build of another file, so the build of a page that calls the routes of
-    /// a service stands in [`Page::site`].
-    pub fn manifest(&self, writer: &Path) -> Result<String> {
-        let sources = self.sources();
-        if self.service.is_some() {
-            return units(&sources);
+    /// The files of its build: a page and its service are one unit (spec
+    /// docs/routes.md section 2).
+    fn unit(&self) -> Vec<String> {
+        let mut out = self.sources();
+        if let Some(service) = self.service
+            && !out.iter().any(|s| Path::new(service.unit).starts_with(s))
+        {
+            out.push(service.unit.into());
         }
-        let options = match self.name {
-            SINGLE => "    options = [[\"output\", \"single-file\"]]\n",
-            _ => "",
+        out
+    }
+
+    /// The Spec 0.1 manifest its unit is upgraded with, as the client of its
+    /// service when it has one. A manifest names no build of another file, so
+    /// the build on the route table stands in [`Page::site`].
+    pub fn manifest(&self, writer: &Path) -> Result<String> {
+        let sources = self.unit();
+        if let Some(service) = self.service {
+            return Ok(include_str!("../fixtures/client.spec.in")
+                .replace("@sources@", &serde_json::to_string(&sources)?)
+                .replace("@server@", service.build)
+                .replace("@unit@", &serde_json::to_string(service.unit)?));
+        }
+        let options = match self.single {
+            Some(_) => "    options = [[\"output\", \"single-file\"]]\n",
+            None => "",
         };
         Ok(include_str!("../fixtures/page.spec.in")
             .replace("@name@", self.name)
@@ -234,14 +265,7 @@ impl Page {
         let Some(service) = self.service else {
             return Ok(None);
         };
-        let mut sources = self.sources();
-        if !sources
-            .iter()
-            .any(|s| Path::new(service.unit).starts_with(s))
-        {
-            sources.push(service.unit.into());
-        }
-        Ok(Some(site(&sources, Some(service.build), writer)?))
+        Ok(Some(site(&self.unit(), Some(service.build), writer)?))
     }
 }
 
@@ -346,7 +370,7 @@ impl Build {
         let package = ACTIVE.map(|(frozen, _)| frozen.to_owned());
         let console = dir.join("console");
         self.staged(&console, &package, &units(&package)?)?;
-        self.upgrade(&console)?;
+        self.upgrade(&console, None)?;
         for (frozen, active) in ACTIVE {
             compare_units(&console.join(frozen), &self.root.join(active))?;
         }
@@ -354,21 +378,16 @@ impl Build {
         self.read(&dir.join("reader"), &writer)?;
         for page in PAGES {
             let project = dir.join(page.name);
-            let sources = page.sources();
+            let sources = page.unit();
             self.staged(&project, &sources, &page.manifest(&writer)?)?;
-            let service = page
-                .service
-                .map(|s| (s, dir.join("services").join(page.name)));
-            if let Some((service, own)) = &service {
-                let sources = service.sources();
-                self.staged(own, &sources, &units(&sources)?)?;
-                self.upgrade(own)?;
-                service.leave(&project)?;
-            }
-            self.upgrade(&project)?;
+            self.upgrade(&project, page.service.map(|_| "site"))?;
             self.activate(&project, &sources)?;
-            if let Some((service, own)) = &service {
-                service.join(own, &project)?;
+            if let Some(service) = page.service {
+                let own = dir.join("services").join(page.name);
+                let sources = service.sources();
+                self.staged(&own, &sources, &units(&sources)?)?;
+                self.upgrade(&own, None)?;
+                service.join(&own, &project)?;
                 fs::remove_file(project.join(".spec"))?;
                 let site = page.site(&writer)?.ok_or("no build of the page")?;
                 File::create_new(project.join(SITE))?.write_all(site.as_bytes())?;
@@ -387,7 +406,7 @@ impl Build {
         let mut service = sources.clone();
         service.extend(console.routes.iter().map(|s| (*s).to_owned()));
         self.staged(project, &service, &units(&service)?)?;
-        self.upgrade(project)?;
+        self.upgrade(project, None)?;
         fs::remove_file(project.join(".spec"))?;
         for (name, active) in ACTIVE {
             stage(&self.root.join(active), &project.join(name))?;

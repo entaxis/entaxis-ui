@@ -9,7 +9,7 @@ The crate has no dependencies.
 
 ## Reading rules
 
-`task layout:cir` reads the library (not its tests) with `cir-read-rust` into
+`task layout:cir` reads the library and its tests with `cir-read-rust` into
 `build/layout-cir` and fails on every function the reader refuses, naming its
 position, code and reason; `check:build` runs it. The reader is cir's Rust
 front-end at the revision `CIR_REV` of `Layout.yml`, which `task layout:cir:tools`
@@ -18,23 +18,19 @@ installs into `build/cir` with cir itself; no cir on `PATH` is read.
 The crate stays inside what cir `docs/cir.md` §6.4 reads:
 
 - Int is `i64`, Number is `f64` (binary64, as entaxis:systems/1 computes).
-- An optional `T?` is a record `Opt<T>` with `present` and `value`, named by
-  cir/1 §0.7 (`OptNum`, `OptStr`, `OptSize`, `OptListOfNum`). An absent value
-  holds the zero of `T`. `opt::some_*`, `opt::no_*` and `opt::default_*` build
-  and read them.
+- An optional `T?` is an `Option<T>`. An absent value returns through a
+  `match`: the reader refuses `?` and `let ... else`.
 - Maps are `BTreeMap<String, _>`, read by a loop over their entries
-  (`opt::lookup_num`, `opt::lookup_str`).
-- Loops, not iterator adapters or closures. No `char`, no `Option`, no
-  library call that cir/1 has no node for.
-- `num` builds `floor`, `ceil`, `round`, `sqrt`, `min`, `max`, `abs` and `sum`
-  from `+ - * /`, comparisons and `as`. `text` builds `lower`, `trim` and
-  `parse_number` from slices at character boundaries and comparisons;
-  `decimal` rounds decimals with big integers of 32-bit limbs in `i64`; `case`
-  holds the lower-case tables as texts of fixed-width entries, searched by
-  comparing texts.
+  (`opt::lookup_num`, `opt::lookup_str`): the reader refuses a lookup by key.
+- `f64`'s own `floor`, `ceil`, `sqrt`, `min`, `max` and `abs`. `num::round`
+  writes a number that rounds to zero as 0, which `f64::round` writes as -0,
+  and `num::sum` adds from the left.
+- `text::parse_number` reads a decimal with `str::parse::<f64>`, without its
+  `inf` and `nan`. `text::lower` reads the tables of `case`, texts of
+  fixed-width entries: the reader refuses `to_lowercase`.
 - A function whose 0.6.x original gives an unknown value (null) for some
-  input returns an `Opt` record, absent there. One whose original stops with
-  an error returns a `Checked` record whose `error` holds 0.6.x's message
+  input returns an `Option`, `None` there. One whose original stops with an
+  error returns a `Checked` record whose `error` holds 0.6.x's message
   (`eui_snap(): division by zero`), empty otherwise.
 - Int arithmetic is exact within 64 bits (org decision P-L2): `int` checks
   every step with comparisons, and a step that would leave `i64` is refused
@@ -199,23 +195,23 @@ writer can export it to a browser.
 ### Unknown results and errors
 
 The functions below give null (unknown) or an error for some inputs; their
-Rust results carry that. An `Opt` record can be unknown, a `Checked` record
-holds an error in `error` (empty otherwise) and, where it can also be unknown,
-`present`.
+Rust results carry that. An `Option` is `None` when the value is unknown. A
+`Checked` record holds an error in `error` (empty otherwise) and, where the
+value can also be unknown, `present`.
 
 | Rust function | Result | Unknown when | Error |
 |---|---|---|---|
-| `layout::eui_variant` | `OptChoice` | valid variants, none matching (a negative viewport offer) | |
-| `layout::eui_reserve`, `eui_intrinsic` | `OptNum` | a Fixed or Fraction request without its value | |
+| `layout::eui_variant` | `Option<Choice>` | valid variants, none matching (a negative viewport offer) | |
+| `layout::eui_reserve`, `eui_intrinsic` | `Option<f64>` | a Fixed or Fraction request without its value | |
 | `layout::eui_redistribute` | `CheckedShares` | | widths and demands of different counts (P-L3) |
-| `layout::eui_linear`, `eui_shared`, `eui_axis` | `OptAxis` | a reservation is unknown | |
+| `layout::eui_linear`, `eui_shared`, `eui_axis` | `Option<Axis>` | a reservation is unknown | |
 | `layout::eui_frame` | `CheckedFrame` | | a child index beyond an axis list (P-L3) |
 | `layout::eui_clip_problems` | `CheckedFindings` | | frames and children of different counts, or a `z` naming no child (P-L3) |
 | `layout::eui_place_layout` | `CheckedResult` | the block axis is unknown and no measurement is missing | axis lists and children of different counts (P-L3) |
 | `layout::eui_snap` | `CheckedFrame` | | scale 0: `eui_snap(): division by zero` |
-| `placement::eui_choose_layout` | `OptChoice` | `eui_variant` is unknown | |
+| `placement::eui_choose_layout` | `Option<Choice>` | `eui_variant` is unknown | |
 | `placement::eui_place_measured` | `CheckedResult` | an absent request makes the Hug test unknown, and no validation finding decides | absent measurements where the test reads them: `eui_place_measured(): let.missing: len() of null` |
-| `placement::eui_place_group` | `OptPlaced` | the choice is unknown | |
+| `placement::eui_place_group` | `Option<Placed>` | the choice is unknown | |
 | `fitting::eui_fit_width` | `CheckedInt` | no variant admits the width | a variant without tracks: `eui_fit_width(): division by zero`; Int overflow (P-L2) |
 | `fitting::eui_fit_rows` | `CheckedInt` | | zero columns and a group: `eui_fit_rows(): division by zero`; Int overflow |
 | `fitting::eui_fit_point`, `eui_fit_start`, `eui_fit_trial` | `CheckedFitPoint` | | Int overflow |
@@ -236,7 +232,6 @@ holds an error in `error` (empty otherwise) and, where it can also be unknown,
 | `diagram::graph_loop` | `CheckedGraphArrow` | a cell outside the axes (absent) | Int overflow |
 | `diagram::graph_label_at`, `graph_label` | `CheckedGraphPoint` | a cell outside the axes (absent) | Int overflow |
 | `diagram::graph_place` | `CheckedGraphPositions` | | a link that names no node, a label box that is no box (P-L3); Int overflow |
-| `num::sqrt` | `CheckedNum` | | a negative number: `sqrt(): argument must not be negative` |
 
 `eui_layout`, `eui_linear` and `eui_place_chosen` call these with inputs they
 build or have validated, so their results stay as in 0.6.x; each checks that
@@ -257,10 +252,12 @@ feasible) and every candidate in grid order with its value and measures.
 
 | 0.6.x | Rust |
 |---|---|
-| `min`, `max`, `abs`, `floor`, `ceil`, `round`, `sqrt`, `sum` of numbers | `num::min`, `num::max`, `num::abs`, `num::floor`, `num::ceil`, `num::round`, `num::sqrt`, `num::sum` |
+| `min`, `max`, `abs`, `floor`, `ceil`, `sqrt` of numbers | the methods of `f64` |
+| `round`, `sum` of numbers | `num::round`, `num::sum` |
 | `min`, `max` of ints | `i64::min`, `i64::max` |
-| `lower`, `trim`, `parse_number` | `text::lower`, `text::trim`, `text::parse_number` (a `ParsedNumber`: absent, an Int kept exactly in `int_value`, or a binary64 number) |
-| `default(x, d)` | `opt::default_num`, `opt::default_str`, `opt::default_bool`, `opt::default_num_map`, `layout::default_measurements` |
+| `lower`, `parse_number` | `text::lower`, `text::parse_number` (an `Option<ParsedNumber>`: its binary64 number, and in `int` the Int it is, kept exactly) |
+| `trim` | `str::trim` |
+| `default(x, d)` | `Option::unwrap_or`, `opt::text_or` for a text |
 | `m[k]`, `has(m, k)` | `opt::lookup_num`, `opt::lookup_str` |
 | `contains`, `len(set(xs)) == len(xs)` of texts | `opt::contains_text`, `opt::distinct_texts` |
 | `box[axis]` | `layout::layout_extent` |
@@ -305,7 +302,7 @@ feasible) and every candidate in grid order with its value and measures.
 The systems' params, measures and search results are records of their own:
 `FitParams`, `FitMeasures`, `FitCandidate`, `FitOptimum`, `GraphParams`,
 `GraphMeasures`, `GraphCandidate`, `GraphOptimum`. The unknown and failed
-results are the `Opt` and `Checked` records of the table above.
+results are the options and the `Checked` records of the table above.
 
 ## Tests
 
@@ -345,7 +342,8 @@ Closed, each tested against the pinned release's answer for the same input:
 - `eui_variant` with valid variants of which none matches is unknown, and so
   are `eui_choose_layout` and `eui_place_group` then.
 - Errors: a division by zero (`eui_snap`, `eui_fit_width`, `eui_fit_rows`)
-  and `sqrt` of a negative number return 0.6.x's message.
+  returns 0.6.x's message. 0.6.x's `sqrt` stops on a negative number, and the
+  library takes roots of sums of squares and of a discriminant it has checked.
 - Unvalidated inputs: a Fixed or Fraction request without its value makes
   `eui_reserve`, `eui_intrinsic`, `eui_linear`, `eui_shared`, `eui_axis` and
   `eui_place_layout` unknown; `eui_place_measured` is unknown or stops with

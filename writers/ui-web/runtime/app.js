@@ -8,7 +8,7 @@
 // The page (mount). The writer writes everything production as HTML, so the page shows it without
 // script, and each live node as a <template> in its place; the one mapping of elements to HTML is
 // the writer's (records/console-design.md §4.1, D33), and this runtime creates no element. The live
-// program (schema ui-web/9) holds the HTTP uses, the declared types of their answers, by which
+// program (schema ui-web/10) holds the HTTP uses, the declared types of their answers, by which
 // decodeAnswer decodes every answer, and the bindings that data-ui attributes and ui:<n> comments
 // name: a template shows its content while its test is true (`if`), once per item of a list
 // (`each`) or once in a Query scope (`query`); an element takes live attributes, the tone the IR's
@@ -23,7 +23,7 @@
 // Text goes through text nodes and attributes through setAttribute from a closed list; no
 // innerHTML, no eval, no storage. A bar list the writer marks (`bars`) gets each bar's length, its
 // value's share of the largest value, once the list is filled (barWidths, records/console-design.md
-// D107).
+// D107), and a ring it marks (`ring`) its arcs and their sum (ringArcs, ringTotal, D181).
 //
 // Transport. The page calls the relative paths its program's uses name, on the origin that serves
 // it, a page below the site's root going up first (client; spec docs/routes.md §8.4): any path the
@@ -914,10 +914,10 @@ export async function send(api, poll, path, body) {
   }
 }
 
-// ---- The live program (schema ui-web/9) ----------------------------------------------------------
+// ---- The live program (schema ui-web/10) ---------------------------------------------------------
 
 /** The schema of the live program this runtime fills the page from. */
-export const SCHEMA = "ui-web/9"
+export const SCHEMA = "ui-web/10"
 
 /**
  * A member of a closed set or an inline enum, such as `Failed` or `Moved`; `type`, the enum, which a
@@ -1175,7 +1175,11 @@ export function evaluate(expr, env) {
     return a === undefined ? undefined : !a
   }
   if (Object.hasOwn(expr, "istrue")) return truth(evaluate(expr.istrue, env)) === true
-  if (Object.hasOwn(expr, "count")) return count(evaluate(expr.count, env))
+  if (Object.hasOwn(expr, "count")) {
+    return Array.isArray(expr.count)
+      ? countOf(itemsOf(expr.count[0], env), evaluate(expr.count[1], env), kindOfExpr(expr))
+      : count(evaluate(expr.count, env))
+  }
   for (const op of ORDERS) {
     if (Object.hasOwn(expr, op)) {
       const c = order(evaluate(expr[op][0], env), evaluate(expr[op][1], env), kindOfExpr(expr))
@@ -1293,6 +1297,42 @@ export function count(value) {
   if (value instanceof Map) return value.size
   if (value instanceof Tagged && value.value.kind === "list") return value.value.items.length
   return undefined
+}
+
+/**
+ * What a count of a value counts (records/console-design.md D178): the list a path reads, or where a
+ * name before its end reads a list, what the fields after it read of each of its items.
+ */
+function itemsOf(expr, env) {
+  if (!Object.hasOwn(expr, "p")) throw new ValueError(`not an expression of ${SCHEMA}: ${show(expr)}`)
+  let value = env[expr.p[0]]
+  let through = false
+  for (const field of expr.p.slice(1)) {
+    const list = through ? undefined : listOf(value)
+    if (list !== undefined) {
+      value = list.map(item => fieldOf(item, field))
+      through = true
+    } else value = through ? value.map(item => fieldOf(item, field)) : fieldOf(value, field)
+  }
+  return through ? value : listOf(value)
+}
+
+/** The items of a list, also of a tagged one; undefined for any other value. */
+function listOf(value) {
+  if (Array.isArray(value)) return value
+  return value instanceof Tagged ? taggedPart(value, "items") : undefined
+}
+
+/** The number of `items` equal to `value`, as `count(list, value)` of contracts: unknown where an equality is. */
+function countOf(items, value, of) {
+  if (items === undefined) return undefined
+  let n = 0
+  for (const item of items) {
+    const s = equalAs(item, value, of)
+    if (s === undefined) return undefined
+    if (s) n += 1
+  }
+  return n
 }
 
 /**
@@ -2251,7 +2291,7 @@ export function indentation(text, start) {
   return " ".repeat(INDENT - (column % INDENT))
 }
 
-const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-labelledby", "aria-describedby", "aria-errormessage", "data-value", "data-closed-set", "min", "max", "low", "high", "optimum", "data-bar"])
+const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-labelledby", "aria-describedby", "aria-errormessage", "data-value", "data-closed-set", "min", "max", "low", "high", "optimum", "data-bar", "data-part"])
 // A meter's range, parts and best value (records/console-design.md D105): an absent one is left out,
 // as the writer leaves it out of a meter it knows.
 const METER = new Set(["min", "max", "low", "high", "optimum"])
@@ -2283,10 +2323,13 @@ export function liveAttribute(name, value, {external = false, root = ""} = {}) {
 
 const BAR_VALUE = /^([0-9]+)(?:\.([0-9]{1,9}))?$/
 
-/** A bar's value in billionths: digits, optionally a point and one to nine digits after it. */
-function barUnits(text) {
+/**
+ * The value of a bar or a part, `what`, in billionths: digits, optionally a point and one to nine
+ * digits after it.
+ */
+function chartUnits(text, what) {
   const match = typeof text === "string" ? BAR_VALUE.exec(text) : null
-  if (!match || BigInt(match[1]) > MAX_NATURAL) throw new ValueError(`the bar's value ${show(text)} is no number`)
+  if (!match || BigInt(match[1]) > MAX_NATURAL) throw new ValueError(`the ${what}'s value ${show(text)} is no number`)
   return BigInt(match[1]) * DECIMAL_ONE + BigInt((match[2] ?? "").padEnd(9, "0"))
 }
 
@@ -2297,7 +2340,7 @@ function barUnits(text) {
  * computes for a list it knows (bar_widths) and the runtime for a list it fills.
  */
 export function barWidths(values) {
-  const units = values.map(barUnits)
+  const units = values.map(v => chartUnits(v, "bar"))
   const max = units.reduce((m, u) => u > m ? u : m, 0n)
   return units.map(u => {
     const hundredths = max === 0n ? 0n : u * 10000n / max
@@ -2313,6 +2356,91 @@ function measureBars(list) {
     const fill = li.querySelector(".ui-bar-fill")
     if (fill) fill.style.width = widths[i]
   })
+}
+
+const ZEROS = /\.?0+$/
+
+/**
+ * The arc of each part of a ring of length 100 (records/console-design.md D181), where it starts and
+ * how long it is, each with two digits after the point: an arc ends where the values up to its own
+ * end, their share of the sum rounded down, and starts where the one before it ends, so the arcs fill
+ * the ring; each is empty when the sum is 0. This is the one rule, which the writer computes for a
+ * ring it knows (ring::arcs) and the runtime for a ring it fills.
+ */
+export function ringArcs(values) {
+  const units = values.map(v => chartUnits(v, "part"))
+  const total = units.reduce((sum, u) => sum + u, 0n)
+  const text = n => `${n / 100n}.${String(n % 100n).padStart(2, "0")}`
+  let sum = 0n
+  let from = 0n
+  return units.map(u => {
+    sum += u
+    const to = total === 0n ? 0n : sum * 10000n / total
+    const arc = {start: text(from), length: text(to - from)}
+    from = to
+    return arc
+  })
+}
+
+/** The sum of a ring's values as a number is written, without trailing zeros after its point. */
+export function ringTotal(values) {
+  const sum = values.reduce((n, v) => n + chartUnits(v, "part"), 0n)
+  const fraction = sum % DECIMAL_ONE
+  const whole = String(sum / DECIMAL_ONE)
+  return fraction === 0n ? whole : `${whole}.${String(fraction).padStart(9, "0")}`.replace(ZEROS, "")
+}
+
+/** Draws the arcs of the ring `ring` and writes their sum from the parts its list holds. */
+function drawRing(ring) {
+  const parts = [...ring.querySelectorAll(":scope > .ui-ring-parts > [data-part]")]
+  const values = parts.map(li => li.getAttribute("data-part"))
+  const track = ring.querySelector(".ui-ring-track")
+  const arcs = ringArcs(values).map((arc, i) => {
+    const circle = track.cloneNode()
+    circle.setAttribute("class", "ui-ring-arc")
+    circle.setAttribute("pathLength", "100")
+    circle.setAttribute("stroke-dasharray", `${arc.length} 100`)
+    circle.setAttribute("stroke-dashoffset", `-${arc.start}`)
+    const tone = parts[i].getAttribute("data-tone")
+    if (tone) circle.setAttribute("data-tone", tone)
+    return circle
+  })
+  track.parentNode.replaceChildren(track, ...arcs)
+  ring.querySelector(".ui-ring-sum").textContent = ringTotal(values)
+}
+
+/**
+ * Which rows show (records/console-design.md D187): `rows` holds of each row its texts by facet,
+ * `chosen` the value each filter chose by its facet. A row shows when it holds every chosen value;
+ * the empty value chooses every row.
+ */
+export function shownRows(rows, chosen) {
+  const wanted = Object.entries(chosen).filter(([, value]) => value !== "")
+  return rows.map(texts => wanted.every(([facet, value]) => Object.hasOwn(texts, facet) && texts[facet].includes(value)))
+}
+
+/**
+ * Shows the rows of `el` its filters choose and says how many. A row is an item of a list or a row
+ * of a table's body that no other one holds; its texts are those of the elements marked with a facet.
+ */
+function filterRows(el) {
+  const chosen = {}
+  for (const f of el.querySelectorAll("[data-filter]")) chosen[f.getAttribute("data-filter")] = f.querySelector("input:checked")?.value ?? ""
+  const rows = [...el.querySelectorAll("li, tbody > tr")].filter(row => {
+    const outer = row.parentElement.closest("li, tr")
+    return !outer || !el.contains(outer)
+  })
+  const texts = rows.map(row => {
+    const out = {}
+    for (const part of row.querySelectorAll("[data-facet]")) (out[part.getAttribute("data-facet")] ??= []).push(part.textContent.trim())
+    return out
+  })
+  const shown = shownRows(texts, chosen)
+  rows.forEach((row, i) => row.toggleAttribute("hidden", !shown[i]))
+  for (const count of el.querySelectorAll(".ui-filter-count")) {
+    const text = message(MESSAGES.get(count)?.messages, "shown", {shown: shown.filter(Boolean).length, total: rows.length})
+    if (count.textContent !== text) count.textContent = text
+  }
 }
 
 function extend(env, name, value) {
@@ -2987,6 +3115,13 @@ function elementView(el, b, env, rt) {
   if (draft) draft.update()
   const kids = bind([...el.childNodes], inner, rt)
   if (b.bars) measureBars(el)
+  if (b.ring) drawRing(el)
+  if (b.filtered) {
+    filterRows(el)
+    el.addEventListener("change", event => {
+      if (event.target.closest?.("[data-filter]")) filterRows(el)
+    })
+  }
   const editor = b.editor ? editorView(el, b, inner) : null
   if (editor) editor.update()
   const self = {
@@ -2995,6 +3130,8 @@ function elementView(el, b, env, rt) {
       if (draft) draft.update()
       kids.update()
       if (b.bars) measureBars(el)
+      if (b.ring) drawRing(el)
+      if (b.filtered) filterRows(el)
       if (editor) editor.update()
     },
     dispose() {
@@ -3565,7 +3702,19 @@ export function sender(api, io) {
   }
 }
 
+/**
+ * Closes each open menu (records/console-design.md D183) of `menus` that a click on `target` leaves: a
+ * click outside it, or on a link in it, which chooses. Without the runtime a menu stays open until
+ * the person closes it by its label.
+ */
+export function leaveMenus(menus, target) {
+  for (const menu of menus) if (!menu.contains(target) || target.closest("a[href]")) menu.open = false
+}
+
 if (typeof document !== "undefined") {
+  document.addEventListener("click", event => {
+    if (event.target instanceof Element) leaveMenus(document.querySelectorAll(".ui-menu[open]"), event.target)
+  })
   const source = document.getElementById("ui-live")
   const root = document.getElementById("ui-root")
   if (source && root) {

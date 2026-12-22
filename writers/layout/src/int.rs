@@ -6,8 +6,6 @@
 //! <op> <b>`, the step yields 0, and the caller returns the error instead of
 //! a value. Nothing wraps and nothing panics.
 
-use crate::num;
-
 /// The greatest Int.
 pub const INT_MAX: i64 = 9223372036854775807;
 
@@ -77,7 +75,7 @@ fn fits(x: f64) -> bool {
 /// `floor(a / b)`, the division a float division as in 0.6.x, for `b` other
 /// than 0; refused when the result leaves the Int range.
 pub fn floor_div(err: &mut String, f: &str, a: i64, b: i64) -> i64 {
-    let q = num::floor(a as f64 / b as f64);
+    let q = (a as f64 / b as f64).floor();
     if !fits(q) {
         refuse(err, f, &format!("Int overflow in floor({} / {})", a, b));
         return 0;
@@ -87,7 +85,7 @@ pub fn floor_div(err: &mut String, f: &str, a: i64, b: i64) -> i64 {
 
 /// `ceil(a / b)`, as `floor_div`.
 pub fn ceil_div(err: &mut String, f: &str, a: i64, b: i64) -> i64 {
-    let q = num::ceil(a as f64 / b as f64);
+    let q = (a as f64 / b as f64).ceil();
     if !fits(q) {
         refuse(err, f, &format!("Int overflow in ceil({} / {})", a, b));
         return 0;
@@ -97,7 +95,7 @@ pub fn ceil_div(err: &mut String, f: &str, a: i64, b: i64) -> i64 {
 
 /// `ceil(x)` of a number made of the Int `a`, named `text` in a refusal.
 pub fn ceil_of(err: &mut String, f: &str, x: f64, text: &str) -> i64 {
-    let q = num::ceil(x);
+    let q = x.ceil();
     if !fits(q) {
         refuse(err, f, &format!("Int overflow in ceil({})", text));
         return 0;

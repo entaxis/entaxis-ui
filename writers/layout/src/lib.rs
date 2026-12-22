@@ -7,35 +7,33 @@
 //! labels (entaxis-ui records/console-design.md D121 to D123).
 //!
 //! The crate is written in the part of Rust that cir-read-rust reads into
-//! cir/1 (cir `docs/cir.md` §6.4): `i64` for Int, `f64` for Number, records
-//! and enumerations of the crate, `Vec`, `BTreeMap<String, _>`, loops instead
-//! of iterator adapters and closures, no `Option`, no `char`, no map lookup
-//! and no library call that cir/1 has no node for. So:
+//! cir/1 (cir `docs/cir.md` §6.4): `i64` for Int, `f64` for Number, structs of
+//! the crate, `Option`, `Vec`, `BTreeMap<String, _>`, `char`, and the
+//! iterator adapters, closures and methods of the standard library §6.4
+//! names. What it does not read yet shows here in four places:
 //!
-//! - An optional value `T?` is a record `Opt<T>` of `present` and `value`,
-//!   named as cir/1 §0.7 names it (`OptNum`, `OptStr`, `OptListOfNum`). An
-//!   absent value carries the zero of its type.
-//! - A map is read by a loop over its entries ([`opt::lookup_num`]).
-//! - `floor`, `ceil`, `round`, `sqrt`, `min`, `max` and `abs` of numbers are
-//!   functions of [`num`], made of `+ - * /`, comparisons and `as`.
-//! - `lower`, `trim` and `parse_number` are functions of [`text`], made of
-//!   slices at character boundaries and comparisons of texts.
+//! - A map is read by a loop over its entries ([`opt::lookup_num`]): `get`
+//!   and an index by key are refused.
+//! - `lower` has its own tables ([`case`]): `to_lowercase` is refused.
+//! - `?` and `let ... else` are refused, so an absent value returns through a
+//!   `match`.
+//! - A result that is a value or an error is a `Checked` record, whose
+//!   `error` is empty beside a value: `match` reads no `Result`.
 
-// Clippy's replacements for these are iterator adapters, ranges and library
-// calls that §6.4 refuses.
+// Clippy's replacements for these are what §6.4 refuses: `(a..=b).contains`,
+// `contains` of a list, `unwrap_or_default`, `?` and an `if let` joined by `&&`.
 #![allow(
+    clippy::collapsible_if,
     clippy::manual_range_contains,
     clippy::needless_range_loop,
     clippy::neg_cmp_op_on_partial_ord,
-    clippy::manual_find,
-    clippy::manual_contains,
+    clippy::unwrap_or_default,
+    clippy::question_mark,
     clippy::manual_clamp,
-    clippy::same_item_push,
     clippy::useless_vec
 )]
 
 pub mod case;
-pub mod decimal;
 pub mod diagram;
 pub mod engine;
 pub mod fitting;

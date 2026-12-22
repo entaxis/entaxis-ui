@@ -3,8 +3,7 @@
 //! `page_frame` and `valid_layout`.
 
 use crate::int;
-use crate::opt::{CheckedBool, OptBool};
-use crate::text::char_at;
+use crate::opt::CheckedBool;
 
 /// Logical pixels at the default text size. Tracks are equal shares (0), fixed
 /// extents (>0), or withheld children (-1). Zero limit leaves the frame
@@ -16,14 +15,7 @@ pub struct PageVariant {
     pub gap: i64,
     pub limit: i64,
     pub inset: i64,
-    pub leading: OptBool,
-}
-
-/// `PageVariant?`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptPageVariant {
-    pub present: bool,
-    pub value: PageVariant,
+    pub leading: Option<bool>,
 }
 
 /// The first inclusive upper bound that matches wins. The final zero bound is
@@ -34,13 +26,6 @@ pub struct PageLayout {
     pub variants: Vec<PageVariant>,
 }
 
-/// `PageLayout?`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OptPageLayout {
-    pub present: bool,
-    pub value: PageLayout,
-}
-
 /// One reusable breakpoint, independent of any target's units.
 pub fn frame(upper: i64, tracks: Vec<i64>, gap: i64, limit: i64, inset: i64) -> PageVariant {
     PageVariant {
@@ -49,50 +34,31 @@ pub fn frame(upper: i64, tracks: Vec<i64>, gap: i64, limit: i64, inset: i64) -> 
         gap,
         limit,
         inset,
-        leading: OptBool {
-            present: false,
-            value: false,
-        },
+        leading: None,
     }
 }
 
 /// Resolve the same layout for an observation, a fixture or a host: the first
 /// variant whose bound admits the width, absent when none does.
-pub fn page_frame(layout: &PageLayout, width: i64) -> OptPageVariant {
-    for v in &layout.variants {
-        if v.max == 0 || width <= v.max {
-            return OptPageVariant {
-                present: true,
-                value: v.clone(),
-            };
-        }
-    }
-    OptPageVariant {
-        present: false,
-        value: frame(0, Vec::new(), 0, 0, 0),
-    }
+pub fn page_frame(layout: &PageLayout, width: i64) -> Option<PageVariant> {
+    let found = layout
+        .variants
+        .iter()
+        .find(|v| v.max == 0 || width <= v.max);
+    found.cloned()
 }
 
 /// Whether `name` matches `^[a-z][a-z0-9-]*$`.
 fn selector_name(name: &str) -> bool {
-    let n = name.len() as i64;
-    if n == 0 {
-        return false;
-    }
-    let mut i = 0;
-    while i < n {
-        let c = char_at(name, i);
-        if c.len() != 1 {
+    let mut first = true;
+    for c in name.chars() {
+        let other = c.is_ascii_digit() || c == '-';
+        if !(c.is_ascii_lowercase() || (!first && other)) {
             return false;
         }
-        let letter = c.as_str() >= "a" && c.as_str() <= "z";
-        let other = (c.as_str() >= "0" && c.as_str() <= "9") || c == "-";
-        if !(letter || (i > 0 && other)) {
-            return false;
-        }
-        i += 1;
+        first = false;
     }
-    true
+    !first
 }
 
 /// Reject ambiguous precedence, unsafe selector names and impossible tracks
@@ -130,16 +96,11 @@ pub fn valid_layout(rule: &PageLayout) -> CheckedBool {
         if v.tracks.is_empty() {
             return verdict(false);
         }
-        let mut sized = false;
-        for w in &v.tracks {
-            if *w < -1 {
-                return verdict(false);
-            }
-            if *w >= 0 {
-                sized = true;
-            }
+        if v.tracks.iter().any(|w| *w < -1) {
+            return verdict(false);
         }
-        if !(sized || (v.tracks.len() == 1 && v.tracks[0] == -1)) {
+        let sized = v.tracks.iter().any(|w| *w >= 0);
+        if !(sized || v.tracks.len() == 1) {
             return verdict(false);
         }
     }

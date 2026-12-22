@@ -92,6 +92,9 @@ const CODE_VIEW: &[Code] = &[
 /// the data's text changed under the person's draft.
 const TEXT_FIELD: &[Code] = &[("changed", &["label"])];
 
+/// A FilterCount (D187): how many of the rows show.
+const FILTER_COUNT: &[Code] = &[("shown", &["shown", "total"])];
+
 /// A Query: the failures of a read, the texts of its scope's `error`.
 pub(crate) const QUERY: &[Code] = &[
     ("http", &["status", "code", "error"]),
@@ -127,6 +130,7 @@ pub(crate) fn codes(control: &str) -> Option<&'static [Code]> {
         "TextField" => Some(TEXT_FIELD),
         "CodeEditor" => Some(CODE_EDITOR),
         "CodeView" => Some(CODE_VIEW),
+        "FilterCount" => Some(FILTER_COUNT),
         "Form" => Some(FORM),
         _ => None,
     }

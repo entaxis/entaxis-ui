@@ -15,7 +15,7 @@
 use ui_layout::diagram::{
     GraphLink, GraphPlaceRequest, GraphPositions, STEP, graph_label_at, graph_place,
 };
-use ui_layout::graph::{GraphArrow, GraphCell, GraphLabel, some_label};
+use ui_layout::graph::{GraphArrow, GraphCell, GraphLabel};
 
 /// A rectangle: left, top, right, bottom.
 struct Rect {
@@ -49,7 +49,10 @@ fn request(nodes: i64, links: Vec<GraphLink>) -> GraphPlaceRequest {
     GraphPlaceRequest {
         width: 0,
         nodes,
-        node: some_label(width(9), 14),
+        node: Some(GraphLabel {
+            width: width(9),
+            height: 14,
+        }),
         links,
     }
 }
@@ -64,7 +67,7 @@ fn placed(q: &GraphPlaceRequest) -> GraphPositions {
 fn head(a: &GraphArrow) -> Rect {
     let dx = a.end.x - a.control.x;
     let dy = a.end.y - a.control.y;
-    let length = ui_layout::num::sqrt(dx * dx + dy * dy).value;
+    let length = (dx * dx + dy * dy).sqrt();
     let ux = dx / length;
     let uy = dy / length;
     let size = a.marker as f64 * a.stroke;
@@ -81,12 +84,12 @@ fn head(a: &GraphArrow) -> Rect {
         bottom: a.end.y,
     };
     for x in &xs {
-        r.left = ui_layout::num::min(r.left, *x);
-        r.right = ui_layout::num::max(r.right, *x);
+        r.left = r.left.min(*x);
+        r.right = r.right.max(*x);
     }
     for y in &ys {
-        r.top = ui_layout::num::min(r.top, *y);
-        r.bottom = ui_layout::num::max(r.bottom, *y);
+        r.top = r.top.min(*y);
+        r.bottom = r.bottom.max(*y);
     }
     r
 }
