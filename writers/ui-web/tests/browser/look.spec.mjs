@@ -159,6 +159,93 @@ test("at 375 px a wide table scrolls in its own box and the page does not scroll
   await context.close()
 })
 
+/** Grows the guide's table to `columns` columns and `rows` rows by copies of its own cells, as the
+ * writer wrote them, each with a text of its own. */
+const grown = (table, columns, rows) => table.evaluate((t, [columns, rows]) => {
+  const [head, row] = [t.tHead.rows[0], t.tBodies[0].rows[0]]
+  while (head.cells.length < columns) head.append(head.cells[1].cloneNode(true))
+  while (row.cells.length < columns) row.append(row.cells[1].cloneNode(true))
+  while (t.rows.length < rows) t.tBodies[0].append(row.cloneNode(true))
+  for (const r of t.rows) for (const c of r.cells) c.textContent = `${c.tagName === "TH" ? "Name" : "A value"} ${r.rowIndex}.${c.cellIndex}`
+}, [columns, rows])
+
+/** Whether each point lies in the cell it is asked for: nothing covers it there. */
+const uncovered = (table, places) => table.evaluate((t, places) => places.map(([row, column]) => {
+  const cell = t.rows[row].cells[column]
+  const box = cell.getBoundingClientRect()
+  return document.elementFromPoint(box.x + 4, box.y + box.height / 2) === cell
+}), places)
+
+// A table of 28 columns and 281 rows in a window of 1400 by 1000 (records/console-design.md D193):
+// from a row in its middle and a column at its end the head row and the first column show, over the
+// cells that scroll, and the whole box, whose own bar scrolls it sideways, fits the window.
+test("a wide and long table keeps its head row, its first column and its sideways scroll in reach", async ({browser, api}) => {
+  const context = await browser.newContext({javaScriptEnabled: false, viewport: {width: 1400, height: 1000}})
+  const page = await context.newPage()
+  await page.goto(new URL("docs/guide.html", api.url).href)
+  const table = page.getByRole("table", {name: "Products and their prices"})
+  const small = await table.evaluate(t => ({scroll: t.scrollHeight, client: t.clientHeight}))
+  expect(small.scroll).toBe(small.client)
+  await grown(table, 28, 281)
+  expect(await table.evaluate(t => [t.rows.length, t.rows[0].cells.length])).toEqual([281, 28])
+  await table.evaluate(t => t.scrollIntoView({block: "center"}))
+  await table.evaluate(t => t.rows[140].cells[27].scrollIntoView({block: "center", inline: "end"}))
+  const at = await table.evaluate(t => {
+    const box = e => { const {left, top, right, bottom} = e.getBoundingClientRect(); return {left, top, right, bottom} }
+    return {
+      table: box(t), head: box(t.rows[0].cells[27]), first: box(t.rows[140].cells[0]), corner: box(t.rows[0].cells[0]),
+      cell: box(t.rows[140].cells[27]), wide: t.scrollWidth - t.clientWidth, left: t.scrollLeft, border: t.clientTop,
+    }
+  })
+  // The box fits the window, and the cell asked for is in it.
+  expect(at.table.top).toBeGreaterThanOrEqual(0)
+  expect(at.table.bottom).toBeLessThanOrEqual(1000)
+  expect(at.table.right).toBeLessThanOrEqual(1400)
+  expect(at.wide).toBeGreaterThan(0)
+  expect(at.left).toBeGreaterThan(0)
+  expect(at.cell.right).toBeLessThanOrEqual(at.table.right)
+  // The head stands at the top of the box, the first column at its start, and nothing covers them.
+  expect(at.head.top).toBeCloseTo(at.table.top + at.border, 0)
+  expect(at.corner.top).toBeCloseTo(at.table.top + at.border, 0)
+  expect(at.corner.left).toBeCloseTo(at.table.left + at.border, 0)
+  expect(at.first.left).toBeCloseTo(at.table.left + at.border, 0)
+  expect(at.first.top).toBeGreaterThan(at.head.bottom)
+  expect(await uncovered(table, [[0, 0], [0, 27], [140, 0], [140, 27]])).toEqual([true, true, true, true])
+  for (const cell of ["thead th:first-child", "thead th:last-child", "tbody th:first-child"])
+    expect(await table.locator(cell).first().evaluate(el => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/)
+  // The wheel scrolls it sideways from the row it is over.
+  const {left} = at
+  await page.mouse.move(700, (at.first.top + at.first.bottom) / 2)
+  await page.mouse.wheel(-300, 0)
+  await expect.poll(() => table.evaluate(t => t.scrollLeft)).toBeLessThan(left)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1400)
+  mkdirSync(SHOTS, {recursive: true})
+  await page.screenshot({path: `${SHOTS}table-extent.png`})
+  // On paper the table is as tall as its rows.
+  await page.emulateMedia({media: "print"})
+  const paper = await table.evaluate(t => ({box: t.getBoundingClientRect().height, rows: t.tBodies[0].getBoundingClientRect().height}))
+  expect(paper.box).toBeGreaterThan(paper.rows)
+  await context.close()
+})
+
+test("at 375 px the first column of a wide table scrolls with the others and its head row stays", async ({browser, api}) => {
+  const context = await browser.newContext({javaScriptEnabled: false, viewport: {width: 375, height: 800}})
+  const page = await context.newPage()
+  await page.goto(new URL("docs/guide.html", api.url).href)
+  const table = page.getByRole("table", {name: "Products and their prices"})
+  await grown(table, 12, 120)
+  await table.evaluate(t => t.scrollIntoView({block: "center"}))
+  await table.evaluate(t => t.rows[60].cells[11].scrollIntoView({block: "center", inline: "end"}))
+  const at = await table.evaluate(t => ({
+    left: t.getBoundingClientRect().left, top: t.getBoundingClientRect().top + t.clientTop,
+    first: t.rows[60].cells[0].getBoundingClientRect().right, head: t.rows[0].cells[11].getBoundingClientRect().top,
+  }))
+  expect(at.first).toBeLessThan(at.left)
+  expect(at.head).toBeCloseTo(at.top, 0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await context.close()
+})
+
 for (const scheme of ["dark", "light"]) {
   test(`the console with the overlay Example Co for a reader who prefers ${scheme} shows its banner and its dark accent`, async ({browser, api}) => {
     const context = await browser.newContext({colorScheme: scheme, javaScriptEnabled: false, viewport: {width: 1280, height: 900}})

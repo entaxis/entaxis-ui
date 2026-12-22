@@ -486,8 +486,12 @@ body:has(.kit-site) { padding: 0; }
 /* On a page narrower than the narrow measure of the theme (records/console-design.md D184), whose value
    the writer puts in the query, which knows no custom property: the banner's links lie below the
    brand, what stands side by side lies below one another, a hub's center stands above its two sides,
-   whose lines are gone, and a ruled row wraps its parts. */
+   whose lines are gone, a ruled row wraps its parts, and a table's first column scrolls with the
+   others, because it could fill the page (D193). */
 @media (width < var(--ui-measure-narrow)) {
+  table { scroll-padding-inline-start: 0; }
+  th:first-child, td:first-child { position: static; }
+
   .kit-site > * { padding-inline: var(--ui-space-md); }
   .kit-site .kit-panel > * { margin-inline: var(--ui-space-lg); }
   .kit-site .kit-panel > :is(.kit-panel-header, .kit-panel-footer) { padding-inline: var(--ui-space-lg); }

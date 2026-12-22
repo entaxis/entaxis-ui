@@ -1628,6 +1628,19 @@ read by a loop, `lower` has its own tables, an absent value returns through a `m
 that can fail is a `Checked` record. The header of `lib.rs` names each. Layouts are unchanged: the
 fixture tests, the comparison of 20000 random decimals and the golden pages pass as they were.
 
+**D193 A wide or long table stays readable (extends D113).** A table scrolled sideways in a box as
+tall as its rows, so its head row and its first column left the window and the bar lay at its end. Its
+box is now at most as tall as the window less a space on both sides, and scrolls both ways: the bar is
+in reach from every row, the head rows stay at the box's top and the first column at its start. A table
+that fits shows no change but its ground: a cell that stays covers what scrolls under it, so every
+table stands on the surface. The cells keep their own rules in place of collapsed ones, which a browser
+leaves behind when a cell stays. Below the token `measure-narrow` the first column scrolls with the
+others, because it could fill the page. On paper the box is as tall as its rows. What the focus or a
+link brings into view stops clear of one head row and of a first column as wide as `measure-key`; a
+wider first column can cover it, since no style sheet knows a column's width. All of it is the style
+sheet's, so it holds without scripts and for a table lowered from a document. The browser test grows a
+table of the guide page to 28 columns and 281 rows in a window of 1400 by 1000.
+
 **D195 The program writes the unit, the plan and the kit of its revision (extends D190).** D190 let a
 project install spec-ui by a revision alone. Its pages also need the unit `ui` and, for screens in JSX,
 the kit's components, and both came from a checkout of this repository, whose revision nothing held to

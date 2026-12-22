@@ -200,7 +200,11 @@ ul.Column { list-style: none; padding: 0; }
    content and at most its column, rules its rows and sets its header cells in small muted type
    (records/console-design.md D113). A code block and a table wider than the page scroll in their
    own box, the page does not: the table is a block box around its rows and caption, which keep
-   their table semantics. */
+   their table semantics. The box is no taller than the window, so the bar that scrolls it sideways
+   is in reach from every row; in it the head rows stay at the top and the first column at the start
+   (D193). A cell that stays needs a ground of its own, so a table stands on the surface, and its
+   rules are its cells' own, which move with them. What the focus or a link brings into view stops
+   clear of the head and of a first column as wide as the key measure. */
 ol, ul:not(.Column) { padding-inline-start: var(--ui-space-xl); }
 
 blockquote {
@@ -225,11 +229,17 @@ table {
   inline-size: fit-content;
   max-inline-size: -webkit-fill-available;
   max-inline-size: stretch;
-  overflow-x: auto;
+  max-block-size: calc(100dvh - 2 * var(--ui-space-xl));
+  overflow: auto;
+  scroll-padding-block-start: calc(var(--ui-text-small) + 2 * var(--ui-space-md));
+  scroll-padding-inline-start: var(--ui-measure-key);
+  isolation: isolate;
   min-inline-size: 0;
+  background: var(--ui-surface);
   border: var(--ui-border) solid var(--ui-line);
   border-radius: var(--ui-radius-md);
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 caption {
@@ -248,12 +258,19 @@ th, td {
 }
 
 tbody > tr:last-child > th, tbody > tr:last-child > td { border-block-end: 0; }
-thead th { background: var(--ui-control); }
+thead { position: sticky; inset-block-start: 0; z-index: 2; }
+th:first-child, td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--ui-surface); }
+thead th, thead th:first-child { background: var(--ui-control); }
 
 th {
   color: var(--ui-muted);
   font-size: var(--ui-text-small);
   font-weight: var(--ui-weight-strong);
+}
+
+/* On paper nothing scrolls: a table is as tall as its rows (D193). */
+@media print {
+  table { max-block-size: none; overflow: visible; }
 }
 
 /* A bar list (D107): one row per bar, its label, its track with the fill as long as the writer or
@@ -1631,8 +1648,12 @@ body:has(.kit-site) { padding: 0; }
 /* On a page narrower than the narrow measure of the theme (records/console-design.md D184), whose value
    the writer puts in the query, which knows no custom property: the banner's links lie below the
    brand, what stands side by side lies below one another, a hub's center stands above its two sides,
-   whose lines are gone, and a ruled row wraps its parts. */
+   whose lines are gone, a ruled row wraps its parts, and a table's first column scrolls with the
+   others, because it could fill the page (D193). */
 @media (width < 720px) {
+  table { scroll-padding-inline-start: 0; }
+  th:first-child, td:first-child { position: static; }
+
   .kit-site > * { padding-inline: var(--ui-space-md); }
   .kit-site .kit-panel > * { margin-inline: var(--ui-space-lg); }
   .kit-site .kit-panel > :is(.kit-panel-header, .kit-panel-footer) { padding-inline: var(--ui-space-lg); }
