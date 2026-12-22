@@ -87,7 +87,8 @@ console package of step 2.
    on both, since each holds `ui`. An installed package cannot depend on another, so the console
    package holds the IR too. `spec-ui source <directory>` writes the IR, `.model`, and the kit's
    components, `kit`, of the program's own revision into a new directory, which is there whole or
-   not at all. The plan of entaxis-ui, a package of its own, comes with them in `.model/plan`. The
+   not at all. The plan of entaxis-ui, a package of its own, comes with them in `.model/plan`. It
+   prints the Spec version of each unit, which `spec-ui --version --json` gives in `spec`. The
    console package is installed in a checkout.
 
    ```sh
@@ -102,7 +103,7 @@ console package of step 2.
 
    Documents of spec's catalog (`contracts::document`) are `spec 0.1` until the catalog
    changes its version. A project with documents installs the package `entaxis-ui` from
-   revision `49b257f` of this repository and stays in `spec 0.1`. The writer of step 1 builds
+   revision `0d38f21` of this repository and stays in `spec 0.1`. The writer of step 1 builds
    both.
 
    A service console also needs that revision for now, with a project in `spec 0.1`. In
@@ -175,12 +176,14 @@ console package of step 2.
    and names the units it reads among the sources of its Build:
 
    ```spec
-   jsx : Plugin {
-       contributes = [Reader]
-       protocol = 3
-       program = "spec-ui"
+   Plugin jsx {
+       contributes: [Contribution.Reader];
+       protocol: 4;
+       program: "spec-ui";
    }
    ```
+
+   Over protocol 4 the reader writes units in `spec 0.3`, over protocol 3 in `spec 0.1`.
 
    ```sh
    spec read jsx build/ui/kit --with build/ui/.model --option package=ui::kit --out build/kit

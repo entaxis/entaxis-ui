@@ -15,7 +15,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::{Build, FIXTURES, Fixture, GOLDEN, Result, compare, copy, output, run};
+use super::{Build, FIXTURES, Fixture, GOLDEN, Result, compare, copy, output, refused, run};
 
 const MODEL: &str = "model-01";
 /// The build of a page on a route table.
@@ -67,6 +67,7 @@ impl Service {
 /// draft carries no route table, by which the writer knows that this build
 /// holds a service alone (spec docs/plugins.md §6.7).
 const NO_ROUTES: &str = "the model holds no ui::Page";
+const DRAFT_GAP: &str = "spec-draft-plugin-protocol-lacks-routes-and-bytes";
 
 /// Another build of the units of a page.
 pub struct Variant {
@@ -531,14 +532,7 @@ impl Build {
         };
         fs::write(&manifest, draft(&published)?)?;
         if let Some(code) = page.draft.or(page.service.map(|_| NO_ROUTES)) {
-            let out = build().output()?;
-            let text = String::from_utf8_lossy(&out.stderr).into_owned()
-                + &String::from_utf8_lossy(&out.stdout);
-            if out.status.success() || !text.contains(code) {
-                return Err(
-                    format!("{}: expected {code} over the draft 4: {text}", page.name).into(),
-                );
-            }
+            refused(&mut build(), &[code], DRAFT_GAP)?;
         } else {
             run(&mut build())?;
             self.compare_page(page, project)?;

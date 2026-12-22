@@ -420,7 +420,7 @@ tasks:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- service {{.SPEC | shellQuote}}
 
   writers:console4:
-    desc: Build the todo and kinds consoles with spec-plugin/4 into OUT from Spec 0.1 projects, then those of the active package from Spec 0.3 projects, and check each page against its golden
+    desc: Build the todo and kinds consoles with spec-plugin/4 into OUT from Spec 0.1 projects, check each page against its golden, then build those of the active package from Spec 0.3 projects and check that each is refused as the gap spec-field-cannot-name-a-type says
     deps: [spec-cli, writers]
     cmds:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- console4 {{.SPEC | shellQuote}} {{.OUT | default "build/writers/console4" | shellQuote}}

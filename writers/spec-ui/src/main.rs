@@ -9,7 +9,8 @@ fn version(commit: Option<&str>, dirty: Option<&str>) -> serde_json::Value {
     serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
         "commit": if known { source.unwrap_or("unknown") } else { "unknown" },
-        "dirty": dirty == Some("1")
+        "dirty": dirty == Some("1"),
+        "spec": spec_ui::units().collect::<std::collections::BTreeMap<_, _>>()
     })
 }
 
@@ -34,7 +35,12 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         };
         return match spec_ui::write_source(to.as_ref()) {
-            Ok(()) => ExitCode::SUCCESS,
+            Ok(()) => {
+                for (unit, version) in spec_ui::units() {
+                    println!("{unit}: spec {version}");
+                }
+                ExitCode::SUCCESS
+            }
             Err(e) => {
                 eprintln!("spec-ui: {e}");
                 ExitCode::FAILURE
@@ -68,6 +74,10 @@ fn build_identity_is_explicit() {
     let known = version(Some(&head), Some("0"));
     assert_eq!(known["commit"], head);
     assert_eq!(known["dirty"], false);
+    assert_eq!(
+        known["spec"],
+        serde_json::json!({".model": "0.3", ".model/plan": "0.1"})
+    );
     assert_eq!(version(Some(&head), Some("1"))["dirty"], true);
     for metadata in [
         version(None, None),

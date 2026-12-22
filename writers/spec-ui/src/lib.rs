@@ -76,6 +76,15 @@ pub const LAYOUT: LayoutModule = LayoutModule {
 /// its path in this repository, which the build script lists.
 pub const SOURCE: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/source.rs"));
 
+/// The units of [`SOURCE`] by directory, each with the Spec version that the
+/// first line of its manifest names. The kit is JSX and has none.
+pub fn units() -> impl Iterator<Item = (&'static str, &'static str)> {
+    SOURCE.iter().filter_map(|(path, bytes)| {
+        let first = std::str::from_utf8(bytes).ok()?.lines().next()?;
+        Some((path.strip_suffix("/.spec")?, first.strip_prefix("spec ")?))
+    })
+}
+
 /// Writes [`SOURCE`] as the directory `to`, whole or not at all: the files go
 /// into a directory of this process beside it, which takes the name `to` at
 /// the end. A run that is cut off leaves that one, `<to>.partial-<process>`,

@@ -43,6 +43,10 @@ fn the_program_writes_the_unit_the_plan_and_the_kit_of_its_revision() {
         "{}",
         String::from_utf8_lossy(&written.stderr)
     );
+    assert_eq!(
+        String::from_utf8_lossy(&written.stdout),
+        ".model: spec 0.3\n.model/plan: spec 0.1\n"
+    );
     for (dir, file) in [
         (".model", ".spec"),
         (".model/plan", ".spec"),

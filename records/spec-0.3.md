@@ -62,16 +62,18 @@ for each component of an installed package with a record type in its parameters,
 the project that names a type of `ui` when `ui` is installed. Spec has no form for a field that
 names a declaration. The owner decides that form (org gap `spec-field-cannot-name-a-type`).
 
-Until then `task writers:console4` and `task writers:service` end red. Both first build the consoles
-of a Spec 0.1 project with the frozen package, and `writers:service` then builds the fixture pages and
-the consoles from the active files and runs the browser tests. The red part comes last. It closes
-when both consoles and the three todo profiles equal their goldens (`todo-docker-v2`,
-`console-kinds-v2`, `todo-docker`) with the installed package.
+Until then `task writers:console4` and `task writers:service` hold that refusal by its text: both
+consoles and the three todo profiles of a Spec 0.3 project have to stop with it. A console that
+builds turns both tasks red, and so does another refusal. The gap is closed when the five builds
+equal their goldens (`todo-docker-v2`, `console-kinds-v2`, `todo-docker`) with the installed package.
+Before that both tasks build the consoles of a Spec 0.1 project with the frozen package, and
+`writers:service` builds the fixture pages and the consoles from the active files and runs the
+browser tests.
 
 ### What stays in Spec 0.1
 
 - Documents: `contracts::document` of the catalog is 0.1, so a document that uses the published
-  catalog keeps the package `entaxis-ui` of revision `49b257f`.
+  catalog keeps the package `entaxis-ui` of revision `0d38f21`, the last one with the IR in Spec 0.1.
 - The fixture `records`: its derived fields have no 0.3 form in the pinned Spec.
 - The roadmap `.model/plan`, a project of its own that no page reads.
 - The frozen declarations above, which nothing but the tests reads.

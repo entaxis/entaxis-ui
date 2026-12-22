@@ -36,13 +36,22 @@ const PAGE: &str = include_str!("../fixtures/service.spec.in");
 enum Line {
     /// The units as they are, with the frozen package.
     Spec01,
-    /// The units upgraded, with the active package. Red until a field of
-    /// Spec can name a declaration: a component names its types as text,
-    /// which reaches nothing of a package (gap spec-field-cannot-name-a-type).
+    /// The units upgraded, with the active package. The writer refuses each
+    /// console until a field of Spec can name a declaration: a component names
+    /// its types as text, which reaches nothing of a package.
     Spec03,
 }
 
 impl Line {
+    /// Build a console: whether it wrote a page to compare.
+    fn build(self, cmd: &mut Command) -> Result<bool> {
+        if self == Self::Spec01 {
+            return run(cmd).map(|()| true);
+        }
+        let texts = ["ui-web-invalid", "of no record type the model declares"];
+        refused(cmd, &texts, "spec-field-cannot-name-a-type").map(|()| false)
+    }
+
     fn package(self) -> &'static str {
         match self {
             Self::Spec01 => "writers/fixtures/console-01",
@@ -78,6 +87,25 @@ fn run(cmd: &mut Command) -> Result<()> {
     if !status.success() {
         return Err(format!("{cmd:?}: {status}").into());
     }
+    Ok(())
+}
+
+/// Run a build that an open gap makes fail, with `texts` in what it prints. A
+/// build that passes is an error too: the gap is closed, and its page has to be
+/// compared with the golden one again.
+fn refused(cmd: &mut Command, texts: &[&str], gap: &str) -> Result<()> {
+    let out = cmd.output().map_err(|e| format!("{cmd:?}: {e}"))?;
+    if out.status.success() {
+        return Err(
+            format!("{cmd:?}: passes, so the gap {gap} is closed: compare its page").into(),
+        );
+    }
+    let printed = [out.stderr, out.stdout].concat();
+    let printed = String::from_utf8_lossy(&printed);
+    if let Some(text) = texts.iter().find(|text| !printed.contains(**text)) {
+        return Err(format!("{cmd:?}: expected `{text}` (gap {gap}): {printed}").into());
+    }
+    println!("refused as expected, gap {gap}: {cmd:?}");
     Ok(())
 }
 
@@ -200,9 +228,11 @@ impl Build {
             ("moved", "moved"),
             ("renamed", "moved renamed"),
         ] {
-            run(&mut self.todo_build(&dir, profile, false))?;
+            let built = line.build(&mut self.todo_build(&dir, profile, false))?;
             output::inspect(&project)?;
-            fs::rename(project.join("out/ui-web"), dir.join(target))?;
+            if built {
+                fs::rename(project.join("out/ui-web"), dir.join(target))?;
+            }
         }
         run(&mut self.todo_build(&dir, profiles, true))?;
         output::inspect(&dir)
@@ -256,14 +286,17 @@ impl Build {
                 fixture.name,
                 &digest,
             )?;
-            run(self
-                .command(&self.root)
-                .env("XDG_DATA_HOME", dir.join("data"))
-                .arg("build")
-                .arg(&project)
-                .args(["--target", "ui-web"]))?;
+            let built = line.build(
+                self.command(&self.root)
+                    .env("XDG_DATA_HOME", dir.join("data"))
+                    .arg("build")
+                    .arg(&project)
+                    .args(["--target", "ui-web"]),
+            )?;
             output::inspect(&project)?;
-            self.compare_console4(&project.join("out/ui-web"), fixture)?;
+            if built {
+                self.compare_console4(&project.join("out/ui-web"), fixture)?;
+            }
         }
         Ok(())
     }
@@ -416,14 +449,13 @@ impl Build {
         self.installed()
     }
 
-    /// The consoles of the active package, each equal to the page of the
-    /// Spec 0.1 project that the browser tests cover.
+    /// The consoles of the active package. Each is refused; when one builds,
+    /// it has to equal the page of the Spec 0.1 project that the browser tests
+    /// cover, the todo console by [`Build::compare_todo`].
     fn installed(&self) -> Result<()> {
         let out = Path::new(INSTALLED);
         self.console4(&out.join("console4"), Line::Spec03)?;
-        let todo = out.join("todo");
-        self.todo(&todo, "moved renamed", Line::Spec03)?;
-        self.compare_todo(&self.root.join(todo))
+        self.todo(&out.join("todo"), "moved renamed", Line::Spec03)
     }
 }
 

@@ -132,6 +132,21 @@ fn compare_requires_two_readable_files_with_identical_bytes() {
 }
 
 #[test]
+fn a_known_refusal_needs_its_texts_and_ends_when_the_build_passes() {
+    let tmp = Scratch::new();
+    let file = tmp.0.join("of no record type");
+    let mut cat = Command::new("cat");
+    cat.arg(&file);
+    let mut check = |texts: &[&str]| refused(&mut cat, texts, "the-gap").map_err(|e| e.to_string());
+    check(&["cat", "of no record type"]).unwrap();
+    let other = check(&["cat", "another text"]).unwrap_err();
+    assert!(other.contains("expected `another text`"), "{other}");
+    fs::write(&file, "of no record type").unwrap();
+    let closed = check(&["of no record type"]).unwrap_err();
+    assert!(closed.contains("the gap the-gap is closed"), "{closed}");
+}
+
+#[test]
 fn a_change_to_any_expected_artifact_fails_the_comparison() {
     let tmp = Scratch::new();
     let ui = tmp.ui();
