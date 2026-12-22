@@ -26,9 +26,12 @@ type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Co
 # D186; CodeEditor, a field of many
 # lines of code whose value is its text, with the markers of a check drawn
 # over it, D129; CodeView, a block of lines of code shown with their
-# highlight classes and a check's markers, D135). Behavior belongs to the
-# portable tree; a theme only changes its presentation.
-type Control = Form | TextField | NaturalField | IntegerField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Disclosure | Summary | Collection | Choice | Option | OptionalField | ListField | MapField | CodeEditor | CodeView
+# highlight classes and a check's markers, D135; Filtered, a group of rows
+# and the filters that choose which of them show, Filter, a choice of one
+# value of a facet of the rows, and FilterCount, the text that says how many
+# rows show, D187). Behavior belongs to the portable tree; a theme only
+# changes its presentation.
+type Control = Form | TextField | NaturalField | IntegerField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Disclosure | Summary | Collection | Choice | Option | OptionalField | ListField | MapField | CodeEditor | CodeView | Filtered | Filter | FilterCount
 
 # The semantics of an element: its role, control, accessible name, the
 # texts of the buttons of a list or a map that add and remove an entry
@@ -62,7 +65,8 @@ type Control = Form | TextField | NaturalField | IntegerField | DecimalField | D
 # marker in the list, its severity named by its message (D129), and
 # `changed` (`label`), the note that the data's text changed under the
 # person's draft (D136); a CodeView the same but `changed` (D135); a
-# TextField `changed`, where it takes its first text from the data; a Form the
+# TextField `changed`, where it takes its first text from the data; a
+# FilterCount `shown` (`shown`, `total`), how many of the rows show; a Form the
 # texts of its scope's `error`, as a Query's (ir.spec)
 # and `timeout` (none) when no answer arrives within the use's timeout. The
 # label of a control is its accessible name; a part in an entry is named by
@@ -79,7 +83,7 @@ type Semantics {
     level : Option<Binding>
 
     # The roles of the controls (controls.spec control_shape).
-    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure or control == Summary implies role == Group
+    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure or control == Summary or control == Filtered or control == Filter implies role == Group
     check control == Collection implies role == Collection
     check control == Dialog implies role == Dialog
     check control == Choice implies role == Choice
@@ -88,7 +92,7 @@ type Semantics {
     check control == CodeView implies role == Code
     check control == Checkbox implies role == Checkbox
     check control == SubmitButton or control == ActionButton implies role == Button
-    check control == AccessNotice implies role == Status
+    check control == AccessNotice or control == FilterCount implies role == Status
     # Open: a decorative element has no role and no label, and a text,
     # natural, integer, decimal or duration field, a form, a dialog, a
     # choice and tabs have a label (§7:
@@ -96,7 +100,7 @@ type Semantics {
     # label or a Summary (D186), which the writer holds. Needs `present` and
     # `absent` evaluated at check time.
     check decorative implies absent(role) and absent(label)
-    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField or control == MapField implies present(label)
+    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Form or control == Dialog or control == Choice or control == Tabs or control == Tab or control == Collection or control == OptionalField or control == ListField or control == MapField or control == Filter implies present(label)
     check control == Summary implies absent(label)
     # Open: a list and a map name the texts of their buttons that add and
     # remove an entry, and only they do (records/console-design.md D80).
@@ -119,7 +123,9 @@ type Semantics {
     check control == OptionalField implies contains(messages.code, "value") and contains(messages.code, "missing")
     check control == CodeEditor implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker") and contains(messages.code, "changed")
     check control == CodeView implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker")
-    check all m in messages : control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == Form
+    check control == FilterCount implies contains(messages.code, "shown")
+    check all m in messages : control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == FilterCount or control == Form
+    check all m in messages : control == FilterCount implies m.code == "shown"
     check all m in messages : control == TextField implies m.code == "changed"
     check all m in messages : control == NaturalField implies m.code == "above"
     check all m in messages : control == DecimalField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "fraction" or m.code == "above"

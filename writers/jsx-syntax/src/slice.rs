@@ -745,7 +745,7 @@ fn element(
                 Some(undeclared(other, a.span))
             }
             "as" if kind != PortableKind::Column => Some(undeclared(&a.name, a.span)),
-            "name" | "value" | "required" if kind == PortableKind::Row => {
+            "name" | "value" | "required" | "facet" if kind == PortableKind::Row => {
                 Some(undeclared(&a.name, a.span))
             }
             // A meter's numbers (D105), on its Text.
@@ -835,9 +835,9 @@ fn element(
             "emphasis" => None,
             "id" | "role" | "control" | "as" | "variant" | "tone" | "tones" | "label"
             | "addLabel" | "removeLabel" | "closedSet" | "accessibleName" | "available"
-            | "name" | "value" | "required" | "level" | "language" | "min" | "max" | "low"
-            | "high" | "optimum" | "markers" | "tabIndents" | "lines" | "file" | "initial"
-            | "onPress" | "onSubmit" | "onChange" => None,
+            | "facet" | "name" | "value" | "required" | "level" | "language" | "min" | "max"
+            | "low" | "high" | "optimum" | "markers" | "tabIndents" | "lines" | "file"
+            | "initial" | "onPress" | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

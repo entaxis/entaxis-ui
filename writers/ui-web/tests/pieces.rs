@@ -17,7 +17,9 @@ use spec_model::Model;
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 6] = ["hub", "pictures", "rings", "rows", "site", "tally"];
+const PIECES: [&str; 7] = [
+    "filter", "hub", "pictures", "rings", "rows", "site", "tally",
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -426,5 +428,89 @@ fn a_summary_out_of_place_is_refused_by_name() {
     assert!(
         status.contains("a Summary holds texts, headings and pictures, no control, status or code"),
         "{status}"
+    );
+}
+
+/// Rows and their filters (D187): a filter is a group of radios, the first
+/// one chosen, a row's texts carry their facet, and the live program holds the
+/// message of the count, which the runtime fills.
+#[test]
+fn a_filter_chooses_rows_by_the_texts_they_show() {
+    let page = page_of("filter", &same);
+    let floor = element(&page, "site.body.books.list.floor", "</fieldset>");
+    assert!(floor.contains(" data-filter=\"floor\""), "{floor}");
+    assert!(floor.contains("<legend>Floor</legend>"), "{floor}");
+    assert_eq!(floor.matches("type=\"radio\"").count(), 3, "{floor}");
+    assert_eq!(floor.matches(" checked").count(), 1, "{floor}");
+    assert!(floor.contains("value=\"\""), "{floor}");
+    assert!(floor.contains("value=\"Lower\""), "{floor}");
+    let row = element(&page, "site.body.books.list.rows.atlas.book", "</details>");
+    assert_eq!(row.matches("data-facet=\"floor\"").count(), 1, "{row}");
+    assert_eq!(row.matches("data-facet=\"subject\"").count(), 2, "{row}");
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert_eq!(program.matches("\"filtered\":true").count(), 1, "{program}");
+    assert!(
+        program.contains("\"shown\":[{\"ph\":\"shown\"},\" of \",{\"ph\":\"total\"},\" books\"]"),
+        "{program}"
+    );
+}
+
+/// Filters read the rows the page shows and call nothing, so a page whose
+/// only live parts they are is written as a single file (D104), held byte
+/// for byte to tests/golden/single-file/filter.html, which the browser test
+/// opens from a file:// URL.
+#[test]
+fn a_page_with_filters_is_written_as_a_single_file() {
+    let m = model("filter", &same);
+    let options = Options {
+        resources: common::resources(&m),
+        output: ui_web::Output::SingleFile,
+        ..Options::default()
+    };
+    let files =
+        ui_web::render_with(&m, &options).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
+    assert_eq!(paths, ["filter.html"]);
+    let single = file(&files, "filter.html");
+    assert_eq!(live(single), live(&page_of("filter", &same)));
+    let out = root().join("build/writers/ui-web/single-file");
+    std::fs::create_dir_all(&out).expect("the review directory");
+    std::fs::write(out.join("filter.html"), single).expect("a file written for review");
+    let golden = root().join("writers/ui-web/tests/golden/single-file/filter.html");
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::write(&golden, single).expect("the golden file");
+    }
+    let expected = std::fs::read_to_string(&golden).expect("the golden single file");
+    assert!(
+        *single == expected,
+        "the single file differs from tests/golden/single-file; see build/writers/ui-web/single-file"
+    );
+}
+
+/// A filter names its facet and stands beside its rows.
+#[test]
+fn a_filter_without_its_facet_or_its_rows_is_refused_by_name() {
+    let with = |unit: &str, from: &str, to: &str| {
+        refusal("filter", &|name, text| {
+            if name == unit {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        })
+    };
+    let alone = with("Filtered.spec", "    control = Filtered\n", "");
+    assert!(
+        alone.contains("a Filter stands in a Filtered, beside the rows it is about"),
+        "{alone}"
+    );
+    let unnamed = with(
+        "Bookshelf.spec",
+        "bookshelf_n9_a_facet : Argument {\n    parameter = \"facet\"\n    form = Literal\n    literal = \"subject\"",
+        "bookshelf_n9_a_facet : Argument {\n    parameter = \"facet\"\n    form = Literal\n    literal = \"a subject\"",
+    );
+    assert!(
+        unnamed.contains("a facet is named by letters, digits and `-`"),
+        "{unnamed}"
     );
 }

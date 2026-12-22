@@ -68,7 +68,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 94] = [
+pub const KIT: [&str; 98] = [
     "AccessNotice",
     "ActionRow",
     "AppShell",
@@ -91,6 +91,10 @@ pub const KIT: [&str; 94] = [
     "DurationField",
     "ExternalLink",
     "FieldTable",
+    "Filter",
+    "FilterCount",
+    "FilterOption",
+    "Filtered",
     "Form",
     "Heading",
     "Hub",
@@ -1212,6 +1216,10 @@ impl<'a> Lower<'a> {
         if get("closedSet").is_some() {
             fields.push(("closedSet", format!("{n}_closedSet")));
         }
+        // The facet a Filter chooses by and a row's text is the value of (D187).
+        if get("facet").is_some() {
+            fields.push(("facet", format!("{n}_facet")));
+        }
         // A meter's numbers (records/console-design.md D105).
         for number in METER {
             if get(number).is_some() {
@@ -1298,6 +1306,9 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("closedSet") {
             self.attribute_runs(format!("{n}_closedSet"), a);
+        }
+        if let Some(a) = get("facet") {
+            self.attribute_runs(format!("{n}_facet"), a);
         }
         for number in METER {
             if let Some(a) = get(number) {

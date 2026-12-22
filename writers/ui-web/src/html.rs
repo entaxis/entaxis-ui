@@ -37,7 +37,8 @@
 //!   the tone the mapping gives the value of `of`, the default for any other
 //!   (D101); `bars` on a bar list whose bars the runtime measures once
 //!   it fills them (D107), and `ring` on a ring whose arcs and sum it draws
-//!   then (D181); the live marks of a Graph's SVG (D121, D123),
+//!   then (D181), and `filtered` on rows it shows by their filters (D187);
+//!   the live marks of a Graph's SVG (D121, D123),
 //!   which the runtime sets on its nodes and edges by id; a graph known
 //!   at run time alone with its messages and its labels' line height
 //!   (D125), which the runtime places with ui-layout's wasm module and
@@ -216,7 +217,7 @@ impl Writer {
         }
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
-            "label", "tone", "bars", "ring", "marks", "graph", "editor", "initial",
+            "label", "tone", "bars", "ring", "filtered", "marks", "graph", "editor", "initial",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

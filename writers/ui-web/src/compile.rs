@@ -332,7 +332,8 @@ impl Scope {
 /// control it is directly inside of, whether it is live, the live
 /// repetition keyed by position it is in, if any, whether it is inside a
 /// link or a button, which holds no link, the landmark it is inside of
-/// (D106), and the use the form it is inside of submits to (D145).
+/// (D106), the use the form it is inside of submits to (D145), and whether
+/// it is among rows that are filtered (D187).
 #[derive(Clone, Default)]
 struct Place {
     parent: Option<Parent>,
@@ -341,6 +342,7 @@ struct Place {
     interactive: bool,
     landmark: Option<&'static str>,
     form: Option<Rc<FormUse>>,
+    filtered: bool,
 }
 
 /// The use a form submits to, and whether it exchanges values of
@@ -375,6 +377,8 @@ enum Parent {
     Disclosure,
     /// The summary of a disclosure, which holds texts and pictures.
     Summary,
+    /// A filter; `placed` tells whether its first option is placed (D187).
+    Filter(Rc<Cell<bool>>),
 }
 
 impl Parent {
@@ -395,7 +399,9 @@ impl Parent {
                 &["DescriptionTerm", "DescriptionDetails"],
             )),
             Parent::Summary => Some(("a summary", &["Text", "Heading", "Image"])),
-            Parent::Tabs(_) | Parent::Choice { .. } | Parent::Disclosure => None,
+            Parent::Tabs(_) | Parent::Choice { .. } | Parent::Disclosure | Parent::Filter(_) => {
+                None
+            }
         }
     }
 }
@@ -3179,6 +3185,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(l) => Some(self.language(l, scope, el)?),
             None => None,
         };
+        let facet = match el.reference("facet")? {
+            Some(f) => facet_name(&self.runs(f, scope)?).map_err(|why| el.invalid(why))?,
+            None => None,
+        };
         // The accessible name of a Disclosure apart from the label its
         // summary shows (D152): a text, or the parts of a message filled for
         // each row; none when empty.
@@ -3449,6 +3459,24 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if closed_set.is_some() && control != "Choice" {
             return Err(el.invalid("a closed set belongs to a Choice"));
         }
+        // Rows and the filters that choose which of them show (D187).
+        if facet.is_some() != (control == "Filter")
+            && !(kind == "Text" && control.is_empty() && matches!(role, None | Some("Paragraph")))
+        {
+            return Err(el.invalid(if control == "Filter" {
+                "a Filter needs the facet of the rows it chooses by (`facet`)"
+            } else {
+                "a facet belongs to a Filter, or to a Text of a row whose text is its value"
+            }));
+        }
+        if matches!(control, "Filter" | "FilterCount") && !place.filtered {
+            return Err(el.invalid(format!(
+                "a {control} stands in a Filtered, beside the rows it is about"
+            )));
+        }
+        if control == "Filtered" && place.filtered {
+            return Err(el.invalid("a Filtered in a Filtered: a row has one set of filters"));
+        }
         let container_control = matches!(
             control,
             "Form"
@@ -3457,6 +3485,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 | "Dialog"
                 | "Disclosure"
                 | "Summary"
+                | "Filtered"
+                | "Filter"
                 | "Collection"
                 | "Choice"
                 | "OptionalField"
@@ -3480,7 +3510,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 return Err(el.invalid(
                     "messages belong to a TextField, a NaturalField, an IntegerField, a \
                      DecimalField, a DurationField, a ListField, a MapField, an OptionalField, a \
-                     CodeEditor, a CodeView or a Form",
+                     CodeEditor, a CodeView, a FilterCount or a Form",
                 ));
             }
             None => Map::new(),
@@ -3559,6 +3589,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     | "OptionalField"
                     | "ListField"
                     | "MapField"
+                    | "Filter"
             ) {
                 Some(format!("the control {control}"))
             } else {
@@ -3616,6 +3647,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }),
             (_, "Disclosure") => Some(Parent::Disclosure),
             (_, "Summary") => Some(Parent::Summary),
+            (_, "Filter") => Some(Parent::Filter(Rc::new(Cell::new(false)))),
             ("OrderedList" | "UnorderedList", _) => Some(Parent::List),
             ("Table", _) => Some(Parent::Table),
             ("TableRow", _) => Some(Parent::Row),
@@ -3663,6 +3695,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if control == "Form" {
             child_place.form = self.form_use(submit.as_ref());
         }
+        child_place.filtered |= control == "Filtered";
         child_place.landmark = landmark.or(place.landmark);
         child_place.interactive |= matches!(kind, "Link" | "Button");
         if ENTRIES.contains(&control) {
@@ -3686,6 +3719,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             value,
             language,
             closed_set,
+            facet,
             accessible_name,
             available,
             numbers,
@@ -3737,6 +3771,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             value,
             language,
             closed_set,
+            facet,
             accessible_name,
             available,
             numbers,
@@ -3994,6 +4029,26 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     json!({ "el": "div", "a": { "class": "ui-disclosure-body" }, "c": body }),
                 ];
             }
+            (_, "Filtered") => {
+                // Rows and their filters (D187): the runtime hides the rows a
+                // filter does not choose; without it every row shows and the
+                // style sheet hides the filters.
+                node.attr(
+                    "class",
+                    class(&[json!(kind), json!("ui-filtered")], &variant),
+                );
+                node.extra.insert("filtered".into(), json!(true));
+                node.kids = kids;
+            }
+            (_, "Filter") => {
+                // A choice of one value of the facet it names: its radios are
+                // one group, named by its instance path, the first one chosen.
+                node.tag = "fieldset";
+                node.attr("class", class(&[json!(kind), json!("ui-filter")], &variant));
+                node.attr("data-filter", json!(facet));
+                node.kids = vec![legend(need_label("Filter")?)];
+                node.kids.extend(kids);
+            }
             (_, "Summary") => {
                 // The part a person opens a disclosure by (D186): a summary
                 // element, which holds phrases, so its texts are spans.
@@ -4211,8 +4266,22 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.kids.extend(text_nodes());
             }
             ("Text", "Option") => {
-                let Some(Parent::Choice { required }) = &place.parent else {
-                    return Err(el.invalid("an Option is a direct child of a Choice"));
+                // An Option of a Filter without a value stands for every row,
+                // and the first one is chosen until the person chooses (D187).
+                let (required, own, first) = match &place.parent {
+                    Some(Parent::Choice { required }) => {
+                        (required.clone(), json!([{ "path": 0 }]), false)
+                    }
+                    Some(Parent::Filter(placed)) => {
+                        let first = !placed.get() && !place.live;
+                        placed.set(true);
+                        (json!(false), json!(""), first)
+                    }
+                    _ => {
+                        return Err(
+                            el.invalid("an Option is a direct child of a Choice or a Filter")
+                        );
+                    }
                 };
                 node.tag = "label";
                 node.attr("class", variant_class(&[json!("ui-option")]));
@@ -4221,11 +4290,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // The group of the radios is the Choice: its instance path, the
                 // path of the element around this option (D78).
                 input.attr("name", json!([{ "path": 1 }]));
-                input.attr(
-                    "value",
-                    value.clone().unwrap_or_else(|| json!([{ "path": 0 }])),
-                );
-                input.bools.insert("required".into(), required.clone());
+                input.attr("value", value.clone().unwrap_or(own));
+                input.bools.insert("required".into(), required);
+                if first {
+                    input.bools.insert("checked".into(), json!(true));
+                }
                 node.kids = vec![input.json()];
                 node.kids.extend(text_nodes());
             }
@@ -4242,6 +4311,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if let Some(label) = label.clone().filter(|l| l != &json!("")) {
                     node.attr("aria-label", label);
                 }
+                node.kids = text_nodes();
+            }
+            ("Text", "FilterCount") => {
+                // How many rows show, which the runtime writes at its start and on
+                // each choice; until then its own text stands.
+                node.tag = "p";
+                node.attr("role", json!("status"));
+                node.attr("class", variant_class(&[json!("ui-filter-count")]));
+                node.extra
+                    .insert("messages".into(), Json::Object(texts.clone()));
                 node.kids = text_nodes();
             }
             ("Text", "AccessNotice") => {
@@ -4294,6 +4373,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     }
                 };
                 node.tag = tag;
+                if let Some(name) = &facet {
+                    node.attr("data-facet", json!(name));
+                }
                 if status {
                     node.attr("role", json!("status"));
                 }
@@ -4626,6 +4708,7 @@ struct Before<'m> {
     value: Option<Json>,
     language: Option<String>,
     closed_set: Option<Json>,
+    facet: Option<String>,
     accessible_name: Option<Json>,
     available: Option<Json>,
     numbers: Vec<(&'static str, Json)>,
@@ -5261,6 +5344,23 @@ pub(crate) fn unshipped(href: &str) -> String {
          ship: no std::core::Resource of placement Product the model declares has the path \
          `{href}`"
     )
+}
+
+/// The name of a facet (D187), a name of letters, digits and `-` known when
+/// the page is built; none when it is empty, as an argument left out is.
+fn facet_name(runs: &Json) -> Result<Option<String>, String> {
+    match runs {
+        Json::String(name) if name.is_empty() => Ok(None),
+        Json::String(name) if name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') => {
+            Ok(Some(name.clone()))
+        }
+        Json::String(name) => Err(format!(
+            "the facet `{name}`: a facet is named by letters, digits and `-`"
+        )),
+        _ => {
+            Err("a facet known only at run time: its name is written when the page is built".into())
+        }
+    }
 }
 
 /// The summary of a Disclosure and what it opens (D110, D186): the summary is

@@ -2409,6 +2409,40 @@ function drawRing(ring) {
   ring.querySelector(".ui-ring-sum").textContent = ringTotal(values)
 }
 
+/**
+ * Which rows show (records/console-design.md D187): `rows` holds of each row its texts by facet,
+ * `chosen` the value each filter chose by its facet. A row shows when it holds every chosen value;
+ * the empty value chooses every row.
+ */
+export function shownRows(rows, chosen) {
+  const wanted = Object.entries(chosen).filter(([, value]) => value !== "")
+  return rows.map(texts => wanted.every(([facet, value]) => Object.hasOwn(texts, facet) && texts[facet].includes(value)))
+}
+
+/**
+ * Shows the rows of `el` its filters choose and says how many. A row is an item of a list or a row
+ * of a table's body that no other one holds; its texts are those of the elements marked with a facet.
+ */
+function filterRows(el) {
+  const chosen = {}
+  for (const f of el.querySelectorAll("[data-filter]")) chosen[f.getAttribute("data-filter")] = f.querySelector("input:checked")?.value ?? ""
+  const rows = [...el.querySelectorAll("li, tbody > tr")].filter(row => {
+    const outer = row.parentElement.closest("li, tr")
+    return !outer || !el.contains(outer)
+  })
+  const texts = rows.map(row => {
+    const out = {}
+    for (const part of row.querySelectorAll("[data-facet]")) (out[part.getAttribute("data-facet")] ??= []).push(part.textContent.trim())
+    return out
+  })
+  const shown = shownRows(texts, chosen)
+  rows.forEach((row, i) => row.toggleAttribute("hidden", !shown[i]))
+  for (const count of el.querySelectorAll(".ui-filter-count")) {
+    const text = message(MESSAGES.get(count)?.messages, "shown", {shown: shown.filter(Boolean).length, total: rows.length})
+    if (count.textContent !== text) count.textContent = text
+  }
+}
+
 function extend(env, name, value) {
   const inner = Object.create(env)
   inner[name] = value
@@ -3082,6 +3116,12 @@ function elementView(el, b, env, rt) {
   const kids = bind([...el.childNodes], inner, rt)
   if (b.bars) measureBars(el)
   if (b.ring) drawRing(el)
+  if (b.filtered) {
+    filterRows(el)
+    el.addEventListener("change", event => {
+      if (event.target.closest?.("[data-filter]")) filterRows(el)
+    })
+  }
   const editor = b.editor ? editorView(el, b, inner) : null
   if (editor) editor.update()
   const self = {
@@ -3091,6 +3131,7 @@ function elementView(el, b, env, rt) {
       kids.update()
       if (b.bars) measureBars(el)
       if (b.ring) drawRing(el)
+      if (b.filtered) filterRows(el)
       if (editor) editor.update()
     },
     dispose() {

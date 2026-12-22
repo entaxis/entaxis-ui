@@ -89,6 +89,8 @@ const MACHINE = new Set([
   "bigint", "boolean", "function", "number", "object", "string", "undefined",
   // The 64 characters of a nonce of an Idempotency-Key.
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+  // The rows a filter chooses from, the texts it reads and the count it writes (D187).
+  "li", "tr", "tbody", "filter", "facet", "shown",
 ])
 
 /** The index of the parameter `what` of each function `src` declares, by its name. */

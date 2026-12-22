@@ -1527,3 +1527,19 @@ or an If, and a Disclosure with neither or with both are refused by name.
 RowList, OpenRow and RowHead are the components: a list ruled apart, whose
 rows show a title, a line about it, badges at the end and the mark that the
 row opens. The browser opens and closes a row, so it works with scripts off.
+
+**D187 Rows and their filters.** Filtered holds rows and the filters that
+choose which of them show. A Filter names a facet and holds options, one of
+which is chosen, the first one at the start; an option without a value chooses
+every row. A row shows while it holds every chosen value, so filters over two
+facets are a combination. What a row holds is what it shows: a Text with
+`facet="status"`, such as a Badge, is the row's value of that facet, and a row
+with several such texts has several values. FilterCount says how many rows
+show by its message `shown`; its own text stands while no script runs. A row
+is an item of the outermost list or a row of a table's body in the Filtered.
+The runtime hides the other rows (`shownRows`), after a choice and after a
+list is filled, and the style sheet a list of which no row shows. Without the
+runtime every row shows and the style sheet hides the filters. Filters read
+what the page shows and call nothing, so D104 writes a page whose only live
+parts they are as a single file. Ordering a table by a column is no part of
+this.

@@ -374,7 +374,7 @@ body:has(.kit-site) { padding: 0; }
    end and the mark that it opens, and what it opens lies below it. In a panel they reach its edges, ruled
    off from what stands above them. */
 .kit-row-list { gap: 0; }
-.kit-row-list > li + li { border-block-start: var(--ui-border) solid var(--ui-line); }
+.kit-row-list > li:not([hidden]) ~ li { border-block-start: var(--ui-border) solid var(--ui-line); }
 .kit-open-row.ui-disclosure[open] { display: block; padding: 0; background: transparent; border: 0; border-radius: 0; }
 
 .kit-open-row > .kit-row-head {
@@ -422,6 +422,62 @@ body:has(.kit-site) { padding: 0; }
 .kit-site .kit-panel > :not(.kit-panel-header) + .kit-row-list { margin-block-start: 0; border-block-start: var(--ui-border) solid var(--ui-line); }
 .kit-site .kit-panel > .kit-row-list:last-child { margin-block-end: calc(0px - var(--ui-space-xl)); }
 
+/* Rows and their filters (D187): each filter a row of values, the chosen one filled with the accent,
+   then how many rows show. The runtime hides the other rows, and a list of none that show is hidden with
+   them, so a page without it shows every row and no filter. */
+.kit-filtered { gap: 0; }
+.ui-filtered [hidden] { display: none; }
+.kit-filtered > .kit-row-list:not(:has(> li:not([hidden]))) { display: none; }
+
+.ui-filter {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--ui-space-xs);
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ui-filter > legend {
+  float: inline-start;
+  padding: 0;
+  margin-inline-end: var(--ui-space-sm);
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+}
+
+.ui-filter > .ui-option {
+  position: relative;
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  color: var(--ui-muted);
+  border-radius: var(--ui-radius-md);
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
+  cursor: pointer;
+}
+
+.ui-filter > .ui-option > input { position: absolute; opacity: 0; margin: 0; pointer-events: none; }
+.ui-filter > .ui-option:hover { color: var(--ui-ink); }
+.ui-filter > .ui-option:has(:checked) { color: var(--ui-on-accent); background: var(--ui-accent); }
+
+.ui-filter > .ui-option:has(:focus-visible) {
+  outline: var(--ui-border-strong) solid var(--ui-focus);
+  outline-offset: var(--ui-border-strong);
+}
+
+.ui-filter-count { color: var(--ui-muted); font-size: var(--ui-text-small); }
+
+@media (scripting: none) {
+  .ui-filter { display: none; }
+}
+
+.kit-site .kit-panel > .kit-filtered { margin: 0; }
+.kit-site .kit-panel > .kit-filtered:last-child { margin-block-end: calc(0px - var(--ui-space-xl)); }
+.kit-site .kit-filtered > .ui-filter { padding: var(--ui-space-lg) var(--ui-space-xl) 0; }
+.kit-site .kit-filtered > .ui-filter-count { padding: var(--ui-space-md) var(--ui-space-xl) var(--ui-space-lg); }
+.kit-site .kit-filtered > .kit-row-list { border-block-start: var(--ui-border) solid var(--ui-line); }
+
 /* On a page narrower than the narrow measure of the theme (records/console-design.md D184), whose value
    the writer puts in the query, which knows no custom property: the banner's links lie below the
    brand, what stands side by side lies below one another, a hub's center stands above its two sides,
@@ -449,6 +505,7 @@ body:has(.kit-site) { padding: 0; }
   .kit-hub .kit-hub-nodes::before, .kit-hub .kit-hub-nodes > li::before, .kit-hub .kit-hub-nodes > li::after { display: none; }
 
   .kit-site .kit-open-row > :is(.kit-row-head, .ui-disclosure-body) { padding-inline: var(--ui-space-lg); }
+  .kit-site .kit-filtered > :is(.ui-filter, .ui-filter-count) { padding-inline: var(--ui-space-lg); }
   .kit-site .kit-rows > li > .kit-inline { flex-wrap: wrap; gap: var(--ui-space-xs) var(--ui-space-md); }
   .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child { flex: auto; inline-size: min-content; }
   .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child + * { order: 1; flex-basis: 100%; }

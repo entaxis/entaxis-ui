@@ -10,7 +10,7 @@ import {
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
   evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
-  stateGraph, tagged, taggedRecord, textOf, barWidths, ringArcs, ringTotal, leaveMenus,
+  stateGraph, tagged, taggedRecord, textOf, barWidths, ringArcs, ringTotal, leaveMenus, shownRows,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -284,6 +284,21 @@ test("a click outside a menu or on its link closes it", () => {
     assert.equal(menus[0].open, open)
   }
 })
+
+// The rows two filters choose (records/console-design.md D187): a row shows when it has every chosen
+// value among its texts of that facet, and the empty value chooses every row.
+test("a row shows when it has the value every filter chose", () => {
+  const rows = [{status: ["Open"], goal: ["speed", "size"]}, {status: ["Closed"], goal: ["size"]}, {status: ["Open"]}]
+  assert.deepEqual(shownRows(rows, {}), [true, true, true])
+  assert.deepEqual(shownRows(rows, {status: "", goal: ""}), [true, true, true])
+  assert.deepEqual(shownRows(rows, {status: "Open", goal: ""}), [true, false, true])
+  assert.deepEqual(shownRows(rows, {status: "Open", goal: "size"}), [true, false, false])
+  assert.deepEqual(shownRows(rows, {status: "", goal: "size"}), [true, true, false])
+  assert.deepEqual(shownRows(rows, {status: "open"}), [false, false, false])
+  assert.deepEqual(shownRows(rows, {toString: "x"}), [false, false, false])
+  assert.deepEqual(shownRows([], {status: "Open"}), [])
+})
+
 
 test("the sum of a ring is written as a number is", () => {
   assert.equal(ringTotal(["2", "1", "1"]), "4")

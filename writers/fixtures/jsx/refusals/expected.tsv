@@ -130,3 +130,4 @@ each-if-control.jsx	control:form	unsupported	139	211	not in the slice: an Each h
 each-if-unkeyed.jsx	control:form	unsupported	110	168	not in the slice: an Each child without key
 attribute-portable-ring-value.jsx	attribute:portable	invalid	83	92	Ring declares no attribute `value`
 attribute-portable-ringpart-label.jsx	attribute:portable	invalid	113	126	RingPart declares no attribute `label`
+attribute-portable-row-facet.jsx	attribute:portable	invalid	68	80	Row declares no attribute `facet`
