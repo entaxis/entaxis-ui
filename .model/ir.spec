@@ -1,819 +1,986 @@
-spec 0.1
+spec 0.3
 
-# The portable view IR (entaxis-ui.md §5): the typed contract between
-# authoring and realization. A definition keeps its bindings, branches and
-# repetitions; an Instance records one projection of it. Records refer to
-# each other by instance name, as spec 0.1 has no record literals.
-#
-# Conventions of this package:
-# - A rule over the values one instance declares is a `check`: `spec check`
-#   holds every instance to it. A `require` is a state invariant of the
-#   interaction machines (interaction.spec), evaluated by the executors.
-# - A rule spec 0.1 cannot decide is a call of a named predicate: an open
-#   obligation, with a comment naming the missing language feature.
-# - A field optional in 0.6.x is `Option<T>`. A check that reads through it
-#   (`semantics.control`) is an open obligation, because a path through
-#   `Option<T>` does not resolve in spec 0.1 (`unknown-field`).
+// The portable view IR (entaxis-ui.md §5): the typed contract between
+// authoring and realization. A definition keeps its bindings, branches and
+// repetitions; an Instance records one projection of it. Records refer to
+// each other by instance name, as spec 0.1 has no record literals.
+//
+// Conventions of this package:
+// - A rule over the values one instance declares is a `check`: `spec check`
+//   holds every instance to it. A `require` is a state invariant of the
+//   interaction machines (interaction.spec), evaluated by the executors.
+// - A rule spec 0.1 cannot decide is a call of a named predicate: an open
+//   obligation, with a comment naming the missing language feature.
+// - A field optional in 0.6.x is `Option<T>`. A check that reads through it
+//   (`semantics.control`) is an open obligation, because a path through
+//   `Option<T>` does not resolve in spec 0.1 (`unknown-field`).
+package ui;
 
-package ui
-
-# A module: the schema it is written in, the capability names its
-# components need, the modules it imports, its components, routes and themes.
-type Module {
-    schema : Text = "entaxis:ui/1"
-    features : Set<Text> = []
-    imports : List<Module> = []
-    components : List<Component> = []
-    routes : List<Route> = []
-    themes : List<Theme> = []
-
-    check schema == "entaxis:ui/1"
-    check unique(components)
-    check unique(routes)
-    check unique(themes)
-    # One symbol per component and one name per route.
-    check unique(components.symbol)
-    check unique(routes.name)
+// A module: the schema it is written in, the capability names its
+// components need, the modules it imports, its components, routes and themes.
+// One symbol per component and one name per route.
+#[seq(55)]
+#[rules([
+self.schema == "entaxis:ui/1",
+spec01::unique(self.components),
+spec01::unique(self.routes),
+spec01::unique(self.themes),
+spec01::unique(map(self.components, |item| item.symbol)),
+spec01::unique(map(self.routes, |item| item.name))
+])]
+struct Module {
+    #[default("entaxis:ui/1")]
+    schema: String;
+    #[default([])]
+    features: Set<String>;
+    #[default([])]
+    imports: List<Module>;
+    #[default([])]
+    components: List<Component>;
+    #[default([])]
+    routes: List<Route>;
+    #[default([])]
+    themes: List<Theme>;
 }
 
-# What a component or a slot holds: a block of elements, or inline text
-# runs (§4: a string in a label slot becomes a text run).
-type ResultKind = Block | Inline
+// What a component or a slot holds: a block of elements, or inline text
+// runs (§4: a string in a label slot becomes a text run).
+#[seq(56)]
+enum ResultKind { Block, Inline }
 
-# How often a slot may be filled.
-type Cardinality = One | Optional | Many
+// How often a slot may be filled.
+#[seq(57)]
+enum Cardinality { One, Optional, Many }
 
-# A typed parameter of a component or an action; `valueType` names a host
-# type (`ChapterCard`). `default` is the text a call that gives no argument
-# binds a Text parameter of a component to, written in its `.jsx` file as
-# `name: Text = "text"`; it is empty for a parameter every call gives
-# (records/console-design.md D80). A Value parameter, a value of any kind,
-# takes a default too, which binds it to that text (D141): a Badge's tone,
-# which its mapping maps whatever its kind. A parameter of type `Option<T>`
-# takes no argument from a call that gives none and is then absent; an
-# attribute bound to it alone is left out (D105).
-type Parameter {
-    name : Text
-    valueType : Text
-    default : Text = ""
-
-    check name != ""
-    check valueType != ""
-    check default == "" or valueType == "Text" or valueType == "Value"
+// A typed parameter of a component or an action; `valueType` names a host
+// type (`ChapterCard`). `default` is the text a call that gives no argument
+// binds a Text parameter of a component to, written in its `.jsx` file as
+// `name: Text = "text"`; it is empty for a parameter every call gives
+// (records/console-design.md D80). A Value parameter, a value of any kind,
+// takes a default too, which binds it to that text (D141): a Badge's tone,
+// which its mapping maps whatever its kind. A parameter of type `Option<T>`
+// takes no argument from a call that gives none and is then absent; an
+// attribute bound to it alone is left out (D105).
+#[seq(58)]
+#[rules([
+self.name != "",
+self.valueType != "",
+self.default == "" || self.valueType == "Text" || self.valueType == "Value"
+])]
+struct Parameter {
+    name: String;
+    valueType: String;
+    #[default("")]
+    default: String;
 }
 
-# A slot a component declares (§4, Named slots).
-type SlotDecl {
-    name : Text
-    content : ResultKind = Block
-    cardinality : Cardinality = One
-
-    check name != ""
+// A slot a component declares (§4, Named slots).
+#[seq(59)]
+#[rules([
+self.name != ""
+])]
+struct SlotDecl {
+    name: String;
+    #[default(ResultKind.Block)]
+    content: ResultKind;
+    #[default(Cardinality.One)]
+    cardinality: Cardinality;
 }
 
-# A component: its symbol, parameters, slots, result kind and body. The body
-# is the locally addressed root of the definition.
-type Component {
-    symbol : Text
-    parameters : List<Parameter> = []
-    slots : List<SlotDecl> = []
-    result : ResultKind = Block
-    body : Body
+// A component: its symbol, parameters, slots, result kind and body. The body
+// is the locally addressed root of the definition.
+// Parameter and slot names are distinct.
+// Open: local IDs are unique in the definition and every node is reached
+// once from the body (identity, §5). Needs recursion over the nodes a
+// body reaches, and paths through `Option`.
+#[undeclared]
+fn rootedTree(body: Body) -> Bool;
 
-    check symbol != ""
-    check unique(parameters)
-    check unique(slots)
-    # Parameter and slot names are distinct.
-    check unique(parameters.name)
-    check unique(slots.name)
-    check all p in parameters : not contains(slots.name, p.name)
-    # Open: local IDs are unique in the definition and every node is reached
-    # once from the body (identity, §5). Needs recursion over the nodes a
-    # body reaches, and paths through `Option`.
-    check rootedTree(body)
+#[seq(60)]
+#[rules([
+self.symbol != "",
+spec01::unique(self.parameters),
+spec01::unique(self.slots),
+spec01::unique(map(self.parameters, |item| item.name)),
+spec01::unique(map(self.slots, |item| item.name)),
+all(self.parameters, |p| !spec01::contains(map(self.slots, |item| item.name), p.name)),
+rootedTree(self.body)
+])]
+struct Component {
+    symbol: String;
+    #[default([])]
+    parameters: List<Parameter>;
+    #[default([])]
+    slots: List<SlotDecl>;
+    #[default(ResultKind.Block)]
+    result: ResultKind;
+    body: Body;
 }
 
-# The forms of a body (§5: Body = Element | Call | TextRuns | Choose | Repeat
-# | SlotRef, and Query, a live data source). spec 0.1 has no union of record
-# types (`unsupported-union`), and an instance of a refining type does not
-# fit a field of the refined type, so a Body is tagged by its form and holds
-# the record of that form.
-type BodyForm = Element | Call | TextRuns | Choose | Repeat | SlotRef | Query
+// The forms of a body (§5: Body = Element | Call | TextRuns | Choose | Repeat
+// | SlotRef, and Query, a live data source). spec 0.1 has no union of record
+// types (`unsupported-union`), and an instance of a refining type does not
+// fit a field of the refined type, so a Body is tagged by its form and holds
+// the record of that form.
+#[seq(61)]
+enum BodyForm { Element, Call, TextRuns, Choose, Repeat, SlotRef, Query }
 
-type Body {
-    form : BodyForm
-    element : Option<Element>
-    call : Option<Call>
-    runs : Option<TextRuns>
-    choose : Option<Choose>
-    repeat : Option<Repeat>
-    slot : Option<SlotRef>
-    query : Option<Query>
-
-    # Open: the record the form names is present and no other. Needs
-    # `present` and `absent` evaluated at check time.
-    check form == Element implies present(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
-    check form == Call implies present(call) and absent(element) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
-    check form == TextRuns implies present(runs) and absent(element) and absent(call) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
-    check form == Choose implies present(choose) and absent(element) and absent(call) and absent(runs) and absent(repeat) and absent(slot) and absent(query)
-    check form == Repeat implies present(repeat) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(slot) and absent(query)
-    check form == SlotRef implies present(slot) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(query)
-    check form == Query implies present(query) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot)
+// Open: the record the form names is present and no other. Needs
+// `present` and `absent` evaluated at check time.
+#[seq(62)]
+#[rules([
+!(self.form == BodyForm.Element) || spec01::present(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
+!(self.form == BodyForm.Call) || spec01::present(self.call) && spec01::absent(self.element) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
+!(self.form == BodyForm.TextRuns) || spec01::present(self.runs) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
+!(self.form == BodyForm.Choose) || spec01::present(self.choose) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
+!(self.form == BodyForm.Repeat) || spec01::present(self.repeat) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.slot) && spec01::absent(self.query),
+!(self.form == BodyForm.SlotRef) || spec01::present(self.slot) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.query),
+!(self.form == BodyForm.Query) || spec01::present(self.query) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot)
+])]
+struct Body {
+    form: BodyForm;
+    element: Element?;
+    call: Call?;
+    runs: TextRuns?;
+    choose: Choose?;
+    repeat: Repeat?;
+    slot: SlotRef?;
+    query: Query?;
 }
 
-# The primitives an element can be (§6 Primitives, the JSX elements and the
-# 0.6.x node kinds), and the blocks of a document (records/console-design.md
-# D51 to D58): an ordered or unordered list of list items, a quote, a table
-# of an optional caption and rows of header cells and cells; a bar
-# list, the bars of label and value pairs in the order given, each as long
-# as its value's share of the largest value (D107); a description
-# list of groups, each a name and its value: a description term and its
-# description details (D111); and the graph of a state machine (D121).
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
+// The primitives an element can be (§6 Primitives, the JSX elements and the
+// 0.6.x node kinds), and the blocks of a document (records/console-design.md
+// D51 to D58): an ordered or unordered list of list items, a quote, a table
+// of an optional caption and rows of header cells and cells; a bar
+// list, the bars of label and value pairs in the order given, each as long
+// as its value's share of the largest value (D107); a description
+// list of groups, each a name and its value: a description term and its
+// description details (D111); and the graph of a state machine (D121).
+#[seq(63)]
+enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
 
-# An element: its local ID, kind, content, destination, layout request,
-# appearance, semantics, event bindings and ordered children. `anchor` binds
-# the page-unique ID a caller supplies (a kit component's `id` parameter);
-# the resolved Instance takes it, else the local ID. `text` holds the runs
-# of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell,
-# Caption, DescriptionTerm or DescriptionDetails, and a Cell holds runs or
-# children, such as a badge or a form (records/console-design.md D143);
-# `capability` names the leaf the application supplies for a Host;
-# `enabled` binds the availability of a Button, and `available` whether a
-# Disclosure's action is available, a Bool known when the page is built
-# or from the data: in a row of actions a closed disclosure shows only
-# while it is available, and the first available one is the row's primary
-# action; one that holds an Available note is available too, and an
-# absent or false `available` leaves the notes to say it
-# (records/console-design.md D116, D173). `as` names the FormScope a
-# form binds for its content (JSX `as="form"`). `field` is the key of a
-# control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
-# `required` binds whether a TextField, a NaturalField or a Choice needs a
-# value, which it does when absent (the 0.6.x kit TextField is required); a
-# DecimalField and a DurationField always need one, written as contracts §1
-# reads a decimal or a duration, and take no `required`
-# (records/console-design.md D76), nor does an IntegerField, which always
-# needs a whole number (D145). An OptionalField's children are the
-# control of its value, shown while the person gives one: the control
-# whose `field` is `value` in them gives it, and an absent one gives the
-# draft no value under the OptionalField's key (records/console-design.md
-# D77). A ListField's children are the control of one item, repeated once
-# per item the person adds and gone with each one removed: the control whose
-# `field` is `item` in each gives that item, in their order (D78). A
-# MapField's children are the controls of one entry, repeated as a
-# ListField's: the controls whose `field` is `key` and `value` in each give
-# that entry, and two entries of one key are refused by name (D79);
-# `value` is the value an Option gives its Choice, else its resolved ID
-# (0.6.x Choice), the measured value of a meter, a Text of role Meter, and
-# the value of a Bar, each a number written as digits with an optional
-# point and digits (D105, D107). `language` names the language of a code
-# block, a Text of role Code (records/console-design.md D57; 0.6.x
-# CodeBlock `language`). `closedSet` names the closed set or enum the
-# members of a Choice belong to, which a member of spec-model/2 names
-# beside its own name (spec contracts §1, spec-model/2: `member{type,
-# name}`); a Choice without one gives spec-model/1's member, its name
-# alone (records/console-design.md D150); one bound to data, such as a
-# parameter's enum, is filled when the page runs (D151). `min` and `max`
-# bound a meter's range, `low` and `high` its low and high part, and
-# `optimum` is its best value, each such a number; an absent one takes the
-# browser's default (HTML meter, D105).
-# `diagram` is what a Graph draws and marks: a state machine's graph and
-# its current node, enabled and taken transitions (graph.spec Diagram,
-# records/console-design.md D121). `markers` binds the live list of
-# `ui::Marker` (editor.spec) a CodeEditor or a CodeView draws over its
-# text, a field of a Query's answer, `lines` the live list of
-# `ui::CodeLine` a CodeView shows and a CodeEditor highlights, and `file`
-# the file they show, whose markers alone they draw; `tabIndents` a Bool
-# known when the page is built: whether the Tab key inserts indentation in
-# a CodeEditor, where it moves the focus without it; `initial` the live
-# text a TextField's or a CodeEditor's draft takes from the data until the
-# person edits it (records/console-design.md D129, D131, D134 to D136).
-# `source` is the picture of an Image: a `std::core::Resource` of placement
-# Product that the build ships (spec docs/resources.md), whose bytes a
-# writer's request carries; ui-web writes an SVG into the page and any other
-# image beside it, its bytes as a data URL in a single file, and names it by
-# the semantics' label, its text alternative, unless it is decorative
-# (records/console-design.md D161). No image comes from an external URL.
-type Element {
-    id : Text
-    kind : ElementKind
-    anchor : Option<Binding>
-    text : Option<TextRuns>
-    destination : Option<Destination>
-    capability : Option<Text>
-    enabled : Option<Binding>
-    available : Option<Binding>
-    as : Option<Text>
-    field : Option<TextRuns>
-    required : Option<Binding>
-    value : Option<TextRuns>
-    language : Option<TextRuns>
-    closedSet : Option<TextRuns>
-    min : Option<TextRuns>
-    max : Option<TextRuns>
-    low : Option<TextRuns>
-    high : Option<TextRuns>
-    optimum : Option<TextRuns>
-    diagram : Option<Diagram>
-    markers : Option<Binding>
-    tabIndents : Option<Binding>
-    lines : Option<Binding>
-    file : Option<Binding>
-    initial : Option<Binding>
-    source : Option<Resource>
-    layout : Option<Layout>
-    appearance : Option<Appearance>
-    semantics : Option<Semantics>
-    events : List<EventBinding> = []
-    children : List<Body> = []
+// An element: its local ID, kind, content, destination, layout request,
+// appearance, semantics, event bindings and ordered children. `anchor` binds
+// the page-unique ID a caller supplies (a kit component's `id` parameter);
+// the resolved Instance takes it, else the local ID. `text` holds the runs
+// of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell,
+// Caption, DescriptionTerm or DescriptionDetails, and a Cell holds runs or
+// children, such as a badge or a form (records/console-design.md D143);
+// `capability` names the leaf the application supplies for a Host;
+// `enabled` binds the availability of a Button, and `available` whether a
+// Disclosure's action is available, a Bool known when the page is built
+// or from the data: in a row of actions a closed disclosure shows only
+// while it is available, and the first available one is the row's primary
+// action; one that holds an Available note is available too, and an
+// absent or false `available` leaves the notes to say it
+// (records/console-design.md D116, D173). `as` names the FormScope a
+// form binds for its content (JSX `as="form"`). `field` is the key of a
+// control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
+// `required` binds whether a TextField, a NaturalField or a Choice needs a
+// value, which it does when absent (the 0.6.x kit TextField is required); a
+// DecimalField and a DurationField always need one, written as contracts §1
+// reads a decimal or a duration, and take no `required`
+// (records/console-design.md D76), nor does an IntegerField, which always
+// needs a whole number (D145). An OptionalField's children are the
+// control of its value, shown while the person gives one: the control
+// whose `field` is `value` in them gives it, and an absent one gives the
+// draft no value under the OptionalField's key (records/console-design.md
+// D77). A ListField's children are the control of one item, repeated once
+// per item the person adds and gone with each one removed: the control whose
+// `field` is `item` in each gives that item, in their order (D78). A
+// MapField's children are the controls of one entry, repeated as a
+// ListField's: the controls whose `field` is `key` and `value` in each give
+// that entry, and two entries of one key are refused by name (D79);
+// `value` is the value an Option gives its Choice, else its resolved ID
+// (0.6.x Choice), the measured value of a meter, a Text of role Meter, and
+// the value of a Bar, each a number written as digits with an optional
+// point and digits (D105, D107). `language` names the language of a code
+// block, a Text of role Code (records/console-design.md D57; 0.6.x
+// CodeBlock `language`). `closedSet` names the closed set or enum the
+// members of a Choice belong to, which a member of spec-model/2 names
+// beside its own name (spec contracts §1, spec-model/2: `member{type,
+// name}`); a Choice without one gives spec-model/1's member, its name
+// alone (records/console-design.md D150); one bound to data, such as a
+// parameter's enum, is filled when the page runs (D151). `min` and `max`
+// bound a meter's range, `low` and `high` its low and high part, and
+// `optimum` is its best value, each such a number; an absent one takes the
+// browser's default (HTML meter, D105).
+// `diagram` is what a Graph draws and marks: a state machine's graph and
+// its current node, enabled and taken transitions (graph.spec Diagram,
+// records/console-design.md D121). `markers` binds the live list of
+// `ui::Marker` (editor.spec) a CodeEditor or a CodeView draws over its
+// text, a field of a Query's answer, `lines` the live list of
+// `ui::CodeLine` a CodeView shows and a CodeEditor highlights, and `file`
+// the file they show, whose markers alone they draw; `tabIndents` a Bool
+// known when the page is built: whether the Tab key inserts indentation in
+// a CodeEditor, where it moves the focus without it; `initial` the live
+// text a TextField's or a CodeEditor's draft takes from the data until the
+// person edits it (records/console-design.md D129, D131, D134 to D136).
+// `source` is the picture of an Image: a `std::core::Resource` of placement
+// Product that the build ships (spec docs/resources.md), whose bytes a
+// writer's request carries; ui-web writes an SVG into the page and any other
+// image beside it, its bytes as a data URL in a single file, and names it by
+// the semantics' label, its text alternative, unless it is decorative
+// (records/console-design.md D161). No image comes from an external URL.
+// Text, headings, list items, quotes, header cells, captions, bars and
+// the terms and details of a description list hold runs, not children;
+// a data cell holds runs or children (D143);
+// images, host leaves and graphs have no children (§4).
+// Open: a graph, and only a graph, draws a diagram. Needs `present`
+// evaluated at check time.
+// Open: the rules below read through the optional semantics. Needs paths
+// through `Option` in checks. Each predicate stands for the expression
+// in its comment.
+// kind == Link implies semantics.role == Link
+// kind == Button implies semantics.role == Button
+// Decorative imagery is explicitly marked, on an image (§7):
+// semantics.decorative implies kind == Image
+// An image shows the picture of its source, and only an image has one
+// (records/console-design.md D161): kind == Image implies
+// present(source), and present(source) implies kind == Image. Needs
+// `present` evaluated at check time.
+// Each control is declared on one kind of primitive, also in an
+// unselected branch (controls.spec control_kind):
+// semantics.control == Form or semantics.control == Tabs
+//   or semantics.control == Tab or semantics.control == Dialog
+//   or semantics.control == Disclosure
+//   or semantics.control == Collection or semantics.control == Choice
+//   or semantics.control == OptionalField
+//   or semantics.control == ListField
+//   or semantics.control == MapField
+//   implies kind == Column
+// semantics.control == TextField or semantics.control == NaturalField
+//   or semantics.control == IntegerField
+//   or semantics.control == DecimalField
+//   or semantics.control == DurationField
+//   or semantics.control == CodeEditor
+//   or semantics.control == Checkbox
+//   or semantics.control == SubmitButton
+//   or semantics.control == ActionButton
+//   or semantics.control == AccessNotice or semantics.control == Option
+//   implies kind == Text
+// A form key belongs to a control that holds a value, `required` to one
+// that may lack one, and a value to an option (0.6.x form_controls):
+// present(field) implies semantics.control == TextField
+//   or semantics.control == NaturalField
+//   or semantics.control == IntegerField
+//   or semantics.control == DecimalField
+//   or semantics.control == DurationField
+//   or semantics.control == CodeEditor
+//   or semantics.control == Checkbox or semantics.control == Choice
+//   or semantics.control == OptionalField
+//   or semantics.control == ListField
+//   or semantics.control == MapField
+// present(required) implies semantics.control == TextField
+//   or semantics.control == NaturalField or semantics.control == Choice
+// present(value) implies semantics.control == Option
+//   or semantics.role == Meter or kind == Bar
+// A meter's range, parts and best value belong to a meter, which has
+// its value and its label (records/console-design.md D105):
+// present(min) or present(max) or present(low) or present(high)
+//   or present(optimum) implies semantics.role == Meter, and
+// semantics.role == Meter implies kind == Text and present(value)
+//   and present(semantics.label).
+// A language belongs to a code block and names it safely in a class:
+// present(language) implies semantics.role == Code, and the language
+// is ^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$. Also needs `present` evaluated
+// at check time and the text of a bound run, known only at run time.
+// A form scope belongs to a form, which submits exclusively (§8):
+// present(as) implies semantics.control == Form, and each event binding
+// of event Submit has concurrency Exclusive. Also needs `present`
+// evaluated at check time: both parts hold where `as` is present.
+// An element binds only the events its kind raises (Core ES463, corpus
+// row 25):
+// Submit on a form (semantics.control == Form), Press on a Button or an
+// ActionButton, Change on a TextField, a NaturalField, an IntegerField, a
+// DecimalField, a DurationField, a CodeEditor, a Checkbox or a Choice.
+// The markers, the lines and the file belong to a code editor or a code
+// view, the Tab key's indentation to a code editor, and a first text
+// from the data to a code editor or a text field
+// (records/console-design.md D129, D131, D134 to D136):
+// present(markers) or present(lines) or present(file)
+//   implies semantics.control == CodeEditor
+//   or semantics.control == CodeView;
+// present(tabIndents) implies semantics.control == CodeEditor;
+// present(initial) implies semantics.control == CodeEditor
+//   or semantics.control == TextField;
+// a CodeView has lines.
+// Also needs `present` evaluated at check time.
+// Open: text, a destination, a capability, `enabled`, `available` and a
+// form scope appear only on the kinds that take them. Needs `present`
+// evaluated at check time. The writer holds `available` to a
+// Disclosure.
+// A layout container (§6 Primitives) holds no bare text runs (§4).
+// Open: a link or button contains no other interactive control (§4).
+// Needs recursion over the descendants of an element, and paths through
+// `Option` (Body.element).
+// Open: an ordered or unordered list holds list items, and a list item
+// is a child of a list (records/console-design.md D52). Needs the parent
+// of an element, recursion through the calls, slots, choices and
+// repetitions between them, and paths through `Option`.
+// Open: a table holds at most one caption, its first child, then rows;
+// a row holds header cells and cells; a caption and a row are children
+// of a table, a cell of a row (records/console-design.md D54); a cell
+// holds runs or children, not both, and none of them is a part of a
+// table (D143). Needs the parent of an element, recursion through what
+// lies between them, paths through `Option`, `present` evaluated at
+// check time and indexed access to list items.
+// Open: a bar list holds bars, a bar is a child of a bar list and has
+// its value, and a bar list has its label (records/console-design.md
+// D107). Needs the parent of an element, recursion through what lies
+// between them and paths through `Option`.
+// Open: a description list holds description groups, a group holds
+// description terms and description details, and each of these is a
+// child of its parent (records/console-design.md D111). Needs the
+// parent of an element, recursion through the calls, slots, choices
+// and repetitions between them, and paths through `Option`.
+#[undeclared]
+fn linkHasLinkRole(kind: ElementKind, semantics: Semantics?) -> Bool;
 
-    check id != ""
-    check as != ""
-    check unique(children)
-    check unique(events)
-    # Text, headings, list items, quotes, header cells, captions, bars and
-    # the terms and details of a description list hold runs, not children;
-    # a data cell holds runs or children (D143);
-    # images, host leaves and graphs have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails or kind == Graph implies empty(children)
-    # Open: a graph, and only a graph, draws a diagram. Needs `present`
-    # evaluated at check time.
-    check present(diagram) == (kind == Graph)
-    # Open: the rules below read through the optional semantics. Needs paths
-    # through `Option` in checks. Each predicate stands for the expression
-    # in its comment.
-    # kind == Link implies semantics.role == Link
-    check linkHasLinkRole(kind, semantics)
-    # kind == Button implies semantics.role == Button
-    check buttonHasButtonRole(kind, semantics)
-    # Decorative imagery is explicitly marked, on an image (§7):
-    # semantics.decorative implies kind == Image
-    check decorativeIsImage(kind, semantics)
-    # An image shows the picture of its source, and only an image has one
-    # (records/console-design.md D161): kind == Image implies
-    # present(source), and present(source) implies kind == Image. Needs
-    # `present` evaluated at check time.
-    check imageSource(kind, source)
-    # Each control is declared on one kind of primitive, also in an
-    # unselected branch (controls.spec control_kind):
-    # semantics.control == Form or semantics.control == Tabs
-    #   or semantics.control == Tab or semantics.control == Dialog
-    #   or semantics.control == Disclosure
-    #   or semantics.control == Collection or semantics.control == Choice
-    #   or semantics.control == OptionalField
-    #   or semantics.control == ListField
-    #   or semantics.control == MapField
-    #   implies kind == Column
-    check containerControlOnColumn(kind, semantics)
-    # semantics.control == TextField or semantics.control == NaturalField
-    #   or semantics.control == IntegerField
-    #   or semantics.control == DecimalField
-    #   or semantics.control == DurationField
-    #   or semantics.control == CodeEditor
-    #   or semantics.control == Checkbox
-    #   or semantics.control == SubmitButton
-    #   or semantics.control == ActionButton
-    #   or semantics.control == AccessNotice or semantics.control == Option
-    #   implies kind == Text
-    check fieldControlOnText(kind, semantics)
-    # A form key belongs to a control that holds a value, `required` to one
-    # that may lack one, and a value to an option (0.6.x form_controls):
-    # present(field) implies semantics.control == TextField
-    #   or semantics.control == NaturalField
-    #   or semantics.control == IntegerField
-    #   or semantics.control == DecimalField
-    #   or semantics.control == DurationField
-    #   or semantics.control == CodeEditor
-    #   or semantics.control == Checkbox or semantics.control == Choice
-    #   or semantics.control == OptionalField
-    #   or semantics.control == ListField
-    #   or semantics.control == MapField
-    check keyedControl(semantics, field)
-    # present(required) implies semantics.control == TextField
-    #   or semantics.control == NaturalField or semantics.control == Choice
-    check requirableControl(semantics, required)
-    # present(value) implies semantics.control == Option
-    #   or semantics.role == Meter or kind == Bar
-    check optionValue(semantics, value)
-    # A meter's range, parts and best value belong to a meter, which has
-    # its value and its label (records/console-design.md D105):
-    # present(min) or present(max) or present(low) or present(high)
-    #   or present(optimum) implies semantics.role == Meter, and
-    # semantics.role == Meter implies kind == Text and present(value)
-    #   and present(semantics.label).
-    check meterParts(kind, semantics, value, min, max, low, high, optimum)
-    # A language belongs to a code block and names it safely in a class:
-    # present(language) implies semantics.role == Code, and the language
-    # is ^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$. Also needs `present` evaluated
-    # at check time and the text of a bound run, known only at run time.
-    check codeLanguage(semantics, language)
-    # A form scope belongs to a form, which submits exclusively (§8):
-    # present(as) implies semantics.control == Form, and each event binding
-    # of event Submit has concurrency Exclusive. Also needs `present`
-    # evaluated at check time: both parts hold where `as` is present.
-    check formScope(semantics, as, events)
-    # An element binds only the events its kind raises (Core ES463, corpus
-    # row 25):
-    # Submit on a form (semantics.control == Form), Press on a Button or an
-    # ActionButton, Change on a TextField, a NaturalField, an IntegerField, a
-    # DecimalField, a DurationField, a CodeEditor, a Checkbox or a Choice.
-    check raisedEvents(kind, semantics, events)
-    # The markers, the lines and the file belong to a code editor or a code
-    # view, the Tab key's indentation to a code editor, and a first text
-    # from the data to a code editor or a text field
-    # (records/console-design.md D129, D131, D134 to D136):
-    # present(markers) or present(lines) or present(file)
-    #   implies semantics.control == CodeEditor
-    #   or semantics.control == CodeView;
-    # present(tabIndents) implies semantics.control == CodeEditor;
-    # present(initial) implies semantics.control == CodeEditor
-    #   or semantics.control == TextField;
-    # a CodeView has lines.
-    # Also needs `present` evaluated at check time.
-    check editorAttributes(semantics, markers, tabIndents, lines, file, initial)
-    # Open: text, a destination, a capability, `enabled`, `available` and a
-    # form scope appear only on the kinds that take them. Needs `present`
-    # evaluated at check time. The writer holds `available` to a
-    # Disclosure.
-    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails
-    check present(destination) implies kind == Link or kind == Host
-    check present(capability) implies kind == Host
-    check present(language) implies kind == Text
-    check present(closedSet) implies kind == Column
-    check present(markers) implies kind == Text
-    check present(tabIndents) implies kind == Text
-    check present(lines) implies kind == Text
-    check present(file) implies kind == Text
-    check present(initial) implies kind == Text
-    check present(enabled) implies kind == Button
-    check present(available) implies kind == Column
-    check present(as) implies kind == Column
-    # A layout container (§6 Primitives) holds no bare text runs (§4).
-    check kind == Column or kind == Row or kind == Grid or kind == Stack or kind == Scroll implies all c in children : c.form != TextRuns
-    # Open: a link or button contains no other interactive control (§4).
-    # Needs recursion over the descendants of an element, and paths through
-    # `Option` (Body.element).
-    check noNestedControl(kind, children)
-    # Open: an ordered or unordered list holds list items, and a list item
-    # is a child of a list (records/console-design.md D52). Needs the parent
-    # of an element, recursion through the calls, slots, choices and
-    # repetitions between them, and paths through `Option`.
-    check listItems(kind, children)
-    # Open: a table holds at most one caption, its first child, then rows;
-    # a row holds header cells and cells; a caption and a row are children
-    # of a table, a cell of a row (records/console-design.md D54); a cell
-    # holds runs or children, not both, and none of them is a part of a
-    # table (D143). Needs the parent of an element, recursion through what
-    # lies between them, paths through `Option`, `present` evaluated at
-    # check time and indexed access to list items.
-    check tableParts(kind, children)
-    # Open: a bar list holds bars, a bar is a child of a bar list and has
-    # its value, and a bar list has its label (records/console-design.md
-    # D107). Needs the parent of an element, recursion through what lies
-    # between them and paths through `Option`.
-    check barParts(kind, children, value, semantics)
-    # Open: a description list holds description groups, a group holds
-    # description terms and description details, and each of these is a
-    # child of its parent (records/console-design.md D111). Needs the
-    # parent of an element, recursion through the calls, slots, choices
-    # and repetitions between them, and paths through `Option`.
-    check descriptionGroups(kind, children)
+#[undeclared]
+fn buttonHasButtonRole(kind: ElementKind, semantics: Semantics?) -> Bool;
+
+#[undeclared]
+fn decorativeIsImage(kind: ElementKind, semantics: Semantics?) -> Bool;
+
+#[undeclared]
+fn imageSource(kind: ElementKind, source: std::core::Resource?) -> Bool;
+
+#[undeclared]
+fn containerControlOnColumn(kind: ElementKind, semantics: Semantics?) -> Bool;
+
+#[undeclared]
+fn fieldControlOnText(kind: ElementKind, semantics: Semantics?) -> Bool;
+
+#[undeclared]
+fn keyedControl(semantics: Semantics?, field: TextRuns?) -> Bool;
+
+#[undeclared]
+fn requirableControl(semantics: Semantics?, required: Binding?) -> Bool;
+
+#[undeclared]
+fn optionValue(semantics: Semantics?, value: TextRuns?) -> Bool;
+
+#[undeclared]
+fn meterParts(kind: ElementKind, semantics: Semantics?, value: TextRuns?, min: TextRuns?, max: TextRuns?, low: TextRuns?, high: TextRuns?, optimum: TextRuns?) -> Bool;
+
+#[undeclared]
+fn codeLanguage(semantics: Semantics?, language: TextRuns?) -> Bool;
+
+#[undeclared]
+fn formScope(semantics: Semantics?, as: String?, events: List<EventBinding>) -> Bool;
+
+#[undeclared]
+fn raisedEvents(kind: ElementKind, semantics: Semantics?, events: List<EventBinding>) -> Bool;
+
+#[undeclared]
+fn editorAttributes(semantics: Semantics?, markers: Binding?, tabIndents: Binding?, lines: Binding?, file: Binding?, initial: Binding?) -> Bool;
+
+#[undeclared]
+fn noNestedControl(kind: ElementKind, children: List<Body>) -> Bool;
+
+#[undeclared]
+fn listItems(kind: ElementKind, children: List<Body>) -> Bool;
+
+#[undeclared]
+fn tableParts(kind: ElementKind, children: List<Body>) -> Bool;
+
+#[undeclared]
+fn barParts(kind: ElementKind, children: List<Body>, value: TextRuns?, semantics: Semantics?) -> Bool;
+
+#[undeclared]
+fn descriptionGroups(kind: ElementKind, children: List<Body>) -> Bool;
+
+#[seq(64)]
+#[rules([
+self.id != "",
+self.as != "",
+spec01::unique(self.children),
+spec01::unique(self.events),
+!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.ListItem || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.DescriptionDetails || self.kind == ElementKind.Graph) || spec01::empty(self.children),
+spec01::present(self.diagram) == (self.kind == ElementKind.Graph),
+linkHasLinkRole(self.kind, self.semantics),
+buttonHasButtonRole(self.kind, self.semantics),
+decorativeIsImage(self.kind, self.semantics),
+imageSource(self.kind, self.source),
+containerControlOnColumn(self.kind, self.semantics),
+fieldControlOnText(self.kind, self.semantics),
+keyedControl(self.semantics, self.field),
+requirableControl(self.semantics, self.required),
+optionValue(self.semantics, self.value),
+meterParts(self.kind, self.semantics, self.value, self.min, self.max, self.low, self.high, self.optimum),
+codeLanguage(self.semantics, self.language),
+formScope(self.semantics, self.as, self.events),
+raisedEvents(self.kind, self.semantics, self.events),
+editorAttributes(self.semantics, self.markers, self.tabIndents, self.lines, self.file, self.initial),
+!spec01::present(self.text) || (self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Link || self.kind == ElementKind.Host || self.kind == ElementKind.ListItem || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Cell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.DescriptionDetails),
+!spec01::present(self.destination) || (self.kind == ElementKind.Link || self.kind == ElementKind.Host),
+!spec01::present(self.capability) || self.kind == ElementKind.Host,
+!spec01::present(self.language) || self.kind == ElementKind.Text,
+!spec01::present(self.closedSet) || self.kind == ElementKind.Column,
+!spec01::present(self.markers) || self.kind == ElementKind.Text,
+!spec01::present(self.tabIndents) || self.kind == ElementKind.Text,
+!spec01::present(self.lines) || self.kind == ElementKind.Text,
+!spec01::present(self.file) || self.kind == ElementKind.Text,
+!spec01::present(self.initial) || self.kind == ElementKind.Text,
+!spec01::present(self.enabled) || self.kind == ElementKind.Button,
+!spec01::present(self.available) || self.kind == ElementKind.Column,
+!spec01::present(self.as) || self.kind == ElementKind.Column,
+!(self.kind == ElementKind.Column || self.kind == ElementKind.Row || self.kind == ElementKind.Grid || self.kind == ElementKind.Stack || self.kind == ElementKind.Scroll) || all(self.children, |c| c.form != BodyForm.TextRuns),
+noNestedControl(self.kind, self.children),
+listItems(self.kind, self.children),
+tableParts(self.kind, self.children),
+barParts(self.kind, self.children, self.value, self.semantics),
+descriptionGroups(self.kind, self.children)
+])]
+struct Element {
+    id: String;
+    kind: ElementKind;
+    anchor: Binding?;
+    text: TextRuns?;
+    destination: Destination?;
+    capability: String?;
+    enabled: Binding?;
+    available: Binding?;
+    as: String?;
+    field: TextRuns?;
+    required: Binding?;
+    value: TextRuns?;
+    language: TextRuns?;
+    closedSet: TextRuns?;
+    min: TextRuns?;
+    max: TextRuns?;
+    low: TextRuns?;
+    high: TextRuns?;
+    optimum: TextRuns?;
+    diagram: Diagram?;
+    markers: Binding?;
+    tabIndents: Binding?;
+    lines: Binding?;
+    file: Binding?;
+    initial: Binding?;
+    source: std::core::Resource?;
+    layout: Layout?;
+    appearance: Appearance?;
+    semantics: Semantics?;
+    #[default([])]
+    events: List<EventBinding>;
+    #[default([])]
+    children: List<Body>;
 }
 
-# A registered application route (§2: the chapter route resolves a chapter
-# ID through the application's route table).
-type Route {
-    name : Text
-    parameter : Text = "id"
-
-    check name != ""
-    check parameter != ""
+// A registered application route (§2: the chapter route resolves a chapter
+// ID through the application's route table).
+#[seq(65)]
+#[rules([
+self.name != "",
+self.parameter != ""
+])]
+struct Route {
+    name: String;
+    #[default("id")]
+    parameter: String;
 }
 
-# Where a link goes: a registered route with its argument binding, a local
-# page link, or an external address outside the site
-# (records/console-design.md D56); a link and an address are literal or
-# bound.
-type Destination {
-    route : Option<Route>
-    argument : Option<Binding>
-    href : Option<TextRuns>
-    external : Option<TextRuns>
+// Where a link goes: a registered route with its argument binding, a local
+// page link, or an external address outside the site
+// (records/console-design.md D56); a link and an address are literal or
+// bound.
+// Open: a route with its argument, an href or an external address, one
+// of them. Needs `present` and `absent` evaluated at check time.
+// Open: an href is a document of the site, named from the site's root
+// directory as Page.file is, an anchor of the page, or both,
+// ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$
+// (page.spec supported_node; records/console-design.md D58), or a file
+// the build ships beside them, named so, ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$
+// and no `.html` document, which is the path of a std::core::Resource of
+// placement Product (D108); and an external address an absolute http or
+// https URL, a local server's among them, whose host [::1] is the one
+// IPv6 address it names (D108),
+// ^https?://([A-Za-z0-9-]+([.][A-Za-z0-9-]+)*|\[::1\])(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]*)?$.
+// Needs paths through `Option` (the address is an Option of TextRuns)
+// and the text of a bound run, known only at run time.
+#[undeclared]
+fn localPageLink(href: TextRuns?) -> Bool;
 
-    # Open: a route with its argument, an href or an external address, one
-    # of them. Needs `present` and `absent` evaluated at check time.
-    check present(route) == present(argument)
-    check present(route) implies absent(href) and absent(external)
-    check present(href) implies absent(external)
-    check present(route) or present(href) or present(external)
-    # Open: an href is a document of the site, named from the site's root
-    # directory as Page.file is, an anchor of the page, or both,
-    # ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$
-    # (page.spec supported_node; records/console-design.md D58), or a file
-    # the build ships beside them, named so, ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$
-    # and no `.html` document, which is the path of a std::core::Resource of
-    # placement Product (D108); and an external address an absolute http or
-    # https URL, a local server's among them, whose host [::1] is the one
-    # IPv6 address it names (D108),
-    # ^https?://([A-Za-z0-9-]+([.][A-Za-z0-9-]+)*|\[::1\])(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]*)?$.
-    # Needs paths through `Option` (the address is an Option of TextRuns)
-    # and the text of a bound run, known only at run time.
-    check localPageLink(href)
-    check externalLink(external)
+#[undeclared]
+fn externalLink(external: TextRuns?) -> Bool;
+
+#[seq(66)]
+#[rules([
+spec01::present(self.route) == spec01::present(self.argument),
+!spec01::present(self.route) || spec01::absent(self.href) && spec01::absent(self.external),
+!spec01::present(self.href) || spec01::absent(self.external),
+spec01::present(self.route) || spec01::present(self.href) || spec01::present(self.external),
+localPageLink(self.href),
+externalLink(self.external)
+])]
+struct Destination {
+    route: Route?;
+    argument: Binding?;
+    href: TextRuns?;
+    external: TextRuns?;
 }
 
-# A typed argument of a call, an action or a message: the parameter it fills
-# and its value, a literal text (`id="console"`), a binding
-# (`label={type.name}`) or, for a call, a message filled when the page is
-# built (`label={itemLabel(label: label)}`, records/console-design.md D83).
-# Literal and bound values are distinct forms, so a literal needs no
-# escaping and its span is the quoted text (records/jsx-corpus.md, decision
-# 4). Tagged as Body is.
-#
-# An argument of a page gives an entry's parameter the model's records too
-# (records/page-values-design.md §2.2, records/console-design.md D170):
-# Record gives a parameter of a record type the one instance `record`
-# names, and Instances gives a parameter of type `List<T>` every instance of
-# exactly the record type `T`, in the model's order; it names nothing.
-# `record` is a text, the instance's name as a unit writes it: spec 0.1 has
-# no type for a reference to an instance of any type, so the writer holds
-# the name to an instance of the parameter's type and refuses any other by
-# name. No JSX form writes these two: a page is library source
-# (`page.spec`), and a call, an action and a message take the other three.
-type ArgumentForm = Literal | Binding | Message | Record | Instances
+// A typed argument of a call, an action or a message: the parameter it fills
+// and its value, a literal text (`id="console"`), a binding
+// (`label={type.name}`) or, for a call, a message filled when the page is
+// built (`label={itemLabel(label: label)}`, records/console-design.md D83).
+// Literal and bound values are distinct forms, so a literal needs no
+// escaping and its span is the quoted text (records/jsx-corpus.md, decision
+// 4). Tagged as Body is.
+//
+// An argument of a page gives an entry's parameter the model's records too
+// (records/page-values-design.md §2.2, records/console-design.md D170):
+// Record gives a parameter of a record type the one instance `record`
+// names, and Instances gives a parameter of type `List<T>` every instance of
+// exactly the record type `T`, in the model's order; it names nothing.
+// `record` is a text, the instance's name as a unit writes it: spec 0.1 has
+// no type for a reference to an instance of any type, so the writer holds
+// the name to an instance of the parameter's type and refuses any other by
+// name. No JSX form writes these two: a page is library source
+// (`page.spec`), and a call, an action and a message take the other three.
+#[seq(67)]
+enum ArgumentForm { Literal, Binding, Message, Record, Instances }
 
-type Argument {
-    parameter : Text
-    form : ArgumentForm
-    literal : Option<Text>
-    value : Option<Binding>
-    message : Option<Message>
-    record : Option<Text>
-
-    check parameter != ""
-    # Open: the value the form names is present and no other. Needs
-    # `present` and `absent` evaluated at check time.
-    check form == Literal implies present(literal) and absent(value) and absent(message) and absent(record)
-    check form == Binding implies present(value) and absent(literal) and absent(message) and absent(record)
-    check form == Message implies present(message) and absent(literal) and absent(value) and absent(record)
-    check form == Record implies present(record) and absent(literal) and absent(value) and absent(message)
-    check form == Instances implies absent(literal) and absent(value) and absent(message) and absent(record)
-    check form == Record implies record != ""
+// Open: the value the form names is present and no other. Needs
+// `present` and `absent` evaluated at check time.
+#[seq(68)]
+#[rules([
+self.parameter != "",
+!(self.form == ArgumentForm.Literal) || spec01::present(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.record),
+!(self.form == ArgumentForm.Binding) || spec01::present(self.value) && spec01::absent(self.literal) && spec01::absent(self.message) && spec01::absent(self.record),
+!(self.form == ArgumentForm.Message) || spec01::present(self.message) && spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.record),
+!(self.form == ArgumentForm.Record) || spec01::present(self.record) && spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.message),
+!(self.form == ArgumentForm.Instances) || spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.record),
+!(self.form == ArgumentForm.Record) || self.record != ""
+])]
+struct Argument {
+    parameter: String;
+    form: ArgumentForm;
+    literal: String?;
+    value: Binding?;
+    message: Message?;
+    record: String?;
 }
 
-# The content a call supplies for one slot of the component it calls.
-type SlotFill {
-    slot : Text
-    content : List<Body> = []
-
-    check slot != ""
-    check unique(content)
+// The content a call supplies for one slot of the component it calls.
+#[seq(69)]
+#[rules([
+self.slot != "",
+spec01::unique(self.content)
+])]
+struct SlotFill {
+    slot: String;
+    #[default([])]
+    content: List<Body>;
 }
 
-# A call of another component, or an application's previously checked
-# subtree (JSX Include). `key` identifies the instance among its siblings.
-# A call of a component whose body is a form binds that form's scope and
-# its submission (records/console-design.md D142): `as` names the
-# FormScope the content it gives sees, and `events` the action it submits,
-# so a screen binds a form without writing its element (JSX
-# `<Form as="run" onSubmit={action(...)}>`).
-type Call {
-    id : Text = ""
-    component : Component
-    arguments : List<Argument> = []
-    slots : List<SlotFill> = []
-    key : Option<Binding>
-    as : Option<Text>
-    events : List<EventBinding> = []
+// A call of another component, or an application's previously checked
+// subtree (JSX Include). `key` identifies the instance among its siblings.
+// A call of a component whose body is a form binds that form's scope and
+// its submission (records/console-design.md D142): `as` names the
+// FormScope the content it gives sees, and `events` the action it submits,
+// so a screen binds a form without writing its element (JSX
+// `<Form as="run" onSubmit={action(...)}>`).
+// Open: a call binds a scope and events only on a component whose body
+// is one element, a form (semantics.control == Form) that binds neither
+// of its own; it binds Submit once, with its scope, exclusively (§8).
+// Needs paths through `Option` (Body.element, Element.semantics) and
+// `present` evaluated at check time.
+// One argument per parameter of the called component, or none for a
+// parameter with a default (D80) or of type `Option<T>`, which a call
+// that gives no argument leaves absent (D105), and slot fills that name
+// its declared slots, each singleton slot once and every required slot
+// filled (§4).
+#[undeclared]
+fn formCall(component: Component, as: String?, events: List<EventBinding>) -> Bool;
 
-    check unique(arguments)
-    check unique(slots)
-    check unique(events)
-    check as != ""
-    # Open: a call binds a scope and events only on a component whose body
-    # is one element, a form (semantics.control == Form) that binds neither
-    # of its own; it binds Submit once, with its scope, exclusively (§8).
-    # Needs paths through `Option` (Body.element, Element.semantics) and
-    # `present` evaluated at check time.
-    check formCall(component, as, events)
-    # One argument per parameter of the called component, or none for a
-    # parameter with a default (D80) or of type `Option<T>`, which a call
-    # that gives no argument leaves absent (D105), and slot fills that name
-    # its declared slots, each singleton slot once and every required slot
-    # filled (§4).
-    check all a in arguments : contains(component.parameters.name, a.parameter)
-    check all p in component.parameters : count(arguments.parameter, p.name) == 1 or ((p.default != "" or startsWith(p.valueType, "Option<")) and count(arguments.parameter, p.name) == 0)
-    check all f in slots : contains(component.slots.name, f.slot)
-    check all s in component.slots : s.cardinality != Many implies count(slots.slot, s.name) <= 1
-    check all s in component.slots : s.cardinality == One implies count(slots.slot, s.name) >= 1
+#[seq(70)]
+#[rules([
+spec01::unique(self.arguments),
+spec01::unique(self.slots),
+spec01::unique(self.events),
+self.as != "",
+formCall(self.component, self.as, self.events),
+all(self.arguments, |a| spec01::contains(map(self.component.parameters, |item| item.name), a.parameter)),
+all(self.component.parameters, |p| spec01::count(map(self.arguments, |item| item.parameter), p.name) == spec01::natural(1) || (p.default != "" || spec01::startsWith(p.valueType, "Option<")) && spec01::count(map(self.arguments, |item| item.parameter), p.name) == spec01::natural(0)),
+all(self.slots, |f| spec01::contains(map(self.component.slots, |item| item.name), f.slot)),
+all(self.component.slots, |s| !(s.cardinality != Cardinality.Many) || spec01::count(map(self.slots, |item| item.slot), s.name) <= spec01::natural(1)),
+all(self.component.slots, |s| !(s.cardinality == Cardinality.One) || spec01::count(map(self.slots, |item| item.slot), s.name) >= spec01::natural(1))
+])]
+struct Call {
+    #[default("")]
+    id: String;
+    component: Component;
+    #[default([])]
+    arguments: List<Argument>;
+    #[default([])]
+    slots: List<SlotFill>;
+    key: Binding?;
+    as: String?;
+    #[default([])]
+    events: List<EventBinding>;
 }
 
-# Ordered text content (§4): literals, bindings, localized messages and the
-# content of an inline slot, in reading order. A text value that may be
-# literal or bound (an href, a variant) is TextRuns too.
-type TextRuns {
-    runs : List<Run>
-
-    check nonempty(runs)
+// Ordered text content (§4): literals, bindings, localized messages and the
+// content of an inline slot, in reading order. A text value that may be
+// literal or bound (an href, a variant) is TextRuns too.
+#[seq(71)]
+#[rules([
+spec01::nonempty(self.runs)
+])]
+struct TextRuns {
+    runs: List<Run>;
 }
 
-# The forms of a run (§5: Literal | Binding | Message, and SlotRef for the
-# inline slot a component's text shows, as `<Text>{children}</Text>` of the
-# kit), tagged as Body is.
-type RunForm = Literal | Binding | Message | SlotRef
+// The forms of a run (§5: Literal | Binding | Message, and SlotRef for the
+// inline slot a component's text shows, as `<Text>{children}</Text>` of the
+// kit), tagged as Body is.
+#[seq(72)]
+enum RunForm { Literal, Binding, Message, SlotRef }
 
-# How a run shows inline (records/console-design.md D55): Plain text, or
-# Emphasis, Strong, Code, or a Link to the run's destination. It is apart
-# from the run's form, which says where its text comes from, so a binding or
-# a slot's content may be emphasized. A document's text comes as such runs,
-# never as markup: a literal holding `*`, `_`, a backquote, `[`, `<` or `\`
-# is text with those characters.
-type InlineForm = Plain | Emphasis | Strong | Code | Link
+// How a run shows inline (records/console-design.md D55): Plain text, or
+// Emphasis, Strong, Code, or a Link to the run's destination. It is apart
+// from the run's form, which says where its text comes from, so a binding or
+// a slot's content may be emphasized. A document's text comes as such runs,
+// never as markup: a literal holding `*`, `_`, a backquote, `[`, `<` or `\`
+// is text with those characters.
+#[seq(73)]
+enum InlineForm { Plain, Emphasis, Strong, Code, Link }
 
-type Run {
-    form : RunForm
-    literal : Option<Text>
-    binding : Option<Binding>
-    message : Option<Message>
-    slot : Option<SlotRef>
-    inline : InlineForm = Plain
-    destination : Option<Destination>
-
-    # Open: the value the form names is present and no other. Needs
-    # `present` and `absent` evaluated at check time.
-    check form == Literal implies present(literal) and absent(binding) and absent(message) and absent(slot)
-    check form == Binding implies present(binding) and absent(literal) and absent(message) and absent(slot)
-    check form == Message implies present(message) and absent(literal) and absent(binding) and absent(slot)
-    check form == SlotRef implies present(slot) and absent(literal) and absent(binding) and absent(message)
-    # Open: a link run goes to its destination, and no other run has one.
-    check (inline == Link) == present(destination)
+// Open: the value the form names is present and no other. Needs
+// `present` and `absent` evaluated at check time.
+// Open: a link run goes to its destination, and no other run has one.
+#[seq(74)]
+#[rules([
+!(self.form == RunForm.Literal) || spec01::present(self.literal) && spec01::absent(self.binding) && spec01::absent(self.message) && spec01::absent(self.slot),
+!(self.form == RunForm.Binding) || spec01::present(self.binding) && spec01::absent(self.literal) && spec01::absent(self.message) && spec01::absent(self.slot),
+!(self.form == RunForm.Message) || spec01::present(self.message) && spec01::absent(self.literal) && spec01::absent(self.binding) && spec01::absent(self.slot),
+!(self.form == RunForm.SlotRef) || spec01::present(self.slot) && spec01::absent(self.literal) && spec01::absent(self.binding) && spec01::absent(self.message),
+(self.inline == InlineForm.Link) == spec01::present(self.destination)
+])]
+struct Run {
+    form: RunForm;
+    literal: String?;
+    binding: Binding?;
+    message: Message?;
+    slot: SlotRef?;
+    #[default(InlineForm.Plain)]
+    inline: InlineForm;
+    destination: Destination?;
 }
 
-# A localized message with named typed arguments, so translators can reorder
-# phrases (§4). `key` names the message's text: a Text in scope, a
-# parameter of the component, whose value is its default or a caller's
-# argument. The text's placeholders, each a name in braces (`{label}`, an
-# identifier), are filled by the arguments of those names when the page is
-# built; a text holds no other brace (records/console-design.md D83). An
-# argument may be live, such as a field of a row: the message is then a
-# text the page shows, an accessible name or a text run, whose placeholder
-# the runtime fills for each row, never a value (D146).
-type Message {
-    key : Text
-    arguments : List<Argument> = []
-
-    check key != ""
-    check unique(arguments)
-    check unique(arguments.parameter)
+// A localized message with named typed arguments, so translators can reorder
+// phrases (§4). `key` names the message's text: a Text in scope, a
+// parameter of the component, whose value is its default or a caller's
+// argument. The text's placeholders, each a name in braces (`{label}`, an
+// identifier), are filled by the arguments of those names when the page is
+// built; a text holds no other brace (records/console-design.md D83). An
+// argument may be live, such as a field of a row: the message is then a
+// text the page shows, an accessible name or a text run, whose placeholder
+// the runtime fills for each row, never a value (D146).
+#[seq(75)]
+#[rules([
+self.key != "",
+spec01::unique(self.arguments),
+spec01::unique(map(self.arguments, |item| item.parameter))
+])]
+struct Message {
+    key: String;
+    #[default([])]
+    arguments: List<Argument>;
 }
 
-# A message the runtime shows when it meets a case that its element or its
-# Query names (records/console-design.md D83): `code` names the case (an
-# entry a decimal field does not take, `negative`; a key a map's entries
-# hold twice, `duplicate`; an answer of an HTTP status, `http`) and `text`
-# is the message, known when the page is built, whose placeholders, as a
-# Message's text holds them, the runtime fills with the machine values of
-# the case: a label, the entry as a JSON text, a position, a status, a code.
-# Those stay untranslated; the words around them are the IR's.
-type MessageText {
-    code : Text
-    text : TextRuns
-
-    check code != ""
+// A message the runtime shows when it meets a case that its element or its
+// Query names (records/console-design.md D83): `code` names the case (an
+// entry a decimal field does not take, `negative`; a key a map's entries
+// hold twice, `duplicate`; an answer of an HTTP status, `http`) and `text`
+// is the message, known when the page is built, whose placeholders, as a
+// Message's text holds them, the runtime fills with the machine values of
+// the case: a label, the entry as a JSON text, a position, a status, a code.
+// Those stay untranslated; the words around them are the IR's.
+#[seq(76)]
+#[rules([
+self.code != ""
+])]
+struct MessageText {
+    code: String;
+    text: TextRuns;
 }
 
-# A conditional: only the chosen branch is evaluated, and an absent branch
-# contributes no item or gap (§4, Dynamic composition).
-type Choose {
-    predicate : Binding
-    thenBody : Body
-    elseBody : Option<Body>
+// A conditional: only the chosen branch is evaluated, and an absent branch
+// contributes no item or gap (§4, Dynamic composition).
+#[seq(77)]
+struct Choose {
+    predicate: Binding;
+    thenBody: Body;
+    elseBody: Body?;
 }
 
-# How a repetition keys its items: by a declared identity of the item, the
-# field path `key`, or by the item's position in the list, its index from 0.
-# A key never takes a value that can repeat. An identity is the item itself
-# in a list its owner declares `unique`, or a field its record type declares
-# with `check identity(<field>)` (service.spec), an open obligation: that no
-# two items of a list share the field needs a rule over each list that holds
-# the records; a rule over all instances of the type is another rule.
-# A position is no stable key (§5): a stateful or actionable node keeps
-# neither its draft nor its focus when the list moves, so a live list keyed
-# by position holds none.
-type RepeatKey = Identity | Index
+// How a repetition keys its items: by a declared identity of the item, the
+// field path `key`, or by the item's position in the list, its index from 0.
+// A key never takes a value that can repeat. An identity is the item itself
+// in a list its owner declares `unique`, or a field its record type declares
+// with `check identity(<field>)` (service.spec), an open obligation: that no
+// two items of a list share the field needs a rule over each list that holds
+// the records; a rule over all instances of the type is another rule.
+// A position is no stable key (§5): a stateful or actionable node keeps
+// neither its draft nor its focus when the list moves, so a live list keyed
+// by position holds none.
+#[seq(78)]
+enum RepeatKey { Identity, Index }
 
-# A keyed repetition. A repeated stateful or actionable node needs a stable
-# key unique among its siblings (§4).
-type Repeat {
-    collection : Binding
-    item : Text
-    keyBy : RepeatKey = Identity
-    key : Option<Binding>
-    body : Body
-
-    check item != ""
-    # Open: a key by identity names its path and a key by position none.
-    # Needs `present` and `absent` evaluated at check time.
-    check keyBy == Identity implies present(key)
-    check keyBy == Index implies absent(key)
+// A keyed repetition. A repeated stateful or actionable node needs a stable
+// key unique among its siblings (§4).
+// Open: a key by identity names its path and a key by position none.
+// Needs `present` and `absent` evaluated at check time.
+#[seq(79)]
+#[rules([
+self.item != "",
+!(self.keyBy == RepeatKey.Identity) || spec01::present(self.key),
+!(self.keyBy == RepeatKey.Index) || spec01::absent(self.key)
+])]
+struct Repeat {
+    collection: Binding;
+    item: String;
+    #[default(RepeatKey.Identity)]
+    keyBy: RepeatKey;
+    key: Binding?;
+    body: Body;
 }
 
-# A place in a component's body where a slot's content appears.
-type SlotRef {
-    name : Text
-
-    check name != ""
+// A place in a component's body where a slot's content appears.
+#[seq(80)]
+#[rules([
+self.name != ""
+])]
+struct SlotRef {
+    name: String;
 }
 
-# A live data source: `body` is a template filled from the answers of the
-# query use `source`, whose inputs the arguments supply, under the scope
-# named `as`, a Loaded<T> with T the use's answer. A binding is live when
-# its root is a Query scope, a form scope (Element.as) or the item of a
-# live repetition; every other binding is resolved at production.
-# `messages` are the texts of the scope's `error` when a read fails
-# (records/console-design.md D83): `http` (placeholders `status`, `code`,
-# `error`) for an answer of a status other than 2xx with the API's error
-# body, `httpText` (`status`, `text`) for one with another body,
-# `httpEmpty` (`status`) for one without a body, `network` (`reason`) when
-# no answer arrives, `answer` (`detail`) for an answer that breaks its
-# declared type and `input` (`detail`) for a request the page cannot build.
-type Query {
-    source : HttpUse
-    arguments : List<Argument> = []
-    as : Text
-    body : Body
-    messages : List<MessageText> = []
-
-    check source.query
-    check as != ""
-    check unique(arguments)
-    check unique(messages)
-    check unique(messages.code)
-    check all m in messages : m.code == "http" or m.code == "httpText" or m.code == "httpEmpty" or m.code == "network" or m.code == "answer" or m.code == "input"
-    # One argument per input of the use, named by its fields.
-    check all a in arguments : contains(source.fields, a.parameter)
-    check all f in source.fields : count(arguments.parameter, f) == 1
+// A live data source: `body` is a template filled from the answers of the
+// query use `source`, whose inputs the arguments supply, under the scope
+// named `as`, a Loaded<T> with T the use's answer. A binding is live when
+// its root is a Query scope, a form scope (Element.as) or the item of a
+// live repetition; every other binding is resolved at production.
+// `messages` are the texts of the scope's `error` when a read fails
+// (records/console-design.md D83): `http` (placeholders `status`, `code`,
+// `error`) for an answer of a status other than 2xx with the API's error
+// body, `httpText` (`status`, `text`) for one with another body,
+// `httpEmpty` (`status`) for one without a body, `network` (`reason`) when
+// no answer arrives, `answer` (`detail`) for an answer that breaks its
+// declared type and `input` (`detail`) for a request the page cannot build.
+// One argument per input of the use, named by its fields.
+#[seq(81)]
+#[rules([
+self.source.query,
+self.as != "",
+spec01::unique(self.arguments),
+spec01::unique(self.messages),
+spec01::unique(map(self.messages, |item| item.code)),
+all(self.messages, |m| m.code == "http" || m.code == "httpText" || m.code == "httpEmpty" || m.code == "network" || m.code == "answer" || m.code == "input"),
+all(self.arguments, |a| spec01::contains(self.source.fields, a.parameter)),
+all(self.source.fields, |f| spec01::count(map(self.arguments, |item| item.parameter), f) == spec01::natural(1))
+])]
+struct Query {
+    source: HttpUse;
+    #[default([])]
+    arguments: List<Argument>;
+    as: String;
+    body: Body;
+    #[default([])]
+    messages: List<MessageText>;
 }
 
-# A host expression retained until the instance has its inputs: the
-# expression text, its result type and the snapshot fields it reads. A
-# reader without a model gives `resultType` only where the position fixes
-# it (a test is Bool, a repetition's collection a List); absent, the writer
-# types the expression against the model. The text is spec 0.1's canonical
-# text of the forms a screen writes (records/ir-mapping.md, Expressions of
-# a binding): a field path, a text, natural or Boolean literal, a member,
-# `==` and `!=`, and `count(path)`, the number of items of a list or
-# entries of a map (records/console-design.md D140), the orderings `<`,
-# `<=`, `>` and `>=` (D141), and a decimal and a duration literal as an
-# operand of a comparison, in their canonical texts: `1.5`, and `1500ms`
-# for the `1.5s` a screen writes (D148).
-type Binding {
-    expression : Text
-    resultType : Option<Text>
-    dependencies : List<Text> = []
-
-    check expression != ""
-    check resultType != ""
-    check unique(dependencies)
+// A host expression retained until the instance has its inputs: the
+// expression text, its result type and the snapshot fields it reads. A
+// reader without a model gives `resultType` only where the position fixes
+// it (a test is Bool, a repetition's collection a List); absent, the writer
+// types the expression against the model. The text is spec 0.1's canonical
+// text of the forms a screen writes (records/ir-mapping.md, Expressions of
+// a binding): a field path, a text, natural or Boolean literal, a member,
+// `==` and `!=`, and `count(path)`, the number of items of a list or
+// entries of a map (records/console-design.md D140), the orderings `<`,
+// `<=`, `>` and `>=` (D141), and a decimal and a duration literal as an
+// operand of a comparison, in their canonical texts: `1.5`, and `1500ms`
+// for the `1.5s` a screen writes (D148).
+#[seq(82)]
+#[rules([
+self.expression != "",
+self.resultType != "",
+spec01::unique(self.dependencies)
+])]
+struct Binding {
+    expression: String;
+    resultType: String?;
+    #[default([])]
+    dependencies: List<String>;
 }
 
-# The kinds of a resolved instance: the element kinds, a host slot and an
-# embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
+// The kinds of a resolved instance: the element kinds, a host slot and an
+// embedded component instance (0.6.x page Card).
+#[seq(83)]
+enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Slot, Card }
 
-# One resolved text run: the definition node it came from, its presentation
-# variant, its text, how it shows inline and, for a link, its resolved local
-# address or its external address (Run.inline, Run.destination).
-type ResolvedRun {
-    node : Text
-    variant : Text = ""
-    text : Text
-    inline : InlineForm = Plain
-    href : Option<Text>
-    external : Option<Text>
-
-    check node != ""
-    check length(text) <= 16384
-    # Open: a link run has one address, local or external, and no other run
-    # has one. Needs `present` and `absent` evaluated at check time.
-    check (inline == Link) == (present(href) or present(external))
-    check present(href) implies absent(external)
-    # A local address is a document of the site, an anchor of the page, or
-    # both, ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$,
-    # or a file beside them (Destination), written without groups:
-    # page-safe segments joined by `/`, the last a `.html` document or a
-    # file name of page-safe parts joined by `.`.
-    check href == "" or matches(href, "#[a-zA-Z0-9_.-]*") or (matches(href, "[a-zA-Z0-9_/-]+[.]html") or matches(href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*") or matches(href, "[a-zA-Z0-9_/-]+[.][a-zA-Z0-9_.-]+") and not contains(href, "..") and not endsWith(href, ".")) and not startsWith(href, "/") and not contains(href, "//") and not contains(href, "/.")
-    # An external address is an absolute http or https URL (Destination):
-    # a host of dot-separated labels of letters, digits and `-` or [::1], an
-    # optional port of one to five digits, then an optional path, query or
-    # fragment.
-    check matches(external, "https?://[A-Za-z0-9.-]+") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") or matches(external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://\\[::1\\]") or matches(external, "https?://\\[::1\\]:[0-9]{1,5}") or matches(external, "https?://\\[::1\\][/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://\\[::1\\]:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*")
-    check all l in split(replace(afterFirst(external, "://"), "[:/?#].*", ""), ".") : matches(l, "[A-Za-z0-9-]+") or startsWith(afterFirst(external, "://"), "[::1]")
+// One resolved text run: the definition node it came from, its presentation
+// variant, its text, how it shows inline and, for a link, its resolved local
+// address or its external address (Run.inline, Run.destination).
+// Open: a link run has one address, local or external, and no other run
+// has one. Needs `present` and `absent` evaluated at check time.
+// A local address is a document of the site, an anchor of the page, or
+// both, ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$,
+// or a file beside them (Destination), written without groups:
+// page-safe segments joined by `/`, the last a `.html` document or a
+// file name of page-safe parts joined by `.`.
+// An external address is an absolute http or https URL (Destination):
+// a host of dot-separated labels of letters, digits and `-` or [::1], an
+// optional port of one to five digits, then an optional path, query or
+// fragment.
+#[seq(84)]
+#[rules([
+self.node != "",
+spec01::length(self.text) <= spec01::natural(16384),
+(self.inline == InlineForm.Link) == (spec01::present(self.href) || spec01::present(self.external)),
+!spec01::present(self.href) || spec01::absent(self.external),
+self.href == "" || spec01::matches(self.href, "#[a-zA-Z0-9_.-]*") || (spec01::matches(self.href, "[a-zA-Z0-9_/-]+[.]html") || spec01::matches(self.href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*") || spec01::matches(self.href, "[a-zA-Z0-9_/-]+[.][a-zA-Z0-9_.-]+") && !spec01::contains(self.href, "..") && !spec01::endsWith(self.href, ".")) && !spec01::startsWith(self.href, "/") && !spec01::contains(self.href, "//") && !spec01::contains(self.href, "/."),
+spec01::matches(self.external, "https?://[A-Za-z0-9.-]+") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://\\[::1\\]") || spec01::matches(self.external, "https?://\\[::1\\]:[0-9]{1,5}") || spec01::matches(self.external, "https?://\\[::1\\][/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://\\[::1\\]:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*"),
+all(spec01::split(spec01::replace(spec01::afterFirst(self.external, "://"), "[:/?#].*", ""), "."), |l| spec01::matches(l, "[A-Za-z0-9-]+") || spec01::startsWith(spec01::afterFirst(self.external, "://"), "[::1]"))
+])]
+struct ResolvedRun {
+    node: String;
+    #[default("")]
+    variant: String;
+    text: String;
+    #[default(InlineForm.Plain)]
+    inline: InlineForm;
+    href: String?;
+    external: String?;
 }
 
-# Route intent, independent of the web address.
-type RouteIntent {
-    route : Route
-    id : Text
-
-    check id != ""
+// Route intent, independent of the web address.
+#[seq(85)]
+#[rules([
+self.id != ""
+])]
+struct RouteIntent {
+    route: Route;
+    id: String;
 }
 
-# A resolved instance (§5 Instance): the result of one projection for one
-# input and state revision. `path` is the instance path, `id` the local ID
-# unique in its page, `name` the accessible name, `content` the resolved runs
-# in reading order, `href` the resolved local address of the destination
-# and `external` its external address.
-# `field`, `required` and `value` are the resolved form key, requirement and
-# option value of Element, `value` also a meter's or a bar's value; `level`
-# the resolved level of a heading (Semantics.level); `language` the
-# resolved language of a code block (Element.language); `min`, `max`,
-# `low`, `high` and `optimum` the resolved numbers of a meter.
-type Instance {
-    path : List<Text>
-    id : Text
-    kind : InstanceKind
-    role : Option<Role>
-    level : Option<Natural>
-    language : Option<Text>
-    control : Option<Control>
-    variant : Text = ""
-    layout : Option<Variants>
-    text : Option<Text>
-    name : Text = ""
-    content : List<ResolvedRun> = []
-    destination : Option<RouteIntent>
-    href : Option<Text>
-    external : Option<Text>
-    current : Bool = false
-    slot : Option<Text>
-    card : Option<Instance>
-    children : List<Instance> = []
-    available : Bool = true
-    revision : Natural = 0
-    field : Option<Text>
-    required : Bool = false
-    value : Option<Text>
-    min : Option<Text>
-    max : Option<Text>
-    low : Option<Text>
-    high : Option<Text>
-    optimum : Option<Text>
+// A resolved instance (§5 Instance): the result of one projection for one
+// input and state revision. `path` is the instance path, `id` the local ID
+// unique in its page, `name` the accessible name, `content` the resolved runs
+// in reading order, `href` the resolved local address of the destination
+// and `external` its external address.
+// `field`, `required` and `value` are the resolved form key, requirement and
+// option value of Element, `value` also a meter's or a bar's value; `level`
+// the resolved level of a heading (Semantics.level); `language` the
+// resolved language of a code block (Element.language); `min`, `max`,
+// `low`, `high` and `optimum` the resolved numbers of a meter.
+// A control's role, name and content (controls.spec control_shape).
+// A form key, a requirement and an option value on the controls that
+// take them (0.6.x form_controls).
+// A heading's level is 1 to 6 (HTML h1 to h6).
+// Open: needs `present` evaluated at check time.
+// Open: an ID is unique in its page and the page is at most sixteen
+// levels deep; a form or dialog holds no second one; tabs and options
+// are the direct children of one tab set or choice and have distinct
+// names (page.spec valid_page, controls.spec control_group). Needs
+// recursion over the descendants of an instance.
+// The local ID is a page-safe name.
+// An href is a site-local document or an anchor of the page (page.spec,
+// entaxis-ui.spec eui_valid_chapter), as ResolvedRun.href.
+// An external address is an absolute http or https URL, as
+// ResolvedRun.external.
+// A code block's language is safe in a class.
+// Open: a chapter link is available, its path is [chapters, id, open],
+// its title run equals its name and its runs are label, title, body,
+// secondary (eui_valid_chapter). Needs indexed access to list items and
+// paths through `Option` (destination.route).
+#[undeclared]
+fn validPage(children: List<Instance>) -> Bool;
 
-    check id != ""
-    check nonempty(path)
-    check unique(children)
-    check unique(content)
-    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
-    check kind == Link implies role == Link
-    # A control's role, name and content (controls.spec control_shape).
-    check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure implies role == Group
-    check control == Collection implies role == Collection
-    check control == Dialog implies role == Dialog
-    check control == Choice implies role == Choice
-    check control == Option implies role == Option
-    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor implies role == Field and trim(name) != ""
-    check control == Checkbox implies role == Checkbox
-    check control == SubmitButton or control == ActionButton implies role == Button
-    check control == AccessNotice implies role == Status
-    check control == CodeView implies role == Code and trim(name) != ""
-    check control == Form or control == Tabs or control == Tab or control == Dialog or control == Disclosure or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
-    check control == Collection implies kind == Column and trim(name) != ""
-    check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == CodeView or control == Checkbox or control == SubmitButton or control == ActionButton or control == AccessNotice or control == Option implies kind == Text and trim(text) != ""
-    # A form key, a requirement and an option value on the controls that
-    # take them (0.6.x form_controls).
-    check trim(field) != ""
-    check required implies control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == Choice
-    # A heading's level is 1 to 6 (HTML h1 to h6).
-    check level >= 1 and level <= 6
-    # Open: needs `present` evaluated at check time.
-    check present(field) implies control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == Checkbox or control == Choice or control == OptionalField or control == ListField or control == MapField
-    check present(value) implies control == Option or role == Meter or kind == Bar
-    check present(level) implies role == Heading
-    check present(href) implies absent(external)
-    check present(language) implies role == Code
-    # Open: an ID is unique in its page and the page is at most sixteen
-    # levels deep; a form or dialog holds no second one; tabs and options
-    # are the direct children of one tab set or choice and have distinct
-    # names (page.spec valid_page, controls.spec control_group). Needs
-    # recursion over the descendants of an instance.
-    check validPage(children)
-    check controlGroups(control, children)
-    # The local ID is a page-safe name.
-    check matches(id, "[a-zA-Z0-9_-]+")
-    # An href is a site-local document or an anchor of the page (page.spec,
-    # entaxis-ui.spec eui_valid_chapter), as ResolvedRun.href.
-    check href == "" or matches(href, "#[a-zA-Z0-9_.-]*") or (matches(href, "[a-zA-Z0-9_/-]+[.]html") or matches(href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*") or matches(href, "[a-zA-Z0-9_/-]+[.][a-zA-Z0-9_.-]+") and not contains(href, "..") and not endsWith(href, ".")) and not startsWith(href, "/") and not contains(href, "//") and not contains(href, "/.")
-    # An external address is an absolute http or https URL, as
-    # ResolvedRun.external.
-    check matches(external, "https?://[A-Za-z0-9.-]+") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") or matches(external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://\\[::1\\]") or matches(external, "https?://\\[::1\\]:[0-9]{1,5}") or matches(external, "https?://\\[::1\\][/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") or matches(external, "https?://\\[::1\\]:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*")
-    check all l in split(replace(afterFirst(external, "://"), "[:/?#].*", ""), ".") : matches(l, "[A-Za-z0-9-]+") or startsWith(afterFirst(external, "://"), "[::1]")
-    # A code block's language is safe in a class.
-    check matches(language, "[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}")
-    # Open: a chapter link is available, its path is [chapters, id, open],
-    # its title run equals its name and its runs are label, title, body,
-    # secondary (eui_valid_chapter). Needs indexed access to list items and
-    # paths through `Option` (destination.route).
-    check validChapter(kind, path, content, name, destination)
+#[undeclared]
+fn controlGroups(control: Control?, children: List<Instance>) -> Bool;
+
+#[undeclared]
+fn validChapter(kind: InstanceKind, path: List<String>, content: List<ResolvedRun>, name: String, destination: RouteIntent?) -> Bool;
+
+#[seq(86)]
+#[rules([
+self.id != "",
+spec01::nonempty(self.path),
+spec01::unique(self.children),
+spec01::unique(self.content),
+!(self.kind == InstanceKind.Text || self.kind == InstanceKind.Slot || self.kind == InstanceKind.Card || self.kind == InstanceKind.ListItem || self.kind == InstanceKind.Quote || self.kind == InstanceKind.HeaderCell || self.kind == InstanceKind.Cell || self.kind == InstanceKind.Caption || self.kind == InstanceKind.Bar || self.kind == InstanceKind.DescriptionTerm || self.kind == InstanceKind.DescriptionDetails) || spec01::empty(self.children),
+!(self.kind == InstanceKind.Link) || self.role == Role.Link,
+!(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.Disclosure) || self.role == Role.Group,
+!(self.control == Control.Collection) || self.role == Role.Collection,
+!(self.control == Control.Dialog) || self.role == Role.Dialog,
+!(self.control == Control.Choice) || self.role == Role.Choice,
+!(self.control == Control.Option) || self.role == Role.Option,
+!(self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor) || self.role == Role.Field && spec01::trim(self.name) != "",
+!(self.control == Control.Checkbox) || self.role == Role.Checkbox,
+!(self.control == Control.SubmitButton || self.control == Control.ActionButton) || self.role == Role.Button,
+!(self.control == Control.AccessNotice) || self.role == Role.Status,
+!(self.control == Control.CodeView) || self.role == Role.Code && spec01::trim(self.name) != "",
+!(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.Dialog || self.control == Control.Disclosure || self.control == Control.Choice || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField) || self.kind == InstanceKind.Column && spec01::trim(self.name) != "" && spec01::nonempty(self.children),
+!(self.control == Control.Collection) || self.kind == InstanceKind.Column && spec01::trim(self.name) != "",
+!(self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.Checkbox || self.control == Control.SubmitButton || self.control == Control.ActionButton || self.control == Control.AccessNotice || self.control == Control.Option) || self.kind == InstanceKind.Text && spec01::trim(self.text) != "",
+spec01::trim(self.field) != "",
+!self.required || (self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.Choice),
+self.level >= spec01::natural(1) && self.level <= spec01::natural(6),
+!spec01::present(self.field) || (self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor || self.control == Control.Checkbox || self.control == Control.Choice || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField),
+!spec01::present(self.value) || (self.control == Control.Option || self.role == Role.Meter || self.kind == InstanceKind.Bar),
+!spec01::present(self.level) || self.role == Role.Heading,
+!spec01::present(self.href) || spec01::absent(self.external),
+!spec01::present(self.language) || self.role == Role.Code,
+validPage(self.children),
+controlGroups(self.control, self.children),
+spec01::matches(self.id, "[a-zA-Z0-9_-]+"),
+self.href == "" || spec01::matches(self.href, "#[a-zA-Z0-9_.-]*") || (spec01::matches(self.href, "[a-zA-Z0-9_/-]+[.]html") || spec01::matches(self.href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*") || spec01::matches(self.href, "[a-zA-Z0-9_/-]+[.][a-zA-Z0-9_.-]+") && !spec01::contains(self.href, "..") && !spec01::endsWith(self.href, ".")) && !spec01::startsWith(self.href, "/") && !spec01::contains(self.href, "//") && !spec01::contains(self.href, "/."),
+spec01::matches(self.external, "https?://[A-Za-z0-9.-]+") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://\\[::1\\]") || spec01::matches(self.external, "https?://\\[::1\\]:[0-9]{1,5}") || spec01::matches(self.external, "https?://\\[::1\\][/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://\\[::1\\]:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*"),
+all(spec01::split(spec01::replace(spec01::afterFirst(self.external, "://"), "[:/?#].*", ""), "."), |l| spec01::matches(l, "[A-Za-z0-9-]+") || spec01::startsWith(spec01::afterFirst(self.external, "://"), "[::1]")),
+spec01::matches(self.language, "[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}"),
+validChapter(self.kind, self.path, self.content, self.name, self.destination)
+])]
+struct Instance {
+    path: List<String>;
+    id: String;
+    kind: InstanceKind;
+    role: Role?;
+    level: Natural?;
+    language: String?;
+    control: Control?;
+    #[default("")]
+    variant: String;
+    layout: Variants?;
+    text: String?;
+    #[default("")]
+    name: String;
+    #[default([])]
+    content: List<ResolvedRun>;
+    destination: RouteIntent?;
+    href: String?;
+    external: String?;
+    #[default(false)]
+    current: Bool;
+    slot: String?;
+    card: Instance?;
+    #[default([])]
+    children: List<Instance>;
+    #[default(true)]
+    available: Bool;
+    #[default(0)]
+    revision: Natural;
+    field: String?;
+    #[default(false)]
+    required: Bool;
+    value: String?;
+    min: String?;
+    max: String?;
+    low: String?;
+    high: String?;
+    optimum: String?;
 }

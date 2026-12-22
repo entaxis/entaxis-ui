@@ -1,12 +1,12 @@
-spec 0.1
+spec 0.3
 
-package ui::console
+package ui::console;
 
-use ui::{Page}
+use ui;
 
-consolePage : Page {
-    file = "index.html"
-    title = "Service console"
-    language = "en"
-    entry = console
+Page consolePage {
+    file: "index.html";
+    title: "Service console";
+    language: "en";
+    entry: console;
 }

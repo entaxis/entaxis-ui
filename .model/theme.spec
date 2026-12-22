@@ -1,1250 +1,1249 @@
-spec 0.1
+spec 0.3
 
-# The default theme of the kit, `night`, in its two modes: a dark canvas with
-# panels, ruled by thin lines, a green accent for the primary action and
-# small muted labels, the default mode (nightTheme); and a light canvas
-# with white panels, its colors chosen for the same roles above the
-# contrast floor (nightLightTheme). A Page without a theme takes
-# nightTheme in its dark mode, whatever the reader prefers; the light mode
-# only where the page asks for it (records/console-design.md D86, D114).
-# Every value a page's look takes is one of these tokens (D85): the colors
-# of each mode, and the type, spacing, radii, borders, elevation, motion and
-# the layout's measures both modes share: the least width of a column of
-# panels or cards, and the width of the names of ruled rows and of a
-# description list (D112, D113). A code editor's tones and the grounds of
-# its marked code are colors of each mode, its least height a spacing both
-# share (D132); so are the colors of spec's highlight classes,
-# `syntax-<class>` (D135).
+// The default theme of the kit, `night`, in its two modes: a dark canvas with
+// panels, ruled by thin lines, a green accent for the primary action and
+// small muted labels, the default mode (nightTheme); and a light canvas
+// with white panels, its colors chosen for the same roles above the
+// contrast floor (nightLightTheme). A Page without a theme takes
+// nightTheme in its dark mode, whatever the reader prefers; the light mode
+// only where the page asks for it (records/console-design.md D86, D114).
+// Every value a page's look takes is one of these tokens (D85): the colors
+// of each mode, and the type, spacing, radii, borders, elevation, motion and
+// the layout's measures both modes share: the least width of a column of
+// panels or cards, and the width of the names of ruled rows and of a
+// description list (D112, D113). A code editor's tones and the grounds of
+// its marked code are colors of each mode, its least height a spacing both
+// share (D132); so are the colors of spec's highlight classes,
+// `syntax-<class>` (D135).
+package ui;
 
-package ui
-
-nightTheme : Theme {
-    name = "night"
-    scheme = Dark
-    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkErrorSurface, nightDarkOk, nightDarkOkSurface, nightDarkWarn, nightDarkWarnSurface, nightDarkInfo, nightDarkInfoSurface, nightDarkEditorWarning, nightDarkEditorNote, nightDarkEditorErrorGround, nightDarkEditorWarningGround, nightDarkEditorNoteGround, nightDarkSyntaxKeyword, nightDarkSyntaxType, nightDarkSyntaxField, nightDarkSyntaxState, nightDarkSyntaxEvent, nightDarkSyntaxInstance, nightDarkSyntaxCall, nightDarkSyntaxText, nightDarkSyntaxNumber, nightDarkSyntaxComment, nightDarkSyntaxOperator, nightDarkSyntaxPunctuation, nightDarkSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightEditorHeight, nightTouchTarget]
+Theme nightTheme {
+    name: "night";
+    scheme: ColorScheme.Dark;
+    tokens: [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkErrorSurface, nightDarkOk, nightDarkOkSurface, nightDarkWarn, nightDarkWarnSurface, nightDarkInfo, nightDarkInfoSurface, nightDarkEditorWarning, nightDarkEditorNote, nightDarkEditorErrorGround, nightDarkEditorWarningGround, nightDarkEditorNoteGround, nightDarkSyntaxKeyword, nightDarkSyntaxType, nightDarkSyntaxField, nightDarkSyntaxState, nightDarkSyntaxEvent, nightDarkSyntaxInstance, nightDarkSyntaxCall, nightDarkSyntaxText, nightDarkSyntaxNumber, nightDarkSyntaxComment, nightDarkSyntaxOperator, nightDarkSyntaxPunctuation, nightDarkSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightEditorHeight, nightTouchTarget];
 }
 
-nightDarkBackground : Token {
-    name = "background"
-    kind = Color
-    color = nightDarkBackgroundRgb
+Token nightDarkBackground {
+    name: "background";
+    kind: TokenKind.Color;
+    color: nightDarkBackgroundRgb;
 }
 
-nightDarkBackgroundRgb : Color {
-    red = 9
-    green = 15
-    blue = 26
+Color nightDarkBackgroundRgb {
+    red: 9;
+    green: 15;
+    blue: 26;
 }
 
-nightDarkSurface : Token {
-    name = "surface"
-    kind = Color
-    color = nightDarkSurfaceRgb
+Token nightDarkSurface {
+    name: "surface";
+    kind: TokenKind.Color;
+    color: nightDarkSurfaceRgb;
 }
 
-nightDarkSurfaceRgb : Color {
-    red = 16
-    green = 26
-    blue = 41
+Color nightDarkSurfaceRgb {
+    red: 16;
+    green: 26;
+    blue: 41;
 }
 
-nightDarkLine : Token {
-    name = "line"
-    kind = Color
-    color = nightDarkLineRgb
+Token nightDarkLine {
+    name: "line";
+    kind: TokenKind.Color;
+    color: nightDarkLineRgb;
 }
 
-nightDarkLineRgb : Color {
-    red = 36
-    green = 50
-    blue = 72
+Color nightDarkLineRgb {
+    red: 36;
+    green: 50;
+    blue: 72;
 }
 
-nightDarkInk : Token {
-    name = "ink"
-    kind = Color
-    color = nightDarkInkRgb
+Token nightDarkInk {
+    name: "ink";
+    kind: TokenKind.Color;
+    color: nightDarkInkRgb;
 }
 
-nightDarkInkRgb : Color {
-    red = 234
-    green = 241
-    blue = 255
+Color nightDarkInkRgb {
+    red: 234;
+    green: 241;
+    blue: 255;
 }
 
-nightDarkMuted : Token {
-    name = "muted"
-    kind = Color
-    color = nightDarkMutedRgb
+Token nightDarkMuted {
+    name: "muted";
+    kind: TokenKind.Color;
+    color: nightDarkMutedRgb;
 }
 
-nightDarkMutedRgb : Color {
-    red = 161
-    green = 177
-    blue = 200
+Color nightDarkMutedRgb {
+    red: 161;
+    green: 177;
+    blue: 200;
 }
 
-nightDarkAccent : Token {
-    name = "accent"
-    kind = Color
-    color = nightDarkAccentRgb
+Token nightDarkAccent {
+    name: "accent";
+    kind: TokenKind.Color;
+    color: nightDarkAccentRgb;
 }
 
-nightDarkAccentRgb : Color {
-    red = 115
-    green = 239
-    blue = 189
+Color nightDarkAccentRgb {
+    red: 115;
+    green: 239;
+    blue: 189;
 }
 
-nightDarkOnAccent : Token {
-    name = "on-accent"
-    kind = Color
-    color = nightDarkOnAccentRgb
+Token nightDarkOnAccent {
+    name: "on-accent";
+    kind: TokenKind.Color;
+    color: nightDarkOnAccentRgb;
 }
 
-nightDarkOnAccentRgb : Color {
-    red = 5
-    green = 38
-    blue = 29
+Color nightDarkOnAccentRgb {
+    red: 5;
+    green: 38;
+    blue: 29;
 }
 
-nightDarkAccentHover : Token {
-    name = "accent-hover"
-    kind = Color
-    color = nightDarkAccentHoverRgb
+Token nightDarkAccentHover {
+    name: "accent-hover";
+    kind: TokenKind.Color;
+    color: nightDarkAccentHoverRgb;
 }
 
-nightDarkAccentHoverRgb : Color {
-    red = 162
-    green = 255
-    blue = 218
+Color nightDarkAccentHoverRgb {
+    red: 162;
+    green: 255;
+    blue: 218;
 }
 
-nightDarkControl : Token {
-    name = "control"
-    kind = Color
-    color = nightDarkControlRgb
+Token nightDarkControl {
+    name: "control";
+    kind: TokenKind.Color;
+    color: nightDarkControlRgb;
 }
 
-nightDarkControlRgb : Color {
-    red = 24
-    green = 38
-    blue = 58
+Color nightDarkControlRgb {
+    red: 24;
+    green: 38;
+    blue: 58;
 }
 
-nightDarkControlLine : Token {
-    name = "control-line"
-    kind = Color
-    color = nightDarkControlLineRgb
+Token nightDarkControlLine {
+    name: "control-line";
+    kind: TokenKind.Color;
+    color: nightDarkControlLineRgb;
 }
 
-nightDarkControlLineRgb : Color {
-    red = 86
-    green = 108
-    blue = 140
+Color nightDarkControlLineRgb {
+    red: 86;
+    green: 108;
+    blue: 140;
 }
 
-nightDarkControlHover : Token {
-    name = "control-hover"
-    kind = Color
-    color = nightDarkControlHoverRgb
+Token nightDarkControlHover {
+    name: "control-hover";
+    kind: TokenKind.Color;
+    color: nightDarkControlHoverRgb;
 }
 
-nightDarkControlHoverRgb : Color {
-    red = 38
-    green = 58
-    blue = 84
+Color nightDarkControlHoverRgb {
+    red: 38;
+    green: 58;
+    blue: 84;
 }
 
-nightDarkLink : Token {
-    name = "link"
-    kind = Color
-    color = nightDarkLinkRgb
+Token nightDarkLink {
+    name: "link";
+    kind: TokenKind.Color;
+    color: nightDarkLinkRgb;
 }
 
-nightDarkLinkRgb : Color {
-    red = 143
-    green = 189
-    blue = 237
+Color nightDarkLinkRgb {
+    red: 143;
+    green: 189;
+    blue: 237;
 }
 
-nightDarkFocus : Token {
-    name = "focus"
-    kind = Color
-    color = nightDarkFocusRgb
+Token nightDarkFocus {
+    name: "focus";
+    kind: TokenKind.Color;
+    color: nightDarkFocusRgb;
 }
 
-nightDarkFocusRgb : Color {
-    red = 122
-    green = 233
-    blue = 195
+Color nightDarkFocusRgb {
+    red: 122;
+    green: 233;
+    blue: 195;
 }
 
-nightDarkCodeSurface : Token {
-    name = "code-surface"
-    kind = Color
-    color = nightDarkCodeSurfaceRgb
+Token nightDarkCodeSurface {
+    name: "code-surface";
+    kind: TokenKind.Color;
+    color: nightDarkCodeSurfaceRgb;
 }
 
-nightDarkCodeSurfaceRgb : Color {
-    red = 10
-    green = 19
-    blue = 34
+Color nightDarkCodeSurfaceRgb {
+    red: 10;
+    green: 19;
+    blue: 34;
 }
 
-nightDarkCodeInk : Token {
-    name = "code-ink"
-    kind = Color
-    color = nightDarkCodeInkRgb
+Token nightDarkCodeInk {
+    name: "code-ink";
+    kind: TokenKind.Color;
+    color: nightDarkCodeInkRgb;
 }
 
-nightDarkCodeInkRgb : Color {
-    red = 212
-    green = 228
-    blue = 242
+Color nightDarkCodeInkRgb {
+    red: 212;
+    green: 228;
+    blue: 242;
 }
 
-nightDarkError : Token {
-    name = "error"
-    kind = Color
-    color = nightDarkErrorRgb
+Token nightDarkError {
+    name: "error";
+    kind: TokenKind.Color;
+    color: nightDarkErrorRgb;
 }
 
-nightDarkErrorRgb : Color {
-    red = 255
-    green = 145
-    blue = 122
+Color nightDarkErrorRgb {
+    red: 255;
+    green: 145;
+    blue: 122;
 }
 
-nightDarkErrorSurface : Token {
-    name = "error-surface"
-    kind = Color
-    color = nightDarkErrorSurfaceRgb
+Token nightDarkErrorSurface {
+    name: "error-surface";
+    kind: TokenKind.Color;
+    color: nightDarkErrorSurfaceRgb;
 }
 
-nightDarkErrorSurfaceRgb : Color {
-    red = 58
-    green = 30
-    blue = 27
+Color nightDarkErrorSurfaceRgb {
+    red: 58;
+    green: 30;
+    blue: 27;
 }
 
-nightDarkOk : Token {
-    name = "ok"
-    kind = Color
-    color = nightDarkOkRgb
+Token nightDarkOk {
+    name: "ok";
+    kind: TokenKind.Color;
+    color: nightDarkOkRgb;
 }
 
-nightDarkOkRgb : Color {
-    red = 115
-    green = 239
-    blue = 189
+Color nightDarkOkRgb {
+    red: 115;
+    green: 239;
+    blue: 189;
 }
 
-nightDarkOkSurface : Token {
-    name = "ok-surface"
-    kind = Color
-    color = nightDarkOkSurfaceRgb
+Token nightDarkOkSurface {
+    name: "ok-surface";
+    kind: TokenKind.Color;
+    color: nightDarkOkSurfaceRgb;
 }
 
-nightDarkOkSurfaceRgb : Color {
-    red = 19
-    green = 53
-    blue = 47
+Color nightDarkOkSurfaceRgb {
+    red: 19;
+    green: 53;
+    blue: 47;
 }
 
-nightDarkWarn : Token {
-    name = "warn"
-    kind = Color
-    color = nightDarkWarnRgb
+Token nightDarkWarn {
+    name: "warn";
+    kind: TokenKind.Color;
+    color: nightDarkWarnRgb;
 }
 
-nightDarkWarnRgb : Color {
-    red = 255
-    green = 214
-    blue = 124
+Color nightDarkWarnRgb {
+    red: 255;
+    green: 214;
+    blue: 124;
 }
 
-nightDarkWarnSurface : Token {
-    name = "warn-surface"
-    kind = Color
-    color = nightDarkWarnSurfaceRgb
+Token nightDarkWarnSurface {
+    name: "warn-surface";
+    kind: TokenKind.Color;
+    color: nightDarkWarnSurfaceRgb;
 }
 
-nightDarkWarnSurfaceRgb : Color {
-    red = 51
-    green = 40
-    blue = 24
+Color nightDarkWarnSurfaceRgb {
+    red: 51;
+    green: 40;
+    blue: 24;
 }
 
-nightDarkInfo : Token {
-    name = "info"
-    kind = Color
-    color = nightDarkInfoRgb
+Token nightDarkInfo {
+    name: "info";
+    kind: TokenKind.Color;
+    color: nightDarkInfoRgb;
 }
 
-nightDarkInfoRgb : Color {
-    red = 130
-    green = 196
-    blue = 245
+Color nightDarkInfoRgb {
+    red: 130;
+    green: 196;
+    blue: 245;
 }
 
-nightDarkInfoSurface : Token {
-    name = "info-surface"
-    kind = Color
-    color = nightDarkInfoSurfaceRgb
+Token nightDarkInfoSurface {
+    name: "info-surface";
+    kind: TokenKind.Color;
+    color: nightDarkInfoSurfaceRgb;
 }
 
-nightDarkInfoSurfaceRgb : Color {
-    red = 21
-    green = 40
-    blue = 62
+Color nightDarkInfoSurfaceRgb {
+    red: 21;
+    green: 40;
+    blue: 62;
 }
 
-nightDarkEditorWarning : Token {
-    name = "editor-warning"
-    kind = Color
-    color = nightDarkEditorWarningRgb
+Token nightDarkEditorWarning {
+    name: "editor-warning";
+    kind: TokenKind.Color;
+    color: nightDarkEditorWarningRgb;
 }
 
-nightDarkEditorWarningRgb : Color {
-    red = 232
-    green = 192
-    blue = 113
+Color nightDarkEditorWarningRgb {
+    red: 232;
+    green: 192;
+    blue: 113;
 }
 
-nightDarkEditorNote : Token {
-    name = "editor-note"
-    kind = Color
-    color = nightDarkEditorNoteRgb
+Token nightDarkEditorNote {
+    name: "editor-note";
+    kind: TokenKind.Color;
+    color: nightDarkEditorNoteRgb;
 }
 
-nightDarkEditorNoteRgb : Color {
-    red = 157
-    green = 184
-    blue = 242
+Color nightDarkEditorNoteRgb {
+    red: 157;
+    green: 184;
+    blue: 242;
 }
 
-nightDarkEditorErrorGround : Token {
-    name = "editor-error-ground"
-    kind = Color
-    color = nightDarkEditorErrorGroundRgb
+Token nightDarkEditorErrorGround {
+    name: "editor-error-ground";
+    kind: TokenKind.Color;
+    color: nightDarkEditorErrorGroundRgb;
 }
 
-nightDarkEditorErrorGroundRgb : Color {
-    red = 59
-    green = 29
-    blue = 34
+Color nightDarkEditorErrorGroundRgb {
+    red: 59;
+    green: 29;
+    blue: 34;
 }
 
-nightDarkEditorWarningGround : Token {
-    name = "editor-warning-ground"
-    kind = Color
-    color = nightDarkEditorWarningGroundRgb
+Token nightDarkEditorWarningGround {
+    name: "editor-warning-ground";
+    kind: TokenKind.Color;
+    color: nightDarkEditorWarningGroundRgb;
 }
 
-nightDarkEditorWarningGroundRgb : Color {
-    red = 54
-    green = 44
-    blue = 23
+Color nightDarkEditorWarningGroundRgb {
+    red: 54;
+    green: 44;
+    blue: 23;
 }
 
-nightDarkEditorNoteGround : Token {
-    name = "editor-note-ground"
-    kind = Color
-    color = nightDarkEditorNoteGroundRgb
+Token nightDarkEditorNoteGround {
+    name: "editor-note-ground";
+    kind: TokenKind.Color;
+    color: nightDarkEditorNoteGroundRgb;
 }
 
-nightDarkEditorNoteGroundRgb : Color {
-    red = 27
-    green = 43
-    blue = 71
+Color nightDarkEditorNoteGroundRgb {
+    red: 27;
+    green: 43;
+    blue: 71;
 }
 
-nightDarkSyntaxKeyword : Token {
-    name = "syntax-keyword"
-    kind = Color
-    color = nightDarkSyntaxKeywordRgb
+Token nightDarkSyntaxKeyword {
+    name: "syntax-keyword";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxKeywordRgb;
 }
 
-nightDarkSyntaxKeywordRgb : Color {
-    red = 199
-    green = 146
-    blue = 234
+Color nightDarkSyntaxKeywordRgb {
+    red: 199;
+    green: 146;
+    blue: 234;
 }
 
-nightDarkSyntaxType : Token {
-    name = "syntax-type"
-    kind = Color
-    color = nightDarkSyntaxTypeRgb
+Token nightDarkSyntaxType {
+    name: "syntax-type";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxTypeRgb;
 }
 
-nightDarkSyntaxTypeRgb : Color {
-    red = 130
-    green = 200
-    blue = 255
+Color nightDarkSyntaxTypeRgb {
+    red: 130;
+    green: 200;
+    blue: 255;
 }
 
-nightDarkSyntaxField : Token {
-    name = "syntax-field"
-    kind = Color
-    color = nightDarkSyntaxFieldRgb
+Token nightDarkSyntaxField {
+    name: "syntax-field";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxFieldRgb;
 }
 
-nightDarkSyntaxFieldRgb : Color {
-    red = 156
-    green = 220
-    blue = 254
+Color nightDarkSyntaxFieldRgb {
+    red: 156;
+    green: 220;
+    blue: 254;
 }
 
-nightDarkSyntaxState : Token {
-    name = "syntax-state"
-    kind = Color
-    color = nightDarkSyntaxStateRgb
+Token nightDarkSyntaxState {
+    name: "syntax-state";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxStateRgb;
 }
 
-nightDarkSyntaxStateRgb : Color {
-    red = 255
-    green = 156
-    blue = 172
+Color nightDarkSyntaxStateRgb {
+    red: 255;
+    green: 156;
+    blue: 172;
 }
 
-nightDarkSyntaxEvent : Token {
-    name = "syntax-event"
-    kind = Color
-    color = nightDarkSyntaxEventRgb
+Token nightDarkSyntaxEvent {
+    name: "syntax-event";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxEventRgb;
 }
 
-nightDarkSyntaxEventRgb : Color {
-    red = 255
-    green = 203
-    blue = 107
+Color nightDarkSyntaxEventRgb {
+    red: 255;
+    green: 203;
+    blue: 107;
 }
 
-nightDarkSyntaxInstance : Token {
-    name = "syntax-instance"
-    kind = Color
-    color = nightDarkSyntaxInstanceRgb
+Token nightDarkSyntaxInstance {
+    name: "syntax-instance";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxInstanceRgb;
 }
 
-nightDarkSyntaxInstanceRgb : Color {
-    red = 127
-    green = 219
-    blue = 202
+Color nightDarkSyntaxInstanceRgb {
+    red: 127;
+    green: 219;
+    blue: 202;
 }
 
-nightDarkSyntaxCall : Token {
-    name = "syntax-call"
-    kind = Color
-    color = nightDarkSyntaxCallRgb
+Token nightDarkSyntaxCall {
+    name: "syntax-call";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxCallRgb;
 }
 
-nightDarkSyntaxCallRgb : Color {
-    red = 130
-    green = 170
-    blue = 255
+Color nightDarkSyntaxCallRgb {
+    red: 130;
+    green: 170;
+    blue: 255;
 }
 
-nightDarkSyntaxText : Token {
-    name = "syntax-text"
-    kind = Color
-    color = nightDarkSyntaxTextRgb
+Token nightDarkSyntaxText {
+    name: "syntax-text";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxTextRgb;
 }
 
-nightDarkSyntaxTextRgb : Color {
-    red = 195
-    green = 232
-    blue = 141
+Color nightDarkSyntaxTextRgb {
+    red: 195;
+    green: 232;
+    blue: 141;
 }
 
-nightDarkSyntaxNumber : Token {
-    name = "syntax-number"
-    kind = Color
-    color = nightDarkSyntaxNumberRgb
+Token nightDarkSyntaxNumber {
+    name: "syntax-number";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxNumberRgb;
 }
 
-nightDarkSyntaxNumberRgb : Color {
-    red = 247
-    green = 140
-    blue = 108
+Color nightDarkSyntaxNumberRgb {
+    red: 247;
+    green: 140;
+    blue: 108;
 }
 
-nightDarkSyntaxComment : Token {
-    name = "syntax-comment"
-    kind = Color
-    color = nightDarkSyntaxCommentRgb
+Token nightDarkSyntaxComment {
+    name: "syntax-comment";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxCommentRgb;
 }
 
-nightDarkSyntaxCommentRgb : Color {
-    red = 138
-    green = 155
-    blue = 180
+Color nightDarkSyntaxCommentRgb {
+    red: 138;
+    green: 155;
+    blue: 180;
 }
 
-nightDarkSyntaxOperator : Token {
-    name = "syntax-operator"
-    kind = Color
-    color = nightDarkSyntaxOperatorRgb
+Token nightDarkSyntaxOperator {
+    name: "syntax-operator";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxOperatorRgb;
 }
 
-nightDarkSyntaxOperatorRgb : Color {
-    red = 137
-    green = 221
-    blue = 255
+Color nightDarkSyntaxOperatorRgb {
+    red: 137;
+    green: 221;
+    blue: 255;
 }
 
-nightDarkSyntaxPunctuation : Token {
-    name = "syntax-punctuation"
-    kind = Color
-    color = nightDarkSyntaxPunctuationRgb
+Token nightDarkSyntaxPunctuation {
+    name: "syntax-punctuation";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxPunctuationRgb;
 }
 
-nightDarkSyntaxPunctuationRgb : Color {
-    red = 161
-    green = 177
-    blue = 200
+Color nightDarkSyntaxPunctuationRgb {
+    red: 161;
+    green: 177;
+    blue: 200;
 }
 
-nightDarkSyntaxName : Token {
-    name = "syntax-name"
-    kind = Color
-    color = nightDarkSyntaxNameRgb
+Token nightDarkSyntaxName {
+    name: "syntax-name";
+    kind: TokenKind.Color;
+    color: nightDarkSyntaxNameRgb;
 }
 
-nightDarkSyntaxNameRgb : Color {
-    red = 212
-    green = 228
-    blue = 242
+Color nightDarkSyntaxNameRgb {
+    red: 212;
+    green: 228;
+    blue: 242;
 }
 
-nightLightTheme : Theme {
-    name = "night"
-    scheme = Light
-    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightErrorSurface, nightLightOk, nightLightOkSurface, nightLightWarn, nightLightWarnSurface, nightLightInfo, nightLightInfoSurface, nightLightEditorWarning, nightLightEditorNote, nightLightEditorErrorGround, nightLightEditorWarningGround, nightLightEditorNoteGround, nightLightSyntaxKeyword, nightLightSyntaxType, nightLightSyntaxField, nightLightSyntaxState, nightLightSyntaxEvent, nightLightSyntaxInstance, nightLightSyntaxCall, nightLightSyntaxText, nightLightSyntaxNumber, nightLightSyntaxComment, nightLightSyntaxOperator, nightLightSyntaxPunctuation, nightLightSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightEditorHeight, nightTouchTarget]
+Theme nightLightTheme {
+    name: "night";
+    scheme: ColorScheme.Light;
+    tokens: [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightErrorSurface, nightLightOk, nightLightOkSurface, nightLightWarn, nightLightWarnSurface, nightLightInfo, nightLightInfoSurface, nightLightEditorWarning, nightLightEditorNote, nightLightEditorErrorGround, nightLightEditorWarningGround, nightLightEditorNoteGround, nightLightSyntaxKeyword, nightLightSyntaxType, nightLightSyntaxField, nightLightSyntaxState, nightLightSyntaxEvent, nightLightSyntaxInstance, nightLightSyntaxCall, nightLightSyntaxText, nightLightSyntaxNumber, nightLightSyntaxComment, nightLightSyntaxOperator, nightLightSyntaxPunctuation, nightLightSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightEditorHeight, nightTouchTarget];
 }
 
-nightLightBackground : Token {
-    name = "background"
-    kind = Color
-    color = nightLightBackgroundRgb
+Token nightLightBackground {
+    name: "background";
+    kind: TokenKind.Color;
+    color: nightLightBackgroundRgb;
 }
 
-nightLightBackgroundRgb : Color {
-    red = 243
-    green = 246
-    blue = 250
+Color nightLightBackgroundRgb {
+    red: 243;
+    green: 246;
+    blue: 250;
 }
 
-nightLightSurface : Token {
-    name = "surface"
-    kind = Color
-    color = nightLightSurfaceRgb
+Token nightLightSurface {
+    name: "surface";
+    kind: TokenKind.Color;
+    color: nightLightSurfaceRgb;
 }
 
-nightLightSurfaceRgb : Color {
-    red = 255
-    green = 255
-    blue = 255
+Color nightLightSurfaceRgb {
+    red: 255;
+    green: 255;
+    blue: 255;
 }
 
-nightLightLine : Token {
-    name = "line"
-    kind = Color
-    color = nightLightLineRgb
+Token nightLightLine {
+    name: "line";
+    kind: TokenKind.Color;
+    color: nightLightLineRgb;
 }
 
-nightLightLineRgb : Color {
-    red = 213
-    green = 221
-    blue = 232
+Color nightLightLineRgb {
+    red: 213;
+    green: 221;
+    blue: 232;
 }
 
-nightLightInk : Token {
-    name = "ink"
-    kind = Color
-    color = nightLightInkRgb
+Token nightLightInk {
+    name: "ink";
+    kind: TokenKind.Color;
+    color: nightLightInkRgb;
 }
 
-nightLightInkRgb : Color {
-    red = 14
-    green = 23
-    blue = 38
+Color nightLightInkRgb {
+    red: 14;
+    green: 23;
+    blue: 38;
 }
 
-nightLightMuted : Token {
-    name = "muted"
-    kind = Color
-    color = nightLightMutedRgb
+Token nightLightMuted {
+    name: "muted";
+    kind: TokenKind.Color;
+    color: nightLightMutedRgb;
 }
 
-nightLightMutedRgb : Color {
-    red = 75
-    green = 91
-    blue = 112
+Color nightLightMutedRgb {
+    red: 75;
+    green: 91;
+    blue: 112;
 }
 
-nightLightAccent : Token {
-    name = "accent"
-    kind = Color
-    color = nightLightAccentRgb
+Token nightLightAccent {
+    name: "accent";
+    kind: TokenKind.Color;
+    color: nightLightAccentRgb;
 }
 
-nightLightAccentRgb : Color {
-    red = 10
-    green = 122
-    blue = 85
+Color nightLightAccentRgb {
+    red: 10;
+    green: 122;
+    blue: 85;
 }
 
-nightLightOnAccent : Token {
-    name = "on-accent"
-    kind = Color
-    color = nightLightOnAccentRgb
+Token nightLightOnAccent {
+    name: "on-accent";
+    kind: TokenKind.Color;
+    color: nightLightOnAccentRgb;
 }
 
-nightLightOnAccentRgb : Color {
-    red = 255
-    green = 255
-    blue = 255
+Color nightLightOnAccentRgb {
+    red: 255;
+    green: 255;
+    blue: 255;
 }
 
-nightLightAccentHover : Token {
-    name = "accent-hover"
-    kind = Color
-    color = nightLightAccentHoverRgb
+Token nightLightAccentHover {
+    name: "accent-hover";
+    kind: TokenKind.Color;
+    color: nightLightAccentHoverRgb;
 }
 
-nightLightAccentHoverRgb : Color {
-    red = 8
-    green = 100
-    blue = 70
+Color nightLightAccentHoverRgb {
+    red: 8;
+    green: 100;
+    blue: 70;
 }
 
-nightLightControl : Token {
-    name = "control"
-    kind = Color
-    color = nightLightControlRgb
+Token nightLightControl {
+    name: "control";
+    kind: TokenKind.Color;
+    color: nightLightControlRgb;
 }
 
-nightLightControlRgb : Color {
-    red = 237
-    green = 241
-    blue = 246
+Color nightLightControlRgb {
+    red: 237;
+    green: 241;
+    blue: 246;
 }
 
-nightLightControlLine : Token {
-    name = "control-line"
-    kind = Color
-    color = nightLightControlLineRgb
+Token nightLightControlLine {
+    name: "control-line";
+    kind: TokenKind.Color;
+    color: nightLightControlLineRgb;
 }
 
-nightLightControlLineRgb : Color {
-    red = 122
-    green = 138
-    blue = 159
+Color nightLightControlLineRgb {
+    red: 122;
+    green: 138;
+    blue: 159;
 }
 
-nightLightControlHover : Token {
-    name = "control-hover"
-    kind = Color
-    color = nightLightControlHoverRgb
+Token nightLightControlHover {
+    name: "control-hover";
+    kind: TokenKind.Color;
+    color: nightLightControlHoverRgb;
 }
 
-nightLightControlHoverRgb : Color {
-    red = 223
-    green = 230
-    blue = 238
+Color nightLightControlHoverRgb {
+    red: 223;
+    green: 230;
+    blue: 238;
 }
 
-nightLightLink : Token {
-    name = "link"
-    kind = Color
-    color = nightLightLinkRgb
+Token nightLightLink {
+    name: "link";
+    kind: TokenKind.Color;
+    color: nightLightLinkRgb;
 }
 
-nightLightLinkRgb : Color {
-    red = 31
-    green = 95
-    blue = 166
+Color nightLightLinkRgb {
+    red: 31;
+    green: 95;
+    blue: 166;
 }
 
-nightLightFocus : Token {
-    name = "focus"
-    kind = Color
-    color = nightLightFocusRgb
+Token nightLightFocus {
+    name: "focus";
+    kind: TokenKind.Color;
+    color: nightLightFocusRgb;
 }
 
-nightLightFocusRgb : Color {
-    red = 10
-    green = 122
-    blue = 85
+Color nightLightFocusRgb {
+    red: 10;
+    green: 122;
+    blue: 85;
 }
 
-nightLightCodeSurface : Token {
-    name = "code-surface"
-    kind = Color
-    color = nightLightCodeSurfaceRgb
+Token nightLightCodeSurface {
+    name: "code-surface";
+    kind: TokenKind.Color;
+    color: nightLightCodeSurfaceRgb;
 }
 
-nightLightCodeSurfaceRgb : Color {
-    red = 238
-    green = 242
-    blue = 247
+Color nightLightCodeSurfaceRgb {
+    red: 238;
+    green: 242;
+    blue: 247;
 }
 
-nightLightCodeInk : Token {
-    name = "code-ink"
-    kind = Color
-    color = nightLightCodeInkRgb
+Token nightLightCodeInk {
+    name: "code-ink";
+    kind: TokenKind.Color;
+    color: nightLightCodeInkRgb;
 }
 
-nightLightCodeInkRgb : Color {
-    red = 27
-    green = 42
-    blue = 61
+Color nightLightCodeInkRgb {
+    red: 27;
+    green: 42;
+    blue: 61;
 }
 
-nightLightError : Token {
-    name = "error"
-    kind = Color
-    color = nightLightErrorRgb
+Token nightLightError {
+    name: "error";
+    kind: TokenKind.Color;
+    color: nightLightErrorRgb;
 }
 
-nightLightErrorRgb : Color {
-    red = 168
-    green = 50
-    blue = 31
+Color nightLightErrorRgb {
+    red: 168;
+    green: 50;
+    blue: 31;
 }
 
-nightLightErrorSurface : Token {
-    name = "error-surface"
-    kind = Color
-    color = nightLightErrorSurfaceRgb
+Token nightLightErrorSurface {
+    name: "error-surface";
+    kind: TokenKind.Color;
+    color: nightLightErrorSurfaceRgb;
 }
 
-nightLightErrorSurfaceRgb : Color {
-    red = 253
-    green = 228
-    blue = 222
+Color nightLightErrorSurfaceRgb {
+    red: 253;
+    green: 228;
+    blue: 222;
 }
 
-nightLightOk : Token {
-    name = "ok"
-    kind = Color
-    color = nightLightOkRgb
+Token nightLightOk {
+    name: "ok";
+    kind: TokenKind.Color;
+    color: nightLightOkRgb;
 }
 
-nightLightOkRgb : Color {
-    red = 10
-    green = 107
-    blue = 75
+Color nightLightOkRgb {
+    red: 10;
+    green: 107;
+    blue: 75;
 }
 
-nightLightOkSurface : Token {
-    name = "ok-surface"
-    kind = Color
-    color = nightLightOkSurfaceRgb
+Token nightLightOkSurface {
+    name: "ok-surface";
+    kind: TokenKind.Color;
+    color: nightLightOkSurfaceRgb;
 }
 
-nightLightOkSurfaceRgb : Color {
-    red = 221
-    green = 245
-    blue = 234
+Color nightLightOkSurfaceRgb {
+    red: 221;
+    green: 245;
+    blue: 234;
 }
 
-nightLightWarn : Token {
-    name = "warn"
-    kind = Color
-    color = nightLightWarnRgb
+Token nightLightWarn {
+    name: "warn";
+    kind: TokenKind.Color;
+    color: nightLightWarnRgb;
 }
 
-nightLightWarnRgb : Color {
-    red = 122
-    green = 82
-    blue = 0
+Color nightLightWarnRgb {
+    red: 122;
+    green: 82;
+    blue: 0;
 }
 
-nightLightWarnSurface : Token {
-    name = "warn-surface"
-    kind = Color
-    color = nightLightWarnSurfaceRgb
+Token nightLightWarnSurface {
+    name: "warn-surface";
+    kind: TokenKind.Color;
+    color: nightLightWarnSurfaceRgb;
 }
 
-nightLightWarnSurfaceRgb : Color {
-    red = 255
-    green = 241
-    blue = 204
+Color nightLightWarnSurfaceRgb {
+    red: 255;
+    green: 241;
+    blue: 204;
 }
 
-nightLightInfo : Token {
-    name = "info"
-    kind = Color
-    color = nightLightInfoRgb
+Token nightLightInfo {
+    name: "info";
+    kind: TokenKind.Color;
+    color: nightLightInfoRgb;
 }
 
-nightLightInfoRgb : Color {
-    red = 18
-    green = 86
-    blue = 150
+Color nightLightInfoRgb {
+    red: 18;
+    green: 86;
+    blue: 150;
 }
 
-nightLightInfoSurface : Token {
-    name = "info-surface"
-    kind = Color
-    color = nightLightInfoSurfaceRgb
+Token nightLightInfoSurface {
+    name: "info-surface";
+    kind: TokenKind.Color;
+    color: nightLightInfoSurfaceRgb;
 }
 
-nightLightInfoSurfaceRgb : Color {
-    red = 222
-    green = 238
-    blue = 252
+Color nightLightInfoSurfaceRgb {
+    red: 222;
+    green: 238;
+    blue: 252;
 }
 
-nightLightEditorWarning : Token {
-    name = "editor-warning"
-    kind = Color
-    color = nightLightEditorWarningRgb
+Token nightLightEditorWarning {
+    name: "editor-warning";
+    kind: TokenKind.Color;
+    color: nightLightEditorWarningRgb;
 }
 
-nightLightEditorWarningRgb : Color {
-    red = 138
-    green = 90
-    blue = 0
+Color nightLightEditorWarningRgb {
+    red: 138;
+    green: 90;
+    blue: 0;
 }
 
-nightLightEditorNote : Token {
-    name = "editor-note"
-    kind = Color
-    color = nightLightEditorNoteRgb
+Token nightLightEditorNote {
+    name: "editor-note";
+    kind: TokenKind.Color;
+    color: nightLightEditorNoteRgb;
 }
 
-nightLightEditorNoteRgb : Color {
-    red = 53
-    green = 87
-    blue = 173
+Color nightLightEditorNoteRgb {
+    red: 53;
+    green: 87;
+    blue: 173;
 }
 
-nightLightEditorErrorGround : Token {
-    name = "editor-error-ground"
-    kind = Color
-    color = nightLightEditorErrorGroundRgb
+Token nightLightEditorErrorGround {
+    name: "editor-error-ground";
+    kind: TokenKind.Color;
+    color: nightLightEditorErrorGroundRgb;
 }
 
-nightLightEditorErrorGroundRgb : Color {
-    red = 251
-    green = 226
-    blue = 220
+Color nightLightEditorErrorGroundRgb {
+    red: 251;
+    green: 226;
+    blue: 220;
 }
 
-nightLightEditorWarningGround : Token {
-    name = "editor-warning-ground"
-    kind = Color
-    color = nightLightEditorWarningGroundRgb
+Token nightLightEditorWarningGround {
+    name: "editor-warning-ground";
+    kind: TokenKind.Color;
+    color: nightLightEditorWarningGroundRgb;
 }
 
-nightLightEditorWarningGroundRgb : Color {
-    red = 247
-    green = 235
-    blue = 207
+Color nightLightEditorWarningGroundRgb {
+    red: 247;
+    green: 235;
+    blue: 207;
 }
 
-nightLightEditorNoteGround : Token {
-    name = "editor-note-ground"
-    kind = Color
-    color = nightLightEditorNoteGroundRgb
+Token nightLightEditorNoteGround {
+    name: "editor-note-ground";
+    kind: TokenKind.Color;
+    color: nightLightEditorNoteGroundRgb;
 }
 
-nightLightEditorNoteGroundRgb : Color {
-    red = 223
-    green = 232
-    blue = 248
+Color nightLightEditorNoteGroundRgb {
+    red: 223;
+    green: 232;
+    blue: 248;
 }
 
-nightLightSyntaxKeyword : Token {
-    name = "syntax-keyword"
-    kind = Color
-    color = nightLightSyntaxKeywordRgb
+Token nightLightSyntaxKeyword {
+    name: "syntax-keyword";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxKeywordRgb;
 }
 
-nightLightSyntaxKeywordRgb : Color {
-    red = 123
-    green = 48
-    blue = 181
+Color nightLightSyntaxKeywordRgb {
+    red: 123;
+    green: 48;
+    blue: 181;
 }
 
-nightLightSyntaxType : Token {
-    name = "syntax-type"
-    kind = Color
-    color = nightLightSyntaxTypeRgb
+Token nightLightSyntaxType {
+    name: "syntax-type";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxTypeRgb;
 }
 
-nightLightSyntaxTypeRgb : Color {
-    red = 11
-    green = 90
-    blue = 156
+Color nightLightSyntaxTypeRgb {
+    red: 11;
+    green: 90;
+    blue: 156;
 }
 
-nightLightSyntaxField : Token {
-    name = "syntax-field"
-    kind = Color
-    color = nightLightSyntaxFieldRgb
+Token nightLightSyntaxField {
+    name: "syntax-field";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxFieldRgb;
 }
 
-nightLightSyntaxFieldRgb : Color {
-    red = 29
-    green = 92
-    blue = 134
+Color nightLightSyntaxFieldRgb {
+    red: 29;
+    green: 92;
+    blue: 134;
 }
 
-nightLightSyntaxState : Token {
-    name = "syntax-state"
-    kind = Color
-    color = nightLightSyntaxStateRgb
+Token nightLightSyntaxState {
+    name: "syntax-state";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxStateRgb;
 }
 
-nightLightSyntaxStateRgb : Color {
-    red = 160
-    green = 48
-    blue = 63
+Color nightLightSyntaxStateRgb {
+    red: 160;
+    green: 48;
+    blue: 63;
 }
 
-nightLightSyntaxEvent : Token {
-    name = "syntax-event"
-    kind = Color
-    color = nightLightSyntaxEventRgb
+Token nightLightSyntaxEvent {
+    name: "syntax-event";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxEventRgb;
 }
 
-nightLightSyntaxEventRgb : Color {
-    red = 122
-    green = 86
-    blue = 0
+Color nightLightSyntaxEventRgb {
+    red: 122;
+    green: 86;
+    blue: 0;
 }
 
-nightLightSyntaxInstance : Token {
-    name = "syntax-instance"
-    kind = Color
-    color = nightLightSyntaxInstanceRgb
+Token nightLightSyntaxInstance {
+    name: "syntax-instance";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxInstanceRgb;
 }
 
-nightLightSyntaxInstanceRgb : Color {
-    red = 15
-    green = 107
-    blue = 90
+Color nightLightSyntaxInstanceRgb {
+    red: 15;
+    green: 107;
+    blue: 90;
 }
 
-nightLightSyntaxCall : Token {
-    name = "syntax-call"
-    kind = Color
-    color = nightLightSyntaxCallRgb
+Token nightLightSyntaxCall {
+    name: "syntax-call";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxCallRgb;
 }
 
-nightLightSyntaxCallRgb : Color {
-    red = 47
-    green = 79
-    blue = 181
+Color nightLightSyntaxCallRgb {
+    red: 47;
+    green: 79;
+    blue: 181;
 }
 
-nightLightSyntaxText : Token {
-    name = "syntax-text"
-    kind = Color
-    color = nightLightSyntaxTextRgb
+Token nightLightSyntaxText {
+    name: "syntax-text";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxTextRgb;
 }
 
-nightLightSyntaxTextRgb : Color {
-    red = 61
-    green = 107
-    blue = 18
+Color nightLightSyntaxTextRgb {
+    red: 61;
+    green: 107;
+    blue: 18;
 }
 
-nightLightSyntaxNumber : Token {
-    name = "syntax-number"
-    kind = Color
-    color = nightLightSyntaxNumberRgb
+Token nightLightSyntaxNumber {
+    name: "syntax-number";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxNumberRgb;
 }
 
-nightLightSyntaxNumberRgb : Color {
-    red = 162
-    green = 68
-    blue = 28
+Color nightLightSyntaxNumberRgb {
+    red: 162;
+    green: 68;
+    blue: 28;
 }
 
-nightLightSyntaxComment : Token {
-    name = "syntax-comment"
-    kind = Color
-    color = nightLightSyntaxCommentRgb
+Token nightLightSyntaxComment {
+    name: "syntax-comment";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxCommentRgb;
 }
 
-nightLightSyntaxCommentRgb : Color {
-    red = 86
-    green = 101
-    blue = 120
+Color nightLightSyntaxCommentRgb {
+    red: 86;
+    green: 101;
+    blue: 120;
 }
 
-nightLightSyntaxOperator : Token {
-    name = "syntax-operator"
-    kind = Color
-    color = nightLightSyntaxOperatorRgb
+Token nightLightSyntaxOperator {
+    name: "syntax-operator";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxOperatorRgb;
 }
 
-nightLightSyntaxOperatorRgb : Color {
-    red = 10
-    green = 102
-    blue = 128
+Color nightLightSyntaxOperatorRgb {
+    red: 10;
+    green: 102;
+    blue: 128;
 }
 
-nightLightSyntaxPunctuation : Token {
-    name = "syntax-punctuation"
-    kind = Color
-    color = nightLightSyntaxPunctuationRgb
+Token nightLightSyntaxPunctuation {
+    name: "syntax-punctuation";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxPunctuationRgb;
 }
 
-nightLightSyntaxPunctuationRgb : Color {
-    red = 75
-    green = 91
-    blue = 112
+Color nightLightSyntaxPunctuationRgb {
+    red: 75;
+    green: 91;
+    blue: 112;
 }
 
-nightLightSyntaxName : Token {
-    name = "syntax-name"
-    kind = Color
-    color = nightLightSyntaxNameRgb
+Token nightLightSyntaxName {
+    name: "syntax-name";
+    kind: TokenKind.Color;
+    color: nightLightSyntaxNameRgb;
 }
 
-nightLightSyntaxNameRgb : Color {
-    red = 27
-    green = 42
-    blue = 61
+Color nightLightSyntaxNameRgb {
+    red: 27;
+    green: 42;
+    blue: 61;
 }
 
-nightFontBody : Token {
-    name = "font-body"
-    kind = Typography
-    face = "system-ui, sans-serif"
+Token nightFontBody {
+    name: "font-body";
+    kind: TokenKind.Typography;
+    face: "system-ui, sans-serif";
 }
 
-nightFontCode : Token {
-    name = "font-code"
-    kind = Typography
-    face = "ui-monospace, monospace"
+Token nightFontCode {
+    name: "font-code";
+    kind: TokenKind.Typography;
+    face: "ui-monospace, monospace";
 }
 
-nightTextBody : Token {
-    name = "text-body"
-    kind = Typography
-    units = 14
+Token nightTextBody {
+    name: "text-body";
+    kind: TokenKind.Typography;
+    units: 14;
 }
 
-nightTextSmall : Token {
-    name = "text-small"
-    kind = Typography
-    units = 12
+Token nightTextSmall {
+    name: "text-small";
+    kind: TokenKind.Typography;
+    units: 12;
 }
 
-nightTextControl : Token {
-    name = "text-control"
-    kind = Typography
-    units = 13
+Token nightTextControl {
+    name: "text-control";
+    kind: TokenKind.Typography;
+    units: 13;
 }
 
-nightTextBadge : Token {
-    name = "text-badge"
-    kind = Typography
-    units = 10
+Token nightTextBadge {
+    name: "text-badge";
+    kind: TokenKind.Typography;
+    units: 10;
 }
 
-nightTextFigure : Token {
-    name = "text-figure"
-    kind = Typography
-    units = 28
+Token nightTextFigure {
+    name: "text-figure";
+    kind: TokenKind.Typography;
+    units: 28;
 }
 
-nightTextH1 : Token {
-    name = "text-h1"
-    kind = Typography
-    units = 20
+Token nightTextH1 {
+    name: "text-h1";
+    kind: TokenKind.Typography;
+    units: 20;
 }
 
-nightTextH2 : Token {
-    name = "text-h2"
-    kind = Typography
-    units = 16
+Token nightTextH2 {
+    name: "text-h2";
+    kind: TokenKind.Typography;
+    units: 16;
 }
 
-nightTextH3 : Token {
-    name = "text-h3"
-    kind = Typography
-    units = 14
+Token nightTextH3 {
+    name: "text-h3";
+    kind: TokenKind.Typography;
+    units: 14;
 }
 
-nightTextH4 : Token {
-    name = "text-h4"
-    kind = Typography
-    units = 13
+Token nightTextH4 {
+    name: "text-h4";
+    kind: TokenKind.Typography;
+    units: 13;
 }
 
-nightTextH5 : Token {
-    name = "text-h5"
-    kind = Typography
-    units = 12
+Token nightTextH5 {
+    name: "text-h5";
+    kind: TokenKind.Typography;
+    units: 12;
 }
 
-nightTextH6 : Token {
-    name = "text-h6"
-    kind = Typography
-    units = 12
+Token nightTextH6 {
+    name: "text-h6";
+    kind: TokenKind.Typography;
+    units: 12;
 }
 
-nightLeadingBody : Token {
-    name = "leading-body"
-    kind = Typography
-    leading = 1.45
+Token nightLeadingBody {
+    name: "leading-body";
+    kind: TokenKind.Typography;
+    leading: 1.45;
 }
 
-nightLeadingHeading : Token {
-    name = "leading-heading"
-    kind = Typography
-    leading = 1.25
+Token nightLeadingHeading {
+    name: "leading-heading";
+    kind: TokenKind.Typography;
+    leading: 1.25;
 }
 
-nightWeightHeading : Token {
-    name = "weight-heading"
-    kind = Typography
-    weight = 700
+Token nightWeightHeading {
+    name: "weight-heading";
+    kind: TokenKind.Typography;
+    weight: 700;
 }
 
-nightWeightStrong : Token {
-    name = "weight-strong"
-    kind = Typography
-    weight = 700
+Token nightWeightStrong {
+    name: "weight-strong";
+    kind: TokenKind.Typography;
+    weight: 700;
 }
 
-nightWeightControl : Token {
-    name = "weight-control"
-    kind = Typography
-    weight = 520
+Token nightWeightControl {
+    name: "weight-control";
+    kind: TokenKind.Typography;
+    weight: 520;
 }
 
-nightWeightBadge : Token {
-    name = "weight-badge"
-    kind = Typography
-    weight = 650
+Token nightWeightBadge {
+    name: "weight-badge";
+    kind: TokenKind.Typography;
+    weight: 650;
 }
 
-nightWeightFigure : Token {
-    name = "weight-figure"
-    kind = Typography
-    weight = 560
+Token nightWeightFigure {
+    name: "weight-figure";
+    kind: TokenKind.Typography;
+    weight: 560;
 }
 
-nightTrackingBadge : Token {
-    name = "tracking-badge"
-    kind = Typography
-    tracking = 1.1
+Token nightTrackingBadge {
+    name: "tracking-badge";
+    kind: TokenKind.Typography;
+    tracking: 1.1;
 }
 
-nightSpace2xs : Token {
-    name = "space-2xs"
-    kind = Spacing
-    units = 2
+Token nightSpace2xs {
+    name: "space-2xs";
+    kind: TokenKind.Spacing;
+    units: 2;
 }
 
-nightSpaceXs : Token {
-    name = "space-xs"
-    kind = Spacing
-    units = 4
+Token nightSpaceXs {
+    name: "space-xs";
+    kind: TokenKind.Spacing;
+    units: 4;
 }
 
-nightSpaceSm : Token {
-    name = "space-sm"
-    kind = Spacing
-    units = 6
+Token nightSpaceSm {
+    name: "space-sm";
+    kind: TokenKind.Spacing;
+    units: 6;
 }
 
-nightSpaceMd : Token {
-    name = "space-md"
-    kind = Spacing
-    units = 10
+Token nightSpaceMd {
+    name: "space-md";
+    kind: TokenKind.Spacing;
+    units: 10;
 }
 
-nightSpaceLg : Token {
-    name = "space-lg"
-    kind = Spacing
-    units = 16
+Token nightSpaceLg {
+    name: "space-lg";
+    kind: TokenKind.Spacing;
+    units: 16;
 }
 
-nightSpaceXl : Token {
-    name = "space-xl"
-    kind = Spacing
-    units = 24
+Token nightSpaceXl {
+    name: "space-xl";
+    kind: TokenKind.Spacing;
+    units: 24;
 }
 
-nightSizeLogo : Token {
-    name = "size-logo"
-    kind = Spacing
-    units = 24
+Token nightSizeLogo {
+    name: "size-logo";
+    kind: TokenKind.Spacing;
+    units: 24;
 }
 
-nightRadiusSm : Token {
-    name = "radius-sm"
-    kind = Radius
-    units = 4
+Token nightRadiusSm {
+    name: "radius-sm";
+    kind: TokenKind.Radius;
+    units: 4;
 }
 
-nightRadiusMd : Token {
-    name = "radius-md"
-    kind = Radius
-    units = 7
+Token nightRadiusMd {
+    name: "radius-md";
+    kind: TokenKind.Radius;
+    units: 7;
 }
 
-nightRadiusLg : Token {
-    name = "radius-lg"
-    kind = Radius
-    units = 12
+Token nightRadiusLg {
+    name: "radius-lg";
+    kind: TokenKind.Radius;
+    units: 12;
 }
 
-nightBorder : Token {
-    name = "border"
-    kind = Border
-    units = 1
+Token nightBorder {
+    name: "border";
+    kind: TokenKind.Border;
+    units: 1;
 }
 
-nightBorderStrong : Token {
-    name = "border-strong"
-    kind = Border
-    units = 2
+Token nightBorderStrong {
+    name: "border-strong";
+    kind: TokenKind.Border;
+    units: 2;
 }
 
-nightElevationPanel : Token {
-    name = "elevation-panel"
-    kind = Elevation
-    units = 0
+Token nightElevationPanel {
+    name: "elevation-panel";
+    kind: TokenKind.Elevation;
+    units: 0;
 }
 
-nightMotionFast : Token {
-    name = "motion-fast"
-    kind = Motion
-    duration = 120ms
+Token nightMotionFast {
+    name: "motion-fast";
+    kind: TokenKind.Motion;
+    duration: 0.12;
 }
 
-nightMeasureCard : Token {
-    name = "measure-card"
-    kind = Measure
-    units = 360
+Token nightMeasureCard {
+    name: "measure-card";
+    kind: TokenKind.Measure;
+    units: 360;
 }
 
-nightMeasureKey : Token {
-    name = "measure-key"
-    kind = Measure
-    units = 128
+Token nightMeasureKey {
+    name: "measure-key";
+    kind: TokenKind.Measure;
+    units: 128;
 }
 
-nightEditorHeight : Token {
-    name = "editor-height"
-    kind = Spacing
-    units = 240
+Token nightEditorHeight {
+    name: "editor-height";
+    kind: TokenKind.Spacing;
+    units: 240;
 }
 
-# A tap on a coarse pointer covers at least this much on each axis (D174).
-nightTouchTarget : Token {
-    name = "touch-target"
-    kind = Spacing
-    units = 44
+// A tap on a coarse pointer covers at least this much on each axis (D174).
+Token nightTouchTarget {
+    name: "touch-target";
+    kind: TokenKind.Spacing;
+    units: 44;
 }

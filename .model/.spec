@@ -1,8 +1,9 @@
-spec 0.1
+spec 0.3
 
-version = 2
+version = 2;
 
-project : Project {
-    name = "entaxis-ui"
-    sources = ["."]
+#[seq(3)]
+Project project {
+    name: "entaxis-ui";
+    sources: ["."];
 }

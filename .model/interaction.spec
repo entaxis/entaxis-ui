@@ -1,252 +1,485 @@
-spec 0.1
+spec 0.3
 
-# Interactions (entaxis-ui.md §8): event bindings, and the policies of
-# 0.6.x as events and guarded transitions. A `require` here is a state
-# invariant the executors hold after every step.
+// Interactions (entaxis-ui.md §8): event bindings, and the policies of
+// 0.6.x as events and guarded transitions. A `require` here is a state
+// invariant the executors hold after every step.
+package ui;
 
-package ui
+// The event of an element that invokes an action. Its JSX attribute is `on`
+// and the member, an action call with named arguments on a portable kind:
+// `onSubmit={fireEvent(id: instance.name)}`, `onPress`, `onChange`.
+#[seq(39)]
+enum UiEvent { Press, Submit, Change }
 
-# The event of an element that invokes an action. Its JSX attribute is `on`
-# and the member, an action call with named arguments on a portable kind:
-# `onSubmit={fireEvent(id: instance.name)}`, `onPress`, `onChange`.
-type UiEvent = Press | Submit | Change
+// Whether an action may run again while a request of it is pending.
+#[seq(40)]
+enum Concurrency { Exclusive, Concurrent }
 
-# Whether an action may run again while a request of it is pending.
-type Concurrency = Exclusive | Concurrent
+// A host operation an element may request; the host derives the principal,
+// rechecks permission and applies its concurrency policy (§8). `transport`
+// is the HTTP use that carries the request, for a front end that calls its
+// service directly.
+// Open: a transport is a command whose inputs are the action's
+// parameters: not transport.query, and the parameter names are
+// transport.fields. Needs paths through `Option` (transport.query,
+// transport.fields).
+#[undeclared]
+fn commandTransport(parameters: List<Parameter>, transport: HttpUse?) -> Bool;
 
-# A host operation an element may request; the host derives the principal,
-# rechecks permission and applies its concurrency policy (§8). `transport`
-# is the HTTP use that carries the request, for a front end that calls its
-# service directly.
-type Action {
-    name : Text
-    parameters : List<Parameter> = []
-    transport : Option<HttpUse>
-
-    check name != ""
-    check unique(parameters)
-    # Open: a transport is a command whose inputs are the action's
-    # parameters: not transport.query, and the parameter names are
-    # transport.fields. Needs paths through `Option` (transport.query,
-    # transport.fields).
-    check commandTransport(parameters, transport)
+#[seq(41)]
+#[rules([
+self.name != "",
+spec01::unique(self.parameters),
+commandTransport(self.parameters, self.transport)
+])]
+struct Action {
+    name: String;
+    #[default([])]
+    parameters: List<Parameter>;
+    transport: HttpUse?;
 }
 
-# An event of an element bound to an action with typed arguments, each named
-# by the parameter it fills (§5 EventBinding).
-type EventBinding {
-    event : UiEvent = Press
-    action : Action
-    arguments : List<Argument> = []
-    concurrency : Concurrency = Exclusive
-
-    check unique(arguments)
-    # One argument per parameter of the action.
-    check all a in arguments : contains(action.parameters.name, a.parameter)
-    check all p in action.parameters : count(arguments.parameter, p.name) == 1
+// An event of an element bound to an action with typed arguments, each named
+// by the parameter it fills (§5 EventBinding).
+// One argument per parameter of the action.
+#[seq(42)]
+#[rules([
+spec01::unique(self.arguments),
+all(self.arguments, |a| spec01::contains(map(self.action.parameters, |item| item.name), a.parameter)),
+all(self.action.parameters, |p| spec01::count(map(self.arguments, |item| item.parameter), p.name) == spec01::natural(1))
+])]
+struct EventBinding {
+    #[default(UiEvent.Press)]
+    event: UiEvent;
+    action: Action;
+    #[default([])]
+    arguments: List<Argument>;
+    #[default(Concurrency.Exclusive)]
+    concurrency: Concurrency;
 }
 
-# Whether an offer can be taken (§8: unavailable and unknown are distinct;
-# unknown disables submission and offers a refresh path).
-type OfferState = Available | Unavailable | Unknown
+// Whether an offer can be taken (§8: unavailable and unknown are distinct;
+// unknown disables submission and offers a refresh path).
+#[seq(43)]
+enum OfferState { Available, Unavailable, Unknown }
 
-# Why an activation is refused.
-type OfferRefusal = NotAvailable | Stale | Busy
+// Why an activation is refused.
+#[seq(44)]
+enum OfferRefusal { NotAvailable, Stale, Busy }
 
-# An offer rendered against a known state revision (0.6.x BorrowView), and
-# the interaction protocol of §8: an activation captures the revision and
-# disables repeat submission while pending; success and conflict project the
-# new public state, a rejection gives a permitted message, a timeout leaves
-# the outcome unknown until it is reconciled, and responses after disposal
-# are refused.
-type Offer {
-    subject : Text
-    availability : OfferState = Unknown
-    message : Text = ""
-    revision : Natural = 0
-    label : Text
-    action : Action
-    phase : Shown | Pending | Unsettled | Disposed = Shown
-    derived enabled : Bool = phase == Shown and availability == Available and subject != ""
+// An offer rendered against a known state revision (0.6.x BorrowView), and
+// the interaction protocol of §8: an activation captures the revision and
+// disables repeat submission while pending; success and conflict project the
+// new public state, a rejection gives a permitted message, a timeout leaves
+// the outcome unknown until it is reconciled, and responses after disposal
+// are refused.
+// Open: two readers activating the same offer yield exactly one effect
+// (§8 race fixture). A property of concurrent activations at run time:
+// needs a rule over several instances that executors evaluate; a check
+// over all instances is read at check time only.
+#[undeclared]
+fn oneEffectPerOffer(subject: String, revision: Natural) -> Bool;
 
-    activate : (revision : Natural) -> () refuses OfferRefusal
-    succeeded : (revision : Natural, availability : OfferState, message : Text) -> ()
-    conflicted : (revision : Natural, availability : OfferState, message : Text) -> ()
-    rejected : (message : Text) -> ()
-    timedOut : () -> ()
-    reconciled : (revision : Natural, availability : OfferState, message : Text) -> ()
-    refreshed : (revision : Natural, availability : OfferState, message : Text) -> ()
-    dispose : () -> ()
+#[lifted("Offer.phase")]
+enum Offer_phase_Inline { Shown, Pending, Unsettled, Disposed }
 
-    Shown -> Pending on activate when enabled and activate.in.revision == revision
-    Shown -> Shown on activate refused NotAvailable when not enabled
-    Shown -> Shown on activate refused Stale when enabled and activate.in.revision != revision
-    Pending -> Pending on activate refused Busy
-    Unsettled -> Unsettled on activate refused Busy
-    Pending -> Shown on succeeded set revision = succeeded.in.revision, availability = succeeded.in.availability, message = succeeded.in.message
-    Pending -> Shown on conflicted set revision = conflicted.in.revision, availability = conflicted.in.availability, message = conflicted.in.message
-    Pending -> Shown on rejected set message = rejected.in.message
-    Pending -> Unsettled on timedOut
-    Unsettled -> Shown on reconciled set revision = reconciled.in.revision, availability = reconciled.in.availability, message = reconciled.in.message
-    Shown -> Shown on refreshed set revision = refreshed.in.revision, availability = refreshed.in.availability, message = refreshed.in.message
-    Shown -> Disposed on dispose
-    Pending -> Disposed on dispose
-    Unsettled -> Disposed on dispose
-
-    require phase == Pending or phase == Unsettled implies availability == Available
-    # Open: two readers activating the same offer yield exactly one effect
-    # (§8 race fixture). A property of concurrent activations at run time:
-    # needs a rule over several instances that executors evaluate; a check
-    # over all instances is read at check time only.
-    require oneEffectPerOffer(subject, revision)
+#[seq(45)]
+system Offer {
+    state {
+        #[seq(0)]
+        subject: String;
+    }
+    state {
+        #[seq(1)]
+        availability: OfferState = OfferState.Unknown;
+    }
+    state {
+        #[seq(2)]
+        message: String = "";
+    }
+    state {
+        #[seq(3)]
+        revision: Natural = 0;
+    }
+    state {
+        #[seq(4)]
+        label: String;
+    }
+    state {
+        #[seq(5)]
+        action: Action;
+    }
+    state {
+        #[seq(6)]
+        #[lifecycle]
+        phase: Offer_phase_Inline = Offer_phase_Inline.Shown;
+    }
+    #[seq(7)]
+    let enabled: Bool = state.phase == Offer_phase_Inline.Shown && state.availability == OfferState.Available && state.subject != "";
+    #[seq(8)]
+    #[refuses(OfferRefusal)]
+    operation activate(revision: Natural) {
+        #[seq(1)]
+        require !(state.phase == Offer_phase_Inline.Shown && !let.enabled) else NotAvailable;
+        #[seq(2)]
+        require !(state.phase == Offer_phase_Inline.Shown && (let.enabled && input.revision != state.revision)) else Stale;
+        #[seq(3)]
+        require !(state.phase == Offer_phase_Inline.Pending) else Busy;
+        #[seq(4)]
+        require !(state.phase == Offer_phase_Inline.Unsettled) else Busy;
+        #[seq(0)]
+        outcome _ if state.phase == Offer_phase_Inline.Shown, let.enabled && input.revision == state.revision {
+            update { phase: Offer_phase_Inline.Pending };
+        }
+    }
+    #[seq(9)]
+    operation succeeded(revision: Natural, availability: OfferState, message: String) {
+        #[seq(5)]
+        outcome _ if state.phase == Offer_phase_Inline.Pending {
+            update { phase: Offer_phase_Inline.Shown, revision: input.revision, availability: input.availability, message: input.message };
+        }
+    }
+    #[seq(10)]
+    operation conflicted(revision: Natural, availability: OfferState, message: String) {
+        #[seq(6)]
+        outcome _ if state.phase == Offer_phase_Inline.Pending {
+            update { phase: Offer_phase_Inline.Shown, revision: input.revision, availability: input.availability, message: input.message };
+        }
+    }
+    #[seq(11)]
+    operation rejected(message: String) {
+        #[seq(7)]
+        outcome _ if state.phase == Offer_phase_Inline.Pending {
+            update { phase: Offer_phase_Inline.Shown, message: input.message };
+        }
+    }
+    #[seq(12)]
+    operation timedOut() {
+        #[seq(8)]
+        outcome _ if state.phase == Offer_phase_Inline.Pending {
+            update { phase: Offer_phase_Inline.Unsettled };
+        }
+    }
+    #[seq(13)]
+    operation reconciled(revision: Natural, availability: OfferState, message: String) {
+        #[seq(9)]
+        outcome _ if state.phase == Offer_phase_Inline.Unsettled {
+            update { phase: Offer_phase_Inline.Shown, revision: input.revision, availability: input.availability, message: input.message };
+        }
+    }
+    #[seq(14)]
+    operation refreshed(revision: Natural, availability: OfferState, message: String) {
+        #[seq(10)]
+        outcome _ if state.phase == Offer_phase_Inline.Shown {
+            update { revision: input.revision, availability: input.availability, message: input.message };
+        }
+    }
+    #[seq(15)]
+    operation dispose() {
+        #[seq(11)]
+        outcome _ if state.phase == Offer_phase_Inline.Shown {
+            update { phase: Offer_phase_Inline.Disposed };
+        }
+        #[seq(12)]
+        outcome _ if state.phase == Offer_phase_Inline.Pending {
+            update { phase: Offer_phase_Inline.Disposed };
+        }
+        #[seq(13)]
+        outcome _ if state.phase == Offer_phase_Inline.Unsettled {
+            update { phase: Offer_phase_Inline.Disposed };
+        }
+    }
+    invariant !(state.phase == Offer_phase_Inline.Pending || state.phase == Offer_phase_Inline.Unsettled) || state.availability == OfferState.Available;
+    invariant oneEffectPerOffer(state.subject, state.revision);
 }
 
-# The logical focus destination after a presentation change.
-type PanelFocus = Keep | Trigger | Panel
+// The logical focus destination after a presentation change.
+#[seq(46)]
+enum PanelFocus { Keep, Trigger, Panel }
 
-# A persistent panel and its transient presentation (0.6.x PanelMode,
-# PanelEvent, PanelFocus, panel_change and disclosure_change). The target
-# reports a change of the available space (dock, compact) apart from user
-# actions (activate, escape, leave); `current` is where focus is when the
-# event arrives; `focus` is the focus effect of the last change. Resizing
-# inside one layout keeps the choice; resizing moves focus before hiding its
-# owner; a dismissal after leaving never takes focus back.
-type Panel {
-    mode : Docked | Closed | Opened = Docked
-    focus : PanelFocus = Keep
+// A persistent panel and its transient presentation (0.6.x PanelMode,
+// PanelEvent, PanelFocus, panel_change and disclosure_change). The target
+// reports a change of the available space (dock, compact) apart from user
+// actions (activate, escape, leave); `current` is where focus is when the
+// event arrives; `focus` is the focus effect of the last change. Resizing
+// inside one layout keeps the choice; resizing moves focus before hiding its
+// owner; a dismissal after leaving never takes focus back.
+#[lifted("Panel.mode")]
+enum Panel_mode_Inline { Docked, Closed, Opened }
 
-    dock : (current : PanelFocus) -> ()
-    compact : (current : PanelFocus) -> ()
-    activate : (current : PanelFocus) -> ()
-    escape : (current : PanelFocus) -> ()
-    leave : (current : PanelFocus) -> ()
-
-    Docked -> Docked on dock when dock.in.current == Trigger set focus = Panel
-    Docked -> Docked on dock when dock.in.current != Trigger set focus = Keep
-    Closed -> Docked on dock when dock.in.current == Trigger set focus = Panel
-    Closed -> Docked on dock when dock.in.current != Trigger set focus = Keep
-    Opened -> Docked on dock when dock.in.current == Trigger set focus = Panel
-    Opened -> Docked on dock when dock.in.current != Trigger set focus = Keep
-    Docked -> Closed on compact when compact.in.current == Panel set focus = Trigger
-    Docked -> Closed on compact when compact.in.current != Panel set focus = Keep
-    Closed -> Closed on compact when compact.in.current == Panel set focus = Trigger
-    Closed -> Closed on compact when compact.in.current != Panel set focus = Keep
-    Opened -> Opened on compact set focus = Keep
-    Docked -> Docked on activate when activate.in.current == Trigger set focus = Panel
-    Docked -> Docked on activate when activate.in.current != Trigger set focus = Keep
-    Closed -> Opened on activate set focus = Panel
-    Opened -> Closed on activate set focus = Trigger
-    Docked -> Docked on escape when escape.in.current == Trigger set focus = Panel
-    Docked -> Docked on escape when escape.in.current != Trigger set focus = Keep
-    Closed -> Closed on escape set focus = Keep
-    Opened -> Closed on escape set focus = Trigger
-    Docked -> Docked on leave when leave.in.current == Trigger set focus = Panel
-    Docked -> Docked on leave when leave.in.current != Trigger set focus = Keep
-    Closed -> Closed on leave set focus = Keep
-    Opened -> Closed on leave set focus = Keep
-
-    require focus != Panel or mode != Closed
-    require focus != Trigger or mode == Closed
+#[seq(47)]
+system Panel {
+    state {
+        #[seq(0)]
+        #[lifecycle]
+        mode: Panel_mode_Inline = Panel_mode_Inline.Docked;
+    }
+    state {
+        #[seq(1)]
+        focus: PanelFocus = PanelFocus.Keep;
+    }
+    #[seq(2)]
+    operation dock(current: PanelFocus) {
+        #[seq(0)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current == PanelFocus.Trigger {
+            update { focus: PanelFocus.Panel };
+        }
+        #[seq(1)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current != PanelFocus.Trigger {
+            update { focus: PanelFocus.Keep };
+        }
+        #[seq(2)]
+        outcome _ if state.mode == Panel_mode_Inline.Closed, input.current == PanelFocus.Trigger {
+            update { mode: Panel_mode_Inline.Docked, focus: PanelFocus.Panel };
+        }
+        #[seq(3)]
+        outcome _ if state.mode == Panel_mode_Inline.Closed, input.current != PanelFocus.Trigger {
+            update { mode: Panel_mode_Inline.Docked, focus: PanelFocus.Keep };
+        }
+        #[seq(4)]
+        outcome _ if state.mode == Panel_mode_Inline.Opened, input.current == PanelFocus.Trigger {
+            update { mode: Panel_mode_Inline.Docked, focus: PanelFocus.Panel };
+        }
+        #[seq(5)]
+        outcome _ if state.mode == Panel_mode_Inline.Opened, input.current != PanelFocus.Trigger {
+            update { mode: Panel_mode_Inline.Docked, focus: PanelFocus.Keep };
+        }
+    }
+    #[seq(3)]
+    operation compact(current: PanelFocus) {
+        #[seq(6)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current == PanelFocus.Panel {
+            update { mode: Panel_mode_Inline.Closed, focus: PanelFocus.Trigger };
+        }
+        #[seq(7)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current != PanelFocus.Panel {
+            update { mode: Panel_mode_Inline.Closed, focus: PanelFocus.Keep };
+        }
+        #[seq(8)]
+        outcome _ if state.mode == Panel_mode_Inline.Closed, input.current == PanelFocus.Panel {
+            update { focus: PanelFocus.Trigger };
+        }
+        #[seq(9)]
+        outcome _ if state.mode == Panel_mode_Inline.Closed, input.current != PanelFocus.Panel {
+            update { focus: PanelFocus.Keep };
+        }
+        #[seq(10)]
+        outcome _ if state.mode == Panel_mode_Inline.Opened {
+            update { focus: PanelFocus.Keep };
+        }
+    }
+    #[seq(4)]
+    operation activate(current: PanelFocus) {
+        #[seq(11)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current == PanelFocus.Trigger {
+            update { focus: PanelFocus.Panel };
+        }
+        #[seq(12)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current != PanelFocus.Trigger {
+            update { focus: PanelFocus.Keep };
+        }
+        #[seq(13)]
+        outcome _ if state.mode == Panel_mode_Inline.Closed {
+            update { mode: Panel_mode_Inline.Opened, focus: PanelFocus.Panel };
+        }
+        #[seq(14)]
+        outcome _ if state.mode == Panel_mode_Inline.Opened {
+            update { mode: Panel_mode_Inline.Closed, focus: PanelFocus.Trigger };
+        }
+    }
+    #[seq(5)]
+    operation escape(current: PanelFocus) {
+        #[seq(15)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current == PanelFocus.Trigger {
+            update { focus: PanelFocus.Panel };
+        }
+        #[seq(16)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current != PanelFocus.Trigger {
+            update { focus: PanelFocus.Keep };
+        }
+        #[seq(17)]
+        outcome _ if state.mode == Panel_mode_Inline.Closed {
+            update { focus: PanelFocus.Keep };
+        }
+        #[seq(18)]
+        outcome _ if state.mode == Panel_mode_Inline.Opened {
+            update { mode: Panel_mode_Inline.Closed, focus: PanelFocus.Trigger };
+        }
+    }
+    #[seq(6)]
+    operation leave(current: PanelFocus) {
+        #[seq(19)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current == PanelFocus.Trigger {
+            update { focus: PanelFocus.Panel };
+        }
+        #[seq(20)]
+        outcome _ if state.mode == Panel_mode_Inline.Docked, input.current != PanelFocus.Trigger {
+            update { focus: PanelFocus.Keep };
+        }
+        #[seq(21)]
+        outcome _ if state.mode == Panel_mode_Inline.Closed {
+            update { focus: PanelFocus.Keep };
+        }
+        #[seq(22)]
+        outcome _ if state.mode == Panel_mode_Inline.Opened {
+            update { mode: Panel_mode_Inline.Closed, focus: PanelFocus.Keep };
+        }
+    }
+    invariant state.focus != PanelFocus.Panel || state.mode != Panel_mode_Inline.Closed;
+    invariant state.focus != PanelFocus.Trigger || state.mode == Panel_mode_Inline.Closed;
 }
 
-# Where a menu key moves focus among the enabled commands (0.6.x MenuMove);
-# the target resolves it against the current list of enabled items.
-type MenuMove = First | Last | Previous | Next
+// Where a menu key moves focus among the enabled commands (0.6.x MenuMove);
+// the target resolves it against the current list of enabled items.
+#[seq(48)]
+enum MenuMove { First, Last, Previous, Next }
 
-# Movement among the enabled commands of an open menu, wrapping at either
-# end (0.6.x MenuKey and menu_move): at an edge, up and down use the edge in
-# the direction of travel. A closed menu refuses the keys; Panel decides
-# when a menu opens and closes.
-type Menu {
-    state : Closed | Open = Closed
-    move : MenuMove = First
+// Movement among the enabled commands of an open menu, wrapping at either
+// end (0.6.x MenuKey and menu_move): at an edge, up and down use the edge in
+// the direction of travel. A closed menu refuses the keys; Panel decides
+// when a menu opens and closes.
+#[lifted("Menu.state")]
+enum Menu_state_Inline { Closed, Open }
 
-    open : () -> ()
-    close : () -> ()
-    up : (atEdge : Bool) -> ()
-    down : (atEdge : Bool) -> ()
-    home : () -> ()
-    end : () -> ()
-
-    Closed -> Open on open set move = First
-    Open -> Closed on close
-    Open -> Open on down when down.in.atEdge set move = First
-    Open -> Open on down when not down.in.atEdge set move = Next
-    Open -> Open on up when up.in.atEdge set move = Last
-    Open -> Open on up when not up.in.atEdge set move = Previous
-    Open -> Open on home set move = First
-    Open -> Open on end set move = Last
+#[seq(49)]
+system Menu {
+    state {
+        #[seq(0)]
+        #[lifecycle]
+        state: Menu_state_Inline = Menu_state_Inline.Closed;
+    }
+    state {
+        #[seq(1)]
+        move: MenuMove = MenuMove.First;
+    }
+    #[seq(2)]
+    operation open() {
+        #[seq(0)]
+        outcome _ if state.state == Menu_state_Inline.Closed {
+            update { state: Menu_state_Inline.Open, move: MenuMove.First };
+        }
+    }
+    #[seq(3)]
+    operation close() {
+        #[seq(1)]
+        outcome _ if state.state == Menu_state_Inline.Open {
+            update { state: Menu_state_Inline.Closed };
+        }
+    }
+    #[seq(4)]
+    operation up(atEdge: Bool) {
+        #[seq(4)]
+        outcome _ if state.state == Menu_state_Inline.Open, input.atEdge {
+            update { move: MenuMove.Last };
+        }
+        #[seq(5)]
+        outcome _ if state.state == Menu_state_Inline.Open, !input.atEdge {
+            update { move: MenuMove.Previous };
+        }
+    }
+    #[seq(5)]
+    operation down(atEdge: Bool) {
+        #[seq(2)]
+        outcome _ if state.state == Menu_state_Inline.Open, input.atEdge {
+            update { move: MenuMove.First };
+        }
+        #[seq(3)]
+        outcome _ if state.state == Menu_state_Inline.Open, !input.atEdge {
+            update { move: MenuMove.Next };
+        }
+    }
+    #[seq(6)]
+    operation home() {
+        #[seq(6)]
+        outcome _ if state.state == Menu_state_Inline.Open {
+            update { move: MenuMove.First };
+        }
+    }
+    #[seq(7)]
+    operation end() {
+        #[seq(7)]
+        outcome _ if state.state == Menu_state_Inline.Open {
+            update { move: MenuMove.Last };
+        }
+    }
 }
 
-# The stable parts of a pager across page and page-size changes.
-type PagerControl = Previous | Next | Size
+// The stable parts of a pager across page and page-size changes.
+#[seq(50)]
+enum PagerControl { Previous, Next, Size }
 
-# Where focus goes after a pager control is invoked (0.6.x pager_focus): the
-# first available control of `order`. Focus stays on the invoker when it is
-# available, at an endpoint it takes the reverse direction, and if one page
-# remains the size control still accepts it.
-type PagerFocus {
-    invoked : PagerControl
-    order : List<PagerControl>
-
-    check first(order) == invoked
-    check unique(order)
-    check contains(order, Size)
+// Where focus goes after a pager control is invoked (0.6.x pager_focus): the
+// first available control of `order`. Focus stays on the invoker when it is
+// available, at an endpoint it takes the reverse direction, and if one page
+// remains the size control still accepts it.
+#[seq(51)]
+#[rules([
+spec01::first(self.order) == self.invoked,
+spec01::unique(self.order),
+spec01::contains(self.order, PagerControl.Size)
+])]
+struct PagerFocus {
+    invoked: PagerControl;
+    order: List<PagerControl>;
 }
 
-pagerFromNext : PagerFocus {
-    invoked = Next
-    order = [Next, Previous, Size]
+PagerFocus pagerFromNext {
+    invoked: PagerControl.Next;
+    order: [PagerControl.Next, PagerControl.Previous, PagerControl.Size];
 }
 
-pagerFromPrevious : PagerFocus {
-    invoked = Previous
-    order = [Previous, Next, Size]
+PagerFocus pagerFromPrevious {
+    invoked: PagerControl.Previous;
+    order: [PagerControl.Previous, PagerControl.Next, PagerControl.Size];
 }
 
-pagerFromSize : PagerFocus {
-    invoked = Size
-    order = [Size]
+PagerFocus pagerFromSize {
+    invoked: PagerControl.Size;
+    order: [PagerControl.Size];
 }
 
-# Where a part of a row lives: a row editor, a toggle or an upload keeps its
-# native interaction; only secondary commands belong in a menu.
-type RowPart = Primary | Secondary | Field
+// Where a part of a row lives: a row editor, a toggle or an upload keeps its
+// native interaction; only secondary commands belong in a menu.
+#[seq(52)]
+enum RowPart { Primary, Secondary, Field }
 
-# How many filter positions stay outside the disclosure: a filter group
-# takes one position even when several of its fields are bound; search,
-# pinned fields and reset stay outside it.
-type FilterLayout {
-    limit : Natural
-    keep : Natural
-
-    check keep <= limit
+// How many filter positions stay outside the disclosure: a filter group
+// takes one position even when several of its fields are bound; search,
+// pinned fields and reset stay outside it.
+#[seq(53)]
+#[rules([
+self.keep <= self.limit
+])]
+struct FilterLayout {
+    limit: Natural;
+    keep: Natural;
 }
 
-# The finite control decisions projected once (0.6.x DisclosurePolicy): the
-# widest compact display, the compact and wide filter bars, and which row
-# parts live in a menu. Its tables `edge`, `inside` and `changes` are the
-# transitions of Menu and Panel.
-type DisclosurePolicy {
-    compact_max_width : Natural
-    compact : FilterLayout
-    wide : FilterLayout
-    menu : Map<RowPart, Bool>
+// The finite control decisions projected once (0.6.x DisclosurePolicy): the
+// widest compact display, the compact and wide filter bars, and which row
+// parts live in a menu. Its tables `edge`, `inside` and `changes` are the
+// transitions of Menu and Panel.
+#[seq(54)]
+struct DisclosurePolicy {
+    compact_max_width: Natural;
+    compact: FilterLayout;
+    wide: FilterLayout;
+    menu: Map<RowPart, Bool>;
 }
 
-compactFilters : FilterLayout {
-    limit = 0
-    keep = 0
+FilterLayout compactFilters {
+    limit: 0;
+    keep: 0;
 }
 
-wideFilters : FilterLayout {
-    limit = 4
-    keep = 3
+FilterLayout wideFilters {
+    limit: 4;
+    keep: 3;
 }
 
-disclosure : DisclosurePolicy {
-    compact_max_width = 600
-    compact = compactFilters
-    wide = wideFilters
-    menu = [[Primary, false], [Secondary, true], [Field, false]]
+DisclosurePolicy disclosure {
+    compact_max_width: 600;
+    compact: compactFilters;
+    wide: wideFilters;
+    menu: {[RowPart.Primary]: false, [RowPart.Secondary]: true, [RowPart.Field]: false};
 }

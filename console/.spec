@@ -1,8 +1,9 @@
-spec 0.1
+spec 0.3
 
-version = 2
+version = 2;
 
-project : Project {
-    name = "entaxis-ui-console"
-    sources = ["../.model", ".", "../writers/fixtures/kit", "../writers/fixtures/console"]
+#[seq(3)]
+Project project {
+    name: "entaxis-ui-console";
+    sources: ["../.model", ".", "../writers/fixtures/kit-03", "../writers/fixtures/console-03"];
 }

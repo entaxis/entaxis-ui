@@ -1,250 +1,249 @@
-spec 0.1
+spec 0.3
 
-# The tutorial chapter card of the reviewed record records/chapter/chapter.json
-# (schema entaxis:ui/1, symbol ChapterLink, root open) as IR instances: the
-# definition, before a chapter is supplied. The bindings and their
-# dependencies are those of records/chapter/source-map.json; each reads a
-# text field of the chapter card (fixtures/entaxis-ui-chapter-jsx.spec
-# ChapterCard). They are the library's own instances, as 0.6.x
-# `eui_chapter_definition` is one of the package entaxis-ui, so they belong
-# to the IR's package, beside the kit's theme of theme.spec.
+// The tutorial chapter card of the reviewed record records/chapter/chapter.json
+// (schema entaxis:ui/1, symbol ChapterLink, root open) as IR instances: the
+// definition, before a chapter is supplied. The bindings and their
+// dependencies are those of records/chapter/source-map.json; each reads a
+// text field of the chapter card (fixtures/entaxis-ui-chapter-jsx.spec
+// ChapterCard). They are the library's own instances, as 0.6.x
+// `eui_chapter_definition` is one of the package entaxis-ui, so they belong
+// to the IR's package, beside the kit's theme of theme.spec.
+package ui;
 
-package ui
-
-chapterModule : Module {
-    components = [chapterLink]
-    routes = [chapterRoute]
+Module chapterModule {
+    components: [chapterLink];
+    routes: [chapterRoute];
 }
 
-chapterRoute : Route {
-    name = "chapter"
+Route chapterRoute {
+    name: "chapter";
 }
 
-chapterLink : Component {
-    symbol = "ChapterLink"
-    parameters = [chapterCard]
-    body = openBody
+Component chapterLink {
+    symbol: "ChapterLink";
+    parameters: [chapterCard];
+    body: openBody;
 }
 
-chapterCard : Parameter {
-    name = "c"
-    valueType = "ChapterCard"
+Parameter chapterCard {
+    name: "c";
+    valueType: "ChapterCard";
 }
 
-openBody : Body {
-    form = Element
-    element = open
+Body openBody {
+    form: BodyForm.Element;
+    element: open;
 }
 
-open : Element {
-    id = "open"
-    kind = Link
-    destination = openDestination
-    semantics = openSemantics
-    children = [bodyBody]
+Element open {
+    id: "open";
+    kind: ElementKind.Link;
+    destination: openDestination;
+    semantics: openSemantics;
+    children: [bodyBody];
 }
 
-openDestination : Destination {
-    route = chapterRoute
-    argument = chapterId
+Destination openDestination {
+    route: chapterRoute;
+    argument: chapterId;
 }
 
-openSemantics : Semantics {
-    label = titleRuns
+Semantics openSemantics {
+    label: titleRuns;
 }
 
-chapterId : Binding {
-    expression = "c.id"
-    resultType = "Text"
-    dependencies = ["c.id"]
+Binding chapterId {
+    expression: "c.id";
+    resultType: "Text";
+    dependencies: ["c.id"];
 }
 
-bodyBody : Body {
-    form = Element
-    element = body
+Body bodyBody {
+    form: BodyForm.Element;
+    element: body;
 }
 
-body : Element {
-    id = "body"
-    kind = Column
-    layout = bodyLayout
-    children = [numberBody, titleBody, leadBody, minutesBody]
+Element body {
+    id: "body";
+    kind: ElementKind.Column;
+    layout: bodyLayout;
+    children: [numberBody, titleBody, leadBody, minutesBody];
 }
 
-bodyLayout : Layout {
-    width = fill
-    gap = smallSpace
-    padding = largeSpace
+Layout bodyLayout {
+    width: fill;
+    gap: smallSpace;
+    padding: largeSpace;
 }
 
-fill : Size {
-    kind = Fill
+Size fill {
+    kind: SizeKind.Fill;
 }
 
-smallSpace : Length {
-    token = nightSpaceSm
+Length smallSpace {
+    token: nightSpaceSm;
 }
 
-largeSpace : Length {
-    token = nightSpaceLg
+Length largeSpace {
+    token: nightSpaceLg;
 }
 
-numberBody : Body {
-    form = Element
-    element = number
+Body numberBody {
+    form: BodyForm.Element;
+    element: number;
 }
 
-number : Element {
-    id = "number"
-    kind = Text
-    text = numberRuns
-    appearance = labelText
+Element number {
+    id: "number";
+    kind: ElementKind.Text;
+    text: numberRuns;
+    appearance: labelText;
 }
 
-numberRuns : TextRuns {
-    runs = [numberRun]
+TextRuns numberRuns {
+    runs: [numberRun];
 }
 
-numberRun : Run {
-    form = Binding
-    binding = chapterNumber
+Run numberRun {
+    form: RunForm.Binding;
+    binding: chapterNumber;
 }
 
-chapterNumber : Binding {
-    expression = "c.number"
-    resultType = "Text"
-    dependencies = ["c.number"]
+Binding chapterNumber {
+    expression: "c.number";
+    resultType: "Text";
+    dependencies: ["c.number"];
 }
 
-labelText : Appearance {
-    variant = labelVariantRuns
+Appearance labelText {
+    variant: labelVariantRuns;
 }
 
-labelVariantRuns : TextRuns {
-    runs = [labelVariantRun]
+TextRuns labelVariantRuns {
+    runs: [labelVariantRun];
 }
 
-labelVariantRun : Run {
-    form = Literal
-    literal = "label"
+Run labelVariantRun {
+    form: RunForm.Literal;
+    literal: "label";
 }
 
-titleBody : Body {
-    form = Element
-    element = title
+Body titleBody {
+    form: BodyForm.Element;
+    element: title;
 }
 
-title : Element {
-    id = "title"
-    kind = Text
-    text = titleRuns
-    appearance = titleText
+Element title {
+    id: "title";
+    kind: ElementKind.Text;
+    text: titleRuns;
+    appearance: titleText;
 }
 
-titleRuns : TextRuns {
-    runs = [titleRun]
+TextRuns titleRuns {
+    runs: [titleRun];
 }
 
-titleRun : Run {
-    form = Binding
-    binding = chapterTitle
+Run titleRun {
+    form: RunForm.Binding;
+    binding: chapterTitle;
 }
 
-chapterTitle : Binding {
-    expression = "c.title"
-    resultType = "Text"
-    dependencies = ["c.title"]
+Binding chapterTitle {
+    expression: "c.title";
+    resultType: "Text";
+    dependencies: ["c.title"];
 }
 
-titleText : Appearance {
-    variant = titleVariantRuns
+Appearance titleText {
+    variant: titleVariantRuns;
 }
 
-titleVariantRuns : TextRuns {
-    runs = [titleVariantRun]
+TextRuns titleVariantRuns {
+    runs: [titleVariantRun];
 }
 
-titleVariantRun : Run {
-    form = Literal
-    literal = "title"
+Run titleVariantRun {
+    form: RunForm.Literal;
+    literal: "title";
 }
 
-leadBody : Body {
-    form = Element
-    element = lead
+Body leadBody {
+    form: BodyForm.Element;
+    element: lead;
 }
 
-lead : Element {
-    id = "lead"
-    kind = Text
-    text = leadRuns
-    appearance = bodyText
+Element lead {
+    id: "lead";
+    kind: ElementKind.Text;
+    text: leadRuns;
+    appearance: bodyText;
 }
 
-leadRuns : TextRuns {
-    runs = [leadRun]
+TextRuns leadRuns {
+    runs: [leadRun];
 }
 
-leadRun : Run {
-    form = Binding
-    binding = chapterLead
+Run leadRun {
+    form: RunForm.Binding;
+    binding: chapterLead;
 }
 
-chapterLead : Binding {
-    expression = "c.lead"
-    resultType = "Text"
-    dependencies = ["c.lead"]
+Binding chapterLead {
+    expression: "c.lead";
+    resultType: "Text";
+    dependencies: ["c.lead"];
 }
 
-bodyText : Appearance {
-    variant = bodyVariantRuns
+Appearance bodyText {
+    variant: bodyVariantRuns;
 }
 
-bodyVariantRuns : TextRuns {
-    runs = [bodyVariantRun]
+TextRuns bodyVariantRuns {
+    runs: [bodyVariantRun];
 }
 
-bodyVariantRun : Run {
-    form = Literal
-    literal = "body"
+Run bodyVariantRun {
+    form: RunForm.Literal;
+    literal: "body";
 }
 
-minutesBody : Body {
-    form = Element
-    element = minutes
+Body minutesBody {
+    form: BodyForm.Element;
+    element: minutes;
 }
 
-minutes : Element {
-    id = "minutes"
-    kind = Text
-    text = minutesRuns
-    appearance = secondaryText
+Element minutes {
+    id: "minutes";
+    kind: ElementKind.Text;
+    text: minutesRuns;
+    appearance: secondaryText;
 }
 
-minutesRuns : TextRuns {
-    runs = [minutesRun]
+TextRuns minutesRuns {
+    runs: [minutesRun];
 }
 
-minutesRun : Run {
-    form = Binding
-    binding = chapterMinutes
+Run minutesRun {
+    form: RunForm.Binding;
+    binding: chapterMinutes;
 }
 
-chapterMinutes : Binding {
-    expression = "c.minutes"
-    resultType = "Text"
-    dependencies = ["c.minutes"]
+Binding chapterMinutes {
+    expression: "c.minutes";
+    resultType: "Text";
+    dependencies: ["c.minutes"];
 }
 
-secondaryText : Appearance {
-    variant = secondaryVariantRuns
+Appearance secondaryText {
+    variant: secondaryVariantRuns;
 }
 
-secondaryVariantRuns : TextRuns {
-    runs = [secondaryVariantRun]
+TextRuns secondaryVariantRuns {
+    runs: [secondaryVariantRun];
 }
 
-secondaryVariantRun : Run {
-    form = Literal
-    literal = "secondary"
+Run secondaryVariantRun {
+    form: RunForm.Literal;
+    literal: "secondary";
 }
